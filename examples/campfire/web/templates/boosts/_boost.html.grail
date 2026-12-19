@@ -3,7 +3,7 @@
 		<img width="20" height="20" loading="lazy" src="{{ data.Avatar }}" alt="{{ data.Name }} boosted {{ data.Body.Text }}">
 	</a>
 	<button type="button" class="boost-content" disabled title="{{ data.Name }} boosted {{ data.Body.Text }}" data-emoji-only="{{ data.Body.OnlyEmoji }}">{{ data.Body.HTML }}</button>
-	<form hidden class="boost-delete" action="/messages/{{ data.MessageID }}/boosts/{{ data.ID }}" method="post">
+	<form hidden class="boost-delete" action="{{ view.BoostPaths(data.MessageID).Show(data.ID) }}" method="post">
 		<input type="hidden" name="_method" value="DELETE">
 		<button aria-label="Delete this boost">−</button>
 	</form>

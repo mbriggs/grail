@@ -90,11 +90,13 @@ customElements.define("message-actions", class extends HTMLElement {
         const menu = this.querySelector(".message__actions-menu")
         menu.append(...this.querySelectorAll(":scope > a"))
         const form = menu.querySelector("form")
-        form.dataset.turboFrame = "boosting_message_" + article.dataset.messageId
-        form.action = "/messages/" + article.dataset.messageId + "/boosts"
+        const list = article.querySelector("[data-boosts]")
+        form.dataset.turboFrame = list.id
+        form.action = list.dataset.boosts
+        const add = list.querySelector(".boost-add")
         const boost = form.querySelector(".new-boost")
-        boost.href = form.action + "/new"
-        boost.dataset.turboFrame = "new_boost_message_" + article.dataset.messageId
+        boost.href = add.href
+        boost.dataset.turboFrame = add.dataset.turboFrame
         form.onsubmit = () => this.hidePopover()
       }
       const copy = this.querySelector(".copy-link")

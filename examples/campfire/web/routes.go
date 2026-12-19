@@ -34,6 +34,13 @@ const importPaths web.Paths = "/" + importResource
 func (ApplicationHelper) NewImportPath() string { return importPaths.New() }
 func (*Imports) ImportsPath() string            { return string(importPaths) }
 
+const boostParent = "messages"
+const boostResource = "boosts"
+
+func (ApplicationHelper) BoostPaths(message int64) web.Paths {
+	return web.Paths("/"+boostParent).Nested(message, boostResource)
+}
+
 const roomCollection web.Paths = "/" + paths.Rooms
 
 func (ApplicationHelper) RoomPath(id int64) string { return paths.Room(id) }
@@ -133,7 +140,7 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	room := root.Resources(paths.Rooms, "room", rooms)
 	scoped := RoomScoped{ApplicationController: base}
 	room.Resource("involvement", Involvements{scoped}.actions())
-	root.Scope("messages/{message}").Resources("boosts", "id", Boosts{ApplicationController: base}.actions())
+	root.Scope(boostParent+"/{message}").Resources(boostResource, "id", Boosts{ApplicationController: base}.actions())
 	messages := room.Resources(paths.Messages, "id", Messages{RoomScoped: scoped}.actions())
 	messages.Resource("attachment", web.BindActions(Attachments{scoped}, web.Methods[*Attachments]{Show: (*Attachments).Show}))
 	suggestions := root.Scope("autocompletable")

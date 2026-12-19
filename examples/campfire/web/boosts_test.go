@@ -43,6 +43,11 @@ func TestBoostFrames(t *testing.T) {
 	if !strings.Contains(room.Body.String(), `id="quick-boosts"`) || strings.Count(room.Body.String(), `name="boost[content]"`) != 8 {
 		t.Fatal("missing quick boosts")
 	}
+	for _, link := range []string{`data-boosts="` + path + `"`, `href="` + path + `/new"`} {
+		if !strings.Contains(room.Body.String(), link) {
+			t.Errorf("missing boost menu target %s", link)
+		}
+	}
 	if !strings.Contains(client.Get(path+"/new", 200).Body.String(), `data-turbo-frame="boosting_message_1"`) {
 		t.Fatal("wrong submission target")
 	}
@@ -58,6 +63,9 @@ func TestBoostFrames(t *testing.T) {
 	body := client.Get(path, 200).Body.String()
 	if !strings.Contains(body, `data-booster="1"`) || !strings.Contains(body, `&lt;em&gt;yes&lt;/em&gt;`) || strings.Contains(body, "authenticity_token") {
 		t.Fatal(body)
+	}
+	if !strings.Contains(body, `action="`+path+`/1"`) {
+		t.Fatal("wrong boost delete path")
 	}
 	remove := url.Values{"authenticity_token": {csrf}, "_method": {"DELETE"}}
 	client.Post(path+"/bad", remove, 404)

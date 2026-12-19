@@ -35,7 +35,7 @@ func (*Boosts) Filters() web.Filters[*Boosts] {
 func (c *Boosts) setMessage(context.Context) (web.Response, error) {
 	id, err := web.PathID(c.Request, "message")
 	c.target = chat.BoostTarget{MessageID: id, Viewer: c.UserID}
-	c.Paths = web.Paths("/messages").Nested(id, "boosts")
+	c.Paths = c.BoostPaths(id)
 	return nil, err
 }
 
