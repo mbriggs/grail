@@ -259,4 +259,32 @@ class GrailComposerTest < ApplicationSystemTestCase
   ensure
     page.driver.browser.execute_cdp "Emulation.clearDeviceMetricsOverride"
   end
+
+  test "typing before the boost form arrives" do
+    page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 1)
+    sign_in "jz@37signals.com"
+    join_room rooms(:designers)
+    within_message messages(:third) do
+      reveal_message_actions
+      execute_script <<~JS
+        const get = window.fetch
+        window.fetch = async (...args) => {
+          if (String(args[0]).includes("/boosts/new")) {
+            window.fetch = get
+            await new Promise(resolve => window.deliverBoost = resolve)
+          }
+          return get(...args)
+        }
+      JS
+      click_on "New boost"
+      assert_selector "input.input--invisible:focus", visible: :all
+      page.driver.browser.action.send_keys(":wri").perform
+      assert_equal ":wri", evaluate_script("document.activeElement.value")
+      execute_script "window.deliverBoost()"
+      assert_selector "input[name='boost[content]']:focus"
+      assert_field "boost[content]", with: ""
+    end
+  ensure
+    page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
+  end
 end

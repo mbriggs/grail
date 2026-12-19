@@ -64,32 +64,39 @@ try {
   // Neither the presentation update nor the sibling boosts stream should
   // replace the reader’s open Turbo frame or reset its selection.
   await observed.getByRole("button",{name:"Message options"}).tap()
-  const loading = Promise.withResolvers()
-  await reader.route("**/boosts/new", async route => {
-    await loading.promise
-    await route.continue()
-  }, {times:1})
-  const boostRequest = reader.waitForRequest("**/boosts/new")
-  await observed.getByRole("link",{name:"New boost"}).tap()
-  await boostRequest
-  try {
-    assert.ok(await observed.evaluate(article => article.contains(document.activeElement) && document.activeElement.matches("input:enabled")))
-    await resizePhone(430)
-    await checkBoostPosition(observed.locator(".boost-draft"))
-    await reader.keyboard.type("Hey!")
-  } finally {
-    loading.resolve()
-  }
   const boostDraft = observed.getByRole("combobox",{name:"Add a boost"})
+  async function typeWhileLoading(link, typeDraft) {
+    const loading = Promise.withResolvers()
+    await reader.route("**/boosts/new", async route => {
+      await loading.promise
+      await route.continue()
+    }, {times:1})
+    const boostRequest = reader.waitForRequest("**/boosts/new")
+    await link.tap()
+    await boostRequest
+    try {
+      const draft = observed.locator(".boost-draft")
+      assert.ok(await draft.evaluate(input => input === document.activeElement && input.matches(":enabled")))
+      await typeDraft(draft)
+    } finally {
+      loading.resolve()
+    }
+    await reader.waitForFunction(() => document.activeElement.matches(".boost-form input"))
+    assert.equal(await observed.locator(".boost-draft").count(),0)
+  }
+  await typeWhileLoading(observed.getByRole("link",{name:"New boost"}), async draft => {
+    await resizePhone(430)
+    await checkBoostPosition(draft)
+    await reader.keyboard.type("Hey!")
+    await draft.evaluate(input => input.setSelectionRange(1,3))
+  })
   assert.equal(await boostDraft.inputValue(),"Hey!")
-  await reader.waitForFunction(() => document.activeElement.matches(".boost-form input"))
-  assert.equal(await observed.locator(".boost-draft").count(),0)
   await checkBoostPosition(boostDraft)
   await resizePhone(844)
-  await boostDraft.evaluate(input => input.setSelectionRange(1,3))
   async function checkDraft() {
     assert.deepEqual(await boostDraft.evaluate(input => [input.value,input.selectionStart,input.selectionEnd]),["Hey!",1,3])
   }
+  await checkDraft()
   await messageAction(post, "Edit message")
   await edit.locator(image).waitFor()
   await edit.press("End")
@@ -285,11 +292,12 @@ try {
   await failedBoost
   await observed.locator(".boost-draft").waitFor({state:"detached"})
   await observed.evaluate(article => article.scrollIntoView({block:"end"}))
-  await inlineBoost.tap()
-  await boostDraft.waitFor()
-  await reader.waitForFunction(() => document.activeElement.matches(".boost-form input"))
+  await typeWhileLoading(inlineBoost, () => reader.keyboard.type(":camp"))
   await resizePhone(430)
   await checkBoostPosition(boostDraft)
+  await observed.locator('[role=option][aria-selected=true]').waitFor()
+  await boostDraft.press("Enter")
+  assert.equal(await boostDraft.inputValue(),":campfire:")
   await observed.getByRole("link",{name:"Cancel"}).tap()
   await boostDraft.waitFor({state:"detached"})
   await resizePhone(844)

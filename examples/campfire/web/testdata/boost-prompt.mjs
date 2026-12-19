@@ -13,6 +13,19 @@ try {
   const input = post.getByRole("combobox",{name:"Add a boost"})
   const menu = post.getByRole("listbox")
   const items = menu.getByRole("option")
+  // Suggestions may open before the keyboard finishes resizing the room.
+  await tab.setViewportSize({width:390,height:844})
+  await input.evaluate(node => node.scrollIntoView({block:"center"}))
+  await input.fill(":camp")
+  await items.nth(1).waitFor()
+  assert.ok((await menu.boundingBox()).y > (await input.boundingBox()).y)
+  await tab.setViewportSize({width:390,height:430})
+  await tab.waitForFunction(() => innerHeight === 430)
+  await tab.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  const resized = await menu.boundingBox()
+  const keyboardTop = (await tab.locator("#composer").boundingBox()).y
+  assert.ok(resized.y >= 0 && resized.y + resized.height <= keyboardTop, JSON.stringify({resized,keyboardTop}))
+  await input.clear()
   for (const [width,height,block] of [[1280,844,"start"],[390,430,"end"]]) {
     await tab.setViewportSize({width,height})
     await input.evaluate((node,block) => node.scrollIntoView({block}),block)

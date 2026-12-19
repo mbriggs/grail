@@ -38,7 +38,11 @@ export function combobox(input, suggestions, choose, cancel) {
     input.focus()
   }
 
-  input.addEventListener("input", async () => {
+  // A touch user can type a complete emoji prefix before the form arrives.
+  input.addEventListener("input", lookup)
+  if (prompt && input.value && input.selectionStart === input.selectionEnd) lookup()
+
+  async function lookup() {
     close()
     caret = input.selectionStart
     if (status) status.textContent = ""
@@ -60,11 +64,7 @@ export function combobox(input, suggestions, choose, cancel) {
       if (menu.firstElementChild) {
         if (prompt) {
           menu.classList.add("lexxy-prompt-menu--visible")
-          menu.removeAttribute("data-above")
-          const results = menu.closest("#search-results")
-          const bottom = results?.getBoundingClientRect().bottom ??
-            document.querySelector("#composer")?.getBoundingClientRect().top ?? innerHeight
-          menu.toggleAttribute("data-above", menu.getBoundingClientRect().bottom > Math.min(bottom, visualViewport.height))
+          placePrompt(menu)
         }
         input.setAttribute("aria-expanded", "true")
         select(menu.firstElementChild)
@@ -76,7 +76,7 @@ export function combobox(input, suggestions, choose, cancel) {
     } finally {
       if (pending?.signal === signal) pending = null
     }
-  })
+  }
   input.addEventListener("blur", close)
   input.addEventListener("keydown", event => {
     if (event.isComposing) return
@@ -95,4 +95,12 @@ export function combobox(input, suggestions, choose, cancel) {
     event.preventDefault()
     event.stopPropagation()
   })
+}
+
+export function placePrompt(menu) {
+  menu.removeAttribute("data-above")
+  const results = menu.closest("#search-results")
+  const bottom = results?.getBoundingClientRect().bottom ??
+    document.querySelector("#composer")?.getBoundingClientRect().top ?? innerHeight
+  menu.toggleAttribute("data-above", menu.getBoundingClientRect().bottom > Math.min(bottom, visualViewport.height))
 }

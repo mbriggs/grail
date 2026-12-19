@@ -1,4 +1,4 @@
-import {combobox} from "./combobox.js"
+import {combobox, placePrompt} from "./combobox.js"
 import "./frames.js"
 
 // Touch keyboards need focus during the tap. Let Turbo load the authorized
@@ -14,6 +14,7 @@ document.addEventListener("click", event => {
   draft.setAttribute("aria-label", "Add a boost")
   draft.maxLength = 16
   draft.autocomplete = "off"
+  draft.setAttribute("autocorrect", "off")
   frame.append(draft)
   draft.focus()
 })
@@ -22,9 +23,12 @@ document.addEventListener("click", event => {
 // The room's scroll padding leaves space for the header and composer.
 function revealBoost() {
   const field = document.activeElement
-  if (field?.matches(".boost-draft, .boost-form input")) field.scrollIntoView({block:"nearest"})
+  if (!field?.matches(".boost-draft, .boost-form input")) return
+  field.scrollIntoView({block:"nearest"})
+  if (field.ariaExpanded === "true") placePrompt(field.form.querySelector("[role=listbox]"))
 }
 window.addEventListener("resize", revealBoost)
+window.visualViewport?.addEventListener("resize", revealBoost)
 document.addEventListener("focusin", revealBoost)
 
 document.addEventListener("turbo:fetch-request-error", event => {
@@ -35,7 +39,9 @@ document.addEventListener("turbo:before-frame-render", event => {
   const draft = event.target.querySelector(":scope > .boost-draft")
   if (!draft) return
   const input = event.detail.newFrame.querySelector(".boost-form input")
-  if (input) input.value = draft.value
+  if (!input) return
+  input.value = draft.value
+  input.setSelectionRange(draft.selectionStart, draft.selectionEnd, draft.selectionDirection)
 })
 
 // The same markup reaches every viewer through history and the live stream.

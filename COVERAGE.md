@@ -6498,16 +6498,15 @@ the frame insertion microtask reproduced a lost emoji lookup with
 Disconnecting the mobile reader during an edit and a quick reaction
 lost the boost form. [Reconnect](examples/campfire/web/testdata/boosts.mjs)
 now checks the missed edit and reaction alongside the draft and selection.
-With touch enabled, live Once focused an invisible input before the
-boost field (9 Chromium assertions). Holding back the frame response
-reproduced missing focus in Grail. The composer test types during that
-wait and checks the submitted text. It also aborts an inline request
-and retries. Shrinking the viewport from 390 × 844 to 390 × 430 left
-the focused draft at y=574. Once requests a resizing viewport and scrolls
-the loaded form into view. Grail keeps zoom enabled and scrolls only as
-far as needed on focus and resize. TestBrowserComposer checks both boost
-links, the pending input, the loaded form and the composer. Removing the
-resize listener reproduced y=574. Real phone keyboards remain unverified.
+With touch emulation, the [Rails composer probe](examples/campfire/testdata/grail_composer_test.rb)
+typed `:wri` into the temporary field. The loaded field was empty.
+Grail kept the text but moved selection 1–3 to 4–4 and missed the emoji
+lookup. TestBrowserComposer holds back both boost forms, checks the
+selection and completion, retries an aborted request and submits the draft.
+Shrinking the viewport from 390 × 844 to 390 × 430 left a focused field
+at y=574 or hid the last 13px of an open list behind the composer.
+TestBrowserBoostPrompt checks placement across resize. Real phone
+keyboards remain unverified.
 
 The [Rails browser probe](examples/campfire/testdata/grail_scroll_test.rb)
 checked both ends of the boost suggestion list and placement below the
