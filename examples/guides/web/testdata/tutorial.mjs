@@ -50,7 +50,26 @@ function run(cwd,script,env=process.env) {
   }
 }
 
+async function checkAssets(page) {
+  const [embed,load,mount,helper,tag,inspect]=chapter("assets",6)
+  const source=readFileSync("routes.go","utf8").replaceAll("\n\t","\n")
+  for (const snippet of [embed,load,mount,helper]) {
+    assert.ok(source.includes(snippet.trim()),snippet)
+  }
+  assert.ok(readFileSync("views/layouts/site.html.grail","utf8").includes(tag.trim()))
+  await page.goto(origin+"/guides/assets")
+  const lines=[]
+  const record=m=>{if (m.type()==="log") lines.push(m.text())}
+  page.on("console",record)
+  await page.evaluate("(async()=>{"+inspect+"})()")
+  page.off("console",record)
+  assert.equal(lines.length,2)
+  assert.match(lines[0],/\/assets\/site-[a-f0-9]{64}\.css public, max-age=31536000, immutable$/)
+  assert.equal(lines[1],origin+"/assets/site.css public, no-cache")
+}
+
 async function tutorial(page) {
+  await checkAssets(page)
   await page.goto(origin)
   await page.getByRole("link",{name:/Build your first app/}).click()
   await page.waitForURL("**/guides/getting-started")

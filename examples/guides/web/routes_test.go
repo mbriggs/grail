@@ -1,8 +1,10 @@
 package web
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"encoding/xml"
+	"fmt"
 	"io/fs"
 	"maps"
 	"net/http"
@@ -212,7 +214,8 @@ func TestAuthorReload(t *testing.T) {
 	client.Get(page, 500)
 	write("content/getting-started.md", "# Edited guide\n\nSummary.\n\n## New section {#kept}\n\nSearchable phrase.")
 	write("views/shared/_contents.html.grail", "<p>Updated partial</p>")
-	write("assets/site.css", "body { color: teal; }")
+	css := "body { color: teal; }"
+	write("assets/site.css", css)
 	after := client.Get(page, 200)
 	for _, want := range []string{"Edited guide", "Updated partial", `id="kept"`} {
 		if !strings.Contains(after.Body.String(), want) {
@@ -222,10 +225,17 @@ func TestAuthorReload(t *testing.T) {
 	if before.Header().Get("ETag") == after.Header().Get("ETag") {
 		t.Error("stale validator")
 	}
+	path := fmt.Sprintf("/assets/site-%x.css", sha256.Sum256([]byte(css)))
+	if strings.Contains(before.Body.String(), path) || !strings.Contains(after.Body.String(), path) {
+		t.Error("stylesheet link did not follow the edited bytes")
+	}
+	if got := client.Get(path, 200).Body.String(); got != css {
+		t.Fatal(got)
+	}
 	if !strings.Contains(client.Get("/search.json", 200).Body.String(), "Searchable phrase.") {
 		t.Error("stale search index")
 	}
-	if got := client.Get("/assets/site.css", 200).Body.String(); got != "body { color: teal; }" {
+	if got := client.Get("/assets/site.css", 200).Body.String(); got != css {
 		t.Fatal(got)
 	}
 }

@@ -1,3 +1,4 @@
 <a class="row" href="https://github.com/mbriggs/grail/tree/main/examples/store"><span>PostgreSQL</span><div><strong>Stockroom</strong>Reserve inventory and enqueue a restock in the same transaction.</div>↗</a>
 <a class="row" href="https://github.com/mbriggs/grail/tree/main/examples/campfire"><span>SQLite</span><div><strong>Campfire</strong>Follow a chat message from a rich text editor to connected readers.</div>↗</a>
 <a class="row" href="https://github.com/mbriggs/grail/tree/main/examples/sqlite"><span>SQLite</span><div><strong>Inventory</strong>Explore composite keys, nested forms and file handling in a test suite.</div>↗</a>
+<a class="row" href="https://github.com/mbriggs/grail/tree/main/examples/guides"><span>Embedded files</span><div><strong>Grail Guides</strong>Read how this site serves Markdown, typed layouts and fingerprinted assets without a database.</div>↗</a>
