@@ -100,13 +100,24 @@ func TestBotAdministration(t *testing.T) {
 	}
 
 	manager := signedIn(t, app, admin)
-	remove := url.Values{"authenticity_token": {manager.GetToken(path + "/3/edit")}, "_method": {"DELETE"}}
+	csrf = manager.GetToken(path + "/3/edit")
+	reset := webtest.Form(t, "PUT", path+"/3/key", url.Values{"authenticity_token": {csrf}})
+	webtest.AssertRedirect(t, manager.Do(reset, 302), path)
+	rotated, err := accounts.BotCredentials.Find(ctx, db, 3)
+	if err != nil || rotated.Key() == key.Key() {
+		t.Fatal("bot key did not change", err)
+	}
+	if _, err := accounts.AuthenticateBot(ctx, db, rotated.Key()); err != nil {
+		t.Fatal(err)
+	}
+
+	remove := url.Values{"authenticity_token": {csrf}, "_method": {"DELETE"}}
 	manager.Post(path+"/2", remove, 404)
 	webtest.AssertRedirect(t, manager.Post(path+"/3", remove, 302), path)
 	if bot, err := accounts.Users.Find(ctx, db, 3); err != nil || bot.Status != "deactivated" {
 		t.Fatal("bot still active", err)
 	}
-	if _, err := accounts.AuthenticateBot(ctx, db, key.Key()); !errors.Is(err, accounts.ErrUnauthorized) {
+	if _, err := accounts.AuthenticateBot(ctx, db, rotated.Key()); !errors.Is(err, accounts.ErrUnauthorized) {
 		t.Fatal("deleted bot credential", err)
 	}
 	manager.Post(path+"/3", remove, 404)
