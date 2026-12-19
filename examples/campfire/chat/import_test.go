@@ -450,6 +450,28 @@ func TestImportAvatar(t *testing.T) {
 	checkHistory(t, h.db, map[string]int{"avatars": 1, "avatars WHERE version=123 AND data=x'01'": 1, "messages": 10})
 }
 
+func TestDiscordStickerAuthor(t *testing.T) {
+	h := exportHistory(t, "discord")
+	const raw = `{"channel":{"id":"10","name":"general"},"messages":[
+		{"id":"801","timestamp":"2024-01-01T00:00:00Z","author":{"id":"91","name":"Pat"},"content":"","stickers":[{"name":"wave"}]},
+		{"id":"802","timestamp":"2024-01-01T00:00:01Z","author":{"id":"92","name":"Sam"},"type":"GuildMemberJoin","content":""}
+	]}`
+	p, err := imports.Inspect(strings.NewReader(raw), int64(len(raw)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := ImportHistory(t.Context(), h.db, 1, p, 1024); err != nil {
+			t.Fatal(err)
+		}
+		checkHistory(t, h.db, map[string]int{
+			"memberships JOIN users ON users.id=user_id JOIN rooms ON rooms.id=room_id WHERE users.name='Pat' AND rooms.name='general'": 1,
+			"users WHERE name='Sam'": 0,
+			"messages":               0,
+		})
+	}
+}
+
 func TestDiscordAccess(t *testing.T) {
 	h := exportHistory(t, "discord")
 	load := func(channel, id string) {

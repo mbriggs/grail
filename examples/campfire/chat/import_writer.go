@@ -49,9 +49,6 @@ type importedFile struct {
 // Skip known messages before downloads. Recheck under BEGIN IMMEDIATE:
 // another worker can finish while this one is fetching attachments.
 func (h history) write(ctx context.Context, room int64, m imports.Message) error {
-	if len(m.Parts) == 0 && len(m.Files) == 0 {
-		return nil
-	}
 	seen := ImportOrigins.Where(ImportOrigins.KeyColumn.Eq(m.Key))
 	if exists, err := seen.Exists(ctx, h.db); err != nil || exists {
 		return err
@@ -85,6 +82,10 @@ func (h history) write(ctx context.Context, room int64, m imports.Message) error
 			if _, err := tx.ExecContext(ctx, `INSERT INTO memberships(room_id,user_id) VALUES(?,?) ON CONFLICT DO NOTHING`, room, author); err != nil {
 				return err
 			}
+		}
+		// A sticker alone still identifies a participant in the channel.
+		if len(m.Parts) == 0 && len(files) == 0 {
+			return nil
 		}
 		body, err := h.body(ctx, tx, room, m)
 		if err != nil {

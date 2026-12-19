@@ -1010,7 +1010,9 @@ github.com/mbriggs/grail/examples/campfire/imports.TestSlackResume
 github.com/mbriggs/grail/examples/campfire/imports.TestImportMarkup
 github.com/mbriggs/grail/examples/campfire/imports.TestImportMentions
 github.com/mbriggs/grail/examples/campfire/chat.TestImportHistory
+github.com/mbriggs/grail/examples/campfire/chat.TestImportReactionNeedsIdentity
 github.com/mbriggs/grail/examples/campfire/chat.TestDiscordAccess
+github.com/mbriggs/grail/examples/campfire/chat.TestDiscordStickerAuthor
 github.com/mbriggs/grail/examples/campfire/chat.TestSlackDestination
 github.com/mbriggs/grail/examples/campfire/chat.TestSlackDirectMembers
 github.com/mbriggs/grail/examples/campfire/chat.TestImportedSignIn

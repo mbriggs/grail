@@ -305,6 +305,8 @@ conversations distinct even if only one participant is still active.
 Deactivated accounts cannot open the room.
 
 Discord channels become closed rooms for the importer and authors.
+Someone who posted only a sticker still joins the room. Campfire skips
+the sticker without creating a blank message.
 Public threads join their parent room if it has already been imported.
 Private threads and threads without a known parent get separate rooms.
 A mention can create an account but grants no access to a closed room.
