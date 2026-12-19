@@ -9,7 +9,7 @@
 			<fieldset class="flex flex-column center-block">
 				{% if view.Joining %}
 					<legend class="txt-align-center flex gap">
-						<figure class="account-logo avatar"><img src="/account/logo?v={{ view.LogoVersion }}" alt="Account logo" width="300" height="300"></figure>
+						<figure class="account-logo avatar"><img src="{{ view.LogoPath() }}" alt="Account logo" width="300" height="300"></figure>
 						<strong class="txt-large">{{ view.Brand.Name }}</strong>
 					</legend>
 				{% else %}

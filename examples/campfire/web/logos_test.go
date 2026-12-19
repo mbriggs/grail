@@ -160,6 +160,13 @@ func TestAccountLogo(t *testing.T) {
 	if custom == stock || small == logo("?size=small", 192) {
 		t.Fatal("stock logo remained")
 	}
+	// Every representation must keep a version token in a single query value.
+	const version = "brand+1&size=other"
+	if _, err := db.Exec("UPDATE logos SET version=?", version); err != nil {
+		t.Fatal(err)
+	}
+	manifest(name, url.QueryEscape(version))
+	roomLogo(url.QueryEscape(version))
 	member.Post(path, fields(member, "DELETE"), 403)
 	oversized, err := os.ReadFile("testdata/oversized.png")
 	if err != nil {

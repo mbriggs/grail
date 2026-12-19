@@ -104,7 +104,7 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after pushCurs
 	if kind != Direct {
 		n.Title, n.Options.Body = richtext.Truncate(room, 200, "…"), author+": "+text
 	}
-	n.Options.Icon = "/account/logo"
+	n.Options.Icon = paths.LogoPath
 	data := &n.Options.Data
 	data.Path = paths.Room(m.RoomID)
 	data.Room, data.At = m.RoomID, float64(m.CreatedAt)/1e6
@@ -220,7 +220,7 @@ func (j pushJob) test(ctx context.Context, db sqlite.DB) (pushBatch, error) {
 	b.devices = devices
 	b.notice.Title = "Campfire Test"
 	b.notice.Options.Body = rand.Text()
-	b.notice.Options.Icon = "/account/logo"
+	b.notice.Options.Icon = paths.LogoPath
 	b.notice.Options.Data.Path = "/users/me/push_subscriptions"
 	return b, nil
 }

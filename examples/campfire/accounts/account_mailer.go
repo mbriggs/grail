@@ -6,7 +6,6 @@ import (
 	"embed"
 	"errors"
 	"net/mail"
-	"net/url"
 	"time"
 
 	"github.com/mbriggs/grail/calendar"
@@ -30,7 +29,8 @@ type AccountMailer struct {
 type mailBrand struct{ Name, Logo string }
 
 type accountMail struct {
-	Account, LogoVersion                         string
+	Branding
+	Account                                      string
 	FirstName, Button, Link, ResetLink, Lifetime string
 }
 
@@ -60,7 +60,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 		return nil, err
 	}
 	send := func(ctx context.Context, views *mailer.Views[mailBrand, accountMail], page accountMail, id, to, subject string) error {
-		brand := mailBrand{Name: page.Account, Logo: origin + "/account/logo?size=small&v=" + url.QueryEscape(page.LogoVersion)}
+		brand := mailBrand{Name: page.Account, Logo: origin + page.SmallLogoPath()}
 		message, err := views.Render(brand, page, mailer.Message{
 			ID: id + "@" + host, From: from, To: []mail.Address{{Address: to}}, Subject: subject,
 		})
@@ -87,7 +87,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 			return err
 		}
 		page := accountMail{
-			Account: brand.Name, LogoVersion: brand.LogoVersion,
+			Account: brand.Name, Branding: brand.Branding,
 			Button:    "Choose a new password",
 			FirstName: FirstName(user.Name),
 			Link:      origin + paths.Reset(token),

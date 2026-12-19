@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
@@ -31,9 +32,9 @@ type accountPage struct {
 }
 
 func (c *Account) LogoControl() photoControl {
-	control := photoControl{Action: "/account", Field: "account[logo]", Label: "Account logo", Source: "/account/logo?size=small&v=" + c.LogoVersion, Alt: "Account logo", Logo: true}
+	control := photoControl{Action: "/account", Field: "account[logo]", Label: "Account logo", Source: c.SmallLogoPath(), Alt: "Account logo", Logo: true}
 	if c.LogoVersion != "" {
-		control.Delete = "/account/logo"
+		control.Delete = paths.LogoPath
 		control.Remove = "Delete logo"
 	}
 	return control

@@ -22,12 +22,12 @@ func (c *Manifest) Show(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	c.Header().Set("Cache-Control", "no-cache")
-	logo := "/account/logo?v=" + page.LogoVersion
+	logo := page.LogoPath()
 	type fields = map[string]string
 	return web.RenderJSON(map[string]any{
 		"name": cmp.Or(page.Name, "Campfire"),
 		"icons": []fields{
-			{"src": "/account/logo?size=small&v=" + page.LogoVersion, "type": "image/png", "sizes": "192x192"},
+			{"src": page.SmallLogoPath(), "type": "image/png", "sizes": "192x192"},
 			{"src": logo, "type": "image/png", "sizes": "512x512"},
 			{"src": logo, "type": "image/png", "sizes": "512x512", "purpose": "maskable"},
 		},

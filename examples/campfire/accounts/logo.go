@@ -6,12 +6,22 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"net/url"
 
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 )
 
 const LogoLimit = 1 << 20
+
+func (b Branding) LogoPath() string {
+	return paths.LogoPath + "?v=" + url.QueryEscape(b.LogoVersion)
+}
+
+func (b Branding) SmallLogoPath() string {
+	return paths.LogoPath + "?size=small&v=" + url.QueryEscape(b.LogoVersion)
+}
 
 func LogoImage(ctx context.Context, db *sql.DB, small bool) ([]byte, error) {
 	column := Logos.Large

@@ -128,11 +128,11 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	settings.Resource("custom_styles", web.Actions{Edit: styles.Edit, Update: styles.Update})
 	public.HandleFunc("GET /account/custom_styles", styles.Show)
 	logos := Logos{base}.actions()
-	settings.Resource("logo", web.Actions{Destroy: logos.Destroy})
+	root.Resource(paths.Logo, web.Actions{Destroy: logos.Destroy})
 	// Cacheable public reads must not issue a CSRF cookie.
 	manifest := web.BindActions(Manifest{DB: base.DB}, web.Methods[*Manifest]{Show: (*Manifest).Show})
 	public.HandleFunc("GET /webmanifest.json", manifest.Show)
-	public.HandleFunc("GET /account/logo", logos.Show)
+	public.HandleFunc("GET "+paths.LogoPath, logos.Show)
 	people := People{ApplicationController: base}.actions()
 	settings.Resources("users", "id", web.Actions{Index: people.Index, Update: people.Update, Destroy: people.Destroy})
 	users := root.Resources("users", "id", web.Actions{Show: people.Show})
