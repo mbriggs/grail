@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
 )
 
 var errSuperseded = errors.New("import claim expired")
@@ -100,29 +101,47 @@ func refreshImports(ctx context.Context, tx *sqlite.Tx) error {
 }
 
 func (r ImportRun) finish(ctx context.Context, db *sql.DB, cause error) error {
-	status, reason := "completed", ""
-	if cause != nil {
-		status = "failed"
-		switch {
-		case errors.Is(cause, imports.ErrUnreadable):
-			reason = "unreadable"
-		case errors.Is(cause, imports.ErrTooLarge):
-			reason = "too_large"
-		default:
-			reason = "crashed"
-		}
+	// A superseded write is harmless only if its rollback succeeded.
+	var reason string
+	switch {
+	case report.IsOnly(cause, errSuperseded):
+		return nil
+	case report.IsOnly(cause, imports.ErrUnreadable):
+		reason = "unreadable"
+	case report.IsOnly(cause, imports.ErrTooLarge):
+		reason = "too_large"
+	case cause != nil:
+		reason = "crashed"
 	}
-	err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+	err := r.recordOutcome(ctx, db, reason)
+	if report.IsOnly(err, errSuperseded) {
+		err = nil
+	}
+	if reason == "crashed" {
+		if err != nil {
+			return errors.Join(cause, err)
+		}
+		return cause
+	}
+	return err
+}
+
+func (r ImportRun) recordOutcome(ctx context.Context, db *sql.DB, reason string) error {
+	status := "completed"
+	if reason != "" {
+		status = "failed"
+	}
+	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		if err := r.publish(ctx, tx, ImportRuns.Status.Set(status), ImportRuns.Failure.Set(reason)); err != nil {
 			return err
 		}
-		if cause == nil {
+		if status == "completed" {
 			if _, err := ImportParts.Where(ImportParts.ImportRunID.Eq(r.ID)).DeleteAll(ctx, tx); err != nil {
 				return err
 			}
 		}
 		next, err := ImportRuns.Where(ImportRuns.Status.Eq("pending")).FirstPtr(ctx, tx)
-		if errors.Is(err, sql.ErrNoRows) {
+		if report.IsOnly(err, sql.ErrNoRows) {
 			return nil
 		}
 		if err != nil {
@@ -130,13 +149,6 @@ func (r ImportRun) finish(ctx context.Context, db *sql.DB, cause error) error {
 		}
 		return importQueue.Enqueue(ctx, tx, next.ID)
 	})
-	if errors.Is(err, errSuperseded) {
-		return nil
-	}
-	if err == nil && reason == "crashed" {
-		return cause
-	}
-	return err
 }
 
 func (h history) change(ctx context.Context, fn func(*sqlite.Tx) error) error {

@@ -12,7 +12,10 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/imports"
 	"github.com/mbriggs/grail/examples/campfire/testdata"
+	"github.com/mbriggs/grail/internal/sqlitefile"
+	fault "github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/storage"
+	"github.com/mbriggs/grail/testdb"
 )
 
 func importArchive(t *testing.T) *storage.Upload {
@@ -164,11 +167,16 @@ func TestImportFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	crash := errors.New("lost archive")
+	mixed := errors.Join(imports.ErrUnreadable, crash)
 	for _, tc := range []struct {
 		cause  error
 		reason string
 		want   error
-	}{{imports.ErrTooLarge, "too_large", nil}, {crash, "crashed", crash}} {
+	}{
+		{imports.ErrTooLarge, "too_large", nil},
+		{crash, "crashed", crash},
+		{mixed, "crashed", mixed},
+	} {
 		if _, err := RetryImport(ctx, db, 1, id); err != nil {
 			t.Fatal(err)
 		}
@@ -236,6 +244,28 @@ func TestImportTakeover(t *testing.T) {
 	}
 	if err := first.progress(ctx, db); !errors.Is(err, errSuperseded) {
 		t.Fatal("previous worker still owns the import", err)
+	}
+	dsn, err := sqlitefile.ApplicationDSN(testdb.SQLitePath(t, db), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lost := errors.New("lost rollback reply")
+	worker := sql.OpenDB(fault.SQLiteReplies{Base: db.Driver(), DSN: dsn, Rollback: func(err error) error {
+		return errors.Join(err, lost)
+	}})
+	defer worker.Close()
+	if err := first.finish(ctx, worker, errSuperseded); err != nil {
+		t.Errorf("a cleanly superseded write needs no further transaction: %v", err)
+	}
+	if err := first.finish(ctx, worker, nil); !errors.Is(err, errSuperseded) || !errors.Is(err, lost) {
+		t.Errorf("lost failure while releasing stale claim: %v", err)
+	}
+	if err := first.finish(ctx, db, errors.Join(errSuperseded, lost)); !errors.Is(err, lost) {
+		t.Errorf("lost failure from stale import write: %v", err)
+	}
+	crash := errors.New("processing failed")
+	if err := first.finish(ctx, worker, crash); !errors.Is(err, crash) || !errors.Is(err, lost) {
+		t.Errorf("lost processing or rollback failure: %v", err)
 	}
 	if err := first.finish(ctx, db, nil); err != nil {
 		t.Fatal(err)
