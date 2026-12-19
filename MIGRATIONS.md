@@ -132,6 +132,8 @@ the index and any other constraints in the rebuilt schema.
 
 Planning reads the environment and history in one read-only snapshot and releases it before opening migration scripts. An up-to-date application can run `db:migrate` alongside an ordinary SQLite writer. Unlike Rails' `Migrator` constructor, Grail defers history table creation until a migration runs or the application explicitly prepares the database.
 
+SQLite schema reads wait up to five seconds for transient locks, including WAL recovery when a server and worker start together. Migration writers still request the write lock without waiting.
+
 Each direction of each migration runs on a fresh connection with foreign keys enabled. BEGIN IMMEDIATE takes the writer lock before the runner compares the complete version set to its plan. A competing writer or a changed history returns an error matching migrate.ErrLocked. Retry the operation after the other writer finishes. DDL, data and the recorded version commit together. Earlier successful versions survive failure. The runner owns the outer transaction. Use trusted SQL and omit top-level BEGIN, COMMIT, END and ROLLBACK.
 
 Within that transaction, migrations and seeds can use SQLite's named savepoints. As in Active Record's `test_using_named_savepoints`, rolling back to a savepoint preserves earlier changes and leaves the savepoint open. Releasing it keeps the remaining changes subject to the outer commit.

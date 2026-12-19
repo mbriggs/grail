@@ -20,12 +20,13 @@ func DefaultPath(env string) (string, error) {
 	return filepath.Join("db", env+".sqlite3"), nil
 }
 
+// Open gives schema readers the application busy timeout for WAL recovery.
+// Migration writers may create the database and fail fast on contention.
 func Open(path string, readOnly bool) (*sql.DB, error) {
-	mode := "rwc"
 	if readOnly {
-		mode = "ro"
+		return OpenExisting(path, true)
 	}
-	return open(path, url.Values{"mode": {mode}})
+	return open(path, url.Values{"mode": {"rwc"}})
 }
 
 // OpenExisting waits for short-lived application locks without creating a

@@ -91,3 +91,16 @@ the sale transaction to the queue. The chapter verifies the nested
 rollback and crossing the threshold once in two sales from five
 to three. Keep the stock rule local. The same transaction shape
 works for other queues and for [inventory labels](../../examples/sqlite/stock.go).
+
+## Concurrent startup
+
+The external walkthrough on `bdd7f1b4` failed during
+`bin/grail server --worker ./cmd/passwords` with SQLite extended
+code 261 (busy recovery). Both binaries check the migration history.
+Their read-only connections had zero busy timeout. Rails Campfire
+sets a 5000 ms timeout in `config/database.yml` and the Rails SQLite
+adapter applies it to the connection. Grail now uses the existing
+read-only opener with the same timeout for startup and inspection.
+TestSQLiteStartupLockPolicy failed twice on fresh reads before the
+change and passed afterward. A competing migration writer still
+fails immediately. No application configuration or new API is needed.
