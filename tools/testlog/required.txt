@@ -885,6 +885,7 @@ github.com/mbriggs/grail/webpush.TestSignedRequest
 github.com/mbriggs/grail/webpush.TestPushProviders
 github.com/mbriggs/grail/webpush.TestPushProviderDeadline
 github.com/mbriggs/grail/webpush.TestPinnedPush
+github.com/mbriggs/grail/webpush.TestDeliveryPolicy
 github.com/mbriggs/grail/webpush.TestPushBursts
 github.com/mbriggs/grail/webpush.TestPushLostReply
 github.com/mbriggs/grail/webpush.TestPushHostIsolation

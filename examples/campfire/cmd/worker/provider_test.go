@@ -33,32 +33,38 @@ func TestPushDeliveryAddress(t *testing.T) {
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
-	sender, err := webpush.New("yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw", "mailto:ops@example.org")
+	key, private, err := webpush.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	push, err := newProvider(key, private, "mailto:ops@example.org")
 	if err != nil {
 		t.Fatal(err)
 	}
 	const endpoint = "https://web.push.apple.com/one"
 	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
- VALUES(1,?,?,'AAAAAAAAAAAAAAAAAAAAAA','test',1,1)`, endpoint, sender.PublicKey()); err != nil {
+ VALUES(1,?,?,'AAAAAAAAAAAAAAAAAAAAAA','test',1,1)`, endpoint, key); err != nil {
 		t.Fatal(err)
 	}
 	var lookups, sends int
 	public := netip.MustParseAddr("8.8.8.8")
 	answer := public
-	poll := provider{sender, func(_ context.Context, _, host string) ([]netip.Addr, error) {
+	push.providers.Resolver.LookupNetIP = func(_ context.Context, _, host string) ([]netip.Addr, error) {
 		lookups++
 		if host != "web.push.apple.com" {
 			t.Error(host)
 		}
 		return []netip.Addr{answer}, nil
-	}, func(r *http.Request, ip netip.Addr) error {
+	}
+	push.providers.Transport = func(r *http.Request, ip netip.Addr) error {
 		defer r.Body.Close()
 		sends++
 		if ip != public || r.URL.String() != endpoint {
 			t.Error("unexpected destination", ip)
 		}
 		return nil
-	}}.poll(db)
+	}
+	poll := push.poll(db)
 	for _, tc := range []struct {
 		endpoint       string
 		addr           netip.Addr

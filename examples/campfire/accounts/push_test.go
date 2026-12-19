@@ -14,13 +14,18 @@ func publicAnswer(context.Context, string, string) ([]netip.Addr, error) {
 }
 
 func TestPushEndpoint(t *testing.T) {
+	// Invalid endpoints must fail before registration opens a transaction.
+	register := func(ctx context.Context, endpoint string, lookup LookupIP) error {
+		s := PushSubscription{Endpoint: endpoint, P256dhKey: "key", AuthKey: "auth"}
+		return s.Register(ctx, nil, "", lookup)
+	}
 	t.Run("lookup budget", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()
 			s := PushSubscription{Endpoint: "https://web.push.apple.com/device"}
 			start := time.Now()
-			_, err := s.Resolve(ctx, func(ctx context.Context, _, _ string) ([]netip.Addr, error) {
+			err := register(ctx, s.Endpoint, func(ctx context.Context, _, _ string) ([]netip.Addr, error) {
 				<-ctx.Done()
 				return nil, ctx.Err()
 			})
@@ -32,12 +37,12 @@ func TestPushEndpoint(t *testing.T) {
 	ctx := t.Context()
 	for _, host := range []string{"jmt17.google.com", "fcm.googleapis.com", "Updates.Push.Services.Mozilla.com", "web.push.apple.com:443", "db.notify.windows.com"} {
 		s := PushSubscription{Endpoint: "https://" + host + "/receive"}
-		if ip, err := s.Resolve(ctx, publicAnswer); err != nil || ip.String() != "8.8.8.8" {
+		if ip, err := PushProviders(publicAnswer).Resolve(ctx, s.Endpoint); err != nil || ip.String() != "8.8.8.8" {
 			t.Fatal(host, ip, err)
 		}
 	}
 	for _, endpoint := range []string{"", "http://fcm.googleapis.com", "https://badfcm.googleapis.com", "https://fcm.googleapis.com.example.org", "https://x@fcm.googleapis.com", "https://fcm.googleapis.com:444", "https://fcm.googleapis.com/#secret"} {
-		_, err := (PushSubscription{Endpoint: endpoint}).Resolve(ctx, func(context.Context, string, string) ([]netip.Addr, error) {
+		err := register(ctx, endpoint, func(context.Context, string, string) ([]netip.Addr, error) {
 			t.Fatal("looked up", endpoint)
 			return nil, nil
 		})
@@ -46,7 +51,7 @@ func TestPushEndpoint(t *testing.T) {
 		}
 	}
 	for _, answer := range []string{"", "127.0.0.1", "169.254.169.254", "168.63.129.16", "100.64.0.1", "192.168.0.1", "::1", "::ffff:10.1.1.1", "fc00::1", "2001:db8::1", "fe80::1%en0"} {
-		_, err := (PushSubscription{Endpoint: "https://web.push.apple.com/x"}).Resolve(ctx, func(context.Context, string, string) ([]netip.Addr, error) {
+		err := register(ctx, "https://web.push.apple.com/x", func(context.Context, string, string) ([]netip.Addr, error) {
 			if answer == "" {
 				return nil, errors.New("not found")
 			}

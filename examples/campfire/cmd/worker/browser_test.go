@@ -44,7 +44,6 @@ func TestBrowserPushDelivery(t *testing.T) {
 	check(err)
 	push, err := newProvider(public+"=", private+"=", "mailto:ops@example.org")
 	check(err)
-	sender := push.sender
 	t.Setenv("VAPID_PUBLIC_KEY", public+"=")
 	app, err := web.Routes(db)
 	check(err)
@@ -53,10 +52,10 @@ func TestBrowserPushDelivery(t *testing.T) {
 	defer app.Sockets.Shutdown(ctx)
 	const endpoint = "https://web.push.apple.com/browser"
 	captured := make(chan []byte, 1)
-	lookup := func(context.Context, string, string) ([]netip.Addr, error) {
+	push.providers.Resolver.LookupNetIP = func(context.Context, string, string) ([]netip.Addr, error) {
 		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
 	}
-	poll := provider{sender, lookup, func(req *http.Request, ip netip.Addr) error {
+	push.providers.Transport = func(req *http.Request, ip netip.Addr) error {
 		defer req.Body.Close()
 		if req.URL.String() != endpoint || ip.String() != "8.8.8.8" || req.Header.Get("Urgency") != "high" || req.Header.Get("Authorization") == "" {
 			t.Error("unexpected delivery")
@@ -71,7 +70,8 @@ func TestBrowserPushDelivery(t *testing.T) {
 			t.Error("duplicate delivery")
 		}
 		return nil
-	}}.poll(db)
+	}
+	poll := push.poll(db)
 	// The browser owns the private key. Only its public subscription and
 	// the provider's encrypted request cross this test boundary.
 	mux := http.NewServeMux()

@@ -76,13 +76,34 @@ func (p *connections) transport(ip netip.Addr) *http.Transport {
 	return tr
 }
 
-// Send delivers a Request to an address just resolved and approved by
-// the caller for this endpoint. TLS still authenticates the original host.
-// Redirects and environment proxies are disabled. Set a context deadline
-// on Request to bound the entire exchange.
-func (s *Sender) Send(req *http.Request, ip netip.Addr) error {
-	if s == nil || s.key == nil || req == nil || req.URL == nil || req.URL.Scheme != "https" || !ip.IsValid() {
-		return errors.New("webpush: invalid destination")
+// Notification supplies a browser subscription and the plaintext for one
+// delivery. Urgency and TTL (seconds) default to the service's urgency and
+// four weeks. Set TTL to "0" to require immediate delivery.
+type Notification struct {
+	Endpoint, P256dh, Auth string
+	Payload                []byte
+	Urgency, TTL           string
+}
+
+// Send checks the current provider address before preparing the request,
+// even when reusing a connection. Set a deadline on ctx to bound delivery.
+func (s *Sender) Send(ctx context.Context, providers Providers, n Notification) error {
+	ip, err := providers.Resolve(ctx, n.Endpoint)
+	if err != nil {
+		return err
+	}
+	req, err := s.request(ctx, n.Endpoint, n.P256dh, n.Auth, n.Payload)
+	if err != nil {
+		return err
+	}
+	if n.Urgency != "" {
+		req.Header.Set("Urgency", n.Urgency)
+	}
+	if n.TTL != "" {
+		req.Header.Set("TTL", n.TTL)
+	}
+	if providers.Transport != nil {
+		return providers.Transport(req, ip)
 	}
 	// RoundTrip never follows redirects. Neither errors nor responses may
 	// expose the capability URL or provider response body in diagnostics.

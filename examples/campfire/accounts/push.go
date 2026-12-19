@@ -16,24 +16,19 @@ var ErrPushEndpoint = errors.New("invalid push subscription")
 
 type LookupIP func(context.Context, string, string) ([]netip.Addr, error)
 
-func (s PushSubscription) Resolve(ctx context.Context, lookup LookupIP) (netip.Addr, error) {
-	providers := webpush.Providers{
+func PushProviders(lookup LookupIP) webpush.Providers {
+	return webpush.Providers{
 		Domains:  []string{"jmt17.google.com", "fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com", "notify.windows.com"},
 		Resolver: publichttp.Transport{LookupNetIP: lookup, Timeout: 5 * time.Second},
 	}
-	ip, err := providers.Resolve(ctx, s.Endpoint)
-	if err != nil {
-		return netip.Addr{}, ErrPushEndpoint
-	}
-	return ip, nil
 }
 
 func (s PushSubscription) Register(ctx context.Context, db *sql.DB, token string, lookup LookupIP) error {
 	if s.P256dhKey == "" || s.AuthKey == "" || len(s.Endpoint) > 4096 || len(s.P256dhKey) > 512 || len(s.AuthKey) > 512 {
 		return ErrPushEndpoint
 	}
-	if _, err := s.Resolve(ctx, lookup); err != nil {
-		return err
+	if _, err := PushProviders(lookup).Resolve(ctx, s.Endpoint); err != nil {
+		return ErrPushEndpoint
 	}
 	// DNS can take seconds. Only reserve the writer after it finishes, then
 	// recheck the session and deduplicate concurrent registrations atomically.

@@ -24,24 +24,21 @@ defer sender.CloseIdleConnections()
 
 List the push services your application accepts. Each entry permits that
 domain and its subdomains over HTTPS on port 443. An empty list accepts
-nothing. Call `Resolve` when registering a device, then repeat the lookup
-after authorizing each delivery against current account and device state.
-Use the returned public address for that delivery alone.
+nothing. Check `_, err := providers.Resolve(ctx, endpoint)` before saving a
+subscription. Keep the endpoint and discard the address.
+
+After checking current account and device access, pass the same provider
+policy to `Send`. It resolves the endpoint again for each notification,
+including deliveries that can reuse an open connection.
 
 ```go
 providers := webpush.Providers{Domains: []string{"web.push.apple.com", "fcm.googleapis.com"}}
 ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 defer cancel()
-ip, err := providers.Resolve(ctx, endpoint)
-if err != nil {
-    return err
-}
-req, err := sender.Request(ctx, endpoint, p256dh, auth, payload)
-if err != nil {
-    return err
-}
-req.Header.Set("Urgency", "high")
-return sender.Send(req, ip)
+return sender.Send(ctx, providers, webpush.Notification{
+    Endpoint: endpoint, P256dh: p256dh, Auth: auth,
+    Payload: payload, Urgency: "high",
+})
 ```
 
 The encrypted body fits one 4096-byte record with up to 3993 payload
@@ -53,8 +50,10 @@ not been renewed. Other HTTP failures retain their status. For example,
 `errors.Is(err, webpush.StatusError(429))` identifies a rate limit.
 Check for context cancellation before scheduling a retry.
 A lost response can mean the provider already accepted the notification.
-Leave idempotency headers unset unless the provider actually deduplicates
-requests. They can cause Go to replay a POST after a lost response.
+
+For offline tests, set `providers.Resolver.LookupNetIP` to a predictable
+lookup and `providers.Transport` to a function that captures the encrypted
+request and closes its body. Both run through the same provider checks.
 
 The sender retains pools for up to 15 approved IP addresses, with up to
 10 idle connections per pool for 30 seconds. Reuse requires the same

@@ -3,6 +3,7 @@ package webpush
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"strings"
@@ -15,6 +16,10 @@ import (
 type Providers struct {
 	Domains  []string
 	Resolver publichttp.Transport
+	// Transport optionally accepts the encrypted request and approved
+	// address, for example to capture a delivery in a test. It must close
+	// the body. Leave nil for pinned HTTPS delivery without redirects.
+	Transport func(*http.Request, netip.Addr) error
 }
 
 var errEndpoint = errors.New("webpush: invalid endpoint")
@@ -27,9 +32,9 @@ func parseEndpoint(raw string) (*url.URL, error) {
 	return u, nil
 }
 
-// Resolve checks the endpoint and selects a public address. Call it at
-// registration and again before each delivery. Pass the fresh address
-// directly to Sender.Send. Errors omit the subscription URL.
+// Resolve checks the endpoint and selects a public address. Use it at
+// registration. Sender.Send repeats the check before delivery. Errors
+// omit the subscription URL.
 func (p Providers) Resolve(ctx context.Context, endpoint string) (netip.Addr, error) {
 	u, err := parseEndpoint(endpoint)
 	if err != nil || strings.HasSuffix(u.Host, ":") || (u.Port() != "" && u.Port() != "443") {

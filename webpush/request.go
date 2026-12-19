@@ -53,10 +53,7 @@ func New(private, contact string) (*Sender, error) {
 // PublicKey is the applicationServerKey for PushManager.subscribe.
 func (s *Sender) PublicKey() string { return s.public }
 
-// Request returns a POST with a four-week TTL. Set TTL and Urgency on
-// the request as needed. Validate the destination before dialing, disable
-// redirects and keep the endpoint and Authorization header out of logs.
-func (s *Sender) Request(ctx context.Context, endpoint, p256dh, auth string, payload []byte) (*http.Request, error) {
+func (s *Sender) request(ctx context.Context, endpoint, p256dh, auth string, payload []byte) (*http.Request, error) {
 	if s == nil || s.key == nil {
 		return nil, errors.New("webpush: missing signing key")
 	}

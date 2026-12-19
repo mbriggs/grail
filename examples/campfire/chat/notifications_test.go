@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/netip"
 	"strings"
 	"sync"
@@ -504,13 +505,23 @@ func TestPushPayloadSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	services := accounts.PushProviders(func(context.Context, string, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
+	})
+	services.Transport = func(req *http.Request, _ netip.Addr) error {
+		defer req.Body.Close()
+		if req.ContentLength > 4096 || req.ContentLength < 103 {
+			t.Errorf("invalid push record size: %d", req.ContentLength)
+		}
+		return nil
+	}
 	var got notification
 	poll := PushMessages(db, func(ctx context.Context, _ accounts.PushSubscription, payload []byte) error {
-		req, err := sender.Request(ctx, "https://web.push.apple.com/one", public, "AAAAAAAAAAAAAAAAAAAAAA", payload)
+		err := sender.Send(ctx, services, webpush.Notification{
+			Endpoint: "https://web.push.apple.com/one", P256dh: public, Auth: "AAAAAAAAAAAAAAAAAAAAAA", Payload: payload,
+		})
 		if err != nil {
 			t.Errorf("cannot encrypt %d bytes: %v", len(payload), err)
-		} else {
-			req.Body.Close()
 		}
 		if err := json.Unmarshal(payload, &got); err != nil {
 			t.Error(err)

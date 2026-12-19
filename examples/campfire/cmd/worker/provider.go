@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"net/http"
-	"net/netip"
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -25,31 +23,24 @@ func newProvider(public, private, contact string) (provider, error) {
 	if err != nil || sender.PublicKey() != key {
 		return provider{}, errors.New("VAPID_PUBLIC_KEY does not match VAPID_PRIVATE_KEY")
 	}
-	return provider{sender: sender, send: sender.Send}, nil
+	return provider{sender: sender, providers: accounts.PushProviders(nil)}, nil
 }
 
 type provider struct {
-	sender *webpush.Sender
-	lookup accounts.LookupIP
-	send   func(*http.Request, netip.Addr) error
+	sender    *webpush.Sender
+	providers webpush.Providers
 }
 
 func (p provider) poll(db *sql.DB) job.Poll {
 	return chat.PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, payload []byte) error {
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
-		ip, err := s.Resolve(ctx, p.lookup)
-		if err != nil {
-			return err
-		}
-		req, err := p.sender.Request(ctx, s.Endpoint, s.P256dhKey, s.AuthKey, payload)
+		err := p.sender.Send(ctx, p.providers, webpush.Notification{
+			Endpoint: s.Endpoint, P256dh: s.P256dhKey, Auth: s.AuthKey, Payload: payload, Urgency: "high",
+		})
 		if errors.Is(err, webpush.ErrSubscription) {
 			return webpush.ErrExpired
 		}
-		if err != nil {
-			return err
-		}
-		req.Header.Set("Urgency", "high")
-		return p.send(req, ip)
+		return err
 	})
 }

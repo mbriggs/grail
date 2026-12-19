@@ -59,7 +59,7 @@ func TestSignedRequest(t *testing.T) {
 	const endpoint = "https://Push.Example.org:443/device?secret"
 	var last []byte
 	for range 2 {
-		req, err := s.Request(t.Context(), endpoint, browserKey, authKey, make([]byte, 3993))
+		req, err := s.request(t.Context(), endpoint, browserKey, authKey, make([]byte, 3993))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -90,11 +90,11 @@ func TestSignedRequest(t *testing.T) {
 			t.Fatal("invalid signature")
 		}
 	}
-	if _, err := s.Request(t.Context(), endpoint, browserKey, authKey, make([]byte, 3994)); err == nil {
+	if _, err := s.request(t.Context(), endpoint, browserKey, authKey, make([]byte, 3994)); err == nil {
 		t.Fatal("oversize")
 	}
 	for _, p := range [][2]string{{"!", authKey}, {"AA", authKey}, {browserKey, "AA"}} {
-		if _, err := s.Request(t.Context(), endpoint, p[0], p[1], nil); !errors.Is(err, ErrSubscription) {
+		if _, err := s.request(t.Context(), endpoint, p[0], p[1], nil); !errors.Is(err, ErrSubscription) {
 			t.Fatal(err)
 		}
 	}
@@ -112,11 +112,11 @@ func TestInvalidPushInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, endpoint := range []string{"%", "https:///secret", "http://example.org/secret", "https://user@example.org/secret", "https://example.org/#secret"} {
-		if _, err := s.Request(t.Context(), endpoint, browserKey, authKey, nil); err == nil || strings.Contains(err.Error(), "secret") {
+		if _, err := s.request(t.Context(), endpoint, browserKey, authKey, nil); err == nil || strings.Contains(err.Error(), "secret") {
 			t.Fatal("invalid endpoint accepted or leaked")
 		}
 	}
-	if _, err := (&Sender{}).Request(t.Context(), "https://example.org", browserKey, authKey, nil); err == nil {
+	if _, err := (&Sender{}).request(t.Context(), "https://example.org", browserKey, authKey, nil); err == nil {
 		t.Fatal("zero sender")
 	}
 }
@@ -134,7 +134,7 @@ func BenchmarkPushRequest(b *testing.B) {
 			payload := bytes.Repeat([]byte("a"), 300)
 			b.ReportAllocs()
 			for b.Loop() {
-				req, err := s.Request(b.Context(), "https://example.org/device", tc.key, authKey, payload)
+				req, err := s.request(b.Context(), "https://example.org/device", tc.key, authKey, payload)
 				if !errors.Is(err, tc.want) {
 					b.Fatal(err)
 				}

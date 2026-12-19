@@ -17,6 +17,15 @@ import (
 	"time"
 )
 
+// Keep DNS and all dials local to the test.
+func testProviders(host string, ip netip.Addr) Providers {
+	p := Providers{Domains: []string{host}}
+	p.Resolver.LookupNetIP = func(context.Context, string, string) ([]netip.Addr, error) {
+		return []netip.Addr{ip}, nil
+	}
+	return p
+}
+
 func TestPinnedPush(t *testing.T) {
 	t.Setenv("HTTPS_PROXY", "http://invalid.example:8080")
 	s, err := New(privateKey, "https://app.example/contact")
@@ -48,11 +57,11 @@ func TestPinnedPush(t *testing.T) {
 	defer server.Close()
 	roots := x509.NewCertPool()
 	roots.AddCert(server.Certificate())
-	first, second := netip.MustParseAddr("192.0.2.1"), netip.MustParseAddr("2001:db8::2")
+	first, second := netip.MustParseAddr("8.8.8.8"), netip.MustParseAddr("2606:4700:4700::1111")
 	s.connections.dial = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		want := "192.0.2.1:443"
+		want := "8.8.8.8:443"
 		if dials.Add(1) > 1 {
-			want = "[2001:db8::2]:443"
+			want = "[2606:4700:4700::1111]:443"
 		}
 		if addr != want {
 			t.Errorf("dial %q want %q", addr, want)
@@ -65,13 +74,18 @@ func TestPinnedPush(t *testing.T) {
 		defer tr.CloseIdleConnections()
 	}
 	send := func(path string, ip netip.Addr) error {
-		req, err := s.Request(t.Context(), "https://example.com/"+path+"?secret", browserKey, authKey, []byte("hello"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		return s.Send(req, ip)
+		return s.Send(t.Context(), testProviders("example.com", ip), Notification{
+			Endpoint: "https://example.com/" + path + "?secret", P256dh: browserKey, Auth: authKey, Payload: []byte("hello"),
+		})
 	}
-	for _, ip := range []netip.Addr{first, first, second} {
+	if err := send("ok", first); err != nil {
+		t.Fatal(err)
+	}
+	// A warm connection must not bypass a changed DNS answer.
+	if err := send("secret", netip.MustParseAddr("10.0.0.5")); err == nil || strings.Contains(err.Error(), "secret") || calls.Load() != 1 || dials.Load() != 1 {
+		t.Fatal("used a stale address", err, calls.Load(), dials.Load())
+	}
+	for _, ip := range []netip.Addr{first, second} {
 		if err := send("ok", ip); err != nil {
 			t.Fatal(err)
 		}
@@ -192,7 +206,7 @@ func pushService(t *testing.T, handle http.HandlerFunc) (func(context.Context, s
 		handle(w, r)
 	}))
 	t.Cleanup(server.Close)
-	ip := netip.MustParseAddr("192.0.2.1")
+	ip := netip.MustParseAddr("8.8.8.8")
 	var dials atomic.Int32
 	s.connections.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
 		dials.Add(1)
@@ -204,11 +218,9 @@ func pushService(t *testing.T, handle http.HandlerFunc) (func(context.Context, s
 	tr.TLSClientConfig = &tls.Config{RootCAs: roots}
 	t.Cleanup(tr.CloseIdleConnections)
 	return func(ctx context.Context, host string) error {
-		req, err := s.Request(ctx, "https://"+host+"/push", browserKey, authKey, []byte("hello"))
-		if err != nil {
-			return err
-		}
-		return s.Send(req, ip)
+		return s.Send(ctx, testProviders(host, ip), Notification{
+			Endpoint: "https://" + host + "/push", P256dh: browserKey, Auth: authKey, Payload: []byte("hello"),
+		})
 	}, &dials
 }
 
@@ -221,5 +233,37 @@ func TestPushCancellation(t *testing.T) {
 	})
 	if err := send(ctx, "example.com"); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+func TestDeliveryPolicy(t *testing.T) {
+	s, err := New(privateKey, "mailto:ops@example.org")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	n := Notification{Endpoint: "https://example.com/secret", P256dh: browserKey, Auth: authKey, Payload: []byte("alert"), TTL: "0", Urgency: "low"}
+	ip := netip.MustParseAddr("8.8.8.8")
+	providers := testProviders("example.com", ip)
+	sends := 0
+	providers.Transport = func(req *http.Request, addr netip.Addr) error {
+		defer req.Body.Close()
+		sends++
+		if addr != ip || req.URL.String() != n.Endpoint || req.Header.Get("TTL") != "0" || req.Header.Get("Urgency") != "low" || req.ContentLength != 108 {
+			t.Error("incorrect delivery")
+		}
+		return StatusError(429)
+	}
+	if err := s.Send(ctx, providers, n); !errors.Is(err, StatusError(429)) || sends != 1 {
+		t.Fatal(err, sends)
+	}
+	n.P256dh = "invalid"
+	if err := s.Send(ctx, providers, n); !errors.Is(err, ErrSubscription) || sends != 1 {
+		t.Fatal(err, sends)
+	}
+	// A policy rejection must precede even inspecting the subscription keys.
+	providers.Domains = nil
+	if err := s.Send(ctx, providers, n); !errors.Is(err, errEndpoint) || sends != 1 {
+		t.Fatal(err, sends)
 	}
 }

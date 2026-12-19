@@ -59,11 +59,11 @@ func TestPushReconnect(t *testing.T) {
 	other.StartTLS()
 	defer other.Close()
 	roots.AddCert(other.Certificate())
-	ip := netip.MustParseAddr("192.0.2.1")
+	ip := netip.MustParseAddr("8.8.8.8")
 	sender.connections.transport(ip).TLSClientConfig = &tls.Config{RootCAs: roots}
 	closed := make(chan struct{}, 2)
 	sender.connections.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
-		if address != "192.0.2.1:443" {
+		if address != "8.8.8.8:443" {
 			t.Errorf("unexpected destination %s", address)
 		}
 		target := service
@@ -82,12 +82,9 @@ func TestPushReconnect(t *testing.T) {
 		})}, nil
 	}
 	send := func(addr netip.Addr) error {
-		req, err := sender.Request(t.Context(), "https://example.com/secret", browserKey, authKey, []byte("hello"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer req.Body.Close()
-		return sender.Send(req, addr)
+		return sender.Send(t.Context(), testProviders("example.com", addr), Notification{
+			Endpoint: "https://example.com/secret", P256dh: browserKey, Auth: authKey, Payload: []byte("hello"),
+		})
 	}
 	if send(netip.Addr{}) == nil || dials.Load() != 0 {
 		t.Fatal("unpinned push")

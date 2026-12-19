@@ -3019,20 +3019,21 @@ Use [webpush](webpush/README.md) for Web Push encryption, VAPID and
 pinned HTTPS delivery. Once delegates those tasks to the web-push gem
 and WebPush::Connections. Grail uses the Go standard library. The
 application lists provider domains, chooses urgency and manages
-subscription expiry. Use `webpush.Providers.Resolve` at registration
-and before each send to enforce HTTPS, port 443, domain boundaries
-and public addresses. Pass that address to `Send` without another lookup.
-The transport pools by IP and host, preserves TLS hostname checks and
-never follows redirects.
+subscription expiry. Use `webpush.Providers.Resolve` at registration.
+Pass that policy to `Sender.Send`, which resolves the request endpoint
+at delivery and pins the result. Applications no longer carry an address
+between calls. The transport pools by IP and host, preserves TLS hostname
+checks and never follows redirects.
 The worker closes idle connections on exit. As in Once's web-push
 3.1.0, only 410 signals expiry. A 404, rate limit or TLS failure
 cannot establish that the device unsubscribed. Expose HTTP status
 without logging subscription URLs or response bodies.
 
-A generated SQLite shop prepared a stock alert with New and Request.
-Campfire adds Send, current membership and signed mention checks,
-browser badges and session revocation. Its worker keeps the private
-key out of the web process, so even the test button queues a job.
+A generated SQLite shop rejected a stock alert after the service address
+changed between registration and delivery. Campfire adds membership
+and signed mention checks, browser badges and session revocation. Its
+worker keeps the private key out of the web process, so even the test
+button queues a job.
 Message publication checks for devices once and enqueues one job in
 the same transaction when present. Once queues a batch on a thread pool.
 Campfire reads only the ten devices it can send to concurrently. It
@@ -3043,17 +3044,15 @@ Paging by member and device keeps SQLite from sorting the whole room
 for each group. Provider failures are reported per device. A worker
 crash can repeat a delivery.
 
-The package adds 255 production lines and no generator changes. The
-worker adapter takes 54 lines including injectable DNS and delivery. There was no previous delivery path in
-the replacement. A 300-byte preview took 16,519 B and 173 allocations
-per request on darwin/arm64, an invalid key 161 B and three allocations.
-Build and binary deltas remain unmeasured.
-
-Sharing provider checks removed 17 Campfire lines and added 54 library
-lines and 70 library test lines. No generator or SQL changes. With a
-fixed resolver, the median of three 300 ms runs went from 688 to 762 ns
-per accepted endpoint, both at 536 bytes and eight allocations. Build
-and binary impact remain unmeasured.
+Compared with `a55d60cb`, one `Send` with a `Notification` replaces
+manual resolution, request preparation and IP handoff. Tests can capture
+the encrypted request after provider checks. Campfire drops 14 production
+lines. Grail adds 23, with no SQL or generator changes. The webpush archive
+grew by 5,918 bytes on Go 1.27.5 darwin/arm64. Build time and binary impact
+remain unmeasured. Over 300 attempts with a fixed resolver and an existing
+payload, both versions used eight allocations for a rejected address and
+207 through a failed dial. Preparing before checking DNS cost 183 on
+rejection. `TestPinnedPush` caught reuse after failed resolution.
 
 ### D106. How should Grail fetch a pasted link?
 
