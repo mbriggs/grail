@@ -18,6 +18,7 @@ import (
 
 	"example.com/shop/domain"
 	"example.com/shop/web"
+	"example.com/shop/web/controllers"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/testdb"
@@ -194,7 +195,7 @@ func TestPasswordReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Run("Portrait", func(t *testing.T) {
-		checkPortrait(t, web.ApplicationController{DB: db}, email, user.ID)
+		checkPortrait(t, controllers.ApplicationController{DB: db}, email, user.ID)
 	})
 	// browser reset
 }

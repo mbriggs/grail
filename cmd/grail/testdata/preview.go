@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"example.com/shop/domain"
-	shop "example.com/shop/web"
+	"example.com/shop/web/controllers"
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/web"
 )
@@ -24,7 +24,7 @@ func TestPreview(t *testing.T) {
 		t.Fatal(got)
 	}
 	const page web.View[*preview, template.HTML] = "preview.html.grail"
-	card := web.Fragment[shop.ApplicationHelper, domain.Product]{Entry: "_card.html.grail", Revision: "shop/v1"}
+	card := web.Fragment[controllers.ApplicationHelper, domain.Product]{Entry: "_card.html.grail", Revision: "shop/v1"}
 	files := fstest.MapFS{
 		"_card.html.grail":        {Data: []byte(`<b>{{ data.Name }}</b>`)},
 		"preview.html.grail":      {Data: []byte(`{{ view.Title("Preview") }}{{ data }}`)},
@@ -78,7 +78,7 @@ func TestPreview(t *testing.T) {
 		}
 		err := web.Send(r.Context(), w, policy.Render(r, web.HTML, func(out io.Writer) error {
 			rendered++
-			return card.Execute(out, s, shop.ApplicationHelper{}, domain.Product{Name: "A & B" + viewer})
+			return card.Execute(out, s, controllers.ApplicationHelper{}, domain.Product{Name: "A & B" + viewer})
 		}))
 		h := w.Result().Header
 		if err != nil || w.Code != status || rendered != calls || w.Body.String() != want || h.Get("Cache-Control") != cacheControl || h.Get("ETag") == "" || h.Get("Set-Cookie") != "" {

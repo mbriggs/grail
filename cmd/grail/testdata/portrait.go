@@ -14,11 +14,12 @@ import (
 
 	"example.com/shop/domain"
 	shop "example.com/shop/web"
+	"example.com/shop/web/controllers"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
-func checkPortrait(t *testing.T, base shop.ApplicationController, email string, id int64) {
+func checkPortrait(t *testing.T, base controllers.ApplicationController, email string, id int64) {
 	t.Chdir(t.TempDir())
 	if err := os.Mkdir("private", 0700); err != nil {
 		t.Fatal(err)

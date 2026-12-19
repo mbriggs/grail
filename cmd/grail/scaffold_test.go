@@ -163,7 +163,7 @@ func TestScaffoldWriteConflict(t *testing.T) {
 		if collide == "model" {
 			files[occupied] = nil // Another writer won after preflight.
 		}
-		if err := writeScaffold(migration, files, dir, nil); err == nil {
+		if err := writeScaffold(migration, files, dir, nil, nil); err == nil {
 			t.Fatalf("expected %s conflict", collide)
 		}
 		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
@@ -369,7 +369,7 @@ func TestScaffoldRoutePreflight(t *testing.T) {
 			if after, err := os.ReadFile(app.path("web/routes.go")); err != nil || string(after) != before {
 				t.Fatal("routes changed", err)
 			}
-			for _, path := range []string{"db", "domain", "web/vendors.go", "web/views"} {
+			for _, path := range []string{"db", "domain", "web/controllers/vendors_controller.go", "web/views"} {
 				if _, err := os.Stat(app.path(path)); !os.IsNotExist(err) {
 					t.Fatalf("unexpected %s: %v", path, err)
 				}
@@ -389,7 +389,7 @@ func TestEditedScaffoldRoutes(t *testing.T) {
   serve(mux)
  }
 `
-	r := resource{Controller: "Vendors", Table: "vendors"}
+	r := resource{Module: "example.org/shop", Controller: "Vendors", Table: "vendors"}
 	if _, err := r.addRoute([]byte(src)); err == nil || !strings.Contains(err.Error(), "SQLite") {
 		t.Fatal(err)
 	}
@@ -408,7 +408,7 @@ func TestEditedScaffoldRoutes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !bytes.Contains(routes, []byte(`"github.com/mbriggs/grail/web"`)) || !strings.Contains(string(routes), `_ = "// grail:resources"`) || !strings.Contains(string(routes), "web.NewRoutes(mux).Resources(pathVendors, \"id\", Vendors{ApplicationController: ApplicationController{DB: db}}.actions(pathVendors))\n\t// grail:resources") {
+		if !bytes.Contains(routes, []byte(`"github.com/mbriggs/grail/web"`)) || !strings.Contains(string(routes), `_ = "// grail:resources"`) || !strings.Contains(string(routes), "web.NewRoutes(mux).Resources(pathVendors, \"id\", controllers.Vendors(application(db), pathVendors))\n\t// grail:resources") {
 			t.Fatalf("wrong insertion point:\n%s", routes)
 		}
 	}

@@ -153,9 +153,9 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 		return err
 	}
 	plans := map[string]string{
-		filepath.Join(domain, scope+".go"): "model",
-		"web/" + table + ".go":             "controller",
-		"web/" + table + "_test.go":        "test",
+		filepath.Join(domain, scope+".go"):                                   "model",
+		"web/controllers/" + naming.Snake(r.Controller+"Controller") + ".go": "controller",
+		"web/" + table + "_test.go":                                          "test",
 	}
 	if _, err := os.Lstat(c.path("web/views/shared/_fields.html.grail")); os.IsNotExist(err) {
 		plans["web/views/shared/_fields.html.grail"] = "fields.html"
@@ -175,7 +175,8 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 	for file, key := range map[string]string{
 		"internal/boot/database.go":                "database",
 		"web/application_test.go":                  "application_test",
-		"web/application_controller.go":            "views",
+		applicationController:                      "views",
+		"web/views.go":                             "files",
 		"web/views/layouts/application.html.grail": "layout.html",
 		"web/views/shared/_form.html.grail":        "form.html",
 	} {
@@ -200,16 +201,24 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 		}
 		files[path] = data
 	}
+	var filter *sourceEdit
+	if plans["web/controllers/sessions_controller.go"] != "" {
+		var err error
+		filter, err = addSessionFilter(c.path(applicationController), files)
+		if err != nil {
+			return err
+		}
+	}
 	path, err := migrate.Create(dir, migration, up, down)
 	if err != nil {
 		return err
 	}
-	return writeScaffold(path, files, routesPath, routes)
+	return writeScaffold(path, files, routesPath, routes, filter)
 }
 
 func (r resource) addRoute(src []byte) ([]byte, error) {
 	line := fmt.Sprintf(`const path%[1]s = %[2]q
-	web.NewRoutes(mux).Resources(path%[1]s,"id",%[1]s{ApplicationController: ApplicationController{DB: db}}.actions(path%[1]s))`, r.Controller, r.Table)
+	web.NewRoutes(mux).Resources(path%[1]s,"id",controllers.%[1]s(application(db),path%[1]s))`, r.Controller, r.Table)
 	return r.insertRoutes(src, line)
 }
 
@@ -247,41 +256,52 @@ func (r resource) insertRoutes(src []byte, registration string) ([]byte, error) 
 		}
 		offset := files.PositionFor(marker, false).Offset
 		line := registration + "\n\t"
-		return registerRoutes(files, file, src, offset, line)
+		return r.registerRoutes(files, file, src, offset, line)
 	}
 	return nil, errors.New("web/routes.go needs a standalone // grail:resources marker inside the route function")
 }
 
 // An edited routes file can use a different name for web or contain
 // only standard library handlers. Only qualify the generated declaration.
-func registerRoutes(files *token.FileSet, file *ast.File, src []byte, offset int, line string) ([]byte, error) {
-	name, err := webImport(file)
-	if err != nil {
-		return nil, err
-	}
-	if name != "" {
-		line = strings.Replace(line, "web.NewRoutes", name+".NewRoutes", 1)
-		return format.Source(slices.Insert(src, offset, []byte(line)...))
-	}
-	src = slices.Insert(src, offset, []byte(line)...)
-	afterPackage := files.PositionFor(file.Name.End(), false).Offset
-	return format.Source(slices.Insert(src, afterPackage, []byte("\nimport \"github.com/mbriggs/grail/web\"\n")...))
-}
+const frameworkWeb = "github.com/mbriggs/grail/web"
 
-func webImport(file *ast.File) (string, error) {
-	name := "web"
-	for _, imp := range file.Imports {
-		path, _ := strconv.Unquote(imp.Path.Value)
-		if path != "github.com/mbriggs/grail/web" {
+func (r resource) registerRoutes(files *token.FileSet, file *ast.File, src []byte, offset int, line string) ([]byte, error) {
+	var imports strings.Builder
+	var aliases []string
+	for _, path := range []string{frameworkWeb, r.Module + "/web/controllers"} {
+		base := filepath.Base(path)
+		if !strings.Contains(line, base+".") {
 			continue
 		}
-		if imp.Name != nil {
-			name = imp.Name.Name
-			if name == "_" || name == "." {
-				return "", errors.New("web/routes.go needs a named github.com/mbriggs/grail/web import")
-			}
+		name, err := namedImport(file, path)
+		if err != nil {
+			return nil, err
 		}
-		return name, nil
+		if name == "" {
+			fmt.Fprintf(&imports, "\nimport %q\n", path)
+		} else {
+			aliases = append(aliases, base+".", name+".")
+		}
+	}
+	line = strings.NewReplacer(aliases...).Replace(line)
+	src = slices.Insert(src, offset, []byte(line)...)
+	afterPackage := files.PositionFor(file.Name.End(), false).Offset
+	return format.Source(slices.Insert(src, afterPackage, []byte(imports.String())...))
+}
+
+func namedImport(file *ast.File, want string) (string, error) {
+	for _, imp := range file.Imports {
+		path, _ := strconv.Unquote(imp.Path.Value)
+		if path != want {
+			continue
+		}
+		if imp.Name == nil {
+			return filepath.Base(path), nil
+		}
+		if imp.Name.Name == "_" || imp.Name.Name == "." {
+			return "", fmt.Errorf("need a named %s import", path)
+		}
+		return imp.Name.Name, nil
 	}
 	return "", nil
 }
@@ -314,7 +334,7 @@ func (r resource) checkRouteDB(file *ast.File, fn *ast.FuncDecl) error {
 }
 
 // Publish the routes last. Only remove files this invocation created.
-func writeScaffold(migration string, files map[string][]byte, routesPath string, routes []byte) (err error) {
+func writeScaffold(migration string, files map[string][]byte, routesPath string, routes []byte, filter *sourceEdit) (err error) {
 	created := []string{migration}
 	defer func() {
 		if err != nil {
@@ -337,7 +357,15 @@ func writeScaffold(migration string, files map[string][]byte, routesPath string,
 			return err
 		}
 	}
+	if filter != nil {
+		if err := filter.replace(filter.before, filter.after); err != nil {
+			return err
+		}
+	}
 	if err := writeSource(routesPath, routes); err != nil {
+		if filter != nil {
+			return errors.Join(err, filter.replace(filter.after, filter.before))
+		}
 		return err
 	}
 	for _, path := range created {

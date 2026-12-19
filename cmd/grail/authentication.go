@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -44,14 +45,14 @@ func (c cli) authentication(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	routes, err := r.insertRoutes(src, `sessions, resets, authErr := authenticationActions(db)
+	routes, err := r.insertRoutes(src, `sessions, resets, authErr := controllers.Authentication(application(db))
 	if authErr != nil { return nil, authErr }
 	web.NewRoutes(mux).Resource("session",sessions)
 	if resets != nil {
-		mux.HandleFunc("GET "+newResetPath, resets.New)
-		mux.HandleFunc("POST "+resetPath, resets.Create)
-		mux.HandleFunc("GET "+resetMember+"/edit", resets.Edit)
-		mux.HandleFunc("PATCH "+resetMember, resets.Update)
+		mux.HandleFunc("GET "+controllers.NewResetPath, resets.New)
+		mux.HandleFunc("POST "+controllers.ResetPath, resets.Create)
+		mux.HandleFunc("GET "+controllers.ResetMember+"/edit", resets.Edit)
+		mux.HandleFunc("PATCH "+controllers.ResetMember, resets.Update)
 	}`)
 	if err != nil {
 		return err
@@ -59,7 +60,7 @@ func (c cli) authentication(dir string, args []string) error {
 	if err := c.checkSessionController(); err != nil {
 		return err
 	}
-	routes, err = bindSession(routes)
+	routes, err = r.bindSession(routes)
 	if err != nil {
 		return err
 	}
@@ -85,12 +86,12 @@ CREATE INDEX sessions_user ON sessions(user_id);`, dialect.id, dialect.reference
 		filepath.Join(r.Domain, "password_mailer/reset.html.grail"): "reset_mail.html",
 		filepath.Join(r.Domain, "password_mailer/reset.text.grail"): "reset_mail.text",
 		"cmd/passwords/main.go":                                     "password_worker",
-		"web/passwords.go":                                          "password_controller",
+		"web/controllers/password_resets_controller.go":             "password_controller",
 		"web/views/passwords/new.html.grail":                        "password_new.html",
 		"web/views/passwords/edit.html.grail":                       "password_edit.html",
 		"web/sessions_test.go":                                      "sessions_test",
 		filepath.Join(r.Domain, "authentication.go"):                "authentication",
-		"web/sessions.go":                                           "sessions",
+		"web/controllers/sessions_controller.go":                    "sessions",
 		"web/views/session/new.html.grail":                          "sign_in.html",
 		"web/views/session/show.html.grail":                         "account.html",
 	}
@@ -103,13 +104,20 @@ CREATE INDEX sessions_user ON sessions(user_id);`, dialect.id, dialect.reference
 
 // Bind masked tokens to the new session without rewriting unrelated calls,
 // comments or string literals in an edited routes file.
-func bindSession(src []byte) ([]byte, error) {
+func (r resource) bindSession(src []byte) ([]byte, error) {
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "web/routes.go", src, parser.SkipObjectResolution)
 	if err != nil {
 		return nil, err
 	}
-	name, err := webImport(f)
+	ctrl, err := namedImport(f, r.Module+"/web/controllers")
+	if err != nil {
+		return nil, err
+	}
+	if ctrl == "" {
+		return nil, errors.New("authentication needs controllers in web/routes.go")
+	}
+	name, err := namedImport(f, frameworkWeb)
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +143,7 @@ func bindSession(src []byte) ([]byte, error) {
 			break
 		}
 		start, end := fset.PositionFor(selector.Sel.Pos(), false).Offset, fset.PositionFor(selector.Sel.End(), false).Offset
-		return format.Source(slices.Replace(src, start, end, []byte("FormProtection{SessionCookie:sessionCookie}.Handler")...))
+		return format.Source(slices.Replace(src, start, end, []byte("FormProtection{SessionCookie:"+ctrl+".SessionCookie}.Handler")...))
 	}
 	return nil, errors.New("authentication needs Routes(db) (http.Handler, error) ending in return web.Forms(...), nil in web/routes.go")
 }
@@ -148,7 +156,19 @@ func isNilResult(expr ast.Expr) bool {
 // The session declaration lives in a new file. Catch conflicts with
 // edited controllers before creating any migrations or changing routes.
 func (c cli) checkSessionController() error {
-	files, err := os.ReadDir(c.path("web"))
+	for _, dir := range []string{"web", "web/controllers"} {
+		if err := c.checkControllerDir(dir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (c cli) checkControllerDir(dir string) error {
+	files, err := os.ReadDir(c.path(dir))
+	if os.IsNotExist(err) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -157,12 +177,12 @@ func (c cli) checkSessionController() error {
 		if file.IsDir() || !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
 			continue
 		}
-		src, err := parser.ParseFile(token.NewFileSet(), c.path(filepath.Join("web", name)), nil, parser.SkipObjectResolution)
+		src, err := parser.ParseFile(token.NewFileSet(), c.path(filepath.Join(dir, name)), nil, parser.SkipObjectResolution)
 		if err != nil {
 			return err
 		}
 		if err := sessionConflicts(src); err != nil {
-			return fmt.Errorf("web/%s: %w", name, err)
+			return fmt.Errorf("%s/%s: %w", dir, name, err)
 		}
 	}
 	return nil
@@ -172,6 +192,9 @@ func sessionConflicts(src *ast.File) error {
 	for _, decl := range src.Decls {
 		switch d := decl.(type) {
 		case *ast.FuncDecl:
+			if d.Recv == nil && src.Name.Name == "controllers" && (d.Name.Name == "requireAuthentication" || d.Name.Name == "Authentication") {
+				return fmt.Errorf("authentication already defines %s", d.Name.Name)
+			}
 			if d.Recv == nil || d.Name.Name != "Filters" && d.Name.Name != "requireAuthentication" {
 				continue
 			}
@@ -207,4 +230,76 @@ func hasSessionFields(controller *ast.StructType) bool {
 		}
 	}
 	return db && user
+}
+
+const applicationController = "web/controllers/application_controller.go"
+
+type sourceEdit struct {
+	path          string
+	before, after []byte
+}
+
+func (e sourceEdit) replace(expected, next []byte) error {
+	data, err := os.ReadFile(e.path)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(data, expected) {
+		return fmt.Errorf("%s changed during generation", e.path)
+	}
+	return writeSource(e.path, next)
+}
+
+// Install the inherited policy alongside ApplicationController, including
+// when the developer has already edited the scaffold.
+func addSessionFilter(path string, files map[string][]byte) (*sourceEdit, error) {
+	src, fresh := files[path]
+	if !fresh {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		src = data
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), path, src, parser.SkipObjectResolution)
+	if err != nil {
+		return nil, err
+	}
+	name, err := namedImport(file, frameworkWeb)
+	if err != nil {
+		return nil, err
+	}
+	if name == "" || file.Name.Name != "controllers" {
+		return nil, fmt.Errorf("%s needs a Grail web import in package controllers", path)
+	}
+	if !declaresApplicationController(file) {
+		return nil, fmt.Errorf("%s must declare ApplicationController", path)
+	}
+	method := fmt.Sprintf(`
+// All controllers inheriting ApplicationController require sign-in.
+func (*ApplicationController) Filters() %[1]s.Filters[*ApplicationController] {
+	return %[1]s.Filters[*ApplicationController]{{Name: "session", Before: requireAuthentication}}
+}
+`, name)
+	updated := append(bytes.Clone(src), method...)
+	if fresh {
+		files[path] = updated
+		return nil, nil
+	}
+	return &sourceEdit{path, src, updated}, nil
+}
+
+func declaresApplicationController(file *ast.File) bool {
+	for _, node := range file.Decls {
+		decl, ok := node.(*ast.GenDecl)
+		if !ok || decl.Tok != token.TYPE {
+			continue
+		}
+		for _, spec := range decl.Specs {
+			if spec.(*ast.TypeSpec).Name.Name == "ApplicationController" {
+				return true
+			}
+		}
+	}
+	return false
 }

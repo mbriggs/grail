@@ -1,5 +1,5 @@
 // Added by the shop owner. Only typed text is eligible for redisplay.
-package web
+package controllers
 
 import (
 	"crypto/subtle"

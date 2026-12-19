@@ -1,4 +1,4 @@
-package web
+package controllers
 
 import(
  "context"
@@ -8,52 +8,45 @@ import(
  "time"
 
  domain "<%.Module%>/<%.Domain%>"
- <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record"<%end%>
  "github.com/mbriggs/grail/cache"
  "github.com/mbriggs/grail/report"
  "github.com/mbriggs/grail/web"
 )
 
-const sessionCookie web.SessionCookie="session_token"
+const SessionCookie web.SessionCookie="session_token"
 
-type Sessions struct{
+type SessionsController struct{
  ApplicationController
  Limits web.Counter
  NewResetPath string
 }
 
-var signInPage = web.Page("session/new",(*Sessions).New)
+var signInPage = web.Page("session/new",(*SessionsController).New)
 
-func authenticationActions(db <%template "authDB" .%>)(web.Actions,*web.Actions,error){
- c:=Sessions{ApplicationController:ApplicationController{DB:db},Limits:cache.NewMemoryCounters(1<<20)}
+func Authentication(app ApplicationController)(web.Actions,*web.Actions,error){
+ c:=SessionsController{ApplicationController:app,Limits:cache.NewMemoryCounters(1<<20)}
  c.Heading="Account"
  c.Paths=web.Paths("/session")
  var resets *web.Actions
  if key:=os.Getenv("RESET_KEY");key!=""{
  passwords,err:=domain.NewPasswords(key)
  if err!=nil{return web.Actions{},nil,errors.New("set RESET_KEY to a hex-encoded 32-byte key")}
- c.NewResetPath=newResetPath
- resets=PasswordResets{ApplicationController:ApplicationController{DB:db},Links:passwords,Limits:c.Limits}.actions()
+ c.NewResetPath=NewResetPath
+ resets=PasswordResetsController{ApplicationController:app,Links:passwords,Limits:c.Limits}.actions()
  }
- account:=web.Page("session/show",(*Sessions).Show)
- c.Views=loadViews(signInPage,account)
- return web.BindActions(c,web.Methods[*Sessions]{
+ account:=web.Page("session/show",(*SessionsController).Show)
+ c.LoadViews(signInPage,account)
+ return web.BindActions(c,web.Methods[*SessionsController]{
  New:signInPage.Run,
- Create:(*Sessions).Create,
- Destroy:(*Sessions).Destroy,
+ Create:(*SessionsController).Create,
+ Destroy:(*SessionsController).Destroy,
  Show:account.Run,
  },web.HTMLOnly),resets,nil
 }
 
-// All controllers inheriting ApplicationController require sign-in.
-// Exempt individual public actions on their controller, as below.
-func (*ApplicationController) Filters() web.Filters[*ApplicationController] {
- return web.Filters[*ApplicationController]{{Name:"session",Before:(*ApplicationController).requireAuthentication}}
-}
-
-func (c *ApplicationController) requireAuthentication(ctx context.Context)(web.Response,error){
+func requireAuthentication(c *ApplicationController, ctx context.Context)(web.Response,error){
  r:=c.Request
- id,err:=domain.Resume(ctx,c.DB,sessionCookie.Token(r))
+ id,err:=domain.Resume(ctx,c.DB,SessionCookie.Token(r))
  if report.IsOnly(err,domain.ErrUnauthorized){
  return c.RedirectToLogin("/session/new","/session"),nil
  }
@@ -62,20 +55,20 @@ func (c *ApplicationController) requireAuthentication(ctx context.Context)(web.R
  return nil,nil
 }
 
-func (*Sessions) Filters() web.Filters[*Sessions]{
- return web.Filters[*Sessions]{{Skip:"session",Only:[]string{"New","Create"}}}
+func (*SessionsController) Filters() web.Filters[*SessionsController]{
+ return web.Filters[*SessionsController]{{Skip:"session",Only:[]string{"New","Create"}}}
 }
 
-func(c *Sessions) New(context.Context)(string,error){
+func(c *SessionsController) New(context.Context)(string,error){
  return "",nil
 }
 
-func(c *Sessions) Show(ctx context.Context)(string,error){
+func(c *SessionsController) Show(ctx context.Context)(string,error){
  user,err:=domain.Users.Find(ctx,c.DB,c.UserID)
  return user.EmailAddress,err
 }
 
-func(c *Sessions) Create(ctx context.Context)(web.Response,error){
+func(c *SessionsController) Create(ctx context.Context)(web.Response,error){
  r:=c.Request
  limit:=web.RateLimit{Scope:"session",Max:10,Within:3*time.Minute}
  allowed,err:=limit.Allow(ctx,c.Limits,web.RemoteIP(r))
@@ -87,13 +80,13 @@ func(c *Sessions) Create(ctx context.Context)(web.Response,error){
  password,passwordErr:=web.ParamText(r, "password")
  const rejection="Check your email address and password."
  if emailErr!=nil||passwordErr!=nil{return signInPage.Render(c,rejection,http.StatusBadRequest),nil}
- token,err:=domain.SignIn(ctx,c.DB,email,password,sessionCookie.Token(r))
+ token,err:=domain.SignIn(ctx,c.DB,email,password,SessionCookie.Token(r))
  if report.IsOnly(err,domain.ErrUnauthorized){return signInPage.Render(c,rejection,http.StatusUnauthorized),nil}
  if err!=nil{return nil,err}
- return c.Redirect(c.ReturnTo("/session")),sessionCookie.Set(c,c.Request,token)
+ return c.Redirect(c.ReturnTo("/session")),SessionCookie.Set(c,c.Request,token)
 }
 
-func(c *Sessions) Destroy(ctx context.Context)(web.Response,error){
- if err:=domain.SignOut(ctx,c.DB,sessionCookie.Token(c.Request));err!=nil{return nil,err}
- return c.Redirect("/session/new"),sessionCookie.Set(c,c.Request,"")
+func(c *SessionsController) Destroy(ctx context.Context)(web.Response,error){
+ if err:=domain.SignOut(ctx,c.DB,SessionCookie.Token(c.Request));err!=nil{return nil,err}
+ return c.Redirect("/session/new"),SessionCookie.Set(c,c.Request,"")
 }

@@ -52,6 +52,17 @@ func TestAuthenticationPreflight(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.MkdirAll(app.path("web/controllers"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	guard := app.path("web/controllers/guards.go")
+	if err := os.WriteFile(guard, []byte("package controllers\nfunc requireAuthentication() {}"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	reject()
+	if err := os.Remove(guard); err != nil {
+		t.Fatal(err)
+	}
 	reject("--sqlite")
 	reject("unknown")
 	legacy := strings.Replace(string(original), "(http.Handler, error)", "http.Handler", 1)
@@ -77,20 +88,26 @@ func TestAuthenticationPreflight(t *testing.T) {
 func TestAuthenticationWebAlias(t *testing.T) {
 	const src = `package web
 import httpweb "github.com/mbriggs/grail/web"
+import ctrl "example.org/shop/web/controllers"
 func Routes(db DB) (Handler,error) {
 	// grail:resources
 	return httpweb.Forms(httpweb.ReportErrors(mux)),nil
 }`
-	r := resource{}
+	r := resource{Module: "example.org/shop"}
 	routes, err := r.insertRoutes([]byte(src), "web.NewRoutes(mux).Resource(\"session\", sessions)")
 	if err != nil {
 		t.Fatal(err)
 	}
-	bound, err := bindSession(routes)
+	swapped := strings.NewReplacer("httpweb", "controllers", "ctrl ", "web ").Replace(src)
+	aliased, err := r.insertRoutes([]byte(swapped), "web.NewRoutes(mux).Resource(\"session\", controllers.Sessions(application(db)))")
+	if err != nil || !bytes.Contains(aliased, []byte("controllers.NewRoutes(mux).Resource(\"session\", web.Sessions(application(db)))")) {
+		t.Fatalf("swapped import aliases: %s, %v", aliased, err)
+	}
+	bound, err := r.bindSession(routes)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"httpweb.NewRoutes(mux)", "httpweb.FormProtection{SessionCookie: sessionCookie}.Handler(httpweb.ReportErrors(mux))"} {
+	for _, want := range []string{"httpweb.NewRoutes(mux)", "httpweb.FormProtection{SessionCookie: ctrl.SessionCookie}.Handler(httpweb.ReportErrors(mux))"} {
 		if !bytes.Contains(bound, []byte(want)) {
 			t.Fatalf("missing %s in %s", want, bound)
 		}
@@ -99,8 +116,60 @@ func Routes(db DB) (Handler,error) {
 		strings.Replace(src, "httpweb.Forms", "web.Forms", 1),
 		strings.ReplaceAll(strings.Replace(src, "github.com/mbriggs/grail/web", "example.org/other", 1), "httpweb", "web"),
 	} {
-		if _, err := bindSession([]byte(other)); err == nil {
+		if _, err := r.bindSession([]byte(other)); err == nil {
 			t.Fatalf("rewrote unrelated Forms call in %s", other)
 		}
+	}
+}
+
+func TestAuthenticationControllerEdit(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "application_controller.go")
+	original := []byte(`package controllers
+import httpweb "github.com/mbriggs/grail/web"
+type ApplicationController struct { httpweb.Controller; DB any; UserID int64 }
+// Keep the owner's custom formatting.
+func (*ApplicationController) Label() string { return "shop" }
+`)
+	write := func(data []byte) {
+		t.Helper()
+		if err := os.WriteFile(path, data, 0644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(original)
+	edit, err := addSessionFilter(path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.HasPrefix(edit.after, original) || !bytes.Contains(edit.after, []byte("httpweb.Filters[*ApplicationController]")) {
+		t.Fatalf("unexpected edit:\n%s", edit.after)
+	}
+	for _, conflict := range []bool{false, true} {
+		want := original
+		if conflict {
+			want = append(bytes.Clone(original), []byte("// another edit\n")...)
+			write(want)
+		}
+		migration := filepath.Join(dir, "migration.sql")
+		if err := os.WriteFile(migration, nil, 0644); err != nil {
+			t.Fatal(err)
+		}
+		// Publishing routes to a directory fails after the controller update.
+		err := writeScaffold(migration, nil, dir, nil, edit)
+		if err == nil || conflict != strings.Contains(err.Error(), "changed during generation") {
+			t.Fatal(conflict, err)
+		}
+		if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, want) {
+			t.Fatal("lost application controller", string(data), err)
+		}
+		if _, err := os.Stat(migration); !os.IsNotExist(err) {
+			t.Fatal("left migration behind", err)
+		}
+	}
+	// Authentication can also be the first generator in a new application.
+	files := map[string][]byte{path: original}
+	if edit, err := addSessionFilter(path, files); err != nil || edit != nil || !bytes.Contains(files[path], []byte("Before: requireAuthentication")) {
+		t.Fatal(edit, err)
 	}
 }

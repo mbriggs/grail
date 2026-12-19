@@ -37,7 +37,7 @@ to narrow the check, or use `-` to read an editor buffer from standard input.
 ```sh
 bin/grail lint
 bin/grail lint web/views
-bin/grail lint --stdin-filename web/products.go - < web/products.go
+bin/grail lint --stdin-filename web/controllers/products_controller.go - < web/controllers/products_controller.go
 bin/grail lint --stdin-filename notice.text.grail - < notice.text.grail
 ```
 
@@ -116,7 +116,12 @@ submitted version so a retry cannot overwrite someone else's edit.
 
 To associate reviews with products, run `bin/grail g scaffold Review product:references body:text` and `bin/grail db:migrate`. The scaffold adds a required, indexed `product_id` pointing to `products.id` and an integer input labeled Product ID. `:belongs_to` is an alias. Use a parent with a generated 64-bit ID. The controller checks existence and calls `in.SaveTx(ctx, tx, id)` in one transaction. PostgreSQL holds a key-share lock on the product. SQLite uses the generated app's immediate write transaction. Scope that lookup to the current user's permitted products when adding authorization. The generated request test rejects malformed IDs. To test a successful submission, create a product in the test and submit its returned ID as `review[product_id]`.
 
-Edit `web/views/products/show.html.grail` to change the product page. Shared helpers live in `web/application_controller.go` and the layout in `web/views/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes. A failed edit leaves the previous page available and prints the diagnostic in the server terminal. Restart after changing Go code. See [development reloads](../../web/README.md#development-reloads) for existing applications and deployment.
+Start with `web/controllers/products_controller.go`. The `Products` function
+binds actions on `ProductsController` and registers their views. Look in
+`web/routes.go` for the resource URL. Run `go test ./web -run '^TestProducts$'`
+to exercise the resource through the router.
+
+Edit `web/views/products/show.html.grail` to change the product page. Shared helpers live in `web/controllers/application_controller.go` and the layout in `web/views/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes. A failed edit leaves the previous page available and prints the diagnostic in the server terminal. Restart after changing Go code. See [development reloads](../../web/README.md#development-reloads) for existing applications and deployment.
 
 Try `bin/grail g scaffold Person email:string` followed by `bin/grail db:migrate`. This adds `/people` at the `// grail:resources` marker in `web/routes.go`. Keep the marker on its own line inside `Routes`. [Nest resources and add endpoints](../../web/README.md#resource-routes) in that file. Grail checks the selected engine against the generated database parameter before writing files and refuses to replace existing resource files. Migration regenerates `domain/records.gen.go` from the database. Keep custom behavior in separate files.
 
@@ -172,7 +177,11 @@ in deployment and configure trusted proxies.
 Use a new schema without existing users or sessions tables. Both belong
 in one records package. The generator expects the `// grail:resources`
 marker and the default `return web.Forms(...), nil` in `web/routes.go`. It
-binds form tokens to the session cookie. Edit `web/sessions.go` and
+binds form tokens to the session cookie and adds the sign-in filter to
+`web/controllers/application_controller.go`. Each controller that embeds
+`ApplicationController` inherits the filter. The public exceptions are in
+`web/controllers/sessions_controller.go` and
+`web/controllers/password_resets_controller.go`. Edit these controllers and
 `domain/authentication.go` directly. Record regeneration leaves them alone.
 Run `go mod tidy` to include bcrypt in the app's module.
 

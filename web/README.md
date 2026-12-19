@@ -366,8 +366,7 @@ The controller supplies handler values. Keep the return value of
 
 ```go
 const pathProducts = "products"
-app := ApplicationController{DB: db}
-actions := Products{ApplicationController: app}.actions(pathProducts)
+actions := controllers.Products(application(db), pathProducts)
 products := web.NewRoutes(mux).Resources(pathProducts, "id", actions)
 products.Resources("reviews", "review", web.Actions{Show: showReview})
 products.Member("GET", "stock", stock)
@@ -604,25 +603,27 @@ fields after cancellation. Set a timeout for network calls in a subscriber.
 
 Bind a controller's actions together when they share preparation or
 access rules. For example, an application controller can require a
-session while Products permits public reads.
+session while ProductsController permits public reads.
 
 ```go
 func (*ApplicationController) Filters() web.Filters[*ApplicationController] {
     return web.Filters[*ApplicationController]{
-        {Name: "session", Before: (*ApplicationController).requireAuthentication},
+        {Name: "session", Before: requireAuthentication},
     }
 }
 
-func (*Products) Filters() web.Filters[*Products] {
-    return web.Filters[*Products]{
+func (*ProductsController) Filters() web.Filters[*ProductsController] {
+    return web.Filters[*ProductsController]{
         {Skip: "session", Only: []string{"Show"}},
     }
 }
 
-func (c Products) actions() web.Actions {
-    return web.BindActions(c, web.Methods[*Products]{
-        Show: web.WithID((*Products).Show),
-        Update: web.WithID((*Products).Update),
+func Products(app ApplicationController, collection string) web.Actions {
+    c := ProductsController{ApplicationController: app}
+    c.Paths = web.Paths("/" + collection)
+    return web.BindActions(c, web.Methods[*ProductsController]{
+        Show: web.WithID((*ProductsController).Show),
+        Update: web.WithID((*ProductsController).Update),
     })
 }
 ```
@@ -631,7 +632,7 @@ Use `web.WithID` when an action needs a positive integer from the
 `{id}` path segment. The method takes the ID after its context.
 
 ```go
-func (c *Products) Show(ctx context.Context, id int64) (web.Response, error) {
+func (c *ProductsController) Show(ctx context.Context, id int64) (web.Response, error) {
     product, err := inventory.Products.Find(ctx, c.DB, id)
     if err != nil {
         return nil, err
@@ -722,7 +723,7 @@ specific browser features. For example, apply this filter only to Edit
 and keep Show available to older browsers.
 
 ```go
-func (c *Products) checkBrowser(context.Context) (web.Response, error) {
+func (c *ProductsController) checkBrowser(context.Context) (web.Response, error) {
     versions := web.BrowserVersions{Chrome: "120", Firefox: "121", Safari: "17.2", Opera: "106", BlockIE: true}
     if versions.Allows(c.Request.UserAgent()) {
         return nil, nil
@@ -752,19 +753,21 @@ while `BrowserVersions.Allows` checks its advertised Chrome version.
 
 For an HTML Show action, return a concrete value such as
 `(domain.Product, error)`. Register its method expression once.
-The scaffold's `loadViews` validates the registered templates at startup.
+The scaffold's `LoadViews` validates the registered templates at startup.
 An invalid template stops startup.
 
 ```go
-var newProductPage = web.Page("products/new", (*Products).New)
+var newProductPage = web.Page("products/new", (*ProductsController).New)
 
-func (c Products) actions() web.Actions {
-    show := web.Page("products/show", web.WithID((*Products).Show))
-    c.Views = loadViews(show, newProductPage)
-    return web.BindActions(c, web.Methods[*Products]{
+func Products(app ApplicationController, collection string) web.Actions {
+    c := ProductsController{ApplicationController: app}
+    c.Paths = web.Paths("/" + collection)
+    show := web.Page("products/show", web.WithID((*ProductsController).Show))
+    c.LoadViews(show, newProductPage)
+    return web.BindActions(c, web.Methods[*ProductsController]{
         Show: show.Run,
         New: newProductPage.Run,
-        Create: (*Products).Create,
+        Create: (*ProductsController).Create,
     })
 }
 ```
@@ -785,7 +788,7 @@ the partial response. It uses `encoding/json/v2` with HTML escaping. A nil
 slice encodes as `[]` and a string always encodes as a JSON string.
 
 To give one action a specific layout, register
-`web.Page("session/new", (*Sessions).New).WithLayout("layouts/guest")`.
+`web.Page("session/new", (*SessionsController).New).WithLayout("layouts/guest")`.
 Loading and reloading require that layout even when a controller layout exists.
 
 For an HTML response such as autocomplete suggestions, register
@@ -798,7 +801,7 @@ When the same page serves a full document and a Turbo Frame, keep the
 data and register the page once.
 
 ```go
-edit := web.Page("products/edit", web.WithID((*Products).Edit)).InFrame(
+edit := web.Page("products/edit", web.WithID((*ProductsController).Edit)).InFrame(
     func(form ProductForm) string { return form.FrameID })
 ```
 
@@ -825,11 +828,11 @@ can render New's form without running New or replacing submitted values.
 return newProductPage.Render(c, form, http.StatusUnprocessableEntity), nil
 ```
 
-Go checks the controller and form against the signature of `Products.New`.
+Go checks the controller and form against the signature of `ProductsController.New`.
 The GET and the rejected POST share the page's layout and frame rules.
 
 When an action can redirect or render its own page, declare the view once
-and register it with `loadViews(web.WithLayout(progress, "layouts/panel"))`.
+and register it with `c.LoadViews(web.WithLayout(progress, "layouts/panel"))`.
 Go checks both arguments against the view when you call `RenderView`.
 
 ```go
@@ -844,7 +847,7 @@ func (c *Imports) showProgress(run domain.ImportRun) web.Response {
 ```
 
 For a standalone card, include the following constant
-in `loadViews` and call `card.Render(c, c.ApplicationHelper, product)`
+in `LoadViews` and call `card.Render(c, c.ApplicationHelper, product)`
 from a helper, or pass `views.Snapshot()` and an independent helper outside
 a request.
 
@@ -873,7 +876,7 @@ Dispatch pins the current snapshot before the action starts.
 ### Template handlers
 
 To use a trusted source format such as `products/_card.html.card`, add
-a handler at the start of `loadViews` in `web/application_controller.go`.
+a handler at the start of `LoadViews` in `web/controllers/application_controller.go`.
 This covers embedded and development views.
 
 ```go
@@ -907,14 +910,15 @@ a more specific layout. It recompiles only on change. A broken edit
 logs a diagnostic and leaves the last valid set in service. Fix the file
 and refresh. Each controller's view set reloads independently.
 
-Generated controllers share this startup helper in `web/application_controller.go`.
+The generated `web/views.go` embeds `all:views` and passes the files to
+`ApplicationController`. A controller package can load shared layouts
+without importing the parent router. To test just that package, supply
+an `fs.FS` containing a `views` directory. In `web/controllers/`, use
+`os.DirFS("..")` to read the same templates as the app.
 
 ```go
-//go:embed all:views
-var files embed.FS
-
-func loadViews(entries ...web.ViewBinding) *web.ViewSet {
-    return web.MustLoadApplicationViews(files, entries...)
+func (c *ApplicationController) LoadViews(entries ...web.ViewBinding) {
+    c.Views = web.MustLoadApplicationViews(c.Files, entries...)
 }
 ```
 
@@ -970,8 +974,8 @@ path and render through the original typed entry.
 type ProductPage struct{ web.ViewContent }
 
 const product web.View[*ProductPage, domain.Product] = "products/show.html.grail"
-views := loadViews(web.WithLayout(product, "layouts/shop"))
-body, err := product.Render(views.Snapshot(), &ProductPage{}, item)
+c.LoadViews(web.WithLayout(product, "layouts/shop"))
+body, err := product.Render(c.Views.Snapshot(), &ProductPage{}, item)
 ```
 
 Partials can add styles to the same section as the page. For example,
@@ -991,8 +995,8 @@ before consulting the cache and key every value affecting the output.
 card := web.Fragment[ApplicationHelper, domain.Product]{
     Entry: "products/_card.html.grail", Revision: "shop/card/v1",
 }
-views := loadViews(card)
-body, err := card.Cached(views.Snapshot(), store, key, item)
+c.LoadViews(card)
+body, err := card.Cached(c.Views.Snapshot(), store, key, item)
 ```
 
 Reserve the `web.FragmentStore` for trusted HTML. The renderer includes
@@ -1062,7 +1066,7 @@ set and return it after checking access. For example, a price visible
 only to members can depend on the viewer's discount and the template.
 
 ```go
-var price = web.View[*Products, string]("products/price.html.grail")
+var price = web.View[*ProductsController, string]("products/price.html.grail")
 
 // In the action, after loading the authorized price:
 return web.RenderPrivate(c, price, formattedPrice), nil

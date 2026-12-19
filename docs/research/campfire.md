@@ -329,6 +329,33 @@ the grouped query and the template builds links from each ID, removing
 two precomputed URLs per row. All 126 Stockroom tests passed under the
 race detector, including Chromium and six Rails comparisons.
 
+### Generated shops
+
+Rails generates a controller under `app/controllers` and includes the
+authentication concern in the application controller. Grail previously
+put product actions and route setup in the same Go package. The generated
+shop now pairs `web/controllers/products_controller.go` with
+`web/views/products/`. Change an action and its binding in one file.
+Move the collection in `web/routes.go`. Run `go test ./web -run TestProducts`
+to exercise the real routes. Unlike Campfire’s isolated feature tests,
+this test still builds the router.
+
+The [portrait extension](../guides/portrait.md) adds two actions in one
+nested controller file and mounts them with `users.Portrait(application(db))`.
+It inherits sign-in without importing the router. One extra file,
+`web/views.go`, passes embedded views down to controllers. The five
+scaffold templates grew by seven lines in total. The generator grew by
+123 production lines and its tests and fixtures by 77, mostly to protect
+developer edits when installing authentication. No new framework API or
+database operation was needed. Generated output size, build cost and
+allocations remain unmeasured.
+
+Fresh PostgreSQL and SQLite shops passed the browser and module upgrade
+tests. SQLite also passed with authentication generated first. Replaying
+a failed route edit caught unwanted reformatting of the application
+controller. Swapping the two import aliases caught a second substitution
+in generated routes.
+
 ## Verification across revisions
 
 At `2be81698`, full verification passed 1,052 required tests with a maximum

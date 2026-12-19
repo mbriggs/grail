@@ -23,10 +23,10 @@ fi
 
 Check that the column allows NULL for accounts without a portrait.
 Copy [the local disk helper](../../storage/README.md#local-disk) into
-`photos/store.go`. Add the following file at `web/portrait.go`.
+`photos/store.go`. Add the following file at `web/controllers/users/portrait_controller.go`.
 
 ```go
-package web
+package users
 
 import (
 	"context"
@@ -36,13 +36,21 @@ import (
 
 	"example.com/shop/domain"
 	"example.com/shop/photos"
+	"example.com/shop/web/controllers"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
 
-type Portrait struct{ ApplicationController }
+type PortraitController struct{ controllers.ApplicationController }
 
-func (c *Portrait) Create(ctx context.Context) (web.Response, error) {
+func Portrait(app controllers.ApplicationController) web.Actions {
+	return web.BindActions(PortraitController{app}, web.Methods[*PortraitController]{
+		Create: (*PortraitController).Create,
+		Show:   (*PortraitController).Show,
+	}, web.HTMLOnly)
+}
+
+func (c *PortraitController) Create(ctx context.Context) (web.Response, error) {
 	u, err := domain.Users.Find(ctx, c.DB, c.UserID)
 	if err != nil {
 		return nil, err
@@ -75,7 +83,7 @@ func (c *Portrait) Create(ctx context.Context) (web.Response, error) {
 	return c.Redirect("/session"), nil
 }
 
-func (c *Portrait) Show(ctx context.Context) (web.Response, error) {
+func (c *PortraitController) Show(ctx context.Context) (web.Response, error) {
 	u, err := domain.Users.Find(ctx, c.DB, c.UserID)
 	if err != nil {
 		return nil, err
@@ -110,16 +118,12 @@ func (c *Portrait) Show(ctx context.Context) (web.Response, error) {
 
 ## Register the actions and form
 
-In `web/routes.go`, add this before the `// grail:resources` marker
-inside `Routes`. Keep the marker. Both actions inherit the generated
-sign-in filter.
+In `web/routes.go`, import `"example.com/shop/web/controllers/users"`.
+Add this line before the `// grail:resources` marker inside `Routes`.
+Keep the marker. Both actions inherit the generated sign-in filter.
 
 ```go
-web.NewRoutes(mux).Resource("portrait", web.BindActions(
-    Portrait{ApplicationController{DB: db}},
-    web.Methods[*Portrait]{Create: (*Portrait).Create, Show: (*Portrait).Show},
-    web.HTMLOnly,
-))
+web.NewRoutes(mux).Resource("portrait", users.Portrait(application(db)))
 ```
 
 ## Limit portrait uploads
@@ -129,7 +133,7 @@ existing form protection literal. Keep its `.Handler(...)` call.
 
 ```go
 web.FormProtection{
-	SessionCookie: sessionCookie,
+	SessionCookie: controllers.SessionCookie,
 	MaxMultipartBytes: photos.MaxBytes + (64 << 10),
 	MaxUploads: 2,
 }

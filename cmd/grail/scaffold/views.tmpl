@@ -1,7 +1,7 @@
-package web
+package controllers
 
 import (
- "embed"
+ "io/fs"
 
  <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record"<%end%>
  "github.com/mbriggs/grail/web"
@@ -11,6 +11,7 @@ type ApplicationHelper struct{}
 
 type ApplicationController struct {
  web.Controller
+ Files fs.FS
  ApplicationHelper
  web.Paths
  DB <%template "authDB" .%>
@@ -18,9 +19,6 @@ type ApplicationController struct {
  Heading string
 }
 
-//go:embed all:views
-var files embed.FS
-
-func loadViews(entries ...web.ViewBinding) *web.ViewSet{
-	return web.MustLoadApplicationViews(files, entries...)
+func (c *ApplicationController) LoadViews(entries ...web.ViewBinding) {
+ c.Views = web.MustLoadApplicationViews(c.Files, entries...)
 }

@@ -273,7 +273,7 @@ message rendering, uploads or WebSockets?**
   and share message rendering with workers.
 - [x] Check controller placement, SQL in nested packages and unsaved editor
   buffers. Apply the same convention to [Stockroom](../examples/store/web/controllers/).
-- [ ] Generate the same layout and extend a fresh shop. Exercise authentication,
+- [x] Generate the same layout and [extend a fresh shop](research/campfire.md#generated-shops). Exercise authentication,
   inherited filters, SQL and view boundaries, channel placement and partials.
   Compare the files and concepts needed to add an action,
   find its view, move a route and run just its tests.

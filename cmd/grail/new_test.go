@@ -88,6 +88,7 @@ func TestNewApp(t *testing.T) {
 			inApp("g", "scaffold", "Product", "name:string", "inventory_count:integer")
 			command(bin, "fmt", "--check", ".")
 			command(bin, "db:prepare")
+			command(bin, "lint", ".")
 			if backend == "sqlite" {
 				command(bin, "db:backup", "shop copy.sqlite3")
 				command(bin, "db:check", "--sqlite", "shop copy.sqlite3")
@@ -144,13 +145,13 @@ func TestNewApp(t *testing.T) {
 			addStockCard(t, app, edit)
 			edit("domain/product.go", "return errs", `if in.InventoryCount < 0 { errs.Add(Products.InventoryCount, "Cannot have negative stock.") }
  return errs`)
-			edit("web/products.go", "return c.save(ctx, 0)", `response, err := c.save(ctx, 0)
+			edit("web/controllers/products_controller.go", "return c.save(ctx, 0)", `response, err := c.save(ctx, 0)
  if err != nil { return nil, err }
  return func(w http.ResponseWriter) error {
     w.Header().Set("Cache-Control", "private, no-store")
     return response(w)
  }, nil`)
-			controller := filepath.Join(app, "web/products.go")
+			controller := filepath.Join(app, "web/controllers/products_controller.go")
 			edited, err := os.ReadFile(controller)
 			if err != nil {
 				t.Fatal(err)
@@ -170,12 +171,12 @@ func TestNewApp(t *testing.T) {
 			copySource("route_tree", "route_tree_test.go")
 			copySource("preview", "preview_test.go")
 			copySource("upload", "upload_test.go")
-			copySource("review_import", "review_import.go")
+			copySource("review_import", "controllers/review_import.go")
 			edit("web/views/reviews/new.html.grail", "view.FormFor(data)", "view.FormFor(data).WithFiles()")
 			edit("web/views/reviews/new.html.grail", "<button>Save Review</button>", `<label>Review file <input type="file" name="draft"></label>
  <label>Import key <input type="password" name="import_key"></label>
  <button>Save Review</button>`)
-			edit("web/reviews.go", "errs := in.Validate()", `ok,err:=importDraft(c.Request,&in.Body)
+			edit("web/controllers/reviews_controller.go", "errs := in.Validate()", `ok,err:=importDraft(c.Request,&in.Body)
  if err!=nil{return nil,err}
  errs:=in.Validate()
  if !ok {errs.Add(domain.Reviews.Body,"Check the review file and import key.")}`)
@@ -259,7 +260,7 @@ func TestNewApp(t *testing.T) {
 			notice := command(bin, "g", "authentication")
 			if backend == "sqlite" {
 				// The edit link and PATCH must keep working after a wildcard rename.
-				edit("web/passwords.go", `const resetParam = "token"`, `const resetParam = "credential"`)
+				edit("web/controllers/password_resets_controller.go", `const resetParam = "token"`, `const resetParam = "credential"`)
 			}
 			command(bin, "fmt", "--check", "web/views/session", "web/views/passwords", "domain/password_mailer")
 			if !bytes.Contains(notice, []byte("existing and new controllers embedding ApplicationController")) {
@@ -303,8 +304,8 @@ func TestNewApp(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(app, "web/views/layouts/guest.html.grail"), []byte(`<!doctype html><main id="guest">{{ data }}</main>`), 0644); err != nil {
 				t.Fatal(err)
 			}
-			edit("web/sessions.go", `web.Page("session/new", (*Sessions).New)`, `web.Page("session/new", (*Sessions).New).WithLayout("layouts/guest")`)
-			edit("web/sessions.go", "Check your email address and password.", "Check your shop credentials.")
+			edit("web/controllers/sessions_controller.go", `web.Page("session/new", (*SessionsController).New)`, `web.Page("session/new", (*SessionsController).New).WithLayout("layouts/guest")`)
+			edit("web/controllers/sessions_controller.go", "Check your email address and password.", "Check your shop credentials.")
 			edit("domain/password_mailer/reset.text.grail", "If you did not request", "Shop support: If you did not request")
 			if err := appCLI.run(t.Context(), []string{"g", "authentication"}); err == nil {
 				t.Fatal("regenerated authentication")
@@ -323,16 +324,17 @@ func TestNewApp(t *testing.T) {
 			const guide = "../../docs/guides/portrait.md"
 			limits := guideBlock(t, guide, "Limit portrait uploads", "go")
 			edit("web/routes.go", "import (", `import (
-	"example.com/shop/photos"`)
-			edit("web/routes.go", webName+".FormProtection{SessionCookie: sessionCookie}", strings.ReplaceAll(limits, "web.", webName+"."))
-			installExample(t, guide, "Prepare the shop", filepath.Join(app, "web", "portrait.go"))
+	"example.com/shop/photos"
+	"example.com/shop/web/controllers/users"`)
+			edit("web/routes.go", webName+".FormProtection{SessionCookie: controllers.SessionCookie}", strings.ReplaceAll(limits, "web.", webName+"."))
+			installExample(t, guide, "Prepare the shop", filepath.Join(app, "web", "controllers", "users", "portrait_controller.go"))
 			route := guideBlock(t, guide, "Register the actions and form", "go")
 			edit("web/routes.go", "// grail:resources", strings.ReplaceAll(route, "web.", webName+".")+"\n// grail:resources")
 			const signout = `{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`
 			edit("web/views/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Limit portrait uploads", "html"))
 			testcases.CheckControllers(t, filepath.Join(app, "web"))
 			command("go", "mod", "tidy")
-			if data, err := os.ReadFile(filepath.Join(app, "web/sessions.go")); err != nil || !bytes.Contains(data, []byte("Check your shop credentials.")) {
+			if data, err := os.ReadFile(filepath.Join(app, "web/controllers/sessions_controller.go")); err != nil || !bytes.Contains(data, []byte("Check your shop credentials.")) {
 				t.Fatal("lost edited session action", err)
 			}
 			if data, err := os.ReadFile(filepath.Join(app, "domain/password_mailer/reset.text.grail")); err != nil || !bytes.Contains(data, []byte("Shop support:")) {
@@ -341,6 +343,7 @@ func TestNewApp(t *testing.T) {
 			edit("web/access_test.go", "const want = 200", "const want = 302")
 			checkGuest()
 			openCatalog(edit, webName)
+			command(bin, "lint", ".")
 
 			// Force a failed lookup with a non-empty session. A database
 			// failure must never look like a guest login redirect.
@@ -436,8 +439,8 @@ func checkReviewLocks(backend string, edit func(string, string, string)) {
  native,ok:=errors.AsType[interface{error; Code() int}](err)
  if !ok || native.Code()!=5{t.Errorf("expected SQLite writer lock, got %v",err)}`
 	}
-	edit("web/reviews.go", "type Reviews struct", "type BeforeReviewWrite struct{}\ntype Reviews struct")
-	edit("web/reviews.go", "return in.SaveTx(ctx, tx, id)", `if before,ok:=ctx.Value(BeforeReviewWrite{}).(func());ok{before()}
+	edit("web/controllers/reviews_controller.go", "type ReviewsController struct", "type BeforeReviewWrite struct{}\ntype ReviewsController struct")
+	edit("web/controllers/reviews_controller.go", "return in.SaveTx(ctx, tx, id)", `if before,ok:=ctx.Value(BeforeReviewWrite{}).(func());ok{before()}
  return in.SaveTx(ctx, tx, id)`)
 	edit("web/reviews_test.go", "// competing deletion", open+`
  var review string
@@ -453,7 +456,7 @@ func checkReviewLocks(backend string, edit func(string, string, string)) {
     target:=base
     if review!=""{target=review;form.Set("_method","PATCH")}
     original:=ctx
-    ctx=context.WithValue(ctx,web.BeforeReviewWrite{},before)
+    ctx=context.WithValue(ctx,controllers.BeforeReviewWrite{},before)
     w:=post(target,form,303)
     ctx=original
     if submissions!=1{t.Fatal("missed write",submissions)}
@@ -476,6 +479,7 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
  handler=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){app.ServeHTTP(w,r.WithContext(ctx))})
  client := webtest.New`)
 	edit("web/reviews_test.go", `"example.com/shop/web"`, `"example.com/shop/web"
+ "example.com/shop/web/controllers"
  "net/http"
  "example.com/shop/domain"
  "strconv"
@@ -545,6 +549,7 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
 	}
 	const file = "web/products_test.go"
 	edit(file, `"example.com/shop/web"`, `"example.com/shop/web"
+ "example.com/shop/web/controllers"
  "example.com/shop/domain"`)
 	edit(file, `"net/url"`, `"net/url"
  "net/http"`)
@@ -600,25 +605,25 @@ func TestNewAppRejectsInvalidTargets(t *testing.T) {
 // comparison before generating a second resource. Both edits must survive.
 func addStockCard(t *testing.T, app string, edit func(string, string, string)) {
 	t.Helper()
-	edit("web/application_controller.go", `"embed"`, `"embed"
+	edit("web/controllers/application_controller.go", `"io/fs"`, `"io/fs"
  "fmt"
  "strings"
  "example.com/shop/domain"`)
-	const start = "func loadViews(entries ...web.ViewBinding) *web.ViewSet {"
-	edit("web/application_controller.go", start, start+`
+	const start = "func (c *ApplicationController) LoadViews(entries ...web.ViewBinding) {"
+	edit("web/controllers/application_controller.go", start, start+`
  entries = append(entries, web.ViewHandler{Suffix: ".html.card", Translate: func(path,source string)(string,error){
  return strings.ReplaceAll(source,"[[stock]]","{{ view.Stock(data) }}"),nil
  }})`)
-	edit("web/application_controller.go", "type ApplicationHelper struct{}", `type ApplicationHelper struct{}
+	edit("web/controllers/application_controller.go", "type ApplicationHelper struct{}", `type ApplicationHelper struct{}
 
 func (ApplicationHelper) Stock(p domain.Product) string {
  return fmt.Sprintf("%s · %d left",p.Name,p.InventoryCount)
 }
 
 const card web.View[ApplicationHelper,domain.Product]="products/_card.html.grail"
-var cards=loadViews(card)
-func StockCard(p domain.Product)(string,error){
- html,err:=card.Render(cards.Snapshot(),ApplicationHelper{},p)
+func (c ApplicationController) StockCard(p domain.Product)(string,error){
+ c.LoadViews(card)
+ html,err:=card.Render(c.Views.Snapshot(),ApplicationHelper{},p)
  return string(html),err
 }`)
 	if err := os.WriteFile(filepath.Join(app, "web/views/products/_card.html.card"), []byte(`<strong>[[stock]]</strong>`), 0644); err != nil {
@@ -628,7 +633,8 @@ func StockCard(p domain.Product)(string,error){
 	edit("web/products_test.go", `client.Get(path, 200)`, `body := client.Get(path, 200).Body.String()
  row,err:=domain.Products.Where(domain.Products.Name.Eq("A & <B>")).First(ctx,db)
  if err!=nil{t.Fatal(err)}
- html,err:=web.StockCard(row)
+ renderer:=controllers.ApplicationController{Files:os.DirFS(".")}
+ html,err:=renderer.StockCard(row)
  if err!=nil||!strings.HasPrefix(html,"<strong>A &amp; &lt;B&gt; · ")||!strings.HasSuffix(html," left</strong>")||strings.Count(body,html)!=1{t.Fatal(html,err,body)}`)
 	edit("web/products_test.go", `path := post(base, values, 303)`, `values.Set("product[name]","A & <B>")
  path := post(base, values, 303)`)
@@ -728,20 +734,20 @@ func checkResetWait(backend string, edit func(string, string, string)) {
 // Allow only catalog reads after checking the inherited default. A new
 // collection action still needs a session, including through an alias.
 func openCatalog(edit func(string, string, string), webName string) {
-	edit("web/products.go", "type Products struct", `func (*Products) Filters() web.Filters[*Products] {
- return web.Filters[*Products]{{Skip:"session",Only:[]string{"Index","Show"}}}
+	edit("web/controllers/products_controller.go", "type ProductsController struct", `func (*ProductsController) Filters() web.Filters[*ProductsController] {
+ return web.Filters[*ProductsController]{{Skip:"session",Only:[]string{"Index","Show"}}}
 }
-func (c *Products) Export(context.Context)(web.Response,error){
+func (c *ProductsController) Export(context.Context)(web.Response,error){
  return func(w http.ResponseWriter)error{
     if c.UserID==0 {w.WriteHeader(500)} else {w.WriteHeader(204)}
     return nil
  },nil
 }
-type Products struct`)
-	edit("web/products.go", "web.Methods[*Products]{", `web.Methods[*Products]{
- Custom:map[string]func(*Products,context.Context)(web.Response,error){"Export":(*Products).Export},`)
-	edit("web/routes.go", `products := `+webName+`.NewRoutes(mux).Resources(pathProducts, "id", Products{ApplicationController: ApplicationController{DB: db}}.actions(pathProducts))`, `
- catalog:=Products{ApplicationController: ApplicationController{DB: db}}.actions(pathProducts)
+type ProductsController struct`)
+	edit("web/controllers/products_controller.go", "web.Methods[*ProductsController]{", `web.Methods[*ProductsController]{
+ Custom:map[string]func(*ProductsController,context.Context)(web.Response,error){"Export":(*ProductsController).Export},`)
+	edit("web/routes.go", `products := `+webName+`.NewRoutes(mux).Resources(pathProducts, "id", controllers.Products(application(db), pathProducts))`, `
+ catalog:=controllers.Products(application(db), pathProducts)
  products:=`+webName+`.NewRoutes(mux).Resources(pathProducts,"id",catalog)
  products.Collection("GET","export",catalog.Custom("Export"))
  mux.HandleFunc("GET /export",catalog.Custom("Export"))`)
