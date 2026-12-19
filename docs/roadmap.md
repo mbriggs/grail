@@ -273,6 +273,10 @@ the finished application after cutover.
 - [ ] Reopen earlier decisions when the finished application supplies new
   evidence, including [controller generation](../DECISIONS.md#d126-keep-typed-controller-bindings-and-explicit-path-filters).
   State what changed since the earlier trial and retest its failure cases.
+- [ ] Test whether a reader can trace a URL to its action, parent parameters,
+  middleware and precedence from [the route map](../examples/campfire/web/routes.go).
+  Try a room attachment, a public avatar and a bot write. Count lookups
+  outside the map and compare the handwritten and generated alternatives.
 - [ ] Trial optional generation of typed path helpers separately from
   controller wiring. Derive links for handlers, templates and workers
   from one route declaration. Compare [today’s helpers](research/campfire.md#worker-links-and-route-declarations)

@@ -12,6 +12,10 @@ import (
 
 type Attachments struct{ RoomScoped }
 
+func (c Attachments) actions() web.Actions {
+	return web.BindActions(c, web.Methods[*Attachments]{Show: web.WithID((*Attachments).Show)})
+}
+
 func (h ApplicationHelper) AttachmentPath(post chat.Post) string {
 	return h.MessagePath(post) + "/attachment?file=" + post.FileID
 }
