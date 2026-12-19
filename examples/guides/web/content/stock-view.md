@@ -10,7 +10,7 @@ A foreign key can still enforce a relationship between tables owned by different
 
 ## Publish two columns {#view}
 
-From the [shop](/guides/getting-started), generate an empty migration. Stop the server before changing the schema. Use a development database with no other pending changes.
+From the [shop](/guides/shop), generate an empty migration. Stop the server before changing the schema. Use a development database with no other pending changes.
 
 ```bash
 bin/grail generate migration PublishAvailableItems

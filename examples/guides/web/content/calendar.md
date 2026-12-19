@@ -4,7 +4,7 @@ A Toronto buyer asks for a reminder tomorrow at the same local time. A supplier 
 
 ## Choose the clock {#clock}
 
-Start with the [SQLite shop](/guides/getting-started). Save this test in `domain/calendar_test.go`. The weekend the clocks go back, a buyer who opens the shop at 09:00 on Saturday expects the reminder at 09:00 on Sunday.
+Start with the [SQLite shop](/guides/shop). Save this test in `domain/calendar_test.go`. The weekend the clocks go back, a buyer who opens the shop at 09:00 on Saturday expects the reminder at 09:00 on Sunday.
 
 ```go
 package domain

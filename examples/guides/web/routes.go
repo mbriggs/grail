@@ -132,7 +132,7 @@ func published(media string, body []byte) http.HandlerFunc {
 
 func (l *layout) Shop() []link {
 	return []link{
-		{"Track stock", "/guides/getting-started"},
+		{"Track stock", "/guides/shop"},
 		{"Validate edits", "/guides/forms"},
 		{"Require sign-in", "/guides/authentication"},
 		{"Send reset mail", "/guides/password-reset"},

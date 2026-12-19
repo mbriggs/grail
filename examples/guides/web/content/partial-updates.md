@@ -10,7 +10,7 @@ A count of zero is a real edit. A missing count means the scanner sent nothing t
 
 ## Apply the change in memory {#apply}
 
-Create `domain/count_test.go` in the [shop](/guides/getting-started). This test needs only the generated types. It runs on either engine.
+Create `domain/count_test.go` in the [shop](/guides/shop). This test needs only the generated types. It runs on either engine.
 
 ```go
 package domain

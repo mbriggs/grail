@@ -4,7 +4,7 @@ Display the latest reviews under each product, including products that nobody ha
 
 ## Add a foreign key {#schema}
 
-Start in the [shop](/guides/getting-started) with the server stopped. Add a table without adding a new screen.
+Start in the [shop](/guides/shop) with the server stopped. Add a table without adding a new screen.
 
 ```bash
 bin/grail generate model Review product:references body:text

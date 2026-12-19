@@ -10,7 +10,7 @@ Use `AfterCommit` for a local effect you can afford to lose if the process exits
 
 ## Import two products {#import}
 
-In the [SQLite shop](/guides/getting-started), create `domain/import_test.go`. Pass the transaction handle down to both the generated input and the callback. The pool would run a commit callback immediately.
+In the [SQLite shop](/guides/shop), create `domain/import_test.go`. Pass the transaction handle down to both the generated input and the callback. The pool would run a commit callback immediately.
 
 ```go
 package domain

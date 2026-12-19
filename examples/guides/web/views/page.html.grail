@@ -1,9 +1,9 @@
 {% if data.URL == "/" %}
 	<section class="hero">
 		<div>
-			<h1>From SQL to a working web app.</h1>
-			<p class="lede">Write your schema in SQL. Grail generates typed Go records and connects them to HTML forms, background jobs and live updates.</p>
-			<a class="button" href="/guides/getting-started">Build your first app <svg aria-hidden="true" width="22" height="20" viewBox="0 0 22 20"><path d="M1 10h19m-7-7 7 7-7 7"/></svg></a>
+			<h1>A web framework for Go.</h1>
+			<p class="lede">Grail generates Go types from your PostgreSQL or SQLite schema. You write the queries in Go and render HTML on the server.</p>
+			<a class="button" href="/guides/getting-started">Build a blog <svg aria-hidden="true" width="22" height="20" viewBox="0 0 22 20"><path d="M1 10h19m-7-7 7 7-7 7"/></svg></a>
 		</div>
 		<div class="figure" aria-hidden="true">
 			<svg viewBox="-210 -210 420 420" focusable="false">
@@ -61,6 +61,7 @@
 		<h1>{{ data.Title }}</h1>
 		<p class="lede">{{ data.Summary }}</p>
 		{% if data.URL == "/guides" %}
+			<p>New to Grail? <a href="/guides/getting-started">Build a blog</a> to learn how a request reaches your Go code. For a longer project, start the shop below.</p>
 			<nav aria-label="Build the shop" class="path">
 				<strong>Build the shop</strong>
 				<ol>

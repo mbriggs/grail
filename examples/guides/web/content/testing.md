@@ -31,3 +31,9 @@ go test -count=1 ./...
 ```
 
 A stale record file means the generated Go and the current schema disagree. Verify the database URL or path before regenerating. Review the diff alongside the migration.
+
+## Change the markup {#markup}
+
+In the [blog](/guides/getting-started#article), the post title moved from a list to a heading. Open `web/posts_test.go` and find the call to [webtest.AssertText](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#AssertText). The test changes the title to `42`, requests the post again and looks for that exact text. Both a heading and a list entry pass. A title of `142` fails.
+
+Use this check when the value matters and the tag can change. If you want to know whether the post title is a heading, check for a heading in a browser. A text match alone can’t tell you that.

@@ -10,7 +10,7 @@ The signature tells the shop that it issued the ID for this purpose. Require a s
 
 ## Rehearse the switch {#rotate}
 
-Create `domain/link_test.go` in the [shop](/guides/getting-started). This test creates disposable keys and advances a simulated clock by a day. It needs no database.
+Create `domain/link_test.go` in the [shop](/guides/shop). This test creates disposable keys and advances a simulated clock by a day. It needs no database.
 
 ```go
 package domain

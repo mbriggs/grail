@@ -16,7 +16,7 @@ The relation describes the query. Calling `All` executes it using the supplied c
 
 The packing page needs the most urgent items first. A nightly export needs the same set of products, but it should read a page at a time. Share the filter and choose an order for each task.
 
-Save this as `domain/low.go` in the [SQLite shop](/guides/getting-started). The package name gives us direct access to `Products`. A `sqlite.DB` argument lets the caller supply the pool or a transaction.
+Save this as `domain/low.go` in the [SQLite shop](/guides/shop). The package name gives us direct access to `Products`. A `sqlite.DB` argument lets the caller supply the pool or a transaction.
 
 ```go
 package domain

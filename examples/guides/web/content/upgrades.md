@@ -4,7 +4,7 @@ Keep a shop’s custom controller, check the generated records and make sure a n
 
 ## Identify the version in use {#version}
 
-From either [tutorial shop](/guides/getting-started), check where Go finds Grail.
+From either [tutorial shop](/guides/shop), check where Go finds Grail.
 
 ```bash
 go list -m github.com/mbriggs/grail

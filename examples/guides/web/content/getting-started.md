@@ -1,80 +1,151 @@
-# Getting started
+# Build a blog with Grail
 
-Build a small stock tracker with Go and SQLite. Add products, record a delivery and show the person packing orders when stock runs low.
+Build a local blog where anyone can read a post and only signed-in authors can edit it.
 
 ## What you need {#requirements}
 
-Use Go 1.27 or later, Git and a terminal on macOS or Linux. You’ll need a network connection for Go modules. SQLite runs inside the application, so you can leave database servers out of this first project.
+You need Git, Go 1.27 or later and a terminal on macOS or Linux. You’ll download Go modules during setup. SQLite runs inside the blog.
 
-Grail is in development. Start in a directory where you can create two sibling folders, `grail` for the framework and `shop` for your app. If you already have a checkout, start inside it and skip this block.
+If you can read a Go function, you know enough to start. You’ll see how a browser request becomes a call to a Go method, and how the value that method returns ends up on the page.
+
+## Create the blog {#create}
+
+Grail is in development. You’ll work in two neighboring directories. One holds Grail itself. The other holds your blog.
+
+If you already have a Grail checkout, open a terminal there. Otherwise, start in a directory where you can create both folders and run these commands.
 
 ```bash
 git clone https://github.com/mbriggs/grail.git
 cd grail
 ```
 
-## Create a shop {#create}
-
-Prefer PostgreSQL? Follow [Start on PostgreSQL](/guides/migrations#postgresql) instead of the next two sections, then return to [your first delivery](#first-delivery). The rest of this tutorial works on either database.
-
-Run the generator from the Grail checkout. Use a fresh shell without database or Grail environment overrides.
+Create the blog next to Grail. Choose a location where `../blog` doesn’t exist yet.
 
 ```bash
-go run ./cmd/grail new --sqlite --module example.com/shop --source "$PWD" ../shop
-cd ../shop
+go run ./cmd/grail new --sqlite --module example.com/blog --source "$PWD" ../blog
+cd ../blog
 ```
 
-The module name gives your packages an import path. The source flag points the shop’s Go module at your local checkout. Keep that checkout in place. From here on, use the shop’s own `bin/grail` launcher.
+The blog is a Go module. Its packages have import paths such as `example.com/blog/web`. The `--source` flag tells Go where to find your copy of Grail. Keep both directories in place.
 
-## Give a product two fields {#scaffold}
+Run the remaining commands from the blog directory. The `bin/grail` script uses the version of Grail in the blog’s `go.mod`.
 
-A warehouse needs to know what’s on the shelf and how many units are left. Generate both fields together.
+## Give each post a title and a body {#scaffold}
+
+A reader needs a list of posts and a page for each one. As the author, you also need forms to write and revise them. Grail calls this starting set of pages and the code behind them a scaffold.
 
 ```bash
-bin/grail generate scaffold Product name:string inventory_count:integer
+bin/grail generate scaffold Post title:string body:text
 ```
 
-Open the file ending in `_create_products.sql` under `db/migrate`. The first half creates the table. The second half tells Grail how to undo it. The generator also wrote a controller, forms and a request test. Those files belong to your application. You can edit them.
+Open the file ending in `_create_posts.sql` in `db/migrate`. This file is a migration, a change you can apply to the database and undo later. Look for `CREATE TABLE posts`. Each row has an ID so you can change a title without breaking a link to the post.
+
+Both fields store text. The difference shows up in the form. Grail uses a single line for `title:string` and a text area for `body:text`.
 
 ```bash
 bin/grail db:prepare
 go test ./...
 ```
 
-Preparation applies the SQL to `db/development.sqlite3` and reads the resulting schema to generate `domain/records.gen.go`. The test uses a separate temporary database. Look for a passing result for `example.com/shop/web`.
+Preparation creates `db/development.sqlite3`, runs the migration and reads the table back to generate `domain/records.gen.go`. Find the `Post` struct there. The fields come from the database, so if you need another column later, write a migration. Grail replaces this Go file when you regenerate records.
 
-## Enter your first delivery {#first-delivery}
+Look for `ok` next to `example.com/blog/web`. The generated test writes to a temporary database. Your blog is still empty.
 
-Start the development server from the shop directory.
+## Publish your first post {#publish}
+
+Start the development server. Leave it running while you work on the page.
 
 ```bash
 bin/grail server
 ```
 
-Open [the product list](http://127.0.0.1:3000/products). Choose **New Product**. Enter **Enamel mug** for the name and **3** for the inventory count. Choose **Save Product**. The browser should show the saved name and count, along with a link to edit them.
+Open [the list of posts](http://127.0.0.1:3000/posts). If you see the welcome page, check that the address ends in `/posts`. Keep the server on your own machine for now. Anyone who can reach it can edit the blog.
 
-Follow that request through three files. The products controller in `web/controllers/products_controller.go` reads the submitted fields. The save method in `domain/product.go` checks the input and writes the row. The browser follows a redirect to the product page, which renders `web/views/products/show.html.grail`.
+Choose **New Post**. Leave the title blank, type **The herons are back.** in the body and choose **Save Post**. The form should keep your sentence and ask for a title. In `domain/post.go`, find the line in `PostInput.Validate` that supplies the message.
 
-## Flag low stock {#low-stock}
+Enter **Notes from the marsh** as the title and save again. This blog publishes every post as soon as you save it. Copy the address of the new page. You’ll use it later to check what readers can do.
 
-Leave the server running. In `web/views/products/show.html.grail`, insert this block immediately after the closing `</dl>` tag.
+## Follow the request {#request}
+
+Why does refreshing the page show the same post instead of publishing a second copy? Choose **Edit Post** and change the body. Open your browser’s Network panel and clear the list just before you save. Look for two requests.
+
+1. The browser submits a form to `/posts/1` if this is your first post. The form sends a POST with a hidden `_method` field set to PATCH. Grail uses that field to select the update action. After the write, the controller responds with **303 See Other** and the address of the post.
+2. The browser sends a GET to that address. Refreshing repeats this read.
+
+In `web/routes.go`, find the call to `Resources` that registers the posts controller. Then open `web/controllers/posts_controller.go` and look for the method that handles the GET.
+
+```go
+func (c *PostsController) Show(ctx context.Context, id int64) (domain.Post, error) {
+	return domain.Posts.Find(ctx, c.DB, id)
+}
+```
+
+The controller receives the ID from the URL. `Find` looks up the row by its primary key. When the lookup succeeds, the page passes that `domain.Post` to the template as `data`. Try replacing the number in the URL with an unused ID. You should get a 404. Return to the saved address.
+
+## Make the post look like an article {#article}
+
+Open `web/views/posts/show.html.grail`. Replace the list from `<dl>` through `</dl>` with the following markup. Keep the edit link and delete button below it.
 
 ```html
-{% if data.InventoryCount < 5 %}
-	<p>Low stock. Order more stock.</p>
-{% end %}
+<article>
+	<h2>{{ data.Title }}</h2>
+	<p style="white-space: pre-wrap">{{ data.Body }}</p>
+</article>
 ```
 
-Reload the product page. You should see the warning. Choose **Edit Product**, set the count to **5** and save. The warning should disappear. The condition only changes the display. The database still stores the exact count.
+Reload the page. The layout already supplies the **Posts** heading. Your title now appears as the heading of the article. The paragraph preserves the line breaks you type in the editor.
 
-## Verify the change {#verify}
+Try typing `<em>quiet</em>` in the body and saving. You should see the angle brackets on the page. Grail escapes the text you insert into HTML. To put real emphasis in a template, write the element around the expression.
 
-Stop the server with Ctrl+C. The generated request test exercises creation, editing and deletion. Run it again and check that the generated records still describe the database.
+You can edit templates while the development server runs. Restart it after changing Go code.
+
+## Give the author a password {#author}
+
+Stop the server with Ctrl+C. Run these commands once. Authentication adds sign-in and password resets. The reset worker needs the job tables, even though you can sign in before you configure email.
 
 ```bash
-go test -count=1 -v ./web -run '^TestProducts$'
-bin/grail db:generate --check
-bin/grail lint
+bin/grail generate authentication
+bin/grail generate install job
+bin/grail db:prepare
+go mod tidy
+go test ./...
 ```
 
-To reopen the shop, run `bin/grail server` again. Your mug is still there. Next, [explore the files you own](/guides/application-layout) or [try PostgreSQL](/guides/migrations#postgresql).
+Create an author. At the password prompt, type a password you use only for this local blog. The terminal won’t display it.
+
+```bash
+go run ./cmd/create-user author@example.org
+```
+
+Run `bin/grail server` again. Open the address you saved. You should see the sign-in page. Leave this window signed out so you can use it to check the reader’s experience. The authentication generator added a session check to `ApplicationController`, which your posts controller embeds.
+
+## Let readers in {#readers}
+
+Stop the server. Add this method at the end of `web/controllers/posts_controller.go`. The file already imports `web`.
+
+```go
+func (*PostsController) Filters() web.Filters[*PostsController] {
+	return web.Filters[*PostsController]{
+		{Skip: "session", Only: []string{"Index", "Show"}},
+	}
+}
+```
+
+`Index` lists the posts. `Show` reads one. Those are the only actions that skip the session check. If you add another action later, it will require sign-in by default.
+
+```bash
+go test -count=1 -v ./web -run '^TestPosts$'
+bin/grail server
+```
+
+Open the post in a private browser window. You should see the article. Choose **Edit Post** and sign in as `author@example.org`. The browser should take you back to the edit form. Change the title and save.
+
+Return to the original window and open the saved address again. The new title should appear at the same address. Try adding `/edit` to that address. The browser should ask you to sign in even if you never clicked the link.
+
+The blog has one author because you created one account. Every account can edit every post. If you invite a second author, decide whether the two of you can edit each other’s work before you give them access.
+
+## Where to go next {#next}
+
+Stop the server with Ctrl+C. Your posts stay in the SQLite file. Run `bin/grail server` from the blog directory whenever you want to write again.
+
+For a second project, [build a stock tracker](/guides/shop). The shop starts in its own directory and uses the same port. You can use SQLite again or [start the shop on PostgreSQL](/guides/migrations#postgresql).

@@ -77,6 +77,7 @@ export async function readSite(browser, origin) {
     return fits
   }),"enlarged navigation stays in the header")
   await page.setViewportSize({width:1280,height:800})
+  assert.equal(await page.locator("header").getByRole("link",{name:"GitHub"}).getAttribute("href"),"https://github.com/mbriggs/grail")
   const brand=page.getByRole("link",{name:"Grail",exact:true})
   for(const theme of ["dark","light","dark"]) {
     if(await page.locator("html").getAttribute("data-theme")!==theme) await page.locator("#theme").click()
@@ -99,7 +100,7 @@ export async function readSite(browser, origin) {
   await page.getByRole("link",{name:"import exercise"}).click()
   await page.waitForURL("**/guides/transactions#import")
   await page.locator("h2#import").waitFor()
-  await page.goto(origin+"/guides/getting-started")
+  await page.goto(origin+"/guides/shop")
   const macWebKit = process.platform === "darwin" && browser.browserType().name() === "webkit"
   await page.keyboard.press(macWebKit ? "Alt+Tab" : "Tab")
   assert.equal(await page.locator(":focus").getAttribute("href"),"#main")
@@ -147,7 +148,7 @@ export async function readSite(browser, origin) {
   await page.goto(origin+"/guides")
   const path=page.getByRole("navigation",{name:"Build the shop"})
   const steps=await path.getByRole("link").evaluateAll(links=>links.map(link=>link.pathname))
-  assert.deepEqual(steps,["getting-started","forms","authentication","password-reset","portrait","restocks","deployment"].map(slug=>"/guides/"+slug))
+  assert.deepEqual(steps,["shop","forms","authentication","password-reset","portrait","restocks","deployment"].map(slug=>"/guides/"+slug))
   for (const step of steps) assert.ok(examples.has(step),step)
   const jump=page.getByRole("navigation",{name:"Guide topics"}).getByRole("link",{name:"Run the shop"})
   await jump.focus()

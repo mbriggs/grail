@@ -32,7 +32,7 @@ var chapters = []struct {
 	id, title string
 	topics    []string
 }{
-	{"start", "Start here", []string{"getting-started", "application-layout"}},
+	{"start", "Start here", []string{"getting-started", "shop", "application-layout"}},
 	{"data", "Work with data", []string{"migrations", "queries", "reviews", "review-report", "stock-view", "transactions"}},
 	{"web", "Build pages", []string{"routing", "templates", "assets", "cards", "forms", "partial-updates", "notes", "product-video"}},
 	{"accounts", "Manage accounts", []string{"authentication", "password-reset", "nested-routes", "portrait", "portrait-cleanup", "packing-links"}},

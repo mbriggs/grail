@@ -4,7 +4,7 @@ A supplier sends a demonstration clip. Give the catalog a small WebP poster and 
 
 ## Try a short clip {#clip}
 
-Install FFmpeg and ffprobe on the worker’s PATH. This test uses the color source, MPEG-4 encoder, libx264 and PNG. Run it in the [shop](/guides/getting-started). Create a `photos` directory if you skipped [portraits](/guides/portrait).
+Install FFmpeg and ffprobe on the worker’s PATH. This test uses the color source, MPEG-4 encoder, libx264 and PNG. Run it in the [shop](/guides/shop). Create a `photos` directory if you skipped [portraits](/guides/portrait).
 
 Put this test in `photos/video_test.go`. It makes a one-second clip in a temporary directory. The original uses an MP4 container with an older video codec, so the worker should produce a separate playback copy.
 

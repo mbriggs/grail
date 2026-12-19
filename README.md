@@ -16,8 +16,8 @@ go run ./examples/guides
 ```
 
 Open [Getting started](http://127.0.0.1:4000/guides/getting-started)
-and follow along in a second terminal. Build a stock tracker, record a
-delivery and show a low-stock warning. The tutorial shop uses port 3000.
+and follow along in a second terminal. Publish a blog post on your own
+machine and require sign-in for edits. The blog uses port 3000.
 
 The tutorial uses [SQLite](examples/guides/web/content/getting-started.md).
 Tests create temporary databases.
@@ -26,8 +26,10 @@ Tests create temporary databases.
 development and test databases. Install matching client tools and use
 a local role with permission to create databases.
 
-## Finish the shop
+## Build a shop
 
+Stop the blog server before you [start the shop](http://127.0.0.1:4000/guides/shop).
+Both projects use the same port. Record a delivery and flag low stock.
 Continue with [sign-in](http://127.0.0.1:4000/guides/authentication),
 [password reset](http://127.0.0.1:4000/guides/password-reset) and a
 [private upload](http://127.0.0.1:4000/guides/portrait). Then

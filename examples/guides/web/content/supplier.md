@@ -4,7 +4,7 @@ A supplier publishes a daily price list. Give the download a deadline and a byte
 
 ## Bound one download {#fetch}
 
-Create `domain/feed.go` in the [shop](/guides/getting-started). The application chooses one HTTPS address. The transport checks the destination and connects to the address it checked. A single `RoundTrip` leaves any redirect for the application to handle. This importer refuses redirects.
+Create `domain/feed.go` in the [shop](/guides/shop). The application chooses one HTTPS address. The transport checks the destination and connects to the address it checked. A single `RoundTrip` leaves any redirect for the application to handle. This importer refuses redirects.
 
 ```go
 package domain

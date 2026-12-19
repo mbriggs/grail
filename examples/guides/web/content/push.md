@@ -12,7 +12,7 @@ Choose the permitted push service domains for your audience. Call `Providers.Res
 
 ## Practice a failed delivery {#test}
 
-Create `domain/push_test.go` in the [shop](/guides/getting-started). The test generates disposable keys for both sides. It captures the outgoing request in memory. No DNS request or notification leaves your machine.
+Create `domain/push_test.go` in the [shop](/guides/shop). The test generates disposable keys for both sides. It captures the outgoing request in memory. No DNS request or notification leaves your machine.
 
 ```go
 package domain

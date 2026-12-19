@@ -4,7 +4,7 @@ A one-product form worked. Importing two products exposed a decision the scaffol
 
 ## A cup and a blank {#cup}
 
-The shop in [Getting started](/guides/getting-started) sells mugs. A buyer wants to add a whole shipment at once. The first product is a cup. The second line has a price and a quantity, but the supplier left its name blank.
+The shop in [Build a stock tracker](/guides/shop) sells mugs. A buyer wants to add a whole shipment at once. The first product is a cup. The second line has a price and a quantity, but the supplier left its name blank.
 
 The buyer wants to correct the file and try again. If the cup made it into the catalog on the first attempt, the retry could leave two cups on the shelf.
 

@@ -4,7 +4,7 @@ Take a snapshot while the shop is running. Start a separate copy and prove that 
 
 ## Pick a recovery point {#snapshot}
 
-Use the [SQLite shop](/guides/getting-started) with the default database path. Open the product page and note the current count. Keep the server running. In a second terminal, open the same shop directory. Use a new, private directory outside the project on a filesystem that supports hard links.
+Use the [SQLite shop](/guides/shop) with the default database path. Open the product page and note the current count. Keep the server running. In a second terminal, open the same shop directory. Use a new, private directory outside the project on a filesystem that supports hard links.
 
 ```bash
 mkdir -m 700 ../shop-recovery

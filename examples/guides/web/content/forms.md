@@ -6,7 +6,7 @@ Show a validation error next to the field, keep the seller’s other changes and
 
 A stock count of zero means the shelf is empty. In this shop a negative count means someone made a mistake. A store that tracks backorders might choose a different rule.
 
-Open `domain/product.go` in the [tutorial shop](/guides/getting-started). Replace the existing Validate method with this one. The scaffold already imports the model package.
+Open `domain/product.go` in the [tutorial shop](/guides/shop). Replace the existing Validate method with this one. The scaffold already imports the model package.
 
 ```go
 func (in ProductInput) Validate() model.Errors[Product] {

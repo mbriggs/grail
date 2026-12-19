@@ -10,7 +10,7 @@ Start with a product ID and a revision that changes whenever the visible data ch
 
 ## Check a returning browser {#revalidate}
 
-Add `web/card_test.go` in the [shop](/guides/getting-started). This test uses an in-memory filesystem so you can edit a template between two requests.
+Add `web/card_test.go` in the [shop](/guides/shop). This test uses an in-memory filesystem so you can edit a template between two requests.
 
 ```go
 package web_test

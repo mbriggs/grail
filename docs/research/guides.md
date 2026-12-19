@@ -285,3 +285,21 @@ The regression checks the header bounds. Seven representative pages
 at seven widths passed after the fix. Chromium ran axe-core across all
 46 pages in light desktop and dark mobile layouts. No manual screen
 reader evaluation or hosted rollout is claimed.
+
+## First application and request tests
+
+Rails’ [first application](https://guides.rubyonrails.org/getting_started.html)
+introduces the directory structure, then follows requests through routes,
+controllers and views. The [blog](../../examples/guides/web/content/getting-started.md)
+starts with a working post. The first rejected form points to validation.
+The first edit explains why a redirect separates the write from a reload.
+The author and a separate reader check the same URL after sign-in.
+
+Rails’ scaffold checks the update redirect in
+`test_unit/scaffold/templates/functional_test.rb.tt`. Its testing guide
+also demonstrates DOM assertions. Changing a generated Grail blog title
+from `<dd>` to `<h2>` broke the update test with a false persistence error.
+The scaffold now checks a complete HTML text node with `webtest.AssertText`.
+The generated shop and blog keep their own markup. Removing the title
+assignment in the blog failed the test. A text match cannot establish
+visual placement or visibility, which the browser checks separately.
