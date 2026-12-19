@@ -26,42 +26,44 @@ type document struct {
 }
 
 // The order here also determines the previous and next chapters.
-var chapters = []struct{ section, name string }{
-	{"Start here", "getting-started"},
-	{"Start here", "application-layout"},
-	{"Data", "migrations"},
-	{"Data", "queries"},
-	{"Web", "routing"},
-	{"Web", "templates"},
-	{"Web", "forms"},
-	{"Web", "authentication"},
-	{"Web", "password-reset"},
-	{"Web", "portrait"},
-	{"Operations", "restocks"},
-	{"Operations", "live-stock"},
-	{"Operations", "calendar"},
-	{"Operations", "cache"},
-	{"Operations", "testing"},
-	{"Operations", "reporting"},
-	{"Operations", "backup"},
+var chapters = []struct {
+	id, title string
+	topics    []string
+}{
+	{"start", "Start here", []string{"getting-started", "application-layout"}},
+	{"data", "Work with data", []string{"migrations", "queries"}},
+	{"web", "Build pages", []string{"routing", "templates", "forms"}},
+	{"accounts", "Manage accounts", []string{"authentication", "password-reset", "portrait"}},
+	{"services", "Connect services", []string{"restocks", "live-stock", "calendar", "cache"}},
+	{"operations", "Run the shop", []string{"testing", "reporting", "backup"}},
 }
 
-func catalog(files fs.FS) ([]document, error) {
+type section struct {
+	ID, Title string
+	Chapters  []document
+}
+
+func catalog(files fs.FS) ([]document, []section, error) {
 	var docs []document
-	for _, chapter := range chapters {
-		raw, err := fs.ReadFile(files, "content/"+chapter.name+".md")
-		if err != nil {
-			return nil, err
+	var groups []section
+	for _, group := range chapters {
+		start := len(docs)
+		for _, name := range group.topics {
+			raw, err := fs.ReadFile(files, "content/"+name+".md")
+			if err != nil {
+				return nil, nil, err
+			}
+			doc, err := readGuide(raw)
+			if err != nil {
+				return nil, nil, fmt.Errorf("%s: %w", name, err)
+			}
+			doc.Section = group.title
+			doc.URL = "/guides/" + name
+			docs = append(docs, doc)
 		}
-		doc, err := readGuide(raw)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", chapter.name, err)
-		}
-		doc.Section = chapter.section
-		doc.URL = "/guides/" + chapter.name
-		docs = append(docs, doc)
+		groups = append(groups, section{group.id, group.title, docs[start:]})
 	}
-	return docs, nil
+	return docs, groups, nil
 }
 
 // Each chapter starts with its title and one paragraph for the index.

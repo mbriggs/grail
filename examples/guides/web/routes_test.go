@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"encoding/xml"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -31,8 +32,9 @@ func TestPublishedPages(t *testing.T) {
 	if err := xml.Unmarshal(client.Get("/sitemap.xml", 200).Body.Bytes(), &sitemap); err != nil {
 		t.Fatal(err)
 	}
-	if len(sitemap.URLs) != len(chapters)+4 {
-		t.Fatal(sitemap.URLs)
+	files, err := fs.Glob(source, "content/*.md")
+	if err != nil || len(sitemap.URLs) != len(files)+4 {
+		t.Fatalf("sitemap %v for chapters %v: %v", sitemap.URLs, files, err)
 	}
 	pages := map[string]map[string]bool{}
 	var links []*url.URL

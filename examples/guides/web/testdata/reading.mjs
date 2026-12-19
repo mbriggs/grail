@@ -58,6 +58,13 @@ export async function readSite(browser, origin) {
   assert.equal(await fits(),false)
   await wrap.click()
   assert.ok(await fits())
+  await page.goto(origin+"/guides")
+  const jump=page.getByRole("navigation",{name:"Guide topics"}).getByRole("link",{name:"Run the shop"})
+  await jump.focus()
+  await page.keyboard.press("Enter")
+  await page.waitForURL("**#operations")
+  await page.keyboard.press(macWebKit ? "Alt+Tab" : "Tab")
+  assert.equal(await page.locator(":focus").getAttribute("href"),"/guides/testing")
   await page.close()
   return examples
 }

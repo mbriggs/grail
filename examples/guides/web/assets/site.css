@@ -80,3 +80,10 @@ dialog a:hover{background:var(--tint)}small{display:block;color:var(--muted)}
  .row{grid-template-columns:1fr 22px;gap:.4rem}.row span{grid-column:1/-1}
  .lede{font-size:1.1rem}article{font-size:1.03rem}pre{padding-inline:.8rem}pre code{font-size:.82rem;white-space:pre-wrap;tab-size:2}
 }
+.topics{display:flex;flex-wrap:wrap;gap:.75rem 1.6rem;margin-bottom:2.5rem}
+.topic{display:grid;grid-template-columns:29% 1fr;border-top:1px solid var(--accent)}
+.topic h2{padding:1.6rem 1.5rem 0 0;font-size:2rem;scroll-margin-top:1rem}
+.topic .row{grid-template-columns:1fr 24px}
+.topic .row:first-child{border-top:0}
+.chapters .kicker{margin:1.3rem .8rem .25rem}
+@media(max-width:760px){.topic{display:block}.topic h2{margin-bottom:0}.topic .row{padding:1.2rem 0}}

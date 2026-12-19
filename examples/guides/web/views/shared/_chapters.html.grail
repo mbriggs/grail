@@ -1,3 +1,15 @@
-{% for chapter in view.Chapters %}
-	<a class="row" href="{{ chapter.URL }}"><span>{{ chapter.Section }}</span><div><strong>{{ chapter.Title }}</strong>{{ chapter.Summary }}</div><b aria-hidden="true">↗</b></a>
+<nav class="topics" aria-label="Guide topics">
+	{% for group in view.Sections %}
+		<a href="#{{ group.ID }}">{{ group.Title }}</a>
+	{% end %}
+</nav>
+{% for group in view.Sections %}
+	<section class="topic">
+		<h2 id="{{ group.ID }}" tabindex="-1">{{ group.Title }}</h2>
+		<div>
+			{% for chapter in group.Chapters %}
+				<a class="row" href="{{ chapter.URL }}"><div><strong>{{ chapter.Title }}</strong>{{ chapter.Summary }}</div><b aria-hidden="true">→</b></a>
+			{% end %}
+		</div>
+	</section>
 {% end %}

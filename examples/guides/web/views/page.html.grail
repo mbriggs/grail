@@ -8,13 +8,16 @@
 		</div>
 		<div class="figure"><img src="{{ view.Asset("cup.svg") }}" alt=""></div>
 	</section>
-	<section class="directory"><h2>Explore the guides</h2>{% render "shared/chapters" %}</section>
+	<section class="directory">{% render "shared/chapters" %}</section>
 {% else if data.Section != "" %}
 	<div class="reader">
 		<nav class="chapters" aria-label="Guide chapters">
 			<a class="label" href="/guides">All guides</a>
-			{% for chapter in view.Chapters %}
-				<a href="{{ chapter.URL }}" {% if view.Current(chapter.URL) %}aria-current="page"{% end %}>{{ chapter.Title }}</a>
+			{% for group in view.Sections %}
+				<div class="kicker">{{ group.Title }}</div>
+				{% for chapter in group.Chapters %}
+					<a href="{{ chapter.URL }}" {% if view.Current(chapter.URL) %}aria-current="page"{% end %}>{{ chapter.Title }}</a>
+				{% end %}
 			{% end %}
 		</nav>
 		<article>

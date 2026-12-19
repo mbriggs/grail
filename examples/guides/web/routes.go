@@ -22,7 +22,7 @@ const entry web.View[*layout, document] = "page.html.grail"
 type layout struct {
 	web.ViewContent
 	document
-	Chapters   []document
+	Sections   []section
 	Prev, Next link
 	Assets     *web.Assets
 }
@@ -45,7 +45,7 @@ func Routes() (http.Handler, error) {
 }
 
 func build(files fs.FS) (http.Handler, error) {
-	docs, err := catalog(files)
+	docs, groups, err := catalog(files)
 	if err != nil {
 		return nil, err
 	}
@@ -79,7 +79,7 @@ func build(files fs.FS) (http.Handler, error) {
 		URLs    []string `xml:"url>loc"`
 	}
 	for i, page := range pages {
-		l := layout{document: page, Chapters: docs, Assets: assets}
+		l := layout{document: page, Sections: groups, Assets: assets}
 		if page.Section != "" {
 			if i > len(pages)-len(docs) {
 				l.Prev = pages[i-1].link
