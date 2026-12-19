@@ -126,10 +126,9 @@ same workaround.
 
 The Ping suggestion and paging tests passed, as did Chromium’s restart
 and group Ping scenarios. The isolated picker passed in Chromium.
-`go test ./examples/campfire/web -run '^TestBrowserRoomPeople$'`
-remains unresolved. Running that test from the compiled binary with
-`DEBUG=pw:api` spent 17 seconds opening a blank page and reached the
-30-second deadline during the first navigation.
+With Chromium, `go test ./examples/campfire/web -run '^TestBrowserRoomPeople$'`
+remains unresolved. The latest run timed out waiting for `/rooms/3` after
+saving a closed room, before opening the picker.
 
 The user directory change replaced 25 path literals at a net cost of
 24 application lines. It added no framework API, generated code or
@@ -234,6 +233,13 @@ group gallery photos by token without another slice.
 | Serve a download or a seek within it | `test/controllers/ranged_downloads_test.rb` checks serving directly and handing off to Thruster | Every app serving a file must handle partial GET and HEAD, invalid ranges and interrupted reads. Grail’s `storage.ServeDownload` handles them once. Campfire supplies a reader that checks room access and file identity between chunks. Its database holds the bytes, so there is no disk path to hand off. |
 | Share a file | `web_share_controller.js` probes the file with `canShare` and offers a second tap if the first expires. | `storage.ServeDownload` handles filenames and ranges for [Inventory](../../examples/sqlite/original.go) and [Campfire](../../examples/campfire/web/attachments.go). Only Campfire substitutes Share for Download in its installed phone layout. Its [menu and viewer](../../examples/campfire/web/assets/viewer.js) require both a share method and a positive file probe. With only the probe, the [browser test](../../examples/campfire/web/testdata/files.mjs) lost Download. Closing either surface cancels the transfer and discards the pending retry. |
 | Accept a new attachment format | `app/models/message/attachment.rb`, `app/jobs/message/transcode_video_job.rb` | `chat/files.go` owns original bytes and access. `chat/media.go` publishes derivatives and repairs old posts. Keep decoding and download rules in `storage`. As in `config/initializers/max_attachment_size.rb`, browser, bot and import limits come from one setting. Keep `internal/settings` separate from database startup so backup and password recovery can run without chat or valid delivery settings. |
+
+At `8092178f`, the boost frame, query count, bot and Chromium prompt checks
+passed. The isolated HTML and touch inputs preserved 16 🔥 in Chromium
+and WebKit. With Chromium, `go test ./examples/campfire/web -run
+'^TestBrowserComposer$/^boosts_and_emoji$'` remains unresolved. The test
+hit its 30-second deadline and the traced retry timed out opening
+`/rooms/1` before typing.
 
 ## Development mail previews
 
