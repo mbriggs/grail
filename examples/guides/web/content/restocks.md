@@ -129,6 +129,8 @@ After cancellation the mug still has five units and the queue is empty. Two comm
 
 ## Plan for retries {#retry}
 
+Try [recovering a failed review](/guides/recovery) with a simulated outage before connecting the worker to a real warehouse.
+
 A single enqueue can lead to multiple attempts. A worker can stop after a supplier accepts a request but before it acknowledges the job. Use the job ID supplied to the handler as a stable reference for that supplier request. Check that the supplier can recognize a repeat before automating purchases.
 
 The generated password worker consumes its own queue. To run this poll continuously, include it in the `Queues` of a [job.Worker](https://pkg.go.dev/github.com/mbriggs/grail/job#Worker) with a real review handler. Decide what to do when a product has been removed or restocked since the sale.

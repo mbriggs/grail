@@ -31,11 +31,11 @@ var chapters = []struct {
 	topics    []string
 }{
 	{"start", "Start here", []string{"getting-started", "application-layout"}},
-	{"data", "Work with data", []string{"migrations", "queries", "stock-view", "transactions"}},
-	{"web", "Build pages", []string{"routing", "templates", "forms", "notes"}},
-	{"accounts", "Manage accounts", []string{"authentication", "password-reset", "portrait"}},
+	{"data", "Work with data", []string{"migrations", "queries", "reviews", "stock-view", "transactions"}},
+	{"web", "Build pages", []string{"routing", "templates", "forms", "partial-updates", "notes"}},
+	{"accounts", "Manage accounts", []string{"authentication", "password-reset", "portrait", "packing-links"}},
 	{"services", "Connect services", []string{"restocks", "live-stock", "stock-channel", "push", "calendar", "cache", "inbound", "supplier"}},
-	{"operations", "Run the shop", []string{"testing", "reporting", "backup"}},
+	{"operations", "Run the shop", []string{"testing", "reporting", "recovery", "backup"}},
 }
 
 type section struct {

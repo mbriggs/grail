@@ -1,0 +1,66 @@
+# Accept a partial stock update
+
+A handheld scanner reports the number of mugs on a shelf. It can change the count, but it cannot change the product name or choose which row the shop edits.
+
+## Choose the input {#shape}
+
+Use a flat object with one permitted field, `inventory_count`. The URL supplies the product ID. Look up the product within the seller's authorized catalog. For a browser using session cookies, keep the same request forgery protection as on the [edit form](/guides/forms).
+
+A count of zero is a real edit. A missing count means the scanner sent nothing the shop can use. Start with the stored product so leaving out a field preserves its old value.
+
+## Apply the change in memory {#apply}
+
+Create `domain/count_test.go` in the [shop](/guides/getting-started). This test needs only the generated types. It runs on either engine.
+
+```go
+package domain
+
+import (
+	"testing"
+
+	"github.com/mbriggs/grail/params"
+)
+
+var countFields = params.Permit(Products.InventoryCount).Must()
+
+func TestCountUpdate(t *testing.T) {
+	old := Product{ID: 7, Name: "Mug", InventoryCount: 5}
+	object, ok := params.JSONObject([]byte(`{"inventory_count":0,"name":"Plate","id":42}`))
+	if !ok {
+		t.Fatal("expected an object")
+	}
+	next, err := countFields.ApplyJSON(old, object)
+	if err != nil || next.InventoryCount != 0 || next.ID != 7 || next.Name != "Mug" {
+		t.Fatal(next, err)
+	}
+	for _, body := range []string{`{}`, `{"name":"Plate"}`, `{"inventory_count":null}`, `{"inventory_count":2.5}`} {
+		object, ok := params.JSONObject([]byte(body))
+		if !ok {
+			t.Fatal(body)
+		}
+		row, err := countFields.ApplyJSON(old, object)
+		if err == nil || row.InventoryCount != 5 {
+			t.Fatalf("accepted %s or changed the count", body)
+		}
+	}
+	for _, body := range []string{`[]`, `null`, `{"inventory_count":1,"inventory_count":2}`} {
+		if _, ok := params.JSONObject([]byte(body)); ok {
+			t.Fatalf("accepted %s", body)
+		}
+	}
+}
+```
+
+```bash
+go test -count=1 -v ./domain -run '^TestCountUpdate$'
+```
+
+The selection is checked at startup. A mistake in the column list fails there. An unexpected input field is ignored. An object with only unexpected fields fails because there is no permitted edit. A bad conversion returns the original value with field errors.
+
+## Decide what to save {#write}
+
+At the HTTP boundary, limit the body with [http.MaxBytesReader](https://pkg.go.dev/net/http#MaxBytesReader) before reading it. Return 413 if the request exceeds the limit. Decode with `params.JSONObject` before calling the domain operation so a duplicate field cannot silently replace an earlier value.
+
+In the domain operation, load the current row inside the [write transaction](/guides/transactions). On PostgreSQL, lock the row before applying the edit. The SQLite shop already uses immediate transactions. Run the [stock validation rule](/guides/forms#owner) on the proposed count. A negative integer can pass type conversion and still fail that rule.
+
+Return 400 for malformed input and 422 for a field the seller can correct. Return the saved count only after commit. If a delayed scanner reading could overwrite a more recent sale, require a revision with the request and reject stale readings before saving.

@@ -2,7 +2,7 @@ import {readSite} from "./reading.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 import {createHash} from "node:crypto"
-import {spawn, execFileSync} from "node:child_process"
+import {spawn, spawnSync, execFileSync} from "node:child_process"
 import {setTimeout as delay} from "node:timers/promises"
 import {readdirSync, mkdirSync, rmSync, readFileSync, writeFileSync} from "node:fs"
 import {tmpdir} from "node:os"
@@ -27,6 +27,20 @@ const root = resolve("../../..")
 const workspace = join(tmpdir(), "grail-tutorial-"+createHash("sha256").update(root).digest("hex").slice(0,16))
 const shop = join(workspace,"shop")
 const pgshop = join(workspace,"pgshop")
+const shops = process.env.GRAIL_TEST_URL ? [shop,pgshop] : [shop]
+
+function shopEnv(app) {
+  if (app===shop) return process.env
+  return {...process.env,DATABASE_URL:process.env.GUIDE_DEV_URL,GRAIL_APP_TEST_URL:process.env.GUIDE_TEST_URL}
+}
+
+function shopTest(app,source,openPG) {
+  if (app===shop) return source
+  return source.replaceAll("example.com/shop/","example.com/pgshop/")
+    .replace('_ "modernc.org/sqlite"','"os"')
+    .replace("db := testdb.SQLite(t, database.Migrations)",openPG.trim())
+}
+
 function run(cwd,script,env=process.env) {
   const output=execFileSync("sh", ["-ec",script], {cwd,env,encoding:"utf8",stdio:["ignore","pipe","inherit"]})
   process.stdout.write(output)
@@ -100,6 +114,7 @@ async function tutorial(page) {
     assert.ok(!script.includes("postgres:///"))
     run(root,script)
   }
+  checkReviews()
   checkStockView()
   const [batch,runBatch,imports,open]=chapter("transactions",4)
   writeFileSync(join(shop,"domain/import_test.go"),batch)
@@ -109,7 +124,7 @@ async function tutorial(page) {
       .replaceAll("*sqlite.Tx","pgx.Tx").replaceAll("sqlite.","record.")
       .replace("db := testdb.SQLite(t, database.Migrations)",open.trim())
     writeFileSync(join(pgshop,"domain/import_test.go"),source)
-    run(pgshop,runBatch,{...process.env,GRAIL_APP_TEST_URL:process.env.GUIDE_TEST_URL})
+    run(pgshop,runBatch,shopEnv(pgshop))
   }
   const [name,partial]=chapter("templates",2)
   assert.ok(readFileSync(join(shop,"web/views/products/show.html.grail"),"utf8").includes(name.trim()))
@@ -120,6 +135,9 @@ async function tutorial(page) {
   writeFileSync(join(shop,"domain/sale.go"),sale)
   writeFileSync(join(shop,"domain/sale_test.go"),saleTest)
   run(shop,runSale)
+  const [retry,runRetry]=chapter("recovery",2)
+  writeFileSync(join(shop,"domain/retry_test.go"),retry)
+  run(shop,runRetry)
   const [installCable,packing,packingTest,runPacking]=chapter("live-stock",4)
   run(shop,installCable)
   writeFileSync(join(shop,"domain/packing.go"),packing)
@@ -139,7 +157,7 @@ async function tutorial(page) {
     const source=quotes.replace('_ "modernc.org/sqlite"','"os"')
       .replace(/func TestQuotes[^]*?\n}/,postgresTest)
     writeFileSync(join(pgshop,"domain/quotes_test.go"),source)
-    run(pgshop,testPG,{...process.env,GRAIL_APP_TEST_URL:process.env.GUIDE_TEST_URL})
+    run(pgshop,testPG,shopEnv(pgshop))
   }
   const [mailbox,routeNotice,dockTest,runDock]=chapter("inbound",4)
   run(shop,mailbox)
@@ -147,10 +165,16 @@ async function tutorial(page) {
   writeFileSync(join(shop,"domain/receiving_test.go"),dockTest)
   run(shop,runDock)
   const [notes,runNotes]=chapter("notes",2)
+  const [countTest,runCount]=chapter("partial-updates",2)
+  const [linkTest,runLinks]=chapter("packing-links",2)
   const [push,runPush]=chapter("push",2)
   const [feed,feedTest,runFeed]=chapter("supplier",3)
   const [report,runReport]=chapter("reporting",2)
-  for (const app of process.env.GRAIL_TEST_URL ? [shop,pgshop] : [shop]) {
+  for (const app of shops) {
+    writeFileSync(join(app,"domain/count_test.go"),countTest)
+    run(app,runCount)
+    writeFileSync(join(app,"domain/link_test.go"),linkTest)
+    run(app,runLinks)
     writeFileSync(join(app,"domain/note_test.go"),notes)
     run(app,runNotes)
     writeFileSync(join(app,"domain/push_test.go"),push)
@@ -207,11 +231,42 @@ async function withServer(script,visit,cwd,env,detached=false) {
   }
 }
 
+function checkReviews() {
+  const [generate,apply,status,rollback,pending,forward,source,check,filter,third,openPG]=chapter("reviews",11)
+  for (const app of shops) {
+    const env=shopEnv(app)
+    run(app,generate+apply,env)
+    const before=execFileSync("sh",["-ec",status],{cwd:app,env,encoding:"utf8"}).trim()
+    assert.match(before,/up +\d+ .*_create_reviews\.sql$/)
+    assert.doesNotMatch(before,/^down /m)
+    const records=join(app,"domain/records.gen.go")
+    const expected=readFileSync(records,"utf8")
+    assert.match(expected,/type Review struct/)
+    const after=execFileSync("sh",["-ec",rollback],{cwd:app,env,encoding:"utf8"})
+    assert.match(after,/^down +\d+ .*_create_reviews\.sql$/m)
+    assert.doesNotMatch(readFileSync(records,"utf8"),/type Review struct/)
+    const failure=spawnSync("sh",["-ec",pending],{cwd:app,env,encoding:"utf8"})
+    assert.equal(failure.status,1)
+    assert.match(failure.stderr,/pending migrations: .*_create_reviews\.sql/)
+    run(app,forward,env)
+    assert.equal(readFileSync(records,"utf8"),expected)
+    const test=join(app,"domain/reviews_test.go")
+    const code=shopTest(app,source,openPG)
+    writeFileSync(test,code)
+    run(app,check,env)
+    const more=code.replace(/.*r.Body.Set\("Keeps tea warm"\).*/,line=>line+"\n\t\t"+third.trim())
+    assert.notEqual(more,code)
+    const scoped=more.replace(/latest := .*/,filter.trim())
+    assert.notEqual(scoped,more)
+    writeFileSync(test,scoped)
+    run(app,check,env)
+  }
+}
+
 function checkStockView() {
   const [generate,sql,config,apply,source,check,openPG,testPG]=chapter("stock-view",8)
-  for (const app of process.env.GRAIL_TEST_URL ? [shop,pgshop] : [shop]) {
-    const env=app===shop ? process.env : {...process.env,DATABASE_URL:process.env.GUIDE_DEV_URL,
-      GRAIL_APP_TEST_URL:process.env.GUIDE_TEST_URL}
+  for (const app of shops) {
+    const env=shopEnv(app)
     run(app,generate,env)
     const dir=join(app,"db/migrate")
     const files=readdirSync(dir).filter(name=>name.endsWith("_publish_available_items.sql"))
@@ -227,9 +282,7 @@ function checkStockView() {
     assert.equal(view?.Kind,"view")
     assert.deepEqual(view.Columns.map(c=>c.Name),["id","name"])
     run(app,generateCheck,env)
-    const code=app===shop ? source : source.replaceAll("example.com/shop/","example.com/pgshop/")
-      .replace('_ "modernc.org/sqlite"','"os"')
-      .replace("db := testdb.SQLite(t, database.Migrations)",openPG.trim())
+    const code=shopTest(app,source,openPG)
     writeFileSync(join(app,"packing/stock_test.go"),code)
     run(app,app===shop ? check : testPG,env)
   }
@@ -274,8 +327,7 @@ async function checkSessions(page,serve) {
   }
   prepare(shop,process.env)
   if (process.env.GRAIL_TEST_URL) {
-    const env={...process.env,DATABASE_URL:process.env.GUIDE_DEV_URL,
-      GRAIL_APP_TEST_URL:process.env.GUIDE_TEST_URL}
+    const env=shopEnv(pgshop)
     prepare(pgshop,env)
     await withShop(serve,async products=>{
       await page.goto(products)
@@ -314,7 +366,7 @@ async function checkSessions(page,serve) {
 async function checkPasswordMail(page) {
   const [preview,settings,server]=chapter("password-reset",3)
   const env={...process.env,RESET_KEY:"",DATABASE_URL:"invalid",GRAIL_SQLITE_PATH:"/missing/shop.sqlite3"}
-  for (const app of process.env.GRAIL_TEST_URL ? [shop,pgshop] : [shop]) {
+  for (const app of shops) {
     await withServer("exec "+preview,async address=>{
       await page.goto(address)
       await page.getByText("Password reset").waitFor()
