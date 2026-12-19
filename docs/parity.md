@@ -73,7 +73,7 @@ status.
   translations, [subscription tokens](../examples/store/README.md#try-back-in-stock-mail),
   transaction policy, [standby reads](../examples/store/README.md#reading-from-a-standby)
   and [provider integration](../examples/store/README.md#preview-and-delivery).
-  [Campfire](../internal/campfirepg/README.md#try-messaging) owns membership,
+  [Campfire](../examples/campfire/README.md#try-live-chat) owns membership,
   room policies, routing precedence and editor behavior. See its
   [controller checks](#campfire-session-and-profile-controllers).
 * [SQLite backups](../record/sqlite/README.md#back-up-a-live-database)
@@ -112,7 +112,7 @@ The sibling checkouts were clean. Rails `72fd525d9c01`, Solid Queue
 `b9c646a8486e`, Solid Cache `da70ef4f8f9c` and Solid Cable `bba76c2f4377`
 match [reference CI](../.github/workflows/reference.yml). Ecto
 `fdf5a7cc3aa7` and Ecto SQL `e131b2c3de02` inform the source comparison only.
-Campfire `8a58768a38d3` supplies [application scenarios](../internal/campfirepg/TESTS.md).
+Campfire `8a58768a38d3` supplies [application scenarios](../examples/campfire/testdata/inventory.rb).
 A recorded trace only compares the fields it records. Running the Go
 suite does not rerun the upstream Campfire suite. See the separate
 [formal study](formal.md) for the bounds of the concurrency models.
@@ -125,7 +125,7 @@ go list -f '{{range .Imports}}{{$.ImportPath}} {{.}}{{"\\n"}}{{end}}' ./examples
 ```
 
 The query currently prints no dependencies. [Stockroom](../examples/store/web/product_page.go),
-[Campfire](../internal/campfirepg/web/message_view.go) and the
+[Campfire](../examples/campfire/web/messages.go) and the
 [generated shop](../cmd/grail/testdata/preview.go) use public rendering
 bindings. Tests can still use private verification tools. SQLite inventory
 also passes the import check.
@@ -171,11 +171,11 @@ the last repeated scalar and accepted a literal semicolon in the live check.
 
 | Upstream behavior | Grail evidence | Remaining port work |
 | --- | --- | --- |
-| Action Dispatch routes and controller preparation | [Resources](../web/routes.go) handle nested and singular paths. [Room guards](../internal/campfirepg/web/routes.go) and [preparation tests](../COVERAGE.md#routing-and-request-preparation) exercise redirects, halting and method selection. | [OrderedRoutes](../web/routes.go) handles crossing patterns in [Campfire](../examples/campfire/web/precedence_test.go). Both ports use `PrefixedMember` for message permalinks. Grail also accepts an encoded `%40` prefix, which Journey treats as a different literal. A method mismatch returns 405 with Allow. Journey has no matching action. Keep streams and range responses in HTTP handlers. |
-| Action Controller implicit render, redirect, conditional GET and flash | [Stockroom](../examples/store/web/products.go) stages flash before redirect. [Campfire](../internal/campfirepg/web/application.go) shares a session filter across login and profile controllers. [Failed rendering](../internal/campfirepg/web/profile_test.go) preserves the pending notice and discards staged cookies. [Filter traces](../COVERAGE.md#controller-filters) compare the published header with Rails. [Header tests](../web/response_test.go) cover cookies, validators and bodyless statuses. | [Buffered responses](../COVERAGE.md#controller-dispatch) protect middleware headers on failed renders. [Campfire messages](view-study.md#timeline-revalidation) use private strong ETags before rendering. [Catalog responses](../COVERAGE.md#conditional-catalog-responses) compare [strict freshness](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionpack/lib/action_dispatch/http/cache.rb) with [Action Controller tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionpack/test/controller/api/conditional_get_test.rb). Public responses require revalidation. Applications own expiry policy. Direct HTTP handlers own the point at which they commit the response. |
+| Action Dispatch routes and controller preparation | [Resources](../web/routes.go) handle nested and singular paths. [Room guards](../examples/campfire/web/rooms.go) and [preparation tests](../COVERAGE.md#routing-and-request-preparation) exercise redirects, halting and method selection. | [OrderedRoutes](../web/routes.go) handles crossing patterns in [Campfire](../examples/campfire/web/precedence_test.go). Campfire uses `PrefixedMember` for message permalinks. Grail also accepts an encoded `%40` prefix, which Journey treats as a different literal. A method mismatch returns 405 with Allow. Journey has no matching action. Keep streams and range responses in HTTP handlers. |
+| Action Controller implicit render, redirect, conditional GET and flash | [Stockroom](../examples/store/web/products.go) stages flash before redirect. [Campfire](../examples/campfire/web/application_controller.go) shares a session filter across login and profile controllers. [Failure after rendering](../examples/campfire/web/profile_staging_test.go) preserves the pending notice and discards staged cookies. [Filter traces](../COVERAGE.md#controller-filters) compare the published header with Rails. [Header tests](../web/response_test.go) cover cookies, validators and bodyless statuses. | [Buffered responses](../COVERAGE.md#controller-dispatch) protect middleware headers on failed renders. [Campfire message history](../examples/campfire/web/messages.go) uses `RenderPrivate` to hash the rendered bytes for a strong ETag. [Catalog responses](../COVERAGE.md#conditional-catalog-responses) compare [strict freshness](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionpack/lib/action_dispatch/http/cache.rb) with [Action Controller tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionpack/test/controller/api/conditional_get_test.rb). Public responses require revalidation. Applications own expiry policy. Direct HTTP handlers own the point at which they commit the response. |
 | Action View resolver, capture, partials, helpers and cache digest | Rails' `template/resolver.rb` separates locale, format, variant and handler. [Typed entries](view-study.md#fresh-scaffold-helper-trial) use explicit paths. [Stockroom](view-study.md#stockroom-field-rendering) shares fields across products and subscriptions. [Campfire's layouts](view-study.md#campfire-document-head) bind the head and asset tags in the same snapshot as [search and message cards](view-study.md#campfire-search-and-single-messages). | D48 selects format and handler separately. [Regional and variant lookup](../web/README.md#localized-pages) use an application filesystem. [Custom handlers](../COVERAGE.md#template-handlers) translate trusted source per view set. IDE rename support remains open. The [complete shop comparison](view-study.md#generated-typed-pages) covers forms and layouts. |
 | Strong parameters, Active Model errors and form helpers | [Static selections](../params/README.md) and [Bind](../web/form.go) share fields. The application owns the [shared validation response](../model/README.md#shared-responses), [tested in both shops](../COVERAGE.md#validation-messages). [Versioned partial edits](../examples/store/web/patch.go) preserve omitted values. [Localized errors](../COVERAGE.md#regional-editor) retain codes through redisplay. [Multipart controls](../COVERAGE.md#multipart-controls) and [radio groups](../COVERAGE.md#radio-groups) exercise real browsers. | [Member lists](../COVERAGE.md#room-selections) require a selection. [Indexed aisle edits](../COVERAGE.md#nested-writes) accept sparse client-added placements within an authorized catalog. [Pack sizes](../COVERAGE.md#nested-pack-creation) allow new rows without preassigned slots and preserve omitted children. All three reject file collisions. [Barcodes within packs](../COVERAGE.md#barcodes-within-packs) exercise two levels through Rack and Active Record. The shop owns [indexed field grouping](../COVERAGE.md#indexed-field-grouping) and the transaction. [Singular photo edits](../COVERAGE.md#singular-photo-edits) follow `update_only` with signed replacement checks. Both editors keep ownership and persistence in application code. Never let hidden checkbox defaults weaken ordinary scalar rejection. Keep passwords out of redisplay. |
-| Rails authentication generator, sessions and request protection | [Generated shops](../COVERAGE.md#editable-session-handlers) use session-bound forms, local returns and server revocation. [Campfire reset](../internal/campfirepg/password_reset_test.go) tests throttling and session rotation. | [Generated resets](../COVERAGE.md#password-reset-mail) cover both engines with local delivery. Production transport belongs to the app. [D55](../DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes) sets the inherited sign-in default. [D56](../DECISIONS.md#d56-how-should-routes-and-controller-filters-compose) uses [controller filters](../COVERAGE.md#controller-filters) for exceptions. Direct HTTP handlers retain their own policy. |
+| Rails authentication generator, sessions and request protection | [Generated shops](../COVERAGE.md#editable-session-handlers) use session-bound forms, local returns and server revocation. [Campfire reset](../examples/campfire/web/passwords_test.go) checks mailed links and session rotation. | [Generated resets](../COVERAGE.md#password-reset-mail) cover both engines with local delivery. Production transport belongs to the app. [D55](../DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes) sets the inherited sign-in default. [D56](../DECISIONS.md#d56-how-should-routes-and-controller-filters-compose) uses [controller filters](../COVERAGE.md#controller-filters) for exceptions. Direct HTTP handlers retain their own policy. |
 
 Stockroom's typed scaffold overlay used 149 application lines against
 162 for an extended standard template and 185 for a hybrid. It kept
@@ -388,7 +388,7 @@ independent of the renderer's measured value.
 | Action Mailer | [Message](../mailer/README.md) supports [transactional capture](../DECISIONS.md#d95-who-owns-local-sqlite-mail-capture), MIME delivery and [inline images](../mailer/README.md#inline-images) using the same grouping as Action Mailer. [Browser previews](../COVERAGE.md#inline-mail-previews) compare [Rails CID replacement](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/lib/action_mailer/inline_preview_interceptor.rb) and the [multipart preview fixture](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/railties/test/application/mailer_previews_test.rb#L823-L869). Applications mount individual examples. The preview omits envelope data, attachment downloads and the Rails index. [Stockroom workers](../examples/store/README.md#preview-and-delivery) select local capture or HTTPS delivery and accept replies at the sender domain. | [Shared replies](../COVERAGE.md#shared-ticket-replies) compare the [Rails address lists](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/lib/action_mailer/base.rb#L804-L810) and [Cc and Bcc tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/test/base_test.rb#L78-L90). Only the envelope carries blind copies on delivery. [SMTP acceptance](../COVERAGE.md#smtp-acceptance) compares the [default Rails adapter](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/lib/action_mailer/delivery_methods.rb#L20-L29) and [settings tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/test/delivery_methods_test.rb#L25-L34). Grail separates submission from QUIT. [Threaded replies](../COVERAGE.md#threaded-replies) match [Action Mailer headers](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/lib/action_mailer/base.rb#L704-L735) and [reply tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/test/base_test.rb#L138-L152) for supported IDs. The application chooses recipients. [A filename selects one format](../mailer/README.md#single-format-templates). An action name requires both. Rails [discovers available templates](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailer/lib/action_mailer/base.rb#L1012-L1026). [MIME comparisons](../COVERAGE.md#single-format-mail) cover both modes. A provider can accept a send before acknowledgement is lost. Stable IDs help deduplication but cannot guarantee exactly-once delivery. |
 | Action Mailbox | Rails stores source via Active Storage and schedules after commit. The [public relay](../mailbox/README.md) commits source and job together on PostgreSQL and [SQLite](../COVERAGE.md#sqlite-inbound-mail). SQLite serializes cleanup and redelivery through its writer. [Stockroom](../examples/store/replies_test.go) consumes token-authorized replies. | [Opt-in cleanup](../examples/store/README.md#inbound-retention) uses an elapsed interval and bounded pages. [Cursor sweeps](../COVERAGE.md#locked-receipt-backlogs) skip locked receipts and revisit them on the next pass. [Ticket attachments](../COVERAGE.md#ticket-attachments) use application-owned MIME decoding and transactional storage. [Recipient selection](../COVERAGE.md#mailbox-recipients) compares [Rails string routes](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/lib/action_mailbox/router/route.rb) and [address tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/test/unit/mail_ext/addresses_test.rb). Grail rejects ambiguous standard fields and matches parsed forwarding addresses. The ticket trial resolves inline files by agent and ticket and matches Ruby Mail on [selected legacy body encodings](../COVERAGE.md#ticket-character-sets), preserving file bytes and rejecting lossy decoding. It rejects truncated multipart framing that Mail recovers. The [desk trial](../mailbox/display_test.go) renders plain prose and re-encoded PNGs. [Chromium](../mailbox/testdata/tickets.mjs) checks tracker suppression and reassignment. [Action Mailbox](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/lib/action_mailbox/mail_ext/from_source.rb) supplies the decoding reference. Display policy stays with the application. [Deferred bounce replies](../COVERAGE.md#bounce-notifications) match [Action Mailbox](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/lib/action_mailbox/base.rb#L115-L125) and its [bounce tests](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/test/unit/mailbox/bouncing_test.rb). Grail queues the reply with the status change and leaves immediate delivery to the application. Failed receipts and parked jobs use separate retries. [Receipt access](../COVERAGE.md#original-receipt-source) compares [Rails source](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/app/models/action_mailbox/inbound_email.rb#L35-L41) and its [fixture test](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/actionmailbox/test/unit/inbound_email_test.rb#L12-L14) on both engines. |
 | Active Storage | [Campfire files](../COVERAGE.md#attachment-downloads) cover authorization, rollback, byte ranges and deletion. [Storage](../storage/README.md) serves binary originals and inline PNGs with one byte range. Rails allows additional configured ranges and inline types. | [Local disk](../storage/README.md#local-disk) is framework-supported for publication and sweeping. [Generated shops](../COVERAGE.md#local-disk-publication) own authorization and reference tracking. [SQLite product photos](../examples/sqlite/README.md#shared-product-photos) share local originals, issue revocable thumbnail links and sweep abandoned files. [Rails browser uploads](../COVERAGE.md#direct-browser-uploads) use the [public metadata and PUT checks](../storage/README.md#direct-browser-uploads) for SHA-256 and retries on local disk. Applications sign separate upload, edit and read grants. [JPEG previews](../COVERAGE.md#jpeg-orientation) honor all eight Exif orientations. [Remote mirrors](../COVERAGE.md#remote-photo-mirrors) follow shared originals through interrupted transfers and late writes. The shop owns reconciliation and supplies authentication for the [S3 operations](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/activestorage/lib/active_storage/service/s3_service.rb). [Private remote reads](../COVERAGE.md#private-remote-originals) recheck attachment access before releasing full or ranged downloads. [Remote publication](../COVERAGE.md#remote-publication) verifies a single PUT before attachment and fences abandoned keys. [Snapshot archives](../COVERAGE.md#multipart-snapshot-recovery) compare multipart selection and aborts with the Rails S3 service. Cleanup after a process exit depends on bucket lifecycle rules. |
-| Action Text | [Parse](../richtext/content.go) returns sanitized display and plain text. The [document API](../richtext/document.go) separates verification from visibility across posting, editing, indexing and replay. [Trix figures](../COVERAGE.md#trix-figure-import) import signed identities into Campfire. Its editor emits canonical tags and reconstructs labels from visible records. [Quoted uploads](../COVERAGE.md#quoted-files) follow one authorized file version. [Shared photo captions](../COVERAGE.md#shared-photo-captions) cover per-product edits and last-reference cleanup. [Product galleries](../COVERAGE.md#product-galleries) preserve repeated figures through Rails editor conversion. [Trix in Chromium](../examples/sqlite/testdata/gallery.mjs) edits multiple groups and moves a quoted group outside its quote. SQLite preserves submitted boundaries, drops nested previews and rechecks visibility across groups. [The gallery form](../COVERAGE.md#gallery-form-submissions) covers drag ordering, a caption edit, stale tabs and revocation before submission. [Trix uploads](../COVERAGE.md#gallery-uploads) insert new photos through Active Storage JS and bind them on save. Inventory owns the upload listener and persistence. [Private bucket uploads](../COVERAGE.md#remote-gallery-uploads) use signed cross-origin PUTs and a verified preview. Provider signing and bucket policies remain application-owned. | [Live alerts](../internal/campfirepg/PORT.md#live-alerts) cover revocation between attempts. [Web Push](../webpush/README.md) signs and encrypts notifications. [Once](../examples/campfire/chat/notifications.go) owns offline selection. [Chromium](../examples/campfire/cmd/worker/testdata/delivery.mjs) decrypts queued previews via a local provider. Live provider delivery remains open. |
+| Action Text | [Parse](../richtext/content.go) returns sanitized display and plain text. The [document API](../richtext/document.go) separates verification from visibility across posting, editing, indexing and replay. [Trix figures](../COVERAGE.md#trix-figure-import) import signed identities into Campfire. Its editor emits canonical tags and reconstructs labels from visible records. [Quoted uploads](../COVERAGE.md#quoted-files) follow one authorized file version. [Shared photo captions](../COVERAGE.md#shared-photo-captions) cover per-product edits and last-reference cleanup. [Product galleries](../COVERAGE.md#product-galleries) preserve repeated figures through Rails editor conversion. [Trix in Chromium](../examples/sqlite/testdata/gallery.mjs) edits multiple groups and moves a quoted group outside its quote. SQLite preserves submitted boundaries, drops nested previews and rechecks visibility across groups. [The gallery form](../COVERAGE.md#gallery-form-submissions) covers drag ordering, a caption edit, stale tabs and revocation before submission. [Trix uploads](../COVERAGE.md#gallery-uploads) insert new photos through Active Storage JS and bind them on save. Inventory owns the upload listener and persistence. [Private bucket uploads](../COVERAGE.md#remote-gallery-uploads) use signed cross-origin PUTs and a verified preview. Provider signing and bucket policies remain application-owned. | [Queued messages](../examples/campfire/web/delivery_test.go) cover revocation between sends. [Web Push](../webpush/README.md) signs and encrypts notifications. [Campfire](../examples/campfire/chat/notifications.go) owns offline selection. [Chromium](../examples/campfire/cmd/worker/testdata/delivery.mjs) decrypts queued previews via a local provider. Live provider delivery remains open. |
 
 ### Failed job recovery
 
@@ -732,9 +732,9 @@ fields. Rails validator option matching remains outside this interface.
 can override model-level translations with an explicit message. Stockroom
 keeps the issue text as a final fallback. [Failure reports](../COVERAGE.md#stockroom-reporting)
 exercise route and job metadata and provider errors persisted for retry.
-The [Campfire source map](../internal/campfirepg/PORT.md#source-map)
+The [Campfire guide](../examples/campfire/README.md#where-to-put-a-change)
 also exposes asset invalidation, browser behavior and JavaScript dependencies.
-[Rolling upgrades](../internal/campfirepg/PORT.md#embedded-assets) exercise
+[Asset tests](../examples/campfire/web/assets_test.go) exercise
 compatible changes with an older open tab. Rails' `AssetUrlHelper#asset_path`
 delegates to the pipeline or takes the public path. [Grail](../web/README.md#public-assets)
 resolves local files through `Assets.Path` and serves stable URLs directly.
@@ -761,14 +761,14 @@ job events](../COVERAGE.md#sqlite-job-events) trace a rolled-back label
 and a committed edit through retry and completion. A retry updates
 the same job in place, so it emits no second enqueue.
 
-[Campfire room deletion](../internal/campfirepg/rooms_test.go) lost the
-request ID on both cleanup attempts until the application copied it into
-the job environment. A restricted boost forces rollback before a successful
-retry. [Campfire](../internal/campfirepg/invitation_test.go) and the
-[generated worker](../cmd/grail/boot_test.go) log the ID on the failure
-report without the invalid payload. Both generated shops start separate
-web and worker processes and exit cleanly on interrupt. [Campfire drains
-event streams](../internal/campfirepg/events_test.go). [SQLite inventory](../examples/sqlite/queue_test.go)
+[Campfire room deletion](../examples/campfire/web/room_cleanup_test.go)
+keeps the HTTP request ID across both job attempts. Grail propagates
+the ID. Campfire deletes one message at a time, so a dependent boost
+blocks the second deletion while the first stays committed. The retry
+finishes after the restriction clears. The [Campfire worker](../examples/campfire/cmd/worker/report_test.go)
+and [generated worker](../cmd/grail/boot_test.go) log job identity without
+the invalid payload. Both generated shops start separate web and worker
+processes and exit cleanly on interrupt. [SQLite inventory](../examples/sqlite/queue_test.go)
 tests completion, cancellation and a concurrent printer failure during shutdown.
 
 ### Application request tests
@@ -913,63 +913,26 @@ Editing saves a signed snapshot. New submissions require signed cards.
 
 ## Campfire session and profile controllers
 
-[Sign-in](../internal/campfirepg/web/sessions.go) follows Campfire’s
-`SessionsController` exemptions for new and create. [Profile changes](../internal/campfirepg/web/profile.go)
-inherit authentication. Both keep 302 redirects and stage cookie changes.
-The [query regression](../internal/campfirepg/session_snapshot_test.go) counts
-one query for the form, two for unknown credentials and six for successful
-sign-in before and after the port. A [failed after filter](../internal/campfirepg/web/profile_test.go)
-discards the rendered profile and three staged cookies. The next successful
-request still displays the pending notice exactly once.
+[Sign-in](../examples/campfire/web/sessions.go) follows Rails Campfire’s
+`SessionsController` exemptions for new and create. [Profile changes](../examples/campfire/web/profiles.go)
+inherit authentication. Campfire decides when to challenge a password and
+which failures count toward a limit. The [SQLite query test](../examples/campfire/web/session_queries_test.go)
+counts one statement for the form, three for a wrong password, five for
+successful sign-in and four for the profile with a transfer link.
 
-The two Go files grew from 327 lines to 388 including the shared controller.
-The extra code binds actions and validates views at startup. It replaces
-route-level authentication for these actions. On an M5 Pro, three 300 ms
-runs of a rejected form with escaped email used 159 allocations and 15,957
-bytes per response, up from 114 and 13,284. Reloading the typed login
-set took 61–66 µs. The old 199–207 µs parse covered all legacy pages, so
-these timings cannot establish a reload speedup.
+Campfire chooses the destination and wording of each [notice](../examples/campfire/web/application_controller.go).
+Grail’s [FlashStore](../web/flash_store.go) matches the destination and
+stages cookie deletion. A [failed after filter](../examples/campfire/web/profile_staging_test.go)
+discards the private profile and three staged cookies. The next successful
+request displays the pending notice exactly once.
 
-[Room navigation](../internal/campfirepg/web/rooms.go) pins the shared message
-views before authentication. The same Show action serves a room and its
-permalinks. Like Campfire’s `RoomsController`, it remembers the last room.
-[Renaming the emoji table](../internal/campfirepg/messages_test.go) exposed
-a cookie on a failed 500 response. Staging now discards both cookie and page.
-One message with a shortcode took eight queries before and after. A local
-30-run sample including the test client went from 1,058 to 1,066 allocations.
-The controller change added 19 production lines across five files. The
-unchanged set of room and message views took 0.82–0.85 ms to load on the
-same machine in three 300 ms runs of `BenchmarkMessageViewLoad`.
-
-[Message actions](../internal/campfirepg/web/messages.go) use the inherited
-session filter and stage HTML, Turbo frames and streams once. Campfire’s
-Ruby `MessagesController#index` hashes rendered bytes. Grail validates the
-template and visible data before rendering. [Request counts](../internal/campfirepg/messages_test.go)
-stayed at five queries for 200 and 304, four for show and edit, and two
-for a revoked viewer with a matching validator. In 30 warm requests per
-case with one message, allocations moved from 512 to 514 for 200, 325 to
-327 for 304, 533 to 535 for show and 545 to 554 for edit. The port added
-30 production lines. Moving the snapshot past authentication in an overlay
-made [the reload test](../internal/campfirepg/web/reload_test.go) see two
-new revision markers on the first request instead of zero.
-
-[Room settings](../internal/campfirepg/web/administration.go) shares the
-session filter and a typed [form](../internal/campfirepg/web/templates/room_form.html.grail).
-The permitted name controls both the input key and form field. Campfire
-owns repeated member IDs and reloads authorized candidates after rollback.
-The port added 35 lines of Go and retired the old room form template.
-For a new open room, a closed edit, a new direct conversation and a
-rejected closed edit, query counts stayed at 2, 4, 1 and 9. Allocations
-per request went from 250, 513, 191 and 710 to 277, 501, 215 and 698
-over 30 warm requests each. Reloading this form and layout took 138–147 µs
-in three 300 ms runs. [Chromium](../internal/campfirepg/room_form_test.go)
-checks the larger member picker. [Room tests](../internal/campfirepg/rooms_test.go)
-cover direct conversations and the index redirect after membership loss.
-
-[Screen-specific notices](../DECISIONS.md#d26-retire-the-fixed-name-webflash-map)
-remain application-owned. [Two tabs](../internal/campfirepg/profile_test.go)
-exercise the distinction. Visiting account settings leaves the profile
-notice pending. Stockroom uses the encrypted flash for typed data.
+[Rooms](../examples/campfire/web/rooms.go) use one action for navigation
+and permalinks. [Message history](../examples/campfire/web/messages.go)
+reuses cards across requests while rendering the surrounding page for
+each viewer. See the [query comparison](research/builds.md#campfire-cutover)
+and [concurrent reload checks](../examples/campfire/web/history_reload_test.go).
+The [feature audit](research/campfire.md) distinguishes shared rendering
+mechanics from decisions about room visibility and who receives an update.
 
 ## Review of dc6d5c1
 
@@ -1072,7 +1035,7 @@ review against real applications and the current upstream checkouts.
 | Invalid SQLite polling configuration fails silently | [Poll and PollTx](../job/sqlite/queue.go) return nil, which [Worker](../job/worker.go) rejects during validation. Direct callers must check for nil before invocation. [Invalid retry settings](../job/sqlite/transaction_test.go) fail worker startup. |
 | Cancellation waiting for a SQLite writer consumes an attempt | [Reproduced after a busy BEGIN](../internal/sqlitejob/cancel_test.go). Like Solid Queue’s claimed execution release, an unused claim returns to the queue. Grail checks token and deadline and restores the attempt count. A failed release still depends on expiry. |
 | Relay errors and exhausted handlers fail silently | [Reproduced for database errors, handler failures and panics](../mailbox/report_test.go). Rails propagates unhandled failures. Grail consumes the job on terminal failure and reports after confirmed commit. Keep potentially sensitive error text out of receipt storage. |
-| Default app reports disappear | [Direct HTTP reports](../web/report_test.go) were silent. The mux fallback now omits application fields. [Campfire](../internal/campfirepg/invitation_test.go) already logged queue events but lacked a subscriber. Both it and [generated reset workers](../cmd/grail/boot_test.go) now log terminal failures with job identity. |
+| Default app reports disappear | [Direct HTTP reports](../web/report_test.go) were silent. The mux fallback now omits application fields. [Campfire](../examples/campfire/cmd/worker/report_test.go) and [generated reset workers](../cmd/grail/boot_test.go) now log terminal failures with job identity. |
 | Fitting thumbnails drops a pixel | [Confirmed truncation on the shorter axis](../COVERAGE.md#jpeg-orientation). The reported 28-pixel long axis stayed at 29 on this build. Clamp before multiplying and round the other dimension to the nearest pixel. SQLite regenerates cached previews on demand. |
 | Concurrent direct uploads can exhaust memory | [Reproduced unbounded admission](../examples/sqlite/photos_test.go). Rails DiskService checks integrity on upload. The SQLite example also decodes before publication, so uploads and uncached previews share two slots per process. No process memory ceiling is implied. |
 | Rich text changes on edit | [Confirmed for removed elements and nested list items](../richtext/edit_test.go). Compare Action Text against the saved fragment, since removing comments can join text nodes. Keep Grail’s extra cell separators between cells only. [Slot labels](../richtext/slot_test.go) follow text-node trimming. |
