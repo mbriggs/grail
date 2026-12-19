@@ -1,4 +1,4 @@
-# Accept a partial stock update
+# Accept a partial JSON stock update
 
 A handheld scanner reports the number of mugs on a shelf. It can change the count, but it cannot change the product name or choose which row the shop edits.
 

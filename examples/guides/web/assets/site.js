@@ -48,12 +48,23 @@ query.oninput = () => {
   if (!index) return
   const value = query.value.toLowerCase().trim()
   const terms = value.split(/\s+/)
-  const matches = index.filter(row => {
-    if (!value) return !row.URL.includes("#")
-    const text = (row.Title+" "+row.Text).toLowerCase()
-    return terms.every(term => text.includes(term))
-  })
-  results.replaceChildren(...matches.map(row => {
+  const matches = []
+  for (const row of index) {
+    const title = row.Title.toLowerCase()
+    const [slug,section] = row.URL.slice("/guides/".length).split("#")
+    if (!value && section) continue
+    const name = slug.replaceAll("-", " ")
+    const text = title+" "+name+" "+row.Text.toLowerCase()
+    if (!terms.every(term => text.includes(term))) continue
+    let rank = 0
+    if (title === value || (!section && name === value)) rank = 3
+    else if (title.includes(value)) rank = 2
+    else if (terms.every(term => title.includes(term))) rank = 1
+    matches.push({row,rank})
+  }
+  // Preserve the reading order for equally relevant results.
+  matches.sort((a,b) => b.rank-a.rank)
+  results.replaceChildren(...matches.map(({row}) => {
     const a = document.createElement("a")
     a.href = row.URL
     a.textContent = row.Title

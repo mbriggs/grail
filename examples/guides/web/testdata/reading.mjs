@@ -62,6 +62,15 @@ export async function readSite(browser, origin) {
   const results = page.getByRole("navigation",{name:"Search results"})
   const links = results.getByRole("link")
   await links.nth(1).waitFor()
+  for (const [term,target] of [
+    ["test a change","testing"], ["authentication","authentication"],
+    ["password reset","password-reset"], ["cache","cache"], ["json","partial-updates"],
+    ["rollback","reviews#rollback"],
+  ]) {
+    await page.getByRole("searchbox").fill(term)
+    assert.equal(await links.first().getAttribute("href"),"/guides/"+target,term)
+  }
+  await page.getByRole("searchbox").fill("stock")
   if (process.env.GRAIL_AXE) await checkAccessibility(page,"search results","dark")
   for (const [key,index] of [["ArrowDown",0],["ArrowDown",1],["ArrowUp",0]]) {
     await page.keyboard.press(key)
