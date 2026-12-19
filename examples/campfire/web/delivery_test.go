@@ -3,6 +3,7 @@ package web_test
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,9 +17,10 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/testdb"
 )
 
-func roomSubscriber(t *testing.T, app *web.Application, token string) func(string) actioncable.Channel {
+func roomSubscriber(t testing.TB, app *web.Application, token string) func(string) actioncable.Channel {
 	t.Helper()
 	ctx := t.Context()
 	page := signedIn(t, app, token).Get("/rooms/1", 200)
@@ -34,18 +36,11 @@ func roomSubscriber(t *testing.T, app *web.Application, token string) func(strin
 	}
 }
 
-func TestConcurrentMessageDelivery(t *testing.T) {
-	db, token, _ := twoReaders(t)
-	app, err := web.Routes(db)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx := t.Context()
-	subscribe := roomSubscriber(t, app, token)
-
+func subscribeReaders(t testing.TB, db *sql.DB, subscribe func(string) actioncable.Channel, count int) map[int]actioncable.Channel {
+	t.Helper()
 	// Give each socket a different session, even when they share a log read.
 	readers := make(map[int]actioncable.Channel)
-	for id := 3; id <= 130; id++ {
+	for id := 3; id < 3+count; id++ {
 		key := fmt.Sprintf("reader-%d", id)
 		digest := fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
 		if _, err := db.Exec(`INSERT INTO users(id,name,email_address,password_digest) VALUES(?1,'Reader',?2,'unused');
@@ -55,6 +50,91 @@ func TestConcurrentMessageDelivery(t *testing.T) {
 		}
 		readers[id] = subscribe(key)
 	}
+	return readers
+}
+
+// Measure a committed post through the last authorized channel callback.
+// Overlapping readers can share log reads. Each still checks its own access.
+func BenchmarkMessageDelivery(b *testing.B) {
+	for _, kind := range []string{"plain", "mention"} {
+		for _, n := range []int{1, 32, 128} {
+			b.Run(fmt.Sprintf("%s/%d", kind, n), func(b *testing.B) {
+				benchmarkDelivery(b, n, kind == "mention")
+			})
+		}
+	}
+}
+
+func benchmarkDelivery(b *testing.B, count int, mention bool) {
+	db, token, _ := twoReaders(b)
+	pool, queries := testdb.SQLiteQueries(b, db)
+	app, err := web.Routes(pool)
+	if err != nil {
+		b.Fatal(err)
+	}
+	ctx := b.Context()
+	draft := chat.Draft{Body: "broadcast"}
+	want := "broadcast"
+	if mention {
+		page, err := (chat.UserSearch{RoomID: 1}).Suggestions(ctx, db, 1)
+		if err != nil || len(page.Users) == 0 {
+			b.Fatalf("mention picker: %v", err)
+		}
+		user := page.Users[0]
+		draft.Body += ` <action-text-attachment sgid="` + user.Token + `"></action-text-attachment>`
+		want = fmt.Sprintf(`data-mention="%d"`, user.ID)
+	}
+	readers := subscribeReaders(b, db, roomSubscriber(b, app, token), count)
+	render := web.LoadMessageStreams().Append
+	var publication, delivery int64
+	queries()
+	b.ReportAllocs()
+	for b.Loop() {
+		payload, err := draft.Publish(ctx, pool, 1, 1, render)
+		if err != nil {
+			b.Fatal(err)
+		}
+		expected := string(payload)
+		if !strings.Contains(expected, want) {
+			b.Fatalf("missing %q", want)
+		}
+		publication += queries()
+		streamCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		var group sync.WaitGroup
+		for id, ch := range readers {
+			group.Go(func() { checkDelivery(b, streamCtx, id, ch, expected, received) })
+		}
+		group.Wait()
+		cancel()
+		delivery += queries()
+	}
+	b.ReportMetric(float64(publication)/float64(b.N), "publish-SQL/op")
+	b.ReportMetric(float64(delivery)/float64(b.N), "deliver-SQL/op")
+}
+
+var received = errors.New("received")
+
+func checkDelivery(t testing.TB, ctx context.Context, id int, ch actioncable.Channel, want any, wantErr error) {
+	var got any
+	err := ch.Stream(ctx, func(_ context.Context, value any) error {
+		got = value
+		return received
+	})
+	if !errors.Is(err, wantErr) || got != want {
+		t.Errorf("reader %d received %v, %v, want %v, %v", id, got, err, want, wantErr)
+	}
+}
+
+func TestConcurrentMessageDelivery(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := t.Context()
+	subscribe := roomSubscriber(t, app, token)
+
+	readers := subscribeReaders(t, db, subscribe, 128)
 
 	render := web.LoadMessageStreams().Append
 	renders := 0
@@ -79,31 +159,20 @@ func TestConcurrentMessageDelivery(t *testing.T) {
 
 	streamCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	stop := errors.New("received")
-	check := func(id int, ch actioncable.Channel, want any, wantErr error) {
-		var got any
-		err := ch.Stream(streamCtx, func(_ context.Context, value any) error {
-			got = value
-			return stop
-		})
-		if !errors.Is(err, wantErr) || got != want {
-			t.Errorf("reader %d received %v, %v, want %v, %v", id, got, err, want, wantErr)
-		}
-	}
 	var group sync.WaitGroup
 	for id, ch := range readers {
 		group.Go(func() {
 			switch {
 			case id%2 == 0:
-				check(id, ch, nil, actioncable.ErrUnauthorized)
+				checkDelivery(t, streamCtx, id, ch, nil, actioncable.ErrUnauthorized)
 			case id%4 == 1:
-				check(id, ch, nil, actioncable.ErrReject)
+				checkDelivery(t, streamCtx, id, ch, nil, actioncable.ErrReject)
 			default:
-				check(id, ch, first, stop)
+				checkDelivery(t, streamCtx, id, ch, first, received)
 			}
 		})
 	}
-	check(1, fresh, second, stop)
+	checkDelivery(t, streamCtx, 1, fresh, second, received)
 	group.Wait()
 	if renders != 2 || first == second {
 		t.Fatalf("expected two distinct broadcasts, rendered %d times", renders)

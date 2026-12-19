@@ -28,7 +28,7 @@ import (
 	"github.com/mbriggs/grail/web/webtest"
 )
 
-func socketFor(t *testing.T, app *web.Application, token string) actioncable.Connection {
+func socketFor(t testing.TB, app *web.Application, token string) actioncable.Connection {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), "GET", "http://campfire.example/cable", nil)
 	req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
@@ -40,7 +40,7 @@ func socketFor(t *testing.T, app *web.Application, token string) actioncable.Con
 	return conn
 }
 
-func signedRoom(t *testing.T, page string) string {
+func signedRoom(t testing.TB, page string) string {
 	t.Helper()
 	matches := regexp.MustCompile(`data-stream="([^"]+)"`).FindStringSubmatch(page)
 	if len(matches) != 2 {
