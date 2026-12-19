@@ -178,6 +178,10 @@ the finished application after cutover.
 - [x] Reconcile the [3 mailer cases](../examples/campfire/testdata/mailer-cases.txt),
   [11 script policy cases](../examples/campfire/testdata/integration-cases.txt) and
   [5 upload guard cases](../examples/campfire/testdata/middleware-cases.txt).
+- [ ] Compare the three development previews in Rails Campfire’s
+  `test/mailers/previews` with [Grail’s preview handler](../mailer/preview).
+  Let an author inspect both parts of each account email without sending
+  mail or issuing a live recovery link. Check which setup Stockroom shares.
 - [x] Reconcile the [31 channel cases](../examples/campfire/testdata/channel-cases.txt),
   including presence cleanup after membership revocation.
 - [x] Reconcile the [47 helper cases](../examples/campfire/testdata/helper-cases.txt)
