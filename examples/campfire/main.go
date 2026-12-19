@@ -1,11 +1,15 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"log"
+	"math"
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -23,6 +27,10 @@ func main() {
 func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	server, err := serverConfig()
+	if err != nil {
+		return err
+	}
 	db, err := boot.Database(ctx)
 	if err != nil {
 		return err
@@ -35,9 +43,34 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	addr := os.Getenv("GRAIL_ADDR")
-	if addr == "" {
-		addr = "127.0.0.1:3000"
+	server.Handler = handler
+	return platform.ServeWithShutdown(ctx, server, handler.Sockets.Shutdown)
+}
+
+// Match the transfer budgets in Campfire's container when serving directly.
+func serverConfig() (*http.Server, error) {
+	server := &http.Server{
+		Addr:         cmp.Or(os.Getenv("GRAIL_ADDR"), "127.0.0.1:3000"),
+		ReadTimeout:  5 * time.Minute,
+		WriteTimeout: 5 * time.Minute,
+		IdleTimeout:  time.Minute,
 	}
-	return platform.ServeWithShutdown(ctx, &http.Server{Addr: addr, Handler: handler, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second}, handler.Sockets.Shutdown)
+	for _, setting := range []struct {
+		name    string
+		timeout *time.Duration
+	}{
+		{"HTTP_READ_TIMEOUT", &server.ReadTimeout},
+		{"HTTP_WRITE_TIMEOUT", &server.WriteTimeout},
+		{"HTTP_IDLE_TIMEOUT", &server.IdleTimeout},
+	} {
+		if raw := os.Getenv(setting.name); raw != "" {
+			seconds, err := strconv.ParseUint(raw, 10, 64)
+			if err != nil || seconds == 0 || seconds > math.MaxInt64/uint64(time.Second) {
+				return nil, fmt.Errorf("%s must be a positive whole number of seconds", setting.name)
+			}
+			*setting.timeout = time.Duration(seconds) * time.Second
+		}
+	}
+	server.ReadHeaderTimeout = min(5*time.Second, server.ReadTimeout)
+	return server, nil
 }

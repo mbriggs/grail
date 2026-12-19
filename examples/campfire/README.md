@@ -51,6 +51,20 @@ for invitation and transfer links. The worker uses
 Use `/up` or `/up.json` for process health checks. Both work without
 forwarding headers and leave the database untouched.
 
+The web process reads `HTTP_READ_TIMEOUT` and `HTTP_WRITE_TIMEOUT`
+(default 300 seconds each) and `HTTP_IDLE_TIMEOUT` (60 seconds). Use
+positive whole seconds. Request headers have at most five seconds.
+For large uploads, allow time in both the read and write budgets.
+Go starts the write deadline after reading the request headers. Check
+the reverse proxy’s limits too.
+
+To show a startup screen while the web process is down, give the proxy
+[public/502.html](public/502.html) as a standalone HTML response for
+failed page GETs. Keep status 502 and set `Cache-Control: no-store`.
+The browser retries the same URL after ten seconds. The file uses no
+scripts or external assets. Keep writes and API requests out of this
+fallback. The proxy needs its own copy outside the Go binary.
+
 Campfire loads scripts from `/assets/` and registers `/service-worker.js`.
 Keep uploads outside that directory. Setting `DISABLE_CONTENT_SECURITY_POLICY=true`
 before startup disables the page policy. Downloads retain their sandbox.

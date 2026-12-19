@@ -170,3 +170,35 @@ func subscribeSidebar(t *testing.T, ctx context.Context, path, origin string) *w
 	readFrame(t, ctx, socket, "confirm_subscription")
 	return socket
 }
+
+func TestServerTimeouts(t *testing.T) {
+	for _, key := range []string{"HTTP_READ_TIMEOUT", "HTTP_WRITE_TIMEOUT", "HTTP_IDLE_TIMEOUT"} {
+		t.Setenv(key, "")
+	}
+	check := func(read, write, idle time.Duration) {
+		t.Helper()
+		s, err := serverConfig()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s.ReadHeaderTimeout != min(5*time.Second, read) || s.ReadTimeout != read || s.WriteTimeout != write || s.IdleTimeout != idle {
+			t.Fatalf("header %v read %v write %v idle %v", s.ReadHeaderTimeout, s.ReadTimeout, s.WriteTimeout, s.IdleTimeout)
+		}
+	}
+	check(5*time.Minute, 5*time.Minute, time.Minute)
+	t.Setenv("HTTP_READ_TIMEOUT", "1")
+	check(time.Second, 5*time.Minute, time.Minute)
+	t.Setenv("HTTP_READ_TIMEOUT", "901")
+	t.Setenv("HTTP_WRITE_TIMEOUT", "902")
+	t.Setenv("HTTP_IDLE_TIMEOUT", "12")
+	check(901*time.Second, 902*time.Second, 12*time.Second)
+	for _, key := range []string{"HTTP_READ_TIMEOUT", "HTTP_WRITE_TIMEOUT", "HTTP_IDLE_TIMEOUT"} {
+		for _, value := range []string{"0", "-1", "1.5", "2m", "9223372037"} {
+			t.Setenv(key, value)
+			if _, err := serverConfig(); err == nil || !strings.Contains(err.Error(), key) {
+				t.Fatalf("%s=%q: %v", key, value, err)
+			}
+		}
+		t.Setenv(key, "")
+	}
+}

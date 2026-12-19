@@ -25,6 +25,11 @@ import (
 	"github.com/mbriggs/grail/webpush"
 )
 
+func TestBrowserStartup(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	runRoomBrowser(t, testdb.SQLite(t, os.DirFS("../db/migrate")), "startup")
+}
+
 func TestBrowserCampfire(t *testing.T) {
 	t.Setenv("SUPPORT_EMAIL", "david@37signals.com")
 	t.Setenv("APP_VERSION", "0")
