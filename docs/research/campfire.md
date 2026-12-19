@@ -24,6 +24,7 @@ consistent answer when the method is wrong.
 | Routing, rendering and editing | Path construction, template checks, fragment invalidation and response handling | Public URLs, shared card content and how the composer reconciles a lost reply |
 | Live delivery | Subscription order, session rechecks and transactional batch publication | Room access, presence lifetime and who needs a sidebar refresh |
 | Change a set of recipients | Collect the IDs returned by a write in the same transaction | Who gains access, who loses it and whether to disconnect a session |
+| Pick several people in a form | Parse repeated IDs with [FormIDs](../../web/upload.go). The browser already tracks selected fields through `FormData`. | Ping and boosts share keyboard navigation and request cancellation in [combobox.js](../../examples/campfire/web/assets/combobox.js). Ping waits for a name and excludes selected people. Boosts look up emoji at the caret and replace part of a message. |
 | Browser tests | Request and form helpers that work across test runners | Browser launch options, device requirements and which worker delivers a test message |
 | Search, mentions and media | Binding queries, verifying references, parsing markup and decoding files | Searchable text, visible identities, retention and attachment limits |
 | Bot commands | Run access filters, build absolute URLs and encode JSON responses | Which credentials to accept, who may post, how to interpret the body and which fields a bot sees |
@@ -120,7 +121,15 @@ same workaround.
 | Change directory visibility or autocomplete | `accounts/users_controller.rb`, `autocompletable/users_controller.rb`, `lib/rails_ext/sqlite_unicode_casefold.rb` | `accounts/people.go` owns directory scope. `web/mentions.go` asks for suggestions in a particular room. Keep these distinct visibility checks. Changing Unicode matching should require no HTTP or SQLite connection setup. |
 | Follow a JSON page link | Geared Pagination 1.2 merges the page number into the request URL. Its `Page#last?` checks equality. With one match, empty pages 2 and 3 linked to pages 3 and 4 in a live run. `Messages::ByBotsController` instead chooses a message cursor. | Grail handles query parsing and absolute URLs. [Suggestions](../../examples/campfire/web/mentions.go) keep the filter and room and stop when no more matches exist. [Bot history](../../examples/campfire/web/bot_history.go) builds a fresh URL from the cursor and credential source. Copying the request URL could carry a path key forward even when the header won. Keep these choices explicit. Sharing the two header names would still leave both controllers choosing the count, URL and stopping rule. |
 | Show a name containing markup | `autocompletable/users/_user.json.jbuilder` escapes names because `lib/autocomplete/renderer.js` interpolates them into HTML. | [Ping](../../examples/campfire/web/assets/ping.js) appends names as text. The [mention template](../../examples/campfire/web/templates/mentions/index.html.grail) uses Grail’s contextual escaping. Send ordinary strings in JSON so users see their names rather than entity codes. [TestPingSuggestions](../../examples/campfire/web/room_people_test.go) checks the decoded name. |
+| Choose several people for a Ping | `autocomplete_controller.js` waits 300 ms after typing. `Selection` reads the selected options and observes changes to render the buttons. | [The picker](../../examples/campfire/web/assets/ping.js) reads the submitted IDs through `FormData`. Each remove button contains its own hidden field. The browser removes both together. Grail parses the ID list. Campfire decides who to exclude and when to search. In Chromium, dismissing “jas” and typing “mary” went from seven fetch calls to one. The [browser check](../../examples/campfire/web/testdata/room-people.mjs) counts starts even if the browser cancels delivery. With Mary selected and Jason still loading, Chromium submitted Mary alone on Enter. Campfire now reserves Enter for a suggestion until the field is empty. |
 | Open settings on a later member page | `AccountsController#edit` lists administrators above the members that Geared Pagination selects. `Accounts::UsersController#index` appends only members. | Grail parses the query once. Settings, the directory and suggestions share Campfire’s positive `pageNumber` check. [People](../../examples/campfire/accounts/people.go) reads both groups in one snapshot. The caller decides whether to include administrators because opening settings and appending to it need different rows at the same offset. |
+
+The Ping suggestion and paging tests passed, as did Chromium’s restart
+and group Ping scenarios. The isolated picker passed in Chromium.
+`go test ./examples/campfire/web -run '^TestBrowserRoomPeople$'`
+remains unresolved. Running that test from the compiled binary with
+`DEBUG=pw:api` spent 17 seconds opening a blank page and reached the
+30-second deadline during the first navigation.
 
 The user directory change replaced 25 path literals at a net cost of
 24 application lines. It added no framework API, generated code or
@@ -250,3 +259,10 @@ The standalone commands add 41 lines across both apps. Shared preview
 code grew by 83 lines, with 78 additional test lines. No generated code
 or database statements changed. Allocations and cold build times remain
 unmeasured.
+
+At `f340fafd`, the standalone run passed 1,081 required tests and
+`bin/verify fuzz` passed 49 targets. The full run found no functions over
+the CRAP ceiling. `bin/verify external` remains unresolved with 43
+reported failures, including browser and migration deadlines, a ten-minute
+timeout during `TestReindexRecovery` and `SQLITE_BUSY` while setting up
+`TestSQLiteServiceContention`.

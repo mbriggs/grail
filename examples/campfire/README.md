@@ -629,6 +629,9 @@ list and submit again. The room keeps its previous name and membership
 until the edit succeeds.
 
 Choose **New Ping** to talk to a fixed set of people.
+Press Enter to add the highlighted person. While a name is still in the
+search field, Enter cannot start the Ping. Clear the field and press Enter
+to start the Ping with the selected people.
 Selecting the same people again opens the same conversation. A direct
 conversation cannot become an open or closed room. Choose **Settings for this Ping**
 to delete it for everyone. Any participant can do this. Only the creator

@@ -142,12 +142,32 @@ try {
   const option = name=>page.getByRole("option",{name,exact:true})
   const submit = page.getByRole("button",{name:"Start Ping"})
   assert.ok(await submit.isDisabled())
-  await ping.fill("mary")
+  // Count fetch starts, including requests aborted before they reach the server.
+  const searches = await ping.evaluateHandle(input => {
+    const send = window.fetch, queries = []
+    window.fetch = (url, options) => {
+      if (typeof url === "string" && url.startsWith(input.closest("ping-people").dataset.src)) {
+        queries.push(new URL(url, location.href).searchParams.get("query"))
+      }
+      return send(url, options)
+    }
+    for (const value of ["j", "ja", "jas", "m", "ma", "mar", "mary"]) {
+      input.value = value
+      input.dispatchEvent(new Event("input", {bubbles:true}))
+      if (value === "jas") input.dispatchEvent(new KeyboardEvent("keydown", {key:"Escape"}))
+    }
+    return () => { window.fetch = send; return queries }
+  })
   await option("Mary Ann Lee").waitFor()
+  assert.deepEqual(await searches.evaluate(finish => finish()), ["mary"])
+  await searches.dispose()
   await ping.press("ArrowDown")
   assert.equal(await ping.getAttribute("aria-activedescendant"),await option("Mary Brown").getAttribute("id"))
   await ping.press("Tab")
+  const recipients = () => ping.evaluate(input => new FormData(input.form).getAll("user_ids[]"))
+  assert.equal((await recipients()).length, 1)
   await page.getByRole("button",{name:"Remove Mary Brown"}).click()
+  assert.deepEqual(await recipients(), [])
   assert.ok(await submit.isDisabled())
   await ping.fill("Jas")
   await option("Jason").waitFor()
@@ -159,6 +179,7 @@ try {
   await ping.press("Enter")
   const chip = name=>page.getByRole("button",{name:"Remove "+name,exact:true})
   await chip("Jason").waitFor()
+  const jason = await recipients()
   await chip("Jason").locator("img").evaluate(img=>img.decode())
   await ping.fill("a")
   await option("Mary Ann Lee").waitFor()
@@ -170,6 +191,9 @@ try {
     await ping.fill("dav")
     await unavailable.waitFor()
     assert.equal(await ping.getAttribute("aria-expanded"),"false")
+    // Enter with an unresolved name must not start a Ping with Jason alone.
+    await ping.press("Enter")
+    assert.equal(await ping.inputValue(), "dav")
     await chip("Jason").waitFor()
     await ping.clear()
     await unavailable.waitFor({state:"hidden"})
@@ -179,6 +203,7 @@ try {
   await chip("Давид").waitFor()
   await ping.press("Backspace")
   await chip("Давид").waitFor({state:"detached"})
+  assert.deepEqual(await recipients(), jason)
   await ping.fill("kev")
   await option("<em>Kevin</em>").waitFor()
   assert.equal(await page.locator("[role=option] em").count(),0)
