@@ -460,6 +460,11 @@ escapes and uses the request host and scheme, including trusted proxy
 settings. Validate the host before dispatch. Use a configured origin for
 email links. Invalid local paths return an empty string.
 
+Use `view.BackPath("/products")` for a Back link that preserves the
+previous page’s query. A missing or ambiguous referrer, a different
+origin or the current path falls back to the product list. Use a fixed
+link when the destination must always be the list.
+
 When a guest needs to sign in, a filter can return
 `c.RedirectToLogin("/session/new", "/"), nil`. The first argument is
 the local sign-in path without a query or fragment. The second is the

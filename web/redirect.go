@@ -72,6 +72,30 @@ func (c *Controller) ReturnTo(fallback string) string {
 	if LocalPath(target) {
 		return target
 	}
+	return localFallback(fallback)
+}
+
+// BackPath returns the previous local path and query for a Back link.
+// Missing, ambiguous, cross-origin and same-page referrers use fallback.
+// An invalid fallback defaults to the site root.
+func (c *Controller) BackPath(fallback string) string {
+	r := c.Request
+	if r == nil || len(r.Header.Values("Referer")) != 1 {
+		return localFallback(fallback)
+	}
+	ref := r.Referer()
+	u, err := url.Parse(ref)
+	if err != nil || !u.IsAbs() || u.Path == r.URL.Path {
+		return localFallback(fallback)
+	}
+	path := u.RequestURI()
+	if c.AbsoluteURL(path) != ref {
+		return localFallback(fallback)
+	}
+	return path
+}
+
+func localFallback(fallback string) string {
 	if LocalPath(fallback) {
 		return fallback
 	}

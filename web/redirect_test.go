@@ -251,3 +251,27 @@ func TestAbsoluteURL(t *testing.T) {
 		}
 	}
 }
+
+func TestBackPath(t *testing.T) {
+	r := httptest.NewRequest("GET", "https://shop.example/products/42", nil)
+	c := web.Controller{Request: r}
+	for _, tc := range []struct{ ref, want string }{
+		{"https://shop.example/products?q=a%2Fb&page=2", "/products?q=a%2Fb&page=2"},
+		{"https://shop.example/products/42?edit=true", "/products"},
+		{"https://shop.example:8443/orders", "/products"},
+		{"https://user@shop.example/orders", "/products"},
+		{"https://shop.example//other.example/", "/products"},
+		{"http://shop.example/orders", "/products"},
+		{"/orders", "/products"},
+		{"%", "/products"},
+	} {
+		r.Header.Set("Referer", tc.ref)
+		if got := c.BackPath("/products"); got != tc.want {
+			t.Errorf("from %q got %q, want %q", tc.ref, got, tc.want)
+		}
+	}
+	r.Header["Referer"] = []string{"https://shop.example/a", "https://shop.example/b"}
+	if got := c.BackPath("//other.example"); got != "/" {
+		t.Fatal(got)
+	}
+}
