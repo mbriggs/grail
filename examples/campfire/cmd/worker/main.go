@@ -8,6 +8,8 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"runtime"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -33,6 +35,10 @@ func run(args []string) error {
 	if len(args) != 0 && !check {
 		return errors.New("usage: worker [check]")
 	}
+	concurrency, err := jobConcurrency(os.Getenv("JOB_CONCURRENCY"), runtime.GOMAXPROCS(0))
+	if err != nil {
+		return err
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	db, err := boot.Database(ctx)
@@ -44,11 +50,11 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	imports := job.Worker{Queues: []job.Poll{chat.ImportJobs(db, config.FileLimit)}}
 	streams := web.LoadMessageStreams()
-	bots := job.Worker{Queues: []job.Poll{chat.Webhooks(db, config.FileLimit, streams.Append)}}
-	worker := job.Worker{Queues: []job.Poll{chat.RoomCleanup(db), chat.BannedContent(db, streams.Remove), trimCable(db)}}
-	media := job.Worker{Queues: []job.Poll{chat.PrepareMedia(db, streams.Replace)}}
+	worker := job.Worker{
+		Concurrency: concurrency,
+		Queues:      []job.Poll{chat.RoomCleanup(db), chat.BannedContent(db, streams.Remove), trimCable(db)},
+	}
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" || os.Getenv("VAPID_PRIVATE_KEY") != "" {
 		push, err := newProvider(key, os.Getenv("VAPID_PRIVATE_KEY"), os.Getenv("VAPID_CONTACT"))
 		if err != nil {
@@ -71,7 +77,12 @@ func run(args []string) error {
 		worker.Queues = append(worker.Queues, poll)
 	}
 	supervisor := job.Supervisor{}
-	processes := []job.Process{worker.Process("default"), media.Process("transcoding"), bots.Process("webhooks"), imports.Process("imports")}
+	processes := []job.Process{
+		worker.Process("default"),
+		serial("transcoding", chat.PrepareMedia(db, streams.Replace)),
+		serial("webhooks", chat.Webhooks(db, config.FileLimit, streams.Append)),
+		serial("imports", chat.ImportJobs(db, config.FileLimit)),
+	}
 	if check {
 		if err := supervisor.CheckSQLite(processes...); err != nil {
 			return err
@@ -80,6 +91,21 @@ func run(args []string) error {
 		return nil
 	}
 	return supervisor.RunSQLite(job.WithLogging(ctx, nil, "webhook_failure"), db, processes...)
+}
+
+func serial(name string, poll job.Poll) job.Process {
+	return job.Worker{Queues: []job.Poll{poll}}.Process(name)
+}
+
+func jobConcurrency(raw string, cpus int) (int, error) {
+	if raw == "" {
+		return (cpus + 1) / 2, nil
+	}
+	n, err := strconv.ParseUint(raw, 10, 16)
+	if err != nil || n == 0 {
+		return 0, errors.New("JOB_CONCURRENCY must be between 1 and 65535")
+	}
+	return int(n), nil
 }
 
 func trimCable(db *sql.DB) job.Poll {

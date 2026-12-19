@@ -23,6 +23,13 @@ Ctrl-C stops both processes. For separate supervision, run the server
 without `--worker` and start `go run ./cmd/worker` in a second terminal
 with the same database and environment.
 
+Set `JOB_CONCURRENCY` to choose how many default jobs the worker can
+run at once. By default it uses half of Go’s available parallelism
+(`GOMAXPROCS`), rounded up. Start with `JOB_CONCURRENCY=1` on a small
+host. SQLite still serializes writes. Transcoding, webhooks and imports
+each have a separate slot so a long video cannot hold up notifications.
+Run `go run ./cmd/worker check` to validate the configuration.
+
 In a Linux container, use an init process such as Docker's `--init`.
 Grail waits for its web and worker processes. PID 1 must reap any
 children they leave behind.

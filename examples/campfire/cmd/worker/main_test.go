@@ -59,6 +59,19 @@ func TestMailOrigin(t *testing.T) {
 	}
 }
 
+func TestJobConcurrency(t *testing.T) {
+	for cpus, want := range map[int]int{1: 1, 2: 1, 3: 2, 4: 2, 5: 3, 12: 6} {
+		if n, err := jobConcurrency("", cpus); err != nil || n != want {
+			t.Errorf("%d CPUs: got %d, %v, want %d", cpus, n, err, want)
+		}
+	}
+	for _, raw := range []string{"0", "-1", "1.5", "65536"} {
+		if _, err := jobConcurrency(raw, 4); err == nil {
+			t.Errorf("accepted JOB_CONCURRENCY=%s", raw)
+		}
+	}
+}
+
 func TestWorkerCheck(t *testing.T) {
 	t.Chdir("../..")
 	path := filepath.Join(t.TempDir(), "campfire.db")
@@ -74,6 +87,7 @@ func TestWorkerCheck(t *testing.T) {
 	t.Setenv("TLS_DOMAIN", "")
 	t.Setenv("SMTP_ENABLED", "")
 	t.Setenv("MAX_ATTACHMENT_SIZE", "1MB")
+	t.Setenv("JOB_CONCURRENCY", "2")
 	if err := run([]string{"check"}); err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +153,7 @@ func TestWorkerCheck(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	for _, name := range []string{"MAX_ATTACHMENT_SIZE", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_CONTACT", "MAILER_FROM_ADDRESS", "BASE_URL", "RESET_KEY", "RESET_OUTBOX", "GRAIL_SQLITE_PATH"} {
+	for _, name := range []string{"JOB_CONCURRENCY", "MAX_ATTACHMENT_SIZE", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_CONTACT", "MAILER_FROM_ADDRESS", "BASE_URL", "RESET_KEY", "RESET_OUTBOX", "GRAIL_SQLITE_PATH"} {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv(name, "invalid")
 			if err := run([]string{"check"}); err == nil {
