@@ -76,14 +76,28 @@ try {
     const boostRequest = reader.waitForRequest("**/boosts/new")
     await link.tap()
     await boostRequest
-    let frame
+    let frame, finish, attempt
     try {
       const draft = observed.locator(".boost-draft")
       frame = await draft.evaluateHandle(input => input.parentElement)
       assert.ok(await draft.evaluate(input => input === document.activeElement && input.matches(":enabled")))
-      await typeDraft(draft)
+      finish = await typeDraft(draft)
+      // Finish an IME edit when Turbo has the response. If Turbo proceeds
+      // immediately, wait for the replacement to expose any duplicated text.
+      if (finish) attempt = await frame.evaluateHandle(node => ({
+        ready: new Promise(resolve => {
+          node.addEventListener("turbo:before-frame-render", event => {
+            queueMicrotask(() => resolve(event.defaultPrevented || node.loaded))
+          }, {once:true})
+        })
+      }))
     } finally {
       loading.resolve()
+    }
+    if (finish) {
+      await attempt.evaluate(state => state.ready)
+      await attempt.dispose()
+      await finish()
     }
     await frame.evaluate(node => node.loaded)
     await frame.dispose()
@@ -313,8 +327,32 @@ try {
   await observed.getByRole("link",{name:"Cancel"}).tap()
   await boostDraft.waitFor({state:"detached"})
   await resizePhone(844)
+  // The keyboard owns the unfinished text until the reader picks a character.
+  if (mediaEngine === "chromium") {
+    const ime = await spectator.newCDPSession(reader)
+    await typeWhileLoading(inlineBoost, async draft => {
+      await ime.send("Input.imeSetComposition", {text:"に", selectionStart:1, selectionEnd:1})
+      assert.equal(await draft.inputValue(),"に")
+      return () => ime.send("Input.insertText", {text:"日"})
+    })
+    assert.equal(await boostDraft.inputValue(),"日")
+    await ime.detach()
+    await observed.getByRole("link",{name:"Cancel"}).tap()
+    await boostDraft.waitFor({state:"detached"})
+  }
   // A slow response must not redirect the next keystroke into the wrong draft.
   const phoneEditor = reader.locator("#composer [contenteditable=true]")
+  await typeWhileLoading(inlineBoost, async draft => {
+    await draft.fill("OK")
+    await draft.evaluate(input => input.dispatchEvent(new CompositionEvent("compositionstart")))
+    return async () => {
+      assert.ok(await draft.evaluate(input => input === document.activeElement))
+      await phoneEditor.tap()
+    }
+  }, phoneEditor)
+  assert.equal(await boostDraft.inputValue(),"OK")
+  await observed.getByRole("link",{name:"Cancel"}).tap()
+  await boostDraft.waitFor({state:"detached"})
   await typeWhileLoading(inlineBoost, async draft => {
     await draft.fill("Great")
     await phoneEditor.tap()

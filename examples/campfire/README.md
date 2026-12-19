@@ -1032,9 +1032,18 @@ ONCE_MEDIA_BROWSER=webkit go test -count=1 ./examples/campfire/web \
   -run '^TestBrowserComposer$/^boosts_and_emoji$'
 ```
 
-Both links must accept typing during a delayed form request. Check that
-the keyboard stays visible on a physical phone too. Emulation covers
-focus, selection and the reduced viewport.
+On a phone, use a slow connection and open **New boost** from the
+message menu. Start typing before the form arrives. Keep the keyboard
+open and confirm that the next character appears in the same field.
+Submit the boost, then repeat with **Add a boost** beside it.
+
+With a Japanese keyboard, start composing `に` before the response and
+choose `日` after it arrives. The field should contain just `日`.
+Try switching to the composer while the form loads. Continue typing
+and send the message. The keyboard should stay visible and the next
+keystroke should go into the composer. Browser automation checks focus,
+selection and the reduced viewport. Chromium also exercises text
+composition. Only the device check confirms keyboard visibility.
 
 To test sharing from a touch screen, run
 

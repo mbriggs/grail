@@ -6503,6 +6503,9 @@ typed `:wri` into the temporary field. The loaded field was empty.
 Grail kept the text but moved selection 1–3 to 4–4 and missed the emoji
 lookup. TestBrowserComposer holds back both boost forms, checks the
 selection and completion, retries an aborted request and submits the draft.
+With Chromium composing `に` as the form arrived, choosing `日` produced
+`日` in Rails and `に日` in Grail. Deferring Turbo replacement until
+composition ends or the field loses focus preserved the chosen character.
 Shrinking the viewport from 390 × 844 to 390 × 430 left a focused field
 at y=574 or hid the last 13px of an open list behind the composer.
 TestBrowserBoostPrompt checks placement across resize. Real phone

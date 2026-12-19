@@ -22,6 +22,10 @@ document.addEventListener("click", event => {
   draft.maxLength = 16
   draft.autocomplete = "off"
   draft.setAttribute("autocorrect", "off")
+  draft.addEventListener("compositionstart", () => draft.dataset.composing = "")
+  for (const name of ["compositionend", "blur"]) {
+    draft.addEventListener(name, () => delete draft.dataset.composing)
+  }
   frame.append(draft)
   draft.focus()
 })
@@ -47,6 +51,13 @@ document.addEventListener("turbo:before-frame-render", event => {
   if (!draft) return
   const input = event.detail.newFrame.querySelector(".boost-form input")
   if (!input) return
+  // Replacing the field commits the unfinished syllable. Wait for the
+  // keyboard to supply the chosen text or the reader to leave the field.
+  if (draft.hasAttribute("data-composing")) {
+    event.preventDefault()
+    draft.addEventListener("compositionend", event.detail.resume, {once:true})
+    draft.addEventListener("blur", event.detail.resume, {once:true})
+  }
   // Turbo replaces the draft on the next frame and autofocuses a frame
   // later. Transfer the live selection and focus together at replacement.
   const render = event.detail.render

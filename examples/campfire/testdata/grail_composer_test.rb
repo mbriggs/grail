@@ -261,6 +261,23 @@ class GrailComposerTest < ApplicationSystemTestCase
   end
 
   test "typing before the boost form arrives" do
+    load_boost_while_typing do
+      page.driver.browser.action.send_keys(":wri").perform
+      assert_equal ":wri", evaluate_script("document.activeElement.value")
+    end
+    within_message(messages(:third)) { assert_field "boost[content]", with: "" }
+  end
+
+  test "choosing a character after the boost form arrives" do
+    load_boost_while_typing do
+      page.driver.browser.execute_cdp("Input.imeSetComposition", text: "に", selectionStart: 1, selectionEnd: 1)
+      assert_equal "に", evaluate_script("document.activeElement.value")
+    end
+    page.driver.browser.execute_cdp("Input.insertText", text: "日")
+    within_message(messages(:third)) { assert_field "boost[content]", with: "日" }
+  end
+
+  def load_boost_while_typing
     page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: true, maxTouchPoints: 1)
     sign_in "jz@37signals.com"
     join_room rooms(:designers)
@@ -278,11 +295,9 @@ class GrailComposerTest < ApplicationSystemTestCase
       JS
       click_on "New boost"
       assert_selector "input.input--invisible:focus", visible: :all
-      page.driver.browser.action.send_keys(":wri").perform
-      assert_equal ":wri", evaluate_script("document.activeElement.value")
+      yield
       execute_script "window.deliverBoost()"
       assert_selector "input[name='boost[content]']:focus"
-      assert_field "boost[content]", with: ""
     end
   ensure
     page.driver.browser.execute_cdp("Emulation.setTouchEmulationEnabled", enabled: false)
