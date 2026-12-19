@@ -6,10 +6,9 @@ import (
 	"image"
 	"image/png"
 	"io/fs"
-	"mime/multipart"
-	"net/http/httptest"
 	"net/url"
 	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -39,7 +38,7 @@ func checkPortrait(t *testing.T, base shop.ApplicationController, email string, 
 	client.Get("/portrait", 302)
 	client.Post("/session", url.Values{"email_address": {email}, "password": {"changed password"}, "authenticity_token": {client.GetToken("/session/new")}}, 303)
 	client.Get("/portrait", 404)
-	var buf, raw bytes.Buffer
+	var raw bytes.Buffer
 	check := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -52,16 +51,18 @@ func checkPortrait(t *testing.T, base shop.ApplicationController, email string, 
 	if raw.Len() <= 64<<10 || raw.Len() > 1<<20 {
 		t.Fatal("unexpected portrait size", raw.Len())
 	}
-	form := multipart.NewWriter(&buf)
-	check(form.WriteField("authenticity_token", client.GetToken("/session")))
-	part, err := form.CreateFormFile("portrait", "portrait.png")
-	check(err)
-	_, err = part.Write(raw.Bytes())
-	check(err)
-	check(form.Close())
-	req := httptest.NewRequest("POST", "/portrait", &buf)
-	req.Header.Set("Content-Type", form.FormDataContentType())
-	client.Do(req, 303)
+	token := client.GetToken("/session")
+	client.Post("/portrait", url.Values{"authenticity_token": {token}, "text": {strings.Repeat("x", 64<<10)}}, 413)
+	upload := func(data []byte, status int) {
+		t.Helper()
+		r := webtest.Multipart(t, "/portrait", url.Values{"authenticity_token": {token}},
+			webtest.File{Field: "portrait", Name: "portrait.png", Data: data})
+		client.Do(r, status)
+	}
+	upload(raw.Bytes(), 303)
+	upload([]byte("not a PNG"), 422)
+	upload(make([]byte, (1<<20)+1), 400)
+	upload(make([]byte, (1<<20)+(64<<10)), 413)
 	newSession().Get("/portrait?small", 302)
 	if !bytes.Equal(client.Get("/portrait", 200).Body.Bytes(), raw.Bytes()) {
 		t.Fatal("changed upload")

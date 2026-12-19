@@ -155,6 +155,8 @@ import (
     "github.com/mbriggs/grail/storage"
 )
 
+const MaxBytes = 1 << 20
+
 func Store(disk storage.Disk, src io.Reader) (string, error) {
     key, err := disk.Reserve()
     if err != nil {
@@ -172,7 +174,7 @@ func Store(disk storage.Disk, src io.Reader) (string, error) {
         }
         return nil
     }
-    if _, err := disk.Publish(key, "original", src, 1<<20, check); err != nil {
+    if _, err := disk.Publish(key, "original", src, MaxBytes, check); err != nil {
         return "", err
     }
     _, err = disk.Publish(key, "small.png", bytes.NewReader(preview), int64(len(preview)), nil)
@@ -188,18 +190,14 @@ func Store(disk storage.Disk, src io.Reader) (string, error) {
 For the complete controller, route and form, follow the
 [private portrait walkthrough](../docs/guides/portrait.md).
 
-In `web/routes.go`, after generating authentication, change the existing
-form protection literal to
-`web.FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}`.
-Keep its `.Handler(...)` call. This raises the body limit for all routes
-inside that wrapper. The default 64 KiB would reject larger images with
-HTTP 413 before the action runs. Allow room for the token and multipart
-headers in addition to the file.
+Set the [multipart and concurrency limits](../docs/guides/portrait.md#limit-portrait-uploads)
+on the existing form protection wrapper. Keep the file limit in
+`photos.MaxBytes` so the controller and disk store enforce the same size.
 
 Use a [multipart form](../web/README.md#files-and-secrets) with the
 session's authenticity token and a file input named `portrait`. In the
 authenticated action, call
-`part, ok := web.SingleFile(c.Request, "portrait", 1 << 20)`.
+`part, ok := web.SingleFile(c.Request, "portrait", photos.MaxBytes)`.
 Reject `!ok` or `part == nil` for a required file. Check the error from
 `part.Open()`, defer closing the file, then pass it to `photos.Store`.
 

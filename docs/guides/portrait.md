@@ -42,23 +42,14 @@ import (
 
 type Portrait struct{ ApplicationController }
 
-var decodeSlots = make(chan struct{}, 2)
-
-func portraitError(status int) web.Response {
-	return func(w http.ResponseWriter) error {
-		http.Error(w, http.StatusText(status), status)
-		return nil
-	}
-}
-
 func (c *Portrait) Create(ctx context.Context) (web.Response, error) {
 	u, err := domain.Users.Find(ctx, c.DB, c.UserID)
 	if err != nil {
 		return nil, err
 	}
-	part, ok := web.SingleFile(c.Request, "portrait", 1<<20)
+	part, ok := web.SingleFile(c.Request, "portrait", photos.MaxBytes)
 	if !ok || part == nil {
-		return portraitError(400), nil
+		return web.Head(400), nil
 	}
 	f, err := part.Open()
 	if err != nil {
@@ -70,15 +61,9 @@ func (c *Portrait) Create(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	defer root.Close()
-	select {
-	case decodeSlots <- struct{}{}:
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-	defer func() { <-decodeSlots }()
 	key, err := photos.Store(storage.Disk{Root: root}, f)
 	if errors.Is(err, storage.ErrInvalidUpload) {
-		return portraitError(422), nil
+		return web.Head(422), nil
 	}
 	if err != nil {
 		return nil, err
@@ -96,7 +81,7 @@ func (c *Portrait) Show(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	if u.PhotoKey == nil {
-		return portraitError(404), nil
+		return web.Head(404), nil
 	}
 	return func(w http.ResponseWriter) error {
 		root, err := os.OpenRoot("private")
@@ -105,7 +90,7 @@ func (c *Portrait) Show(ctx context.Context) (web.Response, error) {
 		}
 		defer root.Close()
 		name := "original"
-		if c.Request.URL.Query().Has("small") {
+		if c.Query.Has("small") {
 			name = "small.png"
 		}
 		f, err := root.Open(*u.PhotoKey + "/" + name)
@@ -137,8 +122,25 @@ web.NewRoutes(mux).Resource("portrait", web.BindActions(
 ))
 ```
 
-Set the [body limit](../../storage/README.md#upload-from-a-generated-shop)
-on the existing form protection wrapper. Append this to
+## Limit portrait uploads
+
+In `web/routes.go`, import `"example.com/shop/photos"` and replace the
+existing form protection literal. Keep its `.Handler(...)` call.
+
+```go
+web.FormProtection{
+	SessionCookie: sessionCookie,
+	MaxMultipartBytes: photos.MaxBytes + (64 << 10),
+	MaxUploads: 2,
+}
+```
+
+The extra 64 KiB covers multipart headers and the form token. Ordinary
+URL-encoded forms keep their 64 KiB limit. Each handler admits two file
+uploads at a time after CSRF checks. A third gets 503 with `Retry-After: 1`.
+Choose the slot count for the memory each image decode can use.
+
+Append this to
 `web/templates/session/show.html.grail`.
 
 ```html
@@ -155,7 +157,8 @@ open `/session`. Upload a small PNG. Download should return identical
 bytes. Visit `/portrait?small` to see the generated PNG preview.
 A second account with no portrait should receive 404. Try a text
 file to get 422 and verify that the first image is intact. A request
-over the body limit returns 413 before the controller runs.
+over the multipart limit returns 413 before the controller runs. A file
+over 1 MiB that fits inside that request limit gets 400 from the action.
 
 A failed save or a replacement can leave an unused directory. Plan
 [cleanup](../../storage/README.md#cleanup) before deploying. Do not

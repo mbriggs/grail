@@ -311,13 +311,16 @@ func TestNewApp(t *testing.T) {
 			edit("input/input_test.go", "// listing upload fields", guideBlock(t, "../../params/README.md", "File fields", "go"))
 			installExample(t, "../../storage/README.md", "Local disk", filepath.Join(app, "photos", "store.go"))
 			copySource("portrait", "portrait_test.go")
-			edit("web/routes.go", "FormProtection{SessionCookie: sessionCookie}", "FormProtection{SessionCookie: sessionCookie, MaxBytes: (1 << 20) + (64 << 10)}")
 			const guide = "../../docs/guides/portrait.md"
+			limits := guideBlock(t, guide, "Limit portrait uploads", "go")
+			edit("web/routes.go", "import (", `import (
+	"example.com/shop/photos"`)
+			edit("web/routes.go", webName+".FormProtection{SessionCookie: sessionCookie}", strings.ReplaceAll(limits, "web.", webName+"."))
 			installExample(t, guide, "Prepare the shop", filepath.Join(app, "web", "portrait.go"))
 			route := guideBlock(t, guide, "Register the actions and form", "go")
 			edit("web/routes.go", "// grail:resources", strings.ReplaceAll(route, "web.", webName+".")+"\n// grail:resources")
 			const signout = `{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`
-			edit("web/templates/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Register the actions and form", "html"))
+			edit("web/templates/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Limit portrait uploads", "html"))
 			testcases.CheckControllers(t, filepath.Join(app, "web"))
 			command("go", "mod", "tidy")
 			if data, err := os.ReadFile(filepath.Join(app, "web/sessions.go")); err != nil || !bytes.Contains(data, []byte("Check your shop credentials.")) {

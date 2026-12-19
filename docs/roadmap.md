@@ -138,8 +138,10 @@ any independent Grail guarantees as framework tests.
 Apply [all three review questions](#final-phase--read-both-campfire-applications-end-to-end)
 as each workflow changes. Revisit the [feature comparisons](research/campfire.md)
 when the answer changes. Include the cost of a follow-up edit, even if
-each individual file is short. Repeat the comparison across the finished
-application after cutover.
+each individual file is short. Check the generated app and public guides
+for hand-written versions of work Grail already handles. When one turns
+up, replace it and run the guide as written. Repeat the comparison across
+the finished application after cutover.
 
 - [x] Verify SQLite startup in Campfire and a generated shop with missing
   files, pending changes and binaries outside the checkout (D134).
