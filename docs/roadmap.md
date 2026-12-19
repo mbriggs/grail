@@ -251,5 +251,8 @@ application after cutover.
   simpler workflow in Campfire and a second application. For code that stays,
   show the concrete policy, safety guarantee or other benefit it buys.
   Re-read changed workflows side by side and rerun their behavioral checks.
-- [ ] Have a fresh reviewer repeat the comparison independently. Resolve
-  their findings before the final audit of parity, usability and verification.
+- [ ] Have a fresh reviewer repeat the comparison independently. Ask them
+  to flag any step they would have to repeat in another Grail app. For each
+  step kept in Campfire, show which choice a second app would make
+  differently. Resolve their findings before the final audit of parity,
+  usability and verification.

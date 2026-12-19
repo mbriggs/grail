@@ -9,3 +9,5 @@
 <meta name="theme-color" content="#000000" media="{{ view.ThemeMedia("dark") }}" data-color-scheme="dark">
 <link rel="stylesheet" href="/assets/colors.css">
 <script type="module" src="/assets/color-scheme.js"></script>
+<link rel="stylesheet" href="/assets/buttons.css">
+<link rel="stylesheet" href="/assets/utilities.css">
