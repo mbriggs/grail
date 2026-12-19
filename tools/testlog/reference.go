@@ -23,6 +23,7 @@ var railsBrowsers = []testKey{
 	{"github.com/mbriggs/grail/actioncable", "TestBrowserCableOrigins"},
 	{"github.com/mbriggs/grail/actioncable", "TestBrowserStreamRevocation"},
 	{"github.com/mbriggs/grail/internal/campfirepg", "TestBrowserRevocationDuringRender"},
+	{"github.com/mbriggs/grail/examples/campfire/web", "TestBrowserRoomResubscription"},
 	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserDirectPhoto"},
 	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserGalleryForm"},
 	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserGalleryUpload"},

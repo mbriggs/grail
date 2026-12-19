@@ -8346,6 +8346,14 @@ caption on the retained subscription and one rejection on the old one.
 The same faulty delivery overlay sent the caption to both. Three race
 runs and the original PostgreSQL browser check passed.
 
+[TestBrowserRoomResubscription](examples/campfire/web/testdata/room-resubscription.mjs)
+connects the Rails client to two SQLite rooms. Replacing one membership
+without a disconnect rejected the old subscription. Subscribing anew
+succeeded. Removing that membership while offline made Rails’ automatic
+replay fail for that room alone. Only the other room delivered frames.
+Ignoring the membership ID produced a message instead of a rejection.
+Once passed eight channel tests with ten assertions.
+
 Four Campfire channels traded a local wrapper for `Forward` (16 fewer
 application lines, 21 more framework lines, one public function, no
 generation changes). Subscription and each message still call the

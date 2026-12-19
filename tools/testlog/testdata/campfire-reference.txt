@@ -29,7 +29,7 @@ internal/campfirepg.TestBrowserReconciliation examples/campfire/web.TestBrowserM
 internal/campfirepg/web.TestBrowserInlineEditor examples/campfire/web.TestBrowserInlineEditor
 internal/campfirepg/web.TestBrowserAssetDeployment examples/campfire/web.TestBrowserAssetDeployment examples/campfire/web.TestBrowserRoomDeployment
 internal/campfirepg/web.TestBrowserRoomReload web.TestBrowserDevelopmentViews
-internal/campfirepg.TestBrowserRevocationDuringRender actioncable.TestBrowserStreamRevocation examples/campfire/web.TestBrowserModeration
+internal/campfirepg.TestBrowserRevocationDuringRender actioncable.TestBrowserStreamRevocation examples/campfire/web.TestBrowserModeration examples/campfire/web.TestBrowserRoomResubscription
 
 # Rails comparisons and captured traces
 # The PostgreSQL prototype's joined session snapshot is specific to its schema.

@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -134,6 +135,46 @@ func TestBrowserMissedMessages(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)
 	runRoomBrowser(t, db, "missed", token, second)
+}
+
+// Exercise the upstream consumer against Campfire's real socket. Change
+// membership without a disconnect broadcast so each access check stands alone.
+func TestBrowserRoomResubscription(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	client := filepath.Join(root, "actioncable/app/assets/javascripts/actioncable.esm.js")
+	db, _, reader := twoReaders(t)
+	render := web.LoadMessageStreams().Append
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	control := http.NewServeMux()
+	control.Handle("/", app.Handler)
+	control.HandleFunc("GET /probe", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<!doctype html>")) })
+	control.HandleFunc("GET /client.js", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, client) })
+	control.HandleFunc("POST /replace", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := db.ExecContext(r.Context(), `DELETE FROM memberships WHERE room_id=1 AND user_id=2;
+ INSERT INTO memberships(room_id,user_id) VALUES(1,2)`); err != nil {
+			http.Error(w, err.Error(), 500)
+		}
+	})
+	control.HandleFunc("POST /remove", func(w http.ResponseWriter, r *http.Request) {
+		if _, err := db.ExecContext(r.Context(), "DELETE FROM memberships WHERE room_id=1 AND user_id=2"); err != nil {
+			http.Error(w, err.Error(), 500)
+		}
+	})
+	control.HandleFunc("POST /publish", func(w http.ResponseWriter, r *http.Request) {
+		for _, room := range []int64{1, 2} {
+			msg := chat.Draft{Body: fmt.Sprintf("news for room %d", room)}
+			if _, err := msg.Publish(r.Context(), db, room, 1, render); err != nil {
+				http.Error(w, err.Error(), 500)
+				return
+			}
+		}
+	})
+	app.Handler = control
+	runBrowser(t, app, "room-resubscription", reader)
 }
 
 func TestBrowserDelivery(t *testing.T) {

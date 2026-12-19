@@ -1169,8 +1169,9 @@ The sidebar receives private refreshes in place of Once's unread payloads.
 The [system case map](testdata/system-cases.txt) pairs each Once source
 line with the suffix of a Grail `TestBrowser` test and describes the scope
 of the comparison. The inventory checks the mapping without running the
-tests. To replay the Grail side with Chromium and Playwright configured,
-run `go test -count=1 -v ./examples/campfire/web -run '^TestBrowser'` from
+tests. To replay the Grail side, configure Chromium and Playwright and
+set `GRAIL_RAILS_ROOT` to the Rails checkout for the Action Cable client.
+Then run `go test -count=1 -v ./examples/campfire/web -run '^TestBrowser'` from
 the Grail root and check for skips.
 
 The system tests need Chrome and a matching ChromeDriver. These runs

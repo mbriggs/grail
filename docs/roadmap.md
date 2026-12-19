@@ -186,7 +186,7 @@ the finished application after cutover.
   and exercise TIFF, AVIF and HEIC previews in a separate Go application.
   The [NIfTI case](../COVERAGE.md#once-library-comparisons) ran separately on Linux.
 - [x] Run the Rails model, controller and system suites and verify the
-  [294 distinct Go tests across all eleven maps](../COVERAGE.md#campfire-case-inventory)
+  [original combined run across all eleven maps](../COVERAGE.md#campfire-case-inventory)
   under race with Chromium.
 - [x] Audit [137 supplementary PostgreSQL fixture tests](../COVERAGE.md#campfire-case-inventory)
   against current assertions. These cover nine Rails comparisons plus setup,
@@ -222,8 +222,9 @@ the finished application after cutover.
   differences in caching, request policy, delivery and media. Keep the
   physical device checks above separate from browser automation.
 - [ ] Rehearse external verification without the PostgreSQL fixture.
-  Keep the [reference minimums](../tools/testlog/reference.go) and replace
-  the joint Rails and Chromium revocation check. The fixture supplied
+  Keep the [reference minimums](../tools/testlog/reference.go) and both
+  joint Rails and Chromium checks for PostgreSQL revocation and SQLite
+  resubscription. Rerun all eleven maps with the added checks. The fixture supplied
   25 Playwright and nine Rails comparisons at `413cfc00`. The last full
   external run at `a4508572` counted 77 and 160 including the fixture.
   Cover independent browser workflows and live Rails comparisons in the
