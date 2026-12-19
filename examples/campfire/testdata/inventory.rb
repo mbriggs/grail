@@ -42,6 +42,7 @@ begin
   root = File.expand_path("../../..", __dir__)
   packages = {
     "imports" => "examples/campfire/imports",
+    "messages" => "examples/campfire/web/controllers/messages",
     "boot" => "examples/campfire/internal/boot",
     "cache" => "cache", "view" => "internal/view", "richtext" => "richtext", "opengraph" => "examples/campfire/opengraph",
     "sqlite" => "record/sqlite", "worker" => "examples/campfire/cmd/worker", "mailer" => "mailer",
