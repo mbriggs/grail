@@ -1,8 +1,11 @@
 package web_test
 
 import (
+	"html/template"
 	"io"
 	"os"
+	"strings"
+	"testing"
 	"testing/fstest"
 
 	"github.com/mbriggs/grail/web"
@@ -36,4 +39,51 @@ type formData struct {
 
 func renderFields[T any](w io.Writer, f web.Form[T], standalone bool) error {
 	return controlsView(w, formData{standalone && f.ID != 0, f.Summary, f.Fields})
+}
+
+func TestFieldControl(t *testing.T) {
+	grail := testView[web.Field](`{{ data.Control() }}`)
+	standard := template.Must(template.New("field").Parse(`{{.Control}}`))
+	for _, kind := range []string{"text", "integer", "date", "email", "checkbox", "textarea", `text" autofocus`} {
+		f := web.Field{
+			Kind: kind, ID: `a"b`, Name: "name&more", Value: "</textarea><b>Tea</b>",
+			Error: "required", Checked: true,
+		}
+		var got, want strings.Builder
+		if err := grail(&got, f); err != nil {
+			t.Fatal(err)
+		}
+		if err := standard.Execute(&want, f); err != nil {
+			t.Fatal(err)
+		}
+		markup := got.String()
+		if markup != want.String() || strings.Contains(markup, "autofocus") {
+			t.Errorf("%s: %q, expected %q", kind, markup, want.String())
+		}
+		for _, part := range []string{`id="a&#34;b"`, `name="name&amp;more"`, `aria-describedby="a&#34;b-error"`, "&lt;/textarea&gt;&lt;b&gt;Tea&lt;/b&gt;"} {
+			if !strings.Contains(markup, part) {
+				t.Errorf("%s: missing %q in %s", kind, part, markup)
+			}
+		}
+	}
+}
+
+func BenchmarkFormFields(b *testing.B) {
+	for _, message := range []string{"", "Try again"} {
+		b.Run("error="+message, func(b *testing.B) {
+			f := web.Form[struct{}]{ID: 7}
+			for _, kind := range []string{"text", "integer", "email", "date", "checkbox", "textarea"} {
+				f.Fields = append(f.Fields, web.Field{
+					Kind: kind, ID: "item-" + kind, Name: "item[" + kind + "]", Label: kind,
+					Value: "Tea & coffee", Checked: true, Error: message,
+				})
+			}
+			b.ReportAllocs()
+			for b.Loop() {
+				if err := renderFields(io.Discard, f, true); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
 }

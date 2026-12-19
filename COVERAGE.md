@@ -9279,6 +9279,10 @@ tags let a forged admin checkbox through and failed TestTaggedForm.
 TestRailsCheckbox compared nullable settings with Action View and Action
 Dispatch. TestBrowserTaggedEdit caught a rejected pair of ones rendering
 as checked on retry. A valid check survives a sibling conversion error.
+The [default control](DECISIONS.md#d139-render-a-bound-fields-default-control-once)
+passed Stockroom’s 32 editor comparisons, Inventory’s product and gallery
+forms, and both generated shops under race with Chromium. The shop’s
+textarea check caught an extra space in the opening tag.
 An independent shop using public guides passed four multipart cases
 including invalid redisplay. Its initial Valid(nil) compile error led
 to a typed empty-errors example in the params guide.

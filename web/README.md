@@ -170,6 +170,22 @@ the selection returns zero, renders nothing and invalidates the form.
 `web.Integer` infers int32 or int64 from the column. Use `web.NewForm`
 for standalone fields without a tagged record.
 
+In a `.html.grail` view, let `field.Control()` render the input or
+textarea. The [scaffold partial](../cmd/grail/scaffold/fields.html.tmpl)
+keeps labels, layout and error text in the application.
+
+```html
+{% for field in data.Fields %}
+	<label for="{{ field.ID }}">{{ field.Label }}</label>
+	{{ field.Control() }}
+	{% if field.Error != "" %}<p id="{{ field.ID }}-error" role="alert">{{ field.Error }}</p>{% end %}
+{% end %}
+```
+
+Use the same error ID so the control can refer to the message with
+`aria-describedby`. Render `data.Summary` for errors without a visible
+field. For a custom control, use the field values directly.
+
 After `Valid`, `form.Issues` preserves each field, code and default message.
 A malformed quantity produces `not_an_integer` and suppresses model errors
 about the zero returned by the parser. Other control errors use `multiple`,
@@ -191,7 +207,7 @@ expose no form keys and reject assignment.
 
 Use `web.TextArea(&f, Notes.Body, "Body", note.Body)` for multiline text.
 The binder preserves the submitted string. Browsers display line breaks
-as LF and normally submit CRLF. The fields template adds one newline
+as LF and normally submit CRLF. `field.Control()` adds one newline
 immediately after the opening tag because the HTML parser consumes it.
 In handwritten views, start the value at column one on the next line.
 `grail lint` flags an interpolation immediately after the opening tag.
@@ -217,9 +233,9 @@ cannot distinguish SQL timestamps from dates by Go type.
 Use `web.Checkbox(&f, Products.Active, "Active", p.Active)` for a boolean.
 The hidden fallback submits `0`. Checking the box adds a following `1`.
 These are the only two accepted sequences. A missing fallback, reversed
-pair or extra value invalidates a full submission. When writing a partial
-settings handler, check for the key first and call `params.Checkbox(values)`
-only when present. This preserves omitted settings.
+pair or extra value invalidates a full submission. `field.Control()`
+renders both inputs. For partial edits, `web.TaggedForm` and
+`selection.WithCheckboxes()` enforce that order and preserve omitted settings.
 
 For a partial edit, `productFields.Apply(original, r.PostForm)` retains
 omitted values and returns the original on any error. A boolean accepts

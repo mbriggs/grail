@@ -2,9 +2,7 @@
 {% for field in data.Fields %}
 	<div class="field">
 		<label for="{{ field.ID }}">{{ field.Label }}</label>
-		{% if field.Kind == "textarea" %}<textarea id="{{ field.ID }}" name="{{ field.Name }}"{% if field.Error != "" %} aria-invalid="true" aria-describedby="{{ field.ID }}-error"{% end %}>
-{{ field.Value }}</textarea>
-		{% else %}{% if field.Kind == "checkbox" %}<input type="hidden" name="{{ field.Name }}" value="0" autocomplete="off">{% end %}<input id="{{ field.ID }}" name="{{ field.Name }}" value="{{ field.Value }}"{% if field.Kind == "checkbox" %} type="checkbox"{% if field.Checked %} checked{% end %}{% else if field.Kind == "integer" %} inputmode="numeric"{% else if field.Kind == "date" %} type="date"{% else if field.Kind == "email" %} type="email"{% end %}{% if field.Error != "" %} aria-invalid="true" aria-describedby="{{ field.ID }}-error"{% end %}>{% end %}
+		{{ field.Control() }}
 		{% if field.Error != "" %}<p class="error" id="{{ field.ID }}-error" role="alert">{{ field.Error }}</p>{% end %}
 	</div>
 {% end %}

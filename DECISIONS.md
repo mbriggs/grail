@@ -3770,6 +3770,29 @@ Wrapping a bare mux raised a successful 204 from 10 allocations and
 and probing the standard miss handler to preserve redirects and 405s.
 Build time and binary size remain unmeasured.
 
+### D139. Render a bound field’s default control once
+
+Action View’s `Tags::CheckBox` supplies the hidden fallback and
+`TagHelper` preserves a textarea’s leading newline. Grail already knows which
+control a bound field needs. [Field.Control](web/control.go) also pairs
+invalid inputs with their error IDs. Views own labels, messages and
+layout. Campfire’s auto-submitting switches still need custom markup.
+
+One optional method adds 42 production lines and 50 test and benchmark
+lines. The scaffold partial shrank from 1,143 to 397 bytes. Stockroom
+and Inventory removed 1,007 bytes across two partials. No record generation
+or query changes. On Go 1.27.3 arm64 the web archive grew from 3,464,432
+to 3,485,198 bytes and Stockroom from 30,641,778 to 30,658,610. A warm
+editor test took 1.34 and 1.58 seconds during other builds. These single
+runs do not establish a build speed change.
+
+Three runs of BenchmarkFormFields rendered six controls. Moving the
+branches into one template raised allocations from 520 to 568. Selecting
+a prepared template by kind cut them to 306 (13,201 to 9,714 bytes).
+With six errors, allocations fell from 628 to 409 (15,508 to 12,213
+bytes). Removing the newline failed TestTextArea. TestRailsCheckbox and
+TestBrowserTaggedEdit check the hidden input order and rejected retries.
+
 ## Pending
 
 None.

@@ -57,13 +57,16 @@ a hidden `0` followed by an optional `1`. If any input fails conversion,
 `next` is unchanged from `old`. The form keeps submitted text such as
 `42x` visible. Pass domain errors to `f.Valid` to display those too.
 Render `f.Summary` for errors without a visible control, including bad
-uploads. Include these fields alongside the CSRF token and file input.
+uploads. In a [Grail view](../web/README.md#scalar-form-fields) use
+`{{ field.Control() }}`. With Go’s `html/template`, include these fields
+alongside the CSRF token and file input.
 
 ```html
 {{range .Summary}}<p>{{.}}</p>{{end}}
 {{range .Fields}}
-  <label>{{.Label}} <input name="{{.Name}}" value="{{.Value}}"></label>
-  {{if .Error}}<span>{{.Error}}</span>{{end}}
+  <label for="{{.ID}}">{{.Label}}</label>
+  {{.Control}}
+  {{if .Error}}<span id="{{.ID}}-error">{{.Error}}</span>{{end}}
 {{end}}
 ```
 
