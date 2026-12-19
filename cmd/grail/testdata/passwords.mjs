@@ -26,19 +26,33 @@ try {
   assert.equal(inbox.status(), 200)
   const url = base + await inbox.text()
   await reset.goto(url)
-  const submit = async confirmation => {
-    await reset.getByLabel("New password").fill("browser reset")
-    await reset.getByLabel("Confirm password").fill(confirmation)
+  const password = reset.getByLabel("New password")
+  const confirm = reset.getByLabel("Confirm password")
+  const update = await password.evaluate(field => field.form.action)
+  const submit = async (value, confirmation = value) => {
+    await password.fill(value)
+    await confirm.fill(confirmation)
     await reset.getByRole("button", {name: "Update password"}).click()
   }
-  await submit("mismatch")
-  await reset.getByRole("alert").waitFor()
-  assert.equal(await reset.getByLabel("New password").inputValue(), "")
-  await submit("browser reset")
+  const limit = "é".repeat(36)
+  for (const [value, confirmation, reason] of [
+    ["browser reset", "mismatch", /matching passwords/],
+    [limit+"a", limit+"a", /72 bytes/],
+  ]) {
+    await submit(value, confirmation)
+    const alert = reset.getByRole("alert")
+    assert.match(await alert.innerText(), reason)
+    assert.ok((await alert.boundingBox()).height > 10)
+    assert.equal(await password.inputValue(), "")
+    assert.equal(await confirm.inputValue(), "")
+    assert.ok(reset.url() === update, "retry should render at the submitted URL")
+    assert.ok(await password.evaluate(field => field.form.action) === update, "retry changed the target")
+  }
+  await submit(limit)
   await reset.waitForURL(base + "/session/new")
   await page.reload()
   assert.equal(page.url(), base + "/session/new")
-  await login("browser reset")
+  await login(limit)
   await reset.goto(url)
   assert.equal(reset.url(), base + "/passwords/new?expired=1")
 } finally {

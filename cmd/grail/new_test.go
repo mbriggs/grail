@@ -399,8 +399,13 @@ func TestNewApp(t *testing.T) {
 			if backend == "postgres" && !bytes.Contains(out, []byte("--- PASS: TestShopRejection (")) {
 				t.Fatalf("generated failure checks did not run:\n%s", out)
 			}
-			if browser && (!bytes.Contains(out, []byte("--- PASS: TestPasswordReset/Browser (")) || !bytes.Contains(out, []byte("--- PASS: TestPeople/Browser (")) || !bytes.Contains(out, []byte("--- PASS: TestSessions/Browser ("))) {
-				t.Fatalf("generated browser flow did not run:\n%s", out)
+			if browser {
+				for _, name := range []string{"TestPasswordReset", "TestPeople", "TestSessions"} {
+					if !bytes.Contains(out, []byte("--- PASS: "+name+"/Browser (")) {
+						t.Fatalf("generated %s browser flow did not run:\n%s", name, out)
+					}
+				}
+				testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 			}
 		})
 	}

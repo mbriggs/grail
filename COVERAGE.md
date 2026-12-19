@@ -8671,6 +8671,11 @@ test. Two race runs passed with the predicate restored. Registration
 accepted an all-whitespace password before sharing the reset check.
 Once disables model password validations. Grail enforces the 72-byte
 bcrypt limit on the server even for multibyte input.
+[Campfire](examples/campfire/web/testdata/reset-retry.mjs) and both
+[generated shops](cmd/grail/testdata/passwords.mjs) reject 73 bytes in
+Chromium, show the reason, clear password fields and accept 72 bytes
+through the same form. TestNewApp reports one Playwright comparison
+after the generated password, session and scaffold flows pass.
 
 Rails Campfire checks token expiry at lookup. TestResetExpiry holds
 SQLite’s only connection between lookup and replacement until the exact
