@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -391,4 +392,10 @@ func TestBannedAddress(t *testing.T) {
 	read := httptest.NewRequest("GET", path, nil)
 	read.RemoteAddr = banned
 	actor.Do(read, 200)
+}
+
+func TestBrowserAdminHandoff(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, ada, grace := roomMembers(t, "Grace")
+	runRoomBrowser(t, db, "admin-handoff", ada, grace)
 }

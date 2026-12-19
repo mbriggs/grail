@@ -7865,6 +7865,12 @@ overlay resetting room restrictions when voice notes changed. The room
 header reads the flag without another query. One typed loop renders all
 four settings, including the conditional email switch.
 
+TestBrowserAdminHandoff used two Chromium sessions. The former administrator’s
+open form received 403, but they could still see the renamed account and
+connect to the room. Removing the directory’s administrator check exposed
+two forms after reload and failed the test. Once’s account, member and
+autocomplete suites passed 18 tests with 83 assertions.
+
 Rails Campfire’s audio recorder discards on Stimulus disconnect and releases
 late microphone grants. TestBrowserVoiceNotes switches rooms during both
 recording and permission lookup. Removing the abort listener left a track
