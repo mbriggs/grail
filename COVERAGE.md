@@ -9050,6 +9050,12 @@ That replaces five SELECTs with three plus BEGIN and COMMIT. Bypassing
 the transaction failed the regression. Writes check access in one SELECT
 under the writer lock. Chromium passed TestBrowserRoomPeople.
 
+TestBrowserRoomSelfRemoval closed an open room, removed the editor and
+submitted the old open form from another tab. The remaining reader saw
+the new name and membership. Chromium caught a deliberately restored
+redirect through the inaccessible room. Once’s open and closed controller
+suites passed 18 tests with 70 assertions.
+
 The SQLite room editor returned an empty 422 even for a forbidden
 blank rename. It now rechecks edit permission and renders the same
 typed page with the submitted name and valid choices. Chromium kept

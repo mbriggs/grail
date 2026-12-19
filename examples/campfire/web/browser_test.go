@@ -131,6 +131,12 @@ func roomMembers(t testing.TB, name string) (*sql.DB, string, string) {
 	return db, token, second
 }
 
+func TestBrowserRoomSelfRemoval(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, owner, member := twoReaders(t)
+	runRoomBrowser(t, db, "room-self-removal", owner, member)
+}
+
 func TestBrowserMissedMessages(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)
