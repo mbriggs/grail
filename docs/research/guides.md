@@ -81,3 +81,13 @@ first keyboard run failed on the second Down key in search. It now
 checks both directions, Escape, focus return, a mobile heading link and
 the actual copied text. This covers specific interactions. A screen
 reader review and the TLS proxy remain separate checks.
+
+## Sales and jobs
+
+Rails Active Job can defer submission through
+`ActiveRecord.after_all_transactions_commit`. Solid Queue prepares
+jobs in its own transaction. In the SQLite shop, the caller hands
+the sale transaction to the queue. The chapter verifies the nested
+rollback and crossing the threshold once in two sales from five
+to three. Keep the stock rule local. The same transaction shape
+works for other queues and for [inventory labels](../../examples/sqlite/stock.go).

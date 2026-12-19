@@ -92,6 +92,11 @@ async function tutorial(page) {
   await checkSessions(page,serve)
   const password=await checkPasswordMail(page)
   await checkPortrait(page,serve,password)
+  await page.goto(origin+"/guides/restocks")
+  const [sale,saleTest,runSale]=await page.locator("article pre code").allTextContents()
+  writeFileSync(join(shop,"domain/sale.go"),sale)
+  writeFileSync(join(shop,"domain/sale_test.go"),saleTest)
+  run(shop,runSale)
   assert.ok(readFileSync(join(shop,"web/views/products/new.html.grail"),"utf8").includes(partial.trim()))
 }
 
