@@ -78,7 +78,7 @@ and use port 3001 in the links. Stop the server before changing Go code.
    setup for your engine and the shared delivery test. This exercises
    password reset through sign-in with the new password. To run the
    worker separately, [enable resets](cmd/grail/README.md#enable-password-resets).
-3. [Upload and download a private portrait](docs/guides/portrait.md).
+3. [Upload and download a private portrait](examples/guides/web/content/portrait.md).
    Register the action in `web/routes.go` under the same session and
    form protection as the product pages. Check the signed-in user's
    access before storing or serving a file. [Test the form](web/webtest/README.md)

@@ -1,29 +1,74 @@
 # Give each account a private portrait
 
-Start with [authentication](../../cmd/grail/README.md) in the
-`example.com/shop` app. The current session supplies the user ID.
-Each account can upload and download its own original. The server
-buffers files up to 1 MiB. Use a streaming handler for larger downloads.
+Let a seller upload an image, view a small preview and download the original. The signed-in account decides which portrait the server can read.
 
-## Prepare the shop
+## Prepare the shop {#prepare}
 
-Run these commands from the shop root on either engine. Use a private
-directory outside any public file tree. Keep it out of version control.
+Start with the [authenticated SQLite shop](/guides/authentication#seller). For the PostgreSQL shop, substitute `example.com/pgshop` for `example.com/shop` in the imports and set `GRAIL_APP_TEST_URL` to your test database. Stop the server. Run these commands in the shop directory. Only the server should write to the private directory. Use a filesystem that supports hard links.
 
-```sh
+```bash
 mkdir -m 700 private
 echo /private/ >> .gitignore
 bin/grail g migration AddPhotoKeyToUsers photo_key:string
 bin/grail db:prepare
-bin/grail db:generate
 if [ -n "$GRAIL_APP_TEST_URL" ]; then
     DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:prepare
 fi
 ```
 
 Check that the column allows NULL for accounts without a portrait.
-Copy [the local disk helper](../../storage/README.md#local-disk) into
-`photos/store.go`. Add the following file at `web/controllers/users/portrait_controller.go`.
+
+## Store the original and preview {#store}
+
+Create `photos/store.go`. The shop chooses the file limit, the preview size and the filenames. Grail’s disk store reserves a key and publishes each complete file without overwriting an existing one.
+
+This helper accepts an image up to 1 MiB. It publishes the original
+only after a successful decode, then stores a PNG preview. Limit concurrent
+decodes separately since a small JPEG can expand to millions of pixels.
+
+```go
+package photos
+
+import (
+    "bytes"
+    "io"
+
+    "github.com/mbriggs/grail/storage"
+)
+
+const MaxBytes = 1 << 20
+
+func Store(disk storage.Disk, src io.Reader) (string, error) {
+    key, err := disk.Reserve()
+    if err != nil {
+        return "", err
+    }
+    var preview []byte
+    check := func(r io.Reader, size int64) error {
+        data := make([]byte, size)
+        if _, err := io.ReadFull(r, data); err != nil {
+            return err
+        }
+        preview = storage.Thumbnail(data, 256, 256)
+        if preview == nil {
+            return storage.ErrInvalidUpload
+        }
+        return nil
+    }
+    if _, err := disk.Publish(key, "original", src, MaxBytes, check); err != nil {
+        return "", err
+    }
+    _, err = disk.Publish(key, "small.png", bytes.NewReader(preview), int64(len(preview)), nil)
+    if err != nil {
+        return "", err
+    }
+    return key, nil
+}
+```
+
+## Check the account {#controller}
+
+Add `web/controllers/users/portrait_controller.go`. Both actions look up the current account. Neither takes a user ID or storage key from the URL. Keep the two filenames fixed so callers can request only the original or the preview.
 
 ```go
 package users
@@ -116,7 +161,7 @@ func (c *PortraitController) Show(ctx context.Context) (web.Response, error) {
 }
 ```
 
-## Register the actions and form
+## Register the actions and form {#routes}
 
 In `web/routes.go`, import `"example.com/shop/web/controllers/users"`.
 Add this line before the `// grail:resources` marker inside `Routes`.
@@ -126,7 +171,7 @@ Keep the marker. Both actions inherit the generated sign-in filter.
 web.NewRoutes(mux).Resource("portrait", users.Portrait(application(db)))
 ```
 
-## Limit portrait uploads
+## Limit portrait uploads {#limit-portrait-uploads}
 
 In `web/routes.go`, import `"example.com/shop/photos"` and replace the
 existing form protection literal. Keep its `.Handler(...)` call.
@@ -144,25 +189,31 @@ URL-encoded forms keep their 64 KiB limit. Each handler admits two file
 uploads at a time after CSRF checks. A third gets 503 with `Retry-After: 1`.
 Choose the slot count for the memory each image decode can use.
 
-Append this to
-`web/views/session/show.html.grail`.
+Append this to `web/views/session/show.html.grail`.
 
 ```html
 {% render "shared/form", view.Submission("/portrait", "POST").WithFiles() do %}
-  <input type="file" name="portrait">
-  <button>Upload</button>
+	<label>Portrait <input type="file" name="portrait" required></label>
+	<button>Upload</button>
 {% end %}
 <a href="/portrait">Download</a>
 ```
 
-Run `go mod tidy`, `go test ./...` and `bin/grail server`. Sign in and
-open `/session`. Upload a small PNG. Download should return identical
+## Check the upload {#verify}
+
+```bash
+go mod tidy
+go test ./...
+bin/grail server
+```
+
+Sign in and open `/session`. Upload a small PNG. Download should return identical
 bytes. Visit `/portrait?small` to see the generated PNG preview.
 A second account with no portrait should receive 404. Try a text
 file to get 422 and verify that the first image is intact. A request
 over the multipart limit returns 413 before the controller runs. A file
 over 1 MiB that fits inside that request limit gets 400 from the action.
 
-A failed save or a replacement can leave an unused directory. Plan
-[cleanup](../../storage/README.md#cleanup) before deploying. Do not
-delete an old key while another transaction can still attach it.
+## Plan cleanup {#cleanup}
+
+Publishing the files and committing the user row are separate operations. A failed save or a replacement can leave an unused directory. The sample leaves those directories in place. Before deploying, decide how long an upload may be in flight and how to exclude concurrent attachments. Only remove a key after checking every reference under that exclusion. See [Disk.Sweep](https://pkg.go.dev/github.com/mbriggs/grail/storage#Disk.Sweep) for the callback contract.

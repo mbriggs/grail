@@ -319,19 +319,19 @@ func TestNewApp(t *testing.T) {
 			installExample(t, "../../model/README.md", "Shared responses", filepath.Join(app, "input", "errors.go"))
 			copySource("input", "../input/input_test.go")
 			edit("input/input_test.go", "// listing upload fields", guideBlock(t, "../../params/README.md", "File fields", "go"))
-			installExample(t, "../../storage/README.md", "Local disk", filepath.Join(app, "photos", "store.go"))
+			const guide = "../../examples/guides/web/content/portrait.md"
+			installExample(t, guide, "Store the original and preview {#store}", filepath.Join(app, "photos", "store.go"))
 			copySource("portrait", "portrait_test.go")
-			const guide = "../../docs/guides/portrait.md"
-			limits := guideBlock(t, guide, "Limit portrait uploads", "go")
+			limits := guideBlock(t, guide, "Limit portrait uploads {#limit-portrait-uploads}", "go")
 			edit("web/routes.go", "import (", `import (
 	"example.com/shop/photos"
 	"example.com/shop/web/controllers/users"`)
 			edit("web/routes.go", webName+".FormProtection{SessionCookie: controllers.SessionCookie}", strings.ReplaceAll(limits, "web.", webName+"."))
-			installExample(t, guide, "Prepare the shop", filepath.Join(app, "web", "controllers", "users", "portrait_controller.go"))
-			route := guideBlock(t, guide, "Register the actions and form", "go")
+			installExample(t, guide, "Check the account {#controller}", filepath.Join(app, "web", "controllers", "users", "portrait_controller.go"))
+			route := guideBlock(t, guide, "Register the actions and form {#routes}", "go")
 			edit("web/routes.go", "// grail:resources", strings.ReplaceAll(route, "web.", webName+".")+"\n// grail:resources")
 			const signout = `{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`
-			edit("web/views/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Limit portrait uploads", "html"))
+			edit("web/views/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Limit portrait uploads {#limit-portrait-uploads}", "html"))
 			testcases.CheckControllers(t, filepath.Join(app, "web"))
 			command("go", "mod", "tidy")
 			if data, err := os.ReadFile(filepath.Join(app, "web/controllers/sessions_controller.go")); err != nil || !bytes.Contains(data, []byte("Check your shop credentials.")) {

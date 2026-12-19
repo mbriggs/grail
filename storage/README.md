@@ -142,79 +142,14 @@ Open the directory once with `os.OpenRoot` and close it at shutdown.
 Only trusted code should write there. The application chooses who can
 upload and which record can refer to the returned key.
 
-Save the helper below as `photos/store.go` and run `go mod tidy` from
-the shop root to include the image dependencies. Verify with `go test ./...`.
-
-This helper accepts an image up to 1 MiB. It publishes the original
-only after a successful decode, then stores a PNG preview. Limit concurrent
-decodes separately since a small JPEG can expand to millions of pixels.
-
-```go
-package photos
-
-import (
-    "bytes"
-    "io"
-
-    "github.com/mbriggs/grail/storage"
-)
-
-const MaxBytes = 1 << 20
-
-func Store(disk storage.Disk, src io.Reader) (string, error) {
-    key, err := disk.Reserve()
-    if err != nil {
-        return "", err
-    }
-    var preview []byte
-    check := func(r io.Reader, size int64) error {
-        data := make([]byte, size)
-        if _, err := io.ReadFull(r, data); err != nil {
-            return err
-        }
-        preview = storage.Thumbnail(data, 256, 256)
-        if preview == nil {
-            return storage.ErrInvalidUpload
-        }
-        return nil
-    }
-    if _, err := disk.Publish(key, "original", src, MaxBytes, check); err != nil {
-        return "", err
-    }
-    _, err = disk.Publish(key, "small.png", bytes.NewReader(preview), int64(len(preview)), nil)
-    if err != nil {
-        return "", err
-    }
-    return key, nil
-}
-```
-
 ### Upload from a generated shop
 
-For the complete controller, route and form, follow the
-[private portrait walkthrough](../docs/guides/portrait.md).
+The [portrait guide](../examples/guides/web/content/portrait.md) includes
+the store, controller and form. Set the [memory budget](../examples/guides/web/content/portrait.md#limit-portrait-uploads)
+before accepting multipart uploads. Pass only server-selected directory
+and variant names to the disk store. Give changed transforms new filenames.
 
-Set the [multipart and concurrency limits](../docs/guides/portrait.md#limit-portrait-uploads)
-on the existing form protection wrapper. Keep the file limit in
-`photos.MaxBytes` so the controller and disk store enforce the same size.
-
-Use a [multipart form](../web/README.md#files-and-secrets) with the
-session's authenticity token and a file input named `portrait`. In the
-authenticated action, call
-`part, ok := web.SingleFile(c.Request, "portrait", photos.MaxBytes)`.
-Reject `!ok` or `part == nil` for a required file. Check the error from
-`part.Open()`, defer closing the file, then pass it to `photos.Store`.
-
-After both writes succeed, save the key on the authorized record.
-If you add a nullable `photo_key` column, apply the migration and run
-`bin/grail db:generate` in **each** shop before using `domain.Users.PhotoKey`.
-Refresh the PostgreSQL test database as in the [quickstart](../README.md#scaffold-a-web-app).
-For a read, load the current key through that record, open
-`disk.Root.Open(key + "/original")` and defer closing the file. Use the
-download helpers above. Never accept a directory or variant path from
-the request. Give changed transforms new filenames.
-
-Each call above reserves a new key. For retries on an existing key,
+The shop reserves a new key for each upload. For retries on an existing key,
 bind the grant to an expected checksum and verify it in the callback.
 `Publish` returns `false, nil` when a file already exists. It never
 compares or replaces that file. Treat `storage.ErrInvalidUpload` as

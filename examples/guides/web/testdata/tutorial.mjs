@@ -93,7 +93,8 @@ ${low}
   await page.goto(origin+"/guides/templates")
   const partial = await page.locator("article pre code").last().textContent()
   await checkSessions(page,serve)
-  await checkPasswordMail(page)
+  const password=await checkPasswordMail(page)
+  await checkPortrait(page,serve,password)
   assert.ok(readFileSync(join(shop,"web/views/products/new.html.grail"),"utf8").includes(partial.trim()))
 }
 
@@ -204,6 +205,7 @@ async function checkSessions(page,serve) {
 async function checkPasswordMail(page) {
   await page.goto(origin+"/guides/password-reset")
   const [settings,server]=await page.locator("article pre code").allTextContents()
+  const updated="updated shop passphrase"
   const outbox=join(workspace,"mail")
   mkdirSync(outbox,{mode:0o700})
   const config=settings.replace('$(mktemp -d)','$LOCAL_MAIL')
@@ -225,7 +227,6 @@ async function checkPasswordMail(page) {
     assert.ok(links?.length===2 && links[0]===links[1],"expected matching reset links in both parts")
     const local=new URL(new URL(links[0]).pathname,products).href
     await page.goto(local)
-    const updated="updated shop passphrase"
     await page.getByLabel("New password").fill(updated)
     await page.getByLabel("Confirm password").fill(updated)
     await page.getByRole("button",{name:"Update password"}).click()
@@ -236,4 +237,41 @@ async function checkPasswordMail(page) {
     await page.goto(local)
     await page.getByText(/Request a new link/).waitFor()
   },shop,{...process.env,LOCAL_MAIL:outbox},config)
+  return updated
+}
+
+async function checkPortrait(page,serve,password) {
+  await page.goto(origin+"/guides/portrait")
+  const [migrate,store,controller,route,limits,form,check]=await page.locator("article pre code").allTextContents()
+  run(shop,migrate)
+  for (const [dir,name,body] of [["photos","store.go",store],["web/controllers/users","portrait_controller.go",controller]]) {
+    mkdirSync(join(shop,dir))
+    writeFileSync(join(shop,dir,name),body)
+  }
+  const routes=join(shop,"web/routes.go")
+  writeFileSync(routes,readFileSync(routes,"utf8")
+    .replace("import (",'import (\n"example.com/shop/photos"\n"example.com/shop/web/controllers/users"')
+    .replace("// grail:resources",route+"\n// grail:resources")
+    .replace("web.FormProtection{SessionCookie: controllers.SessionCookie}",limits.trim()))
+  const show=join(shop,"web/views/session/show.html.grail")
+  writeFileSync(show,readFileSync(show,"utf8")+"\n"+form)
+  assert.ok(check.endsWith(serve))
+  run(shop,check.slice(0,-serve.length))
+  await withShop(serve,async products=>{
+    await page.goto(new URL("/session/new",products).href)
+    await page.getByLabel("Email address").fill("seller@example.org")
+    await page.getByLabel("Password").fill(password)
+    await page.getByRole("button",{name:"Sign in"}).click()
+    const upload=page.getByLabel("Portrait")
+    await upload.waitFor()
+    const buffer=await page.screenshot({type:"png"})
+    await upload.setInputFiles({name:"portrait.png",mimeType:"image/png",buffer})
+    await page.getByRole("button",{name:"Upload"}).click()
+    const download=page.waitForEvent("download")
+    await page.getByRole("link",{name:"Download"}).click()
+    assert.deepEqual(readFileSync(await (await download).path()),buffer)
+    const preview=await page.goto(new URL("/portrait?small",products).href)
+    assert.equal(preview.headers()["content-type"],"image/png")
+    assert.ok(await page.locator("img").evaluate(img=>img.naturalWidth>0 && img.naturalWidth<=256))
+  })
 }

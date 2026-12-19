@@ -25,7 +25,7 @@ status.
   revision-bound reset links and request protection. [Request tests](#application-request-tests)
   use real sessions and isolated databases.
 * [Background delivery](#request-tracing-and-shutdown) covers enqueue,
-  request correlation, retry and local file delivery. The [portrait](../docs/guides/portrait.md)
+  request correlation, retry and local file delivery. The [portrait](../examples/guides/web/content/portrait.md)
   uses authorized storage and download. Its controller and database
   reference belong to the app.
 

@@ -1628,7 +1628,7 @@ attachment and detachment under the writer lock. [Generated shops](cmd/grail/tes
 compile the [guide](storage/README.md#local-disk), upload after a password
 reset, reject a guest, serve both files, keep a linked portrait and sweep
 it after removal. The uncompressed PNG returned 413 with the default
-64 KiB request limit on SQLite. The [portrait controller](docs/guides/portrait.md)
+64 KiB request limit on SQLite. The [portrait controller](examples/guides/web/content/portrait.md)
 stores the key on the user. The sweep fixture assumes serial requests.
 No test simulates power loss.
 
@@ -3699,7 +3699,7 @@ lost acknowledgement after local file delivery produced two attempts
 with one message ID and one file. No real provider was contacted.
 
 The agent had to assemble the portrait workflow from separate guides.
-Both shops passed again with the [walkthrough](docs/guides/portrait.md).
+Both shops passed again with the [walkthrough](examples/guides/web/content/portrait.md).
 Chromium 159 exercised CRUD, stale edit and delete (both 409), sign-in,
 a byte-exact 120,303-byte PNG, another account (404), rejection of text
 (422) with the original intact, a 1,200,000-byte body (413), request ID
@@ -8403,7 +8403,7 @@ builder set multipart encoding on the outer POST or PATCH form. Text
 alone left it off. Chromium sent the file on click but dropped it on
 `requestSubmit()` with a button-only override. The [generated shop](cmd/grail/testdata/scaffold.mjs)
 now saves the uploaded review body both ways on SQLite and PostgreSQL.
-Both also exercised the [portrait guide](docs/guides/portrait.md).
+Both also exercised the [portrait guide](examples/guides/web/content/portrait.md).
 Campfire’s signup, logo, bot and import browser tests passed under race.
 
 `Submission.WithFiles()` and the `Multipart` flag let one form partial
