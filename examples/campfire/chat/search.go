@@ -57,11 +57,7 @@ func SearchMessages(ctx context.Context, db *sql.DB, viewer int64, query, host s
 }
 
 func searchPosts(ctx context.Context, db sqlite.DB, viewer int64, match, host string) ([]Post, error) {
-	rows, err := db.QueryContext(ctx, searchSQL, viewer, match)
-	if err != nil {
-		return nil, err
-	}
-	posts, sources, err := readPosts(rows)
+	posts, sources, err := readPosts(ctx, db, searchSQL, []any{viewer, match})
 	if err != nil {
 		return nil, err
 	}

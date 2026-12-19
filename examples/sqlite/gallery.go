@@ -245,22 +245,17 @@ func (g Gallery) resolve(ctx context.Context, db sqlite.DB, items []galleryItem)
 		}
 		keys[i] = token
 	}
-	rows, err := db.QueryContext(ctx, `WITH wanted AS (SELECT value FROM json_each(?1))
- SELECT access_token,product_id,filename FROM product_photos WHERE access_token IN wanted
- UNION ALL SELECT access_token,product_id,filename FROM gallery_photos WHERE access_token IN wanted`, sqlite.JSON(keys))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	byKey := make(map[string]inventory.ProductPhoto, len(keys))
-	for rows.Next() {
-		var row inventory.ProductPhoto
-		if err := rows.Scan(&row.AccessToken, &row.ProductID, &row.Filename); err != nil {
-			return nil, err
-		}
-		byKey[row.AccessToken] = row
-	}
-	if err := rows.Err(); err != nil {
+	const query = `WITH wanted AS (SELECT value FROM json_each(?1))
+ SELECT access_token,product_id,filename FROM product_photos WHERE access_token IN wanted
+ UNION ALL SELECT access_token,product_id,filename FROM gallery_photos WHERE access_token IN wanted`
+	var photo inventory.ProductPhoto
+	dest := []any{&photo.AccessToken, &photo.ProductID, &photo.Filename}
+	err := sqlite.ForEach(ctx, db, query, []any{sqlite.JSON(keys)}, dest, func() error {
+		byKey[photo.AccessToken] = photo
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	ordered := make([]inventory.ProductPhoto, len(keys))

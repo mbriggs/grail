@@ -2,7 +2,6 @@ package chat
 
 import (
 	"context"
-	"database/sql"
 	"slices"
 	"time"
 
@@ -29,60 +28,45 @@ const botHistoryFields = `SELECT m.id,m.created_at,m.body,coalesce(f.filename,''
 
 // BotPage reads posts in the same snapshot as RoomFor.
 func (h History) BotPage(ctx context.Context, db sqlite.DB) (BotPage, error) {
-	rows, err := h.window(ctx, db, botHistoryFields, HistoryPageSize+1)
-	if err != nil {
-		return BotPage{}, err
-	}
-	page, err := readBotPosts(ctx, db, h.Room, h.Host, rows)
+	query, args := h.window(botHistoryFields, HistoryPageSize+1)
+	var page BotPage
+	var sources []string
+
+	var p BotPost
+	var stamp int64
+	var source string
+	var avatar accounts.AvatarLink
+	dest := []any{&p.ID, &stamp, &source, &p.Body.Text, &p.CreatorID, &p.Name, &p.Role, &avatar.Secret, &avatar.Version}
+	err := sqlite.ForEach(ctx, db, query, args, dest, func() error {
+		if len(page.Posts) == HistoryPageSize {
+			page.More = true
+			return nil
+		}
+		p.CreatedAt = time.UnixMicro(stamp).UTC()
+		path, err := avatar.Path(p.CreatorID, p.Name)
+		if err != nil {
+			return err
+		}
+		p.Avatar = path
+		page.Posts = append(page.Posts, p)
+		sources = append(sources, source)
+		return nil
+	})
 	if err != nil {
 		return BotPage{}, err
 	}
 	if len(page.Posts) == 0 && (h.Before != 0 || h.After != 0) {
 		return BotPage{}, h.checkCursor(ctx, db)
 	}
-	if h.After == 0 {
-		slices.Reverse(page.Posts)
-	}
-	return page, nil
-}
-
-func readBotPosts(ctx context.Context, db sqlite.DB, room int64, host string, rows *sql.Rows) (BotPage, error) {
-	var page BotPage
-	defer rows.Close()
-	var sources []string
-	for rows.Next() {
-		if len(page.Posts) == HistoryPageSize {
-			page.More = true
-			break
-		}
-		var p BotPost
-		var stamp int64
-		var source string
-		var avatar accounts.AvatarLink
-		if err := rows.Scan(&p.ID, &stamp, &source, &p.Body.Text, &p.CreatorID, &p.Name, &p.Role, &avatar.Secret, &avatar.Version); err != nil {
-			return BotPage{}, err
-		}
-		p.CreatedAt = time.UnixMicro(stamp).UTC()
-		path, err := avatar.Path(p.CreatorID, p.Name)
-		if err != nil {
-			return BotPage{}, err
-		}
-		p.Avatar = path
-		page.Posts = append(page.Posts, p)
-		sources = append(sources, source)
-	}
-	if err := rows.Close(); err != nil {
-		return BotPage{}, err
-	}
-	if err := rows.Err(); err != nil {
-		return BotPage{}, err
-	}
-	bodies, err := messageBodies(ctx, db, room, sources, host)
+	bodies, err := messageBodies(ctx, db, h.Room, sources, h.Host)
 	if err != nil {
 		return BotPage{}, err
 	}
 	for i, b := range bodies {
 		page.Posts[i].Body = botBody(b.content, page.Posts[i].Body.Text)
+	}
+	if h.After == 0 {
+		slices.Reverse(page.Posts)
 	}
 	return page, nil
 }

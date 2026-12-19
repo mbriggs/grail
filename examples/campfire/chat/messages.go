@@ -286,7 +286,7 @@ const HistoryPageSize = 40
 
 // Browser and bot pages share one cursor order. A bot asks for an extra
 // row to determine whether to offer a continuation link.
-func (h History) window(ctx context.Context, db sqlite.DB, query string, limit int) (*sql.Rows, error) {
+func (h History) window(query string, limit int) (string, []any) {
 	args := []any{h.Viewer, h.Room}
 	order := " ORDER BY m.created_at DESC,m.id DESC LIMIT ?"
 	if cursor := cmp.Or(h.After, h.Before); cursor != 0 {
@@ -298,7 +298,7 @@ func (h History) window(ctx context.Context, db sqlite.DB, query string, limit i
 		query += " AND (m.created_at,m.id) " + op + " (SELECT created_at,id FROM messages WHERE room_id=?2 AND id=?)"
 		args = append(args, cursor)
 	}
-	return db.QueryContext(ctx, query+order, append(args, limit)...)
+	return query + order, append(args, limit)
 }
 
 // A nonempty range proves the cursor exists in this room. At the end
@@ -310,17 +310,14 @@ func (h History) checkCursor(ctx context.Context, db sqlite.DB) error {
 }
 
 func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
-	var rows *sql.Rows
-	var err error
+	var query string
+	var args []any
 	if len(h.Around) != 0 {
-		rows, err = db.QueryContext(ctx, around, h.Viewer, h.Room, sqlite.JSON(h.Around), HistoryPageSize)
+		query, args = around, []any{h.Viewer, h.Room, sqlite.JSON(h.Around), HistoryPageSize}
 	} else {
-		rows, err = h.window(ctx, db, historyFields+historyAccess, HistoryPageSize)
+		query, args = h.window(historyFields+historyAccess, HistoryPageSize)
 	}
-	if err != nil {
-		return nil, err
-	}
-	posts, sources, err := readPosts(rows)
+	posts, sources, err := readPosts(ctx, db, query, args)
 	if err != nil {
 		return nil, err
 	}
@@ -568,21 +565,21 @@ func (r *postRow) post() (Post, error) {
 	return r.Post, err
 }
 
-func readPosts(rows *sql.Rows) ([]Post, []string, error) {
-	defer rows.Close()
+func readPosts(ctx context.Context, db sqlite.DB, query string, args []any) ([]Post, []string, error) {
 	var posts []Post
 	var sources []string
-	for rows.Next() {
-		var row postRow
-		if err := rows.Scan(row.fields(&row.RoomName)...); err != nil {
-			return nil, nil, err
-		}
-		p, err := row.post()
+	var r postRow
+	err := sqlite.ForEach(ctx, db, query, args, r.fields(&r.RoomName), func() error {
+		p, err := r.post()
 		if err != nil {
-			return nil, nil, err
+			return err
 		}
-		sources = append(sources, row.source)
 		posts = append(posts, p)
+		sources = append(sources, r.source)
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
 	}
-	return posts, sources, rows.Err()
+	return posts, sources, nil
 }

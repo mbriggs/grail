@@ -3887,6 +3887,29 @@ and 9,250. Rejected creates held at 330 allocations and grew from
 `TestControllerSubmissions` and `TestEditorBlock`. Chromium exercised
 Campfire's custom editors and generated PostgreSQL and SQLite shops.
 
+### D144. Close SQLite results before the next query
+
+Rails’ SQLite adapter reads a result and releases the statement in
+`perform_query`. In Campfire, history, search and reactions all need
+to finish one query before resolving attachments on the same connection.
+Inventory groups photos by token before checking visibility.
+
+Use [Collect](record/sqlite/README.md#reading-custom-sql) for a slice.
+For grouping or building several results together, `ForEach` scans into
+the same destinations on each visit, as `pgx.ForEachRow` does. Copy values
+before retaining them. Keep the native cursor for the mention picker,
+which can stop early after 20 matches without scanning a large directory.
+
+Against `4346d2cb`, ten application files lost 47 lines. Grail gained
+25 production lines and 35 test lines. Generation was unchanged.
+On Go 1.27.5 arm64, the chat archive stayed within 0.01% of 229.36 MB.
+Two 40-iteration runs of a 40-message bot page took about 119 KB and
+1,622 allocations per page before the change. Giving each callback a
+row to scan took 125 KB and 1,665 allocations. Reusing destinations took
+111 KB and 1,475 allocations. The page still issued one query. A missing
+cursor took two queries and about 4 KB and 72 allocations in both versions.
+Build time and latency remain unproven under concurrent verification.
+
 ## Pending
 
 None.

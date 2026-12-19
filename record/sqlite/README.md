@@ -87,6 +87,26 @@ Scan binary values into `[]byte`. Finish reading before issuing another
 query on the same connection. An empty query result gives an empty slice.
 A query, iteration or decoding error discards the whole result.
 
+Use `sqlite.ForEach` when building a map or grouping rows as you read them.
+Grail closes the rows before returning, including when the callback fails.
+Each scan overwrites the same variables. Store their values in the map
+and check the returned error before using it. Earlier visits may have
+filled only part of it.
+
+```go
+names := make(map[int64]string)
+var id int64
+var name string
+err := sqlite.ForEach(ctx, db, "SELECT id, name FROM rooms WHERE type=?", []any{kind}, []any{&id, &name}, func() error {
+    names[id] = name
+    return nil
+})
+if err != nil {
+    return nil, err
+}
+return names, nil
+```
+
 For a list in custom SQL, bind `sqlite.JSON(ids)` once and use SQLite's
 `json_each` to read the elements. For example, this counts matching rooms
 even when the input repeats an ID.

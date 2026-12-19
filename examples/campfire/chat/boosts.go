@@ -91,24 +91,20 @@ func loadBoostsAndEmoji(ctx context.Context, db sqlite.DB, viewer int64, posts [
 		ids[i] = p.ID
 		byID[p.ID] = &posts[i]
 	}
-	rows, err := db.QueryContext(ctx, `SELECT b.id,b.message_id,b.booster_id,u.name,u.bio,b.content,`+accounts.AvatarFields+` FROM boosts b
- JOIN messages m ON m.id=b.message_id JOIN memberships a ON a.room_id=m.room_id
- JOIN users u ON u.id=b.booster_id`+accounts.AvatarJoins+`WHERE a.user_id=? AND b.message_id IN (SELECT value FROM json_each(?))
- ORDER BY b.message_id,b.created_at,b.id`, viewer, sqlite.JSON(ids))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
 	portraits := make(map[int64]string)
-	for rows.Next() {
-		r := new(Reaction)
-		var text string
-		var photo accounts.AvatarLink
-		if err := rows.Scan(&r.ID, &r.MessageID, &r.BoosterID, &r.Name, &r.Bio, &text, &photo.Secret, &photo.Version); err != nil {
-			return err
-		}
+	const query = `SELECT b.id,b.message_id,b.booster_id,u.name,u.bio,b.content,` + accounts.AvatarFields + ` FROM boosts b
+ JOIN messages m ON m.id=b.message_id JOIN memberships a ON a.room_id=m.room_id
+ JOIN users u ON u.id=b.booster_id` + accounts.AvatarJoins + `WHERE a.user_id=? AND b.message_id IN (SELECT value FROM json_each(?))
+ ORDER BY b.message_id,b.created_at,b.id`
+	var reaction Reaction
+	var text string
+	var photo accounts.AvatarLink
+	dest := []any{&reaction.ID, &reaction.MessageID, &reaction.BoosterID, &reaction.Name, &reaction.Bio, &text, &photo.Secret, &photo.Version}
+	err := sqlite.ForEach(ctx, db, query, []any{viewer, sqlite.JSON(ids)}, dest, func() error {
+		r := reaction
 		r.Avatar = portraits[r.BoosterID]
 		if r.Avatar == "" {
+			var err error
 			r.Avatar, err = photo.Path(r.BoosterID, r.Name)
 			if err != nil {
 				return err
@@ -117,10 +113,11 @@ func loadBoostsAndEmoji(ctx context.Context, db sqlite.DB, viewer int64, posts [
 		}
 		r.setText(text)
 		p := byID[r.MessageID]
-		p.Boosts = append(p.Boosts, r)
+		p.Boosts = append(p.Boosts, &r)
 		bodies = append(bodies, &r.Body)
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 	return expandShortcodes(ctx, db, bodies)

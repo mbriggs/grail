@@ -68,19 +68,14 @@ func shortcodeImages(ctx context.Context, db sqlite.DB, bodies []*Body) (map[str
 	if len(names) == 0 {
 		return nil, nil
 	}
-	rows, err := db.QueryContext(ctx, `SELECT name,id FROM custom_emojis WHERE name IN (SELECT value FROM json_each(?))`, sqlite.JSON(names))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	images := map[string]template.HTML{}
-	for rows.Next() {
-		var name, id string
-		if err := rows.Scan(&name, &id); err != nil {
-			return nil, err
-		}
+	const query = `SELECT name,id FROM custom_emojis WHERE name IN (SELECT value FROM json_each(?))`
+	var name, id string
+	dest := []any{&name, &id}
+	err := sqlite.ForEach(ctx, db, query, []any{sqlite.JSON(names)}, dest, func() error {
 		code := ":" + name + ":"
 		images[code] = emojiImageTag(id, code)
-	}
-	return images, rows.Err()
+		return nil
+	})
+	return images, err
 }

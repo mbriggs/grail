@@ -43,23 +43,48 @@ func Collect[T any](ctx context.Context, db DB, query string, args []any, decode
 	if decode == nil {
 		return nil, fmt.Errorf("sqlite: missing row decoder")
 	}
-	rows, err := db.QueryContext(ctx, query, args...)
+	result := []T{}
+	err := visitRows(ctx, db, query, args, func(row Row) error {
+		value, err := decode(row)
+		if err != nil {
+			return err
+		}
+		result = append(result, value)
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	result := []T{}
-	for rows.Next() {
-		value, err := decode(rows)
-		if err != nil {
-			return nil, err
-		}
-		result = append(result, value)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
 	return result, nil
+}
+
+// ForEach scans each row into dest before calling visit. The next scan
+// overwrites the same destinations. Copy values you want to keep.
+// A scan, visitor or iteration error stops the query. Earlier visits stand.
+func ForEach(ctx context.Context, db DB, query string, args, dest []any, visit func() error) error {
+	if visit == nil {
+		return fmt.Errorf("sqlite: missing row visitor")
+	}
+	return visitRows(ctx, db, query, args, func(row Row) error {
+		if err := row.Scan(dest...); err != nil {
+			return err
+		}
+		return visit()
+	})
+}
+
+func visitRows(ctx context.Context, db DB, query string, args []any, visit func(Row) error) error {
+	rows, err := db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if err := visit(rows); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }
 
 // Pluck reads only the selected expressions, without loading associations.

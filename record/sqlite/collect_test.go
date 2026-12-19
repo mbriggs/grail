@@ -70,3 +70,38 @@ func TestRowTo(t *testing.T) {
 		t.Fatal("accepted nullable borrowed bytes")
 	}
 }
+
+func TestForEach(t *testing.T) {
+	db := open(t)
+	db.SetMaxOpenConns(1)
+	ctx := t.Context()
+	var seen []int
+	var n int
+	dest := []any{&n}
+	visit := func() error { seen = append(seen, n); return nil }
+	const query = "SELECT ? UNION ALL SELECT 2"
+	err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		return sqlite.ForEach(ctx, tx, query, []any{3}, dest, visit)
+	})
+	if err != nil || !slices.Equal(seen, []int{3, 2}) {
+		t.Fatal(seen, err)
+	}
+	for _, bad := range []string{
+		"SELECT 1 UNION ALL SELECT abs(-9223372036854775808)",
+		"SELECT 1 UNION ALL SELECT 'oops'",
+	} {
+		seen = nil
+		err = sqlite.ForEach(ctx, db, bad, nil, dest, visit)
+		if err == nil || !slices.Equal(seen, []int{1}) || db.Stats().InUse != 0 {
+			t.Fatal(bad, seen, err, db.Stats())
+		}
+	}
+	stop := errors.New("stop")
+	err = sqlite.ForEach(ctx, db, query, []any{4}, dest, func() error { return stop })
+	if !errors.Is(err, stop) || n != 4 || db.Stats().InUse != 0 {
+		t.Fatal(n, err, db.Stats())
+	}
+	if err := sqlite.ForEach(ctx, db, "SELECT 1", nil, dest, nil); err == nil {
+		t.Fatal("accepted nil visitor")
+	}
+}

@@ -155,24 +155,18 @@ const botDirectorySQL = `SELECT u.id,u.name,b.token,` + AvatarFields + `,coalesc
 // BotDirectory reads keys and their non-direct destinations in the same
 // snapshot as the administrator check. A bot can have no shared rooms.
 func BotDirectory(ctx context.Context, db *sql.DB, actor int64) ([]BotListing, error) {
-	rows, err := db.QueryContext(ctx, botDirectorySQL, actor)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	var bots []BotListing
-	for rows.Next() {
-		var bot BotListing
-		var token string
-		var link AvatarLink
-		var room BotRoom
-		if err := rows.Scan(&bot.ID, &bot.Name, &token, &link.Secret, &link.Version, &room.ID, &room.Name); err != nil {
-			return nil, err
-		}
+	var bot BotListing
+	var token string
+	var link AvatarLink
+	var room BotRoom
+	dest := []any{&bot.ID, &bot.Name, &token, &link.Secret, &link.Version, &room.ID, &room.Name}
+	err := sqlite.ForEach(ctx, db, botDirectorySQL, []any{actor}, dest, func() error {
 		if len(bots) == 0 || bots[len(bots)-1].ID != bot.ID {
+			var err error
 			bot.Avatar, err = link.Path(bot.ID, bot.Name)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			bot.Key = BotCredential{UserID: bot.ID, Token: token}.Key()
 			bots = append(bots, bot)
@@ -181,8 +175,12 @@ func BotDirectory(ctx context.Context, db *sql.DB, actor int64) ([]BotListing, e
 			last := &bots[len(bots)-1]
 			last.Rooms = append(last.Rooms, room)
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
 	}
-	return bots, rows.Err()
+	return bots, nil
 }
 
 func BotForEdit(ctx context.Context, db sqlite.DB, actor, id int64) (BotEdit, string, error) {

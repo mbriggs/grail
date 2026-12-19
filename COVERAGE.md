@@ -7086,11 +7086,12 @@ Rails’ visually hidden prefix changed innerText in TestBrowserRoomPeople.
 The Chromium check caught group portraits rendered at 48 px instead
 of 20 px when the picker stylesheet was absent. SQLite autoincrement IDs
 stand in for Once's creation timestamps. Rails' SQLite adapter iterates
-results for callers of select_all. [Collect](record/sqlite/README.md#reading-custom-sql)
-adds 26 framework lines and removes four manual loops across Campfire
-and Inventory, including nine lines saved in WarehouseSlots. Ignoring
-Rows.Err returned a partial slice on integer overflow and failed
-TestCollect. Build costs and allocation changes remain unmeasured.
+results for callers of select_all. Grail’s [SQLite row helpers](record/sqlite/README.md#reading-custom-sql)
+close the cursor before another query uses the connection. Dropping
+`Rows.Err` after a successful row followed by integer overflow failed
+both TestCollect and TestForEach. TestRowTo rejects borrowed bytes.
+[D144](DECISIONS.md#d144-close-sqlite-results-before-the-next-query)
+compares the bot page and a missing cursor.
 
 The [Rails search probe](examples/campfire/testdata/grail_search_test.rb)
 and TestRoomSuggestionPages followed a room filter across 22 active

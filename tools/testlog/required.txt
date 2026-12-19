@@ -1047,6 +1047,8 @@ github.com/mbriggs/grail/record/sqlite.TestBackupPublication
 github.com/mbriggs/grail/record/sqlite.TestBackupStaleWAL
 github.com/mbriggs/grail/record/sqlite.TestWALPool
 github.com/mbriggs/grail/record/sqlite.TestCollect
+github.com/mbriggs/grail/record/sqlite.TestForEach
+github.com/mbriggs/grail/record/sqlite.TestRowTo
 github.com/mbriggs/grail/record/sqlite.TestJSONArgument
 github.com/mbriggs/grail/record/sqlite.TestPassiveCheckpoint
 github.com/mbriggs/grail/record/sqlite.TestCheckpointBackoff

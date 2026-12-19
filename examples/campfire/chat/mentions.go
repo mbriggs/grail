@@ -345,21 +345,14 @@ const attachmentLabels = `WITH wanted(room,id) AS (
  JOIN messages m ON m.id=f.message_id AND m.room_id=w.room WHERE w.id GLOB 'file:*'`
 
 func (a attachments) loadLabels(ctx context.Context, db sqlite.DB, ids map[int64][]string, labels map[int64]map[string]string) error {
-	rows, err := db.QueryContext(ctx, attachmentLabels, sqlite.JSON(ids))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, name, bio string
-		var room, size int64
-		var user, version sql.NullInt64
-		if err := rows.Scan(&room, &id, &name, &size, &user, &version, &bio); err != nil {
-			return err
-		}
+	var id, name, bio string
+	var room, size int64
+	var user, version sql.NullInt64
+	dest := []any{&room, &id, &name, &size, &user, &version, &bio}
+	return sqlite.ForEach(ctx, db, attachmentLabels, []any{sqlite.JSON(ids)}, dest, func() error {
 		labels[room][id] = name
 		if a.images == nil {
-			continue
+			return nil
 		}
 		if user.Valid {
 			path, err := a.avatars.Path(user.Int64, name, version)
@@ -370,8 +363,8 @@ func (a attachments) loadLabels(ctx context.Context, db sqlite.DB, ids map[int64
 		} else if strings.HasPrefix(id, "file:") {
 			a.fileSizes[id] = size
 		}
-	}
-	return rows.Err()
+		return nil
+	})
 }
 
 func missingAttachment(id string) string {

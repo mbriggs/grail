@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"strings"
+
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 type Person struct {
@@ -40,43 +42,44 @@ func (v Viewer) People(ctx context.Context, db *sql.DB, page int32, includeAdmin
 	const size = 500
 	// Count only members towards the page size. Read both groups from one
 	// snapshot so a concurrent role change cannot duplicate or hide a user.
-	rows, err := db.QueryContext(ctx, `WITH visible AS (
+	const query = `WITH visible AS (
  SELECT u.id,u.name,u.role,u.status='banned' AS banned,
-        viewer.admin AND viewer.id<>u.id AND u.status='active' AS manage`+directoryFrom+" WHERE "+directoryMember+`
+        viewer.admin AND viewer.id<>u.id AND u.status='active' AS manage` + directoryFrom + " WHERE " + directoryMember + `
 ), members AS (
  SELECT * FROM visible WHERE role='member' ORDER BY lower(name),id LIMIT ? OFFSET ?
 )
-SELECT u.id,u.name,banned,role='administrator',manage,`+AvatarFields+` FROM (
+SELECT u.id,u.name,banned,role='administrator',manage,` + AvatarFields + ` FROM (
  SELECT * FROM visible WHERE role='administrator' AND ?
  UNION ALL SELECT * FROM members
-) u`+AvatarJoins+` ORDER BY role,lower(name),u.id`, v.Administrator, v.UserID, size+1, int64(page-1)*size, includeAdmins)
-	if err != nil {
-		return PeoplePage{}, err
-	}
-	defer rows.Close()
+) u` + AvatarJoins + ` ORDER BY role,lower(name),u.id`
 	result := PeoplePage{Page: int64(page)}
-	for rows.Next() {
+	args := []any{v.Administrator, v.UserID, size + 1, int64(page-1) * size, includeAdmins}
+
+	var person Person
+	var avatar AvatarLink
+	dest := []any{&person.ID, &person.Name, &person.Banned, &person.Admin, &person.Manage, &avatar.Secret, &avatar.Version}
+	err := sqlite.ForEach(ctx, db, query, args, dest, func() error {
 		if len(result.Members) == size {
 			result.Next = result.Page + 1
-			break
-		}
-		var person Person
-		var avatar AvatarLink
-		if err := rows.Scan(&person.ID, &person.Name, &person.Banned, &person.Admin, &person.Manage, &avatar.Secret, &avatar.Version); err != nil {
-			return PeoplePage{}, err
+			return nil
 		}
 		person.Self = person.ID == v.UserID
+		var err error
 		person.AvatarPath, err = avatar.Path(person.ID, person.Name)
 		if err != nil {
-			return PeoplePage{}, err
+			return err
 		}
 		if person.Admin {
 			result.Admins = append(result.Admins, person)
 		} else {
 			result.Members = append(result.Members, person)
 		}
+		return nil
+	})
+	if err != nil {
+		return PeoplePage{}, err
 	}
-	return result, rows.Err()
+	return result, nil
 }
 
 func (v Viewer) Person(ctx context.Context, db *sql.DB, id int64) (Person, error) {

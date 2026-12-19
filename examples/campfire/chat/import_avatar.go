@@ -44,26 +44,21 @@ func (h history) avatars(ctx context.Context, photos importPhotos) error {
 		return nil
 	}
 	prefix := h.plan.Source + "/user/"
-	rows, err := h.db.QueryContext(ctx, "SELECT o.key, u.id"+wantedPhoto+" AND o.key GLOB ? ORDER BY o.key", prefix+"*")
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
 	type portrait struct {
 		key string
 		id  int64
 	}
 	var pending []portrait
-	for rows.Next() {
-		var p portrait
-		if err := rows.Scan(&p.key, &p.id); err != nil {
-			return err
-		}
+	const query = "SELECT o.key, u.id" + wantedPhoto + " AND o.key GLOB ? ORDER BY o.key"
+	var p portrait
+	dest := []any{&p.key, &p.id}
+	err := sqlite.ForEach(ctx, h.db, query, []any{prefix + "*"}, dest, func() error {
 		if _, ok := photos[p.key[len(prefix):]]; ok {
 			pending = append(pending, p)
 		}
-	}
-	if err := rows.Err(); err != nil {
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 	for _, p := range pending {

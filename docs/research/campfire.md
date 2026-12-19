@@ -161,7 +161,17 @@ Rails has `select_values` and pgx has `RowTo[T]`. Grail’s
 replaces the shared five-line decoder and the guide’s handwritten callback.
 It rejects extra columns. A generated SQLite shop read ordered names and
 collected deleted IDs inside a transaction. Campfire still chooses the
-recipients and passes delivery IDs to `EnqueueAll`.
+recipients and passes delivery IDs to `EnqueueAll`. A live `Webhook#payload`
+check caught the internal direct-room label in the JSON. [TestWebhookDelivery](../../examples/campfire/chat/webhooks_test.go)
+requires an explicit `null` there. Campfire owns that wire format.
+
+Rails’ `Message::Pagination` gives bots and browsers the same page order.
+[Bot history](../../examples/campfire/chat/bot_history.go) shares the cursor
+query with browser history and requests one extra row to build the next link.
+[Grail closes the results](../../DECISIONS.md#d144-close-sqlite-results-before-the-next-query)
+before either path resolves attachments. Adding a field only changes the
+projection and scan destinations. Inventory uses the same operation to
+group gallery photos by token without another slice.
 
 | Change | Rails Campfire | Grail cost and decision |
 | --- | --- | --- |
