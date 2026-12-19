@@ -28,7 +28,12 @@ const workspace = join(tmpdir(), "grail-tutorial-"+createHash("sha256").update(r
 const shop = join(workspace,"shop")
 const pgshop = join(workspace,"pgshop")
 function run(cwd,script) {
-  execFileSync("sh", ["-ec",script], {cwd,stdio:"inherit"})
+  const output=execFileSync("sh", ["-ec",script], {cwd,encoding:"utf8",stdio:["ignore","pipe","inherit"]})
+  process.stdout.write(output)
+  // A misspelled -run filter or a skipped test can still exit successfully.
+  for (const [,name] of script.matchAll(/-run '\^(Test\w+)\$'/g)) {
+    assert.ok(output.includes("--- PASS: "+name+" ("),name+" did not pass")
+  }
 }
 
 async function tutorial(page) {
@@ -127,8 +132,16 @@ async function tutorial(page) {
     assert.notEqual(script,testPG)
     run(pgshop,script)
   }
+  const [mailbox,routeNotice,dockTest,runDock]=chapter("inbound",4)
+  run(shop,mailbox)
+  writeFileSync(join(shop,"domain/receiving.go"),routeNotice)
+  writeFileSync(join(shop,"domain/receiving_test.go"),dockTest)
+  run(shop,runDock)
+  const [notes,runNotes]=chapter("notes",2)
   const [report,runReport]=chapter("reporting",2)
   for (const app of process.env.GRAIL_TEST_URL ? [shop,pgshop] : [shop]) {
+    writeFileSync(join(app,"domain/note_test.go"),notes)
+    run(app,runNotes)
     writeFileSync(join(app,"web/reporting_test.go"),report)
     run(app,runReport)
   }

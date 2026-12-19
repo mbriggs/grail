@@ -13,9 +13,9 @@ the API page does not count as a guide.
 | Find and update stock | arel, record, record/sqlite | Check the strict stock threshold, ties and cursor pages. Add preloads, joins, through reads, window reports, conflicts, transaction hooks and concurrent edits. |
 | Serve a browser and an API | web, web/webtest | Change a nested route, run inherited filters, negotiate a response, handle errors and preserve headers. Verify variants, layout changes, fragment invalidation, assets and conditional reads. |
 | Protect accounts | CLI authentication, signed, web | Sign in on both engines. On SQLite sign out, run the worker, compare the two email links, change the password and check link invalidation. Add key rotation and time expiry. |
-| Send and receive mail | mailer, mailer/preview, mailer/deliveries, mailbox | Render both formats, preview, capture in a transaction, exercise SMTP errors and route, bounce and purge a receipt. |
+| Send and receive mail | mailer, mailer/preview, mailer/deliveries, mailbox | Preview both parts on both engines. On SQLite route, bounce, capture, deduplicate and purge a receipt. Add SMTP failure and PostgreSQL delivery exercises. |
 | Schedule a restock | job, job/sqlite, calendar | Check sale rollback and delivery. Compare a Toronto reminder with elapsed time, round-trip its zone and measure the 169-hour trading week. Add scheduled delivery, batches, retries, concurrency, shutdown and recovery. |
-| Handle customer content | storage, storage/media, storage/webp, richtext | Test private portraits on both engines. Verify PNG previews and original bytes in Chromium. Add signed mentions, ranges and orphan cleanup. Identify application-owned storage policy. |
+| Handle customer content | storage, storage/media, storage/webp, richtext | Test private portraits on both engines. Verify PNG previews and original bytes in Chromium. Check signed mentions, search text and withdrawn visibility. Add ranges and orphan cleanup. Identify application-owned storage policy. |
 | Refresh a busy catalog | cache | Verify quote hits and revision changes on both engines. Invalidate a fragment, coordinate a cold miss, exercise TTL, capacity, counters, sharding, encryption and database failure. |
 | Deliver live updates | cable, actioncable, webpush, publichttp | SQLite sales publish in the write transaction. The packing desk checks rollback, reconnect and a trimmed position. Add browser delivery, revocation, subscription retirement and outbound request limits. |
 | Run and upgrade the service | testdb, report, CLI | Test with isolated databases, verify request IDs and route patterns on failures, configure proxies, deploy web and workers, restore live SQLite stock (verified), check PostgreSQL restore and rehearse an upgrade. |
@@ -73,6 +73,8 @@ use the same slugs under the version prefix and keep chapter links,
 search and canonical URLs within the selected edition. Check removed
 topics before offering a version switch. Publish blog entries and release
 notes only when there is material to read.
+
+A misspelled test filter returned success with zero tests. The walkthrough now requires a passing result for each named test. Changing TestDockAlert to TestDockAllert failed this check.
 
 The browser suite builds the site in place, starts the binary in an
 empty directory with disk reload off and checks health before reading

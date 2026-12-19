@@ -70,7 +70,7 @@ Reload the product page. You should see the warning. Choose **Edit Product**, se
 Stop the server with Ctrl+C. The generated request test exercises creation, editing and deletion. Run it again and check that the generated records still describe the database.
 
 ```bash
-go test -count=1 ./web -run '^TestProducts$'
+go test -count=1 -v ./web -run '^TestProducts$'
 bin/grail db:generate --check
 bin/grail lint
 ```
