@@ -2,6 +2,7 @@ github.com/mbriggs/grail/internal/view.TestFragmentCollection
 github.com/mbriggs/grail/internal/view.TestFragmentBoundary
 github.com/mbriggs/grail/internal/view.TestFragmentViewerIsolation
 github.com/mbriggs/grail/internal/view.TestMissingRenderInputs
+github.com/mbriggs/grail/internal/view.TestPartialHelperDiagnostics
 github.com/mbriggs/grail/internal/view.TestPartialWithoutInput
 github.com/mbriggs/grail/web.TestStandaloneControllerForms
 github.com/mbriggs/grail/web.TestRedirect

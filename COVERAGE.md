@@ -5932,6 +5932,15 @@ search privacy. SQLite serializes writes and rejects unavailable references
 TestRoomQueries holds at seven statements for one to 81 cards and eight
 after deleting the anchor.
 
+Nine rendering and error fixtures and 19 counterparts passed under race,
+including Chromium moderation. Rails ran 89 cases with 538 assertions.
+[Edit access](examples/campfire/testdata/grail_room_routes_test.rb) checks
+authentication before ID lookup and rejects a message in another room.
+Keep the failed rollback check in TestMessageEditRollback. Retire the
+prototype’s missing association checks because cards use projected posts.
+TestRoomQueries checks the populated card and query count. Replacing the
+argument-count diagnostic with a generic error failed TestPartialHelperDiagnostics.
+
 [Shared rate limits](cache/counter_test.go) admitted three of twelve
 concurrent requests per store. Changing the comparison to reject
 the third request failed on memory, SQLite, PostgreSQL and sharded stores.

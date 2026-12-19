@@ -165,3 +165,32 @@ func TestPartialEscapeLocations(t *testing.T) {
 		}
 	}
 }
+
+// A broken helper in a branch that has never rendered must still point
+// to the partial and leave the last good revision usable.
+func TestPartialHelperDiagnostics(t *testing.T) {
+	const page Entry[*helper, group] = "items/show.html.grail"
+	const call = "view.Title(data)"
+	const source = "{% if data.Name != \"\" %}\n\t{{ " + call + " }}{% end %}"
+	files := partialFiles(`{% render "row", data %}`, source)
+	set, err := Load(files, page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := set.Snapshot()
+	for _, tc := range []struct{ expr, problem string }{
+		{"view.Heading(data)", "Heading"},
+		{"view.Title(data.Missing)", "Missing"},
+		{"view.Title(data.Name)", "Title argument 1 expects view.group, got string"},
+		{"view.Title()", "wrong argument count for Title"},
+	} {
+		files["items/_row.html.grail"].Data = []byte(strings.Replace(source, call, tc.expr, 1))
+		err := set.Reload(files)
+		if err == nil || !strings.Contains(err.Error(), "items/_row.html.grail:2:2:") || !strings.Contains(err.Error(), tc.problem) || set.Snapshot() != before {
+			t.Errorf("%s: expected rejection at the helper call, got %v", tc.expr, err)
+		}
+	}
+	if got, err := page.Render(set.Snapshot(), &helper{}, group{Name: "A&B"}); err != nil || got != "\n\tA&amp;B" {
+		t.Fatal(got, err)
+	}
+}

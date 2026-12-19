@@ -244,6 +244,15 @@ func TestMessageAdministration(t *testing.T) {
 	for _, malformed := range []string{"/rooms/bad/messages/1", "/rooms/1/messages/bad"} {
 		reader.Get(malformed+"?room=1&id=1", 404)
 	}
+	// Authentication runs before interpreting resource IDs. Neither a valid
+	// user nor a valid message ID establishes membership of the requested room.
+	const invalidEdit = "/rooms/bad/messages/bad/edit"
+	webtest.New(t, app, "http://campfire.example").Get(invalidEdit, 302)
+	signedIn(t, app, "expired").Get(invalidEdit, 302)
+	author.Get(invalidEdit, 404)
+	for _, target := range []string{"/rooms/0/messages/1", "/rooms/1/messages/-1", "/rooms/2/messages/1", "/rooms/1/messages/2"} {
+		author.Get(target+"/edit", 404)
+	}
 	reader.Get(path+"/edit", 403)
 	author.Get(path+"/edit", 200)
 	admin.Get(path+"/edit", 200)

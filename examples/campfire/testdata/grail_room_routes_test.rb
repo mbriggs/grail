@@ -148,6 +148,23 @@ class GrailRoomRoutesTest < ActionDispatch::IntegrationTest
     assert_equal posts.last(40).map(&:id), css_select(".message[data-message-id]").map { |card| card["data-message-id"].to_i }
   end
 
+  test "authenticate before lookup and scope the message to its room" do
+    host! "once.campfire.test"
+    path = "/rooms/bad/messages/bad/edit"
+    get path
+    assert_redirected_to new_session_url
+    cookies[:session_token] = "expired"
+    get path
+    assert_redirected_to new_session_url
+    sign_in :david
+    assert_raises(ActiveRecord::RecordNotFound) { get path }
+    room = rooms(:watercooler)
+    message = rooms(:designers).messages.create!(creator: users(:david), body: "Wrong room")
+    assert_raises(ActiveRecord::RecordNotFound) { get edit_room_message_url(room, message) }
+    get edit_room_message_url(message.room, message)
+    assert_response :success
+  end
+
   test "message detail precedes bot history for reads only" do
     path = "/rooms/#{rooms(:watercooler).id}/messages/messages"
     post path, params: +"From a bot", headers: { "Authorization" => "Bearer #{users(:bender).bot_key}" }
