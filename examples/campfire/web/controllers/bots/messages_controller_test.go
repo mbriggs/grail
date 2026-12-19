@@ -22,7 +22,7 @@ func TestBotConversation(t *testing.T) {
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: "Bender"}); err != nil {
+	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
 	bot, err := accounts.BotCredentials.Sole(ctx, db)

@@ -14,17 +14,17 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
+// A nil name preserves the current name on update. A missing webhook clears it.
 type BotEdit struct {
-	Name       string `db:"name"`
-	WebhookURL string `db:"webhook_url"`
+	Name       *string `db:"name"`
+	WebhookURL string  `db:"webhook_url"`
 	Avatar     []byte
-	KeepName   bool
 }
 
 var ErrBot = errors.New("Provide a name and an optional HTTP or HTTPS webhook URL.")
 
 func (edit *BotEdit) prepare() error {
-	if strings.TrimSpace(edit.Name) == "" {
+	if edit.Name == nil || strings.TrimSpace(*edit.Name) == "" {
 		return ErrBot
 	}
 	// User::Bot removes a webhook when the submitted URL is blank.
@@ -48,18 +48,18 @@ func CreateBot(ctx context.Context, db *sql.DB, actor int64, edit BotEdit) error
 		if err := edit.prepare(); err != nil {
 			return err
 		}
-		_, err := createBot(ctx, tx, edit)
+		input := Registration{Name: *edit.Name, Avatar: edit.Avatar}
+		_, err := input.createBot(ctx, tx, edit.WebhookURL)
 		return err
 	})
 }
 
-func createBot(ctx context.Context, tx *sqlite.Tx, edit BotEdit) (User, error) {
-	input := Registration{Name: edit.Name, Avatar: edit.Avatar}
+func (input Registration) createBot(ctx context.Context, tx *sqlite.Tx, webhookURL string) (User, error) {
 	bot, err := input.create(ctx, tx, "", "", "bot")
 	if err != nil {
 		return User{}, err
 	}
-	_, err = BotCredentials.Create(ctx, tx, BotCredentials.UserID.Set(bot.ID), BotCredentials.Token.Set(rand.Text()), BotCredentials.WebhookURL.Set(edit.WebhookURL))
+	_, err = BotCredentials.Create(ctx, tx, BotCredentials.UserID.Set(bot.ID), BotCredentials.Token.Set(rand.Text()), BotCredentials.WebhookURL.Set(webhookURL))
 	return bot, err
 }
 
@@ -75,13 +75,13 @@ func changeBot(ctx context.Context, db *sql.DB, actor, id int64, change func(*sq
 
 func UpdateBot(ctx context.Context, db *sql.DB, actor, id int64, edit BotEdit) error {
 	return changeBot(ctx, db, actor, id, func(tx *sqlite.Tx, bot User) error {
-		if edit.KeepName {
-			edit.Name = bot.Name
+		if edit.Name == nil {
+			edit.Name = &bot.Name
 		}
 		if err := edit.prepare(); err != nil {
 			return err
 		}
-		bot.Name = edit.Name
+		bot.Name = *edit.Name
 		if _, err := Users.Save(ctx, tx, bot); err != nil {
 			return err
 		}
@@ -183,16 +183,20 @@ func BotDirectory(ctx context.Context, db *sql.DB, actor int64) ([]BotListing, e
 	return bots, nil
 }
 
-func BotForEdit(ctx context.Context, db sqlite.DB, actor, id int64) (BotEdit, string, error) {
-	var edit BotEdit
+type BotDetails struct {
+	Name, WebhookURL, AvatarPath string
+}
+
+func BotForEdit(ctx context.Context, db sqlite.DB, actor, id int64) (BotDetails, error) {
+	var edit BotDetails
 	var link AvatarLink
 	err := sqlite.ScanRow(ctx, db, `SELECT u.name,b.webhook_url,`+AvatarFields+`
  FROM users u JOIN bot_credentials b ON b.user_id=u.id `+AvatarJoins+`
  WHERE u.id=? AND u.status='active' AND u.role='bot'
  AND `+botAdministrator, []any{id, actor}, &edit.Name, &edit.WebhookURL, &link.Secret, &link.Version)
 	if err != nil {
-		return BotEdit{}, "", err
+		return BotDetails{}, err
 	}
-	avatar, err := link.Path(id, edit.Name)
-	return edit, avatar, err
+	edit.AvatarPath, err = link.Path(id, edit.Name)
+	return edit, err
 }

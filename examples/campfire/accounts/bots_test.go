@@ -11,7 +11,7 @@ import (
 func TestSharedRoomScope(t *testing.T) {
 	db, _ := presenceDB(t)
 	ctx := t.Context()
-	if err := CreateBot(ctx, db, 1, BotEdit{Name: "Bender"}); err != nil {
+	if err := CreateBot(ctx, db, 1, BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO rooms(name,type,creator_id) VALUES
@@ -46,12 +46,15 @@ func TestSharedRoomScope(t *testing.T) {
 func TestBotBlankWebhook(t *testing.T) {
 	db, _ := presenceDB(t)
 	ctx := t.Context()
-	if err := CreateBot(ctx, db, 1, BotEdit{Name: "Helper", WebhookURL: "  "}); err != nil {
+	if err := CreateBot(ctx, db, 1, BotEdit{}); err != ErrBot {
+		t.Fatalf("missing name on creation: %v", err)
+	}
+	if err := CreateBot(ctx, db, 1, BotEdit{Name: new("Helper"), WebhookURL: "  "}); err != nil {
 		t.Fatal(err)
 	}
 	check := func(want string) {
 		t.Helper()
-		edit, _, err := BotForEdit(ctx, db, 1, 3)
+		edit, err := BotForEdit(ctx, db, 1, 3)
 		if err != nil || edit.Name != "Helper" || edit.WebhookURL != want {
 			t.Fatalf("got %q, %q, %v, want Helper and %q", edit.Name, edit.WebhookURL, err, want)
 		}
@@ -59,7 +62,7 @@ func TestBotBlankWebhook(t *testing.T) {
 	check("")
 	update := func(value, want string) {
 		t.Helper()
-		if err := UpdateBot(ctx, db, 1, 3, BotEdit{KeepName: true, WebhookURL: value}); err != nil {
+		if err := UpdateBot(ctx, db, 1, 3, BotEdit{WebhookURL: value}); err != nil {
 			t.Fatal(err)
 		}
 		check(want)

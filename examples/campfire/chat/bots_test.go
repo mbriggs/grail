@@ -11,11 +11,11 @@ import (
 func TestBotCredentials(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
-	edit := accounts.BotEdit{Name: "Bender", WebhookURL: "https://example.org/reply"}
+	edit := accounts.BotEdit{Name: new("Bender"), WebhookURL: "https://example.org/reply"}
 	if err := accounts.CreateBot(ctx, db, 2, edit); !errors.Is(err, accounts.ErrForbidden) {
 		t.Fatal("non-admin", err)
 	}
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: "Invalid", WebhookURL: "file:///tmp"}); !errors.Is(err, accounts.ErrBot) {
+	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Invalid"), WebhookURL: "file:///tmp"}); !errors.Is(err, accounts.ErrBot) {
 		t.Fatal("invalid webhook", err)
 	}
 	if _, err := db.Exec(`INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Closed',1);
@@ -87,7 +87,7 @@ func TestBotCredentials(t *testing.T) {
 	if err := accounts.DeactivateBot(ctx, db, 1, 2); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("human target", err)
 	}
-	if err := accounts.UpdateBot(ctx, db, 1, bot.ID, accounts.BotEdit{Name: "New name", Avatar: []byte("picture")}); err != nil {
+	if err := accounts.UpdateBot(ctx, db, 1, bot.ID, accounts.BotEdit{Name: new("New name"), Avatar: []byte("picture")}); err != nil {
 		t.Fatal(err)
 	}
 	if avatar, err := accounts.Avatars.Find(ctx, db, bot.ID); err != nil || string(avatar.Data) != "picture" {
@@ -120,7 +120,7 @@ func TestBotCredentials(t *testing.T) {
 func TestBotDirectory(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: "Solo", WebhookURL: "https://example.org/private"}); err != nil {
+	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Solo"), WebhookURL: "https://example.org/private"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=3"); err != nil {
@@ -136,7 +136,7 @@ func TestBotDirectory(t *testing.T) {
 	if got, err := accounts.BotDirectory(ctx, db, 1); err != nil || len(got) != 0 {
 		t.Fatal("demoted administrator read bot keys", err)
 	}
-	if _, _, err := accounts.BotForEdit(ctx, db, 1, bots[0].ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := accounts.BotForEdit(ctx, db, 1, bots[0].ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("demoted administrator read webhook", err)
 	}
 }

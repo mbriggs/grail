@@ -198,7 +198,7 @@ func (f duringUpload) Read([]byte) (int, error) {
 
 func TestOverlappingImports(t *testing.T) {
 	db, admin, _ := twoReaders(t)
-	if err := accounts.CreateBot(t.Context(), db, 1, accounts.BotEdit{Name: "Bender"}); err != nil {
+	if err := accounts.CreateBot(t.Context(), db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
 	bot, err := accounts.BotCredentials.Find(t.Context(), db, 3)

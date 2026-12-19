@@ -154,7 +154,7 @@ func TestBotPartialEdit(t *testing.T) {
 		t.Fatal(got)
 	}
 	client.Post(path, fields, 302)
-	before, avatar, err := accounts.BotForEdit(t.Context(), db, 1, 3)
+	before, err := accounts.BotForEdit(t.Context(), db, 1, 3)
 	if err != nil || before.Name != "Bender" || before.WebhookURL != "" {
 		t.Fatal(before, err)
 	}
@@ -166,28 +166,34 @@ func TestBotPartialEdit(t *testing.T) {
 	}
 	const icon = "assets/app-icon-192.png"
 	upload(bot, icon, url.Values{"user[name]": {"one", "two"}}, 400)
-	after, unchanged, err := accounts.BotForEdit(t.Context(), db, 1, 3)
-	if err != nil || unchanged != avatar || after.Name != before.Name {
+	after, err := accounts.BotForEdit(t.Context(), db, 1, 3)
+	if err != nil || after != before {
 		t.Fatal("invalid edit persisted", err)
 	}
 	if got := upload(bot, icon, url.Values{}, 302); got != path {
 		t.Fatal(got)
 	}
-	after, changed, err := accounts.BotForEdit(t.Context(), db, 1, 3)
-	if err != nil || changed == avatar || after.Name != before.Name {
+	after, err = accounts.BotForEdit(t.Context(), db, 1, 3)
+	if err != nil || after.AvatarPath == before.AvatarPath || after.Name != before.Name {
 		t.Fatal("avatar-only update", err)
 	}
 	fields.Set("_method", "PUT")
 	fields.Set("user[webhook_url]", "https://example.org/hook")
 	client.Post(bot, fields, 302)
-	after, _, err = accounts.BotForEdit(t.Context(), db, 1, 3)
+	after, err = accounts.BotForEdit(t.Context(), db, 1, 3)
 	if err != nil || after.WebhookURL != "https://example.org/hook" {
 		t.Fatal(after, err)
+	}
+	if got := upload(bot, "assets/campfire-icon.png", url.Values{"user[name]": {""}}, 302); got != bot+"/edit" {
+		t.Fatalf("blank name should reject the whole edit, got %q", got)
+	}
+	if saved, err := accounts.BotForEdit(t.Context(), db, 1, 3); err != nil || saved != after {
+		t.Fatal("rejected rename changed the bot, webhook or avatar", err)
 	}
 	fields.Del("user[webhook_url]")
 	fields.Set("user[name]", "Bender's Friend")
 	client.Post(bot, fields, 302)
-	after, _, err = accounts.BotForEdit(t.Context(), db, 1, 3)
+	after, err = accounts.BotForEdit(t.Context(), db, 1, 3)
 	if err != nil || after.Name != "Bender's Friend" || after.WebhookURL != "" {
 		t.Fatal(after, err)
 	}

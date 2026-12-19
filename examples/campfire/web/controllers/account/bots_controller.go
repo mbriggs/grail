@@ -10,7 +10,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
-	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -63,24 +62,25 @@ func (c *BotsController) Commands(id int64, key string) []command {
 
 type botForm struct {
 	web.FormTarget
-	accounts.BotEdit
-	AvatarPath, Alert, KeyPath string
+	accounts.BotDetails
+	Alert, KeyPath string
 }
 
 func (c *BotsController) New(context.Context) (web.Response, error) {
 	c.Heading = "New chat bot"
-	form := botForm{FormTarget: c.Paths.Form(0), AvatarPath: "/assets/default-bot-avatar.svg", Alert: c.Feedback().Alert}
+	form := botForm{FormTarget: c.Paths.Form(0), Alert: c.Feedback().Alert}
+	form.AvatarPath = "/assets/default-bot-avatar.svg"
 	return botPage.Render(c, form, http.StatusOK), nil
 }
 
 func (c *BotsController) Edit(ctx context.Context, id int64) (botForm, error) {
 	c.Heading = "Edit bot"
-	edit, avatar, err := accounts.BotForEdit(ctx, c.DB, c.UserID, id)
+	edit, err := accounts.BotForEdit(ctx, c.DB, c.UserID, id)
 	if err != nil {
 		return botForm{}, err
 	}
 	target := c.Paths.Form(id)
-	return botForm{FormTarget: target, BotEdit: edit, KeyPath: target.Action + "/key", AvatarPath: avatar, Alert: c.Feedback().Alert}, nil
+	return botForm{FormTarget: target, BotDetails: edit, KeyPath: target.Action + "/key", Alert: c.Feedback().Alert}, nil
 }
 
 type botInput struct {
@@ -103,7 +103,6 @@ func (c *BotsController) save(ctx context.Context, id int64) (web.Response, erro
 	path := c.Paths.New()
 	if id != 0 {
 		path = c.Paths.Edit(id)
-		edit.KeepName = !botFields.Supplied(c.Request.PostForm, model.Field[botInput, string]("name"))
 	}
 	if response, err := c.ReadAvatar(input.Photo, &edit.Avatar, path); response != nil || err != nil {
 		return response, err

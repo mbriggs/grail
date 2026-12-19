@@ -24,7 +24,7 @@ func TestBotMessages(t *testing.T) {
 	t.Setenv("MAX_ATTACHMENT_SIZE", "10 KB")
 	db, admin, _ := twoReaders(t)
 	ctx := t.Context()
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: "Bender"}); err != nil {
+	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
 	bot, err := accounts.BotCredentials.Find(ctx, db, 3)
@@ -147,7 +147,7 @@ func (r *onRead) Read(p []byte) (int, error) {
 func TestBotRotationDuringPost(t *testing.T) {
 	db, _, _ := twoReaders(t)
 	ctx := t.Context()
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: "Bender"}); err != nil {
+	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
 	bot, err := accounts.BotCredentials.Find(ctx, db, 3)
@@ -177,7 +177,7 @@ func TestBotRotationDuringPost(t *testing.T) {
 func TestBotEditPresentation(t *testing.T) {
 	db, _, _ := twoReaders(t)
 	ctx := t.Context()
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: "Bender"}); err != nil {
+	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
 	bot, err := accounts.BotCredentials.Find(ctx, db, 3)
@@ -246,7 +246,7 @@ func TestBotEdits(t *testing.T) {
 	t.Setenv("MAX_ATTACHMENT_SIZE", "10 KB")
 	ctx := t.Context()
 	db, admin, _ := twoReaders(t)
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: "Bender"}); err != nil {
+	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
 	bot, err := accounts.BotCredentials.Find(ctx, db, 3)

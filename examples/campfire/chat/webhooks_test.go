@@ -30,7 +30,7 @@ func webhookRoom(t *testing.T, endpoint string) (*sql.DB, int64, string) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	db.SetMaxOpenConns(1)
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: "Bender", WebhookURL: endpoint}); err != nil {
+	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender"), WebhookURL: endpoint}); err != nil {
 		t.Fatal(err)
 	}
 	room, err := (RoomChange{Type: Direct, Users: []int64{3}}).Save(ctx, db, 1, 0)
@@ -205,7 +205,7 @@ func TestWebhookCancellation(t *testing.T) {
 				io.WriteString(w, "late")
 			}))
 			defer server.Close()
-			if err := accounts.UpdateBot(ctx, db, 1, 3, accounts.BotEdit{Name: "Bender", WebhookURL: server.URL}); err != nil {
+			if err := accounts.UpdateBot(ctx, db, 1, 3, accounts.BotEdit{Name: new("Bender"), WebhookURL: server.URL}); err != nil {
 				t.Fatal(err)
 			}
 			for range 2 {

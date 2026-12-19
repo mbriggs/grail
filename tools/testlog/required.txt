@@ -876,6 +876,7 @@ github.com/mbriggs/grail/examples/campfire/accounts.TestResetExpiry
 github.com/mbriggs/grail/examples/campfire/accounts.TestSessionActivity
 github.com/mbriggs/grail/examples/campfire/chat.TestBotDirectory
 github.com/mbriggs/grail/examples/campfire/accounts.TestSharedRoomScope
+github.com/mbriggs/grail/examples/campfire/accounts.TestBotBlankWebhook
 github.com/mbriggs/grail/examples/campfire/web.TestBoostFrames
 github.com/mbriggs/grail/examples/campfire/web.TestBoostQueries
 github.com/mbriggs/grail/examples/campfire/chat.TestPermalinkSnapshot

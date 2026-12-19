@@ -20,7 +20,7 @@ import (
 func TestBotBoosts(t *testing.T) {
 	ctx := t.Context()
 	db, _, _ := twoReaders(t)
-	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: "Bender"}); err != nil {
+	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
 	bot, err := accounts.BotCredentials.Find(ctx, db, 3)

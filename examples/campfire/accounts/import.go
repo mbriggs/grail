@@ -21,7 +21,7 @@ func ImportPerson(ctx context.Context, tx *sqlite.Tx, source string, p imports.P
 				return bot, err
 			}
 		}
-		return createBot(ctx, tx, BotEdit{Name: p.Name})
+		return (Registration{Name: p.Name}).createBot(ctx, tx, "")
 	}
 	if address != "" {
 		user, err := Users.Where(Users.EmailAddress.Eq(address)).First(ctx, tx)
