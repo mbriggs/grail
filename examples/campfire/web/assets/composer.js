@@ -148,7 +148,7 @@ function deliver({timeline, editor, form, status, beginPost, signal, draft, rese
   // Keep speculative messages out of the paged, server-owned timeline.
   const outbox = document.getElementById("outbox")
   const sounds = new Set(outbox.dataset.sounds.split(" "))
-  const deliveryWarning = "Could not confirm delivery. Check the room before resending."
+  let deliveryWarning = "Could not confirm delivery. Check the room before resending."
   const pending = new Map()
   new MutationObserver(records => {
     for (const record of records) {
@@ -289,6 +289,12 @@ function deliver({timeline, editor, form, status, beginPost, signal, draft, rese
         })
         if (signal.aborted) return
         if (response.redirected) return location.assign(response.url)
+        // A password change in another tab can reconnect Cable while this
+        // form still has the old CSRF token. Only a new page refreshes it.
+        if (response.status === 403) {
+          deliveryWarning = "Could not confirm delivery. Reload the room and check before resending."
+          throw new Error("Message forbidden")
+        }
         const type = response.headers.get("Content-Type")?.split(";")[0]
         if (file && response.status === 422 && type === "text/plain") {
           const reason = await response.text()
@@ -428,7 +434,7 @@ function upload(url, body, item) {
     }
     request.onerror = request.ontimeout = request.onabort = reject
     request.onload = () => {
-      if (request.responseURL !== url || ![200, 404, 422].includes(request.status)) return reject()
+      if (request.responseURL !== url || ![200, 403, 404, 422].includes(request.status)) return reject()
       resolve(new Response(request.responseText, {
         status: request.status, headers: {"Content-Type":request.getResponseHeader("Content-Type") || ""}
       }))

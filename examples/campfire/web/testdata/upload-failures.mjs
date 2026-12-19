@@ -49,6 +49,7 @@ try {
   const previous = await picture.evaluate(link => link.closest("article").outerHTML)
   for (const [name, refuse] of [
     ["offline.png",route => route.abort()],
+    ["stale-form.png",route => route.fulfill({status:403})],
     ["gone.png",route => route.fulfill({status:404})],
     ["expired.png",route => route.fulfill({status:302,headers:{Location:url+"/session/new"}})],
     ["empty.png",route => route.fulfill({status:204})],
@@ -59,6 +60,10 @@ try {
     await input.setInputFiles(file(name))
     await send.click()
     const failed = page.locator(".message--failed").filter({hasText:name})
+    if (name === "stale-form.png") {
+      await failed.waitFor()
+      assert.match(await status.textContent(), /reload/i)
+    }
     await failed.getByRole("button",{name:"Dismiss"}).click()
     assert.equal(await status.textContent(),"")
     assert.equal(page.url(),url+"/rooms/1")

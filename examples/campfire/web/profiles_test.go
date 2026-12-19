@@ -25,6 +25,16 @@ import (
 	"github.com/mbriggs/grail/web/webtest"
 )
 
+func TestBrowserProfilePassword(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, ada, _ := twoReaders(t)
+	second, err := accounts.SignIn(t.Context(), db, "ada@example.org", "secret123456", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runRoomBrowser(t, db, "profile-password", ada, second)
+}
+
 func TestBrowserProfileEmail(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, ada, _ := twoReaders(t)

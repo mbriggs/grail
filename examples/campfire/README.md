@@ -922,6 +922,11 @@ may have arrived outside the visible history. **Restore draft** recovers
 the formatted message and asks before replacing newer work. **Dismiss**
 removes the pending copy.
 
+After changing your password in another tab, reload open rooms before
+sending. The live connection can recover while the form still has an
+expired token. If a send fails, check the room after reloading and
+reattach any files you still need to send.
+
 If a send fails while the composer is empty, Campfire can put the text
 back for you. If another tab has saved a newer draft, the recovered text
 stays in the sending tab. Campfire clears that automatic copy when it sees the
