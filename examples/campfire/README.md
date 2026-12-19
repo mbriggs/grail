@@ -434,8 +434,13 @@ five-second wait, inspect the queue again before retrying.
 
 ## Follow a request
 
-Start in [routes.go](web/routes.go). Each controller binds its public
-actions explicitly. [FirstRunsController](web/controllers/authentication/first_runs_controller.go) prevents repeat setup.
+Start in [routes.go](web/routes.go) for request handling and
+[application.go](web/application.go) for startup. Follow each registration
+to the feature’s `routes.go`. Browser routes take precedence over the
+[bot API](web/controllers/bots/routes.go). Direct reads such as avatars
+skip browser form protection and still run controller filters.
+
+Each controller binds its public actions explicitly. [FirstRunsController](web/controllers/authentication/first_runs_controller.go) prevents repeat setup.
 [UsersController](web/controllers/authentication/users_controller.go) requires a guest and a valid invitation. Both use
 the same [registration form and permitted fields](web/controllers/authentication/registration_controller.go).
 [ApplicationController](web/controllers/application_controller.go) handles sign-in,

@@ -2,23 +2,13 @@ package web
 
 import (
 	"database/sql"
-	"embed"
-	"fmt"
 	"math"
 	"net/http"
 	"os"
-	"strings"
-	"sync"
-	"time"
 
-	"github.com/mbriggs/grail/actioncable"
-	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
-	"github.com/mbriggs/grail/examples/campfire/internal/boot"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
-	"github.com/mbriggs/grail/examples/campfire/internal/settings"
-	"github.com/mbriggs/grail/examples/campfire/web/channels"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/account"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/authentication"
@@ -29,7 +19,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/users"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
-	"github.com/mbriggs/grail/webpush"
 )
 
 type routes struct {
@@ -41,7 +30,26 @@ type routes struct {
 	pushKey    string
 }
 
-func (r routes) register(app controllers.ApplicationController, public *http.ServeMux) (web.Routes, web.RouteGroup, web.Routes) {
+func (r routes) handler(app controllers.ApplicationController, sockets http.Handler) http.Handler {
+	// These handlers bypass form protection. Controller filters still run.
+	direct := http.NewServeMux()
+	direct.Handle("GET /assets/{name}", app.Assets)
+	direct.HandleFunc("GET /service-worker.js", serviceWorker)
+	direct.HandleFunc("GET /webmanifest.json", web.Action(controllers.ManifestController{DB: app.DB}, (*controllers.ManifestController).Show))
+	direct.HandleFunc("GET /qr_code/{id}", qrCode)
+	direct.Handle("GET /cable", sockets)
+
+	// Bot credentials apply only when no browser route matches.
+	api := web.NewRoutes(http.NewServeMux())
+	bots.Register(api, app.DB, r.fileLimit, r.uploads, app.Files)
+
+	root, anchor, forms := r.browser(app, direct)
+	dynamic := web.BrowserRoutes(r.browserForms, api, root, anchor, forms)
+	direct.Handle("/", web.RequestIDs(web.ReportErrors(dynamic)))
+	return direct
+}
+
+func (r routes) browser(app controllers.ApplicationController, direct *http.ServeMux) (web.Routes, web.RouteGroup, web.Routes) {
 	mux := http.NewServeMux()
 	root := web.NewRoutes(mux)
 	env := os.Getenv("GRAIL_ENV")
@@ -53,150 +61,38 @@ func (r routes) register(app controllers.ApplicationController, public *http.Ser
 		SupportEmail:          os.Getenv("SUPPORT_EMAIL"),
 	})
 
-	account.Register(root, public, app, r.uploads, r.mailLinks.Enabled())
-	users.Register(root, public, app, r.pushLookup, development)
+	account.Register(root, direct, app, r.uploads, r.mailLinks.Enabled())
+	users.Register(root, direct, app, r.pushLookup, development)
 
 	controllers.SearchesController{ApplicationController: app}.Register(root)
 	autocomplete.Register(root, app)
 
 	room, anchor, forms := rooms.Register(mux, app, r.streams, r.fileLimit, r.pushKey)
 	messages.Register(root, room, app, r.fileLimit)
-	// grail:resources
 
 	// /rooms/opens/messages matches the nested resource first,
 	// /rooms/opens/@43 the anchor, and /rooms/opens/43 the room form.
 	return root, anchor, forms
 }
 
-//go:embed all:views assets/* service-worker.js
-var files embed.FS
-
-// All instances serve the same embedded files. Hash the media catalog once.
-var staticAssets = sync.OnceValues(func() (*web.Assets, error) {
-	return web.LoadAssets(files, "assets")
-})
-
-//go:embed public/404.html
-var notFound string
-
-//go:embed public/500.html
-var serverError string
-
-type Application struct {
-	http.Handler
-	Sockets *actioncable.Server
+func serviceWorker(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+	http.ServeFileFS(w, r, files, "service-worker.js")
 }
 
-func Routes(db *sql.DB) (*Application, error) {
-	return application(db, nil)
-}
-
-func application(db *sql.DB, lookup accounts.LookupIP) (*Application, error) {
-	static, err := staticAssets()
-	if err != nil {
-		return nil, err
-	}
-	return applicationWithAssets(db, lookup, static)
-}
-
-func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Assets) (*Application, error) {
-	keys, err := boot.WebKeys()
-	if err != nil {
-		return nil, err
-	}
-	key, err := keys.GenerateKey("campfire flash", 32)
-	if err != nil {
-		return nil, err
-	}
-	alerts, err := web.NewFlashStore[controllers.Feedback]("alerts", 5*time.Minute, key)
-	if err != nil {
-		return nil, err
-	}
-	returnKey, err := keys.GenerateKey("campfire sign-in destination", 32)
-	if err != nil {
-		return nil, err
-	}
-	destination, err := web.NewEncryptedCookie[string]("sign_in_destination", returnKey)
-	if err != nil {
-		return nil, err
-	}
-	streamKey, err := keys.GenerateKey("campfire room streams", 32)
-	if err != nil {
-		return nil, err
-	}
-	names, err := signed.New[int64]("room/messages", streamKey)
-	if err != nil {
-		return nil, err
-	}
-	sockets := channels.NewServer(db, names, controllers.SessionCookie)
-	config, err := settings.Load()
-	if err != nil {
-		return nil, err
-	}
-	revision := os.Getenv("GIT_REVISION")
-	base := controllers.ApplicationController{
-		DB:          db,
-		Files:       files,
-		Assets:      static,
-		Alerts:      alerts,
-		Destination: destination,
-		Limits:      cache.NewMemoryCounters(1 << 20),
-		Version:     appVersion(os.Getenv("APP_VERSION"), revision),
-		Revision:    revision,
-		Upgrade:     web.MustLoadApplicationViews(files, web.WithLayout(controllers.UpgradePage, "layouts/application")),
-	}
-	var pushKey string
-	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" {
-		pushKey, err = webpush.ParsePublicKey(key)
-		if err != nil {
-			return nil, fmt.Errorf("VAPID_PUBLIC_KEY: %w", err)
-		}
-	}
-	public := http.NewServeMux()
-	uploads := web.NewUploadLimit(2)
-	r := routes{streams: names, uploads: uploads, pushLookup: lookup, mailLinks: config.MailLinks, fileLimit: config.FileLimit, pushKey: pushKey}
-	root, anchor, forms := r.register(base, public)
-	public.HandleFunc("GET /webmanifest.json", web.Action(controllers.ManifestController{DB: base.DB}, (*controllers.ManifestController).Show))
-	public.HandleFunc("GET /qr_code/{id}", qrCode)
-	public.Handle("GET /assets/{name}", static)
-	public.HandleFunc("GET /service-worker.js", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-cache")
-		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		http.ServeFileFS(w, r, files, "service-worker.js")
-	})
-	public.Handle("GET /cable", sockets)
-	protect := func(next http.Handler) http.Handler {
-		return browserForms(next, uploads, config.FileLimit)
-	}
-	api := web.NewRoutes(http.NewServeMux())
-	bots.Register(api, db, config.FileLimit, uploads, files)
-	dynamic := web.BrowserRoutes(protect, api, root, anchor, forms)
-	public.Handle("/", web.RequestIDs(web.ReportErrors(dynamic)))
-	return &Application{public, sockets}, nil
-}
-
-func appVersion(version, revision string) string {
-	if strings.TrimSpace(version) != "" {
-		return version
-	}
-	if strings.TrimSpace(revision) != "" {
-		return revision
-	}
-	return "0"
-}
-
-func browserForms(handler http.Handler, uploads *web.UploadLimit, limit chat.AttachmentLimit) http.Handler {
+func (r routes) browserForms(handler http.Handler) http.Handler {
 	handler = web.ErrorPages{NotFound: notFound, InternalServerError: serverError}.Handler(handler)
 	const imageFormLimit = max(accounts.AvatarLimit, accounts.LogoLimit) + (64 << 10)
 	forms := web.FormProtection{SessionCookie: controllers.SessionCookie, MaxBytes: (1 << 20) + (64 << 10)}
-	forms.MaxMultipartBytes = max(imageFormLimit, controllers.MessageFormLimit(limit, chat.MaxMessageBody))
+	forms.MaxMultipartBytes = max(imageFormLimit, controllers.MessageFormLimit(r.fileLimit, chat.MaxMessageBody))
 	if os.Getenv("DISABLE_CONTENT_SECURITY_POLICY") != "true" {
 		policy := web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
 		handler = policy.Handler(handler)
 	}
 	// The action checks the administrator before reading the archive.
 	forms.StreamLimits = map[string]int64{"POST " + paths.ImportsPath: math.MaxInt64}
-	return forms.Handler(uploads.Handler(handler))
+	return forms.Handler(r.uploads.Handler(handler))
 }
 
 func ServerHandler(db *sql.DB, trusted string) (*Application, error) {

@@ -356,6 +356,28 @@ a failed route edit caught unwanted reformatting of the application
 controller. Swapping the two import aliases caught a second substitution
 in generated routes.
 
+### Reading the route map
+
+Rails Campfire nests resources in one file. Action Dispatch’s `resources`
+evaluates the nested block before registering member actions. Grail needs
+explicit precedence for crossing patterns. Previously 100 lines of setup
+separated registration from dispatch. [The map](../../examples/campfire/web/routes.go)
+now shows direct handlers, the bot API and browser precedence together.
+[Startup](../../examples/campfire/web/application.go) costs one extra file
+and 24 net lines across both files, including imports.
+
+Counting distinct files beyond the map through the action and inherited
+filters, excluding path constants and domain calls, the split leaves the
+same five for attachments (rooms, messages, attachment, room scope and
+application), three for avatars (users, avatar and application) and three
+for a bot write (bots, message and access). The remaining question is
+whether deriving links can reduce those lookups.
+
+All 27 route captures agreed with Rails. The 26 focused tests included
+five Chromium cases. Bypassing the avatar session filter returned 200
+where `TestProfilePortrait` expects a redirect. A signed-in response
+allowed public caching without issuing cookies.
+
 ## Verification across revisions
 
 At `2be81698`, full verification passed 1,052 required tests with a maximum
