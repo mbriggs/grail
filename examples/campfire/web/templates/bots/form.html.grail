@@ -3,7 +3,7 @@
 	<script type="module" src="/assets/avatar-preview.js"></script>
 {% end %}
 {% render "shared/back", view.BotsPath() %}
-<section class="panel">
+<section class="panel"{% if data.ID != 0 %} style="view-transition-name: chat-bot-{{ data.ID }}"{% end %}>
 	{% if data.Alert != "" %}<p role="alert">{{ data.Alert }}</p>{% end %}
 	{% render "shared/form", view.Submission(data.Action, data.Method).WithFiles() do %}
 		<div class="flex flex-column gap">

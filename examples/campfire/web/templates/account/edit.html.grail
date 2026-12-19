@@ -5,15 +5,15 @@
 {% render "shared/back", data.Back %}
 {% view.Append("nav") do %}
 	<div class="flex align-center gap">
-		<a class="btn" href="{{ view.EmojisPath() }}"><img src="/assets/boost.svg" alt="" width="20" height="20"><span class="for-screen-reader">Custom emoji</span></a>
+		<a class="btn" href="{{ view.EmojisPath() }}" style="view-transition-name: custom-emoji"><img src="/assets/boost.svg" alt="" width="20" height="20"><span class="for-screen-reader">Custom emoji</span></a>
 		{% if data.Admin %}
-			<a class="btn" href="{{ view.NewImportPath() }}"><img src="/assets/messages-add.svg" alt="" width="20" height="20"><span class="for-screen-reader">Import from Slack or Discord</span></a>
-			<a class="btn" href="{{ view.BotsPath() }}"><img src="/assets/bot.svg" alt="" width="20" height="20"><span class="for-screen-reader">Chat bots</span></a>
-			<a class="btn" href="{{ view.EditStylesPath() }}"><img src="/assets/art.svg" alt="" width="20" height="20"><span class="for-screen-reader">Custom CSS</span></a>
+			<a class="btn" href="{{ view.NewImportPath() }}" style="view-transition-name: import"><img src="/assets/messages-add.svg" alt="" width="20" height="20"><span class="for-screen-reader">Import from Slack or Discord</span></a>
+			<a class="btn" href="{{ view.BotsPath() }}" style="view-transition-name: chat-bots"><img src="/assets/bot.svg" alt="" width="20" height="20"><span class="for-screen-reader">Chat bots</span></a>
+			<a class="btn" href="{{ view.EditStylesPath() }}" style="view-transition-name: custom-styles"><img src="/assets/art.svg" alt="" width="20" height="20"><span class="for-screen-reader">Custom CSS</span></a>
 		{% end %}
 	</div>
 {% end %}
-<section class="panel txt-align-center flex flex-column gap">
+<section style="view-transition-name: account-settings" class="panel txt-align-center flex flex-column gap">
 	{% if data.Admin %}
 		{% render "shared/photo", view.LogoControl() %}
 		{% render "shared/form", view.Submission(view.AccountPath(), "PATCH") do %}

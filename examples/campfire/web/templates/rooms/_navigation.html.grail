@@ -18,12 +18,12 @@
 		</nav>
 	{% end %}
 	{% if view.CanCreateRooms %}
-		<a href="{{ view.NewOpenRoomPath() }}">New Chat Room</a>
+		<a href="{{ view.NewOpenRoomPath() }}" style="view-transition-name: new-room">New Chat Room</a>
 	{% end %}
 	<footer>
 		<a href="{{ view.PeoplePath() }}">People</a>
-		<a href="{{ view.ProfilePath() }}">Edit profile</a>
-		<a href="{{ view.EditAccountPath() }}">Invite people</a>
+		<a href="{{ view.ProfilePath() }}" style="view-transition-name: avatar-{{ view.UserID }}">Edit profile</a>
+		<a href="{{ view.EditAccountPath() }}" style="view-transition-name: account-settings">Invite people</a>
 	</footer>
 </aside>
 <script type="module" src="/assets/room.js"></script>

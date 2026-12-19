@@ -1,5 +1,5 @@
 {% render "shared/back", view.EditAccountPath() %}
-<section class="panel panel--wide txt-align-center flex flex-column position-relative">
+<section style="view-transition-name: chat-bots" class="panel panel--wide txt-align-center flex flex-column position-relative">
 	<div class="panel__button">{% render "shared/translate", view.BotsHelp() %}</div>
 	<div class="pad-inline-double center">
 		<h1 class="margin-none">Chat bots</h1>
@@ -13,7 +13,7 @@
 					<header class="flex align-center gap">
 						<figure class="avatar flex-item-no-shrink" style="--avatar-size: 2.65em"><img src="{{ bot.Avatar }}" alt="" loading="lazy"></figure>
 						<strong class="txt-large overflow-ellipsis">{{ bot.Name }}</strong>
-						<a class="btn btn--icon flex-item-justify-end" href="{{ view.Paths.Edit(bot.ID) }}" aria-label="Edit {{ bot.Name }}"><img src="/assets/pencil.svg" alt="" width="20" height="20"></a>
+						<a class="btn btn--icon flex-item-justify-end" href="{{ view.Paths.Edit(bot.ID) }}" style="view-transition-name: chat-bot-{{ bot.ID }}" aria-label="Edit {{ bot.Name }}"><img src="/assets/pencil.svg" alt="" width="20" height="20"></a>
 					</header>
 					{% for room in bot.Rooms %}
 						<fieldset class="gap max-width min-width pad border border-radius">

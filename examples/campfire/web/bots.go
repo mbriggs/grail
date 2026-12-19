@@ -60,6 +60,7 @@ func (c *Bots) Commands(id int64, key string) []command {
 }
 
 type botForm struct {
+	ID int64
 	accounts.BotEdit
 	AvatarPath, Alert, Action, Method, KeyPath string
 }
@@ -76,7 +77,7 @@ func (c *Bots) Edit(ctx context.Context, id int64) (botForm, error) {
 	if err != nil {
 		return botForm{}, err
 	}
-	return botForm{BotEdit: edit, Action: c.Paths.Show(id), KeyPath: c.Paths.Show(id) + "/key", Method: "PATCH", AvatarPath: avatar, Alert: c.feedback().Alert}, nil
+	return botForm{ID: id, BotEdit: edit, Action: c.Paths.Show(id), KeyPath: c.Paths.Show(id) + "/key", Method: "PATCH", AvatarPath: avatar, Alert: c.feedback().Alert}, nil
 }
 
 type botInput struct {

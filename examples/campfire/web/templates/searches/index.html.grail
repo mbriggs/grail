@@ -29,9 +29,9 @@
 	{{ view.SearchCards(data.Posts) }}
 </div>
 {% render "shared/form", view.Submission(view.SearchesPath(), "POST") do %}
-	<a href="{{ data.Exit }}" aria-label="Exit search"><img src="/assets/arrow-left.svg" width="20" height="20" alt=""></a>
+	<a href="{{ data.Exit }}" aria-label="Exit search" style="view-transition-name: input-switcher"><img src="/assets/arrow-left.svg" width="20" height="20" alt=""></a>
 	<div class="search-input">
-		<img src="/assets/search.svg" alt="" width="20" height="20">
+		<img src="/assets/search.svg" alt="" style="view-transition-name: input-btn" width="20" height="20">
 		<input type="text" role="searchbox" aria-label="Search" autofocus required name="q" value="{{ data.Input }}">
 		<a href="{{ view.SearchesPath() }}" role="button" aria-label="Clear search field"><img src="/assets/remove.svg" alt="" width="14" height="14"></a>
 		<button type="submit" aria-label="Submit search"><img src="/assets/arrow-up.svg" alt="" width="14" height="14"></button>

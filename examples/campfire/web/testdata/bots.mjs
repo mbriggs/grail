@@ -13,7 +13,14 @@ try {
   page.setDefaultTimeout(5000)
   const click = name => page.getByRole("button",{name,exact:true}).or(page.getByRole("link",{name,exact:true})).click()
   const command = page.locator(".bot input").first()
-  const edit = () => click("Edit Bender")
+  const transitionName = element => element.evaluate(el => getComputedStyle(el).viewTransitionName)
+  const edit = async () => {
+    const link = page.getByRole("link",{name:"Edit Bender"})
+    assert.equal(await transitionName(link), "chat-bot-3")
+    await link.click()
+    await page.waitForURL(url+"/account/bots/3/edit")
+    assert.equal(await transitionName(page.locator(".panel")), "chat-bot-3")
+  }
   const reset = () => click("Generate a new key")
   async function panel(name, check) {
     for (const [width,colorScheme] of [[1280,"light"],[375,"dark"]]) {
@@ -29,6 +36,8 @@ try {
     }
   }
   async function checkForm(name) {
+    await page.waitForFunction(() => window.transitionFinished !== undefined)
+    await page.evaluate(() => window.transitionFinished)
     assert.ok(await page.getByLabel("Name the bot").evaluate(el=>el===document.activeElement))
     await panel(name,async () => {
       assert.ok((await page.locator("#preview").boundingBox()).width>=90)
@@ -42,8 +51,23 @@ try {
       await translate.click()
     }
   }
-  await page.goto(url+"/account/edit")
-  await click("Chat bots")
+  await page.addInitScript(() => {
+    addEventListener("pagereveal", event => {
+      window.transitionFinished = event.viewTransition?.finished ?? true
+      window.transitionReady = event.viewTransition?.ready.then(() => true, () => false) ?? false
+    })
+  })
+  for (const reducedMotion of ["reduce", "no-preference"]) {
+    await page.emulateMedia({reducedMotion})
+    await page.goto(url+"/account/edit")
+    const bots = page.getByRole("link",{name:"Chat bots"})
+    assert.equal(await transitionName(bots), "chat-bots")
+    await bots.click()
+    await page.waitForURL(url+"/account/bots")
+    assert.equal(await transitionName(page.locator(".panel")), "chat-bots")
+    await page.waitForFunction(() => window.transitionReady !== undefined)
+    assert.equal(await page.evaluate(() => window.transitionReady), reducedMotion === "no-preference")
+  }
   await click("Add a chat bot")
   await checkForm("bot-new")
   await page.getByLabel("Name the bot").fill("Invalid")

@@ -15,7 +15,7 @@ import (
 type RoomForms struct {
 	ApplicationController
 	Kind   string
-	roomID int64
+	RoomID int64
 }
 
 var roomPage = web.Page("rooms/form", (*RoomForms).Form)
@@ -44,7 +44,7 @@ func (*RoomForms) Filters() web.Filters[*RoomForms] {
 
 func (c *RoomForms) requireRoomID(context.Context) (web.Response, error) {
 	var err error
-	c.roomID, err = web.ID(c.Request)
+	c.RoomID, err = web.ID(c.Request)
 	return c.roomResult(nil, err)
 }
 
@@ -71,7 +71,7 @@ func (c *RoomForms) Form(ctx context.Context) (roomForm, error) {
 	if err != nil {
 		return roomForm{}, err
 	}
-	id := c.roomID
+	id := c.RoomID
 	form := roomForm{
 		Back: back, Editable: id == 0, Name: "New room",
 		Open: c.Kind == chat.Open, Direct: c.Kind == chat.Direct,
@@ -110,7 +110,7 @@ func (c *RoomForms) Form(ctx context.Context) (roomForm, error) {
 }
 
 func (c *RoomForms) Destroy(ctx context.Context) (web.Response, error) {
-	return c.destroyRoom(ctx, c.roomID, c.Kind)
+	return c.destroyRoom(ctx, c.RoomID, c.Kind)
 }
 
 func (c *RoomForms) Edit(ctx context.Context) (web.Response, error) {
@@ -118,7 +118,7 @@ func (c *RoomForms) Edit(ctx context.Context) (web.Response, error) {
 }
 
 func (c *RoomForms) Show(ctx context.Context) (web.Response, error) {
-	room, err := chat.SharedRoom(ctx, c.DB, c.UserID, c.roomID)
+	room, err := chat.SharedRoom(ctx, c.DB, c.UserID, c.RoomID)
 	if err != nil {
 		return c.roomResult(nil, err)
 	}
@@ -145,7 +145,7 @@ func (c *RoomForms) Save(ctx context.Context) (web.Response, error) {
 	if !ok {
 		return web.Head(400), nil
 	}
-	room, err := change.Save(ctx, c.DB, c.UserID, c.roomID)
+	room, err := change.Save(ctx, c.DB, c.UserID, c.RoomID)
 	if report.IsOnly(err, chat.ErrRoomInput) {
 		return c.rejected(ctx, change, err)
 	}

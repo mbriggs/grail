@@ -36,7 +36,7 @@
 		<button type="button"><span class="file-thumbnail"></span><bdi><span></span><span></span></bdi> ×</button>
 	</div>
 </template>
-<a href="{{ view.SearchesPath() }}" class="search-link btn btn--icon" aria-label="Search"><img src="/assets/search.svg" width="20" height="20" alt=""></a>
+<a href="{{ view.SearchesPath() }}" class="search-link btn btn--icon" style="view-transition-name: input-switcher" aria-label="Search"><img src="/assets/search.svg" width="20" height="20" alt=""></a>
 {% render "shared/form", view.Submission(data.Action, "POST") do %}
 	<input type="file" id="files" data-limit="{{ data.FileLimit }}" data-limit-label="{{ data.FileLimit.Label() }}" multiple hidden>
 	<div id="pending-files">
@@ -49,7 +49,7 @@
 		<div id="picked-files" aria-live="polite"></div>
 	</div>
 	<label for="composer">Message</label>
-	<img class="composer-hint" src="/assets/messages-outlined.svg" width="22" height="22" alt="">
+	<img class="composer-hint" style="view-transition-name: input-btn" src="/assets/messages-outlined.svg" width="22" height="22" alt="">
 	{% render "messages/prompts", view.Prompts(data.ID, data.HasEmoji) %}
 	<textarea id="composer" name="message[body]" required></textarea>
 	<button type="button" id="attach" aria-label="Attach files" hidden><img src="/assets/attachment.svg" width="22" height="22" alt=""></button>

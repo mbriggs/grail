@@ -14,7 +14,7 @@
 		</button>
 	{% end %}
 {% end %}
-<section class="panel flex flex-column gap">
+<section class="panel flex flex-column gap" style="view-transition-name: avatar-{{ view.UserID }}">
 	{% render "shared/install", view.Platform() %}
 	<turbo-frame id="profile-avatar">
 		{% render "shared/alert", data.Alert %}
