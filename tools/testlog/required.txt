@@ -957,6 +957,7 @@ github.com/mbriggs/grail/examples/campfire/chat.TestMessageMediaType
 github.com/mbriggs/grail/examples/campfire/chat.TestAttachmentProbe
 github.com/mbriggs/grail/examples/campfire/chat.TestAttachmentSize
 github.com/mbriggs/grail/examples/campfire/chat.TestMessageFileParts
+github.com/mbriggs/grail/examples/campfire/chat.TestAttachmentEditRollback
 github.com/mbriggs/grail/examples/campfire/chat.TestAttachmentPartReuse
 github.com/mbriggs/grail/examples/campfire/web.TestAttachmentAccess
 github.com/mbriggs/grail/examples/campfire/web.TestLargeMessageFile

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -124,6 +125,49 @@ func TestMessageFileParts(t *testing.T) {
 	}
 	if n, err := src.Read(span[:]); n != 0 || !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(n, err)
+	}
+}
+
+func TestAttachmentEditRollback(t *testing.T) {
+	for step, fault := range map[string]string{
+		"chunk":   "CREATE TRIGGER reject BEFORE UPDATE ON message_file_parts BEGIN SELECT RAISE(ABORT,'offline'); END",
+		"caption": "CREATE TRIGGER reject BEFORE UPDATE OF body ON messages BEGIN SELECT RAISE(ABORT,'offline'); END",
+		// Only the explicit reindex writes to the temporary table. Inspect
+		// the real FTS index through main after the failed edit.
+		"search": "CREATE TEMP TABLE message_search_index(body TEXT CONSTRAINT offline CHECK(0))",
+	} {
+		t.Run(step, func(t *testing.T) {
+			db, _ := presenceDB(t)
+			db.SetMaxOpenConns(1)
+			ctx := t.Context()
+			original := Draft{Body: "Original", File: upload("old.txt", []byte("old"))}
+			if _, err := original.Publish(ctx, db, 1, 1, func(Post) ([]byte, error) { return []byte("append"), nil }); err != nil {
+				t.Fatal(err)
+			}
+			before, err := MessageFiles.Find(ctx, db, 1)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := db.Exec(fault); err != nil {
+				t.Fatal(err)
+			}
+			author := MessageRef{Viewer: accounts.Viewer{UserID: 1}, Room: 1, ID: 1}
+			edit := Draft{Body: "Changed", File: upload("new.txt", []byte("new"))}
+			_, err = author.Update(ctx, db, edit, func(Post) ([]byte, error) {
+				t.Fatal("rendered failed edit")
+				return nil, nil
+			})
+			if err == nil || !strings.Contains(err.Error(), "offline") {
+				t.Fatalf("expected injected failure, got %v", err)
+			}
+			var body, name, id, data, indexed string
+			err = db.QueryRow(`SELECT m.body,f.filename,f.file_id,p.data,i.body FROM messages m
+ JOIN message_files f ON f.message_id=m.id JOIN message_file_parts p ON p.message_id=m.id
+ JOIN main.message_search_index i ON i.rowid=m.id WHERE m.id=1`).Scan(&body, &name, &id, &data, &indexed)
+			if err != nil || body != "Original" || name != "old.txt" || id != before.FileID || data != "old" || indexed != "Original" {
+				t.Fatalf("after rollback: %q %q same identity=%t %q %q %v", body, name, id == before.FileID, data, indexed, err)
+			}
+		})
 	}
 }
 
