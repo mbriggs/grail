@@ -36,6 +36,9 @@ export function group(post) {
 // Message links navigate outside the editing frame.
 customElements.define("message-content", class extends HTMLElement {
   connectedCallback() {
+    // A live edit can add, replace or remove the file behind an open menu.
+    const menu = this.closest("article")?.querySelector("message-actions:popover-open")
+    if (menu && (this.querySelector("message-file") || menu.querySelector("a[download]"))) menu.hidePopover()
     // A cached message is shared. Match the resolved identity here, even
     // when an edit replaces only the body and leaves the article in place.
     const viewer = this.closest("[data-viewer]")?.dataset.viewer
@@ -99,7 +102,6 @@ customElements.define("message-actions", class extends HTMLElement {
       this.dispose = reset
       const file = article.querySelector("message-file a.message-file")
       if (file) {
-        this.querySelector(".reply")?.remove()
         const download = document.createElement("a")
         download.href = file.href
         download.download = file.download

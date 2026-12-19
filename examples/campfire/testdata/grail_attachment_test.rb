@@ -1,6 +1,34 @@
 require "application_system_test_case"
 
 class GrailAttachmentTest < ApplicationSystemTestCase
+  test "detaching a file changes the available message actions" do
+    sign_in "jz@37signals.com"
+    room = rooms(:designers)
+    message = room.messages.create_with_attachment! creator: users(:jz), client_message_id: "detach",
+      body: "Original", attachment: { io: file_fixture("moon.jpg").open, filename: "moon.jpg", content_type: "image/jpeg" }
+    join_room room
+    within_message message do
+      reveal_message_actions
+      assert_selector "[aria-label='Download']"
+      assert_no_selector "[aria-label='Reply']"
+      execute_script <<~JS, room_message_path(room, message)
+        const headers = {}
+        const token = document.querySelector('meta[name="csrf-token"]')
+        if (token) headers["X-CSRF-Token"] = token.content
+        fetch(arguments[0], {method:"PATCH", headers, body:new URLSearchParams({"message[attachment]":""})})
+      JS
+      assert_selector "[data-reply-target='body']", text: "Original"
+      # The broadcast replaces the presentation alone, leaving the old menu.
+      assert_selector "[aria-label='Download']", visible: :all
+    end
+    join_room room
+    within_message message do
+      reveal_message_actions
+      assert_selector "[aria-label='Reply']"
+      assert_no_selector "[aria-label='Download']", visible: :all
+    end
+  end
+
   # Use the same upload and viewports as web/testdata/files.mjs.
   test "room thumbnail and full size viewer" do
     browser = page.driver.browser

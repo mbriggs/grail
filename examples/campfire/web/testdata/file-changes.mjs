@@ -1,10 +1,9 @@
 import {deleteFrom, messageAction, post, readers, replace} from "./actions.mjs"
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {launch} from "./media-browser.mjs"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const [url,token,second] = process.argv.slice(2)
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launch()
 try {
   const {page,other} = await readers(browser,url,token,second)
   const errors = []
@@ -34,6 +33,16 @@ try {
   await card.getByRole("link",{name:"Close editor and discard changes"}).click()
   await card.locator(file).waitFor()
 
+  // The second reader keeps the same message and lazy menu across edits.
+  const remote = other.locator("#message_"+id)
+  const options = remote.getByRole("button",{name:"Message options"})
+  const menu = remote.locator("message-actions")
+  const download = menu.getByRole("link",{name:"Download",exact:true})
+  const reply = menu.getByRole("button",{name:"Reply"})
+  await options.click()
+  await download.waitFor()
+  assert.equal(await reply.count(),0)
+
   const detached = await session.patch(url+path,{maxRedirects:0,form:{
     authenticity_token:csrf, "message[attachment]":""
   }})
@@ -43,8 +52,17 @@ try {
     await content.filter({hasText:"Original"}).waitFor()
     assert.equal(await content.locator(file).count(),0)
   }
+  assert.equal(await menu.isVisible(),false,"removed attachment still has an open menu")
+  await options.click()
+  assert.equal(await download.count(),0)
+  await reply.click()
+  await other.locator("#composer [contenteditable=true]").filter({hasText:"Original"}).waitFor()
   assert.equal((await attach()).status(),302)
   await card.locator(file).waitFor()
+  await remote.locator("message-content").locator(file).waitFor()
+  await options.click()
+  await download.waitFor()
+  assert.equal(await reply.count(),0)
   await messageAction(card,"Edit message")
   await card.locator(".message__body-content--editing").locator(file).waitFor()
   await deleteFrom(page,session,path)

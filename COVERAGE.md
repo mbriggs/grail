@@ -6353,8 +6353,10 @@ author and permalink. Without Campfire’s Lexxy citation node, sending
 dropped the cite. Once's two reply tests and room draft test passed
 31 assertions. Grail confirms before replacing a draft and quotes
 mentions as literal text. Rails Campfire’s MessageMenuTest excludes Reply
-on file posts. TestBrowserMessageFiles also checks that adding a file
-through a live edit closes the open menu and removes Reply on reopening.
+on file posts. After removal, [Rails keeps Download until reload](examples/campfire/testdata/grail_attachment_test.rb).
+[Grail’s second reader](examples/campfire/web/testdata/file-changes.mjs)
+can immediately quote the caption. Reattaching the file restores Download
+and hides Reply. The original code left the stale menu open.
 
 [Composer](examples/campfire/web/testdata/composer.mjs) and
 [delivery](examples/campfire/web/testdata/delivery.mjs) cover per-account

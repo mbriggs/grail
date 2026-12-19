@@ -3,8 +3,6 @@ import "./audio.js"
 // Leave the download link usable without script or a native share sheet.
 customElements.define("message-file", class extends HTMLElement {
   connectedCallback() {
-    // A streamed replacement invalidates the open menu's download and share targets.
-    this.closest("article")?.querySelector("message-actions:popover-open")?.hidePopover()
     const link = this.querySelector("a[download]")
     const preview = link.querySelector("img")
     if (preview) {
