@@ -273,6 +273,14 @@ the finished application after cutover.
 - [ ] Reopen earlier decisions when the finished application supplies new
   evidence, including [controller generation](../DECISIONS.md#d126-keep-typed-controller-bindings-and-explicit-path-filters).
   State what changed since the earlier trial and retest its failure cases.
+- [ ] Trial optional generation of typed path helpers separately from
+  controller wiring. Derive links for handlers, templates and workers
+  from one route declaration. Compare [today’s helpers](research/campfire.md#worker-links-and-route-declarations)
+  with nested room messages, emailed tokens and a generated shop. Move a
+  parent, rename a wildcard and test escaping and stale output. Count the
+  declarations, overrides and regeneration steps. Workers must build links
+  without starting the router. [Removing a route](../DECISIONS.md#d125-keep-route-exposure-in-executable-application-code)
+  must take effect immediately even with stale generated files.
 - [ ] Require concrete before-and-after application code, verification in
   a second app and [all eight design measures](../DESIGN.md#evaluating-a-change)
   for each proposed framework improvement. Drop proposals without a
