@@ -5891,6 +5891,12 @@ Without Playwright the same rehearsal passed all 1,043 required checks
 and 152 Rails comparisons, including separate passes for `TestUserAgentInfo`
 and `TestRouteGroupProtection` in the Go suite.
 
+The external verifier now checks the supplementary map by name. Replaying
+the full browser log with both ports required 55 additional tests. The
+standalone rehearsal required 29 more. Renaming `TestBrowserGroupPing`
+or `TestCachedShortcode` throughout its log preserved every dependency
+count and failed verification for the missing test.
+
 Use `inventory.rb all GO_TEST_JSON` to check all eleven maps. A truncated
 log, a simulated skip and removal of the TestAdminReset pass each failed
 the check. The final 59 Rails controller cases passed 297 assertions.

@@ -258,8 +258,12 @@ package skip for directories with no test files. The checker distinguishes
 these by Go's `[no test files]` diagnostic. The runner requires
 [minimum counts](tools/testlog/reference.go) of distinct passing tests
 that reported each live dependency. Repeated lookups, nested checks and
-repeat runs cannot inflate a count. A replacement comparison may still
-hide a deleted one. Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
+repeat runs cannot inflate a count. Counts alone can hide a deleted test.
+The external run also requires each named target in the [Campfire
+comparison list](tools/testlog/testdata/campfire-reference.txt) to pass on
+every run. Without Playwright it excludes only the browser targets.
+
+Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
 package directory to include Chrome. Install the Trix version pinned in
 Rails' yarn.lock beside it with
 `npm install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5`.

@@ -37,6 +37,19 @@ func TestSkipPolicy(t *testing.T) {
 
 func TestReferenceCounts(t *testing.T) {
 	t.Run("browser dependencies", checkBrowserReferences)
+	t.Run("named Campfire comparisons", func(t *testing.T) {
+		req := requirements{required: make(map[testKey]bool)}
+		standalone := testKey{"github.com/mbriggs/grail/examples/campfire/web", "TestCachedShortcode"}
+		browser := testKey{"github.com/mbriggs/grail/actioncable", "TestBrowserStreamRevocation"}
+		req.requireCampfire(false)
+		if !req.required[standalone] || req.required[browser] {
+			t.Fatal("wrong standalone comparisons")
+		}
+		req.requireCampfire(true)
+		if !req.required[standalone] || !req.required[browser] {
+			t.Fatal("missing browser or standalone comparison")
+		}
+	})
 	const run = `{"Action":"attr","Package":"p","Test":"TestA/sub","Key":"grail.reference","Value":"GRAIL_RAILS_ROOT"}
 {"Action":"attr","Package":"p","Test":"TestA","Key":"grail.reference","Value":"GRAIL_RAILS_ROOT"}
 {"Action":"pass","Package":"p","Test":"TestA/sub"}

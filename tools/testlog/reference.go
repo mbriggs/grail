@@ -1,10 +1,39 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 )
+
+// Reference counts alone cannot tell whether a specific Campfire workflow
+// ran. Require each mapped counterpart, including tests outside required.txt.
+//
+//go:embed testdata/campfire-reference.txt
+var campfireReferences string
+
+func (req *requirements) requireCampfire(browser bool) {
+	for line := range strings.SplitSeq(campfireReferences, "\n") {
+		fields := strings.Fields(line)
+		if len(fields) == 0 || fields[0] == "#" {
+			continue
+		}
+		// The first column identifies the historical case.
+		for _, target := range fields[1:] {
+			pkg, name, _ := strings.Cut(target, ".")
+			if !browser && browserTest(name) {
+				continue
+			}
+			req.required[testKey{"github.com/mbriggs/grail/" + pkg, name}] = true
+		}
+	}
+}
+
+func browserTest(name string) bool {
+	return strings.HasPrefix(name, "TestBrowser") || strings.HasPrefix(name, "TestLiveBrowsers")
+}
 
 // Count passing top-level tests that actually used each reference. One
 // comparison can need multiple dependencies or consult one several times.

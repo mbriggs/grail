@@ -80,7 +80,9 @@ func run(args []string, in io.Reader, out, diagnostics io.Writer) int {
 	}
 	req.noSkips = noSkips || external
 	if external {
-		req.references = referenceCounts(os.Getenv("GRAIL_PLAYWRIGHT") != "")
+		browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
+		req.references = referenceCounts(browser)
+		req.requireCampfire(browser)
 	}
 	if err := checkWith(in, diagnostics, os.Getenv, req); err != nil {
 		fmt.Fprintln(diagnostics, err)
