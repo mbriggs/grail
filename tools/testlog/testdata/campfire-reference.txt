@@ -33,12 +33,12 @@ internal/campfirepg.TestBrowserRevocationDuringRender actioncable.TestBrowserStr
 
 # Rails comparisons and captured traces
 # The PostgreSQL prototype's joined session snapshot is specific to its schema.
-internal/campfirepg.TestRailsSessionSnapshot examples/campfire/web.TestResetAccess examples/campfire/web.TestSocketSession
+internal/campfirepg.TestRailsSessionSnapshot examples/campfire/web.TestResetAccess examples/campfire/web.TestSocketSession examples/campfire/accounts.TestSessionHandoff
 internal/campfirepg.TestRailsTrace examples/campfire/web.TestFirstRun examples/campfire/web.TestSessions
-internal/campfirepg.TestRailsRoomSubscriptions actioncable.TestRailsReplay examples/campfire/web.TestSocketSession
-internal/campfirepg.TestRailsMembershipSets record.TestRailsMembershipBinds
+internal/campfirepg.TestRailsRoomSubscriptions actioncable.TestRailsReplay examples/campfire/web.TestSocketSession examples/campfire/web.TestBrowserCampfire examples/campfire/web.TestBrowserModeration examples/campfire/web.TestMessageDelivery
+internal/campfirepg.TestRailsMembershipSets record.TestRailsMembershipBinds examples/campfire/chat.TestRoomMembershipRevision examples/campfire/chat.TestRoomGrantRollback examples/campfire/chat.TestLargeRoomMembership
 internal/campfirepg.TestRailsAttachmentOrientation examples/campfire/web.TestRailsAttachmentOrientation
-internal/campfirepg/web.TestRailsInlineReferences richtext.TestRailsAttachments
+internal/campfirepg/web.TestRailsInlineReferences richtext.TestRailsAttachments examples/campfire/chat.TestMovedMention examples/campfire/chat.TestMentionPortraits examples/campfire/chat.TestRoomMentions examples/campfire/chat.TestEmojiAttachments
 internal/campfirepg/web.TestRailsRoomPatterns examples/campfire/web.TestRoomPatterns
 internal/campfirepg/web.TestRailsAppearance examples/campfire/web.TestRailsAppearance
 internal/campfirepg/web.TestRailsPermalink examples/campfire/chat.TestRailsPermalink
@@ -50,7 +50,8 @@ internal/campfirepg.TestSimultaneousSetup examples/campfire/accounts.TestSetupRa
 internal/campfirepg.TestStaleSignIn examples/campfire/accounts.TestSessionCredentialFence
 internal/campfirepg.TestInvalidRegistration examples/campfire/web.TestRegistrationFields examples/campfire/accounts.TestRegistrationPassword
 internal/campfirepg.TestCredentialRollback examples/campfire/accounts.TestCredentialCommit
-internal/campfirepg.TestRegistrationCommitBoundary examples/campfire/accounts.TestSetupRollback
+# Rails verifies stateless email links. Consumption of token rows was fixture-specific.
+internal/campfirepg.TestRegistrationCommitBoundary examples/campfire/accounts.TestVerifiedJoinCommit examples/campfire/web.TestVerifiedSignup examples/campfire/web.TestInvitation
 internal/campfirepg/web.TestReturnPath examples/campfire/web.TestBrowserLogin examples/campfire/web.TestSessionTransfer examples/campfire/web.TestPasswordRecovery web.TestReturnTo web.TestEncryptedCookie
 internal/campfirepg.TestInvitationTrace examples/campfire/web.TestInvitation examples/campfire/web.TestVerifiedSignup
 internal/campfirepg.TestVerificationLifetime examples/campfire/accounts.TestVerificationExpiry examples/campfire/accounts.TestDelayedAccountMail

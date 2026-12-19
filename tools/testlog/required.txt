@@ -719,6 +719,7 @@ github.com/mbriggs/grail/job/sqlite.TestSQLiteExecSupervisor
 github.com/mbriggs/grail/examples/campfire/accounts.TestSetupRace
 github.com/mbriggs/grail/examples/campfire/accounts.TestInvitationRecheck
 github.com/mbriggs/grail/examples/campfire/accounts.TestVerificationExpiry
+github.com/mbriggs/grail/examples/campfire/accounts.TestVerifiedJoinCommit
 github.com/mbriggs/grail/examples/campfire/accounts.TestSetupRollback
 github.com/mbriggs/grail/examples/campfire/web.TestPagePolicy
 github.com/mbriggs/grail/examples/campfire/web.TestFirstRun

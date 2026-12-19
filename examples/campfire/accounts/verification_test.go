@@ -61,3 +61,78 @@ func TestInvitationRecheck(t *testing.T) {
 		t.Fatal(n, err)
 	}
 }
+
+// A verified address can have several live links. Only one request may
+// commit the account, open-room grants and session.
+func TestVerifiedJoinCommit(t *testing.T) {
+	db, _ := presenceDB(t)
+	db.SetMaxOpenConns(2)
+	ctx := t.Context()
+	links, err := NewMailLinks(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	invite, err := Invitations.Find(ctx, db, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := Registration{Name: "Bea", Email: "bea@example.org", Password: "secret", Avatar: []byte("photo")}
+	var proofs [2]string
+	for i := range proofs {
+		proofs[i], err = links.invitations.EncryptURL(verification{input.Email, invite.Code}, time.Now().Add(time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := db.Exec("UPDATE accounts SET verify_email_addresses=1"); err != nil {
+		t.Fatal(err)
+	}
+	check := func(want int) {
+		t.Helper()
+		var users, sessions, memberships, avatars int
+		err := db.QueryRow(`SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM sessions),
+ (SELECT count(*) FROM memberships), (SELECT count(*) FROM avatars)`).Scan(&users, &sessions, &memberships, &avatars)
+		if err != nil || users != 2+want || sessions != 1+want || memberships != 2+want || avatars != want {
+			t.Fatalf("after %d joins: users=%d sessions=%d memberships=%d avatars=%d err=%v", want, users, sessions, memberships, avatars, err)
+		}
+	}
+	for _, fault := range []string{
+		"BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'session unavailable'); END",
+		"AFTER INSERT ON users BEGIN UPDATE users SET email_address=NEW.email_address WHERE id=1; END",
+	} {
+		if _, err := db.Exec("CREATE TRIGGER fail_join " + fault); err != nil {
+			t.Fatal(err)
+		}
+		token, err := links.Join(ctx, db, invite.Code, proofs[0], input)
+		if token != "" || err == nil || errors.Is(err, ErrRegistered) {
+			t.Fatalf("misclassified %s: %v", fault, err)
+		}
+		check(0)
+		if _, err := db.Exec("DROP TRIGGER fail_join"); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	type result struct {
+		session string
+		err     error
+	}
+	done := make(chan result, len(proofs))
+	start := make(chan struct{})
+	for _, proof := range proofs {
+		go func() {
+			<-start
+			session, err := links.Join(ctx, db, invite.Code, proof, input)
+			done <- result{session, err}
+		}()
+	}
+	close(start)
+	winner, loser := <-done, <-done
+	if winner.err != nil {
+		winner, loser = loser, winner
+	}
+	if winner.err != nil || winner.session == "" || !errors.Is(loser.err, ErrRegistered) || loser.session != "" {
+		t.Fatalf("expected one successful signup and one duplicate: %v, %v", winner.err, loser.err)
+	}
+	check(1)
+}

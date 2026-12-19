@@ -8,11 +8,18 @@ async function watchRoom(page, stream) {
     const {cable} = await import("/assets/turbo.min.js")
     const consumer = await cable.getConsumer()
     const socket = consumer.connection.webSocket
+    const subscriptions = consumer.subscriptions
+    const kept = subscriptions.subscriptions.find(s => JSON.parse(s.identifier).channel === "RoomMessagesChannel")
+    if (!kept) throw Error("missing All Talk subscription")
     const events = []
     consumer.subscriptions.create({channel:"RoomMessagesChannel", signed_stream_name}, {
       connected() { events.push("connected") },
       disconnected({willAttemptReconnect}) { events.push(willAttemptReconnect ? "retry" : "closed") },
-      rejected() { events.push(socket === consumer.connection.webSocket ? "rejected" : "rejected on new socket") },
+      rejected() {
+        if (subscriptions.findAll(this.identifier).length) events.push("retained Library")
+        if (subscriptions.findAll(kept.identifier)[0] !== kept) events.push("lost All Talk")
+        events.push(socket === consumer.connection.webSocket ? "rejected" : "rejected on new socket")
+      },
       received() { events.push("received") }
     })
     return events

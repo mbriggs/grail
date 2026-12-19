@@ -3291,15 +3291,18 @@ One array succeeds. Tests cover nil, empty and repeated values, NULL
 under negation, input mutation, alias qualification, placeholder reuse,
 missing columns and SQLite rejection.
 
-[Campfire](internal/campfirepg/membership_test.go) saves a closed room
-with 65,536 distinct members, checks every ID and reduces it to two
-using 65,536 entries. The second user loses this membership but keeps
-one in a different room. Removing the room condition with a Go overlay
-deleted that second membership and failed the test.
+[SQLite](examples/campfire/chat/membership_test.go) and the
+[PostgreSQL fixture](internal/campfirepg/membership_test.go) save a closed
+room with 65,536 distinct members, check every ID and reduce it to two
+using 65,536 entries. The second user keeps a membership in another room.
+Removing the PostgreSQL room condition with a Go overlay lost that membership.
 
-An open room keeps its original name, sole membership and preference when a
-proposed closed room has no members, a missing user or an inactive user.
-The last two cases also include a valid new user whose grant must roll back.
+Rails Campfire’s `Rooms::ClosedsController` filters IDs with `where` and
+`where.not`. Duplicate IDs collapse, missing IDs drop out and an empty
+list revokes everyone. Grail also collapses duplicates. To prevent partial
+grants and accidental lockout, it rejects empty lists and missing or
+inactive users. TestRoomGrantRollback checks that the name, room type,
+both memberships and preferences survive a rejected change.
 
 [TestRailsMembershipBinds](record/membership_rails_test.go) compares
 EqAny and its negation with Active Record on PostgreSQL for empty lists,
@@ -3307,8 +3310,7 @@ duplicates, bigint IDs and 65,536 distinct IDs. Binding SQL NULL for
 an empty array lost all four rows under negation and failed the test.
 The [association writer](internal/campfirepg/testdata/membership.rb)
 rejects missing IDs and can violate a unique index on duplicates.
-Rails Campfire uses filtered queries instead. The large write runs
-through the Go domain operation, outside the HTTP form limits.
+The large write uses the domain operation outside the HTTP form limits.
 
 [BenchmarkMembershipBinds](arel/any_test.go) constructs a predicate
 and compiles one SELECT with 4,096 int32 IDs. Three 300 ms samples
@@ -5790,12 +5792,30 @@ tests and their 129 candidate counterparts passed under race without skips.
 The inventory rejected a missing password reset test and a nonexistent
 cookie test. These pairings still need an assertion review against Rails.
 
-The 24 browser tests and nine Rails comparisons map to 32 distinct checks.
-All 32 passed under race without skips, including Chromium and PostgreSQL
-and SQLite replay. Rails Campfire’s setup and routing probes passed 11 tests
-with 120 assertions. TestVerificationInventory caught a missing sharing
-case and a nonexistent replacement in a modified list. It checks these
-names separately from the required regressions.
+The 24 browser tests still need assertion review. TestVerificationInventory
+caught a missing sharing case and a nonexistent replacement in a modified list.
+
+The nine Rails comparisons cover setup, session lookup, room subscriptions,
+membership changes, photo orientation, inline references, routes, appearance
+and permalinks. All nine fixture tests and 22 distinct counterparts passed
+under race without skips on PostgreSQL, SQLite and Chromium.
+Rails Campfire’s session, connection, room channel and
+mention tests plus the [setup](examples/campfire/testdata/grail_setup_trace_test.rb)
+and [room probes](examples/campfire/testdata/grail_room_routes_test.rb)
+passed 54 tests with 291 assertions. The single-query session handoff and
+atomic rejection of invalid grants are additional Grail guarantees.
+
+[The browser](examples/campfire/web/testdata/room.mjs) checks that the
+client forgets the revoked room on reconnect and keeps the same subscription
+to All Talk. TestMessageDelivery covers revocation without a disconnect
+notification and logout with an event pending. Omitting Action Cable’s
+`forget` call in a test build failed the browser check with “retained Library”.
+
+[Verified signup](examples/campfire/accounts/verification_test.go) follows
+Rails Campfire’s stateless email proof. A session failure or a duplicate
+address inside a trigger rolls back the user, avatar and memberships. Two
+concurrent links for the same address yield one session and one duplicate.
+The Rails users controller passed 13 tests with 38 assertions.
 
 All 47 Once helper tests passed.
 The 29 Once setup, signup and invitation cases passed. With verification
