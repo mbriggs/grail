@@ -27,7 +27,7 @@ func (c cli) lint(args []string, in io.Reader) error {
 			return err
 		}
 		if filepath.Ext(*filename) != ".go" {
-			return view.Lint(*filename, string(data))
+			return view.LintFile(*filename, string(data), c.path(*filename))
 		}
 		abs, err := filepath.Abs(c.path(*filename))
 		if err != nil {
@@ -44,7 +44,7 @@ func (c cli) lint(args []string, in io.Reader) error {
 	var sources []lint.Source
 	err := c.walkFiles(paths, func(path string, data []byte, _ os.FileMode) error {
 		if filepath.Ext(path) != ".go" {
-			return view.Lint(path, string(data))
+			return view.LintFile(path, string(data), path)
 		}
 		abs, err := filepath.Abs(path)
 		if err != nil {

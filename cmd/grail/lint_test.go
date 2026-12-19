@@ -222,3 +222,39 @@ func (*NetworkController) Reset() {}`,
 		}
 	}
 }
+
+func TestLintPartialLayout(t *testing.T) {
+	c := cli{dir: t.TempDir()}
+	write := func(name, body string) {
+		t.Helper()
+		p := c.path("web/views/" + name)
+		if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const file = "web/views/users/profiles/show.html.grail"
+	const body = "{% render \"avatar\" %}\n{% render \"shared/nav\" %}"
+	write("users/profiles/show.html.grail", body)
+	write("users/profiles/avatar.html.grail", "photo")
+	write("shared/nav.html.grail", "menu")
+	write("shared/_nav.text.grail", "plain")
+	write("shared/_nav.html.grail.bak", "backup")
+	for _, args := range [][]string{{"web/views"}, {"--stdin-filename", file, "-"}} {
+		err := c.lint(args, strings.NewReader(body))
+		for _, want := range []string{"show.html.grail:1:1:", "users/profiles/_avatar.html.grail", "show.html.grail:2:1:", "shared/_nav.html.grail"} {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("%v: missing %q in %v", args, want, err)
+			}
+		}
+	}
+	// An ordinary page and a partial can share a name. Custom handlers
+	// are registered in Go and only resolved when loading the view set.
+	write("users/profiles/_avatar.html.grail", "photo")
+	write("shared/_nav.html.card", "menu")
+	if err := c.lint([]string{"web/views"}, nil); err != nil {
+		t.Fatal(err)
+	}
+}

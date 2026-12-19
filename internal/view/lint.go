@@ -5,6 +5,10 @@ import (
 	"fmt"
 	"go/ast"
 	"go/token"
+	"os"
+	"path"
+	"path/filepath"
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -14,6 +18,12 @@ import (
 
 // Lint checks the part of the view language that does not depend on Go types.
 func Lint(name, src string) error {
+	return LintFile(name, src, "")
+}
+
+// LintFile also checks partial names against a conventional web/views tree.
+// Keep the caller's diagnostic name separate from the editor buffer's path.
+func LintFile(name, src, filename string) error {
 	c := compiler{name: name, src: src, plain: strings.HasSuffix(name, ".text.grail")}
 	names := lintScope{"data": true, "view": true}
 	var frames [][]string
@@ -29,6 +39,11 @@ func Lint(name, src string) error {
 				delete(names, name)
 			}
 			frames = frames[:i]
+		}
+		if t.kind == "render" && filename != "" {
+			if problem := partialLayout(filename, t.path, c.plain); problem != "" {
+				report(problem)
+			}
 		}
 		if t.kind == "yield" {
 			if yielded {
@@ -59,6 +74,41 @@ func Lint(name, src string) error {
 		problems = append(problems, c.lintTextAreas(tags)...)
 	}
 	return errors.Join(append(problems, err)...)
+}
+
+// Only diagnose a misplaced page when it exists and no corresponding
+// partial is present. Startup resolves custom handlers and missing files.
+func partialLayout(filename, literal string, plain bool) string {
+	abs, err := filepath.Abs(filename)
+	if err != nil {
+		return ""
+	}
+	const marker = "/web/views/"
+	i := strings.LastIndex(abs, marker)
+	if i < 0 {
+		return ""
+	}
+	root, caller := abs[:i+len(marker)], abs[i+len(marker):]
+	name, _ := strconv.Unquote(literal) // validated by partialArgs
+	want := partialPath(caller, name, plain)
+	dir, file := path.Split(want)
+	bare := dir + strings.TrimPrefix(file, "_")
+	if info, err := os.Stat(root + bare); err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	entries, err := os.ReadDir(root + dir)
+	if err != nil {
+		return ""
+	}
+	stem := strings.TrimSuffix(file, suffix(plain))
+	format := strings.TrimSuffix(suffix(plain), "grail")
+	for _, entry := range entries {
+		ext, ok := strings.CutPrefix(entry.Name(), stem)
+		if ok && !entry.IsDir() && strings.HasPrefix(ext, format) && handlerSuffix.MatchString(ext) {
+			return ""
+		}
+	}
+	return fmt.Sprintf("[partial-name] render %s expects %s, found %s", literal, want, bare)
 }
 
 // Browsers discard the first newline in a textarea. Leave a literal

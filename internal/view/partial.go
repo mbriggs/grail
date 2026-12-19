@@ -23,13 +23,17 @@ func partialArgs(tag string) (literal, path, input string, wrap bool) {
 	return raw, name, input, wrap
 }
 
-func (c *compiler) partial(out *program, caller scope, depth int, tag string) error {
-	_, name, input, wrap := partialArgs(tag)
+func partialPath(caller, name string, plain bool) string {
 	dir, file := path.Split(name)
 	if dir == "" {
-		dir = path.Dir(c.name)
+		dir = path.Dir(caller)
 	}
-	name = path.Join(dir, "_"+file+suffix(c.plain))
+	return path.Join(dir, "_"+file+suffix(plain))
+}
+
+func (c *compiler) partial(out *program, caller scope, depth int, tag string) error {
+	_, name, input, wrap := partialArgs(tag)
+	name = partialPath(c.name, name, c.plain)
 	if c.read == nil {
 		reject("render requires a view set")
 	}

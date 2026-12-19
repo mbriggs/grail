@@ -60,6 +60,7 @@ operations and pass transactions.
 | `query-in-loop` | Preload associations or fetch records in a batch before iterating. |
 | `controller-layout` | Under `web/controllers/`, give each Grail controller its own file. Keep `AvatarsController` and its methods together in `avatars_controller.go`. Small input and view types can stay alongside it. |
 | `domain-dependency` | Keep presentation imports and HTTP request or response parameters out of domain packages. Lint recognizes `domain`, packages named `models` and record output directories in `grail.json`. |
+| `partial-name` | Under `web/views`, prefix partial filenames with an underscore. For `{% render "avatar" %}`, use `_avatar.html.grail`. An ordinary page may coexist with the partial. |
 
 For an intentional per-item query, put a comment directly above the call
 with a reason, such as `//grail:ignore query-in-loop Check each reservation immediately before deletion.`
