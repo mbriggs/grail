@@ -310,6 +310,24 @@ func TestSQLiteBackup(t *testing.T) {
 	}
 }
 
+func TestSQLiteBeforeNew(t *testing.T) {
+	root, err := filepath.Abs("../..")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_ROOT": root, "GRAIL_SQLITE_PATH": "", "GOWORK": "off"}}
+	if err := app.run(t.Context(), []string{"--sqlite", "new", "blog"}); err != nil {
+		t.Fatal(err)
+	}
+	boot, err := os.ReadFile(app.path("blog/internal/boot/database.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Contains(boot, []byte("sqlite.Open(")) {
+		t.Fatal("--sqlite new did not generate SQLite database startup")
+	}
+}
+
 func TestSQLiteLauncherEnvironment(t *testing.T) {
 	for _, env := range []string{"../other", "/tmp/path", "nested/name", ".", ".."} {
 		app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_ENV": env, "GRAIL_SQLITE_PATH": ""}}

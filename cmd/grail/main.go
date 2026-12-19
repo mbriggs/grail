@@ -91,7 +91,10 @@ func run(ctx context.Context, args []string) error {
 }
 
 func (c cli) run(ctx context.Context, args []string) error {
-	if len(args) > 0 && args[0] == "--sqlite" {
+	if len(args) >= 2 && args[0] == "--sqlite" && args[1] == "new" {
+		// New chooses the generated driver before the app has a database path.
+		args = append([]string{"new", "--sqlite"}, args[2:]...)
+	} else if len(args) > 0 && args[0] == "--sqlite" {
 		args = args[1:]
 		if c.getenv("GRAIL_SQLITE_PATH") == "" {
 			path, err := sqlitefile.DefaultPath(c.getenv("GRAIL_ENV"))
