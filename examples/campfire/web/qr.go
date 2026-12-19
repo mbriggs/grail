@@ -10,16 +10,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
-	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	qrcode "github.com/skip2/go-qrcode"
 )
-
-func (c *Account) Invitation(code string, admin bool) helpers.SharedLink {
-	return helpers.SharedLink{
-		ID: "invite_url", Regenerate: admin, URL: c.AbsoluteURL(paths.Join(code)), Label: "join link",
-		Title: "Link to join Campfire", Text: "Hit this link to join me in Campfire and start chatting.",
-	}
-}
 
 func qrCode(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")

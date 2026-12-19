@@ -49,7 +49,7 @@
 	<div class="margin-block pad-inline pad-block-start fill-shade border-radius">
 		{% render "shared/share", view.Invitation(data.JoinCode, data.Admin) %}
 		<hr class="margin-block separator full-width">
-		{% render "people/directory", data.People %}
+		{% render "account/people/directory", data.People %}
 	</div>
 </section>
 <footer id="footer">

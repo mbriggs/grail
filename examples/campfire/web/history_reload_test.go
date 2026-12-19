@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers/account"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web"
@@ -26,9 +27,9 @@ import (
 // layouts reach it through shared/head. Both must use the pinned revision.
 func TestDocumentHead(t *testing.T) {
 	const room web.View[*Rooms, string] = "shared/_appearance.html.grail"
-	const account web.View[*Account, string] = "layouts/application.html.grail"
+	const settingsView web.View[*account.AccountsController, string] = "layouts/application.html.grail"
 	source, root := editableTemplates(t)
-	views, err := web.LoadViews(source, room, account)
+	views, err := web.LoadViews(source, room, settingsView)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +46,7 @@ func TestDocumentHead(t *testing.T) {
 		t.Fatal(err)
 	}
 	const title = "R&D </title><em>Planning</em>"
-	controller := new(Account)
+	controller := new(account.AccountsController)
 	controller.Heading = title
 	controller.Assets, err = staticAssets()
 	if err != nil {
@@ -56,7 +57,7 @@ func TestDocumentHead(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		head, err := account.Render(snapshot, controller, "")
+		head, err := settingsView.Render(snapshot, controller, "")
 		if err != nil {
 			t.Fatal(err)
 		}

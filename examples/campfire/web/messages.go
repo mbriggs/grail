@@ -169,7 +169,7 @@ func (c *Messages) editor(ctx context.Context) (chat.MessageDetail, error) {
 }
 
 func (c *Messages) Edit(ctx context.Context) (web.Response, error) {
-	return permissionResult(editMessage.Run(c, ctx))
+	return controllers.PermissionResult(editMessage.Run(c, ctx))
 }
 
 func authorizeEdit(ctx context.Context, db *sql.DB, ref chat.MessageRef) (web.Response, error) {
@@ -249,7 +249,7 @@ func (c *Messages) replace(ctx context.Context, draft chat.Draft) (web.Response,
 	if c.format == web.HTML && report.IsOnly(err, chat.ErrBody) {
 		detail, err := c.editor(ctx)
 		if err != nil {
-			return permissionResult(nil, err)
+			return controllers.PermissionResult(nil, err)
 		}
 		c.EditError = "Enter a valid message."
 		detail.Editor = draft.Body
@@ -268,7 +268,7 @@ func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Re
 		return web.Head(422), nil
 	}
 	if err != nil || c.format == web.HTML {
-		return permissionResult(html, err)
+		return controllers.PermissionResult(html, err)
 	}
 	return web.RenderTurboStream(payload, http.StatusOK), nil
 }

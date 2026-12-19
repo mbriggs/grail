@@ -190,7 +190,7 @@ The shared partial renders the request token and method override.
 ```
 
 For custom controls, embed `web.FormTarget` in the page data and set
-`FormTarget: c.Paths.Form(id)`. [Campfire's bot editor](../examples/campfire/web/bots.go)
+`FormTarget: c.Paths.Form(id)`. [Campfire's bot editor](../examples/campfire/web/controllers/account/bots_controller.go)
 uses `view.FormFor(data).WithFiles()` for both create and update.
 Use `view.Submission(path, method)` for other actions such as deletion.
 
@@ -268,7 +268,7 @@ After validation, `Supplied` counts the pair as one field. For ordinary
 scalar controls both paths use
 `params.Scalar`. They reject repeated scalars, malformed UTF-8 and NUL.
 HTML preserves the first submitted value for correction. Keep passwords
-out of echoing controls. [Campfire settings](../examples/campfire/web/account.go)
+out of echoing controls. [Campfire settings](../examples/campfire/web/controllers/account/accounts_controller.go)
 accept only a hidden zero or that zero followed by a checked one.
 
 For repeated checkboxes use `ids, err := web.FormIDs(r, "user_ids[]")`.
@@ -306,7 +306,7 @@ from explicit zeroes. For a partial update, call
 `edit := web.Edit(r, productFields)` and apply `next, err := edit(original)`
 after loading and authorizing the row. Both use the parsed body, ignore
 query parameters, and reject files under permitted scalar names. See
-[Campfire settings](../examples/campfire/web/account.go) and
+[Campfire settings](../examples/campfire/web/controllers/account/accounts_controller.go) and
 [Stockroom updates](../examples/store/web/patch.go).
 
 ### Accept JSON and forms on the same write

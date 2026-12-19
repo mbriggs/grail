@@ -136,7 +136,7 @@ Use `Edit.WithCheckboxes()` when all boolean inputs in a partial form
 use a hidden `0` followed by a checkbox marked `1`. A submitted field
 must contain `0` alone or `0` followed by `1`. Omitting the field keeps
 the previous value. This leaves JSON and the original selection unchanged.
-See [Campfire account settings](../examples/campfire/web/account.go).
+See [Campfire account settings](../examples/campfire/web/controllers/account/accounts_controller.go).
 
 On any failure
 the original value is returned intact. Validate and check the edit

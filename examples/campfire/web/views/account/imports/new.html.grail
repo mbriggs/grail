@@ -11,7 +11,7 @@
 	{% render "shared/form", view.Submission(view.ImportsPath(), "POST").WithFiles() do %}
 		<label class="import__drop">
 			<input type="file" name="import[export]" accept=".zip,.json" required>
-			{% render "imports/hearth" %}
+			{% render "account/imports/hearth" %}
 			<strong class="import__prompt">Drop your export here, or choose a file</strong>
 			<span class="import__name"></span>
 			<span class="import__bar" aria-hidden="true"><span></span></span>

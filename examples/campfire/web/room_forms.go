@@ -70,7 +70,7 @@ type roomForm struct {
 func (f roomForm) FilterPeople() bool { return !f.Direct && len(f.People) > 20 }
 
 func (c *RoomForms) Form(ctx context.Context) (roomForm, error) {
-	back, err := c.backToRoom(ctx)
+	back, err := c.BackToRoom(ctx)
 	if err != nil {
 		return roomForm{}, err
 	}

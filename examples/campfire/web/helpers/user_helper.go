@@ -6,6 +6,7 @@ import (
 	"strconv"
 
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/web"
 )
 
 type UserHelper struct{}
@@ -75,10 +76,12 @@ func (UserHelper) InvolvementLabel(mode string) string {
 		return "Notifications are off and room invisible in sidebar"
 	}
 }
+
 func (UserHelper) SessionPath() string      { return paths.SessionPath }
 func (UserHelper) RoomPath(id int64) string { return paths.Room(id) }
 func (UserHelper) JoinCodePath() string     { return "/" + paths.JoinCode }
 func (UserHelper) ProfilePath() string      { return paths.ProfilePath }
+func (UserHelper) UserPath(id int64) string { return web.Paths(paths.UsersPath).Show(id) }
 
 // A question mark in an address must not start a mail header list.
 func (UserHelper) MailTo(address string) string {

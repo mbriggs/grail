@@ -40,7 +40,7 @@ type results struct {
 }
 
 func (c *Searches) Index(ctx context.Context) (results, error) {
-	exit, err := c.backToRoom(ctx)
+	exit, err := c.BackToRoom(ctx)
 	if err != nil {
 		return results{}, err
 	}

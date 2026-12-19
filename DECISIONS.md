@@ -311,7 +311,7 @@ over a computed insert default. A failed Apply returns the original value.
 Check the error before saving.
 
 [Stockroom](examples/store/web/patch.go) passes the permitted edit into
-the transaction. [Campfire](examples/campfire/web/account.go) applies its
+the transaction. [Campfire](examples/campfire/web/controllers/account/accounts_controller.go) applies its
 selection to a zero value with `web.Permitted`. Both keep HTTP out of
 params. See [D116](#d116-how-does-a-write-accept-json-and-forms).
 
@@ -1057,7 +1057,7 @@ Reject extra values, reversed pairs and repeated ordinary scalars.
 For a partial edit, `Apply` also accepts a single boolean scalar. Only
 a boolean field can consume the hidden and checked pair.
 
-Use `WithCheckboxes()` for [partial switch forms](examples/campfire/web/account.go).
+Use `WithCheckboxes()` for [partial switch forms](examples/campfire/web/controllers/account/accounts_controller.go).
 Once sends the inverse of the stored value in a hidden field. Grail sends
 the actual checked state using the Rails checkbox helper convention.
 One selection option keeps the ordered pair check out of four controller
@@ -3488,7 +3488,7 @@ Keep content negotiation explicit at the mount or in a filter.
 The fourth trial generated a binding method on each controller and
 reused typed pages for layout and frame overrides. It also registered
 an exported helper as a custom action. No route exposed it. Discovery
-could not infer that [Bots](examples/campfire/web/bots.go) shares one form
+could not infer that [Bots](examples/campfire/web/controllers/account/bots_controller.go) shares one form
 between New and Edit and one Save method between Create and Update.
 Before reconsidering generation, compare the complete handwritten
 setup for views, layouts, paths and action selection in Campfire and

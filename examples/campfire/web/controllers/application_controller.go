@@ -8,10 +8,12 @@ import (
 	"fmt"
 	"mime/multipart"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/report"
@@ -270,4 +272,16 @@ func (c *ApplicationController) TransferLink(ctx context.Context, target int64) 
 
 func (c *ApplicationController) Alert(context.Context) (string, error) {
 	return c.Feedback().Alert, nil
+}
+
+func (c *ApplicationController) LastRoom(ctx context.Context) (int64, error) {
+	var id int64
+	if cookie, err := c.Request.Cookie("last_room"); err == nil {
+		id, _ = strconv.ParseInt(cookie.Value, 10, 64)
+	}
+	return chat.LastRoom(ctx, c.DB, c.UserID, id)
+}
+
+func (c *ApplicationController) BackToRoom(ctx context.Context) (string, error) {
+	return RoomPath(c.LastRoom(ctx))
 }

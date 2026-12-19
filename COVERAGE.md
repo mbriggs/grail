@@ -6638,7 +6638,7 @@ changes, rollback on losing the last administrator, session revocation,
 direct history and reuse of a removed member’s email. The Rails account
 and membership controllers passed 13 tests with 65 assertions. Grail
 rejects unknown roles and protects the last administrator. The
-[directory](examples/campfire/web/views/people/_directory.html.grail)
+[directory](examples/campfire/web/views/account/people/_directory.html.grail)
 checks loaded lists with `len` for the divider and headings. Chromium
 checks one administrator and 1,001 distinct members across three lazy
 frames. The same HTML supports ordinary links without JavaScript.

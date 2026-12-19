@@ -20,6 +20,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/settings"
 	"github.com/mbriggs/grail/examples/campfire/web/channels"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers/account"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/authentication"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/bots"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/users"
@@ -47,36 +48,10 @@ func (r routes) register(base PageController, public *http.ServeMux) (web.Routes
 		SupportEmail:          os.Getenv("SUPPORT_EMAIL"),
 	})
 
-	// Account administration
-	account := Account{base}.actions()
-	root.Resource(paths.Account, web.Actions{Edit: account.Edit, Update: account.Update})
-	root.Resource(paths.JoinCode, web.Actions{Create: account.Create})
-	root.Resources(paths.Emojis, "id", CustomEmojis{PageController: base}.actions())
-
-	botActions := Bots{base}.actions()
-	bot := root.Resources(botsResource, "id", botActions)
-	bot.Resource("key", web.Actions{Update: botActions.Custom("ResetKey")})
-
-	importActions := Imports{base, r.uploads}.actions()
-	archive := root.Resources(importResource, "id", importActions)
-	archive.Member("POST", "retry", importActions.Custom("Retry"))
-
-	// Cacheable reads bypass browser forms so they never issue a CSRF cookie.
-	styles := CustomStyles{base}.actions()
-	public.HandleFunc("GET "+stylesPath, styles.Show)
-	root.Resource(paths.Styles, web.Actions{Edit: styles.Edit, Update: styles.Update})
-
-	logos := Logos{base}.actions()
-	public.HandleFunc("GET "+paths.LogoPath, logos.Show)
-	root.Resource(paths.Logo, web.Actions{Destroy: logos.Destroy})
-
-	// People and personal settings
-	people := People{base}.actions()
-	root.Resources(peopleResource, "id", web.Actions{
-		Index: people.Index, Update: people.Update, Destroy: people.Destroy,
-	})
-	user := root.Resources(paths.Users, "id", web.Actions{Show: people.Show})
-	user.Resource(banResource, Bans{base}.actions())
+	account.Register(root, public, account.BaseController{
+		ApplicationController: base.ApplicationController,
+		Files:                 files,
+	}, r.uploads, base.MailLinks.Enabled())
 
 	env := os.Getenv("GRAIL_ENV")
 	me := root.Scope(paths.Me)
@@ -87,7 +62,7 @@ func (r routes) register(base PageController, public *http.ServeMux) (web.Routes
 	}
 	me.Resource(paths.Profile, profile.Actions(files))
 
-	avatars := users.AvatarsController{ApplicationController: base.ApplicationController, AssetsFS: assets}.Actions()
+	avatars := users.AvatarsController{ApplicationController: base.ApplicationController, AssetsFS: files}.Actions()
 	public.HandleFunc("GET "+paths.AvatarPath("{token}"), avatars.Show)
 	me.Resource(paths.Avatar, web.Actions{Destroy: avatars.Destroy})
 
@@ -127,12 +102,12 @@ func (r routes) register(base PageController, public *http.ServeMux) (web.Routes
 	return root, anchor, forms
 }
 
-//go:embed assets/*
-var assets embed.FS
+//go:embed all:views assets/* service-worker.js
+var files embed.FS
 
 // All instances serve the same embedded files. Hash the media catalog once.
 var staticAssets = sync.OnceValues(func() (*web.Assets, error) {
-	return web.LoadAssets(assets, "assets")
+	return web.LoadAssets(files, "assets")
 })
 
 //go:embed public/404.html
@@ -140,9 +115,6 @@ var notFound string
 
 //go:embed public/500.html
 var serverError string
-
-//go:embed service-worker.js
-var worker embed.FS
 
 type Application struct {
 	http.Handler
@@ -226,7 +198,7 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	public.HandleFunc("GET /service-worker.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-cache")
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
-		http.ServeFileFS(w, r, worker, "service-worker.js")
+		http.ServeFileFS(w, r, files, "service-worker.js")
 	})
 	public.Handle("GET /cable", sockets)
 	protect := func(next http.Handler) http.Handler {
@@ -259,7 +231,7 @@ func browserForms(handler http.Handler, uploads *web.UploadLimit, limit chat.Att
 		handler = policy.Handler(handler)
 	}
 	// The action checks the administrator before reading the archive.
-	forms.StreamLimits = map[string]int64{"POST " + string(importPaths): math.MaxInt64}
+	forms.StreamLimits = map[string]int64{"POST " + paths.ImportsPath: math.MaxInt64}
 	return forms.Handler(uploads.Handler(handler))
 }
 
@@ -280,29 +252,8 @@ func ServerHandler(db *sql.DB, trusted string) (*Application, error) {
 }
 
 const (
-	editAccountPath = paths.AccountPath + "/edit"
-
-	stylesPath     = "/" + paths.Styles
-	botsResource   = paths.Account + "/bots"
-	peopleResource = paths.Account + "/users"
-
-	importResource           = paths.Account + "/imports"
-	importPaths    web.Paths = "/" + importResource
-)
-
-func (ApplicationHelper) AccountPath() string     { return paths.AccountPath }
-func (ApplicationHelper) EditAccountPath() string { return editAccountPath }
-func (ApplicationHelper) EditStylesPath() string  { return stylesPath + "/edit" }
-func (ApplicationHelper) BotsPath() string        { return "/" + botsResource }
-func (ApplicationHelper) EmojisPath() string      { return paths.EmojisPath }
-func (ApplicationHelper) PeoplePath() string      { return "/" + peopleResource }
-func (ApplicationHelper) NewImportPath() string   { return importPaths.New() }
-func (*Imports) ImportsPath() string              { return string(importPaths) }
-
-const (
 	sidebarResource   = "sidebar"
 	testNotifications = "test_notifications"
-	banResource       = "ban"
 )
 
 func (ApplicationHelper) SidebarPath() string { return "/" + paths.Me + "/" + sidebarResource }
@@ -317,10 +268,13 @@ const (
 )
 
 func (ApplicationHelper) SearchesPath() string { return searchPath }
-func (*Searches) ClearSearchesPath() string    { return searchPath + "/" + clearSearches }
+
+func (*Searches) ClearSearchesPath() string { return searchPath + "/" + clearSearches }
+
 func (ApplicationHelper) UserSuggestionsPath() string {
 	return "/" + suggestionScope + "/" + suggestUsers
 }
+
 func (ApplicationHelper) EmojiSuggestionsPath() string {
 	return "/" + suggestionScope + "/" + suggestEmojis
 }

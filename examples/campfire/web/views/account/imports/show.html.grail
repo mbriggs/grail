@@ -13,7 +13,7 @@
 	{% else %}
 		<div class="panel__button">{% render "shared/translate", view.ProgressHelp() %}</div>
 		<h1 class="margin-none pad-inline-double">Bringing your conversations over</h1>
-		<div class="hearth--burning">{% render "imports/hearth" %}</div>
+		<div class="hearth--burning">{% render "account/imports/hearth" %}</div>
 		<p class="margin-none txt-subtle" role="status" data-import-status="running">
 			{% if data.RoomsTotal == 0 %}
 				Reading the export…

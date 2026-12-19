@@ -1,4 +1,4 @@
-package web
+package account
 
 import (
 	"context"
@@ -11,29 +11,30 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type CustomEmojis struct {
-	PageController
+type CustomEmojisController struct {
+	BaseController
+	helpers.EmojiHelper
 	canAdd bool
 }
 
 var emojiFields = params.Permit(chat.CustomEmojis.Name).Must()
-var emojiFailure = web.View[ApplicationHelper, string]("emojis/error.html.grail")
+var emojiFailure = web.View[helpers.EmojiHelper, string]("account/custom_emojis/error.html.grail")
 
-var emojiIndex = web.Page("emojis/index", (*CustomEmojis).Index)
+var emojiIndex = web.Page("account/custom_emojis/index", (*CustomEmojisController).Index)
 
-func (c CustomEmojis) actions() web.Actions {
+func (c CustomEmojisController) actions() web.Actions {
 	c.Heading, c.Paths = "Custom emoji", web.Paths(c.EmojisPath())
-	c.Views = loadViews(emojiIndex, emojiFailure)
-	return web.BindActions(c, web.Methods[*CustomEmojis]{Index: emojiIndex.Run, Show: web.WithID((*CustomEmojis).Show), Create: (*CustomEmojis).Create, Destroy: web.WithID((*CustomEmojis).Destroy)})
+	c.loadViews(emojiIndex, emojiFailure)
+	return web.BindActions(c, web.Methods[*CustomEmojisController]{Index: emojiIndex.Run, Show: web.WithID((*CustomEmojisController).Show), Create: (*CustomEmojisController).Create, Destroy: web.WithID((*CustomEmojisController).Destroy)})
 }
 
-func (*CustomEmojis) Filters() web.Filters[*CustomEmojis] {
-	return web.Filters[*CustomEmojis]{
-		{Before: (*CustomEmojis).permissions, Only: []string{"Index", "Create"}},
+func (*CustomEmojisController) Filters() web.Filters[*CustomEmojisController] {
+	return web.Filters[*CustomEmojisController]{
+		{Before: (*CustomEmojisController).permissions, Only: []string{"Index", "Create"}},
 	}
 }
 
-func (c *CustomEmojis) permissions(ctx context.Context) (web.Response, error) {
+func (c *CustomEmojisController) permissions(ctx context.Context) (web.Response, error) {
 	allowed, err := accounts.CanAddEmoji(ctx, c.DB, c.UserID)
 	if err != nil {
 		return nil, err
@@ -52,12 +53,12 @@ type emojiList struct {
 	Name, Alert   string
 }
 
-func (c *CustomEmojis) Index(ctx context.Context) (emojiList, error) {
+func (c *CustomEmojisController) Index(ctx context.Context) (emojiList, error) {
 	items, err := chat.Emojis(ctx, c.DB, c.UserID)
 	return emojiList{MaxSize: chat.EmojiLimit, Items: items, CanAdd: c.canAdd, Empty: len(items) == 0}, err
 }
 
-func (c *CustomEmojis) Show(ctx context.Context, id int64) (web.Response, error) {
+func (c *CustomEmojisController) Show(ctx context.Context, id int64) (web.Response, error) {
 	emoji, err := chat.CustomEmojis.Find(ctx, c.DB, id)
 	if err != nil {
 		return nil, err
@@ -70,7 +71,7 @@ func (c *CustomEmojis) Show(ctx context.Context, id int64) (web.Response, error)
 	}, nil
 }
 
-func (c *CustomEmojis) Create(ctx context.Context) (web.Response, error) {
+func (c *CustomEmojisController) Create(ctx context.Context) (web.Response, error) {
 	format := c.Negotiate(web.HTML, web.TurboStream)
 	if format == "" {
 		return web.Head(406), nil
@@ -97,7 +98,7 @@ func (c *CustomEmojis) Create(ctx context.Context) (web.Response, error) {
 	}
 }
 
-func (c *CustomEmojis) add(ctx context.Context, name string) error {
+func (c *CustomEmojisController) add(ctx context.Context, name string) error {
 	file, ok := web.SingleFile(c.Request, "custom_emoji[image]", chat.EmojiLimit)
 	if !ok {
 		return chat.ErrEmojiSize
@@ -112,26 +113,6 @@ func (c *CustomEmojis) add(ctx context.Context, name string) error {
 	return chat.AddEmoji(ctx, c.DB, c.UserID, name, data)
 }
 
-func (c *CustomEmojis) Destroy(ctx context.Context, id int64) (web.Response, error) {
+func (c *CustomEmojisController) Destroy(ctx context.Context, id int64) (web.Response, error) {
 	return c.moderated(c.EmojisPath(), chat.RemoveEmoji(ctx, c.DB, c.UserID, id))
-}
-
-type emojiProblem struct {
-	Field string
-	Help  helpers.Translations
-	Shown bool
-}
-
-func (h ApplicationHelper) EmojiProblems(message string) []emojiProblem {
-	problems := []emojiProblem{
-		{"type", h.EmojiTypeError(), message == chat.ErrEmojiImage.Error()},
-		{"size", h.EmojiSizeError(), message == chat.ErrEmojiSize.Error()},
-	}
-	switch message {
-	case chat.ErrEmojiName.Error():
-		return append(problems, emojiProblem{"name", h.EmojiNameError(), true})
-	case chat.ErrEmojiTaken.Error():
-		return append(problems, emojiProblem{"name", h.EmojiTakenError(), true})
-	}
-	return problems
 }

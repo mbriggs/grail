@@ -44,7 +44,7 @@ func (h MessageHelper) AttachmentPath(post chat.Post) string {
 	return h.MessagePath(post) + "/attachment?file=" + post.FileID
 }
 
-func (MessageHelper) UserPath(id int64) string { return web.Paths(paths.UsersPath).Show(id) }
+func (MessageHelper) UserPath(id int64) string { return UserHelper{}.UserPath(id) }
 
 func (MessageHelper) BoostPaths(message int64) web.Paths {
 	return web.Paths("/"+paths.BoostParent).Nested(message, paths.Boosts)

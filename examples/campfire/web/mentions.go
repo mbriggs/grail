@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
 )
@@ -51,7 +52,7 @@ func (c *UserSuggestions) Index(ctx context.Context) (web.Response, error) {
 	if strings.TrimSpace(query) == "" {
 		query = q.Get("query")
 	}
-	number, err := pageNumber(q)
+	number, err := controllers.PageNumber(q)
 	if err != nil {
 		return nil, err
 	}

@@ -449,6 +449,12 @@ It mounts [PasswordResetsController](web/controllers/authentication/password_res
 only when mail links are enabled. Run `go test ./web/controllers/authentication`
 to exercise sign-in and recovery with the real forms and filters.
 
+For settings and member administration, follow the [account routes](web/controllers/account/routes.go)
+to the [controllers](web/controllers/account/) and [views](web/views/account/).
+Run `go test ./web/controllers/account` to check invitation rotation without
+starting the chat or realtime servers. The [bot editor](web/controllers/account/bots_controller.go)
+uses the administrator’s browser session.
+
 For the bot API, follow [bots.Register](web/controllers/bots/routes.go)
 to [MessagesController](web/controllers/bots/messages_controller.go) or
 [BoostsController](web/controllers/bots/boosts_controller.go). Both embed

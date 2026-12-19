@@ -1,7 +1,8 @@
-package web
+package account
 
 import (
 	"context"
+	"mime/multipart"
 	"strings"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -13,17 +14,20 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type Account struct{ PageController }
-
-func (*Account) Filters() web.Filters[*Account] {
-	return web.Filters[*Account]{{Before: (*Account).requireAdmin, Except: []string{"Edit"}}}
+type AccountsController struct {
+	BaseController
+	mailEnabled bool
 }
 
-func (c Account) actions() web.Actions {
+func (*AccountsController) Filters() web.Filters[*AccountsController] {
+	return web.Filters[*AccountsController]{{Before: (*AccountsController).requireAdmin, Only: []string{"Update"}}}
+}
+
+func (c AccountsController) actions() web.Actions {
 	c.Heading = "Account settings"
-	edit := web.Page("account/edit", (*Account).Edit)
-	c.Views = loadViews(edit)
-	return web.BindActions(c, web.Methods[*Account]{Edit: edit.Run, Create: (*Account).Reset, Update: (*Account).Update}, web.HTMLOnly)
+	edit := web.Page("account/edit", (*AccountsController).Edit)
+	c.loadViews(edit)
+	return web.BindActions(c, web.Methods[*AccountsController]{Edit: edit.Run, Update: (*AccountsController).Update}, web.HTMLOnly)
 }
 
 type accountPage struct {
@@ -33,7 +37,7 @@ type accountPage struct {
 	controllers.Feedback
 }
 
-func (c *Account) LogoControl() helpers.PhotoControl {
+func (c *AccountsController) LogoControl() helpers.PhotoControl {
 	control := helpers.PhotoControl{Action: c.AccountPath(), Field: "account[logo]", Label: "Account logo", Source: c.SmallLogoPath(), Alt: "Account logo", Logo: true}
 	if c.LogoVersion != "" {
 		control.Delete = paths.LogoPath
@@ -42,8 +46,8 @@ func (c *Account) LogoControl() helpers.PhotoControl {
 	return control
 }
 
-func (c *Account) Edit(ctx context.Context) (accountPage, error) {
-	page, err := pageNumber(c.Query)
+func (c *AccountsController) Edit(ctx context.Context) (accountPage, error) {
+	page, err := controllers.PageNumber(c.Query)
 	if err != nil {
 		return accountPage{}, err
 	}
@@ -51,16 +55,12 @@ func (c *Account) Edit(ctx context.Context) (accountPage, error) {
 	if err != nil {
 		return accountPage{}, err
 	}
-	back, err := c.backToRoom(ctx)
+	back, err := c.BackToRoom(ctx)
 	if err != nil {
 		return accountPage{}, err
 	}
 	people, err := c.Viewer.People(ctx, c.DB, page, true)
 	return accountPage{Back: back, AccountDetails: details, Feedback: c.Feedback(), People: people}, err
-}
-
-func (c *Account) Reset(ctx context.Context) (web.Response, error) {
-	return c.moderated(editAccountPath, accounts.RotateInvite(ctx, c.DB, c.UserID))
 }
 
 type setting = model.Field[accounts.Settings, bool]
@@ -82,19 +82,19 @@ type accountSwitch struct {
 	Checked     bool
 }
 
-func (c *Account) Switches(a accounts.AccountDetails) []accountSwitch {
+func (c *AccountsController) Switches(a accounts.AccountDetails) []accountSwitch {
 	switches := []accountSwitch{
 		{roomCreation, "Must be admin to create new rooms", "crown", a.RestrictRoomCreation},
 		{voiceNotes, "Voice notes", "microphone", a.VoiceNotesEnabled},
 		{customEmoji, "Must be admin to add custom emoji", "boost", a.RestrictEmoji},
 	}
-	if c.MailLinks.Enabled() {
+	if c.mailEnabled {
 		switches = append(switches, accountSwitch{verifyEmail, "Verify email addresses on signup", "email", a.VerifyEmailAddresses})
 	}
 	return switches
 }
 
-func (c *Account) Update(ctx context.Context) (web.Response, error) {
+func (c *AccountsController) Update(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	if form := r.MultipartForm; form != nil && len(form.File) > 0 {
 		if len(form.File) != 1 || len(form.File["account[logo]"]) == 0 {
@@ -107,7 +107,7 @@ func (c *Account) Update(ctx context.Context) (web.Response, error) {
 		}
 		file, ok := web.SingleFile(r, "account[logo]", accounts.LogoLimit)
 		if !ok {
-			return c.RedirectAlert(editAccountPath, accounts.ErrLogo.Error())
+			return c.RedirectAlert(paths.EditAccount, accounts.ErrLogo.Error())
 		}
 		return c.upload(ctx, file)
 	}
@@ -115,19 +115,45 @@ func (c *Account) Update(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return web.Head(400), nil
 	}
-	if edit.VerifyEmailAddresses != nil && !c.MailLinks.Enabled() {
+	if edit.VerifyEmailAddresses != nil && !c.mailEnabled {
 		return web.Head(404), nil
 	}
 	err = accounts.UpdateSettings(ctx, c.DB, c.UserID, edit)
 	if err == accounts.ErrAccountName {
-		return c.RedirectAlert(editAccountPath, err.Error())
+		return c.RedirectAlert(paths.EditAccount, err.Error())
 	}
 	return c.saved(err)
 }
 
-func (c *Account) saved(err error) (web.Response, error) {
+func (c *AccountsController) saved(err error) (web.Response, error) {
 	if err != nil {
-		return c.moderated(editAccountPath, err)
+		return c.moderated(paths.EditAccount, err)
 	}
-	return c.RedirectNotice(editAccountPath, "✓")
+	return c.RedirectNotice(paths.EditAccount, "✓")
+}
+
+func (c *AccountsController) upload(ctx context.Context, file *multipart.FileHeader) (web.Response, error) {
+	data, err := web.ReadUpload(file)
+	if err != nil {
+		return nil, err
+	}
+	err = accounts.SetLogo(ctx, c.DB, c.UserID, data)
+	if err == accounts.ErrLogo {
+		return c.RedirectAlert(paths.EditAccount, err.Error())
+	}
+	return c.saved(err)
+}
+
+func (c *AccountsController) Invitation(code string, admin bool) helpers.SharedLink {
+	return helpers.SharedLink{
+		ID: "invite_url", Regenerate: admin, URL: c.AbsoluteURL(paths.Join(code)), Label: "join link",
+		Title: "Link to join Campfire", Text: "Hit this link to join me in Campfire and start chatting.",
+	}
+}
+
+func (*AccountsController) AccountNameHelp() helpers.Translations {
+	return helpers.Translations{
+		English: "Name this account", Spanish: "Nombre de esta cuenta", French: "Nommez ce compte",
+		Hindi: "इस खाते का नाम दें", German: "Benennen Sie dieses Konto", Portuguese: "Dê um nome a essa conta", Japanese: "アカウントに名前を付ける",
+	}
 }

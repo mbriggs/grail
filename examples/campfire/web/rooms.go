@@ -71,7 +71,7 @@ func (c *PageController) roomResult(page web.Response, err error) (web.Response,
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return c.missingRoom()
 	}
-	return permissionResult(page, err)
+	return controllers.PermissionResult(page, err)
 }
 
 // Welcome can render the empty page or redirect to the last room.
@@ -83,30 +83,8 @@ func (c *Rooms) Index(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Rooms) Welcome(ctx context.Context) (web.Response, error) {
-	id, err := c.lastRoom(ctx)
+	id, err := c.LastRoom(ctx)
 	return c.openRoom(ctx, id, err)
-}
-
-func (c *PageController) lastRoom(ctx context.Context) (int64, error) {
-	var id int64
-	if cookie, err := c.Request.Cookie("last_room"); err == nil {
-		id, _ = strconv.ParseInt(cookie.Value, 10, 64)
-	}
-	return chat.LastRoom(ctx, c.DB, c.UserID, id)
-}
-
-func (c *PageController) backToRoom(ctx context.Context) (string, error) {
-	return roomPath(c.lastRoom(ctx))
-}
-
-func roomPath(id int64, err error) (string, error) {
-	if report.IsOnly(err, sql.ErrNoRows) {
-		return "/", nil
-	}
-	if err != nil {
-		return "", err
-	}
-	return paths.Room(id), nil
 }
 
 func (c *Rooms) openRoom(ctx context.Context, id int64, err error) (web.Response, error) {

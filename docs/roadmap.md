@@ -261,6 +261,9 @@ message rendering, uploads or WebSockets?**
   package. Check handler placement and test reconnects independently.
 - [x] Isolate [authentication](../examples/campfire/web/controllers/authentication/).
   Test password recovery with mail enabled and disabled without mounting chat.
+- [x] Group [account administration](../examples/campfire/web/controllers/account/)
+  and its views. Test invitation rotation independently and keep the public
+  logo and stylesheet reads outside browser form protection.
 - [ ] Apply the same layout to the remaining controllers.
   Move shared view behavior into `web/helpers`.
   Retire the root `PageController` as its remaining features move out.

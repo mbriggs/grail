@@ -23,7 +23,7 @@
 					<img src="/assets/boost.svg" alt="" width="24" height="24" class="colorize--black">
 				</label>
 			</div>
-			{% render "emojis/errors", data.Alert %}
+			{% render "account/custom_emojis/errors", data.Alert %}
 			{% render "shared/save", "Add emoji" %}
 		</form>
 		<hr class="separator full-width" style="--border-style: solid">

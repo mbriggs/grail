@@ -32,7 +32,7 @@ type devicePage struct {
 }
 
 func (c *PushSubscriptions) Index(ctx context.Context) (devicePage, error) {
-	back, err := c.backToRoom(ctx)
+	back, err := c.BackToRoom(ctx)
 	if err != nil {
 		return devicePage{}, err
 	}
