@@ -141,6 +141,10 @@ when the answer changes. Include the cost of a follow-up edit, even if
 each individual file is short. Repeat the comparison across the finished
 application after cutover.
 
+- [ ] Compare the SQLite startup checks in Campfire and a generated shop.
+  Remove repeated path and pending migration checks where Grail can
+  cover both. Verify missing files, pending changes and startup outside
+  the checkout. Keep room-count recovery in Campfire (D118).
 - [ ] When the editor tools land, verify the committed tree-sitter corpus
   covers both bare and block partials without input, as [grail lint](../cmd/grail/lint_test.go) does.
 - [ ] Compare keyboard visibility on a phone for both boost links and
@@ -175,7 +179,7 @@ application after cutover.
   The [NIfTI case](../COVERAGE.md#once-library-comparisons) ran separately on Linux.
 - [x] Run the Rails model, controller and system suites and verify the
   [226 distinct mapped Go tests](../COVERAGE.md#campfire-case-inventory) under race with Chromium.
-- [x] Audit [98 supplementary PostgreSQL fixture tests](../COVERAGE.md#campfire-case-inventory)
+- [x] Audit [113 supplementary PostgreSQL fixture tests](../COVERAGE.md#campfire-case-inventory)
   against current assertions. These cover nine Rails comparisons plus setup,
   credentials, invitations, rate limits, recovery, return paths, profiles,
   avatars, proxy requests, people search, custom emoji, room management,
@@ -183,7 +187,8 @@ application after cutover.
   boosts, message history, route precedence, writes during member removal,
   delivery confirmation after an edit, inline references, timeline query
   counts, message rendering, edit access, rollback failures, streams,
-  session revocation, presence and unread refreshes.
+  session revocation, presence, unread refreshes, constraint attribution,
+  generated record copies, worker recovery and room counts.
 - [x] Compare the four required search checks and the single-message and
   search document check with Rails. Keep all five running through cutover.
 - [ ] Finish auditing the 994 mapped [Once cases](../examples/campfire/testdata/inventory.rb)
@@ -192,8 +197,8 @@ application after cutover.
   [303 model cases](../examples/campfire/testdata/model-cases.txt) and
   [92 system cases](../examples/campfire/testdata/system-cases.txt).
   Finish reviewing the [68 required PostgreSQL checks](../tools/testlog/testdata/campfire.txt)
-  and the [remaining 39 fixture tests](../tools/testlog/testdata/campfire-reference.txt),
-  including 24 browser tests. Compare their assertions with Rails Campfire
+  and the [remaining 24 browser tests](../tools/testlog/testdata/campfire-reference.txt).
+  Compare their assertions with Rails Campfire
   before deletion. Keep useful framework checks separately from
   application expectations. Document prototype-only cases for retirement.
   Keep the [PostgreSQL replay](../actioncable/stream_test.go) and

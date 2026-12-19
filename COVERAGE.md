@@ -5950,6 +5950,14 @@ before D133. TestAlertRetry now maps to unread delivery. Ignoring the
 sidebar batch error failed [TestMessageCreation](examples/campfire/chat/creation_test.go).
 The flash checks still run separately.
 
+The 15 worker, recovery and persistence fixtures and their counterparts
+passed under race. Rails room counts and user mail ran 19 cases with 98
+assertions. Keep trigger repair in Campfire (D118) and verification link
+creation at delivery. The prototype’s recurring cleanup and blocked claims
+belong to job tests. Stockroom exercises native constraint attribution.
+The generated [photo tests](recordgen/testdata/association_test.go)
+cover table copies and independent original byte slices.
+
 [Shared rate limits](cache/counter_test.go) admitted three of twelve
 concurrent requests per store. Changing the comparison to reject
 the third request failed on memory, SQLite, PostgreSQL and sharded stores.
