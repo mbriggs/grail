@@ -49,6 +49,7 @@ aside a,.chapters .label{padding-left:0}
 .chapters [aria-current]{background:var(--tint);border-radius:6px;color:var(--accent);font-weight:600}
 details{display:none}summary{cursor:pointer}
 article{font-size:1.1rem;line-height:1.75;overflow-wrap:anywhere}
+.post{max-width:700px;margin:0 auto;padding:4rem 0}
 article h2,article h3{scroll-margin-top:1.5rem}
 article h2 a,article h3 a{font:1.15rem var(--mono);padding:.5rem;text-decoration:none;color:var(--muted)}
 code{font: .86em/1.7 var(--mono);background:var(--tint);padding:.14em .3em;border-radius:4px}

@@ -43,6 +43,12 @@ export async function readSite(browser, origin) {
   }
   assert.deepEqual(errors,[])
 
+  await page.goto(origin)
+  await page.getByRole("link",{name:"Blog",exact:true}).click()
+  await page.getByRole("link",{name:/The second product broke the tutorial/}).click()
+  await page.getByRole("link",{name:"import exercise"}).click()
+  await page.waitForURL("**/guides/transactions#import")
+  await page.locator("h2#import").waitFor()
   await page.goto(origin+"/guides/getting-started")
   const macWebKit = process.platform === "darwin" && browser.browserType().name() === "webkit"
   await page.keyboard.press(macWebKit ? "Alt+Tab" : "Tab")

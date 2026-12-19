@@ -33,6 +33,13 @@
 		</article>
 		<aside><div class="label">On this page</div>{% render "shared/contents", data %}</aside>
 	</div>
+{% else if data.HTML != "" %}
+	<article class="post">
+		<p class="kicker"><a href="/blog">Grail blog</a></p>
+		<h1>{{ data.Title }}</h1>
+		<p class="lede">{{ data.Summary }}</p>
+		{{ data.HTML }}
+	</article>
 {% else %}
 	<section class="directory">
 		<h1>{{ data.Title }}</h1>
@@ -41,6 +48,10 @@
 			{% render "shared/chapters" %}
 		{% else if data.URL == "/api" %}
 			{% render "shared/api" %}
+		{% else if data.URL == "/blog" %}
+			{% for post in view.Posts %}
+				<a class="row" href="{{ post.URL }}"><span>Field notes</span><div><strong>{{ post.Title }}</strong>{{ post.Summary }}</div><b aria-hidden="true">→</b></a>
+			{% end %}
 		{% else %}
 			{% render "shared/examples" %}
 		{% end %}

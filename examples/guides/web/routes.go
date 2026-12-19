@@ -23,6 +23,7 @@ type layout struct {
 	web.ViewContent
 	document
 	Sections   []section
+	Posts      []document
 	Prev, Next link
 	Assets     *web.Assets
 }
@@ -63,6 +64,10 @@ func build(files fs.FS) (http.Handler, error) {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /assets/{name}", assets)
+	posts, err := articles(files)
+	if err != nil {
+		return nil, err
+	}
 	index, err := json.Marshal(searchIndex(docs))
 	if err != nil {
 		return nil, err
@@ -73,13 +78,15 @@ func build(files fs.FS) (http.Handler, error) {
 		{link: link{"Guides", "/guides"}, Summary: "Build your first application, then follow a request from the browser to the database."},
 		{link: link{"API reference", "/api"}, Summary: "Find signatures, types and package documentation on pkg.go.dev."},
 		{link: link{"Examples", "/examples"}, Summary: "Follow a feature through a working application, from its routes to its tests."},
-	}, docs...)
+		{link: link{"Blog", "/blog"}, Summary: "Notes from building applications with Grail."},
+	}, posts...)
+	pages = append(pages, docs...)
 	var sitemap struct {
 		XMLName xml.Name `xml:"http://www.sitemaps.org/schemas/sitemap/0.9 urlset"`
 		URLs    []string `xml:"url>loc"`
 	}
 	for i, page := range pages {
-		l := layout{document: page, Sections: groups, Assets: assets}
+		l := layout{document: page, Sections: groups, Posts: posts, Assets: assets}
 		if page.Section != "" {
 			if i > len(pages)-len(docs) {
 				l.Prev = pages[i-1].link

@@ -23,6 +23,15 @@ editing Markdown, templates or assets. Restart after changing Go.
    tutorial's shell blocks. Review changes to them like any executable code.
    Set `GRAIL_AXE` to the absolute path to axe-core 4.10.3's `axe.min.js`
    for the same light and dark accessibility checks as CI.
+   Set `GRAIL_RAILS_ROOT` to a Rails checkout to exercise its JavaScript
+   client alongside the shop's native WebSocket example.
+
+## Write a blog post
+
+Use the same Markdown format in `web/content/blog`. Put the slug first
+in `articles` in [web/catalog.go](web/catalog.go). Link to the tested
+guide for runnable code. Posts have permanent URLs and appear in the
+sitemap. Guide navigation and search stay focused on tutorials.
 
 ## Run a build
 

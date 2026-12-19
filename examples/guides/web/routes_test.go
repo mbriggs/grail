@@ -33,7 +33,11 @@ func TestPublishedPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, err := fs.Glob(source, "content/*.md")
-	if err != nil || len(sitemap.URLs) != len(files)+4 {
+	if err != nil {
+		t.Fatal(err)
+	}
+	posts, err := fs.Glob(source, "content/blog/*.md")
+	if err != nil || len(posts) == 0 || len(sitemap.URLs) != len(files)+len(posts)+5 {
 		t.Fatalf("sitemap %v for chapters %v: %v", sitemap.URLs, files, err)
 	}
 	pages := map[string]map[string]bool{}
@@ -97,7 +101,14 @@ func TestPublishedPages(t *testing.T) {
 			t.Errorf("broken link %s", dest)
 		}
 	}
-	for _, p := range []string{"/v0.1/guides/getting-started", "/blog", "/releases", "/guides/missing"} {
+	index := client.Get("/blog", 200).Body.String()
+	for _, post := range posts {
+		path := strings.TrimSuffix(strings.TrimPrefix(post, "content"), ".md")
+		if pages[path] == nil || !strings.Contains(index, `href="`+path+`"`) {
+			t.Errorf("missing article %s", path)
+		}
+	}
+	for _, p := range []string{"/v0.1/guides/getting-started", "/blog/missing", "/releases", "/guides/missing"} {
 		client.Get(p, 404)
 	}
 }

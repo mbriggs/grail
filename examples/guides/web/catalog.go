@@ -43,19 +43,40 @@ type section struct {
 	Chapters  []document
 }
 
+func articles(files fs.FS) ([]document, error) {
+	var posts []document
+	for _, slug := range []string{"second-product"} {
+		post, err := readDocument(files, "blog/"+slug)
+		if err != nil {
+			return nil, err
+		}
+		post.URL = "/blog/" + slug
+		posts = append(posts, post)
+	}
+	return posts, nil
+}
+
+func readDocument(files fs.FS, name string) (document, error) {
+	raw, err := fs.ReadFile(files, "content/"+name+".md")
+	if err != nil {
+		return document{}, err
+	}
+	doc, err := readGuide(raw)
+	if err != nil {
+		return document{}, fmt.Errorf("%s: %w", name, err)
+	}
+	return doc, nil
+}
+
 func catalog(files fs.FS) ([]document, []section, error) {
 	var docs []document
 	var groups []section
 	for _, group := range chapters {
 		start := len(docs)
 		for _, name := range group.topics {
-			raw, err := fs.ReadFile(files, "content/"+name+".md")
+			doc, err := readDocument(files, name)
 			if err != nil {
 				return nil, nil, err
-			}
-			doc, err := readGuide(raw)
-			if err != nil {
-				return nil, nil, fmt.Errorf("%s: %w", name, err)
 			}
 			doc.Section = group.title
 			doc.URL = "/guides/" + name
