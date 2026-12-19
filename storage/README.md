@@ -8,6 +8,10 @@ name and a seekable reader positioned at the beginning.
 storage.ServeDownload(w, r, photo.Name, file)
 ```
 
+Use `storage.HumanSize(size)` for English file sizes and upload limits.
+For example, 1152 bytes displays as `1.13 KB`. The unit changes at exact
+powers of 1024. Compare the original byte counts when enforcing a limit.
+
 Mount on GET. The caller owns the reader and must close it if necessary.
 The response uses an attachment disposition, a sanitized filename and
 a binary content type even for an HTML or SVG upload. Use

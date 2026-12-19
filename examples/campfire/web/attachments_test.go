@@ -384,7 +384,7 @@ func TestLargeMessageFile(t *testing.T) {
 	}
 	s := signedIn(t, app, ada)
 	page := s.Get("/rooms/1", 200)
-	if !strings.Contains(page.Body.String(), `data-limit="2621440" data-limit-label="2.5 MiB"`) {
+	if !strings.Contains(page.Body.String(), `data-limit="2621440" data-limit-label="2.5 MB"`) {
 		t.Fatal("missing limit")
 	}
 	token := webtest.Token(t, page)

@@ -11,20 +11,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 )
 
-func TestInlineFileSize(t *testing.T) {
-	for size, want := range map[int64]string{
-		0: "0 Bytes", 1: "1 Byte", 1023: "1023 Bytes", 1024: "1 KB",
-		1280: "1.25 KB", 12800: "12.5 KB", 12928: "12.6 KB",
-		1048575: "1020 KB", 1048576: "1 MB", 1e9: "954 MB", 1 << 60: "1 EB",
-	} {
-		if got := fileSize(size); got != want {
-			t.Errorf("%d: got %s, want %s", size, got, want)
-		}
-	}
-}
-
-// Existing rich text can contain a signed file even though the composer
-// only creates standalone uploads.
 func fileToken(t *testing.T, db *sql.DB, id string) string {
 	t.Helper()
 	keys, err := attachmentSigners(t.Context(), db)
@@ -38,6 +24,8 @@ func fileToken(t *testing.T, db *sql.DB, id string) string {
 	return "file." + token
 }
 
+// Existing rich text can contain a signed file even though the composer
+// only creates standalone uploads.
 func TestQuotedFileIdentity(t *testing.T) {
 	db, _ := presenceDB(t)
 	db.SetMaxOpenConns(1)
@@ -72,7 +60,9 @@ func TestQuotedFileIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	before, quoted, ok := strings.Cut(string(bodies[0].content.HTML), "<blockquote>")
+	size := `<span class="attachment__size">` + AttachmentLimit(len(data)).Label() + `</span>`
 	if !ok || !strings.Contains(before, `<span class="attachment__name">image.png</span>`) ||
+		!strings.Contains(before, size) || !strings.Contains(quoted, size) ||
 		strings.Contains(before, "<img") || strings.Contains(quoted, "<img") ||
 		!strings.Contains(quoted, `<span class="attachment__name">image.png</span>`) {
 		t.Fatal(before, quoted)

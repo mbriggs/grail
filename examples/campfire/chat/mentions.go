@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"html/template"
-	"math"
 	"regexp"
 	"strconv"
 	"strings"
@@ -18,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/signed"
+	"github.com/mbriggs/grail/storage"
 	"golang.org/x/text/cases"
 )
 
@@ -416,26 +416,6 @@ func (b messageBody) editable() (richtext.Content, error) {
 	})
 }
 
-// Once uses number_to_human_size with three significant digits.
-func fileSize(bytes int64) string {
-	if bytes == 1 {
-		return "1 Byte"
-	}
-	if bytes < 1024 {
-		return strconv.FormatInt(bytes, 10) + " Bytes"
-	}
-	n := float64(bytes)
-	var unit string
-	for _, unit = range []string{"KB", "MB", "GB", "TB", "PB", "EB"} {
-		n /= 1024
-		if n < 1024 {
-			break
-		}
-	}
-	scale := math.Pow10(2 - int(math.Log10(n)))
-	return strconv.FormatFloat(math.Round(n*scale)/scale, 'f', -1, 64) + " " + unit
-}
-
 func (a attachments) displayAttachment(ref richtext.Inline) (template.HTML, error) {
 	if ref.InCode {
 		return "", nil
@@ -443,7 +423,7 @@ func (a attachments) displayAttachment(ref richtext.Inline) (template.HTML, erro
 	id, label := ref.ID, ref.Label
 	if strings.HasPrefix(id, "file:") {
 		return template.HTML(`<span class="attachment__name">` + template.HTMLEscapeString(label) +
-			`</span> <span class="attachment__size">` + fileSize(a.fileSizes[id]) + `</span>`), nil
+			`</span> <span class="attachment__size">` + storage.HumanSize(a.fileSizes[id]) + `</span>`), nil
 	}
 	if card, ok := a.previews[id]; ok {
 		if ref.InLink {

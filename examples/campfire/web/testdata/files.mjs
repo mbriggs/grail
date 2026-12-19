@@ -50,7 +50,7 @@ try {
   assert.equal(uploads,0)
   await send.click()
   assert.equal(await available(source),false)
-  for (const text of ["bad.png","big.png is larger than 1 MiB"]) {
+  for (const text of ["bad.png","big.png is larger than 1 MB"]) {
     await page.locator(".message--failed").filter({hasText:text}).waitFor()
   }
   const postWithPicture = page.locator('article:has(a.message-file[download="picture.png"])')

@@ -269,7 +269,7 @@ func (c *Messages) withDraft(ctx context.Context, save saveDraft) (web.Response,
 }
 
 func attachmentTooLarge(limit chat.AttachmentLimit) web.Response {
-	return web.RenderText("Attachment is larger than "+limit.ErrorLabel(), 422)
+	return web.RenderText("Attachment is larger than "+limit.Label(), 422)
 }
 
 func (c *Messages) Create(ctx context.Context) (web.Response, error) {

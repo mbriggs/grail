@@ -180,7 +180,7 @@ func webhookFile(ctx context.Context, src io.Reader, kind string, limit Attachme
 		if !body.present {
 			return Draft{}, nil
 		}
-		return Draft{Body: "Failed to respond with a file larger than " + limit.ErrorLabel()}, nil
+		return Draft{Body: "Failed to respond with a file larger than " + limit.Label()}, nil
 	}
 	if err != nil {
 		var local *os.PathError

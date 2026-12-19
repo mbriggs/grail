@@ -49,11 +49,11 @@ func TestMessageMediaType(t *testing.T) {
 
 func TestAttachmentSize(t *testing.T) {
 	for limit, want := range map[AttachmentLimit]string{
-		0: "unlimited", 1: "1 byte", 10: "10 bytes", 1152: "1.13 KB",
+		0: "unlimited", 1: "1 Byte", 10: "10 Bytes", 1152: "1.13 KB",
 		12345: "12.1 KB", 1<<20 - 1: "1020 KB", 5 << 19: "2.5 MB",
 		1<<50 - 1: "1020 TB", 1 << 50: "1 PB",
 	} {
-		if got := limit.ErrorLabel(); got != want {
+		if got := limit.Label(); got != want {
 			t.Errorf("%d bytes: got %q, want %q", limit, got, want)
 		}
 	}
