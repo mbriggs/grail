@@ -146,7 +146,7 @@ type BotRoom struct {
 const botAdministrator = `EXISTS(SELECT 1 FROM users WHERE id=? AND role='administrator' AND status='active')`
 
 const botDirectorySQL = `SELECT u.id,u.name,b.token,` + AvatarFields + `,coalesce(r.id,0),coalesce(r.name,'')
- FROM users u JOIN bot_credentials b ON b.user_id=u.id ` + AvatarJoins + `
+ FROM users u JOIN bot_credentials b ON b.user_id=u.id
  LEFT JOIN memberships m ON m.user_id=u.id LEFT JOIN shared_rooms r ON r.id=m.room_id
  WHERE u.status='active' AND u.role='bot'
  AND ` + botAdministrator + `
@@ -191,7 +191,7 @@ func BotForEdit(ctx context.Context, db sqlite.DB, actor, id int64) (BotDetails,
 	var edit BotDetails
 	var link AvatarLink
 	err := sqlite.ScanRow(ctx, db, `SELECT u.name,b.webhook_url,`+AvatarFields+`
- FROM users u JOIN bot_credentials b ON b.user_id=u.id `+AvatarJoins+`
+ FROM users u JOIN bot_credentials b ON b.user_id=u.id
  WHERE u.id=? AND u.status='active' AND u.role='bot'
  AND `+botAdministrator, []any{id, actor}, &edit.Name, &edit.WebhookURL, &link.Secret, &link.Version)
 	if err != nil {

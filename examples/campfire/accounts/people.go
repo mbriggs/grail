@@ -51,7 +51,7 @@ func (v Viewer) People(ctx context.Context, db *sql.DB, page int32, includeAdmin
 SELECT u.id,u.name,banned,role='administrator',manage,` + AvatarFields + ` FROM (
  SELECT * FROM visible WHERE role='administrator' AND ?
  UNION ALL SELECT * FROM members
-) u` + AvatarJoins + ` ORDER BY role,lower(name),u.id`
+) u ORDER BY role,lower(name),u.id`
 	result := PeoplePage{Page: int64(page)}
 	args := []any{v.Administrator, v.UserID, size + 1, int64(page-1) * size, includeAdmins}
 
@@ -92,7 +92,7 @@ func (v Viewer) Person(ctx context.Context, db *sql.DB, id int64) (Person, error
  viewer.admin, u.id=viewer.id,
  CASE WHEN u.role<>'bot' AND u.status<>'deactivated' THEN u.bio ELSE '' END,
  CASE WHEN viewer.admin AND u.role<>'bot' AND u.status<>'deactivated' THEN coalesce(u.email_address,'') ELSE '' END,
- `+AvatarFields+directoryFrom+AvatarJoins+`
+ `+AvatarFields+directoryFrom+`
  WHERE u.id=? AND (u.status IN ('active','deactivated') OR (u.status='banned' AND viewer.admin AND u.role<>'bot'))`,
 		v.Administrator, v.UserID, id).
 		Scan(&p.ID, &p.Name, &p.Bot, &p.Departed, &p.Banned, &admin, &p.Self, &p.Bio, &p.Email, &avatar.Secret, &avatar.Version)

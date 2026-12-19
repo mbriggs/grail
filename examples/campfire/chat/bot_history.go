@@ -23,7 +23,7 @@ type BotPage struct {
 }
 
 const botHistoryFields = `SELECT m.id,m.created_at,m.body,coalesce(f.filename,''),u.id,u.name,u.role,` + accounts.AvatarFields + `
- FROM messages m JOIN users u ON u.id=m.creator_id` + accounts.AvatarJoins + `
+ FROM messages m JOIN users u ON u.id=m.creator_id
  LEFT JOIN message_files f ON f.message_id=m.id` + historyMembership
 
 // BotPage reads posts in the same snapshot as RoomFor.

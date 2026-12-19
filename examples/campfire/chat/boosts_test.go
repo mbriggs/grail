@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/cable"
@@ -77,9 +78,15 @@ func TestBoosts(t *testing.T) {
 	if err := member.Remove(ctx, db, id, render); err != nil {
 		t.Fatal(err)
 	}
+	exec("INSERT INTO avatars(user_id,data,version) VALUES(2,x'01',17)")
 	page, err := (History{Viewer: 1, Room: 1}).Page(ctx, db)
 	if err != nil || len(page) != 2 || len(page[0].Boosts) != 1 || len(page[1].Boosts) != 0 {
 		t.Fatal(page, err)
+	}
+	// Ada wrote the first message. Member boosted it and wrote the second.
+	if !strings.Contains(page[0].Avatar, "?v=i") || !strings.HasSuffix(page[1].Avatar, "?v=p11") ||
+		page[0].Boosts[0].Avatar != page[1].Avatar {
+		t.Fatal("history and reactions must use each author's own portrait")
 	}
 	exec("DELETE FROM memberships WHERE user_id=2")
 	if err := member.Remove(ctx, db, page[0].Boosts[0].ID, render); !errors.Is(err, sql.ErrNoRows) {

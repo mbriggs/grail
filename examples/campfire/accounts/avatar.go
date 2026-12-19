@@ -26,10 +26,10 @@ func PrepareAvatar(ctx context.Context, data []byte) ([]byte, error) {
 	return webp.Thumbnail(ctx, data, 512, 512)
 }
 
-// Preload only version metadata. A room may contain hundreds of reactions
-// by the same people, each with a 512px image.
-const AvatarFields = "k.secret, aphoto.version"
-const AvatarJoins = " LEFT JOIN mention_keys k ON k.account_id=1 LEFT JOIN avatars aphoto ON aphoto.user_id=u.id "
+// AvatarFields projects the two AvatarLink fields for the user aliased as u.
+// Fetch only the version, even when a room shows hundreds of portraits.
+const AvatarFields = `(SELECT secret FROM mention_keys WHERE account_id=1),
+ (SELECT version FROM avatars WHERE user_id=u.id)`
 
 type AvatarLink struct {
 	Secret  []byte

@@ -50,7 +50,7 @@ func (b BoostTarget) room(ctx context.Context, db sqlite.DB) (int64, Reaction, e
 	var photo accounts.AvatarLink
 	r := Reaction{MessageID: b.MessageID, BoosterID: b.Viewer}
 	err := sqlite.ScanRow(ctx, db, `SELECT m.room_id,u.name,u.bio,`+accounts.AvatarFields+` FROM messages m
- JOIN memberships a ON a.room_id=m.room_id JOIN users u ON u.id=a.user_id`+accounts.AvatarJoins+`
+ JOIN memberships a ON a.room_id=m.room_id JOIN users u ON u.id=a.user_id
  WHERE m.id=? AND u.id=? AND u.status='active'`, []any{b.MessageID, b.Viewer}, &room, &r.Name, &r.Bio, &photo.Secret, &photo.Version)
 	if err == nil && b.bot != nil && room != b.bot.Room {
 		return 0, Reaction{}, sql.ErrNoRows
@@ -94,7 +94,7 @@ func loadBoostsAndEmoji(ctx context.Context, db sqlite.DB, viewer int64, posts [
 	portraits := make(map[int64]string)
 	const query = `SELECT b.id,b.message_id,b.booster_id,u.name,u.bio,b.content,` + accounts.AvatarFields + ` FROM boosts b
  JOIN messages m ON m.id=b.message_id JOIN memberships a ON a.room_id=m.room_id
- JOIN users u ON u.id=b.booster_id` + accounts.AvatarJoins + `WHERE a.user_id=? AND b.message_id IN (SELECT value FROM json_each(?))
+ JOIN users u ON u.id=b.booster_id WHERE a.user_id=? AND b.message_id IN (SELECT value FROM json_each(?))
  ORDER BY b.message_id,b.created_at,b.id`
 	var reaction Reaction
 	var text string

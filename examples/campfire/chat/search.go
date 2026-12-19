@@ -9,7 +9,6 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/richtext"
 )
@@ -39,7 +38,7 @@ const searchSQL = postFields + "," + searchRoomTitle + `
  CROSS JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?1
  JOIN rooms r ON r.id=m.room_id
  JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
- JOIN users u ON u.id=m.creator_id` + accounts.AvatarJoins + `
+ JOIN users u ON u.id=m.creator_id
  LEFT JOIN message_files f ON f.message_id=m.id
  WHERE idx.body MATCH ?2
  ORDER BY idx.rowid DESC LIMIT 100`

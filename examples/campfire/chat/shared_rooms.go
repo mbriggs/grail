@@ -171,7 +171,7 @@ func sidebarPeople(ctx context.Context, db sqlite.DB, viewer int64) ([]sidebarPe
  UNION ALL SELECT NULL,?1
 )
 SELECT p.room_id,u.id,u.name,`+accounts.AvatarFields+`
- FROM users u JOIN users viewer ON viewer.id=?1 AND viewer.status='active'`+accounts.AvatarJoins+`
+ FROM users u JOIN users viewer ON viewer.id=?1 AND viewer.status='active'
  JOIN people p ON p.user_id=u.id ORDER BY p.room_id,u.id`, []any{viewer}, func(row sqlite.Row) (sidebarPerson, error) {
 		var p sidebarPerson
 		var photo accounts.AvatarLink

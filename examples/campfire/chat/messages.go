@@ -151,7 +151,7 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 	var direct bool
 	var photo accounts.AvatarLink
 	err := sqlite.ScanRow(ctx, tx, "SELECT u.name,u.bio,r.type='Rooms::Direct',"+accounts.AvatarFields+memberFrom+
-		"JOIN rooms r ON r.id=m.room_id"+accounts.AvatarJoins+activeMember, []any{room, user}, &author, &bio, &direct, &photo.Secret, &photo.Version)
+		"JOIN rooms r ON r.id=m.room_id"+activeMember, []any{room, user}, &author, &bio, &direct, &photo.Secret, &photo.Version)
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +228,7 @@ const postFields = `SELECT m.id,m.room_id,m.body,m.client_message_id,u.name,u.bi
  coalesce(f.preview_width,0),coalesce(f.preview_height,0),f.playable_size IS NOT NULL,
  coalesce(f.duration,0),coalesce(f.file_id,''),m.created_at,` + accounts.AvatarFields
 const historyFields = postFields + ",'' FROM messages m"
-const historyAccess = ` LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id` + accounts.AvatarJoins + historyMembership
+const historyAccess = ` LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id` + historyMembership
 
 // A ban revokes sessions but retains room membership. Check both the
 // viewer and the membership in the snapshot that supplies the page.
@@ -382,7 +382,7 @@ func (ref MessageRef) CanEdit(ctx context.Context, db sqlite.DB) (bool, error) {
 
 func (ref MessageRef) lookup(ctx context.Context, db sqlite.DB) (MessageDetail, string, error) {
 	const query = postFields + "," + editPermission + `, EXISTS(SELECT 1 FROM custom_emojis)
- FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id` + accounts.AvatarJoins + viewerScope
+ FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id` + viewerScope
 	var row postRow
 	var allowed, hasEmoji bool
 	err := sqlite.ScanRow(ctx, db, query, ref.viewerArgs(), append(row.fields(&allowed), &hasEmoji)...)

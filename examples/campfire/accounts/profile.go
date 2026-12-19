@@ -19,7 +19,7 @@ func (v Viewer) Profile(ctx context.Context, db sqlite.DB) (Profile, error) {
 	var p Profile
 	var avatar AvatarLink
 	err := sqlite.ScanRow(ctx, db, `SELECT u.name,coalesce(u.email_address,''),u.bio,`+AvatarFields+
-		` FROM users u`+AvatarJoins+` WHERE u.id=? AND u.status='active'`,
+		` FROM users u WHERE u.id=? AND u.status='active'`,
 		[]any{v.UserID}, &p.Name, &p.Email, &p.Bio, &avatar.Secret, &avatar.Version)
 	if err != nil {
 		return Profile{}, err
