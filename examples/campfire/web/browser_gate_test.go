@@ -54,6 +54,31 @@ func TestUpgradePage(t *testing.T) {
 	}
 }
 
+func TestUpgradePreview(t *testing.T) {
+	db, _, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const old = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 Version/16.0 Mobile/15E148 Safari/604.1 "
+	for suffix, title := range map[string]string{
+		"facebookexternalhit/1.1 Twitterbot/1.0":   "Campfire",
+		"FACEBOOKEXTERNALHIT/1.1 twitterbot/1.0":   "Campfire",
+		"Twitterbot/1.0":                           "Unsupported browser",
+		"facebookexternalhit/1.1":                  "Unsupported browser",
+		"(facebookexternalhit/1.1 Twitterbot/1.0)": "Sign in",
+	} {
+		r := httptest.NewRequest("GET", "/session/new", nil)
+		r.Header.Set("User-Agent", old+suffix)
+		w := httptest.NewRecorder()
+		app.ServeHTTP(w, r)
+		body := w.Body.String()
+		if w.Code != 200 || !strings.Contains(body, "<title>"+title+"</title>") || strings.Contains(body, "Upgrade to a supported web browser") != (title != "Sign in") {
+			t.Errorf("%q: expected %q, got %d: %.250s", suffix, title, w.Code, body)
+		}
+	}
+}
+
 func TestInstallHelp(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	app, err := web.Routes(db)

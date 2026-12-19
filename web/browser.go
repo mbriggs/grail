@@ -16,11 +16,15 @@ type BrowserVersions struct {
 
 var iosVersion = regexp.MustCompile(`CPU (?:iPhone |iPod )?OS ([0-9_]+) like Mac OS X`)
 
+// Rails checks the application product and comments. A later product
+// such as Twitterbot on a Safari preview does not identify the client.
+var crawlerAgent = regexp.MustCompile(`^[^/ (\t]*bot|\([^()]*(?i:bot)[^()]*\)|(?:^|[ \t])Chrome-Lighthouse(?:[ \t/]|$)`)
+
 // Allows passes unrecognized clients, missing versions and common crawlers.
 // Chromium derivatives reporting Chrome use that version unless they
 // advertise a distinct Opera, legacy Edge or Vivaldi product.
 func (v BrowserVersions) Allows(agent string) bool {
-	if agent == "" || strings.Contains(strings.ToLower(agent), "bot") || strings.Contains(agent, "Chrome-Lighthouse") {
+	if agent == "" || crawlerAgent.MatchString(agent) {
 		return true
 	}
 	if strings.Contains(agent, "MSIE ") || strings.Contains(agent, "Trident/") && strings.Contains(agent, "rv:") {

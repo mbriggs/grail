@@ -753,6 +753,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestSessions
 github.com/mbriggs/grail/examples/campfire/web.TestForwardedSignIn
 github.com/mbriggs/grail/examples/campfire/web.TestSessionQueries
 github.com/mbriggs/grail/examples/campfire/web.TestUpgradePage
+github.com/mbriggs/grail/examples/campfire/web.TestUpgradePreview
 github.com/mbriggs/grail/examples/campfire/web.TestHealth
 github.com/mbriggs/grail/examples/campfire/web.TestRequestIDs
 github.com/mbriggs/grail/examples/campfire/web.TestMessageParameterShapes

@@ -12,18 +12,23 @@ var supported = web.BrowserVersions{Safari: "17.2", Chrome: "120", Firefox: "121
 
 type browserChoice struct{ Name, Icon, Minimum string }
 
-const upgradePage web.View[*Access, []browserChoice] = "session/upgrade.html.grail"
+const upgradePage web.View[*ApplicationController, []browserChoice] = "session/upgrade.html.grail"
 
 func (c *ApplicationController) checkBrowser(context.Context) (web.Response, error) {
-	if supported.Allows(c.Request.UserAgent()) {
+	agent := c.Request.UserAgent()
+	if supported.Allows(agent) {
 		return nil, nil
 	}
 	c.Heading = "Unsupported browser"
+	// Apple Messages sends both names when fetching a link preview.
+	agent = strings.ToLower(agent)
+	if strings.Contains(agent, "facebookexternalhit") && strings.Contains(agent, "twitterbot") {
+		c.Heading = "Campfire"
+	}
 	c.Header().Set("Cache-Control", "no-store")
 	c.Header().Set("Content-Type", "text/html; charset=utf-8")
 	return func(w http.ResponseWriter) error {
-		page := Access{ApplicationController: *c}
-		return upgradePage.Execute(w, c.upgrade.Snapshot(), &page, []browserChoice{
+		return upgradePage.Execute(w, c.upgrade.Snapshot(), c, []browserChoice{
 			{"Safari", "safari.svg", supported.Safari},
 			{"Chrome", "chrome.svg", supported.Chrome},
 			{"Firefox", "firefox.svg", supported.Firefox},

@@ -8113,7 +8113,12 @@ the competing refresh case.
 
 A generated portrait shop used a Before filter only on Edit. All 45
 user agents matched the locked Rails modern browser check and all
-remained free to use Show. TestUpgradePage pins Once’s Opera 104 minimum,
+remained free to use Show. [TestUpgradePreview](examples/campfire/web/browser_gate_test.go)
+and the [Rails trace](examples/campfire/testdata/grail_setup_trace_test.rb)
+compare five iPhone preview requests. Before the fix, treating every
+`bot` substring as a crawler returned Sign in for three upgrade pages.
+The original 45 agents and four extra product and comment cases matched
+Rails after the change. TestUpgradePage pins Once’s Opera 104 minimum,
 the guest redirect before browser rejection, and version headers on both
 responses. The Once session and setup suites plus the version trace passed
 21 tests with 73 assertions. Chromium with a Firefox 114 user agent matched

@@ -663,16 +663,15 @@ func (c *Products) checkBrowser(context.Context) (web.Response, error) {
     if versions.Allows(c.Request.UserAgent()) {
         return nil, nil
     }
-    return func(w http.ResponseWriter) error {
-        http.Error(w, "Please upgrade your browser", http.StatusNotAcceptable)
-        return nil
-    }, nil
+    return web.RenderText("Please upgrade your browser", http.StatusNotAcceptable), nil
 }
 ```
 
 Minimums compare decimal components, so 17.10 follows 17.2. Omit a
 family to leave it unrestricted. Missing versions, unknown clients and
-common crawlers pass. Chromium derivatives can advertise Chrome’s
+common crawlers pass. A crawler name in a parenthesized comment can
+identify a bot. A trailing product name such as `Twitterbot/1.0` alone
+doesn't override a browser version. Chromium derivatives can advertise Chrome’s
 version. Treat this as a usability hint. Clients control the header.
 [Campfire](../examples/campfire/web/browser.go) renders a translated upgrade
 page and keeps its assets accessible.
