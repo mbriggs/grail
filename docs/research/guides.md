@@ -335,3 +335,11 @@ all return 404 for different reasons.
   now check for 404 while the original is still downloadable. The
   operator supplies an absolute directory. Each request closes its own
   root handle.
+- *Caching with Rails* covers low-level data, fragments and conditional
+  GETs. The quote and card exercises now isolate each cache decision.
+  Reusing the shipment revision returned 750 cents instead of 1050.
+  A second browser without an ETag reused the server fragment. Omitting
+  the template digest returned 304 after the markup changed. Both
+  restored examples passed in external SQLite apps. The shared cache
+  guide distinguishes an expired quote from one for a different weight
+  (TestRefreshVersionIsolation).

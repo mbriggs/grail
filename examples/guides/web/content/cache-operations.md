@@ -1,6 +1,6 @@
 # Operate a shared quote cache
 
-Two depots share a rate plan. Spread quotes across two databases, count requests separately from prices and see what happens when one database closes.
+Two depots share a rate plan. Spread quotes across two databases, increment a counter twice under the same key and see what happens when one database closes.
 
 ## Decide whether to split {#shards}
 
@@ -82,6 +82,16 @@ Set a TTL for each quote. Run maintenance on each database, leaving room for new
 
 ## Handle the morning rush {#rush}
 
-When two desks request the same missing quote, [Fetch](/guides/cache#fetch) lets one loader claim the key. Use a pool so the loader can run outside a transaction. Give each call a deadline. The second desk waits for the result unless you allow a previously cached quote during a refresh with `StaleFor`. A cold miss has no such fallback.
+Two desks ask for the same shipment at once. One calls the carrier. What does the other desk see?
 
-Size the lease for a slow carrier response plus database waits. If it expires, another desk can take over. The first loader can still finish its carrier request, but its old token cannot replace the new owner's quote. Keep the loader free of purchases. Confirm the price again before charging the buyer.
+| State of the quote | What the second desk does |
+| --- | --- |
+| No quote yet | Waits for the first desk to finish. |
+| Expired, same shipment revision | Waits by default. With `StaleFor`, it can use the old quote during the refresh until that grace period ends. |
+| Weight changed and revision advanced | Waits for a quote at the new weight, even with `StaleFor`. |
+
+Give each [Fetch](/guides/cache#fetch) call a deadline and use a connection pool. The first desk can release its database connection while it waits for the carrier.
+
+The first desk holds a lease for one minute by default. If the carrier usually takes longer, set `Lease` to cover the carrier request and database waits. Once the lease expires, another desk can take over. The first request may still finish, but it can no longer overwrite the second desk’s price.
+
+Both desks could end up calling the carrier. Ask for a quote in the loader and buy the label separately, after confirming the price.

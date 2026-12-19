@@ -1,14 +1,21 @@
 # Cache a shipping quote
 
-Reuse a carrier quote for a minute. When the package weight changes, get a fresh quote immediately.
+Two people check the cost of shipping the same box. The shop can reuse the carrier’s answer. Then someone adds another mug to the box. How does the shop know to ask for a new price?
 
 ## Decide what makes a hit {#identity}
 
 Suppose the packing desk requests quotes from one carrier for a fixed destination. Each shipment has a unique ID and a revision that changes whenever the weight or dimensions change.
 
-Use the shipment ID as the **key** and its revision as the **version**. Keep the format and carrier in the **namespace**. A second carrier should have its own namespace. If different customers have different rates, include the rate plan in the identity too.
+| Choice | Example | When to change it |
+| --- | --- | --- |
+| Namespace | `parcel:quotes:v1` | You switch carriers or change the stored format. |
+| Key | `shipment-42` | You quote another shipment. |
+| Version | `1` | Someone changes the weight or dimensions. |
+| Lifetime | One minute | The carrier changes how long it honors a quote. |
 
-You can run the following test in the SQLite shop. It stores the cache in its own disposable database. No application migration or running carrier service is required.
+If two customers pay different rates for the same shipment, include the rate plan in the key. Use a version for changes that replace the previous answer. Use separate keys when you need both answers at once.
+
+You can run the following test in the [SQLite shop](/guides/shop). It stores the cache in its own disposable database. No application migration or running carrier service is required.
 
 ## Count the requests {#fetch}
 
@@ -66,7 +73,11 @@ func checkQuotes(t *testing.T, quotes cache.Values[int64]) {
 go test -count=1 -v ./domain -run '^TestQuotes$'
 ```
 
-The first request stores 750 cents. The second reads that value without calling the loader. The third replaces it with 1050 cents even though the first minute has yet to elapse. The carrier can change its prices independently. Choose a lifetime within the period for which it will honor a price.
+The first request stores 750 cents. The second reads that value without calling the loader. The third replaces it with 1050 cents even though the first minute has yet to elapse.
+
+Try changing the last row to `{"1", 800, 1050}`. The test now reports a quote of 750 cents. The loader knows about grams, but the cache sees only the shipment key and revision. Restore version `"2"` and run the test again.
+
+In a shop that stores a revision on the shipment, update it in the same transaction as the weight. The carrier can also change its rates without any edit to the shipment. That’s why the price still needs a lifetime.
 
 ## Use PostgreSQL {#postgresql}
 
@@ -90,7 +101,9 @@ go test -count=1 -v ./domain -run '^TestQuotes$'
 
 In a running application, share the store across requests. Use a pool for `Fetch`. Calling it while holding the only available connection in a transaction can stall the request. Supply the request context to the carrier so it can stop work when the caller leaves.
 
-On a cold miss the database coordinates loaders with a lease. Another loader may run after the lease expires. Keep the loader safe to repeat. Never charge a customer in it. If the cache database fails, the caller receives an error. Decide whether contacting the carrier directly during an outage would overload it.
+The first caller to find a missing quote claims the right to refresh it for a limited time. Other callers can wait for that result. If the first caller stalls, its lease expires and another caller can try. Both calls can reach the carrier. Ask for a price in the loader. Keep purchases out of it.
+
+If the cache database fails, the caller receives an error. Before sending everyone straight to the carrier, try the [two-depot outage exercise](/guides/cache-operations#failure).
 
 ## Retire old quotes {#cleanup}
 
