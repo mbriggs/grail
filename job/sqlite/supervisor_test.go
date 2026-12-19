@@ -370,6 +370,14 @@ func TestSQLiteServiceContention(t *testing.T) {
 	mustOK(t, other.PingContext(ctx))
 	parent, stop := context.WithCancel(ctx)
 	defer stop()
+	// The supervisor prunes in parallel with the dispatcher's start hook.
+	// Take the competing writer only after that first DELETE releases it.
+	pruned := make(chan error, 1)
+	parent = job.WithObserver(parent, func(_ context.Context, e job.Event) {
+		if e.Kind == job.ProcessesPruned {
+			pruned <- e.Err
+		}
+	})
 	start := make(chan struct{})
 	release := make(chan struct{})
 	busy := make(chan error, 1)
@@ -393,6 +401,12 @@ func TestSQLiteServiceContention(t *testing.T) {
 	case <-start:
 	case err := <-done:
 		t.Fatal(err)
+	case <-ctx.Done():
+		t.Fatal(ctx.Err())
+	}
+	select {
+	case err := <-pruned:
+		mustOK(t, err)
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
