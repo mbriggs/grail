@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import {launch} from "../../testdata/browser.mjs"
-import {signedInPage, toggleSetting} from "./actions.mjs"
+import {signedInPage, startPing, toggleSetting} from "./actions.mjs"
 
 const [url, admin, member] = process.argv.slice(2)
 const browser = await launch()
@@ -35,10 +35,7 @@ try {
   assert.equal(await draft.locator("#shared-rooms a").count(), 2)
 
   // The same membership can still start a private conversation.
-  await draft.getByRole("link", {name:"New Ping"}).click()
-  await draft.getByRole("combobox").fill("Ada")
-  await draft.getByRole("option", {name:"Ada"}).click()
-  await draft.getByRole("button", {name:"Start Ping"}).click()
+  await startPing(draft, "Ada")
   await draft.getByRole("heading", {name:"Ping with Ada", exact:true}).waitFor()
   await restrict(false)
   await draft.goto(home)

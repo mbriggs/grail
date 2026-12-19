@@ -145,3 +145,10 @@ export async function toggleSetting(field) {
   await field.press("Space")
   await field.page().waitForFunction(node => !node.isConnected, previous)
 }
+
+export async function startPing(page, name) {
+  await page.getByRole("link", {name:"New Ping"}).click()
+  await page.getByRole("combobox").fill(name)
+  await page.getByRole("option", {name, exact:true}).click()
+  await page.getByRole("button", {name:"Start Ping"}).click()
+}

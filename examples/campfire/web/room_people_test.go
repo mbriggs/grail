@@ -22,6 +22,23 @@ func addPerson(t *testing.T, db *sql.DB, name string, i int) {
 	}
 }
 
+func TestBrowserRestartPing(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, ada, david := roomMembers(t, "David")
+	db.SetMaxOpenConns(4)
+	runRoomBrowser(t, db, "restart-ping", ada, david)
+	if worked, err := chat.RoomCleanup(db)(t.Context()); !worked || err != nil {
+		t.Fatal(worked, err)
+	}
+	var old, members, messages int
+	err := db.QueryRow(`SELECT (SELECT count(*) FROM rooms WHERE id=2),
+ (SELECT count(*) FROM memberships WHERE room_id=3),
+ (SELECT count(*) FROM messages WHERE room_id=3)`).Scan(&old, &members, &messages)
+	if err != nil || old != 0 || members != 2 || messages != 1 {
+		t.Fatal(old, members, messages, err)
+	}
+}
+
 func TestBrowserGroupPing(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, ada, david := roomMembers(t, "David")
