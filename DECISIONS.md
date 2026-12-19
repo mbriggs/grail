@@ -3596,6 +3596,29 @@ on accepted requests. Against `a7b671cc` the combined web and Campfire
 web archives grew by 17,560 bytes on Go 1.27.5 arm64. Build time and
 allocations remain unmeasured.
 
+### D133. Recheck remote sessions before welcome
+
+Rails Action Cable connects, subscribes to its internal channel and sends
+welcome. Rails Campfire checks sessions every minute because logout can
+precede subscription. Grail already has both the disconnect cursor and
+the application’s session check. Run that check once before welcome when
+both are present. A heartbeat alone keeps its original schedule. Channel
+membership still needs independent authorization at delivery.
+
+TestRemoteCheckBeforeWelcome got welcome on the old server. The new
+server rejects the socket and runs cleanup. Campfire removes seven lines
+and the PostgreSQL fixture removes nine. Action Cable adds eight net
+lines including comments and 31 test lines. No new API or generated
+code. Campfire keeps the same two session reads. Callers that previously
+omitted the second check now pay one extra check per successful setup.
+
+A generated SQLite shop compared manual and server checks on Go 1.27.5
+arm64. Both called the check once. Two runs of 50 socket handshakes used
+486–498 allocations before and 482–501 after for active sessions,
+433–435 and 437 for rejected sessions. Action Cable’s archive grew from
+901,908 to 902,452 bytes. Campfire stayed at 94,434,914 linked bytes.
+Build time was not measured.
+
 ## Pending
 
 None.

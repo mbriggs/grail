@@ -135,7 +135,7 @@ Derive each application invariant from Rails Campfire. The [PostgreSQL fixture](
 can suggest test cases. Keep its checks running until cutover and record
 any independent Grail guarantees as framework tests.
 
-Apply [both review questions](#final-phase--read-both-campfire-applications-end-to-end)
+Apply [all three review questions](#final-phase--read-both-campfire-applications-end-to-end)
 as each workflow changes. Revisit the [feature comparisons](research/campfire.md)
 when the answer changes. Include the cost of a follow-up edit, even if
 each individual file is short. Repeat the comparison across the finished
@@ -175,14 +175,15 @@ application after cutover.
   The [NIfTI case](../COVERAGE.md#once-library-comparisons) ran separately on Linux.
 - [x] Run the Rails model, controller and system suites and verify the
   [226 distinct mapped Go tests](../COVERAGE.md#campfire-case-inventory) under race with Chromium.
-- [x] Audit [82 supplementary PostgreSQL fixture tests](../COVERAGE.md#campfire-case-inventory)
+- [x] Audit [98 supplementary PostgreSQL fixture tests](../COVERAGE.md#campfire-case-inventory)
   against current assertions. These cover nine Rails comparisons plus setup,
   credentials, invitations, rate limits, recovery, return paths, profiles,
   avatars, proxy requests, people search, custom emoji, room management,
   sidebar ordering, search history, reindexing, media, optional uploads,
   boosts, message history, route precedence, writes during member removal,
   delivery confirmation after an edit, inline references, timeline query
-  counts, message rendering, edit access and rollback failures.
+  counts, message rendering, edit access, rollback failures, streams,
+  session revocation, presence and unread refreshes.
 - [x] Compare the four required search checks and the single-message and
   search document check with Rails. Keep all five running through cutover.
 - [ ] Finish auditing the 994 mapped [Once cases](../examples/campfire/testdata/inventory.rb)
@@ -191,7 +192,7 @@ application after cutover.
   [303 model cases](../examples/campfire/testdata/model-cases.txt) and
   [92 system cases](../examples/campfire/testdata/system-cases.txt).
   Finish reviewing the [68 required PostgreSQL checks](../tools/testlog/testdata/campfire.txt)
-  and the [remaining 55 fixture tests](../tools/testlog/testdata/campfire-reference.txt),
+  and the [remaining 39 fixture tests](../tools/testlog/testdata/campfire-reference.txt),
   including 24 browser tests. Compare their assertions with Rails Campfire
   before deletion. Keep useful framework checks separately from
   application expectations. Document prototype-only cases for retirement.
@@ -212,12 +213,16 @@ application after cutover.
   scripts and generated wiring. Check both Git file lists against the
   reviewed workflows so code without a direct counterpart gets a review too.
 
-  Ask both questions, even when each file looks simple.
+  Ask all three questions, even when each file looks simple.
 
   1. For every significant difference, **why does a Grail developer have
      to write this much code?**
   2. For every feature, **why does building this entire feature require
      this many decisions, declarations, files and concepts?**
+  3. **Which problems will every Grail application encounter, and which
+     should disappear into Grail itself?** Also check what every app using
+     the same capability must get right. If only the policy varies, let
+     the app state it once and have Grail handle the mechanics.
 
   Walk through adding the feature and then changing it. Identify which
   decisions belong to the application, where an author must repeat a

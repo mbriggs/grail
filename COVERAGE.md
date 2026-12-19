@@ -5941,6 +5941,15 @@ prototype’s missing association checks because cards use projected posts.
 TestRoomQueries checks the populated card and query count. Replacing the
 argument-count diagnostic with a generic error failed TestPartialHelperDiagnostics.
 
+Sixteen stream fixtures and their counterparts passed under race with
+Chromium. Rails ran 31 channel cases with 53 assertions. Keep mid-render
+revocation in Action Cable. Retire the prototype’s triggers for arbitrary
+SQL edits. Rails and SQLite publish through application writes.
+[TestRemoteCheckBeforeWelcome](actioncable/remote_test.go) received welcome
+before D133. TestAlertRetry now maps to unread delivery. Ignoring the
+sidebar batch error failed [TestMessageCreation](examples/campfire/chat/creation_test.go).
+The flash checks still run separately.
+
 [Shared rate limits](cache/counter_test.go) admitted three of twelve
 concurrent requests per store. Changing the comparison to reject
 the third request failed on memory, SQLite, PostgreSQL and sharded stores.

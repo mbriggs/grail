@@ -33,20 +33,13 @@ func (s roomStreams) connect(r *http.Request) (actioncable.Connection, error) {
 	}
 	connection := applicationConnection{s, token, user}
 	remote, err := accounts.RemoteUser(user).Subscribe(r.Context(), s.listener)
-	if err != nil {
-		return actioncable.Connection{}, err
-	}
-	if err := connection.check(r.Context()); err != nil {
-		remote.Close()
-		return actioncable.Connection{}, err
-	}
 	return actioncable.Connection{Remote: remote, Check: connection.check, CheckInterval: time.Minute, Channels: map[string]actioncable.Subscribe{
 		"RoomMessagesChannel":        connection.subscribeRoom,
 		"TypingNotificationsChannel": inRoom(connection.subscribeTyping),
 		"PresenceChannel":            inRoom(connection.subscribePresence),
 		"SidebarChannel":             connection.subscribeSidebar,
 		"ImportsChannel":             connection.subscribeImports,
-	}}, nil
+	}}, err
 }
 
 type applicationConnection struct {

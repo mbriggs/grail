@@ -158,3 +158,34 @@ func TestRemoteInterruptsAction(t *testing.T) {
 		t.Fatal("connection cleanup still pending")
 	}
 }
+
+// A sign-out between authentication and Subscribe falls before the new
+// cursor. Waiting for the first heartbeat would welcome a revoked user.
+func TestRemoteCheckBeforeWelcome(t *testing.T) {
+	log := sqliteLog(t)
+	listener := cable.Stream{Source: log}.Shared()
+	const id actioncable.RemoteID = "user:1"
+	closed := make(chan struct{})
+	s := &actioncable.Server{Connect: func(r *http.Request) (actioncable.Connection, error) {
+		ctx := r.Context()
+		if err := id.Disconnect(ctx, log, true); err != nil {
+			return actioncable.Connection{}, err
+		}
+		sub, err := id.Subscribe(ctx, listener)
+		return actioncable.Connection{
+			Remote:        sub,
+			Check:         func(context.Context) error { return actioncable.ErrUnauthorized },
+			CheckInterval: time.Minute,
+			Close:         func() { close(closed) },
+		}, err
+	}}
+	frame := open(t, s).expect("disconnect", "")
+	if frame.Reason != "unauthorized" || frame.Reconnect == nil || *frame.Reconnect {
+		t.Fatal(frame)
+	}
+	select {
+	case <-closed:
+	default:
+		t.Fatal("rejected connection still registered")
+	}
+}

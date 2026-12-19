@@ -5,6 +5,7 @@ github.com/mbriggs/grail/internal/view.TestMissingRenderInputs
 github.com/mbriggs/grail/internal/view.TestPartialHelperDiagnostics
 github.com/mbriggs/grail/internal/view.TestPartialWithoutInput
 github.com/mbriggs/grail/web.TestStandaloneControllerForms
+github.com/mbriggs/grail/web.TestFlashDestination
 github.com/mbriggs/grail/web.TestRedirect
 github.com/mbriggs/grail/web.TestRedirectTo
 github.com/mbriggs/grail/web.TestControllerSubmissions
@@ -53,6 +54,7 @@ github.com/mbriggs/grail/actioncable.TestSessionCheckInterval
 github.com/mbriggs/grail/actioncable.TestOriginAndProtocol
 github.com/mbriggs/grail/actioncable.TestRemoteSQLite
 github.com/mbriggs/grail/actioncable.TestRemotePostgres
+github.com/mbriggs/grail/actioncable.TestRemoteCheckBeforeWelcome
 github.com/mbriggs/grail/actioncable.TestRemoteRetention
 github.com/mbriggs/grail/actioncable.TestStreamFrom
 github.com/mbriggs/grail/actioncable.TestStreamReplayPostgres

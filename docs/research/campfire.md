@@ -9,6 +9,23 @@ Rails paths under `../once-campfire` at `8a58768a38d3` and Go paths under
 [examples/campfire](../../examples/campfire). The case maps link the
 [boot, library, channel and application tests](../../examples/campfire/testdata).
 
+For each change, ask what another app would have to repeat. Check the
+cost of the code, the decisions across the whole feature and who should
+own them. Recheck these boundaries as the comparisons below change.
+
+| Recurring work | What Grail should handle | What varies by application |
+| --- | --- | --- |
+| Boot, jobs and recovery | Shutdown, checkpoints, scheduling and retry mechanics | Process isolation, recovery commands and which deliveries can safely repeat |
+| Registration, sign-in and account changes | Form binding, upload parsing, cookie handling and rate counters | Which fields to accept, when to challenge and whose attempts to count |
+| Routing, rendering and editing | Path construction, template checks, fragment invalidation and response handling | Public URLs, shared card content and how the composer reconciles a lost reply |
+| Live delivery | Subscription order, session rechecks and transactional batch publication | Room access, presence lifetime and who needs a sidebar refresh |
+| Search, mentions and media | Binding queries, verifying references, parsing markup and decoding files | Searchable text, visible identities, retention and attachment limits |
+
+Use a second application to check a proposed simplification. If it still
+has to know the same ordering rule or repeat the same declarations, the
+work has only moved. Shared path segments in Campfire remain a candidate
+for that check across routes, workers and imports.
+
 ## Running the application
 
 | Change | Rails Campfire | Grail cost and decision |
@@ -36,6 +53,8 @@ Rails paths under `../once-campfire` at `8a58768a38d3` and Go paths under
 | --- | --- | --- |
 | Change the room URL | `config/routes.rb` supplies helpers to the sidebar, import quotes, `Webhook` and `Room::MessagePusher` | `internal/paths` shares the room and message segments with the router, push, webhooks and imports. One bot path builder serves commands, pagination and delivery. The extra file keeps background jobs independent of the web package. Templates call named helpers for the room and creation forms. A path change still needs a plan for links already sent or stored. |
 | Add a room setting or change sidebar order | `app/controllers/rooms/{opens,closeds,directs}_controller.rb`, `users/sidebars_controller.rb` | `web/room_forms.go` shares the form and binds allowed actions by kind. `chat/room_settings.go` checks membership. Keep direct recency in the database and locale ordering in the browser. Boosts reuse `broadcastChange` so the ordering rule has one owner. |
+| Catch a logout during socket setup | `ApplicationCable::Connection` rechecks sessions every minute because a socket may miss a disconnect during registration | `web/channel.go` supplies the remote identity and a session check. Action Cable runs that check before welcome and on the heartbeat schedule. The channel still owns room membership, which can change independently of the login. |
+| Refresh unread rooms | `Message::Broadcasts` queues one job to publish to private user streams | `chat/presence.go` chooses recipients. The SQLite cable batch joins the post transaction, so failure rolls back the post. Authors need no second retry policy or queue. Grail can batch any topics without knowing what unread means. |
 | Add a live room event | `app/channels/room_messages_channel.rb`, `lib/rails_ext/room_streams_are_authorized.rb` | Reuse the room stream, renderer and existing subscription. A new audience requires a channel entry in `web/channel.go`, a membership check and browser subscription. Presence additionally owns visit cleanup. Avoid a channel per action. |
 | Change posting, editing or history | `messages_controller.rb`, `app/models/message/{broadcasts,pagination}.rb` | `web/messages.go` binds the input and templates. `chat/messages.go` rechecks membership and commits the rendered event with the write. Keep the ID tie-breaker for simultaneous posts. Review repeated view and action declarations together when changing a response. |
 | Change the message card | `messages/_message.html.erb`, `MessagesHelper#message_fragment_cache_key` and the collection cache | Change `messages/_message.html.grail` once for history, detail and append. The fragment digest tracks partial edits. `Post.PresentationKey` includes the loaded author and boosts. Keep viewer controls outside the shared card so workers can render it with no session. A new helper must work with `ApplicationHelper` alone. |

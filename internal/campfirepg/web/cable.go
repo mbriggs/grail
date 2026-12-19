@@ -40,19 +40,10 @@ func (a *app) connectCable(r *http.Request) (actioncable.Connection, error) {
 	if err != nil {
 		return actioncable.Connection{}, err
 	}
-	remote, err := sessionID(session.ID).Subscribe(r.Context(), a.remote)
-	if err != nil {
-		return actioncable.Connection{}, err
-	}
 	c := &applicationConnection{app: a, session: session}
-	// Cover a sign-out between authenticating the cookie and capturing the stream head.
-	if err := c.activeSession(r.Context()); err != nil {
-		remote.Close()
-		return actioncable.Connection{}, err
-	}
 	conn := c.connection()
-	conn.Remote = remote
-	return conn, nil
+	conn.Remote, err = sessionID(session.ID).Subscribe(r.Context(), a.remote)
+	return conn, err
 }
 
 func (c *applicationConnection) connection() actioncable.Connection {

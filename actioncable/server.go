@@ -52,7 +52,8 @@ type Server struct {
 	drained chan struct{}
 }
 
-// Connection is private to one socket. Check runs on heartbeats.
+// Connection is private to one socket. Check runs on heartbeats and,
+// when Remote is set, once before welcome regardless of CheckInterval.
 // Close runs after every channel has stopped.
 type Connection struct {
 	Remote        *cable.Subscription // Optional private disconnect commands, one subscription per socket.
@@ -336,6 +337,13 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 	}()
 	if err != nil {
 		return err
+	}
+	// A disconnect issued after authentication but before Remote subscribed
+	// is behind its cursor. Recheck while the monitor covers new commands.
+	if conn.Remote != nil && conn.Check != nil {
+		if err := conn.Check(c.ctx); err != nil {
+			return err
+		}
 	}
 	if err = c.write(map[string]string{"type": "welcome"}); err != nil {
 		return err

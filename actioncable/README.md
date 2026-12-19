@@ -82,7 +82,8 @@ type roomChannel struct {
 ```
 
 Connect authenticates the cookie and subscribes to remote disconnects.
-It checks the session again before welcome to cover a logout during setup.
+When you supply both `Remote` and `Check`, the server calls `Check` before
+welcome to catch a logout during setup.
 Set `Check: c.activeSession, CheckInterval: time.Minute` to limit idle sockets
 to one lookup per minute. Channel producers can still check the session
 concurrently. Each room gets a fresh visit tied to its original membership.
@@ -134,7 +135,7 @@ and `null` origins fail before either callback. Both paths require
 
 ## Lifecycle and access control
 
-- The selected connection callback runs after the upgrade and before welcome. Return ErrUnauthorized to deny access without reconnecting. Check runs before each three-second heartbeat by default. With a positive `CheckInterval`, the first check runs on the first heartbeat at or after that interval from welcome. Each check restarts the interval. Remote disconnects and channel authorization remain immediate.
+- The selected connection callback runs after the upgrade and before welcome. Return ErrUnauthorized to deny access without reconnecting. Check runs before each three-second heartbeat by default. A positive `CheckInterval` spaces heartbeat checks starting from welcome. It never delays the initial check for connections with `Remote`. Remote disconnects and channel authorization remain immediate.
 - Subscribe receives the complete identifier object as JSON. Validate all parameters, authorize the channel and register any sources before returning. The server confirms only after setup succeeds. The exact identifier string distinguishes subscriptions. Duplicate subscribe commands are ignored. Unknown channels and subscriptions over the limit receive a rejection.
 - Each socket serializes commands. Actions receive the JSON inside the command’s data string. The default action is receive. Only names in Actions are callable. A non-nil return value goes to that subscription. Unknown actions and messages to absent subscriptions are ignored.
 - Stream starts after confirmation and can run concurrently with actions. Call `send(ctx, value)` with the context passed to the producer. Transmit marshals before handing off to the serial writer. It waits for the socket write result unless canceled. A sequential producer can then check access for the next message. Cancellation cannot retract a write in progress. Success gives no delivery acknowledgement. See the [slow subscriber tests](pressure_test.go). Returning nil ends the producer and leaves the subscription active. ErrReject removes the subscription. Other errors close the connection, with reconnect enabled unless the error is ErrUnauthorized.
@@ -253,10 +254,10 @@ listener := cable.Stream{Source: log, Hub: hub}.Shared()
 // During Connect, before returning the authenticated connection
 id := actioncable.RemoteID(fmt.Sprintf("tenant/%d/user/%d", tenantID, userID))
 sub, err := id.Subscribe(r.Context(), listener)
-if err != nil {
-    return actioncable.Connection{}, err
-}
-return actioncable.Connection{Remote: sub, Channels: channels}, nil
+return actioncable.Connection{
+    Remote: sub, Check: c.activeSession, CheckInterval: time.Minute,
+    Channels: channels,
+}, err
 ```
 
 Call `id.Disconnect(ctx, log, true)` from any process to request reconnection or pass `false` to stop automatic reconnect. SQLite uses `cable.SQLite` with the same API and no Hub. A broadcast through a transaction becomes visible on commit. Success means the command was written. Clients do not acknowledge it.
@@ -274,7 +275,10 @@ return log.BroadcastBatch(ctx, append(events, command))
 
 Each socket follows its own cursor starting at subscribe time. The server owns the subscription once returned from Connect. A command cancels ongoing work and sends a disconnect frame with reason `remote`. A read error or history gap closes the socket with reconnect enabled so the next handshake can reauthorize. Schedule trimming for the log. Trimming retains one position per targeted identity.
 
-Reserve the `action_cable/` topic prefix for server commands. The topic contains the SHA-256 digest of the identity. Anyone with write access to these topics can disconnect clients. Revoke credentials independently, check access again after subscribing to cover concurrent revocation, and revalidate during long sessions. See [The PostgreSQL fixture](../internal/campfirepg/web/cable.go).
+Reserve the `action_cable/` topic prefix for server commands. The topic contains the SHA-256 digest of the identity. Anyone with write access to these topics can disconnect clients. Revoke credentials independently. A disconnect issued before subscription
+falls behind the new cursor. Supply `Check` to revalidate the session
+after subscribing and during long sessions. Return `ErrUnauthorized` if
+the session is no longer active. See [Campfire](../examples/campfire/web/channel.go).
 
 ## Scope
 

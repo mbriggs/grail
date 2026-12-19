@@ -64,6 +64,15 @@ func TestMessageCreation(t *testing.T) {
 	}
 	exec("DROP TRIGGER reject")
 	check(db, 0)
+	// The sidebar refresh shares the post transaction. A retry must
+	// start without a message, unread timestamp or delivery to duplicate.
+	exec(`CREATE TRIGGER reject_sidebar BEFORE INSERT ON grail_cable_messages
+ WHEN NEW.topic='user:2:rooms' BEGIN SELECT raise(ABORT,'sidebar offline'); END`)
+	if err := post(db); err == nil || !strings.Contains(err.Error(), "sidebar offline") {
+		t.Fatal("sidebar refresh", err)
+	}
+	check(db, 0)
+	exec("DROP TRIGGER reject_sidebar")
 	db.SetMaxOpenConns(2)
 	abort := errors.New("outer rollback")
 	err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
