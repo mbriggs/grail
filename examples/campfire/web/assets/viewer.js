@@ -39,7 +39,7 @@ customElements.define("message-file", class extends HTMLElement {
 export function shareButton(link, label, type = link.closest("message-file").dataset.type) {
   const name = link.download
   const payload = file => ({title:name, files:[file]})
-  if (!navigator.canShare?.(payload(new File([], name, {type})))) return
+  if (!navigator.share || !navigator.canShare?.(payload(new File([], name, {type})))) return
 
   const button = document.createElement("button")
   button.type = "button"

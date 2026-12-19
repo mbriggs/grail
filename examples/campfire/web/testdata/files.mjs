@@ -386,6 +386,14 @@ try {
   await actions.getByRole("button",{name:"Share",exact:true}).waitFor()
   assert.equal(await actions.getByRole("link",{name:"Download"}).isVisible(),false)
   await page.keyboard.press("Escape")
+  // A positive file probe alone must never hide the only working action.
+  await page.evaluate(() => { window.savedShare = navigator.share; navigator.share = undefined })
+  await picture.click()
+  await viewer.waitFor()
+  assert.ok(await download.isVisible(), "Download hidden without a share sheet")
+  assert.equal(await share.count(),0)
+  await close.click()
+  await page.evaluate(() => { navigator.share = window.savedShare })
   await appStyle.evaluate(node=>node.remove())
   // A refused share belongs to the open picture. Changing pictures must
   // discard both the old metadata and the bytes waiting for another tap.
