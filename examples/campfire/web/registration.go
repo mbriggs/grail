@@ -2,7 +2,6 @@ package web
 
 import (
 	"mime/multipart"
-	"net/url"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
@@ -40,11 +39,10 @@ func userFields[T any](names ...string) params.Selection[T] {
 }
 
 func (c *Registration) FormPath() string {
-	path := c.Request.URL.EscapedPath()
 	if c.token != "" {
-		path += "?verification_token=" + url.QueryEscape(c.token)
+		return paths.VerifiedJoin(c.Request.PathValue("code"), c.token)
 	}
-	return path
+	return c.Request.URL.EscapedPath()
 }
 
 func (c *Registration) register(create func(accounts.Registration) (string, error)) (web.Response, error) {

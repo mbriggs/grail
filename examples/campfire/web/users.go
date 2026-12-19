@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -61,8 +62,8 @@ func (c *Users) verifyEmail(context.Context) (web.Response, error) {
 	if !c.verificationRequired() {
 		return nil, nil
 	}
-	target := c.FormPath() + "/email_verification"
-	tokens := c.Query["verification_token"]
+	target := c.FormPath() + "/" + paths.EmailVerification
+	tokens := c.Query[paths.VerificationToken]
 	if len(tokens) == 0 || (len(tokens) == 1 && tokens[0] == "") {
 		return web.RedirectTo(target, 302), nil
 	}

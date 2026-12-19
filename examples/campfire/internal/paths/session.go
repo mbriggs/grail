@@ -5,6 +5,11 @@ import "net/url"
 // The router nests both token resources under the singleton session.
 // A mail worker builds the same links without constructing a router.
 const (
+	Invitations       = "join"
+	InvitationPrefix  = "/" + Invitations + "/"
+	EmailVerification = "email_verification"
+	VerificationToken = "verification_token"
+
 	Session        = "session"
 	PasswordResets = Session + "/password_resets"
 	Transfers      = "transfers"
@@ -14,6 +19,12 @@ const (
 	ResetPath   = "/" + PasswordResets
 	NewReset    = ResetPath + "/new"
 )
+
+func Join(code string) string { return InvitationPrefix + url.PathEscape(code) }
+
+func VerifiedJoin(code, token string) string {
+	return Join(code) + "?" + VerificationToken + "=" + url.QueryEscape(token)
+}
 
 func SignInFor(email string) string { return SignIn + "?email_address=" + url.QueryEscape(email) }
 

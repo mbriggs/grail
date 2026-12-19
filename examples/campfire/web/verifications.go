@@ -2,9 +2,9 @@ package web
 
 import (
 	"context"
-	"net/url"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -29,7 +29,7 @@ func (c *Invited) verificationRequired() bool {
 
 func (c *EmailVerifications) ensureEnabled(context.Context) (web.Response, error) {
 	if !c.verificationRequired() {
-		return web.RedirectTo("/join/"+url.PathEscape(c.Request.PathValue("code")), 302), nil
+		return web.RedirectTo(paths.Join(c.Request.PathValue("code")), 302), nil
 	}
 	return nil, nil
 }

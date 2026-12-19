@@ -125,8 +125,8 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	registration := Registration{Access: access}
 	root.Resource("first_run", FirstRuns{registration}.actions())
 	invited := Invited{registration}
-	join := root.Resource("join/{code}", Users{invited}.actions())
-	join.Resource("email_verification", EmailVerifications{invited}.actions())
+	join := root.Resource(paths.Invitations+"/{code}", Users{invited}.actions())
+	join.Resource(paths.EmailVerification, EmailVerifications{invited}.actions())
 
 	session := root.Resource(paths.Session, Sessions{access}.actions())
 	session.Resources(paths.Transfers, "token", Transfers{base}.actions())

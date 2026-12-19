@@ -24,7 +24,7 @@ type sharedLink struct {
 
 func (c *Account) Invitation(code string, admin bool) sharedLink {
 	return sharedLink{
-		ID: "invite_url", Regenerate: admin, URL: c.AbsoluteURL("/join/" + code), Label: "join link",
+		ID: "invite_url", Regenerate: admin, URL: c.AbsoluteURL(paths.Join(code)), Label: "join link",
 		Title: "Link to join Campfire", Text: "Hit this link to join me in Campfire and start chatting.",
 	}
 }
@@ -52,7 +52,7 @@ func qrCode(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	// A picture of an invitation or session transfer is itself a credential.
-	if strings.Contains(link, paths.SessionPath+"/") || strings.Contains(link, paths.ResetPath+"/") || strings.Contains(link, "/join/") {
+	if strings.Contains(link, paths.SessionPath+"/") || strings.Contains(link, paths.ResetPath+"/") || strings.Contains(link, paths.InvitationPrefix) {
 		w.Header().Set("Cache-Control", "private, no-store")
 	} else {
 		// Active Support converts 1.year to the mean Gregorian year.

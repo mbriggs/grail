@@ -122,7 +122,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 		}
 		page.Button = "Finish signing up"
 		page.Lifetime = calendar.Decompose(verificationLifetime).String()
-		page.Link = origin + "/join/" + v.Code + "?verification_token=" + token
+		page.Link = origin + paths.VerifiedJoin(v.Code, token)
 		return send(ctx, join, page, v.MessageID, v.Address, "Finish joining "+page.Account)
 	}
 	return sqlitejob.Select(db, nil,
