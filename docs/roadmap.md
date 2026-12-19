@@ -221,6 +221,13 @@ the finished application after cutover.
   [92 system cases](../examples/campfire/testdata/system-cases.txt) record
   differences in caching, request policy, delivery and media. Keep the
   physical device checks above separate from browser automation.
+- [ ] Rehearse external verification without the PostgreSQL fixture.
+  Keep the [reference minimums](../tools/testlog/reference.go) and replace
+  the joint Rails and Chromium revocation check. The fixture supplied
+  25 Playwright and nine Rails comparisons at `413cfc00`. The last full
+  external run at `a4508572` counted 77 and 160 including the fixture.
+  Cover independent browser workflows and live Rails comparisons in the
+  surviving applications. Check the standalone Rails run too.
 - [ ] Retire the [68 required fixture checks](../tools/testlog/testdata/campfire.txt)
   only after the upstream and application comparisons pass.
   Keep the [PostgreSQL replay](../actioncable/stream_test.go) and
