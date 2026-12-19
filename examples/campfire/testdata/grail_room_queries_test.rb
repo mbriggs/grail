@@ -23,6 +23,17 @@ class GrailRoomQueriesTest < ActionDispatch::IntegrationTest
     check_page(path, 44..83)
   end
 
+  test "page around a message with tied timestamps" do
+    room = Rooms::Open.create!(name: "Ties", creator: users(:david))
+    stamp = Time.current
+    Message.insert_all!(1.upto(4001).map do |i|
+      { room_id: room.id, creator_id: users(:david).id, client_message_id: "tie-#{i}", created_at: stamp }
+    end)
+    anchor = room.messages.find_by!(client_message_id: "tie-2001")
+    assert_equal 4001, room.messages.where(created_at: anchor.created_at).count
+    assert_equal [anchor], room.messages.page_around(anchor)
+  end
+
   private
     def check_page(path, visible)
       2.times do |i|

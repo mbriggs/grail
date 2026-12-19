@@ -57,6 +57,30 @@ func TestPermalinkWindow(t *testing.T) {
 	}
 }
 
+// Rails Campfire compares timestamps alone and returns just the anchor.
+// Campfire on Grail breaks ties by ID so adjacent messages stay reachable.
+func TestTiedPermalink(t *testing.T) {
+	db, _ := presenceDB(t)
+	_, err := db.ExecContext(t.Context(), `WITH RECURSIVE posts(i) AS (
+ VALUES(1) UNION ALL SELECT i+1 FROM posts WHERE i<4001)
+ INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
+ SELECT i,1,1,'Post '||i,'tie-'||i,1 FROM posts`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, count := testdb.SQLiteQueries(t, db)
+	h := History{Viewer: 1, Room: 1, Around: []int64{2001}}
+	posts, err := h.Page(t.Context(), reader)
+	if calls := count(); err != nil || len(posts) != 81 || calls != 4 {
+		t.Fatalf("got %d posts in %d calls including BEGIN and COMMIT: %v", len(posts), calls, err)
+	}
+	for i, post := range posts {
+		if want := int64(1961 + i); post.ID != want {
+			t.Fatalf("post %d: got %d, want %d", i, post.ID, want)
+		}
+	}
+}
+
 func TestRailsPermalink(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	url := os.Getenv("GRAIL_TEST_URL")

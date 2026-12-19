@@ -5832,7 +5832,7 @@ and 44–83 after its deletion. The permalink took seven statements and the
 fallback took eight. Each visible boost carried its own post’s emoji.
 Reducing the forward window by one failed the comparison at 80 cards.
 The [Rails probe](examples/campfire/testdata/grail_room_queries_test.rb)
-passed 49 assertions and counted 2, 21, 41, 41, 82 and 41 uncached emoji
+passed 51 assertions and counted 2, 21, 41, 41, 82 and 41 uncached emoji
 queries on first reads. Rails served the smaller repeats without SQL.
 
 The [Rails room probe](examples/campfire/testdata/grail_room_routes_test.rb)
