@@ -2,7 +2,8 @@ import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 import {createHash} from "node:crypto"
 import {spawn, execFileSync} from "node:child_process"
-import {mkdirSync, rmSync, readFileSync, writeFileSync} from "node:fs"
+import {setTimeout as delay} from "node:timers/promises"
+import {readdirSync, mkdirSync, rmSync, readFileSync, writeFileSync} from "node:fs"
 import {tmpdir} from "node:os"
 import {join, resolve} from "node:path"
 import {once} from "node:events"
@@ -94,6 +95,7 @@ ${low}
   await page.goto(origin+"/guides/templates")
   const partial = await page.locator("article pre code").last().textContent()
   await checkSessions(page,serve)
+  await checkPasswordMail(page)
   assert.ok(readFileSync(join(shop,"web/views/products/new.html.grail"),"utf8").includes(partial.trim()))
 }
 
@@ -105,8 +107,8 @@ try {
   try {await tutorial(page)} finally {rmSync(workspace,{recursive:true})}
 } finally {await browser.close()}
 
-async function withShop(serve,visit,cwd=shop,env=process.env) {
-  const server=spawn("sh",["-ec","exec "+serve],{cwd,env,stdio:["ignore","inherit","pipe"]})
+async function withShop(serve,visit,cwd=shop,env=process.env,setup="") {
+  const server=spawn("sh",["-ec",setup+"exec "+serve],{cwd,env,stdio:["ignore","inherit","pipe"]})
   try {
     const lines=createInterface({input:server.stderr})
     const [line]=await once(lines,"line",{signal:AbortSignal.timeout(60000)})
@@ -198,4 +200,41 @@ async function checkSessions(page,serve) {
     await page.getByText("Edit Product").click()
     await page.getByLabel("Email address").waitFor()
   })
+}
+
+async function checkPasswordMail(page) {
+  await page.goto(origin+"/guides/password-reset")
+  const [settings,server]=await page.locator("article pre code").allTextContents()
+  const outbox=join(workspace,"mail")
+  mkdirSync(outbox,{mode:0o700})
+  const config=settings.replace('$(mktemp -d)','$LOCAL_MAIL')
+  assert.notEqual(config,settings)
+  await withShop(server,async products=>{
+    await page.goto(new URL("/session/new",products).href)
+    await page.getByText("Forgot password?").click()
+    await page.getByLabel("Email address").fill("seller@example.org")
+    await page.getByRole("button",{name:"Send reset link"}).click()
+    await page.getByRole("status").waitFor()
+    const timeout=AbortSignal.timeout(15000)
+    let name
+    while (!(name=readdirSync(outbox).find(file=>file.endsWith(".eml")))) {
+      await delay(50,null,{signal:timeout})
+    }
+    // The generated text and HTML parts use quoted-printable soft line breaks.
+    const mail=readFileSync(join(outbox,name),"utf8").replaceAll("=\r\n","")
+    const links=mail.match(/https:\/\/shop\.example\.org\/passwords\/[\w-]+\/edit/g)
+    assert.ok(links?.length===2 && links[0]===links[1],"expected matching reset links in both parts")
+    const local=new URL(new URL(links[0]).pathname,products).href
+    await page.goto(local)
+    const updated="updated shop passphrase"
+    await page.getByLabel("New password").fill(updated)
+    await page.getByLabel("Confirm password").fill(updated)
+    await page.getByRole("button",{name:"Update password"}).click()
+    await page.getByLabel("Email address").fill("seller@example.org")
+    await page.getByLabel("Password").fill(updated)
+    await page.getByRole("button",{name:"Sign in"}).click()
+    await page.getByText("Signed in as seller@example.org").waitFor()
+    await page.goto(local)
+    await page.getByText(/Request a new link/).waitFor()
+  },shop,{...process.env,LOCAL_MAIL:outbox},config)
 }

@@ -43,7 +43,7 @@ var referenceMinimum = map[string]int{
 	"GRAIL_SOLID_CABLE_ROOT":   1,
 	"GRAIL_SOLID_CACHE_ROOT":   3,
 	"GRAIL_SOLID_QUEUE_ROOT":   8,
-	"GRAIL_PLAYWRIGHT":         71,
+	"GRAIL_PLAYWRIGHT":         72,
 }
 
 // These browser tests also use the Rails checkout. Excluding browser

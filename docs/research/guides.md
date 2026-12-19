@@ -12,7 +12,7 @@ the API page does not count as a guide.
 | Evolve a live database | migrate, schema, schema/sqlite, recordgen | Check a nullable shelf on SQLite. Add rollback, restore, pending versions, views, generated types and package boundaries on both engines. |
 | Find and update stock | arel, record, record/sqlite | Compile the low-stock query. Add filters, preloads, joins, through reads, window reports, batching, conflicts, transaction hooks and concurrent edits. |
 | Serve a browser and an API | web, web/webtest | Change a nested route, run inherited filters, negotiate a response, handle errors and preserve headers. Verify variants, layout changes, fragment invalidation, assets and conditional reads. |
-| Protect accounts | CLI authentication, signed, web | Sign in, rotate a key, check expired links, revoke sessions and reset a password through queued mail. |
+| Protect accounts | CLI authentication, signed, web | Sign in on both engines. On SQLite sign out, run the worker, compare the two email links, change the password and check link invalidation. Add key rotation and time expiry. |
 | Send and receive mail | mailer, mailer/preview, mailer/deliveries, mailbox | Render both formats, preview, capture in a transaction, exercise SMTP errors and route, bounce and purge a receipt. |
 | Schedule a restock | job, job/sqlite, calendar | Check transaction rollback, arguments, batches, retries, concurrency, scheduling across DST, shutdown and operator recovery. |
 | Handle customer content | storage, storage/media, storage/webp, richtext | Authorize a private file and signed mention, prepare previews, check download ranges and sweep abandoned uploads. Identify application-owned storage policy. |

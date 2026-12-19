@@ -83,6 +83,9 @@ func run(args []string, in io.Reader, out, diagnostics io.Writer) int {
 		browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
 		req.references = referenceCounts(browser)
 		req.requireCampfire(browser)
+		if browser {
+			req.required[testKey{"github.com/mbriggs/grail/examples/guides/web", "TestBrowserTutorial"}] = true
+		}
 	}
 	if err := checkWith(in, diagnostics, os.Getenv, req); err != nil {
 		fmt.Fprintln(diagnostics, err)
