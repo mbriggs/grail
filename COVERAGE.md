@@ -5746,6 +5746,11 @@ forged user and topic fields and subscription after logout.
 
 ### Campfire case inventory
 
+Record and response caching passed 9 Rails cases (37 assertions) and
+10 Go tests under race. TestLateMessageCard publishes the old render
+after a foreign edit has warmed the new card. Omitting the body from
+the key returned stale HTML on the third read and failed the test.
+
 Bot messages and boosts passed 49 Rails cases (235 assertions) and 11 Go
 tests under race. Compare both text and emoji replies with the stored
 booster, message, content and millisecond timestamp. Attachments and video

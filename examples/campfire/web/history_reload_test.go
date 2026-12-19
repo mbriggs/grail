@@ -4,14 +4,17 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"html/template"
 	"io/fs"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/testdb"
@@ -160,6 +163,55 @@ func TestSharedMessageViews(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), path) || views.Snapshot() != before {
 			t.Errorf("%v: expected rejection at %s and unchanged snapshot, got %v", entry, path, err)
 		}
+	}
+}
+
+type delayedCardStore struct {
+	*cache.Memory[template.HTML]
+	publish func() bool
+	writes  int
+}
+
+func (s *delayedCardStore) Set(key string, body template.HTML, ttl time.Duration) bool {
+	s.writes++
+	if s.publish == nil {
+		s.publish = func() bool { return s.Memory.Set(key, body, ttl) }
+		return true
+	}
+	return s.Memory.Set(key, body, ttl)
+}
+
+// Complete the first cold write after the second request has cached a
+// foreign edit. Neither the message ID nor its timestamp changed.
+func TestLateMessageCard(t *testing.T) {
+	db := timelineDB(t)
+	store := &delayedCardStore{Memory: cache.NewMemory[template.HTML](1 << 20)}
+	views := loadViews(messageCard).Snapshot()
+	render := func(want string) {
+		t.Helper()
+		posts, err := (chat.History{Room: 1, Viewer: 1}).Page(t.Context(), db)
+		if err != nil || len(posts) != 1 || posts[0].PresentationKey() == "" {
+			t.Fatal("expected one cacheable message", err)
+		}
+		body, err := messageCard.Collection(views, store, posts, chat.Post.PresentationKey)
+		if err != nil || !strings.Contains(string(body), want) {
+			t.Fatalf("expected %q in %s: %v", want, body, err)
+		}
+	}
+	render("hello")
+	if store.publish == nil {
+		t.Fatal("first card bypassed the cache")
+	}
+	if _, err := db.Exec("UPDATE messages SET body='edited elsewhere' WHERE id=1"); err != nil {
+		t.Fatal(err)
+	}
+	render("edited elsewhere")
+	if !store.publish() {
+		t.Fatal("old card was never admitted")
+	}
+	render("edited elsewhere")
+	if store.writes != 2 {
+		t.Fatalf("expected a cache hit after two cold writes, got %d writes", store.writes)
 	}
 }
 
