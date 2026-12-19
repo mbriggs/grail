@@ -191,6 +191,9 @@ async function tutorial(page) {
   const [quotes,testSQLite,postgresTest,testPG]=chapter("cache",4)
   writeFileSync(join(shop,"domain/quotes_test.go"),quotes)
   run(shop,testSQLite)
+  const [depots,runDepots]=chapter("cache-operations",2)
+  writeFileSync(join(shop,"domain/depots_test.go"),depots)
+  run(shop,runDepots)
   if (process.env.GRAIL_TEST_URL) {
     const source=quotes.replace('_ "modernc.org/sqlite"','"os"')
       .replace(/func TestQuotes[^]*?\n}/,postgresTest)
