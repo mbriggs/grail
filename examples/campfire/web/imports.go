@@ -4,14 +4,11 @@ import (
 	"context"
 	"fmt"
 	"math"
-	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
-
-const importsPath = "/account/imports"
 
 const importProgress web.View[*Imports, chat.ImportRun] = "imports/show.html.grail"
 
@@ -43,18 +40,14 @@ func (c *Imports) running(ctx context.Context) (web.Response, error) {
 	if err != nil || run == nil {
 		return nil, err
 	}
-	return web.RedirectTo(web.Paths(importsPath).Show(run.ID), 302), nil
-}
-
-func importStream(r *http.Request) bool {
-	return r.Header.Get("Content-Type") == "application/octet-stream"
+	return web.RedirectTo(importPaths.Show(run.ID), 302), nil
 }
 
 func (c *Imports) Create(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	var file *storage.Upload
 	var err error
-	if importStream(r) {
+	if r.Header.Get("Content-Type") == "application/octet-stream" {
 		release, busy := c.uploads.Try()
 		if busy != nil {
 			return busy, nil
@@ -80,7 +73,7 @@ func (c *Imports) Retry(ctx context.Context) (web.Response, error) {
 }
 
 func (c *Imports) progress(id int64, err error) (web.Response, error) {
-	return c.moderated(web.Paths(importsPath).Show(id), err)
+	return c.moderated(importPaths.Show(id), err)
 }
 
 func (c *Imports) Show(ctx context.Context) (web.Response, error) {
@@ -102,7 +95,7 @@ func (c *Imports) Show(ctx context.Context) (web.Response, error) {
 	return web.RenderView(c, importProgress, run, 200), nil
 }
 
-func (c *Imports) RetryPath(id int64) string { return web.Paths(importsPath).Show(id) + "/retry" }
+func (c *Imports) RetryPath(id int64) string { return importPaths.Show(id) + "/retry" }
 
 func (c *Imports) RoomCount(n int64) string {
 	if n == 1 {

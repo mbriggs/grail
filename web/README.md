@@ -24,6 +24,26 @@ Still check the file size with `SingleFile` or a permitted file header.
 Go may spool multipart files to disk before CSRF validation. Set a
 matching request limit at the proxy and budget temporary storage.
 
+For a browser that uploads a file as the entire request body, give the
+stream its own limit without raising the cap on ordinary forms.
+
+```go
+forms := web.FormProtection{
+    SessionCookie: "session_token",
+    StreamLimits: map[string]int64{"PUT /catalog/{item}": 8 << 20},
+}
+handler := forms.Handler(mux)
+```
+
+Each entry requires a positive byte count and a ServeMux pattern starting
+with POST, PUT, PATCH or DELETE. The client sends exactly
+`Content-Type: application/octet-stream` and supplies `X-CSRF-Token`.
+Other content types keep their usual limits. The action should authorize
+the upload before reading the stream and handle read errors, including
+`*http.MaxBytesError` for a body of unknown length. Pass that error to
+`web.Failure` for a 413 response. Use `UploadLimit.Try` to reserve a slot
+when the action starts processing the stream.
+
 For one budget shared by browser forms and API uploads, leave
 `MaxUploads` at zero and create `uploads := web.NewUploadLimit(2)` at
 startup. Mount `forms.Handler(uploads.Handler(browser))`. In an API

@@ -3702,6 +3702,30 @@ OPTIONS rose from 196 to 244 (14.5 to 16.2 KB) because browser middleware
 now covers explicit OPTIONS handlers and misses. Build time and artifact
 size remain unmeasured.
 
+### D137. Limit raw browser uploads separately from forms
+
+Rails Campfire uses Active Storage direct upload. Its disk controller
+checks the signed request before passing the body to the service.
+Campfire streams an export to its own action. Keep CSRF, session binding
+and body limits in one `FormProtection` handler. An optional `StreamLimits`
+entry pairs a ServeMux write pattern with a positive byte count for exact
+`application/octet-stream` requests. Check the matched handler because
+a trailing slash redirect can report the same pattern. The app chooses
+the size, authorization and concurrency policy. Campfire allows archives
+up to MaxInt64 and checks admin access before reading. Other requests
+keep their caps.
+
+The [import workflow](docs/research/campfire.md) drops 15 net application
+lines including the extra mux and second form handler. Grail adds 37
+production lines and 57 test lines. Generated code and SQL stay unchanged.
+Moving the resource to `settings/history/transfers` passed the Chromium
+and upload checks under race. Removing the media check or accepting the
+redirect broke TestStreamLimits. In a generated SQLite shop a 1 KiB PUT
+including request setup took 52 allocations and about 8.4 KB with either
+approach on Go 1.27.3 arm64. Concurrent builds made timings noisy
+(7–11 μs with separate handlers, 14–15 μs with stream limits). Build
+time and binary size remain unmeasured.
+
 ## Pending
 
 None.

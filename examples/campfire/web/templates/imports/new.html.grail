@@ -2,14 +2,13 @@
 {% view.Append("nav") do %}
 	<a class="btn" href="/account/edit"><img src="/assets/arrow-left.svg" alt="" width="20" height="20"><span class="for-screen-reader">Back to account settings</span></a>
 {% end %}
-<section class="panel import flex flex-column gap position-relative">
+<section id="import" class="panel import flex flex-column gap position-relative">
 	<div class="panel__button">{% render "shared/translate", view.ImportHelp() %}</div>
 	<header class="import__header txt-align-center pad-inline-double">
 		<h1 class="margin-none"><a class="import__title" href="{{ view.Paths }}">{{ view.Heading }}</a></h1>
 		<p class="margin-none txt-subtle">Move your channels, people and messages over from Slack or Discord.</p>
 	</header>
-	<form id="import" action="/account/imports" method="post" enctype="multipart/form-data">
-		{{ view.Submission("/account/imports", "POST").Hidden }}
+	{% render "shared/upload", view.Submission(view.ImportsPath(), "POST") do %}
 		<label class="import__drop">
 			<input type="file" name="import[export]" accept=".zip,.json" required>
 			{% render "imports/hearth" %}
@@ -19,7 +18,7 @@
 		</label>
 		<p role="alert" class="txt-negative">{{ data }}</p>
 		<button class="btn btn--reversed">Import</button>
-	</form>
+	{% end %}
 	<dl class="import__sources txt-small">
 		<dt>Slack</dt>
 		<dd>In Workspace settings, open Import/Export Data and export your workspace. You’ll get a .zip.</dd>

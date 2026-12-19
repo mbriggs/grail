@@ -652,3 +652,60 @@ func TestParamInt64(t *testing.T) {
 		t.Fatal("accepted a file collision")
 	}
 }
+
+func TestStreamLimits(t *testing.T) {
+	for _, bad := range []map[string]int64{{"/imports": 1}, {"GET /imports": 1}, {"POST /imports": 0}} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("accepted %v", bad)
+				}
+			}()
+			web.FormProtection{StreamLimits: bad}.Handler(http.NotFoundHandler())
+		}()
+	}
+	limits := map[string]int64{"POST /shops/{id}/imports": 12, "POST /shops/demo/imports": 6, "POST /files/": 12}
+	app := web.FormProtection{MaxBytes: 4, StreamLimits: limits}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "GET" {
+			w.Write([]byte(web.Token(r)))
+			return
+		}
+		if r.Pattern != "" || r.PathValue("id") != "" {
+			t.Fatal("limit matcher took over routing")
+		}
+		if _, err := io.Copy(io.Discard, r.Body); err != nil {
+			web.Failure(w, r, err)
+			return
+		}
+		w.WriteHeader(204)
+	}))
+	clear(limits)
+	client := webtest.New(t, app, "https://shop.example")
+	token := client.Get("/", 200).Body.String()
+	const stream = "application/octet-stream"
+	const path = "/shops/1/imports"
+	for _, tc := range []struct {
+		method, path, media string
+		size, status        int
+	}{
+		{"POST", path, stream, 12, 204},
+		{"POST", path, stream, 13, 413},
+		{"POST", "/shops/demo/imports", stream, 7, 413},
+		{"POST", "/shops/1/other", stream, 5, 413},
+		{"POST", "/files", stream, 5, 413},
+		{"POST", "/files/1", stream, 5, 204},
+		{"PUT", path, stream, 5, 413},
+		{"POST", path, "application/json", 5, 413},
+		{"POST", path, stream + "; charset=utf-8", 5, 413},
+	} {
+		for _, unknown := range []bool{false, true} {
+			r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(strings.Repeat("a", tc.size)))
+			r.Header.Set("Content-Type", tc.media)
+			r.Header.Set("X-CSRF-Token", token)
+			if unknown {
+				r.ContentLength = -1
+			}
+			client.Do(r, tc.status)
+		}
+	}
+}

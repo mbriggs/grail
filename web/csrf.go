@@ -9,6 +9,7 @@ import (
 	"errors"
 	"mime"
 	"net/http"
+	"strings"
 )
 
 type csrfKey struct{}
@@ -24,7 +25,10 @@ type FormProtection struct {
 	MaxBytes   int64
 	// MaxMultipartBytes overrides MaxBytes for multipart forms, including framing.
 	MaxMultipartBytes int64
-	SessionCookie     SessionCookie
+	// StreamLimits overrides MaxBytes for application/octet-stream requests
+	// matching a method and path, e.g. "POST /imports". Each limit must be positive.
+	StreamLimits  map[string]int64
+	SessionCookie SessionCookie
 }
 
 func Forms(next http.Handler) http.Handler { return FormProtection{}.Handler(next) }
@@ -91,6 +95,7 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 	if p.MaxBytes == 0 {
 		p.MaxBytes = 64 << 10
 	}
+	streams := streamPatterns(p.StreamLimits)
 	return http.NewCrossOriginProtection().Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodOptions {
 			next.ServeHTTP(w, r)
@@ -113,7 +118,7 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), csrfKey{}, mask(token))))
 			return
 		}
-		err := p.parseBrowserForm(w, r)
+		err := p.parseBrowserForm(w, r, streams)
 		if r.MultipartForm != nil {
 			defer r.MultipartForm.RemoveAll()
 		}
@@ -162,11 +167,43 @@ func csrfSecret(r *http.Request) []byte {
 
 func rejectToken(w http.ResponseWriter) { http.Error(w, "Reload the form and try again.", 403) }
 
-func (p FormProtection) parseBrowserForm(w http.ResponseWriter, r *http.Request) error {
+// ServeMux may return a redirect with the same pattern as a registered
+// route. Only the registered handler carries the stream budget.
+type streamLimit struct {
+	http.Handler
+	bytes int64
+}
+
+func streamPatterns(limits map[string]int64) *http.ServeMux {
+	if len(limits) == 0 {
+		return nil
+	}
+	mux := http.NewServeMux()
+	for pattern, limit := range limits {
+		method, _, _ := strings.Cut(pattern, " ")
+		switch method {
+		case "POST", "PUT", "PATCH", "DELETE":
+		default:
+			panic("web: stream limit requires an explicit write method")
+		}
+		if limit <= 0 {
+			panic("web: nonpositive stream limit")
+		}
+		mux.Handle(pattern, streamLimit{http.NotFoundHandler(), limit})
+	}
+	return mux
+}
+
+func (p FormProtection) parseBrowserForm(w http.ResponseWriter, r *http.Request, streams *http.ServeMux) error {
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	limit := p.MaxBytes
 	if err == nil && media == "multipart/form-data" && p.MaxMultipartBytes != 0 {
 		limit = p.MaxMultipartBytes
+	} else if streams != nil && r.Header.Get("Content-Type") == "application/octet-stream" {
+		handler, _ := streams.Handler(r)
+		if stream, ok := handler.(streamLimit); ok {
+			limit = stream.bytes
+		}
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	if r.ContentLength > limit {

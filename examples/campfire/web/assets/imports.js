@@ -1,4 +1,4 @@
-const form = document.querySelector("#import")
+const form = document.querySelector("#import form")
 const input = form.querySelector("input[type=file]")
 const zone = form.querySelector(".import__drop")
 const error = form.querySelector("[role=alert]")

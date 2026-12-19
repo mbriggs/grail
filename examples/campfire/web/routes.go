@@ -28,6 +28,12 @@ func (ApplicationHelper) SessionPath() string  { return paths.SessionPath }
 func (ApplicationHelper) SignInPath() string   { return paths.SignIn }
 func (*Sessions) NewPasswordResetPath() string { return paths.NewReset }
 
+const importResource = "account/imports"
+const importPaths web.Paths = "/" + importResource
+
+func (ApplicationHelper) NewImportPath() string { return importPaths.New() }
+func (*Imports) ImportsPath() string            { return string(importPaths) }
+
 const roomCollection web.Paths = "/" + paths.Rooms
 
 func (ApplicationHelper) RoomPath(id int64) string { return paths.Room(id) }
@@ -100,7 +106,7 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	account := Account{base}.actions()
 	settings := root.Resource("account", web.Actions{Edit: account.Edit, Update: account.Update})
 	imports := Imports{ApplicationController: base, uploads: r.uploads}.actions()
-	settings.Resources("imports", "id", imports).Member("POST", "retry", imports.Custom("Retry"))
+	root.Resources(importResource, "id", imports).Member("POST", "retry", imports.Custom("Retry"))
 	settings.Resources("custom_emojis", "id", CustomEmojis{ApplicationController: base}.actions())
 	bots := Bots{ApplicationController: base}.actions()
 	settings.Resources("bots", "id", bots).Resource("key", web.Actions{Update: bots.Custom("ResetKey")})
@@ -238,22 +244,9 @@ func browserForms(handler http.Handler, uploads *web.UploadLimit, limit chat.Att
 		policy := web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
 		handler = policy.Handler(handler)
 	}
-	browser := uploads.Handler(handler)
-	regular := forms.Handler(browser)
-	dynamic := http.NewServeMux()
-	dynamic.Handle("/", regular)
-	// Only opaque exports bypass the form size limit. The action authenticates
-	// the administrator before reading the stream. Multipart keeps its cap.
-	forms.MaxBytes = math.MaxInt64
-	stream := forms.Handler(browser)
-	dynamic.HandleFunc("POST "+importsPath, func(w http.ResponseWriter, r *http.Request) {
-		if importStream(r) {
-			stream.ServeHTTP(w, r)
-			return
-		}
-		regular.ServeHTTP(w, r)
-	})
-	return dynamic
+	// The action checks the administrator before reading the archive.
+	forms.StreamLimits = map[string]int64{"POST " + string(importPaths): math.MaxInt64}
+	return forms.Handler(uploads.Handler(handler))
 }
 
 func ServerHandler(db *sql.DB, trusted string) (*Application, error) {

@@ -7,7 +7,7 @@
 	<div class="flex align-center gap">
 		<a class="btn" href="/account/custom_emojis"><img src="/assets/boost.svg" alt="" width="20" height="20"><span class="for-screen-reader">Custom emoji</span></a>
 		{% if data.Admin %}
-			<a class="btn" href="/account/imports/new"><img src="/assets/messages-add.svg" alt="" width="20" height="20"><span class="for-screen-reader">Import from Slack or Discord</span></a>
+			<a class="btn" href="{{ view.NewImportPath() }}"><img src="/assets/messages-add.svg" alt="" width="20" height="20"><span class="for-screen-reader">Import from Slack or Discord</span></a>
 			<a class="btn" href="/account/bots"><img src="/assets/bot.svg" alt="" width="20" height="20"><span class="for-screen-reader">Chat bots</span></a>
 			<a class="btn" href="/account/custom_styles/edit"><img src="/assets/art.svg" alt="" width="20" height="20"><span class="for-screen-reader">Custom CSS</span></a>
 		{% end %}
