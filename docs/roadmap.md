@@ -43,8 +43,22 @@ Use the [capability map](parity.md#v01-capability-map),
 [second independent shop](../COVERAGE.md#release-walkthrough) and
 [offline upgrade](../COVERAGE.md#public-imports) for sign-off.
 
-The [release audit](../COVERAGE.md#v01-release-audit) records the passing
-local checks and known limits. v0.1 is ready for review.
+- [ ] **Expose Grail’s Go lint rules before v0.1.** Export
+  [Go analyzers](https://pkg.go.dev/golang.org/x/tools/go/analysis) from
+  `lint` and an optional [golangci-lint module plugin](https://golangci-lint.run/docs/plugins/module-plugins/)
+  from `tools/golangci`. Share each rule in `internal/lint`. Use the host’s
+  syntax and type information. Share controller discovery and `grail.json`
+  domain detection across runners, respecting nested modules.
+- [ ] **Verify the same diagnostics in a fresh app.** Compare rule IDs,
+  positions and messages across `grail lint`, `analysistest`, a vet tool
+  and a custom golangci-lint build. Cover SQL in controllers, database
+  calls in views, queries in loops, discarded relations, transaction
+  escapes, controller and channel layout, and domain boundaries. Document
+  the optional build. Generated apps keep zero-configuration `grail lint`
+  for Go, templates, unsaved buffers and syntax checks outside build tags.
+
+The [release audit](../COVERAGE.md#v01-release-audit) records the earlier
+local checks and known limits. Repeat it after the checks above pass.
 [Windows is outside the release scope](../DECISIONS.md#d101-is-windows-a-supported-platform).
 Publishing requires explicit authorization. After publication, verify
 normal module checksum resolution and installation under D57.
