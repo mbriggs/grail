@@ -8,6 +8,41 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 )
 
+func TestBotMessageCommit(t *testing.T) {
+	ctx := t.Context()
+	db, room, _ := webhookRoom(t, "")
+	bot, err := accounts.BotCredentials.Find(ctx, db, 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := BotMessage{Room: room, Key: bot.Key()}
+	draft := Draft{Body: "Hello"}
+	// Fail at commit, after the renderer and Cable have accepted the post.
+	if _, err := db.Exec(`CREATE TABLE delayed (missing INTEGER REFERENCES rooms(id) DEFERRABLE INITIALLY DEFERRED);
+ CREATE TRIGGER reject AFTER INSERT ON grail_cable_messages BEGIN INSERT INTO delayed VALUES(-1); END`); err != nil {
+		t.Fatal(err)
+	}
+	var rendered int64
+	render := func(p Post) ([]byte, error) {
+		rendered = p.ID
+		return []byte("append"), nil
+	}
+	var constraint interface{ Code() int }
+	if id, err := target.Create(ctx, db, draft, render); !errors.As(err, &constraint) || constraint.Code() != 787 || id != 0 || rendered == 0 {
+		t.Fatalf("failed commit returned ID %d after rendering %d: %v", id, rendered, err)
+	}
+	if exists, err := Messages.Exists(ctx, db); err != nil || exists {
+		t.Fatal("failed post persisted", err)
+	}
+	if _, err := db.Exec("DROP TRIGGER reject"); err != nil {
+		t.Fatal(err)
+	}
+	rendered = 0
+	if id, err := target.Create(ctx, db, draft, render); err != nil || id == 0 || id != rendered {
+		t.Fatalf("retry returned ID %d after rendering %d: %v", id, rendered, err)
+	}
+}
+
 func TestBotCredentials(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)

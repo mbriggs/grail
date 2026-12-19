@@ -108,41 +108,20 @@ type RemovePost func(int64) ([]byte, error)
 // Publish renders once inside the transaction so a failed render or
 // broadcast cannot leave a committed message missing from the stream.
 func (d Draft) Publish(ctx context.Context, db sqlite.DB, room, user int64, render AppendPost) ([]byte, error) {
-	return d.publish(ctx, db, room, user, "", render)
-}
-
-// PublishAsBot rechecks the presented key after file preparation under
-// the same writer lock as membership, insertion and broadcast.
-func (d Draft) PublishAsBot(ctx context.Context, db sqlite.DB, room int64, key string, render AppendPost) (int64, error) {
-	var id int64
-	_, err := d.publish(ctx, db, room, 0, key, func(post Post) ([]byte, error) {
-		id = post.ID
-		return render(post)
-	})
-	if err != nil {
-		return 0, err
+	if user == 0 {
+		return nil, accounts.ErrUnauthorized
 	}
-	return id, nil
-}
-
-func (d Draft) publish(ctx context.Context, db sqlite.DB, room, user int64, key string, render AppendPost) ([]byte, error) {
 	file, err := d.attachment()
 	if err != nil {
 		return nil, err
 	}
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) ([]byte, error) {
-		if user == 0 {
-			bot, err := accounts.AuthenticateBot(ctx, tx, key)
-			if err != nil {
-				return nil, err
-			}
-			user = bot
-		}
-		return d.insert(ctx, tx, room, user, file, true, render)
+		change, err := d.insert(ctx, tx, room, user, file, true, render)
+		return change.payload, err
 	})
 }
 
-func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file MessageFile, notifyBots bool, render AppendPost) ([]byte, error) {
+func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file MessageFile, notifyBots bool, render AppendPost) (renderedPost, error) {
 	clientID := d.ClientMessageID
 	if clientID == "" {
 		clientID = rand.Text()
@@ -153,45 +132,41 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 	err := sqlite.ScanRow(ctx, tx, "SELECT u.name,u.bio,r.type='Rooms::Direct',"+accounts.AvatarFields+memberFrom+
 		"JOIN rooms r ON r.id=m.room_id"+activeMember, []any{room, user}, &author, &bio, &direct, &photo.Secret, &photo.Version)
 	if err != nil {
-		return nil, err
+		return renderedPost{}, err
 	}
 	body, err := d.prepareBody(ctx, tx, room, file.Filename, d.Host)
 	// Consume empty webhook acknowledgements before any writes.
 	if !notifyBots && err == ErrBody {
-		return nil, nil
+		return renderedPost{}, nil
 	}
 	if err != nil {
-		return nil, err
+		return renderedPost{}, err
 	}
 	m, err := d.persist(ctx, tx, room, user, clientID, time.Now().UnixMicro(), body, &file)
 	if err != nil {
-		return nil, err
+		return renderedPost{}, err
 	}
 	if err := m.markUnread(ctx, tx, direct); err != nil {
-		return nil, err
+		return renderedPost{}, err
 	}
 	if err := m.enqueuePush(ctx, tx); err != nil {
-		return nil, err
+		return renderedPost{}, err
 	}
 	if notifyBots && (direct || len(body.refs) > 0) {
 		if err := m.enqueueWebhooks(ctx, tx, direct, body.refs); err != nil {
-			return nil, err
+			return renderedPost{}, err
 		}
 	}
 	avatar, err := photo.Path(user, author)
 	if err != nil {
-		return nil, err
+		return renderedPost{}, err
 	}
 	post := Post{
 		ID: m.ID, RoomID: room, CreatorID: user, Author: author, Avatar: avatar, CreatedAt: m.CreatedAt,
 		AuthorBio: bio, ClientID: clientID, Body: body.display,
 	}
 	post.setFile(&file)
-	payload, err := render(post)
-	if err != nil {
-		return nil, err
-	}
-	return payload, broadcastChange(ctx, tx, room, payload)
+	return post.broadcast(ctx, tx, render)
 }
 
 // Live posts and backdated imports share storage and indexing. Only live
@@ -452,25 +427,25 @@ func (ref MessageRef) Update(ctx context.Context, db sqlite.DB, d Draft, render 
 	})
 }
 
-type messageEdit struct {
+type renderedPost struct {
 	post    Post
 	payload []byte
 }
 
 // A replacement renders only the new presentation. An unreadable import
 // can still be repaired, and boosts stay in their own frame.
-func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file MessageFile, render ReplacePost) (messageEdit, error) {
+func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file MessageFile, render ReplacePost) (renderedPost, error) {
 	detail, source, err := ref.lookup(ctx, tx)
 	if err != nil {
-		return messageEdit{}, err
+		return renderedPost{}, err
 	}
 	if !detail.CanAdminister {
-		return messageEdit{}, accounts.ErrForbidden
+		return renderedPost{}, accounts.ErrForbidden
 	}
 	p := detail.Post
 	if d.Detach || file.Filename != "" {
 		if err := d.replaceFile(ctx, tx, &p, &file); err != nil {
-			return messageEdit{}, err
+			return renderedPost{}, err
 		}
 	}
 	keepCaption := d.Body == "" && !d.ClearCaption
@@ -480,34 +455,38 @@ func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file M
 	if file.Filename != "" && keepCaption {
 		bodies, err := messageBodies(ctx, tx, ref.Room, []string{source}, ref.Host)
 		if err != nil {
-			return messageEdit{}, err
+			return renderedPost{}, err
 		}
 		p.Body = bodies[0].content
 		// The rename trigger handles empty strings. Restored markup can
 		// also be blank once rendered, without changing the stored source.
 		if source != "" && p.Body.ordinary && strings.TrimSpace(p.Body.Text) == "" {
 			if err := indexMessage(ctx, tx, p.ID, "", p.Filename); err != nil {
-				return messageEdit{}, err
+				return renderedPost{}, err
 			}
 		}
 	} else {
 		body, err := d.prepareBody(ctx, tx, ref.Room, p.Filename, ref.Host)
 		if err != nil {
-			return messageEdit{}, err
+			return renderedPost{}, err
 		}
 		p.Body = body.display
 		if _, err := Messages.Where(Messages.ID.Eq(p.ID)).UpdateAll(ctx, tx, Messages.Body.Set(body.markup)); err != nil {
-			return messageEdit{}, err
+			return renderedPost{}, err
 		}
 		if err := indexMessage(ctx, tx, p.ID, body.indexText, p.Filename); err != nil {
-			return messageEdit{}, err
+			return renderedPost{}, err
 		}
 	}
+	return p.broadcast(ctx, tx, render)
+}
+
+func (p Post) broadcast(ctx context.Context, tx *sqlite.Tx, render func(Post) ([]byte, error)) (renderedPost, error) {
 	payload, err := render(p)
 	if err != nil {
-		return messageEdit{}, err
+		return renderedPost{}, err
 	}
-	return messageEdit{p, payload}, broadcastChange(ctx, tx, ref.Room, payload)
+	return renderedPost{p, payload}, broadcastChange(ctx, tx, p.RoomID, payload)
 }
 
 func (ref MessageRef) Destroy(ctx context.Context, db sqlite.DB, render RemovePost) ([]byte, error) {

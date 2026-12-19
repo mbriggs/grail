@@ -87,8 +87,7 @@ func (c *MessagesController) upload(ctx context.Context, save controllers.SaveDr
 }
 
 func (c *MessagesController) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
-	draft.Host = c.Request.Host
-	id, err := draft.PublishAsBot(ctx, c.DB, c.target.Room, c.target.Key, web.Renderer(c, helpers.AppendPost))
+	id, err := c.target.Create(ctx, c.DB, draft, web.Renderer(c, helpers.AppendPost))
 	if err != nil {
 		return failure(err)
 	}

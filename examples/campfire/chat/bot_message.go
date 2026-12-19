@@ -21,6 +21,22 @@ func (m BotMessage) resolve(ctx context.Context, tx sqlite.DB) (MessageRef, erro
 	return MessageRef{Room: m.Room, ID: m.ID, Host: m.Host, Viewer: accounts.Viewer{UserID: id}}, err
 }
 
+func (m BotMessage) Create(ctx context.Context, db sqlite.DB, d Draft, render AppendPost) (int64, error) {
+	file, err := d.attachment()
+	if err != nil {
+		return 0, err
+	}
+	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int64, error) {
+		ref, err := m.resolve(ctx, tx)
+		if err != nil {
+			return 0, err
+		}
+		d.Host = ref.Host
+		change, err := d.insert(ctx, tx, ref.Room, ref.Viewer.UserID, file, true, render)
+		return change.post.ID, err
+	})
+}
+
 func (m BotMessage) Update(ctx context.Context, db *sql.DB, d Draft, render ReplacePost) (BotPost, error) {
 	file, err := d.attachment()
 	if err != nil {
