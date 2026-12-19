@@ -81,7 +81,7 @@ latest, err := record.Pick(ctx, db, bylines)
 all, err := record.Pluck(ctx, db, bylines)
 ```
 
-The [SQLite inventory tests](examples/sqlite/projection_test.go) combine expressions and nullable foreign keys. [Campfire](internal/campfirepg/chat/message.go) picks a timestamp to locate a message page without fetching the body.
+The [SQLite inventory tests](examples/sqlite/projection_test.go) combine expressions and nullable foreign keys. Use `Pick` for one result. For a nullable category ID, `PickNull` distinguishes a missing product from a product without a category.
 
 ## Finding records
 
@@ -105,7 +105,7 @@ See the [Stockroom query tests](examples/store/finder_test.go) and [SQLite wareh
 
 ### Empty scopes
 
-Use `None()` when a branch has no matching rows and the caller still needs a typed relation. [Campfire](internal/campfirepg/chat/search.go) shares ordering, pagination and preloads between blank and nonblank searches.
+Use `None()` when a branch has no matching rows and the caller still needs a typed relation. [Stockroom](examples/store/none_test.go) chains a stock filter and a subscriber preload onto an empty product scope without querying the database.
 
 ```go
 matches := Messages.None()
@@ -162,9 +162,9 @@ SQLite rowid tables can declare nullable primary keys. Regenerate models to use 
 
 ### Excluding records
 
-Use `Excluding(user)` to remove records by primary key. For example, Campfire loads the other room participants with `Rooms.UsersThroughMemberships.Excluding(user)`. Changes to non-key fields do not affect matching. Calling `Excluding()` leaves the scope unchanged.
+Use `Excluding` to remove records by primary key. [Inventory](examples/sqlite/excluding_test.go) skips one warehouse when loading products with `Products.WarehousesThroughPlacements.Excluding(warehouse)`. Changes to non-key fields do not affect matching. Calling `Excluding()` leaves the scope unchanged.
 
-Use `ExcludingQuery` to exclude the keys of a typed relation. Campfire trims one user's history inside a transaction after locking the user.
+Use `ExcludingQuery` to exclude the keys of a typed relation. For example, to keep the ten latest searches per user, lock the user inside a transaction before trimming their history.
 
 ```go
 history := Users.Searches.For(user)
@@ -233,7 +233,7 @@ rows, err := p.InOrderOf(priority).Order(p.ID.Asc()).All(ctx, db)
 
 Here Green comes first. Black and Mug share the next rank, so ID breaks their tie. Use `Then(a, b)` for two separate ranks. Use `ThenNull()` to place SQL NULL at a particular rank, or `ThenNull(a, b)` to give NULL, a and b the same rank. For example, `arel.Values(p.CategoryID).ThenNull().Then(2)` selects uncategorized items first and items in category 2 second.
 
-Append `KeepOthers()` to place unlisted rows last. With an empty list this leaves the query unchanged. [Campfire](internal/campfirepg/chat/room.go) prefers the last visited room and falls back to the oldest accessible room in one query.
+Append `KeepOthers()` to place unlisted rows last. With an empty list this leaves the query unchanged. [Inventory](examples/sqlite/value_order_test.go) puts US warehouses first, then sorts by warehouse code within each group.
 
 ```go
 preferred := arel.Values(Rooms.ID, last).KeepOthers()
@@ -718,15 +718,15 @@ sees the old rows.
 
 Keep the write on the outermost statement. A derived table, a nested
 query (including a count wrapper), a materialization hint on the write
-or SQLite compilation returns a build error. To count matching rows in
-the same statement, [Campfire](internal/campfirepg/chat/administration.go)
-projects `arel.Count[*User]()` directly.
+or SQLite compilation returns a build error. The [PostgreSQL tests](arel/write_test.go)
+read the previous value from the table and the updated value from
+`RETURNING` in one statement.
 
 ### Large PostgreSQL ID lists
 
 Use `arel.EqAny` to bind one array of values for a scalar column.
-[Campfire](internal/campfirepg/chat/administration.go) removes memberships
-outside a validated list while retaining the room filter.
+To remove memberships outside a validated list, keep the room filter
+on the delete and negate the [array comparison](arel/any_test.go).
 
 ```go
 keep := arel.EqAny(Memberships.UserID, userIDs)
@@ -748,9 +748,9 @@ For a single value inside an array column use `column.Contains(value)`.
 
 ### Locking one side of a join
 
-[Campfire](internal/campfirepg/chat/direct.go) checks the current user's
-membership while locking only the matching room. Inside a transaction,
-the following query leaves other sessions free to edit memberships.
+Use `LockOf` to [lock just one table](arel/postgres_test.go) in a join.
+This query checks membership and locks the matching room inside a
+transaction. Other sessions remain free to edit memberships.
 
 ```go
 rooms := Rooms.As("r").Join(Rooms.Memberships.Join("m")).
@@ -765,8 +765,8 @@ Use `LockOf("r", "m")` for both aliases. The last list wins. Each name
 must be visible in the current SELECT when built. PostgreSQL rejects
 locking the nullable side of an outer join. SQLite rejects row locks.
 
-For an exact set of participants Campfire orders the membership IDs
-and compares `arel.ArrayFrom[*Room](Memberships.UserID.SelectFrom(members))`
+To match an exact set of participants, order the membership IDs
+and compare `arel.ArrayFrom[*Room](Memberships.UserID.SelectFrom(members))`
 to the sorted, deduplicated input. The PostgreSQL subquery preserves
 order and duplicates and yields an empty array for zero rows.
 
@@ -975,7 +975,7 @@ Use `association.Where(...)` for a filtered count. Through paths also support `W
 
 For several owners, pass a filtered relation to the generated `UpdateCountersWhere` method. Index the related keys and check the query plan before large repairs. SQLite comparisons apply parent affinity and collation, which can limit use of a child index.
 
-A recount sees the rows visible to the statement. If PostgreSQL writers also update the parent counter, lock the relevant parent rows first in a READ COMMITTED transaction and recount in a second statement. See [Campfire’s single-room repair](internal/campfirepg/chat/message_counts.go). When writers bypass the counter entirely, coordinate writes separately. Campfire’s full rebuild locks both tables and uses one grouped count.
+A recount sees the rows visible to the statement. If PostgreSQL writers also update the parent counter, lock the relevant parent rows first in a READ COMMITTED transaction and recount in a second statement. When writers bypass the counter entirely, coordinate writes separately. [Campfire’s SQLite repair](examples/campfire/internal/boot/counts_test.go) checks the final counts when two repair attempts race with a message insert.
 
 ## Find or create
 
@@ -1050,7 +1050,7 @@ changed, err := inventory.Products.UpsertAll(ctx, tx, rows, opts)
 - UpdateWhere works with either option and with default copying. Its predicates are combined with AND. They apply to conflicting rows only. A false or NULL result skips the update entirely, with no version increment, returned row or stale error. IndexWhere separately identifies a partial index.
 - Omit unused options. Explicitly empty UpdateSet and UpdateWhere slices are errors. To skip all conflicting rows, use InsertAll with the same unique target.
 
-See the [PostgreSQL partial index and key-only inputs](examples/store/bulk_test.go), [SQLite stock adjustments](examples/sqlite/bulk_test.go) and [Campfire attachment writes](internal/campfirepg/chat/attachment.go). Campfire compares the original and nullable preview using IS DISTINCT FROM so a rename can reuse the existing file bytes.
+See the [PostgreSQL partial index and key-only inputs](examples/store/bulk_test.go) and [SQLite stock adjustments](examples/sqlite/bulk_test.go).
 
 ### Creation attributes from a scope
 
