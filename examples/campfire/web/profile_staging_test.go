@@ -18,7 +18,7 @@ import (
 
 // Fail after the real profile, including the private transfer link, renders.
 type profileProbe struct {
-	Profiles
+	ProfilesController
 	staged *int
 }
 
@@ -45,7 +45,7 @@ func TestProfileStaging(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	show := web.Page("profiles/show", (*Profiles).Show)
+	show := web.Page("profiles/show", (*ProfilesController).Show)
 	var staged int
 	probe := profileProbe{staged: &staged}
 	probe.Assets, err = staticAssets()
@@ -54,7 +54,7 @@ func TestProfileStaging(t *testing.T) {
 	}
 	probe.DB, probe.Alerts, probe.Views = db, alerts, loadViews(show)
 	actions := web.BindActions(probe, web.Methods[*profileProbe]{Show: func(c *profileProbe, ctx context.Context) (web.Response, error) {
-		return show.Run(&c.Profiles, ctx)
+		return show.Run(&c.ProfilesController, ctx)
 	}})
 	forms := web.FormProtection{SessionCookie: sessionCookie}
 	client := webtest.New(t, forms.Handler(actions.Show), "http://campfire.example")

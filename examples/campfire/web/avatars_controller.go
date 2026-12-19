@@ -14,7 +14,18 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-func (c *Avatars) Show(ctx context.Context) (web.Response, error) {
+type AvatarsController struct{ ApplicationController }
+
+func (c AvatarsController) actions() web.Actions {
+	return web.BindActions(c, web.Methods[*AvatarsController]{Show: (*AvatarsController).Show, Destroy: (*AvatarsController).Destroy})
+}
+
+func (c *AvatarsController) Destroy(ctx context.Context) (web.Response, error) {
+	_, err := accounts.Avatars.Where(accounts.Avatars.UserID.Eq(c.UserID)).DeleteAll(ctx, c.DB)
+	return web.RedirectTo(profilePath, 302), err
+}
+
+func (c *AvatarsController) Show(ctx context.Context) (web.Response, error) {
 	p, err := accounts.PortraitFor(ctx, c.DB, c.Request.PathValue("token"))
 	if err != nil {
 		return nil, err

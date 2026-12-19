@@ -655,7 +655,7 @@ checks it under lock even when the submitted values equal the current row.
 redisplay and stale submissions through the real routes. SQLite inventory
 uses a [typed edit](examples/sqlite/products_test.go) without an HTTP form.
 
-[Campfire profiles](examples/campfire/web/profiles.go) allow partial edits.
+[Campfire profiles](examples/campfire/web/profiles_controller.go) allow partial edits.
 Omission preserves a field, session identity determines the account, and
 credentials stay out of redisplay. [Room forms](examples/campfire/web/room_forms.go)
 combine a scalar name with a separately parsed list of members. Repeating

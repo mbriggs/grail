@@ -545,7 +545,7 @@ Remove `web.Flash` and accept the source break. Keep `web.FlashStore[T]`
 for encrypted, typed messages. Campfire can keep its screen-specific
 display codes in application code.
 
-[Campfire](examples/campfire/web/profiles_test.go) reproduced a profile
+[Campfire](examples/campfire/web/profiles_controller_test.go) reproduced a profile
 notice appearing in an account tab when both screens consumed the same
 cookie. Rails sweeps messages on the next participating request. Keep
 that lifecycle in Load and Commit. For a destination message, FlashStore.Redirect

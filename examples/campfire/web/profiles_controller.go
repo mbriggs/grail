@@ -12,7 +12,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-type Profiles struct {
+type ProfilesController struct {
 	ApplicationController
 	Development bool
 }
@@ -24,14 +24,14 @@ type profilePage struct {
 	Transfer sharedLink
 }
 
-func (c Profiles) actions() web.Actions {
+func (c ProfilesController) actions() web.Actions {
 	c.Paths = "/"
-	show := web.Page("profiles/show", (*Profiles).Show)
+	show := web.Page("profiles/show", (*ProfilesController).Show)
 	c.Views = loadViews(show)
-	return web.BindActions(c, web.Methods[*Profiles]{Show: show.Run, Update: (*Profiles).Update}, web.HTMLOnly)
+	return web.BindActions(c, web.Methods[*ProfilesController]{Show: show.Run, Update: (*ProfilesController).Update}, web.HTMLOnly)
 }
 
-func (c *Profiles) Show(ctx context.Context) (profilePage, error) {
+func (c *ProfilesController) Show(ctx context.Context) (profilePage, error) {
 	profile, err := c.Viewer.Profile(ctx, c.DB)
 	if err != nil {
 		return profilePage{}, err
@@ -70,7 +70,7 @@ type profileInput struct {
 
 var profileFields = userFields[profileInput]("name", "email_address", "bio", "password", "password_challenge")
 
-func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
+func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 	input, err := web.Permitted(c.Request, profileFields)
 	if err != nil {
 		return web.Head(400), nil
@@ -104,7 +104,7 @@ func (c *Profiles) Update(ctx context.Context) (web.Response, error) {
 	return c.redirectNotice(profilePath, notice)
 }
 
-func (c *Profiles) rejected(edit accounts.ProfileEdit, err error) (web.Response, error) {
+func (c *ProfilesController) rejected(edit accounts.ProfileEdit, err error) (web.Response, error) {
 	if !report.Single(err) {
 		return nil, err
 	}
@@ -121,26 +121,39 @@ func (c *Profiles) rejected(edit accounts.ProfileEdit, err error) (web.Response,
 	return nil, err
 }
 
-type Avatars struct{ ApplicationController }
-
-func (c Avatars) actions() web.Actions {
-	return web.BindActions(c, web.Methods[*Avatars]{Show: (*Avatars).Show, Destroy: (*Avatars).Destroy})
-}
-
-func (c *Avatars) Destroy(ctx context.Context) (web.Response, error) {
-	_, err := accounts.Avatars.Where(accounts.Avatars.UserID.Eq(c.UserID)).DeleteAll(ctx, c.DB)
-	return web.RedirectTo(profilePath, 302), err
-}
-
 type schemeOption struct {
 	Value, Icon, Label string
 	Checked            bool
 }
 
-func (c *Profiles) Schemes() []schemeOption {
+func (c *ProfilesController) Schemes() []schemeOption {
 	return []schemeOption{
 		{"light", "sun.svg", "Always light", c.Scheme == "light"},
 		{"dark", "moon.svg", "Always dark", c.Scheme == "dark"},
 		{"auto", "laptop.svg", "Same as device", c.Scheme == ""},
+	}
+}
+
+func (*ProfilesController) CurrentPasswordHelp() translations {
+	return translations{
+		English:    "Enter your current password",
+		Spanish:    "Introduce tu contraseña actual",
+		French:     "Saisissez votre mot de passe actuel",
+		Hindi:      "अपना वर्तमान पासवर्ड दर्ज करें",
+		German:     "Geben Sie Ihr aktuelles Passwort ein",
+		Portuguese: "Insira sua senha atual",
+		Japanese:   "現在のパスワードを入力してください",
+	}
+}
+
+func (*ProfilesController) BioHelp() translations {
+	return translations{
+		English:    "Enter a few words about yourself.",
+		Spanish:    "Ingresa algunas palabras sobre ti mismo.",
+		French:     "Saisissez quelques mots à propos de vous-même.",
+		Hindi:      "अपने बारे में कुछ शब्द लिखें.",
+		German:     "Geben Sie ein paar Worte über sich selbst ein.",
+		Portuguese: "Insira alguma palavras sobre você.",
+		Japanese:   "ご自分について簡単に記入してください。",
 	}
 }

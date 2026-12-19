@@ -85,9 +85,9 @@ func (r routes) register(base ApplicationController, public *http.ServeMux) (web
 	env := os.Getenv("GRAIL_ENV")
 	me := root.Scope(paths.Me)
 	me.Resource(sidebarResource, Sidebars{base}.actions())
-	me.Resource(profileResource, Profiles{base, env == "" || env == "development"}.actions())
+	me.Resource(profileResource, ProfilesController{base, env == "" || env == "development"}.actions())
 
-	avatars := Avatars{base}.actions()
+	avatars := AvatarsController{base}.actions()
 	public.HandleFunc("GET "+paths.AvatarPath("{token}"), avatars.Show)
 	me.Resource(paths.Avatar, web.Actions{Destroy: avatars.Destroy})
 

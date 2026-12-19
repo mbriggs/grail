@@ -5702,7 +5702,7 @@ For live counter comparisons, set `GRAIL_ACTIVE_SUPPORT_LIB="$PWD/../rails/activ
 ## Campfire port verification
 
 The locked Once run including verification, profiles, avatars and Cable
-connections passed 118 tests (418 assertions). [Profile credentials](examples/campfire/web/profiles_test.go)
+connections passed 118 tests (418 assertions). [Profile credentials](examples/campfire/web/profiles_controller_test.go)
 checks rollback at session insertion, stale cookies and disconnect after
 commit. Chromium exercised upload and removal with a second signed-in
 user. The preview format and access policy are specific to this port.
@@ -5985,7 +5985,7 @@ working and the worker skips the second message. Removing the credential
 check failed both cases.
 
 The ten profile and avatar fixtures and 15 counterparts passed under race.
-Rails ran 28 tests with 136 assertions. [Profile tests](examples/campfire/web/profiles_test.go)
+Rails ran 28 tests with 136 assertions. [Profile tests](examples/campfire/web/profiles_controller_test.go)
 follow the signed portrait URL rendered by the form. Restoring the separate
 GET for `/users/me/avatar` failed the invalid token check. A failed session
 insert rolls back the avatar replacement. An old form in another tab fails

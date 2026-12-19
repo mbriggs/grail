@@ -1,0 +1,79 @@
+package web_test
+
+import (
+	"bytes"
+	"image"
+	"image/png"
+	"net/url"
+	"os"
+	"testing"
+
+	"golang.org/x/image/webp"
+
+	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+func TestAvatarVariants(t *testing.T) {
+	db, token, _ := twoReaders(t)
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := signedIn(t, app, token)
+	const path = "/users/me/profile"
+	photo := profileAvatar(t, client)
+	expectInitials(t, client, photo)
+	fields := func() url.Values {
+		return url.Values{"_method": {"PATCH"}, "authenticity_token": {client.GetToken(path)}}
+	}
+	upload := func(data []byte) {
+		t.Helper()
+		values := fields()
+		values.Set("user[avatar_width]", "1")
+		values.Set("user[avatar_height]", "1")
+		client.Do(webtest.Multipart(t, path, values, webtest.File{Field: "user[avatar]", Name: "avatar.png", Data: data}), 302)
+	}
+	oversized, err := os.ReadFile("testdata/oversized.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range [][]byte{bitmap(t), oversized} {
+		upload(invalid)
+		expectInitials(t, client, photo)
+		if n, err := accounts.Avatars.Count(t.Context(), db); err != nil || n != 0 {
+			t.Fatal(n, err)
+		}
+	}
+	var source bytes.Buffer
+	if err := png.Encode(&source, image.NewGray(image.Rect(0, 0, 1024, 512))); err != nil {
+		t.Fatal(err)
+	}
+	upload(source.Bytes())
+	current := profileAvatar(t, client)
+	if current == photo {
+		t.Fatal("upload did not change the portrait URL")
+	}
+	saved := client.Get(current, 200).Body.Bytes()
+	upload([]byte("incomplete"))
+	if profileAvatar(t, client) != current || !bytes.Equal(client.Get(current, 200).Body.Bytes(), saved) {
+		t.Fatal("failed replacement changed the portrait")
+	}
+	cfg, err := webp.DecodeConfig(bytes.NewReader(saved))
+	if err != nil || cfg.Width != 512 || cfg.Height != 256 {
+		t.Fatal(cfg, err)
+	}
+
+	// Only replacement uploads should be validated during an unrelated edit.
+	if _, err := db.Exec("UPDATE avatars SET data=? WHERE user_id=1", oversized); err != nil {
+		t.Fatal(err)
+	}
+	edit := fields()
+	edit.Set("user[name]", "Ada Lovelace")
+	client.Post(path, edit, 302)
+	user, err := accounts.Users.Find(t.Context(), db, 1)
+	if err != nil || user.Name != "Ada Lovelace" {
+		t.Fatal(user.Name, err)
+	}
+}

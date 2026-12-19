@@ -226,7 +226,7 @@ keys between packages. For example, [room access](chat/rooms.go) joins
 memberships to active users in one query. Banning a user preserves the
 membership and immediately denies access.
 
-The [profile controller](web/profiles.go) combines private details from
+The [profile controller](web/profiles_controller.go) combines private details from
 [Accounts](accounts/profile.go) with memberships from [Chat](chat/shared_rooms.go).
 Chat only needs the viewer's ID. The [query count test](web/session_queries_test.go)
 checks that the page uses four reads for the session, profile, memberships
@@ -457,7 +457,7 @@ members’ sockets to reconnect in the same transaction. The worker
 removes messages one at a time. With mail configured it also delivers
 password resets and invitations.
 
-Edit your [profile](web/profiles.go) at `/users/me/profile`. Changing
+Edit your [profile](web/profiles_controller.go) at `/users/me/profile`. Changing
 email or password requires the current password. A password change
 replaces all sessions and signals connected clients after commit.
 Choose a photo up to 1 MiB to update your avatar immediately. Uploading

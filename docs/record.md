@@ -625,7 +625,7 @@ subscriptions. A serialized copy of the subscriber would miss an unsubscribe.
 | Operation | Source of authority | Input behavior |
 |---|---|---|
 | [Room edit](../examples/campfire/web/room_forms.go) | Route chooses the kind. The domain operation checks the actor and room inside the write transaction. | One name for shared rooms. Repeated member IDs for closed and direct rooms. On rejection reload authorized choices before marking submitted IDs. |
-| [Profile edit](../examples/campfire/web/profiles.go) | Session chooses the user. Changing credentials requires a password challenge. | Omitted bio preserves concurrent edits. Empty bio clears it. Empty password leaves credentials alone. |
+| [Profile edit](../examples/campfire/web/profiles_controller.go) | Session chooses the user. Changing credentials requires a password challenge. | Omitted bio preserves concurrent edits. Empty bio clears it. Empty password leaves credentials alone. |
 | [Profile display](../examples/campfire/chat/shared_rooms.go) | Viewer membership determines the rooms and whose name to exclude. | `RoomsForProfile` separates direct and shared rooms. Never persist those labels as a shared room name. |
 
 Upstream `Users::ProfilesController` permits a subset of user fields and
@@ -633,7 +633,7 @@ handles the challenge separately. Rails `strong_parameters.rb` filters
 before requiring roots in expect. Ecto `Changeset.cast` selects permitted
 external keys and converts them against existing data. Grail keeps
 permissions operation-specific. See [room submissions](../examples/campfire/web/shared_rooms_test.go)
-and [profile challenges](../examples/campfire/web/profiles_test.go).
+and [profile challenges](../examples/campfire/web/profiles_controller_test.go).
 
 ### What a shared binder must earn
 

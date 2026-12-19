@@ -246,6 +246,29 @@ the finished application after cutover.
   show the concrete policy, safety guarantee or other benefit it buys.
   Re-read changed workflows side by side and rerun their behavioral checks.
 
+### Make the web application navigable
+
+**Can a developer change password recovery without learning room routing,
+message rendering, uploads or WebSockets?**
+
+- [ ] Compare Rails Campfire’s controller namespaces, helpers, views and
+  channels with the Go import graph. Start with the bot API and repeat
+  with profiles and avatars, which need browser filters and shared layouts.
+  Keep composition in `web/routes.go`. A parent controller package must
+  never import its children. Test each feature independently.
+- [ ] Put `users.AvatarsController` in `web/controllers/users/avatars_controller.go`.
+  Keep its bindings, methods and small private inputs together. Put tests
+  alongside it in `avatars_controller_test.go`. Mirror controller namespaces
+  in `web/views`, with `layouts`, `shared` and underscore-prefixed partials.
+  Use `web/helpers` and `web/channels` for shared helpers and channels.
+  Demonstrate shared templates, development reload and cross-feature links
+  without controller imports or duplicate registrations.
+- [ ] Teach scaffolds and lint the same conventions. Exercise nested packages,
+  inherited filters, SQL and view boundaries, channel placement, partials
+  and editor buffers. Migrate Campfire and Stockroom and extend a fresh
+  generated shop. Compare the files and concepts needed to add an action,
+  find its view, move a route and run just its tests.
+
 ### Design Grail on its own merits
 
 **Is this the best way to build this application in Go?**

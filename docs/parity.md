@@ -923,7 +923,7 @@ Editing saves a signed snapshot. New submissions require signed cards.
 ## Campfire session and profile controllers
 
 [Sign-in](../examples/campfire/web/sessions.go) follows Rails Campfire’s
-`SessionsController` exemptions for new and create. [Profile changes](../examples/campfire/web/profiles.go)
+`SessionsController` exemptions for new and create. [Profile changes](../examples/campfire/web/profiles_controller.go)
 inherit authentication. Campfire decides when to challenge a password and
 which failures count toward a limit. The [SQLite query test](../examples/campfire/web/session_queries_test.go)
 counts one statement for the form, three for a wrong password, five for

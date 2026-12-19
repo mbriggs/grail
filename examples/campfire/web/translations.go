@@ -129,30 +129,6 @@ func (ApplicationHelper) BrowserHelp() translations {
 	}
 }
 
-func (*Profiles) CurrentPasswordHelp() translations {
-	return translations{
-		English:    "Enter your current password",
-		Spanish:    "Introduce tu contraseña actual",
-		French:     "Saisissez votre mot de passe actuel",
-		Hindi:      "अपना वर्तमान पासवर्ड दर्ज करें",
-		German:     "Geben Sie Ihr aktuelles Passwort ein",
-		Portuguese: "Insira sua senha atual",
-		Japanese:   "現在のパスワードを入力してください",
-	}
-}
-
-func (*Profiles) BioHelp() translations {
-	return translations{
-		English:    "Enter a few words about yourself.",
-		Spanish:    "Ingresa algunas palabras sobre ti mismo.",
-		French:     "Saisissez quelques mots à propos de vous-même.",
-		Hindi:      "अपने बारे में कुछ शब्द लिखें.",
-		German:     "Geben Sie ein paar Worte über sich selbst ein.",
-		Portuguese: "Insira alguma palavras sobre você.",
-		Japanese:   "ご自分について簡単に記入してください。",
-	}
-}
-
 func (*Account) AccountNameHelp() translations {
 	return translations{
 		English: "Name this account", Spanish: "Nombre de esta cuenta", French: "Nommez ce compte",
