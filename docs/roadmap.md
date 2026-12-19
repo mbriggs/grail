@@ -47,7 +47,10 @@ Use the [capability map](parity.md#v01-capability-map),
   [Go analyzers](https://pkg.go.dev/golang.org/x/tools/go/analysis) from
   `lint` and an optional [golangci-lint module plugin](https://golangci-lint.run/docs/plugins/module-plugins/)
   from `tools/golangci`. Share each rule in `internal/lint`. Use the host’s
-  syntax and type information. Share controller discovery and `grail.json`
+  syntax and type information. Have rules report a stable ID, token
+  position and message separately, including for SQL checks. Only the
+  CLI should format paths and line numbers for terminal output.
+  Share controller discovery and `grail.json`
   domain detection across runners, respecting nested modules.
 - [ ] **Verify the same diagnostics in a fresh app.** Compare rule IDs,
   positions and messages across `grail lint`, `analysistest`, a vet tool
