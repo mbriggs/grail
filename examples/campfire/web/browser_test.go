@@ -26,6 +26,11 @@ import (
 	"github.com/mbriggs/grail/webpush"
 )
 
+func TestBrowserSetupRetry(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	runRoomBrowser(t, testdb.SQLite(t, os.DirFS("../db/migrate")), "setup-retry")
+}
+
 func TestBrowserStartup(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	runRoomBrowser(t, testdb.SQLite(t, os.DirFS("../db/migrate")), "startup")

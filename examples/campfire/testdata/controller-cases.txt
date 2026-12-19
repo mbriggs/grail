@@ -33,8 +33,8 @@ sessions/transfers_controller 29,40,55 | accounts.TestTransfer,accounts.TestTran
 sessions/password_resets_controller 4,35,46,54,77,85,95 | web.TestPasswordRecovery | Use the configured origin, hide account existence and reject malformed, deactivated and spent links. Check token disclosure on failed session writes.
 sessions/password_resets_controller 65 | accounts.TestResetExpiry | Check both username lookup and reset at the exact 15-minute expiry boundary.
 sessions/password_resets_controller 105,120,128 | web.TestResetAccess | Check recipient eligibility, first run and disabled reset routes.
-first_runs_controller 10,15,22,34 | web.TestFirstRun | Only an empty installation offers setup. Reject an over-budget PNG before creating the account, administrator, first room or session.
-first_runs_controller 43 | web.TestFirstRunVisitors,accounts.TestSetupRace,accounts.TestSetupRollback,web.TestFirstRunRetry | Five clients open setup before any submit. Only the administrator receives a session. Membership and session failures roll back setup and allow retry.
+first_runs_controller 10,15,22,34 | web.TestFirstRun,web.TestBrowserSetupRetry | Only an empty installation offers setup. Reject an over-budget PNG before creating the account, administrator, first room or session.
+first_runs_controller 43 | web.TestFirstRunVisitors,web.TestBrowserSetupRetry,accounts.TestSetupRace,accounts.TestSetupRollback,web.TestFirstRunRetry | Five clients open setup before any submit. Only the administrator receives a session. Membership and session failures roll back setup and allow retry.
 accounts/join_codes_controller 8,15 | web.TestInvitation,accounts.TestInvitationRecheck,web.TestBrowserInvitationRenewal | Only administrators rotate links. Reject stale forms and recheck the code inside the signup transaction.
 users_controller 8 | web.TestSessionTransfer | View a user as an administrator or member.
 users_controller 14,19,26,31,43,52,109 | web.TestInvitation,web.TestBrowserInvitationRenewal | Reject signed-in visitors, invalid links and oversized avatars. Join open rooms only. Duplicates need login. Disabled mail bypasses the verification setting.
