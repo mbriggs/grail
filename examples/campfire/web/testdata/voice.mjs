@@ -99,6 +99,21 @@ try {
   await page.locator("#record").evaluate(button => button.form.inert = false)
   await button("Remove "+filename).click()
   assert.equal(await drafts.locator("audio").count(),0)
+  // The room goes offline during the permission prompt. A later reconnect
+  // must not start recording when the browser finally grants access.
+  await page.evaluate(()=>{ window.allow = null; window.delay = true })
+  await record.click()
+  await page.waitForFunction(()=>!!window.allow)
+  await record.evaluate(button => button.form.inert = true)
+  await record.evaluate(button => {
+    button.form.inert = false
+    window.delay = false
+    allow()
+  })
+  await page.waitForFunction(()=>tracks.every(track => track.readyState === "ended") || !document.querySelector("#recording").hidden)
+  assert.equal(await stop.count(),0)
+  await released()
+  assert.equal(await drafts.locator("audio").count(),0)
   await record.click()
   await stop.waitFor()
   await page.evaluate(()=>dispatchEvent(new PageTransitionEvent("pagehide")))

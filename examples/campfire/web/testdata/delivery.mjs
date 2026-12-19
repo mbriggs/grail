@@ -384,8 +384,12 @@ try {
   await recovery.evaluate(async () => {
     const consumer = await (await import("/assets/turbo.min.js")).cable.getConsumer()
     const room = consumer.subscriptions.subscriptions.find(s => JSON.parse(s.identifier).channel === "RoomMessagesChannel")
+    const sidebar = consumer.subscriptions.subscriptions.find(s => JSON.parse(s.identifier).channel === "SidebarChannel")
+    sidebar.disconnected({willAttemptReconnect:true})
     room.disconnected({willAttemptReconnect:false})
+    sidebar.disconnected({willAttemptReconnect:false})
     room.disconnected({willAttemptReconnect:false})
+    await sidebar.connected()
     await room.connected()
   })
   await recovery.clock.fastForward(5500)
@@ -415,6 +419,26 @@ try {
   await show()
   await recovery.clock.runFor(250)
   await connected.waitFor({state:"attached",timeout:2000})
+  // A navigation can cancel the sidebar and history together before pagehide.
+  // Both failures must use the same disconnect retry, never open another socket.
+  const sameSocket = await recovery.evaluate(async () => {
+    const consumer = await (await import("/assets/turbo.min.js")).cable.getConsumer()
+    const socket = consumer.connection.webSocket
+    const subscription = name => consumer.subscriptions.subscriptions.find(s => JSON.parse(s.identifier).channel === name)
+    const fetch = window.fetch
+    try {
+      window.fetch = async () => { throw new TypeError("Load failed") }
+      await Promise.all([subscription("SidebarChannel").connected(), subscription("RoomMessagesChannel").connected()])
+      return socket === consumer.connection.webSocket
+    } finally {
+      window.fetch = fetch
+    }
+  })
+  assert.ok(sameSocket)
+  await connected.waitFor({state:"detached"})
+  await recovery.clock.fastForward(2100)
+  await connected.waitFor({state:"attached",timeout:2000})
+  assert.equal(await draft.textContent(),"Keep this draft")
   // This time the server closes the socket before the visibility check runs.
   await online()
   await show()

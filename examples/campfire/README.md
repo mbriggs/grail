@@ -852,8 +852,11 @@ carry a file into another room.
 On HTTPS or localhost, choose **Record a voice note** and allow
 microphone access. Stop to listen before sending or remove the draft.
 Send during recording to post the clip and any text as separate
-messages. Leaving the room discards an unfinished recording. Voice
-notes use the same file limit as uploads. The browser uses
+messages. If the room goes offline, Campfire stops recording and keeps
+the clip in the composer. If you were still waiting for microphone
+permission, tap **Record a voice note** again after reconnecting.
+Leaving the room discards an unfinished recording. Voice notes use
+the same file limit as uploads. The browser uses
 [fix-webm-duration 1.0.6](FIX-WEBM-DURATION-LICENSE) for WebM recordings.
 
 Install FFmpeg with libx264 and ffprobe on the worker PATH. The

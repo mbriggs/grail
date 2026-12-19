@@ -39,15 +39,20 @@ export function voiceNotes(form, add, signal) {
   }
 
   // A disconnected room disables the whole form, including Stop.
-  new MutationObserver(() => {
-    if (form.inert) current?.stop?.()
-  }).observe(form, {attributes:true, attributeFilter:["inert"]})
+  const offline = new MutationObserver(() => {
+    if (form.inert) finish()
+  })
+  offline.observe(form, {attributes:true, attributeFilter:["inert"]})
   signal.addEventListener("abort", () => {
+    offline.disconnect()
     current?.stop?.()
     current = null
   })
-  return () => {
-    // Sending text during a pending permission prompt cancels the request.
+  return finish
+
+  function finish() {
+    // The browser can grant permission after sending or reconnecting.
+    // Forget the pending request so its stream is released on arrival.
     if (!current?.finished) {
       current = null
       return

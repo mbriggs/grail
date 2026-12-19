@@ -266,7 +266,7 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     } catch (error) {
       if (current !== generation) return
       if (error === missingEdge) return synchronize()
-      consumer.connection.reopen()
+      consumer.connection.close()
     }
   }
 
@@ -390,7 +390,7 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     } catch (error) {
       if (current !== generation) return
       if (retry && error === missingEdge) return synchronize(false)
-      consumer.connection.reopen()
+      consumer.connection.close()
     }
   }
 
@@ -398,20 +398,14 @@ function messages(timeline, subscribe, signal, refreshRooms) {
   // leaves the composer usable while history catches up.
   const composer = document.getElementById("composer")?.closest("form")
   const offline = document.getElementById("offline")
-  let retryTimer, offlineTimer
-  signal.addEventListener("abort", () => {
-    clearTimeout(retryTimer)
+  let offlineTimer
+  signal.addEventListener("abort", () => clearTimeout(offlineTimer))
+  function scheduleOffline() {
     clearTimeout(offlineTimer)
-  })
-  function scheduleOffline({willAttemptReconnect} = {}) {
-    clearTimeout(offlineTimer)
-    clearTimeout(retryTimer)
     offlineTimer = setTimeout(() => {
       composer.inert = true
       offline.hidden = false
     }, 5000)
-    // Try once before Action Cable's ordinary reconnect monitor kicks in.
-    if (willAttemptReconnect) retryTimer = setTimeout(() => consumer.connect(), 1000 + Math.random()*1000)
   }
 
   // A suspended tab can miss deliveries without losing its socket.
@@ -437,15 +431,14 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     connected() {
       subscribed = true
       clearTimeout(offlineTimer)
-      clearTimeout(retryTimer)
       composer.inert = false
       offline.hidden = true
       return synchronize()
     },
     received: receive,
-    disconnected(event) {
+    disconnected() {
       subscribed = false
-      if (!signal.aborted) scheduleOffline(event)
+      if (!signal.aborted) scheduleOffline()
       generation++
       delete timeline.dataset.connected
     },
@@ -509,7 +502,7 @@ function sidebar(rooms, timeline, subscribe, signal) {
       const byName = (a, b) => a.dataset.name.toLowerCase().localeCompare(b.dataset.name.toLowerCase())
       for (const room of Array.from(shared.children).sort(byName)) shared.append(room)
     } catch {
-      if (current === revision) consumer.connection.reopen()
+      if (current === revision) consumer.connection.close()
       return
     }
     if (current !== revision) return
@@ -552,15 +545,23 @@ function sidebar(rooms, timeline, subscribe, signal) {
   }
   if (timeline) dismiss({room_id:Number(timeline.dataset.room), at:Number(timeline.dataset.openedAt) / 1e6})
 
+  // Every room page has a sidebar, even without a timeline. Failed reads
+  // close the same socket. Only its disconnect schedules an early retry.
+  let retryTimer
   subscribe("SidebarChannel", {
-    connected: refreshRooms,
+    connected() {
+      clearTimeout(retryTimer)
+      return refreshRooms()
+    },
     received(message) {
       if (message === "refresh") return refreshRooms()
       const read = JSON.parse(message)
       if (read.refresh) refreshRooms()
       dismiss(read)
     },
-    disconnected() {
+    disconnected({willAttemptReconnect} = {}) {
+      clearTimeout(retryTimer)
+      if (willAttemptReconnect) retryTimer = setTimeout(() => consumer.connect(), 1000 + Math.random()*1000)
       revision++
       queued = false
       connection.abort()
