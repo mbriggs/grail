@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -68,6 +69,12 @@ func TestStaleRoomLinks(t *testing.T) {
 	if !strings.Contains(client.Get("/", 200).Body.String(), alert) {
 		t.Fatal("missing alert on the empty home page")
 	}
+}
+
+func TestBrowserLastRoom(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	db, author, reader := twoReaders(t)
+	runRoomBrowser(t, db, "last-room", author, reader)
 }
 
 func TestWelcome(t *testing.T) {
