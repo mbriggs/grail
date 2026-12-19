@@ -138,7 +138,12 @@ any independent Grail guarantees as framework tests.
 Apply [all three review questions](#final-phase--read-both-campfire-applications-end-to-end)
 as each workflow changes. Revisit the [feature comparisons](research/campfire.md)
 when the answer changes. Include the cost of a follow-up edit, even if
-each individual file is short. Check the generated app and public guides
+each individual file is short. For each recurring problem, identify who
+encounters it, what code an application author can delete and what choice
+still belongs to them. If two apps must repeat the same steps in the same
+order, test whether Grail can enforce that order once.
+
+Check the generated app and public guides
 for hand-written versions of work Grail already handles. When one turns
 up, replace it and run the guide as written. Repeat the comparison across
 the finished application after cutover.
