@@ -65,6 +65,22 @@ try {
   assert.equal(await page.locator("article").count(),1)
   const original = await context.request.get(url+await picture.getAttribute("href"))
   assert.deepEqual(await original.body(),icon)
+  // A shared file card needs the reader’s origin, including its port.
+  async function copyFileLink() {
+    await page.evaluate(() => {
+      window.copied = null
+      Object.defineProperty(navigator,"clipboard",{configurable:true,value:{
+        writeText: async text => { window.copied = text }
+      }})
+    })
+    await postWithPicture.getByRole("button",{name:"Message options"}).click()
+    await postWithPicture.getByRole("button",{name:"Copy link"}).click()
+    await postWithPicture.getByRole("button",{name:"Copied"}).waitFor()
+    const id = await postWithPicture.getAttribute("data-message-id")
+    assert.equal(await page.evaluate(() => window.copied),url+"/rooms/1/@"+id)
+    await page.keyboard.press("Escape")
+  }
+  await copyFileLink()
   await page.addInitScript(() => {
     window.shares = []
     navigator.canShare = ({title,files:[file]}) => {
@@ -91,6 +107,7 @@ try {
   await picture.locator("img").evaluate(img=>img.decode())
   await page.unroute(thumbnail)
   assert.deepEqual(pendingSize,[0,142,156])
+  await copyFileLink()
   async function assertShared(name,bytes) {
     await page.waitForFunction(() => shares.length > 0)
     const metadata = [name,name,"image/png"]
@@ -101,6 +118,8 @@ try {
   }
   for (const width of [1280,390]) {
     await page.setViewportSize({width,height:844})
+    await page.emulateMedia({colorScheme:width === 390 ? "dark" : "light"})
+    await editor.focus()
     await picture.locator("img").evaluate(img=>img.decode())
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
     assert.equal(await page.locator(".room-header h1").count(),1)
@@ -151,6 +170,7 @@ try {
   const close = viewer.getByRole("button",{name:"Close image viewer"})
   for (const width of [1280,390]) {
     await page.setViewportSize({width,height:844})
+    await page.emulateMedia({colorScheme:width === 390 ? "dark" : "light"})
     for (const control of [close, download, share]) {
       await control.click({trial:true})
       const box = await control.evaluate(node => ({

@@ -3,6 +3,7 @@ package web_test
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,6 +51,17 @@ func signedRoom(t *testing.T, page string) string {
 func streamID(name string) json.RawMessage {
 	ident, _ := json.Marshal(map[string]string{"signed_stream_name": name})
 	return ident
+}
+
+func checkFirstBroadcast(t *testing.T, db *sql.DB, payload []byte) {
+	t.Helper()
+	events, err := (cable.SQLite{DB: db}).Read(t.Context(), chat.Topic(1), 0, 2)
+	if err != nil || len(events) != 1 || !bytes.Equal(events[0].Payload, payload) {
+		t.Fatalf("broadcast differs: %v", err)
+	}
+	if !bytes.Contains(payload, []byte(`href="/rooms/1/@1"`)) {
+		t.Fatal("broadcast needs an origin-independent permalink")
+	}
 }
 
 func TestMessageDelivery(t *testing.T) {
@@ -119,10 +131,7 @@ func TestMessageDelivery(t *testing.T) {
 		t.Fatalf("unexpected unread state for a browser post: %v, %v", reader.UnreadAt, err)
 	}
 	payload := reply.Body.Bytes()
-	events, err := (cable.SQLite{DB: db}).Read(t.Context(), chat.Topic(1), 0, 2)
-	if err != nil || len(events) != 1 || !bytes.Equal(events[0].Payload, payload) {
-		t.Fatalf("broadcast differs: %v", err)
-	}
+	checkFirstBroadcast(t, db, payload)
 	if !bytes.Contains(payload, []byte("<strong>Hi</strong>")) || bytes.Contains(payload, []byte("bad()")) || bytes.Contains(payload, []byte("authenticity_token")) {
 		t.Fatal("unexpected markup", reply.Body.String())
 	}

@@ -41,6 +41,7 @@ class GrailAttachmentTest < ApplicationSystemTestCase
 
     [1280, 390].each do |width|
       browser.execute_cdp "Emulation.setDeviceMetricsOverride", width: width, height: 844, deviceScaleFactor: 1, mobile: false
+      browser.execute_cdp "Emulation.setEmulatedMedia", features: [{ name: "prefers-color-scheme", value: width == 390 ? "dark" : "light" }]
       join_room room
       preview = find("##{dom_id(message)} img.message__attachment")
       assert_equal [142, 156], evaluate_script("[arguments[0].offsetWidth, arguments[0].offsetHeight]", preview)
@@ -61,6 +62,7 @@ class GrailAttachmentTest < ApplicationSystemTestCase
       assert_no_selector "dialog[open]"
     end
   ensure
+    browser.execute_cdp "Emulation.setEmulatedMedia", features: []
     browser.execute_cdp "Emulation.clearDeviceMetricsOverride"
   end
 end

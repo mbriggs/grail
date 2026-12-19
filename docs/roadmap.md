@@ -155,8 +155,9 @@ application after cutover.
   because Allow Remote Automation is disabled. [Synthetic capture and
   playback](../examples/campfire/README.md#check-media-playback) cover
   Firefox and Playwright WebKit.
-- [ ] Finish messages, search, files, editing and moderation. Compare
-  the DOM and screenshots at desktop and mobile sizes.
+- [x] Compare the desktop and mobile DOM and screenshots for [messages,
+  search, editing and moderation](../COVERAGE.md#message-administration)
+  and [files](../COVERAGE.md#campfire-attachment-layout).
 - [x] Replay queued mail, push and bot delivery, including failed writes,
   worker shutdown and [SQLite restore](../examples/campfire/cmd/backup/mail_test.go).
 - [x] Audit [local worker recovery](../COVERAGE.md#campfire-worker-recovery)

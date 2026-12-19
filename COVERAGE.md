@@ -6382,7 +6382,14 @@ reproduced an older success overwriting “Copy selection” after a second
 attempt failed. Only the latest click now controls feedback.
 Search and standalone pages expose no options button.
 
-Once’s four MessageMenuTest cases passed. A live Chrome check could close
+Rails passed 31 message, menu and attachment cases (248 assertions).
+Chromium resolved a relative link through `copyButton` with both default
+ports and explicit ports 38683 and 8443. Hardcoding the sender’s origin
+broke TestMessageDelivery and TestMessageFiles. Both compare HTTP with
+the retained event. Chromium, Firefox and WebKit captured the file menu’s
+clipboard argument before and after reload.
+
+A live Chrome check could close
 the last message’s menu with the same button at 320×568, 667×320 and
 1280×844. Once clipped the top 15px in landscape. TestBrowserSearch caught
 Grail covering the button in landscape and clipping the menu in portrait.
@@ -7206,8 +7213,10 @@ Campfire icon at 142 × 156. Chromium screenshots exposed extra padding
 around Grail's image. TestBrowserMessageFiles checks the card width and
 holds the preview request open to check the reserved space (previously
 0 × 0). A wider clock made the card 143.27 pixels wide. The test checks
-both the live clock and a two-digit hour. The comparison covers the
-attachment only. Room content and theme differ. TestMessageFiles checks dimensions
+both the live clock and a two-digit hour. Paired captures use a focused
+composer, dark mode at 390 and light mode at 1280. Both viewers center
+the original with Share and Close above and Download below. Room content
+differs. TestMessageFiles checks dimensions
 in the live response, room and permalink. TestRepairPreviews measures an
 older poster with its original removed. TestBrowserMessageMedia holds a
 64 × 64 poster and checks the 32 × 32 player in Chromium, Firefox and WebKit.
@@ -8680,6 +8689,14 @@ JavaScript to directory page two and the original bookmarked search.
 TestProfileBackPath checks the fallback for a self-reference or foreign origin.
 
 ### Message administration
+
+The 375 and 1280 pixel comparisons covered active and banned profiles,
+inline edits and search results. Both apps remove transfer and messaging
+controls on ban. The Rails fixture’s one-line bio adds 22 pixels.
+Grail keeps Discard between Save and Delete so the same link works in a
+standalone editor. Rails places it beside the bubble and adds a hidden
+Cancel link. Both show 12 results for `salt AND` with the latest at the
+bottom. Grail’s long room names truncate inside the card.
 
 Once checks Current.user.can_administer? before processing edits
 (56 message and bot controller cases, 291 assertions). Before the fix,

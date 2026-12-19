@@ -17,7 +17,7 @@ filtering_people 14,20,26 | RoomPeople | Partial and full names, punctuation and
 message_id_spoofing 26,82 | MessageIdentity | Reused and distinct client IDs across accounts
 message_menu 8,19 | Composer,Search | Quick boost, lazy menu, copied permalink and dismissal at three viewport sizes
 message_menu 40 | Search,Composer | No message options in search results or standalone detail
-message_menu 51 | MessageFiles | File menu and download
+message_menu 51 | MessageFiles | Download without Reply. Copy the file post’s permalink on arrival and after reloading.
 messages_removed_while_away 12,27 | MissedMessages,Moderation | Delete and ban while disconnected
 playing_audio_messages 8 | MessageMedia | Seek, play, pause and download MP3 and WAV. Reload after the worker measures duration
 presence 10,23,36,51 | Presence | Override visibility and inspect active visits

@@ -101,6 +101,7 @@ func TestMessageFiles(t *testing.T) {
 	const path = "/rooms/1/messages/1/attachment"
 	const preview = path + "?preview"
 	live := post(200, part)
+	checkFirstBroadcast(t, db, []byte(live))
 	file := messageFileID(t, db, 1)
 	download := path + "?file=" + file
 	pinned := preview + "&file=" + file
@@ -116,7 +117,8 @@ func TestMessageFiles(t *testing.T) {
 	reader.Get(path+"?file=", 404)
 	reader.Get(path+"?file="+file+"&file=other", 404)
 	for _, body := range []string{live, reader.Get("/rooms/1", 200).Body.String(), reader.Get("/rooms/1/messages/1", 200).Body.String()} {
-		if !strings.Contains(body, path+"?file="+file+"&amp;preview") || !strings.Contains(body, "campfire.png") ||
+		if !strings.Contains(body, `href="/rooms/1/@1"`) ||
+			!strings.Contains(body, path+"?file="+file+"&amp;preview") || !strings.Contains(body, "campfire.png") ||
 			!strings.Contains(body, `class="message__attachment" width="284" height="312"`) {
 			t.Fatal(body)
 		}
