@@ -5831,6 +5831,20 @@ field messages and one-use verification rows were implementation choices.
 and checks both causes in one report. Campfire checks stale credentials
 and transaction rollback on SQLite.
 
+The nine invitation and request limit fixtures and their 21 counterparts
+passed under race. The Rails controllers and mail probes passed 28 tests
+with 119 assertions. New members join only open rooms. Rails Campfire limits
+verification requests by IP and normalized address. The prototype’s separate
+signup throttle and per-recipient queue lock were local choices. Grail
+rechecks the join code and policy at delivery. Links expire 24 hours
+after the worker issues them. [Recipient tests](examples/campfire/accounts/account_mailer_test.go)
+cover a 980-byte address and overflow after case conversion.
+
+[Shared rate limits](cache/counter_test.go) admitted three of twelve
+concurrent requests per store. Changing the comparison to reject
+the third request failed on memory, SQLite, PostgreSQL and sharded stores.
+Live Rails counter and Solid Cache expiry comparisons passed.
+
 All 47 Once helper tests passed.
 The 29 Once setup, signup and invitation cases passed. With verification
 enabled, Grail reads the invite, branding and policy in one statement

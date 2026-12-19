@@ -182,6 +182,8 @@ github.com/mbriggs/grail/job.TestGracePreservesProgressAndReservation
 github.com/mbriggs/grail/job.TestDispatchPlans
 github.com/mbriggs/grail/job.TestDispatchCapacityUpgrade
 github.com/mbriggs/grail/cache.TestPostgresRenewalFailure
+github.com/mbriggs/grail/cache.TestSharedRateLimit
+github.com/mbriggs/grail/cache.TestCounterWindow
 github.com/mbriggs/grail/cache.TestSQLiteRenewalFailure
 github.com/mbriggs/grail/cache.TestLateLeaseRelease
 github.com/mbriggs/grail/cache.TestWriteOptions
@@ -758,6 +760,7 @@ github.com/mbriggs/grail/examples/campfire.TestServerLifecycle
 github.com/mbriggs/grail/examples/campfire/accounts.TestAccountMailRecovery
 github.com/mbriggs/grail/examples/campfire/accounts.TestAccountMailAddressChange
 github.com/mbriggs/grail/examples/campfire/accounts.TestDelayedAccountMail
+github.com/mbriggs/grail/examples/campfire/accounts.TestVerificationRecipient
 github.com/mbriggs/grail/examples/campfire/accounts.TestAccountMailLayout
 github.com/mbriggs/grail/examples/campfire/web.TestVerifiedSignup
 github.com/mbriggs/grail/examples/campfire/accounts.TestProfilePartialUpdate

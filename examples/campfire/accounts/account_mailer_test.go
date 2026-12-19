@@ -84,6 +84,53 @@ func TestAccountMailRecovery(t *testing.T) {
 	replay(RequestVerification(ctx, db, invite.Code, "new@example.org"), "UPDATE invitations SET code='rotated'", "")
 }
 
+func TestVerificationRecipient(t *testing.T) {
+	ctx := t.Context()
+	db, _ := presenceDB(t)
+	if _, err := db.Exec("UPDATE accounts SET verify_email_addresses=1"); err != nil {
+		t.Fatal(err)
+	}
+	invite, err := Invitations.Sole(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	links, err := NewMailLinks(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sent []mailer.Message
+	poll := accountPoll(t, db, links, &sent)
+	const domain = "@example.org"
+	address := strings.Repeat("a", 980-len(domain)) + domain
+	// Lowercasing U+023A expands each letter from two to three bytes.
+	for _, raw := range []string{"bad\xff" + domain, strings.Repeat("Ⱥ", 323) + domain, "a" + address} {
+		if err := RequestVerification(ctx, db, invite.Code, raw); err == nil {
+			t.Fatal("accepted invalid recipient")
+		}
+	}
+	if worked, err := poll(ctx); err != nil || worked {
+		t.Fatal("unexpected delivery job", err)
+	}
+	if err := RequestVerification(ctx, db, invite.Code, " "+strings.ToUpper(address)+" "); err != nil {
+		t.Fatal(err)
+	}
+	if worked, err := poll(ctx); err != nil || !worked || len(sent) != 1 {
+		t.Fatal(worked, err, len(sent))
+	}
+	message := sent[0]
+	if len(message.To) != 1 || message.To[0].Address != address {
+		t.Fatal("delivery lost normalized recipient")
+	}
+	if _, err := message.Encode(time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	_, rest, ok := strings.Cut(message.Body, "/join/"+invite.Code+"?verification_token=")
+	token, _, _ := strings.Cut(rest, "\n")
+	if !ok || links.Address(invite.Code, token) != address {
+		t.Fatal("join link lost normalized address")
+	}
+}
+
 func TestDelayedAccountMail(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))

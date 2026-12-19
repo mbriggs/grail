@@ -26,7 +26,7 @@ func TestInvitation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Closed',1),('General','Rooms::Open',1)"); err != nil {
+	if _, err := db.Exec("INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Closed',1),('General','Rooms::Open',1),('Direct','Rooms::Direct',1)"); err != nil {
 		t.Fatal(err)
 	}
 	const origin = "http://campfire.example"
@@ -67,7 +67,8 @@ func TestInvitation(t *testing.T) {
 	}
 	path = link()
 	fields.Set("authenticity_token", webtest.Token(t, guest.Get(path, 200)))
-	guest.Post(path, fields, 302)
+	webtest.AssertRedirect(t, guest.Post(path, fields, 302), "/")
+	webtest.AssertRedirect(t, guest.Get(path, 302), "/")
 	if user, err := accounts.Users.Find(ctx, db, 2); err != nil || user.Role != "member" {
 		t.Fatal(user.Role, err)
 	}
@@ -83,6 +84,7 @@ func TestInvitation(t *testing.T) {
 	room := guest.Get("/rooms/1", 200)
 	staleRoom(t, guest, "/rooms/2")
 	guest.Get("/rooms/3", 200)
+	staleRoom(t, guest, "/rooms/4")
 	guest.Post("/account/join_code", url.Values{"authenticity_token": {webtest.Token(t, room)}}, 403)
 	if link() != path {
 		t.Fatal("member rotated the invite")

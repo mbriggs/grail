@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/web"
 )
 
 type counters interface {
@@ -43,6 +44,49 @@ func counterStores(t *testing.T, run func(*testing.T, counters, counters)) {
 		s, err := cache.NewSharded(map[string]cache.SQLite{"one": a, "two": b})
 		check(t, err)
 		run(t, s.Local(), s.WithVersion("rev"))
+	})
+}
+
+// Admission and administration must share one counter across handles.
+func TestSharedRateLimit(t *testing.T) {
+	t.Parallel()
+	counterStores(t, func(t *testing.T, a, b counters) {
+		ctx := t.Context()
+		limit := web.RateLimit{Scope: "verification", Max: 3, Within: time.Minute}
+		const subject = "member"
+		key := limit.CounterKey(subject)
+		var passed atomic.Int64
+		var group sync.WaitGroup
+		start := make(chan struct{})
+		for i := range 12 {
+			store := []counters{a, b}[i%2]
+			group.Go(func() {
+				<-start
+				if ok, err := limit.Allow(ctx, store, subject); err != nil {
+					t.Error(err)
+				} else if ok {
+					passed.Add(1)
+				}
+			})
+		}
+		close(start)
+		group.Wait()
+		if passed.Load() != limit.Max {
+			t.Fatalf("admitted %d of 12, want %d", passed.Load(), limit.Max)
+		}
+		if n, found, err := b.ReadCounter(ctx, key); err != nil || !found || n != 12 {
+			t.Fatal(n, found, err)
+		}
+		check(t, b.WriteCounter(ctx, key, limit.Max, limit.Within))
+		if ok, err := limit.Allow(ctx, a, subject); err != nil || ok {
+			t.Fatal(ok, err)
+		}
+		if removed, err := b.DeleteCounter(ctx, key); err != nil || !removed {
+			t.Fatal(removed, err)
+		}
+		if ok, err := limit.Allow(ctx, a, subject); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
 	})
 }
 
