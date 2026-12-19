@@ -27,9 +27,15 @@ class GrailRoomRoutesTest < ActionDispatch::IntegrationTest
     host! "once.campfire.test"
     sign_in :david
     room = rooms(:designers)
-    post room_messages_url(room, format: :turbo_stream), params: {message: {body: "Shared card", client_message_id: 123}}
+    post room_messages_url(room, format: :turbo_stream), params: {
+      message: { body: "Shared card", client_message_id: 123, creator_id: users(:jz).id, imported: true }
+    }
     assert_response :success
-    message_id = room.messages.maximum(:id)
+    message = room.messages.order(:id).last
+    assert_equal users(:david), message.creator
+    assert_equal "123", message.client_message_id.to_s
+    assert_equal message.created_at, memberships(:jz_designers).reload.unread_at
+    message_id = message.id
     selector = "#message_#{message_id}"
     live = css_select(selector).sole
     assert_includes live.text, "Shared card"

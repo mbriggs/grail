@@ -1,11 +1,14 @@
 package chat
 
 import (
+	"context"
 	"database/sql"
 	"errors"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/testdb"
@@ -146,6 +149,98 @@ func TestHistoryCursorReads(t *testing.T) {
 		}
 		if ranges != 2 {
 			t.Fatalf("checked %d cursor plans, want browser and bot", ranges)
+		}
+	}
+}
+
+func TestMessageWriteDuringRemoval(t *testing.T) {
+	for _, op := range []string{"post", "edit"} {
+		for _, outcome := range []string{"commit", "rollback"} {
+			t.Run(op+"/"+outcome, func(t *testing.T) {
+				db, _ := presenceDB(t)
+				if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,2,'before','a',1);
+ INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+ VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
+					t.Fatal(err)
+				}
+				writer, calls := testdb.SQLiteQueries(t, db)
+				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+				defer cancel()
+				tx, err := db.BeginTx(ctx, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer tx.Rollback()
+				if _, err := tx.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=2"); err != nil {
+					t.Fatal(err)
+				}
+
+				// WAL readers still see permission while the removal is pending.
+				ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 2}}
+				if allowed, err := ref.CanEdit(ctx, writer); err != nil || !allowed {
+					t.Fatal(allowed, err)
+				}
+				calls()
+				done := make(chan error, 1)
+				go func() {
+					draft := Draft{Body: "changed"}
+					render := func(Post) ([]byte, error) { return []byte("changed"), nil }
+					var err error
+					if op == "post" {
+						_, err = draft.Publish(ctx, writer, 1, 2, render)
+					} else {
+						_, err = ref.Update(ctx, writer, draft, render)
+					}
+					done <- err
+				}()
+				// The counter advances on entry to the driver, before BEGIN IMMEDIATE returns.
+				for calls() == 0 {
+					if ctx.Err() != nil {
+						t.Fatal(ctx.Err())
+					}
+					runtime.Gosched()
+				}
+				if outcome == "commit" {
+					err = tx.Commit()
+				} else {
+					err = tx.Rollback()
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+				err = <-done
+				if outcome == "commit" {
+					if !errors.Is(err, sql.ErrNoRows) {
+						t.Fatalf("removed writer: %v", err)
+					}
+				} else if err != nil {
+					t.Fatal(err)
+				}
+				type state struct {
+					original                   string
+					rows, unread, jobs, events int
+				}
+				var got state
+				err = db.QueryRow(`SELECT body, (SELECT count(*) FROM messages),
+ (SELECT count(unread_at) FROM memberships),
+ (SELECT count(*) FROM grail_jobs_pending),
+ (SELECT count(*) FROM grail_cable_messages)
+ FROM messages WHERE id=1`).Scan(&got.original, &got.rows, &got.unread, &got.jobs, &got.events)
+				if err != nil {
+					t.Fatal(err)
+				}
+				want := state{"before", 1, 0, 0, 0}
+				if outcome == "rollback" {
+					if op == "post" {
+						want = state{"before", 2, 1, 1, 2}
+					} else {
+						want = state{"changed", 1, 0, 0, 1}
+					}
+				}
+				if got != want {
+					t.Fatalf("got %+v, want %+v", got, want)
+				}
+			})
 		}
 	}
 }

@@ -5907,6 +5907,15 @@ used the message change helper. [TestBoostTransaction](examples/campfire/chat/bo
 checks rollback and one ordered event per boost. Retire the prototype’s
 single combined replacement. The Rails comparison ran 32 cases and 291 assertions.
 
+Five message fixtures and 13 counterparts passed under race. Rails ran
+44 cases and 356 assertions. Both apps ignore submitted creator and import
+flags. A live Rails probe skipped the other post at an equal timestamp in
+both directions. Grail keeps the ID tie-breaker and uses Cable visits for
+read state in place of the prototype’s last-ID endpoint.
+[TestMessageWriteDuringRemoval](examples/campfire/chat/reachability_test.go)
+checks post and edit after membership deletion commits or rolls back.
+Bypassing the membership lookup failed both commit cases.
+
 [Shared rate limits](cache/counter_test.go) admitted three of twelve
 concurrent requests per store. Changing the comparison to reject
 the third request failed on memory, SQLite, PostgreSQL and sharded stores.

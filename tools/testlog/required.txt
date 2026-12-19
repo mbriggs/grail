@@ -1001,6 +1001,7 @@ github.com/mbriggs/grail/examples/campfire/chat.TestReindexRecovery
 github.com/mbriggs/grail/examples/campfire/chat.TestHistoryBoundary
 github.com/mbriggs/grail/examples/campfire/chat.TestHistoryCursorReads
 github.com/mbriggs/grail/examples/campfire/chat.TestMessageReachability
+github.com/mbriggs/grail/examples/campfire/chat.TestMessageWriteDuringRemoval
 github.com/mbriggs/grail/examples/campfire/web.TestSearches
 github.com/mbriggs/grail/examples/campfire/web.TestSearchLength
 github.com/mbriggs/grail/examples/campfire/web.TestBlankSearchHistory

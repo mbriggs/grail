@@ -108,11 +108,11 @@ internal/campfirepg.TestBoosts examples/campfire/chat.TestBoosts examples/campfi
 internal/campfirepg.TestBoostCommit examples/campfire/chat.TestBoostTransaction examples/campfire/chat.TestBoosts examples/campfire/web.TestBoostQueries
 
 # Message writes, rendering and delivery
-internal/campfirepg.TestMessages examples/campfire/web.TestMessageHistory examples/campfire/chat.TestMessageCreation
+internal/campfirepg.TestMessages examples/campfire/web.TestMessageHistory examples/campfire/chat.TestMessageCreation examples/campfire/web.TestMessageDelivery examples/campfire/chat.TestMessagePrivileges examples/campfire/chat.TestUnreadTransitions examples/campfire/chat.TestRoomRead
 internal/campfirepg.TestMessagePages examples/campfire/web.TestMessageHistory examples/campfire/chat.TestHistoryBoundary
-internal/campfirepg.TestRoomRoutePrecedence examples/campfire/web.TestRoomPatterns examples/campfire/web.TestRoomPrecedence
+internal/campfirepg.TestRoomRoutePrecedence examples/campfire/web.TestRoomPatterns examples/campfire/web.TestRoomPrecedence examples/campfire/web.TestMessageHistory
 internal/campfirepg.TestMessageTransaction examples/campfire/chat.TestMessageCreation examples/campfire/web.TestMessageEditRollback
-internal/campfirepg.TestMessageMembershipDuringWrite examples/campfire/chat.TestMessageReachability examples/campfire/chat.TestMembershipRevocation
+internal/campfirepg.TestMessageMembershipDuringWrite examples/campfire/chat.TestMessageWriteDuringRemoval examples/campfire/chat.TestMessageReachability examples/campfire/chat.TestMembershipRevocation
 internal/campfirepg.TestMessageTrace examples/campfire/web.TestBrowserDelivery examples/campfire/web.TestMessageHistory
 internal/campfirepg.TestMessageCorrelation examples/campfire/web.TestRequestIDs examples/campfire/web.TestMessageDelivery
 internal/campfirepg.TestInlineMessage examples/campfire/web.TestRichMessageText examples/campfire/web.TestUnverifiedMentions

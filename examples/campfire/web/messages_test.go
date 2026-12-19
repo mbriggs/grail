@@ -88,7 +88,13 @@ func TestMessageDelivery(t *testing.T) {
 		client.Post("/rooms/1/messages", fields, 400)
 	}
 	post := func(status int) *httptest.ResponseRecorder {
-		fields := url.Values{"authenticity_token": {webtest.Token(t, page)}, "message[body]": {"<strong>Hi</strong><script>bad()</script>"}, "message[client_message_id]": {"123"}}
+		fields := url.Values{
+			"authenticity_token":         {webtest.Token(t, page)},
+			"message[body]":              {"<strong>Hi</strong><script>bad()</script>"},
+			"message[client_message_id]": {"123"},
+			"message[creator_id]":        {"2"},
+			"message[imported]":          {"1"},
+		}
 		r := webtest.Form(t, "POST", "/rooms/1/messages", fields)
 		r.Header.Set("Accept", "text/vnd.turbo-stream.html")
 		return client.Do(r, status)
@@ -104,6 +110,14 @@ func TestMessageDelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	reply := post(200)
+	saved, err := chat.Messages.Sole(t.Context(), db)
+	if err != nil || saved.CreatorID != 1 || saved.ClientMessageID != "123" {
+		t.Fatalf("creator %d, client ID %q: %v", saved.CreatorID, saved.ClientMessageID, err)
+	}
+	reader, err := chat.Memberships.Find(t.Context(), db, 1, 2)
+	if err != nil || reader.UnreadAt == nil || *reader.UnreadAt != saved.CreatedAt {
+		t.Fatalf("unexpected unread state for a browser post: %v, %v", reader.UnreadAt, err)
+	}
 	payload := reply.Body.Bytes()
 	events, err := (cable.SQLite{DB: db}).Read(t.Context(), chat.Topic(1), 0, 2)
 	if err != nil || len(events) != 1 || !bytes.Equal(events[0].Payload, payload) {
