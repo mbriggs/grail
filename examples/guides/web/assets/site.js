@@ -69,6 +69,13 @@ query.onkeydown = event => {
     first?.focus()
   }
 }
+results.onkeydown = event => {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+  event.preventDefault()
+  const link = event.target
+  if (event.key === "ArrowDown") link.nextElementSibling?.focus()
+  else (link.previousElementSibling || query).focus()
+}
 dialog.addEventListener("click", event => {
   if (event.target.closest("a")) dialog.close()
 })

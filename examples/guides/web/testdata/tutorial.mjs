@@ -1,3 +1,4 @@
+import {readSite} from "./reading.mjs"
 import assert from "node:assert/strict"
 import {createRequire} from "node:module"
 import {createHash} from "node:crypto"
@@ -34,10 +35,6 @@ async function tutorial(page) {
   await search.press("Enter")
   await page.waitForURL("**/getting-started#low-stock")
   assert.equal(await page.locator("dialog").isVisible(),false)
-  for (const width of [360,768,1280]) {
-    await page.setViewportSize({width,height:800})
-    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth))
-  }
   await page.getByRole("button",{name:"Dark mode"}).click()
   await page.reload()
   assert.equal(await page.locator("html").getAttribute("data-theme"),"dark")
@@ -45,6 +42,7 @@ async function tutorial(page) {
   await copy.click()
   await page.getByRole("button",{name:"Copied"}).waitFor()
   const blocks=await page.locator("article pre code").allTextContents()
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),blocks[0])
   assert.equal(blocks.length,7)
   const [,create,generate,prepare,serve,edit,verify]=blocks
   // Use the current checkout and isolate only the destination directory.
@@ -100,7 +98,8 @@ ${low}
 }
 
 try {
-  const page=await browser.newPage({permissions:["clipboard-write","clipboard-read"]})
+  await readSite(browser,origin)
+  const page=await browser.newPage({colorScheme:"light",permissions:["clipboard-write","clipboard-read"]})
   page.setDefaultTimeout(6000)
   mkdirSync(workspace,{mode:0o700})
   process.env.SHOP=shop
