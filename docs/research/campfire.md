@@ -208,8 +208,8 @@ gained two functions in seven lines (266 bytes). No framework code or
 SQL changed. The Campfire paths archive grew from 36,556 to 47,842 bytes
 on Go 1.27.5 arm64. Building a URL-safe reset link took one allocation
 and 64 bytes either way. Concurrent builds precluded a timing comparison.
-The generated functions contain no middleware or actions, leaving all
-five, three and three [route lookups](#reading-the-route-map) in place.
+The generated functions contain no middleware or actions, so they saved no
+[route lookups](#reading-the-route-map) in the original map.
 
 Keep the segment escaping and a single wildcard name at registration
 and extraction. The shop now uses `PasswordResetMember(token)` for both
@@ -397,17 +397,28 @@ now shows direct handlers, the bot API and browser precedence together.
 [Startup](../../examples/campfire/web/application.go) costs one extra file
 and 24 net lines across both files, including imports.
 
-Counting distinct files beyond the map through the action and inherited
-filters, excluding path constants and domain calls, the split leaves the
-same five for attachments (rooms, messages, attachment, room scope and
-application), three for avatars (users, avatar and application) and three
-for a bot write (bots, message and access). The remaining question is
-whether deriving links can reduce those lookups.
+Previously `rooms.Register` returned a parent for `messages.Register`.
+Now the map reads `room.Resources(...)` then `message.Resource("attachment", ...)`.
+Tracing the attachment to its action and inherited filters takes three
+other files instead of five (attachment, room scope and application).
+Avatars and bot writes still take three each, including their feature’s
+route file. Neither crosses a feature boundary. Counts exclude path
+constants and domain calls.
 
-All 27 route captures agreed with Rails. The 26 focused tests included
-five Chromium cases. Bypassing the avatar session filter returned 200
-where `TestProfilePortrait` expects a redirect. A signed-in response
-allowed public caching without issuing cookies.
+Rails’ routes inspector enumerates registrations. A test-only Go trace
+recorded the matched pattern, action, filters and form protection for
+68 dispatches in Campfire and Stockroom. All 15 distinct traces matched
+before and after. The trace misses unvisited routes, obscures anonymous
+filters and cannot explain which overlapping pattern wins. Keep precedence
+visible in Go. The change removed nine net lines. The three affected Go
+archives grew 0.34% combined on Go 1.27.5 arm64. Request handlers and
+queries stayed the same. Timing and allocations were unmeasured.
+
+All 27 captures agreed with Rails. The 45 focused race tests included
+six Chromium cases. Mounting attachments directly on rooms broke
+`TestAttachmentAccess` (404 instead of 302). Prioritizing room forms
+lost the anchor in `TestRoomPrecedence`. Bypassing the avatar session
+filter returned 200 where `TestProfilePortrait` expects a redirect.
 
 ## Verification across revisions
 

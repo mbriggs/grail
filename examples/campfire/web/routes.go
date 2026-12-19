@@ -67,12 +67,22 @@ func (r routes) browser(app controllers.ApplicationController, direct *http.Serv
 	controllers.SearchesController{ApplicationController: app}.Register(root)
 	autocomplete.Register(root, app)
 
-	room, anchor, forms := rooms.Register(mux, app, r.streams, r.fileLimit, r.pushKey)
-	messages.Register(root, room, app, r.fileLimit)
+	timeline := rooms.Timeline(app, r.streams, r.fileLimit, r.pushKey)
+	mux.HandleFunc("GET /{$}", timeline.Custom("Welcome"))
+	room := root.Resources(paths.Rooms, "room", timeline)
+	scope := controllers.RoomScopedController{ApplicationController: app}
+	room.Resource("involvement", rooms.Involvement(scope))
+	message := room.Resources(paths.Messages, "id", messages.Posts(scope, r.fileLimit))
+	message.Resource("attachment", messages.Attachment(scope))
+
+	post := root.Scope(paths.BoostParent + "/{message}")
+	post.Resources(paths.Boosts, "id", messages.Boosts(app))
+	root.Resource("unfurl_link", messages.UnfurlLinks(app))
 
 	// /rooms/opens/messages matches the nested resource first,
 	// /rooms/opens/@43 the anchor, and /rooms/opens/43 the room form.
-	return root, anchor, forms
+	anchor := room.PrefixedMember("GET", "@{message}", timeline.Show)
+	return root, anchor, rooms.Forms(app)
 }
 
 func serviceWorker(w http.ResponseWriter, r *http.Request) {

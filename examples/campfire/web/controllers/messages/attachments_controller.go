@@ -15,7 +15,8 @@ type AttachmentsController struct {
 	controllers.RoomScopedController
 }
 
-func (c AttachmentsController) actions() web.Actions {
+func Attachment(scope controllers.RoomScopedController) web.Actions {
+	c := AttachmentsController{scope}
 	return web.BindActions(c, web.Methods[*AttachmentsController]{Show: web.WithID((*AttachmentsController).Show)})
 }
 

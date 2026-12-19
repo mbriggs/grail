@@ -25,7 +25,7 @@ func TestRoomTimelineInheritsSession(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	rooms.Register(mux, app, streams, 0, "")
+	web.NewRoutes(mux).Resources("rooms", "room", rooms.Timeline(app, streams, 0, ""))
 	forms := web.FormProtection{SessionCookie: controllers.SessionCookie}
 	client := webtest.New(t, forms.Handler(mux), "http://campfire.example")
 	client.Get("/rooms/1", 302)

@@ -435,10 +435,11 @@ five-second wait, inspect the queue again before retrying.
 ## Follow a request
 
 Start in [routes.go](web/routes.go) for request handling and
-[application.go](web/application.go) for startup. Follow each registration
-to the feature’s `routes.go`. Browser routes take precedence over the
-[bot API](web/controllers/bots/routes.go). Direct reads such as avatars
-skip browser form protection and still run controller filters.
+[application.go](web/application.go) for startup. Browser routes take precedence over the
+[bot API](web/controllers/bots/routes.go), which checks bot credentials.
+Direct reads skip browser form protection. A request for an
+[avatar](web/controllers/users/avatars_controller.go) still goes through
+the session filter even though the response allows public caching.
 
 Each controller binds its public actions explicitly. [FirstRunsController](web/controllers/authentication/first_runs_controller.go) prevents repeat setup.
 [UsersController](web/controllers/authentication/users_controller.go) requires a guest and a valid invitation. Both use
@@ -450,9 +451,12 @@ mount profiles, avatars, the sidebar and push subscriptions. Look under
 a fragment and the devices page uses the application layout. Run
 `go test ./web/controllers/users` here to exercise these routes independently.
 
-For the timeline, start with [room routes](web/controllers/rooms/routes.go).
-[Message routes](web/controllers/messages/routes.go) attach to the same room
-resource. Both use the [message card](web/helpers/message_helpers.go).
+For the timeline, follow `room` and `message` in [the browser routes](web/routes.go).
+For example, `GET /rooms/{room}/messages/{id}/attachment` takes both
+parameters from its parents and runs
+[AttachmentsController.Show](web/controllers/messages/attachments_controller.go).
+[Room forms](web/controllers/rooms/routes.go) match after nested resources
+and message anchors. The timeline and individual messages use the [message card](web/helpers/message_helpers.go).
 Run `go test ./web/controllers/rooms ./web/controllers/messages` here to
 check the timeline and template reloads. Run `go test ./web -run RoomPrecedence`
 to check overlapping URLs.

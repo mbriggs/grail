@@ -14,7 +14,8 @@ type InvolvementsController struct {
 	controllers.RoomScopedController
 }
 
-func (c InvolvementsController) actions() web.Actions {
+func Involvement(scope controllers.RoomScopedController) web.Actions {
+	c := InvolvementsController{scope}
 	c.Heading = "Room notifications"
 	show := web.Page("involvements/show", (*InvolvementsController).Show).InFrame(func(i chat.Involvement) string {
 		return helpers.UserHelper{}.InvolvementFrame(i.RoomID)

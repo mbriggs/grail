@@ -26,7 +26,8 @@ type RoomsController struct {
 
 var roomTimeline = web.Page("rooms/show", (*RoomsController).timeline)
 
-func (c RoomsController) actions() web.Actions {
+func Timeline(app controllers.ApplicationController, streams *signed.Verifier[int64], limit chat.AttachmentLimit, pushKey string) web.Actions {
+	c := RoomsController{BaseController: BaseController{ApplicationController: app}, Streams: streams, FileLimit: limit, PushKey: pushKey}
 	c.LoadViews(roomTimeline, emptyRooms, helpers.MessageCard)
 	return web.BindActions(c, web.Methods[*RoomsController]{
 		Index: (*RoomsController).Index, Show: (*RoomsController).Show, Destroy: (*RoomsController).Destroy,

@@ -14,7 +14,8 @@ type UnfurlLinksController struct {
 	controllers.ApplicationController
 }
 
-func (c UnfurlLinksController) actions() web.Actions {
+func UnfurlLinks(app controllers.ApplicationController) web.Actions {
+	c := UnfurlLinksController{app}
 	return web.BindActions(c, web.Methods[*UnfurlLinksController]{Create: (*UnfurlLinksController).Create})
 }
 

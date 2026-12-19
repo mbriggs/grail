@@ -19,7 +19,8 @@ type BoostsController struct {
 
 var boostFields = params.Permit(chat.Boosts.Content).Must()
 
-func (c BoostsController) actions() web.Actions {
+func Boosts(app controllers.ApplicationController) web.Actions {
+	c := BoostsController{ApplicationController: app}
 	index := web.Page("boosts/index", (*BoostsController).Index).WithoutLayout()
 	newBoost := web.Page("boosts/new", (*BoostsController).New).WithoutLayout()
 	c.LoadViews(index, newBoost, helpers.AppendBoost, helpers.RemoveBoost)

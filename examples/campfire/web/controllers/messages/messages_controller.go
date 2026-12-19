@@ -57,7 +57,8 @@ var editMessage = web.Page("messages/edit", (*MessagesController).editor).InFram
 	return helpers.MessageHelper{}.EditMessageFrame(detail.Post.ID)
 })
 
-func (c MessagesController) actions() web.Actions {
+func Posts(scope controllers.RoomScopedController, limit chat.AttachmentLimit) web.Actions {
+	c := MessagesController{RoomScopedController: scope, FileLimit: limit}
 	c.Heading = "Message"
 	show := web.Page("messages/show", (*MessagesController).Show)
 	c.LoadViews(show, editMessage, messageList, helpers.MessageCard, missingRoom, missingRoomStream, helpers.AppendPost, helpers.ReplacePost, helpers.RemovePost)
