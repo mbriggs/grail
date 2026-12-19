@@ -100,19 +100,13 @@ func (*PushSubscriptions) DeviceName(agent string) string {
 
 func (p platform) AppleMobile() bool { return p.System == "iPhone" || p.System == "iPad" }
 
-func (p platform) InstallHelp() string {
-	switch {
-	case p.Browser == "Edge":
-		return "edge"
-	case p.Browser == "Firefox" && p.System == "Android":
-		return "firefox-android"
-	case p.Browser == "Firefox", p.Browser == "Chrome":
-		return ""
-	case p.Browser == "Safari" && p.AppleMobile():
-		return p.System
-	case p.Browser == "Safari" && p.System == "macOS":
-		return "mac"
+func (p platform) ShowInstallHelp() bool {
+	switch p.Browser {
+	case "Chrome":
+		return p.AppleMobile()
+	case "Firefox":
+		return p.System == "Android" || p.AppleMobile()
 	default:
-		return "other"
+		return true
 	}
 }

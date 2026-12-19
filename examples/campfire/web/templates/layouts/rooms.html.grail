@@ -3,6 +3,7 @@
 	{% render "shared/appearance", view.Heading %}
 	<meta name="turbo-cache-control" content="no-cache">
 	<link rel="stylesheet" href="/assets/buttons.css">
+	<link rel="stylesheet" href="/assets/utilities.css">
 	<style>
 body { max-width: 42rem; margin: 3rem auto; padding: 0 1rem; font: 1rem/1.6 system-ui; color: var(--color-text); background-color: var(--color-bg) }
 a { color: var(--color-link) }

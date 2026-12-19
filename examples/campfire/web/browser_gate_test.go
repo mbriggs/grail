@@ -68,6 +68,7 @@ func TestInstallHelp(t *testing.T) {
 		{"Android Firefox/130", "menu-dots-vertical.svg"},
 		{"Macintosh AppleWebKit/605 Version/18 Safari/605", "Add to Dock"},
 		{"iPhone AppleWebKit/605 Version/18 Safari/605", "Safari for iPhone"},
+		{"iPhone AppleWebKit/605 CriOS/140 Mobile Safari/605", "Chrome for iPhone"},
 		{"iPad AppleWebKit/605 Version/18 Safari/605", "Safari for iPad"},
 		{"unknown", "Some platforms require"},
 		{"Firefox/130", ""},
@@ -98,6 +99,7 @@ func TestNotificationHelp(t *testing.T) {
 		{"Windows NT 10.0 Chrome/141.0 Safari/537.36 Edg/141", "Permissions for this site", "Windows"},
 		{"Macintosh AppleWebKit/605 Version/18 Safari/605", "Websites", "macOS"},
 		{"iPhone AppleWebKit/605 Version/18 Safari/605", "Add to Home Screen", "iPhone"},
+		{"iPhone AppleWebKit/605 CriOS/140 Mobile Safari/605", "Add to Home Screen", "iPhone"},
 	} {
 		req := httptest.NewRequest("GET", "/rooms/1", nil)
 		req.Header.Set("User-Agent", tc.agent)
