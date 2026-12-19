@@ -135,6 +135,16 @@ Derive each application invariant from Rails Campfire. The [PostgreSQL fixture](
 can suggest test cases. Keep its checks running until cutover and record
 any independent Grail guarantees as framework tests.
 
+Apply [both review questions](#final-phase--read-both-campfire-applications-end-to-end)
+as each workflow changes. Revisit the [feature comparisons](research/campfire.md)
+when the answer changes. Include the cost of a follow-up edit, even if
+each individual file is short. Repeat the comparison across the finished
+application after cutover.
+
+- [ ] Revisit signup field selection, shared mail and attachment settings,
+  and route declarations alongside link generation. Check whether a single
+  change can reach every caller without widening permissions or pulling
+  chat dependencies into backup and recovery tools.
 - [ ] When the editor tools land, verify the committed tree-sitter corpus
   covers both bare and block partials without input, as [grail lint](../cmd/grail/lint_test.go) does.
 - [ ] Compare keyboard visibility on a phone for both boost links and

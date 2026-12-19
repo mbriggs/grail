@@ -14,7 +14,7 @@ import (
 const apiTime = "2006-01-02T15:04:05.000Z"
 
 func (c *BotAccess) messageURL(id int64) string {
-	return c.AbsoluteURL(web.Paths("/rooms").Nested(c.Room.ID, "messages").Show(id))
+	return c.AbsoluteURL(roomMessages(c.Room.ID).Show(id))
 }
 
 type apiUser struct {
@@ -76,7 +76,7 @@ func (c *BotMessages) history(page chat.BotPage, newer bool) web.Response {
 		if !c.byHeader {
 			key = strings.TrimSpace(c.key)
 		}
-		path := web.Paths("/rooms").Show(c.Room.ID) + "/" + key + "/messages"
+		path := roomCollection.Show(c.Room.ID) + "/" + key + "/messages"
 		c.Header().Set("Link", fmt.Sprintf(`<%s?%s=%d>; rel="next"`, c.AbsoluteURL(path), param, id))
 	}
 	messages := make([]apiMessage, len(page.Posts))

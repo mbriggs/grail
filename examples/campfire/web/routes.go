@@ -22,9 +22,17 @@ import (
 	"github.com/mbriggs/grail/webpush"
 )
 
+const roomCollection web.Paths = "/rooms"
+
+func (ApplicationHelper) RoomPath(id int64) string { return roomCollection.Show(id) }
+
+func roomMessages(room int64) web.Paths {
+	return roomCollection.Nested(room, "messages")
+}
+
 var roomSegments = map[string]string{chat.Open: "opens", chat.Closed: "closeds", chat.Direct: "directs"}
 
-func roomPaths(kind string) web.Paths { return web.Paths("/rooms/" + roomSegments[kind]) }
+func roomPaths(kind string) web.Paths { return roomCollection + "/" + web.Paths(roomSegments[kind]) }
 
 func (ApplicationHelper) RoomSettings(kind string, id int64) string {
 	return roomPaths(kind).Edit(id)

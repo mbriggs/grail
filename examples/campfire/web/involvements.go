@@ -40,7 +40,7 @@ func (c *Involvements) Update(ctx context.Context) (web.Response, error) {
 }
 
 func (ApplicationHelper) InvolvementPath(room int64) string {
-	return web.Paths("/rooms").Show(room) + "/involvement"
+	return roomCollection.Show(room) + "/involvement"
 }
 
 func (ApplicationHelper) InvolvementLabel(mode string) string {

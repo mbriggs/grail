@@ -100,7 +100,7 @@ var editMessage = web.Page("messages/edit", (*Messages).editor).InFrame(func(det
 })
 
 func (c Messages) actions() web.Actions {
-	c.Heading, c.Paths = "Message", "/rooms"
+	c.Heading = "Message"
 	show := web.Page("messages/show", (*Messages).Show)
 	c.Views = messageViews(show, editMessage, messageList, messageCard, missingRoom, missingRoomStream)
 	return web.BindActions(c, web.Methods[*Messages]{
@@ -178,16 +178,12 @@ func (c *Messages) Edit(ctx context.Context) (web.Response, error) {
 	return permissionResult(editMessage.Run(c, ctx))
 }
 
-func roomMessages(room int64) web.Paths {
-	return web.Paths("/rooms").Nested(room, "messages")
-}
-
 func (ApplicationHelper) UserTitle(name, bio string) string {
 	return accounts.UserTitle(name, bio)
 }
 
 func (ApplicationHelper) Permalink(post chat.Post) string {
-	return web.Paths("/rooms").Show(post.RoomID) + "/@" + strconv.FormatInt(post.ID, 10)
+	return roomCollection.Show(post.RoomID) + "/@" + strconv.FormatInt(post.ID, 10)
 }
 
 func (ApplicationHelper) MessagePath(post chat.Post) string {
@@ -268,7 +264,7 @@ func (c *Messages) publish(ctx context.Context, draft chat.Draft) (web.Response,
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return c.unavailable(), nil
 	}
-	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.roomID)))
+	return c.respond(payload, err, c.Redirect(roomCollection.Show(c.roomID)))
 }
 
 func (c *Messages) unavailable() web.Response {
@@ -302,7 +298,7 @@ func (c *Messages) replace(ctx context.Context, draft chat.Draft) (web.Response,
 
 func (c *Messages) Destroy(ctx context.Context) (web.Response, error) {
 	payload, err := c.ref.Destroy(ctx, c.DB, web.Renderer(c.ViewSnapshot(), removePost))
-	return c.respond(payload, err, c.Redirect(c.Paths.Show(c.roomID)))
+	return c.respond(payload, err, c.Redirect(roomCollection.Show(c.roomID)))
 }
 
 func (c *Messages) respond(payload []byte, err error, html web.Response) (web.Response, error) {

@@ -1,0 +1,43 @@
+# Campfire feature review
+
+This pass revisits the workflows covered through the [message write
+checks](../../COVERAGE.md#campfire-case-inventory). It precedes the final
+[file-by-file comparison](../roadmap.md#final-phase--read-both-campfire-applications-end-to-end).
+Each row asks what an author must coordinate to make one change.
+Controller names refer to `app/controllers` and helper names to `app/helpers`. Read
+Rails paths under `../once-campfire` at `8a58768a38d3` and Go paths under
+[examples/campfire](../../examples/campfire). The case maps link the
+[boot, library, channel and application tests](../../examples/campfire/testdata).
+
+## Running the application
+
+| Change | Rails Campfire | Grail cost and decision |
+| --- | --- | --- |
+| Start HTTP and workers, then recover a backup | `bin/boot`, `config/database.yml`, `lib/rails_ext/sqlite_wal_checkpoint.rb` | `main.go` and `cmd/worker` both call `internal/boot.Database`. Keep file selection and migration checks there. The CLI owns process shutdown and the SQLite adapter owns checkpoints. Restoring the database also restores queued work, so the operator must reconcile external deliveries. |
+| Reset a password without mail | `script/admin/reset-password` | `cmd/reset-password` reads the new password from stdin. The accounts package owns credential and session changes. Keep this separate from HTTP and outbox setup so an operator can recover either one. |
+| Isolate a slow job or retry a failed import | `config/resque-pool.yml`, `app/jobs`, `app/models/import/writer.rb` | Register the poll in `cmd/worker/main.go`. Imports, webhooks and transcoding each get a process entry. Keep retry identity and progress in `chat/import_job.go`, format parsing in `imports`. A new archive format should leave the worker and controller unchanged. |
+| Change room cleanup or banned-content removal | `app/jobs/room/destroy_job.rb`, `remove_banned_content_job.rb` | `chat/destroy_room.go` and `chat/moderation.go` own different deletion policies. Only removal that leaves a live room needs the worker’s shared message renderer. Avoid a second set of worker templates. |
+| Change push delivery or bot retries | `app/models/room/message_pusher.rb`, `app/jobs/bot/webhook_job.rb`, `lib/web_push` | `chat/notifications.go` and `chat/webhooks.go` choose recipients and retry outcomes. Keep device expiry and bot replies separate. Connection reuse and address checks belong to `webpush` and `publichttp`. No application pool or redirect policy per job. |
+| Add a script, change proxy trust or report a failed request | `app/controllers/concerns/inline_script_hashes.rb`, `lib/rails_ext/log_scrubbing_formatter.rb` | `web/routes.go` sets the script and proxy policy. Use the shared asset root and route-pattern reporting. Public assets stay outside session handling. A new token-bearing route should require no new log scrubber. |
+
+## Accounts and access
+
+| Change | Rails Campfire | Grail cost and decision |
+| --- | --- | --- |
+| Add a signup field | `first_runs_controller.rb` and `users_controller.rb` each permit fields | `accounts/setup.go`, `web/registration.go` and the form must agree. First run and joining share parsing and avatar handling. The verified invitation must keep its proven address. Repeating common field names in both selections is avoidable. |
+| Change sign-in, return paths or session transfer | `app/controllers/concerns/authentication.rb`, `sessions_controller.rb`, `sessions/transfers_controller.rb` | `accounts/authentication.go` owns session lifetime. `web/application_controller.go` and `web/sessions.go` handle browser state. Transfers check the password revision and recheck expiry after waiting for a writer. Test forwarded requests whenever the origin policy changes. |
+| Change verification or recovery mail | `app/mailers`, `users/email_verifications_controller.rb`, `sessions/password_resets_controller.rb` | Change copy in paired `accounts/account_mailer` views. `accounts/mail_links.go` owns expiry. `allowAttempt` and `allowMail` share thresholds but require distinct scopes. The web and worker entry points still interpret the same mail setting separately. |
+| Edit a profile or avatar | `users/profiles_controller.rb`, `app/models/user/avatar.rb` | `web/profiles.go` selects fields and reuses registration’s avatar conversion. `accounts/profile.go` decides when to challenge and rotate credentials. Keep optional fields distinct from explicit clears. A thumbnail change should affect both forms together. |
+| Change directory visibility or autocomplete | `accounts/users_controller.rb`, `autocompletable/users_controller.rb`, `lib/rails_ext/sqlite_unicode_casefold.rb` | `accounts/people.go` owns directory scope. `web/mentions.go` asks for suggestions in a particular room. Keep these distinct visibility checks. Changing Unicode matching should require no HTTP or SQLite connection setup. |
+
+## Conversations
+
+| Change | Rails Campfire | Grail cost and decision |
+| --- | --- | --- |
+| Link to a room from a new screen | `config/routes.rb` supplies `room_path` | Six Go files built room paths directly and four templates interpolated IDs. Use `roomCollection.Show` in Go and `view.RoomPath` in templates. Browser and bot message links share `roomMessages`. Registration and link generation still name the collection separately. |
+| Add a room setting or change sidebar order | `app/controllers/rooms/{opens,closeds,directs}_controller.rb`, `users/sidebars_controller.rb` | `web/room_forms.go` shares the form and binds allowed actions by kind. `chat/room_settings.go` checks membership. Keep direct recency in the database and locale ordering in the browser. Boosts reuse `broadcastChange` so the ordering rule has one owner. |
+| Add a live room event | `app/channels/room_messages_channel.rb`, `lib/rails_ext/room_streams_are_authorized.rb` | Reuse the room stream, renderer and existing subscription. A new audience requires a channel entry in `web/channel.go`, a membership check and browser subscription. Presence additionally owns visit cleanup. Avoid a channel per action. |
+| Change posting, editing or history | `messages_controller.rb`, `app/models/message/{broadcasts,pagination}.rb` | `web/messages.go` binds the input and templates. `chat/messages.go` rechecks membership and commits the rendered event with the write. Keep the ID tie-breaker for simultaneous posts. Review repeated view and action declarations together when changing a response. |
+| Change searchable text | `app/models/message/searchable.rb`, `searches_controller.rb` | Change extraction in the message writer and rebuild existing documents via `cmd/reindex`. `chat/search.go` owns matches and `accounts/search.go` owns personal history. Keep these lifetimes independent. Include caption clearing, replacement and deletion in the same check. |
+| Add a custom emoji, mention or link preview | `custom_emojis_helper.rb`, `lib/rails_ext/action_text_attachables.rb`, `app/models/opengraph` | `chat/shortcodes.go`, `chat/mentions.go` and `chat/preview.go` resolve different data. Keep public emoji, membership-bound names and remote metadata distinct. Reuse `richtext` for markup and verify output in cached, edited and live cards. |
+| Accept a new attachment format | `app/models/message/attachment.rb`, `app/jobs/message/transcode_video_job.rb` | `chat/files.go` owns original bytes and access. `chat/media.go` publishes derivatives and repairs old posts. Keep decoding and download rules in `storage`. Review browser, bot and import limits together. Both processes currently read the same size variable. |

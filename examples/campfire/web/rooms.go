@@ -38,7 +38,6 @@ type Rooms struct {
 var roomTimeline = web.Page("rooms/show", (*Rooms).timeline)
 
 func (c Rooms) actions() web.Actions {
-	c.Paths = "/rooms"
 	c.Views = loadViews(roomTimeline, emptyRooms, messageCard)
 	return web.BindActions(c, web.Methods[*Rooms]{
 		Index: (*Rooms).Index, Show: (*Rooms).Show, Destroy: (*Rooms).Destroy,
@@ -104,7 +103,7 @@ func roomPath(id int64, err error) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return web.Paths("/rooms").Show(id), nil
+	return roomCollection.Show(id), nil
 }
 
 func (c *Rooms) openRoom(ctx context.Context, id int64, err error) (web.Response, error) {
@@ -115,7 +114,7 @@ func (c *Rooms) openRoom(ctx context.Context, id int64, err error) (web.Response
 	if err != nil {
 		return nil, err
 	}
-	return c.Redirect(c.Paths.Show(id)), nil
+	return c.Redirect(roomCollection.Show(id)), nil
 }
 
 type timeline struct {

@@ -18,7 +18,7 @@
 	{{ view.MessageCards(data.Posts) }}
 </section>
 <button id="later" hidden>Later messages</button>
-<a id="latest" href="/rooms/{{ data.ID }}" hidden>Jump to latest</a>
+<a id="latest" href="{{ view.RoomPath(data.ID) }}" hidden>Jump to latest</a>
 <div id="outbox" data-sounds="{{ view.SoundNames() }}" aria-live="polite"></div>
 <div id="offline" role="alert" hidden>Offline. Sending is paused.</div>
 <template id="pending-message">

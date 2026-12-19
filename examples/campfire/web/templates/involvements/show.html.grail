@@ -2,6 +2,6 @@
 	<h1>{{ view.Heading }}</h1>
 	<p>{{ view.InvolvementLabel(data.Mode) }}</p>
 	{% render "control", data %}
-	<a href="/rooms/{{ data.RoomID }}">Open room</a>
+	<a href="{{ view.RoomPath(data.RoomID) }}">Open room</a>
 	<a href="/users/me/profile">Back to profile</a>
 </section>
