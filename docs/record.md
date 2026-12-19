@@ -35,7 +35,7 @@ A row here makes no claim that the whole family ships.
 | `first_or_create!`, `find_or_create_by!`, `create_or_find_by!` | Omit exception variants. Preserve constraint errors. |
 | `insert`, `insert_all`, `insert!`, `insert_all!`, `upsert`, `upsert_all` | Primitive insert and conflict policy. Keep skip, fail and update distinct even where Rails encodes policy in punctuation. |
 | `delete`, `delete_all`, `delete_by`, `update_all`, `touch_all` | Composition of scope and direct mutations. Check ownership in the statement. |
-| `destroy`, `destroy_all`, `destroy_by` | [Campfire room cleanup](../internal/campfirepg/rooms_test.go) verifies cancellation on rejoin, atomic cascade failure and retry. For [per-child work](../COVERAGE.md#nested-writes), use one transaction around the loop for association destruction. For relation destruction without an outer transaction, give each row its own transaction and continue only on a clean domain veto. |
+| `destroy`, `destroy_all`, `destroy_by` | [Campfire room cleanup](../examples/campfire/chat/destroy_room_test.go) tests failure and retry. A [separate check](../examples/campfire/chat/import_test.go) covers rejoining during cleanup. For [per-child work](../COVERAGE.md#nested-writes), use one transaction around the loop for association destruction. For relation destruction without an outer transaction, give each row its own transaction and continue only on a clean domain veto. |
 | `find_each`, `find_in_batches`, `in_batches` | Primitive row and relation batches. Composition for iteration if early stop and errors survive. |
 | `where`, `having`, `group`, `order`, `limit`, `offset`, `distinct`, `none`, `in_order_of` | Primitive typed query construction. |
 | `and`, `or`, `invert_where`, `excluding`, `without` | Compose typed predicates and key exclusions. [Room scopes](#rules-for-transforming-a-query) keep owner checks outside alternatives and negation. |
@@ -43,9 +43,9 @@ A row here makes no claim that the whole family ships.
 | `from`, `joins`, `left_outer_joins`, `with`, `with_recursive` | Primitive sources, joins and common table expressions. Generated association keys. |
 | `left_joins` | Omit duplicate spelling. |
 | `preload`, `extract_associated` | Primitive separate loading. Composition for extraction, retaining owner order. |
-| `strict_loading` | Rails guards lazy reads. Grail field access never queries. [Campfire](../internal/campfirepg/web/message_view_test.go) checks the required graph before rendering. A nil collection signals a missing preload. Unlike Ecto's `NotLoaded`, a nil singular pointer cannot distinguish absent from unloaded. |
+| `strict_loading` | Rails guards lazy reads. Grail field access never queries. A nil collection signals a missing preload. Unlike Ecto's `NotLoaded`, a nil singular pointer cannot distinguish absent from unloaded. |
 | `readonly` | [Rails](../record/readonly_rails_test.go) guards an instance. Ecto can omit repository writes. Grail uses [projections and read-only handles](../examples/store/readonly_test.go) for report data and database enforcement respectively. No sticky flag follows a full record to a writer. |
-| `includes`, `eager_load`, `references` | [Join for membership and preload for contents](../AREL.md#matching-owners-by-association). Reuse the filtered edge to load only matches. Separate statements can observe different snapshots. A [singular join](../internal/campfirepg/PORT.md#session-activity) preserves two full revisions on PostgreSQL. For [paginated collections](../COVERAGE.md#permalink-snapshots), page the parents and preload inside one read-only repeatable-read transaction. General joined loading stays open. |
+| `includes`, `eager_load`, `references` | [Join for membership and preload for contents](../AREL.md#matching-owners-by-association). Reuse the filtered edge to load only matches. Separate statements can observe different snapshots. For [paginated collections](../COVERAGE.md#permalink-snapshots), page the parents and preload inside one read-only repeatable-read transaction. General joined loading stays open. |
 | `lock`, `optimizer_hints`, `annotate` | [PostgreSQL lock strengths and targets](../AREL.md#locking-one-side-of-a-join) require an explicit transaction for a lock spanning calls. Use native SQL for mixed strengths, hints and comments. |
 | `extending` | Application functions over typed relations. |
 | `select`, `pluck`, `pick`, `ids` | Primitive typed projections. Composition for key projection. Keep partial results separate from tracked rows. |
@@ -57,19 +57,23 @@ A row here makes no claim that the whole family ships.
 
 Campfire's `app/controllers/concerns/tracked_room_visit.rb` at
 `8a58768a38d3` looks up the remembered room through the current user's
-memberships, then falls back. Grail can do both in one ordered selection
-([LandingRoom](../internal/campfirepg/chat/room.go)).
+memberships, then falls back. [LastRoom](../examples/campfire/chat/rooms.go)
+combines both lookups in one SQLite statement.
 
 ```go
-preferred := arel.Values(Rooms.ID, last).KeepOthers()
-return u.AccessibleRooms().InOrderOf(preferred).
-    Order(Rooms.CreatedAt.Asc(), Rooms.ID.Asc()).First(ctx, db)
+id := Memberships.RoomID
+visit := Memberships.Where(Memberships.UserID.Eq(user), id.Eq(preferred))
+first := activeMemberships(user).Order(id.Asc())
+return arel.Scalar[*Membership](id.SelectFrom(visit)).Coalesce(id).SelectFrom(first)
 ```
 
-The remembered ID influences rank only. It grants no access. Calling
-`Rooms.Find(ctx, db, last)` first would lose the membership condition.
-The separate redirect in Campfire's `rooms_controller.rb` uses
-`Current.user.rooms.last`. Grail also has a [scoped Last caller](../internal/campfirepg/web/administration.go).
+The scalar subquery checks the preferred room against the user’s
+memberships. The outer query checks the user is active and supplies
+the fallback without sorting all memberships by preference. A direct
+`Rooms.Find(ctx, db, preferred)` would lose the membership condition.
+The separate index redirect in `rooms_controller.rb` uses
+`Current.user.rooms.last`. [TestBrowserLastRoom](../examples/campfire/web/shared_rooms_test.go)
+checks the distinction between Home and the room index.
 
 ### Selection
 
@@ -213,6 +217,11 @@ The schedule is serial. It makes no claim about overlapping SQL execution.
 
 ### Revision allocation experiment
 
+The Campfire measurements in this section and the later compiler trials
+used the PostgreSQL prototype. For its files and benchmark commands,
+use the Grail tree at `516acf76`. The [current comparison](research/builds.md#campfire-cutover)
+measures both versions of the application.
+
 Campfire's [timeline benchmark](../internal/campfirepg/chat/handles_test.go)
 isolates snapshotting 50 already decoded messages. A temporary Go overlay
 replaced the SearchDocument clone in snapshotMessage with
@@ -320,25 +329,20 @@ examples/store with GRAIL_TEST_URL set to measure the current query.
 
 ## Query composition
 
-Campfire's `app/models/message.rb` combines presentation scopes. The
-[Grail timeline](../internal/campfirepg/chat/message.go) starts with the
-user's memberships and room. A search narrows that relation. A cursor
-lookup must succeed inside the same scope before either page is fetched.
+Rails Campfire’s `Message.ordered` sorts by creation time. The before and
+after scopes in `app/models/message/pagination.rb` use strict timestamp
+comparisons, so neither side includes another post at the same instant.
+[Grail’s timeline](../examples/campfire/chat/messages.go)
+checks membership in the outer query and scopes the cursor lookup to
+the requested room. It compares `(created_at, id)` pairs to break ties.
+The cursor identifies the boundary. Applying its ID as a filter on the
+outer query would discard the surrounding messages.
 
-```go
-q := u.roomMessages(roomID)
-anchor, err := q.Where(Messages.ID.Eq(id)).First(ctx, db)
-if err != nil {
-    return nil, err
-}
-before := q.Where(beforeMessage(anchor.CreatedAt, anchor.ID))
-after := q.Where(afterMessage(anchor.CreatedAt, anchor.ID))
-```
-
-The anchor filter belongs to one branch. Leaking it into either page
-would discard the surrounding messages. Losing the room predicate could
-show messages from a different conversation. The (created_at, id) pair
-breaks ties. See [message page tests](../internal/campfirepg/messages_test.go).
+A nonempty page proves the cursor belongs to this room. For an empty
+page, `History.checkCursor` distinguishes an authorized reader at the
+end of the conversation from one using a missing or foreign cursor.
+[The paging tests](../examples/campfire/chat/reachability_test.go)
+exercise both directions as memberships change.
 
 ### Rules for transforming a query
 
@@ -357,8 +361,9 @@ breaks ties. See [message page tests](../internal/campfirepg/messages_test.go).
 position of a filter matters. Upstream Campfire combines
 `room.memberships.unread.or(room.memberships.connected)`. Both branches
 carry the room restriction. Dropping it from the second branch admits
-connected users in other rooms. In Grail, [the unread worker](../internal/campfirepg/chat/notices.go)
-keeps the room, creation cutoff and page cursor outside the alternatives.
+connected users in other rooms. [Campfire](../examples/campfire/chat/presence.go)
+scopes both unread updates and live direct-room refreshes to the room.
+In a typed query, keep the shared restriction outside the alternatives.
 
 ```go
 base := Memberships.Where(Memberships.RoomID.Eq(roomID))
@@ -451,12 +456,13 @@ and values.
 
 ### Separate the query from the loaded graph
 
-Campfire's `app/models/user.rb` declares rooms through memberships and
-reachable messages through rooms. In Grail, `user.RoomsThroughMemberships`
-is a slice from an earlier load. `Users.RoomsThroughMemberships.For(user)`
-builds a query. For the longer path, [reachableMessages](../internal/campfirepg/chat/message.go)
-selects the user's room IDs from memberships inside the message query.
-This works without fetching room objects or generating another handle.
+Campfire’s `app/models/user.rb` declares rooms through memberships and
+reachable messages through rooms. In Grail a generated association lives
+within one domain package. For example, Inventory’s
+`product.WarehousesThroughPlacements` contains rows from an earlier load.
+`Products.WarehousesThroughPlacements.For(product)` builds a query.
+[Campfire](../examples/campfire/chat/messages.go) checks the viewer’s
+membership in the message query without fetching room objects.
 
 A membership test needs each message once, regardless of the number of
 paths to it. A through collection can preserve repeated links. Replacing
@@ -465,15 +471,14 @@ before the search limit. The Rails implementation in
 `app/models/message/searchable.rb` also handles a long suffix of private
 messages before returning the requested number of visible hits.
 
-The [reachability history](../internal/campfirepg/reachability_test.go)
-keeps the original user graph while memberships move through all four
-subsets of two rooms and back. Six messages share a timestamp. A table of
-expected search hits determines the visible rooms. Each room and anchor
-pair is checked against its full permalink window and both filtered page
-directions. Missing, unauthorized and filtered-out anchors return
-`pgx.ErrNoRows`. A visible anchor at the edge returns an empty page
-successfully. This checks committed changes between calls. It cannot
-establish a shared snapshot across statements during a concurrent revoke.
+The [reachability history](../examples/campfire/chat/reachability_test.go)
+visits all four membership subsets of two rooms and returns to the
+original set. Six posts share a timestamp. A post outside the search
+results still makes a valid cursor in its own room. A foreign cursor
+fails a directional read with `sql.ErrNoRows`. A foreign permalink
+falls back to the latest page of the requested room if the viewer has
+access. The [write race](../examples/campfire/chat/reachability_test.go)
+separately checks a post and edit during member removal.
 
 ### Identity and loading
 
@@ -619,16 +624,16 @@ subscriptions. A serialized copy of the subscriber would miss an unsubscribe.
 
 | Operation | Source of authority | Input behavior |
 |---|---|---|
-| [Room edit](../internal/campfirepg/web/administration.go) | Route chooses the kind. The domain operation locks and checks the actor and room. | One name for shared rooms. Repeated member IDs for closed and direct rooms. On rejection reload authorized choices before marking submitted IDs. |
-| [Profile edit](../internal/campfirepg/web/profile.go) | Session chooses the user. Changing credentials requires a password challenge. | Omitted bio preserves concurrent edits. Empty bio clears it. Empty password leaves credentials alone. |
-| [Profile display](../internal/campfirepg/rooms_test.go) | Viewer membership determines the rooms and whose name to exclude. | RoomList computes direct conversation names for the view. Never persist those labels as a shared room name. |
+| [Room edit](../examples/campfire/web/room_forms.go) | Route chooses the kind. The domain operation checks the actor and room inside the write transaction. | One name for shared rooms. Repeated member IDs for closed and direct rooms. On rejection reload authorized choices before marking submitted IDs. |
+| [Profile edit](../examples/campfire/web/profiles.go) | Session chooses the user. Changing credentials requires a password challenge. | Omitted bio preserves concurrent edits. Empty bio clears it. Empty password leaves credentials alone. |
+| [Profile display](../examples/campfire/chat/shared_rooms.go) | Viewer membership determines the rooms and whose name to exclude. | `RoomsForProfile` separates direct and shared rooms. Never persist those labels as a shared room name. |
 
 Upstream `Users::ProfilesController` permits a subset of user fields and
 handles the challenge separately. Rails `strong_parameters.rb` filters
 before requiring roots in expect. Ecto `Changeset.cast` selects permitted
 external keys and converts them against existing data. Grail keeps
-permissions operation-specific. See [room submissions](../internal/campfirepg/room_form_test.go)
-and [concurrent profile edits](../internal/campfirepg/profile_test.go).
+permissions operation-specific. See [room submissions](../examples/campfire/web/shared_rooms_test.go)
+and [profile challenges](../examples/campfire/web/profiles_test.go).
 
 ### What a shared binder must earn
 
