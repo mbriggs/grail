@@ -24,9 +24,9 @@ import (
 type BotAccess struct {
 	web.Controller
 	DB       *sql.DB
-	Room     chat.Room
+	total    int64
 	actor    int64
-	key      string
+	canEdit  bool
 	byHeader bool
 	target   chat.BotMessage
 }
@@ -43,7 +43,7 @@ func headerKey(r *http.Request) string {
 	return ""
 }
 
-func (c *BotAccess) authorizeRoom(ctx context.Context, db sqlite.DB) (web.Response, error) {
+func (c *BotAccess) authorize(ctx context.Context, db sqlite.DB) (web.Response, error) {
 	c.Header().Set("Cache-Control", "no-store")
 	c.Header().Set("Referrer-Policy", "no-referrer")
 	room, err := web.PathID(c.Request, "room")
@@ -61,26 +61,33 @@ func (c *BotAccess) authorizeRoom(ctx context.Context, db sqlite.DB) (web.Respon
 		if err != nil {
 			return nil, err
 		}
-		c.key, c.byHeader, c.actor = key, i == 0, id
-		c.Room, err = chat.RoomFor(ctx, db, id, room)
-		return nil, err
+		c.byHeader, c.actor = i == 0, id
+		c.target = chat.BotMessage{Room: room, Host: c.Request.Host, Key: key}
+		return nil, c.lookup(ctx, db)
 	}
 	return c.Redirect(paths.SignIn), nil
 }
 
-// Check access before consuming a request body. Writes recheck under the writer lock.
+// Resolve the room or its message before reading the body. Writes recheck
+// under the writer lock. Boosting requires visibility, editing requires ownership.
+func (c *BotAccess) lookup(ctx context.Context, db sqlite.DB) error {
+	if c.Request.PathValue("message") == "" {
+		room, err := chat.RoomFor(ctx, db, c.actor, c.target.Room)
+		c.total = room.MessagesCount
+		return err
+	}
+	id, err := web.PathID(c.Request, "message")
+	if err != nil {
+		return err
+	}
+	c.target.ID = id
+	ref := chat.MessageRef{Room: c.target.Room, ID: id, Viewer: accounts.Viewer{UserID: c.actor}}
+	c.canEdit, err = ref.CanEdit(ctx, db)
+	return err
+}
+
 func (c *BotAccess) authorizeWrite(ctx context.Context) (web.Response, error) {
-	if halt, err := c.authorizeRoom(ctx, c.DB); halt != nil || err != nil {
-		return halt, err
-	}
-	if c.Request.PathValue("message") != "" {
-		id, err := web.PathID(c.Request, "message")
-		if err != nil {
-			return nil, err
-		}
-		c.target = chat.BotMessage{Room: c.Room.ID, ID: id, Host: c.Request.Host, Key: c.key}
-	}
-	return nil, nil
+	return c.authorize(ctx, c.DB)
 }
 
 type BotMessages struct {
@@ -108,9 +115,8 @@ func (c *BotMessages) Create(ctx context.Context) (web.Response, error) {
 }
 
 func (c *BotMessages) Update(ctx context.Context) (web.Response, error) {
-	ref := chat.MessageRef{Room: c.Room.ID, ID: c.target.ID, Viewer: accounts.Viewer{UserID: c.actor}}
-	if halt, err := authorizeEdit(ctx, c.DB, ref); err != nil || halt != nil {
-		return halt, err
+	if !c.canEdit {
+		return web.Head(403), nil
 	}
 	return c.withDraft(ctx, c.replace)
 }
@@ -168,7 +174,7 @@ func (c *BotMessages) upload(ctx context.Context, save saveDraft) (web.Response,
 
 func (c *BotMessages) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	draft.Host = c.Request.Host
-	id, err := draft.PublishAsBot(ctx, c.DB, c.Room.ID, c.key, web.Renderer(c.ViewSnapshot(), appendPost))
+	id, err := draft.PublishAsBot(ctx, c.DB, c.target.Room, c.target.Key, web.Renderer(c.ViewSnapshot(), appendPost))
 	if err != nil {
 		return botFailure(err)
 	}

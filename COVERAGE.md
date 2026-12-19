@@ -7186,10 +7186,17 @@ controller tests passed (105 assertions).
 Rails let a bot replace a deeply nested import and kept its boost.
 [TestBotEditPresentation](examples/campfire/web/bot_messages_test.go)
 first got 422 because Grail rendered the old editor before writing the
-replacement. Reusing the new presentation cut the emoji edit from 16
-statements to 12. Comparing the reply with history also caught a signed
-preview image that should disappear on the current host. Only stored
-messages may supply unsigned archive cards.
+replacement. Reusing the new presentation and checking room access with
+the message cut the emoji edit from 16 statements to 11. Comparing the
+reply with history also caught a signed preview image that should disappear
+on the current host. Only stored messages may supply unsigned archive cards.
+
+The Rails probe and TestBotBoosts check that a cross-room message returns
+404 before decoding a malformed body. Grail first returned 400. Rejected
+edits and boosts now use two database calls. The race checks passed for
+both handlers. With Chromium, `go test -race -count=1 ./examples/campfire/web
+-run '^TestBrowser(Bots|Campfire)$'` remains unresolved. The bot test
+timed out clicking “Chat bots” and the room test timed out loading `/`.
 
 The [Rails probe](examples/campfire/testdata/grail_bot_upload_test.rb)
 accepted a blank editor paragraph on upload and whitespace on edit.

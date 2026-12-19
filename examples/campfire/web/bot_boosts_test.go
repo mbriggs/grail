@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -30,7 +31,8 @@ func TestBotBoosts(t *testing.T) {
 INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'original',3)`); err != nil {
 		t.Fatal(err)
 	}
-	app, err := web.Routes(db)
+	pool, calls := testdb.SQLiteQueries(t, db)
+	app, err := web.Routes(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,9 +49,21 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 	client.Do(httptest.NewRequest("POST", api, nil), 303)
 	client.Do(httptest.NewRequest("DELETE", api+"/1", nil), 303)
 	client.Do(httptest.NewRequest("POST", "/rooms/1/1-/messages/1/boosts", strings.NewReader("human")), 303)
+	send("POST", api, strings.Repeat("x", 17), 422)
 	send("POST", api, "", 422)
 	send("POST", api, "  ", 422)
 	send("POST", api, "bad\xff", 400)
+	for _, target := range []string{"/rooms/1/bot/messages/2/boosts", "/rooms/1/bot/messages/999/boosts"} {
+		calls()
+		body := &onRead{strings.NewReader("bad\xff"), func() { t.Error("read a boost before finding the room's message") }}
+		req := httptest.NewRequest("POST", target, body)
+		req.Header.Set("Authorization", "Bearer "+bot.Key())
+		client.Do(req, 404)
+		if n := calls(); n != 2 {
+			t.Fatalf("missing target used %d calls, want credential and message access", n)
+		}
+		send("POST", target, "", 404)
+	}
 	send("POST", "/rooms/1/bot/messages/2/boosts", "wrong room", 404)
 	send("DELETE", api+"/1", "", 404)
 	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=2 AND user_id=3"); err != nil {

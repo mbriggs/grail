@@ -362,7 +362,10 @@ A 422 size rejection leaves the existing file and caption unchanged.
 To boost a message, POST up to 16 characters to
 `/rooms/1/bot/messages/42/boosts`. The JSON response includes the boost
 ID. Append that ID to the same URL and send DELETE to remove the boost.
-A bot can only remove boosts it created.
+A bot can only remove boosts it created. The server checks message access
+before reading the boost. A missing or inaccessible message returns 404.
+Unlike the Rails API, this endpoint enforces the browser’s 16-character
+limit and returns 422 for longer boosts.
 
 Prefer the bearer header because URLs can appear in access logs. Treat
 both forms of the command as credentials. Generating a new key invalidates

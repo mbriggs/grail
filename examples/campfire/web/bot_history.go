@@ -15,7 +15,7 @@ import (
 const apiTime = "2006-01-02T15:04:05.000Z"
 
 func (c *BotAccess) messageURL(id int64) string {
-	return c.AbsoluteURL(roomMessages(c.Room.ID).Show(id))
+	return c.AbsoluteURL(roomMessages(c.target.Room).Show(id))
 }
 
 type apiUser struct {
@@ -43,7 +43,7 @@ func (c *BotAccess) message(p chat.BotPost) apiMessage {
 	m := apiMessage{ID: p.ID, CreatedAt: p.CreatedAt.Format(apiTime)}
 	m.Body.Text, m.Body.HTML = p.Body.Text, string(p.Body.HTML)
 	m.Creator = apiUser{p.CreatorID, p.Name, p.Role, c.AbsoluteURL(p.Avatar)}
-	m.Room.ID = c.Room.ID
+	m.Room.ID = c.target.Room
 	m.URL = c.messageURL(p.ID)
 	return m
 }
@@ -51,10 +51,10 @@ func (c *BotAccess) message(p chat.BotPost) apiMessage {
 func (c *BotMessages) Index(ctx context.Context) (web.Response, error) {
 	// Pin credentials, membership, count and posts to the same snapshot.
 	return sqlite.Snapshot(ctx, c.DB, func(db sqlite.DB) (web.Response, error) {
-		if halt, err := c.authorizeRoom(ctx, db); err != nil || halt != nil {
+		if halt, err := c.authorize(ctx, db); err != nil || halt != nil {
 			return halt, err
 		}
-		h := chat.History{Host: c.Request.Host, Room: c.Room.ID, Viewer: c.actor}
+		h := chat.History{Host: c.Request.Host, Room: c.target.Room, Viewer: c.actor}
 		if !historyCursor(c.Query, &h) || len(h.Around) != 0 {
 			return web.Head(400), nil
 		}
@@ -67,7 +67,7 @@ func (c *BotMessages) Index(ctx context.Context) (web.Response, error) {
 }
 
 func (c *BotMessages) history(page chat.BotPage, newer bool) web.Response {
-	c.Header().Set("X-Total-Count", strconv.FormatInt(c.Room.MessagesCount, 10))
+	c.Header().Set("X-Total-Count", strconv.FormatInt(c.total, 10))
 	if page.More {
 		param, id := "before", page.Posts[0].ID
 		if newer {
@@ -75,9 +75,9 @@ func (c *BotMessages) history(page chat.BotPage, newer bool) web.Response {
 		}
 		key := "bot"
 		if !c.byHeader {
-			key = strings.TrimSpace(c.key)
+			key = strings.TrimSpace(c.target.Key)
 		}
-		path := paths.BotMessages(c.Room.ID, key)
+		path := paths.BotMessages(c.target.Room, key)
 		c.Header().Set("Link", fmt.Sprintf(`<%s?%s=%d>; rel="next"`, c.AbsoluteURL(path), param, id))
 	}
 	messages := make([]apiMessage, len(page.Posts))

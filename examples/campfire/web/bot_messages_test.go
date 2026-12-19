@@ -216,13 +216,13 @@ func TestBotEditPresentation(t *testing.T) {
 		}
 		return reply
 	}
-	check("<strong>Done</strong> :wave:", 12)
+	check("<strong>Done</strong> :wave:", 11)
 	// Replacing an imported body must not depend on rendering its old markup.
 	old := strings.Repeat("<div>", 110) + "broken" + strings.Repeat("</div>", 110)
 	if _, err := db.Exec("UPDATE messages SET body=? WHERE id=1", old); err != nil {
 		t.Fatal(err)
 	}
-	if reply := check("Repaired", 11); !bytes.Contains(reply, []byte(`"plain_text":"Repaired"`)) {
+	if reply := check("Repaired", 10); !bytes.Contains(reply, []byte(`"plain_text":"Repaired"`)) {
 		t.Fatal(string(reply))
 	}
 	var boosts int
@@ -237,7 +237,7 @@ func TestBotEditPresentation(t *testing.T) {
 		t.Fatal(card, err)
 	}
 	source := `<p><a href="` + href + `">` + href + `</a></p><action-text-attachment sgid="` + card.SGID + `"></action-text-attachment>`
-	if reply := check(source, 12); bytes.Contains(reply, []byte(card.Image)) || !bytes.Contains(reply, []byte("News")) {
+	if reply := check(source, 11); bytes.Contains(reply, []byte(card.Image)) || !bytes.Contains(reply, []byte("News")) {
 		t.Fatal(string(reply))
 	}
 }
@@ -253,7 +253,8 @@ func TestBotEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	app, err := web.Routes(db)
+	pool, calls := testdb.SQLiteQueries(t, db)
+	app, err := web.Routes(pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,10 +274,14 @@ func TestBotEdits(t *testing.T) {
 	}
 	rejectUnread := func(target string, status int) {
 		t.Helper()
+		calls()
 		body := &onRead{strings.NewReader("replacement"), func() { t.Errorf("read unauthorized edit at %s", target) }}
 		req := httptest.NewRequest("PATCH", api+target, body)
 		req.Header.Set("Authorization", "Bearer "+bot.Key())
 		client.Do(req, status)
+		if n := calls(); n != 2 {
+			t.Fatalf("rejected edit used %d calls, want credential and message access", n)
+		}
 	}
 	rejectUnread("/2", 403)
 	rejectUnread("/999", 404)

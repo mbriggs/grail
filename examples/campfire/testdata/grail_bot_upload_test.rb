@@ -82,6 +82,16 @@ class GrailBotUploadTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "bots resolve the room message before decoding the boost" do
+    path = room_bot_message_boosts_url(rooms(:watercooler), users(:bender).bot_key, messages(:first))
+    assert_no_difference -> { Boost.count } do
+      ["", " ", "café".encode("ISO-8859-1")].each do |body|
+        post path, params: body, headers: { "Content-Type" => "text/plain" }
+        assert_response :not_found
+      end
+    end
+  end
+
   test "a bot can replace deeply nested content and the reply matches history" do
     room = rooms(:watercooler)
     key = users(:bender).bot_key
