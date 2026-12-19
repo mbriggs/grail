@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/yuin/goldmark"
@@ -31,7 +33,7 @@ var chapters = []struct {
 	topics    []string
 }{
 	{"start", "Start here", []string{"getting-started", "application-layout"}},
-	{"data", "Work with data", []string{"migrations", "queries", "reviews", "stock-view", "transactions"}},
+	{"data", "Work with data", []string{"migrations", "queries", "reviews", "review-report", "stock-view", "transactions"}},
 	{"web", "Build pages", []string{"routing", "templates", "cards", "forms", "partial-updates", "nested-routes", "notes", "product-video"}},
 	{"accounts", "Manage accounts", []string{"authentication", "password-reset", "portrait", "portrait-cleanup", "packing-links"}},
 	{"services", "Connect services", []string{"restocks", "live-stock", "stock-channel", "push", "calendar", "cache", "inbound", "supplier"}},
@@ -144,4 +146,63 @@ func searchIndex(docs []document) []result {
 		}
 	}
 	return rows
+}
+
+// Match each public package to a worked example. Keep the chapter's title
+// in one place so editorial changes also reach the API directory.
+var packageGuides = map[string]string{
+	"actioncable":       "stock-channel",
+	"arel":              "review-report",
+	"cable":             "live-stock",
+	"cache":             "cache",
+	"calendar":          "calendar",
+	"job":               "restocks",
+	"job/sqlite":        "recovery",
+	"mailbox":           "inbound",
+	"mailer":            "inbound",
+	"mailer/deliveries": "inbound",
+	"mailer/preview":    "password-reset",
+	"migrate":           "migrations",
+	"model":             "forms",
+	"params":            "partial-updates",
+	"publichttp":        "supplier",
+	"record":            "reviews",
+	"record/sqlite":     "transactions",
+	"recordgen":         "stock-view",
+	"report":            "reporting",
+	"richtext":          "notes",
+	"schema":            "stock-view",
+	"schema/sqlite":     "stock-view",
+	"signed":            "packing-links",
+	"storage":           "portrait",
+	"storage/media":     "product-video",
+	"storage/webp":      "product-video",
+	"testdb":            "reviews",
+	"web":               "nested-routes",
+	"web/webtest":       "nested-routes",
+	"webpush":           "push",
+}
+
+type reference struct {
+	Name  string
+	Guide link
+}
+
+func (l *layout) Packages() ([]reference, error) {
+	guides := make(map[string]link)
+	for _, group := range l.Sections {
+		for _, doc := range group.Chapters {
+			guides[doc.URL] = doc.link
+		}
+	}
+	var refs []reference
+	for _, name := range slices.Sorted(maps.Keys(packageGuides)) {
+		url := "/guides/" + packageGuides[name]
+		guide, ok := guides[url]
+		if !ok {
+			return nil, fmt.Errorf("missing guide %s for %s", url, name)
+		}
+		refs = append(refs, reference{name, guide})
+	}
+	return refs, nil
 }

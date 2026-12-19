@@ -43,6 +43,12 @@ export async function readSite(browser, origin) {
   }
   assert.deepEqual(errors,[])
 
+  await page.goto(origin+"/api")
+  const arel=page.locator(".packages section").filter({has:page.getByRole("heading",{name:/^arel /})})
+  assert.equal(await arel.locator("h2 a").getAttribute("href"),"https://pkg.go.dev/github.com/mbriggs/grail/arel")
+  await arel.getByRole("link",{name:"Rank products by review count"}).click()
+  await page.waitForURL("**/guides/review-report")
+
   await page.goto(origin)
   await page.getByRole("link",{name:"Blog",exact:true}).click()
   await page.getByRole("link",{name:/The second product broke the tutorial/}).click()

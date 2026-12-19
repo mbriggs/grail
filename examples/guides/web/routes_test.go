@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"io/fs"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -126,7 +127,7 @@ func checkAPIReferences(t *testing.T, refs map[string]*url.URL) {
 	for link, dest := range refs {
 		path := strings.TrimPrefix(dest.Path, "/")
 		if pkg, local := strings.CutPrefix(path, "github.com/mbriggs/grail/"); local {
-			if !slices.Contains(new(layout).Packages(), pkg) {
+			if _, exists := packageGuides[pkg]; !exists {
 				t.Errorf("unknown public package in %s", link)
 				continue
 			}
@@ -178,7 +179,7 @@ func TestPackageDirectory(t *testing.T) {
 		}
 		want = append(want, name)
 	}
-	if got := new(layout).Packages(); !slices.Equal(got, want) {
+	if got := slices.Sorted(maps.Keys(packageGuides)); !slices.Equal(got, want) {
 		t.Fatalf("API directory %v, want %v", got, want)
 	}
 }

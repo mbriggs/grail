@@ -285,6 +285,7 @@ function checkNestedRoutes() {
 
 function checkReviews() {
   const [generate,apply,status,rollback,pending,forward,source,check,filter,third,openPG]=chapter("reviews",11)
+  const [imports,report,runReport,bowl,tie]=chapter("review-report",5)
   for (const app of shops) {
     const env=shopEnv(app)
     run(app,generate+apply,env)
@@ -312,6 +313,15 @@ function checkReviews() {
     assert.notEqual(scoped,more)
     writeFileSync(test,scoped)
     run(app,check,env)
+    const packages=app===shop?imports:imports.replace('"github.com/mbriggs/grail/record/sqlite"',"")
+    const query=app===shop?report:report.replace("sqlite.Pluck","record.Pluck")
+    const rank=scoped.replace("import (","import (\n"+packages).trimEnd().slice(0,-1)+query+"\n}"
+    writeFileSync(test,rank)
+    run(app,runReport,env)
+    const tied=rank.replace("type standing",bowl+"\ntype standing").replace(/if len\(table\)[^]*?\n}/,tie)
+    assert.ok(tied.includes(tie))
+    writeFileSync(test,tied)
+    run(app,runReport,env)
   }
 }
 

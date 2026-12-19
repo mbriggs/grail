@@ -39,8 +39,10 @@ h3{font-size:1.55rem}
 .row{display:grid;grid-template-columns:18% 1fr 24px;align-items:baseline;gap:1rem;border-top:1px solid var(--rule);padding:1.6rem .5rem;color:var(--muted)}
 .row strong{display:block;font:normal 1.65rem var(--serif);color:var(--ink);letter-spacing:-.02em;margin-bottom:.35rem}
 .row:hover strong,.row:hover b{color:var(--warm)}.row b{font-size:1.35rem;color:var(--accent)}
-.packages{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:1rem;font-family:var(--mono)}
-.packages a{border-top:1px solid var(--rule);padding:.8rem 0}
+.packages{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:1.5rem}
+.packages section{border-top:1px solid var(--rule);padding-top:.8rem}
+.packages h2{font:600 1.1rem/1.5 var(--mono);margin:0 0 .35rem}
+.packages section>a{color:var(--accent);text-decoration:underline}
 .reader{display:grid;grid-template-columns:17% minmax(0,700px) 17%;justify-content:space-between;gap:4%;padding:4rem 0;align-items:start}
 .chapters,aside{position:sticky;top:2.5rem;max-height:85vh;overflow:auto;color:var(--muted);font-size:.94rem}
 .label,.chapters .label{display:block;color:var(--warm);margin:0 0 .8rem}

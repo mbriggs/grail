@@ -76,7 +76,7 @@ func build(files fs.FS, serve func(string, []byte) http.HandlerFunc) (http.Handl
 	pages := append([]document{
 		{link: link{"Grail", "/"}, Summary: "A Go web framework for building database-backed applications with PostgreSQL or SQLite."},
 		{link: link{"Guides", "/guides"}, Summary: "Build your first application, then follow a request from the browser to the database."},
-		{link: link{"API reference", "/api"}, Summary: "Find signatures, types and package documentation on pkg.go.dev."},
+		{link: link{"API reference", "/api"}, Summary: "Open a package on pkg.go.dev or follow a guide to see it in use."},
 		{link: link{"Examples", "/examples"}, Summary: "Follow a feature through a working application, from its routes to its tests."},
 		{link: link{"Blog", "/blog"}, Summary: "Notes from building applications with Grail."},
 	}, posts...)
@@ -130,7 +130,4 @@ func published(media string, body []byte) http.HandlerFunc {
 }
 
 func (l *layout) Current(path string) bool { return path == l.URL }
-func (*layout) Packages() []string {
-	return []string{"actioncable", "arel", "cable", "cache", "calendar", "job", "job/sqlite", "mailbox", "mailer", "mailer/deliveries", "mailer/preview", "migrate", "model", "params", "publichttp", "record", "record/sqlite", "recordgen", "report", "richtext", "schema", "schema/sqlite", "signed", "storage", "storage/media", "storage/webp", "testdb", "web", "web/webtest", "webpush"}
-}
-func (l *layout) Heading() string { return l.document.Title }
+func (l *layout) Heading() string          { return l.document.Title }
