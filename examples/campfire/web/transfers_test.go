@@ -109,7 +109,7 @@ func TestQRCode(t *testing.T) {
 	path := func(s string) string { return "/qr_code/" + base64.URLEncoding.EncodeToString([]byte(s)) }
 	client.Get("/qr_code/not-base64!", 400)
 	client.Get(path("http://example.org/"+strings.Repeat("a", 3000)), 400)
-	for _, target := range []string{"https://example.org", "https://example.org/session/transfers/private", "https://example.org/join/secret"} {
+	for _, target := range []string{"https://example.org", "https://example.org/session/transfers/private", "https://example.org/session/password_resets/private", "https://example.org/join/secret"} {
 		w := client.Get(path(target), 200)
 		policy := "private, no-store"
 		if target == "https://example.org" {

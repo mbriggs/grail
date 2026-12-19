@@ -83,7 +83,7 @@ func (r routes) handler(base ApplicationController, public *http.ServeMux) http.
 	session := root.Resource(paths.Session, Sessions{access}.actions())
 	session.Resources(paths.Transfers, "token", Transfers{base}.actions())
 	if base.MailLinks.Enabled() {
-		session.Resources(paths.PasswordResets, "token", PasswordResets{access}.actions())
+		root.Resources(paths.PasswordResets, "token", PasswordResets{access}.actions())
 	}
 
 	root.Resource("unfurl_link", UnfurlLinks{base}.actions())

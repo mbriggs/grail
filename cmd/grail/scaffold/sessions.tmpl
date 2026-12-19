@@ -19,7 +19,7 @@ const sessionCookie web.SessionCookie="session_token"
 type Sessions struct{
  ApplicationController
  Limits web.Counter
- ResetEnabled bool
+ NewResetPath string
 }
 
 var signInPage = web.Page("session/new",(*Sessions).New)
@@ -32,7 +32,7 @@ func authenticationActions(db <%template "authDB" .%>)(web.Actions,*web.Actions,
  if key:=os.Getenv("RESET_KEY");key!=""{
  passwords,err:=domain.NewPasswords(key)
  if err!=nil{return web.Actions{},nil,errors.New("set RESET_KEY to a hex-encoded 32-byte key")}
- c.ResetEnabled=true
+ c.NewResetPath=newResetPath
  resets=PasswordResets{ApplicationController:ApplicationController{DB:db},Links:passwords,Limits:c.Limits}.actions()
  }
  account:=web.Page("session/show",(*Sessions).Show)

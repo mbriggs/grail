@@ -6,12 +6,12 @@ import "net/url"
 // A mail worker builds the same links without constructing a router.
 const (
 	Session        = "session"
-	PasswordResets = "password_resets"
+	PasswordResets = Session + "/password_resets"
 	Transfers      = "transfers"
 
 	SessionPath = "/" + Session
 	SignIn      = SessionPath + "/new"
-	ResetPath   = SessionPath + "/" + PasswordResets
+	ResetPath   = "/" + PasswordResets
 	NewReset    = ResetPath + "/new"
 )
 

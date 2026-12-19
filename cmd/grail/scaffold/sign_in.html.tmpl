@@ -6,4 +6,4 @@
   <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
   <button>Sign in</button>
 {% end %}
-{% if view.ResetEnabled %}<a href="/passwords/new">Forgot password?</a>{% end %}
+{% if view.NewResetPath != "" %}<a href="{{ view.NewResetPath }}">Forgot password?</a>{% end %}

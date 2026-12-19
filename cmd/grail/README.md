@@ -202,6 +202,10 @@ Install the job migrations once, as above. With no `RESET_KEY` the shop
 omits the reset routes and link. The worker always requires a key.
 A nonempty key must encode exactly 32 bytes in hex. Both processes
 reject invalid keys at startup without printing them.
+To move recovery to another URL, change `PasswordResetPath` in
+`domain/password_mailer.go`. Routes, forms, redirects and email links
+share this path. Links already sent still point to the old URL.
+
 To try local mail capture, run these
 commands from the app root. Replace the origin with your HTTPS endpoint.
 

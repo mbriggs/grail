@@ -48,10 +48,10 @@ func (c cli) authentication(dir string, args []string) error {
 	if authErr != nil { return nil, authErr }
 	web.NewRoutes(mux).Resource("session",sessions)
 	if resets != nil {
-		mux.HandleFunc("GET /passwords/new", resets.New)
-		mux.HandleFunc("POST /passwords", resets.Create)
-		mux.HandleFunc("GET /passwords/{token}/edit", resets.Edit)
-		mux.HandleFunc("PATCH /passwords/{token}", resets.Update)
+		mux.HandleFunc("GET "+newResetPath, resets.New)
+		mux.HandleFunc("POST "+resetPath, resets.Create)
+		mux.HandleFunc("GET "+resetPath+"/{token}/edit", resets.Edit)
+		mux.HandleFunc("PATCH "+resetPath+"/{token}", resets.Update)
 	}`)
 	if err != nil {
 		return err

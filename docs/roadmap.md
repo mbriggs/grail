@@ -199,20 +199,19 @@ application after cutover.
 - [x] Review the remaining 23 checks for signup, session activity, rendering,
   transfers, locking, snapshots and replay. Keep the [independent framework
   checks](../COVERAGE.md#campfire-case-inventory) through cutover.
-- [ ] Try moving password recovery under a different parent in Campfire
-  and a generated shop. Check whether one route declaration can supply
-  links to templates, redirects and mail workers without constructing a
-  server or duplicating the route tree. Keep link delivery policy explicit.
+- [x] Move password recovery under another parent with one declaration
+  in [Campfire and a generated shop](research/campfire.md). Check forms,
+  redirects and mailed links without constructing a router in the worker.
 - [ ] Finish auditing the 994 mapped [Once cases](../examples/campfire/testdata/inventory.rb)
   against Rails assertions. Resolve the differences in the
   [375 controller cases](../examples/campfire/testdata/controller-cases.txt),
   [303 model cases](../examples/campfire/testdata/model-cases.txt) and
   [92 system cases](../examples/campfire/testdata/system-cases.txt).
   The assertion pass covers all 31 channel and 303 model cases and
-  244 controller cases (subscription registration, messages, caching,
+  316 controller cases (subscription registration, messages, caching,
   bot posts, boosts, emoji, first run, join codes, sessions, users,
-  account administration, imports and link previews). Continue with room
-  navigation, search and the remaining request and media cases.
+  account administration, imports, link previews, room navigation, search
+  and QR codes). Continue with request policy, bots, caching and media.
 - [ ] Retire the [68 required fixture checks](../tools/testlog/testdata/campfire.txt)
   only after the upstream and application comparisons pass.
   Keep the [PostgreSQL replay](../actioncable/stream_test.go) and

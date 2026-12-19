@@ -25,11 +25,8 @@ own them. Recheck these boundaries as the comparisons below change.
 
 Use a second application to check a proposed simplification. If it still
 has to know the same ordering rule or repeat the same declarations, the
-work has only moved. For links, try moving a nested resource in both
-Campfire and generated authentication. The scaffold repeats `/passwords`
-in the sign-in link, form, controller and mailer. Count the declarations
-that must agree, including those used by workers that never start an HTTP
-server.
+work has only moved. Include workers that never start an HTTP server when
+checking changes to a public URL.
 
 ## Running the application
 
@@ -54,7 +51,7 @@ server.
 | --- | --- | --- |
 | Add a signup field | `first_runs_controller.rb` and `users_controller.rb` each permit fields | `accounts/setup.go`, `web/registration.go` and the form must agree. First run and joining share parsing and avatar handling. The verified invitation must keep its proven address. Both create actions now call `register` directly. One shared field list grants email only for unverified input. The three files grew by one line, but a change no longer requires tracking two filter registrations and a controller field. |
 | Change sign-in, return paths or session transfer | `app/controllers/concerns/authentication.rb`, `sessions_controller.rb`, `sessions/transfers_controller.rb` | `accounts/authentication.go` owns session lifetime. `web/application_controller.go` and `web/sessions.go` handle browser state. Transfers check the password revision and recheck expiry after waiting for a writer. Test forwarded requests whenever the origin policy changes. |
-| Move password recovery | Action Dispatch builds named helpers from `config/routes.rb` in `RouteSet`. Mailers and views use the same names. | Changing `PasswordResets` in `internal/paths/session.go` moves the form, redirects and mail links together. Campfire chooses the URL and when mail is enabled. Grail should derive links from the same nesting used to register routes. Today the app repeats that nesting and exposes three view methods. Test moving the whole resource under another parent before settling on an API. |
+| Move password recovery | Action Dispatch builds named helpers from `config/routes.rb` in `RouteSet`. Mailers and views use the same names. | One declaration moves the form, redirects and mailed links under another parent. Campfire passes `paths.PasswordResets` to the root router. Grail generates `PasswordResetPath` for shops and shares it with the worker. Keep the shop's PATCH-only update explicit. Campfire accepts both PUT and PATCH. Neither worker constructs a router. |
 | Remove an administrator | `accounts/users_controller.rb` allows self-removal. Its tests check that the user leaves the active list. | Grail supplies the transaction. Campfire's `accounts.Administer` checks authority and counts remaining administrators in that transaction. Keeping one active administrator prevents losing access to settings. This extra policy belongs to Campfire and applies to both removal and demotion. |
 | Change verification or recovery mail | `app/mailers`, `users/email_verifications_controller.rb`, `sessions/password_resets_controller.rb` | Change copy in paired `accounts/account_mailer` views. `accounts/mail_links.go` owns expiry. `allowAttempt` and `allowMail` share thresholds but require distinct scopes. As in `lib/rails_ext/email_settings.rb`, one place decides whether mail is enabled. The web server and worker read `internal/settings.Load`. Only the worker opens delivery. Like Rails `UsersMailer`, issue the link at delivery so queue delay consumes none of its lifetime. Grail owns retry scheduling. Campfire chooses the lifetime and checks the invitation again. Rails checks queued mail with `assert_enqueued_email_with`. Two browser flows share `browserInbox` to run the worker and follow the delivered link without a test endpoint. |
 | Return from a profile or directory entry | `ApplicationHelper#link_back` reads the referrer and falls back to the root | Both templates call `view.BackPath("/")`. A shop can choose `"/products"` and preserve a filtered list. Grail handles origin checks, missing or repeated headers and same-page loops. A fixed destination still takes an ordinary link. |

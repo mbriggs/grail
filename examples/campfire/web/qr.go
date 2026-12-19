@@ -52,7 +52,7 @@ func qrCode(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	// A picture of an invitation or session transfer is itself a credential.
-	if strings.Contains(link, paths.SessionPath+"/") || strings.Contains(link, "/join/") {
+	if strings.Contains(link, paths.SessionPath+"/") || strings.Contains(link, paths.ResetPath+"/") || strings.Contains(link, "/join/") {
 		w.Header().Set("Cache-Control", "private, no-store")
 	} else {
 		// Active Support converts 1.year to the mean Gregorian year.

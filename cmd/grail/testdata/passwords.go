@@ -91,7 +91,13 @@ func TestPasswordReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := webtest.New(t, handler, "https://other.example")
+	if !strings.Contains(client.Get("/session/new", 200).Body.String(), `href="/passwords/new"`) {
+		t.Fatal("missing password recovery link")
+	}
 	requestForm := client.Get("/passwords/new", 200)
+	if !strings.Contains(requestForm.Body.String(), `action="/passwords"`) {
+		t.Fatal("wrong reset form action")
+	}
 	if requestForm.Header().Get("Referrer-Policy") != "no-referrer" || requestForm.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("missing reset request privacy headers")
 	}
@@ -159,6 +165,9 @@ func TestPasswordReset(t *testing.T) {
 		t.Fatal("missing referrer policy")
 	}
 	update := strings.TrimSuffix(path, "/edit")
+	if !strings.Contains(form.Body.String(), `action="`+update+`"`) {
+		t.Fatal("wrong password update action")
+	}
 	values := url.Values{"authenticity_token": {webtest.Token(t, form)}, "_method": {"PATCH"}, "password": {"changed password"}, "password_confirmation": {"wrong"}}
 	if strings.Contains(client.Post(update, values, 422).Body.String(), "changed password") {
 		t.Fatal("password leaked")

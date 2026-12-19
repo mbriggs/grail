@@ -5746,6 +5746,14 @@ forged user and topic fields and subscription after logout.
 
 ### Campfire case inventory
 
+Room navigation, suggestions, search and QR codes passed 72 Rails cases
+(505 assertions) and 40 Go tests under race including Chromium.
+Moving password recovery to `/account/recoveries` passed five Campfire
+tests under an overlay and the reset flow in a separate SQLite shop.
+Each needed one production edit. The shop rejected the old URL and
+completed the reset using the captured email. TestNewApp also passed
+on SQLite and PostgreSQL with the default URLs.
+
 Previews and imports passed 104 Rails cases (336 assertions). Go race
 runs passed 19 preview and transport tests, TestUnfurlLink and 28 import
 tests including Chromium. Replacing the preview transport with a fixture
