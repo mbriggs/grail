@@ -1026,7 +1026,7 @@ public validation type. Choose the target according to the request.
 var edit = params.Permit(Products.Name, Products.InventoryCount).Must()
 
 // Complete HTML input
-form := web.Bind(edit, paths, product.ID, r.PostForm)
+form := web.Bind(edit, paths, product.ID, r)
 in := ProductInput{
     Name: web.Text(&form, Products.Name, "Product name", product.Name),
     InventoryCount: web.Integer(&form, Products.InventoryCount, "Inventory count", product.InventoryCount),
@@ -3792,6 +3792,25 @@ a prepared template by kind cut them to 306 (13,201 to 9,714 bytes).
 With six errors, allocations fell from 628 to 409 (15,508 to 12,213
 bytes). Removing the newline failed TestTextArea. TestRailsCheckbox and
 TestBrowserTaggedEdit check the hidden input order and rejected retries.
+
+### D140. Bind complete forms from the parsed request
+
+Stockroom and generated controllers had to call `CheckMultipart` after
+adding the last control and before `Valid`. Omitting it let valid text
+hide a file of the same name. Rails builds one parameter collection in
+`ActionDispatch::ParamBuilder`. Go separates files from text.
+
+Pass the parsed request to `Bind`, as with `TaggedForm`. A nil request
+displays defaults. Even an empty submission uses body values only.
+The selection and typed controls still determine which fields to read.
+Keep `NewForm` for prepared text such as Inventory’s reindexed rows.
+
+This deletes a public method and one ordering rule per controller.
+Inventory now extracts text separately for its row parser. Forms with
+uploads index file names without retaining the request or file headers.
+No new dependencies, generated types or database work. Build and
+allocation changes are unmeasured. Disabling the file check failed
+both TestMultipartControls and TestMultipartEdit.
 
 ## Pending
 

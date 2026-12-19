@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -72,8 +71,8 @@ func (c *productsController) Index(ctx context.Context) (web.Response, error) {
 
 var productFields = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount).Must()
 
-func productForm(paths web.Paths, p inventory.Product, values url.Values) (web.Form[inventory.Product], inventory.ProductInput) {
-	f := web.Bind(productFields, paths, p.ID, values)
+func productForm(paths web.Paths, p inventory.Product, r *http.Request) (web.Form[inventory.Product], inventory.ProductInput) {
+	f := web.Bind(productFields, paths, p.ID, r)
 	input := inventory.ProductInput{
 		Name:           web.Text(&f, inventory.Products.Name, "Product name", p.Name),
 		InventoryCount: web.Integer(&f, inventory.Products.InventoryCount, "Inventory count", p.InventoryCount),
@@ -165,8 +164,7 @@ func (c *productsController) Update(ctx context.Context, id int64) (web.Response
 
 func (c *productsController) save(ctx context.Context, id, version int64) (web.Response, error) {
 	p := productEditor{}
-	form, input := productForm(c.Paths, inventory.Product{ID: id}, c.Request.PostForm)
-	form.CheckMultipart(c.Request.MultipartForm)
+	form, input := productForm(c.Paths, inventory.Product{ID: id}, c.Request)
 	if id != 0 {
 		p.Version = strconv.FormatInt(version, 10)
 	}

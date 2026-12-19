@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
+
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -152,11 +152,11 @@ func (c *roomSettingsController) form(ctx context.Context, selected []int64, rej
 		return roomResponse(0, err)
 	}
 	status := http.StatusOK
-	var submitted url.Values
+	var submitted *http.Request
 	var invalid model.Errors[chat.Room]
 	if rejected != nil {
 		status = http.StatusUnprocessableEntity
-		submitted = r.PostForm
+		submitted = r
 		if !errors.As(rejected, &invalid) {
 			invalid.AddBase("members", "Choose valid members.")
 		}

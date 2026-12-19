@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http"
 	"net/url"
 	"strconv"
 	"time"
@@ -36,6 +37,7 @@ type Form[T any] struct {
 	denied    bool
 	submitted url.Values
 	alternate map[string]bool
+	files     map[string]bool
 }
 
 // Method is the intended submission method before HTML method override.
@@ -46,6 +48,7 @@ func (f Form[T]) Method() string {
 	return "POST"
 }
 
+// NewForm binds standalone controls to prepared text values. Use Bind for HTTP submissions.
 func NewForm[T any](scope string, paths Paths, id int64, values url.Values) Form[T] {
 	action := string(paths)
 	if id != 0 {
@@ -54,10 +57,30 @@ func NewForm[T any](scope string, paths Paths, id int64, values url.Values) Form
 	return Form[T]{ID: id, Action: action, scope: scope, submitted: values, alternate: formkey.Alternates(scope, values, nil)}
 }
 
-// Bind restricts form controls to the controller's selection. Use NewForm
-// for standalone inputs without a tagged record.
-func Bind[T any](selection params.Selection[T], paths Paths, id int64, values url.Values) Form[T] {
+// Bind restricts controls to the selection. Pass nil for display or a
+// request parsed by Forms for submission. Valid rejects files under
+// bound scalar names, even when a text part has the same name.
+func Bind[T any](selection params.Selection[T], paths Paths, id int64, r *http.Request) Form[T] {
+	var values url.Values
+	if r != nil {
+		values = r.PostForm
+		if values == nil {
+			values = url.Values{}
+		}
+	}
 	f := NewForm[T](selection.Root(), paths, id, values)
+	if r != nil && r.MultipartForm != nil && len(r.MultipartForm.File) != 0 {
+		files := r.MultipartForm.File
+		f.files = make(map[string]bool, len(files))
+		for key, parts := range files {
+			if len(parts) > 0 {
+				f.files[key] = true
+			}
+		}
+		for name := range formkey.Alternates(f.scope, files, nil) {
+			f.files[f.scope+"["+name+"]"] = true
+		}
+	}
 	f.denied = selection.Err() != nil
 	f.key = selection.Key
 	return f
@@ -175,6 +198,9 @@ func (f *Form[T]) Valid(errs model.Errors[T]) bool {
 	}
 	for i := range f.Fields {
 		field := &f.Fields[i]
+		if f.files[field.Name] {
+			field.reject("unexpected_file", "Expected a text value.")
+		}
 		if field.parseCode != "" {
 			f.Issues = append(f.Issues, model.Issue{Field: field.column, Code: field.parseCode, Message: field.parseError})
 		}

@@ -79,7 +79,7 @@ func FuzzFormControls(f *testing.F) {
 				flat = false
 			}
 		}
-		form := web.Bind(edit, "/items", 7, r.PostForm)
+		form := web.Bind(edit, "/items", 7, r)
 		title := web.Text(&form, name, "Name", "old")
 		checked := web.Checkbox(&form, active, "Active", true)
 		names, flags := r.PostForm["item[name]"], r.PostForm["item[active]"]

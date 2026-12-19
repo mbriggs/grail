@@ -153,8 +153,8 @@ uses the following shape.
 ```go
 var productFields = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount).Must()
 
-func productForm(paths web.Paths, p inventory.Product, values url.Values) (web.Form[inventory.Product], inventory.ProductInput) {
-    f := web.Bind(productFields, paths, p.ID, values)
+func productForm(paths web.Paths, p inventory.Product, r *http.Request) (web.Form[inventory.Product], inventory.ProductInput) {
+    f := web.Bind(productFields, paths, p.ID, r)
     input := inventory.ProductInput{
         Name: web.Text(&f, inventory.Products.Name, "Product name", p.Name),
         InventoryCount: web.Integer(&f, inventory.Products.InventoryCount, "Inventory count", p.InventoryCount),
@@ -163,12 +163,13 @@ func productForm(paths web.Paths, p inventory.Product, values url.Values) (web.F
 }
 ```
 
-Pass nil for display and `r.PostForm` for a submission. On submission,
+Pass nil for display or the request parsed by `web.Forms` for submission.
+On submission,
 a missing text field is empty and a missing integer is invalid. Check
 `form.Valid(input.Validate())` before using the input. A control outside
 the selection returns zero, renders nothing and invalidates the form.
 `web.Integer` infers int32 or int64 from the column. Use `web.NewForm`
-for standalone fields without a tagged record.
+for standalone fields with prepared text values, such as an indexed row.
 
 In a `.html.grail` view, let `field.Control()` render the input or
 textarea. The [scaffold partial](../cmd/grail/scaffold/fields.html.tmpl)
@@ -237,7 +238,7 @@ pair or extra value invalidates a full submission. `field.Control()`
 renders both inputs. For partial edits, `web.TaggedForm` and
 `selection.WithCheckboxes()` enforce that order and preserve omitted settings.
 
-For a partial edit, `productFields.Apply(original, r.PostForm)` retains
+For a partial edit, `web.Edit(r, productFields)(original)` retains
 omitted values and returns the original on any error. A boolean accepts
 one scalar (`0`, `1`, `false`, `true`) or the checked pair `0`, `1`.
 After validation, `Supplied` counts the pair as one field. For ordinary
@@ -266,10 +267,9 @@ Use plain controls for a password and an optional file. Omit their
 <label>Review file <input type="file" name="draft"></label>
 ```
 
-Go separates text and file parts. After binding the scalar controls,
-call `f.CheckMultipart(r.MultipartForm)` before `f.Valid(errs)`. The
-scaffold includes this check. A file colliding with a bound field
-invalidates it even when the field also contains valid text.
+`web.Bind` checks text and files together. A file under a bound scalar
+name invalidates the form even when the request also contains valid text
+for that field. Other uploads remain available through `web.SingleFile`.
 
 Inside `web.Forms`, use `input, err := web.Permitted(r, fields)` for a new
 input. Declare optional fields as pointers to distinguish omitted values

@@ -103,7 +103,7 @@ func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				return err
 			}
-			if err = page.bind(product, r.PostForm); err != nil {
+			if err = page.bind(product, r); err != nil {
 				return err
 			}
 			return s.saveLocations(ctx, tx, product, page)
@@ -205,8 +205,12 @@ func (page *locationPage) validationErrors() model.Errors[inventory.Product] {
 	return issues
 }
 
-func (page *locationPage) bind(product inventory.Product, values url.Values) error {
-	page.Form = web.Bind(stockFields, "/products", product.ID, values)
+func (page *locationPage) bind(product inventory.Product, r *http.Request) error {
+	page.Form = web.Bind(stockFields, "/products", product.ID, r)
+	var values url.Values
+	if r != nil {
+		values = r.PostForm
+	}
 	page.count = web.Integer(&page.Form, inventory.Products.InventoryCount, "Inventory count", product.InventoryCount)
 	var issues model.Errors[inventory.Product]
 	if page.count < 0 || page.count > 2147483647 {

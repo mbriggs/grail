@@ -74,7 +74,10 @@ func TestMultipartForms(t *testing.T) {
 }
 
 func TestMultipartControls(t *testing.T) {
-	type product struct{}
+	type product struct {
+		Active bool   `db:"active"`
+		Name   string `db:"name"`
+	}
 	const active = model.Field[product, bool]("active")
 	const name = model.Field[product, string]("name")
 	submitted := url.Values{"product[active]": {"0", "1"}, "product[name]": {"Tea"}}
@@ -84,14 +87,13 @@ func TestMultipartControls(t *testing.T) {
 		{"product[name][0]", "product[name]"}, {"product[active(1i)]", "product[active]"},
 	} {
 		key := tc.key
-		f := web.NewForm[product]("product", "/products", 0, submitted)
-		web.Checkbox(&f, active, "Active", false)
-		web.Text(&f, name, "Name", "")
 		var parts *multipart.Form
 		if key != "" {
 			parts = &multipart.Form{File: map[string][]*multipart.FileHeader{key: {{Filename: "notes"}}}}
 		}
-		f.CheckMultipart(parts)
+		f := web.Bind(params.Permit(active, name).Must(), "/products", 0, &http.Request{PostForm: submitted, MultipartForm: parts})
+		web.Checkbox(&f, active, "Active", false)
+		web.Text(&f, name, "Name", "")
 		for range 2 {
 			if f.Valid(model.Errors[product]{}) != (tc.rejected == "") {
 				t.Fatal(key, f)
@@ -154,10 +156,10 @@ func TestMultipartEdit(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer r.MultipartForm.RemoveAll()
-		f := web.Bind(selection, "/items", 1, r.PostForm)
+		f := web.Bind(selection, "/items", 1, r)
 		title := web.Text(&f, name, "Name", old.Name)
 		flag := web.Checkbox(&f, active, "Active", old.Active)
-		f.CheckMultipart(r.MultipartForm)
+
 		got, err := selection.ApplyMultipart(old, r.MultipartForm)
 		if edited, editErr := web.Edit(r, selection)(old); edited != got || (editErr == nil) != (err == nil) {
 			t.Fatalf("form edit = %+v, %v, want %+v, %v", edited, editErr, got, err)

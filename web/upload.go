@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/mbriggs/grail/internal/formkey"
 	"github.com/mbriggs/grail/params"
 )
 
@@ -151,22 +150,6 @@ func Edit[T any, B *http.Request | Input](body B, fields params.Selection[T]) fu
 			return fields.ApplyMultipart(old, r.MultipartForm)
 		}
 		return fields.Apply(old, r.PostForm)
-	}
-}
-
-// CheckMultipart rejects files submitted under bound scalar names, including
-// when a text part with the same name is also present. Call after binding
-// controls and before Valid. Files under other names remain available.
-func (f *Form[T]) CheckMultipart(form *multipart.Form) {
-	if form == nil || len(form.File) == 0 {
-		return
-	}
-	alternate := formkey.Alternates(f.scope, form.File, nil)
-	for i := range f.Fields {
-		field := &f.Fields[i]
-		if len(form.File[field.Name]) != 0 || alternate[field.column] {
-			field.reject("unexpected_file", "Expected a text value.")
-		}
 	}
 }
 

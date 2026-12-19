@@ -318,7 +318,7 @@ func BenchmarkLocationBinding(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		page := locationPage{Rows: append([]locationRow(nil), initial.Rows...)}
-		if err := page.bind(product, v); err != nil || page.count != 7 || !page.Rows[1].change {
+		if err := page.bind(product, &http.Request{PostForm: v}); err != nil || page.count != 7 || !page.Rows[1].change {
 			b.Fatal(err)
 		}
 	}

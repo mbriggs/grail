@@ -27,7 +27,7 @@ var noteFields = params.Permit(noteBody)
 var noteCases = []string{"", "line", "\n", "\n\nfirst\nsecond", "\r\n茶\r\n", "\rfirst", "</textarea><script>bad()</script>&amp;"}
 
 func noteForm(initial string, values url.Values) (web.Form[note], string) {
-	f := web.Bind(noteFields, "/notes", 7, values)
+	f := web.Bind(noteFields, "/notes", 7, formRequest(values))
 	body := web.TextArea(&f, noteBody, "Body", initial)
 	return f, body
 }

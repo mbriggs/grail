@@ -210,7 +210,7 @@ func TestBoundForm(t *testing.T) {
 				for _, counts := range [][]string{nil, {"0"}, {" -3 "}, {"2147483647"}, {"2147483648"}, {"2x"}, {"1", "2"}} {
 					values := url.Values{"edit[title]": titles, "edit[count]": counts, "edit[secret]": {"submitted secret"}}
 					row, err := edit.Apply(old, values)
-					f := web.Bind(edit, "/items", 7, values)
+					f := web.Bind(edit, "/items", 7, formRequest(values))
 					got := web.Text(&f, title, "Title", old.Title)
 					n := web.Integer(&f, count, "Count", old.Count)
 					valid := f.Valid(model.Errors[item]{})
@@ -226,7 +226,7 @@ func TestBoundForm(t *testing.T) {
 				}
 			}
 			for _, values := range []url.Values{nil, {"edit[secret]": {"submitted secret"}}} {
-				f := web.Bind(edit, "/items", 7, values)
+				f := web.Bind(edit, "/items", 7, formRequest(values))
 				if web.Text(&f, secret, "Secret", old.Secret) != "" || len(f.Fields) != 0 || f.Valid(model.Errors[item]{}) || len(f.Summary) != 1 {
 					t.Fatal("unselected control disclosed data or passed validation")
 				}
@@ -305,7 +305,7 @@ func TestCheckbox(t *testing.T) {
 		{url.Values{"item[active]": {"0", "0"}}, false, false},
 		{url.Values{"item[active]": {"0", "1", "1"}}, false, false},
 	} {
-		f := web.Bind(selection, "/items", 7, test.raw)
+		f := web.Bind(selection, "/items", 7, formRequest(test.raw))
 		checked := web.Checkbox(&f, active, "Active", true)
 		if checked != test.checked || f.Valid(model.Errors[item]{}) != test.valid || !test.valid && (len(f.Issues) != 1 || f.Issues[0].Code != "invalid_checkbox") {
 			t.Fatalf("%#v: %+v", test, f)
@@ -393,7 +393,7 @@ func TestDateControl(t *testing.T) {
 	day := model.Field[delivery, time.Time]("day")
 	selection := params.Permit(day)
 	for _, raw := range [][]string{nil, {""}, {"2023-02-29"}, {"2024-02-29", "2024-02-29"}, {"2024-02-29"}} {
-		f := web.Bind(selection, "/deliveries", 1, url.Values{"delivery[day]": raw})
+		f := web.Bind(selection, "/deliveries", 1, formRequest(url.Values{"delivery[day]": raw}))
 		got := web.Date(&f, day, "Day", time.Unix(1, 0))
 		valid := f.Valid(model.Errors[delivery]{})
 		ok := len(raw) == 1 && raw[0] == "2024-02-29"
@@ -502,5 +502,31 @@ end)
 		if got, err := web.FormIDs(r, "user_ids[]"); err != nil || !slices.Equal(got, want[i]) {
 			t.Errorf("body %q returned %v, %v, Rails returned %v", body, got, err, want[i])
 		}
+	}
+}
+
+func formRequest(values url.Values) *http.Request {
+	if values == nil {
+		return nil
+	}
+	return &http.Request{PostForm: values}
+}
+
+func TestBoundEmptySubmission(t *testing.T) {
+	type item struct {
+		Title string `db:"title"`
+		Count int32  `db:"count"`
+	}
+	const title = model.Field[item, string]("title")
+	const count = model.Field[item, int32]("count")
+	r := httptest.NewRequest("POST", "/items?item[title]=query&item[count]=3", nil)
+	r.Form = r.URL.Query()
+	f := web.Bind(params.Permit(title, count).Must(), "/items", 0, r)
+	if got := web.Text(&f, title, "Title", "old"); got != "" {
+		t.Fatalf("missing title = %q", got)
+	}
+	web.Integer(&f, count, "Count", 7)
+	if f.Valid(model.Errors[item]{}) || len(f.Issues) != 1 || f.Issues[0].Field != "count" {
+		t.Fatal(f.Issues)
 	}
 }

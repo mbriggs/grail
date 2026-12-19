@@ -3,7 +3,6 @@ package web
 import (
  "context"
  "net/http"
- "net/url"
  <%if .LockType%>"github.com/mbriggs/grail/report"
  <%if or .SQLite (not .References)%>"github.com/mbriggs/grail/record"<%end%><%end%>
 
@@ -48,8 +47,8 @@ var <%.Scope%>Fields = params.Permit(
  <%range .Fields%>domain.<%$.Relation%>.<%.Query%>,
  <%end%>).WithRoot("<%.Scope%>").Must()
 
-func(c <%.Controller%>) form(row domain.<%.Model%>,values url.Values)(web.Form[domain.<%.Model%>],domain.<%.Model%>Input){
- f:=web.Bind(<%.Scope%>Fields,c.Paths,row.ID,values)
+func(c <%.Controller%>) form(row domain.<%.Model%>,r *http.Request)(web.Form[domain.<%.Model%>],domain.<%.Model%>Input){
+ f:=web.Bind(<%.Scope%>Fields,c.Paths,row.ID,r)
  in:=domain.<%.Model%>Input{
  <%range .Fields%><%.Name%>:web.<%.Binder%>(&f,domain.<%$.Relation%>.<%.Query%>,"<%.Label%>",row.<%.Name%>),
  <%end%>}
@@ -111,8 +110,7 @@ func(c *<%.Controller%>) save(ctx context.Context,id int64)(web.Response,error){
  version,ok=c.version()
  if !ok{return c.reject(http.StatusBadRequest),nil}
  }
- <%end%>f,in:=c.form(domain.<%.Model%>{ID:id},c.Request.PostForm)
- f.CheckMultipart(c.Request.MultipartForm)
+ <%end%>f,in:=c.form(domain.<%.Model%>{ID:id},c.Request)
  <%if .References%>errs:=in.Validate()
  if f.Valid(errs){
  row,err:=<%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,c.DB,func(tx <%template "inputTx" .%>)(domain.<%.Model%>,error){

@@ -81,9 +81,9 @@ func editFixture(id int64, invalid, stale bool, name string) editorFixture {
 	if stale {
 		p.Alert = "Reload"
 	}
-	var submitted url.Values
+	var submitted *http.Request
 	if invalid {
-		submitted = url.Values{"product[name]": {name}, "product[inventory_count]": {"oops"}}
+		submitted = &http.Request{PostForm: url.Values{"product[name]": {name}, "product[inventory_count]": {"oops"}}}
 	}
 	f, input := productForm(p.Paths, inventory.Product{ID: id, Name: name, InventoryCount: 9}, submitted)
 	if invalid {
@@ -165,7 +165,7 @@ func TestSubscriptionControls(t *testing.T) {
 	const fields web.View[struct{}, web.Form[inventory.Subscriber]] = "templates/products/_fields.html.grail"
 	snapshot := loadViews(fields).Snapshot()
 	for _, email := range []string{"a@example.org", `"><script>alert(1)</script>`} {
-		form, _ := subscriptionForm("/products", 7, url.Values{"subscriber[email]": {email}})
+		form, _ := subscriptionForm("/products", 7, &http.Request{PostForm: url.Values{"subscriber[email]": {email}}})
 		form.Fields[0].Error = "Invalid <address> & retry"
 		form.Summary = []string{"No <script> allowed"}
 		want, err := fragment(original, "controls", form)
@@ -182,7 +182,7 @@ func TestSubscriptionControls(t *testing.T) {
 func TestProductFormAlternateKeys(t *testing.T) {
 	for _, key := range []string{"product[inventory_count]0", "product[inventory_count][]", "product[inventory_count(1i)]", "product[other][]"} {
 		values := url.Values{"product[name]": {"Tea"}, "product[inventory_count]": {"2"}, key: {"4"}}
-		form, input := productForm("/products", inventory.Product{}, values)
+		form, input := productForm("/products", inventory.Product{}, &http.Request{PostForm: values})
 		if form.Valid(input.Validate()) != (key == "product[other][]") {
 			t.Fatal(key, form.Issues)
 		}

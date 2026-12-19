@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"net/url"
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 
@@ -16,8 +15,8 @@ import (
 
 var subscriptionFields = params.Permit(inventory.Subscribers.Email).Must()
 
-func subscriptionForm(paths web.Paths, id int64, values url.Values) (web.Form[inventory.Subscriber], string) {
-	f := web.Bind(subscriptionFields, paths.Nested(id, "subscribers"), 0, values)
+func subscriptionForm(paths web.Paths, id int64, r *http.Request) (web.Form[inventory.Subscriber], string) {
+	f := web.Bind(subscriptionFields, paths.Nested(id, "subscribers"), 0, r)
 	email := web.Email(&f, inventory.Subscribers.Email, "Email address", "")
 	return f, email
 }
@@ -25,8 +24,7 @@ func subscriptionForm(paths web.Paths, id int64, values url.Values) (web.Form[in
 func (c *productsController) Subscribe(ctx context.Context, id int64) (web.Response, error) {
 	path := c.Paths.Show(id)
 	restocked := c.Redirect(path)
-	form, email := subscriptionForm(c.Paths, id, c.Request.PostForm)
-	form.CheckMultipart(c.Request.MultipartForm)
+	form, email := subscriptionForm(c.Paths, id, c.Request)
 	var invalid model.Errors[inventory.Subscriber]
 	if form.Valid(invalid) {
 		err := inventory.Subscribe(ctx, c.DB, id, email)

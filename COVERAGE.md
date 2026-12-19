@@ -3152,8 +3152,8 @@ buffered headers on failure broke this check.
 ## Multipart controls
 
 [Fresh PostgreSQL and SQLite shops](cmd/grail/new_test.go) reproduced a
-303 insert when a file and text shared the product name. The scaffold
-now calls [CheckMultipart](web/upload.go) before validation. Both shops
+303 insert when a file and text shared the product name. [Bind](web/form.go)
+checks both parts of the parsed request. Both shops
 require 422 and check the database for an unintended product. Stockroom
 checks product and subscriber controls and rejects a file alongside an
 edit or deletion version. Campfire shares SingleFile with the shop.
