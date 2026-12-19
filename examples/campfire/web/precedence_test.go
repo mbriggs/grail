@@ -1,10 +1,14 @@
 package web
 
 import (
+	"bytes"
 	"database/sql"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -59,15 +63,25 @@ func TestRoomPrecedence(t *testing.T) {
 
 // The same cases run through Once's Journey router in testdata/grail_room_routes_test.rb.
 func TestRoomPatterns(t *testing.T) {
+	checkRoomRoutes(t, roomRouteCases(t), nil)
+}
+
+func roomRouteCases(t *testing.T) []byte {
+	t.Helper()
 	data, err := os.ReadFile("../testdata/room-routes.txt")
 	if err != nil {
 		t.Fatal(err)
 	}
+	return data
+}
+
+func checkRoomRoutes(t *testing.T, data []byte, rails [][4]string) {
+	t.Helper()
 	// Write actions check the remote address before resuming a session.
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
 	app := roomRouter(t, db)
-	run := testcases.Expect(t, 21)
-	for line := range strings.Lines(string(data)) {
+	run := testcases.Expect(t, 26)
+	for i, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) != 4 {
 			t.Fatal(line)
@@ -96,6 +110,15 @@ func TestRoomPatterns(t *testing.T) {
 			if req.Pattern != want || w.Code != status {
 				t.Fatalf("got %q (%d), want %q (%d)", req.Pattern, w.Code, want, status)
 			}
+			if rails != nil {
+				if rails[i][0] != fields[2] {
+					t.Fatalf("Rails action %q, want %q", rails[i][0], fields[2])
+				}
+				got := []string{req.PathValue("room"), req.PathValue("id"), req.PathValue("message")}
+				if !slices.Equal(got, rails[i][1:]) {
+					t.Errorf("room, id, message = %q, Rails %q", got, rails[i][1:])
+				}
+			}
 		})
 	}
 }
@@ -118,4 +141,56 @@ func TestRoomMethods(t *testing.T) {
 			t.Errorf("%s %s allowed %q, want %q", tc.method, tc.path, got, tc.allow)
 		}
 	}
+}
+
+// The Once integration test checks action names. Compare the actual
+// captures here too, before numeric ID validation or a second decoding.
+func TestRailsRoomCaptures(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	data := roomRouteCases(t)
+	const ruby = `
+require "active_support"
+require "action_dispatch"
+require "action_controller"
+require "json"
+routes = ActionDispatch::Routing::RouteSet.new
+routes.draw do
+  resources :rooms do
+    resources :messages
+    scope module: "rooms" do
+      resource :involvement, only: %i[show update]
+    end
+    get "@:message_id", to: "rooms#show"
+  end
+  namespace :rooms do
+    resources :opens
+    resources :closeds
+    resources :directs
+  end
+end
+puts JSON.generate(STDIN.each_line.map do |line|
+  method, path = line.split
+  req = ActionDispatch::Request.new(Rack::MockRequest.env_for(path, method: method))
+  result = ["-", "", "", ""]
+  routes.router.recognize(req) do |route, params|
+    result = [params.values_at(:controller, :action).join("#"), *params.values_at(:room_id, :id, :message_id).map(&:to_s)]
+    break
+  end
+  result
+end)
+`
+	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionview/lib", "-e", ruby)
+	cmd.Stdin = bytes.NewReader(data)
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err, stderr.String())
+	}
+	var rails [][4]string
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if err := json.Unmarshal(out, &rails); err != nil || len(rails) != len(lines) {
+		t.Fatal(err, string(out))
+	}
+	checkRoomRoutes(t, data, rails)
 }

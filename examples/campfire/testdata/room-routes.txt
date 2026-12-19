@@ -19,3 +19,8 @@ GET /rooms/1/not%2F@43 - -
 GET /rooms/1/@ - -
 GET /rooms/1/unknown - -
 POST /rooms/1/@43 - -
+GET /rooms/opens/messages/a%20b%2Fc+d messages#show /rooms/{room}/messages/{id}
+HEAD /rooms/closeds/messages/%2541 messages#show /rooms/{room}/messages/{id}
+GET /rooms/opens/@12%2F34 rooms#show /rooms/{room}/{message}
+GET /rooms/1/@%2540 rooms#show /rooms/{room}/{message}
+GET /rooms/%31/messages/42?room=9&id=7 messages#show /rooms/{room}/messages/{id}

@@ -39,7 +39,7 @@ internal/campfirepg.TestRailsRoomSubscriptions actioncable.TestRailsReplay examp
 internal/campfirepg.TestRailsMembershipSets record.TestRailsMembershipBinds examples/campfire/chat.TestRoomMembershipRevision examples/campfire/chat.TestRoomGrantRollback examples/campfire/chat.TestLargeRoomMembership
 internal/campfirepg.TestRailsAttachmentOrientation examples/campfire/web.TestRailsAttachmentOrientation
 internal/campfirepg/web.TestRailsInlineReferences richtext.TestRailsAttachments examples/campfire/chat.TestMovedMention examples/campfire/chat.TestMentionPortraits examples/campfire/chat.TestRoomMentions examples/campfire/chat.TestEmojiAttachments
-internal/campfirepg/web.TestRailsRoomPatterns examples/campfire/web.TestRoomPatterns
+internal/campfirepg/web.TestRailsRoomPatterns examples/campfire/web.TestRoomPatterns examples/campfire/web.TestRailsRoomCaptures
 internal/campfirepg/web.TestRailsAppearance examples/campfire/web.TestRailsAppearance
 internal/campfirepg/web.TestRailsPermalink examples/campfire/chat.TestRailsPermalink
 

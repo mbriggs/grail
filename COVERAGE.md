@@ -9063,8 +9063,12 @@ Rails ran 65 cases with 316 assertions. A Go overlay changed only
 checks passed for precedence, bot history and posting, imported quotes,
 push and webhook delivery. Existing stored links were unchanged.
 
-TestRoomPatterns and grail_room_routes_test.rb replayed 21 common
-verb and path cases against Grail and Once Journey. TestRoomMethods
+TestRoomPatterns and grail_room_routes_test.rb replayed 26 common
+verb and path cases against Grail and Once Journey. TestRailsRoomCaptures
+also compared the room, record and anchor values with the Rails router
+before controller validation. An extra decode changed `@%2540` from the
+expected `%40` to `@`. Encoded slashes, plus signs and query keys that
+match path names also have cases. TestRoomMethods
 checks the Allow union, including DELETE on shared-room members.
 The full router also sees bot routes. Before the fix, a member reading
 `/rooms/1/messages/messages` got a login redirect. Rails Campfire looks
