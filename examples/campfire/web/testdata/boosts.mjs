@@ -2,10 +2,11 @@ import {openEditor} from "./editor.mjs"
 import {cableConnection} from "./connection.mjs"
 import {delayedFrame, deleteFrom, messageAction} from "./actions.mjs"
 import assert from "node:assert/strict"
-import {launch, request} from "../../testdata/browser.mjs"
+import {launch, launchMedia, mediaEngine, request} from "../../testdata/browser.mjs"
 
 const [url, ada, pat] = process.argv.slice(2)
 const browser = await launch()
+let phone = browser
 try {
   const {context,tab,field,room,empty} = await openEditor(browser,url,ada)
   const edit = tab.locator("article lexxy-editor [contenteditable=true]")
@@ -40,7 +41,8 @@ try {
   assert.ok(await height(large) > 2 * await height(post.locator(image)))
   await empty()
 
-  const spectator = await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
+  if (mediaEngine === "webkit") phone = await launchMedia()
+  const spectator = await phone.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})
   await spectator.addCookies([{url,name:"session_token",value:pat}])
   const reader = await spectator.newPage()
   reader.setDefaultTimeout(5000)
@@ -65,7 +67,7 @@ try {
   // replace the reader’s open Turbo frame or reset its selection.
   await observed.getByRole("button",{name:"Message options"}).tap()
   const boostDraft = observed.getByRole("combobox",{name:"Add a boost"})
-  async function typeWhileLoading(link, typeDraft) {
+  async function typeWhileLoading(link, typeDraft, focus = boostDraft) {
     const loading = Promise.withResolvers()
     await reader.route("**/boosts/new", async route => {
       await loading.promise
@@ -74,21 +76,31 @@ try {
     const boostRequest = reader.waitForRequest("**/boosts/new")
     await link.tap()
     await boostRequest
+    let frame
     try {
       const draft = observed.locator(".boost-draft")
+      frame = await draft.evaluateHandle(input => input.parentElement)
       assert.ok(await draft.evaluate(input => input === document.activeElement && input.matches(":enabled")))
       await typeDraft(draft)
     } finally {
       loading.resolve()
     }
-    await reader.waitForFunction(() => document.activeElement.matches(".boost-form input"))
+    await frame.evaluate(node => node.loaded)
+    await frame.dispose()
+    assert.ok(await focus.evaluate(node => node === document.activeElement), "late boost changed the typing target")
     assert.equal(await observed.locator(".boost-draft").count(),0)
   }
   await typeWhileLoading(observed.getByRole("link",{name:"New boost"}), async draft => {
     await resizePhone(430)
     await checkBoostPosition(draft)
-    await reader.keyboard.type("Hey!")
-    await draft.evaluate(input => input.setSelectionRange(1,3))
+    await reader.keyboard.type("Hey")
+    // The response is ready, but Turbo has not yet replaced the field.
+    await draft.evaluate(input => {
+      window.addEventListener("turbo:before-frame-render", () => {
+        input.setRangeText("!",3,3)
+        input.setSelectionRange(1,3)
+      }, {once:true})
+    })
   })
   assert.equal(await boostDraft.inputValue(),"Hey!")
   await checkBoostPosition(boostDraft)
@@ -271,7 +283,7 @@ try {
   // its response reaches this tab after the live removal.
   await post.getByRole("link",{name:"Add a boost"}).click()
   await boost.waitFor()
-  const editorFrame = post.locator("turbo-frame[id^=new_boost_message_]")
+  const editorFrame = post.locator("turbo-frame:has(> .boost-form)")
   await delayedFrame(editorFrame, "**/boosts", post.getByRole("link",{name:"Cancel"}), async () => {
     await detail.locator(".boost-content").click()
     await detail.getByRole("button",{name:"Delete this boost"}).click()
@@ -301,12 +313,23 @@ try {
   await observed.getByRole("link",{name:"Cancel"}).tap()
   await boostDraft.waitFor({state:"detached"})
   await resizePhone(844)
+  // A slow response must not redirect the next keystroke into the wrong draft.
+  const phoneEditor = reader.locator("#composer [contenteditable=true]")
+  await typeWhileLoading(inlineBoost, async draft => {
+    await draft.fill("Great")
+    await phoneEditor.tap()
+    await reader.keyboard.type("New")
+  }, phoneEditor)
+  await reader.keyboard.type(" message")
+  assert.equal(await phoneEditor.innerText(),"New message")
+  assert.equal(await boostDraft.inputValue(),"Great")
+  await observed.getByRole("link",{name:"Cancel"}).tap()
+  await boostDraft.waitFor({state:"detached"})
   await observed.locator(".boost-content").tap()
   const deleteOnPhone = observed.getByRole("button",{name:"Delete this boost"})
   assert.ok(await deleteOnPhone.evaluate(button => document.activeElement === button))
   await deleteOnPhone.tap()
   await post.locator(".boost").waitFor({state:"detached"})
-  const phoneEditor = reader.locator("#composer [contenteditable=true]")
   await phoneEditor.tap()
   await resizePhone(430)
   const box = await phoneEditor.boundingBox()
@@ -345,5 +368,6 @@ try {
   assert.equal(await tab.locator(image).count(),0)
   await elsewhere.dispose()
 } finally {
+  if (phone !== browser) await phone.close()
   await browser.close()
 }

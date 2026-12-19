@@ -69,7 +69,7 @@ function messages(timeline, subscribe, signal, refreshRooms) {
     // Compare server markup before the browser sets up links and players.
     const update = frameUpdates.get(event.target)
     if (update) update.response = event.detail.newFrame.querySelector("message-content")?.outerHTML
-    if (timeline.dataset.connected && event.target.id.startsWith("boosting_message_")) {
+    if (timeline.dataset.connected && event.target.hasAttribute("data-boosts")) {
       event.detail.render = () => {}
     }
   }, {signal})

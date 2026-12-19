@@ -1,13 +1,20 @@
 import {combobox, placePrompt} from "./combobox.js"
 import "./frames.js"
 
+// WebKit can report a touch as a mouse click. Remember the preceding
+// pointer release, but wait for the click so the link doesn't take focus.
+let tappedLink
+document.addEventListener("pointerup", event => {
+  tappedLink = event.pointerType === "touch" && event.target.closest(".new-boost, .boost-add")
+})
+
 // Touch keyboards need focus during the tap. Let Turbo load the authorized
 // form as usual, carrying over anything typed while the request was in flight.
 document.addEventListener("click", event => {
-  if (event.pointerType !== "touch") return
-  const link = event.target.closest(".new-boost, .boost-add")
-  if (!link) return
-  const frame = link.closest("article").querySelector("turbo-frame[id^=new_boost_message_]")
+  const link = tappedLink
+  tappedLink = null
+  if (!link || !event.detail || !link.contains(event.target)) return
+  const frame = document.getElementById(link.dataset.turboFrame)
   if (!frame || frame.querySelector("input")) return
   const draft = document.createElement("input")
   draft.className = "boost-draft"
@@ -40,8 +47,17 @@ document.addEventListener("turbo:before-frame-render", event => {
   if (!draft) return
   const input = event.detail.newFrame.querySelector(".boost-form input")
   if (!input) return
-  input.value = draft.value
-  input.setSelectionRange(draft.selectionStart, draft.selectionEnd, draft.selectionDirection)
+  // Turbo replaces the draft on the next frame and autofocuses a frame
+  // later. Transfer the live selection and focus together at replacement.
+  const render = event.detail.render
+  event.detail.render = (frame, next) => {
+    const focused = document.activeElement === draft
+    input.autofocus = false
+    input.value = draft.value
+    input.setSelectionRange(draft.selectionStart, draft.selectionEnd, draft.selectionDirection)
+    render(frame, next)
+    if (focused) input.focus()
+  }
 })
 
 // The same markup reaches every viewer through history and the live stream.

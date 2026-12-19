@@ -1018,6 +1018,21 @@ after a minute, but a sleeping tab can still return on the same session.
 Leaving and rejoining a room requires fresh subscriptions for presence,
 typing and messages.
 
+## Check touch input
+
+The boost test uses Chromium for both readers by default. To run the
+phone side in Playwright WebKit, install both browsers and set
+`GRAIL_PLAYWRIGHT` to the Playwright module path. From Grail’s root, run
+
+```sh
+ONCE_MEDIA_BROWSER=webkit go test -count=1 ./examples/campfire/web \
+  -run '^TestBrowserComposer$/^boosts_and_emoji$'
+```
+
+Both links must accept typing during a delayed form request. Check that
+the keyboard stays visible on a physical phone too. Emulation covers
+focus, selection and the reduced viewport.
+
 ## Check media playback
 
 With FFmpeg and ffprobe on PATH, set `GRAIL_PLAYWRIGHT` to the installed

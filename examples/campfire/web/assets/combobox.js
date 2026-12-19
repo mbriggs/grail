@@ -40,7 +40,10 @@ export function combobox(input, suggestions, choose, cancel) {
 
   // A touch user can type a complete emoji prefix before the form arrives.
   input.addEventListener("input", lookup)
-  if (prompt && input.value && input.selectionStart === input.selectionEnd) lookup()
+  // WebKit restores the selection after focusin, before focus() returns.
+  if (prompt && input.value) queueMicrotask(() => {
+    if (!pending && document.activeElement === input && input.selectionStart === input.selectionEnd) lookup()
+  })
 
   async function lookup() {
     close()

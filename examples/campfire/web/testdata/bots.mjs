@@ -102,7 +102,7 @@ try {
 
   // A connected write needs only a receipt. A write started offline
   // can still deliver a stale list after the room has reconnected.
-  const frame = article.locator("turbo-frame[id^=boosting_message_]")
+  const frame = article.locator("turbo-frame[data-boosts]")
   const newer = article.locator(".boost-content").filter({hasText:"Later"})
   const mine = article.locator(".boost-content").filter({hasText:"👍"})
   for (const reconnect of [true,false]) {

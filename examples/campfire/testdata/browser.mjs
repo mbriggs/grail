@@ -7,7 +7,7 @@ export function launch(options = {}) {
   return chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome", ...options})
 }
 
-// Only the media scenarios run against the alternate engines.
+// Selected scenarios also exercise media, editing and touch on other engines.
 export const mediaEngine = process.env.ONCE_MEDIA_BROWSER || "chromium"
 
 export function launchMedia() {
