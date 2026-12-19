@@ -24,7 +24,8 @@ func (c connection) presenceChannel(ctx context.Context, room int64) (actioncabl
 			cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 			defer cancel()
 			if err := visit.Leave(cleanup, c.db); err != nil {
-				report.Send(cleanup, err, report.Options{Source: "campfire.presence"})
+				// A socket can outlive many visits. Keep errors local to this visit.
+				report.Send(report.Scope(cleanup), err, report.Options{Source: "campfire.presence"})
 			}
 		},
 	}, nil

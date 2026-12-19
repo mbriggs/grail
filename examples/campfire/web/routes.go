@@ -37,7 +37,7 @@ func (r routes) handler(app controllers.ApplicationController, sockets http.Hand
 	direct.HandleFunc("GET /service-worker.js", serviceWorker)
 	direct.HandleFunc("GET /webmanifest.json", web.Action(controllers.ManifestController{DB: app.DB}, (*controllers.ManifestController).Show))
 	direct.HandleFunc("GET /qr_code/{id}", qrCode)
-	direct.Handle("GET /cable", sockets)
+	direct.Handle("GET /cable", web.ReportErrors(sockets))
 
 	// Bot credentials apply only when no browser route matches.
 	api := web.NewRoutes(http.NewServeMux())

@@ -103,7 +103,7 @@ func TestServerLifecycle(t *testing.T) {
 	if !strings.Contains(get("/first_run"), "<p>recovered</p>") {
 		t.Fatal("did not reload repaired template")
 	}
-	socket := subscribeSidebar(t, ctx, db, "http://"+addr)
+	socket := subscribeForShutdown(t, ctx, db, "http://"+addr)
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
@@ -114,11 +114,21 @@ func TestServerLifecycle(t *testing.T) {
 	if _, _, err := socket.Read(ctx); websocket.CloseStatus(err) != websocket.StatusNormalClosure {
 		t.Fatalf("shutdown: %v", err)
 	}
+	reports := 0
 	for logs.Scan() {
+		if strings.Contains(logs.Text(), "private cleanup detail") {
+			t.Fatal("logged raw database error")
+		}
+		if strings.Contains(logs.Text(), "source=campfire.presence") {
+			reports++
+		}
 		t.Log(logs.Text())
 	}
 	if err := logs.Err(); err != nil {
 		t.Fatal(err)
+	}
+	if reports != 1 {
+		t.Fatalf("expected one presence cleanup report, got %d", reports)
 	}
 }
 
@@ -144,7 +154,7 @@ func readFrame(t *testing.T, ctx context.Context, socket *websocket.Conn, want s
 	}
 }
 
-func subscribeSidebar(t *testing.T, ctx context.Context, path, origin string) *websocket.Conn {
+func subscribeForShutdown(t *testing.T, ctx context.Context, path, origin string) *websocket.Conn {
 	t.Helper()
 	db, err := sqlite.Open(ctx, path)
 	if err != nil {
@@ -164,10 +174,17 @@ func subscribeSidebar(t *testing.T, ctx context.Context, path, origin string) *w
 	}
 	t.Cleanup(func() { socket.CloseNow() })
 	readFrame(t, ctx, socket, "welcome")
-	if err := wsjson.Write(ctx, socket, map[string]string{"command": "subscribe", "identifier": `{"channel":"SidebarChannel"}`}); err != nil {
+	for _, id := range []string{`{"channel":"SidebarChannel"}`, `{"channel":"PresenceChannel","room_id":1}`} {
+		if err := wsjson.Write(ctx, socket, map[string]string{"command": "subscribe", "identifier": id}); err != nil {
+			t.Fatal(err)
+		}
+		readFrame(t, ctx, socket, "confirm_subscription")
+	}
+	// A failed Leave during shutdown must reach the default subscriber.
+	if _, err := db.ExecContext(ctx, `CREATE TRIGGER reject_leave BEFORE DELETE ON visits
+ BEGIN SELECT RAISE(ABORT, 'private cleanup detail'); END`); err != nil {
 		t.Fatal(err)
 	}
-	readFrame(t, ctx, socket, "confirm_subscription")
 	return socket
 }
 
