@@ -1,0 +1,1 @@
+<button type="button" class="btn btn--icon" data-copy><span class="for-screen-reader" aria-live="polite">Copy {{ data }}</span><img src="/assets/copy-paste.svg" alt="" width="20" height="20" class="colorize--black"></button>

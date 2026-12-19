@@ -20,10 +20,10 @@
 							<legend class="min-width max-width pad-inline"><strong class="overflow-ellipsis">{{ room.Name }}</strong></legend>
 							{% for cmd in view.Commands(room.ID, bot.Key) %}
 								{% if cmd.Heading != "" %}<span class="txt-small">{{ cmd.Heading }}</span>{% end %}
-								<div class="flex align-center gap">
+								<div class="flex align-center gap" data-copy-field>
 									<img class="colorize--black" width="24" height="24" src="/assets/{{ cmd.Icon }}.svg" alt="">
 									<input class="input full-width fill-white min-width" type="text" aria-label="{{ cmd.Label }}" readonly value="{{ cmd.Text }}">
-									<button type="button" class="btn btn--icon txt-small" data-copy aria-label="Copy {{ cmd.Label }}"><img src="/assets/copy-paste.svg" alt="" width="20" height="20"><span class="for-screen-reader">Copy {{ cmd.Label }}</span></button>
+									{% render "shared/copy", cmd.Label %}
 								</div>
 							{% end %}
 						</fieldset>

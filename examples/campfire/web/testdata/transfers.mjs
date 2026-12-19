@@ -8,12 +8,40 @@ try {
   await context.addCookies([{url,name:"session_token",value:admin}])
   const page = await context.newPage()
   page.setDefaultTimeout(5000)
-  await page.addInitScript(()=>Object.defineProperty(navigator,"share",{value:async data=>window.shared=data}))
+  await page.addInitScript(()=>Object.defineProperty(navigator,"share",{value:async data=>{
+    if (window.holdShare) {
+      window.shareCalls++
+      await new Promise(resolve=>window.finishShare=resolve)
+    }
+    if (window.refuseShare) throw new DOMException("Share dismissed",window.refuseShare)
+    window.shared = data
+  }}))
   const check = async (kind,link) => {
     await page.getByRole("button",{name:"Copy "+kind,exact:true}).click()
     await page.getByText("Copied",{exact:true}).waitFor()
     assert.ok(await page.evaluate(()=>navigator.clipboard.readText())===link)
-    await page.getByRole("button",{name:"Share "+kind,exact:true}).click()
+    const share = page.getByRole("button",{name:"Share "+kind,exact:true})
+    const failure = page.getByText("Couldn't share. Try copying the link.",{exact:true})
+    await page.evaluate(()=>window.refuseShare="AbortError")
+    await share.click()
+    assert.equal(await failure.isVisible(),false)
+    const bounds = await share.boundingBox()
+    await page.evaluate(()=>{
+      window.refuseShare="NotAllowedError"
+      window.holdShare=true
+      window.shareCalls=0
+    })
+    await share.click()
+    await page.keyboard.press("Enter")
+    assert.equal(await page.evaluate(()=>window.shareCalls),1)
+    await page.evaluate(()=>{ window.holdShare=false; finishShare() })
+    await failure.waitFor()
+    assert.deepEqual(await page.locator("[data-share]").boundingBox(),bounds)
+    assert.ok(await share.evaluate(button=>button===document.activeElement))
+    await page.evaluate(()=>window.refuseShare=false)
+    await page.keyboard.press("Enter")
+    assert.equal(await failure.isVisible(),false)
+    await share.locator("img").waitFor()
     assert.ok(await page.evaluate(()=>window.shared.url)===link)
     const shared = await page.evaluate(()=>window.shared)
     assert.equal(shared.title,kind==="join link" ? "Link to join Campfire" : "Your sign-in link")

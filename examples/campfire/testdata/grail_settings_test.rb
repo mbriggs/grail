@@ -17,4 +17,30 @@ class GrailSettingsTest < ApplicationSystemTestCase
       assert_equal expected, keys.map { |name| settings.public_send("#{name}?") }
     end
   end
+
+  test "dismissing Share leaves the invitation ready for a retry" do
+    sign_in "david@37signals.com"
+    browser = page.driver.browser
+    script = browser.execute_cdp "Page.addScriptToEvaluateOnNewDocument", source: <<~JS
+      navigator.canShare = () => true
+      navigator.share = async data => {
+        if (!window.cancelled) {
+          window.cancelled = true
+          throw new DOMException("Cancelled", "AbortError")
+        }
+        window.shared = data.url
+      }
+    JS
+    visit edit_account_path
+    button = find_button "Share join link"
+    bounds = -> { button.evaluate_script("this.getBoundingClientRect().toJSON()") }
+    initial = bounds.call
+    button.click
+    assert evaluate_script("window.cancelled")
+    assert_equal initial, bounds.call
+    click_on "Share join link"
+    assert_equal find("#invite_url").value, evaluate_script("window.shared")
+  ensure
+    browser.execute_cdp "Page.removeScriptToEvaluateOnNewDocument", identifier: script.fetch("identifier") if script
+  end
 end
