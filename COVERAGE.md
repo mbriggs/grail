@@ -8155,6 +8155,12 @@ Opera label as JSON without the private comment. Campfire drops 34 lines, web ad
 60 and exposes ParseBrowser and BrowserInfo. No SQL or generated code
 changes. Build and allocation costs are unmeasured.
 
+TestBrowserPushBell showed Safari installation help in Chromium 159.
+Once’s ApplicationPlatform also returned Safari for the captured
+HeadlessChrome agent. Grail labels it Chrome for display. TestBrowserInfo
+keeps Rails’ minimum version behavior. A separate shop verified the
+browser, version and system using the same agent.
+
 TestSessionCredentialFence changes the password, email, status or role
 after fetching the candidate. No stale candidate replaced an existing
 session. Removing the digest condition by overlay admitted the stale

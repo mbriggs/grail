@@ -105,6 +105,12 @@ func browserProduct(agent string, display bool) (string, string) {
 			return "", ""
 		case "Chrome", "CriOS":
 			chrome = number
+		case "HeadlessChrome":
+			// Rails omits this product from its version check. For help
+			// text it identifies Chrome despite the trailing Safari token.
+			if display {
+				chrome = number
+			}
 		case "Firefox":
 			firefox = number
 		case "OPR":
