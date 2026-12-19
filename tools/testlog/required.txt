@@ -27,7 +27,7 @@ github.com/mbriggs/grail/web.TestRequestIDs
 github.com/mbriggs/grail/web.TestNegotiatedVary
 github.com/mbriggs/grail/web.TestSensitiveHTML
 github.com/mbriggs/grail/web.TestMinimumVersions
-github.com/mbriggs/grail/web.TestBrowserInfo
+github.com/mbriggs/grail/web.TestUserAgentInfo
 github.com/mbriggs/grail/web.TestDirectReport
 github.com/mbriggs/grail/web.TestDeliveryFailure
 github.com/mbriggs/grail/web.TestErrorPages
@@ -49,7 +49,7 @@ github.com/mbriggs/grail/web.TestWrappedDeliveryFailure
 github.com/mbriggs/grail/report.TestSubscribers
 github.com/mbriggs/grail/report.TestIsOnly
 github.com/mbriggs/grail/web.TestOrderedRoutes
-github.com/mbriggs/grail/web.TestBrowserRoutes
+github.com/mbriggs/grail/web.TestRouteGroupProtection
 github.com/mbriggs/grail/web.TestResourceRoutes
 github.com/mbriggs/grail/web.TestResourceExposure
 github.com/mbriggs/grail/web.TestResourcePaths

@@ -8177,7 +8177,7 @@ changes. Build and allocation costs are unmeasured.
 
 TestBrowserPushBell showed Safari installation help in Chromium 159.
 Once’s ApplicationPlatform also returned Safari for the captured
-HeadlessChrome agent. Grail labels it Chrome for display. TestBrowserInfo
+HeadlessChrome agent. Grail labels it Chrome for display. TestUserAgentInfo
 keeps Rails’ minimum version behavior. A separate shop verified the
 browser, version and system using the same agent.
 

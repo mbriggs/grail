@@ -32,6 +32,10 @@ func TestVerificationInventory(t *testing.T) {
 	covered := make(map[string]bool)
 	required := make(map[string]bool)
 	for key := range req.required {
+		// bin/verify external excludes these prefixes without Playwright.
+		if strings.HasPrefix(key.Test, "TestBrowser") || strings.HasPrefix(key.Test, "TestLiveBrowsers") {
+			t.Errorf("%s is required but excluded from standalone verification", localName(key))
+		}
 		covered[key.Package] = true
 		required[localName(key)] = true
 	}

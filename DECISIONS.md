@@ -3711,7 +3711,7 @@ lines and 35 test lines. No generated code or database calls change.
 In a generated SQLite shop, POST to a shared path required a token,
 direct DELETE reached the API and an overridden POST stayed in the
 browser group. Removing the precedence or override guard independently
-broke TestBrowserRoutes. Campfire also checks HEAD and actual bot writes.
+broke TestRouteGroupProtection. Campfire also checks HEAD and actual bot writes.
 
 Two Go 1.27.3 arm64 runs against `9136b82b` included request construction
 and SQLite in the full handler. The overlapping anonymous GET stayed at

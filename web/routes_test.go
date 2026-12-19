@@ -370,7 +370,7 @@ func TestOrderedRoutes(t *testing.T) {
 	}
 }
 
-func TestBrowserRoutes(t *testing.T) {
+func TestRouteGroupProtection(t *testing.T) {
 	shop, api := http.NewServeMux(), http.NewServeMux()
 	shop.HandleFunc("GET /products/{id}", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, `<form><input type="hidden" name="authenticity_token" value="%s"></form>`, web.Token(r))

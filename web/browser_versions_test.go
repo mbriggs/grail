@@ -43,7 +43,7 @@ func TestMinimumVersions(t *testing.T) {
 	}
 }
 
-func TestBrowserInfo(t *testing.T) {
+func TestUserAgentInfo(t *testing.T) {
 	const chrome = "AppleWebKit/537.36 Chrome/137.0 Safari/537.36"
 	const headless = "Macintosh AppleWebKit/537.36 HeadlessChrome/159.0.0.0 Safari/537.36"
 	for agent, want := range map[string]BrowserInfo{
