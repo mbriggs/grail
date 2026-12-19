@@ -599,3 +599,11 @@ audio element playing the same generated MP3 from a data URL also
 stalled at readyState 1, including when seeking directly to one second.
 That test used no Grail server or application script. The cause remains
 open. Chromium and WebKit results cannot establish Firefox playback.
+
+In Playwright Firefox build 1572 on macOS, fresh pages with plain
+audio elements and FFmpeg-generated two-second mono tones reproduced
+the stall for MP3, PCM WAV and Opus in Ogg. Each data URL exposed a
+duration but stayed at time zero with only metadata after a click.
+OfflineAudioContext.decodeAudioData also failed to settle within 1.8
+seconds for each format. This rules out a Campfire file route or an
+MP3-only failure as a sufficient explanation.
