@@ -39,7 +39,7 @@ const invitedAccount = " FROM accounts a JOIN invitations i ON i.account_id=a.id
 // snapshot. Join checks the invitation and policy again under the write lock.
 func JoinPage(ctx context.Context, db *sql.DB, code string) (LoginPage, error) {
 	var page LoginPage
-	err := db.QueryRowContext(ctx, `SELECT a.name,a.verify_email_addresses,`+LogoVersionSQL+","+stylesVersion+invitedAccount, code).
+	err := db.QueryRowContext(ctx, `SELECT a.name,a.verify_email_addresses,`+brandingColumns+invitedAccount, code).
 		Scan(&page.Name, &page.VerifyEmailAddresses, &page.LogoVersion, &page.StylesVersion)
 	return page, err
 }

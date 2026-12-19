@@ -49,7 +49,7 @@ func lastRoomQuery(user, preferred int64) arel.Projection[int64] {
 
 type Timeline struct {
 	Posts                       []Post
-	Name, Type, LogoVersion     string
+	Name, Type                  string
 	HasEmoji, VoiceNotesEnabled bool
 	Involvement                 Involvement
 }
@@ -66,9 +66,9 @@ func (h History) Timeline(ctx context.Context, db *sql.DB) (Timeline, error) {
 
 func (h History) timeline(ctx context.Context, db sqlite.DB) (Timeline, error) {
 	var page Timeline
-	const query = "SELECT " + roomTitle + ", r.type, m.involvement, " + accounts.LogoVersionSQL + ", EXISTS(SELECT 1 FROM custom_emojis), (SELECT voice_notes_enabled FROM accounts WHERE id=1)" + roomAccess + " AND r.id=?"
+	const query = "SELECT " + roomTitle + ", r.type, m.involvement, EXISTS(SELECT 1 FROM custom_emojis), (SELECT voice_notes_enabled FROM accounts WHERE id=1)" + roomAccess + " AND r.id=?"
 	err := sqlite.ScanRow(ctx, db, query, []any{h.Viewer, h.Room},
-		&page.Name, &page.Type, &page.Involvement.Mode, &page.LogoVersion, &page.HasEmoji, &page.VoiceNotesEnabled)
+		&page.Name, &page.Type, &page.Involvement.Mode, &page.HasEmoji, &page.VoiceNotesEnabled)
 	if err != nil {
 		return Timeline{}, err
 	}

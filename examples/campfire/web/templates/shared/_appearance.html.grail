@@ -2,7 +2,8 @@
 <title>{{ data }}</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <link rel="manifest" href="/webmanifest.json">
-<link rel="apple-touch-icon" href="/account/logo">
+<link rel="icon" href="/account/logo?v={{ view.LogoVersion }}" type="image/png">
+<link rel="apple-touch-icon" href="/account/logo?v={{ view.LogoVersion }}">
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#ffffff" media="{{ view.ThemeMedia("light") }}" data-color-scheme="light">
 <meta name="theme-color" content="#000000" media="{{ view.ThemeMedia("dark") }}" data-color-scheme="dark">

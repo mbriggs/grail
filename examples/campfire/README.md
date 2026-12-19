@@ -653,9 +653,9 @@ and must fit on one line within 200 UTF-8 bytes. Upload one image up to
 pixels. An invalid replacement preserves the old logo. Deleting a logo
 restores the stock icons from Once ([license](MIT-LICENSE)). The public
 `/account/logo` and `/account/logo?size=small` URLs can remain cached.
-The settings screen and newly opened rooms use a versioned image URL
-after a replacement. Room headers show the small preview only when
-the account has its own logo.
+The browser tab icon, Apple touch icon, settings screen and room header
+use the same logo version on each page load. Room headers show the small
+preview only when the account has its own logo.
 
 Each switch saves just that setting. **Voice notes** starts on. Turning it
 off hides the recorder the next time someone opens a room. People can

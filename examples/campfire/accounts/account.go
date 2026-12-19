@@ -53,18 +53,17 @@ func accountChange(result sql.Result, err error) error {
 // AccountDetails reads the settings header without fetching the logo blobs,
 // password digest or user profile.
 type AccountDetails struct {
-	Name, JoinCode, LogoVersion                                                         string
+	Name, JoinCode                                                                      string
 	Admin, VoiceNotesEnabled, VerifyEmailAddresses, RestrictRoomCreation, RestrictEmoji bool
 }
 
 func (v Viewer) AccountSettings(ctx context.Context, db *sql.DB) (AccountDetails, error) {
 	var a AccountDetails
-	err := db.QueryRowContext(ctx, `SELECT a.name,i.code,coalesce(l.version,''),? AND u.role='administrator',
+	err := db.QueryRowContext(ctx, `SELECT a.name,i.code,? AND u.role='administrator',
  a.voice_notes_enabled,a.verify_email_addresses,a.restrict_room_creation,a.restrict_custom_emoji_to_administrators
  FROM accounts a JOIN invitations i ON i.account_id=a.id
- JOIN users u ON u.id=? AND u.status='active'
- LEFT JOIN logos l ON l.account_id=a.id WHERE a.id=1`, v.Administrator, v.UserID).
-		Scan(&a.Name, &a.JoinCode, &a.LogoVersion, &a.Admin, &a.VoiceNotesEnabled, &a.VerifyEmailAddresses, &a.RestrictRoomCreation, &a.RestrictEmoji)
+ JOIN users u ON u.id=? AND u.status='active' WHERE a.id=1`, v.Administrator, v.UserID).
+		Scan(&a.Name, &a.JoinCode, &a.Admin, &a.VoiceNotesEnabled, &a.VerifyEmailAddresses, &a.RestrictRoomCreation, &a.RestrictEmoji)
 	return a, err
 }
 
@@ -86,19 +85,25 @@ func Styles(ctx context.Context, db *sql.DB) (string, error) {
 	return css, err
 }
 
+// Branding identifies the public assets for a single page render.
+type Branding struct {
+	LogoVersion, StylesVersion string
+}
+
 // LoginPage reads only public branding and setup state, even before the first account exists.
 type LoginPage struct {
-	Name, LogoVersion, StylesVersion string
-	HasUsers, VerifyEmailAddresses   bool
+	Branding
+	Name                           string
+	HasUsers, VerifyEmailAddresses bool
 }
 
 func SignInPage(ctx context.Context, db *sql.DB) (LoginPage, error) {
 	var page LoginPage
 	err := db.QueryRowContext(ctx, `SELECT coalesce((SELECT name FROM accounts WHERE id=1),''),
- `+LogoVersionSQL+","+stylesVersion+`,
+ `+brandingColumns+`,
  EXISTS(SELECT 1 FROM users)`).Scan(&page.Name, &page.LogoVersion, &page.StylesVersion, &page.HasUsers)
 	return page, err
 }
 
-const LogoVersionSQL = "coalesce((SELECT version FROM logos WHERE account_id=1),'')"
-const stylesVersion = "coalesce((SELECT version FROM custom_styles WHERE account_id=1),'')"
+const logoVersion = "coalesce((SELECT version FROM logos WHERE account_id=1),'')"
+const brandingColumns = logoVersion + ",coalesce((SELECT version FROM custom_styles WHERE account_id=1),'')"

@@ -49,7 +49,7 @@ func (c *ApplicationController) requireGuest(ctx context.Context) (web.Response,
 func (c *Invited) verifyJoinCode(ctx context.Context) (web.Response, error) {
 	c.Joining = true
 	page, err := accounts.JoinPage(ctx, c.DB, c.Request.PathValue("code"))
-	c.Brand, c.StylesVersion = page, page.StylesVersion
+	c.Brand, c.Branding = page, page.Branding
 	return nil, err
 }
 

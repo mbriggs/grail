@@ -1,6 +1,6 @@
 <header class="room-header">
-	{% if data.LogoVersion != "" %}
-		<img class="account-logo" src="/account/logo?size=small&amp;v={{ data.LogoVersion }}" alt="Account logo" width="42" height="42">
+	{% if view.LogoVersion != "" %}
+		<img class="account-logo" src="/account/logo?size=small&amp;v={{ view.LogoVersion }}" alt="Account logo" width="42" height="42">
 	{% end %}
 	<h1>{% if data.Direct() %}<span class="ping-prefix">Ping with </span>{% end %}<span id="room-name">{{ data.Name }}</span></h1>
 	<a class="btn btn--icon" id="room-settings" href="{{ view.RoomSettings(data.Type, data.ID) }}" aria-label="Settings for this {% if data.Direct() %}Ping{% else %}room{% end %}">•••</a>

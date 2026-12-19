@@ -158,6 +158,11 @@ try {
   const branded = await context.newPage()
   await branded.goto(new URL("/rooms/1", page.url()).href)
   const logo = branded.getByAltText("Account logo")
+  const version = await logo.evaluate(img => new URL(img.src).searchParams.get("v"))
+  assert.ok(version)
+  for (const rel of ["icon", "apple-touch-icon"]) {
+    assert.equal(await branded.locator(`head link[rel="${rel}"]`).getAttribute("href"),"/account/logo?v="+version)
+  }
   assert.equal(await logo.evaluate(async img => { await img.decode(); return img.naturalWidth }), 8)
   await branded.locator(".involvement button").waitFor()
   for (const width of [1280,640,639,390,320]) {

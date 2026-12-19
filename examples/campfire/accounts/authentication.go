@@ -115,7 +115,7 @@ type Viewer struct {
 	UserID         int64
 	Administrator  bool
 	CanCreateRooms bool
-	StylesVersion  string
+	Branding
 }
 
 func CurrentViewer(ctx context.Context, db *sql.DB, token string) (Viewer, error) {
@@ -131,8 +131,8 @@ func currentViewer(ctx context.Context, db sessionDB, token string, now time.Tim
 	var v Viewer
 	var last int64
 	read := func() error {
-		return resume(ctx, db, token, "user_id,users.name,role='administrator',"+canCreateRooms+","+stylesVersion+",last_active_at", nil,
-			&v.UserID, &v.ViewerName, &v.Administrator, &v.CanCreateRooms, &v.StylesVersion, &last)
+		return resume(ctx, db, token, "user_id,users.name,role='administrator',"+canCreateRooms+","+brandingColumns+",last_active_at", nil,
+			&v.UserID, &v.ViewerName, &v.Administrator, &v.CanCreateRooms, &v.LogoVersion, &v.StylesVersion, &last)
 	}
 	if err := read(); err != nil {
 		return Viewer{}, err

@@ -30,9 +30,9 @@ type accountPage struct {
 	feedback
 }
 
-func (a accountPage) LogoControl() photoControl {
-	control := photoControl{Action: "/account", Field: "account[logo]", Label: "Account logo", Source: "/account/logo?size=small&v=" + a.LogoVersion, Alt: "Account logo", Logo: true}
-	if a.LogoVersion != "" {
+func (c *Account) LogoControl() photoControl {
+	control := photoControl{Action: "/account", Field: "account[logo]", Label: "Account logo", Source: "/account/logo?size=small&v=" + c.LogoVersion, Alt: "Account logo", Logo: true}
+	if c.LogoVersion != "" {
 		control.Delete = "/account/logo"
 		control.Remove = "Delete logo"
 	}

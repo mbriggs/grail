@@ -98,7 +98,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 		// Check the invitation, policy and membership in one snapshot on each attempt.
 		var page accountMail
 		var member *string
-		err := db.QueryRowContext(ctx, `SELECT a.name,`+LogoVersionSQL+`,
+		err := db.QueryRowContext(ctx, `SELECT a.name,`+logoVersion+`,
  (SELECT name FROM users WHERE email_address=? AND status='active' AND role<>'bot')`+
 			invitedAccount+" AND a.verify_email_addresses", v.Address, v.Code).Scan(&page.Account, &page.LogoVersion, &member)
 		if report.IsOnly(err, sql.ErrNoRows) {

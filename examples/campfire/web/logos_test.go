@@ -96,9 +96,19 @@ func TestAccountLogo(t *testing.T) {
 	fields := func(client *webtest.Session, method string) url.Values {
 		return url.Values{"authenticity_token": {webtest.Token(t, client.Get("/users/me/profile", 200))}, "_method": {method}}
 	}
+	icons := func(body, version string) {
+		t.Helper()
+		for _, rel := range []string{"icon", "apple-touch-icon"} {
+			if !strings.Contains(body, `rel="`+rel+`" href="/account/logo?v=`+version+`"`) {
+				t.Fatalf("missing %s for logo version %q", rel, version)
+			}
+		}
+	}
 	roomLogo := func(version string) {
 		t.Helper()
 		body := admin.Get("/rooms/1", 200).Body.String()
+		icons(body, version)
+		icons(admin.Get("/account/edit", 200).Body.String(), version)
 		if version == "" {
 			if strings.Contains(body, `alt="Account logo"`) {
 				t.Fatal("room shows a placeholder for an absent logo")
@@ -141,6 +151,7 @@ func TestAccountLogo(t *testing.T) {
 	}
 	manifest(name, brand.LogoVersion)
 	login := guest.Get("/session/new", 200).Body.String()
+	icons(login, brand.LogoVersion)
 	if !strings.Contains(login, `src="/account/logo?v=`+brand.LogoVersion+`"`) ||
 		strings.Contains(login, "ada@example.org") || strings.Contains(login, "mailto:") ||
 		strings.Contains(login, "/session/password_resets") {

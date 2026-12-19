@@ -53,7 +53,7 @@ func (c *Access) loadBrand(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	c.Brand, c.StylesVersion = page, page.StylesVersion
+	c.Brand, c.Branding = page, page.Branding
 	return nil
 }
 

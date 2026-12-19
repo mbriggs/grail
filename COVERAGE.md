@@ -7898,6 +7898,10 @@ password start a session and failed the test.
 Once’s profile and avatar suites passed 28 tests with 136 assertions.
 `TestInstallHelp` replays the Edge user agent from Once. `TestAccountLogo`
 checks the public manifest before setup and after branding changes.
+A Rails probe and six logo tests passed 38 assertions. Both head icons
+follow the logo across upload and deletion. Grail uses the image revision
+instead of the account timestamp. The session query supplies both icon
+and stylesheet versions, keeping logo SQL out of chat.
 `TestBrowserProfileMemberships` uses synthetic install events in Chromium
 to check prompt consumption and dismissal after installation. It does
 not install a native app. A compiler overlay treating string equality as

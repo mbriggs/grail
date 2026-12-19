@@ -15,7 +15,7 @@
 {% end %}
 <section class="panel txt-align-center flex flex-column gap">
 	{% if data.Admin %}
-		{% render "shared/photo", data.LogoControl() %}
+		{% render "shared/photo", view.LogoControl() %}
 		{% render "shared/form", view.Submission("/account", "PATCH") do %}
 			<div class="flex align-center gap">
 				{% render "shared/translate", view.AccountNameHelp() %}
@@ -43,7 +43,7 @@
 			{% end %}
 		</turbo-frame>
 	{% else %}
-		<figure class="center account-logo avatar txt-xx-large"><img src="{{ data.LogoControl().Source }}" alt="Account logo" width="96" height="96"></figure>
+		<figure class="center account-logo avatar txt-xx-large"><img src="{{ view.LogoControl().Source }}" alt="Account logo" width="96" height="96"></figure>
 		<h1 class="txt-x-large">{{ data.Name }}</h1>
 	{% end %}
 	<div class="margin-block pad-inline pad-block-start fill-shade border-radius">
