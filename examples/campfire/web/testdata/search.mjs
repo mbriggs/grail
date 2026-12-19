@@ -186,8 +186,14 @@ try {
   const recent = page.locator("#recent a")
   const clear = page.getByRole("button",{name:"Clear recent searches"})
   const exit = page.getByRole("link",{name:"Exit search"})
-  async function checkEmpty(width,height) {
+  async function resizeSearch(width,height) {
+    // Turbo can replace the form before the browser finishes animating it.
+    // Resizing mid-transition aborts the animation and rejects its promise.
+    await page.evaluate(() => document.activeViewTransition?.finished)
     await page.setViewportSize({width,height})
+  }
+  async function checkEmpty(width,height) {
+    await resizeSearch(width,height)
     await page.emulateMedia({colorScheme:width===375 ? "dark" : "light"})
     await page.goto(url+"/searches?q=unmatchedword")
     const icon = page.locator("#search-results img")
@@ -283,7 +289,7 @@ try {
   await page.waitForURL(url+"/searches")
   assert.equal(await field.inputValue(),"")
   assert.equal(await reset.count(),0)
-  await page.setViewportSize({width:375,height:720})
+  await resizeSearch(375,720)
   await page.emulateMedia({colorScheme:"dark"})
   await recent.click()
   await posts.last().waitFor()
