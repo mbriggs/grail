@@ -33,4 +33,3 @@ consumer.subscriptions.create("ImportsChannel", {
   disconnected() { delete status.dataset.connected },
   rejected() { location.reload() }
 })
-addEventListener("pagehide", () => consumer.disconnect())

@@ -133,6 +133,16 @@ and `null` origins fail before either callback. Both paths require
 - A callback panic stops the socket. Grail logs a stack without formatting the panic value and requests no reconnect if the transport still accepts a disconnect frame. Return errors for expected failures. A channel cleanup panic still lets sibling channels close.
 - Call Server.Shutdown with a deadline during application shutdown. It stops upgrades, requests a reconnect with the server_restart reason and waits for channel cleanup, connection cleanup and reader exit. Cancellation gives an in-flight write up to 250 ms to finish. If it succeeds, the disconnect frame and close handshake share a separate 250 ms transport deadline. A failed write ends the connection without a disconnect frame. Application callbacks must honor cancellation. HTTP server shutdown alone does not drain hijacked sockets.
 
+### Returning to a page from browser history
+
+If a page disconnects its consumer on `pagehide`, the browser can restore
+that same document with the socket still closed. Handle `pageshow` with
+`event.persisted` in the shared client. [Campfire](../examples/campfire/web/assets/connection.js)
+reloads rooms and import progress to recheck access and fetch current data.
+If you keep the document to preserve edits, reconnect and refresh the
+displayed data after subscription confirmation. A fresh subscription can
+miss changes made while the page was away.
+
 ## Sharing a Rails subscription
 
 The Rails JavaScript client groups listeners by the exact identifier

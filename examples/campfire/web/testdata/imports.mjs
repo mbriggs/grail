@@ -69,7 +69,14 @@ try {
   observer.on("pageerror", error => errors.push(error))
   await observer.goto(path + "/1")
   await observer.getByRole("button",{name:"Try again"}).waitFor()
-  await observer.locator('[data-import-status="unreadable"][data-connected]').waitFor()
+  const stopped = observer.locator('[data-import-status="unreadable"][data-connected]')
+  await stopped.waitFor()
+  // A stopped import has no refresh timer. Restoring it from browser
+  // history must pick up retries from another administrator.
+  await observer.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide",{persisted:true})))
+  await stopped.waitFor({state:"detached"})
+  await observer.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow",{persisted:true})))
+  await stopped.waitFor()
   await page.getByRole("button",{name:"Try again"}).click()
   await page.getByText(/Reading the export/).waitFor()
   await page.locator("[role=status][data-connected]").waitFor()

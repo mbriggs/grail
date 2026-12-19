@@ -10,11 +10,8 @@ const parser = new DOMParser()
 // Release the old room while its editor is still attached.
 let visit
 document.addEventListener("turbo:before-render", () => visit?.abort())
-addEventListener("pagehide", () => {
-  visit?.abort()
-  consumer.disconnect()
-})
-addEventListener("pageshow", event => { if (event.persisted) location.reload() })
+// Unsubscribe before the shared client closes the socket.
+addEventListener("pagehide", () => visit?.abort(), {capture:true})
 document.addEventListener("turbo:render", connect)
 connect()
 

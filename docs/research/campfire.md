@@ -138,17 +138,10 @@ the original 30-second limit. The cached card, edit and rollback tests
 passed. Substituting the room frame helper in the editor template made
 `TestMessageEditFrame` fail on the first GET.
 
-In Chromium, `go test ./examples/campfire/web -run '^TestBrowserPresence$'`
-observed zero active visits while expecting one. Opening two other
-pages could consume the hidden tab’s five-second grace period. Starting
-them after the reconnect checks let the trace reach the direct message
-screen. The full scenario still hit its 30-second deadline.
-
-The Ping suggestion and paging tests passed, as did Chromium’s restart
-and group Ping scenarios. The isolated picker passed in Chromium.
-With Chromium, `go test ./examples/campfire/web -run '^TestBrowserRoomPeople$'`
-remains unresolved. The latest run timed out waiting for `/rooms/3` after
-saving a closed room, before opening the picker.
+Chromium passed presence, room selection, restart and group Pings.
+Opening two other pages before checking the hidden tab could consume
+its five-second grace period. The test now waits for the reconnect
+checks to finish before opening them. Suggestion and paging tests passed.
 
 The user directory change replaced 25 path literals at a net cost of
 24 application lines. It added no framework API, generated code or
@@ -226,6 +219,8 @@ group gallery photos by token without another slice.
 | Add a room setting or change sidebar order | `app/controllers/rooms/{opens,closeds,directs}_controller.rb`, `users/sidebars_controller.rb` | `web/room_forms.go` shares the form and binds allowed actions by kind. `chat/room_settings.go` checks membership. Keep direct recency in the database and locale ordering in the browser. Boosts reuse `broadcastChange` so the ordering rule has one owner. |
 | Leave a room while changing who can enter | `Rooms::ClosedsController#update` revises memberships and redirects through the room. The next request sends the former member home. | Every app with a checkbox list has to handle omitted IDs. `web.FormIDs` parses them once. Campfire rejects an empty room, checks current access inside `RoomChange.write` and sends a departing editor straight home. `FlashStore.Redirect` carries the notice. A team that lets administrators manage rooms from outside would change the access rule and destination. [Two tabs and a reader](../../examples/campfire/web/testdata/room-self-removal.mjs) exercise both choices. |
 | Cancel two reads while leaving a room | Action Cable’s `Connection#reopen` schedules an open for an active socket and opens immediately for a closing one. Rails Campfire’s `RefreshRoomController` retries once after a disconnect. | WebKit canceled history and sidebar together. Each failure tried to reopen the socket before `pagehide`. Now both close it and [one disconnect](../../examples/campfire/web/assets/room.js) schedules the early retry. [Delivery](../../examples/campfire/web/testdata/delivery.mjs) checks socket identity and draft recovery. Action Cable owns ordinary retries. Campfire chooses a shorter wait to keep the composer usable and knows the sidebar remains mounted even without a timeline. |
+| Restore a live page from browser history | Rails Campfire uses `turbo_stream_from @import` and `Import.broadcasts_refreshes`. Action Cable’s `Consumer#disconnect` disables automatic reconnect. | Every client that disconnects on page hide needs a restoration policy. Grail confirms subscriptions before clients refresh. Campfire’s [shared client](../../examples/campfire/web/assets/connection.js) now reloads both rooms and imports on a persisted restore. A stopped import has no timer to recover a missed retry. In Chromium with simulated lifecycle events and Cable replies, the restored page went from zero active subscriptions to one. |
+| Show who is typing | `TypingNotificationsChannel` supplies the current user. `TypingTracker` expires names after five seconds. | Grail [forwards JSON](../../actioncable/stream.go) after checking access. [Campfire](../../examples/campfire/chat/typing.go) derives the sender inside the publishing transaction. The room tracks authors by ID so one person stopping leaves a namesake visible. The timeout and when to send a stop belong to the editor. |
 | Catch a logout during socket setup | `ApplicationCable::Connection` rechecks sessions every minute because a socket may miss a disconnect during registration | `web/channel.go` supplies the remote identity and a session check. Action Cable runs that check before welcome and on the heartbeat schedule. Grail stops retries on an invalid session. Losing one room instead permits a reconnect to the others. Campfire owns the membership check and `actioncable.Forward` applies it before subscription and each delivery. |
 | Refresh unread rooms | `Message::Broadcasts` queues one job to publish to private user streams | Rails’ `SortedListController` also reorders open directs. Campfire’s `chat/presence.go` selects unread recipients and live direct readers in the post transaction. One private refresh lets `web/assets/room.js` reload the current order and badges without tracking read times per room. Grail batches publication and rolls it back with the post. |
 | Change how long a reader stays present | `Membership::Connectable` sets a shared 60-second deadline. `PresenceChannel` marks the room read on entry and only renews on refresh. | Keep the 50-second heartbeat in `web/assets/room.js` shorter than `presenceLifetime` in `chat/presence.go`. Each tab owns a visit so a late close cannot evict another tab. Both unread and push decisions use its stored deadline. Grail stops streams and runs cleanup once. Campfire chooses how long to wait for SQLite to delete the visit and what a missed heartbeat means. |
@@ -254,12 +249,14 @@ group gallery photos by token without another slice.
 | Share a file | `web_share_controller.js` probes the file with `canShare` and offers a second tap if the first expires. | `storage.ServeDownload` handles filenames and ranges for [Inventory](../../examples/sqlite/original.go) and [Campfire](../../examples/campfire/web/attachments.go). Only Campfire substitutes Share for Download in its installed phone layout. Its [menu and viewer](../../examples/campfire/web/assets/viewer.js) require both a share method and a positive file probe. With only the probe, the [browser test](../../examples/campfire/web/testdata/files.mjs) lost Download. Closing either surface cancels the transfer and discards the pending retry. |
 | Accept a new attachment format | `app/models/message/attachment.rb`, `app/jobs/message/transcode_video_job.rb` | `chat/files.go` owns original bytes and access. `chat/media.go` publishes derivatives and repairs old posts. Keep decoding and download rules in `storage`. As in `config/initializers/max_attachment_size.rb`, browser, bot and import limits come from one setting. Keep `internal/settings` separate from database startup so backup and password recovery can run without chat or valid delivery settings. |
 
-At `8092178f`, the boost frame, query count, bot and Chromium prompt checks
-passed. The isolated HTML and touch inputs preserved 16 🔥 in Chromium
-and WebKit. With Chromium, `go test ./examples/campfire/web -run
-'^TestBrowserComposer$/^boosts_and_emoji$'` remains unresolved. The test
-hit its 30-second deadline and the traced retry timed out opening
-`/rooms/1` before typing.
+The Rails import, presence, unread and message channel suites passed
+26 tests with 61 assertions. Chromium’s `TestBrowserImports` failed on
+the prior build when the restored observer stayed disconnected. With
+the shared client, the observer saw the other tab retry and the worker
+stop the import again. Delivery, bots, room navigation and resubscription
+with Rails’ JavaScript client passed. The boost composer passed in
+Chromium. Isolated HTML and touch inputs preserved 16 🔥 in Chromium
+and WebKit.
 
 ## Development mail previews
 
