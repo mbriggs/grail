@@ -71,7 +71,7 @@ internal/view fuzz
 internal/wirejson
 job pg=TestTransactionalPerformHook sqlite=job/sqlite.TestTransactionalPerformHook parity=TestWorkerCrashRecovery,TestCapacitySchedule fault=TestJobCommitReply crash=TestWorkerCrashRecovery model=TestLeaseSchedule formal=Admission,Replay fuzz leak
 job/sqlite sqlite=TestTransactionalDelivery fault=job.TestWorkerCrashRecovery model=job.TestCapacitySchedule
-mailbox pg=TestReceiptLifecycle sqlite=TestSQLiteReceiptLifecycle parity=TestReceiptParity fault=TestRelayCommitReply transport=TestRelayHeaderMultiplicity fuzz leak
+mailbox pg=TestReceiptLifecycle sqlite=TestSQLiteReceiptLifecycle parity=TestReceiptParity,TestRelayProtocols fault=TestRelayCommitReply,TestRelayProtocols transport=TestRelayHeaderMultiplicity,TestRelayProtocols fuzz leak
 mailer transport=TestRelaySubmission fault=TestRelayHandshakeCancellation fuzz leak
 mailer/deliveries pg=mailer.TestCapture sqlite=mailer.TestSQLiteCapture parity=mailer.TestCaptureParity fault=mailer.TestSQLiteDeliveryAck
 mailer/preview

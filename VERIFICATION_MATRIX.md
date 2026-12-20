@@ -14,7 +14,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `calendar` | 24 | 8 | — | — | — | — | — | — | — | 5 | — | — | — | 0 | 0 |
 | `job` | 287 | 15 | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | ✓ | 3 | 0 |
 | `job/sqlite` | 104 | 6 | — | ✓ | — | ✓ | — | — | — | 0 | — | ✓ | — | 0 | 0 |
-| `mailbox` | 39 | 5 | ✓ | ✓ | ✓ | ✓ | — | ✓ | — | 3 | ✓ | — | — | 4 | 0 |
+| `mailbox` | 40 | 5 | ✓ | ✓ | ✓ | ✓ | — | ✓ | — | 3 | ✓ | — | — | 5 | 0 |
 | `mailer` | 44 | 6 | — | — | — | ✓ | — | ✓ | — | 2 | ✓ | — | — | 0 | 0 |
 | `mailer/deliveries` | 1 | 0 | ✓ | ✓ | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 | 0 |
 | `mailer/preview` | 6 | 2 | — | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |

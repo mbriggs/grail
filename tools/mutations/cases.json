@@ -35,6 +35,7 @@
   ["job/admin_postgres.go", "job.TestDispatchShutdown", "errtree.Only(err, context.Canceled)", "(errtree.Only(err, context.Canceled) || errors.Is(err, context.Canceled))", "events [], want [dispatch_scheduled]"],
   ["job/queue_postgres.go", "job.TestConcurrencyAdmission", "c.digest(queue), c.Limit,", "c.digest(queue), c.Limit+1,", "admission counts"],
   ["job/supervisor_sqlite.go", "job/sqlite.TestSQLiteWorkerReplacement", " AND supervisor=? AND expires_at>`+now, timeout.Milliseconds()", " AND supervisor=?`, timeout.Milliseconds()", "missed registration loss or its cleanup failure"],
+  ["mailbox/inbound.go", "mailbox.TestRelayProtocols", "case err != nil || len(raw) == 0:", "case len(raw) == 0:", "partial relay returned"],
   ["mailbox/mime.go", "mailbox.TestMIMEPublicLimits", "b.parts > b.maxParts", "b.parts > b.maxParts+1", "partial result"],
   ["mailbox/mime.go", "mailbox.TestMIMEPublicLimits", "m.MaxParts > 128", "m.MaxParts > 129", "invalid configuration"],
   ["mailbox/mime.go", "mailbox.TestMIMEPublicLimits", "return save(p)", "_ = save(p); return nil", "2 <nil>"],
