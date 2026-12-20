@@ -130,3 +130,21 @@ func TestMediaContainerBrands(t *testing.T) {
 		}
 	}
 }
+
+type eofUploadFile struct{ *bytes.Reader }
+
+func (eofUploadFile) Close() error { return nil }
+func (f eofUploadFile) ReadAt(p []byte, off int64) (int, error) {
+	n, err := f.Reader.ReadAt(p, off)
+	if n == len(p) {
+		err = io.EOF
+	}
+	return n, err
+}
+func TestMediaTypeFullReadWithEOF(t *testing.T) {
+	u := Upload{File: eofUploadFile{bytes.NewReader([]byte("hello"))}, Size: 5}
+	got, err := u.MediaType()
+	if err != nil || got != "text/plain" {
+		t.Fatalf("type=%q err=%v", got, err)
+	}
+}

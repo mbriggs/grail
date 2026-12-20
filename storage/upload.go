@@ -78,7 +78,8 @@ func (u *Upload) MediaType() (string, error) {
 	}
 	data := make([]byte, min(u.Size, 512))
 	if len(data) > 0 {
-		if _, err := u.ReadAt(data, 0); err != nil {
+		n, err := u.ReadAt(data, 0)
+		if err != nil && !(errors.Is(err, io.EOF) && n == len(data)) {
 			return "", err
 		}
 	}

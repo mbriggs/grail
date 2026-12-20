@@ -125,3 +125,36 @@ func TestDiskNames(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSweepCleansOldFilesInRecentReservation(t *testing.T) {
+	d, key := newDisk(t)
+	if _, err := d.Publish(key, "old.png", strings.NewReader("old"), 10, nil); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-time.Hour)
+	if err := d.Root.Chtimes(key+"/old.png", old, old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Publish(key, "new.png", strings.NewReader("new"), 10, nil); err != nil {
+		t.Fatal(err)
+	}
+	visited := false
+	if err := d.Sweep(time.Now().Add(-time.Minute), func(string) error { visited = true; return nil }, "old.png", "new.png"); err != nil {
+		t.Fatal(err)
+	}
+	if visited {
+		t.Fatal("visited recent reservation")
+	}
+	if _, err := d.Root.Stat(key + "/old.png"); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("old variant remains: %v", err)
+	}
+	f, err := d.Root.Open(key + "/new.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	data, err := io.ReadAll(f)
+	if err != nil || string(data) != "new" {
+		t.Fatalf("recent variant: %q %v", data, err)
+	}
+}

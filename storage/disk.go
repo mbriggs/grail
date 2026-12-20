@@ -85,9 +85,11 @@ func stageFile(f *os.File, src io.Reader, limit int64, check func(io.Reader, int
 		return ErrInvalidUpload
 	}
 	if check != nil {
-		return check(io.NewSectionReader(f, 0, n), n)
+		if err := check(io.NewSectionReader(f, 0, n), n); err != nil {
+			return err
+		}
 	}
-	return nil
+	return f.Sync()
 }
 
 // Sweep visits reservations older than before. Inside visit, exclude
@@ -115,11 +117,10 @@ func (d Disk) Sweep(before time.Time, visit func(key string) error, retired ...s
 		if err != nil {
 			return err
 		}
-		if !old {
-			continue
-		}
-		if err := visit(key); err != nil {
-			return err
+		if old {
+			if err := visit(key); err != nil {
+				return err
+			}
 		}
 		if err := d.clean(key, before, retired); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
