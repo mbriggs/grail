@@ -378,7 +378,7 @@ func TestDeferredPrinter(t *testing.T) {
 	var sent []StockChange
 	stock := Stock{OnChange: func(change StockChange) {
 		sent = append(sent, change)
-		handoff = Labels.Enqueue(ctx, printer, change)
+		handoff = Labels.Submit(ctx, printer, change)
 	}}
 	abort := errors.New("cancel stock edit")
 	_, err = sqlite.Transaction(ctx, shop.DB, func(tx *sqlite.Tx) (int, error) {
@@ -409,7 +409,7 @@ func TestDeferredPrinter(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Retry just the handoff. Repeating the inventory change would be wrong.
-	if err := Labels.Enqueue(ctx, printer, sent[1]); err != nil {
+	if err := Labels.Submit(ctx, printer, sent[1]); err != nil {
 		t.Fatal(err)
 	}
 	var printed []StockChange

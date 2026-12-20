@@ -38,7 +38,7 @@ CREATE TABLE reports(id INTEGER PRIMARY KEY, labels TEXT NOT NULL, price TEXT NO
 	const q Queue[report] = "sales"
 	stop := errors.New("printer offline")
 	for i, tc := range cases {
-		mustOK(t, q.Enqueue(ctx, db, tc))
+		mustOK(t, q.Submit(ctx, db, tc))
 		var calls int
 		var id int64
 		handle := func(ctx context.Context, tx *sqlite.Tx, key int64, r report) error {
@@ -112,7 +112,7 @@ func TestInvalidStoredRangeParks(t *testing.T) {
 		`{"begin":"2024-02-29","exclude_end":false}`,
 		`{"begin":null,"end":"2024-02-29"}`,
 	} {
-		mustOK(t, Queue[json.RawMessage](q).Enqueue(ctx, db, json.RawMessage(raw)))
+		mustOK(t, Queue[json.RawMessage](q).Submit(ctx, db, json.RawMessage(raw)))
 		worked, err := q.Handle(func(context.Context, int64, job.Range[string]) error {
 			t.Error("incomplete bounds reached handler", raw)
 			return nil

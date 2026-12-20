@@ -19,7 +19,7 @@ func TestSubmissionTimes(t *testing.T) {
 	const q Queue[int] = "default"
 	const retry Queue[int] = "retries"
 	at := time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)
-	mustOK(t, q.EnqueueWith(ctx, db, 1, Options{At: at, Priority: 9, Concurrency: job.Concurrency{Key: "task"}}))
+	mustOK(t, q.SubmitWith(ctx, db, 1, Options{At: at, Priority: 9, Concurrency: job.Concurrency{Key: "task"}}))
 	priority := int32(-2)
 	cause := errors.New("resubmit")
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "busy", Match: func(err error) bool { return errors.Is(err, cause) }, Wait: job.Fixed(time.Hour, 0), Priority: &priority, Queue: retry}}}
@@ -69,7 +69,7 @@ func TestLeaseSubmissionTimes(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "lease"
-	mustOK(t, q.Enqueue(ctx, db, 1))
+	mustOK(t, q.Submit(ctx, db, 1))
 	first, err := engine.Take(ctx, db, string(q))
 	mustOK(t, err)
 	mustOK(t, first.Renew(ctx, db))

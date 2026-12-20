@@ -40,14 +40,13 @@ func TestSoak(t *testing.T) {
 		t.Fatal(createErr)
 	}
 	path := fmt.Sprintf("/products/%d", product.ID)
-	producer := job.Producer[int]{Queue: jobs}
 	values := cache.Postgres{DB: db}
 	var sequence, crashes int
 	refresh := func(ctx context.Context, _ string) error {
 		sequence++
 		key := strconv.Itoa(sequence)
 		opts := job.Options{Concurrency: job.Concurrency{Key: "store-refresh", Limit: 1}}
-		if err := producer.EnqueueWith(ctx, db, sequence, opts); err != nil {
+		if err := jobs.SubmitWith(ctx, db, sequence, opts); err != nil {
 			return err
 		}
 		if sequence%3000 == 1 {

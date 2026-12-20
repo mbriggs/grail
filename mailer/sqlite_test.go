@@ -88,7 +88,7 @@ func TestSQLiteDeliveryAck(t *testing.T) {
 	ctx := t.Context()
 	db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
 	const q sqlitejob.Queue[string] = "desk"
-	if err := q.Enqueue(ctx, db, "first"); err != nil {
+	if err := q.Submit(ctx, db, "first"); err != nil {
 		t.Fatal(err)
 	}
 	run := func(sql string) {
@@ -124,7 +124,7 @@ func TestSQLiteDeliveryAck(t *testing.T) {
 	if ok, err := poll(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	if err := q.Enqueue(ctx, db, "second"); err != nil {
+	if err := q.Submit(ctx, db, "second"); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := poll(ctx); !ok || err != nil {
@@ -148,7 +148,7 @@ func TestSQLiteDeliveryMigration(t *testing.T) {
 	}
 	defer testcases.Close(t, db)
 	const q sqlitejob.Queue[int] = "desk"
-	if err := q.Enqueue(ctx, db, 42); err != nil {
+	if err := q.Submit(ctx, db, 42); err != nil {
 		t.Fatal(err)
 	}
 	if err := r.To(ctx, 14); err != nil {
@@ -210,8 +210,8 @@ puts JSON.generate(emails.map { |m| [m.to.first,m.subject,m.body.to_s] })
 		t.Fatal(registerErr)
 	}
 	for _, item := range []string{"previous", "Tea", "Tea", "Coffee"} {
-		if enqueueErr := q.Enqueue(ctx, db, item); enqueueErr != nil {
-			t.Fatal(enqueueErr)
+		if submitErr := q.Submit(ctx, db, item); submitErr != nil {
+			t.Fatal(submitErr)
 		}
 		if ok, pollErr := poll(ctx); !ok || pollErr != nil {
 			t.Fatal(ok, pollErr)

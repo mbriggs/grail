@@ -67,7 +67,7 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 			t.Errorf("batch advanced: %+v", status)
 		}
 	} else {
-		check(t, (Producer[int]{Queue: q}).Enqueue(ctx, db, 1))
+		check(t, q.Submit(ctx, db, 1))
 		r := Runner[int]{Queue: q, Rules: []Rule[int]{{Discard: true, Match: func(error) bool { return true }}}}
 		handlerErr := errors.New("stop this job")
 		if stage != "handler" {
@@ -136,7 +136,7 @@ func TestJobCommitReply(t *testing.T) {
 			_, err := db.Exec(ctx, "CREATE TABLE effects(id bigint UNIQUE DEFERRABLE INITIALLY DEFERRED)")
 			check(t, err)
 			const q Queue[int] = "commit"
-			check(t, (Producer[int]{Queue: q}).Enqueue(ctx, db, 1))
+			check(t, q.Submit(ctx, db, 1))
 			cfg := db.Config().ConnConfig
 			f := &testdb.CommandFault{Drop: testdb.DropNextReply(cfg)}
 			cfg.Tracer = f

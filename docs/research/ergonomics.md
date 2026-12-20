@@ -154,9 +154,24 @@ A short Campfire soak (`GRAIL_SOAK=7s go test -tags=soak -count=1
 connections and one forced worker termination. The worker reclaimed
 the abandoned job and checked each published message position against
 the job sequence.
-Invalid registrations return an error and no runnable poller. Keep the
-transaction explicit with `queue.Enqueue(ctx, tx, value)` for a job
-that must commit with a record change.
+
+Invalid registrations return an error and no runnable poller. SQLite
+requires a `*sqlite.Tx` for `Enqueue`, `EnqueueWith` and `EnqueueAt`, just
+as PostgreSQL requires a `pgx.Tx`. Both engines accept `Submit` and
+`SubmitWith` on a queue or a producer with hooks. Both registration tests
+pin the type of `Enqueue` and verify that an outer rollback removes both
+the directly enqueued job and the job submitted through a savepoint.
+
+The SQLite label benchmark covers a standalone insert, a claim and a
+transactional handler. Three half-second samples on the same shared
+darwin/arm64 host measured 0.727 ms median and 177 allocations per job
+with an implicit insert transaction at `4b37e22e`. Using `Submit` measured
+0.693 ms and 207 allocations. The timing ranges overlap. Opening a managed
+transaction for a standalone submission costs 30 extra allocations here.
+
+```sh
+GOMAXPROCS=2 go test -p 1 -count=3 -run '^$' -benchtime=500ms -benchmem -bench '^BenchmarkLabelTransaction$/^typed$' ./examples/sqlite
+```
 
 ## Outbound requests
 

@@ -39,7 +39,7 @@ func publishPromotions(ctx context.Context, promotions []engine.Promotion) {
 	}
 }
 
-func observeEnqueue(ctx context.Context, queue string, tx sqlite.Execer, bulk int) func(*Options, *error) {
+func observeEnqueue(ctx context.Context, queue string, tx sqlite.DB, bulk int) func(*Options, *error) {
 	o := observer(ctx)
 	if o == nil {
 		return func(*Options, *error) {}

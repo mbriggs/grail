@@ -25,14 +25,14 @@ func TestTypedQueue(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[string] = "labels"
-	if err := Queue[string]("").Enqueue(ctx, db, ""); !errors.Is(err, engine.ErrSchedule) {
+	if err := Queue[string]("").Submit(ctx, db, ""); !errors.Is(err, engine.ErrSchedule) {
 		t.Fatal(err)
 	}
-	if _, ok := errors.AsType[*json.UnsupportedTypeError](Queue[chan int](q).Enqueue(ctx, db, make(chan int))); !ok {
+	if _, ok := errors.AsType[*json.UnsupportedTypeError](Queue[chan int](q).Submit(ctx, db, make(chan int))); !ok {
 		t.Fatal("expected serialization error")
 	}
 	const label = "Tea\x00Coffee"
-	if err := q.Enqueue(ctx, db, label); err != nil {
+	if err := q.Submit(ctx, db, label); err != nil {
 		t.Fatal(err)
 	}
 	first, err := engine.Take(ctx, db, string(q))
@@ -161,13 +161,13 @@ func TestScheduledAttempts(t *testing.T) {
 	db, other := openQueue(t)
 	const queue Queue[string] = "q"
 	due := time.Date(2050, 1, 1, 0, 0, 0, 1, time.UTC)
-	if err := queue.EnqueueAt(ctx, db, "later", due); err != nil {
+	if err := queue.SubmitWith(ctx, db, "later", Options{At: due}); err != nil {
 		t.Fatal(err)
 	}
-	if err := queue.EnqueueAt(ctx, db, "never", due.AddDate(8000, 0, 0)); !errors.Is(err, engine.ErrSchedule) {
+	if err := queue.SubmitWith(ctx, db, "never", Options{At: due.AddDate(8000, 0, 0)}); !errors.Is(err, engine.ErrSchedule) {
 		t.Fatal(err)
 	}
-	if err := queue.Enqueue(ctx, db, "now"); err != nil {
+	if err := queue.Submit(ctx, db, "now"); err != nil {
 		t.Fatal(err)
 	}
 	r := Runner[string]{Queue: queue, Attempts: 2, Wait: time.Hour + 1}
@@ -260,7 +260,7 @@ func TestFailureGeneration(t *testing.T) {
 		}
 	}
 	for i := range 2 {
-		if err := queue.Enqueue(ctx, db, i); err != nil {
+		if err := queue.Submit(ctx, db, i); err != nil {
 			t.Fatal(err)
 		}
 		park()
@@ -314,7 +314,7 @@ func TestPriorityRetry(t *testing.T) {
 	db, other := openQueue(t)
 	const q Queue[int] = "labels"
 	for value, opts := range []Options{{}, {Priority: -2}, {Priority: -2}, {Priority: -5, At: time.Now().Add(time.Hour)}, {Priority: 3}} {
-		if err := q.EnqueueWith(ctx, db, value, opts); err != nil {
+		if err := q.SubmitWith(ctx, db, value, opts); err != nil {
 			t.Fatal(err)
 		}
 	}

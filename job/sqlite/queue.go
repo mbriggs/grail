@@ -31,25 +31,23 @@ type Queue[T any] string
 
 // Submit opens a transaction for a standalone job or a savepoint inside
 // a transaction. Use Enqueue for a job that accompanies a record write.
-func (q Queue[T]) Submit(ctx context.Context, db sqlite.Execer, value T) error {
+func (q Queue[T]) Submit(ctx context.Context, db sqlite.DB, value T) error {
 	return q.SubmitWith(ctx, db, value, Options{})
 }
 
 // SubmitWith schedules a standalone job with the supplied options.
 // An enclosing transaction still decides whether the job commits.
-func (q Queue[T]) SubmitWith(ctx context.Context, db sqlite.Execer, value T, opts Options) error {
-	return Producer[T]{Queue: q}.EnqueueWith(ctx, db, value, opts)
+func (q Queue[T]) SubmitWith(ctx context.Context, db sqlite.DB, value T, opts Options) error {
+	return Producer[T]{Queue: q}.SubmitWith(ctx, db, value, opts)
 }
 
-// Enqueue uses the caller's transaction. Pass a *sqlite.Tx to couple a
-// record write with the job. Older applications can pass a database
-// directly for a standalone insert.
-func (q Queue[T]) Enqueue(ctx context.Context, tx sqlite.Execer, value T) error {
+// Enqueue uses the caller's transaction. A rollback removes the job too.
+func (q Queue[T]) Enqueue(ctx context.Context, tx *sqlite.Tx, value T) error {
 	return q.EnqueueAt(ctx, tx, value, time.Time{})
 }
 
 // EnqueueAt uses the caller's transaction. Zero means immediate.
-func (q Queue[T]) EnqueueAt(ctx context.Context, tx sqlite.Execer, value T, at time.Time) error {
+func (q Queue[T]) EnqueueAt(ctx context.Context, tx *sqlite.Tx, value T, at time.Time) error {
 	return q.EnqueueWith(ctx, tx, value, Options{At: at})
 }
 
@@ -59,12 +57,12 @@ func (q Queue[T]) EnqueueAt(ctx context.Context, tx sqlite.Execer, value T, at t
 type Options = job.Options
 
 // EnqueueWith stores scheduling and priority in the caller's transaction.
-func (q Queue[T]) EnqueueWith(ctx context.Context, tx sqlite.Execer, value T, opts Options) (err error) {
+func (q Queue[T]) EnqueueWith(ctx context.Context, tx *sqlite.Tx, value T, opts Options) (err error) {
 	defer observeEnqueue(ctx, string(q), tx, 0)(&opts, &err)
 	return q.enqueue(ctx, tx, value, opts)
 }
 
-func (q Queue[T]) enqueue(ctx context.Context, tx sqlite.Execer, value T, opts Options) error {
+func (q Queue[T]) enqueue(ctx context.Context, tx *sqlite.Tx, value T, opts Options) error {
 	if q == "" {
 		return engine.ErrSchedule
 	}

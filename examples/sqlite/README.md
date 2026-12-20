@@ -555,7 +555,7 @@ the same transaction. A stale revision or sold-out shelf returns
 `job.ErrAborted`. Refresh the product before offering another print.
 
 ```go
-err := PrintRequest().Enqueue(ctx, db, StockChange{
+err := PrintRequest().Submit(ctx, db, StockChange{
     ProductID: product.ID, Revision: product.LockVersion,
 })
 ```

@@ -96,8 +96,8 @@ func TestReportWindows(t *testing.T) {
 				check(t, err)
 				defer testcases.Close(t, reader)
 				const q sqlitejob.Queue[report] = "stockroom.daily_products"
-				check(t, sqlitejob.Queue[json.RawMessage](q).Enqueue(ctx, writer, stored))
-				enqueue = func(r report) error { return q.Enqueue(ctx, writer, r) }
+				check(t, sqlitejob.Queue[json.RawMessage](q).Submit(ctx, writer, stored))
+				enqueue = func(r report) error { return q.Submit(ctx, writer, r) }
 				registered, registerErr := q.Handle(handle).Poll(reader)
 				if registerErr != nil {
 					t.Fatal(registerErr)
@@ -106,12 +106,8 @@ func TestReportWindows(t *testing.T) {
 			} else {
 				db := storeDB(t)
 				const q job.Queue[report] = "stockroom.daily_products"
-				check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-					return job.Queue[json.RawMessage](q).Enqueue(ctx, tx, stored)
-				}))
-				enqueue = func(r report) error {
-					return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, r) })
-				}
+				check(t, job.Queue[json.RawMessage](q).Submit(ctx, db, stored))
+				enqueue = func(r report) error { return q.Submit(ctx, db, r) }
 				poll = func(ctx context.Context) (bool, error) {
 					return q.WorkOneTx(ctx, db, func(ctx context.Context, _ pgx.Tx, id int64, r report) error {
 						return handle(ctx, id, r)

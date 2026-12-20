@@ -9,8 +9,8 @@ import (
 	"time"
 
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
-	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func mustOK(t testing.TB, err error) {
@@ -40,12 +40,12 @@ func TestConcurrencyAdmission(t *testing.T) {
 			opts.Priority = -1
 		}
 		opts.Concurrency.DiscardOnConflict = v >= 6
-		mustOK(t, q.EnqueueWith(ctx, db, v, opts))
+		mustOK(t, q.SubmitWith(ctx, db, v, opts))
 	}
-	if err := q.EnqueueWith(ctx, db, 9, Options{Concurrency: job.Concurrency{Limit: 2}}); err == nil {
+	if err := q.SubmitWith(ctx, db, 9, Options{Concurrency: job.Concurrency{Limit: 2}}); err == nil {
 		t.Fatal("empty key accepted")
 	}
-	mustOK(t, q.EnqueueWith(ctx, db, 8, Options{Concurrency: job.Concurrency{Key: "account-2"}}))
+	mustOK(t, q.SubmitWith(ctx, db, 8, Options{Concurrency: job.Concurrency{Key: "account-2"}}))
 	checkCounts(t, other, q, job.Stats{Ready: 3, Blocked: 3})
 	var got []int
 	poll := q.Handle(func(ctx context.Context, _ int64, v int) error {
@@ -75,10 +75,10 @@ func TestConcurrencyClear(t *testing.T) {
 		const a Queue[int] = "a"
 		const b Queue[string] = "b"
 		opts := Options{Concurrency: job.Concurrency{Group: "shared", Key: "k"}}
-		mustOK(t, a.EnqueueWith(ctx, db, 1, opts))
-		mustOK(t, a.EnqueueWith(ctx, db, 2, opts))
-		mustOK(t, b.EnqueueWith(ctx, db, "three", opts))
-		mustOK(t, a.Enqueue(ctx, db, 4))
+		mustOK(t, a.SubmitWith(ctx, db, 1, opts))
+		mustOK(t, a.SubmitWith(ctx, db, 2, opts))
+		mustOK(t, b.SubmitWith(ctx, db, "three", opts))
+		mustOK(t, a.Submit(ctx, db, 4))
 		tx, err := db.BeginTx(ctx, nil)
 		mustOK(t, err)
 		n, err := a.ClearReady(ctx, tx)
@@ -114,9 +114,9 @@ func TestConcurrencyExpiry(t *testing.T) {
 	const a Queue[int] = "slow"
 	const b Queue[string] = "fast"
 	opts := Options{Concurrency: job.Concurrency{Key: "x", Group: "both"}}
-	mustOK(t, a.EnqueueWith(ctx, db, 1, opts))
+	mustOK(t, a.SubmitWith(ctx, db, 1, opts))
 	for _, v := range []string{"two", "three"} {
-		mustOK(t, b.EnqueueWith(ctx, db, v, opts))
+		mustOK(t, b.SubmitWith(ctx, db, v, opts))
 	}
 	mustOK(t, a.Pause(ctx, db))
 	expireHolder := func() {
@@ -157,7 +157,7 @@ func TestConcurrencyRetries(t *testing.T) {
 	const q Queue[int] = "reports"
 	opts := Options{Concurrency: job.Concurrency{Key: "customer"}}
 	for _, v := range []int{1, 2, 3} {
-		mustOK(t, q.EnqueueWith(ctx, db, v, opts))
+		mustOK(t, q.SubmitWith(ctx, db, v, opts))
 	}
 	var got []int
 	run := func(want error) {
@@ -201,7 +201,7 @@ func TestConcurrencySchedules(t *testing.T) {
 	opts := Options{Concurrency: job.Concurrency{Key: "printer"}, At: time.Now().Add(time.Hour)}
 	for _, n := range []int32{1, 2, 3} {
 		opts.Priority = -n
-		mustOK(t, q.EnqueueWith(ctx, db, int(n), opts))
+		mustOK(t, q.SubmitWith(ctx, db, int(n), opts))
 	}
 	checkCounts(t, other, q, job.Stats{Scheduled: 3})
 	_, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=1")
@@ -231,7 +231,7 @@ func TestConcurrencyWorkers(t *testing.T) {
 	const a Queue[int] = "labels"
 	const b Queue[string] = "checks"
 	opts := Options{Concurrency: job.Concurrency{Group: "printer", Key: "a"}}
-	mustOK(t, a.EnqueueWith(ctx, db, 1, opts))
+	mustOK(t, a.SubmitWith(ctx, db, 1, opts))
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	done := make(chan error, 1)
@@ -258,9 +258,9 @@ func TestConcurrencyWorkers(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	mustOK(t, b.EnqueueWith(ctx, other, "same", opts))
+	mustOK(t, b.SubmitWith(ctx, other, "same", opts))
 	opts.Concurrency.Key = "b"
-	mustOK(t, b.EnqueueWith(ctx, other, "other", opts))
+	mustOK(t, b.SubmitWith(ctx, other, "other", opts))
 	var got []string
 	poll := b.Handle(func(_ context.Context, _ int64, v string) error { got = append(got, v); return nil }).mustPoll(t, other)
 	for _, want := range []bool{true, false} {
@@ -283,20 +283,20 @@ func TestScheduledConflictPage(t *testing.T) {
 	db, other := openQueue(t)
 	const q Queue[int] = "print"
 	opts := Options{Concurrency: job.Concurrency{Key: "printer"}}
-	mustOK(t, q.EnqueueWith(ctx, db, 1, opts))
+	mustOK(t, q.SubmitWith(ctx, db, 1, opts))
 	first, err := engine.Take(ctx, other, string(q))
 	mustOK(t, err)
 	opts.At = time.Now().Add(time.Hour)
 	opts.Concurrency.DiscardOnConflict = true
-	tx, err := db.BeginTx(ctx, nil)
-	mustOK(t, err)
-	defer testcases.Rollback(t, tx)
-	for i := range 500 {
-		mustOK(t, q.EnqueueWith(ctx, tx, i, opts))
-	}
-	opts.Concurrency.Key = "other"
-	mustOK(t, q.EnqueueWith(ctx, tx, 501, opts))
-	mustOK(t, tx.Commit())
+	mustOK(t, sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		for i := range 500 {
+			if enqueueErr := q.EnqueueWith(ctx, tx, i, opts); enqueueErr != nil {
+				return enqueueErr
+			}
+		}
+		opts.Concurrency.Key = "other"
+		return q.EnqueueWith(ctx, tx, 501, opts)
+	}))
 	checkCounts(t, other, q, job.Stats{Claimed: 1, Scheduled: 501})
 	_, err = db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=1 WHERE token IS NULL")
 	mustOK(t, err)
@@ -314,7 +314,7 @@ func TestConcurrencyCapacityChanges(t *testing.T) {
 	db, _ := openQueue(t)
 	const q Queue[int] = "capacity"
 	for _, limit := range []int32{2, 1, 3} {
-		mustOK(t, q.EnqueueWith(t.Context(), db, 1, Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "shared", Limit: limit}}))
+		mustOK(t, q.SubmitWith(t.Context(), db, 1, Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "shared", Limit: limit}}))
 		var mismatches int
 		mustOK(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM grail_jobs_pending WHERE capacity<>?", limit).Scan(&mismatches))
 		if mismatches != 0 {

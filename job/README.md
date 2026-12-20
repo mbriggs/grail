@@ -23,6 +23,9 @@ if err := restocks.Enqueue(ctx, tx, Restock{ProductID: id}); err != nil {
 }
 ```
 
+`Enqueue`, `EnqueueAt` and `EnqueueWith` require a `pgx.Tx` on PostgreSQL
+or a `*sqlite.Tx` on SQLite. Pass the transaction from the record write.
+
 Use `restocks.Submit(ctx, db, item)` for an independent submission.
 It opens a transaction, or a savepoint when given an active transaction.
 The outer transaction still decides whether the job commits. For a delay
@@ -102,9 +105,12 @@ zone matters. Preserve endpoint inclusion when encoding a range.
 
 ## Enqueue and perform hooks
 
-Use `Producer[T]` for application code around a single enqueue. Bind
-perform hooks to the worker that executes the job. Register the same
-policies on every replica.
+Use `Producer[T]` when a submission needs an `AroundEnqueue` hook.
+Call `Submit` or `SubmitWith` just as you would on a queue. The hook and
+job run in one transaction or savepoint. Skipping the call to `next`
+rolls both back and returns `job.ErrAborted`. Queue bulk writes skip
+per-job hooks. Bind perform hooks to the worker that executes the job.
+Register the same policies on every replica.
 
 ## Selecting queues
 

@@ -117,7 +117,7 @@ func openCrashWorker(t *testing.T, engine, target string) crashWorker {
 		return crashWorker{
 			target: target,
 			enqueue: func(n int) error {
-				return (job.Producer[int]{Queue: queue}).EnqueueWith(ctx, db, n, opts)
+				return queue.SubmitWith(ctx, db, n, opts)
 			},
 			run: func(point string) (bool, error) {
 				if point == "claimed" {
@@ -165,7 +165,7 @@ func openCrashWorker(t *testing.T, engine, target string) crashWorker {
 	}
 	return crashWorker{
 		target:  target,
-		enqueue: func(n int) error { return queue.EnqueueWith(ctx, db, n, opts) },
+		enqueue: func(n int) error { return queue.SubmitWith(ctx, db, n, opts) },
 		run: func(point string) (bool, error) {
 			if point == "claimed" {
 				registered, registerErr := queue.Handle(claim).Poll(db)

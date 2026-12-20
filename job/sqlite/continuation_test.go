@@ -48,7 +48,7 @@ func TestRailsContinuationSequence(t *testing.T) {
 		}
 	})
 	r := Runner[int]{Queue: "probe", Attempts: 1, Resume: &ResumePolicy[int]{}}
-	mustOK(t, r.Queue.Enqueue(ctx, db, 1))
+	mustOK(t, r.Queue.Submit(ctx, db, 1))
 	handle := func(ctx context.Context, id int64, _ int) error {
 		e, ok := job.Current(ctx)
 		if !ok || e.JobID != id || e.Attempt != e.Resumptions+1 {
@@ -155,7 +155,7 @@ func TestContinuationShutdown(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "print"
-	mustOK(t, q.Enqueue(ctx, db, 7))
+	mustOK(t, q.Submit(ctx, db, 7))
 	parent, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
 	r := Runner[int]{Queue: q, Attempts: 1, Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
@@ -192,7 +192,7 @@ func TestContinuationLimits(t *testing.T) {
 	})
 	db, other := openQueue(t)
 	const q Queue[int] = "print"
-	mustOK(t, q.Enqueue(ctx, db, 7))
+	mustOK(t, q.Submit(ctx, db, 7))
 	priority := int32(-99)
 	r := Runner[int]{Queue: q, Attempts: 1, Resume: &ResumePolicy[int]{MaxResumptions: 1, Queue: "resume", Priority: &priority, Wait: job.Fixed(0, 0)}}
 	broken := errors.New("lost connection")
@@ -238,7 +238,7 @@ func TestCheckpointFencing(t *testing.T) {
 	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) { last = e })
 	db, other := openQueue(t)
 	r := Runner[int]{Queue: "scan", Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
-	mustOK(t, r.Queue.Enqueue(ctx, db, 1))
+	mustOK(t, r.Queue.Submit(ctx, db, 1))
 	_, err := db.ExecContext(ctx, `CREATE TABLE copied(page INTEGER PRIMARY KEY);
  CREATE TRIGGER reject_checkpoint BEFORE UPDATE OF continuation ON grail_jobs_pending
  BEGIN SELECT RAISE(ABORT,'checkpoint refused'); END`)
@@ -304,7 +304,7 @@ func TestCheckpointGraceExpiry(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
 	r := Runner[int]{Queue: "scan", Attempts: 1, Resume: &ResumePolicy[int]{}}
-	mustOK(t, r.Queue.Enqueue(ctx, db, 1))
+	mustOK(t, r.Queue.Submit(ctx, db, 1))
 	parent, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
 	handler := func(ctx context.Context, _ int64, _ int) error {

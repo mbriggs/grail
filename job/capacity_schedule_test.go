@@ -31,7 +31,7 @@ func postgresCapacity(t *testing.T) capacityStore {
 	runner := job.Runner[int]{Queue: queue, Rules: []job.Rule[int]{{Name: "park", Attempts: 1, Match: func(error) bool { return true }}}}
 	return capacityStore{
 		enqueue: func(ctx context.Context, n int, opts job.Options) error {
-			return (job.Producer[int]{Queue: queue}).EnqueueWith(ctx, db, n, opts)
+			return queue.SubmitWith(ctx, db, n, opts)
 		},
 		run: func(ctx context.Context, handle func(context.Context, int64, int) error) (bool, error) {
 			return runner.PerformOne(ctx, db, handle)
@@ -67,7 +67,7 @@ func sqliteCapacity(t *testing.T) capacityStore {
 	runner := queues.Runner[int]{Queue: queue, Attempts: 1}
 	return capacityStore{
 		enqueue: func(ctx context.Context, n int, opts job.Options) error {
-			return queue.EnqueueWith(ctx, db, n, opts)
+			return queue.SubmitWith(ctx, db, n, opts)
 		},
 		run: func(ctx context.Context, handle func(context.Context, int64, int) error) (bool, error) {
 			registered, registerErr := runner.Handle(handle).Poll(db)

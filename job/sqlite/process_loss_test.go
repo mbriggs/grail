@@ -32,7 +32,7 @@ func newPrinter(t *testing.T, ctx context.Context, engine string) printer {
 		db, other := openQueue(t)
 		const q Queue[int] = "labels"
 		for i := 1; i <= 3; i++ {
-			mustOK(t, q.EnqueueWith(ctx, db, i, opts))
+			mustOK(t, q.SubmitWith(ctx, db, i, opts))
 		}
 		mustOK(t, other.PingContext(ctx))
 		return printer{

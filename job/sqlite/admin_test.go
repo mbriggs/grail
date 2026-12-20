@@ -15,15 +15,15 @@ func TestPausedClaims(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "labels"
-	if err := q.Enqueue(ctx, db, 1); err != nil {
+	if err := q.Submit(ctx, db, 1); err != nil {
 		t.Fatal(err)
 	}
 	active, err := engine.Take(ctx, db, string(q))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if enqueueErr := q.Enqueue(ctx, db, 2); enqueueErr != nil {
-		t.Fatal(enqueueErr)
+	if submitErr := q.Submit(ctx, db, 2); submitErr != nil {
+		t.Fatal(submitErr)
 	}
 	offline := errors.New("offline")
 	runner := Runner[int]{Queue: q, Attempts: 1}
@@ -43,11 +43,11 @@ func TestPausedClaims(t *testing.T) {
 	if ok, retryErr := q.Retry(ctx, other, failures[0].FailureID); retryErr != nil || !ok {
 		t.Fatal(ok, retryErr)
 	}
-	if enqueueAtErr := q.EnqueueAt(ctx, db, 3, time.Now().Add(time.Hour)); enqueueAtErr != nil {
-		t.Fatal(enqueueAtErr)
+	if submitErr := q.SubmitWith(ctx, db, 3, Options{At: time.Now().Add(time.Hour)}); submitErr != nil {
+		t.Fatal(submitErr)
 	}
-	if enqueueErr := q.Enqueue(ctx, db, 4); enqueueErr != nil {
-		t.Fatal(enqueueErr)
+	if submitErr := q.Submit(ctx, db, 4); submitErr != nil {
+		t.Fatal(submitErr)
 	}
 	if c, takeErr := engine.Take(ctx, db, string(q)); !errors.Is(takeErr, sql.ErrNoRows) {
 		t.Fatal("claimed paused work", active, c, takeErr)
@@ -63,8 +63,8 @@ func TestPausedClaims(t *testing.T) {
 		t.Fatal(finishErr)
 	}
 	const mail Queue[int] = "mail"
-	if enqueueErr := mail.Enqueue(ctx, db, 5); enqueueErr != nil {
-		t.Fatal(enqueueErr)
+	if submitErr := mail.Submit(ctx, db, 5); submitErr != nil {
+		t.Fatal(submitErr)
 	}
 	if ok, pollErr := mail.Handle(func(context.Context, int64, int) error { return nil }).mustPoll(t, other)(ctx); pollErr != nil || !ok {
 		t.Fatal(ok, pollErr)
@@ -101,7 +101,7 @@ func TestQueueLatency(t *testing.T) {
 	db, other := openQueue(t)
 	const q Queue[int] = "print"
 	due := time.Now().Add(-5 * time.Minute).Truncate(time.Millisecond)
-	if err := q.EnqueueAt(ctx, db, 1, due); err != nil {
+	if err := q.SubmitWith(ctx, db, 1, Options{At: due}); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := other.BeginTx(ctx, nil)

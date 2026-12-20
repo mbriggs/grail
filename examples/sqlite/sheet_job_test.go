@@ -96,14 +96,14 @@ func sheetTrace(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	must(Sheets.Enqueue(ctx, db, order))
+	must(Sheets.Submit(ctx, db, order))
 	for i, want := range []error{offline, busy, nil, nil} {
 		if i == 2 {
 			_, err := (Stock{}).Adjust(ctx, db, 1, 2)
 			must(err)
 		}
 		if i == 3 {
-			must(Sheets.Enqueue(ctx, db, order))
+			must(Sheets.Submit(ctx, db, order))
 			_, err := db.ExecContext(ctx, "DELETE FROM placements WHERE product_id=1; DELETE FROM products WHERE id=1")
 			must(err)
 		}
@@ -174,7 +174,7 @@ func TestResolveReference(t *testing.T) {
 	}
 	value := job.Ref[inventory.Product](int64(1))
 	value.Record = &inventory.Product{InventoryCount: 999}
-	if err := q.Enqueue(ctx, db, value); err != nil {
+	if err := q.Submit(ctx, db, value); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := poll(ctx); !ok || !errors.Is(err, temp) || !errors.Is(err, job.ErrDeserialization) {
@@ -186,7 +186,7 @@ func TestResolveReference(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.Enqueue(ctx, db, job.Ref[inventory.Product](int64(404))); err != nil {
+	if err := q.Submit(ctx, db, job.Ref[inventory.Product](int64(404))); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []bool{true, true, false} {

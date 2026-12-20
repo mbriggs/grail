@@ -71,10 +71,10 @@ func TestTransactionalDelivery(t *testing.T) {
 				t.Fatal(worked, err)
 			}
 			if mode == "malformed" {
-				if err := Queue[string](q).Enqueue(ctx, other, "bad"); err != nil {
+				if err := Queue[string](q).Submit(ctx, other, "bad"); err != nil {
 					t.Fatal(err)
 				}
-			} else if err := q.Enqueue(ctx, other, 2); err != nil {
+			} else if err := q.Submit(ctx, other, 2); err != nil {
 				t.Fatal(err)
 			}
 			worked, err := poll(work)
@@ -135,7 +135,7 @@ func TestRejectedLabelCommit(t *testing.T) {
 			REFERENCES stock(revision) DEFERRABLE INITIALLY DEFERRED);`); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.Enqueue(ctx, other, 2); err != nil {
+	if err := q.Submit(ctx, other, 2); err != nil {
 		t.Fatal(err)
 	}
 	var commits, rollbacks, inserts int
@@ -201,7 +201,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	}
 	defer testcases.Close(t, db)
 	const queue Queue[int] = "labels"
-	mustOK(t, queue.Enqueue(ctx, db, 42))
+	mustOK(t, queue.Submit(ctx, db, 42))
 	page := Runner[int]{Queue: queue, Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
 	if worked, pollErr := page.Handle(func(ctx context.Context, _ int64, _ int) error {
 		return job.RunCursor(ctx, job.Step{Name: "page"}, 0, func(c *job.Cursor[int]) error { return c.Pause(1) })
@@ -250,8 +250,8 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 		t.Fatal(n, clearRecurringErr)
 	}
 	mustOK(t, migrations.Migrate(ctx))
-	if enqueueErr := queue.Enqueue(ctx, db, 1); enqueueErr != nil {
-		t.Fatal(enqueueErr)
+	if submitErr := queue.Submit(ctx, db, 1); submitErr != nil {
+		t.Fatal(submitErr)
 	}
 	failure := errors.New("label offline")
 	handle := func(context.Context, *sqlite.Tx, int64, int) error { return failure }
@@ -269,7 +269,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 			expire(t, db)
 		}
 	}
-	mustOK(t, queue.Enqueue(ctx, db, 18))
+	mustOK(t, queue.Submit(ctx, db, 18))
 	named := Runner[int]{Queue: queue, Rules: []Rule[int]{{Name: "printer", Match: func(err error) bool { return errors.Is(err, failure) }, Wait: job.Fixed(0, 0)}}}
 	if worked, pollTxErr := named.HandleTx(handle).mustPoll(t, db)(ctx); !worked || !errors.Is(pollTxErr, failure) {
 		t.Fatal(worked, pollTxErr)
@@ -281,8 +281,8 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if n, clearReadyErr := queue.ClearReady(ctx, db); clearReadyErr != nil || n != 1 {
 		t.Fatal(n, clearReadyErr)
 	}
-	if enqueueWithErr := queue.EnqueueWith(ctx, db, 19, Options{Concurrency: job.Concurrency{Key: "sku"}}); enqueueWithErr != nil {
-		t.Fatal(enqueueWithErr)
+	if submitErr := queue.SubmitWith(ctx, db, 19, Options{Concurrency: job.Concurrency{Key: "sku"}}); submitErr != nil {
+		t.Fatal(submitErr)
 	}
 	if toErr := migrations.To(ctx, 4); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback dropped concurrency", toErr)
@@ -293,8 +293,8 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if n, clearReadyErr := queue.ClearReady(ctx, db); clearReadyErr != nil || n != 1 {
 		t.Fatal(n, clearReadyErr)
 	}
-	if enqueueWithErr := queue.EnqueueWith(ctx, db, 20, Options{Priority: -1}); enqueueWithErr != nil {
-		t.Fatal(enqueueWithErr)
+	if submitErr := queue.SubmitWith(ctx, db, 20, Options{Priority: -1}); submitErr != nil {
+		t.Fatal(submitErr)
 	}
 	if toErr := migrations.To(ctx, 3); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
 		t.Fatal("rollback dropped priority", toErr)
@@ -340,7 +340,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if err := migrations.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := queue.Enqueue(ctx, db, 2); err != nil {
+	if err := queue.Submit(ctx, db, 2); err != nil {
 		t.Fatal(err)
 	}
 }

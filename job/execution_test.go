@@ -23,7 +23,7 @@ func TestMissingHandlerDoesNotClaim(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), testdb.Postgres(t, Migrations())
 	for _, q := range []Queue[int]{"external", "transactional"} {
-		check(t, (Producer[int]{Queue: q}).Enqueue(ctx, db, 1))
+		check(t, q.Submit(ctx, db, 1))
 		var worked bool
 		var err error
 		if q == "external" {

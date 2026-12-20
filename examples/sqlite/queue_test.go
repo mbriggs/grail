@@ -88,8 +88,8 @@ func TestStockJobCrash(t *testing.T) {
 	if _, execErr := db.ExecContext(ctx, "CREATE TABLE printed(revision INTEGER NOT NULL)"); execErr != nil {
 		t.Fatal(execErr)
 	}
-	if enqueueErr := Labels.Enqueue(ctx, db, StockChange{1, 5, 2}); enqueueErr != nil {
-		t.Fatal(enqueueErr)
+	if submitErr := Labels.Submit(ctx, db, StockChange{1, 5, 2}); submitErr != nil {
+		t.Fatal(submitErr)
 	}
 
 	var attempts, printed int
@@ -308,7 +308,7 @@ func TestLabelWorkerShutdown(t *testing.T) {
 			defer testcases.Close(t, db)
 
 			change := StockChange{ProductID: 7, Count: 9, Revision: 2}
-			if err := Labels.Enqueue(ctx, db, change); err != nil {
+			if err := Labels.Submit(ctx, db, change); err != nil {
 				t.Fatal(err)
 			}
 			// Interrupt the last allowed attempt. Only a clean release
@@ -388,8 +388,8 @@ func TestLabelWorkerFailures(t *testing.T) {
 	if scanErr := db.QueryRowContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload) VALUES(?,?) RETURNING id", string(Labels), []byte(`{"product_id":`)).Scan(&invalidID); scanErr != nil {
 		t.Fatal(scanErr)
 	}
-	if enqueueErr := Labels.Enqueue(ctx, db, StockChange{7, 9, 2}); enqueueErr != nil {
-		t.Fatal(enqueueErr)
+	if submitErr := Labels.Submit(ctx, db, StockChange{7, 9, 2}); submitErr != nil {
+		t.Fatal(submitErr)
 	}
 	var events []report.Event
 	ctx = report.WithSubscriber(ctx, "labels", func(_ context.Context, e report.Event) { events = append(events, e) })
@@ -472,7 +472,7 @@ func BenchmarkLabelTransaction(b *testing.B) {
 				}
 			}
 			for b.Loop() {
-				if err := Labels.Enqueue(ctx, db, StockChange{1, 5, 2}); err != nil {
+				if err := Labels.Submit(ctx, db, StockChange{1, 5, 2}); err != nil {
 					b.Fatal(err)
 				}
 				if name != "manual" {

@@ -34,7 +34,7 @@ func TestClearAdmissions(t *testing.T) {
  UPDATE grail_jobs_pending SET failed_at=NULL,available_at=1 WHERE id=3;
  INSERT INTO grail_jobs_pending(queue,payload,available_at) VALUES('labels',X'39',1);
  END`)
-	if err := q.EnqueueAt(ctx, other, 10, time.Now().Add(time.Hour)); err != nil {
+	if err := q.SubmitWith(ctx, other, 10, Options{At: time.Now().Add(time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := q.ClearReadyInBatches(ctx, other, 1); err != nil || n != 2 {

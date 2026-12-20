@@ -3,9 +3,7 @@ package sqlitejob
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
-	"time"
 
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
@@ -30,25 +28,18 @@ type Producer[T any] struct {
 	AroundEnqueue Hook[Entry[T]]
 }
 
-func (p Producer[T]) Enqueue(ctx context.Context, db sqlite.Execer, value T) error {
-	return p.EnqueueWith(ctx, db, value, Options{})
+// Submit wraps a single job with AroundEnqueue.
+func (p Producer[T]) Submit(ctx context.Context, db sqlite.DB, value T) error {
+	return p.SubmitWith(ctx, db, value, Options{})
 }
 
-func (p Producer[T]) EnqueueAt(ctx context.Context, db sqlite.Execer, value T, at time.Time) error {
-	return p.EnqueueWith(ctx, db, value, Options{At: at})
-}
-
-// EnqueueWith opens a transaction on *sql.DB or a savepoint on *sqlite.Tx.
+// SubmitWith opens a transaction or savepoint for the hook and job.
 // Returning nil without calling next rolls back the submission and returns job.ErrAborted.
-func (p Producer[T]) EnqueueWith(ctx context.Context, db sqlite.Execer, value T, opts Options) (err error) {
+func (p Producer[T]) SubmitWith(ctx context.Context, db sqlite.DB, value T, opts Options) (err error) {
 	report := observeEnqueue(ctx, string(p.Queue), db, 0)
 	defer report(&opts, &err)
 	entry := Entry[T]{Value: value, Options: opts}
-	handle, ok := db.(sqlite.DB)
-	if !ok {
-		return errors.New("sqlitejob: producer requires *sql.DB or *sqlite.Tx")
-	}
-	return sqlite.TransactionFunc(ctx, handle, func(tx *sqlite.Tx) error {
+	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		if _, pool := db.(*sql.DB); pool && observer(ctx) != nil {
 			// Observe a durable insert even if a later commit callback panics.
 			if afterCommitErr := sqlite.AfterCommit(tx, func() { report(&opts, &err) }); afterCommitErr != nil {

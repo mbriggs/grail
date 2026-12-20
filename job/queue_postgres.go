@@ -51,7 +51,7 @@ func (q Queue[T]) Submit(ctx context.Context, db record.DB, value T) error {
 // SubmitWith schedules a standalone job with the supplied options.
 // An enclosing transaction still decides whether the job commits.
 func (q Queue[T]) SubmitWith(ctx context.Context, db record.DB, value T, opts Options) error {
-	return Producer[T]{Queue: q}.EnqueueWith(ctx, db, value, opts)
+	return Producer[T]{Queue: q}.SubmitWith(ctx, db, value, opts)
 }
 
 // Enqueue uses the caller's transaction. A rollback removes the job too.
@@ -284,15 +284,14 @@ type Producer[T any] struct {
 	AroundEnqueue Hook[Entry[T]]
 }
 
-func (p Producer[T]) Enqueue(ctx context.Context, db record.DB, value T) error {
-	return p.EnqueueWith(ctx, db, value, Options{})
+// Submit wraps a single job with AroundEnqueue.
+func (p Producer[T]) Submit(ctx context.Context, db record.DB, value T) error {
+	return p.SubmitWith(ctx, db, value, Options{})
 }
 
-func (p Producer[T]) EnqueueAt(ctx context.Context, db record.DB, value T, at time.Time) error {
-	return p.EnqueueWith(ctx, db, value, Options{At: at})
-}
-
-func (p Producer[T]) EnqueueWith(ctx context.Context, db record.DB, value T, opts Options) (err error) {
+// SubmitWith opens a transaction or savepoint for the hook and job.
+// Returning nil without calling next rolls back the submission and returns ErrAborted.
+func (p Producer[T]) SubmitWith(ctx context.Context, db record.DB, value T, opts Options) (err error) {
 	_, nested := db.(pgx.Tx)
 	report := observeEnqueue(ctx, string(p.Queue), 1, Enqueue, nested)
 	defer report(&opts, &err)

@@ -144,7 +144,7 @@ func runSQLiteExec(t *testing.T, mode string) {
 	if err != nil || len(tasks) != 1 || tasks[0].Key != "daily" {
 		t.Fatal(tasks, err)
 	}
-	mustOK(t, execLabels.Enqueue(ctx, db, 7))
+	mustOK(t, execLabels.Submit(ctx, db, 7))
 	worker := services["labels"]
 	if mode == "crash" {
 		rows = waitWorkers(t, ctx, db, func(rows []job.ProcessStatus) bool {

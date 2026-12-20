@@ -34,7 +34,7 @@ func TestRailsIndividualHooks(t *testing.T) {
 		return nil
 	}}
 	for i := range 3 {
-		err := p.Enqueue(ctx, db, i)
+		err := p.Submit(ctx, db, i)
 		if i == 0 && errtree.Exact(err, job.ErrAborted) {
 			continue
 		}
@@ -102,7 +102,7 @@ func TestProducerLifecycle(t *testing.T) {
 	}}
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 		for i, want := range []error{job.ErrAborted, after, nil} {
-			if got := p.EnqueueAt(ctx, tx, i, at); !errtree.Exact(got, want) {
+			if got := p.SubmitWith(ctx, tx, i, Options{At: at}); !errtree.Exact(got, want) {
 				t.Fatalf("%d: %v", i, got)
 			}
 		}
@@ -167,7 +167,7 @@ func TestTransactionalPerformHook(t *testing.T) {
 			return nil
 		}}
 	for _, v := range []int{1, 2} {
-		mustOK(t, r.Queue.Enqueue(ctx, db, v))
+		mustOK(t, r.Queue.Submit(ctx, db, v))
 	}
 	poll := r.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, v int) error {
 		_, err := tx.ExecContext(ctx, "INSERT INTO audit VALUES (?)", v)
@@ -209,7 +209,7 @@ func TestProducerPanics(t *testing.T) {
 					t.Fatalf("panic %v want %s", got, want)
 				}
 			}()
-			_ = p.Enqueue(ctx, db, i)
+			_ = p.Submit(ctx, db, i)
 		}()
 		checkCounts(t, db, p.Queue, job.Stats{Ready: int64(i)})
 	}
@@ -223,10 +223,10 @@ func TestNestedEnqueueAbort(t *testing.T) {
 	ctx := t.Context()
 	child := Producer[int]{Queue: "child", AroundEnqueue: func(context.Context, *sqlite.Tx, *Entry[int], job.Next) error { return nil }}
 	parent := Runner[int]{Queue: "parent", Rules: []Rule[int]{{Name: "child", Match: func(err error) bool { return errors.Is(err, job.ErrAborted) }, Attempts: 2, Wait: job.Fixed(0, 0)}}}
-	mustOK(t, parent.Queue.Enqueue(ctx, db, 1))
+	mustOK(t, parent.Queue.Submit(ctx, db, 1))
 	poll := parent.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, v int) error {
 		if e, _ := job.Current(ctx); e.Attempt == 1 {
-			return child.Enqueue(ctx, tx, v)
+			return child.Submit(ctx, tx, v)
 		}
 		return child.Queue.Enqueue(ctx, tx, v)
 	}).mustPoll(t, db)
@@ -252,7 +252,7 @@ func TestPerformHookPause(t *testing.T) {
 		finished++
 		return nil
 	}}
-	mustOK(t, r.Queue.Enqueue(ctx, db, 1))
+	mustOK(t, r.Queue.Submit(ctx, db, 1))
 	var pages []int
 	poll := r.Handle(func(ctx context.Context, _ int64, v int) error {
 		return job.RunCursor(ctx, job.Step{Name: "page"}, 0, func(c *job.Cursor[int]) error {

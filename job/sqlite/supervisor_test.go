@@ -44,7 +44,7 @@ func TestSQLiteWorkerLifecycle(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	const q Queue[int] = "printer"
-	mustOK(t, q.Enqueue(ctx, db, 7))
+	mustOK(t, q.Submit(ctx, db, 7))
 	var claim, started atomic.Int64
 	parent, stop := context.WithCancel(job.WithObserver(ctx, func(_ context.Context, e job.Event) {
 		switch e.Kind {
@@ -392,7 +392,7 @@ func TestSQLiteServiceContention(t *testing.T) {
 		return nil
 	}}
 	const q Queue[int] = "labels"
-	mustOK(t, q.EnqueueWith(ctx, db, 1, Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer"}}))
+	mustOK(t, q.SubmitWith(ctx, db, 1, Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer"}}))
 	checkCounts(t, db, q, job.Stats{Scheduled: 1})
 	_, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=1")
 	mustOK(t, err)

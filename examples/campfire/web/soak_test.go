@@ -119,7 +119,7 @@ func TestSoak(t *testing.T) {
 	}
 	work := func(ctx context.Context, _ string) error {
 		sequence++
-		if err := jobs.Enqueue(ctx, db, sequence); err != nil {
+		if err := jobs.Submit(ctx, db, sequence); err != nil {
 			return err
 		}
 		if sequence%3000 == 1 {

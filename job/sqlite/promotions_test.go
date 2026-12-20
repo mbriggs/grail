@@ -18,8 +18,8 @@ func TestAutomaticPromotions(t *testing.T) {
 			const a Queue[int] = "labels"
 			const b Queue[int] = "audit"
 			opts := Options{Concurrency: job.Concurrency{Group: "output", Key: "printer"}}
-			mustOK(t, a.EnqueueWith(t.Context(), db, 1, opts))
-			mustOK(t, b.EnqueueWith(t.Context(), db, 2, opts))
+			mustOK(t, a.SubmitWith(t.Context(), db, 1, opts))
+			mustOK(t, b.SubmitWith(t.Context(), db, 2, opts))
 			var id int64
 			mustOK(t, db.QueryRowContext(t.Context(), "SELECT id FROM grail_jobs_pending WHERE admission='blocked'").Scan(&id))
 			var events []job.Event
@@ -151,14 +151,14 @@ func BenchmarkWorkerObservation(b *testing.B) {
 				var opts Options
 				if mode == "handoff" {
 					opts.Concurrency = job.Concurrency{Key: "printer"}
-					if err := q.EnqueueWith(ctx, db, 1, opts); err != nil {
+					if err := q.SubmitWith(ctx, db, 1, opts); err != nil {
 						b.Fatal(err)
 					}
 				}
 				b.ReportAllocs()
 				for b.Loop() {
 					if mode != "idle" {
-						if err := q.EnqueueWith(ctx, db, 1, opts); err != nil {
+						if err := q.SubmitWith(ctx, db, 1, opts); err != nil {
 							b.Fatal(err)
 						}
 					}
@@ -179,7 +179,7 @@ func TestPartialClearPromotions(t *testing.T) {
 	const q Queue[int] = "labels"
 	for _, key := range []string{"one", "two"} {
 		for i := range 2 {
-			mustOK(t, q.EnqueueWith(t.Context(), db, i, Options{Concurrency: job.Concurrency{Key: key}}))
+			mustOK(t, q.SubmitWith(t.Context(), db, i, Options{Concurrency: job.Concurrency{Key: key}}))
 		}
 	}
 	_, err := db.ExecContext(t.Context(), "CREATE TRIGGER reject_second BEFORE DELETE ON grail_jobs_pending WHEN old.id=3 BEGIN SELECT RAISE(ABORT,'second page');END")

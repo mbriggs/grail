@@ -28,7 +28,7 @@ func TestUpgrade(t *testing.T) {
 	limit := job.Concurrency{Group: "products", Key: "Tea"}
 	if os.Getenv("SHOP_STAGE") == "enqueue" {
 		const receipts sqlitejob.Queue[string] = "shop.receipts"
-		if err := receipts.Enqueue(ctx, db, "Coffee"); err != nil {
+		if err := receipts.Submit(ctx, db, "Coffee"); err != nil {
 			t.Fatal(err)
 		}
 		receiptsPoll, registerErr := receipts.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, name string) error {

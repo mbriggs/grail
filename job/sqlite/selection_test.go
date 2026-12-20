@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -21,8 +20,8 @@ func TestIdleClaimsLeaveWriterFree(t *testing.T) {
 	mustOK(t, err)
 	const labels Queue[int] = "labels"
 	const mail Queue[int] = "mail"
-	mustOK(t, Queue[int]("unrelated").Enqueue(ctx, db, 1))
-	mustOK(t, mail.Enqueue(ctx, db, 2))
+	mustOK(t, Queue[int]("unrelated").Submit(ctx, db, 1))
+	mustOK(t, mail.Submit(ctx, db, 2))
 	mustOK(t, mail.Pause(ctx, db))
 	var delivered []int
 	handle := func(_ context.Context, _ int64, value int) error {
@@ -35,19 +34,22 @@ func TestIdleClaimsLeaveWriterFree(t *testing.T) {
 
 	// These jobs belong to the writer until it commits. Unrelated and
 	// paused jobs must not send either poller into a write transaction.
-	tx, err := db.BeginTx(ctx, nil)
-	mustOK(t, err)
-	defer testcases.Rollback(t, tx)
-	mustOK(t, labels.Enqueue(ctx, tx, 3))
-	mustOK(t, labels.Enqueue(ctx, tx, 4))
-	for name, poll := range map[string]job.Poll{"single": single, "selected": selected} {
-		calls()
-		worked, err := poll(ctx)
-		if n := calls(); worked || err != nil || n != 1 {
-			t.Errorf("%s idle poll: worked=%v calls=%d err=%v", name, worked, n, err)
+	mustOK(t, sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		if err := labels.Enqueue(ctx, tx, 3); err != nil {
+			return err
 		}
-	}
-	mustOK(t, tx.Commit())
+		if err := labels.Enqueue(ctx, tx, 4); err != nil {
+			return err
+		}
+		for name, poll := range map[string]job.Poll{"single": single, "selected": selected} {
+			calls()
+			worked, err := poll(ctx)
+			if n := calls(); worked || err != nil || n != 1 {
+				t.Errorf("%s idle poll: worked=%v calls=%d err=%v", name, worked, n, err)
+			}
+		}
+		return nil
+	}))
 	for _, poll := range []job.Poll{selected, single} {
 		if worked, err := poll(ctx); !worked || err != nil {
 			t.Fatal(worked, err)
@@ -72,14 +74,14 @@ func TestSelectedClaims(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check(unknown.EnqueueWith(ctx, db, "leave", Options{Priority: -200}))
-	check(c.EnqueueWith(ctx, db, "wildcard", Options{Priority: -100}))
+	check(unknown.SubmitWith(ctx, db, "leave", Options{Priority: -200}))
+	check(c.SubmitWith(ctx, db, "wildcard", Options{Priority: -100}))
 	check(c.Pause(ctx, db))
-	check(b.Enqueue(ctx, db, "tie"))
-	check(a.Enqueue(ctx, db, 1))
-	check(b.EnqueueWith(ctx, db, "urgent", Options{Priority: -10}))
-	check(a.EnqueueWith(ctx, db, 2, Options{Priority: 5}))
-	check(b.EnqueueWith(ctx, db, "later", Options{Priority: -150, At: time.Now().Add(time.Hour)}))
+	check(b.Submit(ctx, db, "tie"))
+	check(a.Submit(ctx, db, 1))
+	check(b.SubmitWith(ctx, db, "urgent", Options{Priority: -10}))
+	check(a.SubmitWith(ctx, db, 2, Options{Priority: 5}))
+	check(b.SubmitWith(ctx, db, "later", Options{Priority: -150, At: time.Now().Add(time.Hour)}))
 	_, err := db.ExecContext(ctx, "CREATE TABLE printed(value INTEGER)")
 	check(err)
 	var got any
@@ -115,7 +117,7 @@ func TestSelectedClaims(t *testing.T) {
 	}
 	run(all, "urgent", nil)
 	run(all, "tie", nil)
-	check(b.EnqueueWith(ctx, db, "last", Options{Priority: -10}))
+	check(b.SubmitWith(ctx, db, "last", Options{Priority: -10}))
 	check(c.Resume(ctx, other))
 	run(ordered, 1, nil)
 	run(prefix, 2, offline)
@@ -190,6 +192,11 @@ func TestQueueRegistration(t *testing.T) {
 	mustOK(t, err)
 	abort := errors.New("cancel")
 	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		// Enqueue must require a transaction even though Submit accepts a pool.
+		var enqueue func(context.Context, *sqlite.Tx, int) error = inventory.Enqueue
+		if enqueueErr := enqueue(ctx, tx, 8); enqueueErr != nil {
+			return enqueueErr
+		}
 		if submitErr := inventory.Submit(ctx, tx, 9); submitErr != nil {
 			return submitErr
 		}

@@ -349,6 +349,11 @@ func TestQueueRegistration(t *testing.T) {
 	check(t, err)
 	abort := errors.New("cancel")
 	err = record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+		// Enqueue must require a transaction even though Submit accepts a pool.
+		var enqueue func(context.Context, pgx.Tx, int) error = inventory.Enqueue
+		if enqueueErr := enqueue(ctx, tx, 8); enqueueErr != nil {
+			return enqueueErr
+		}
 		if submitErr := inventory.Submit(ctx, tx, 9); submitErr != nil {
 			return submitErr
 		}

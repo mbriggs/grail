@@ -28,7 +28,7 @@ func TestSQLiteSerialization(t *testing.T) {
 		}
 	}
 	const q Queue[refusedArgument] = "labels"
-	check("enqueue", q.Enqueue(ctx, db, v))
+	check("enqueue", q.Submit(ctx, db, v))
 	_, err := Recurring("daily", "@daily", q, v, Options{})
 	check("recurring", err)
 	_, err = Callback(Queue[job.BatchNotification[refusedArgument]]("notify"), v, Options{})
@@ -42,7 +42,7 @@ func TestSQLiteSerialization(t *testing.T) {
 
 	// SQLite stores JSON bytes and can preserve NUL in a string.
 	const text Queue[string] = "text"
-	mustOK(t, text.Enqueue(ctx, db, "a\x00b"))
+	mustOK(t, text.Submit(ctx, db, "a\x00b"))
 	var value string
 	worked, err := text.Handle(func(_ context.Context, _ int64, s string) error { value = s; return nil }).mustPoll(t, db)(ctx)
 	if !worked || err != nil || value != "a\x00b" {

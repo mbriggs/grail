@@ -54,9 +54,9 @@ func TestEnvironmentAttempts(t *testing.T) {
 	db, other := openQueue(t)
 	const q Queue[int] = "reports"
 	const child Queue[int] = "children"
-	mustOK(t, q.Enqueue(scoped(t, eastern), db, 1))
-	mustOK(t, q.Enqueue(scoped(t, tokyo), db, 2))
-	mustOK(t, q.Enqueue(t.Context(), db, 3))
+	mustOK(t, q.Submit(scoped(t, eastern), db, 1))
+	mustOK(t, q.Submit(scoped(t, tokyo), db, 2))
+	mustOK(t, q.Submit(t.Context(), db, 3))
 	parent := job.Environment{Locale: "it", TimeZone: "Europe/Rome", RequestID: "worker"}
 	worker := report.WithFields(scoped(t, parent), report.Fields{"request_id": "worker"})
 	var ids []string
@@ -142,7 +142,7 @@ func TestInvalidEnvironment(t *testing.T) {
 	db, _ := openQueue(t)
 	const q Queue[int] = "reports"
 	ctx := scoped(t, eastern)
-	mustOK(t, q.Enqueue(ctx, db, 1))
+	mustOK(t, q.Submit(ctx, db, 1))
 	_, err := db.ExecContext(ctx, `UPDATE grail_jobs_pending SET environment=CAST('{"timezone":"missing/zone","request_id":"wrong"}' AS BLOB)`)
 	mustOK(t, err)
 	stopped := false
@@ -249,7 +249,7 @@ end`)
 	db, _ := openQueue(t)
 	const q Queue[string] = "probe"
 	for _, env := range []job.Environment{eastern, tokyo} {
-		mustOK(t, q.Enqueue(scoped(t, env), db, "parent"))
+		mustOK(t, q.Submit(scoped(t, env), db, "parent"))
 	}
 	var trace strings.Builder
 	record := func(ctx context.Context, stage string) {
@@ -266,7 +266,7 @@ end`)
 		if stage == "child" {
 			return offline
 		}
-		return q.Enqueue(ctx, db, "child")
+		return q.Submit(ctx, db, "child")
 	}).mustPoll(t, db)
 	for i := range 4 {
 		ok, err := poll(t.Context())

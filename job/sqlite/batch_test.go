@@ -52,8 +52,8 @@ func TestBatchLifecycle(t *testing.T) {
 	checkCounts(t, db, q, job.Stats{})
 	id, err := StartBatch(ctx, db, opts, add)
 	mustOK(t, err)
-	mustOK(t, q.EnqueueWith(ctx, other, 3, Options{Batch: id}))
-	mustOK(t, q.Enqueue(ctx, other, 4))
+	mustOK(t, q.SubmitWith(ctx, other, 3, Options{Batch: id}))
+	mustOK(t, q.Submit(ctx, other, 4))
 	if ok, pollTxErr := q.HandleTx(func(context.Context, *sqlite.Tx, int64, int) error { return nil }).mustPoll(t, db)(ctx); !ok || pollTxErr != nil {
 		t.Fatal(ok, pollTxErr)
 	}
@@ -67,8 +67,8 @@ func TestBatchLifecycle(t *testing.T) {
 	if ok, batchMaintenanceErr := BatchMaintenance(other)(ctx); !ok || batchMaintenanceErr != nil {
 		t.Fatal(ok, batchMaintenanceErr)
 	}
-	if enqueueWithErr := q.EnqueueWith(ctx, db, 5, Options{Batch: id}); !errors.Is(enqueueWithErr, job.ErrBatchFinished) {
-		t.Fatal(enqueueWithErr)
+	if submitErr := q.SubmitWith(ctx, db, 5, Options{Batch: id}); !errors.Is(submitErr, job.ErrBatchFinished) {
+		t.Fatal(submitErr)
 	}
 	b, err = BatchStatus(ctx, db, id)
 	if err != nil || b.State() != job.BatchCompleted || b.Progress() != 100 || b.Completed != 3 {
@@ -188,7 +188,7 @@ func TestBatchRecovery(t *testing.T) {
 	mustOK(t, err)
 	// Both finalizers saw an empty batch. A late addition commits before either writes.
 	const q Queue[int] = "late"
-	mustOK(t, q.EnqueueWith(ctx, db, 1, Options{Batch: id}))
+	mustOK(t, q.SubmitWith(ctx, db, 1, Options{Batch: id}))
 	run := func(pool *sql.DB) (bool, error) {
 		return sqlite.Transaction(ctx, pool, func(tx *sqlite.Tx) (bool, error) { return finish(ctx, tx, id) })
 	}

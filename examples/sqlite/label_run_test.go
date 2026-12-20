@@ -197,11 +197,11 @@ func TestPrintRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, v := range []StockChange{{ProductID: 1}, {ProductID: 3}} {
-		if err := request.Enqueue(ctx, db, v); !errtree.Exact(err, job.ErrAborted) {
+		if err := request.Submit(ctx, db, v); !errtree.Exact(err, job.ErrAborted) {
 			t.Fatal(v, err)
 		}
 	}
-	if err := request.Enqueue(ctx, db, StockChange{ProductID: 1, Count: 999, Revision: p.LockVersion}); err != nil {
+	if err := request.Submit(ctx, db, StockChange{ProductID: 1, Count: 999, Revision: p.LockVersion}); err != nil {
 		t.Fatal(err)
 	}
 	var printed []StockChange

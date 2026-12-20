@@ -28,7 +28,7 @@ func TestNamedRetryBudgets(t *testing.T) {
 		{Name: "network", Attempts: 3, Match: func(err error) bool { return errors.Is(err, timeout) || errors.Is(err, offline) }, Wait: func(n int, _ error) time.Duration { delays = append(delays, n); return 0 }, Queue: slow, Priority: &priority, Report: true},
 		{Name: "quota", Attempts: job.Unlimited, Match: func(err error) bool { return errors.Is(err, quota) }, Wait: job.Fixed(0, 0)},
 	}
-	mustOK(t, q.Enqueue(ctx, db, "document"))
+	mustOK(t, q.Submit(ctx, db, "document"))
 	var id int64
 	run := func(cause error) {
 		t.Helper()
@@ -86,7 +86,7 @@ func TestStopRollbackAndFencing(t *testing.T) {
 	const q Queue[int] = "labels"
 	opts := Options{Concurrency: job.Concurrency{Key: "printer"}}
 	for i := 1; i <= 3; i++ {
-		mustOK(t, q.EnqueueWith(ctx, db, i, opts))
+		mustOK(t, q.SubmitWith(ctx, db, i, opts))
 	}
 	failure := errors.New("offline")
 	var callbacks []string
@@ -153,7 +153,7 @@ func TestRuleBoundaries(t *testing.T) {
 	for _, rule := range []Rule[int]{{Name: "missing"}, {Match: match}, {Match: match, Discard: true, Queue: q}} {
 		Runner[int]{Queue: q, Rules: []Rule[int]{rule}}.Handle(func(context.Context, int64, int) error { return nil }).checkInvalid(t, db)
 	}
-	mustOK(t, Queue[string](q).Enqueue(ctx, db, "invalid"))
+	mustOK(t, Queue[string](q).Submit(ctx, db, "invalid"))
 	var stopped bool
 	rule := Rule[int]{Discard: true, Match: func(e error) bool { return errors.Is(e, job.ErrInvalidPayload) }, Handle: func(_ context.Context, _ *sqlite.Tx, v *int, s job.Stop) error {
 		stopped = true
@@ -166,7 +166,7 @@ func TestRuleBoundaries(t *testing.T) {
 	if ok, err := (Runner[int]{Queue: q, Rules: []Rule[int]{rule}}).Handle(reject).mustPoll(t, db)(ctx); !ok || err != nil || !stopped {
 		t.Fatal(ok, err, stopped)
 	}
-	mustOK(t, q.Enqueue(ctx, db, 10))
+	mustOK(t, q.Submit(ctx, db, 10))
 	for range 2 {
 		c, err := engine.Take(ctx, other, string(q))
 		mustOK(t, err)

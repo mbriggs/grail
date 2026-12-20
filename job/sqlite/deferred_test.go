@@ -69,7 +69,7 @@ func checkDeferred(t *testing.T, want string) {
 					}
 					return next(ctx)
 				}}
-				return p.EnqueueWith(ctx, db, e.Value, e.Options)
+				return p.SubmitWith(ctx, db, e.Value, e.Options)
 			},
 			schedule: func() string {
 				var queue string
@@ -101,7 +101,7 @@ func checkDeferred(t *testing.T, want string) {
 					}
 					return next(ctx)
 				}}
-				return p.EnqueueWith(ctx, db, e.Value, e.Options)
+				return p.SubmitWith(ctx, db, e.Value, e.Options)
 			},
 			schedule: func() string {
 				var queue string

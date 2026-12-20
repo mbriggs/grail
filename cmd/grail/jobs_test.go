@@ -377,7 +377,7 @@ func TestSQLiteJobRecovery(t *testing.T) {
 		}
 	}
 	for range 3 {
-		if err := sqlitejob.Queue[int]("labels").EnqueueWith(ctx, db, 1, sqlitejob.Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer"}}); err != nil {
+		if err := sqlitejob.Queue[int]("labels").SubmitWith(ctx, db, 1, sqlitejob.Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer"}}); err != nil {
 			t.Fatal(err)
 		}
 	}

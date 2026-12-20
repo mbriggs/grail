@@ -22,7 +22,7 @@ func TestDispatchPages(t *testing.T) {
 	opts := Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer", Group: "output"}}
 	for i, q := range []Queue[int]{a, b, b, b, a} {
 		opts.Priority = int32(-i)
-		mustOK(t, q.EnqueueWith(ctx, db, i, opts))
+		mustOK(t, q.SubmitWith(ctx, db, i, opts))
 	}
 	_, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=CASE WHEN id=2 THEN 1 ELSE 2 END WHERE id<5")
 	mustOK(t, err)
@@ -80,13 +80,13 @@ func TestDispatchRecovery(t *testing.T) {
 	const q Queue[int] = "labels"
 	for _, key := range []string{"a", "b"} {
 		for range 2 {
-			mustOK(t, q.EnqueueWith(ctx, db, 1, Options{Concurrency: job.Concurrency{Key: key}}))
+			mustOK(t, q.SubmitWith(ctx, db, 1, Options{Concurrency: job.Concurrency{Key: key}}))
 		}
 	}
 	_, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET reserved_until=0 WHERE reserved_until IS NOT NULL")
 	mustOK(t, err)
 	for range 2 {
-		mustOK(t, q.EnqueueWith(ctx, db, 2, Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "c"}}))
+		mustOK(t, q.SubmitWith(ctx, db, 2, Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "c"}}))
 	}
 	_, err = db.ExecContext(ctx, `UPDATE grail_jobs_pending SET available_at=1 WHERE admission='scheduled';
  CREATE TRIGGER refuse_last BEFORE UPDATE OF admission ON grail_jobs_pending
@@ -131,7 +131,7 @@ func TestDispatcherRun(t *testing.T) {
 	const q Queue[int] = "print"
 	opts := Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer"}}
 	for range 3 {
-		mustOK(t, q.EnqueueWith(ctx, db, 0, opts))
+		mustOK(t, q.SubmitWith(ctx, db, 0, opts))
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	mustOK(t, err)

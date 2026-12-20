@@ -84,9 +84,9 @@ func TestProducerLifecycle(t *testing.T) {
 		for i, want := range []error{ErrAborted, after, nil} {
 			var err error
 			if i == 2 {
-				err = p.EnqueueAt(ctx, tx, i, at)
+				err = p.SubmitWith(ctx, tx, i, Options{At: at})
 			} else {
-				err = p.Enqueue(ctx, tx, i)
+				err = p.Submit(ctx, tx, i)
 			}
 			if !errors.Is(err, want) {
 				t.Fatalf("%d: %v", i, err)
@@ -181,7 +181,7 @@ func TestExternalPerformHook(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "external"
-	check(t, Producer[int]{Queue: q}.Enqueue(ctx, db, 1))
+	check(t, q.Submit(ctx, db, 1))
 	r := Runner[int]{Queue: q, AroundPerform: func(ctx context.Context, tx pgx.Tx, v *int, next Next) error {
 		if tx != nil {
 			t.Fatal("external hook has transaction")
@@ -227,7 +227,7 @@ func TestProducerPanics(t *testing.T) {
 					t.Fatal(v)
 				}
 			}()
-			_ = p.Enqueue(ctx, db, i+1)
+			_ = p.Submit(ctx, db, i+1)
 		}()
 	}
 	checkKinds(t, *events, Enqueue, Enqueue)
@@ -246,7 +246,7 @@ func TestNestedEnqueueAbortFollowsParentPolicy(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	parent := Producer[int]{Queue: "parent"}
-	check(t, parent.Enqueue(ctx, db, 1))
+	check(t, parent.Submit(ctx, db, 1))
 	child := Producer[int]{Queue: "child", AroundEnqueue: func(context.Context, pgx.Tx, *Entry[int], Next) error {
 		return nil
 	}}
@@ -254,7 +254,7 @@ func TestNestedEnqueueAbortFollowsParentPolicy(t *testing.T) {
 		return next(ctx)
 	}, Rules: []Rule[int]{{Name: "child", Match: func(err error) bool { return errors.Is(err, ErrAborted) }}}}
 	worked, err := runner.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, v int) error {
-		return child.Enqueue(ctx, tx, v)
+		return child.Submit(ctx, tx, v)
 	})
 	if !worked || !errors.Is(err, ErrAborted) {
 		t.Fatal(worked, err)

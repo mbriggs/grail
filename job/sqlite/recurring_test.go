@@ -218,7 +218,7 @@ func TestRecurringConflict(t *testing.T) {
 	ctx := t.Context()
 	db, _ := openQueue(t)
 	opts := Options{Concurrency: job.Concurrency{Group: "keys", Key: "one", DiscardOnConflict: true}}
-	mustOK(t, Queue[int]("other").EnqueueWith(ctx, db, 7, opts))
+	mustOK(t, Queue[int]("other").SubmitWith(ctx, db, 7, opts))
 	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "daily", "@daily", 1, opts)}}
 	mustOK(t, s.Sync(ctx, db))
 	setDue(t, db, time.Unix(0, 0))
