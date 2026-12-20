@@ -124,7 +124,7 @@ generic types need an explicit prefix.
 | `listing[name]=Tea` | Keep the previous quantity and featured flag |
 | `listing[featured]=0&listing[featured]=1` | Check the box |
 | `{"quantity":null}` | Clear the nullable quantity |
-| `listing[quantity]=` | Reject the empty integer |
+| `listing[quantity]=` | Clear the nullable quantity |
 | `{"owner_id":1}` | Ignore the unpermitted key and reject the empty edit |
 
 Supported types are string, bool, int, int16, int32, int64, finite float64, a calendar date
