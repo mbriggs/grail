@@ -116,7 +116,7 @@ CREATE TABLE grail_jobs_deliveries (
  reference_ids TEXT CHECK (json_type(reference_ids)='array'),
  auto_reply INTEGER NOT NULL CHECK (auto_reply IN (0,1)),
  delivered_at INTEGER NOT NULL DEFAULT (CAST(unixepoch('subsec')*1000000 AS INTEGER))
-) STRICT
+, headers TEXT CHECK (json_type(headers)='array')) STRICT
 ;
 CREATE TABLE accounts (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -615,3 +615,4 @@ INSERT INTO schema_migrations(version) VALUES (20261218104500);
 INSERT INTO schema_migrations(version) VALUES (20261218110000);
 INSERT INTO schema_migrations(version) VALUES (20261219000000);
 INSERT INTO schema_migrations(version) VALUES (20261220000000);
+INSERT INTO schema_migrations(version) VALUES (20261220010000);

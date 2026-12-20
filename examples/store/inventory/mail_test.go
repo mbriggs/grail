@@ -72,6 +72,9 @@ func TestRestockMail(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
+		if link := msg.Header.Get("List-Unsubscribe"); link != "<mailto:"+msg.Header.Get("Reply-To")+">" || msg.Header.Get("List-Unsubscribe-Post") != "" {
+			t.Error("unsubscribe header does not use the reply mailbox")
+		}
 		subject, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
 		if err != nil || subject != name+" is back in stock" || msg.Header.Get("To") != recipient {
 			t.Errorf("unexpected headers %v: %v", msg.Header, err)
@@ -600,6 +603,9 @@ func TestRestockDisplaySender(t *testing.T) {
 	msg, err := m.Sample()
 	if err != nil || msg.From.Name != "Stockroom" || msg.ID != "preview@shop.example" || msg.ReplyTo.Address != "stop+preview@shop.example" {
 		t.Fatal(msg, err)
+	}
+	if len(msg.Headers) != 1 || msg.Headers[0] != (mailer.Header{Name: "List-Unsubscribe", Value: "<mailto:stop+preview@shop.example>"}) {
+		t.Fatal(msg.Headers)
 	}
 	if _, err := msg.Encode(time.Now()); err != nil {
 		t.Fatal(err)

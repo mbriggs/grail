@@ -84,6 +84,30 @@ port and strips a trailing slash. Append an application path such as
 Keep the host independent of incoming request headers.
 See [Campfire’s account emails](../examples/campfire/accounts/account_mailer.go).
 
+## Additional headers
+
+Use `Headers` to add application fields in order. The same message can go
+to the local mailbox, a file or SMTP.
+
+```go
+msg.Headers = []mailer.Header{
+    {Name: "List-Unsubscribe", Value: "<mailto:leave+42@shop.example>"},
+    {Name: "X-Order", Value: "42"},
+}
+```
+
+Use a unique name with ASCII letters, digits and internal hyphens.
+Values must be printable ASCII on one line with no surrounding whitespace.
+The full line including the name and separator must fit 998 bytes.
+Use the message fields for addresses, subject and threading. Grail reserves
+those names along with MIME and transport headers. Capture and delivery
+reject invalid fields before writing a message.
+
+Stockroom routes unsubscribe mail through its inbound mailbox.
+Only add `List-Unsubscribe-Post: List-Unsubscribe=One-Click` if the
+corresponding HTTPS URL accepts the prescribed POST and the sender signs
+both headers as described in [RFC 8058](https://www.rfc-editor.org/rfc/rfc8058.html#section-3.1).
+
 ## Inline images
 
 Create the attachment before rendering. Pass that same value to the HTML
@@ -181,8 +205,8 @@ private directory. For SMTP leave it unset and set `SMTP_ADDRESS` to a
 host name. The worker checks settings at startup and connects on each
 send. A successful configuration check says nothing about reachability.
 
-The default is STARTTLS on port 587. For implicit TLS set `SMTP_TLS=true`
-and specify the relay port in `SMTP_PORT`, usually 465. Both modes require
+The default is STARTTLS on port 587. Set `SMTP_TLS=true` for implicit TLS
+on port 465. Use `SMTP_PORT` to override either default. Both modes require
 a trusted certificate for the configured host. Set `SMTP_DOMAIN` for a
 custom EHLO name. For PLAIN authentication supply both `SMTP_USERNAME`
 and `SMTP_PASSWORD`. Omit both for an unauthenticated relay. Each submission

@@ -15,7 +15,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `job` | 70 | 15 | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | ✓ | 0 |
 | `job/sqlite` | 95 | 6 | — | ✓ | ✓ | — | — | 0 | — | ✓ | — | 0 |
 | `mailbox` | 31 | 5 | ✓ | ✓ | ✓ | ✓ | — | 3 | ✓ | — | — | 0 |
-| `mailer` | 32 | 6 | — | — | — | ✓ | — | 2 | ✓ | — | — | 0 |
+| `mailer` | 34 | 6 | — | — | — | ✓ | — | 2 | ✓ | — | — | 0 |
 | `mailer/deliveries` | 1 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `mailer/preview` | 3 | 2 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `migrate` | 20 | 0 | ✓ | ✓ | ✓ | — | ✓ | 4 | — | — | — | 0 |

@@ -70,6 +70,9 @@ func (m RestockMailer) message(e restock, base string) (mailer.Message, error) {
 	}
 	msg := sender.Message(e.MessageID, s.Email, subjectName(e.ProductID, e.Name)+" is back in stock")
 	msg.ReplyTo = mail.Address{Address: "stop+" + s.Token + "@" + sender.Domain()}
+	msg.Headers = []mailer.Header{{
+		Name: "List-Unsubscribe", Value: "<mailto:stop+" + url.QueryEscape(s.Token) + "@" + sender.Domain() + ">",
+	}}
 	return views.Render(m, page, msg)
 }
 

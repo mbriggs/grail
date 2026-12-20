@@ -502,6 +502,8 @@ github.com/mbriggs/grail/mailbox.TestBounceMarkers
 github.com/mbriggs/grail/mailer.TestHTTPSOrigin
 github.com/mbriggs/grail/mailer.TestParseSender
 github.com/mbriggs/grail/mailer.TestAutoReplyMigration
+github.com/mbriggs/grail/mailer.TestDeliveryHeaderMigration
+github.com/mbriggs/grail/mailer.TestMessageHeaders
 github.com/mbriggs/grail/mailbox.TestMailboxReports
 github.com/mbriggs/grail/mailbox.TestRelayReport
 github.com/mbriggs/grail/mailbox.TestUnmanagedAttemptReport

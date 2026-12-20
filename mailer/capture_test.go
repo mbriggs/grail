@@ -313,6 +313,33 @@ func TestThreadMigration(t *testing.T) {
 	}
 }
 
+func TestDeliveryHeaderMigration(t *testing.T) {
+	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
+	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
+	m := ticketReply()
+	m.Headers = []mailer.Header{}
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, 1, m) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.To(ctx, 7); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	m.Headers = []mailer.Header{{Name: "X-Desk", Value: "support"}}
+	if err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, 2, m) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.To(ctx, 7); err == nil || !strings.Contains(err.Error(), "custom headers") {
+		t.Fatal(err)
+	}
+	got, err := deliveries.All(ctx, db)
+	if err != nil || len(got) != 2 || !reflect.DeepEqual(got[0], ticketReply()) || !reflect.DeepEqual(got[1], m) {
+		t.Fatal(err, got)
+	}
+}
+
 func TestAutoReplyMigration(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
 	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
@@ -331,6 +358,9 @@ func TestAutoReplyMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := r.To(ctx, 4); err == nil || !strings.Contains(err.Error(), "automatic replies") {
+		t.Fatal(err)
+	}
+	if err := r.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	got, err := deliveries.All(ctx, db)

@@ -27,13 +27,21 @@ import (
 // Encode also requires From and a stable ID in local@domain form.
 type Message struct {
 	From, ReplyTo     mail.Address
-	To, Cc, Bcc       []mail.Address
 	ID, Subject, Body string
-	AutoReply         bool     // Mark an automatic response and use a null SMTP reverse path.
-	InReplyTo         string   // Bare parent message ID.
-	References        []string // Bare ancestor IDs, oldest first.
+	InReplyTo         string // Bare parent message ID.
 	HTML              template.HTML
+	To, Cc, Bcc       []mail.Address
+	References        []string // Bare ancestor IDs, oldest first.
+	Headers           []Header // Additional headers, emitted in order.
 	Attachments       []Attachment
+	AutoReply         bool // Mark an automatic response and use a null SMTP reverse path.
+}
+
+// Header adds a single field to a message. Names use ASCII letters, digits
+// and hyphens. Values use printable ASCII without leading or trailing spaces.
+// The sender, recipients, threading, MIME and transport headers are reserved.
+type Header struct {
+	Name, Value string
 }
 
 type Attachment struct {
@@ -138,6 +146,9 @@ func (m Message) encode(at time.Time, headers string) ([]byte, error) {
 	if err := m.checkThread(); err != nil {
 		return nil, err
 	}
+	if err := m.checkHeaders(); err != nil {
+		return nil, err
+	}
 	from, err := address(m.From.Address, m.From.Name)
 	if err != nil {
 		return nil, err
@@ -164,6 +175,9 @@ func (m Message) encode(at time.Time, headers string) ([]byte, error) {
 	}
 	if len(m.References) > 0 {
 		fmt.Fprintf(&out, "References: <%s>\r\n", strings.Join(m.References, ">\r\n <"))
+	}
+	for _, field := range m.Headers {
+		fmt.Fprintf(&out, "%s: %s\r\n", field.Name, field.Value)
 	}
 	if err := m.writeParts(&out); err != nil {
 		return nil, err
@@ -392,7 +406,7 @@ func nonASCII(s string) bool {
 	return len(s) != utf8.RuneCountInString(s)
 }
 
-// CheckCapture validates recipients, thread identifiers, inline references
+// CheckCapture validates recipients, headers, thread identifiers, inline references
 // and attachment text for local capture. Encode also checks transport fields
 // such as the sender and message ID.
 func (m Message) CheckCapture() error {
@@ -400,6 +414,9 @@ func (m Message) CheckCapture() error {
 		return err
 	}
 	if err := m.checkThread(); err != nil {
+		return err
+	}
+	if err := m.checkHeaders(); err != nil {
 		return err
 	}
 	if _, err := m.inlineCount(); err != nil {

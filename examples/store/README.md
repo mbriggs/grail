@@ -189,6 +189,9 @@ Batch failure summaries still go to the local mailbox.
 Restart all workers together when changing transport. Local and remote
 workers compete for the same jobs. Keep the sender domain stable because
 it determines the Message-ID and which reply addresses the worker accepts.
+The `List-Unsubscribe` mail link uses the same per-subscription address as
+`Reply-To`. Route mail to that domain into the inbound mailbox. The browser
+link still requires confirmation before removing a subscription.
 
 Stockroom uses the product ID in mail subjects when the name contains
 control characters or exceeds 128 UTF-8 bytes. This leaves space for MIME

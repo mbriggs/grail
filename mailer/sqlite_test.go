@@ -33,12 +33,14 @@ func TestSQLiteCapture(t *testing.T) {
 	rich.From.Name, rich.ReplyTo.Address, rich.ReplyTo.Name = "Desk", "reply@example.org", "Help"
 	rich.HTML, rich.AutoReply = "<b>private markup</b>", true
 	rich.InReplyTo, rich.References = "prior@example.org", []string{"root@example.org", "prior@example.org"}
+	rich.Headers = []mailer.Header{{Name: "List-Unsubscribe", Value: "<mailto:leave+private@example.org>"}, {Name: "X-Ref", Value: "private-id"}}
 	rich.Attachments = []mailer.Attachment{mailer.Inline("pixel.png", "image/png", []byte{0, 255}), {Name: "private.txt", Type: "text/plain", Data: []byte("private data")}}
 	want := []mailer.Message{{To: []mail.Address{{Address: "one@example.org", Name: "First"}}, Subject: "Tea", Body: "Ready"}, rich, {To: []mail.Address{{Address: "two@example.org"}}, Subject: "HTML", HTML: "<p>private</p>"}}
 	for i := len(want) - 1; i >= 0; i-- {
 		m := want[i]
 		if i == 0 {
 			m.Attachments = []mailer.Attachment{}
+			m.Headers = []mailer.Header{}
 		}
 		id := int64(i + 1)
 		if _, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) { return struct{}{}, deliveries.CaptureSQLite(ctx, tx, id, m) }); err != nil {
@@ -151,7 +153,7 @@ func TestSQLiteDeliveryMigration(t *testing.T) {
 	if err := q.Submit(ctx, db, 42); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.To(ctx, 14); err != nil {
+	if err := r.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	poll, registerErr := q.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, n int) error {
@@ -166,7 +168,18 @@ func TestSQLiteDeliveryMigration(t *testing.T) {
 	if err := r.To(ctx, 13); err == nil {
 		t.Fatal("dropped captured mail")
 	}
-	if got, err := deliveries.AllSQLite(ctx, db); err != nil || len(got) != 1 {
+	if err := r.Migrate(ctx); err != nil {
+		t.Fatal(err)
+	}
+	m := ticketReply()
+	m.Headers = []mailer.Header{{Name: "X-Desk", Value: "support"}}
+	if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return deliveries.CaptureSQLite(ctx, tx, 2, m) }); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.To(ctx, 16); err == nil || !strings.Contains(err.Error(), "empty = 1") {
+		t.Fatalf("expected header rollback guard, got %v", err)
+	}
+	if got, err := deliveries.AllSQLite(ctx, db); err != nil || len(got) != 2 || got[0].Headers != nil || !reflect.DeepEqual(got[1], m) {
 		t.Fatal(got, err)
 	}
 	if _, err := db.ExecContext(ctx, "DELETE FROM grail_jobs_deliveries"); err != nil {
