@@ -21,7 +21,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `migrate` | 17 | 0 | ✓ | ✓ | ✓ | — | ✓ | 4 | — | — | — | 0 |
 | `model` | 5 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `params` | 14 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
-| `publichttp` | 6 | 0 | — | — | ✓ | ✓ | — | 1 | ✓ | — | — | 0 |
+| `publichttp` | 10 | 0 | — | — | ✓ | ✓ | — | 1 | ✓ | — | — | 0 |
 | `record` | 54 | 43 | ✓ | ✓ | ✓ | — | — | 0 | — | ✓ | — | 0 |
 | `record/core` | 1 | 0 | — | — | ✓ | — | — | 0 | — | — | — | 0 |
 | `record/sqlite` | 19 | 0 | — | ✓ | ✓ | — | — | 1 | ✓ | — | — | 0 |
@@ -61,7 +61,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `examples/campfire/internal/rendercache` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/internal/settings` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/internal/webp` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `examples/campfire/opengraph` | 9 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `examples/campfire/opengraph` | 10 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `examples/campfire/web` | 121 | 55 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/web/channels` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/web/controllers` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |

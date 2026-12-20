@@ -8,6 +8,13 @@ the embedded IPv4 address must also pass the public address checks.
 Each redirect goes through the same check. Environment proxies and
 connection reuse are disabled.
 
+The client accepts ports 80 and 443, follows up to five redirects and
+rejects a move from HTTPS to HTTP. It clears all headers on each hop,
+including the Referer, and refuses to replay request bodies. The default
+response limit is 5 MiB. A larger declared body fails at `Do`. If a stream
+exceeds the limit, the reader returns an `*http.MaxBytesError`. Read to
+EOF and check the error before using the bytes. Close the body on success.
+
 This example rejects a local destination before connecting.
 
 ```go
@@ -32,20 +39,40 @@ func main() {
 }
 ```
 
+## Choose limits
+
+```go
+client := publichttp.Options{
+    Timeout: 10 * time.Second,
+    MaxBytes: 1 << 20,
+    MaxRedirects: 2,
+    RequireAbsoluteRedirects: true,
+}.Client()
+```
+
+A negative redirect limit disables redirects. The default accepts both
+absolute and relative destinations. Keep the default transport to get
+address checks on every hop. For a custom DNS resolver, set the
+`Transport` field to a `publichttp.Transport{LookupNetIP: lookup}`.
+An arbitrary replacement such as `http.DefaultTransport` bypasses the
+address checks. Keep the cookie jar unset.
+
 The client timeout covers redirects and body reads. A nonpositive value
 selects seven seconds. For a custom `Transport`, set an overall deadline.
 DNS uses that deadline when present. Other
 operations and lookups without a deadline default to seven seconds.
 Set `Transport.Timeout` to cap each operation, including DNS. A custom
 resolver must honor its context.
-Limit response bytes while reading. Decide which hosts, ports, redirects
-and media types the application accepts. Keep credentials out of these
+When using a bare `Transport`, set your own port, redirect and response
+size policy. Check which media types the application accepts. Keep credentials out of these
 requests and avoid logging pasted URLs. Public IPs can still route to
 internal services on your network. Enforce deployment-specific rules at
 the network boundary.
 
 [Campfire](../examples/campfire/opengraph/fetch.go) skips the preview on
-failure. Its [push worker](../examples/campfire/cmd/worker/provider.go)
+failure. File [imports](../examples/campfire/imports/download.go) permit
+relative redirects and spool each response within a separate size budget.
+The [push worker](../examples/campfire/cmd/worker/provider.go)
 uses the same address policy with an allowlist and passes the approved
 IP directly to [webpush](../webpush/README.md). A second DNS lookup
 could give a different answer.

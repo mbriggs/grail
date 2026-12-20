@@ -64,25 +64,17 @@ func remote(raw string) bool {
 }
 
 func download(ctx context.Context, tr http.RoundTripper, file File, limit int64) *storage.Upload {
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", file.URL, nil)
 	if err != nil {
 		return nil
 	}
-	client := http.Client{Transport: tr, CheckRedirect: func(next *http.Request, via []*http.Request) error {
-		next.Header.Del("Referer")
-		if len(via) > 5 {
-			return errors.New("too many redirects")
-		}
-		return nil
-	}}
+	client := publichttp.Options{Transport: tr, Timeout: 5 * time.Minute, MaxBytes: limit}.Client()
 	res, err := client.Do(req)
 	if err != nil {
 		return nil
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK || res.ContentLength > limit {
+	if res.StatusCode != http.StatusOK {
 		return nil
 	}
 	kind, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))

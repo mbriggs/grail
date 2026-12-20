@@ -40,14 +40,18 @@ func fetch(ctx context.Context, raw string, tr transport) *Preview {
 			u.Host = "fxtwitter.com"
 		}
 	}
-	p := page(ctx, tr, u.String())
+	client := publichttp.Options{
+		Transport: tr, Timeout: 10 * time.Second, MaxBytes: maxBody,
+		MaxRedirects: 9, RequireAbsoluteRedirects: true,
+	}.Client()
+	p := page(ctx, client, u.String())
 	if p.Title == "" || p.Description == "" {
 		return nil
 	}
 	if !canonical(ctx, tr, p.URL) {
 		p.URL = raw
 	}
-	if !image(ctx, tr, p.Image) {
+	if !image(ctx, client, p.Image) {
 		p.Image = ""
 	}
 	if ctx.Err() != nil {
@@ -73,52 +77,42 @@ func canonical(ctx context.Context, tr transport, raw string) bool {
 	return err == nil
 }
 
-func request(ctx context.Context, tr transport, method, raw string) *http.Response {
-	for range 10 {
-		req, err := http.NewRequestWithContext(ctx, method, raw, nil)
-		if err != nil || ctx.Err() != nil {
-			return nil
-		}
-		res, err := tr.RoundTrip(req)
-		if err != nil {
-			return nil
-		}
-		if res.StatusCode/100 != 3 {
-			return res
-		}
-		res.Body.Close()
-		raw = res.Header.Get("Location")
-		if location(raw) == nil {
-			return nil
-		}
+func request(ctx context.Context, client *http.Client, method, raw string) *http.Response {
+	req, err := http.NewRequestWithContext(ctx, method, raw, nil)
+	if err != nil || ctx.Err() != nil {
+		return nil
 	}
-	return nil
+	res, err := client.Do(req)
+	if err != nil {
+		return nil
+	}
+	return res
 }
 
 const maxBody = 5 << 20
 
-func page(ctx context.Context, tr transport, raw string) Preview {
-	res := request(ctx, tr, "GET", raw)
+func page(ctx context.Context, client *http.Client, raw string) Preview {
+	res := request(ctx, client, "GET", raw)
 	if res == nil {
 		return Preview{}
 	}
 	defer res.Body.Close()
 	kind, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
-	if res.StatusCode != 200 || kind != "text/html" || res.ContentLength > maxBody {
+	if res.StatusCode != 200 || kind != "text/html" {
 		return Preview{}
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxBody+1))
-	if err != nil || len(data) > maxBody {
+	data, err := io.ReadAll(res.Body)
+	if err != nil {
 		return Preview{}
 	}
 	return document(data)
 }
 
-func image(ctx context.Context, tr transport, raw string) bool {
+func image(ctx context.Context, client *http.Client, raw string) bool {
 	if location(raw) == nil {
 		return false
 	}
-	res := request(ctx, tr, "HEAD", raw)
+	res := request(ctx, client, "HEAD", raw)
 	if res == nil {
 		return false
 	}

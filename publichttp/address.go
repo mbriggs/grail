@@ -1,5 +1,5 @@
 // Package publichttp resolves public destinations and pins HTTP requests to
-// the checked address. Callers choose URL, redirect, time and body limits.
+// the checked address. Use Options.Client for bounded downloads.
 package publichttp
 
 import (

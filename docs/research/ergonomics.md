@@ -12,8 +12,8 @@ as open. A passing generator test alone cannot establish developer productivity.
 | Nested location form under 60 lines | The dynamic pack and barcode form takes 59 nonblank Go lines including validation and parent wiring. Both database adapters enforce owner and version on Sync. | Browser edits and three Rails comparisons passed. The fixed warehouse slots have separate concurrency rules. |
 | No unchecked application SQL in Campfire | 119 checked statements across accounts (40), chat (68), demo (7) and database maintenance (4). All four views have SQL callers. Settings use a named struct plus a separate user ID. | The race suite passed for compact records. Browser tests for the subsequent settings change passed in Chromium. Keep checking for new inline SQL. |
 | No defensive controller guards | 26 matches removed. Stockroom and Campfire fault injection still distinguish failed cleanup from a normal rejection. | Keep scanning generated controllers and applications. |
-| Consistent adapters, transactions, logging and JSON | Both transaction adapters expose the same rollback error. SQLite scaffolds use sqlite.ErrStale. No handwritten production Go files in Campfire or the SQLite example import record/core. Generated apps and Stockroom use web.App for browser requests. JSON v2 adoption landed in 0e674a8e. | Verify driver isolation and serialization, logging and transaction contracts across packages. |
-| Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. [Photo storage](#photo-storage) fell from 831 to 613 lines of Go. The [gallery editor](#gallery-editor) fell from 684 to 427 lines of Go. Measure job setup separately. |
+| Consistent adapters, transactions, logging and JSON | Both transaction adapters expose the same rollback error. SQLite scaffolds use sqlite.ErrStale. No handwritten production Go files in Campfire or the SQLite example import record/core. Generated apps and Stockroom use web.App for browser requests. JSON v2 adoption landed in `0e674a8e`. The development server can show database codes with `--debug-errors` (`053e5598`). | Verify driver isolation and serialization, logging and transaction contracts across packages. |
+| Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. [Photo storage](#photo-storage) fell from 831 to 600 lines of Go. The [gallery editor](#gallery-editor) fell from 684 to 427 lines of Go. Measure job setup separately. |
 | First working extension in under five minutes | Fresh shops on a warm checkout finished the scripted exercise in 19.27 s on SQLite and 18.26 s on PostgreSQL after introducing web.App, including an extension and error recovery. The Guides ranking report in `967b1441` bound a struct and scalar on both engines and caught a deliberately changed count. | Measure a first-time developer with a cold module cache. The automation excludes typing and database provisioning. |
 | Independent review at least 9/10 | The external reviewer rated the working tree 7.5–8/10 before nullable fields and adapter changes. | Reassess after production build speed and application wiring improve. |
 
@@ -42,6 +42,8 @@ The [SQLite photo example](../../examples/sqlite/photos.go) uses a common
 `storage.Store` for disk and bucket originals. `Disk.Variant` handles
 bounded preview generation and competing publishers. `Bucket` handles
 conditional writes, checksums, private downloads and paginated inventory.
+`Bucket.Copy` also verifies the winning upload after a conflicting PUT
+(`47967e1e`).
 The application owns the signing transport, grants, decoder budget,
 transactional reference checks and post-download authorization.
 
@@ -82,6 +84,18 @@ The browser tests reopen a real Trix document and exercise uploads to disk
 and a private HTTP fixture. The Rails comparison covers figure rendering.
 The library tests cover duplicate references, revocation, untrusted editor
 previews, malformed attributes and the size limits.
+
+## Outbound requests
+
+Both [link previews](../../examples/campfire/opengraph/fetch.go) and
+[file imports](../../examples/campfire/imports/download.go) use the
+[bounded public client](../../publichttp/README.md). Each selects its
+own size, timeout and redirect policy. Fixtures check stream bounds,
+cancellation, credentials, port checks and redirect handling.
+
+```sh
+GOMAXPROCS=2 go test -race -p 1 -count=1 ./publichttp ./examples/campfire/opengraph ./examples/campfire/imports -run '^Test(Preview.*|RedirectTargets|Download|DroppedDownload|Client.*|PinnedRedirect|Destinations|TricklingResponse|StalledResponse|AddressPolicy|.*Lookup.*|ResolveCanceledReply|TimedConn.*)$'
+```
 
 ## Repeatable checks
 

@@ -8,11 +8,10 @@ import (
 	"time"
 )
 
-// NewClient checks each destination and limits the whole request, including
-// redirects and body reads. A nonpositive timeout uses seven seconds.
-func NewClient(timeout time.Duration) *http.Client {
-	tr := Transport{Timeout: timeout}
-	return &http.Client{Transport: tr, Timeout: tr.timeout()}
+func validRequest(r *http.Request) bool {
+	u := r.URL
+	return u != nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != "" &&
+		u.User == nil && u.Opaque == "" && (r.Host == "" || r.Host == u.Host)
 }
 
 // RoundTrip checks each request, including redirects followed by http.Client.
@@ -23,14 +22,13 @@ func (t Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 func (t Transport) roundTrip(r *http.Request, dial func(context.Context, string, string) (net.Conn, error)) (*http.Response, error) {
-	u := r.URL
-	if u == nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Opaque != "" || (r.Host != "" && r.Host != u.Host) {
+	if !validRequest(r) {
 		if r.Body != nil {
 			r.Body.Close()
 		}
 		return nil, errDestination
 	}
-	ip, err := t.Resolve(r.Context(), u.Hostname())
+	ip, err := t.Resolve(r.Context(), r.URL.Hostname())
 	if err != nil {
 		if r.Body != nil {
 			r.Body.Close()

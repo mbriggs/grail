@@ -990,12 +990,17 @@ github.com/mbriggs/grail/publichttp.TestAddressPolicy
 github.com/mbriggs/grail/publichttp.TestLookupPolicy
 github.com/mbriggs/grail/publichttp.TestLookupDeadline
 github.com/mbriggs/grail/publichttp.TestPinnedRedirect
+github.com/mbriggs/grail/publichttp.TestClientLimits
+github.com/mbriggs/grail/publichttp.TestClientRedirects
+github.com/mbriggs/grail/publichttp.TestClientDestinations
+github.com/mbriggs/grail/publichttp.TestClientRejectsLocalDestination
 github.com/mbriggs/grail/examples/campfire/opengraph.TestOptionalPreviewFields
 github.com/mbriggs/grail/examples/campfire/opengraph.TestPreview
 github.com/mbriggs/grail/examples/campfire/opengraph.TestPreviewDocument
 github.com/mbriggs/grail/examples/campfire/opengraph.TestPreviewResponseLimits
 github.com/mbriggs/grail/examples/campfire/opengraph.TestPreviewDeadline
 github.com/mbriggs/grail/examples/campfire/opengraph.TestPreviewRedirectDeadline
+github.com/mbriggs/grail/examples/campfire/opengraph.TestRedirectTargets
 github.com/mbriggs/grail/examples/campfire/opengraph.TestPreviewDNSDeadline
 github.com/mbriggs/grail/publichttp.TestTricklingResponse
 github.com/mbriggs/grail/examples/campfire/web.TestUnfurlLink
