@@ -87,3 +87,18 @@ func FuzzBlockEscaping(f *testing.F) {
 		}
 	})
 }
+
+func TestPartialLiteralActionBoundary(t *testing.T) {
+	_, err := Load(partialFiles(`{% render "row", data %}{print "injected"}}`, `{`), escapePage)
+	if err == nil || !strings.Contains(err.Error(), "crosses a source boundary") {
+		t.Fatalf("got %v", err)
+	}
+	set, err := Load(partialFiles(`{% render "row", data %}safe`, `{`), escapePage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := escapePage.Render(set.Snapshot(), &escapeHelper{}, "")
+	if err != nil || string(got) != "{safe" {
+		t.Fatalf("got %q, %v", got, err)
+	}
+}

@@ -182,10 +182,10 @@ func (c *compiler) emit(out *program, s scope, depth int, nested bool) (err erro
 		start := c.pos
 		tag, ok := c.nextTag()
 		if !ok {
-			out.WriteString(c.src[start:])
+			out.literal(c.src[start:])
 			break
 		}
-		out.WriteString(c.src[start:tag.start])
+		out.literal(c.src[start:tag.start])
 		out.mark(c)
 		switch tag.kind {
 		case "if":
@@ -341,4 +341,12 @@ func enterElse(branches []branch) scope {
 	top := &branches[len(branches)-1]
 	top.otherwise = true
 	return top.outer
+}
+
+// literal rejects action delimiters synthesized across expanded source boundaries.
+func (p *program) literal(s string) {
+	if strings.HasSuffix(p.String(), "{") && strings.HasPrefix(s, "{") {
+		reject("template action delimiter crosses a source boundary")
+	}
+	p.WriteString(s)
 }
