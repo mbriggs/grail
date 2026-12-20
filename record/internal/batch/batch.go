@@ -209,13 +209,7 @@ func walk[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s *Sche
 	if err != nil {
 		return err
 	}
-	for _, p := range parts {
-		if p.desc {
-			q = q.Order(p.expr.Desc())
-		} else {
-			q = q.Order(p.expr.Asc())
-		}
-	}
+	q = orderCursor(q, parts)
 	scope := q
 	endpoints := 0
 	for i, endpoint := range []*T{opts.Start, opts.Finish} {
@@ -245,6 +239,9 @@ func walk[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s *Sche
 	if err != nil {
 		return err
 	}
+	return walkPages(ctx, q, parts, opts.Size, remaining, offset, step)
+}
+func walkPages[T any](ctx context.Context, q arel.Select[*T], parts []part[T], size, remaining, offset int, step func(arel.Select[*T], []part[T], int, int) (int, []any, error)) error {
 	page := q
 	if offset != 0 {
 		page = page.Offset(offset)
@@ -253,7 +250,7 @@ func walk[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s *Sche
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		n := opts.Size
+		n := size
 		if remaining > 0 {
 			n = min(n, remaining)
 		}
@@ -304,4 +301,15 @@ func (s *Schema[T]) WriteScope(q arel.Select[*T]) (arel.Select[*T], error) {
 		}
 	}
 	return q.GroupedWriteScope(key.Columns, key.Collations)
+}
+
+func orderCursor[T any](q arel.Select[*T], parts []part[T]) arel.Select[*T] {
+	for _, p := range parts {
+		if p.desc {
+			q = q.Order(p.expr.Desc())
+		} else {
+			q = q.Order(p.expr.Asc())
+		}
+	}
+	return q
 }

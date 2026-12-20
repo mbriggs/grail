@@ -41,6 +41,11 @@ func TestRelationSQL(t *testing.T) {
 	ctx := t.Context()
 	_, err = db.ExecContext(ctx, "CREATE TABLE entries(id INTEGER, extra TEXT); INSERT INTO entries(id) VALUES(3),(1),(2)")
 	must(t, err)
+	reversed, err := q.Reorder(id.Desc()).All(ctx, db)
+	must(t, err)
+	if !reflect.DeepEqual(reversed, []item{{2}}) {
+		t.Fatal(reversed)
+	}
 	var got item
 	must(t, db.QueryRowContext(ctx, text, args...).Scan(&got.ID))
 	if got.ID != 3 {

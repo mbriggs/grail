@@ -61,6 +61,11 @@ func sameNative(a, b any) bool {
 	case pgtype.Range[pgtype.Int8], []pgtype.Range[pgtype.Int8],
 		multiRange[pgtype.Int8], []multiRange[pgtype.Int8]:
 		return sameRangeColumn(a, b, equalInt[pgtype.Int8])
+	}
+	return sameGeometry(a, b)
+}
+func sameGeometry(a, b any) bool {
+	switch a.(type) {
 	case pgtype.Point, []pgtype.Point:
 		return sameColumn(a, b, func(x, y pgtype.Point) bool {
 			return x.Valid == y.Valid && (!x.Valid || sameVector(x.P, y.P))

@@ -1,10 +1,12 @@
 package record_test
 
 import (
+	"errors"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
 )
@@ -71,6 +73,16 @@ func TestStoreRequiresCompleteKey(t *testing.T) {
 func TestCardinalityWithoutDatabase(t *testing.T) {
 	ctx := t.Context()
 	page := record.From[struct{}]("", "items").Limit(0)
+	if row, err := page.Last(ctx, nil); !errors.Is(err, pgx.ErrNoRows) || row != nil {
+		t.Fatal(row, err)
+	}
+	if sql, _, err := page.ForNoKeyUpdate().SQL(); err != nil || !strings.HasSuffix(sql, " FOR NO KEY UPDATE") {
+		t.Fatal(sql, err)
+	}
+	text, _, err := page.ForKeyShare().SQL()
+	if err != nil || !strings.HasSuffix(text, " FOR KEY SHARE") {
+		t.Fatal(text, err)
+	}
 	if found, err := page.Exists(ctx, nil); err != nil || found {
 		t.Fatal(found, err)
 	}

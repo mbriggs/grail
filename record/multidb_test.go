@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/mbriggs/grail/internal/testcases"
+
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 )
@@ -83,7 +83,7 @@ func TestDatabaseCommitOutcomes(t *testing.T) {
 }
 
 func TestRailsDatabaseCommitOutcomes(t *testing.T) {
-	testcases.Reference(t, "GRAIL_RAILS_ROOT")
+
 	audit := testdb.Postgres(t)
 	_, out := railsComparison(t, `
 class Audit < ActiveRecord::Base

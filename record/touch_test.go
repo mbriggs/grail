@@ -98,6 +98,10 @@ snapshot
 
 func TestTouchValidation(t *testing.T) {
 	s := record.NewStore[book]("public", "books", []string{"id"}, []string{"id", "name", "updated_at"}, []string{"updated_at"}).WithTouchColumns("updated_at").WithLockVersion()
+	s = s.WithDateColumns("updated_at")
+	if _, err := s.Touch(t.Context(), nil, 1); err == nil {
+		t.Fatal("touch omitted optimistic version")
+	}
 	invalid := record.Timestamps[book]{nil, arel.Column[*book, time.Time]("id"), arel.Column[*book, time.Time]("name"), arel.Column[*book, time.Time]("lock_version")}
 	for _, col := range invalid {
 		if _, err := s.TouchFields(t.Context(), nil, []any{1, 0}, record.TouchOptions[book]{Columns: record.Timestamps[book]{col}, PreserveLockVersion: true}); err == nil {

@@ -45,9 +45,9 @@ func (s StoreFor[T, D]) lookup(ctx context.Context, db D, lookup Lookup[T], read
 	}
 	q = q.FirstQuery()
 	if readFirst {
-		row, err := s.scan(ctx, db, q)
-		if !errors.Is(err, sql.ErrNoRows) {
-			return row, false, err
+		row, scanErr := s.scan(ctx, db, q)
+		if !errors.Is(scanErr, sql.ErrNoRows) {
+			return row, false, scanErr
 		}
 	}
 	fields, err = s.changes(fields, false)

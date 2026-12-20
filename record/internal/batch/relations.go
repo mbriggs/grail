@@ -31,26 +31,9 @@ func Relations[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s 
 			terms[i], fields[i] = p.expr, p.expr
 		}
 		selection := page.Project(terms...)
-		var keys [][]any
-		count := 0
-		// A full range needs only the last key. Fall back to a bounded
-		// projection for a partial page or to preserve an initial offset.
-		if opts.UseRanges && offset == 0 && n > 1 {
-			probe := selection.Limit(1).Offset(n - 1)
-			rows, err := read(probe, len(parts))
-			if err != nil {
-				return 0, nil, err
-			}
-			if len(rows) != 0 {
-				keys, count = rows, n
-			}
-		}
-		if count == 0 {
-			rows, err := read(selection, len(parts))
-			if err != nil || len(rows) == 0 {
-				return 0, nil, err
-			}
-			keys, count = rows, len(rows)
+		keys, count, err := pageKeys(selection, len(parts), n, opts.UseRanges && offset == 0, read)
+		if err != nil || count == 0 {
+			return 0, nil, err
 		}
 		for _, key := range keys {
 			if len(key) != len(parts) {
@@ -135,4 +118,29 @@ func (kind pageKind) parameters(size, remaining, bound int, offset bool) int {
 		return 2
 	}
 	return 1
+}
+
+func pageKeys[T any](selection arel.Select[*T], width, n int, useRanges bool, read ReadKeys[T]) ([][]any, int, error) {
+	var keys [][]any
+	count := 0
+	// A full range needs only the last key. Fall back to a bounded
+	// projection for a partial page or to preserve an initial offset.
+	if useRanges && n > 1 {
+		probe := selection.Limit(1).Offset(n - 1)
+		rows, err := read(probe, width)
+		if err != nil {
+			return nil, 0, err
+		}
+		if len(rows) != 0 {
+			keys, count = rows, n
+		}
+	}
+	if count == 0 {
+		rows, err := read(selection, width)
+		if err != nil || len(rows) == 0 {
+			return nil, 0, err
+		}
+		keys, count = rows, len(rows)
+	}
+	return keys, count, nil
 }

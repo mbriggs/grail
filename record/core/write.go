@@ -15,20 +15,20 @@ import (
 // StoreFor shares key, timestamp, optimistic locking and assignment policy.
 // The adapter owns statement execution and result decoding.
 type StoreFor[T, D any] struct {
-	dialect      arel.Dialect
-	batches      *BatchSchema[T]
-	binarySend   map[string]string
-	lockConflict func(D) bool
-	snapshot     func(*T)
-	decode       func(context.Context, D, arel.Statement) (T, error)
-	touch        arel.Expr[*T, time.Time]
-	collect      func(context.Context, D, arel.Mutation[*T]) ([]T, error)
-
+	batches                                *BatchSchema[T]
+	binarySend                             map[string]string
+	lockConflict                           func(D) bool
+	snapshot                               func(*T)
+	decode                                 func(context.Context, D, arel.Statement) (T, error)
+	touch                                  arel.Expr[*T, time.Time]
+	collect                                func(context.Context, D, arel.Mutation[*T]) ([]T, error)
+	schema, table                          string
 	counters, touchable, dates             []string
 	indexes                                []UniqueIndex
-	versioned                              bool
-	schema, table                          string
 	keys, writable, timestamps, updateOnly []string
+
+	dialect   arel.Dialect
+	versioned bool
 }
 
 func NewStoreFor[T, D any](schema, name string, keys, writable, timestamps []string, scan func(context.Context, D, arel.Statement) (T, error), touch arel.Expr[*T, time.Time]) StoreFor[T, D] {

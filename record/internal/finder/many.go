@@ -58,10 +58,21 @@ func Many[T, D any](ctx context.Context, db D, q arel.Select[*T], schema *batch.
 			}
 		}
 	}
+	rows, err := readKeys(ctx, db, query, keys, key.Columns, key.Collations, size, count, q.Ordered(), d, missing, scan)
+	if err != nil {
+		return nil, err
+	}
+	if err := loading.Populate(ctx, db, rows); err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+func readKeys[T, D any](ctx context.Context, db D, query arel.Select[*T], keys [][]arel.Argument, columns, collations []string, size, count int, ordered bool, d arel.Dialect, missing error, scan IndexedScan[T, D]) ([]T, error) {
 	rows := make([]T, count)
 	base := 0
 	for chunk := range slices.Chunk(keys, size) {
-		text, args, err := query.MatchKeysFor(d, "", key.Columns, chunk, key.Collations...)
+		text, args, err := query.MatchKeysFor(d, "", columns, chunk, collations...)
 		if err != nil {
 			return nil, err
 		}
@@ -74,7 +85,7 @@ func Many[T, D any](ctx context.Context, db D, q arel.Select[*T], schema *batch.
 				return
 			}
 			seen[pos] = true
-			if q.Ordered() {
+			if ordered {
 				pos = n
 			}
 			if base+pos < len(rows) {
@@ -88,16 +99,13 @@ func Many[T, D any](ctx context.Context, db D, q arel.Select[*T], schema *batch.
 		if duplicate || base+n > count {
 			return nil, ErrTooManyRows
 		}
-		if !q.Ordered() && n != len(chunk) {
+		if !ordered && n != len(chunk) {
 			return nil, missing
 		}
 		base += n
 	}
 	if base != count {
 		return nil, missing
-	}
-	if err := loading.Populate(ctx, db, rows); err != nil {
-		return nil, err
 	}
 	return rows, nil
 }

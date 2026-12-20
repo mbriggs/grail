@@ -8,7 +8,7 @@ import (
 	"github.com/mbriggs/grail/record/core"
 )
 
-// Both adapters use the same mutation types, including for generated models.
+// StoreFor shares mutation types across adapters and generated models.
 type StoreFor[T, D any] = core.StoreFor[T, D]
 type Row[T any] = core.Row[T]
 type Targets[T any] = core.Targets[T]

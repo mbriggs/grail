@@ -136,30 +136,20 @@ func Read[T any](q arel.Select[*T], req Request, d arel.Dialect, scan func(arel.
 	if req.FromEnd && !q.Ordered() {
 		return nil, errors.New("record: last requires an order or primary key")
 	}
-	reversible, err := q.ReversiblePage()
+	q, reverse, stream, err := finderPage(q, req)
 	if err != nil {
 		return nil, err
-	}
-	reverse := req.FromEnd && reversible
-	stream := req.FromEnd && !reverse
-	if reverse {
-		q, err = q.ReverseOrder()
-		if err != nil {
-			return nil, err
-		}
-	}
-	if !stream {
-		q, err = q.Slice(req.Index, req.Count)
-		if err != nil {
-			return nil, err
-		}
 	}
 	if q.LimitZero() {
 		return rows, EmptyError(q, d, nil)
 	}
+	return collectPage(q, req, reverse, stream, scan)
+}
+func collectPage[T any](q arel.Select[*T], req Request, reverse, stream bool, scan func(arel.Select[*T], func(T)) error) ([]T, error) {
+	rows := []T{}
 	width := req.Index + req.Count
 	next := 0
-	err = scan(q, func(row T) {
+	err := scan(q, func(row T) {
 		if stream && len(rows) == width {
 			rows[next] = row
 			next = (next + 1) % width
@@ -187,4 +177,26 @@ func Read[T any](q arel.Select[*T], req Request, d arel.Dialect, scan func(arel.
 		rows = rows[:end]
 	}
 	return rows, nil
+}
+
+func finderPage[T any](q arel.Select[*T], req Request) (arel.Select[*T], bool, bool, error) {
+	reversible, err := q.ReversiblePage()
+	if err != nil {
+		return q, false, false, err
+	}
+	reverse := req.FromEnd && reversible
+	stream := req.FromEnd && !reverse
+	if reverse {
+		q, err = q.ReverseOrder()
+		if err != nil {
+			return q, false, false, err
+		}
+	}
+	if !stream {
+		q, err = q.Slice(req.Index, req.Count)
+		if err != nil {
+			return q, false, false, err
+		}
+	}
+	return q, reverse, stream, nil
 }

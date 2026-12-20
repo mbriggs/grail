@@ -11,7 +11,7 @@ import (
 )
 
 func TestLookupFailures(t *testing.T) {
-	type item struct{ code string }
+	type item struct{}
 	failure := errors.New("database failure")
 	for _, tc := range []struct {
 		name    string

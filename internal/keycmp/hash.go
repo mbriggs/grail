@@ -68,18 +68,7 @@ func hashValue(h *maphash.Hash, v reflect.Value, depth int) {
 			hashValue(h, v.Field(i), depth+1)
 		}
 	case reflect.Slice, reflect.Array:
-		if v.Type().Elem().Kind() == reflect.Interface {
-			// A custom []any can contain itself multiple times.
-			maphash.WriteComparable(h, v.Len())
-			return
-		}
-		if v.Kind() == reflect.Slice && v.Type().Elem().Kind() == reflect.Uint8 {
-			h.Write(v.Bytes())
-			return
-		}
-		for i := range v.Len() {
-			hashValue(h, v.Index(i), depth+1)
-		}
+		hashSequence(h, v, depth)
 	case reflect.String:
 		h.WriteString(v.String())
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
@@ -96,4 +85,20 @@ func hashValue(h *maphash.Hash, v reflect.Value, depth int) {
 	case reflect.Bool:
 		maphash.WriteComparable(h, v.Bool())
 	}
+}
+
+func hashSequence(h *maphash.Hash, v reflect.Value, depth int) {
+	if v.Type().Elem().Kind() == reflect.Interface {
+		// A custom []any can contain itself multiple times.
+		maphash.WriteComparable(h, v.Len())
+		return
+	}
+	if v.Kind() == reflect.Slice && v.Type().Elem().Kind() == reflect.Uint8 {
+		_, _ = h.Write(v.Bytes())
+		return
+	}
+	for i := range v.Len() {
+		hashValue(h, v.Index(i), depth+1)
+	}
+
 }

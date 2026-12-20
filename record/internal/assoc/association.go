@@ -347,30 +347,7 @@ func (a Association[T, R, D, Q]) load(ctx context.Context, db D, owners []*T) er
 	if err != nil {
 		return fmt.Errorf("%s: %w", a.name, err)
 	}
-	// Build pointers only after all appends. Nested inverses must point into
-	// the final slices, including when the parent itself was preloaded.
-	var children []*R
-	var parents []*T
-	visited := make([]bool, len(matches))
-	for i, slot := range slots {
-		if visited[slot] || len(matches[slot]) == 0 {
-			continue
-		}
-		visited[slot] = true
-		if len(a.target.Loading.loaders) > 0 {
-			parents = append(parents, owners[i])
-		}
-		for j := range matches[slot] {
-			child := &matches[slot][j]
-			if capture := a.target.Loading.Snapshot; capture != nil {
-				capture(child)
-			}
-
-			if len(a.target.Loading.loaders) > 0 {
-				children = append(children, child)
-			}
-		}
-	}
+	children, parents, visited := a.nestedRows(owners, slots, matches)
 	back := loaded[T]{rows: parents}
 	if a.attach != nil {
 		back.name = a.inverse
@@ -486,4 +463,32 @@ func (a Association[T, R, D, Q]) Excluding(rows ...R) Association[T, R, D, Q] {
 
 func (a Association[T, R, D, Q]) ExcludingQuery(src arel.Source[*R]) Association[T, R, D, Q] {
 	return a.Where(identity.Query(a.target.Schema, src))
+}
+
+func (a Association[T, R, D, Q]) nestedRows(owners []*T, slots []int, matches [][]R) ([]*R, []*T, []bool) {
+	// Build pointers only after all appends. Nested inverses must point into
+	// the final slices, including when the parent itself was preloaded.
+	var children []*R
+	var parents []*T
+	visited := make([]bool, len(matches))
+	for i, slot := range slots {
+		if visited[slot] || len(matches[slot]) == 0 {
+			continue
+		}
+		visited[slot] = true
+		if len(a.target.Loading.loaders) > 0 {
+			parents = append(parents, owners[i])
+		}
+		for j := range matches[slot] {
+			child := &matches[slot][j]
+			if capture := a.target.Loading.Snapshot; capture != nil {
+				capture(child)
+			}
+
+			if len(a.target.Loading.loaders) > 0 {
+				children = append(children, child)
+			}
+		}
+	}
+	return children, parents, visited
 }

@@ -98,6 +98,7 @@ func TestRailsDirty(t *testing.T) {
 	}
 	if os.Getenv("GRAIL_RAILS_ROOT") != "" {
 		root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+		//nolint:gosec // The reference checkout supplies load paths for a fixed Ruby script.
 		cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-ractive_model", "-rjson", "-e", `
 class Item
   include ActiveModel::Dirty

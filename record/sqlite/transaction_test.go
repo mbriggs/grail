@@ -44,7 +44,7 @@ func TestSavepointCallbacks(t *testing.T) {
 	got, err := sqlite.TransactionTx(ctx, db, &sql.TxOptions{}, func(tx *sqlite.Tx) (int, error) {
 		root = tx
 		must(t, sqlite.AfterRollback(tx, add("never")))
-		must(t, sqlite.AfterCommit(tx, add("outer")))
+		must(t, tx.TransactionCallbacks().AfterCommit(add("outer")))
 		_, err := tx.ExecContext(ctx, "INSERT INTO items VALUES(1)")
 		must(t, err)
 		val, err := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
@@ -66,8 +66,8 @@ func TestSavepointCallbacks(t *testing.T) {
 			t.Fatal("unexpected closed row error", row.Err())
 		}
 		items := sqlite.From("", "items", []string{"id"}, func(v *int) []any { return []any{v} })
-		if _, err := items.Take(ctx, closed); !errors.Is(err, sql.ErrTxDone) {
-			t.Fatal(err)
+		if _, takeErr := items.Take(ctx, closed); !errors.Is(takeErr, sql.ErrTxDone) {
+			t.Fatal(takeErr)
 		}
 		must(t, tx.QueryRowContext(ctx, "SELECT id FROM items").Scan(&val))
 		if val != 1 {
