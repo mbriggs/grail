@@ -271,3 +271,39 @@ func TestSQLiteFixture(t *testing.T) {
 		t.Fatal("seed calls", calls.Load())
 	}
 }
+
+func TestPostgresFixture(t *testing.T) {
+	raw := os.Getenv("GRAIL_TEST_URL")
+	if raw == "" {
+		t.Skip("set GRAIL_TEST_URL for PostgreSQL integration tests")
+	}
+	seeds := 0
+	fixture := testdb.PostgresFixture(t, raw, func(t testing.TB, db *pgxpool.Pool) int {
+		seeds++
+		if _, err := db.Exec(t.Context(), "INSERT INTO items VALUES (42)"); err != nil {
+			t.Fatal(err)
+		}
+		return 42
+	}, migrations)
+	for range 2 {
+		db, id := fixture(t)
+		counted, check := testdb.PostgresQueries(t, db)
+		plan := testdb.PostgresPlan(t, db, "DELETE FROM items WHERE id=$1", id)
+		if !strings.Contains(plan, "items") || check(0) != 0 {
+			t.Fatal(plan)
+		}
+		tag, err := counted.Exec(t.Context(), "DELETE FROM items WHERE id=$1", id)
+		if err != nil || tag.RowsAffected() != 1 || check(1) != 1 {
+			t.Fatal(tag, err)
+		}
+		var batch pgx.Batch
+		batch.Queue("SELECT 1")
+		batch.Queue("SELECT 2")
+		if err := counted.SendBatch(t.Context(), &batch).Close(); err != nil || check(2) != 2 {
+			t.Fatal(err)
+		}
+	}
+	if seeds != 1 {
+		t.Fatal(seeds)
+	}
+}

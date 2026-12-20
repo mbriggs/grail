@@ -93,7 +93,7 @@ func Postgres(t testing.TB, sources ...fs.FS) *pgxpool.Pool {
 	if ephemeral {
 		return leaseEmpty(t, raw, parsed)
 	}
-	return fresh(t, raw, parsed, sources)
+	return fresh(t, raw, parsed, sources, "")
 }
 
 func parseBaseURL(raw string) (*url.URL, error) {
@@ -190,6 +190,8 @@ func withAdvisoryLock(ctx context.Context, admin *pgxpool.Pool, lockKey string, 
 		return err
 	}
 	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(hashtextextended($1, 0))", lockKey); err != nil {
+		// A canceled read can hide a successful session-level lock.
+		_ = conn.Conn().Close(context.WithoutCancel(ctx))
 		conn.Release()
 		return err
 	}
@@ -310,10 +312,21 @@ func Fresh(t testing.TB, raw string, sources ...fs.FS) *pgxpool.Pool {
 	if err != nil {
 		t.Fatal("testdb: expected a PostgreSQL administration URL")
 	}
-	return fresh(t, raw, base, sources)
+	return fresh(t, raw, base, sources, "")
 }
 
-func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS) *pgxpool.Pool {
+// Clone copies an offline private fixture. The owner is responsible for
+// keeping the template database alive until the last clone is created.
+func Clone(t testing.TB, raw, template string) *pgxpool.Pool {
+	t.Helper()
+	base, err := parseBaseURL(raw)
+	if err != nil {
+		t.Fatal("testdb: expected a PostgreSQL administration URL")
+	}
+	return fresh(t, raw, base, nil, template)
+}
+
+func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS, template string) *pgxpool.Pool {
 	t.Helper()
 	ctx := t.Context()
 	name := "grail_test_" + rand.Text()
@@ -330,7 +343,11 @@ func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS) *pgxpool.Po
 	defer admin.Close(context.Background())
 	adminConfig := admin.Config()
 	ident := pgx.Identifier{name}.Sanitize()
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+ident); err != nil {
+	create := "CREATE DATABASE " + ident
+	if template != "" {
+		create += " TEMPLATE " + pgx.Identifier{template}.Sanitize()
+	}
+	if _, err := admin.Exec(ctx, create); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -591,9 +608,9 @@ func (mp *migrationPool) createTemplate(ctx context.Context, conn *pgxpool.Conn,
 	}
 	// Only discard a database we created and have not offered for reuse.
 	// An interrupted publication can leave a valid template row.
-	publishing := false
+	published := false
 	defer func() {
-		if !publishing {
+		if !published {
 			drop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
 			_, cleanup := conn.Exec(drop, "DROP DATABASE "+ident+" WITH (FORCE)")
@@ -616,10 +633,17 @@ func (mp *migrationPool) createTemplate(ctx context.Context, conn *pgxpool.Conn,
 	if err != nil {
 		return err
 	}
-	publishing = true
 	if _, err := conn.Exec(ctx, "INSERT INTO grail_testdb_templates (key, db_name, meta) VALUES ($1, $2, $3)", mp.key, name, rawMeta); err != nil {
+		// Only drop after confirming that a lost reply did not hide a commit.
+		check, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if probe := conn.QueryRow(check, "SELECT EXISTS (SELECT FROM grail_testdb_templates WHERE db_name=$1)", name).Scan(&published); probe != nil {
+			published = true
+			return errors.Join(err, probe)
+		}
 		return err
 	}
+	published = true
 	mp.tmplName = name
 	mp.meta = meta
 	return nil
@@ -1079,6 +1103,8 @@ const fingerprintExpr = `md5(concat_ws('|',
    JOIN pg_namespace n ON n.oid = c.relnamespace
    WHERE s.seqrelid >= 16384 AND n.nspname NOT IN ('pg_catalog', 'information_schema')),
   (SELECT coalesce(string_agg(oid::text || ':' || xmin::text, ',' ORDER BY oid), '') FROM pg_policy),
+  (SELECT md5(string_agg(d::text, ',' ORDER BY classoid, objoid, objsubid)) FROM pg_description d),
+  (SELECT md5(string_agg(a::text, ',' ORDER BY oid)) FROM pg_default_acl a),
   (SELECT coalesce(string_agg(oid::text || ':' || xmin::text, ',' ORDER BY oid), '') FROM pg_event_trigger),
   (SELECT coalesce(string_agg(oid::text || ':' || xmin::text, ',' ORDER BY oid), '') FROM pg_statistic_ext),
   (SELECT coalesce(string_agg(oid::text || ':' || xmin::text, ',' ORDER BY oid), '') FROM pg_collation WHERE oid >= 16384),
@@ -1094,3 +1120,14 @@ const fingerprintExpr = `md5(concat_ws('|',
    FROM pg_extension),
   (SELECT count(*)::text FROM pg_prepared_xacts WHERE database = current_database())
 ))`
+
+// ClosePools releases the process-wide admin connections before TestMain
+// checks for leaked resources. Call only after the final test has finished.
+func ClosePools() {
+	adminMu.Lock()
+	defer adminMu.Unlock()
+	for key, st := range adminStates {
+		st.pool.Close()
+		delete(adminStates, key)
+	}
+}

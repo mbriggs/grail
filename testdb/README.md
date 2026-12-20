@@ -311,3 +311,29 @@ before returning. Grail keeps a copy of the database in memory for as long
 as the helper lives. Return immutable values such as IDs. Pointers, maps
 and slices would share state across tests. Keep clock-sensitive setup and
 changes to the schema under test outside the fixture.
+
+## PostgreSQL fixtures and query budgets
+
+Call `testdb.PostgresFixture(t, adminURL, seed, sources...)` in a parent
+test. Its seed function takes a `testing.TB` and a `*pgxpool.Pool`, commits
+the initial data and returns an immutable value such as a record ID. The
+parent owns the template database. Each call to the returned helper in a
+subtest clones that template into a new database. Release every connection
+before the seed function returns.
+
+Use the measured pool for application queries and the original pool for
+setup and assertions.
+
+```go
+measured, check := testdb.PostgresQueries(t, db)
+var count int
+if err := measured.QueryRow(t.Context(), "SELECT count(*) FROM items").Scan(&count); err != nil {
+    t.Fatal(err)
+}
+check(1)
+t.Log(testdb.PostgresPlan(t, db, "SELECT * FROM items WHERE id = $1", 42))
+```
+
+Each check resets the count. A failed budget prints the SQL text. Bind
+values as parameters to keep them out of the test output. The plan helper
+uses plain EXPLAIN, so a write statement leaves the data unchanged.

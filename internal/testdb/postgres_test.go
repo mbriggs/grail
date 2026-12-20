@@ -12,6 +12,29 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+func TestClosePools(t *testing.T) {
+	raw := os.Getenv("GRAIL_TEST_URL")
+	if raw == "" {
+		t.Skip("requires GRAIL_TEST_URL")
+	}
+	t.Cleanup(ClosePools)
+	first, err := getAdminState(t.Context(), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ClosePools()
+	if pingErr := first.pool.Ping(t.Context()); pingErr == nil {
+		t.Fatal("closed admin pool still accepts connections")
+	}
+	next, err := getAdminState(t.Context(), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := next.pool.Ping(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func enableEphemeralForTest(t *testing.T, track func() []string) {
 	t.Helper()
 	wasEphemeral := os.Getenv("GRAIL_TEST_EPHEMERAL") == "1"
@@ -42,12 +65,7 @@ func enableEphemeralForTest(t *testing.T, track func() []string) {
 			}
 		}
 		_, _ = conn.Exec(ctx, "DROP TABLE IF EXISTS grail_testdb_idle, grail_testdb_templates")
-		adminMu.Lock()
-		for k, st := range adminStates {
-			st.pool.Close()
-			delete(adminStates, k)
-		}
-		adminMu.Unlock()
+		ClosePools()
 		poolsMu.Lock()
 		clear(pools)
 		poolsMu.Unlock()
@@ -185,6 +203,8 @@ CREATE TRIGGER trg_items BEFORE INSERT ON items FOR EACH ROW EXECUTE FUNCTION to
 			name string
 			sql  string
 		}{
+			{"comment", "COMMENT ON COLUMN items.name IS 'changed'"},
+			{"default_acl", "ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO PUBLIC"},
 			{"rename_table", "ALTER TABLE items RENAME TO items_renamed"},
 			{"create_index", "CREATE INDEX idx_items_name ON items(name)"},
 			{"replace_function", "CREATE OR REPLACE FUNCTION touch_item() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN PERFORM 1; RETURN NEW; END $$"},

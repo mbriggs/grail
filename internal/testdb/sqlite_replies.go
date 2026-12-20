@@ -3,6 +3,7 @@ package testdb
 import (
 	"context"
 	"database/sql/driver"
+	"errors"
 )
 
 // SQLiteReplies runs real SQLite transactions and changes only the replies
@@ -15,21 +16,39 @@ type SQLiteReplies struct {
 
 func (c SQLiteReplies) Driver() driver.Driver { return c.Base }
 
-func (c SQLiteReplies) Connect(context.Context) (driver.Conn, error) {
+func (c SQLiteReplies) Connect(ctx context.Context) (driver.Conn, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	conn, err := c.Base.Open(c.DSN)
 	if err != nil {
 		return nil, err
 	}
-	return sqliteReplyConn{conn, c}, nil
+	db, ok := conn.(sqliteDriverConn)
+	if !ok {
+		return nil, errors.Join(errors.New("testdb: SQLite driver lacks required connection methods"), conn.Close())
+	}
+	return sqliteReplyConn{db, c}, nil
+}
+
+type sqliteDriverConn interface {
+	driver.Conn
+	driver.ConnBeginTx
+	driver.ConnPrepareContext
+	driver.ExecerContext
+	driver.QueryerContext
+	driver.Pinger
+	driver.SessionResetter
+	driver.Validator
 }
 
 type sqliteReplyConn struct {
-	driver.Conn
+	sqliteDriverConn
 	replies SQLiteReplies
 }
 
 func (c sqliteReplyConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
-	tx, err := c.Conn.(driver.ConnBeginTx).BeginTx(ctx, opts)
+	tx, err := c.sqliteDriverConn.BeginTx(ctx, opts)
 	if err != nil {
 		return nil, err
 	}

@@ -167,3 +167,28 @@ func SQLitePlan(t testing.TB, db sqlite.DB, query string, args ...any) string {
 	}
 	return strings.Join(lines, "\n")
 }
+
+// SQLiteReadPlan explains a single typed read using its actual SQL and bound
+// arguments. The callback runs synchronously. No application rows are read.
+func SQLiteReadPlan(t testing.TB, db sqlite.DB, read func(sqlite.DB) error) string {
+	t.Helper()
+	probe := &planProbe{stop: errors.New("captured query")}
+	//nolint:errorlint // The probe must propagate its sentinel unchanged.
+	if err := read(probe); err != probe.stop || probe.calls != 1 {
+		t.Fatalf("expected a single read, got %d calls and error %v", probe.calls, err)
+	}
+	return SQLitePlan(t, db, probe.query, probe.args...)
+}
+
+type planProbe struct {
+	stop  error
+	query string
+	args  []any
+	calls int
+}
+
+func (p *planProbe) QueryContext(_ context.Context, query string, args ...any) (*sql.Rows, error) {
+	p.calls++
+	p.query, p.args = query, args
+	return nil, p.stop
+}
