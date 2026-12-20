@@ -24,14 +24,15 @@ For a private feed, check access again before returning refreshed data. A signal
 
 ## Retained messages
 
-Install the scripts in your application's migration directory and apply them to the target database.
+In a generated application, install the scripts and apply them to the
+configured database. The launcher selects the application's engine.
 
 ```sh
-grail generate install cable
-grail db:migrate
+bin/grail generate install cable
+bin/grail db:migrate
 ```
 
-Existing PostgreSQL installations also need the commands above before upgrading the publisher. The second migration adds `grail_cable.broadcast(text, bytea)`. Go and SQL publishers use this function to allocate the next position, store the payload and notify subscribers in the same transaction. A rollback undoes all three operations.
+On PostgreSQL, Go and SQL publishers use `grail_cable.broadcast(text, bytea)` to allocate the next position, store the payload and notify subscribers in the same transaction. A rollback undoes all three operations.
 
 ```sql
 SELECT grail_cable.broadcast('inventory', convert_to('restocked', 'UTF8'));
@@ -39,7 +40,19 @@ SELECT grail_cable.broadcast('inventory', convert_to('restocked', 'UTF8'));
 
 SQL writes store the supplied bytes directly. Use the Go encrypted publisher for encrypted streams. See [TestSQLBroadcast](messages_test.go) for a transaction using the SQL function.
 
-For SQLite use `grail generate install --sqlite cable` and `grail db:migrate --sqlite app.db`. PostgreSQL stores rows in the grail_cable schema. SQLite uses grail_cable_topics and grail_cable_messages in the main database. The SQLite driver must support STRICT tables, RETURNING, materialized CTEs and unixepoch with subsecond precision.
+Outside a generated application, select SQLite with `grail generate install --sqlite cable` and `grail db:migrate --sqlite app.db`. PostgreSQL stores rows in the grail_cable schema. SQLite uses grail_cable_topics and grail_cable_messages in the main database. The SQLite driver must support STRICT tables, RETURNING, materialized CTEs and unixepoch with subsecond precision.
+
+For a standalone SQLite test, import `_ "modernc.org/sqlite"` and
+[testdb](../testdb/README.md). The temporary database needs only the
+cable migrations.
+
+```go
+db := testdb.SQLite(t, cable.SQLiteMigrations())
+log := cable.SQLite{DB: db}
+listener := cable.Stream{Source: log}.Shared()
+```
+
+In a PostgreSQL application with a running hub, subscribe before publishing.
 
 ```go
 log := cable.Postgres{DB: pool}
@@ -110,7 +123,14 @@ defer sub.Close()
 message, err := sub.Next(ctx)
 ```
 
-Subscribe reads the head for each new subscriber. Resume accepts a saved position. Only callers currently waiting in Next participate in polling. The first waiter starts the poller. It stops after the last waiter leaves. Each waiting topic and cursor pair shares one read, even when several callers join an in-flight query. PostgreSQL and SQLite combine up to 64 due pairs per statement with an independent BatchSize per pair. Custom readers and wrappers use their own Read method once per pair.
+Use `listener.Subscribe(ctx, topic)` for live updates. Each subscriber
+starts after the current committed head. To catch up, use
+`listener.Resume(topic, after)` with the last position you applied.
+Pass zero to read from the beginning. `Next` checks the history and can
+return `ErrGap` even if `Resume` succeeded. For a stock display,
+[read the head before reloading the list](../examples/guides/web/content/live-stock.md).
+
+Only callers currently waiting in Next participate in polling. The first waiter starts the poller. It stops after the last waiter leaves. Each waiting topic and cursor pair shares one read, even when several callers join an in-flight query. PostgreSQL and SQLite combine up to 64 due pairs per statement with an independent BatchSize per pair. Custom readers and wrappers use their own Read method once per pair.
 
 The optional PostgreSQL Hub wakes affected cursors on commit and all cursors on reconnect. One poller serves the listener. Each waiting cursor registers directly with the Hub without a watcher goroutine. The Hub snapshots registrations under its lock and releases it before scheduling reads. The listener ignores late notifications for retired registrations, even when a new caller resumes at the same position.
 

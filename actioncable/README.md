@@ -158,15 +158,29 @@ identifiers for independent lifetimes. See the [client trace](testdata/shared.mj
 
 ## Forwarding a retained topic
 
-For a room where each member can read the whole feed, pass the access
-check once. Grail runs it before subscribing and before each delivery,
-even when a single read returned several messages.
+When the server already knows the topic, register it on the connection.
+The [shop](../examples/guides/web/content/stock-channel.md) uses this
+subscription as the `"Stock"` entry in `Connection.Channels`.
+
+```go
+stock := actioncable.SubscribeTo[string](listener, domain.StockTopic, check)
+```
+
+The browser cannot select another topic through its identifier. Each
+subscriber starts at the current head. See the [standalone SQLite
+test setup](../cable/README.md#retained-messages).
+
+If the topic depends on subscription parameters, validate them in the
+handler and call `Forward` there. Campfire does this for
+[room messages](../examples/campfire/web/channels/room_messages_channel.go).
 
 ```go
 return actioncable.Forward[string](ctx, listener, topic, checkMembership)
 ```
 
-`checkMembership(ctx)` returns an error. Return `nil` to allow delivery,
+Both forms check access before subscribing and before each delivery,
+even when a single read returned several messages.
+Return `nil` to allow delivery,
 `actioncable.ErrReject` to revoke the subscription or
 `actioncable.ErrUnauthorized` to disconnect the client. Check current
 membership and session state. A captured login-time flag cannot detect

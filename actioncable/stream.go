@@ -8,6 +8,15 @@ import (
 	"github.com/mbriggs/grail/cable"
 )
 
+// SubscribeTo returns a handler for a server-selected topic. It ignores
+// client parameters. Each subscription opens its own live cursor and runs
+// the same access checks as [Forward].
+func SubscribeTo[T string | json.RawMessage](listener *cable.Listener, topic string, authorize func(context.Context) error) Subscribe {
+	return func(ctx context.Context, _ json.RawMessage) (Channel, error) {
+		return Forward[T](ctx, listener, topic, authorize)
+	}
+}
+
 // Forward sends a retained topic as text (string) or as already encoded
 // JSON (json.RawMessage). It checks access before subscribing and again
 // before forwarding each payload, including messages in the same batch.

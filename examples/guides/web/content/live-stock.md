@@ -46,7 +46,9 @@ func SellAndNotify(ctx context.Context, db sqlite.DB, id int64) error {
 
 ## Reconnect a desk {#reconnect}
 
-Save this in `domain/packing_test.go`. Start a new desk by reading the head **before** loading its inventory. A sale during the load may trigger an extra refresh. Reading the head afterward could skip that sale entirely.
+Each message has a **position** on its topic. The **head** is the latest position the shop has published. A desk keeps a **cursor**, the last position it has applied. Two desks can fall behind by different amounts.
+
+Save this in `domain/packing_test.go`. Both desks start with five mugs. While they’re away the shop sells two. One desk catches up in time. The other returns after the shop has cleared the history.
 
 ```go
 package domain
@@ -91,18 +93,20 @@ func TestPackingDesk(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cursor := start
-	for range 2 {
-		page, err := log.Read(ctx, StockTopic, cursor, 1)
+	refresh := func(after, want int64) int64 {
+		t.Helper()
+		page, err := log.Read(ctx, StockTopic, after, 1)
 		if err != nil || len(page) != 1 || string(page[0].Payload) != strconv.FormatInt(mug.ID, 10) {
 			t.Fatalf("stock page %v, %v", page, err)
 		}
 		row, err := Products.Find(ctx, db, mug.ID)
-		if err != nil || row.InventoryCount != 3 {
+		if err != nil || row.InventoryCount != want {
 			t.Fatalf("stock %v, %v", row, err)
 		}
-		cursor = page[0].Position
+		return page[0].Position
 	}
+	cursor := refresh(start, 3)
+	cursor = refresh(cursor, 3)
 	if head, err := log.Head(ctx, StockTopic); err != nil || head != cursor {
 		t.Fatalf("unexpected head %d, %v", head, err)
 	}
@@ -112,6 +116,21 @@ func TestPackingDesk(t *testing.T) {
 	if _, err := log.Read(ctx, StockTopic, start, 10); !errors.Is(err, cable.ErrGap) {
 		t.Fatalf("expected a gap, got %v", err)
 	}
+
+	// The second desk needs a fresh inventory.
+	resume, err := log.Head(ctx, StockTopic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	items, err := Products.All(ctx, db)
+	if err != nil || len(items) != 1 || items[0].InventoryCount != 3 {
+		t.Fatalf("inventory %v, %v", items, err)
+	}
+	// A third mug sells while the desk is drawing the list.
+	if err := SellAndNotify(ctx, db, mug.ID); err != nil {
+		t.Fatal(err)
+	}
+	refresh(resume, 2)
 }
 ```
 
@@ -119,12 +138,24 @@ func TestPackingDesk(t *testing.T) {
 go test -count=1 -v ./domain -run '^TestPackingDesk$'
 ```
 
-Both messages lead to a count of three. The cancelled sale left no message. Advance the cursor only after the refresh succeeds. If a desk crashes before saving the cursor, repeating a refresh is safe.
+The first desk reads two messages. Both lead to a count of three because each refresh reads the latest stock. The cancelled sale left no message. Save the cursor only after the refresh succeeds. If a desk crashes before saving it, repeating a refresh is safe.
 
 ## Recover from a gap {#gap}
 
-The test moves the cutoff into the future to discard both messages immediately. In production, run `TrimOlderThan` periodically with a retention period longer than a typical outage. It trims across topics in bounded batches. A position stays meaningful after trimming.
+The test moves the cutoff into the future to discard both messages immediately. The head stays at position 2. The second desk still has position 0. When it asks for the next message, `Read` returns `cable.ErrGap`.
 
-When a desk gets `cable.ErrGap`, read a fresh head and reload the whole inventory before resuming from that head. Jumping to the head alone would leave stale counts on screen.
+Read the head **before** loading the inventory. Follow the third sale through the test to see why.
+
+| What the desk does | What it sees |
+| --- | --- |
+| Read the head | Position 2 |
+| Load the inventory | Three mugs |
+| Draw the list while another mug sells | Still three mugs |
+| Read from position 2 | A new sale at position 3 |
+| Refresh the mug | Two mugs |
+
+Move the call to `Head` below the third sale and rerun the test. The desk starts at position 3, so the last read returns an empty page and the count stays at three. Put the call back. The same ordering applies when a new desk loads its first inventory.
+
+In production, run `TrimOlderThan` periodically with a retention period longer than a typical outage. It trims across topics in bounded batches.
 
 Keep database access on the server. For a continuous reader, use [Stream.Resume](https://pkg.go.dev/github.com/mbriggs/grail/cable#Stream.Resume) and close the subscription when the desk disconnects. Check who may see the inventory before streaming any changes to a browser.

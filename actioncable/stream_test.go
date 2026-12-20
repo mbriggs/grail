@@ -2,6 +2,7 @@ package actioncable_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"testing"
@@ -69,6 +70,57 @@ func TestForwardPostgres(t *testing.T) {
 
 func TestForward(t *testing.T) {
 	exerciseForward(t, sqliteLog(t))
+}
+
+func TestSubscribeTo(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	log := sqliteLog(t)
+	listener := cable.Stream{Source: log}.Shared()
+	checks := 0
+	subscribe := actioncable.SubscribeTo[json.RawMessage](listener, "sales", func(context.Context) error {
+		checks++
+		return nil
+	})
+	open := func() actioncable.Channel {
+		t.Helper()
+		ch, err := subscribe(ctx, json.RawMessage(`{"channel":"Stock","topic":"other"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(ch.Close)
+		return ch
+	}
+	post := func(topic, value string) {
+		t.Helper()
+		if _, err := log.Broadcast(ctx, topic, []byte(value)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	post("sales", "0")
+	early := open()
+	post("other", "99")
+	post("sales", "1")
+	late := open()
+	post("sales", "2")
+	first := func(ch actioncable.Channel, want string) {
+		t.Helper()
+		stop := errors.New("first delivery")
+		err := ch.Stream(ctx, func(_ context.Context, data any) error {
+			if got, ok := data.(json.RawMessage); !ok || string(got) != want {
+				t.Fatalf("received %T %v, want raw JSON %s", data, data, want)
+			}
+			return stop
+		})
+		if !errors.Is(err, stop) {
+			t.Fatal(err)
+		}
+	}
+	first(early, "1")
+	first(late, "2")
+	if checks != 4 {
+		t.Fatalf("got %d checks, want one per subscription and delivery", checks)
+	}
 }
 
 func exerciseForward(t *testing.T, log retainedLog) {

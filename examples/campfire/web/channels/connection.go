@@ -11,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
@@ -39,16 +40,19 @@ func (s streams) connect(r *http.Request) (actioncable.Connection, error) {
 	}
 	c := connection{s, token, user}
 	remote, err := accounts.RemoteUser(user).Subscribe(r.Context(), s.listener)
+	check := c.check
+	sidebar := actioncable.SubscribeTo[string](s.listener, chat.DirectoryTopic(user), check)
+	imports := actioncable.SubscribeTo[string](s.listener, chat.ImportTopic, c.adminAccess)
 	return actioncable.Connection{
 		Remote:        remote,
-		Check:         c.check,
+		Check:         check,
 		CheckInterval: time.Minute,
 		Channels: map[string]actioncable.Subscribe{
 			"RoomMessagesChannel":        c.roomMessagesChannel,
 			"TypingNotificationsChannel": inRoom(c.typingNotificationsChannel),
 			"PresenceChannel":            inRoom(c.presenceChannel),
-			"SidebarChannel":             c.sidebarChannel,
-			"ImportsChannel":             c.importsChannel,
+			"SidebarChannel":             sidebar,
+			"ImportsChannel":             imports,
 		},
 	}, err
 }
@@ -65,4 +69,15 @@ func (c connection) check(ctx context.Context) error {
 		return actioncable.ErrUnauthorized
 	}
 	return err
+}
+
+func (c connection) adminAccess(ctx context.Context) error {
+	viewer, err := accounts.CurrentViewer(ctx, c.db, c.token)
+	if err != nil {
+		return roomError(err)
+	}
+	if viewer.UserID != c.user || !viewer.Administrator {
+		return actioncable.ErrReject
+	}
+	return nil
 }

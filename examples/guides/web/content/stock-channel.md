@@ -4,9 +4,13 @@ Show a sales notice on a signed-in seller's account page. Leave the page open, s
 
 ## Check the session {#session}
 
-Start with the SQLite shop from [Catch up on stock changes](/guides/live-stock). Keep the server stopped until you have edited the routes and template. Every seller in this shop may see the same catalog. A shop with private catalogs would need to check membership and choose a topic for that catalog.
+Start with the SQLite shop from [Catch up on stock changes](/guides/live-stock). If you only installed authentication, [create your first seller](/guides/authentication#seller) now. Keep the server stopped until you have edited the routes and template.
 
-Create `web/channels/stock_channel.go`. The server shares one listener across connections. Each connection closes over its own session token. Only the server chooses the stock topic.
+Every seller in this shop may see the same catalog. A shop with private catalogs would need to check membership and choose a topic for that catalog.
+
+Create `web/channels/stock_channel.go`. The server shares one listener across connections. Each connection keeps its own session token.
+
+The browser asks for a channel called `Stock`. The server decides which messages belong there. In this shop, [SubscribeTo](https://pkg.go.dev/github.com/mbriggs/grail/actioncable#SubscribeTo) connects every authorized subscriber to the same `packing.stock` topic. Each subscription gets its own position.
 
 ```go
 package channels
@@ -14,7 +18,6 @@ package channels
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"net/http"
 
 	"example.com/shop/domain"
@@ -38,19 +41,26 @@ func Stock(db *sql.DB, cookie web.SessionCookie) *actioncable.Server {
 		if err := check(r.Context()); err != nil {
 			return actioncable.Connection{}, err
 		}
-		subscribe := func(ctx context.Context, _ json.RawMessage) (actioncable.Channel, error) {
-			return actioncable.Forward[string](ctx, listener, domain.StockTopic, check)
-		}
+		stock := actioncable.SubscribeTo[string](listener, domain.StockTopic, check)
 		return actioncable.Connection{
 			Check:    check,
-			Channels: map[string]actioncable.Subscribe{"Stock": subscribe},
+			Channels: map[string]actioncable.Subscribe{"Stock": stock},
 		}, nil
 	}
 	return &actioncable.Server{Connect: connect}
 }
 ```
 
-The first check controls admission. `Connection.Check` catches sign-out even when no products sell. `Forward` checks access at subscription and before forwarding each sale. Returning `ErrUnauthorized` ends the whole connection. For loss of access to just one subscription, return `ErrReject` from its authorization callback.
+The same check runs at four points. Each answers a different question.
+
+| When | What the check decides |
+| --- | --- |
+| The browser opens the socket | May this seller connect? |
+| The browser subscribes to `Stock` | May the seller start watching sales? |
+| A sale arrives | May this seller still receive it? |
+| The server sends a heartbeat | Has the seller signed out while the shop was quiet? |
+
+Returning `ErrUnauthorized` ends the whole connection. If a seller loses access to one catalog but can still see others, return `ErrReject` from that subscription’s check.
 
 In `web/routes.go`, import `"example.com/shop/web/channels"`. Add this line inside `Routes`, just above `// grail:resources`.
 
@@ -82,8 +92,13 @@ Append this to `web/views/session/show.html.grail`. The browser opens one socket
   }
   socket.onclose = () => { status.textContent = "Disconnected" }
   window.addEventListener("pagehide", () => socket.close())
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) location.reload()
+  })
 </script>
 ```
+
+Why reload? The Back button can restore a page from memory with the old notice and a closed socket. Reloading checks the seller's session again and opens a fresh connection if they're still signed in.
 
 Run `bin/grail server` and sign in at [the account page](http://127.0.0.1:3000/session). Wait for **Watching sales**. A product ID is sent as text so even large database IDs stay exact.
 
@@ -131,10 +146,16 @@ Use an in-stock product from your development database. For a mug at `/products/
 go run ./cmd/sell 1
 ```
 
-The page should change to **Sold product 1** without a reload. Open `/session` in another tab and sign out. The first tab should say **Disconnected** after the next heartbeat.
+The page should change to **Sold product 1** without a reload. Open `/session` in another tab. The new tab should say **Watching sales**. It starts at the current position, so it misses the earlier sale.
+
+Sign out in the second tab. The first tab should say **Disconnected** after the next heartbeat. By default the server checks every three seconds.
 
 ## Decide what to replay {#replay}
 
-This notice only covers sales after confirmation. Reloading starts a new subscription. To rebuild a full stock display, fetch authorized inventory after subscribing and refresh affected rows on new events. For a durable cursor, use the [reconnect and gap policy](/guides/live-stock#reconnect) with [StreamFrom](https://pkg.go.dev/github.com/mbriggs/grail/actioncable#StreamFrom).
+For a notice like this one, starting fresh on reload is fine. For a full stock display, wait for confirmation, fetch the current inventory and refresh affected rows when a sale arrives. Repeat that sequence on reconnect.
+
+If the browser needs every change since a saved position, authorize the topic in a subscription handler. Call [listener.Resume(topic, after)](https://pkg.go.dev/github.com/mbriggs/grail/cable#Listener.Resume) with the last position the browser applied. Pass the subscription to [StreamFrom](https://pkg.go.dev/github.com/mbriggs/grail/actioncable#StreamFrom). Include the position in each delivery and save it only after applying the change.
+
+The first read can still find a gap. Decide how the browser will request [a fresh inventory](/guides/live-stock#gap) if its position expires. Opening the subscription alone doesn't check the history.
 
 For automatic reconnection and multiple channels, the [Rails Action Cable client](https://guides.rubyonrails.org/action_cable_overview.html) handles the subscription protocol. Recheck who can see the data on every connection. When serving sockets in production, call [Server.Shutdown](https://pkg.go.dev/github.com/mbriggs/grail/actioncable#Server.Shutdown) before closing the pool so running channels can finish.

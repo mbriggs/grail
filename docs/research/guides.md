@@ -252,10 +252,10 @@ deployment was involved.
 
 ## Guides audit
 
-The catalog has 40 task guides, 143 fenced examples, a field report and
-five entry pages. TestPackageDirectory compares the API index with
-`go list ./...` and requires a guide for each of 30 public package paths.
-The walkthrough reads examples from the rendered pages. It checks the
+TestPackageDirectory compares the API index with `go list ./...` at
+the module root and requires a guide for every public package.
+TestPublishedPages checks the catalog and its links. The walkthrough
+reads every fenced example from the rendered pages. It checks the
 clone instruction against the checkout command and uses that checkout
 for generation. It never clones a second copy, sends live mail, contacts
 a push provider or performs a public release. In addition to the broken
@@ -275,8 +275,7 @@ At c34d536e the full run passed 1,090 required tests and 49 fuzz targets.
 The complexity check measured 4,866 functions, maximum 29.2 with no
 exemptions. External verification passed 1,146 required tests including
 72 Playwright cases and 158 Rails checks. All three Solid references,
-formatting and both linters passed. Subsequent changes touched content,
-presentation and walkthroughs. The Go implementation stayed the same.
+formatting and both linters passed at that revision.
 
 The Grail Modern layout uses installed fonts. Actual fallback metrics
 vary by platform. Chromium, WebKit and Firefox checked the light and
@@ -398,3 +397,32 @@ Active Support and Grail agreed on the Toronto weekends of March 8 and
 November 1, 2025. Advancing one calendar day kept 09:00 after 23 and 25
 hours respectively. Substituting 24 hours failed the spring assertion
 at 10:00. All five restored shop tests passed.
+
+## A channel with a fixed topic
+
+Rails Campfire selects a room from subscriber input. Rails
+`Channel::Streams#stream_from` waits for a working subscription before
+confirmation. The shop's sales feed and Campfire's sidebar and imports
+already know their topic at connection time. Their handlers used to
+accept JSON just to ignore it and call `Forward`. Now they register
+`actioncable.SubscribeTo[string](listener, topic, check)`. Room selection
+and per-message filtering still need application code.
+
+| Measure | Before and after |
+| --- | --- |
+| Application | Shop channel 39 to 36 lines. Campfire connection and two channel files 107 to 83 lines in one file. |
+| Framework | Nine production lines and 52 test lines added. |
+| Public concepts | One function returns the existing subscription type. Fixed feeds need no identifier parser. |
+| Generation | No change to generated files. |
+| Build | Combined Action Cable and Campfire channel archives grew 3,352 bytes. Median channel compile 121 to 126 ms across 40 alternating pairs on a busy M5 Pro with Go 1.27.5. No whole-build estimate. |
+| Allocations | Median of three 300-iteration SQLite runs with three Go processors. A connection went from 78 allocations and 3,836 bytes to 80 and 3,854. With sidebar, 127 allocations both times and 5,757 to 5,694 bytes. Missing cookie stayed at zero. |
+| Statements | Both versions issued zero for a guest, two for login and two per sidebar or import subscription. |
+| Correctness | Two subscribers start at separate heads. Switching the topic or skipping the delivery check failed TestSubscribeTo. Moving the recovery read after the next sale lost it in TestPackingDesk. |
+
+An independent reader used the guides and public API docs to build a
+30-line sales channel and verify delivery to two live clients. The
+first test took 5.8 seconds. A 38-line replay extension checked the
+saved position and revocation within a batch. The reader needed clearer
+seller setup, standalone SQLite migrations and cursor semantics. Those
+now live in the [channel guide](../../examples/guides/web/content/stock-channel.md),
+the [cable README](../../cable/README.md#retained-messages) and Listener docs.
