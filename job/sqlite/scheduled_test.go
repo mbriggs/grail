@@ -21,7 +21,7 @@ func TestScheduledProducer(t *testing.T) {
 	later := at.Add(4 * time.Hour)
 	failed := errors.New("failed after insert")
 	var calls, commits []int
-	p := Scheduled(q, func(ctx context.Context, tx *sqlite.Tx, e *Entry[int], next job.Next) error {
+	p := q.WithEnqueueHook(func(ctx context.Context, tx *sqlite.Tx, e *Entry[int], next job.Next) error {
 		o, ok := job.CurrentOccurrence(ctx)
 		if !ok || o.Queue != "reports" || !o.ScheduledAt.Equal(at) {
 			t.Fatal(o)
@@ -44,7 +44,7 @@ func TestScheduledProducer(t *testing.T) {
 			return failed
 		}
 		return nil
-	})
+	}).Scheduled()
 	s := Scheduler{Dynamic: true, BatchSize: 1, Producers: []ScheduledProducer{p}}
 	opts := Options{Priority: 3}
 	for i, key := range []string{"veto", "fail", "ok"} {
@@ -90,7 +90,7 @@ func TestScheduledProducerBoundaries(t *testing.T) {
 	const q Queue[int] = "reports"
 	var mode string
 	var retained job.Next
-	p := Scheduled(q, func(ctx context.Context, tx *sqlite.Tx, e *Entry[int], next job.Next) error {
+	p := q.WithEnqueueHook(func(ctx context.Context, tx *sqlite.Tx, e *Entry[int], next job.Next) error {
 		retained = next
 		switch mode {
 		case "panic":
@@ -104,8 +104,8 @@ func TestScheduledProducerBoundaries(t *testing.T) {
 		}
 		_ = next(ctx)
 		return nil
-	})
-	for _, ps := range [][]ScheduledProducer{{p, p}, {{}}, {Scheduled(q, nil)}} {
+	}).Scheduled()
+	for _, ps := range [][]ScheduledProducer{{p, p}, {{}}, {q.WithEnqueueHook(nil).Scheduled()}} {
 		if (Scheduler{Producers: ps}).Check() == nil {
 			t.Fatal("invalid producer")
 		}
@@ -135,14 +135,14 @@ func TestScheduledProducerSnapshot(t *testing.T) {
 	db, other := openQueue(t)
 	type link struct{ ID int }
 	const q Queue[link] = "reports"
-	p := Scheduled(q, func(ctx context.Context, tx *sqlite.Tx, e *Entry[link], next job.Next) error {
+	p := q.WithEnqueueHook(func(ctx context.Context, tx *sqlite.Tx, e *Entry[link], next job.Next) error {
 		if e.Value.ID != 7 {
 			t.Fatal(e)
 		}
 		inner, err := job.WithEnvironment(ctx, job.Environment{Locale: "fr"})
 		mustOK(t, err)
 		return next(inner)
-	})
+	}).Scheduled()
 	task, err := Recurring("daily", "@daily", Queue[map[string]int](q), map[string]int{"ID": 7, "extra": 9}, Options{Concurrency: job.Concurrency{Key: "printer", Limit: 2}})
 	mustOK(t, err)
 	s := Scheduler{Static: []Task{task}, Producers: []ScheduledProducer{p}}

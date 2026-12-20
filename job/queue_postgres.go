@@ -282,6 +282,16 @@ type Producer[T any] struct {
 	Queue         Queue[T]
 }
 
+// WithEnqueueHook binds a hook to this queue for individual submissions,
+// recurring jobs or batch callbacks. A nil hook produces an invalid producer
+// so a missing hook cannot silently bypass the application's work.
+func (q Queue[T]) WithEnqueueHook(hook Hook[Entry[T]]) Producer[T] {
+	if hook == nil {
+		return Producer[T]{}
+	}
+	return Producer[T]{Queue: q, AroundEnqueue: hook}
+}
+
 // Submit wraps a single job with AroundEnqueue.
 func (p Producer[T]) Submit(ctx context.Context, db record.DB, value T) error {
 	return p.SubmitWith(ctx, db, value, Options{})
@@ -293,6 +303,9 @@ func (p Producer[T]) SubmitWith(ctx context.Context, db record.DB, value T, opts
 	_, nested := db.(pgx.Tx)
 	report := observeEnqueue(ctx, string(p.Queue), 1, Enqueue, nested)
 	defer report(&opts, &err)
+	if nameErr := validateQueueName(string(p.Queue)); nameErr != nil {
+		return nameErr
+	}
 	entry := Entry[T]{Value: value, Options: opts}
 	return ObservePromotions(ctx, db, func(tx pgx.Tx) error {
 		// Report a committed enqueue even if an application callback panics.

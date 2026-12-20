@@ -67,15 +67,12 @@ const failures job.Queue[job.BatchNotification[restockFailure]] = "stockroom.res
 
 // RestockCallbacks gives a full delivery outage priority over partial failures.
 func RestockCallbacks(db record.DB) job.Poll {
-	producer := job.Producer[job.BatchNotification[restockFailure]]{
-		Queue: failures,
-		AroundEnqueue: func(ctx context.Context, _ pgx.Tx, e *job.Entry[job.BatchNotification[restockFailure]], next job.Next) error {
-			if e.Value.Failed == e.Value.Total {
-				e.Options.Priority = -5
-			}
-			return next(ctx)
-		},
-	}
+	producer := failures.WithEnqueueHook(func(ctx context.Context, _ pgx.Tx, e *job.Entry[job.BatchNotification[restockFailure]], next job.Next) error {
+		if e.Value.Failed == e.Value.Total {
+			e.Options.Priority = -5
+		}
+		return next(ctx)
+	})
 	return job.BatchCallbacks(db, job.ForCallbacks(producer))
 }
 

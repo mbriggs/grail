@@ -468,7 +468,7 @@ requires a producer, even an empty batch waits for this poller.
 `grail jobs:batches` shows `AwaitingProducer`. Ordinary maintenance and
 `grail jobs:sweep-batches` skip the pair.
 
-Use `sqlitejob.ForCallbacks(queue, hook)` with a plain `job.BatchResult`
+Use `sqlitejob.ForCallbacks(queue.WithEnqueueHook(hook))` with a plain `job.BatchResult`
 or a `job.BatchNotification[T]` carrying custom arguments. Call
 `next(ctx)` once to enqueue. Only arguments and scheduling options can
 change. Returning nil without calling next rolls back that hook's writes
@@ -579,7 +579,7 @@ scheduler := sqlitejob.Scheduler{
 return scheduler.Run(ctx, db)
 ```
 
-Use `sqlitejob.Scheduled(queue, hook)` for your own typed hook.
+Use `queue.WithEnqueueHook(hook).Scheduled()` for your own typed hook.
 Call `next(ctx)` once to submit the edited entry. Returning nil without
 calling it rolls back the hook's writes and advances the schedule.
 Read the original instant with `job.CurrentOccurrence(ctx)`.

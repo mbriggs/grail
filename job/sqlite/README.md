@@ -10,8 +10,10 @@ Keep queue names and JSON payloads compatible across deployments.
 Follow the [same registration steps as PostgreSQL](../README.md#register-a-typed-queue).
 The `Enqueue` methods require a `*sqlite.Tx` to commit the job with its
 data. Use `Submit` for a standalone job and `SubmitWith` to specify a
-schedule or priority. A producer with an enqueue hook also uses `Submit`
-and `SubmitWith`.
+schedule or priority. Attach a hook with `producer := queue.WithEnqueueHook(hook)`.
+Use the producer for `Submit` and `SubmitWith`, register `producer.Scheduled()`
+for recurring work or pass `sqlitejob.ForCallbacks(producer)` to
+`sqlitejob.BatchCallbacks` for batch notifications.
 
 Register `queue.HandleTx(fn).Poll(db)` for database-only work and
 `queue.Handle(fn).Poll(db)` for external calls. Check the returned

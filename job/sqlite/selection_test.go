@@ -164,6 +164,38 @@ func TestInvalidSelection(t *testing.T) {
 func TestQueueRegistration(t *testing.T) {
 	ctx := t.Context()
 	db, _ := openQueue(t)
+
+	t.Run("producer", func(t *testing.T) {
+		const notices Queue[job.BatchResult] = "notices"
+		missing := notices.WithEnqueueHook(nil)
+		if submitErr := missing.Submit(ctx, db, job.BatchResult{}); submitErr == nil {
+			t.Fatal("explicit nil hook submitted a job")
+		}
+		if scheduleErr := (Scheduler{Producers: []ScheduledProducer{missing.Scheduled()}}).Check(); scheduleErr == nil {
+			t.Fatal("explicit nil hook accepted for a recurring job")
+		}
+		if worked, pollErr := BatchCallbacks(db, ForCallbacks(missing))(ctx); worked || pollErr == nil {
+			t.Fatal("explicit nil hook accepted for a batch callback", worked, pollErr)
+		}
+
+		// A producer with only a queue deliberately passes the payload through.
+		producer := Producer[job.BatchResult]{Queue: notices}
+		mustOK(t, (Scheduler{Producers: []ScheduledProducer{producer.Scheduled()}}).Check())
+		id, startErr := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: notices, RequireProducer: true}}, nil)
+		mustOK(t, startErr)
+		if worked, pollErr := BatchCallbacks(db, ForCallbacks(producer))(ctx); !worked || pollErr != nil {
+			t.Fatal("callback missing", worked, pollErr)
+		}
+		var result job.BatchResult
+		deliver, registrationErr := notices.Handle(func(_ context.Context, _ int64, value job.BatchResult) error {
+			result = value
+			return nil
+		}).Poll(db)
+		mustOK(t, registrationErr)
+		if worked, pollErr := deliver(ctx); !worked || pollErr != nil || result.ID != id {
+			t.Fatal("callback lost its original batch", worked, pollErr, result)
+		}
+	})
 	const inventory Queue[int] = "inventory"
 	const notify Queue[string] = "notify"
 	var sent string

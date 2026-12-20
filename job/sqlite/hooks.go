@@ -7,6 +7,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
+	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -28,6 +29,16 @@ type Producer[T any] struct {
 	Queue         Queue[T]
 }
 
+// WithEnqueueHook binds a hook to this queue for individual submissions,
+// recurring jobs or batch callbacks. A nil hook produces an invalid producer
+// so a missing hook cannot silently bypass the application's work.
+func (q Queue[T]) WithEnqueueHook(hook Hook[Entry[T]]) Producer[T] {
+	if hook == nil {
+		return Producer[T]{}
+	}
+	return Producer[T]{Queue: q, AroundEnqueue: hook}
+}
+
 // Submit wraps a single job with AroundEnqueue.
 func (p Producer[T]) Submit(ctx context.Context, db sqlite.DB, value T) error {
 	return p.SubmitWith(ctx, db, value, Options{})
@@ -38,6 +49,9 @@ func (p Producer[T]) Submit(ctx context.Context, db sqlite.DB, value T) error {
 func (p Producer[T]) SubmitWith(ctx context.Context, db sqlite.DB, value T, opts Options) (err error) {
 	report := observeEnqueue(ctx, string(p.Queue), db, 0)
 	defer report(&opts, &err)
+	if !jobrun.ValidQueue(string(p.Queue)) {
+		return engine.ErrSchedule
+	}
 	entry := Entry[T]{Value: value, Options: opts}
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		if _, pool := db.(*sql.DB); pool && observer(ctx) != nil {

@@ -110,12 +110,18 @@ zone matters. Preserve endpoint inclusion when encoding a range.
 
 ## Enqueue and perform hooks
 
-Use `Producer[T]` when a submission needs an `AroundEnqueue` hook.
-Call `Submit` or `SubmitWith` just as you would on a queue. The hook and
+Use `producer := queue.WithEnqueueHook(hook)` when a submission needs
+an enqueue hook. Call `Submit` or `SubmitWith` just as you would on a queue. The hook and
 job run in one transaction or savepoint. Skipping the call to `next`
 rolls both back and returns `job.ErrAborted`. Queue bulk writes skip
 per-job hooks. Bind perform hooks to the worker that executes the job.
 Register the same policies on every replica.
+
+For recurring jobs register `producer.Scheduled()` on the scheduler.
+For batch notifications pass `job.ForCallbacks(producer)` to
+`job.BatchCallbacks`. Both engines reject `queue.WithEnqueueHook(nil)`.
+When a callback marked `RequireProducer` should pass through unchanged,
+register a producer with just its queue, such as `job.Producer[job.BatchResult]{Queue: notices}`.
 
 ## Selecting queues
 

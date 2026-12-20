@@ -38,7 +38,7 @@ func TestCallbackProducerPair(t *testing.T) {
 	cause := errors.New("private")
 	at := time.Now().Add(time.Hour).Truncate(time.Millisecond)
 	fail := true
-	p := ForCallbacks(q, func(ctx context.Context, tx *sqlite.Tx, e *Entry[job.BatchNotification[string]], next job.Next) error {
+	p := ForCallbacks(q.WithEnqueueHook(func(ctx context.Context, tx *sqlite.Tx, e *Entry[job.BatchNotification[string]], next job.Next) error {
 		if job.CurrentEnvironment(ctx).Locale != "fr" || e.Value.ID != id || e.Value.Arguments != "original" || e.Value.FinishedAt.IsZero() {
 			t.Fatal(e)
 		}
@@ -57,7 +57,7 @@ func TestCallbackProducerPair(t *testing.T) {
 			return cause
 		}
 		return nil
-	})
+	}))
 	poll := BatchCallbacks(db, p)
 	for i, try := range []job.Poll{BatchCallbacks(other), poll} {
 		worked, tryErr := try(t.Context())
@@ -103,10 +103,10 @@ func TestCallbackProducerVeto(t *testing.T) {
 	const q Queue[job.BatchResult] = "maybe"
 	id, err := StartBatch(ctx, db, BatchOptions{OnSuccess: BatchCallback{Queue: q, RequireProducer: true}, OnFinish: BatchCallback{Queue: "always"}}, nil)
 	mustOK(t, err)
-	p := ForCallbacks(q, func(ctx context.Context, tx *sqlite.Tx, e *Entry[job.BatchResult], next job.Next) error {
+	p := ForCallbacks(q.WithEnqueueHook(func(ctx context.Context, tx *sqlite.Tx, e *Entry[job.BatchResult], next job.Next) error {
 		_, execErr := tx.ExecContext(ctx, "INSERT INTO audit VALUES(?)", e.Value.ID)
 		return execErr
-	})
+	}))
 	if ok, batchCallbacksErr := BatchCallbacks(db, p)(ctx); !ok || batchCallbacksErr != nil {
 		t.Fatal(ok, batchCallbacksErr)
 	}
@@ -134,12 +134,12 @@ func TestCallbackProducerRecovery(t *testing.T) {
 	id, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: q, RequireProducer: true}}, nil)
 	mustOK(t, err)
 	var calls atomic.Int32
-	p := ForCallbacks(q, func(ctx context.Context, tx *sqlite.Tx, e *Entry[job.BatchResult], next job.Next) error {
+	p := ForCallbacks(q.WithEnqueueHook(func(ctx context.Context, tx *sqlite.Tx, e *Entry[job.BatchResult], next job.Next) error {
 		if calls.Add(1) == 1 {
 			panic("broken")
 		}
 		return next(ctx)
-	})
+	}))
 	if ok, batchCallbacksErr := BatchCallbacks(db, p)(ctx); !ok || batchCallbacksErr == nil {
 		t.Fatal(ok, batchCallbacksErr)
 	}
@@ -177,21 +177,21 @@ func TestCallbackProducerArguments(t *testing.T) {
 	cb.RequireProducer = true
 	id, err := StartBatch(ctx, db, BatchOptions{OnSuccess: cb, OnFinish: BatchCallback{Queue: "finish"}}, nil)
 	mustOK(t, err)
-	wrong := ForCallbacks(Queue[job.BatchResult](q), func(context.Context, *sqlite.Tx, *Entry[job.BatchResult], job.Next) error {
+	wrong := ForCallbacks(Queue[job.BatchResult](q).WithEnqueueHook(func(context.Context, *sqlite.Tx, *Entry[job.BatchResult], job.Next) error {
 		t.Fatal("mismatched producer ran")
 		return nil
-	})
+	}))
 	if ok, batchCallbacksErr := BatchCallbacks(db, wrong)(ctx); !ok || batchCallbacksErr == nil {
 		t.Fatal(ok, batchCallbacksErr)
 	}
-	p := ForCallbacks(q, func(ctx context.Context, tx *sqlite.Tx, e *Entry[job.BatchNotification[*int]], next job.Next) error {
+	p := ForCallbacks(q.WithEnqueueHook(func(ctx context.Context, tx *sqlite.Tx, e *Entry[job.BatchNotification[*int]], next job.Next) error {
 		if e.Value.Arguments != nil || e.Value.ID != id || !e.Options.At.Equal(time.Unix(0, 0)) {
 			t.Fatal(e)
 		}
 		e.Options.Concurrency = job.Concurrency{Key: "printer"}
 		return next(ctx)
-	})
-	for _, ps := range [][]CallbackProducer{{p, p}, {{}}, {ForCallbacks(q, nil)}} {
+	}))
+	for _, ps := range [][]CallbackProducer{{p, p}, {{}}, {ForCallbacks(q.WithEnqueueHook(nil))}} {
 		if ok, batchCallbacksErr := BatchCallbacks(db, ps...)(ctx); ok || batchCallbacksErr == nil {
 			t.Fatal(ok, batchCallbacksErr)
 		}

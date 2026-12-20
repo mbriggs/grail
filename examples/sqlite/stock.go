@@ -137,13 +137,13 @@ func ReprintLabels(ctx context.Context, tx *sqlite.Tx, ids []int64, opts sqlitej
 // PrintRequest accepts a staff reprint only for the revision on screen.
 // Read the count under the same writer lock as the enqueue.
 func PrintRequest() sqlitejob.Producer[StockChange] {
-	return sqlitejob.Producer[StockChange]{Queue: Labels, AroundEnqueue: shelfLabel(true)}
+	return Labels.WithEnqueueHook(shelfLabel(true))
 }
 
 // ShelfLabels refreshes a recurring label from current stock. A sold-out
 // product skips this run and can print again after a restock.
 func ShelfLabels() sqlitejob.ScheduledProducer {
-	return sqlitejob.Scheduled(Labels, shelfLabel(false))
+	return Labels.WithEnqueueHook(shelfLabel(false)).Scheduled()
 }
 
 func shelfLabel(checkRevision bool) sqlitejob.Hook[sqlitejob.Entry[StockChange]] {
@@ -166,7 +166,7 @@ const LabelReports sqlitejob.Queue[job.BatchResult] = "inventory.label_reports"
 // LabelReportProducer skips empty runs and puts printer failures ahead of
 // routine confirmations.
 func LabelReportProducer() sqlitejob.CallbackProducer {
-	return sqlitejob.ForCallbacks(LabelReports, func(ctx context.Context, _ *sqlite.Tx, e *sqlitejob.Entry[job.BatchResult], next job.Next) error {
+	producer := LabelReports.WithEnqueueHook(func(ctx context.Context, _ *sqlite.Tx, e *sqlitejob.Entry[job.BatchResult], next job.Next) error {
 		if e.Value.Total == 0 {
 			return nil
 		}
@@ -175,6 +175,7 @@ func LabelReportProducer() sqlitejob.CallbackProducer {
 		}
 		return next(ctx)
 	})
+	return sqlitejob.ForCallbacks(producer)
 }
 
 // CaptureLabelReports stores a local staff notice when the worker
