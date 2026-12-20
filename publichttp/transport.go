@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -50,7 +51,7 @@ func (t Transport) roundTrip(r *http.Request, dial func(context.Context, string,
 			if err != nil {
 				return nil, err
 			}
-			return timedConn{conn, t.timeout()}, nil
+			return &timedConn{Conn: conn, timeout: t.timeout()}, nil
 		},
 	}
 	return tr.RoundTrip(r)
@@ -65,18 +66,50 @@ func (t Transport) timeout() time.Duration {
 
 type timedConn struct {
 	net.Conn
-	timeout time.Duration
+	timeout                     time.Duration
+	mu                          sync.Mutex
+	readDeadline, writeDeadline time.Time
 }
 
-func (c timedConn) Read(p []byte) (int, error) {
-	if err := c.SetReadDeadline(time.Now().Add(c.timeout)); err != nil {
+func (c *timedConn) SetDeadline(t time.Time) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.readDeadline, c.writeDeadline = t, t
+	return c.Conn.SetDeadline(t)
+}
+func (c *timedConn) SetReadDeadline(t time.Time) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.readDeadline = t
+	return c.Conn.SetReadDeadline(t)
+}
+func (c *timedConn) SetWriteDeadline(t time.Time) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.writeDeadline = t
+	return c.Conn.SetWriteDeadline(t)
+}
+func (c *timedConn) deadline(explicit time.Time) time.Time {
+	idle := time.Now().Add(c.timeout)
+	if !explicit.IsZero() && explicit.Before(idle) {
+		return explicit
+	}
+	return idle
+}
+func (c *timedConn) Read(p []byte) (int, error) {
+	c.mu.Lock()
+	err := c.Conn.SetReadDeadline(c.deadline(c.readDeadline))
+	c.mu.Unlock()
+	if err != nil {
 		return 0, err
 	}
 	return c.Conn.Read(p)
 }
-
-func (c timedConn) Write(p []byte) (int, error) {
-	if err := c.SetWriteDeadline(time.Now().Add(c.timeout)); err != nil {
+func (c *timedConn) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	err := c.Conn.SetWriteDeadline(c.deadline(c.writeDeadline))
+	c.mu.Unlock()
+	if err != nil {
 		return 0, err
 	}
 	return c.Conn.Write(p)
