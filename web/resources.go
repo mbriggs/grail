@@ -65,7 +65,7 @@ func failure(w http.ResponseWriter, r, current *http.Request, err error) {
 	}
 	// Even if a later cleanup error was joined, a committed response
 	// cannot be replaced with a second status or an error page.
-	causes, _ := errtree.Identities(err)
+	causes, _, complete := errtree.Inspect(err)
 	for _, cause := range causes {
 		if delivery, ok := cause.(*deliveryError); ok {
 			if single && (errors.Is(delivery, syscall.EPIPE) || errors.Is(delivery, syscall.ECONNRESET)) {
@@ -74,6 +74,10 @@ func failure(w http.ResponseWriter, r, current *http.Request, err error) {
 			reportRequest(r, current, err)
 			return
 		}
+	}
+	if !complete {
+		reportRequest(r, current, err)
+		return
 	}
 	if single && clientError(w, r, err) {
 		return

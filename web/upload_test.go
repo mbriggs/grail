@@ -231,13 +231,13 @@ func TestUploadSlots(t *testing.T) {
 	if code := send("/", true); code != http.StatusServiceUnavailable {
 		t.Errorf("saturated upload: %d", code)
 	}
-	if code := send("/invalid", true); code != 403 {
-		t.Errorf("CSRF must run first: %d", code)
+	if code := send("/invalid", true); code != http.StatusServiceUnavailable {
+		t.Errorf("multipart parsing must be admitted first: %d", code)
 	}
 	if calls.Load() != 2 {
 		t.Error("busy upload reached handler")
 	}
-	if code := send("/", false); code != http.StatusNoContent {
+	if code := send("/", false); code != http.StatusServiceUnavailable {
 		t.Errorf("text-only form: %d", code)
 	}
 	close(release)

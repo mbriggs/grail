@@ -157,6 +157,7 @@ func dispatch[P controller](w http.ResponseWriter, r *http.Request, controller P
 		return nil
 	}
 	out := newBuffer(w)
+	out.head = r.Method == http.MethodHead
 	controller.setRequest(r, query, out)
 	response, err := action(controller, ctx)
 	if err != nil {
@@ -269,6 +270,9 @@ func (out *buffer) send(ctx context.Context, w http.ResponseWriter, response Res
 	if out.status != 0 {
 		w.WriteHeader(out.status)
 	}
+	if out.head {
+		return nil
+	}
 	if _, err := out.body.WriteTo(w); err != nil {
 		return &deliveryError{err}
 	}
@@ -302,6 +306,7 @@ func stage(ctx context.Context, w http.ResponseWriter, response Response) error 
 }
 
 type buffer struct {
+	head   bool
 	stream func(http.ResponseWriter)
 	public bool
 	header http.Header

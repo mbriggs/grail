@@ -10,7 +10,14 @@ import (
 // Go errors can be non-comparable values or shared sentinels. Only pointer
 // errors have stable object identity. Bound traversal of custom Unwrap graphs.
 func Identities(err error) (objects []error, chain int) {
+	objects, chain, _ = Inspect(err)
+	return
+}
+
+// Inspect also reports whether the bounded traversal visited every cause.
+func Inspect(err error) (objects []error, chain int, complete bool) {
 	pending := []error{err}
+	truncated := false
 	linear := true
 	for budget := 64; budget > 0 && len(pending) > 0; budget-- {
 		n := len(pending) - 1
@@ -36,8 +43,11 @@ func Identities(err error) (objects []error, chain int) {
 			if len(children) > 1 {
 				linear = false
 			}
+			if len(children) > budget {
+				truncated = true
+			}
 			pending = append(pending, children[:min(len(children), budget)]...)
 		}
 	}
-	return objects, chain
+	return objects, chain, !truncated && len(pending) == 0
 }

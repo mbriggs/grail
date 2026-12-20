@@ -19,8 +19,8 @@ const tokenCookie = "grail_csrf"
 // FormProtection protects browser routes. SessionCookie names an opaque,
 // per-session cookie before HostCookieName applies its HTTPS prefix.
 type FormProtection struct {
-	// MaxUploads limits concurrent handlers with uploaded files after form
-	// parsing and authentication of the CSRF token. Zero leaves it unlimited.
+	// MaxUploads limits concurrent multipart parsing and handlers.
+	// Zero defaults to eight concurrent requests.
 	MaxUploads int
 	MaxBytes   int64
 	// MaxMultipartBytes overrides MaxBytes for multipart forms, including framing.
@@ -89,9 +89,10 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 	if p.MaxUploads < 0 {
 		panic("web: negative MaxUploads")
 	}
-	if p.MaxUploads > 0 {
-		next = NewUploadLimit(p.MaxUploads).Handler(next)
+	if p.MaxUploads == 0 {
+		p.MaxUploads = 8
 	}
+	uploads := NewUploadLimit(p.MaxUploads)
 	if p.MaxBytes == 0 {
 		p.MaxBytes = 64 << 10
 	}
@@ -117,6 +118,15 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 		if safe {
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), csrfKey{}, mask(token))))
 			return
+		}
+		mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if mediaType == "multipart/form-data" {
+			release, busy := uploads.Try()
+			if busy != nil {
+				busy(w)
+				return
+			}
+			defer release()
 		}
 		err := p.parseBrowserForm(w, r, streams)
 		if r.MultipartForm != nil {
