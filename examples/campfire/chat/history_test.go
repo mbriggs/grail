@@ -9,14 +9,14 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
 )
 
 func TestPermalinkPlan(t *testing.T) {
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	got := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
 		_, err := aroundPosts(t.Context(), reader, 1, 1, []int64{99999, 10000}, HistoryPageSize)
 		return err
@@ -62,7 +62,7 @@ func beforeSecondRead(write func()) *readProbe {
 
 func TestPermalinkSnapshot(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	db.SetMaxOpenConns(2)
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)

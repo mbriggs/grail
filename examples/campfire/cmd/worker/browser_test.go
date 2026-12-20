@@ -12,16 +12,15 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
-	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/webpush"
 )
 
 func TestBrowserPushDelivery(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
 	check := func(err error) {

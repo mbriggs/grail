@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/testdb"
@@ -25,7 +25,7 @@ func passwordRecovery(t *testing.T, target string) {
 	ctx := t.Context()
 	secret := strings.Repeat("ab", 32)
 	t.Setenv("RESET_KEY", secret)
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "first secret"})
 	if err != nil {
 		t.Fatal(err)
@@ -186,7 +186,7 @@ func checkResetRejection(t *testing.T, client *webtest.Session, db *sql.DB, path
 
 func TestResetAccess(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	t.Setenv("RESET_KEY", "")
 	app, err := web.Routes(db)
 	if err != nil {

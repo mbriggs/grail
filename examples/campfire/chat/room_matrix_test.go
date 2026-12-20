@@ -9,9 +9,8 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
-	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/testdb"
 )
 
 // User 1 is the administrator, 2 created the room and 3 is an ordinary
@@ -19,7 +18,7 @@ import (
 // Include missing creators, stale open memberships and administrators
 // outside the room. Target 0 requests an open room.
 func TestRoomMatrix(t *testing.T) {
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	if _, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}

@@ -5,19 +5,17 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/signed"
-	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
-	_ "modernc.org/sqlite"
 )
 
 // New builds the application controller for an isolated feature test.
 func New(t testing.TB) controllers.ApplicationController {
 	t.Helper()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	files := webtest.Files(t)
 	static, err := web.LoadAssets(files, "assets")
 	if err != nil {

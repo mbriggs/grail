@@ -8,11 +8,10 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/mailer"
-	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -32,7 +31,7 @@ func TestVerifiedSignup(t *testing.T) {
 	ctx := t.Context()
 	secret := strings.Repeat("da", 32)
 	t.Setenv("RESET_KEY", secret)
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)

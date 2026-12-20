@@ -17,14 +17,12 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
-	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	accountweb "github.com/mbriggs/grail/examples/campfire/web/controllers/account"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/rooms"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
-	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
-	_ "modernc.org/sqlite"
 )
 
 // Rooms load the shared metadata directly. Account and registration
@@ -76,7 +74,7 @@ func TestDocumentHead(t *testing.T) {
 
 func timelineDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	if _, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}

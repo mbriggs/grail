@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
@@ -28,19 +29,19 @@ import (
 
 func TestBrowserSetupRetry(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	runRoomBrowser(t, testdb.SQLite(t, database.Migrations), "setup-retry")
+	runRoomBrowser(t, testapp.Database(t), "setup-retry")
 }
 
 func TestBrowserStartup(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	runRoomBrowser(t, testdb.SQLite(t, database.Migrations), "startup")
+	runRoomBrowser(t, testapp.Database(t), "startup")
 }
 
 func TestBrowserCampfire(t *testing.T) {
 	t.Setenv("SUPPORT_EMAIL", "david@37signals.com")
 	t.Setenv("APP_VERSION", "0")
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	runRoomBrowser(t, db, "room", browserInbox(t, db, "grace@example.org", "/join/"))
 }
 
@@ -127,7 +128,7 @@ func twoReaders(t testing.TB) (*sql.DB, string, string) {
 
 func roomMembers(t testing.TB, name string) (*sql.DB, string, string) {
 	t.Helper()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	token, second := addMembers(t, db, name)
 	return db, token, second
 }
@@ -586,7 +587,7 @@ func TestBrowserAppearance(t *testing.T) {
 
 func TestBrowserHistoryMerge(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	runRoomBrowser(t, testdb.SQLite(t, database.Migrations), "history-merge")
+	runRoomBrowser(t, testapp.Database(t), "history-merge")
 }
 
 func TestBrowserCatchUp(t *testing.T) {

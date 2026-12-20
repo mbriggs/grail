@@ -9,10 +9,10 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
-	"github.com/mbriggs/grail/testdb"
 )
 
 const roomSeed = `
@@ -99,7 +99,7 @@ func TestCountRecovery(t *testing.T) {
 
 func TestCountRepairTransaction(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	exec := func(stmt string) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, stmt); err != nil {

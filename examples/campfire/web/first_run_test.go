@@ -11,14 +11,13 @@ import (
 	"golang.org/x/image/webp"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
-	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestFirstRun(t *testing.T) {
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	h, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -106,7 +105,7 @@ func rejectOversizedAvatar(t *testing.T, client *webtest.Session, path string, f
 }
 
 func TestRegistrationFields(t *testing.T) {
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -127,7 +126,7 @@ func TestRegistrationFields(t *testing.T) {
 }
 
 func TestFirstRunRetry(t *testing.T) {
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -163,7 +162,7 @@ func TestFirstRunRetry(t *testing.T) {
 // All visitors open setup before any of them submits it. Only the winner
 // gets a cookie, even when other submissions hit preventRepeats.
 func TestFirstRunVisitors(t *testing.T) {
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	db.SetMaxOpenConns(5)
 	app, err := web.Routes(db)
 	if err != nil {

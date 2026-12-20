@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -40,7 +40,7 @@ func TestInlineLabels(t *testing.T) {
 
 func TestSuggestionCasefold(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestDirectoryFilter(t *testing.T) {
 
 func TestRoomMentions(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	db.SetMaxOpenConns(1)
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
@@ -195,7 +195,7 @@ func TestRoomMentions(t *testing.T) {
 
 func TestEmojiAttachments(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	db.SetMaxOpenConns(1)
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
@@ -301,7 +301,7 @@ func TestMovedMention(t *testing.T) {
 
 func TestChatDirectory(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Zoe", Email: "zoe@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}

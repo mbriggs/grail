@@ -5,15 +5,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
-	"github.com/mbriggs/grail/testdb"
 )
 
 func TestUpgradePage(t *testing.T) {
 	t.Setenv("APP_VERSION", "release")
 	t.Setenv("GIT_REVISION", "abc123")
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)

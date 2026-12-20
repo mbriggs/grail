@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -18,7 +18,7 @@ import (
 
 func TestRestoredMailIdentity(t *testing.T) {
 	ctx := t.Context()
-	live := testdb.SQLite(t, database.Migrations)
+	live := testapp.Database(t)
 	check := func(err error) {
 		t.Helper()
 		if err != nil {

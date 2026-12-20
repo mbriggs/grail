@@ -21,11 +21,10 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
-	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/report"
-	"github.com/mbriggs/grail/testdb"
 	grail "github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -216,7 +215,7 @@ func TestClientMessageIDs(t *testing.T) {
 
 func TestMessageAdministration(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -384,7 +383,7 @@ func TestMessageRemovalStream(t *testing.T) {
 func TestSidebarIdentity(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -427,7 +426,7 @@ func TestSidebarIdentity(t *testing.T) {
 }
 
 func TestMentionPicker(t *testing.T) {
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	token, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "<em>Давид</em>", Email: "d@example.org", Password: "secret"})
 	if err != nil {
 		t.Fatal(err)
@@ -478,7 +477,7 @@ func TestMentionPicker(t *testing.T) {
 }
 
 func BenchmarkMentionPicker(b *testing.B) {
-	db := testdb.SQLite(b, database.Migrations)
+	db := testapp.Database(b)
 	token, err := accounts.SetUp(b.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
 	if err != nil {
 		b.Fatal(err)
@@ -508,7 +507,7 @@ func BenchmarkMentionPicker(b *testing.B) {
 func TestTypingIdentity(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)

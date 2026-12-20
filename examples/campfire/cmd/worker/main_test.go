@@ -13,12 +13,12 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/migrate"
-	"github.com/mbriggs/grail/testdb"
 )
 
 func TestCableRetention(t *testing.T) {
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	ctx := t.Context()
 	_, err := db.ExecContext(t.Context(), `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<501)
  INSERT INTO grail_cable_messages SELECT 'typing',n,x'01',unixepoch()-90000 FROM seq ORDER BY n`)
@@ -170,7 +170,7 @@ func TestControlRetention(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
 		ctx := t.Context()
-		db := testdb.SQLite(t, database.Migrations)
+		db := testapp.Database(t)
 		token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
 		if err != nil {
 			t.Fatal(err)
@@ -227,7 +227,7 @@ func TestControlRetention(t *testing.T) {
 }
 
 func TestIdleTrimSchedule(t *testing.T) {
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	db.SetMaxOpenConns(1)
 	if _, err := db.ExecContext(t.Context(), "PRAGMA query_only=ON"); err != nil {
 		t.Fatal(err)

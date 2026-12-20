@@ -12,18 +12,17 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/imports"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/testdata"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/storage"
-	"github.com/mbriggs/grail/testdb"
 	"golang.org/x/image/webp"
 )
 
 func exportHistory(t *testing.T, source string) history {
 	t.Helper()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	if _, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Jason", Email: "jason@37signals.com", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}

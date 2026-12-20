@@ -11,13 +11,11 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/report"
-	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 	"golang.org/x/crypto/bcrypt"
-	_ "modernc.org/sqlite"
 )
 
 func signInForTest(t *testing.T, db *sql.DB) string {
@@ -112,7 +110,7 @@ func TestForwardedSignIn(t *testing.T) {
 func TestSessions(t *testing.T) {
 	ctx := t.Context()
 
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 
 	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: " Ada@Example.org ", Password: "secret phrase"})
 	if err != nil {

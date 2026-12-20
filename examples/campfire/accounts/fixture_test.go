@@ -4,13 +4,12 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/mbriggs/grail/examples/campfire/db"
-	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 )
 
 func presenceDB(t *testing.T) (*sql.DB, string) {
 	t.Helper()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	token, err := SetUp(t.Context(), db, Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
 	if err != nil {
 		t.Fatal(err)

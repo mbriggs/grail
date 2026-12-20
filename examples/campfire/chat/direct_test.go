@@ -6,12 +6,11 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
-	"github.com/mbriggs/grail/examples/campfire/db"
-	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 )
 
 func TestDirectRoomRace(t *testing.T) {
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	db.SetMaxOpenConns(12)
 	ctx := t.Context()
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
@@ -55,7 +54,7 @@ func TestDirectRoomRace(t *testing.T) {
 }
 
 func TestDirectNames(t *testing.T) {
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	ctx := t.Context()
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
@@ -76,7 +75,7 @@ func TestDirectNames(t *testing.T) {
 }
 
 func TestSidebarParticipants(t *testing.T) {
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	ctx := t.Context()
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Viewer One", Email: "viewer@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)

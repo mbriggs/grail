@@ -7,18 +7,16 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/bots"
-	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
-	_ "modernc.org/sqlite"
 )
 
 // Exercise the standalone API without browser routes, layouts or sockets.
 func TestBotConversation(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
