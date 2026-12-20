@@ -12,6 +12,7 @@ import (
 
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
 	_ "modernc.org/sqlite"
@@ -37,7 +38,7 @@ func sqliteLog(t *testing.T) cable.SQLite {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { testcases.Close(t, db) })
 	db.SetMaxOpenConns(1)
 	return cable.SQLite{DB: db}
 }
@@ -138,7 +139,7 @@ func TestRemoteInterruptsAction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	if err := target.Disconnect(c.ctx, cable.Postgres{DB: tx}, true); err != nil {
 		t.Fatal(err)
 	}

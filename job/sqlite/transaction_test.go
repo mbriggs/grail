@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -198,7 +199,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	const queue Queue[int] = "labels"
 	mustOK(t, queue.Enqueue(ctx, db, 42))
 	page := Runner[int]{Queue: queue, Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}

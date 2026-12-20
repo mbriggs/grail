@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
 )
 
@@ -64,7 +65,7 @@ func TestDispatchRenewal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	// Simulate the committed deadline becoming stale while a renewal is
 	// already in flight, without depending on wall-clock sleeps.
 	if _, execErr := tx.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at="+now+"+1000 WHERE id=?", c.ID); execErr != nil {

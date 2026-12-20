@@ -40,7 +40,7 @@ func checkClearContention(t *testing.T, db *pgxpool.Pool, size int, outcome stri
 	check(t, err)
 	worker, err := db.Begin(ctx)
 	check(t, err)
-	defer worker.Rollback(context.Background())
+	defer testdb.Rollback(t, worker)
 	job, err := takeTx(ctx, worker, string(q), 0)
 	check(t, err)
 	if string(job.payload) != "1" {

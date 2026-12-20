@@ -13,6 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
 	_ "modernc.org/sqlite"
@@ -159,7 +160,7 @@ func TestNativeSharedPolling(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		defer testcases.Close(t, db)
 		exerciseShared(t, SQLite{DB: db})
 		if _, err := db.ExecContext(t.Context(), "INSERT INTO grail_cable_topics VALUES ('history', ?)", historyStart); err != nil {
 			t.Fatal(err)

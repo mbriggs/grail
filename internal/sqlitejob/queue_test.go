@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -116,7 +117,7 @@ func TestDelayedWrite(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer tx.Rollback()
+				defer testcases.Rollback(t, tx)
 				err = op.run(first, ctx, a)
 				if busy, ok := errors.AsType[*sqlite.Error](err); !ok || busy.Code() != sqlite3.SQLITE_BUSY {
 					t.Fatalf("expected writer contention, got %v", err)

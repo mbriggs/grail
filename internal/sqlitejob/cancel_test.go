@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -67,7 +68,7 @@ func TestCanceledWriter(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer lock.Rollback()
+			defer testcases.Rollback(t, lock)
 			work, cancel := context.WithCancelCause(ctx)
 			defer cancel(nil)
 			waiting := sql.OpenDB(busyConnector{db.Driver(), path, func() {
@@ -80,7 +81,7 @@ func TestCanceledWriter(t *testing.T) {
 					t.Fatal(rollbackErr)
 				}
 			}})
-			defer waiting.Close()
+			defer testcases.Close(t, waiting)
 			r := Runner{Queue: "q", Attempts: 1}
 			err = r.transaction(work, waiting, first, func(context.Context, *sqlite.Tx) error { t.Error("ran canceled handler"); return nil })
 			if work.Err() == nil || (grace && err != nil) || (!grace && !errors.Is(err, context.Canceled)) {

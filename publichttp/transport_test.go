@@ -13,6 +13,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 type roundTrip func(*http.Request) (*http.Response, error)
@@ -52,7 +54,7 @@ func TestPinnedRedirect(t *testing.T) {
 	}
 	res, err := client.Do(req)
 	if res != nil {
-		res.Body.Close()
+		testcases.Close(t, res.Body)
 	}
 	if !errors.Is(err, errDestination) || dials.Load() != 1 || lookups.Load() != 2 {
 		t.Fatalf("got %v after %d lookups and %d dials", err, lookups.Load(), dials.Load())
@@ -78,7 +80,7 @@ func TestDestinations(t *testing.T) {
 		}
 		res, err := tr.roundTrip(r, func(context.Context, string, string) (net.Conn, error) { return nil, io.ErrUnexpectedEOF })
 		if res != nil {
-			res.Body.Close()
+			testcases.Close(t, res.Body)
 		}
 		if !errors.Is(err, errDestination) {
 			t.Fatal(raw, err)
@@ -94,12 +96,12 @@ func TestStalledResponse(t *testing.T) {
 			t.Fatal(err)
 		}
 		a, b := net.Pipe()
-		defer b.Close()
+		defer testcases.Close(t, b)
 		go func() { _, _ = io.Copy(io.Discard, b) }()
 		start := time.Now()
 		res, err := tr.roundTrip(r, func(context.Context, string, string) (net.Conn, error) { return a, nil })
 		if res != nil {
-			res.Body.Close()
+			testcases.Close(t, res.Body)
 		}
 		var timeout net.Error
 		if !errors.As(err, &timeout) || !timeout.Timeout() || time.Since(start) != time.Second {
@@ -140,18 +142,18 @@ func TestTricklingResponse(t *testing.T) {
 				a, b := net.Pipe()
 				done := make(chan struct{})
 				defer func() {
-					b.Close()
+					testcases.Close(t, b)
 					<-done
 				}()
 				go func() {
 					defer close(done)
-					defer b.Close()
+					defer testcases.Close(t, b)
 					req, readRequestErr := http.ReadRequest(bufio.NewReader(b))
 					if readRequestErr != nil {
 						t.Error(readRequestErr)
 						return
 					}
-					req.Body.Close()
+					testcases.Close(t, req.Body)
 					if _, writeErr := io.WriteString(b, prefix); writeErr != nil {
 						return
 					}
@@ -167,7 +169,7 @@ func TestTricklingResponse(t *testing.T) {
 				tr := Transport{Timeout: 500 * time.Millisecond}
 				res, err := tr.roundTrip(r, func(context.Context, string, string) (net.Conn, error) { return a, nil })
 				if res != nil {
-					defer res.Body.Close()
+					defer testcases.Close(t, res.Body)
 					_, err = io.Copy(io.Discard, res.Body)
 				}
 				if (res != nil) != (name == "body") || !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != time.Second {

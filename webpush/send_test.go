@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 // Keep DNS and all dials local to the test.
@@ -252,7 +254,7 @@ func TestDeliveryPolicy(t *testing.T) {
 	providers := testProviders("example.com", ip)
 	sends := 0
 	providers.Transport = func(req *http.Request, addr netip.Addr) error {
-		defer req.Body.Close()
+		defer testcases.Close(t, req.Body)
 		sends++
 		if addr != ip || req.URL.String() != n.Endpoint || req.Header.Get("TTL") != "0" || req.Header.Get("Urgency") != "low" || req.ContentLength != 108 {
 			t.Error("incorrect delivery")

@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 )
 
@@ -192,8 +193,8 @@ func TestListenerStalledWrites(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
 			pipe, peer := net.Pipe()
-			defer pipe.Close()
-			defer peer.Close()
+			defer testcases.Close(t, pipe)
+			defer testcases.Close(t, peer)
 			config := db.Config().ConnConfig.Copy()
 			dial := config.DialFunc
 			var armed atomic.Bool
@@ -216,7 +217,7 @@ func TestListenerStalledWrites(t *testing.T) {
 					}
 				case <-time.After(2 * time.Second):
 					t.Error("listener blocked on shutdown")
-					peer.Close()
+					testcases.Close(t, peer)
 					<-done
 				}
 			}()

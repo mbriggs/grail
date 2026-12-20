@@ -41,7 +41,7 @@ func TestClaimHistories(t *testing.T) {
 		runCase(fmt.Sprint(cycles), func(t *testing.T) {
 			tx, err := db.Begin(ctx)
 			check(t, err)
-			defer tx.Rollback(context.Background())
+			defer testdb.Rollback(t, tx)
 			_, err = tx.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,environment)
  VALUES('history','7','{"locale":"revision-0"}')`)
 			check(t, err)
@@ -101,7 +101,7 @@ func TestLeaseHistories(t *testing.T) {
 				runCase(trace, func(t *testing.T) {
 					tx, err := db.Begin(ctx)
 					check(t, err)
-					defer tx.Rollback(context.Background())
+					defer testdb.Rollback(t, tx)
 					checkLeaseHistory(t, tx, trace)
 				})
 			}

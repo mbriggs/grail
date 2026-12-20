@@ -72,7 +72,7 @@ func TestJobEnqueueEvents(t *testing.T) {
 	at := time.Now().Add(time.Hour)
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	check(t, q.Enqueue(ctx, tx, 1))
 	check(t, q.EnqueueAt(ctx, tx, 2, at))
 	check(t, q.EnqueueAll(ctx, tx, []int{3, 4}))
@@ -261,7 +261,7 @@ func TestNestedJobEvents(t *testing.T) {
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	worked, err := q.WorkOneTx(ctx, tx, func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
 		nested, workOneTxErr := q.WorkOneTx(ctx, tx, func(inner context.Context, _ pgx.Tx, child int64, _ int) error {
 			current, ok := Current(inner)
@@ -326,7 +326,7 @@ func TestClaimStorageFailure(t *testing.T) {
 	*events = nil
 	tx, err := db.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	worked, err := q.WorkOneTx(ctx, tx, func(context.Context, pgx.Tx, int64, int) error { t.Fatal("unexpected handler"); return nil })
 	if worked || err == nil {
 		t.Fatal(worked, err)

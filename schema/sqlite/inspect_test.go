@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	catalog "github.com/mbriggs/grail/schema/sqlite"
 )
@@ -17,7 +18,7 @@ func TestInspectManagedSavepoint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	db.SetMaxOpenConns(1)
 	ctx := t.Context()
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
@@ -71,7 +72,7 @@ func TestSQLiteConflictIdentity(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer db.Close()
+				defer testcases.Close(t, db)
 				db.SetMaxOpenConns(1)
 				ctx := t.Context()
 				_, err = db.ExecContext(ctx, "CREATE TABLE items(code TEXT, "+space+"code TEXT, flag INTEGER, "+space+"flag INTEGER, flag"+space+" INTEGER, label TEXT);"+
@@ -118,7 +119,7 @@ func TestCatalogOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	db.SetMaxOpenConns(1)
 	ctx := t.Context()
 	_, err = db.ExecContext(ctx, `

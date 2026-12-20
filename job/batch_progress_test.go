@@ -23,7 +23,7 @@ func TestBatchIndependentAcknowledgements(t *testing.T) {
 	check(t, err)
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	var first int64
 	check(t, tx.QueryRow(ctx, "DELETE FROM grail_jobs.pending WHERE id=(SELECT min(id) FROM grail_jobs.pending) RETURNING id").Scan(&first))
 	check(t, pgx.BeginFunc(ctx, db, func(other pgx.Tx) error {
@@ -120,7 +120,7 @@ func TestBatchCallbackBusy(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	lock, err := db.Begin(ctx)
 	check(t, err)
-	defer lock.Rollback(context.Background())
+	defer testdb.Rollback(t, lock)
 	key := Concurrency{Key: "busy"}
 	check(t, Queue[int]("finish").EnqueueWith(ctx, lock, 0, Options{Concurrency: key}))
 	id, err := StartBatch(ctx, db, BatchOptions{OnSuccess: BatchCallback{Queue: "success"}, OnFinish: BatchCallback{Queue: "finish", Concurrency: key}}, nil)

@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer/deliveries"
@@ -126,7 +127,7 @@ func TestRelayHeaderMultiplicity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp.Body.Close()
+		testcases.Close(t, resp.Body)
 		if resp.StatusCode != tc.status {
 			t.Errorf("%s: got %d, want %d", tc.header, resp.StatusCode, tc.status)
 		}
@@ -335,7 +336,7 @@ func TestRedeliveryDuringPurge(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer tx.Rollback(context.Background())
+			defer testdb.Rollback(t, tx)
 			if n, purgeErr := Purge(ctx, tx, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); purgeErr != nil || n != 1 {
 				t.Fatal(n, purgeErr)
 			}

@@ -199,7 +199,7 @@ func TestCallbackProducerRollbackAndPanic(t *testing.T) {
 	}})
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	worked, err := BatchCallbacks(tx, p)(ctx)
 	check(t, err)
 	if !worked {
@@ -239,7 +239,7 @@ func TestCallbackProducerAdmission(t *testing.T) {
 	key := Concurrency{Key: "new-key"}
 	lock, err := db.Begin(ctx)
 	check(t, err)
-	defer lock.Rollback(context.Background())
+	defer testdb.Rollback(t, lock)
 	check(t, Queue[int]("finish").EnqueueWith(ctx, lock, 0, Options{Concurrency: key}))
 	cb, err := Callback(Queue[BatchNotification[*int]]("finish"), (*int)(nil), Options{})
 	check(t, err)

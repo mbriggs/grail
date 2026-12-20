@@ -323,7 +323,7 @@ func TestConcurrencySchedulesAndRollback(t *testing.T) {
 	}
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	n, err := q.Admin().ClearReady(ctx, tx)
 	check(t, err)
 	if n != 1 {

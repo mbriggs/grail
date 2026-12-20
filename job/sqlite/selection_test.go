@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -35,7 +36,7 @@ func TestIdleClaimsLeaveWriterFree(t *testing.T) {
 	// paused jobs must not send either poller into a write transaction.
 	tx, err := db.BeginTx(ctx, nil)
 	mustOK(t, err)
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	mustOK(t, labels.Enqueue(ctx, tx, 3))
 	mustOK(t, labels.Enqueue(ctx, tx, 4))
 	for name, poll := range map[string]job.Poll{"single": single, "selected": selected} {

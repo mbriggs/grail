@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
@@ -140,7 +141,7 @@ func TestUnmanagedAttemptReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer testdb.Rollback(t, tx)
 	failure := errors.New("offline")
 	worked, err := (Router{Attempts: 1}).ProcessOne(ctx, tx, func(context.Context, pgx.Tx, *mail.Message) error { return failure })
 	if !worked || err != nil || len(events) != 1 || events[0].Source != "grail.mailbox.attempt" || !errors.Is(events[0].Err, failure) {

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
 )
@@ -26,7 +27,7 @@ func TestRetentionPages(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer tx.Rollback(ctx)
+		defer testdb.Rollback(t, tx)
 		retentionPages(t, Postgres{DB: pool}, func() {
 			_, err := tx.Exec(ctx, `SELECT position FROM grail_cable.messages WHERE (topic::int & (1 << (position::int-1))) <> 0 FOR UPDATE`)
 			if err != nil {
@@ -44,7 +45,7 @@ func TestRetentionPages(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		defer testcases.Close(t, db)
 		trimTies(t, db)
 		retentionPages(t, SQLite{DB: db}, func() {
 			_, err := db.ExecContext(ctx, `UPDATE grail_cable_messages SET created_at=0 WHERE (topic & (1 << (position-1))) = 0`)

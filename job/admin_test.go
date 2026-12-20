@@ -137,7 +137,7 @@ func TestFailureAdministration(t *testing.T) {
 	}
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	observed, events := captureEvents(t)
 	n, err = a.Discard(observed, tx, ids...)
 	checkKinds(t, *events, DiscardFailures)
@@ -315,7 +315,7 @@ func failureLockHandoff(t *testing.T, ctx context.Context, db *pgxpool.Pool, adm
 	}
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	n, err := first(ctx, tx, ids...)
 	check(t, err)
 	if n != int64(len(ids)) {

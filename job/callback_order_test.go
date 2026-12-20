@@ -44,7 +44,7 @@ func TestCallbackRecoveryOrder(t *testing.T) {
 			}
 			lock, err := db.Begin(ctx)
 			check(t, err)
-			defer lock.Rollback(context.Background())
+			defer testdb.Rollback(t, lock)
 			_, err = lock.Exec(ctx, "SELECT id FROM grail_jobs.batches WHERE id=$1 FOR UPDATE", ids[1])
 			check(t, err)
 			poll := BatchCallbacks(db, ForCallbacks(Producer[BatchResult]{Queue: q}))
@@ -85,7 +85,7 @@ func TestCallbackRecoveryPlans(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	_, err = tx.Exec(ctx, `
  INSERT INTO grail_jobs.batches(description,metadata,started_at,callback_attempt,on_finish)
  SELECT 'stalled','{}', now()-interval '1 day',

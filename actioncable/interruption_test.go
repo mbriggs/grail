@@ -317,7 +317,7 @@ func (c *blockedSocket) Write(p []byte) (int, error) {
 func TestShutdownBlockedSocket(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		server, peer := net.Pipe()
-		defer peer.Close()
+		defer testcases.Close(t, peer)
 		conn := &blockedSocket{server, make(chan struct{}), make(chan struct{}), make(chan struct{})}
 		req := upgradeRequest(t)
 		s := &actioncable.Server{Connect: func(*http.Request) (actioncable.Connection, error) { return actioncable.Connection{}, nil }}

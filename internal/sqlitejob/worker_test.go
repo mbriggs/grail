@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
@@ -28,7 +29,7 @@ func openQueue(t testing.TB) (*sql.DB, *sql.DB) {
 			t.Fatal(err)
 		}
 		db.SetMaxOpenConns(1)
-		t.Cleanup(func() { db.Close() })
+		t.Cleanup(func() { testcases.Close(t, db) })
 		return db
 	}
 	runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{os.DirFS("../../job/sqlite/migrations")}}

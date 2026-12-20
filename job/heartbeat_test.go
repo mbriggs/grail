@@ -362,7 +362,7 @@ func TestHeartbeatLockExpiry(t *testing.T) {
 	defer process.Release()
 	lock, err := db.Begin(ctx)
 	check(t, err)
-	defer lock.Rollback(context.Background())
+	defer testdb.Rollback(t, lock)
 
 	// Set one deadline on committed rows, then hold both without changing
 	// them. Establish actual lock waits before letting either grant expire.

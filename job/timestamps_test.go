@@ -221,7 +221,7 @@ func TestRetryDelayPrecision(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	const q Queue[int] = "rounding"
 	for _, progress := range [][]byte{nil, []byte("{}")} {
 		for _, wait := range []time.Duration{0, 1, 999, 1000, 1001, time.Second + 999, math.MaxInt64} {
@@ -253,7 +253,7 @@ func TestSubmissionPrecision(t *testing.T) {
 		t.Run(delta.String(), func(t *testing.T) {
 			tx, err := db.Begin(ctx)
 			check(t, err)
-			defer tx.Rollback(context.Background())
+			defer testdb.Rollback(t, tx)
 			at := base.Add(delta).In(time.FixedZone("local", 3661))
 			key := Concurrency{Key: "shared", Duration: delta}
 			opts := Options{At: at, Concurrency: key}

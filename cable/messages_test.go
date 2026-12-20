@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
 	_ "modernc.org/sqlite"
@@ -105,7 +106,7 @@ func TestSQLiteLog(t *testing.T) {
 	check(t, r.Migrate(t.Context()))
 	db, err := sql.Open("sqlite", path)
 	check(t, err)
-	defer db.Close()
+	defer testcases.Close(t, db)
 	tx, err := db.BeginTx(t.Context(), nil)
 	check(t, err)
 	_, err = (cable.SQLite{DB: tx}).Broadcast(t.Context(), "café '🍵", nil)
@@ -141,7 +142,7 @@ func TestPostgresCommitOrdering(t *testing.T) {
 	defer sub.Close()
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(ctx)
+	defer testdb.Rollback(t, tx)
 	_, err = (cable.Postgres{DB: tx}).Broadcast(ctx, "room", []byte("first"))
 	check(t, err)
 	if n, headErr := log.Head(ctx, "room"); headErr != nil || n != 0 {
@@ -153,7 +154,7 @@ func TestPostgresCommitOrdering(t *testing.T) {
 	}
 	contender, err := db.Begin(ctx)
 	check(t, err)
-	defer contender.Rollback(ctx)
+	defer testdb.Rollback(t, contender)
 	_, err = contender.Exec(ctx, "SET LOCAL lock_timeout='50ms'")
 	check(t, err)
 	if _, err := (cable.Postgres{DB: contender}).Broadcast(ctx, "room", nil); err == nil {
@@ -302,7 +303,7 @@ func TestSQLBroadcast(t *testing.T) {
 	ctx := t.Context()
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	var pos int64
 	check(t, tx.QueryRow(ctx, "SELECT grail_cable.broadcast('stream', null)").Scan(&pos))
 	if pos != 1 {
@@ -342,7 +343,7 @@ func TestSQLiteLargeBroadcast(t *testing.T) {
 	check(t, r.Migrate(ctx))
 	db, err := sql.Open("sqlite", path)
 	check(t, err)
-	defer db.Close()
+	defer testcases.Close(t, db)
 	log := cable.SQLite{DB: db}
 	const topic = "café '🍵\n\""
 	_, err = log.Broadcast(ctx, topic, []byte("old"))
@@ -418,7 +419,7 @@ func TestSQLiteEmptyPayloads(t *testing.T) {
 	check(t, r.Migrate(ctx))
 	db, err := sql.Open("sqlite", path)
 	check(t, err)
-	defer db.Close()
+	defer testcases.Close(t, db)
 	log := cable.SQLite{DB: db}
 	for _, size := range []int{1024, 1025} {
 		batch := make([]cable.Broadcast, size)
@@ -445,7 +446,7 @@ func BenchmarkSQLiteBroadcastBatch(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(b, db)
 	for _, size := range []int{4, 256, 4096} {
 		b.Run(strconv.Itoa(size), func(b *testing.B) {
 			batch := make([]cable.Broadcast, size)
@@ -456,7 +457,7 @@ func BenchmarkSQLiteBroadcastBatch(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			defer tx.Rollback()
+			defer testcases.Rollback(b, tx)
 			log := cable.SQLite{DB: tx}
 			b.ReportAllocs()
 			for b.Loop() {
@@ -545,7 +546,7 @@ func TestPostgresBatchClockAfterLocks(t *testing.T) {
 	defer cancel()
 	holder, err := db.Begin(ctx)
 	check(t, err)
-	defer holder.Rollback(ctx)
+	defer testdb.Rollback(t, holder)
 	// The first topic can advance immediately. The last one must wait.
 	_, err = (cable.Postgres{DB: holder}).Broadcast(ctx, "other", nil)
 	check(t, err)
@@ -578,13 +579,13 @@ func TestSQLiteTrimBoundary(t *testing.T) {
 	check(t, r.Migrate(ctx))
 	db, err := sql.Open("sqlite", path)
 	check(t, err)
-	defer db.Close()
+	defer testcases.Close(t, db)
 	log := cable.SQLite{DB: db}
 	check(t, log.BroadcastBatch(ctx, expiryBatch))
 	t.Run("idle with active writer", func(t *testing.T) {
 		tx, beginTxErr := db.BeginTx(ctx, nil)
 		check(t, beginTxErr)
-		defer tx.Rollback()
+		defer testcases.Rollback(t, tx)
 		_, broadcastErr := (cable.SQLite{DB: tx}).Broadcast(ctx, "fresh", nil)
 		check(t, broadcastErr)
 		if n, trimOlderThanErr := log.TrimOlderThan(ctx, 24*time.Hour, 500); trimOlderThanErr != nil || n != 0 {
@@ -665,7 +666,7 @@ func TestSQLiteBatchTimestamp(t *testing.T) {
 			check(t, r.Migrate(ctx))
 			db, err := sql.Open("sqlite", path)
 			check(t, err)
-			defer db.Close()
+			defer testcases.Close(t, db)
 			batch := make([]cable.Broadcast, size)
 			for i := range batch {
 				batch[i].Topic = strconv.Itoa(i % 3)

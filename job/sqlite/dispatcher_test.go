@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -134,7 +135,7 @@ func TestDispatcherRun(t *testing.T) {
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	mustOK(t, err)
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	d := Dispatcher{BatchSize: 1, Interval: time.Millisecond}
 	if n, dispatchNextErr := d.DispatchNext(ctx, other); dispatchNextErr != nil || n != 0 {
 		t.Fatal("idle poll used writer", n, dispatchNextErr)
@@ -144,7 +145,7 @@ func TestDispatcherRun(t *testing.T) {
 	mustOK(t, err)
 	writer, err := db.BeginTx(ctx, nil)
 	mustOK(t, err)
-	defer writer.Rollback()
+	defer testcases.Rollback(t, writer)
 	busy := make(chan error, 1)
 	release := make(chan struct{})
 	d.OnError = func(err error) {

@@ -86,7 +86,7 @@ func TestDispatchOrderAndSkipLocked(t *testing.T) {
 	check(t, err)
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	observed, events := captureEvents(t)
 	n, err := q.Admin().DispatchNext(observed, tx, 2)
 	check(t, err)

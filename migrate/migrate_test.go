@@ -3,7 +3,6 @@
 package migrate_test
 
 import (
-	"context"
 	"errors"
 	"io/fs"
 	"os"
@@ -12,6 +11,7 @@ import (
 	"testing/fstest"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
 )
@@ -23,7 +23,7 @@ func database(t *testing.T) (string, *pgx.Conn) {
 	dbURL := pool.Config().ConnString()
 	conn, err := pgx.Connect(t.Context(), dbURL)
 	must(t, err)
-	t.Cleanup(func() { conn.Close(context.Background()) })
+	t.Cleanup(func() { testcases.CloseContext(t, conn) })
 	return dbURL, conn
 }
 func TestCheckPostgres(t *testing.T) {

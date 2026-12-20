@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -163,7 +164,7 @@ func TestSQLiteWorkerRegistration(t *testing.T) {
 	mustOK(t, m.To(ctx, 11))
 	db, err := sql.Open("sqlite", file)
 	mustOK(t, err)
-	defer db.Close()
+	defer testcases.Close(t, db)
 	p := job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { t.Error("worker started"); return false, nil }}}.Process("printer")
 	s := job.Supervisor{}
 	if runSQLiteErr := s.RunSQLite(ctx, db, p); runSQLiteErr == nil {
@@ -412,7 +413,7 @@ func TestSQLiteServiceContention(t *testing.T) {
 	}
 	tx, err := other.BeginTx(ctx, nil)
 	mustOK(t, err)
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	close(release)
 	select {
 	case busyErr := <-busy:
@@ -452,7 +453,7 @@ func TestSQLiteSupervisorCheck(t *testing.T) {
 	defer cancel()
 	held, err := db.Conn(ctx)
 	mustOK(t, err)
-	defer held.Close()
+	defer testcases.Close(t, held)
 	before := db.Stats().WaitCount
 	task := scheduleTask(t, "daily", "@daily", 7, Options{})
 	w := job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { panic("checked poll") }}}.Process("labels")

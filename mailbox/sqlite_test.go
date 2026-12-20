@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/migrate"
@@ -159,7 +160,7 @@ func TestSQLiteReceiptMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	if ok, err := ReceiveSQLite(ctx, db, []byte("no queue")); ok || err == nil {
 		t.Fatal(ok, err)
 	}

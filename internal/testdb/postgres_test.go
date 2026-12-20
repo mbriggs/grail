@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestClosePools(t *testing.T) {
@@ -542,7 +543,7 @@ func inspectorExit(t *testing.T, replacement bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer Rollback(t, tx)
 	const active = "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE datname=$1)"
 	var held bool
 	if scanErr := tx.QueryRow(ctx, active, name).Scan(&held); scanErr != nil || !held {
@@ -565,7 +566,7 @@ func inspectorExit(t *testing.T, replacement bool) {
 		if connectConfigErr != nil {
 			t.Fatal(connectConfigErr)
 		}
-		defer other.Close(ctx)
+		defer testcases.CloseContext(t, other)
 	}
 	err = closeTemplateConnections(ctx, conn, name)
 	if (err != nil) != replacement {

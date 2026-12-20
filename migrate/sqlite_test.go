@@ -10,6 +10,7 @@ import (
 	"testing/fstest"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
 	_ "modernc.org/sqlite"
 )
@@ -22,7 +23,7 @@ func sqliteInt(t *testing.T, r migrate.Runner, query string) int {
 	t.Helper()
 	db, err := sqlitefile.Open(r.SQLitePath, true)
 	must(t, err)
-	defer db.Close()
+	defer testcases.Close(t, db)
 	var n int
 	must(t, db.QueryRowContext(t.Context(), query).Scan(&n))
 	return n
@@ -157,10 +158,10 @@ func TestSQLiteAtomicityAndLocking(t *testing.T) {
 	}
 	db, err := sqlitefile.Open(r.SQLitePath, false)
 	must(t, err)
-	defer db.Close()
+	defer testcases.Close(t, db)
 	conn, err := db.Conn(ctx)
 	must(t, err)
-	defer conn.Close()
+	defer testcases.Close(t, conn)
 	_, err = conn.ExecContext(ctx, "BEGIN IMMEDIATE")
 	must(t, err)
 	if migrateErr := r.Migrate(ctx); !errors.Is(migrateErr, migrate.ErrLocked) {
@@ -332,10 +333,10 @@ func TestSQLiteReadOnlyPlanning(t *testing.T) {
 	must(t, r.Migrate(ctx))
 	db, err := sqlitefile.Open(r.SQLitePath, false)
 	must(t, err)
-	defer db.Close()
+	defer testcases.Close(t, db)
 	conn, err := db.Conn(ctx)
 	must(t, err)
-	defer conn.Close()
+	defer testcases.Close(t, conn)
 	for _, journal := range []string{"DELETE", "WAL"} {
 		var mode string
 		must(t, conn.QueryRowContext(ctx, "PRAGMA journal_mode="+journal).Scan(&mode))

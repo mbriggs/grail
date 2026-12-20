@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 	modernc "modernc.org/sqlite"
@@ -88,7 +89,7 @@ func TestPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close(ctx)
+	defer testcases.CloseContext(t, admin)
 	u, err := url.Parse(raw)
 	if err != nil {
 		t.Fatal(err)
@@ -135,12 +136,12 @@ func TestSQLiteQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer put.Close()
+	defer testcases.Close(t, put)
 	get, err := db.PrepareContext(t.Context(), "SELECT count(*) FROM orders")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer get.Close()
+	defer testcases.Close(t, get)
 	check(0)
 	for _, id := range []int{1, 2, 1} {
 		if _, err := put.ExecContext(ctx, id); (err != nil) != (id == 2) {
@@ -159,7 +160,7 @@ func TestSQLiteQueries(t *testing.T) {
 		}
 		check(1)
 		if _, execErr := tx.ExecContext(ctx, "INSERT INTO orders VALUES(1)"); execErr != nil {
-			tx.Rollback()
+			testcases.Rollback(t, tx)
 			t.Fatal(execErr)
 		}
 		if commit {
@@ -202,7 +203,7 @@ func TestSQLiteQueryLimit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	defer testcases.Close(t, conn)
 	// Keep the native limit effective through the counting wrapper.
 	if _, err := modernc.Limit(conn, sqlite3.SQLITE_LIMIT_VARIABLE_NUMBER, 1); err != nil {
 		t.Fatal(err)
@@ -225,7 +226,7 @@ func TestSQLitePlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	plan := testdb.SQLitePlan(t, tx, "DELETE FROM items WHERE id=? OR id>?", 1, 4)
 	if !strings.Contains(plan, "MULTI-INDEX OR") || strings.Count(plan, "SEARCH items USING INTEGER PRIMARY KEY") != 2 {
 		t.Fatal(plan)

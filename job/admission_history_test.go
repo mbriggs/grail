@@ -41,7 +41,7 @@ func TestAdmissionHistories(t *testing.T) {
 		runCase(fmt.Sprintf("locks_%03b", mask), func(t *testing.T) {
 			holder, err := db.Begin(ctx)
 			check(t, err)
-			defer holder.Rollback(context.Background())
+			defer testdb.Rollback(t, holder)
 			for k, key := range keys {
 				if mask&(1<<k) != 0 {
 					tag, err := holder.Exec(ctx, "SELECT FROM grail_jobs.key_limits WHERE digest=$1 FOR UPDATE", key.digest(""))
@@ -57,7 +57,7 @@ func TestAdmissionHistories(t *testing.T) {
 					runPage(fmt.Sprintf("global_%t/size_%d", global, size), func(t *testing.T) {
 						tx, err := db.Begin(ctx)
 						check(t, err)
-						defer tx.Rollback(context.Background())
+						defer testdb.Rollback(t, tx)
 						checkDispatchPage(t, tx, backlog, mask, global, size)
 					})
 				}
@@ -76,7 +76,7 @@ func TestCallbackUsesReleasedSlot(t *testing.T) {
 		runCase(kind, func(t *testing.T) {
 			tx, err := db.Begin(ctx)
 			check(t, err)
-			defer tx.Rollback(context.Background())
+			defer testdb.Rollback(t, tx)
 			cb := BatchCallback{Queue: "notify", Concurrency: key}
 			var opts BatchOptions
 			if kind == "failure" {

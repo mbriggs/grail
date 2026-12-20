@@ -361,7 +361,7 @@ func TestBatchFinalClaimRacesAddition(t *testing.T) {
 	check(t, err)
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	check(t, q.EnqueueWith(ctx, tx, 2, Options{Batch: id}))
 	started := make(chan struct{})
 	done := make(chan error, 1)

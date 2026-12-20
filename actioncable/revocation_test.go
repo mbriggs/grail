@@ -81,7 +81,7 @@ func TestBrowserStreamRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer lock.Rollback(context.Background())
+	defer testdb.Rollback(t, lock)
 	if _, err := lock.Exec(ctx, "LOCK TABLE captions IN ACCESS EXCLUSIVE MODE"); err != nil {
 		t.Fatal(err)
 	}

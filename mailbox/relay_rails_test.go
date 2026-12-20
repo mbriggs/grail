@@ -102,7 +102,7 @@ func TestRailsRelay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer testcases.Close(t, rows)
 	var sqliteSources [][]byte
 	for rows.Next() {
 		var raw []byte

@@ -78,7 +78,7 @@ func TestReceiptRetryContention(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer tx.Rollback(context.Background())
+				defer testdb.Rollback(t, tx)
 				if ok, firstErr := first(tx); firstErr != nil || !ok {
 					t.Fatal(ok, firstErr)
 				}

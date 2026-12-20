@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/internal/testcases"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -39,7 +40,7 @@ func delayedRenewal(t *testing.T, mode string) {
 		if beginTxErr != nil {
 			t.Fatal(beginTxErr)
 		}
-		defer lock.Rollback()
+		defer testcases.Rollback(t, lock)
 	}
 	// Confirm one renewal on the uncontended connection. The delayed
 	// second reply must respect the extended window.

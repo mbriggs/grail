@@ -9,6 +9,7 @@ import (
 	"time"
 
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 )
 
@@ -288,7 +289,7 @@ func TestScheduledConflictPage(t *testing.T) {
 	opts.Concurrency.DiscardOnConflict = true
 	tx, err := db.BeginTx(ctx, nil)
 	mustOK(t, err)
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	for i := range 500 {
 		mustOK(t, q.EnqueueWith(ctx, tx, i, opts))
 	}

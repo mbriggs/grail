@@ -67,7 +67,7 @@ func TestReleaseMissedPromotion(t *testing.T) {
 	}))
 	holder, err := db.Begin(ctx)
 	check(t, err)
-	defer holder.Rollback(context.Background())
+	defer testdb.Rollback(t, holder)
 	_, err = holder.Exec(ctx, "SELECT id FROM grail_jobs.pending WHERE blocked FOR UPDATE")
 	check(t, err)
 	if n, clearReadyErr := q.Admin().ClearReady(ctx, db); clearReadyErr != nil || n != 1 {
@@ -85,7 +85,7 @@ func TestReleaseMissedPromotion(t *testing.T) {
 	observed, events := captureEvents(t)
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	if n, sweepBlockedErr := SweepBlocked(observed, tx, 5); n != 1 || sweepBlockedErr != nil {
 		t.Fatal(n, sweepBlockedErr)
 	}
@@ -130,7 +130,7 @@ func TestReleasePageSkipsContendedKey(t *testing.T) {
 	check(t, err)
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	// Both sweepers see the same eligible keys. The second must skip the
 	// first key under the row lock and still make progress.
 	if n, err := SweepBlocked(ctx, tx, 1); n != 1 || err != nil {
@@ -165,7 +165,7 @@ func TestReleaseUpgrade(t *testing.T) {
 	ctx, events := captureEvents(t)
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(ctx)
+	defer testdb.Rollback(t, tx)
 	_, err = tx.Exec(ctx, "DROP FUNCTION grail_jobs.try_release(bytea)")
 	check(t, err)
 	if _, sweepBlockedErr := SweepBlocked(ctx, tx, 1); sweepBlockedErr == nil {

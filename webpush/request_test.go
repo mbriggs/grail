@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 const (
@@ -64,7 +66,7 @@ func TestSignedRequest(t *testing.T) {
 			t.Fatal(err)
 		}
 		data, err := io.ReadAll(req.Body)
-		req.Body.Close()
+		testcases.Close(t, req.Body)
 		if err != nil || len(data) != 4096 || bytes.Equal(data, last) || bytes.Equal(data[21:86], decode(t, s.PublicKey())) {
 			t.Fatal("bad encrypted record", err)
 		}
@@ -142,7 +144,7 @@ func BenchmarkPushRequest(b *testing.B) {
 					if req.ContentLength != 403 {
 						b.Fatal(req.ContentLength)
 					}
-					req.Body.Close()
+					testcases.Close(b, req.Body)
 				}
 			}
 		})

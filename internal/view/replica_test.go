@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/view"
 	_ "modernc.org/sqlite"
 )
@@ -51,7 +52,7 @@ func TestFragmentReplicas(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	if !child {
 		if _, execErr := db.ExecContext(t.Context(), `CREATE TABLE fragments(key TEXT PRIMARY KEY CHECK(length(key)=length(CAST(key AS BLOB)) AND key NOT GLOB '*[^a-zA-Z0-9_-]*'), body TEXT NOT NULL)`); execErr != nil {
 			t.Fatal(execErr)

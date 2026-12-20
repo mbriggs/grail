@@ -8,6 +8,7 @@ import (
 	"time"
 
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestPausedClaims(t *testing.T) {
@@ -107,7 +108,7 @@ func TestQueueLatency(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	if err := q.Pause(ctx, tx); err != nil {
 		t.Fatal(err)
 	}

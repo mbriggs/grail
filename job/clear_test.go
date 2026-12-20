@@ -26,7 +26,7 @@ func TestClearReadyBatchEvents(t *testing.T) {
 	*events = nil
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	n, err := q.Admin().ClearReady(ctx, tx)
 	check(t, err)
 	if n != 6 {
@@ -247,7 +247,7 @@ func TestClearFailurePreservesTransactionSemantics(t *testing.T) {
 	for _, call := range []context.Context{t.Context(), ctx} {
 		tx, err := db.Begin(call)
 		check(t, err)
-		defer tx.Rollback(context.Background())
+		defer testdb.Rollback(t, tx)
 		if _, err := q.Admin().ClearReady(call, tx); err == nil {
 			t.Fatal("expected delete error")
 		}

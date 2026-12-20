@@ -208,7 +208,7 @@ func TestProcessPruningPreservesLeases(t *testing.T) {
 	check(t, err)
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	_, err = tx.Exec(ctx, "SELECT FROM grail_jobs.processes WHERE pid=-3 FOR UPDATE")
 	check(t, err)
 	for _, want := range []int64{2, 1, 0} {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/testdb"
 )
 
 func TestPurgeBatchContention(t *testing.T) {
@@ -28,7 +29,7 @@ func TestPurgeBatchContention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer operator.Rollback(context.Background())
+	defer testdb.Rollback(t, operator)
 	if ok, retryErr := Retry(ctx, operator, id); retryErr != nil || !ok {
 		t.Fatal(ok, retryErr)
 	}
@@ -36,7 +37,7 @@ func TestPurgeBatchContention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer first.Rollback(context.Background())
+	defer testdb.Rollback(t, first)
 	if n, purgeBatchErr := PurgeBatch(ctx, first, cutoff, 2); purgeBatchErr != nil || n != 2 {
 		t.Fatal(n, purgeBatchErr)
 	}
@@ -79,7 +80,7 @@ func TestPurgeBatchPlan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	_, err = tx.Exec(ctx, `INSERT INTO grail_mailbox.inbound_emails(digest,source,status,processed_at)
  SELECT n::text::bytea,'mail','delivered',statement_timestamp()-interval '31 days'
  FROM generate_series(1,20000)n;

@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/schema"
 )
@@ -106,7 +107,7 @@ func TestInspect(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer c.Close(ctx)
+			defer testcases.CloseContext(t, c)
 			got, err := schema.Inspect(ctx, c, ns)
 			if err != nil {
 				t.Fatal(err)

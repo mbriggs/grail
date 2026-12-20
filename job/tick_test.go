@@ -196,7 +196,7 @@ func TestSchedulerIndependentEnqueues(t *testing.T) {
 	check(t, err)
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	check(t, Queue[int]("mail").EnqueueWith(ctx, tx, 0, Options{Concurrency: key}))
 	if _, err := s.Tick(ctx, tx); err == nil {
 		t.Fatal("shared a transaction across goroutines")
@@ -275,7 +275,7 @@ func TestSchedulerSavepoint(t *testing.T) {
 	check(t, err)
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	n, err := (Scheduler{CatchUp: true, BatchSize: 1}).Tick(ctx, tx)
 	checkKinds(t, *events, EnqueueRecurring, EnqueueRecurring, ThreadError, EnqueueRecurring)
 	if err == nil || n != 2 || (*events)[2].TaskKey != "2" || !errors.Is(err, (*events)[2].Err) {
@@ -329,7 +329,7 @@ func TestSchedulerSparsePages(t *testing.T) {
 	ctx := t.Context()
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	_, err = tx.Exec(ctx, `
  SET LOCAL plan_cache_mode=force_generic_plan;
  SET LOCAL TIME ZONE 'Asia/Kathmandu';

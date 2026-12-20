@@ -96,11 +96,11 @@ func TestConcurrentScheduledLimits(t *testing.T) {
 	opts := Options{At: time.Now().Add(time.Hour), Concurrency: Concurrency{Key: "same", Limit: 1}}
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	check(t, q.EnqueueWith(ctx, tx, 1, opts))
 	other, err := db.Begin(ctx)
 	check(t, err)
-	defer other.Rollback(context.Background())
+	defer testdb.Rollback(t, other)
 	opts.Concurrency.Limit = 2
 	pid := other.Conn().PgConn().PID()
 	done := make(chan error, 1)

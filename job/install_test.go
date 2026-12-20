@@ -1,7 +1,6 @@
 package job
 
 import (
-	"context"
 	"io/fs"
 	"strings"
 	"testing"
@@ -27,12 +26,12 @@ func TestPollDueUpgrade(t *testing.T) {
 	upgradeCycle(t, db, func() {
 		lock, err := db.Begin(ctx)
 		check(t, err)
-		defer lock.Rollback(context.Background())
+		defer testdb.Rollback(t, lock)
 		_, err = lock.Exec(ctx, "SELECT id FROM grail_jobs.pending WHERE priority=-2 FOR UPDATE")
 		check(t, err)
 		tx, err := db.Begin(ctx)
 		check(t, err)
-		defer tx.Rollback(context.Background())
+		defer testdb.Rollback(t, tx)
 		_, err = tx.Exec(ctx, "SET LOCAL statement_timeout='3s'")
 		check(t, err)
 		for _, want := range []int{2, 1} {

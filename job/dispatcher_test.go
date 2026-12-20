@@ -49,7 +49,7 @@ func TestDispatcherGlobalOrder(t *testing.T) {
 	check(t, err)
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	d := Dispatcher{BatchSize: 2}
 	ready := func(conn queryRow) []int {
 		var got []int

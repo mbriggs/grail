@@ -142,7 +142,7 @@ func TestJobCommitReply(t *testing.T) {
 			cfg.Tracer = f
 			conn, err := pgx.ConnectConfig(ctx, cfg)
 			check(t, err)
-			defer conn.Close(ctx)
+			defer testcases.CloseContext(t, conn)
 			var calls, commits, rollbacks int
 			handle := func(ctx context.Context, tx pgx.Tx, id int64, _ int) error {
 				calls++

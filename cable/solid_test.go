@@ -73,7 +73,7 @@ func TestSolidCableDrain(t *testing.T) {
 	w, err := cable.NewWriter(store, cable.WriterOptions{BatchSize: 2, Delay: time.Hour})
 	check(t, err)
 	release := sync.OnceFunc(func() { close(store.release) })
-	defer w.Close(ctx)
+	defer testcases.CloseContext(t, w)
 	defer release()
 	for _, s := range []string{"A", "B", "C"} {
 		check(t, w.Enqueue("room", []byte(s)))

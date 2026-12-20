@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -136,7 +137,7 @@ func BenchmarkClaimWriterWait(b *testing.B) {
 					b.Fatal(err)
 				}
 				if rival, err := other.BeginTx(ctx, nil); err == nil {
-					rival.Rollback()
+					testcases.Rollback(b, rival)
 					b.Fatal("writer did not contend")
 				} else if busy, ok := errors.AsType[*sqlite.Error](err); !ok || busy.Code() != sqlite3.SQLITE_BUSY {
 					b.Fatal(err)

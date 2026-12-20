@@ -172,7 +172,7 @@ func TestEnvironmentUpgrade(t *testing.T) {
 	mustOK(t, m.To(ctx, 10))
 	db, err := sql.Open("sqlite", path+"?_txlock=immediate")
 	mustOK(t, err)
-	defer db.Close()
+	defer testcases.Close(t, db)
 	_, err = db.ExecContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload) VALUES('reports',CAST('1' AS BLOB))")
 	mustOK(t, err)
 	mustOK(t, m.Migrate(ctx))

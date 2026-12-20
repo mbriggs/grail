@@ -42,7 +42,7 @@ func TestEncryptedLog(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		defer testcases.Close(t, db)
 		exerciseEncryption(t, SQLite{DB: db})
 	})
 }

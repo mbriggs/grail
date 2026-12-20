@@ -59,7 +59,7 @@ func TestRecurringClaims(t *testing.T) {
 	check(t, s.Sync(ctx, db))
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	n, err := s.Tick(ctx, tx)
 	check(t, err)
 	if n != 1 {

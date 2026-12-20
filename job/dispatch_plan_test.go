@@ -1,7 +1,6 @@
 package job
 
 import (
-	"context"
 	"os"
 	"strings"
 	"testing"
@@ -46,7 +45,7 @@ func TestDispatchPlans(t *testing.T) {
 	ctx := t.Context()
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	_, err = tx.Exec(ctx, "SET LOCAL plan_cache_mode=force_generic_plan")
 	check(t, err)
 	// EXPLAIN of a PL/pgSQL call hides its nested query. Read the actual
@@ -84,7 +83,7 @@ func BenchmarkIdleDispatch(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(b, tx)
 	if _, err := tx.Exec(ctx, "SET LOCAL plan_cache_mode=force_generic_plan"); err != nil {
 		b.Fatal(err)
 	}
@@ -103,7 +102,7 @@ func TestExpiryPlan(t *testing.T) {
 	ctx := t.Context()
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	_, err = tx.Exec(ctx, `
  SET LOCAL plan_cache_mode=force_generic_plan;
  INSERT INTO grail_jobs.pending(queue,payload,concurrency_key,concurrency_limit,reservation_duration)
@@ -139,7 +138,7 @@ func TestFuturePollPlan(t *testing.T) {
 	ctx := t.Context()
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	_, err = tx.Exec(ctx, `
  SET LOCAL plan_cache_mode=force_generic_plan;
  INSERT INTO grail_jobs.pending(queue,payload,available_at)
@@ -181,7 +180,7 @@ func TestBlockedRecoveryPlan(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	_, err = tx.Exec(ctx, `
  SET LOCAL plan_cache_mode=force_generic_plan;
  INSERT INTO grail_jobs.pending(queue,payload,concurrency_key,concurrency_limit,reservation_duration)
