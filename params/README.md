@@ -140,6 +140,15 @@ offset is converted to UTC. `params.Timestamp` applies the same rules to
 one submitted value. Omitting a field keeps its old value. A blank form
 value or JSON null clears a pointer.
 
+For an exact decimal or UUID, declare `control:"decimal"` or
+`control:"uuid"`. Both accept strings and pointers. PostgreSQL applications
+can use `pgtype.Numeric` and `pgtype.UUID` directly. The form checks the
+SQL codec against a sample at setup. Send a single text value, including
+in JSON. A blank or JSON null clears a pointer. A required value cannot
+be blank. For example, `-001.20` becomes `-1.2` without passing through a
+float. The same [validation rules](../model/README.md#exact-text-values)
+apply to nested records.
+
 Use `Edit.WithCheckboxes()` when all boolean inputs in a partial form
 use a hidden `0` followed by a checkbox marked `1`. A submitted field
 must contain `0` alone or `0` followed by `1`. Omitting the field keeps

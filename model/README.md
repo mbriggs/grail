@@ -51,6 +51,19 @@ distinction or machine codes matter. Only put public text in messages
 returned to clients. [Stockroom](../examples/store/web/controllers/product_updates_controller.go) checks
 for a single failure before exposing validation errors from a transaction.
 
+## Exact text values
+
+`model.Decimal(text)` returns the normalized value and a success flag.
+Write up to 1000 characters, with an optional leading minus, one or more
+digits and an optional decimal point followed by digits. It removes
+redundant zeroes and rejects exponents and non-finite values. For example,
+`-0.000` becomes `0` and `0010.2300` becomes `10.23`.
+
+`model.UUID(text)` checks the hexadecimal groups of 8, 4, 4, 4 and 12
+digits separated by hyphens. It returns lowercase text and a success flag.
+Both functions check the representation only. Enforce domain rules such
+as a maximum price or a specific UUID version in the caller.
+
 ## Combine nested errors
 
 When a child form fails, import its issues at the path the client

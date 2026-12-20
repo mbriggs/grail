@@ -47,6 +47,7 @@ examples/store/web/controllers
 internal/catalogsql
 internal/errtree fuzz
 internal/formkey fuzz
+internal/formvalue
 internal/forwarded fuzz
 internal/jobrun leak
 internal/keycmp fuzz

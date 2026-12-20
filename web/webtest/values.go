@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/model"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -87,15 +88,21 @@ func controlValue(n *html.Node) string {
 }
 
 func controlAttributes(n *html.Node) (name, kind, mode string) {
+	var uuid bool
 	for _, a := range n.Attr {
 		switch a.Key {
 		case "name":
 			name = a.Val
 		case "type":
 			kind = strings.ToLower(a.Val)
+		case "pattern":
+			uuid = a.Val == model.UUIDPattern
 		case "inputmode":
 			mode = a.Val
 		}
+	}
+	if uuid && (kind == "" || kind == "text") {
+		kind = "uuid"
 	}
 	return name, kind, mode
 }
@@ -108,6 +115,8 @@ func setExampleValue(t testing.TB, values url.Values, name, kind, mode string) {
 		values.Set(name, "2024-02-29")
 	case "datetime-local":
 		values.Set(name, "2024-02-29T12:34:56.123")
+	case "uuid":
+		values.Set(name, "3e412227-03b6-486e-9474-e30ceec68ed9")
 	case "email":
 		values.Set(name, "shop@example.org")
 	case "number":

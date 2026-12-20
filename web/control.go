@@ -4,6 +4,8 @@ import (
 	"html/template"
 	"regexp"
 	"strings"
+
+	"github.com/mbriggs/grail/model"
 )
 
 const errorAttributes = `aria-invalid="true" aria-describedby="{{.ID}}-error"`
@@ -17,6 +19,7 @@ func inputTemplate(attributes string) *template.Template {
 var textControl = inputTemplate("")
 var nativeTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,3})?)?$`)
 var controls = map[string]*template.Template{
+	"uuid":      inputTemplate(`pattern="` + model.UUIDPattern + `" placeholder="00000000-0000-0000-0000-000000000000" spellcheck="false"`),
 	"timestamp": inputTemplate(`type="datetime-local" step="any"`),
 	"decimal":   inputTemplate(`inputmode="decimal"`),
 	"integer":   inputTemplate(`inputmode="numeric"`),

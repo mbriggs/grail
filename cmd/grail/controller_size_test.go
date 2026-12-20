@@ -18,6 +18,7 @@ func TestControllerSize(t *testing.T) {
 	for _, sqlite := range []bool{false, true} {
 		for _, fields := range [][]string{
 			{"name:string", "inventory_count:integer"},
+			{"total:decimal:uniq", "external_id:uuid:uniq", "lock_version:integer"},
 			{"starts_at:datetime", "expires_at:timestamp", "lock_version:integer"},
 			{"sku:string:uniq", "quantity:bigint:index", "rate:float", "lock_version:integer"},
 			{"name:string", "inventory_count:integer", "lock_version:integer"},
@@ -64,7 +65,7 @@ func TestScaffoldColumnEdits(t *testing.T) {
 		}
 		for _, name := range []string{"model", "controller", "test", "index.html", "new.html", "edit.html", "show.html", "fields.html", "routes"} {
 			before := render(name, "name:string", "lock_version:integer")
-			after := render(name, "name:string", "lock_version:integer", "stock:integer")
+			after := render(name, "name:string", "lock_version:integer", "stock:integer", "total:decimal", "external_id:uuid")
 			if sqlite && (name == "model" || name == "controller") &&
 				(bytes.Contains(after, []byte("record/core")) || !bytes.Contains(after, []byte("sqlite.ErrStale"))) {
 				t.Fatalf("%s should use the SQLite adapter for stale writes", name)

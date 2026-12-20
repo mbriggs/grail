@@ -548,6 +548,7 @@ github.com/mbriggs/grail/mailer.TestInlineDelivery
 github.com/mbriggs/grail/mailer.TestInvalidInline
 github.com/mbriggs/grail/mailer.TestInlineCapture
 github.com/mbriggs/grail/model.TestValidationResult
+github.com/mbriggs/grail/model.TestCanonicalText
 github.com/mbriggs/grail/model.TestBaseMessage
 github.com/mbriggs/grail/model.TestNilFieldsAddBaseIssues
 github.com/mbriggs/grail/model.TestErrorMessages
@@ -563,6 +564,7 @@ github.com/mbriggs/grail/web.TestNamedMemberMiddleware
 github.com/mbriggs/grail/web.TestRecordForm
 github.com/mbriggs/grail/web.TestNullableRecordForm
 github.com/mbriggs/grail/web.TestTimestampForm
+github.com/mbriggs/grail/web.TestFormattedRecord
 github.com/mbriggs/grail/web.TestRecordFormMismatch
 github.com/mbriggs/grail/web.TestFormPagesJoinedConflict
 github.com/mbriggs/grail/web.TestChildForms
@@ -573,6 +575,7 @@ github.com/mbriggs/grail/web.TestChildRecordControls
 github.com/mbriggs/grail/web.TestChildRecordDefinition
 github.com/mbriggs/grail/params.TestTaggedDefinition
 github.com/mbriggs/grail/params.TestTimestamp
+github.com/mbriggs/grail/params.TestFormattedFields
 github.com/mbriggs/grail/params.TestCheckboxEdit
 github.com/mbriggs/grail/params.TestCheckboxPolicy
 github.com/mbriggs/grail/params.TestNullableCheckbox
@@ -1170,6 +1173,7 @@ github.com/mbriggs/grail/internal/requestid.TestNestedRequests
 github.com/mbriggs/grail/internal/errtree.TestRollbackCause
 github.com/mbriggs/grail/internal/errtree.TestSentinelIdentity
 github.com/mbriggs/grail/internal/formkey.TestDateComponents
+github.com/mbriggs/grail/internal/formvalue.TestTextCodec
 github.com/mbriggs/grail/internal/localpath.TestPathSegments
 github.com/mbriggs/grail/internal/forwarded.TestMetadataScope
 github.com/mbriggs/grail/internal/keyring.TestReadAfterRotation

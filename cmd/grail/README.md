@@ -117,6 +117,16 @@ writes. A duplicate SKU redisplays the field with a 422 response. The generated
 model checks the PostgreSQL index name or SQLite table and column on the write
 error. Other failures, including a failed rollback, still reach the error handler.
 
+For an exact amount and an external identifier, run
+`bin/grail g scaffold Charge total:decimal reference:uuid:uniq`.
+PostgreSQL uses native `numeric` and `uuid` columns. SQLite scaffolds use
+`TEXT` for both. The forms normalize equivalent inputs such as `1.20` and
+`1.2` before checking uniqueness. On SQLite decimal text sorts lexically.
+For arithmetic and numeric sorting on fixed-scale amounts, consider
+`cents:bigint`. Standalone SQLite migrations still map `:decimal` to
+`NUMERIC`, which can round through floating point. Use `:text` to extend an
+existing table with the same exact representation as the scaffold.
+
 For a date and time, use `starts_at:datetime` or `starts_at:timestamp`.
 PostgreSQL stores the former with a time zone and the latter without one.
 SQLite uses DATETIME and TIMESTAMP. The generated forms display and interpret

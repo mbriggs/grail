@@ -1,6 +1,6 @@
 # Verification matrix
 
-All 103 packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.
+All 104 packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.
 
 See [verification commands](CORRECTNESS.md) and the [evidence and limitations](docs/archive/COVERAGE-HISTORY.md). Refresh with `GRAIL_UPDATE_MATRIX=1 go test ./tools/testlog -run '^TestVerificationContracts$' -count=1`.
 
@@ -19,8 +19,8 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `mailer/deliveries` | 1 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `mailer/preview` | 3 | 2 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `migrate` | 20 | 0 | ✓ | ✓ | ✓ | — | ✓ | 4 | — | — | — | 0 |
-| `model` | 5 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `params` | 15 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `model` | 6 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `params` | 16 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `publichttp` | 10 | 0 | — | — | ✓ | ✓ | — | 1 | ✓ | — | — | 0 |
 | `record` | 55 | 43 | ✓ | ✓ | ✓ | — | — | 0 | — | ✓ | — | 0 |
 | `record/core` | 1 | 0 | — | — | ✓ | — | — | 0 | — | — | — | 0 |
@@ -34,7 +34,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `storage` | 25 | 1 | — | — | — | — | — | 2 | — | — | — | 0 |
 | `storage/media` | 8 | 0 | — | — | — | — | ✓ | 0 | — | — | — | 0 |
 | `testdb` | 7 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
-| `web` | 113 | 25 | — | — | — | ✓ | — | 8 | ✓ | — | — | 0 |
+| `web` | 114 | 25 | — | — | — | ✓ | — | 8 | ✓ | — | — | 0 |
 | `web/webtest` | 8 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `webpush` | 14 | 0 | — | — | — | ✓ | — | 1 | ✓ | — | — | 0 |
 
@@ -87,6 +87,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `internal/catalogsql` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `internal/errtree` | 2 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `internal/formkey` | 1 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `internal/formvalue` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `internal/forwarded` | 1 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `internal/jobrun` | 1 | 0 | — | — | — | — | — | 0 | ✓ | — | — | 0 |
 | `internal/keycmp` | 1 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |

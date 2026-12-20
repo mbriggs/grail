@@ -41,7 +41,7 @@ type resource struct {
 	Fields                      []resourceField
 	Parents                     map[string]string
 	References, Unique          []resourceField
-	SQLite, Dates               bool
+	SQLite, Dates, Formatted    bool
 }
 
 func (r resource) render(name string) ([]byte, error) {
@@ -443,6 +443,10 @@ func scaffoldMigration(scope, table string, args []string, sqlite bool) (string,
 	dialect := postgresDDL
 	if sqlite {
 		dialect = sqliteDDL
+		// SQLite NUMERIC affinity can silently round an exact decimal to REAL.
+		// Keep the migration generator's existing NUMERIC contract.
+		dialect.types = maps.Clone(dialect.types)
+		dialect.types["decimal"] = "TEXT"
 	}
 	return dialect.columns(migration, args, true)
 }
@@ -480,10 +484,25 @@ func (r *resource) addField(f resourceField, kind, arg string, cfg packages) err
 		f.Type = "int64"
 	case "float":
 		f.Type = "float64"
+	case "decimal", "uuid":
+		r.Formatted = true
+		f.Type, f.Control = "string", kind
+		if kind == "uuid" {
+			f.EditValue = "72a907d2-9700-496b-a891-6cc7fe4a1536"
+			if !r.SQLite {
+				f.Type, f.Display = "pgtype.UUID", ".String()"
+			}
+		} else {
+			f.EditValue = "-9999999999999999.9999999999999999"
+			if !r.SQLite {
+				f.Type, f.Display = "pgtype.Numeric", ".Value()"
+			}
+		}
+		f.EditedText = f.EditValue
 	case "integer":
 		f.Type = r.integerType()
 	default:
-		return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, bigint, float, date, datetime, timestamp, boolean or references", arg)
+		return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, bigint, float, decimal, uuid, date, datetime, timestamp, boolean or references", arg)
 	}
 	r.Fields = append(r.Fields, f)
 	return nil

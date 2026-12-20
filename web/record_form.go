@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mbriggs/grail/internal/formvalue"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 )
@@ -17,7 +18,9 @@ import (
 // Pointer fields clear on a single blank value. Nullable booleans use text
 // (true, false or blank). Omitted nullable controls are invalid on submission.
 // Use control:"textarea" for long text and control:"timestamp" for a UTC
-// date and time. For partial edits use TaggedForm.
+// date and time. Use control:"decimal" or control:"uuid" with a string
+// or a SQL value such as pgtype.Numeric or pgtype.UUID. For partial edits
+// use TaggedForm.
 func RecordForm[T, I any](scope string) func(FormTarget, T, *http.Request) (Form[T], I) {
 	fields := recordControls[T, I](scope)
 	columns := make([]model.Attribute[T], len(fields))
@@ -94,13 +97,16 @@ func recordSource(row reflect.Type, field reflect.StructField, name, label strin
 		panic("web: record field mismatch for " + name)
 	}
 	kind := field.Tag.Get("control")
-	if kind != "" && kind != "timestamp" && (kind != "textarea" || field.Type != reflect.TypeFor[string]() && field.Type != reflect.TypeFor[*string]()) {
+	if kind != "" && kind != "timestamp" && kind != "decimal" && kind != "uuid" && (kind != "textarea" || field.Type != reflect.TypeFor[string]() && field.Type != reflect.TypeFor[*string]()) {
 		panic("web: invalid control for " + name)
 	}
 	return source, kind
 }
 
 func recordBinding[T any](source, field reflect.StructField, name, label, kind string, i int) (model.Attribute[T], func(*Form[T], reflect.Value, reflect.Value)) {
+	if formvalue.Formatted(kind, field.Type) {
+		return formattedControl[T](name, label, kind, source.Index[0], i)
+	}
 	typ := field.Type
 	nullable := typ.Kind() == reflect.Pointer
 	if nullable {
@@ -134,6 +140,40 @@ func recordBinding[T any](source, field reflect.StructField, name, label, kind s
 		return recordControl(name, label, kind, source.Index[0], i, nullable, Date[T])
 	default:
 		panic("web: unsupported record control for " + name)
+	}
+}
+
+func formattedControl[T any](name, label, kind string, src, dst int) (model.Attribute[T], func(*Form[T], reflect.Value, reflect.Value)) {
+	col := formvalue.Column[T]{Name: name, Kind: kind}
+	return col, func(f *Form[T], row, in reflect.Value) {
+		old := row.Field(src)
+		field := f.field(col, label, kind, formvalue.Text(old))
+		if field == nil {
+			return
+		}
+		target := in.Field(dst)
+		if f.submitted == nil || f.partial && !f.submitted.Has(field.Name) {
+			if !formvalue.Copy(target, old, field.Value) {
+				field.rejectScalar(1)
+			}
+			return
+		}
+		raw := f.submitted[field.Name]
+		if len(raw) > 0 {
+			field.Value = raw[0]
+		}
+		if len(raw) > 1 {
+			field.rejectScalar(len(raw))
+			return
+		}
+		if len(raw) == 1 && formvalue.Set(target, kind, field.Value) {
+			return
+		}
+		if kind == "uuid" {
+			field.reject("invalid_uuid", "Enter a UUID with 8-4-4-4-12 hexadecimal digits.")
+		} else {
+			field.reject("invalid_decimal", "Enter a decimal number without an exponent.")
+		}
 	}
 }
 

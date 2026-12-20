@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mbriggs/grail/internal/formvalue"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 )
@@ -69,6 +70,10 @@ type taggedControl struct {
 }
 
 func (f *Field) setInitial(value reflect.Value) {
+	if formvalue.Formatted(f.Kind, value.Type()) {
+		f.Value = formvalue.Text(value)
+		return
+	}
 	if value.Kind() == reflect.Pointer {
 		if value.IsNil() {
 			f.setInitial(reflect.Zero(value.Type().Elem()))

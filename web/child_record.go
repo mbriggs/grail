@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"reflect"
 
+	"github.com/mbriggs/grail/internal/formvalue"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 )
@@ -138,6 +139,12 @@ func (c ChildRecords[T, I]) Bind(prefix string, old []T, rows []params.IndexedRo
 func (fields recordFields[T]) changed(src, dst reflect.Value) bool {
 	for _, field := range fields {
 		a, b := src.Field(field.src), dst.Field(field.dst)
+		if _, ok := field.column.(formvalue.Column[T]); ok {
+			if formvalue.Text(a) != formvalue.Text(b) {
+				return true
+			}
+			continue
+		}
 		if a.Kind() == reflect.Pointer {
 			a, b = a.Elem(), b.Elem()
 		}

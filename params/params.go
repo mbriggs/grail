@@ -16,6 +16,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mbriggs/grail/internal/formkey"
+	"github.com/mbriggs/grail/internal/formvalue"
 	"github.com/mbriggs/grail/internal/naming"
 	"github.com/mbriggs/grail/model"
 )
@@ -114,6 +115,12 @@ func resolve[T any](t reflect.Type, fields []reflect.StructField, column model.A
 // A record selection supplies its typed column. A tagged request derives
 // the equivalent model.Field from the Go field itself.
 func binding[T any](column model.Attribute[T], name string, typ reflect.Type) (model.Attribute[T], setter) {
+	if c, ok := column.(formvalue.Column[T]); ok {
+		if !formvalue.Accepts(c.Kind, typ) {
+			return nil, nil
+		}
+		return column, formatted(c.Kind)
+	}
 	switch typ {
 	case reflect.TypeFor[*multipart.FileHeader]():
 		return typed[T, *multipart.FileHeader](column, name, setFile)
@@ -145,6 +152,23 @@ func typed[T, V any](column model.Attribute[T], name string, assign setter) (mod
 		return nil, nil
 	}
 	return column, assign
+}
+
+func formatted(kind string) setter {
+	return func(dst any, v value) error {
+		var raw string
+		if v.json && bytes.Equal(bytes.TrimSpace(v.raw), []byte("null")) {
+			if reflect.ValueOf(dst).Elem().Kind() != reflect.Pointer {
+				return errInvalidScalar
+			}
+		} else if err := set(&raw, v); err != nil {
+			return err
+		}
+		if !formvalue.Set(reflect.ValueOf(dst).Elem(), kind, raw) {
+			return errInvalidScalar
+		}
+		return nil
+	}
 }
 
 func setFile(dst any, v value) error {

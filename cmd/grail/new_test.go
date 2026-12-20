@@ -185,6 +185,33 @@ func TestNewApp(t *testing.T) {
  webtest.AssertText(t,client.Get(path,200),"Example")
  values.Set("offer[quantity]","7")
  values.Set("offer[sku]","Example")`)
+			inApp("generate", "scaffold", "Charge", "total:decimal:uniq", "reference:uuid:uniq", "lock_version:integer")
+			edit("web/charges_test.go", `path := post(base, values, 303)`, `
+ const amount="9007199254740993.01234567890123456789"
+ const uuid="10ac3268-a6ab-4d35-bd42-8bbc09d2e68f"
+ values.Set("charge[total]","4.2e50000000")
+ values.Set("charge[reference]","<bad>")
+ rejected:=post(base,values,422)
+ webtest.AssertValue(t,rejected,"charge[reference]","<bad>")
+ webtest.AssertText(t,rejected,"Enter a decimal number without an exponent.")
+ values.Set("charge[total]",amount+"00")
+ values.Set("charge[reference]","10AC3268-A6AB-4D35-BD42-8BBC09D2E68F")
+ path := post(base, values, 303)`)
+			edit("web/charges_test.go", `client.Get(path+"/edit", 200)`, `
+ edit:=client.Get(path+"/edit",200)
+ webtest.AssertValue(t,edit,"charge[total]",amount)
+ webtest.AssertValue(t,edit,"charge[reference]",uuid)
+ webtest.AssertText(t,client.Get(path,200),amount)
+ values.Set("charge[total]","1.20")
+ values.Set("charge[reference]",uuid)
+ webtest.AssertText(t,post(base,values,422),"Reference is already in use.")
+ values.Set("charge[reference]","00000000-0000-4000-8000-000000000001")
+ post(base,values,303)
+ values.Set("charge[reference]","00000000-0000-4000-8000-000000000002")
+ values.Set("charge[total]","1.2")
+ webtest.AssertText(t,post(base,values,422),"Total is already in use.")
+ values.Set("charge[total]",amount)
+ values.Set("charge[reference]",uuid)`)
 			inApp("generate", "scaffold", "Appointment", "starts_at:datetime", "expires_at:timestamp", "lock_version:integer")
 			fraction := "123456789"
 			if backend == "postgres" {
@@ -429,7 +456,7 @@ func TestNewApp(t *testing.T) {
 			if !bytes.Contains(out, []byte("reset policy "+resetPolicyTrace+"\n")) {
 				t.Fatalf("unexpected reset policy in generated shop:\n%s", out)
 			}
-			for _, name := range []string{"TestListingEdit", "TestValidationResponses", "TestPasswordReset/Portrait"} {
+			for _, name := range []string{"TestCharges", "TestOffers", "TestAppointments", "TestListingEdit", "TestValidationResponses", "TestPasswordReset/Portrait"} {
 				if !bytes.Contains(out, []byte("--- PASS: "+name+" (")) {
 					t.Fatal("missing shop check", name, string(out))
 				}

@@ -4,6 +4,8 @@ import (
 	"reflect"
 	"regexp"
 	"time"
+
+	"github.com/mbriggs/grail/internal/formvalue"
 )
 
 var formName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z_0-9-]*$`)
@@ -25,8 +27,13 @@ func Tagged[T any](root string) Selection[T] {
 		if !ok || name == "-" {
 			continue
 		}
+		kind := f.Tag.Get("control")
 		col, assign := binding[T](nil, name, f.Type)
-		if f.Tag.Get("control") == "timestamp" {
+		switch {
+		case formvalue.Formatted(kind, f.Type):
+			formattedColumn := formvalue.Column[T]{Name: name, Kind: kind}
+			col, assign = binding[T](formattedColumn, name, f.Type)
+		case kind == "timestamp":
 			if f.Type != reflect.TypeFor[time.Time]() && f.Type != reflect.TypeFor[*time.Time]() {
 				s.policy.AddBase("unsupported", "Expected time.Time for "+f.Name+".")
 				continue
