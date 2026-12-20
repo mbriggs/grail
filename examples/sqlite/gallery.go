@@ -363,7 +363,10 @@ func (g Gallery) Render(ctx context.Context, source string) (richtext.Content, e
 	if err != nil {
 		return richtext.Content{}, err
 	}
-	content.HTML = galleryLinks.AutoLink(content.HTML)
+	// Parse supplies plain text but drops images. parseBlocks already sanitizes
+	// each prose run, and present builds authorized figures with html/template.
+	//nolint:gosec // Only the composed display markup crosses this boundary.
+	content.HTML = galleryLinks.AutoLink(template.HTML(markup))
 	return content, nil
 }
 

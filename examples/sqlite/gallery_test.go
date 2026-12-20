@@ -65,6 +65,9 @@ func TestProductGallery(t *testing.T) {
 			t.Fatal(row, err)
 		}
 		view, err := g.Render(ctx, row.Gallery)
+		if got := strings.Count(string(view.HTML), `<img src="/photos/`); got != strings.Count(want, "[") {
+			t.Fatalf("expected one thumbnail per visible caption, got %d for %q", got, want)
+		}
 		if err != nil || view.Text != want || strings.Contains(string(view.HTML), "<b>") || strings.Contains(string(view.HTML), "sgid") {
 			t.Fatal(view, err)
 		}
