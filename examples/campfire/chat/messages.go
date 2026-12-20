@@ -54,17 +54,17 @@ func (b Body) Linked() template.HTML {
 }
 
 type Post struct {
-	Unreadable                  bool
 	RoomName, Avatar            string
-	CreatedAt                   int64
-	ID, RoomID, CreatorID       int64
+	Filename, MediaType, FileID string
 	Author, AuthorBio, ClientID string
 	Body                        Body
-	Filename, MediaType, FileID string
-	HasPreview, HasPlayback     bool
+	Boosts                      []*Reaction
+	ID, RoomID, CreatorID       int64
 	PreviewWidth, PreviewHeight int64
 	Duration                    float64
-	Boosts                      []*Reaction
+	CreatedAt                   int64
+	Unreadable                  bool
+	HasPreview, HasPlayback     bool
 }
 
 // PresentationKey covers the complete card, including the creator and
@@ -87,13 +87,13 @@ func (p Post) Timestamp() string {
 }
 
 type Draft struct {
+	File            *storage.Upload
 	Host            string // Request host for preview links on new posts.
 	Body            string
+	ClientMessageID string
+	Limit           int64
 	Detach          bool
 	ClearCaption    bool // A file-only edit otherwise keeps its caption.
-	ClientMessageID string
-	File            *storage.Upload
-	Limit           int64
 }
 
 type AppendPost func(Post) ([]byte, error)
@@ -188,9 +188,9 @@ func (d Draft) persist(ctx context.Context, tx *sqlite.Tx, room, user int64, cli
 // cursor so posts with the same creation timestamp remain reachable.
 type History struct {
 	Host          string
+	Around        []int64 // First surviving post in reading order, or a single permalink.
 	Room, Viewer  int64
 	Before, After int64
-	Around        []int64 // First surviving post in reading order, or a single permalink.
 }
 
 func (h History) Page(ctx context.Context, db *sql.DB) ([]Post, error) {
@@ -279,16 +279,16 @@ func presentPosts(ctx context.Context, db sqlite.DB, viewer int64, posts []Post,
 
 // MessageRef always resolves through the viewer's active room membership.
 type MessageRef struct {
+	Viewer   accounts.Viewer
 	Host     string
 	Room, ID int64
-	Viewer   accounts.Viewer
 }
 
 type MessageDetail struct {
+	Editor        string
 	Post          Post
 	HasEmoji      bool
 	CanAdminister bool
-	Editor        string
 }
 
 // CanEdit checks access before processing a submission. The write checks
@@ -461,14 +461,14 @@ func broadcastChange(ctx context.Context, tx *sqlite.Tx, room int64, payload []b
 
 // Keep the signing key and unrendered source out of the view and Cable payload.
 type postRow struct {
-	ID, RoomID, CreatorID, CreatedAt            int64
-	Body, ClientID, Author, AuthorBio, RoomName string
+	Version                                     *int64
 	Filename, MediaType, FileID                 string
-	HasPreview, HasPlayback, Allowed, HasEmoji  bool
+	Body, ClientID, Author, AuthorBio, RoomName string
+	Secret                                      []byte
+	ID, RoomID, CreatorID, CreatedAt            int64
 	PreviewWidth, PreviewHeight                 int64
 	Duration                                    float64
-	Secret                                      []byte
-	Version                                     *int64
+	HasPreview, HasPlayback, Allowed, HasEmoji  bool
 }
 
 func (r postRow) post() (Post, error) {

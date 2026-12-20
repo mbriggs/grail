@@ -8,8 +8,8 @@ import (
 )
 
 type Involvement struct {
-	RoomID int64
 	Mode   string
+	RoomID int64
 	Direct bool
 }
 

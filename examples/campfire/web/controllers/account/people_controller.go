@@ -12,8 +12,8 @@ import (
 )
 
 type PeopleController struct {
-	BaseController
 	helpers.RoomHelper
+	BaseController
 }
 
 func (*PeopleController) Filters() web.Filters[*PeopleController] {

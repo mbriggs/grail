@@ -64,12 +64,12 @@ func TestSubscriberInverseScopeOrder(t *testing.T) {
 	probe := &finderProbe{DB: db}
 	// Repeated inverse paths must resolve against the original collection.
 	for _, tc := range []struct {
-		name    string
 		path    record.Preloader[inv.Subscriber]
+		name    string
 		restore bool
 	}{
-		{"restore", s.Product.Preload(p.Subscribers.Preload(s.Product.None(), s.Product)), true},
-		{"clear", s.Product.Preload(p.Subscribers.Preload(s.Product, s.Product.None())), false},
+		{name: "restore", path: s.Product.Preload(p.Subscribers.Preload(s.Product.None(), s.Product)), restore: true},
+		{name: "clear", path: s.Product.Preload(p.Subscribers.Preload(s.Product, s.Product.None())), restore: false},
 	} {
 		probe.calls = 0
 		owner, err := p.Preload(p.Subscribers.Preload(tc.path)).First(ctx, probe)

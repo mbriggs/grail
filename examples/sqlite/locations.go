@@ -32,19 +32,19 @@ func (s Stock) Locations(db *sql.DB) http.Handler {
 }
 
 type locationPage struct {
-	Token, Name string
-	Version     int64
 	Form        web.Form[inventory.Product]
+	Token, Name string
 	Rows        []locationRow
 	Packs       []packRow
+	Version     int64
 	count       int64
 }
 
 type locationRow struct {
-	Scope, Region, Code, Original, Aisle string
-	Existing                             bool
-	ID                                   int64
 	Form                                 web.Form[inventory.Placement]
+	Scope, Region, Code, Original, Aisle string
+	ID                                   int64
+	Existing                             bool
 	remove, change                       bool
 	Added                                bool
 }

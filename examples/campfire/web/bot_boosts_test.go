@@ -81,8 +81,8 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 			Avatar     string `json:"avatar_url"`
 		}
 		Message struct {
-			ID  int64
 			URL string
+			ID  int64
 		}
 	}
 	if decodeErr := json.Unmarshal(result.Body.Bytes(), &boost); decodeErr != nil || boost.ID != 2 || boost.CreatedAt.IsZero() || boost.Content != "👀" || boost.Booster.ID != 3 || boost.Booster.Name != "Bender" || boost.Booster.Role != "bot" || boost.Message.ID != 1 || boost.Message.URL != origin+"/rooms/1/messages/1" {

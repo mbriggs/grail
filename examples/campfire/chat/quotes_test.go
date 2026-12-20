@@ -68,9 +68,9 @@ func TestQuotedFileIdentity(t *testing.T) {
 		t.Fatal(before, quoted)
 	}
 	for _, tc := range []struct {
-		room  int64
 		input string
-	}{{2, body}, {1, strings.Replace(body, token, token+"x", 1)}} {
+		room  int64
+	}{{room: 2, input: body}, {room: 1, input: strings.Replace(body, token, token+"x", 1)}} {
 		if _, publishErr := (Draft{Body: tc.input}).Publish(ctx, db, tc.room, 1, render); !errors.Is(publishErr, ErrBody) {
 			t.Fatal(tc.room, publishErr)
 		}

@@ -12,14 +12,14 @@ import (
 )
 
 type RegistrationController struct {
-	AccessController
 	VerifiedEmail string
 	code, token   string
+	AccessController
 }
 
 type registrationInput struct {
-	accounts.Registration
 	controllers.AvatarUpload
+	accounts.Registration
 }
 
 type registrationText = model.Field[registrationInput, string]

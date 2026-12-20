@@ -39,19 +39,19 @@ func TestRailsPhotoEdits(t *testing.T) {
 	var queries []string
 	var results []any
 	for _, step := range []struct {
-		name   string
 		fields url.Values
+		name   string
 		status int
 	}{
-		{"Missing", url.Values{"id": {"2"}, "caption": {"missing"}}, 409},
-		{"Created", url.Values{"caption": {"First"}}, 303},
-		{"Edited", url.Values{"caption": {"Second"}}, 303},
-		{"Same", url.Values{"id": {"1"}, "caption": {"Third"}}, 303},
-		{"Conflict", url.Values{"id": {"2"}, "caption": {"Fourth"}}, 303},
-		{"Keep", url.Values{"_destroy": {"0"}}, 303},
-		{"Invalid", url.Values{"caption": {strings.Repeat("x", 1025)}}, 422},
-		{"Clear", url.Values{"caption": {""}}, 303},
-		{"Removed", url.Values{"_destroy": {"1"}, "caption": {strings.Repeat("x", 1025)}}, 303},
+		{name: "Missing", fields: url.Values{"id": {"2"}, "caption": {"missing"}}, status: 409},
+		{name: "Created", fields: url.Values{"caption": {"First"}}, status: 303},
+		{name: "Edited", fields: url.Values{"caption": {"Second"}}, status: 303},
+		{name: "Same", fields: url.Values{"id": {"1"}, "caption": {"Third"}}, status: 303},
+		{name: "Conflict", fields: url.Values{"id": {"2"}, "caption": {"Fourth"}}, status: 303},
+		{name: "Keep", fields: url.Values{"_destroy": {"0"}}, status: 303},
+		{name: "Invalid", fields: url.Values{"caption": {strings.Repeat("x", 1025)}}, status: 422},
+		{name: "Clear", fields: url.Values{"caption": {""}}, status: 303},
+		{name: "Removed", fields: url.Values{"_destroy": {"1"}, "caption": {strings.Repeat("x", 1025)}}, status: 303},
 	} {
 		form := url.Values{"name": {step.name}}
 		for k, v := range step.fields {

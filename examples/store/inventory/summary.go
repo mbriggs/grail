@@ -8,10 +8,10 @@ import (
 )
 
 type ProductSummary struct {
-	ID              int64
 	Name            string
-	InventoryCount  int32
+	ID              int64
 	SubscriberCount int64
+	InventoryCount  int32
 }
 
 // ProductSummaries includes products with no subscribers and treats search as literal text.

@@ -25,8 +25,8 @@ var (
 )
 
 type entry struct {
-	size uint64
 	open func() (io.ReadCloser, error)
+	size uint64
 }
 
 type archive map[string]entry
@@ -41,7 +41,7 @@ func openArchive(src io.ReaderAt, size int64) (archive, error) {
 		return nil, err
 	}
 	if string(magic[:]) != "PK\x03\x04" {
-		return archive{"export.json": {uint64(size), func() (io.ReadCloser, error) {
+		return archive{"export.json": {size: uint64(size), open: func() (io.ReadCloser, error) {
 			return io.NopCloser(io.NewSectionReader(src, 0, size)), nil
 		}}}, nil
 	}
@@ -57,7 +57,7 @@ func openArchive(src io.ReaderAt, size int64) (archive, error) {
 		if _, exists := files[f.Name]; exists || !fs.ValidPath(f.Name) || strings.ContainsAny(f.Name, "\\\x00") {
 			return nil, ErrUnreadable
 		}
-		files[f.Name] = entry{f.UncompressedSize64, f.Open}
+		files[f.Name] = entry{size: f.UncompressedSize64, open: f.Open}
 	}
 	return unwrapFolder(files), nil
 }

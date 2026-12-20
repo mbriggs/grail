@@ -114,11 +114,11 @@ func TestResetRace(t *testing.T) {
 	// Both requests reach the write with a valid lookup and a new digest.
 	// Release them together, independent of bcrypt timing or lock ordering.
 	type attempt struct {
-		password string
-		owner    User
-		hash     []byte
-		session  string
 		err      error
+		owner    User
+		password string
+		session  string
+		hash     []byte
 	}
 	attempts := []attempt{{password: "first password"}, {password: "second password"}}
 	for i := range attempts {

@@ -35,10 +35,10 @@ func (c AccountsController) actions() web.Actions {
 }
 
 type accountPage struct {
-	accounts.AccountDetails
-	Back   string
-	People accounts.PeoplePage
 	controllers.Feedback
+	Back string
+	accounts.AccountDetails
+	People accounts.PeoplePage
 }
 
 func (c *AccountsController) LogoControl() helpers.PhotoControl {

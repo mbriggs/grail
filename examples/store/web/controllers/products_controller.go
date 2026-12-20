@@ -20,16 +20,16 @@ type ProductsController struct {
 }
 
 type productIndex struct {
-	Products []inventory.ProductSummary
 	Search   string
+	Products []inventory.ProductSummary
 	Units    int64
 	Empty    int
 }
 
 type productEditor struct {
-	CanSwitchLanguage bool
 	Form              web.Form[inventory.Product]
 	Version           string
+	CanSwitchLanguage bool
 }
 
 const (

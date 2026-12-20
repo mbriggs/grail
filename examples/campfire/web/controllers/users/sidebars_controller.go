@@ -10,8 +10,8 @@ import (
 )
 
 type SidebarsController struct {
-	controllers.ApplicationController
 	helpers.RoomHelper
+	controllers.ApplicationController
 }
 
 var sidebar = web.View[*SidebarsController, chat.Sidebar]("users/sidebars/show.html.grail")

@@ -131,14 +131,14 @@ func AuthenticateBot(ctx context.Context, db sqlite.DB, key string) (int64, erro
 }
 
 type BotListing struct {
-	ID                int64
 	Name, Avatar, Key string
 	Rooms             []BotRoom
+	ID                int64
 }
 
 type BotRoom struct {
-	ID   int64
 	Name string
+	ID   int64
 }
 
 // BotDirectory reads keys and their non-direct destinations in the same

@@ -14,8 +14,8 @@ import (
 const importProgress web.View[*ImportsController, chat.ImportRun] = "account/imports/show.html.grail"
 
 type ImportsController struct {
-	BaseController
 	uploads *web.UploadLimit
+	BaseController
 }
 
 func (c ImportsController) actions() web.Actions {

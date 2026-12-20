@@ -59,8 +59,8 @@ func DeliverRestock(ctx context.Context, db record.DB) (bool, error) {
 }
 
 type restockFailure struct {
-	ProductID int64
 	Name      string
+	ProductID int64
 }
 
 const failures job.Queue[job.BatchNotification[restockFailure]] = "stockroom.restock_failed"

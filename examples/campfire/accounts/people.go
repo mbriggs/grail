@@ -7,8 +7,8 @@ import (
 )
 
 type Person struct {
-	ID                           int64
 	Name, Bio, Email, AvatarPath string
+	ID                           int64
 	Banned, CanBan, Self         bool
 	Admin, Manage                bool
 	Bot, Departed, CanTransfer   bool

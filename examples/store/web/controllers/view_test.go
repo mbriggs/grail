@@ -133,9 +133,9 @@ func TestStockStatusAcrossPages(t *testing.T) {
 	var list productIndex
 	var labels []string
 	for i, tc := range []struct {
-		count int32
 		label string
-	}{{0, "Out of stock"}, {1, "Low stock"}, {4, "Low stock"}, {5, "In stock"}} {
+		count int32
+	}{{count: 0, label: "Out of stock"}, {count: 1, label: "Low stock"}, {count: 4, label: "Low stock"}, {count: 5, label: "In stock"}} {
 		id := int64(i + 1)
 		list.Products = append(list.Products, inventory.ProductSummary{ID: id, InventoryCount: tc.count})
 		label := ">" + tc.label + "</span>"

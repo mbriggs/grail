@@ -63,8 +63,8 @@ type blobInfo struct {
 type reservation struct {
 	ID     string `json:"signed_id"`
 	Direct struct {
-		URL     string
 		Headers map[string]string
+		URL     string
 	} `json:"direct_upload"`
 }
 

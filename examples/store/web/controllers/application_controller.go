@@ -29,8 +29,8 @@ func (c *ApplicationController) takeNotice() {
 }
 
 type productDetail struct {
-	inventory.Product
 	Subscription web.Form[inventory.Subscriber]
+	inventory.Product
 }
 
 const showProduct web.View[*ApplicationController, productDetail] = "products/show.html.grail"
@@ -40,5 +40,5 @@ func (c *ApplicationController) detail(product inventory.Product, form web.Form[
 	if status == http.StatusOK {
 		c.takeNotice()
 	}
-	return web.RenderView(c, showProduct, productDetail{product, form}, status)
+	return web.RenderView(c, showProduct, productDetail{Product: product, Subscription: form}, status)
 }

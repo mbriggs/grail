@@ -67,11 +67,11 @@ func TestDeferredSubscription(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		product           int64
 		email, code, name string
+		product           int64
 	}{
-		{0, "missing@example.org", record.ForeignKeyViolation, "subscribers_product_id_fkey"},
-		{item.ID, email, record.UniqueViolation, "one_email"},
+		{product: 0, email: "missing@example.org", code: record.ForeignKeyViolation, name: "subscribers_product_id_fkey"},
+		{product: item.ID, email: email, code: record.UniqueViolation, name: "one_email"},
 	} {
 		var committed, rolledBack [2]int
 		var inserted int

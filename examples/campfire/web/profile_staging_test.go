@@ -20,8 +20,8 @@ import (
 
 // Fail after the real profile, including the private transfer link, renders.
 type profileProbe struct {
-	users.ProfilesController
 	staged *int
+	users.ProfilesController
 }
 
 func (*profileProbe) Filters() web.Filters[*profileProbe] {

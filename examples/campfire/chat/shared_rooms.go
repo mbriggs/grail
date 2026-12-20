@@ -37,8 +37,8 @@ func directoryRefresh(user int64) cable.Broadcast {
 }
 
 type DirectoryEntry struct {
+	Mode string
 	Room
-	Mode   string
 	Unread bool
 }
 
@@ -87,8 +87,8 @@ func (r SidebarRoom) Label() string {
 }
 
 type Ping struct {
-	ID               int64
 	Name, AvatarPath string
+	ID               int64
 }
 
 func (p Ping) FirstName() string { return accounts.FirstName(p.Name) }
@@ -129,8 +129,8 @@ func SidebarFor(ctx context.Context, db *sql.DB, viewer int64) (Sidebar, error) 
 }
 
 type sidebarPerson struct {
-	Ping
 	room *int64
+	Ping
 }
 
 // Keep the viewer's settings portrait separate from suggestions and

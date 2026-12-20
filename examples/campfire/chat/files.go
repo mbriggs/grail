@@ -155,8 +155,8 @@ func partReader(size int64, read func(int64) ([]byte, error)) *io.SectionReader 
 
 type parts struct {
 	read        func(int64) ([]byte, error)
-	size, index int64
 	data        []byte
+	size, index int64
 }
 
 func (p *parts) ReadAt(dst []byte, off int64) (int, error) {

@@ -23,8 +23,8 @@ var (
 )
 
 type Emoji struct {
-	ID        int64
 	Name      string
+	ID        int64
 	Removable bool
 }
 

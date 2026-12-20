@@ -65,8 +65,8 @@ func (p profilePage) AvatarControl() helpers.PhotoControl {
 }
 
 type profileInput struct {
-	accounts.ProfileEdit
 	controllers.AvatarUpload
+	accounts.ProfileEdit
 }
 
 type profileText = model.Field[profileInput, string]

@@ -300,12 +300,12 @@ func TestBotEdits(t *testing.T) {
 	check := func(w *httptest.ResponseRecorder, text string) {
 		t.Helper()
 		var post struct {
-			ID      int64
-			Creator struct{ ID int64 }
-			Body    struct {
+			Body struct {
 				Text string `json:"plain_text"`
 			}
-			URL string
+			URL     string
+			ID      int64
+			Creator struct{ ID int64 }
 		}
 		if decodeErr := json.Unmarshal(w.Body.Bytes(), &post); decodeErr != nil || post.ID != 1 || post.Creator.ID != 3 || post.Body.Text != text || post.URL != origin+"/rooms/1/messages/1" {
 			t.Fatal(post, decodeErr)

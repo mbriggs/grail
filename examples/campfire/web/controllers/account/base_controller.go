@@ -9,8 +9,8 @@ import (
 )
 
 type BaseController struct {
-	controllers.ApplicationController
 	helpers.AccountHelper
+	controllers.ApplicationController
 }
 
 func (c *BaseController) requireAdmin(context.Context) (web.Response, error) {

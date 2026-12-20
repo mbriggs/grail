@@ -172,12 +172,12 @@ func TestImportFailures(t *testing.T) {
 	mixed := errors.Join(imports.ErrUnreadable, crash)
 	for _, tc := range []struct {
 		cause  error
-		reason string
 		want   error
+		reason string
 	}{
-		{imports.ErrTooLarge, "too_large", nil},
-		{crash, "crashed", crash},
-		{mixed, "crashed", mixed},
+		{cause: imports.ErrTooLarge, reason: "too_large", want: nil},
+		{cause: crash, reason: "crashed", want: crash},
+		{cause: mixed, reason: "crashed", want: mixed},
 	} {
 		if _, err := RetryImport(ctx, db, 1, id); err != nil {
 			t.Fatal(err)

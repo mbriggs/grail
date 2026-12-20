@@ -89,7 +89,7 @@ func TestDroppedDownload(t *testing.T) {
 
 func BenchmarkBundledAttachment(b *testing.B) {
 	data := strings.Repeat("x", 8<<20)
-	plan := Plan{Source: "discord", files: archive{"photo": {uint64(len(data)), func() (io.ReadCloser, error) {
+	plan := Plan{Source: "discord", files: archive{"photo": {size: uint64(len(data)), open: func() (io.ReadCloser, error) {
 		return io.NopCloser(strings.NewReader(data)), nil
 	}}}}
 	b.ReportAllocs()
@@ -107,13 +107,13 @@ func TestBundledAttachment(t *testing.T) {
 	defer cancel()
 	rest := strings.NewReader("second")
 	plan := Plan{Source: "discord", files: archive{
-		"cancel": {11, func() (io.ReadCloser, error) {
+		"cancel": {size: 11, open: func() (io.ReadCloser, error) {
 			return io.NopCloser(io.MultiReader(io.TeeReader(strings.NewReader("first"), cancelWriter(cancel)), rest)), nil
 		}},
-		"damaged": {7, func() (io.ReadCloser, error) {
+		"damaged": {size: 7, open: func() (io.ReadCloser, error) {
 			return io.NopCloser(io.MultiReader(strings.NewReader("Ship"), iotest.ErrReader(io.ErrUnexpectedEOF))), nil
 		}},
-		"understated": {1, func() (io.ReadCloser, error) {
+		"understated": {size: 1, open: func() (io.ReadCloser, error) {
 			return io.NopCloser(strings.NewReader("Ship it!")), nil
 		}},
 	}}

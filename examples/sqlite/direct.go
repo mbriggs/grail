@@ -114,9 +114,9 @@ func (e photoEditor) form(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	photoForm.Execute(w, struct {
-		Product                        inventory.Product
 		Token, Current, Preview, Label string
-	}{*product, web.Token(r), current, preview, label})
+		Product                        inventory.Product
+	}{Product: *product, Token: web.Token(r), Current: current, Preview: preview, Label: label})
 }
 
 func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {

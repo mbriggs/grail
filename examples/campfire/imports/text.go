@@ -27,9 +27,9 @@ func (p Plan) Markup(m Message, sign func(Person) (string, error)) (string, erro
 
 type formatter struct {
 	plan     Plan
-	mentions []Person
-	sign     func(Person) (string, error)
 	err      error
+	sign     func(Person) (string, error)
+	mentions []Person
 }
 
 var language = regexp.MustCompile(`^[\w+-]*$`)

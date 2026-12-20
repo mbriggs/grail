@@ -67,14 +67,14 @@ func TestPushDeliveryAddress(t *testing.T) {
 	}
 	poll := push.poll(db)
 	for _, tc := range []struct {
-		endpoint       string
 		addr           netip.Addr
+		endpoint       string
 		lookups, sends int
 	}{
-		{endpoint, public, 1, 1},
-		{endpoint, netip.MustParseAddr("10.0.0.5"), 1, 0},
-		{"https://other.example/one", public, 0, 0},
-		{"https://web.push.apple.com:22/one", public, 0, 0},
+		{endpoint: endpoint, addr: public, lookups: 1, sends: 1},
+		{endpoint: endpoint, addr: netip.MustParseAddr("10.0.0.5"), lookups: 1, sends: 0},
+		{endpoint: "https://other.example/one", addr: public, lookups: 0, sends: 0},
+		{endpoint: "https://web.push.apple.com:22/one", addr: public, lookups: 0, sends: 0},
 	} {
 		sends, lookups = 0, 0
 		if err := chat.TestNotification(ctx, db, 1, 1); err != nil || lookups != 0 {

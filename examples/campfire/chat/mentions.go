@@ -63,8 +63,8 @@ func attachmentSigners(ctx context.Context, db sqlite.DB) (attachmentKeys, error
 }
 
 type UserSearch struct {
-	RoomID int64
 	Query  string
+	RoomID int64
 	Page   int32
 	Count  bool // Continue past the page for clients that request a total.
 }
@@ -163,8 +163,8 @@ func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (
 }
 
 type EmojiSuggestion struct {
-	Emoji
 	Token string
+	Emoji
 }
 
 func (e EmojiSuggestion) Image() template.HTML {
@@ -278,13 +278,13 @@ func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string) 
 // Only stored messages can contain imported cards. Signed previews are
 // filtered for the current host on both submission and readback.
 type attachments struct {
-	cards  []Post
-	host   string
-	stored bool
 	previews
 	avatars   accounts.AvatarPaths
 	fileSizes map[string]int64
 	images    map[string]inlineImage
+	host      string
+	cards     []Post
+	stored    bool
 }
 
 // Deduplicate signature checks across the page, but never share a visibility

@@ -15,12 +15,12 @@ import (
 )
 
 type resetRequest struct {
-	UserID   int64
 	Revision string
+	UserID   int64
 }
 
 func resetFor(user User) resetRequest {
-	return resetRequest{user.ID, TokenDigest(user.Email() + "\x00" + user.PasswordDigest)}
+	return resetRequest{UserID: user.ID, Revision: TokenDigest(user.Email() + "\x00" + user.PasswordDigest)}
 }
 
 type resetDelivery struct {

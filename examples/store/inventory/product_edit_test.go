@@ -25,10 +25,10 @@ func TestProductEditInputHistories(t *testing.T) {
 	} {
 		for _, count := range []struct {
 			raw       string
-			effective int32
 			code      string
+			effective int32
 		}{
-			{"", 2, ""}, {"null", 2, "cast"}, {`"bad"`, 2, "cast"}, {"2147483648", 2, "cast"}, {"0", 0, ""}, {"2", 2, ""}, {"4", 4, ""}, {"-1", -1, "invalid"},
+			{raw: "", effective: 2, code: ""}, {raw: "null", effective: 2, code: "cast"}, {raw: `"bad"`, effective: 2, code: "cast"}, {raw: "2147483648", effective: 2, code: "cast"}, {raw: "0", effective: 0, code: ""}, {raw: "2", effective: 2, code: ""}, {raw: "4", effective: 4, code: ""}, {raw: "-1", effective: -1, code: "invalid"},
 		} {
 			run("name="+name.raw+"/count="+count.raw, func(t *testing.T) {
 				old, err := (ProductInput{Name: "Tea", InventoryCount: 2}).Save(ctx, db, 0)

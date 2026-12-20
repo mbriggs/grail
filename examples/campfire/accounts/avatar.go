@@ -27,8 +27,8 @@ func PrepareAvatar(ctx context.Context, data []byte) ([]byte, error) {
 }
 
 type AvatarLink struct {
-	Secret  []byte
 	Version *int64
+	Secret  []byte
 }
 
 func NewAvatarLink(secret []byte, version *int64) AvatarLink {
@@ -63,10 +63,10 @@ func (p AvatarPaths) Path(id int64, name string, version *int64) (string, error)
 }
 
 type Portrait struct {
-	ID   int64
 	Name string
-	Bot  bool
 	Data []byte
+	ID   int64
+	Bot  bool
 }
 
 func PortraitFor(ctx context.Context, db sqlite.DB, token string) (Portrait, error) {

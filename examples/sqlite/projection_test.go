@@ -17,8 +17,8 @@ func TestProductProjections(t *testing.T) {
 	p := inv.Products
 	q := p.Where(p.Name.Glob("*")).Order(p.ID.Asc()).Preload(p.Category)
 	type entry struct {
-		Label    string
 		Category *int64
+		Label    string
 		Stock    int64
 	}
 	projection := arel.SelectInto(q,

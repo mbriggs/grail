@@ -22,7 +22,7 @@ func Register(root web.Routes, public *http.ServeMux, app controllers.Applicatio
 	bot := root.Resources(paths.Bots, "id", bots)
 	bot.Resource("key", web.Actions{Update: bots.Custom("ResetKey")})
 
-	imports := ImportsController{base, uploads}.actions()
+	imports := ImportsController{BaseController: base, uploads: uploads}.actions()
 	archive := root.Resources(paths.Imports, "id", imports)
 	archive.Member("POST", "retry", imports.Custom("Retry"))
 

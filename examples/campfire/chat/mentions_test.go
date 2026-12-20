@@ -98,9 +98,9 @@ func TestRoomMentions(t *testing.T) {
 		}
 	}
 	for _, bad := range []struct {
-		room int64
 		body string
-	}{{2, tag}, {1, tampered}, {1, missing}} {
+		room int64
+	}{{room: 2, body: tag}, {room: 1, body: tampered}, {room: 1, body: missing}} {
 		if _, publishErr := (Draft{Body: "Hello " + bad.body, ClientMessageID: "bad"}).Publish(ctx, db, bad.room, 1, render); !errors.Is(publishErr, ErrBody) {
 			t.Fatal("invalid reference", publishErr)
 		}

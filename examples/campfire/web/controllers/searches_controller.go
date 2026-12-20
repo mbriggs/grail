@@ -14,9 +14,9 @@ import (
 )
 
 type SearchesController struct {
-	ApplicationController
 	helpers.MessageHelper
 	helpers.RoomHelper
+	ApplicationController
 }
 
 var searchCard = web.Fragment[helpers.MessageHelper, chat.Post]{Entry: "searches/_result.html.grail", Revision: "once/search/v1"}

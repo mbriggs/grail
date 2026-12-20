@@ -14,8 +14,8 @@ import (
 
 // The route supplies the room type. A form cannot promote a direct room.
 type RoomFormsController struct {
+	Kind string
 	BaseController
-	Kind   string
 	roomID int64
 }
 
@@ -59,10 +59,10 @@ func (c *RoomFormsController) allowCreation(context.Context) (web.Response, erro
 type roomForm struct {
 	web.FormTarget
 	Back, Name, Error      string
-	Direct, Open, Editable bool
 	SwitchPath             string
 	DeletePath             string
 	People                 []chat.RoomPerson
+	Direct, Open, Editable bool
 	Ping                   bool
 }
 

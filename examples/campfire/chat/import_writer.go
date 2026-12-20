@@ -25,12 +25,12 @@ func ImportHistory(ctx context.Context, db *sql.DB, creator int64, plan imports.
 }
 
 type history struct {
+	plan    imports.Plan
 	claim   *ImportRun
 	db      *sql.DB
-	creator int64
-	plan    imports.Plan
-	limit   int64
 	fetch   func(context.Context, string, imports.File) (*storage.Upload, error)
+	creator int64
+	limit   int64
 }
 
 func (h history) download(ctx context.Context, channel string, file imports.File, limit int64) (*storage.Upload, error) {
@@ -42,8 +42,8 @@ func (h history) download(ctx context.Context, channel string, file imports.File
 
 type importedFile struct {
 	draft   Draft
-	file    MessageFile
 	missing string
+	file    MessageFile
 }
 
 // Skip known messages before downloads. Recheck under BEGIN IMMEDIATE:
@@ -67,7 +67,7 @@ func (h history) write(ctx context.Context, room int64, m imports.Message) error
 		if err != nil && !errors.Is(err, ErrBody) {
 			return err
 		}
-		files = append(files, importedFile{draft, info, src.Name})
+		files = append(files, importedFile{draft: draft, file: info, missing: src.Name})
 	}
 	return h.change(ctx, func(tx *sqlite.Tx) error {
 		if exists, err := seen.Exists(ctx, tx); err != nil || exists {
@@ -132,8 +132,8 @@ func writeParts(ctx context.Context, tx *sqlite.Tx, room, author int64, at time.
 
 func (h history) boost(ctx context.Context, tx *sqlite.Tx, first Message, reactions []imports.Reaction) error {
 	type boost struct {
-		user    int64
 		content string
+		user    int64
 	}
 	seen := map[boost]bool{}
 	for _, r := range reactions {
@@ -146,7 +146,7 @@ func (h history) boost(ctx context.Context, tx *sqlite.Tx, first Message, reacti
 			if err != nil {
 				return err
 			}
-			key := boost{id, r.Content}
+			key := boost{user: id, content: r.Content}
 			if seen[key] {
 				continue
 			}

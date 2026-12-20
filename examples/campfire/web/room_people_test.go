@@ -195,20 +195,20 @@ func TestPingSuggestions(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		query string
-		count int
 		name  string
+		count int
 	}{
-		{"query=дав", 1, "Давид"},
-		{"query=Д_В%25Д", 1, "Давид"},
-		{"room_id=&query=дав", 1, "Давид"},
-		{"room_id=+%C2%A0&query=дав", 1, "Давид"},
-		{"filter=+&query=дав", 1, "Давид"},
-		{"query=+Давид+", 0, ""},
-		{"query=visitor", 20, "Visitor"},
-		{"query=visitor&page=2", 1, "Visitor"},
-		{"query=visitor&page=3", 0, "Visitor"},
-		{"room_id=1&filter=ДАВ", 0, ""},
-		{"room_id=1&query=keV", 1, "<em>Kevin</em>"},
+		{query: "query=дав", count: 1, name: "Давид"},
+		{query: "query=Д_В%25Д", count: 1, name: "Давид"},
+		{query: "room_id=&query=дав", count: 1, name: "Давид"},
+		{query: "room_id=+%C2%A0&query=дав", count: 1, name: "Давид"},
+		{query: "filter=+&query=дав", count: 1, name: "Давид"},
+		{query: "query=+Давид+", count: 0, name: ""},
+		{query: "query=visitor", count: 20, name: "Visitor"},
+		{query: "query=visitor&page=2", count: 1, name: "Visitor"},
+		{query: "query=visitor&page=3", count: 0, name: "Visitor"},
+		{query: "room_id=1&filter=ДАВ", count: 0, name: ""},
+		{query: "room_id=1&query=keV", count: 1, name: "<em>Kevin</em>"},
 	} {
 		res := getJSON(tc.query, 200)
 		if tc.name == "Visitor" {

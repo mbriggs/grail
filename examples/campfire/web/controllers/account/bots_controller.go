@@ -84,8 +84,8 @@ func (c *BotsController) Edit(ctx context.Context, id int64) (botForm, error) {
 }
 
 type botInput struct {
-	accounts.BotEdit
 	controllers.AvatarUpload
+	accounts.BotEdit
 }
 
 type botText = model.Field[botInput, string]

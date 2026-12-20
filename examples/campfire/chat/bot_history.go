@@ -11,10 +11,10 @@ import (
 
 // BotPost excludes client IDs, raw attachment tokens and private user fields.
 type BotPost struct {
-	ID, CreatorID      int64
-	Name, Role, Avatar string
 	CreatedAt          time.Time
+	Name, Role, Avatar string
 	Body               Body
+	ID, CreatorID      int64
 }
 
 type BotPage struct {

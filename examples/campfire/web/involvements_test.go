@@ -187,11 +187,11 @@ func TestBrowserProfileMemberships(t *testing.T) {
 	}
 	runRoomBrowser(t, db, "memberships", admin)
 	for _, tc := range []struct {
-		room, user int64
 		want       string
+		room, user int64
 	}{
-		{1, 1, "invisible"}, {2, 1, "mentions"}, {direct.ID, 1, "nothing"},
-		{1, 2, "mentions"}, {2, 2, "mentions"}, {direct.ID, 2, "everything"},
+		{room: 1, user: 1, want: "invisible"}, {room: 2, user: 1, want: "mentions"}, {room: direct.ID, user: 1, want: "nothing"},
+		{room: 1, user: 2, want: "mentions"}, {room: 2, user: 2, want: "mentions"}, {room: direct.ID, user: 2, want: "everything"},
 	} {
 		got, err := chat.RoomInvolvement(ctx, db, tc.user, tc.room)
 		if err != nil || got.Mode != tc.want {

@@ -16,12 +16,12 @@ import (
 )
 
 type RoomsController struct {
-	BaseController
 	helpers.MessageHelper
 	helpers.AccountHelper
+	Streams *signed.Verifier[int64]
+	PushKey string
+	BaseController
 	FileLimit chat.AttachmentLimit
-	PushKey   string
-	Streams   *signed.Verifier[int64]
 }
 
 var roomTimeline = web.Page("rooms/show", (*RoomsController).timeline)
@@ -69,11 +69,11 @@ func (c *RoomsController) openRoom(ctx context.Context, id int64, err error) (we
 
 type timeline struct {
 	controllers.Feedback
+	Action, Stream string
+	chat.Timeline
 	FileLimit  chat.AttachmentLimit
 	ID, Anchor int64
 	OpenedAt   int64
-	chat.Timeline
-	Action, Stream string
 }
 
 func (timeline) PageSize() int { return chat.HistoryPageSize }

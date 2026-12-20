@@ -119,12 +119,12 @@ func TestImportProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, step := range []struct {
-		done, total int
 		text        string
+		done, total int
 	}{
-		{0, 0, "Reading the export…"},
-		{0, 1, "0 of 1 room done"},
-		{1, 2, "1 of 2 rooms done"},
+		{done: 0, total: 0, text: "Reading the export…"},
+		{done: 0, total: 1, text: "0 of 1 room done"},
+		{done: 1, total: 2, text: "1 of 2 rooms done"},
 	} {
 		if _, err := db.ExecContext(t.Context(), "UPDATE import_runs SET rooms_imported=?,rooms_total=? WHERE id=1", step.done, step.total); err != nil {
 			t.Fatal(err)

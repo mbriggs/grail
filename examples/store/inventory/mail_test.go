@@ -147,14 +147,14 @@ func TestRestockMail(t *testing.T) {
 		t.Fatal(err)
 	}
 	type result struct {
-		applied bool
 		err     error
+		applied bool
 	}
 	results := make(chan result, 2)
 	for range 2 {
 		go func() {
 			applied, receiveErr := mailbox.Receive(ctx, db, []byte(inbound(first)))
-			results <- result{applied, receiveErr}
+			results <- result{applied: applied, err: receiveErr}
 		}()
 	}
 	a, b := <-results, <-results

@@ -21,8 +21,8 @@ import (
 // RestockMailer sends outside the database transaction. The example
 // defaults to DeliverRestock's local capture until a transport is wired.
 type RestockMailer struct {
-	Origin, From string
 	Send         func(context.Context, []byte) error
+	Origin, From string
 }
 
 var ErrMailUnavailable = errors.New("provider unavailable")

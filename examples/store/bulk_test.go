@@ -115,8 +115,8 @@ func TestBulkProjection(t *testing.T) {
 	ins, err := inv.Subscribers.BuildInsert([]record.Row[inv.Subscriber]{row, row}, record.InsertOptions[inv.Subscriber]{})
 	check(t, err)
 	type recipient struct {
-		ID      int64
 		Address string
+		ID      int64
 	}
 	got, err := record.Scan[recipient](ctx, db, ins.Returning(s.ID, s.Email.Lower().As("address")))
 	check(t, err)

@@ -54,12 +54,12 @@ func serverConfig() (*http.Server, error) {
 		IdleTimeout:  time.Minute,
 	}
 	for _, setting := range []struct {
-		name    string
 		timeout *time.Duration
+		name    string
 	}{
-		{"HTTP_READ_TIMEOUT", &server.ReadTimeout},
-		{"HTTP_WRITE_TIMEOUT", &server.WriteTimeout},
-		{"HTTP_IDLE_TIMEOUT", &server.IdleTimeout},
+		{name: "HTTP_READ_TIMEOUT", timeout: &server.ReadTimeout},
+		{name: "HTTP_WRITE_TIMEOUT", timeout: &server.WriteTimeout},
+		{name: "HTTP_IDLE_TIMEOUT", timeout: &server.IdleTimeout},
 	} {
 		if raw := os.Getenv(setting.name); raw != "" {
 			seconds, err := strconv.ParseUint(raw, 10, 64)

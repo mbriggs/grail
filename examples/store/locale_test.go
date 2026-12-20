@@ -51,11 +51,11 @@ func TestRegionalEditor(t *testing.T) {
 	}
 	fields.Set("product[name]", "Rejected")
 	for _, tc := range []struct {
-		count   []string
 		message string
+		count   []string
 	}{
-		{[]string{"-1"}, "La quantité en stock ne peut pas être négative."},
-		{[]string{"3", "4"}, "Soumettez une seule valeur."},
+		{count: []string{"-1"}, message: "La quantité en stock ne peut pas être négative."},
+		{count: []string{"3", "4"}, message: "Soumettez une seule valeur."},
 	} {
 		fields["product[inventory_count]"] = tc.count
 		page := b.request(t, "POST", path, fields, 422).Body.String()

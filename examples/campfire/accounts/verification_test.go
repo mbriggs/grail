@@ -114,8 +114,8 @@ func TestVerifiedJoinCommit(t *testing.T) {
 	}
 
 	type result struct {
-		session string
 		err     error
+		session string
 	}
 	done := make(chan result, len(proofs))
 	start := make(chan struct{})
@@ -123,7 +123,7 @@ func TestVerifiedJoinCommit(t *testing.T) {
 		go func() {
 			<-start
 			session, err := links.Join(ctx, db, invite.Code, proof, input)
-			done <- result{session, err}
+			done <- result{session: session, err: err}
 		}()
 	}
 	close(start)

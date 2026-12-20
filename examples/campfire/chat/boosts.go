@@ -16,10 +16,10 @@ import (
 var ErrBoost = errors.New("enter a boost of up to 16 characters")
 
 type Reaction struct {
-	ID, MessageID, BoosterID int64
-	Name, Bio, Avatar        string
 	CreatedAt                time.Time
+	Name, Bio, Avatar        string
 	Body                     Body
+	ID, MessageID, BoosterID int64
 }
 
 func (r *Reaction) setText(text string) {
@@ -30,8 +30,8 @@ func (r *Reaction) setText(text string) {
 // Boosts have shallow URLs. Resolve the room through the viewer's membership
 // again inside each write transaction.
 type BoostTarget struct {
-	MessageID, Viewer int64
 	bot               *BotMessage
+	MessageID, Viewer int64
 }
 
 func (m BotMessage) Boosts() BoostTarget {

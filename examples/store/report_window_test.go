@@ -41,26 +41,26 @@ func TestReportWindows(t *testing.T) {
 	}
 	cases := []struct {
 		start  calendar.ZonedTime
-		period calendar.Duration
 		want   string
+		period calendar.Duration
 	}{
-		{spring, day.Add(hours), "2025-03-09T04:30:00-04:00"},
-		{spring, hours.Add(day), "2025-03-09T03:30:00-04:00"},
-		{beforeGap, day.Sub(hours), "2025-03-09T00:30:00-05:00"},
-		{beforeGap, hours.Neg().Add(day), "2025-03-09T01:30:00-05:00"},
-		{fall, day.Sub(calendar.Hours(24)), "2025-11-02T01:00:00-04:00"},
-		{fall, day, "2025-11-03T00:00:00-05:00"},
-		{fall, calendar.Hours(24), "2025-11-02T23:00:00-05:00"},
-		{fall, day.Add(hours), "2025-11-03T02:00:00-05:00"},
-		{fall, hours.Add(day), "2025-11-03T01:00:00-05:00"},
-		{january, month.Scale(2), "2024-03-30T12:00:00.123456789-04:00"},
-		{january, halfMonth.Scale(3), "2024-02-29T12:00:00.123456789-05:00"},
-		{january, month.Scale(-2), "2023-11-30T12:00:00.123456789-05:00"},
-		{january, month.Sub(day), "2024-02-28T12:00:00.123456789-05:00"},
-		{january, day.Neg().Add(month), "2024-02-29T12:00:00.123456789-05:00"},
-		{january, day.Add(month), "2024-02-29T12:00:00.123456789-05:00"},
-		{january, month.Add(day), "2024-03-01T12:00:00.123456789-05:00"},
-		{start(2049, 1, 1, 1, 30, 0), calendar.Months(-2), "2048-11-01T01:30:00-05:00"},
+		{start: spring, period: day.Add(hours), want: "2025-03-09T04:30:00-04:00"},
+		{start: spring, period: hours.Add(day), want: "2025-03-09T03:30:00-04:00"},
+		{start: beforeGap, period: day.Sub(hours), want: "2025-03-09T00:30:00-05:00"},
+		{start: beforeGap, period: hours.Neg().Add(day), want: "2025-03-09T01:30:00-05:00"},
+		{start: fall, period: day.Sub(calendar.Hours(24)), want: "2025-11-02T01:00:00-04:00"},
+		{start: fall, period: day, want: "2025-11-03T00:00:00-05:00"},
+		{start: fall, period: calendar.Hours(24), want: "2025-11-02T23:00:00-05:00"},
+		{start: fall, period: day.Add(hours), want: "2025-11-03T02:00:00-05:00"},
+		{start: fall, period: hours.Add(day), want: "2025-11-03T01:00:00-05:00"},
+		{start: january, period: month.Scale(2), want: "2024-03-30T12:00:00.123456789-04:00"},
+		{start: january, period: halfMonth.Scale(3), want: "2024-02-29T12:00:00.123456789-05:00"},
+		{start: january, period: month.Scale(-2), want: "2023-11-30T12:00:00.123456789-05:00"},
+		{start: january, period: month.Sub(day), want: "2024-02-28T12:00:00.123456789-05:00"},
+		{start: january, period: day.Neg().Add(month), want: "2024-02-29T12:00:00.123456789-05:00"},
+		{start: january, period: day.Add(month), want: "2024-02-29T12:00:00.123456789-05:00"},
+		{start: january, period: month.Add(day), want: "2024-03-01T12:00:00.123456789-05:00"},
+		{start: start(2049, 1, 1, 1, 30, 0), period: calendar.Months(-2), want: "2048-11-01T01:30:00-05:00"},
 	}
 	for _, engine := range []string{"SQLite", "PostgreSQL"} {
 		t.Run(engine, func(t *testing.T) {

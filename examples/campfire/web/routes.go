@@ -21,12 +21,12 @@ import (
 )
 
 type routes struct {
+	mailLinks  accounts.MailLinks
 	streams    *signed.Verifier[int64]
 	uploads    *web.UploadLimit
 	pushLookup accounts.LookupIP
-	mailLinks  accounts.MailLinks
-	fileLimit  chat.AttachmentLimit
 	pushKey    string
+	fileLimit  chat.AttachmentLimit
 }
 
 func (r routes) handler(app controllers.ApplicationController, sockets http.Handler) http.Handler {

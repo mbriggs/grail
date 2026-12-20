@@ -87,8 +87,8 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 	check(t, err)
 	type result struct {
 		row     inv.Subscriber
-		created bool
 		err     error
+		created bool
 	}
 	done := make(chan result, 1)
 	stopped := make(chan struct{})
@@ -97,7 +97,7 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 	go func() {
 		defer close(stopped)
 		r, c, e := inv.Subscribers.FindOrCreate(ctx, contender, lookup)
-		done <- result{r, c, e}
+		done <- result{row: r, created: c, err: e}
 	}()
 	// The contender's SELECT missed the uncommitted row. Wait for its INSERT
 	// to reach the database before releasing the unique index conflict.
@@ -143,34 +143,34 @@ func TestSubscriberTransfer(t *testing.T) {
 		return func(q scope) scope { return s.Where(filter.And(s.ID.InQuery(s.ID.SelectFrom(q)))).GroupBy(s.ID) }
 	}
 	for _, tc := range []struct {
-		name     string
-		transfer bool
 		shape    func(scope) scope
-		remove   bool
+		name     string
 		want     int64
+		transfer bool
+		remove   bool
 	}{
-		{"rollback", false, nil, false, 1},
-		{"commit", true, nil, false, 0},
-		{"group rollback", false, group, false, 1},
-		{"group update", true, group, false, 0},
-		{"group delete", true, group, true, 0},
-		{"join update", true, joined, false, 0},
-		{"join delete", true, joined, true, 0},
-		{"literal owner", true, guarded(s.ProductID.Eq(a.ID)), false, 0},
-		{"expression owner", true, guarded(s.ProductID.Expr().Eq(a.ID)), false, 0},
-		{"expression range", true, guarded(s.ProductID.Expr().Between(a.ID, a.ID)), true, 0},
-		{"expression list", true, guarded(s.ProductID.Expr().In(a.ID, c.ID)), false, 0},
-		{"expression bound", true, guarded(s.ProductID.Expr().EqExpr(arel.Bind[*inv.Subscriber](a.ID))), true, 0},
-		{"owner list", true, guarded(s.ProductID.In(a.ID, c.ID)), false, 0},
-		{"exclude new owner", true, guarded(s.ProductID.NotIn(b.ID)), true, 0},
-		{"owner alternatives", true, guarded(s.ProductID.Eq(a.ID).Or(s.ProductID.Eq(c.ID))), false, 0},
-		{"negated owner", true, guarded(s.ProductID.Eq(b.ID).Not()), false, 0},
-		{"owner range", true, guarded(s.ProductID.Lt(b.ID)), false, 0},
-		{"owner between", true, guarded(s.ProductID.Between(a.ID, a.ID)), false, 0},
-		{"still allowed", true, guarded(s.ProductID.In(a.ID, b.ID)), false, 1},
+		{name: "rollback", transfer: false, shape: nil, remove: false, want: 1},
+		{name: "commit", transfer: true, shape: nil, remove: false, want: 0},
+		{name: "group rollback", transfer: false, shape: group, remove: false, want: 1},
+		{name: "group update", transfer: true, shape: group, remove: false, want: 0},
+		{name: "group delete", transfer: true, shape: group, remove: true, want: 0},
+		{name: "join update", transfer: true, shape: joined, remove: false, want: 0},
+		{name: "join delete", transfer: true, shape: joined, remove: true, want: 0},
+		{name: "literal owner", transfer: true, shape: guarded(s.ProductID.Eq(a.ID)), remove: false, want: 0},
+		{name: "expression owner", transfer: true, shape: guarded(s.ProductID.Expr().Eq(a.ID)), remove: false, want: 0},
+		{name: "expression range", transfer: true, shape: guarded(s.ProductID.Expr().Between(a.ID, a.ID)), remove: true, want: 0},
+		{name: "expression list", transfer: true, shape: guarded(s.ProductID.Expr().In(a.ID, c.ID)), remove: false, want: 0},
+		{name: "expression bound", transfer: true, shape: guarded(s.ProductID.Expr().EqExpr(arel.Bind[*inv.Subscriber](a.ID))), remove: true, want: 0},
+		{name: "owner list", transfer: true, shape: guarded(s.ProductID.In(a.ID, c.ID)), remove: false, want: 0},
+		{name: "exclude new owner", transfer: true, shape: guarded(s.ProductID.NotIn(b.ID)), remove: true, want: 0},
+		{name: "owner alternatives", transfer: true, shape: guarded(s.ProductID.Eq(a.ID).Or(s.ProductID.Eq(c.ID))), remove: false, want: 0},
+		{name: "negated owner", transfer: true, shape: guarded(s.ProductID.Eq(b.ID).Not()), remove: false, want: 0},
+		{name: "owner range", transfer: true, shape: guarded(s.ProductID.Lt(b.ID)), remove: false, want: 0},
+		{name: "owner between", transfer: true, shape: guarded(s.ProductID.Between(a.ID, a.ID)), remove: false, want: 0},
+		{name: "still allowed", transfer: true, shape: guarded(s.ProductID.In(a.ID, b.ID)), remove: false, want: 1},
 		// Negative control. The old snapshot can still list the subscriber's
 		// ID after transfer. An ID alone cannot authorize the edit.
-		{"snapshot", true, func(q scope) scope { return s.Where(s.ID.InQuery(s.ID.SelectFrom(q))) }, false, 1},
+		{name: "snapshot", transfer: true, shape: func(q scope) scope { return s.Where(s.ID.InQuery(s.ID.SelectFrom(q))) }, remove: false, want: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := tc.name + "@example.org"
@@ -187,18 +187,18 @@ func TestSubscriberTransfer(t *testing.T) {
 			_, err = inv.Subscribers.Update(ctx, tx, sub.ID, s.ProductID.Set(b.ID))
 			check(t, err)
 			type result struct {
-				n   int64
 				err error
+				n   int64
 			}
 			done := make(chan result, 1)
 			go func() {
 				if tc.remove {
 					n, e := scoped.DeleteAll(ctx, other)
-					done <- result{n, e}
+					done <- result{n: n, err: e}
 					return
 				}
 				n, e := scoped.UpdateAll(ctx, other, s.Email.Set(after))
-				done <- result{n, e}
+				done <- result{n: n, err: e}
 			}()
 			testdb.WaitForBlock(t, ctx, tx, pid, done)
 			owner := a.ID

@@ -19,8 +19,8 @@ import (
 type finderProbe struct {
 	record.DB
 	query string
-	calls int
 	args  []any
+	calls int
 }
 
 func (p *finderProbe) Query(ctx context.Context, query string, args ...any) (pgx.Rows, error) {

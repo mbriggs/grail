@@ -30,8 +30,8 @@ func TestPermalinkPlan(t *testing.T) {
 // Interleave a write or inspect the plan for a particular read.
 type readProbe struct {
 	sqlite.DB
-	reads   int
 	observe func(string, ...any)
+	reads   int
 }
 
 func (d *readProbe) QueryContext(ctx context.Context, q string, args ...any) (*sql.Rows, error) {

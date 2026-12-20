@@ -21,6 +21,6 @@ func Register(root web.Routes, direct *http.ServeMux, base controllers.Applicati
 	direct.HandleFunc("GET "+paths.AvatarPath("{token}"), avatars.Show)
 	me.Resource(paths.Avatar, web.Actions{Destroy: avatars.Destroy})
 
-	devices := me.Resources(paths.Subscriptions, "id", PushSubscriptionsController{base, lookup}.actions())
+	devices := me.Resources(paths.Subscriptions, "id", PushSubscriptionsController{ApplicationController: base, lookup: lookup}.actions())
 	devices.Resource(testNotifications, TestNotificationsController{base}.actions())
 }

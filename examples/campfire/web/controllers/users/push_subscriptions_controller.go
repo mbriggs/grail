@@ -12,8 +12,8 @@ import (
 )
 
 type PushSubscriptionsController struct {
-	controllers.ApplicationController
 	lookup accounts.LookupIP
+	controllers.ApplicationController
 }
 
 var pushFields = params.Permit(accounts.PushSubscriptions.Endpoint, accounts.PushSubscriptions.P256dhKey, accounts.PushSubscriptions.AuthKey).Must()

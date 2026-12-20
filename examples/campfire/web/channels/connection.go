@@ -23,10 +23,10 @@ func NewServer(db *sql.DB, names *signed.Verifier[int64], cookie web.SessionCook
 }
 
 type streams struct {
-	cookie   web.SessionCookie
 	db       *sql.DB
 	names    *signed.Verifier[int64]
 	listener *cable.Listener
+	cookie   web.SessionCookie
 }
 
 func (s streams) connect(r *http.Request) (actioncable.Connection, error) {

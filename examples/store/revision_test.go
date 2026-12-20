@@ -16,12 +16,12 @@ func TestProductRevisionHistories(t *testing.T) {
 	ctx, db := t.Context(), storeDB(t)
 	p := inventory.Products
 	type state struct {
-		id, version int64
 		name        string
+		id, version int64
 		count       int32
 	}
 	observed := func(row inventory.Product) state {
-		return state{row.ID, row.LockVersion, row.Name, row.InventoryCount}
+		return state{id: row.ID, version: row.LockVersion, name: row.Name, count: row.InventoryCount}
 	}
 	for first := range 4 {
 		for second := range 4 {

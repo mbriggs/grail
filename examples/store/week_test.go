@@ -64,13 +64,13 @@ func TestWeeklyProductReports(t *testing.T) {
 	productReports(t, func(t *testing.T, insert func(time.Time) int64, query func(time.Time, time.Time) []int64) {
 		for _, tc := range []struct {
 			zone, date string
-			first      time.Weekday
 			start, end string
+			first      time.Weekday
 		}{
-			{"America/Sao_Paulo", "2018-11-07", time.Sunday, "2018-11-04T03:00:00Z", "2018-11-11T02:00:00Z"},
-			{"America/Havana", "2020-11-04", time.Sunday, "2020-11-01T04:00:00Z", "2020-11-08T05:00:00Z"},
-			{"Pacific/Apia", "2011-12-30", time.Friday, "2011-12-30T10:00:00Z", "2012-01-05T10:00:00Z"},
-			{"Europe/Paris", "2025-01-01", time.Monday, "2024-12-29T23:00:00Z", "2025-01-05T23:00:00Z"},
+			{zone: "America/Sao_Paulo", date: "2018-11-07", first: time.Sunday, start: "2018-11-04T03:00:00Z", end: "2018-11-11T02:00:00Z"},
+			{zone: "America/Havana", date: "2020-11-04", first: time.Sunday, start: "2020-11-01T04:00:00Z", end: "2020-11-08T05:00:00Z"},
+			{zone: "Pacific/Apia", date: "2011-12-30", first: time.Friday, start: "2011-12-30T10:00:00Z", end: "2012-01-05T10:00:00Z"},
+			{zone: "Europe/Paris", date: "2025-01-01", first: time.Monday, start: "2024-12-29T23:00:00Z", end: "2025-01-05T23:00:00Z"},
 		} {
 			zone, err := time.LoadLocation(tc.zone)
 			check(t, err)
@@ -101,15 +101,15 @@ func TestCalendarProductReports(t *testing.T) {
 	productReports(t, func(t *testing.T, insert func(time.Time) int64, query func(time.Time, time.Time) []int64) {
 		for _, tc := range []struct {
 			zone  string
-			year  int
 			edges []string
+			year  int
 		}{
-			{"America/Toronto", 2024, []string{
+			{zone: "America/Toronto", year: 2024, edges: []string{
 				"2024-01-01T05:00:00Z", "2024-02-01T05:00:00Z", "2024-02-29T05:00:00Z",
 				"2024-03-01T05:00:00Z", "2024-04-01T04:00:00Z", "2024-07-01T04:00:00Z",
 				"2024-10-01T04:00:00Z", "2025-01-01T05:00:00Z",
 			}},
-			{"Asia/Kathmandu", 1986, []string{
+			{zone: "Asia/Kathmandu", year: 1986, edges: []string{
 				"1985-12-31T18:30:00Z", "1986-01-31T18:15:00Z", "1986-03-31T18:15:00Z", "1986-12-31T18:15:00Z",
 			}},
 		} {

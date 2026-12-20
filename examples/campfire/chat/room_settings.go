@@ -11,8 +11,8 @@ import (
 
 type RoomSettings struct {
 	Name, Type    string
-	CanAdminister bool
 	People        []RoomPerson
+	CanAdminister bool
 }
 
 func RoomForEdit(ctx context.Context, db *sql.DB, user, id int64, kind string) (RoomSettings, error) {
@@ -66,8 +66,8 @@ func editAccess(ctx context.Context, db sqlite.DB, user, id int64, namespace str
 
 type RoomPerson struct {
 	AvatarPath, Title string
-	ID                int64
 	Name              string
+	ID                int64
 	Selected, Fixed   bool
 }
 

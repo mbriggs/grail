@@ -12,8 +12,8 @@ import (
 // BotMessage binds the room and message from the URL to the credential
 // presented before upload. Resolve the actor again under the writer lock.
 type BotMessage struct {
-	Room, ID  int64
 	Host, Key string
+	Room, ID  int64
 }
 
 func (m BotMessage) resolve(ctx context.Context, tx sqlite.DB) (MessageRef, error) {

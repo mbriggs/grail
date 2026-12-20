@@ -56,16 +56,16 @@ func TestConcurrentStockReservation(t *testing.T) {
 	}
 	start := make(chan struct{})
 	type result struct {
+		err   error
 		saved inv.Product
 		ok    bool
-		err   error
 	}
 	done := make(chan result, 2)
 	for _, conn := range []*pgx.Conn{db, other} {
 		go func() {
 			<-start
 			row, ok, reserveStockErr := inv.ReserveStock(ctx, conn, product.ID, 7)
-			done <- result{row, ok, reserveStockErr}
+			done <- result{saved: row, ok: ok, err: reserveStockErr}
 		}()
 	}
 	close(start)

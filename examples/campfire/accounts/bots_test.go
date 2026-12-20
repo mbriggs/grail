@@ -25,7 +25,7 @@ func TestSharedRoomScope(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	bots, err := BotDirectory(ctx, db, 1)
-	want := []BotRoom{{1, "All Talk"}, {4, "ALPHA"}, {3, "zulu"}}
+	want := []BotRoom{{ID: 1, Name: "All Talk"}, {ID: 4, Name: "ALPHA"}, {ID: 3, Name: "zulu"}}
 	if err != nil || len(bots) != 1 {
 		t.Fatal(len(bots), err)
 	}

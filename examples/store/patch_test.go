@@ -93,17 +93,17 @@ func TestProductPatch(t *testing.T) {
 	const jsonType = "application/json"
 	for _, tc := range []struct {
 		media, body string
-		status      int
 		want        string
+		status      int
 	}{
-		{jsonType, `{"version":0,"name":" ","inventory_count":-1}`, 422, `{"inventory_count":["Stock cannot be negative."],"name":["Enter a product name."]}`},
-		{jsonType, `{"version":0,"name":null,"inventory_count":"private"}`, 422, `{"inventory_count":["Invalid value."],"name":["Invalid value."]}`},
-		{jsonType, `{"version":0,"id":42}`, 422, `{"base":["Expected permitted fields."]}`},
-		{"application/x-www-form-urlencoded", "version=0&product[name]=+", 422, `{"name":["Enter a product name."]}`},
-		{jsonType, `{"version":0,`, 400, `{"base":["Invalid product edit."]}`},
-		{jsonType, `{"name":"Coffee"}`, 400, `{"base":["Invalid edit version."]}`},
-		{jsonType, `{"version":1,"inventory_count":2}`, 409, `{"base":["Product changed."]}`},
-		{"text/plain", "name=Ignored", 415, `{"base":["Expected JSON or form data."]}`},
+		{media: jsonType, body: `{"version":0,"name":" ","inventory_count":-1}`, status: 422, want: `{"inventory_count":["Stock cannot be negative."],"name":["Enter a product name."]}`},
+		{media: jsonType, body: `{"version":0,"name":null,"inventory_count":"private"}`, status: 422, want: `{"inventory_count":["Invalid value."],"name":["Invalid value."]}`},
+		{media: jsonType, body: `{"version":0,"id":42}`, status: 422, want: `{"base":["Expected permitted fields."]}`},
+		{media: "application/x-www-form-urlencoded", body: "version=0&product[name]=+", status: 422, want: `{"name":["Enter a product name."]}`},
+		{media: jsonType, body: `{"version":0,`, status: 400, want: `{"base":["Invalid product edit."]}`},
+		{media: jsonType, body: `{"name":"Coffee"}`, status: 400, want: `{"base":["Invalid edit version."]}`},
+		{media: jsonType, body: `{"version":1,"inventory_count":2}`, status: 409, want: `{"base":["Product changed."]}`},
+		{media: "text/plain", body: "name=Ignored", status: 415, want: `{"base":["Expected JSON or form data."]}`},
 	} {
 		w := submit(tc.media, tc.body, b.token, "text/plain;q=0.5, application/json", tc.status)
 		if w.Header().Get("Vary") != "Accept" || w.Header().Get("Content-Type") != jsonType || w.Body.String() != tc.want+"\n" {

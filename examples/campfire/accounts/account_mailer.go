@@ -21,9 +21,9 @@ import (
 var accountMailFiles embed.FS
 
 type AccountMailer struct {
+	Deliver func(context.Context, mailer.Message) error
 	Origin  string
 	From    string
-	Deliver func(context.Context, mailer.Message) error
 }
 
 type mailBrand struct {

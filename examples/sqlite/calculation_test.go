@@ -54,8 +54,8 @@ func TestInventoryCalculations(t *testing.T) {
 	}
 	type group struct {
 		Category *int64
-		Stock    int64
 		Average  *float64
+		Stock    int64
 	}
 	groups, err := orm.Pluck(ctx, db, arel.SelectInto(p.Query().GroupBy(p.CategoryID).Order(p.CategoryID.Asc()),
 		arel.IntoNull(p.CategoryID, func(g *group) **int64 { return &g.Category }),

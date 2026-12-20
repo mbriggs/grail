@@ -15,8 +15,8 @@ import (
 const transferLifetime = 4 * time.Hour
 
 type transfer struct {
-	UserID   int64
 	Revision string
+	UserID   int64
 }
 
 func transferLinks(secret []byte) (*signed.Encryptor[transfer], error) {
@@ -39,7 +39,7 @@ func TransferToken(ctx context.Context, db *sql.DB, actor, target int64) (string
 	if err != nil {
 		return "", err
 	}
-	return links.EncryptURL(transfer{target, TokenDigest(credentials.PasswordDigest)}, time.Now().Add(transferLifetime))
+	return links.EncryptURL(transfer{UserID: target, Revision: TokenDigest(credentials.PasswordDigest)}, time.Now().Add(transferLifetime))
 }
 
 func AcceptTransfer(ctx context.Context, db *sql.DB, token, previous string) (string, error) {

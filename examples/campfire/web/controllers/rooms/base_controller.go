@@ -15,8 +15,8 @@ import (
 )
 
 type BaseController struct {
-	controllers.ApplicationController
 	helpers.RoomHelper
+	controllers.ApplicationController
 }
 
 func (c *BaseController) missingRoom() (web.Response, error) {

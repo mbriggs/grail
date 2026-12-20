@@ -32,13 +32,13 @@ func TestProductRollbackFailure(t *testing.T) {
 		t.Fatal("missing edit token", form.Code)
 	}
 	for _, tc := range []struct {
-		name, path string
 		form       url.Values
+		name, path string
 		status     int
 	}{
-		{"edit", path, url.Values{"_method": {"PATCH"}, "product[name]": {"Coffee"}, "product[inventory_count]": {"1"}, "version": {fmt.Sprint(p.LockVersion + 1)}}, 409},
-		{"patch", "/api" + path, url.Values{"_method": {"PATCH"}, "product[name]": {" "}, "version": {fmt.Sprint(p.LockVersion)}}, 422},
-		{"subscribe", path + "/subscribers", url.Values{"subscriber[email]": {"ada@example.org"}}, 303},
+		{name: "edit", path: path, form: url.Values{"_method": {"PATCH"}, "product[name]": {"Coffee"}, "product[inventory_count]": {"1"}, "version": {fmt.Sprint(p.LockVersion + 1)}}, status: 409},
+		{name: "patch", path: "/api" + path, form: url.Values{"_method": {"PATCH"}, "product[name]": {" "}, "version": {fmt.Sprint(p.LockVersion)}}, status: 422},
+		{name: "subscribe", path: path + "/subscribers", form: url.Values{"subscriber[email]": {"ada@example.org"}}, status: 303},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			conn := testdb.CancelRollback(t, db)

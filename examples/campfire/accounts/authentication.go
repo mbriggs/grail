@@ -108,11 +108,11 @@ func issueSession(ctx context.Context, tx *sqlite.Tx, user User, previous string
 // Viewer carries the account layout and authorization fields in the
 // existing session read. Socket and write checks only need the user ID.
 type Viewer struct {
+	Branding
 	ViewerName     string
 	UserID         int64
 	Administrator  bool
 	CanCreateRooms bool
-	Branding
 }
 
 func CurrentViewer(ctx context.Context, db *sql.DB, token string) (Viewer, error) {
@@ -172,9 +172,9 @@ func Resume(ctx context.Context, db sqlite.DB, token string) (int64, error) {
 // pins its membership, so leaving and rejoining requires a new subscription.
 type RoomSession struct {
 	Token          string
+	accessID       string
 	UserID, RoomID int64
 	once           sync.Once
-	accessID       string
 }
 
 // Member reads the socket owner, current name and membership in one snapshot.

@@ -13,8 +13,8 @@ import (
 )
 
 type Messages struct {
-	Language, Brand, AllProducts string
 	printer                      *message.Printer
+	Language, Brand, AllProducts string
 }
 
 var french = map[string]string{
@@ -56,8 +56,8 @@ func printers() (Messages, Messages) {
 	must(c.Set(language.CanadianFrench, "delivery", plural.Selectf(1, "%d",
 		"one", "Lot %[3]s terminé le %[5]s. %[1]d avis non livré sur %[2]d. /products/%[4]s",
 		"other", "Lot %[3]s terminé le %[5]s. %[1]d avis non livrés sur %[2]d. /products/%[4]s")))
-	return Messages{"en", "Grail store", "All products", message.NewPrinter(language.English, message.Catalog(c))},
-		Messages{"fr-CA", "Boutique Grail", "Tous les produits", message.NewPrinter(language.CanadianFrench, message.Catalog(c))}
+	return Messages{Language: "en", Brand: "Grail store", AllProducts: "All products", printer: message.NewPrinter(language.English, message.Catalog(c))},
+		Messages{Language: "fr-CA", Brand: "Boutique Grail", AllProducts: "Tous les produits", printer: message.NewPrinter(language.CanadianFrench, message.Catalog(c))}
 }
 
 // For selects a supported staff locale. Unrecognized locales use English.

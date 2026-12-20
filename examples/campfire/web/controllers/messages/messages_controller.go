@@ -17,18 +17,18 @@ import (
 )
 
 type MessagesController struct {
-	controllers.RoomScopedController
 	helpers.MessageHelper
-	FileLimit chat.AttachmentLimit
 	ref       chat.MessageRef
 	format    string
 	EditError string
+	controllers.RoomScopedController
+	FileLimit chat.AttachmentLimit
 }
 
 type messageInput[F any] struct {
+	Attachment F       `form:"attachment"`
 	Body       *string `form:"body"`
 	ClientID   string  `form:"client_message_id"`
-	Attachment F       `form:"attachment"`
 }
 
 var messageFields = params.Tagged[messageInput[*multipart.FileHeader]]("message").Must()

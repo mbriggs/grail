@@ -12,10 +12,10 @@ import (
 )
 
 type AccessController struct {
+	MailLinks accounts.MailLinks
 	controllers.ApplicationController
-	MailLinks    accounts.MailLinks
-	Brand        accounts.LoginPage
 	SupportEmail string
+	Brand        accounts.LoginPage
 	Joining      bool
 }
 

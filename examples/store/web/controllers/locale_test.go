@@ -79,20 +79,20 @@ func regionalPages(t *testing.T) string {
 	t.Helper()
 	var out strings.Builder
 	for _, tc := range []struct {
-		locales, variants []string
 		want              string
+		locales, variants []string
 	}{
-		{[]string{"fr-CA", "fr", "en"}, nil, "en[CAfr:A&amp;B]"},
-		{[]string{"fr-FR", "fr", "en"}, nil, "en[FRfr:A&amp;B]"},
-		{[]string{"de-AT", "de", "en"}, nil, "AT[baseat:A&amp;B]"},
-		{[]string{"de-CH", "de", "en"}, nil, "DE[baseen:A&amp;B]"},
-		{[]string{"es", "en"}, nil, "en[baseen:A&amp;B]"},
-		{[]string{"en"}, nil, "en[baseen:A&amp;B]"},
-		{[]string{"fr-CA", "fr", "en"}, []string{"phone", "tablet"}, "wide[CAmobile:A&amp;B]"},
-		{[]string{"fr-CA", "fr", "en"}, []string{"tablet", "phone"}, "wide[CApad:A&amp;B]"},
-		{[]string{"fr", "en"}, []string{"tablet", "phone"}, "wide[phonepad:A&amp;B]"},
-		{[]string{"de-AT", "de", "en"}, []string{"tablet", "phone"}, "AT[smallat:A&amp;B]"},
-		{[]string{"fr", "en"}, []string{"watch"}, "en[FRfr:A&amp;B]"},
+		{locales: []string{"fr-CA", "fr", "en"}, variants: nil, want: "en[CAfr:A&amp;B]"},
+		{locales: []string{"fr-FR", "fr", "en"}, variants: nil, want: "en[FRfr:A&amp;B]"},
+		{locales: []string{"de-AT", "de", "en"}, variants: nil, want: "AT[baseat:A&amp;B]"},
+		{locales: []string{"de-CH", "de", "en"}, variants: nil, want: "DE[baseen:A&amp;B]"},
+		{locales: []string{"es", "en"}, variants: nil, want: "en[baseen:A&amp;B]"},
+		{locales: []string{"en"}, variants: nil, want: "en[baseen:A&amp;B]"},
+		{locales: []string{"fr-CA", "fr", "en"}, variants: []string{"phone", "tablet"}, want: "wide[CAmobile:A&amp;B]"},
+		{locales: []string{"fr-CA", "fr", "en"}, variants: []string{"tablet", "phone"}, want: "wide[CApad:A&amp;B]"},
+		{locales: []string{"fr", "en"}, variants: []string{"tablet", "phone"}, want: "wide[phonepad:A&amp;B]"},
+		{locales: []string{"de-AT", "de", "en"}, variants: []string{"tablet", "phone"}, want: "AT[smallat:A&amp;B]"},
+		{locales: []string{"fr", "en"}, variants: []string{"watch"}, want: "en[FRfr:A&amp;B]"},
 	} {
 		source := localizedHTML(regionalSource(), tc.locales, tc.variants...)
 		views, err := web.LoadViews(source, web.WithLayout(editor, "layouts/application"))
@@ -233,11 +233,11 @@ func BenchmarkEditorLookup(b *testing.B) {
 		b.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name  string
 		files fs.FS
+		name  string
 	}{
-		{"explicit", files}, {"regional", localizedHTML(files, []string{"fr-CA", "fr", "en"})},
-		{"variants", localizedHTML(files, []string{"fr-CA", "fr", "en"}, "phone", "tablet")},
+		{name: "explicit", files: files}, {name: "regional", files: localizedHTML(files, []string{"fr-CA", "fr", "en"})},
+		{name: "variants", files: localizedHTML(files, []string{"fr-CA", "fr", "en"}, "phone", "tablet")},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()

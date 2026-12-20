@@ -59,8 +59,8 @@ func (d pushDevice) subscription() accounts.PushSubscription {
 }
 
 type pushBatch struct {
-	notice  notification
 	devices []pushDevice
+	notice  notification
 }
 
 // Select only devices we can send to concurrently. A device waiting behind

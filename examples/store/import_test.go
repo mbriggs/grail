@@ -164,8 +164,8 @@ func TestRailsSubscriberToken(t *testing.T) {
 	ctx, db := t.Context(), storeDB(t)
 	out := railsSubscribers(t, db, "subscriber_token.rb")
 	var tokens struct {
-		Product           int64
 		Previous, Current string
+		Product           int64
 	}
 	check(t, json.Unmarshal(out, &tokens))
 	if _, err := inv.Unsubscribe(ctx, db, tokens.Previous); !errors.Is(err, pgx.ErrNoRows) {
