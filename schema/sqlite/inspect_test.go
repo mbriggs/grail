@@ -1,17 +1,53 @@
 package sqlite_test
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/sqlitefile"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	catalog "github.com/mbriggs/grail/schema/sqlite"
 )
+
+func TestInspectFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "database #1.sqlite")
+	ctx := t.Context()
+	if _, err := catalog.InspectFile(ctx, path); err == nil {
+		t.Fatal("missing database inspected")
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("read-only inspection created the database: %v", err)
+	}
+	db, err := sqlitefile.Open(path, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.ExecContext(ctx, "CREATE TABLE albums(id INTEGER PRIMARY KEY)")
+	testcases.Close(t, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, cancelErr := catalog.InspectFile(canceled, path); !errors.Is(cancelErr, context.Canceled) {
+		t.Fatalf("canceled inspection: %v", cancelErr)
+	}
+	tables, err := catalog.InspectFile(ctx, path)
+	if err != nil || len(tables) != 1 || tables[0].Name != "albums" {
+		t.Fatal(tables, err)
+	}
+	if err := os.Rename(path, path+".after"); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestInspectManagedSavepoint(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
@@ -92,9 +128,14 @@ func TestSQLiteConflictIdentity(t *testing.T) {
 						target = idx.ConflictTarget
 					}
 				}
-				if target == "" {
-					t.Fatal("missing target")
+				term := `"code" COLLATE "BINARY"`
+				if test.name == "expression" {
+					term = test.term
 				}
+				if want := "(" + term + ") WHERE " + test.predicate; target != want {
+					t.Fatalf("conflict target %q, want %q", target, want)
+				}
+				// #nosec G202 -- The conflict target must equal the fixed fixture expression above.
 				_, err = db.ExecContext(ctx, "INSERT INTO items VALUES ('x','b',1,0,0,'incoming') ON CONFLICT "+target+" DO UPDATE SET label=excluded.label")
 				var label string
 				if scan := db.QueryRowContext(ctx, "SELECT label FROM items").Scan(&label); scan != nil {
@@ -103,6 +144,7 @@ func TestSQLiteConflictIdentity(t *testing.T) {
 				if err == nil || !strings.Contains(err.Error(), "UNIQUE constraint failed") || label != "original" {
 					t.Fatalf("target %q left label %q, error %v", target, label, err)
 				}
+				// #nosec G202 -- The same exact fixture target must update the second row.
 				if _, err = db.ExecContext(ctx, "INSERT INTO items VALUES ('y','c',1,1,1,'first'), ('y','c',1,1,1,'second') ON CONFLICT "+target+" DO UPDATE SET label=excluded.label"); err != nil {
 					t.Fatal(err)
 				}

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/sqlitefile"
 	"github.com/mbriggs/grail/internal/sqlrow"
 	"github.com/mbriggs/grail/schema"
@@ -31,12 +32,12 @@ func Inspect(ctx context.Context, db interface {
 }
 
 // InspectFile opens the literal filename read-only using the embedded driver.
-func InspectFile(ctx context.Context, path string) ([]schema.Table, error) {
+func InspectFile(ctx context.Context, path string) (tables []schema.Table, err error) {
 	db, err := sqlitefile.Open(path, true)
 	if err != nil {
 		return nil, err
 	}
-	defer db.Close()
+	defer func() { errtree.Append(&err, db.Close()) }()
 	return Inspect(ctx, db)
 }
 
