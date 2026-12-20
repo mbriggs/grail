@@ -26,7 +26,13 @@ Now change the label on `ProductInput.InventoryCount` to **Units on hand** in `d
 
 The development server checks templates on each request. A change to Go source, `go.mod`, `go.sum` or `grail.json` triggers a build. When you edit [queries.sql](/guides/review-report#generate), Grail regenerates the query code first. You still run [migrations](/guides/migrations) yourself.
 
-If you started a worker with `--worker`, Grail builds both programs before replacing either one. A failed build leaves the last working programs running. Check the terminal for the error and save the corrected file.
+If the first build fails, leave the terminal open. Fix the Go or SQL
+error and save the file. Grail tries again. Wait for `listening` before
+opening the app.
+
+Once the server is running, a failed build leaves the last working version
+in place. If an edit seems to have no effect, check the terminal. With
+`--worker`, Grail builds both programs before replacing either one.
 
 These updates run when `GRAIL_ENV` is unset or set to `development`. To keep one build running while you edit, start it with `bin/grail server --no-reload`.
 

@@ -119,6 +119,19 @@ Each response has a different ID. Search the service logs for the buyer’s `X-R
 
 Move the two lines starting with `opts :=` and `report.Send` above the empty-status check. Rerun the test and look at the second request. You’ll see both `WARN` and `ERROR` with the same ID. The test fails because it expects one JSON object per request. Move the lines back below the early return and confirm the test passes.
 
+## Read the error on your machine {#debug}
+
+What if all the log tells you is `error_type=*errors.errorString`?
+Reproduce the request with test data in a private development shop.
+Start it with `bin/grail server --debug-errors` and look up the new
+request ID in the terminal. The `error` field now includes the message.
+For database errors, look for PostgreSQL’s `sqlstate` or SQLite’s
+`error_code` as well. The browser still gets the same error page.
+
+The flag applies to the server and any worker it starts. Error messages
+can include customer data or credentials. Restart without the flag before
+sharing logs. Grail rejects the flag outside development.
+
 ## Choose fields deliberately {#fields}
 
 Installing a subscriber takes over from the fallback logger. `report.Log` records severity, source, disposition and error type. It includes only the extra fields you name. This example controls the only handler that supplies `route`. In a shared subscriber, another producer could put a full URL under that key. Check the source before including it or leave the field out.
