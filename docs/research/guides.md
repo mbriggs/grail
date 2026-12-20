@@ -375,6 +375,22 @@ now distinguishes the named result and gives each clerk a separate
 form token. The reader reproduced the skip, ran the test and changed
 one UUID digit. The second quote succeeded, failing the 422 assertion.
 
+Rails’ `open_session` starts a separate integration session. In the blog
+and both shops, `client.NewSession()` replaces a second
+`webtest.New(t, handler, origin)` when only the visitor changes.
+Campfire uses it in 12 places across seven tests. Reusing `signedIn` and
+`socketFor` as well took those edits from 24 lines to 14. The optional
+method and its shared constructor added 11 net framework lines and nine
+test lines. Generated code, production binaries and query counts stay
+unchanged.
+
+Against `5555c0b4`, opening the second client took three allocations
+(144 B) instead of four (288 B). Five alternating blog test edits on
+Go 1.27.5 with two CPUs rebuilt in 1.65 s versus 1.72 s median. Both test
+binaries were 35,279,090 bytes. The HTTP and HTTPS tests caught a shared
+jar, lost original cookies and a changed origin. The guest exercise
+caught a signed-in reader and a request carrying the author’s form token.
+
 ## Application layout and routing
 
 Rails' model generator writes `app/models` and a migration. Its querying

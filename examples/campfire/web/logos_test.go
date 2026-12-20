@@ -93,7 +93,7 @@ func TestAccountLogo(t *testing.T) {
 		t.Fatal(err)
 	}
 	admin := signedIn(t, app, token)
-	member := webtest.New(t, app, origin)
+	member := guest.NewSession()
 	member.SetSession(controllers.SessionCookie, signInForTest(t, db))
 	fields := func(client *webtest.Session, method string) url.Values {
 		return url.Values{"authenticity_token": {client.GetToken("/users/me/profile")}, "_method": {method}}

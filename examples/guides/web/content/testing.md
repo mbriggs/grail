@@ -105,7 +105,7 @@ again. Replace those two lines with the following code. Keep the rest
 of `TestRates` in place.
 
 ```go
-second := webtest.New(t, handler, "http://shop.example")
+second := client.NewSession()
 other := values.Clone()
 other.Set("authenticity_token", second.GetToken(base+"/new"))
 other.Set("rate[reference]", "10ac3268-a6ab-4d35-bd42-8bbc09d2e68f")
@@ -124,7 +124,7 @@ webtest.AssertText(t, second.Get(path, 200), "0.01")
 go test -count=1 -v ./web -run '^TestRates$'
 ```
 
-The clients share a handler and database. Each has its own cookies.
+The clients share a handler and database. [NewSession](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Session.NewSession) gives the second clerk an empty cookie jar at the same address.
 The generated `post` function supplies the first client’s token, so
 the second clerk uses `second.Post` with the token from their own form.
 The second clerk sees their draft price of `0.02` and can still open
@@ -159,3 +159,45 @@ If you move a controller into a package such as `web/controllers/posts`,
 load its views with [webtest.Files(t)](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Files).
 It finds the nearest Go module and opens its `web` directory. A test
 can read `views/posts/show.html.grail` at any depth in that module.
+
+## Write request tests for a guest {#guest}
+
+Start with the [blog after sign-in](/guides/getting-started#readers).
+The blog sends a guest to the login form when they try to edit a
+post. What happens if the guest submits a change directly?
+
+Open `web/posts_test.go`. In `TestPosts`, the generated client signs
+in, changes the title to `42` and checks it with `webtest.AssertText`.
+Insert this code immediately after that check, before the delete request.
+
+```go
+reader := client.NewSession()
+webtest.AssertText(t, reader.Get(path, 200), "42")
+edit := path + "/edit"
+webtest.AssertRedirect(t, reader.Get(edit, 302), "/session/new?return_to="+url.QueryEscape(edit))
+
+change := values.Clone()
+change.Set("post[title]", "Edited by a reader")
+change.Set("authenticity_token", reader.GetToken("/session/new"))
+webtest.AssertRedirect(t, reader.Post(path, change, 303), "/session/new")
+webtest.AssertText(t, reader.Get(path, 200), "42")
+```
+
+Run the test from the blog directory.
+
+```bash
+go test -count=1 -v ./web -run '^TestPosts$'
+```
+
+Each [webtest.Session](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Session)
+stops at the redirect. [webtest.AssertRedirect](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#AssertRedirect)
+checks the exact destination. The GET returns 302 and includes the edit
+address so a reader can sign in and continue there. The POST returns
+303 and sends the reader to sign in without replaying the change.
+
+The cloned fields include the author’s `_method=PATCH` and form token.
+Remove the line that calls `reader.GetToken` and rerun the test.
+Expect `POST returned 403, want 303`. The author’s token fails the
+reader’s CSRF check before the session filter can run. Restore the
+line and check for `--- PASS: TestPosts`. The last assertion proves
+that the public title stayed the same.

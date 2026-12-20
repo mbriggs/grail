@@ -14,6 +14,9 @@ func TestSessionTransition(t *testing.T) {
 		t.Run(scheme, func(t *testing.T) {
 			var want string
 			handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Host != "shop.example:8080" || (r.TLS != nil) != (scheme == "https") {
+					t.Fatalf("unexpected origin, host %q, TLS %t", r.Host, r.TLS != nil)
+				}
 				if got := login.Token(r); got != want {
 					t.Fatalf("got %q, want %q", got, want)
 				}
@@ -23,14 +26,20 @@ func TestSessionTransition(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			})
 			forms := web.FormProtection{SessionCookie: login}
-			client := webtest.New(t, forms.Handler(handler), scheme+"://shop.example")
+			client := webtest.New(t, forms.Handler(handler), scheme+"://shop.example:8080")
 			client.Get("/products/1", http.StatusNoContent)
-			for _, want = range []string{"alice", "bob", ""} {
-				client.SetSession(login, want)
-				page := client.Get("/products/1", http.StatusNoContent)
+			client.SetSession(login, "original")
+			guest := client.NewSession()
+			guest.Get("/products/1", http.StatusNoContent)
+			for _, user := range []string{"alice", "bob", ""} {
+				want = user
+				guest.SetSession(login, want)
+				page := guest.Get("/products/1", http.StatusNoContent)
 				if len(page.Result().Cookies()) != 1 {
 					t.Fatal("form protection did not issue a fresh secret after the session change")
 				}
+				want = "original"
+				client.Get("/products/1", http.StatusNoContent)
 			}
 		})
 	}

@@ -94,7 +94,7 @@ func TestCustomEmoji(t *testing.T) {
 			t.Fatal("wrong emoji controls or error markup")
 		}
 	}
-	guest := webtest.New(t, app, origin)
+	guest := admin.NewSession()
 	guest.Get(path+"/1", 302)
 	guest.Get(path+"/bad", 302)
 	member.Get(path+"/bad?id=1", 404)

@@ -32,8 +32,19 @@ func New(t testing.TB, handler http.Handler, origin string) *Session {
 	if err != nil || u.Hostname() == "" || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RequestURI() != "/" || u.Fragment != "" {
 		t.Fatal("webtest: expected HTTP or HTTPS origin")
 	}
+	return newSession(t, handler, u)
+}
+
+// NewSession opens another client for the same test, handler and origin.
+// It starts with an empty cookie jar. Signing in or out leaves the other
+// client's cookies alone.
+func (s *Session) NewSession() *Session {
+	return newSession(s.t, s.handler, s.origin)
+}
+
+func newSession(t testing.TB, handler http.Handler, origin *url.URL) *Session {
 	jar, _ := cookiejar.New(nil)
-	return &Session{t, handler, jar, u}
+	return &Session{t, handler, jar, origin}
 }
 
 // SetCookie installs a cookie as if received at the root of the application.

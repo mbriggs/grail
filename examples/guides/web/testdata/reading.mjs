@@ -206,7 +206,9 @@ export async function readSite(browser, origin) {
   }
   for (const [term,target] of [
     ["test a change","testing"], ["authentication","authentication"],
-    ["web request","routing#member"],
+    ["web request","routing#member"], ["web.Controller","routing#member"],
+    ["webtest.Session","testing#guest"], ["webtest.AssertRedirect","testing#guest"],
+    ["request test","testing#guest"], ["request tests","testing#guest"],
     ["background jobs","restocks#install"], ["login","authentication#install"], ["routes","routing#map"],
     ["password reset","password-reset"], ["cache","cache"], ["json","partial-updates"],
     ["rollback","reviews#rollback"], ["SQL","review-report#generate"], ["CSRF","testing#handler"],

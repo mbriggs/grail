@@ -47,9 +47,8 @@ func TestVerifiedSignup(t *testing.T) {
 	}
 	path := "/join/" + invite.Code
 	verify := path + "/email_verification"
-	const origin = "http://campfire.example"
 	admin := signedIn(t, app, token)
-	guest := webtest.New(t, app, origin)
+	guest := admin.NewSession()
 	webtest.AssertRedirect(t, guest.Get(verify, 302), path)
 	requestAddress := url.Values{"authenticity_token": {guest.GetToken(path)}, "email_address": {"no-mail@example.org"}}
 	webtest.AssertRedirect(t, guest.Post(verify, requestAddress, 302), path)
@@ -174,7 +173,7 @@ func TestVerifiedSignup(t *testing.T) {
 	}
 	guest.Get(link, 302)
 	// The token verifies an address. It cannot sign in to an existing account.
-	replay := webtest.New(t, app, origin)
+	replay := admin.NewSession()
 	fields.Set("authenticity_token", replay.GetToken(link))
 	if got := replay.Post(link, fields, 302).Header().Get("Location"); got != "/session/new?email_address=grace%40example.org" {
 		t.Fatal("replay did not require sign-in with the verified address")
@@ -187,7 +186,7 @@ func TestVerifiedSignup(t *testing.T) {
 	settings.Set("authenticity_token", guest.GetToken("/rooms/1"))
 	settings.Set("account[verify_email_addresses]", "0")
 	guest.Post("/account", settings, 403)
-	guest = webtest.New(t, app, origin)
+	guest = admin.NewSession()
 	for i := range 4 {
 		if i == 3 {
 			request("TEST@example.org", "Too many requests")

@@ -36,7 +36,7 @@ func TestSessionTransfer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	visitor := webtest.New(t, app, origin)
+	visitor := client.NewSession()
 	const prefix = "/session/transfers/"
 	form := visitor.Get(prefix+token, 200)
 	if form.Header().Get("Referrer-Policy") != "no-referrer" || form.Header().Get("Cache-Control") != "no-store" || strings.Count(form.Body.String(), "<form ") != 1 {
@@ -82,11 +82,11 @@ func TestSessionTransfer(t *testing.T) {
 	}
 	// Neither a subsequent transfer nor a different browser inherits the destination.
 	expectHome(visitor)
-	expectHome(webtest.New(t, app, origin))
+	expectHome(client.NewSession())
 	// A new request for home or a URL too large for a cookie must clear
 	// the old target without preventing sign-in.
 	for _, path := range []string{"/", "/rooms/1?q=" + strings.Repeat("x", 4096)} {
-		guest := webtest.New(t, app, origin)
+		guest := client.NewSession()
 		guest.Get("/users/me/profile", 302)
 		guest.Get(path, 302)
 		expectHome(guest)

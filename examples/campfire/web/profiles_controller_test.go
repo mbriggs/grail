@@ -123,19 +123,11 @@ func TestProfileCredentials(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cookie := &http.Cookie{Name: "session_token", Value: token}
-	client := webtest.New(t, app, "http://campfire.example")
-	client.SetCookie(cookie)
-	req := httptest.NewRequestWithContext(t.Context(), "GET", "/cable", nil)
-	req.AddCookie(cookie)
-	conn, err := app.Sockets.Connect(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer conn.Remote.Close()
+	client := signedIn(t, app, token)
+	conn := socketFor(t, app, token)
 	const path = "/users/me/profile"
 	photo := profileAvatar(t, client)
-	webtest.New(t, app, "http://campfire.example").Get(photo, 302)
+	client.NewSession().Get(photo, 302)
 	client.Get("/users/me/avatar", 404)
 	response := client.Get(photo, 200)
 	if response.Header().Get("Content-Type") != "image/png" || !bytes.Equal(response.Body.Bytes(), avatar.Bytes()) {

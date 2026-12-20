@@ -11,7 +11,7 @@ if err != nil {
     t.Fatal(err)
 }
 customer := webtest.New(t, handler, "https://shop.example")
-guest := webtest.New(t, handler, "https://shop.example")
+guest := customer.NewSession()
 login := customer.Post("/session", url.Values{
     "email_address":      {"customer@example.org"},
     "password":           {"test password"},
@@ -22,7 +22,8 @@ customer.Get("/session", 200)
 guest.Get("/session", 302)
 ```
 
-Each session has its own Go cookie jar. Use paths starting with a slash.
+`NewSession` uses the same test, handler and origin with an empty cookie
+jar. Use `webtest.New` for a different host or protocol. Start paths with a slash.
 The status argument checks the immediate response. Inspect the returned
 `*httptest.ResponseRecorder` for the body, headers or cookie attributes.
 Use `AssertRedirect` to check the exact destination, including the query

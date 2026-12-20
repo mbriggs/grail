@@ -30,7 +30,6 @@ func TestInvitation(t *testing.T) {
 	if _, execErr := db.ExecContext(t.Context(), "INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Closed',1),('General','Rooms::Open',1),('Direct','Rooms::Direct',1)"); execErr != nil {
 		t.Fatal(execErr)
 	}
-	const origin = "http://campfire.example"
 	admin := signedIn(t, app, token)
 	code := regexp.MustCompile(`^[a-zA-Z0-9]{4}(-[a-zA-Z0-9]{4}){2}$`)
 	link := func() string {
@@ -50,7 +49,7 @@ func TestInvitation(t *testing.T) {
 		t.Fatal("missing invitation")
 	}
 	webtest.AssertRedirect(t, admin.Get(path, 302), "/")
-	guest := webtest.New(t, app, origin)
+	guest := admin.NewSession()
 	guest.Get("/join/invalid", 404)
 	fields := url.Values{"user[name]": {"Grace"}, "user[password]": {"secret123456"}, "user[email_address]": {"grace@example.org"}, "user[role]": {"administrator"}}
 	fields.Set("authenticity_token", guest.GetToken(path))
@@ -90,7 +89,7 @@ func TestInvitation(t *testing.T) {
 	if link() != path {
 		t.Fatal("member rotated the invite")
 	}
-	duplicate := webtest.New(t, app, origin)
+	duplicate := admin.NewSession()
 	fields.Set("authenticity_token", duplicate.GetToken(path))
 	webtest.AssertRedirect(t, duplicate.Post(path, fields, 302), "/session/new?email_address=grace%40example.org")
 	duplicate.Get("/rooms/1", 302)

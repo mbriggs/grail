@@ -151,4 +151,6 @@ The blog has one author because you created one account. Every account can edit 
 
 Stop the server with Ctrl+C. Your posts stay in the SQLite file. Run `bin/grail server` from the blog directory whenever you want to write again.
 
+To keep working on the blog, [test what a signed-out reader can do](/guides/testing#guest). You’ll send a request directly to the update action to check that a reader can’t change a post.
+
 For a second project, [build a stock tracker](/guides/shop). The shop starts in its own directory and uses the same port. You can use SQLite again or [start the shop on PostgreSQL](/guides/migrations#postgresql).

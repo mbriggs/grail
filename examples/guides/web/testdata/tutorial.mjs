@@ -136,7 +136,8 @@ async function tutorial(page) {
   writeFileSync(join(shop,"domain/low_test.go"),lowTest)
   run(shop,runLow)
   const [migration,apply,field,createShelf,moveShelf,assertShelf,testShelf,parcels,rates,postgres]=chapter("migrations",10)
-  const [single,assertions,rule,clients,testClients,all]=chapter("testing",6)
+  const [single,assertions,rule,clients,testClients,all,guest,testGuest]=chapter("testing",8)
+  checkGuestEdit(join(workspace,"blog"),guest,testGuest)
   for (const [script,state] of [[migration,"down"],[apply,"up"]]) {
     const output=execFileSync("sh",["-ec",script],{cwd:shop,encoding:"utf8"})
     assert.ok(output.split("\n").some(line=>line.startsWith(state+" ") && line.endsWith("_add_shelf_to_products.sql")),output)
@@ -370,6 +371,16 @@ function checkCompactRecords() {
     .replace('_ "modernc.org/sqlite"',"").replace("db := testdb.SQLite(t, database.Migrations)",open.trim())
   writeFileSync(file,source)
   run(pgdepot,verify,env)
+}
+
+function checkGuestEdit(blog,guest,command) {
+  const path="web/posts_test.go"
+  const original=readFileSync(join(blog,path),"utf8")
+  const after='webtest.AssertText(t, client.Get(path, 200), "42")'
+  assert.ok(original.includes(after))
+  const source=original.replace(after,after+"\n"+guest)
+  checkTestEdit(blog,path,[source,command],code=>code.replace(/^change\.Set\(.*reader\.GetToken.*$/m,""),/POST returned 403, want 303/)
+  run(blog,command)
 }
 
 function checkRateClients(app,clients,command) {
