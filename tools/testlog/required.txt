@@ -2330,3 +2330,4 @@ github.com/mbriggs/grail/record.TestInterruptedCommit
 github.com/mbriggs/grail/record.TestServerTimeoutRecovery
 github.com/mbriggs/grail/web.TestStalledRequestBody
 github.com/mbriggs/grail/arel.TestStatementTrees
+github.com/mbriggs/grail/recordgen.TestModelGraphs

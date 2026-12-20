@@ -43,6 +43,7 @@ params/testdata/fuzz/FuzzSignedInteger/boundary
 publichttp/testdata/fuzz/FuzzAddressRoundTrip/boundary
 record/sqlite/testdata/fuzz/FuzzDriverTimestamp/boundary
 recordgen/testdata/fuzz/FuzzArrayDefault/boundary
+recordgen/testdata/fuzz/FuzzModelGraphs/relations
 recordgen/testdata/fuzz/FuzzQuotedDefault/boundary
 richtext/testdata/fuzz/FuzzDisplayMarkup/boundary
 richtext/testdata/fuzz/FuzzLinkPolicy/88ba96e22623004d

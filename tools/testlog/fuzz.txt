@@ -40,6 +40,7 @@ github.com/mbriggs/grail/params	FuzzSignedInteger
 github.com/mbriggs/grail/publichttp	FuzzAddressRoundTrip
 github.com/mbriggs/grail/record/sqlite	FuzzDriverTimestamp
 github.com/mbriggs/grail/recordgen	FuzzArrayDefault
+github.com/mbriggs/grail/recordgen	FuzzModelGraphs
 github.com/mbriggs/grail/recordgen	FuzzQuotedDefault
 github.com/mbriggs/grail/richtext	FuzzDisplayMarkup
 github.com/mbriggs/grail/richtext	FuzzLinkPolicy
