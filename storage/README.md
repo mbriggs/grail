@@ -139,6 +139,27 @@ Open the directory once with `os.OpenRoot` and close it at shutdown.
 Only trusted code should write there. The application chooses who can
 upload and which record can refer to the returned key.
 
+Use `disk.Owns(key)` to check the prefix and key format. A valid key
+can still be missing or belong to a different record. Check authorization
+and the live record before calling `disk.Stat(ctx, key)` or
+`disk.Open(ctx, key)`. Close the returned reader after the download.
+
+```go
+func download(w http.ResponseWriter, r *http.Request, store storage.Store, key, name string) error {
+    file, err := store.Open(r.Context(), key)
+    if err != nil {
+        return err
+    }
+    defer file.Close()
+    storage.ServeDownload(w, r, name, file)
+    return nil
+}
+```
+
+For already validated bytes, `disk.Put(ctx, key, data)` publishes the
+original once. Use `Publish` to stream an upload with a limit and a
+validation callback. Both require a key from `disk.Reserve()`.
+
 ### Upload from a generated shop
 
 The [portrait guide](../examples/guides/web/content/portrait.md) includes
@@ -152,13 +173,22 @@ bind the grant to an expected checksum and verify it in the callback.
 compares or replaces that file. Treat `storage.ErrInvalidUpload` as
 invalid input and propagate filesystem failures.
 
+### Cached variants
+
+`disk.Variant(ctx, key, variant)` reads the cached file or generates
+it once the decoder budget allows. Set `variant.Limit` to a positive
+byte limit for both input and output. A cache hit does not use a worker.
+Competing writers may both transform the image. The first publish wins
+and every caller gets the published bytes. See the [SQLite photo
+preview](../examples/sqlite/photos.go) for a budget shared with uploads.
+
 ### Cleanup
 
 A failed transaction or interrupted upload can leave files behind.
 Choose a cutoff older than all valid grants and in-flight writes. Run
 `disk.Sweep(cutoff, visit, "obsolete.png")` periodically. In `visit`,
 exclude concurrent attachments, check every table that can use the
-key, and call `disk.Root.RemoveAll(key)` only when no reference remains.
+key, and call `disk.Remove(ctx, key)` only when no reference remains.
 Hold the exclusion through removal. Attachment must take the same lock
 and confirm the original exists before committing. SQLite can use an
 immediate writer transaction. On PostgreSQL, both operations can lock

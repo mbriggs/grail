@@ -113,10 +113,10 @@ func (p Photos) publish(ctx context.Context, src io.Reader, grant photoUpload) e
 // Attach replaces the product's link, even when reusing the original.
 // Call inside the same transaction as the product edit.
 func (p Photos) Attach(ctx context.Context, tx *sqlite.Tx, productID int64, photo Photo) (inventory.ProductPhoto, error) {
-	if !photoDir.MatchString(photo.key) {
+	if !p.disk().Owns(photo.key) {
 		return inventory.ProductPhoto{}, errors.New("missing photo")
 	}
-	if _, err := p.Files.Stat(photo.key + "/original"); err != nil {
+	if _, err := p.disk().Stat(ctx, photo.key); err != nil {
 		return inventory.ProductPhoto{}, err
 	}
 	return attachPhoto(ctx, tx, productID, photo)
@@ -147,7 +147,7 @@ func (p Photos) Sweep(ctx context.Context, before time.Time) error {
 			if err != nil || used {
 				return err
 			}
-			return p.Files.RemoveAll(key)
+			return p.disk().Remove(ctx, key)
 		})
 	}, "256.png", "256-v2.png")
 }
@@ -174,7 +174,7 @@ func (p Photos) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (p Photos) servePreview(w http.ResponseWriter, r *http.Request, key string) {
-	if !photoDir.MatchString(key) {
+	if !p.disk().Owns(key) {
 		http.NotFound(w, r)
 		return
 	}
@@ -190,39 +190,19 @@ func (p Photos) servePreview(w http.ResponseWriter, r *http.Request, key string)
 	storage.ServePNG(w, r, bytes.NewReader(data))
 }
 
-// Competing readers may resize twice. A hard link publishes a complete PNG
-// exactly once. A stale reader cannot recreate a purged directory.
 func (p Photos) thumbnail(ctx context.Context, key string) ([]byte, error) {
-	dst := key + "/" + photoThumbnail
-	if data, err := p.Files.ReadFile(dst); !errors.Is(err, fs.ErrNotExist) {
-		return data, err
-	}
-	if err := photoDecoders.Acquire(ctx, 1); err != nil {
-		return nil, err
-	}
-	defer photoDecoders.Release(1)
-	// A competing reader may have published while we waited.
-	if data, err := p.Files.ReadFile(dst); !errors.Is(err, fs.ErrNotExist) {
-		return data, err
-	}
-	src, err := p.Files.ReadFile(key + "/original")
-	if err != nil {
-		return nil, err
-	}
-	img, err := p.decodeImage(src)
-	if err != nil {
-		return nil, fs.ErrNotExist
-	}
-	data := img.Thumbnail(256, 256)
-	if data == nil {
-		return nil, fs.ErrNotExist
-	}
-	created, err := p.disk().Publish(key, photoThumbnail, bytes.NewReader(data), int64(len(data)), nil)
-	if err != nil {
-		return nil, err
-	}
-	if !created {
-		return p.Files.ReadFile(dst)
-	}
-	return data, nil
+	return p.disk().Variant(ctx, key, storage.Variant{
+		Name: photoThumbnail, Limit: photoLimit, Workers: photoDecoders,
+		Transform: func(src []byte) ([]byte, error) {
+			img, err := p.decodeImage(src)
+			if err != nil {
+				return nil, fs.ErrNotExist
+			}
+			data := img.Thumbnail(256, 256)
+			if data == nil {
+				return nil, fs.ErrNotExist
+			}
+			return data, nil
+		},
+	})
 }

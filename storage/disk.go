@@ -1,6 +1,8 @@
 package storage
 
 import (
+	"bytes"
+	"context"
 	"crypto/rand"
 	"errors"
 	"io"
@@ -42,21 +44,84 @@ func (d Disk) Reserve() (string, error) {
 	return key, nil
 }
 
-func (d Disk) owns(key string) bool {
-	tail, ok := strings.CutPrefix(key, d.Prefix)
-	return ok && diskToken.MatchString(tail)
+var _ Store = Disk{}
+
+// Owns reports whether the key could have been issued by this disk.
+// Check the live attachment separately before serving a request.
+func (d Disk) Owns(key string) bool {
+	return owns(d.Prefix, key)
+}
+
+func owns(prefix, key string) bool {
+	tail, ok := strings.CutPrefix(key, prefix)
+	return ok && diskPrefix.MatchString(prefix) && diskToken.MatchString(tail)
+}
+
+func (d Disk) check(ctx context.Context, key string) error {
+	if d.Root == nil || !d.Owns(key) {
+		return fs.ErrInvalid
+	}
+	return ctx.Err()
+}
+
+// Put publishes validated bytes under a key issued by Reserve.
+func (d Disk) Put(ctx context.Context, key string, data []byte) (bool, error) {
+	if err := d.check(ctx, key); err != nil {
+		return false, err
+	}
+	if len(data) == 0 {
+		return false, ErrInvalidUpload
+	}
+	return d.Publish(key, "original", bytes.NewReader(data), int64(len(data)), nil)
+}
+
+// Open opens the immutable original. The caller closes the reader.
+func (d Disk) Open(ctx context.Context, key string) (io.ReadSeekCloser, error) {
+	if err := d.check(ctx, key); err != nil {
+		return nil, err
+	}
+	f, err := d.Root.Open(key + "/original")
+	if err != nil {
+		return nil, err
+	}
+	return f, nil
+}
+
+// Stat reads the size of the published original.
+func (d Disk) Stat(ctx context.Context, key string) (ObjectInfo, error) {
+	if err := d.check(ctx, key); err != nil {
+		return ObjectInfo{}, err
+	}
+	info, err := d.Root.Stat(key + "/original")
+	if err != nil {
+		return ObjectInfo{}, err
+	}
+	if !info.Mode().IsRegular() {
+		return ObjectInfo{}, fs.ErrInvalid
+	}
+	return ObjectInfo{Size: info.Size()}, nil
+}
+
+// Remove deletes a reservation, original and all its variants. Hold the
+// same lock used by attach from the reference check through this call.
+func (d Disk) Remove(ctx context.Context, key string) error {
+	if err := d.check(ctx, key); err != nil {
+		return err
+	}
+	return d.Root.RemoveAll(key)
 }
 
 // Publish stages a nonempty file up to limit bytes, then calls an optional
 // check with a bounded reader and the byte count before publication.
-// Use "original" or a lowercase variant filename with an extension, such as "preview-v2.png". Open a
-// completed file with Root.Open(key+"/"+name) after authorization.
+// Use "original" or a lowercase variant filename with an extension,
+// such as "preview-v2.png". Use Open for an authorized original and
+// Variant for a generated file.
 //
 // Returns true for a new file and false with no error if another writer
 // already published that name. The latter does not compare the two files.
 // Bind retries to the same checksum and key before treating them as success.
 func (d Disk) Publish(key, name string, src io.Reader, limit int64, check func(io.Reader, int64) error) (bool, error) {
-	if !d.valid() || !d.owns(key) || !diskName.MatchString(name) || src == nil || limit <= 0 || limit == math.MaxInt64 {
+	if d.Root == nil || !d.Owns(key) || !diskName.MatchString(name) || src == nil || limit <= 0 || limit == math.MaxInt64 {
 		return false, fs.ErrInvalid
 	}
 	tmp := key + "/" + rand.Text()
@@ -93,7 +158,7 @@ func stageFile(f *os.File, src io.Reader, limit int64, check func(io.Reader, int
 }
 
 // Sweep visits reservations older than before. Inside visit, exclude
-// concurrent attaches, check all references and call Root.RemoveAll(key)
+// concurrent attaches, check all references and call Remove(ctx, key)
 // for unreferenced keys before releasing that exclusion. Sweep itself
 // removes only old staging files and named obsolete variants. Choose
 // a cutoff older than any outstanding upload or attachment grant.
@@ -110,7 +175,7 @@ func (d Disk) Sweep(before time.Time, visit func(key string) error, retired ...s
 	}
 	for _, entry := range entries {
 		key := entry.Name()
-		if !entry.IsDir() || !d.owns(key) {
+		if !entry.IsDir() || !d.Owns(key) {
 			continue
 		}
 		old, err := olderThan(entry, before)

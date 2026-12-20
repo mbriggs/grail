@@ -125,7 +125,7 @@ func (g Gallery) attachUpload(ctx context.Context, tx *sqlite.Tx, id, version in
 		return "", errGallery
 	}
 	edit, err := g.pending.Verify(grant)
-	if err != nil || edit.Product != id || edit.Version != version || edit.Editor != sha256.Sum256([]byte(g.editor)) || !photoDir.MatchString(edit.Key) {
+	if err != nil || edit.Product != id || edit.Version != version || edit.Editor != sha256.Sum256([]byte(g.editor)) || !g.disk().Owns(edit.Key) {
 		return "", errGallery
 	}
 	if (edit.Remote != nil) != (g.Bucket != nil) {
@@ -145,7 +145,7 @@ func (g Gallery) createUpload(ctx context.Context, tx *sqlite.Tx, id int64, edit
 			return "", err
 		}
 		preview = f.Preview.Set(*upload.Preview)
-	} else if _, err := g.Files.Stat(edit.Key + "/original"); errors.Is(err, fs.ErrNotExist) {
+	} else if _, err := g.disk().Stat(ctx, edit.Key); errors.Is(err, fs.ErrNotExist) {
 		return "", errGallery
 	} else if err != nil {
 		return "", err

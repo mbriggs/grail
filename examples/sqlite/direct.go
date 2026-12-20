@@ -185,7 +185,7 @@ func (e photoEditor) reserveLocal(w http.ResponseWriter, r *http.Request, edit p
 func (e photoEditor) put(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	grant, err := e.uploads.Verify(r.PathValue("token"))
-	if err != nil || !photoDir.MatchString(grant.Key) {
+	if err != nil || !e.disk().Owns(grant.Key) {
 		http.NotFound(w, r)
 		return
 	}
