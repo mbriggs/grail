@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -15,35 +16,45 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
-func TestRailsContinuationSequence(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+func TestContinuationSequence(t *testing.T) {
+	t.Parallel()
+	want, err := os.ReadFile("../testdata/continuation.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := continuationTrace(t); got != string(want) {
+		t.Fatalf("continuation history\n%s\nwant\n%s", got, want)
+	}
+}
+
+func continuationTrace(t *testing.T) string {
+	t.Helper()
 	db, other := openQueue(t)
 	var output, trace strings.Builder
 	var resumes, completed int
 	ctx := job.WithObserver(t.Context(), func(ctx context.Context, e job.Event) {
-		switch e.Kind {
-		case job.ResumeScheduled:
+		if e.Kind == job.ResumeScheduled {
 			if e.Wait != 5*time.Second || e.RetryQueue != "probe" || e.Err != nil {
 				t.Error(e)
 			}
 			resumes++
-		case job.Completed:
+		} else if e.Kind == job.Completed {
 			completed++
 		}
 		info := e.Continuation
 		if info == nil {
 			return
 		}
-		switch e.Kind {
-		case job.StepStarted:
+		switch {
+		case e.Kind == job.StepStarted:
 			fmt.Fprintln(&trace, "start", info.Step, info.Resumed)
-		case job.StepFinished:
+		case e.Kind == job.StepFinished:
 			fmt.Fprintln(&trace, "end", info.Step, info.Reason != "")
-		case job.StepSkipped:
+		case e.Kind == job.StepSkipped:
 			fmt.Fprintln(&trace, "skip", info.Step)
-		case job.ContinuationInterrupted:
+		case e.Kind == job.ContinuationInterrupted:
 			fmt.Fprintln(&trace, "interrupt", info.Reason, info.Step, info.CompletedSteps)
-		case job.ContinuationResumed:
+		case e.Kind == job.ContinuationResumed:
 			fmt.Fprintln(&trace, "resume", info.Step, info.CompletedSteps)
 		}
 	})
@@ -88,10 +99,16 @@ func TestRailsContinuationSequence(t *testing.T) {
 		t.Fatal(resumes, completed)
 	}
 
-	cmd := testcases.Ruby(ctx, "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activejob/lib"), "../testdata/continuation.rb")
+	return output.String() + trace.String()
+}
+
+func TestRailsContinuationSequence(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	got := continuationTrace(t)
+	cmd := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activejob/lib"), "../testdata/continuation.rb")
 	data, err := cmd.CombinedOutput()
-	if err != nil || string(data) != output.String()+trace.String() {
-		t.Fatalf("Rails %s\nSQLite %s%s\n%v", data, output.String(), trace.String(), err)
+	if err != nil || string(data) != got {
+		t.Fatalf("Rails %s\nSQLite %s\n%v", data, got, err)
 	}
 }
 

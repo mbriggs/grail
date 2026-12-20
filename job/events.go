@@ -294,8 +294,11 @@ func (e Event) appendJobAttrs(attrs []slog.Attr) []slog.Attr {
 	if e.Attempt != 0 {
 		attrs = append(attrs, slog.Int("attempt", e.Attempt))
 	}
-	switch e.Kind {
-	case RetryFailures, DiscardFailures, ClearReady, ProcessesPruned, DispatchScheduled, ReleaseManyBlocked, SweepStalledBatches, ClearFinishedBatches:
+	// Batch operations report a count even when no row matched.
+	if slices.Contains([]EventKind{
+		RetryFailures, DiscardFailures, ClearReady, ProcessesPruned,
+		DispatchScheduled, ReleaseManyBlocked, SweepStalledBatches, ClearFinishedBatches,
+	}, e.Kind) {
 		attrs = append(attrs, slog.Int64("affected", e.Affected))
 	}
 	if e.Kind == ReleaseBlocked {

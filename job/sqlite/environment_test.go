@@ -214,6 +214,13 @@ func TestEnvironmentUpgrade(t *testing.T) {
 	mustOK(t, m.Migrate(ctx))
 }
 
+func TestEnvironmentTrace(t *testing.T) {
+	const want = "parent|fr|Eastern Time (US & Canada)\nparent|ja|Asia/Tokyo\nchild|fr|Eastern Time (US & Canada)\nstop|fr|Eastern Time (US & Canada)\nchild|ja|Asia/Tokyo\nstop|ja|Asia/Tokyo\n"
+	if got := environmentTrace(t); got != want {
+		t.Fatalf("event history %q, want %q", got, want)
+	}
+}
+
 func TestRailsEnvironment(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	cmd := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
@@ -246,6 +253,13 @@ end`)
 	if err != nil {
 		t.Fatal(err, string(data))
 	}
+	if got := environmentTrace(t); got != string(data) {
+		t.Fatalf("Rails %s\nSQLite %s", data, got)
+	}
+}
+
+func environmentTrace(t *testing.T) string {
+	t.Helper()
 	db, _ := openQueue(t)
 	const q Queue[string] = "probe"
 	for _, env := range []job.Environment{eastern, tokyo} {
@@ -274,7 +288,5 @@ end`)
 			t.Fatal(i, ok, err)
 		}
 	}
-	if trace.String() != string(data) {
-		t.Fatalf("Rails %s\nSQLite %s", data, trace.String())
-	}
+	return trace.String()
 }

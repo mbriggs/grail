@@ -47,10 +47,9 @@ func TestSQLiteWorkerLifecycle(t *testing.T) {
 	mustOK(t, q.Submit(ctx, db, 7))
 	var claim, started atomic.Int64
 	parent, stop := context.WithCancel(job.WithObserver(ctx, func(_ context.Context, e job.Event) {
-		switch e.Kind {
-		case job.Claim:
+		if e.Kind == job.Claim {
 			claim.Store(e.ProcessID)
-		case job.Started:
+		} else if e.Kind == job.Started {
 			started.Store(e.ProcessID)
 		}
 	}))

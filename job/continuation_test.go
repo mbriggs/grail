@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -115,12 +116,17 @@ func runContinuationSequence(t *testing.T) (string, []Event) {
 
 func TestContinuationSequence(t *testing.T) {
 	t.Parallel()
-	runContinuationSequence(t)
+	want, err := os.ReadFile("testdata/continuation.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := continuationTrace(t); got != string(want) {
+		t.Fatalf("continuation history\n%s\nwant\n%s", got, want)
+	}
 }
 
-func TestRailsContinuationSequence(t *testing.T) {
-	t.Parallel()
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+func continuationTrace(t *testing.T) string {
+	t.Helper()
 	base, events := runContinuationSequence(t)
 	var out strings.Builder
 	out.WriteString(base)
@@ -128,24 +134,31 @@ func TestRailsContinuationSequence(t *testing.T) {
 	// interruption before the interrupted step finishes unwinding.
 	for _, e := range events {
 		if info := e.Continuation; info != nil {
-			switch e.Kind {
-			case StepStarted:
+			switch {
+			case e.Kind == StepStarted:
 				fmt.Fprintln(&out, "start", info.Step, info.Resumed)
-			case StepFinished:
+			case e.Kind == StepFinished:
 				fmt.Fprintln(&out, "end", info.Step, info.Reason != "")
-			case StepSkipped:
+			case e.Kind == StepSkipped:
 				fmt.Fprintln(&out, "skip", info.Step)
-			case ContinuationInterrupted:
+			case e.Kind == ContinuationInterrupted:
 				fmt.Fprintln(&out, "interrupt", info.Reason, info.Step, info.CompletedSteps)
-			case ContinuationResumed:
+			case e.Kind == ContinuationResumed:
 				fmt.Fprintln(&out, "resume", info.Step, info.CompletedSteps)
 			}
 		}
 	}
+	return out.String()
+}
+
+func TestRailsContinuationSequence(t *testing.T) {
+	t.Parallel()
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	got := continuationTrace(t)
 	cmd := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activejob/lib"), "testdata/continuation.rb")
 	data, err := cmd.CombinedOutput()
-	if err != nil || string(data) != out.String() {
-		t.Fatalf("Rails %s\nGrail %s\n%v", data, out.String(), err)
+	if err != nil || string(data) != got {
+		t.Fatalf("Rails %s\nGrail %s\n%v", data, got, err)
 	}
 }
 

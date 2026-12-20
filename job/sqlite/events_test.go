@@ -134,6 +134,13 @@ func TestQueueObservation(t *testing.T) {
 	}
 }
 
+func TestJobEvents(t *testing.T) {
+	const want = "enqueue\nstarted 1\nretry_scheduled 1\nstarted 2\ncompleted 2\n"
+	if got := retryEvents(t); got != want {
+		t.Fatalf("event history %q, want %q", got, want)
+	}
+}
+
 func TestRailsJobEvents(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	cmd := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
@@ -163,14 +170,21 @@ Printer.perform_later
 	if err != nil {
 		t.Fatal(err, string(data))
 	}
+	if got := retryEvents(t); got != string(data) {
+		t.Fatalf("Rails %s\nSQLite %s", data, got)
+	}
+}
+
+func retryEvents(t *testing.T) string {
+	t.Helper()
 	var trace strings.Builder
 	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) {
-		switch e.Kind {
-		case job.Claim:
+		if e.Kind == job.Claim {
 			return
-		case job.Enqueue:
+		}
+		if e.Kind == job.Enqueue {
 			fmt.Fprintln(&trace, e.Kind)
-		default:
+		} else {
 			fmt.Fprintln(&trace, e.Kind, e.Attempt)
 		}
 	})
@@ -190,7 +204,5 @@ Printer.perform_later
 	if worked, err := poll(ctx); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
-	if trace.String() != string(data) {
-		t.Fatalf("Rails %s Grail %s", data, trace.String())
-	}
+	return trace.String()
 }

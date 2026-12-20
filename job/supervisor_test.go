@@ -332,13 +332,12 @@ func TestSupervisorLossDuringPoll(t *testing.T) {
 	ctx = WithObserver(ctx, func(_ context.Context, e Event) {
 		mu.Lock()
 		defer mu.Unlock()
-		switch e.Kind {
-		case ThreadError:
+		if e.Kind == ThreadError {
 			if e.Operation == "heartbeat" && !errors.Is(e.Err, ErrRegistrationLost) {
 				t.Errorf("heartbeat failure: %v", e.Err)
 			}
 			failures = append(failures, e.Operation)
-		case ProcessStopped:
+		} else if e.Kind == ProcessStopped {
 			stopped = e.Err
 		}
 	})

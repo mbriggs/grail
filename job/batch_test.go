@@ -192,10 +192,9 @@ func TestBatchConcurrentWriters(t *testing.T) {
 	}
 	var updates, finishes atomic.Int32
 	ctx = WithObserver(ctx, func(_ context.Context, e Event) {
-		switch e.Kind {
-		case BatchProgress:
+		if e.Kind == BatchProgress {
 			updates.Add(1)
-		case FinishBatch:
+		} else if e.Kind == FinishBatch {
 			finishes.Add(1)
 			if e.BatchID != id || e.CompletedJobs != 25 || e.PendingJobs != 0 {
 				t.Errorf("unexpected finish %+v", e)

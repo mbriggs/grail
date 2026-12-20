@@ -1,0 +1,31 @@
+attempt 0
+start
+scan 0 false
+attempt 1
+scan 1 true
+attempt 2
+publish
+attempt 3
+done
+start start false
+end start false
+start scan false
+interrupt pause scan 1
+end scan true
+resume scan 1
+skip start
+start scan true
+end scan false
+interrupt isolating  2
+resume  2
+skip start
+skip scan
+start publish false
+end publish false
+interrupt isolating  3
+resume  3
+skip start
+skip scan
+skip publish
+start done false
+end done false

@@ -16,8 +16,15 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
-func TestRailsIndividualHooks(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+func TestIndividualHooks(t *testing.T) {
+	const want = "enqueue 0\nenqueue 1\nqueued 10\nenqueue 2\nqueued 20\nperform 10\nperform 20\nprint 21\ndone 21\n"
+	if got := individualHooks(t); got != want {
+		t.Fatalf("individual hooks %q, want %q", got, want)
+	}
+}
+
+func individualHooks(t *testing.T) string {
+	t.Helper()
 	db, other := openQueue(t)
 	ctx := t.Context()
 	var trace strings.Builder
@@ -61,10 +68,16 @@ func TestRailsIndividualHooks(t *testing.T) {
 			t.Fatal(i, ok, err)
 		}
 	}
-	cmd := testcases.Ruby(ctx, "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activejob/lib"), "../testdata/individual_hooks.rb")
+	return trace.String()
+}
+
+func TestRailsIndividualHooks(t *testing.T) {
+	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	got := individualHooks(t)
+	cmd := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activejob/lib"), "../testdata/individual_hooks.rb")
 	data, err := cmd.CombinedOutput()
-	if err != nil || string(data) != trace.String() {
-		t.Fatalf("Rails %s\nSQLite %s\n%v", data, trace.String(), err)
+	if err != nil || string(data) != got {
+		t.Fatalf("Rails %s\nSQLite %s\n%v", data, got, err)
 	}
 }
 
@@ -139,8 +152,7 @@ func TestTransactionalPerformHook(t *testing.T) {
 	db, other := openQueue(t)
 	var outcomes []job.EventKind
 	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) {
-		switch e.Kind {
-		case job.Discarded, job.RetryScheduled, job.Completed:
+		if e.Kind == job.Discarded || e.Kind == job.RetryScheduled || e.Kind == job.Completed {
 			outcomes = append(outcomes, e.Kind)
 		}
 	})

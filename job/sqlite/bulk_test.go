@@ -150,6 +150,9 @@ func TestSolidQueueBulk(t *testing.T) {
 	if got := solidQueueAdapter(t, "bulk.rb"); got != "3 1 1 0,1,2,3,4" {
 		t.Fatal(got)
 	}
+}
+
+func TestPostgresBulkAdmission(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.Postgres(t, job.Migrations())
 	id, err := job.StartBatch(ctx, db, job.BatchOptions{}, func(tx pgx.Tx, id job.BatchID) error {

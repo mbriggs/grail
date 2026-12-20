@@ -373,6 +373,14 @@ func TestExplicitPayloadDiscard(t *testing.T) {
 	}
 }
 
+func TestRetryBudgetHistory(t *testing.T) {
+	t.Parallel()
+	want := []string{"1/slow/-2", "1", "2", "2/slow/-2", "exhausted", "stop", "discard", "stop"}
+	if got := retryBudgetHistory(t); !slices.Equal(got, want) {
+		t.Fatalf("retry history %q, want %q", got, want)
+	}
+}
+
 func TestRailsRetryBudgets(t *testing.T) {
 	t.Parallel()
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
@@ -409,6 +417,14 @@ print JSON.generate(job.trace)
 	}
 	var want []string
 	check(t, json.Unmarshal(out, &want))
+	got := retryBudgetHistory(t)
+	if !slices.Equal(got, want) {
+		t.Fatalf("Grail %v, Rails %v", got, want)
+	}
+}
+
+func retryBudgetHistory(t *testing.T) []string {
+	t.Helper()
 	var got []string
 	network, eof, quota, bad := errors.New("network"), errors.New("eof"), errors.New("quota"), errors.New("bad")
 	wait := func(n int, _ error) time.Duration { return time.Duration(n) * time.Second }
@@ -437,11 +453,9 @@ print JSON.generate(job.trace)
 				got = append(got, "discard")
 			}
 			got = append(got, "stop")
-		default:
+		case acknowledge, park, interrupted:
 			t.Fatal(d)
 		}
 	}
-	if !slices.Equal(got, want) {
-		t.Fatalf("Grail %v, Rails %v", got, want)
-	}
+	return got
 }
