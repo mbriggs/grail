@@ -397,17 +397,18 @@ Rails' model generator writes `app/models` and a migration. Its querying
 guide separates record selection from calculations. The
 [compact depot](../../examples/guides/web/content/compact-records.md)
 uses a collection to list the empty shelves and one checked SQL query to
-count products and units. Go reused the build ID for `domain` when a
-validation edit changed `domain/inputs`. On PostgreSQL and SQLite,
+count products and units. A validation edit changed the build ID of
+`domain/product` and left `domain` unchanged. On PostgreSQL and SQLite,
 removing the zero for an empty sum, excluding empty shelves from the
 total or changing the filter each failed the stocktake. The ordinary
 shop keeps its generated preloads. See the [build comparison](ergonomics.md).
 
 Rails’ Getting Started explains the directory tree. Its Routing guide
 pairs each HTTP method and path with an action and a named helper.
-The Grail layout chapter follows one change from the URL to the edit
-template. The routing chapter shows how the scaffold shares the path
-between the router and controller. The browser edits only the save
+The Grail layout chapter follows an edit from the URL through
+`BindPages` to the template. The shop calls `controllers.Products` and
+the compact depot calls `products.Actions`. Both share the collection
+path between the router and controller. The browser edits only the save
 label, then moves the collection to `/catalog` and follows a save
 through its redirect. The old URL, a malformed ID and a missing row
 all return 404 for different reasons.

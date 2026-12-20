@@ -6,7 +6,9 @@ Follow an edit through the shop and learn which files you can change. If you bui
 
 Suppose a seller wants to change how a product looks. Open a product in the [shop](/guides/shop) and choose **Edit Product**. If the address ends in `/products/3/edit`, you have two clues. The collection is `products` and the action is `Edit`. The number identifies one row.
 
-Start in `web/routes.go`. Search for `pathProducts`. The call to `Resources` connects that address to `controllers.Products`. Follow the function into `web/controllers/products_controller.go`. Look for `productForms.Edit`. The call to `web.FormPages` uses `Show` to load the product and pairs it with the `products/edit` template.
+Start in `web/routes.go`. Search for `pathProducts`. The call to `Resources` connects that address to `controllers.Products`. Follow the function into `web/controllers/products_controller.go`.
+
+Look for [web.BindPages](https://pkg.go.dev/github.com/mbriggs/grail/web#BindPages). The first two pages, `index` and `show`, display the collection and a single product. The next argument, `productForms`, supplies New and Edit. Follow it up to `web.FormPages` to see how Edit loads a product with `Show` and renders `products/edit`. The controller lists the three writes separately under `web.Methods`.
 
 Where you go next depends on what the seller wants to change.
 

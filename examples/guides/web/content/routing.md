@@ -35,7 +35,9 @@ Open a product. In `web/controllers/products_controller.go`, find the line that 
 show := web.Page("products/show", web.WithID((*ProductsController).Show))
 ```
 
-After the controller’s [filters](/guides/authentication#public-reads) run, [WithID](https://pkg.go.dev/github.com/mbriggs/grail/web#WithID) reads the path value named `id`. It passes a positive `int64` to `Show(ctx, id)`. The method looks up the product and returns it to `web/views/products/show.html.grail`. The edit page uses the same lookup through `productForms.Edit`.
+After the controller’s [filters](/guides/authentication#public-reads) run, [WithID](https://pkg.go.dev/github.com/mbriggs/grail/web#WithID) reads the path value named `id`. It passes a positive `int64` to `Show(ctx, id)`. The method looks up the product and returns it to `web/views/products/show.html.grail`.
+
+To follow a request for `/products/3/edit`, look at `productForms` in the same file. `web.FormPages` calls `Show` to fill the edit form. [web.BindPages](/guides/application-layout#url) registers both pages.
 
 Where does the rest of the request go? `ProductsController` embeds `ApplicationController`, which embeds [web.Controller](https://pkg.go.dev/github.com/mbriggs/grail/web#Controller). Inside the action, `c.Request` is the incoming `*http.Request` and `c.Query` holds the query parameters. Run `go doc github.com/mbriggs/grail/web.Controller` from the app directory to see the fields.
 

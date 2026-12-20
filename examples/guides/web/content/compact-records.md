@@ -11,8 +11,8 @@ product and [its reviews](/guides/reviews) together. That scaffold
 generates associations and preloads.
 
 Use `--compact` when you mostly filter and save records and write SQL
-for reports. It generates a smaller set of methods and puts the code
-you edit most often in a separate Go package. Both layouts keep the
+for reports. It generates a smaller set of methods and gives each
+resource its own input and controller packages. Both layouts keep the
 database’s foreign keys.
 
 In a new terminal, start in the [Grail checkout](/guides/shop#requirements).
@@ -31,11 +31,12 @@ product from the form to the database.
 
 | File | What to look for |
 | --- | --- |
-| `web/controllers/products_controller.go` | `RecordForm` pairs `inputs.ProductInput` with `domain.Product`. |
-| `domain/inputs/product.go` | `ProductInput` validates the count and calls `domain.Products.Create` for a new product. |
+| `web/routes.go` | The product routes use `products.Actions`. |
+| `web/controllers/products/products_controller.go` | `RecordForm` pairs `product.Input` with `domain.Product`. |
+| `domain/product/input.go` | `Input` validates the count and calls `domain.Products.Create` for a new product. |
 | `domain/records.gen.go` | Grail generates `Product`, its columns and a typed collection for reading products. |
 
-The input package imports `domain`. When you change only the input,
+The `product` package imports `domain`. When you change only the input,
 Go can reuse the compiled records. Editing the schema or a query still
 changes the generated package.
 
@@ -66,7 +67,7 @@ bin/grail db:generate
 ## Find the empty shelf {#test}
 
 Save this as `domain/stock_test.go`. Use `package domain_test` so the
-test can import both packages. Importing `inputs` from inside `domain`
+test can import both packages. Importing `product` from inside `domain`
 would create an import cycle.
 
 ```go
@@ -77,7 +78,7 @@ import (
 
 	database "example.com/depot/db"
 	"example.com/depot/domain"
-	"example.com/depot/domain/inputs"
+	"example.com/depot/domain/product"
 	"github.com/mbriggs/grail/testdb"
 	_ "modernc.org/sqlite"
 )
@@ -96,7 +97,7 @@ func TestStocktake(t *testing.T) {
 		}
 	}
 	check(0, 0)
-	for _, in := range []inputs.ProductInput{
+	for _, in := range []product.Input{
 		{Name: "Mug", InventoryCount: 5},
 		{Name: "Tray", InventoryCount: 0},
 	} {
@@ -131,14 +132,14 @@ The depot manager wants to reject negative counts. Add the following
 lines at the end of `TestStocktake`, inside the function, and rerun it.
 
 ```go
-bad := inputs.ProductInput{Name: "Cup", InventoryCount: -1}
+bad := product.Input{Name: "Cup", InventoryCount: -1}
 if !bad.Validate().HasCode(p.InventoryCount, "negative_stock") {
 	t.Fatal("accepted a negative count")
 }
 ```
 
-Expect `accepted a negative count`. In `domain/inputs/product.go`,
-insert this check before `return errs` in `ProductInput.Validate`.
+Expect `accepted a negative count`. In `domain/product/input.go`,
+insert this check before `return errs` in `Input.Validate`.
 
 ```go
 if in.InventoryCount < 0 {
@@ -167,7 +168,7 @@ cp ../depot/domain/stock_test.go domain/
 
 The two projects share a module name so the imports in the test still
 work. In the new project, repeat the validation edit in
-`domain/inputs/product.go`. In `domain/stock_test.go`, remove the
+`domain/product/input.go`. In `domain/stock_test.go`, remove the
 `example.com/depot/db` and `modernc.org/sqlite` imports and import
 `"os"`. Replace the line that calls `testdb.SQLite` with this one.
 

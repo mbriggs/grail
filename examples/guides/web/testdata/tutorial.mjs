@@ -329,10 +329,19 @@ async function tutorial(page) {
   await checkStockChannel(page,serve,password)
 }
 
+function checkCompactController(app) {
+  const routes=readFileSync(join(app,"web/routes.go"),"utf8")
+  assert.ok(routes.includes("products.Actions("),"Check the compact route registration")
+  const controller=readFileSync(join(app,"web/controllers/products/products_controller.go"),"utf8")
+  assert.ok(controller.includes("web.RecordForm[domain.Product, product.Input]"),"Check the compact input type")
+  assert.ok(controller.includes("web.BindPages(c, index, show, productForms"),"Check the compact page bindings")
+}
+
 function checkCompactRecords() {
   const [setup,sql,generate,test,command,negative,rule,postgres,open,verify]=chapter("compact-records",10)
   const depot=join(workspace,"depot")
   run(root,setup.replaceAll(" ../depot",' "$DEPOT"'),{...process.env,DEPOT:depot})
+  checkCompactController(depot)
   const config=JSON.parse(readFileSync(join(depot,"grail.json"),"utf8"))
   assert.ok(config.records.some(r=>r.package==="domain" && r.compact===true))
   writeFileSync(join(depot,"domain/queries.sql"),sql)
@@ -344,18 +353,18 @@ function checkCompactRecords() {
   checkTestEdit(depot,path,[test,command],extend,/accepted a negative count/)
   writeFileSync(join(depot,path),extend(test))
   function addRule(app) {
-    const input=join(app,"domain/inputs/product.go")
+    const input=join(app,"domain/product/input.go")
     const original=readFileSync(input,"utf8")
     writeFileSync(input,original.replace("return errs",rule+"return errs"))
   }
-  const buildIDs=()=>execFileSync("go",["list","-export","-f","{{.BuildID}}","./domain","./domain/inputs"],
+  const buildIDs=()=>execFileSync("go",["list","-export","-f","{{.BuildID}}","./domain","./domain/product"],
     {cwd:depot,encoding:"utf8"}).trim().split("\n")
-  const [records,inputs]=buildIDs()
+  const [records,product]=buildIDs()
   addRule(depot)
   run(depot,command)
   const [same,changed]=buildIDs()
   assert.ok(records && same===records,"editing an input rebuilt the records")
-  assert.notEqual(changed,inputs)
+  assert.notEqual(changed,product)
 
   if (!process.env.GRAIL_TEST_URL) return
   const pgdepot=join(workspace,"pgdepot")
@@ -365,6 +374,7 @@ function checkCompactRecords() {
     .replace("postgres:///depot_test",'"$GUIDE_DEPOT_URL"')
   assert.ok(!script.includes("postgres:///"))
   run(root,script,env)
+  checkCompactController(pgdepot)
   addRule(pgdepot)
   const file=join(pgdepot,path)
   const source=readFileSync(file,"utf8").replace('database "example.com/depot/db"','"os"')
@@ -592,6 +602,7 @@ async function checkFrames(page,serve) {
   const [name,partial,binding,wrapper,request]=chapter("templates",5)
   const controller=join(shop,"web/controllers/products_controller.go")
   const before=readFileSync(controller,"utf8")
+  assert.ok(before.includes("web.BindPages(c, index, show, productForms"),"Check the shop page bindings")
   const after=before.replace(/show := web.Page\("products\/show".*/,binding.trim())
   assert.notEqual(before,after)
   writeFileSync(controller,after)
