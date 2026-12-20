@@ -30,7 +30,7 @@ func passwordRecovery(t *testing.T, target string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pool, queries := testdb.SQLiteQueries(t, db)
+	pool, queries := testdb.SQLiteStatements(t, db)
 	app, err := web.Routes(pool)
 	if err != nil {
 		t.Fatal(err)
@@ -40,12 +40,20 @@ func passwordRecovery(t *testing.T, target string) {
 		client.Get(target, 302)
 	}
 	const newPath = "/session/password_resets/new"
-	request := func(email string, want int64) {
+	request := func(email string, queued bool) {
+		t.Helper()
 		csrf := client.GetToken(newPath)
 		queries()
 		w := client.Post("/session/password_resets", url.Values{"email_address": {email}, "authenticity_token": {csrf}}, 302)
-		if got := queries(); got != want {
-			t.Errorf("request used %d statements, want %d", got, want)
+		got := queries()
+		if queued {
+			if len(got) != 5 || got[2] != "BEGIN" || !strings.HasPrefix(got[3], "INSERT INTO grail_jobs_pending(") || got[4] != "COMMIT" {
+				t.Fatalf("expected one committed reset job after the lookups\n%s", strings.Join(got, "\n"))
+			}
+			got = got[:2]
+		}
+		if len(got) != 2 || !strings.Contains(got[0], `FROM "bans"`) || !strings.Contains(got[1], `FROM "users"`) {
+			t.Errorf("expected only address and recipient lookups\n%s", strings.Join(got, "\n"))
 		}
 		if got := w.Header().Get("Location"); got != newPath {
 			t.Fatal(got)
@@ -76,11 +84,11 @@ func passwordRecovery(t *testing.T, target string) {
 	}
 	// Both requests check the client address and look up the recipient.
 	// Only an existing recipient adds a job. Redirects need no branding.
-	request("nobody@example.org", 2)
+	request("nobody@example.org", false)
 	if ok, err := poll(ctx); ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	request("ADA@example.org", 3)
+	request("ADA@example.org", true)
 	if ok, err := poll(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
@@ -135,8 +143,8 @@ func passwordRecovery(t *testing.T, target string) {
 	}
 	queries()
 	webtest.AssertRedirect(t, client.Post(path, values, 302), target)
-	if got := queries(); got != 9 {
-		t.Errorf("reset used %d statements, want 9", got)
+	if got := queries(); len(got) != 9 {
+		t.Errorf("reset used %d statements, want 9\n%s", len(got), strings.Join(got, "\n"))
 	}
 	room := client.Get("/rooms/1", 200)
 	values.Set("authenticity_token", webtest.Token(t, room))

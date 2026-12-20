@@ -4,7 +4,6 @@ import (
 	"context"
 	"io/fs"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -48,7 +47,7 @@ func PostgresPlan(t testing.TB, db record.DB, query string, args ...any) string 
 // Exec, transaction commands and individual batch results, excluding COPY.
 func PostgresQueries(t testing.TB, db *pgxpool.Pool) (*pgxpool.Pool, func(maxQueries int) int) {
 	t.Helper()
-	log := new(postgresLog)
+	log := new(statementLog)
 	config := db.Config()
 	config.ConnConfig.Tracer = log
 	pool, err := pgxpool.NewWithConfig(t.Context(), config)
@@ -58,10 +57,7 @@ func PostgresQueries(t testing.TB, db *pgxpool.Pool) (*pgxpool.Pool, func(maxQue
 	t.Cleanup(pool.Close)
 	return pool, func(maxQueries int) int {
 		t.Helper()
-		log.mu.Lock()
-		queries := log.queries
-		log.queries = nil
-		log.mu.Unlock()
+		queries := log.take()
 		if len(queries) > maxQueries {
 			t.Errorf("testdb: %d queries exceed budget of %d\n%s", len(queries), maxQueries, strings.Join(queries, "\n"))
 		}
@@ -69,28 +65,19 @@ func PostgresQueries(t testing.TB, db *pgxpool.Pool) (*pgxpool.Pool, func(maxQue
 	}
 }
 
-type postgresLog struct {
-	queries []string
-	mu      sync.Mutex
-}
-
-func (log *postgresLog) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
-	log.mu.Lock()
-	log.queries = append(log.queries, data.SQL)
-	log.mu.Unlock()
+func (log *statementLog) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	log.add(data.SQL)
 	return ctx
 }
 
-func (*postgresLog) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+func (*statementLog) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
-func (*postgresLog) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
+func (*statementLog) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
 	return ctx
 }
 
-func (log *postgresLog) TraceBatchQuery(_ context.Context, _ *pgx.Conn, data pgx.TraceBatchQueryData) {
-	log.mu.Lock()
-	log.queries = append(log.queries, data.SQL)
-	log.mu.Unlock()
+func (log *statementLog) TraceBatchQuery(_ context.Context, _ *pgx.Conn, data pgx.TraceBatchQueryData) {
+	log.add(data.SQL)
 }
 
-func (*postgresLog) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}
+func (*statementLog) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}

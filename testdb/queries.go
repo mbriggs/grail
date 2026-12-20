@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 
@@ -25,11 +26,47 @@ import (
 // Requires the modernc.org/sqlite driver registered by the application.
 func SQLiteQueries(t testing.TB, db *sql.DB) (*sql.DB, func() int64) {
 	t.Helper()
+	var count atomic.Int64
+	pool := sqliteObserver(t, db, func(string) { count.Add(1) })
+	return pool, func() int64 { return count.Swap(0) }
+}
+
+// SQLiteStatements measures the same calls as SQLiteQueries. The returned
+// function takes the SQL since its last call and clears the log. It records
+// prepared statements at execution, omits bound values and marks driver
+// transaction calls as BEGIN, COMMIT or ROLLBACK.
+func SQLiteStatements(t testing.TB, db *sql.DB) (*sql.DB, func() []string) {
+	t.Helper()
+	log := new(statementLog)
+	return sqliteObserver(t, db, log.add), log.take
+}
+
+type statementLog struct {
+	queries []string
+	mu      sync.Mutex
+}
+
+func (log *statementLog) add(query string) {
+	log.mu.Lock()
+	log.queries = append(log.queries, query)
+	log.mu.Unlock()
+}
+
+func (log *statementLog) take() []string {
+	log.mu.Lock()
+	queries := log.queries
+	log.queries = nil
+	log.mu.Unlock()
+	return queries
+}
+
+func sqliteObserver(t testing.TB, db *sql.DB, observe func(string)) *sql.DB {
+	t.Helper()
 	dsn, err := sqlitefile.ApplicationDSN(SQLitePath(t, db), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	counter := &queryCounter{base: db.Driver(), dsn: dsn}
+	counter := &queryCounter{base: db.Driver(), dsn: dsn, observe: observe}
 	pool := sql.OpenDB(counter)
 	pool.SetMaxOpenConns(1)
 	t.Cleanup(func() {
@@ -40,13 +77,13 @@ func SQLiteQueries(t testing.TB, db *sql.DB) (*sql.DB, func() int64) {
 	if err := pool.PingContext(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	return pool, func() int64 { return counter.count.Swap(0) }
+	return pool
 }
 
 type queryCounter struct {
-	base  driver.Driver
-	dsn   string
-	count atomic.Int64
+	base    driver.Driver
+	observe func(string)
+	dsn     string
 }
 
 func (q *queryCounter) Driver() driver.Driver { return q.base }
@@ -63,7 +100,7 @@ func (q *queryCounter) Connect(ctx context.Context) (driver.Conn, error) {
 	if !ok {
 		return nil, errors.Join(errors.New("testdb: SQLiteQueries requires modernc.org/sqlite"), conn.Close())
 	}
-	return countedConn{c, &q.count}, nil
+	return countedConn{c, q.observe}, nil
 }
 
 // Keep database/sql's context-aware execution, cancellation and pool checks.
@@ -80,42 +117,42 @@ type sqliteConn interface {
 
 type countedConn struct {
 	sqliteConn
-	count *atomic.Int64
+	observe func(string)
 }
 
 func (c countedConn) Unwrap() driver.Conn { return c.sqliteConn }
 
 func (c countedConn) QueryContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
-	c.count.Add(1)
+	c.observe(query)
 	return c.sqliteConn.QueryContext(ctx, query, args)
 }
 
 func (c countedConn) ExecContext(ctx context.Context, query string, args []driver.NamedValue) (driver.Result, error) {
-	c.count.Add(1)
+	c.observe(query)
 	return c.sqliteConn.ExecContext(ctx, query, args)
 }
 
 func (c countedConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
-	c.count.Add(1)
+	c.observe("BEGIN")
 	tx, err := c.sqliteConn.BeginTx(ctx, opts)
 	if err != nil {
 		return nil, err
 	}
-	return countedTx{tx, c.count}, nil
+	return countedTx{tx, c.observe}, nil
 }
 
 type countedTx struct {
 	driver.Tx
-	count *atomic.Int64
+	observe func(string)
 }
 
 func (tx countedTx) Commit() error {
-	tx.count.Add(1)
+	tx.observe("COMMIT")
 	return tx.Tx.Commit()
 }
 
 func (tx countedTx) Rollback() error {
-	tx.count.Add(1)
+	tx.observe("ROLLBACK")
 	return tx.Tx.Rollback()
 }
 
@@ -127,7 +164,8 @@ type sqliteStmt interface {
 
 type countedStmt struct {
 	sqliteStmt
-	count *atomic.Int64
+	observe func(string)
+	query   string
 }
 
 func (c countedConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
@@ -139,16 +177,16 @@ func (c countedConn) PrepareContext(ctx context.Context, query string) (driver.S
 	if !ok {
 		return nil, errors.Join(errors.New("testdb: SQLiteQueries needs context-aware statements"), stmt.Close())
 	}
-	return countedStmt{s, c.count}, nil
+	return countedStmt{s, c.observe, query}, nil
 }
 
 func (s countedStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
-	s.count.Add(1)
+	s.observe(s.query)
 	return s.sqliteStmt.ExecContext(ctx, args)
 }
 
 func (s countedStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
-	s.count.Add(1)
+	s.observe(s.query)
 	return s.sqliteStmt.QueryContext(ctx, args)
 }
 

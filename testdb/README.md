@@ -244,6 +244,13 @@ and work inside triggers add nothing. All goroutines using the measured pool
 contribute, so run unrelated workers on the setup pool. No SQL or argument
 values are collected.
 
+Use `db, takeSQL := testdb.SQLiteStatements(t, setup)` when the sequence
+matters. Each call to `takeSQL()` returns the statements since the last
+call, including transaction boundaries. The log omits bound arguments.
+Literal values written into SQL remain visible. [Campfire password
+recovery](../examples/campfire/web/passwords_test.go) checks that queuing
+a reset email uses a single transaction.
+
 See [Campfire sign-in](../examples/campfire/web/session_queries_test.go) for a
 request budget and [Inventory](../examples/sqlite/stock_test.go) for a stale
 write that rolls back. The helper requires a file and the application's

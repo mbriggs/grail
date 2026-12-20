@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -120,6 +121,7 @@ func TestPostgres(t *testing.T) {
 }
 
 func TestSQLiteQueries(t *testing.T) {
+	t.Run("statements", checkSQLiteStatements)
 	ctx := t.Context()
 	setup := testdb.SQLite(t, migrations)
 	db, take := testdb.SQLiteQueries(t, setup)
@@ -198,6 +200,50 @@ func TestSQLiteQueries(t *testing.T) {
 	group.Wait()
 	check(32)
 	check(0)
+}
+
+func checkSQLiteStatements(t *testing.T) {
+	db, take := testdb.SQLiteStatements(t, testdb.SQLite(t, migrations))
+	ctx := t.Context()
+	const insert = "INSERT INTO items VALUES(?)"
+	put, err := db.PrepareContext(ctx, insert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := put.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	if got := take(); len(got) != 0 {
+		t.Fatalf("preparation logged %q", got)
+	}
+	if _, err = put.ExecContext(ctx, 23); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = put.ExecContext(ctx, 23); err == nil {
+		t.Fatal("duplicate insert succeeded")
+	}
+	first := take()
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer testcases.Rollback(t, tx)
+	const lookup = "SELECT id FROM items WHERE id=?"
+	var id int
+	if err = tx.QueryRowContext(ctx, lookup, 23).Scan(&id); err != nil || id != 23 {
+		t.Fatal(id, err)
+	}
+	if err = tx.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if got := take(); !slices.Equal(got, []string{"BEGIN", lookup, "ROLLBACK"}) {
+		t.Fatalf("transaction statements %q", got)
+	}
+	if !slices.Equal(first, []string{insert, insert}) || len(take()) != 0 {
+		t.Fatalf("prepared statement log changed across reads: %q", first)
+	}
 }
 
 func TestSQLiteQueryLimit(t *testing.T) {
