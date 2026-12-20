@@ -77,9 +77,34 @@ the redirect or propagate a write error.
 
 ## Nested collections
 
-The [pack editor](../examples/sqlite/packs.go) declares permitted controls
-and a row limit for each collection with `params.Indexed`. Parse the
-request body once. Use `web.TextValues(r, "product")` to reject file parts
+Use `ChildRecordForm` for a collection of records with integer IDs. As in
+`RecordForm`, tags on a separate input type choose the editable columns.
+Give the input a `Validate() model.Errors[Item]` method. A pointer receiver
+can normalize the bound values before the binder compares them with the
+loaded row. Omit the Remove label to disallow deletion.
+
+```go
+var items = web.ChildRecordForm[Item, ItemInput](web.ChildOptions{
+    Name: "items", Limit: 32, Remove: "Remove item",
+})
+
+// Inside the write transaction, after loading this order and its items.
+var issues model.Errors[Order]
+rows, err := items.Parse("order[items]", order.Items, r, &issues)
+if err != nil {
+    return err
+}
+```
+
+Pass nil for the initial request. For a submission, check `issues.Err()`
+before writing anything. Each row has its original record, parsed Input,
+Changed and Remove flags, and a Form for redisplay. The [pack editor](../examples/sqlite/packs.go)
+includes [barcodes](../examples/sqlite/barcodes.go) in its Nested option,
+then calls Bind on each pack's barcodes. Validation errors keep their
+submitted positions, such as `packs[1].barcodes[0].code`.
+
+For custom controls, use `params.Indexed` and `web.ChildForms` directly.
+Use `web.TextValues(r, "product")` to reject file parts
 under a text-only form scope. A checked box submits its hidden `0` followed
 by `1`. Both values reach `web.Checkbox`.
 An index groups fields and determines the order of submitted errors.

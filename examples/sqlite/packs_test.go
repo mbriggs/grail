@@ -201,6 +201,8 @@ func TestBarcodeEdits(t *testing.T) {
 	}{
 		{url.Values{barcodeInput(0, 0, "id"): {"2"}}, 409},
 		{url.Values{barcodeInput(0, 0, "id"): {"3"}, barcodeInput(0, 0, "_destroy"): {"1"}}, 409},
+		{url.Values{packInput(0, "_destroy"): {"0", "1"}, barcodeInput(0, 0, "id"): {"2"}}, 409},
+		{url.Values{packInput(5, "_destroy"): {"1"}, barcodeInput(5, 1, "id"): {"1"}}, 409},
 		{url.Values{barcodeInput(0, 5, "id"): {"1"}}, 400},
 		{url.Values{barcodeInput(0, 0, "code"): {"1", "2"}}, 400},
 		{url.Values{barcodeInput(0, 0, "pack_id"): {"2"}}, 400},

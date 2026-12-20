@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"errors"
+	"net/http"
 	"net/url"
 	"regexp"
 	"testing"
@@ -26,7 +27,7 @@ func BenchmarkPackBinding(b *testing.B) {
 			for b.Loop() {
 				var p locationPage
 				var issues model.Errors[inventory.Product]
-				if err := p.bindPacks(inventory.Product{}, v, &issues); err != nil || issues.Len() != 0 || len(p.Packs) != n || len(p.Packs[n-1].Barcodes) != maxBarcodes {
+				if err := p.bindPacks(inventory.Product{}, &http.Request{PostForm: v}, &issues); err != nil || issues.Len() != 0 || len(p.Packs) != n || len(p.Packs[n-1].Barcodes) != maxBarcodes {
 					b.Fatalf("bind %d packs: issues %v, err %v", n, issues, err)
 				}
 			}
@@ -48,7 +49,7 @@ func FuzzPackScopes(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, tail string) {
 		m := grammar.FindStringSubmatch(tail)
-		groups, err := packForms.Rows.Parse(packScope, url.Values{packScope + tail: {"x"}})
+		groups, err := packForms.Rows().Parse(packScope, url.Values{packScope + tail: {"x"}})
 		if (err == nil) != (m != nil) {
 			t.Fatalf("tail %q match %v, err %v", tail, m, err)
 		}
@@ -78,7 +79,7 @@ func TestPackScopes(t *testing.T) {
 			v.Set(barcodeInput(i, j, "code"), "")
 		}
 	}
-	groups, err := packForms.Rows.Parse(packScope, v)
+	groups, err := packForms.Rows().Parse(packScope, v)
 
 	ordered := func(rows []params.IndexedRow, prefix string) bool {
 		return len(rows) == 2 && rows[0].Scope == prefix+"[2]" && rows[1].Scope == prefix+"[10]"
@@ -99,7 +100,7 @@ func TestDiscardedPackLimit(t *testing.T) {
 		v.Set(barcodeInput(2, j, "code"), "")
 	}
 	var page locationPage
-	if err := page.bindPacks(inventory.Product{}, v, new(model.Errors[inventory.Product])); !errors.Is(err, params.ErrIndexed) {
+	if err := page.bindPacks(inventory.Product{}, &http.Request{PostForm: v}, new(model.Errors[inventory.Product])); !errors.Is(err, params.ErrIndexed) {
 		t.Fatalf("discarded pack bypassed submitted barcode limit: %v", err)
 	}
 }

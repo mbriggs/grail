@@ -208,7 +208,7 @@ func (page *locationPage) bind(product inventory.Product, r *http.Request) error
 			all.Import(slot.IssuePath(), row.Form.Issues...)
 		}
 	}
-	if err := page.bindPacks(product, values, &all); err != nil {
+	if err := page.bindPacks(product, r, &all); err != nil {
 		return err
 	}
 	return all.Err()

@@ -2,7 +2,7 @@ package sqlite
 
 import (
 	"context"
-	"net/url"
+	"net/http"
 	"strings"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
@@ -17,53 +17,43 @@ const maxPacks = 32
 
 func (locationPage) PackLimit() int { return maxPacks }
 
-var packForms = web.ChildForms[inventory.Pack]{
-	ID: func(p inventory.Pack) int64 { return p.ID },
-	Rows: params.Indexed{
-		IssueName: "packs",
-		Limit:     maxPacks,
-		Fields:    []string{"id", "label", "units", "_destroy"},
-		Nested:    map[string]params.Indexed{"barcodes_attributes": barcodeForms.Rows},
-	},
+type packFields struct {
+	Label string `form:"label" label:"Pack label"`
+	Units int64  `form:"units" label:"Units per pack"`
 }
+
+func (in *packFields) Validate() model.Errors[inventory.Pack] {
+	in.Label = strings.TrimSpace(in.Label)
+	var issues model.Errors[inventory.Pack]
+	issues.Require(inventory.Packs.Label, in.Label, "Enter a pack label.")
+	if in.Units < 1 || in.Units > 2147483647 {
+		issues.Add(inventory.Packs.Units, "Enter a positive pack size.")
+	}
+	return issues
+}
+
+var packForms = web.ChildRecordForm[inventory.Pack, packFields](web.ChildOptions{
+	Name: "packs", Limit: maxPacks, Remove: "Remove pack",
+	Nested: map[string]params.Indexed{"barcodes_attributes": barcodeForms.Rows()},
+})
 
 type packRow struct {
-	web.Child[inventory.Pack]
-	Barcodes []barcodeRow
-	label    string
-	units    int64
-	change   bool
+	web.ChildRecord[inventory.Pack, packFields]
+	Barcodes []web.ChildRecord[inventory.Barcode, barcodeFields]
 }
 
-func (r *packRow) bind() {
-	old, p := r.Original, inventory.Packs
-	r.label = strings.TrimSpace(web.Text(&r.Form, p.Label, "Pack label", old.Label))
-	r.units = web.Integer(&r.Form, p.Units, "Units per pack", old.Units)
-	r.Removal("Remove pack")
-	r.change = r.Submitted != nil && (r.Remove || old.Label != r.label || old.Units != r.units)
-	var issues model.Errors[inventory.Pack]
-	if r.Submitted != nil && !r.Remove {
-		issues.Require(p.Label, r.label, "Enter a pack label.")
-		if r.units < 1 || r.units > 2147483647 {
-			issues.Add(p.Units, "Enter a positive pack size.")
-		}
-	}
-	r.Form.AddErrors(issues)
-}
-
-func (page *locationPage) bindPacks(product inventory.Product, v url.Values, issues *model.Errors[inventory.Product]) error {
-	packs, err := packForms.Parse(packScope, product.Packs, v)
+func (page *locationPage) bindPacks(product inventory.Product, r *http.Request, issues *model.Errors[inventory.Product]) error {
+	packs, err := packForms.Parse(packScope, product.Packs, r, issues)
 	if err != nil {
 		return err
 	}
-	for _, child := range packs {
-		r := packRow{Child: child}
-		r.bind()
-		issues.Import(r.Submitted.IssuePath(), r.Form.Issues...)
-		if err := r.bindBarcodes(issues); err != nil {
+	for _, pack := range packs {
+		prefix, rows := pack.Nested("barcodes_attributes")
+		codes, err := barcodeForms.Bind(prefix, pack.Original.Barcodes, rows, pack.Remove, issues)
+		if err != nil {
 			return err
 		}
-		page.Packs = append(page.Packs, r)
+		page.Packs = append(page.Packs, packRow{pack, codes})
 	}
 	return nil
 }
@@ -78,19 +68,19 @@ func (page locationPage) savePacks(ctx context.Context, tx *sqlite.Tx, product i
 		var err error
 		switch {
 		case r.ID == 0:
-			pack, err = children.Create(ctx, tx, p.Label.Set(r.label), p.Units.Set(r.units))
+			pack, err = children.Create(ctx, tx, p.Label.Set(r.Input.Label), p.Units.Set(r.Input.Units))
 		case r.Remove:
 			n, err = children.Where(p.ID.Eq(r.ID)).DeleteAll(ctx, tx)
-		case r.change:
-			n, err = children.Where(p.ID.Eq(r.ID)).UpdateAll(ctx, tx, p.Label.Set(r.label), p.Units.Set(r.units))
+		case r.Changed:
+			n, err = children.Where(p.ID.Eq(r.ID)).UpdateAll(ctx, tx, p.Label.Set(r.Input.Label), p.Units.Set(r.Input.Units))
 		}
 		if err != nil {
 			return false, err
 		}
-		if r.ID != 0 && r.change && n != 1 {
+		if r.ID != 0 && r.Changed && n != 1 {
 			return false, sqlite.ErrStale
 		}
-		changed = changed || r.change
+		changed = changed || r.Changed
 		if !r.Remove {
 			saved, err := r.saveBarcodes(ctx, tx, pack)
 			if err != nil {

@@ -42,10 +42,30 @@ func (c ChildForms[T]) Parse(prefix string, old []T, values url.Values) ([]Child
 // allowlist for editable existing rows. A missing ID denotes an addition.
 // Reject duplicates and foreign IDs even when deleting the parent.
 func (c ChildForms[T]) Bind(prefix string, old []T, rows []params.IndexedRow, parentRemoved bool) ([]Child[T], error) {
+	matches, err := c.match(old, rows, parentRemoved)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Child[T], len(matches))
+	for i, match := range matches {
+		out[i].prepare(prefix, i, old, match, parentRemoved)
+	}
+	return out, nil
+}
+
+// Match before allocating forms so the low-level and typed binders can
+// each build their own result slice directly in display order.
+type childMatch struct {
+	submitted *params.IndexedRow
+	id        int64
+	remove    bool
+}
+
+func (c ChildForms[T]) match(old []T, rows []params.IndexedRow, parentRemoved bool) ([]childMatch, error) {
 	if len(rows) > c.Rows.Limit {
 		return nil, params.ErrIndexed
 	}
-	owned, out, loadErr := c.existing(old)
+	owned, out, loadErr := c.existing(old, len(rows))
 	if loadErr != nil {
 		return nil, loadErr
 	}
@@ -57,28 +77,48 @@ func (c ChildForms[T]) Bind(prefix string, old []T, rows []params.IndexedRow, pa
 		}
 		if id == 0 {
 			if parentRemoved || blank || remove {
+				if err := discardedChildren(row); err != nil {
+					return nil, err
+				}
 				continue
 			}
 			if len(out) >= c.Rows.Limit {
 				return nil, params.ErrIndexed
 			}
-			out = append(out, Child[T]{Submitted: row})
+			out = append(out, childMatch{submitted: row})
 			continue
 		}
 		j, ok := owned[id]
 		if !ok {
 			return nil, params.ErrRowConflict
 		}
-		if out[j].Submitted != nil {
+		if out[j].submitted != nil {
 			return nil, params.ErrIndexed
 		}
-		out[j].Submitted = row
-		out[j].Remove = remove
-	}
-	for i := range out {
-		out[i].prepare(fmt.Sprintf("%s[%d]", prefix, i), parentRemoved)
+		out[j].submitted = row
+		out[j].remove = remove
 	}
 	return out, nil
+}
+
+// A discarded addition has no owner under which an existing descendant
+// could be authorized. It never reaches the caller's descendant binder.
+func discardedChildren(row *params.IndexedRow) error {
+	for _, rows := range row.Children {
+		for i := range rows {
+			id, _, _, err := childControls(&rows[i])
+			if err != nil {
+				return err
+			}
+			if id != 0 {
+				return params.ErrRowConflict
+			}
+			if err := discardedChildren(&rows[i]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func childControls(row *params.IndexedRow) (int64, bool, bool, error) {
@@ -120,7 +160,12 @@ func childControls(row *params.IndexedRow) (int64, bool, bool, error) {
 	return id, remove, blank, nil
 }
 
-func (r *Child[T]) prepare(scope string, parentRemoved bool) {
+func (r *Child[T]) prepare(prefix string, i int, old []T, m childMatch, parentRemoved bool) {
+	r.Submitted, r.ID, r.Remove = m.submitted, m.id, m.remove
+	if i < len(old) {
+		r.Original = old[i]
+	}
+	scope := fmt.Sprintf("%s[%d]", prefix, i)
 	r.Scope = scope
 	var v url.Values
 	if r.Submitted != nil && !parentRemoved && !r.Remove {
@@ -151,16 +196,16 @@ func (r *Child[T]) Nested(name string) (string, []params.IndexedRow) {
 	return r.Scope + "[" + name + "]", rows
 }
 
-func (c ChildForms[T]) existing(old []T) (map[int64]int, []Child[T], error) {
+func (c ChildForms[T]) existing(old []T, submitted int) (map[int64]int, []childMatch, error) {
 	owned := make(map[int64]int, len(old))
-	out := make([]Child[T], len(old))
+	out := make([]childMatch, len(old), max(len(old), submitted))
 	for i, v := range old {
 		id := c.ID(v)
 		if _, dup := owned[id]; id <= 0 || dup {
 			return nil, nil, params.ErrIndexed
 		}
 		owned[id] = i
-		out[i] = Child[T]{ID: id, Original: v}
+		out[i].id = id
 	}
 	return owned, out, nil
 }

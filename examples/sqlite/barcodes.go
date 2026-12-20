@@ -6,7 +6,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/model"
-	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 )
@@ -17,56 +16,39 @@ func (locationPage) BarcodeLimit() int { return maxBarcodes }
 
 var barcodeDigits = regexp.MustCompile(`^[0-9]{1,32}$`)
 
-var barcodeForms = web.ChildForms[inventory.Barcode]{
-	ID:   func(b inventory.Barcode) int64 { return b.ID },
-	Rows: params.Indexed{IssueName: "barcodes", Limit: maxBarcodes, Fields: []string{"id", "code", "_destroy"}},
+type barcodeFields struct {
+	Code string `form:"code" label:"Barcode"`
 }
 
-type barcodeRow struct {
-	web.Child[inventory.Barcode]
-	code   string
-	change bool
+func (in barcodeFields) Validate() model.Errors[inventory.Barcode] {
+	var issues model.Errors[inventory.Barcode]
+	if !barcodeDigits.MatchString(in.Code) {
+		issues.Add(inventory.Barcodes.Code, "Enter 1 to 32 digits.")
+	}
+	return issues
 }
 
-func (r *packRow) bindBarcodes(all *model.Errors[inventory.Product]) error {
-	prefix, rows := r.Nested("barcodes_attributes")
-	codes, err := barcodeForms.Bind(prefix, r.Original.Barcodes, rows, r.Remove)
-	if err != nil {
-		return err
-	}
-	for _, child := range codes {
-		b := barcodeRow{Child: child}
-		b.code = web.Text(&b.Form, inventory.Barcodes.Code, "Barcode", b.Original.Code)
-		b.Removal("Remove barcode")
-		b.change = b.Remove || b.code != b.Original.Code
-		var issues model.Errors[inventory.Barcode]
-		if b.Submitted != nil && !b.Remove && !r.Remove && !barcodeDigits.MatchString(b.code) {
-			issues.Add(inventory.Barcodes.Code, "Enter 1 to 32 digits.")
-		}
-		b.Form.AddErrors(issues)
-		all.Import(b.Submitted.IssuePath(), b.Form.Issues...)
-		r.Barcodes = append(r.Barcodes, b)
-	}
-	return nil
-}
+var barcodeForms = web.ChildRecordForm[inventory.Barcode, barcodeFields](web.ChildOptions{
+	Name: "barcodes", Limit: maxBarcodes, Remove: "Remove barcode",
+})
 
 func (r packRow) saveBarcodes(ctx context.Context, tx *sqlite.Tx, pack inventory.Pack) (bool, error) {
 	children := inventory.Packs.Barcodes.For(&pack)
 	b := inventory.Barcodes
 	changed := false
 	for _, row := range r.Barcodes {
-		if !row.change {
+		if !row.Changed {
 			continue
 		}
 		var n int64
 		var err error
 		switch {
 		case row.ID == 0:
-			_, err = children.Create(ctx, tx, b.Code.Set(row.code))
+			_, err = children.Create(ctx, tx, b.Code.Set(row.Input.Code))
 		case row.Remove:
 			n, err = children.Where(b.ID.Eq(row.ID)).DeleteAll(ctx, tx)
 		default:
-			n, err = children.Where(b.ID.Eq(row.ID)).UpdateAll(ctx, tx, b.Code.Set(row.code))
+			n, err = children.Where(b.ID.Eq(row.ID)).UpdateAll(ctx, tx, b.Code.Set(row.Input.Code))
 		}
 		if err != nil {
 			return false, err

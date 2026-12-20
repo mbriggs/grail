@@ -18,11 +18,39 @@ import (
 // (true, false or blank). Omitted nullable controls are invalid on submission.
 // Use control:"textarea" for long text. For partial edits use TaggedForm.
 func RecordForm[T, I any](scope string) func(FormTarget, T, *http.Request) (Form[T], I) {
+	fields := recordControls[T, I](scope)
+	columns := make([]model.Attribute[T], len(fields))
+	for i, field := range fields {
+		columns[i] = field.column
+	}
+	selection := params.Permit(columns...).WithRoot(scope).Must()
+	lock, versioned := reflect.TypeFor[T]().FieldByName("LockVersion")
+	versioned = versioned && len(lock.Index) == 1 && lock.Tag.Get("db") == "lock_version" && (lock.Type.Kind() == reflect.Int32 || lock.Type.Kind() == reflect.Int64)
+	return func(target FormTarget, record T, r *http.Request) (Form[T], I) {
+		f := bindTarget(selection, target, r)
+		var in I
+		src := reflect.ValueOf(record)
+		if versioned {
+			f.Version = src.Field(lock.Index[0]).Int()
+		}
+		fields.bind(&f, src, reflect.ValueOf(&in).Elem())
+		return f, in
+	}
+}
+
+type recordFields[T any] []recordField[T]
+
+type recordField[T any] struct {
+	column   model.Attribute[T]
+	bind     func(*Form[T], reflect.Value, reflect.Value)
+	name     string
+	src, dst int
+}
+
+func recordControls[T, I any](scope string) recordFields[T] {
 	params.Tagged[I](scope).Must()
 	row, input := reflect.TypeFor[T](), reflect.TypeFor[I]()
-	type control func(*Form[T], reflect.Value, reflect.Value)
-	var controls []control
-	var columns []model.Attribute[T]
+	fields := make(recordFields[T], 0, input.NumField())
 	for i := range input.NumField() {
 		field := input.Field(i)
 		name, label := field.Tag.Get("form"), field.Tag.Get("label")
@@ -31,23 +59,14 @@ func RecordForm[T, I any](scope string) func(FormTarget, T, *http.Request) (Form
 		}
 		source, kind := recordSource(row, field, name, label)
 		column, bind := recordBinding[T](source, field, name, label, kind, i)
-		controls = append(controls, bind)
-		columns = append(columns, column)
+		fields = append(fields, recordField[T]{column, bind, name, source.Index[0], i})
 	}
-	selection := params.Permit(columns...).WithRoot(scope).Must()
-	lock, versioned := row.FieldByName("LockVersion")
-	versioned = versioned && len(lock.Index) == 1 && lock.Tag.Get("db") == "lock_version" && (lock.Type.Kind() == reflect.Int32 || lock.Type.Kind() == reflect.Int64)
-	return func(target FormTarget, record T, r *http.Request) (Form[T], I) {
-		f := bindTarget(selection, target, r)
-		var in I
-		src, dst := reflect.ValueOf(record), reflect.ValueOf(&in).Elem()
-		if versioned {
-			f.Version = src.Field(lock.Index[0]).Int()
-		}
-		for _, bind := range controls {
-			bind(&f, src, dst)
-		}
-		return f, in
+	return fields
+}
+
+func (fields recordFields[T]) bind(form *Form[T], src, dst reflect.Value) {
+	for _, field := range fields {
+		field.bind(form, src, dst)
 	}
 }
 
@@ -135,7 +154,7 @@ func optionalControl[T any, V recordScalar](name, label, kind string, src, dst i
 			field.Kind = kind
 		}
 		target := in.Field(dst).Addr().Interface().(**V)
-		if f.submitted == nil {
+		if f.submitted == nil || f.partial && !f.submitted.Has(field.Name) {
 			if !old.IsNil() {
 				v := old.Elem().Interface().(V)
 				*target = &v
