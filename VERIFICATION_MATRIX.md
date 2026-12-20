@@ -43,7 +43,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 
 | Package | Tests | Live | PG | SQLite | Fault | Transport | Binary | Fuzz | Leak | Model | Formal | Zero |
 |---|---:|---:|---|---|---|---|---|---:|---|---|---|---:|
-| `cmd/grail` | 56 | 9 | ✓ | — | — | — | — | 1 | ✓ | — | — | 0 |
+| `cmd/grail` | 57 | 9 | ✓ | — | — | — | — | 1 | ✓ | — | — | 0 |
 | `examples/campfire` | 5 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |
 | `examples/campfire/accounts` | 34 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/chat` | 120 | 1 | — | — | — | — | — | 0 | ✓ | — | — | 0 |

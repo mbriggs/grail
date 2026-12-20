@@ -20,21 +20,27 @@ import (
 	"github.com/mbriggs/grail/migrate"
 )
 
-// Opt in because this creates and repeatedly compiles two external shops.
+// Opt in because this creates and repeatedly compiles external shops on both engines.
 // Use a disposable PostgreSQL database through the normal testdb fixture.
 func TestShopEditLoop(t *testing.T) {
 	for _, engine := range []string{"sqlite", "postgres"} {
-		t.Run(engine, func(t *testing.T) { exerciseShopLoop(t, engine) })
+		t.Run(engine, func(t *testing.T) { exerciseShopLoop(t, engine, false) })
+		t.Run(engine+"-compact", func(t *testing.T) { exerciseShopLoop(t, engine, true) })
 	}
 }
 
-func exerciseShopLoop(t *testing.T, engine string) {
+func exerciseShopLoop(t *testing.T, engine string, compact bool) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
 	}
 	app := cli{dir: filepath.Join(t.TempDir(), "shop"), env: map[string]string{"GOWORK": "off", "GRAIL_ROOT": root, "GRAIL_ENV": "development", "DATABASE_URL": "", "GRAIL_SQLITE_PATH": ""}}
 	args := []string{"new", "--source", root, "--module", "example.org/shop"}
+	input, products := "domain/product.go", "Products"
+	if compact {
+		args = append(args, "--compact")
+		input, products = "domain/inputs/product.go", "domain.Products"
+	}
 	number := "int32"
 	if engine == "sqlite" {
 		app.env["GRAIL_SQLITE_PATH"] = "db/development.sqlite3"
@@ -93,8 +99,8 @@ func exerciseShopLoop(t *testing.T, engine string) {
 			t.Fatal(err)
 		}
 	}
-	edit("domain/product.go", "type ProductInput struct {", "type ProductInput struct {\n Stock "+number+" `form:\"stock\" label:\"Stock\"`",
-		"Products.Name.Set(in.Name)", "Products.Stock.Set(in.Stock), Products.Name.Set(in.Name)",
+	edit(input, "type ProductInput struct {", "type ProductInput struct {\n Stock "+number+" `form:\"stock\" label:\"Stock\"`",
+		products+".Name.Set(in.Name)", products+".Stock.Set(in.Stock), "+products+".Name.Set(in.Name)",
 		"row.Name = in.Name", "row.Stock = in.Stock\n row.Name = in.Name")
 	edit("web/views/products/show.html.grail", "</dl>", "<dt>Stock</dt><dd>{{ data.Stock }}</dd></dl>")
 	runShop("db:prepare")
@@ -106,6 +112,21 @@ func exerciseShopLoop(t *testing.T, engine string) {
 	t.Logf("extended and tested in %s", time.Since(start))
 	exerciseLiveShop(t, ctx, app, files)
 	t.Logf("completed edit and recovery in %s", time.Since(start))
+	if compact {
+		runShop("g", "scaffold", "Review", "product:references", "body:text", "lock_version:integer")
+		runShop("g", "scaffold", "Offer", "sku:uuid:uniq", "amount:decimal:uniq", "lock_version:integer")
+		runShop("g", "authentication")
+		runShop("g", "install", "job")
+		runShop("db:prepare")
+		runShop("db:generate", "--check")
+		for _, cmd := range []*exec.Cmd{testcases.GoCommand(ctx, "mod", "tidy"), testcases.GoCommand(ctx, "test", "-count=1", "./...")} {
+			cmd.Dir, cmd.Env = app.dir, app.environ()
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("compact shop: %v\n%s", err, out)
+			}
+		}
+		t.Logf("tested references, unique decimal and UUID, and authentication in %s", time.Since(start))
+	}
 }
 
 func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root) {

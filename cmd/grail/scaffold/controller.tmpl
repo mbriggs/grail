@@ -6,6 +6,7 @@ import (
  <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/mbriggs/grail/record"<%end%><%end%>
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
+ <%if .Compact%>"<%.Module%>/<%.Domain%>/inputs"<%end%>
  <%range $alias,$dir:=.Parents%><%$alias%> "<%$.Module%>/<%$dir%>"
  <%end%>
  "github.com/mbriggs/grail/web"
@@ -16,7 +17,7 @@ import (
 
 type <%.Controller%>Controller struct { ApplicationController }
 
-var <%.Scope%>Fields=web.RecordForm[domain.<%.Model%>,domain.<%.Model%>Input]("<%.Scope%>")
+var <%.Scope%>Fields=web.RecordForm[domain.<%.Model%>,<%if .Compact%>inputs<%else%>domain<%end%>.<%.Model%>Input]("<%.Scope%>")
 var <%.Scope%>Forms = web.FormPages("<%.Table%>", (*<%.Controller%>Controller).Show, <%.Scope%>Fields)<%if .LockType%>.WithConflict(<%if .SQLite%>sqlite<%else%>record<%end%>.ErrStale)<%end%>
 
 func <%.Controller%>(app ApplicationController, collection string) web.Actions {

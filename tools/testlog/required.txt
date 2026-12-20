@@ -313,6 +313,7 @@ github.com/mbriggs/grail/cmd/grail.TestNewAppTidyEnvironment
 github.com/mbriggs/grail/cmd/grail.TestNewApp
 github.com/mbriggs/grail/cmd/grail.TestControllerSize
 github.com/mbriggs/grail/cmd/grail.TestScaffoldColumnEdits
+github.com/mbriggs/grail/cmd/grail.TestCompactScaffold
 github.com/mbriggs/grail/cmd/grail.TestScaffoldReferenceFields
 github.com/mbriggs/grail/cmd/grail.TestNestedApplicationCommands
 github.com/mbriggs/grail/cmd/grail.TestSQLiteFlagPosition

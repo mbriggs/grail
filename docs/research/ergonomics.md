@@ -8,7 +8,7 @@ as open. A passing generator test alone cannot establish developer productivity.
 | --- | --- | --- |
 | 40-table warm edit and test below 2 s and 500 MB | [Five edits per engine](query-builds.md#cost-of-restoring-operations) with compact records in a separate package passed on PostgreSQL (1.602 s median, 420 MB peak) and SQLite (1.410 s, 410 MB). The generated packages include lookup, bulk write, counter and timestamp helpers. Each edit tests all 40 tables against the database. | Earlier runs alongside race tests exceeded two seconds. Recompiling generated records in the edited package remains expensive. Campfire chat compiled in 2.166 s at 805 MB before counters. |
 | Automatic reload | Both fresh shops kept serving during broken template, SQL and Go edits. HTTP checks saw all three repairs, including a SQL-only save. SQL regeneration also checks referenced Go fields, including a swap of two same-type `db` tags. | `TestDevelopmentReload` repairs invalid SQL and Go before the first launch, then checks a rejected edit and a graceful restart with a worker. A child process failure still stops the pair. Windows cross-compiles, but termination and restart need a Windows runtime test. |
-| Add a column in at most three files, controller under 75 lines | Twenty-two formatted controllers across both engines measured 56 lines for basic CRUD, 58 with locking (including unique decimal and UUID fields and an indexed bigint), 66–68 with one reference and 71–72 with three parents in separate packages. Adding stock, an exact decimal and a UUID changed only the migration, domain input and detail page. | Both shops passed request tests after the migration. The count covers scalar columns and controllers with up to three references. Each additional parent package requires an import and a check. |
+| Add a column in at most three files, controller under 75 lines | Forty-four formatted controllers across both engines and package layouts measured 56–57 lines for basic CRUD, 58–59 with locking (including unique decimal and UUID fields and an indexed bigint), 66–69 with one reference and 71–73 with three parents in separate packages. Adding stock, an exact decimal and a UUID changed only the migration, domain input and detail page. | Both shops passed request tests after the migration. The count covers scalar columns and controllers with up to three references. Each additional parent package requires an import and a check. |
 | Nested location form under 60 lines | The dynamic pack and barcode form takes 59 nonblank Go lines including validation and parent wiring. Both database adapters enforce owner and version on Sync. | Browser edits and three Rails comparisons passed. The fixed warehouse slots have separate concurrency rules. |
 | No unchecked application SQL in Campfire | 119 checked statements across accounts (40), chat (68), demo (7) and database maintenance (4). All four views have SQL callers. Settings use a named struct plus a separate user ID. | The race suite passed for compact records. Browser tests for the subsequent settings change passed in Chromium. Keep checking for new inline SQL. |
 | No defensive controller guards | 26 matches removed. Stockroom and Campfire fault injection still distinguish failed cleanup from a normal rejection. | Keep scanning generated controllers and applications. |
@@ -46,6 +46,23 @@ It starts the server, submits broken template, SQL and Go edits, checks the
 diagnostic and the last working page, and verifies each repair over HTTP.
 A previous run with warm caches took 19.27 s on SQLite and 18.26 s on
 PostgreSQL. A first-time developer's reading and typing time is unmeasured.
+
+### Compact shop
+
+`grail new --compact` puts the input in `domain/inputs` and keeps
+generated records and checked queries in `domain`. This uses the split
+layout from the 40-table benchmark. Compact records omit generated
+associations and preloads. The default layout is unchanged.
+
+On warm caches the compact exercise completed in 24.05 s on SQLite and
+20.19 s on PostgreSQL. In addition to the three-file extension and
+broken-edit recovery, each app added a locked review with a reference,
+an offer with unique decimal and UUID fields, and authentication. Both
+generated test suites passed.
+
+```sh
+GOMAXPROCS=2 go test -p 1 -tags=editloop -count=1 ./cmd/grail -run '^TestShopEditLoop$/^(sqlite|postgres)-compact$' -v
+```
 
 ## Exact fields on both engines
 

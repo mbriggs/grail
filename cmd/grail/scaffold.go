@@ -34,14 +34,14 @@ type resourceField struct {
 }
 
 type resource struct {
-	LockType                    string
-	Module, Package, Domain     string
-	Scope, Table                string
-	Model, Controller, Relation string
-	Fields                      []resourceField
-	Parents                     map[string]string
-	References, Unique          []resourceField
-	SQLite, Dates, Formatted    bool
+	LockType                          string
+	Module, Package, Domain           string
+	Scope, Table                      string
+	Model, Controller, Relation       string
+	Fields                            []resourceField
+	Parents                           map[string]string
+	References, Unique                []resourceField
+	SQLite, Dates, Formatted, Compact bool
 }
 
 func (r resource) render(name string) ([]byte, error) {
@@ -124,7 +124,11 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 	}
 	target := cfg.Records[i]
 	domain := filepath.Dir(target.Output)
-	r := resource{SQLite: sqlite,
+	inputDir, err := cfg.inputDirectory(target)
+	if err != nil {
+		return err
+	}
+	r := resource{SQLite: sqlite, Compact: target.Compact,
 		Package: target.Package, Domain: filepath.ToSlash(domain),
 		Scope: scope, Table: table, Model: recordgen.GoName(scope),
 		Controller: recordgen.GoName(table), Relation: recordgen.RelationName(table),
@@ -150,7 +154,7 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 		return err
 	}
 	plans := map[string]string{
-		filepath.Join(domain, scope+".go"):                                   "model",
+		filepath.Join(inputDir, scope+".go"):                                 "model",
 		"web/controllers/" + naming.Snake(r.Controller+"Controller") + ".go": "controller",
 		"web/" + table + "_test.go":                                          "test",
 	}

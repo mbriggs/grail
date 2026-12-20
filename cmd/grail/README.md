@@ -11,6 +11,20 @@ and repository. Relative database paths resolve from that app root.
 `new` and generators accept `--sqlite` before or after positional arguments.
 Database commands take a filename after `--sqlite`.
 
+## Keep generated records out of everyday edits
+
+Use `grail new --compact shop` or `grail new --sqlite --compact shop`
+when the application uses typed record collections and checked SQL.
+The command writes a `grail.json` that selects
+[compact records](../../recordgen/README.md#choose-the-records-api).
+Choose the default layout when you need generated associations or preloads.
+
+In a compact shop, `bin/grail g scaffold Product name:string` writes
+`ProductInput` in `domain/inputs/product.go`. It imports `domain` to use
+`domain.Product` and `domain.Products`. Edit validations and write rules
+there. Go can reuse the compiled records during these edits. Keep
+`queries.sql` alongside `domain/records.gen.go`.
+
 ## Format templates
 
 Run `bin/grail fmt` on a file to preview the result. Pass a directory to
@@ -108,7 +122,7 @@ data. Keep the default when sharing logs. The option requires development.
 
 The listener defaults to `127.0.0.1:3000`. Use `bin/grail server -b 127.0.0.1 -p 4000` to change it. Setting `GRAIL_ADDR=:3000` listens on all interfaces. Interrupt or SIGTERM allows up to ten seconds for active requests to finish. The [health endpoint](http://127.0.0.1:3000/up) and `/up.json` report process liveness without querying the database.
 
-Visit [products](http://127.0.0.1:3000/products). The scaffold generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Edit `domain/product.go` to add rules in `ProductInput.Validate`. Scaffold fields are required. Use `:string` (the default) for a single line, `:text` for a textarea, `:integer` or `:bigint` for whole numbers, `:float` for approximate measurements, `:date` for a calendar day and `:boolean` for a checkbox.
+Visit [products](http://127.0.0.1:3000/products). The scaffold generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Edit `domain/product.go` (or `domain/inputs/product.go` in a compact shop) to add rules in `ProductInput.Validate`. Scaffold fields are required. Use `:string` (the default) for a single line, `:text` for a textarea, `:integer` or `:bigint` for whole numbers, `:float` for approximate measurements, `:date` for a calendar day and `:boolean` for a checkbox.
 
 Add `:index` for a lookup or `:uniq` for a unique index. For example, run
 `bin/grail g scaffold Offer sku:string:uniq quantity:bigint:index rate:float lock_version:integer`

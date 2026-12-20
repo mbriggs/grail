@@ -169,6 +169,13 @@ Run `bin/grail db:generate` and compile callers. A compact package uses
 on SQLite. Keep the generated package separate from the code you edit
 most often so Go can reuse its archive.
 
+`grail new --compact shop` sets this option for `domain`. When scaffolding
+a compact package Grail places the input model in an `inputs` subpackage.
+For the configuration above, `ProductInput` goes in
+`inventory/inputs/product.go`. Changing the option leaves existing inputs
+where you put them. Move any you want to compile separately and update
+their imports and record references.
+
 ```go
 func lowStock(limit int32) record.Collection[Product] {
     return Products.Where(Products.InventoryCount.Lt(limit)).Order(Products.Name.Asc())

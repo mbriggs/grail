@@ -19,14 +19,14 @@ import (
 	"github.com/mbriggs/grail/migrate"
 )
 
-const usage = `grail new [--sqlite] [--module PATH] [--source CHECKOUT] DIRECTORY
+const usage = `grail new [--sqlite] [--compact] [--module PATH] [--source CHECKOUT] DIRECTORY
 grail lint [FILE|DIRECTORY ... | -]
 grail fmt [-w | --check] [FILE|DIRECTORY ...]
 grail server [-b HOST] [-p PORT] [--no-reload] [--debug-errors] [--worker ./cmd/worker]
 grail generate migration [--sqlite] NAME [field:type[:index|uniq] ...]
 grail generate authentication [--sqlite]
 grail generate scaffold [--sqlite] NAME field[:type[:index|uniq]] ...
-  types: string (default), text, integer, bigint, float, boolean, date, datetime, timestamp, references, belongs_to
+  types: string (default), text, integer, bigint, float, decimal, uuid, boolean, date, datetime, timestamp, references, belongs_to
 grail generate model [--sqlite] NAME [field:type ...]
 grail generate copy SCOPE SOURCE
 grail generate install [job] [cache] [cable] [mailbox]

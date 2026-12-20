@@ -1,4 +1,10 @@
-package <%.Package%>
+<%$model := .Model%>
+<%$table := .Relation%>
+<%if .Compact%>
+<%$model = printf "domain.%s" .Model%>
+<%$table = printf "domain.%s" .Relation%>
+package inputs
+<%else%>package <%.Package%><%end%>
 
 import (
  "context"
@@ -9,6 +15,7 @@ import (
  <%if .Formatted%>"github.com/jackc/pgx/v5/pgtype"<%end%>
  "github.com/mbriggs/grail/record"<%end%>
  "github.com/mbriggs/grail/model"
+ <%if .Compact%><%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"<%end%>
 )
 
 type <%.Model%>Input struct {
@@ -16,51 +23,51 @@ type <%.Model%>Input struct {
  <%end%>
 }
 
-func (in <%if and .SQLite .Formatted%>*<%end%><%.Model%>Input) Validate() model.Errors[<%.Model%>] {
- var errs model.Errors[<%.Model%>]
+func (in <%if and .SQLite .Formatted%>*<%end%><%.Model%>Input) Validate() model.Errors[<%$model%>] {
+ var errs model.Errors[<%$model%>]
  <%range .Fields%><%if or (eq .Control "decimal") (eq .Control "uuid")%>
  <%if $.SQLite%>if value,ok:=model.<%if eq .Control "decimal"%>Decimal<%else%>UUID<%end%>(in.<%.Name%>);ok {
  in.<%.Name%>=value
  }else{
  <%else%>if !in.<%.Name%>.Valid<%if eq .Control "decimal"%> || in.<%.Name%>.NaN || in.<%.Name%>.InfinityModifier!=pgtype.Finite<%end%> {
- <%end%>errs.AddCode(<%$.Relation%>.<%.Query%>,"invalid_<%.Control%>","Enter a valid <%if eq .Control "decimal"%>decimal number<%else%>UUID<%end%>.")
+ <%end%>errs.AddCode(<%$table%>.<%.Query%>,"invalid_<%.Control%>","Enter a valid <%if eq .Control "decimal"%>decimal number<%else%>UUID<%end%>.")
  }
- <%else if eq .Type "string"%>errs.Require(<%$.Relation%>.<%.Query%>,in.<%.Name%>,"<%.Label%> is required.")
+ <%else if eq .Type "string"%>errs.Require(<%$table%>.<%.Query%>,in.<%.Name%>,"<%.Label%> is required.")
  <%else if and (eq .Control "timestamp") (not $.SQLite)%>if in.<%.Name%>.Nanosecond()%1000 != 0 {
- errs.AddCode(<%$.Relation%>.<%.Query%>,"precision","Use at most six fractional digits.")
+ errs.AddCode(<%$table%>.<%.Query%>,"precision","Use at most six fractional digits.")
  }
  <%end%><%end%>return errs
 }
 
-func (in <%.Model%>Input) Save(ctx context.Context,db <%if .SQLite%>sqlite<%else%>record<%end%>.DB,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%.Model%>,error){
- <%if or .References .Unique%>return <%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,db,func(tx <%template "inputTx" .%>)(<%.Model%>,error){
+func (in <%.Model%>Input) Save(ctx context.Context,db <%if .SQLite%>sqlite<%else%>record<%end%>.DB,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
+ <%if or .References .Unique%>return <%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,db,func(tx <%template "inputTx" .%>)(<%$model%>,error){
  return in.SaveTx(ctx,tx,id<%if .LockType%>,version<%end%>)
  })
 }
 
 // SaveTx keeps the caller's checks and the write in one transaction.
-func (in <%.Model%>Input) SaveTx(ctx context.Context,tx <%template "inputTx" .%>,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%.Model%>,error){
+func (in <%.Model%>Input) SaveTx(ctx context.Context,tx <%template "inputTx" .%>,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
  <%end%>if err:=in.Validate().Err();err!=nil{
- return <%.Model%>{},err}
+ return <%$model%>{},err}
  if id==0{
- return <%if .Unique%><%.Scope%>Result(<%end%><%.Relation%>.Create(ctx,<%if or .References .Unique%>tx<%else%>db<%end%>,
- <%range .Fields%><%$.Relation%>.<%.Query%>.Set(in.<%.Name%>),
+ return <%if .Unique%><%.Scope%>Result(<%end%><%$table%>.Create(ctx,<%if or .References .Unique%>tx<%else%>db<%end%>,
+ <%range .Fields%><%$table%>.<%.Query%>.Set(in.<%.Name%>),
  <%end%>)<%if .Unique%>)<%end%>
  }
- <%if not (or .References .Unique)%>return <%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,db,func(tx <%template "inputTx" .%>)(<%.Model%>,error){<%end%>
- row,err:=<%.Relation%>.Where(<%.Relation%>.ID.Eq(id))<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)
- if err!=nil{return <%.Model%>{},err}
- <%if .LockType%>if row.LockVersion!=version{return <%.Model%>{},<%if .SQLite%>sqlite<%else%>record<%end%>.ErrStale}
+ <%if not (or .References .Unique)%>return <%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,db,func(tx <%template "inputTx" .%>)(<%$model%>,error){<%end%>
+ row,err:=<%$table%>.Where(<%$table%>.ID.Eq(id))<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)
+ if err!=nil{return <%$model%>{},err}
+ <%if .LockType%>if row.LockVersion!=version{return <%$model%>{},<%if .SQLite%>sqlite<%else%>record<%end%>.ErrStale}
  <%end%><%range .Fields%>row.<%.Name%>=in.<%.Name%>
- <%end%>if !<%.Relation%>.Changes(*row).Any(){return *row,nil}
- return <%if .Unique%><%.Scope%>Result(<%end%><%.Relation%>.Save(ctx,tx,*row)<%if .Unique%>)<%end%>
+ <%end%>if !<%$table%>.Changes(*row).Any(){return *row,nil}
+ return <%if .Unique%><%.Scope%>Result(<%end%><%$table%>.Save(ctx,tx,*row)<%if .Unique%>)<%end%>
  <%if not (or .References .Unique)%>})<%end%>
 }
 
-<%if .Unique%>func <%.Scope%>Result(row <%.Model%>,err error)(<%.Model%>,error){
- <%range .Unique%>if <%if $.SQLite%>sqlite<%else%>record<%end%>.UniqueConflict(err,"<%$.Table%>",<%$.Relation%>.<%.Query%>){
-  var issues model.Errors[<%$.Model%>]
-  issues.AddCode(<%$.Relation%>.<%.Query%>,"taken","<%.Label%> is already in use.")
+<%if .Unique%>func <%.Scope%>Result(row <%$model%>,err error)(<%$model%>,error){
+ <%range .Unique%>if <%if $.SQLite%>sqlite<%else%>record<%end%>.UniqueConflict(err,"<%$.Table%>",<%$table%>.<%.Query%>){
+  var issues model.Errors[<%$model%>]
+  issues.AddCode(<%$table%>.<%.Query%>,"taken","<%.Label%> is already in use.")
   return row,issues.Err()
  }
  <%end%>return row,err
