@@ -5,7 +5,7 @@ cache pg=TestPostgresShards sqlite=TestSQLiteShards fault=TestConditionalWriteRe
 cache/memory sqlite=TestPrivateConnections fault=TestCanceledOpen
 calendar fuzz
 cmd/grail pg=TestSchemaOutput fuzz leak
-examples/campfire
+examples/campfire leak
 examples/campfire/accounts
 examples/campfire/chat model=TestRoomSchedule leak
 examples/campfire/cmd/demo

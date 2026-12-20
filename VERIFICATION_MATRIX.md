@@ -44,7 +44,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | Package | Tests | Live | PG | SQLite | Fault | Transport | Binary | Fuzz | Leak | Model | Formal | Controls | Zero |
 |---|---:|---:|---|---|---|---|---:|---|---|---|---:|---:|
 | `cmd/grail` | 90 | 9 | ✓ | — | — | — | — | 1 | ✓ | — | — | 1 | 0 |
-| `examples/campfire` | 5 | 0 | — | — | — | — | — | 0 | — | — | — | 0 | 1 |
+| `examples/campfire` | 5 | 0 | — | — | — | — | — | 0 | ✓ | — | — | 0 | 1 |
 | `examples/campfire/accounts` | 37 | 0 | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
 | `examples/campfire/chat` | 127 | 1 | — | — | — | — | — | 0 | ✓ | ✓ | — | 1 | 0 |
 | `examples/campfire/cmd/demo` | 2 | 0 | — | — | — | — | — | 0 | — | — | — | 0 | 1 |
