@@ -54,13 +54,14 @@ function run(cwd,script,env=process.env) {
 // Run the reader's test, make the suggested edit and check the reason for failure.
 function checkTestEdit(app,path,[source,command],edit,expected) {
   const file=join(app,path)
+  const env=shopEnv(app)
   writeFileSync(file,source)
-  run(app,command)
+  run(app,command,env)
   const changed=edit(source)
   assert.notEqual(changed,source,path)
   writeFileSync(file,changed)
   try {
-    const result=spawnSync("sh",["-ec",command],{cwd:app,encoding:"utf8"})
+    const result=spawnSync("sh",["-ec",command],{cwd:app,env,encoding:"utf8"})
     assert.equal(result.status,1,result.stderr)
     assert.match(result.stdout,expected)
   } finally {
@@ -125,7 +126,8 @@ async function tutorial(page) {
     await checkLayout(page,products)
   })
   await checkRoutes(page,serve)
-  await checkValidation(page,serve)
+  const [validate,scan,readScan,runScan,modelImport,translate]=chapter("forms",6)
+  await checkValidation(page,serve,validate,modelImport,translate)
   run(shop,verify)
   const [index, low, lowTest, runLow] = chapter("queries",4)
   const controller = readFileSync(join(shop,"web/controllers/products_controller.go"),"utf8")
@@ -189,6 +191,7 @@ async function tutorial(page) {
   for (const app of shops) {
     const env=shopEnv(app)
     run(app,parcels,env)
+    checkScanner(app,scan,readScan,runScan)
     await withServer("exec "+serve,origin=>checkParcels(page,origin),app,env)
   }
   checkReviews()
@@ -318,6 +321,16 @@ async function tutorial(page) {
   await checkStockChannel(page,serve,password)
 }
 
+function checkScanner(app,scan,checks,command) {
+  const path="web/parcels_test.go"
+  const source=readFileSync(join(app,path),"utf8")
+    .replace(/values := webtest.ExampleValues.*/,line=>line+"\n"+scan)
+    .replace('client.Get(path, 200)\n\tclient.Get(path+"/edit", 200)',checks)
+  assert.ok(source.includes(scan) && source.includes(checks))
+  checkTestEdit(app,path,[source,command],
+    code=>code.replace('.123456")','.123")'),/form control "parcel\[scanned_at\]" does not match/)
+}
+
 async function checkParcels(page,origin) {
   const fill = async (barcode,weight) => {
     await page.goto(origin+"/parcels/new")
@@ -325,6 +338,9 @@ async function checkParcels(page,origin) {
     await page.getByLabel("Depot").fill("West")
     await page.getByLabel("Manifest").fill("4294967296")
     await page.getByLabel("Weight").fill(weight)
+    const when=page.getByLabel("Scanned at (UTC)")
+    assert.equal(await when.getAttribute("type"),"datetime-local")
+    await when.fill("2026-12-18T14:30")
   }
   const submit = async status => {
     const sent=page.waitForResponse(r=>r.request().method()==="POST")
@@ -334,10 +350,15 @@ async function checkParcels(page,origin) {
   await fill("0071","0.25")
   await submit(303)
   await page.getByText("4294967296",{exact:true}).waitFor()
+  await page.getByText("2026-12-18T14:30:00Z",{exact:true}).waitFor()
+  await page.getByRole("link",{name:"Edit Parcel"}).click()
+  const scanned=page.getByLabel("Scanned at (UTC)")
+  assert.equal(await scanned.inputValue(),"2026-12-18T14:30")
   await fill("0071","0.75")
   await submit(422)
   await page.getByText("Barcode is already in use.",{exact:true}).waitFor()
   assert.equal(await page.getByLabel("Weight").inputValue(),"0.75")
+  assert.equal(await scanned.inputValue(),"2026-12-18T14:30")
   await page.getByLabel("Barcode").fill("0072")
   await submit(303)
   await page.getByText("0072",{exact:true}).waitFor()
@@ -345,9 +366,23 @@ async function checkParcels(page,origin) {
   await page.getByRole("link",{name:"Edit Parcel"}).click()
   await page.getByLabel("Barcode").fill("0071")
   await submit(422)
+  await page.getByText("Barcode is already in use.",{exact:true}).waitFor()
   await page.goto(saved)
   await page.getByText("0072",{exact:true}).waitFor()
   await page.getByText("0.75",{exact:true}).waitFor()
+
+  // A scanner can submit an offset and more precision than a native control accepts.
+  await page.getByRole("link",{name:"Edit Parcel"}).click()
+  await scanned.evaluate(field=>field.type="text")
+  await scanned.fill("2024-02-29T23:40:30.123456-04:00")
+  await submit(303)
+  const instant=page.getByText("2024-03-01T03:40:30.123456Z",{exact:true})
+  await instant.waitFor()
+  await page.getByRole("link",{name:"Edit Parcel"}).click()
+  assert.equal(await scanned.evaluate(field=>field.type),"text")
+  assert.equal(await scanned.inputValue(),"2024-03-01T03:40:30.123456")
+  await submit(303)
+  await instant.waitFor()
 }
 
 function checkShelf(move,assertions,command) {
@@ -398,7 +433,9 @@ try {
     await withServer("exec ./guides",async address=>{
       origin=address
       examples=await readSite(browser,origin)
-      const context=await browser.newContext({colorScheme:"light",permissions:["clipboard-write","clipboard-read"]})
+      const context=await browser.newContext({
+        colorScheme:"light",timezoneId:"America/Toronto",permissions:["clipboard-write","clipboard-read"]
+      })
       const page=await context.newPage()
       page.setDefaultTimeout(6000)
       process.env.SHOP=shop
@@ -592,8 +629,7 @@ function checkStockView() {
   }
 }
 
-async function checkValidation(page,serve) {
-  const [validate,model,translate]=chapter("forms",3)
+async function checkValidation(page,serve,validate,model,translate) {
   const file=join(shop,"domain/product.go")
   const source=readFileSync(file,"utf8")
   const updated=source.replace(/func \(in ProductInput\) Validate[^]*?\n}/,validate)

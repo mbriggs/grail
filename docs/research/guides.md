@@ -320,6 +320,25 @@ The generated shop and blog keep their own markup. Removing the title
 assignment in the blog failed the test. A text match cannot establish
 visual placement or visibility, which the browser checks separately.
 
+ONCE’s custom emoji test uses `assert_field` to check a draft. A fresh
+reader testing a [parcel scan](../../examples/guides/web/content/forms.md)
+had to search the response for a value and initially required an explicit
+`type="text"`. The server can omit that attribute. `webtest.AssertValue`
+replaced the import and three-line check with one named field assertion.
+The reader reran the exercise, caught a truncated timestamp and restored
+it. Stockroom now checks which field retained each rejected value. Its
+raw HTML checks still test escaping. Four mutations caught wrong names,
+duplicates, trimmed spaces and hidden inputs.
+
+At `bcd4eb82`, the optional assertion added 47 net framework lines and
+59 test lines. The generator, request count and SQL stayed unchanged.
+The test helper archive grew from 304,278 to 318,012 bytes. Four
+alternating warm parcel test edits had medians of 1.24 and 1.05 s on
+a shared machine. Parsing four controls cost 80 allocations (7,400 B)
+on a match and 83 (7,464 B) on a mismatch. The old substring check
+used one (224 B) but accepted the right value in the wrong field.
+This cost is confined to tests.
+
 ## Application layout and routing
 
 Rails’ Getting Started explains the directory tree. Its Routing guide
@@ -357,6 +376,11 @@ stock warning check in Chromium. The clipboard kept the exact source.
   the generated model translates that index conflict. On both databases,
   the browser got 422 on duplicate creation and on an edit. The form kept
   the unsaved weight. A reload showed the original barcode.
+- Action View’s `DatetimeLocalField` formats wall time with optional
+  seconds. Grail labels the generated control UTC and displays finer
+  fractions in a text box. With Chromium in Toronto, both generated
+  shops kept a scan at 14:30 UTC and converted a second scan across
+  midnight. Editing and resaving preserved all six fractional digits.
 - Action View Overview and Layouts and Rendering explain which data
   a partial receives. Follow the shop’s product, form, submission and
   rendered page through their templates. Campfire’s three frame IDs

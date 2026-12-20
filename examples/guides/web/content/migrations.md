@@ -115,7 +115,9 @@ Try this in either shop. Stop the server first. For PostgreSQL, keep
 [Start on PostgreSQL](#postgresql).
 
 ```bash
-bin/grail generate scaffold Parcel barcode:string:uniq depot:string:index manifest:bigint weight:float lock_version:integer
+bin/grail generate scaffold Parcel \
+    barcode:string:uniq depot:string:index manifest:bigint \
+    weight:float scanned_at:datetime lock_version:integer
 bin/grail db:migrate
 if [ -n "$GRAIL_APP_TEST_URL" ]; then
     DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:prepare
@@ -138,6 +140,11 @@ these values.
 | Depot | `West` | A string identifies the same location on many parcels. |
 | Manifest | `4294967296` | A `bigint` fits a whole number beyond the range of a PostgreSQL `integer`. |
 | Weight | `0.25` | A `float` suits an approximate measurement in kilograms. |
+| Scanned at (UTC) | December 18, 2026 at 14:30 | A `datetime` records the instant of the scan. |
+
+The parcel page shows `2026-12-18T14:30:00Z`. The final `Z` means UTC.
+Choose **Edit Parcel**. The [time field](/guides/forms#time) still shows
+14:30, even if your computer uses a different time zone.
 
 Open the new parcel form again. Use the same values with a weight of
 `0.75`. When you save, look for **Barcode is already in use.** The form

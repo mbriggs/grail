@@ -62,6 +62,59 @@ For a request with its own fields, such as a search form, put `form` tags on the
 
 If two actions share a struct but allow different edits, give each action its own [params.Permit](https://pkg.go.dev/github.com/mbriggs/grail/params#Permit) selection. [Campfire registration](https://github.com/mbriggs/grail/blob/main/examples/campfire/web/controllers/authentication/registration_controller.go) accepts an email address on ordinary sign-up. Once the visitor has verified an address, the server supplies it and the form can change only the name, password and photo.
 
+## Record a delivery day or a scan time {#time}
+
+A seller promises delivery on March 1. Use `deliver_on:date` for that
+promise. March 1 stays March 1 wherever the customer opens the form.
+
+For the [depot scan](/guides/migrations#barcodes), use
+`scanned_at:datetime`. The scaffold adds `control:"timestamp"` to a
+`time.Time` field and puts **UTC** in its label. The browser sends
+`2026-12-18T14:30` without a time zone. Grail reads that as 14:30 UTC.
+To schedule pickup at 14:30 **in Toronto**, you also need the
+[depot’s time zone](/guides/calendar#clock).
+
+On PostgreSQL, `datetime` creates a `timestamptz` column. Use
+`timestamp` for a column that stores no time zone. Both generated forms
+use UTC and reject values that need more than six fractional digits.
+SQLite uses `DATETIME` and `TIMESTAMP` and accepts up to nine digits.
+
+## Keep the scanner’s precision {#scanner}
+
+A scanner sends a reading just before midnight on February 29. It
+includes a UTC offset and six fractional digits. The browser’s date
+picker only accepts three digits, so send the reading from a test.
+
+In the [parcel shop](/guides/migrations#barcodes), open
+`web/parcels_test.go`. Add this line just after
+`values := webtest.ExampleValues(t, page, "parcel")`.
+
+```go
+values.Set("parcel[scanned_at]", "2024-02-29T23:40:30.123456-04:00")
+```
+
+Find the two calls to `client.Get` for `path` and `path+"/edit"`.
+Replace those two lines with these checks.
+
+```go
+webtest.AssertText(t, client.Get(path, 200), "2024-03-01T03:40:30.123456Z")
+edit := client.Get(path+"/edit", 200)
+webtest.AssertValue(t, edit, "parcel[scanned_at]", "2024-03-01T03:40:30.123456")
+```
+
+```bash
+go test -count=1 -v ./web -run '^TestParcels$'
+```
+
+[params.Timestamp](https://pkg.go.dev/github.com/mbriggs/grail/params#Timestamp)
+converts the reading to March 1 in UTC. The parcel page displays the
+`Z`. The edit form labels the field **UTC** and uses a text box so a
+packer can save a new weight without rounding the scan time.
+
+Try shortening just the expected edit value to `.123`. The check names
+`parcel[scanned_at]` even if another field happens to contain the value
+you expected. Restore all six digits and run the test again.
+
 ## Edit several rows together {#children}
 
 The warehouse sells mugs in packs. A seller changes the size of a carton and adds a barcode to a tray in the same form. How does the server know which pack owns the barcode?
