@@ -79,13 +79,14 @@ shelf := func() *string {
 	}
 	return row.Shelf
 }
-values.Del("product[shelf]")
-post(path, values, 422)
+location := values.Clone()
+location.Del("product[shelf]")
+post(path, location, 422)
 if got := shelf(); got == nil || *got != "A7" {
 	t.Fatal("an incomplete form changed the shelf")
 }
-values.Set("product[shelf]", "")
-post(path, values, 303)
+location.Set("product[shelf]", "")
+post(path, location, 303)
 if shelf() != nil {
 	t.Fatal("expected SQL NULL after clearing the shelf")
 }

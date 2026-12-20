@@ -23,17 +23,20 @@ In the SQLite shop, insert the following after the `webtest.AssertText` call tha
 
 ```go
 const count = "product[inventory_count]"
-values.Set(count, "500")
-post(path, values, 303)
+stock := values.Clone()
+stock.Set(count, "500")
+post(path, stock, 303)
 webtest.AssertText(t, client.Get(path, 200), "500")
 
 for _, tooMany := range []string{"501", "4294967296"} {
-	values.Set(count, tooMany)
-	form := post(path, values, 422)
+	stock.Set(count, tooMany)
+	form := post(path, stock, 422)
 	webtest.AssertText(t, form, "Shelf capacity is 500 units.")
 	webtest.AssertText(t, client.Get(path, 200), "500")
 }
 ```
+
+[Clone](https://pkg.go.dev/net/url#Values.Clone) gives the stock check its own form values. Otherwise the last rejected count would also go out with the next [shelf edit](/guides/migrations#clear).
 
 Run the same test again. Expect `POST returned 303, want 422`. The test client reports the POST it sent. Grail reads `_method` and follows the PATCH route to `Update`. The redirect tells you the shop accepted 501 units.
 
