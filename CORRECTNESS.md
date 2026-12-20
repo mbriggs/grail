@@ -286,8 +286,10 @@ offline children. With `GRAIL_TEST_URL` set, replay with
 
 `bin/verify fuzz` [lists compiled targets](tools/testlog/fuzz.go)
 using `go test -json -list '^Fuzz'` and fuzzes each for five seconds by
-default. It requires an exact match with [the per-package manifest](tools/testlog/fuzz.txt) and positive executions in the Go
-fuzzer's progress report. An unmatched name or a run that only gathers
+default. It checks [the target manifest](tools/testlog/fuzz.txt) and the
+[seed inventory](tools/testlog/seeds.txt). The runner subtracts Go’s
+warmup corpus size from the execution count and requires a positive
+remainder. An unmatched name or a run that only gathers
 baseline coverage fails even when Go exits successfully. Increase
 `GRAIL_FUZZTIME` if the existing corpus takes longer. Mutation runs use Go's text log
 without the race detector. Full mode runs seeds under the race detector.

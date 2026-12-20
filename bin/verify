@@ -79,6 +79,7 @@ if [ "$mode" = fuzz ]; then
     esac
 
     targets="$tmp/fuzz-targets"
+    go test -count=1 -run '^TestVerificationContracts$' ./tools/testlog
     go build -o "$tmp/testlog" ./tools/testlog
     if ! go test -vet=off -json -list '^Fuzz' github.com/mbriggs/grail/... >"$tmp/list.events"; then
         "$tmp/testlog" <"$tmp/list.events" || true
@@ -101,8 +102,8 @@ if [ "$mode" = fuzz ]; then
             log="$tmp/fuzz-${i}.log"
             # An unmatched -fuzz regexp and a seed-only run can both exit 0.
             if wait "$pid" && ! grep -q 'no tests to fuzz' "$log" &&
-                grep -Eq '^fuzz: elapsed: .*execs: [1-9][0-9]* ' "$log"; then
-                echo "ok   $label"
+                mutations=$("$tmp/testlog" -fuzz-count <"$log"); then
+                echo "ok   $label ($mutations executions after corpus replay)"
             else
                 echo "FAIL $label (failed or no mutations executed)" >&2
                 cat "$log" >&2

@@ -54,21 +54,26 @@ func run(args []string, in io.Reader, out, diagnostics io.Writer) int {
 	flags.SetOutput(diagnostics)
 	var requireFlag string
 	var repeat int
-	var noSkips, fuzz, external bool
+	var noSkips, fuzz, progress, external bool
 	flags.StringVar(&requireFlag, "require", "", "space-separated package.TestName requirements")
 	flags.IntVar(&repeat, "repeat", 1, "expected passing runs per required test")
 	flags.BoolVar(&noSkips, "no-skips", false, "treat every skipped test as unexpected")
 	flags.BoolVar(&fuzz, "list-fuzz", false, "extract targets from go test -json -list '^Fuzz'")
+	flags.BoolVar(&progress, "fuzz-count", false, "count Go fuzz executions after corpus replay")
 	flags.BoolVar(&external, "external", false, "require live reference comparisons and reject every skip")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
-	if flags.NArg() > 0 || fuzz && flags.NFlag() != 1 {
+	if flags.NArg() > 0 || (fuzz || progress) && flags.NFlag() != 1 {
 		flags.Usage()
 		return 2
 	}
-	if fuzz {
-		if err := listFuzz(in, out); err != nil {
+	if fuzz || progress {
+		command := listFuzz
+		if progress {
+			command = countFuzz
+		}
+		if err := command(in, out); err != nil {
 			_, _ = fmt.Fprintln(diagnostics, err)
 			return 1
 		}

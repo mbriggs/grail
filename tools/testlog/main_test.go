@@ -272,6 +272,20 @@ func TestPackageSkips(t *testing.T) {
 }
 
 func TestFuzzDiscovery(t *testing.T) {
+	t.Run("mutation count", func(t *testing.T) {
+		const warmup = "fuzz: elapsed: 0s, gathering baseline coverage: 15/15 completed, now fuzzing with 1 workers\n"
+		const calls = "fuzz: elapsed: 1s, execs: 15 (15/sec), new interesting: 0 (total: 15)\n"
+		const more = "fuzz: elapsed: 5s, execs: 28 (3/sec)\n"
+		for _, input := range []string{warmup, more, warmup + calls, warmup + warmup + more, strings.Replace(warmup, "15/", "14/", 1) + more} {
+			if err := countFuzz(strings.NewReader(input), io.Discard); err == nil {
+				t.Errorf("accepted incomplete run %q", input)
+			}
+		}
+		var out bytes.Buffer
+		if code := run([]string{"-fuzz-count"}, strings.NewReader(warmup+calls+more), &out, io.Discard); code != 0 || out.String() != "13\n" {
+			t.Fatalf("expected 13 mutations, got %q, exit status %d", out.String(), code)
+		}
+	})
 	in := `{"Action":"start","Package":"grail/a"}
 {"Action":"output","Package":"grail/b","Output":"FuzzΔ_1\n"}
 {"Action":"output","Package":"grail/a","Output":"Fuzz is disabled\n"}
