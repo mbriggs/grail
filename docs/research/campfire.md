@@ -589,25 +589,22 @@ operational evidence.
 
 ### Firefox media recheck
 
-With the Playwright browser path and module set locally, run
+Use the installed browser directory for `PLAYWRIGHT_BROWSERS_PATH` and
+set `GRAIL_PLAYWRIGHT` to the matching module. The [Campfire checks](../../examples/campfire/README.md#check-media-playback)
+also cover the worker's video output and voice recording.
 
 ```sh
-ONCE_MEDIA_BROWSER=firefox go test -count=1 -v ./examples/campfire/web \
-  -run '^TestBrowser(MessageMedia|VoiceNotes)$|^TestBrowserMessageFiles$/^upload_and_manage$'
+for engine in webkit firefox; do
+  ONCE_MEDIA_BROWSER=$engine go test -race -count=1 ./examples/campfire/web \
+    -run '^TestBrowser(MessageMedia|VoiceNotes)$|^TestBrowserMessageFiles$/^(upload_and_manage|touch_sharing)$|^TestBrowserComposer$/^boosts_and_emoji$' || exit 1
+done
 ```
 
-On the same Mac with unchanged tests, Firefox 142.0.1 (Playwright
-1.56.1, build 1495) and WebKit (Playwright 1.65.1, build 2388) passed
-all three scenarios. Firefox 159 (Playwright 1.65.1, build 1572) passed
-upload management and played the worker's MP4 before timing out on
-MP3 playback. The voice test recorded and posted a synthetic stream
-but timed out waiting for the uploaded note to play.
-
-Plain audio elements on fresh pages reproduced the difference without
-Campfire. Firefox 142 decoded and played two-second mono MP3, PCM WAV
-and Ogg Opus data URLs. Build 1572 stayed at metadata with time zero
-for all three formats in both visible and headless windows. For MP3,
-`OfflineAudioContext.decodeAudioData` was still pending after ten
-seconds and playback had not advanced fifteen seconds after a click.
-The failure depends on the browser and automation build. Its cause
-remains open. Keep the playback assertions on current builds.
+On macOS, Firefox 159 (Playwright 1.65.1, build 1572) stalled on an MP3
+when Playwright launched it through a symlink to `firefox-1572`. On a
+page with just an audio control, two fresh launches through the link
+loaded metadata but stayed at time zero. Two launches from the install
+directory played the clip to the end. Both paths resolved to the same
+executable. Campfire reproduced the same difference. With the direct
+path, Firefox and WebKit (build 2388) passed all five scenarios with
+the original assertions and timeouts. The tests use synthetic audio.

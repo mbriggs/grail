@@ -1203,6 +1203,11 @@ Playwright module path. Install its Firefox and WebKit builds and run
 from Grail's root on a host with H.264 playback support. The test uses
 FFmpeg's libmp3lame encoder to generate a two-second mono MP3.
 
+If Firefox loads the audio duration but playback never starts on macOS,
+point `PLAYWRIGHT_BROWSERS_PATH` at the directory where Playwright installed
+the browsers. A symbolic link to the `firefox-*` directory can cause this
+stall even when it resolves to the same executable.
+
 ```sh
 for engine in firefox webkit; do
   ONCE_MEDIA_BROWSER=$engine go test -count=1 ./examples/campfire/web \
