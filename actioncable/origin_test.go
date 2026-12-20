@@ -210,7 +210,7 @@ func TestAuthenticationOccupiesBoundedConnectionSlot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer first.CloseNow()
+	defer func() { _ = first.CloseNow() }()
 	select {
 	case <-entered:
 	case <-ctx.Done():
@@ -218,7 +218,7 @@ func TestAuthenticationOccupiesBoundedConnectionSlot(t *testing.T) {
 	}
 	second, res, err := websocket.Dial(ctx, s.URL, opts)
 	if second != nil {
-		second.CloseNow()
+		_ = second.CloseNow()
 	}
 	if err == nil || res == nil || res.StatusCode != http.StatusServiceUnavailable {
 		t.Fatal(res, err)

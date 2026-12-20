@@ -174,6 +174,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	commands := make(chan command)
 	reader.Go(func() { c.read(commands) })
+	c.probe = make(chan struct{})
+	reader.Go(c.monitorPongs)
 	err = c.serve(r.WithContext(ctx), connect, s.connectTimeout(), period, commands)
 	if err == nil || c.writeFailed || websocket.CloseStatus(err) != -1 {
 		return
@@ -255,6 +257,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 
 type session struct {
 	writeFailed bool
+	probe       chan struct{}
 	ctx         context.Context
 	cancel      context.CancelCauseFunc
 	ws          *websocket.Conn
@@ -317,7 +320,7 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 	stop := context.AfterFunc(authCtx, func() {
 		if errors.Is(authCtx.Err(), context.DeadlineExceeded) {
 			c.cancel(context.DeadlineExceeded)
-			c.ws.CloseNow()
+			_ = c.ws.CloseNow()
 		}
 	})
 	defer stop()
@@ -376,14 +379,12 @@ func (c *session) eventLoop(conn Connection, period time.Duration, commands <-ch
 			if err := conn.checkSession(c.ctx, &checked); err != nil {
 				return err
 			}
-			pingCtx, pingCancel := context.WithTimeout(c.ctx, 5*time.Second)
-			err := c.ws.Ping(pingCtx)
-			pingCancel()
-			if err != nil {
-				return err
-			}
 			if err := c.write(map[string]any{"type": "ping", "message": now.Unix()}); err != nil {
 				return err
+			}
+			select {
+			case c.probe <- struct{}{}:
+			default: // A previous probe is still outstanding.
 			}
 		case cmd := <-commands:
 			if c.ctx.Err() != nil {
@@ -398,6 +399,29 @@ func (c *session) eventLoop(conn Connection, period time.Duration, commands <-ch
 			}
 			if err := c.deliver(e); err != nil {
 				return err
+			}
+		}
+	}
+}
+
+// Waiting for a pong in the event loop can block the reader handing off
+// the command immediately ahead of it. Keep one probe in flight and allow
+// the final disconnect frame to use the socket during shutdown.
+func (c *session) monitorPongs() {
+	for {
+		select {
+		case <-c.ctx.Done():
+			return
+		case <-c.probe:
+			if c.ctx.Err() != nil {
+				return
+			}
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(c.ctx), 5*time.Second)
+			err := c.ws.Ping(ctx)
+			cancel()
+			if err != nil {
+				c.cancel(err)
+				return
 			}
 		}
 	}
