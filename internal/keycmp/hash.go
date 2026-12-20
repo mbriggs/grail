@@ -3,7 +3,6 @@ package keycmp
 
 import (
 	"cmp"
-	"encoding/binary"
 	"hash/maphash"
 	"math"
 	"math/big"
@@ -66,35 +65,23 @@ func equalValue(a, b reflect.Value, depth int) bool {
 			return x == y
 		}
 	}
+	return equalKind(a, b, depth)
+}
+
+func equalKind(a, b reflect.Value, depth int) bool {
 	switch a.Kind() {
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return a.Int() == b.Int()
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		return a.Uint() == b.Uint()
-	case reflect.String:
-		return a.String() == b.String()
-	case reflect.Bool:
-		return a.Bool() == b.Bool()
+	case reflect.Invalid:
+		return true
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
+		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr,
+		reflect.String, reflect.Bool:
+		return a.Equal(b)
 	case reflect.Float32, reflect.Float64:
 		return cmp.Compare(a.Float(), b.Float()) == 0
 	case reflect.Interface:
 		return equalValue(a.Elem(), b.Elem(), depth+1)
 	case reflect.Array, reflect.Slice:
-		if a.Kind() == reflect.Slice && a.IsNil() != b.IsNil() {
-			return false
-		}
-		if a.Len() != b.Len() {
-			return false
-		}
-		if depth >= 64 && a.CanInterface() && b.CanInterface() {
-			return reflect.DeepEqual(a.Interface(), b.Interface())
-		}
-		for i := 0; i < a.Len(); i++ {
-			if !equalValue(a.Index(i), b.Index(i), depth+1) {
-				return false
-			}
-		}
-		return true
+		return equalSequence(a, b, depth)
 	case reflect.Struct:
 		for i := 0; i < a.NumField(); i++ {
 			if !equalValue(a.Field(i), b.Field(i), depth+1) {
@@ -102,12 +89,43 @@ func equalValue(a, b reflect.Value, depth int) bool {
 			}
 		}
 		return true
-	default:
-		if a.CanInterface() && b.CanInterface() {
-			return reflect.DeepEqual(a.Interface(), b.Interface())
-		}
-		return reflect.DeepEqual(a, b)
+	case reflect.Complex64, reflect.Complex128, reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.UnsafePointer:
+		return equalOpaque(a, b)
 	}
+	return false
+}
+
+func equalSequence(a, b reflect.Value, depth int) bool {
+	if a.Kind() == reflect.Slice && a.IsNil() != b.IsNil() {
+		return false
+	}
+	if a.Len() != b.Len() {
+		return false
+	}
+	if depth >= 64 && a.CanInterface() && b.CanInterface() {
+		return reflect.DeepEqual(a.Interface(), b.Interface())
+	}
+	for i := 0; i < a.Len(); i++ {
+		if !equalValue(a.Index(i), b.Index(i), depth+1) {
+			return false
+		}
+	}
+	return true
+}
+
+func equalOpaque(a, b reflect.Value) bool {
+	if a.CanInterface() && b.CanInterface() {
+		return reflect.DeepEqual(a.Interface(), b.Interface())
+	}
+	// Opaque fields cannot be converted to interfaces. Compare their
+	// values where Go permits it, and handle maps and functions explicitly.
+	if a.Kind() == reflect.Map {
+		return a.Pointer() == b.Pointer()
+	}
+	if a.Kind() == reflect.Func {
+		return a.IsNil() && b.IsNil()
+	}
+	return a.Equal(b)
 }
 
 // Hash selects candidates for Equal. Native numeric keys contain
@@ -137,11 +155,15 @@ func hashValue(h *maphash.Hash, v reflect.Value, depth int) {
 			return
 		}
 		if n, ok := numeric(v); ok {
-			writeLength(h, len(n))
-			h.WriteString(n)
+			maphash.WriteComparable(h, len(n))
+			_, _ = h.WriteString(n)
 			return
 		}
 	}
+	hashKind(h, v, depth)
+}
+
+func hashKind(h *maphash.Hash, v reflect.Value, depth int) {
 	switch v.Kind() {
 	case reflect.Pointer:
 		if v.Type() == reflect.TypeFor[*big.Int]() {
@@ -156,8 +178,8 @@ func hashValue(h *maphash.Hash, v reflect.Value, depth int) {
 	case reflect.Slice, reflect.Array:
 		hashSequence(h, v, depth)
 	case reflect.String:
-		writeLength(h, len(v.String()))
-		h.WriteString(v.String())
+		maphash.WriteComparable(h, len(v.String()))
+		_, _ = h.WriteString(v.String())
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		maphash.WriteComparable(h, v.Int())
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
@@ -174,13 +196,8 @@ func hashValue(h *maphash.Hash, v reflect.Value, depth int) {
 	}
 }
 
-func writeLength(h *maphash.Hash, n int) {
-	var b [8]byte
-	binary.LittleEndian.PutUint64(b[:], uint64(n))
-	h.Write(b[:])
-}
 func hashSequence(h *maphash.Hash, v reflect.Value, depth int) {
-	writeLength(h, v.Len())
+	maphash.WriteComparable(h, v.Len())
 	if v.Type().Elem().Kind() == reflect.Interface {
 		// A custom []any can contain itself multiple times.
 		maphash.WriteComparable(h, v.Len())

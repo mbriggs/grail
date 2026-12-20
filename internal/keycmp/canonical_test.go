@@ -28,3 +28,32 @@ func TestCanonicalKeys(t *testing.T) {
 		t.Fatal("component boundaries lost")
 	}
 }
+
+func TestCompositeKeys(t *testing.T) {
+	type opaque struct {
+		label    string
+		active   bool
+		number   uint64
+		metadata map[string]string
+		callback func()
+		target   *int
+	}
+	n := 3
+	x := opaque{"label", true, 42, map[string]string{"a": "b"}, nil, &n}
+	y := x
+	if !keycmp.Equal(x, y) || keycmp.Hash([]opaque{x}) != keycmp.Hash([]opaque{y}) {
+		t.Fatal("copied key differs")
+	}
+	y.target = nil
+	if keycmp.Equal(x, y) {
+		t.Fatal("distinct pointer fields matched")
+	}
+	y = x
+	y.callback = func() {}
+	if keycmp.Equal(x, y) {
+		t.Fatal("non-nil function matched")
+	}
+	if !keycmp.Equal(map[string]int{"k": 1}, map[string]int{"k": 1}) {
+		t.Fatal("equivalent maps differ")
+	}
+}
