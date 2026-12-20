@@ -168,7 +168,7 @@ func TestBucketListing(t *testing.T) {
 }
 
 func TestBucketDownload(t *testing.T) {
-	for _, mode := range []string{"range", "head", "lost", "truncated", "changed", "redirect", "encoded", "digest"} {
+	for _, mode := range []string{"range", "head", "lost", "truncated", "changed", "duplicate", "redirect", "encoded", "digest"} {
 		t.Run(mode, func(t *testing.T) {
 			upload := storage.DirectUpload{Size: 5, Digest: sha256.Sum256([]byte("other"))}
 			b := testBucket(t, func(w http.ResponseWriter, r *http.Request) {
@@ -193,6 +193,8 @@ func TestBucketDownload(t *testing.T) {
 					return
 				case "changed":
 					w.Header().Set("ETag", `"two"`)
+				case "duplicate":
+					w.Header().Add("ETag", `"one"`)
 				case "redirect":
 					http.Redirect(w, r, "/private", http.StatusFound)
 					return
@@ -240,6 +242,8 @@ func TestBucketDownload(t *testing.T) {
 }
 
 func TestBucketValidation(t *testing.T) {
+	t.Run("headers", testBucketHeaders)
+	t.Run("transport", testBucketTransport)
 	b := testBucket(t, func(w http.ResponseWriter, r *http.Request) { t.Error("unexpected request", r.URL) })
 	for _, base := range []string{"/bucket", "http://host?q=1", "http://x@y", "mailto:me", "https://host/#path"} {
 		invalid := b
@@ -254,6 +258,88 @@ func TestBucketValidation(t *testing.T) {
 		if err := invalid.Remove(t.Context(), bucketKey); !errors.Is(err, fs.ErrInvalid) {
 			t.Error(prefix, err)
 		}
+	}
+}
+
+func testBucketHeaders(t *testing.T) {
+	digest := sha256.Sum256([]byte("x"))
+	sum := base64.StdEncoding.EncodeToString(digest[:])
+	for _, mode := range []string{"missing", "empty", "weak", "quoted", "duplicate", "checksum", "encoded", "failure"} {
+		t.Run(mode, func(t *testing.T) {
+			b := testBucket(t, func(w http.ResponseWriter, _ *http.Request) {
+				h := w.Header()
+				h.Set("Content-Length", "1")
+				h.Set("ETag", `"one"`)
+				h.Set("X-Amz-Checksum-Sha256", sum)
+				switch mode {
+				case "missing":
+					h.Del("ETag")
+				case "empty":
+					h.Set("ETag", `""`)
+				case "weak":
+					h.Set("ETag", `W/"one"`)
+				case "quoted":
+					h.Set("ETag", `"one"two"`)
+				case "duplicate":
+					h.Add("ETag", `"one"`)
+				case "checksum":
+					h.Add("X-Amz-Checksum-Sha256", sum)
+				case "encoded":
+					h.Set("Content-Encoding", "gzip")
+				case "failure":
+					w.WriteHeader(http.StatusServiceUnavailable)
+				}
+			})
+			err := b.Verify(t.Context(), bucketKey, 1, digest)
+			if err == nil {
+				t.Fatal("accepted invalid HEAD response")
+			}
+			if mode == "checksum" && (!errors.Is(err, storage.ErrInvalidUpload) || !strings.Contains(err.Error(), "stored size or checksum does not match")) {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+type brokenReply struct {
+	io.Reader
+	err    error
+	closes int
+}
+
+func (r *brokenReply) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Body != nil {
+		if err := req.Body.Close(); err != nil {
+			return nil, err
+		}
+	}
+	if r.err != nil {
+		return nil, r.err
+	}
+	return &http.Response{StatusCode: http.StatusOK, Body: r}, nil
+}
+
+func (r *brokenReply) Close() error {
+	r.closes++
+	return io.ErrClosedPipe
+}
+
+func testBucketTransport(t *testing.T) {
+	ctx := t.Context()
+	reply := &brokenReply{Reader: http.NoBody, err: io.ErrUnexpectedEOF}
+	b := storage.Bucket{URL: "https://example.test", KeyPrefix: "photo-", Limit: 1, Transport: reply}
+	if _, err := b.Stat(ctx, bucketKey); !errors.Is(err, reply.err) {
+		t.Fatal(err)
+	}
+	reply.err = nil
+	if _, err := b.Stat(ctx, bucketKey); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatal(err)
+	}
+	if created, err := b.Put(ctx, bucketKey, []byte("x")); created || !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatal(created, err)
+	}
+	if err := b.Remove(ctx, bucketKey); !errors.Is(err, io.ErrClosedPipe) || reply.closes != 3 {
+		t.Fatal(reply.closes, err)
 	}
 }
 

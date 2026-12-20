@@ -69,7 +69,7 @@ func (b Bucket) fetch(ctx context.Context, key string, info ObjectInfo, size int
 	if res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusPreconditionFailed {
 		return nil, fs.ErrNotExist
 	}
-	if res.StatusCode != status || len(res.Header.Values("ETag")) != 1 || res.Header.Get("ETag") != info.ETag ||
+	if res.StatusCode != status || singleHeader(res.Header, "ETag") != info.ETag ||
 		res.ContentLength != size || res.Header.Get("Content-Range") != span ||
 		len(res.Header.Values("Content-Range")) > 1 || len(res.Header.Values("Content-Encoding")) != 0 {
 		return nil, errors.New("storage: bucket GET disagrees with the selected object or range")

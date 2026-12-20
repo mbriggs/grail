@@ -29,7 +29,10 @@ type Bucket struct {
 
 var _ Store = Bucket{}
 
-var bucketPrefix = regexp.MustCompile(`^([A-Za-z0-9_-][A-Za-z0-9_.-]*/)*$`)
+var (
+	bucketPrefix = regexp.MustCompile(`^([A-Za-z0-9_-][A-Za-z0-9_.-]*/)*$`)
+	bucketETag   = regexp.MustCompile(`^"[^"\r\n]+"$`)
+)
 
 // Owns checks a key relative to Prefix. It makes no network request.
 func (b Bucket) Owns(key string) bool { return owns(b.KeyPrefix, key) }
@@ -59,12 +62,39 @@ func (b Bucket) request(ctx context.Context, method, key string, body io.Reader)
 	return http.NewRequestWithContext(ctx, method, base+"/"+b.Prefix+key, body)
 }
 
+type bucketHeaders struct {
+	fields http.Header
+	status int
+	size   int64
+}
+
+// PUT, DELETE and HEAD never transfer ownership of a response body.
+func (b Bucket) headersOnly(req *http.Request) (bucketHeaders, error) {
+	res, err := b.Transport.RoundTrip(req)
+	if err != nil {
+		return bucketHeaders{}, err
+	}
+	return bucketHeaders{fields: res.Header, status: res.StatusCode, size: res.ContentLength}, res.Body.Close()
+}
+
+// Required ETags and checksums are nonempty and must occur exactly once.
+func singleHeader(h http.Header, key string) string {
+	if values := h.Values(key); len(values) == 1 {
+		return values[0]
+	}
+	return ""
+}
+
 func checksum(digest [sha256.Size]byte) string {
 	return base64.StdEncoding.EncodeToString(digest[:])
 }
 
-func putConditions(digest [sha256.Size]byte) map[string]string {
-	return map[string]string{"If-None-Match": "*", "X-Amz-Checksum-Sha256": checksum(digest)}
+func setPutConditions(req *http.Request, digest [sha256.Size]byte) map[string]string {
+	headers := map[string]string{"If-None-Match": "*", "X-Amz-Checksum-Sha256": checksum(digest)}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	return headers
 }
 
 // UploadRequest prepares a create-only browser PUT. Query-sign the request
@@ -80,10 +110,7 @@ func (b Bucket) UploadRequest(ctx context.Context, key string, upload DirectUplo
 	}
 	req.ContentLength = upload.Size
 	req.Header.Set("Content-Type", upload.Media)
-	headers := putConditions(upload.Digest)
-	for k, v := range headers {
-		req.Header.Set(k, v)
-	}
+	headers := setPutConditions(req, upload.Digest)
 	return req, UploadOptions{Headers: headers, Verify: true}, nil
 }
 
@@ -97,23 +124,18 @@ func (b Bucket) Put(ctx context.Context, key string, data []byte) (bool, error) 
 	if len(data) == 0 || int64(len(data)) > b.Limit {
 		return false, ErrInvalidUpload
 	}
-	for k, v := range putConditions(sha256.Sum256(data)) {
-		req.Header.Set(k, v)
-	}
-	res, err := b.Transport.RoundTrip(req)
+	setPutConditions(req, sha256.Sum256(data))
+	res, err := b.headersOnly(req)
 	if err != nil {
 		return false, err
 	}
-	if closeErr := res.Body.Close(); closeErr != nil {
-		return false, closeErr
-	}
-	switch res.StatusCode {
+	switch res.status {
 	case http.StatusOK, http.StatusNoContent:
 		return true, nil
 	case http.StatusPreconditionFailed:
 		return false, nil
 	default:
-		return false, fmt.Errorf("storage: bucket PUT returned HTTP %d", res.StatusCode)
+		return false, fmt.Errorf("storage: bucket PUT returned HTTP %d", res.status)
 	}
 }
 
@@ -150,18 +172,15 @@ func (b Bucket) Remove(ctx context.Context, key string) error {
 	if err != nil {
 		return err
 	}
-	res, err := b.Transport.RoundTrip(req)
+	res, err := b.headersOnly(req)
 	if err != nil {
 		return err
 	}
-	if closeErr := res.Body.Close(); closeErr != nil {
-		return closeErr
-	}
-	switch res.StatusCode {
+	switch res.status {
 	case http.StatusOK, http.StatusNoContent, http.StatusNotFound:
 		return nil
 	default:
-		return fmt.Errorf("storage: bucket DELETE returned HTTP %d", res.StatusCode)
+		return fmt.Errorf("storage: bucket DELETE returned HTTP %d", res.status)
 	}
 }
 
@@ -186,28 +205,25 @@ func (b Bucket) head(ctx context.Context, key string, upload *DirectUpload) (Obj
 	if upload != nil {
 		req.Header.Set("X-Amz-Checksum-Mode", "ENABLED")
 	}
-	res, err := b.Transport.RoundTrip(req)
+	res, err := b.headersOnly(req)
 	if err != nil {
 		return ObjectInfo{}, err
 	}
-	if closeErr := res.Body.Close(); closeErr != nil {
-		return ObjectInfo{}, closeErr
-	}
-	if res.StatusCode == http.StatusNotFound {
+	if res.status == http.StatusNotFound {
 		return ObjectInfo{}, fs.ErrNotExist
 	}
-	if res.StatusCode != http.StatusOK {
-		return ObjectInfo{}, fmt.Errorf("storage: bucket HEAD returned HTTP %d", res.StatusCode)
+	if res.status != http.StatusOK {
+		return ObjectInfo{}, fmt.Errorf("storage: bucket HEAD returned HTTP %d", res.status)
 	}
-	tag := res.Header.Get("ETag")
-	if len(res.Header.Values("ETag")) != 1 || len(tag) < 3 || tag[0] != '"' || tag[len(tag)-1] != '"' || strings.ContainsAny(tag[1:len(tag)-1], "\"\r\n") {
+	tag := singleHeader(res.fields, "ETag")
+	if !bucketETag.MatchString(tag) {
 		return ObjectInfo{}, errors.New("storage: expected a strong bucket ETag")
 	}
-	if res.ContentLength < 1 || res.ContentLength > b.Limit || len(res.Header.Values("Content-Encoding")) != 0 {
+	if res.size < 1 || res.size > b.Limit || len(res.fields.Values("Content-Encoding")) != 0 {
 		return ObjectInfo{}, ErrInvalidUpload
 	}
-	if upload != nil && (res.ContentLength != upload.Size || len(res.Header.Values("X-Amz-Checksum-Sha256")) != 1 || res.Header.Get("X-Amz-Checksum-Sha256") != checksum(upload.Digest)) {
+	if upload != nil && (res.size != upload.Size || singleHeader(res.fields, "X-Amz-Checksum-Sha256") != checksum(upload.Digest)) {
 		return ObjectInfo{}, fmt.Errorf("%w: stored size or checksum does not match", ErrInvalidUpload)
 	}
-	return ObjectInfo{Size: res.ContentLength, ETag: tag}, nil
+	return ObjectInfo{Size: res.size, ETag: tag}, nil
 }
