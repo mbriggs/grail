@@ -46,7 +46,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `cmd/grail` | 57 | 9 | ✓ | — | — | — | — | 1 | ✓ | — | — | 0 |
 | `examples/campfire` | 5 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |
 | `examples/campfire/accounts` | 34 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `examples/campfire/chat` | 120 | 1 | — | — | — | — | — | 0 | ✓ | — | — | 0 |
+| `examples/campfire/chat` | 121 | 1 | — | — | — | — | — | 0 | ✓ | — | — | 0 |
 | `examples/campfire/cmd/demo` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |
 | `examples/campfire/cmd/generate-secrets` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |
 | `examples/campfire/cmd/mailers` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |
@@ -55,7 +55,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `examples/campfire/cmd/reset-password` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/cmd/worker` | 8 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/db` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `examples/campfire/imports` | 11 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `examples/campfire/imports` | 12 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `examples/campfire/internal/boot` | 4 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/internal/paths` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/internal/rendercache` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
@@ -64,7 +64,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `examples/campfire/opengraph` | 11 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `examples/campfire/web` | 121 | 55 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/web/channels` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `examples/campfire/web/controllers` | 2 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/web/controllers` | 3 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/web/controllers/account` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/web/controllers/authentication` | 2 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/web/controllers/autocomplete` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
