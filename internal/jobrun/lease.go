@@ -17,7 +17,7 @@ var (
 )
 
 func Interrupted(ctx context.Context, err error) bool {
-	return context.Cause(ctx) == ErrGraceExpired && errtree.Single(err, func(e error) bool { return e == context.Canceled })
+	return errtree.Exact(context.Cause(ctx), ErrGraceExpired) && errtree.Only(err, context.Canceled)
 }
 
 // Cancellation asks the handler to unwind. Keep renewing until it actually

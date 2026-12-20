@@ -1151,6 +1151,7 @@ github.com/mbriggs/grail/internal/sqlitefile.TestLiteralDatabasePath
 github.com/mbriggs/grail/internal/sqlrow.TestTimestampOffset
 github.com/mbriggs/grail/internal/requestid.TestNestedRequests
 github.com/mbriggs/grail/internal/errtree.TestRollbackCause
+github.com/mbriggs/grail/internal/errtree.TestSentinelIdentity
 github.com/mbriggs/grail/internal/formkey.TestDateComponents
 github.com/mbriggs/grail/internal/localpath.TestPathSegments
 github.com/mbriggs/grail/internal/forwarded.TestMetadataScope

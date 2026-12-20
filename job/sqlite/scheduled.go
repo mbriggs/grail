@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
@@ -88,7 +89,7 @@ func (p ScheduledProducer) enqueue(ctx context.Context, commit transaction, o oc
 			return 0, afterCommitErr
 		}
 		err = sqlite.TransactionFunc(ctx, tx, func(work *sqlite.Tx) error { return p.run(ctx, work, &task) })
-		if err == jobrun.ErrHookSkipped {
+		if errtree.Exact(err, jobrun.ErrHookSkipped) {
 			return 0, nil
 		}
 		return task.inserted, err

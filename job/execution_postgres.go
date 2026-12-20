@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
@@ -143,7 +144,7 @@ func (r Runner[T]) perform(attempt *attemptResult, tx pgx.Tx, c claim, handle fu
 		handleErr := handle(inner, value)
 		// The continuation retains the pause. Hooks should see successful
 		// page work, while a pause joined with a real failure still fails.
-		if steps != nil && wrappedOnly(handleErr, errYield) && wrappedOnly(steps.Stopped, errYield) {
+		if steps != nil && errtree.Only(handleErr, errYield) && errtree.Only(steps.Stopped, errYield) {
 			return nil
 		}
 		return handleErr

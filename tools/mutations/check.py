@@ -17,6 +17,7 @@ CASES = [
     ("richtext/content.go", "TestDisplayWith", "w.markup.WriteString(html.EscapeString(s))", "w.markup.WriteString(html.EscapeString(html.EscapeString(s)))", "&amp;lt;"),
     ("publichttp/address.go", "TestAddressPolicy", '"192.0.2.0/24",', '"192.0.2.0/24", "8.8.8.8/32",', 'blocked "8.8.8.8"'),
     ("internal/requestid/requestid.go", "TestNestedRequests", "key{}, id)", 'key{}, id+"x")', "request ID escaped its scope"),
+    ("internal/errtree/single.go", "TestSentinelIdentity", "return err == target", "return errors.Is(err, target)", "sentinel identity changed"),
     ("internal/errtree/single.go", "TestRollbackCause", "len(children) != 1", "len(children) < 1", "lost rollback cause"),
     ("internal/mailid/content.go", "TestContentIDLimit", "<= 980", "< 980", "length limit changed"),
     ("internal/mailid/content.go", "TestContentIDLimit", "<= 980", "<= 981", "length limit changed"),

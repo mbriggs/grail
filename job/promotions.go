@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -52,7 +53,7 @@ func capturePromotions(ctx context.Context, tx pgx.Tx, work func(pgx.Tx) error) 
 		return managedErr
 	}
 	err = work(tx)
-	if err == errGraceExpired || (err != nil && tx.Conn().PgConn().TxStatus() != 'T') {
+	if errtree.Exact(err, errGraceExpired) || (err != nil && tx.Conn().PgConn().TxStatus() != 'T') {
 		return err
 	}
 	rows, readErr := tx.Query(ctx, "SELECT *,true FROM grail_jobs.drain_promotions()")

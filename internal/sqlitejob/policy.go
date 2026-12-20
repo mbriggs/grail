@@ -9,6 +9,7 @@ import (
 	"runtime/debug"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
@@ -30,10 +31,10 @@ func (counts *retryCounts) Scan(src any) error {
 
 func (r Runner) decision(c Claim, failure error) jobrun.Decision {
 	d := jobrun.Decision{Cause: failure, Index: -1}
-	if failure == jobrun.ErrHookSkipped {
+	if errtree.Exact(failure, jobrun.ErrHookSkipped) {
 		return jobrun.Decision{Index: -1, Discard: true, Cause: jobrun.ErrAborted}
 	}
-	if failure == errExpired {
+	if errtree.Exact(failure, errExpired) {
 		return d
 	}
 	if r.Decide != nil {
@@ -152,7 +153,7 @@ func (r Runner) stop(ctx context.Context, db *sql.DB, c Claim, d *jobrun.Decisio
 			}
 			return nil
 		})
-		if failed, ok := err.(*workFailure); ok {
+		if failed, ok := directFailure(err); ok {
 			d.Discard = false
 			d.Cause = errors.Join(d.Cause, failed.error)
 		} else if err != nil {

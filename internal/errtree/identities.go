@@ -35,6 +35,7 @@ func Inspect(err error) (objects []error, chain int, complete bool) {
 				chain++
 			}
 		}
+		//nolint:errorlint // Walk exactly one edge to preserve the branch and depth limits.
 		switch u := e.(type) {
 		case interface{ Unwrap() error }:
 			pending = append(pending, u.Unwrap())

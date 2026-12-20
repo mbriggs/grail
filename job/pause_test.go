@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
@@ -94,7 +95,7 @@ func (e *cyclicJobError) Unwrap() error { return e }
 func TestJobErrorBoundaries(t *testing.T) {
 	t.Parallel()
 	cycle := new(cyclicJobError)
-	if wrappedOnly(cycle, errYield) || jobrun.Attempt(cycle) != nil {
+	if errtree.Only(cycle, errYield) || jobrun.Attempt(cycle) != nil {
 		t.Error("cycle classified")
 	}
 	ctx, cancel := context.WithCancelCause(t.Context())

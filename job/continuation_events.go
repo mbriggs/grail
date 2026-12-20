@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 // PauseReason describes a cooperative interruption, before acknowledgement.
@@ -57,7 +59,7 @@ func observeStep(c *continuation, ctx context.Context, name string, resumed bool
 		v := recover()
 		if v != nil {
 			cause = errors.New("job: step panicked")
-		} else if wrappedOnly(cause, errYield) {
+		} else if errtree.Only(cause, errYield) {
 			info.Reason = PauseReason(c.Reason)
 			cause = nil
 		}

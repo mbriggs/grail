@@ -59,7 +59,7 @@ func (p Producer[T]) EnqueueWith(ctx context.Context, db sqlite.Execer, value T,
 			opts = entry.Options
 			return p.Queue.enqueue(inner, tx, entry.Value, opts)
 		})
-		if err == jobrun.ErrHookSkipped {
+		if errtree.Exact(err, jobrun.ErrHookSkipped) {
 			err = job.ErrAborted
 		}
 		return err
@@ -87,8 +87,7 @@ func (r Runner[T]) perform(ctx context.Context, tx *sqlite.Tx, id int64, value *
 		}
 		defer func() { steps.Closed = true }()
 		err := fn(context.WithValue(inner, jobrun.StepsKey{}, steps), tx, id, *value)
-		yield := func(e error) bool { return e == jobrun.ErrYield }
-		if errtree.Single(err, yield) && errtree.Single(steps.Stopped, yield) {
+		if errtree.Only(err, jobrun.ErrYield) && errtree.Only(steps.Stopped, jobrun.ErrYield) {
 			return nil
 		}
 		return err

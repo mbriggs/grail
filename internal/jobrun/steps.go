@@ -68,9 +68,8 @@ func (p Resume) Resolve(c *Steps, resumptions int, err error) (Decision, error) 
 		}
 		return d, nil
 	}
-	yield := func(e error) bool { return e == ErrYield }
-	if errtree.Single(err, yield) {
-		if !errtree.Single(c.Stopped, yield) {
+	if errtree.Only(err, ErrYield) {
+		if !errtree.Only(c.Stopped, ErrYield) {
 			return d, ErrInvalidStep
 		}
 		err = nil

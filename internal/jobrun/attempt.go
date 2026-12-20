@@ -41,6 +41,7 @@ func (e *AttemptError) Unwrap() error { return e.error }
 func Attempt(err error) *AttemptError {
 	var attempt *AttemptError
 	errtree.Single(err, func(e error) bool {
+		//nolint:errorlint // Single controls traversal and stops at the first fork.
 		attempt, _ = e.(*AttemptError)
 		return attempt != nil
 	})

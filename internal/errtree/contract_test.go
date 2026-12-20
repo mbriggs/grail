@@ -5,6 +5,24 @@ import (
 	"testing"
 )
 
+type listError []string
+
+func (listError) Error() string { return "non-comparable" }
+
+func TestSentinelIdentity(t *testing.T) {
+	sentinel := errors.New("pause")
+	other := errors.New("pause")
+	wrapped := errors.Join(sentinel)
+	both := errors.Join(sentinel, other)
+	rollback := &RollbackError{OpErr: other, RollbackErr: sentinel}
+	if !Exact(sentinel, sentinel) || !Exact(nil, nil) || Exact(other, sentinel) || Exact(wrapped, sentinel) || Exact(listError{}, listError{}) {
+		t.Fatal("sentinel identity changed")
+	}
+	if !Only(wrapped, sentinel) || Only(both, sentinel) || Only(rollback, sentinel) || Only(errors.Join(rollback), sentinel) || Only(other, sentinel) {
+		t.Fatal("another failure escaped isolation")
+	}
+}
+
 func TestRollbackCause(t *testing.T) {
 	err := errors.New("commit")
 	if !Single(errors.Join(err, nil), nil) || Single(errors.Join(err, errors.New("rollback")), nil) {

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -21,6 +22,14 @@ func (r Runner) HandleTx(handle func(context.Context, *sqlite.Tx, int64, []byte)
 type workFailure struct{ error }
 
 func (e *workFailure) Unwrap() error { return e.error }
+
+// Transaction returns the handler's marker directly only after a clean
+// rollback. Wrapped errors belong to the storage failure path.
+func directFailure(err error) (*workFailure, bool) {
+	//nolint:errorlint // Searching the chain would also accept rollback errors.
+	failure, ok := err.(*workFailure)
+	return failure, ok
+}
 
 func (r Runner) transaction(ctx context.Context, db *sql.DB, c Claim, handle func(context.Context, *sqlite.Tx) error) error {
 	started := false
@@ -47,12 +56,12 @@ func (r Runner) transaction(ctx context.Context, db *sql.DB, c Claim, handle fun
 	})
 	// Only a clean rollback returns the handler error directly. Never
 	// reschedule a job here after a cleanup or commit failure.
-	if failed, ok := err.(*workFailure); ok {
+	if failed, ok := directFailure(err); ok {
 		return r.resolve(ctx, db, c, failed.error)
 	}
 	// A cancellation before invocation spent no attempt. Match only the
 	// direct error so a joined rollback failure leaves the lease fenced.
-	if !started && err != nil && err == ctx.Err() {
+	if !started && err != nil && errtree.Exact(err, ctx.Err()) {
 		finish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
 		if jobrun.Interrupted(ctx, err) {

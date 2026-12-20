@@ -181,7 +181,7 @@ func (s *subscription) stop(name string) error {
 	delete(s.sources, name)
 	p.cancel()
 	err := <-p.done
-	if errtree.Single(err, func(cause error) bool { return cause == context.Canceled }) {
+	if errtree.Only(err, context.Canceled) {
 		return nil
 	}
 	return err

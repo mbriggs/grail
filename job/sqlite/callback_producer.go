@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/job"
@@ -135,7 +136,7 @@ func enqueuePair(ctx context.Context, tx *sqlite.Tx, b job.BatchResult, env []by
 			return err
 		}
 		err = sqlite.TransactionFunc(inner, tx, func(work *sqlite.Tx) error { return p.run(inner, work, c, b) })
-		if err != nil && err != jobrun.ErrHookSkipped {
+		if err != nil && !errtree.Exact(err, jobrun.ErrHookSkipped) {
 			return err
 		}
 	}

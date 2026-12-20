@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
@@ -60,7 +61,7 @@ func observeEnqueue(ctx context.Context, queue string, tx sqlite.Execer, bulk in
 		case *sql.Tx, *sqlite.Tx:
 			e.InTransaction = true
 		}
-		if *err == job.ErrAborted {
+		if errtree.Exact(*err, job.ErrAborted) {
 			e.Skipped, e.Count, e.Err = true, 0, nil
 		}
 		if v := recover(); v != nil {

@@ -11,6 +11,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 // ErrRegistrationLost marks an expired heartbeat or a missing registration.
@@ -240,7 +242,7 @@ func (s Supervisor) runOnce(ctx context.Context, db processStore, p Process, r *
 	err := p.run(child, db)
 	done()
 	heartbeatErr := <-stopped
-	if child.Err() != nil && wrappedOnly(err, child.Err()) {
+	if child.Err() != nil && errtree.Only(err, child.Err()) {
 		err = nil
 	}
 	if heartbeatErr != nil {

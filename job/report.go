@@ -4,6 +4,7 @@ import (
 	"context"
 	"strconv"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/report"
 )
@@ -20,7 +21,7 @@ func operationContext(ctx context.Context) context.Context {
 // Like SolidQueue::AppExecutor, emit instrumentation before notifying the
 // reporter. Normal cancellation is part of stopping a service.
 func threadError(ctx context.Context, operation string, e Event) {
-	if e.Err == nil || (ctx.Err() != nil && wrappedOnly(e.Err, ctx.Err())) {
+	if e.Err == nil || (ctx.Err() != nil && errtree.Only(e.Err, ctx.Err())) {
 		return
 	}
 	e.Kind = ThreadError

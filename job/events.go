@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/report"
 )
@@ -231,7 +232,7 @@ func observeEnqueue(ctx context.Context, queue string, count int, kind EventKind
 			kind = EnqueueAt
 		}
 		e := Event{Kind: kind, Execution: Execution{Queue: queue, ScheduledAt: opts.At, Priority: opts.Priority}, Count: count, InTransaction: nested, BatchID: opts.Batch, Duration: time.Since(start), Err: *err}
-		if *err == ErrAborted {
+		if errtree.Exact(*err, ErrAborted) {
 			e.Skipped, e.Count, e.Err = true, 0, nil
 		}
 		if v := recover(); v != nil {

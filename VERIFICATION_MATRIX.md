@@ -85,7 +85,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `examples/store/web` | 2 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/store/web/controllers` | 5 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `internal/catalogsql` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `internal/errtree` | 1 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `internal/errtree` | 2 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `internal/formkey` | 1 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `internal/forwarded` | 1 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `internal/jobrun` | 1 | 0 | — | — | — | — | — | 0 | ✓ | — | — | 0 |
