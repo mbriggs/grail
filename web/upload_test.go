@@ -784,7 +784,7 @@ func TestMultipartRejectsBeforeSpooling(t *testing.T) {
 		}
 	}), 4<<20)
 	seed := httptest.NewRecorder()
-	handler.ServeHTTP(seed, httptest.NewRequest("GET", "/", nil))
+	handler.ServeHTTP(seed, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 	var data bytes.Buffer
 	parts := multipart.NewWriter(&data)
 	if err := parts.WriteField("authenticity_token", "wrong"); err != nil {
@@ -798,7 +798,7 @@ func TestMultipartRejectsBeforeSpooling(t *testing.T) {
 	if err := parts.Close(); err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequest("POST", "/", &data)
+	r := httptest.NewRequestWithContext(t.Context(), "POST", "/", &data)
 	r.AddCookie(seed.Result().Cookies()[0])
 	r.Header.Set("Content-Type", parts.FormDataContentType())
 	w := httptest.NewRecorder()

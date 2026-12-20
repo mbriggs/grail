@@ -244,6 +244,10 @@ func (c *session) respond(sub *subscription, reply any) error {
 		}
 		reply = change.Reply
 	}
+	return c.sendReply(sub, reply)
+}
+
+func (c *session) sendReply(sub *subscription, reply any) error {
 	if reply == nil {
 		return nil
 	}

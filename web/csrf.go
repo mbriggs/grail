@@ -126,7 +126,7 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 		if mediaType == "multipart/form-data" {
 			release, busy := uploads.Try()
 			if busy != nil {
-				busy(w)
+				_ = busy(w) // uploadsBusy writes the rejection and always returns nil.
 				return
 			}
 			defer release()
@@ -136,16 +136,7 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 			defer r.MultipartForm.RemoveAll()
 		}
 		if err != nil {
-			if errors.Is(err, errMultipartToken) {
-				rejectToken(w)
-				return
-			}
-			var tooLarge *http.MaxBytesError
-			if errors.As(err, &tooLarge) {
-				http.Error(w, "Form too large.", 413)
-				return
-			}
-			http.Error(w, "Invalid form.", 400)
+			formParseError(w, err)
 			return
 		}
 		if !matches(token, r.PostForm.Get("authenticity_token")) && !matches(token, r.Header.Get("X-CSRF-Token")) {
@@ -158,6 +149,19 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), csrfKey{}, mask(token))))
 	}))
+}
+
+func formParseError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errMultipartToken) {
+		rejectToken(w)
+		return
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		http.Error(w, "Form too large.", 413)
+		return
+	}
+	http.Error(w, "Invalid form.", 400)
 }
 
 func applyFormMethod(r *http.Request) bool {
@@ -217,15 +221,7 @@ func streamPatterns(limits map[string]int64) *http.ServeMux {
 
 func (p FormProtection) parseBrowserForm(w http.ResponseWriter, r *http.Request, streams *http.ServeMux, token []byte) error {
 	media, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	limit := p.MaxBytes
-	if err == nil && media == "multipart/form-data" && p.MaxMultipartBytes != 0 {
-		limit = p.MaxMultipartBytes
-	} else if streams != nil && r.Header.Get("Content-Type") == "application/octet-stream" {
-		handler, _ := streams.Handler(r)
-		if stream, ok := handler.(streamLimit); ok {
-			limit = stream.bytes
-		}
-	}
+	limit := p.browserLimit(r, streams, err == nil && media == "multipart/form-data")
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	if r.ContentLength > limit {
 		return &http.MaxBytesError{Limit: limit}
@@ -302,4 +298,17 @@ func checkMultipartToken(r *http.Request, boundary string, token []byte) error {
 		}{io.MultiReader(&prefix, r.Body), r.Body}
 		return nil
 	}
+}
+
+func (p FormProtection) browserLimit(r *http.Request, streams *http.ServeMux, multipart bool) int64 {
+	limit := p.MaxBytes
+	if multipart && p.MaxMultipartBytes != 0 {
+		limit = p.MaxMultipartBytes
+	} else if streams != nil && r.Header.Get("Content-Type") == "application/octet-stream" {
+		handler, _ := streams.Handler(r)
+		if stream, ok := handler.(streamLimit); ok {
+			limit = stream.bytes
+		}
+	}
+	return limit
 }

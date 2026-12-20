@@ -1,6 +1,7 @@
 package signed
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -10,11 +11,11 @@ func TestOversizedTokensRejectedBeforeKeyProcessing(t *testing.T) {
 	// Nil key functions make any attempt to authenticate the body panic.
 	v := &Verifier[string]{keys: []verifierKey{{}}}
 	token := strings.Repeat("a", MaxTokenLength+1) + "--" + strings.Repeat("0", 64)
-	if _, _, err := v.VerifyWithRotation(token); err != ErrInvalid {
+	if _, _, err := v.VerifyWithRotation(token); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
 	}
 	e := &Encryptor[string]{}
-	if _, _, err := e.DecryptWithRotation(token); err != ErrInvalid {
+	if _, _, err := e.DecryptWithRotation(token); !errors.Is(err, ErrInvalid) {
 		t.Fatal(err)
 	}
 }
@@ -30,7 +31,7 @@ func TestWritersRejectUnreadableTokens(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, write := range []func(string, time.Time) (string, error){v.Sign, v.SignURL, e.Encrypt, e.EncryptURL, e.EncryptLegacy} {
-		if token, err := write(strings.Repeat("x", MaxTokenLength), time.Time{}); err != ErrTooLarge || token != "" {
+		if token, err := write(strings.Repeat("x", MaxTokenLength), time.Time{}); !errors.Is(err, ErrTooLarge) || token != "" {
 			t.Fatal(len(token), err)
 		}
 	}

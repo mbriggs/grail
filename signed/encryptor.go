@@ -78,6 +78,19 @@ func (e *Encryptor[T]) DecryptWithRotation(token string) (T, bool, error) {
 	if e == nil || len(token) > MaxTokenLength || strings.ContainsAny(token, "\r\n") {
 		return zero, false, ErrInvalid
 	}
+	sealed, err := decodeEnvelope(token)
+	if err != nil {
+		return zero, false, err
+	}
+	data, rotated, ok := e.keys.OpenAny(sealed)
+	if !ok {
+		return zero, false, ErrInvalid
+	}
+	value, err := unmarshal[T](data, e.purpose, time.Now())
+	return value, err == nil && rotated, err
+}
+
+func decodeEnvelope(token string) ([]byte, error) {
 	enc := base64.RawURLEncoding.Strict()
 	if strings.HasSuffix(token, "==") {
 		enc = base64.StdEncoding.Strict()
@@ -86,25 +99,20 @@ func (e *Encryptor[T]) DecryptWithRotation(token string) (T, bool, error) {
 	tag := len(token) - enc.EncodedLen(tagSize)
 	iv := tag - 2 - enc.EncodedLen(ivSize)
 	if iv <= 2 || token[iv-2:iv] != "--" || token[tag-2:tag] != "--" {
-		return zero, false, ErrInvalid
+		return nil, ErrInvalid
 	}
 	sealed, err := enc.DecodeString(token[iv : tag-2])
 	if err != nil || len(sealed) != ivSize {
-		return zero, false, ErrInvalid
+		return nil, ErrInvalid
 	}
 	sealed, err = enc.AppendDecode(sealed, []byte(token[:iv-2]))
 	if err != nil || len(sealed) == ivSize {
-		return zero, false, ErrInvalid
+		return nil, ErrInvalid
 	}
 	end := len(sealed)
 	sealed, err = enc.AppendDecode(sealed, []byte(token[tag:]))
 	if err != nil || len(sealed) != end+tagSize {
-		return zero, false, ErrInvalid
+		return nil, ErrInvalid
 	}
-	data, rotated, ok := e.keys.OpenAny(sealed)
-	if !ok {
-		return zero, false, ErrInvalid
-	}
-	value, err := unmarshal[T](data, e.purpose, time.Now())
-	return value, err == nil && rotated, err
+	return sealed, nil
 }

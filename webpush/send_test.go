@@ -99,12 +99,12 @@ func TestPinnedPush(t *testing.T) {
 			t.Fatal(path, err)
 		}
 	}
-	if err := send("missing", second); !errors.Is(err, ErrExpired) {
+	if err = send("missing", second); !errors.Is(err, ErrExpired) {
 		t.Fatal(err)
 	}
 	err = send("limited", second)
 	var retry *RetryError
-	if !errors.Is(err, StatusError(429)) || !errors.As(err, &retry) || retry.RetryAfter != "120" {
+	if !errors.Is(err, StatusError(429)) || !errors.As(err, &retry) || retry.RetryAfter != "120" || retry.Error() != StatusError(429).Error() {
 		t.Fatalf("retry: %v", err)
 	}
 

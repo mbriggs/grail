@@ -1,6 +1,7 @@
 package publichttp
 
 import (
+	"errors"
 	"net"
 	"testing"
 	"time"
@@ -10,7 +11,11 @@ func TestTimedConnPreservesCancellationDeadline(t *testing.T) {
 	for _, write := range []bool{false, true} {
 		a, b := net.Pipe()
 		c := &timedConn{Conn: a, timeout: time.Hour}
-		if err := c.SetDeadline(time.Now().Add(-time.Second)); err != nil {
+		set := c.SetReadDeadline
+		if write {
+			set = c.SetWriteDeadline
+		}
+		if err := set(time.Now().Add(-time.Second)); err != nil {
 			t.Fatal(err)
 		}
 		done := make(chan error, 1)
@@ -25,15 +30,16 @@ func TestTimedConnPreservesCancellationDeadline(t *testing.T) {
 		}()
 		select {
 		case err := <-done:
-			if e, ok := err.(net.Error); !ok || !e.Timeout() {
+			if e, ok := errors.AsType[net.Error](err); !ok || !e.Timeout() {
 				t.Fatalf("expected timeout: %v", err)
 			}
 		case <-time.After(time.Second):
-			a.Close()
-			b.Close()
+			_ = a.Close()
+			_ = b.Close()
 			t.Fatal("cancellation deadline overwritten")
 		}
-		a.Close()
-		b.Close()
+		if err := errors.Join(a.Close(), b.Close()); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

@@ -10,10 +10,10 @@ import (
 // list leaves host restrictions to the deployment's front end. An explicit
 // port restricts that entry to the given port. See HostAuthorization.
 type App struct {
-	Hosts          []string
+	Scripts        *ScriptPolicy
 	TrustedProxies string
 	Forms          FormProtection
-	Scripts        *ScriptPolicy
+	Hosts          []string
 }
 
 // Handler validates deployment settings at startup. Request IDs are assigned

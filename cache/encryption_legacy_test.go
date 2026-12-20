@@ -3,6 +3,7 @@ package cache
 import (
 	"bytes"
 	"crypto/sha256"
+	"errors"
 	"testing"
 )
 
@@ -22,6 +23,7 @@ func TestEncryptedLegacyReadAndNewFormat(t *testing.T) {
 	header := make([]byte, encryptedHeader)
 	copy(header, encryptedSignature)
 	copy(header[len(encryptedSignature):keyEnd], sum[:16])
+	//nolint:gosec // NewGCMWithRandomNonce requires an empty nonce.
 	old := oldCipher.Seal(header, nil, frame, associatedData(header, "ns", "key"))
 	got, err := ring.open("ns", "key", version{}, old)
 	if err != nil || !bytes.Equal(got, frame) {
@@ -47,7 +49,7 @@ func TestEncryptedLegacyReadAndNewFormat(t *testing.T) {
 		t.Fatalf("new read: %v", err)
 	}
 	fresh[encryptedHeader] ^= 1
-	if _, err := ring.open("ns", "key", version{}, fresh); err != ErrDecryption {
+	if _, err := ring.open("ns", "key", version{}, fresh); !errors.Is(err, ErrDecryption) {
 		t.Fatalf("salt tampering: %v", err)
 	}
 }

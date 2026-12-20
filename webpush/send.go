@@ -132,8 +132,8 @@ func (s *Sender) Send(ctx context.Context, providers Providers, n Notification) 
 
 // RetryError preserves the provider retry guidance without retaining its response.
 type RetryError struct {
-	Status     StatusError
 	RetryAfter string
+	Status     StatusError
 }
 
 func (e *RetryError) Error() string { return e.Status.Error() }

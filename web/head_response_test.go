@@ -35,7 +35,7 @@ func TestFailureDoesNotOverwriteUnknownDeepDelivery(t *testing.T) {
 	w := httptest.NewRecorder()
 	w.WriteHeader(http.StatusAccepted)
 	_, _ = w.WriteString("committed")
-	Failure(w, httptest.NewRequest("GET", "/", nil), err)
+	Failure(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil), err)
 	if w.Body.String() != "committed" {
 		t.Fatalf("replaced committed body: %q", w.Body.String())
 	}
@@ -47,7 +47,7 @@ func TestHostAuthorizationRejectsUnlistedHost(t *testing.T) {
 		host   string
 		status int
 	}{{"example.com:443", 204}, {"EXAMPLE.COM", 204}, {"attacker.example", 403}, {"example.com.attacker", 403}} {
-		r := httptest.NewRequest("GET", "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 		r.Host = tc.host
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)

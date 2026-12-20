@@ -97,6 +97,7 @@ func (r Keyring) seal(namespace, key string, revision version, frame []byte) ([]
 		copy(header[keyEnd+1:], digest[:])
 	}
 	if r.legacyWrites {
+		//nolint:gosec // NewGCMWithRandomNonce requires an empty nonce.
 		return aead.Seal(header, nil, frame, associatedData(header, namespace, key)), nil
 	}
 	salt := make([]byte, 32)

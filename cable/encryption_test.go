@@ -232,6 +232,13 @@ func TestEncryptionFrame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	mixed, sealErr := e.WithLegacyWrites().seal("room:7", []byte("overlap"))
+	if sealErr != nil || !bytes.HasPrefix(mixed, frame[:headerSize]) {
+		t.Fatalf("legacy header mismatch: %v", sealErr)
+	}
+	if data, openErr := e.open("room:7", Message{1, mixed}); openErr != nil || string(data) != "overlap" {
+		t.Fatal(data, openErr)
+	}
 	if data, err := e.open("room:7", Message{1, frame}); err != nil || string(data) != "private" {
 		t.Fatal(data, err)
 	}
