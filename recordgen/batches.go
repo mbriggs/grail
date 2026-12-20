@@ -56,12 +56,21 @@ func (g *generator) batchKeys(t schema.Table) {
 	primaryIndex := false
 	for _, idx := range t.Indexes {
 		primaryIndex = primaryIndex || idx.Primary
-		if !idx.Valid || !idx.Unique || idx.Partial || idx.Predicate != "" || idx.NonstandardOrder || len(idx.Columns) == 0 || slices.Contains(idx.Columns, "") {
+		if !idx.Valid || !idx.Unique || idx.Partial || idx.Predicate != "" || len(idx.Columns) == 0 || slices.Contains(idx.Columns, "") {
+			continue
+		}
+		// Deferred uniqueness may be violated between statements. Nonstandard
+		// index order need not agree with the cursor's comparison operators.
+		identityOnly := idx.Deferrable || idx.NonstandardOrder || idx.NonstandardEquality
+		if identityOnly && !idx.Primary {
 			continue
 		}
 		fmt.Fprintf(&g.body, "{Columns:%#v,", idx.Columns)
 		if idx.Primary {
 			fmt.Fprint(&g.body, "Primary:true,")
+			if identityOnly {
+				fmt.Fprint(&g.body, "IdentityOnly:true,")
+			}
 		}
 		if len(idx.Collations) > 0 {
 			fmt.Fprintf(&g.body, "Collations:%#v,", idx.Collations)

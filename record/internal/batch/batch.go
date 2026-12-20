@@ -26,6 +26,7 @@ type Options[T any] struct {
 type Key struct {
 	Columns, Collations []string
 	Primary             bool
+	IdentityOnly        bool // This key does not prove a unique cursor order.
 }
 
 type Schema[T any] struct {
@@ -104,7 +105,7 @@ func (s *Schema[T]) cursor(order []arel.Order[*T]) ([]part[T], error) {
 	}
 keys:
 	for _, k := range s.Keys {
-		if len(k.Columns) == 0 {
+		if k.IdentityOnly || len(k.Columns) == 0 {
 			continue
 		}
 		for _, name := range k.Columns {

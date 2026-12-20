@@ -254,3 +254,13 @@ func compiledPeak(t *testing.T, d arel.Dialect, kind pageKind, width, endpoints 
 	}
 	return peak
 }
+
+func TestIdentityOnlyKeyCannotAuthorizePagination(t *testing.T) {
+	s := Schema[item]{Keys: []Key{{Primary: true, IdentityOnly: true, Columns: []string{"id"}}}, Columns: map[string]func(*item) any{"id": func(i *item) any { return i.ID }}}
+	if v, err := s.Identity(&item{ID: 42}); err != nil || len(v) != 1 || v[0] != 42 {
+		t.Fatal(v, err)
+	}
+	if _, err := s.cursor(nil); err == nil {
+		t.Fatal("used identity-only key for pagination")
+	}
+}
