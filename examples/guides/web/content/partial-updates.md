@@ -1,12 +1,20 @@
 # Accept a partial JSON stock update
 
-A handheld scanner reports the number of mugs on a shelf. It can change the count, but it cannot change the product name or choose which row the shop edits.
+A handheld scanner reports the number of mugs on a shelf. The scanner selects a product in the URL. Once the shop checks that the seller can edit that product, the request body can change only its count. An ID in the body cannot redirect the edit to another product.
 
 ## Choose the input {#shape}
 
 Use a flat object with one permitted field, `inventory_count`. The URL supplies the product ID. Look up the product within the seller's authorized catalog. For a browser using session cookies, keep the same request forgery protection as on the [edit form](/guides/forms).
 
-A count of zero is a real edit. A missing count means the scanner sent nothing the shop can use. Start with the stored product so leaving out a field preserves its old value.
+Suppose the shop has five mugs. A scanner that reports zero has counted an empty shelf. A scanner that omits the count has told you nothing about the shelf. Decoding both messages straight into a new Go struct would leave the same zero value in the count field.
+
+| Scanner sends | Result |
+| --- | --- |
+| `{"inventory_count":0}` | Set the count to zero. |
+| `{"inventory_count":0,"id":42}` | Set the count to zero and keep the original product ID. |
+| `{"name":"Plate"}` or `{}` | Reject the edit because it contains no permitted field. |
+| `{"inventory_count":null}` or `{"inventory_count":2.5}` | Reject the edit because the count requires a whole number. |
+| `{"inventory_count":1,"inventory_count":2}` | Reject the object before applying either value. |
 
 ## Apply the change in memory {#apply}
 
@@ -55,7 +63,9 @@ func TestCountUpdate(t *testing.T) {
 go test -count=1 -v ./domain -run '^TestCountUpdate$'
 ```
 
-The selection is checked at startup. A mistake in the column list fails there. An unexpected input field is ignored. An object with only unexpected fields fails because there is no permitted edit. A bad conversion returns the original value with field errors.
+The test separates three decisions. `Must` checks the field list when the package initializes. `JSONObject` checks the message shape and rejects duplicate keys. `ApplyJSON` applies permitted fields to a copy of the product. If conversion fails, it returns the original product with field errors.
+
+Try changing the first count from `0` to `-1`. The value fits the integer field, so the first assertion now sees a count of −1. Restore zero. The shop still needs a rule to keep stock from going negative.
 
 ## Decide what to save {#write}
 

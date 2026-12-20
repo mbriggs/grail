@@ -10,7 +10,13 @@ Keep recent directories for a day in this example. If you issue upload grants, c
 
 ## Prove which keys survive {#test}
 
-Add `photos/sweep_test.go`. This exercise uses a temporary directory and an isolated database. It never opens the shop’s private directory.
+Add `photos/sweep_test.go` in the SQLite shop. The test creates three empty directories under a temporary root and uses an isolated database. The one-day cutoff and the account lookup answer different questions.
+
+| Directory | Last modified | Account reference | What happens |
+| --- | --- | --- | --- |
+| `current` | Two days ago | Yes | The callback finds the account and keeps the directory. |
+| `replaced` | Two days ago | No | The callback removes the directory. |
+| `recent` | Today | No | The sweep skips the directory before calling the callback. |
 
 ```go
 package photos
@@ -87,7 +93,7 @@ Run the test from the shop directory.
 go test -count=1 -v ./photos -run '^TestPortraitSweep$'
 ```
 
-[Disk.Sweep](https://pkg.go.dev/github.com/mbriggs/grail/storage#Disk.Sweep) skips the recent reservation. The callback protects the current portrait, stops on a database error and removes the replaced directory. Grail also cleans old staging files in surviving reservations.
+[Disk.Sweep](https://pkg.go.dev/github.com/mbriggs/grail/storage#Disk.Sweep) skips the recent reservation. The callback protects the current portrait, stops on a database error and removes the replaced directory. Grail also cleans old staging files in reservations it visits.
 
 ## Before running on real files {#operations}
 

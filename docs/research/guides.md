@@ -16,7 +16,7 @@ the API page does not count as a guide.
 | Protect accounts | CLI authentication, signed, web | Sign in on both engines. On SQLite sign out, run the worker, compare the two email links, change the password and check link invalidation. Exercise packing link rotation and expiry on a simulated clock. |
 | Send and receive mail | mailer, mailer/preview, mailer/deliveries, mailbox | Preview both parts on both engines. On SQLite route, bounce, capture, deduplicate and purge a receipt. Rollback and retry PostgreSQL capture. TestSMTP covers refusal and uncertain delivery with a local peer. |
 | Schedule a restock | job, job/sqlite, calendar | Check sale rollback and delivery. Compare a Toronto reminder with elapsed time, round-trip its zone and measure the 169-hour trading week. Retry a SQLite job and reject a stale discard. Check batch priority, a scheduled review and PostgreSQL failure recovery. TestConcurrencyAdmission and TestWorkerShutdown cover admission and drain. |
-| Handle customer content | storage, storage/media, storage/webp, richtext | Test private portraits on both engines. Verify PNG previews and original bytes in Chromium. Check signed mentions, search text and withdrawn visibility. Check 206 and 416 ranges, a rejected replacement, offline reservation cleanup and a generated MP4 with a WebP poster. |
+| Handle customer content | storage, storage/media, richtext | Test private portraits on both engines. Verify PNG previews and original bytes in Chromium. Check signed mentions, search text and withdrawn visibility. Check 206 and 416 ranges, a rejected replacement, offline reservation cleanup and a generated MP4 with a PNG poster. |
 | Refresh a busy catalog | cache | Verify quote hits and revision changes on both engines. Verify fragment invalidation. Verify counters, sharding, encryption and an unavailable shard. Cache tests cover lease coordination, expiry and capacity separately in TestFetchLeaseEvents, TestCacheLifetime and TestCapacityVictims. |
 | Deliver live updates | cable, actioncable, webpush, publichttp | SQLite sales publish in the write transaction. The packing desk checks rollback, reconnect and a trimmed position. Check a sale and two-tab logout with native WebSocket and Rails clients. Exercise expiry against a replacement subscription and bound a supplier download offline. |
 | Run and upgrade the service | testdb, report, CLI | Test with isolated databases, verify request IDs and route patterns on failures, check trusted proxy responses and compiled web and worker configuration on both engines, restore SQLite and PostgreSQL stock (verified) and check module resolution, migrations, regeneration and tests on both engines. TestReleasedShop changes versions with queued work on a local module proxy. |
@@ -368,3 +368,19 @@ all return 404 for different reasons.
   work on the transaction that commits it. Counting immediately in the
   SQLite import test left a count of one after rollback. Restoring
   `AfterCommit` kept it at zero.
+- *The Asset Pipeline* follows a stylesheet from source to a digest
+  URL. Campfire already calls `Assets.Path` in templates. Using it in
+  Guides removed a forwarding method. The browser checks both cache
+  policies and the reload test checks the URL after a CSS edit.
+- *Action Controller Overview* and *Action Text Overview* prompted two
+  shop exercises. On both engines the count test caught a deliberate
+  change from zero to −1. A stored mention followed a rename, then
+  lost its display name when the reader lost access.
+- Rails’ authentication generator saves the return URL in the session.
+  Grail carries a local GET path through the sign-in form. The shop
+  follows a guest from the mug to sign-in and back. The nested review
+  lookup checks both IDs and propagates a missing row before reading
+  the finder result.
+- Active Storage checks attachment references when purging old blobs.
+  The portrait exercise separates the directory cutoff from the
+  account lookup and excludes concurrent attaches during cleanup.

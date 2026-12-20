@@ -42,7 +42,9 @@ bin/grail server --worker ./cmd/passwords
 
 Open [sign-in](http://127.0.0.1:3000/session/new) and choose **Forgot password?** Enter `seller@example.org` and choose **Send reset link**. The page gives the same answer for every address. Look for a new `.eml` file in the directory you just created.
 
-The request enqueues work through `domain.RequestReset`. The worker loads the user again, builds a link and renders the text and HTML versions in `domain/password_mailer/`. Edit both versions when changing the message. Restart the worker after editing its embedded templates.
+The link lasts 15 minutes. The clock starts when the worker creates the link. A request waiting in the queue has no link yet.
+
+Follow the request into `domain.RequestReset`. It enqueues a job for the seller. The worker loads the user again and checks that the email address and password digest still match the request. If the seller has already changed their password, the worker skips the old request. Otherwise it creates the link and renders the text and HTML versions in `domain/password_mailer/`. Edit both versions when changing the message. Restart the worker after editing its embedded templates.
 
 ## Use the link locally {#local-link}
 

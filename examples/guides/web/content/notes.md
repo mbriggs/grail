@@ -1,16 +1,23 @@
 # Mention a teammate in a note
 
-A packer writes “Ask Sam” on a shipment. A teammate can read Sam's name today and lose access tomorrow. Keep the note useful without copying the name into the search index.
+A packer writes “Ask Sam” on a shipment. Sam changes their name to Alex. The next person who opens the shipment should see “Ask Alex” if they can still see that teammate. The packer shouldn’t have to edit the note.
 
 ## Start with ordinary formatting {#format}
 
 Use [richtext.Parse](https://pkg.go.dev/github.com/mbriggs/grail/richtext#Parse) for formatted text with no references. Limit request bytes before parsing, reject parse errors and pass the result's HTML into the body of a page. Use its text for search. If you only want plain text, leave it as a string and let the view escape it.
 
-A mention needs one more step. The editor sends a reference to a person. The shop decides whose name belongs there and who can read it.
+A typed name stays as the packer wrote it. For a mention, the editor sends a reference to a person. The shop can look up a fresh name each time someone reads the note.
+
+| When | What the shop uses | What the reader sees |
+| --- | --- | --- |
+| Searching | A placeholder for the mention | Ask teammate |
+| Reading before the rename | The current directory entry | Ask Sam |
+| Reading after the rename | The updated directory entry | Ask Alex |
+| Reading without access | A fallback label | Ask someone |
 
 ## Save the reference {#store}
 
-Save this in `domain/note_test.go` in either shop. The test uses a temporary signing key and a map in place of a staff directory. The editor supplies a caption that disagrees with the directory.
+From the root of the [SQLite shop](/guides/shop) or [PostgreSQL shop](/guides/migrations#postgresql), create `domain/note_test.go`. Run the test from that same directory. The test uses a temporary signing key and a map in place of a staff directory. The editor supplies a caption that disagrees with the directory.
 
 ```go
 package domain
@@ -46,8 +53,8 @@ func TestPackingNote(t *testing.T) {
 	if ids := note.References(); len(ids) != 1 || ids[0] != person {
 		t.Fatalf("unexpected mentions %v", ids)
 	}
-	allowed := map[string]string{person: "Sam"}
-	markup, index, err := note.Stored(allowed, "someone", "teammate")
+	writer := map[string]string{person: "Sam"}
+	markup, index, err := note.Stored(writer, "someone", "teammate")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,11 +66,18 @@ func TestPackingNote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	display, err := saved.Display(allowed, "someone")
+	reader := map[string]string{person: "Sam"}
+	display, err := saved.Display(reader, "someone")
 	if err != nil || display.Text != "Ask Sam" {
 		t.Fatalf("visible mention %q, %v", display.Text, err)
 	}
-	hidden, err := saved.Display(nil, "someone")
+	reader[person] = "Alex"
+	renamed, err := saved.Display(reader, "someone")
+	if err != nil || renamed.Text != "Ask Alex" {
+		t.Fatalf("renamed mention %q, %v", renamed.Text, err)
+	}
+	delete(reader, person)
+	hidden, err := saved.Display(reader, "someone")
 	if err != nil || hidden.Text != "Ask someone" || strings.Contains(string(hidden.HTML), token) {
 		t.Fatalf("hidden mention %q, %v", hidden.Text, err)
 	}
@@ -74,7 +88,9 @@ func TestPackingNote(t *testing.T) {
 go test -count=1 -v ./domain -run '^TestPackingNote$'
 ```
 
-Read the three strings side by side. Search sees **Ask teammate**. An authorized reader sees **Ask Sam**. Another reader sees **Ask someone**. The submitted caption never decides what appears.
+The test saves once and renders three times. The saved reference still identifies `staff/42` after the rename. Removing the entry from the reader’s directory hides the name. The caption “Boss” from the editor never appears.
+
+The placeholder only applies to mentions. If a packer types “Ask Sam” as ordinary text, the search index will contain Sam’s name.
 
 ## Resolve names for each reader {#visibility}
 

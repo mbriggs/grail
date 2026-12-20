@@ -61,7 +61,11 @@ Skipping the session filter also skips the current user lookup. A public action 
 
 ## Edit and sign out {#sign-out}
 
-Sign in with `seller@example.org` and the password you chose. The browser returns to the edit form. Change the count to **8** and save. Open `/session`, check the address and choose **Sign out**. Return to the product and try editing again. You should see the sign-in form.
+Before signing in, look at the address bar. The `return_to` parameter holds the path to the mug’s edit form. The sign-in form carries that path in a hidden field. After a successful sign-in, `c.ReturnTo("/session")` sends the seller back to the form. A seller who opens `/session/new` directly lands on `/session` instead.
+
+Sign in with `seller@example.org` and the password you chose. On the edit form, change the count to **8** and save. Open `/session`, check the address and choose **Sign out**.
+
+Now open the mug again. You should still see **8**. Choose **Edit Product** and you should see the sign-in form. The same product has two access rules, one for reading and one for editing.
 
 ## Decide who can write {#authorization}
 

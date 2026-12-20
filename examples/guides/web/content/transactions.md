@@ -123,4 +123,6 @@ Open the same edit page twice. Save a new count in the first tab. In the second,
 
 When generating a new scaffold for shared editing, include `lock_version:integer` alongside the editable fields. The generated form carries the revision. The write compares it with the current row inside the transaction. A stale submission gets 409. Ask the seller to review the latest values before trying again. Automatically resubmitting with the latest revision can silently overwrite a colleague's change.
 
+Both adapters return the same [`core.ErrStale`](https://pkg.go.dev/github.com/mbriggs/grail/record/core#ErrStale) when a version check fails. You can handle that conflict in a shared form without importing either database driver.
+
 For existing forms, adding the column alone leaves the browser unaware of the revision. Carry it from the original read to the write and check it before assigning fields. [Stockroom's product edit](https://github.com/mbriggs/grail/blob/main/examples/store/inventory/product.go) shows the domain check.
