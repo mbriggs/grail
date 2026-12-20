@@ -343,3 +343,12 @@ all return 404 for different reasons.
   restored examples passed in external SQLite apps. The shared cache
   guide distinguishes an expired quote from one for a different weight
   (TestRefreshVersionIsolation).
+- *Active Record Associations* resolves models across namespaces with
+  `class_name`. The [stock list](../../examples/guides/web/content/stock-view.md)
+  contrasts a local preload, a view for packing and an explicit call
+  to reserve stock. In the generated SQLite shop, selling the last tin
+  emptied the list. Leaving one tin made the final assertion fail.
+  Campfire uses all four views in production SQL. Chat reads
+  `chat_directory`, `room_presences` and `active_push_devices`.
+  Accounts reads `shared_rooms`. Those reads do not exercise the
+  generated Go relations for the views.

@@ -1,12 +1,18 @@
 # Share a stock list across packages
 
-Give the packing team a list of products it can ship. Keep product edits in the shop's existing domain package.
+The shop sells its last tin of tea. On the next read, tea should disappear from the packing list. You’ll give the packing team a list that stays current without copying stock counts or synchronizing two tables.
 
 ## Decide whether to split {#boundary}
 
-For a single lookup, start by calling the package that owns the data. A packing list has a different job. It needs many names, must exclude empty shelves and has no use for prices or product write rules. A SQL view gives the packing package a small, typed query of its own.
+Start with the package that owns the data. If the packing team needs one product’s name, call a function in the product package. If it needs a whole list, avoid making that call once per row.
 
-A foreign key can still enforce a relationship between tables owned by different packages. Grail generates associations within a package. A view earns its place when another package needs a stable read of that data.
+| What the shop needs | Where the code belongs |
+| --- | --- |
+| Show products with their reviews | Keep both tables in the same package and [preload the reviews](/guides/reviews). |
+| List the products a packer can ship | Give the packing package a view of the IDs and names of products in stock. |
+| Reserve the last tin for an order | Ask the product package to check and update stock in the [same transaction](/guides/transactions) as the order. |
+
+Grail generates associations within a package. A foreign key still works across packages. For instance, an order line can hold a product ID and the database can reject an unknown ID. The foreign key alone can’t tell a packer whether the product is in stock.
 
 ## Publish two columns {#view}
 
@@ -48,7 +54,7 @@ Create `grail.json` at the root of the generated shop. This is the complete conf
 }
 ```
 
-One package may omit `tables`. It receives the remaining application tables. The explicit entry gives packing just the view. Apply the migration, inspect the database and check the generated files.
+One package may omit `tables`. It receives the remaining application tables. The explicit entry gives packing just the view. Run these commands in order. `db:migrate` applies the migration and generates `packing/records.gen.go`. Then `db:inspect` shows the database catalog and `db:generate --check` checks the generated files without rewriting them.
 
 ```bash
 bin/grail db:migrate
@@ -68,7 +74,7 @@ package packing_test
 import (
 	"testing"
 
-	"example.com/shop/db"
+	database "example.com/shop/db"
 	"example.com/shop/domain"
 	"example.com/shop/packing"
 	"github.com/mbriggs/grail/testdb"
@@ -103,7 +109,9 @@ func TestPackingList(t *testing.T) {
 go test -count=1 -v ./packing -run '^TestPackingList$'
 ```
 
-The same relation sees the updated count on its second read. Production code in packing needs no import of the product domain. The package boundary helps organize code. It does not limit the database permissions of the application's connection.
+The first call to `All` returns tea. Saving a count of zero changes only the product row. The second call runs the same query again and gets an empty list. The packing code never has to read a count or decide what zero means.
+
+Try changing `input.InventoryCount = 0` to `input.InventoryCount = 1` and run the test again. The last assertion should fail because one tin is still available. Restore the zero before continuing.
 
 ## Try PostgreSQL {#postgresql}
 
@@ -119,3 +127,9 @@ Use a direct `GRAIL_APP_TEST_URL` on a dedicated test server where the test role
 DATABASE_URL="${GRAIL_APP_TEST_URL:?Set the test database URL}" bin/grail db:prepare
 go test -count=1 -v ./packing -run '^TestPackingList$'
 ```
+
+## Change the packing list {#change}
+
+Suppose packers need a shelf number next. Add the shelf number to the product table, include it in the view and regenerate the records. Check the new field in the packing test. If the shop changes how it stores shelf numbers later, you can keep the packing code intact by preserving the column name and type in the view.
+
+The view controls which fields Grail generates for `packing.AvailableItems`. It leaves the application connection’s database permissions unchanged. A packer can also read the list just before someone else buys the last tin. Check stock again when you reserve it.
