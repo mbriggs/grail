@@ -145,10 +145,10 @@ Leave `SUPPORT_EMAIL` unset to keep both off the page. Once uses the
 first administrator's email here. Grail requires an explicit choice
 before publishing a contact address.
 
-The starting point was `grail new --sqlite`, `generate authentication` and
-`generate install job`. The example joins Grail's Go module so the root
-verification suite builds and runs it. Its generated `bin/grail` runs
-`go tool grail` from the checkout.
+Campfire has its own Go module in the Grail workspace. Its `bin/grail`
+launcher runs `go tool grail --sqlite` from the application directory.
+To start a smaller app with sign-in and a job queue, follow the
+[shop guide](../guides/web/content/authentication.md).
 
 ## Try Campfire on a phone
 

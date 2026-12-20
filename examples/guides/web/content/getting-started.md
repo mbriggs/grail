@@ -103,13 +103,13 @@ The development server reads the template again when you refresh the page. When 
 
 ## Give the author a password {#author}
 
-Stop the server with Ctrl+C. Run these commands once. Authentication adds sign-in and password resets. The reset worker needs the job tables, even though you can sign in before you configure email.
+Stop the server with Ctrl+C. From the blog directory, add sign-in and
+password resets. The generator installs the dependencies and writes
+the migrations. Run `db:prepare` to create the tables.
 
 ```bash
 bin/grail generate authentication
-bin/grail generate install job
 bin/grail db:prepare
-go mod tidy
 go test ./...
 ```
 

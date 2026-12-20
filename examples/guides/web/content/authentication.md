@@ -4,14 +4,18 @@ Make the stock list public while keeping the create, edit and delete actions beh
 
 ## Install the session flow {#install}
 
-Stop the [shop](/guides/shop) server. Run this once from your shop directory. Start with a shop that has no users or sessions. If you already [installed the queue](/guides/restocks#install), the second command will recognize the existing job migrations.
+Stop the [shop](/guides/shop) server. Start with a shop that has no users
+or sessions. Run these commands once from the shop directory.
 
 ```bash
 bin/grail generate authentication
-bin/grail generate install job
 bin/grail db:prepare
-go mod tidy
 ```
+
+The generator adds sign-in and password reset handlers, updates the
+Go module and installs the migrations for the reset worker. If you
+already [installed the queue](/guides/restocks#install), it keeps the
+existing job migrations. The second command applies the migrations.
 
 If you chose [PostgreSQL](/guides/migrations#postgresql), update the separate test database as well. SQLite tests prepare a temporary database each time, so skip this command for SQLite.
 
@@ -25,7 +29,8 @@ Run the new session tests alongside the product tests.
 go test ./...
 ```
 
-The authentication generator adds session and password reset handlers. Reset delivery uses the job queue, so install its schema too. Reset links stay disabled until you configure a reset key. The generated tests create their own users. They never add a user to your development database.
+The tests create their own users. Your development database still
+needs a seller. You can sign in before you [configure password resets](/guides/password-reset).
 
 ## Create your first seller {#seller}
 

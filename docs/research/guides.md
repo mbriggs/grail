@@ -56,6 +56,13 @@ validation, hashing and insertion. The generated shop now runs
 The editable domain function exposes the same operation to an invitation
 flow. No registration endpoint or general console is required.
 
+Rails' `AuthenticationGenerator` adds bcrypt and writes migrations.
+At `f528066f`, Grail's generator installs the job migrations and tidies
+the Go module. The blog and shop each dropped two setup commands. The
+blog starts with no queue. The SQLite shop already has one. The
+walkthrough checks that installing authentication keeps its migration
+files and leaves both modules tidy. Applying migrations remains explicit.
+
 The generator adds one file mapping and about 50 lines of template
 source across the command and domain. Only the command needs
 `golang.org/x/term` for hidden input. It shares the application database

@@ -794,6 +794,7 @@ async function checkSessions(page,serve) {
   }
   function prepare(cwd,env) {
     execFileSync("sh",["-ec",install+(env.GRAIL_APP_TEST_URL ? preparePG : "")+tests],{cwd,env,stdio:"inherit"})
+    run(cwd,"go mod tidy -diff",env)
     execFileSync("sh",["-ec",createUser],{cwd,env,input:password+"\n"})
   }
   prepare(shop,process.env)
@@ -1223,6 +1224,7 @@ async function buildBlog(guide) {
     assert.equal(await page.locator("article p").innerText(),"<em>quiet</em>")
   },blog,process.env)
   run(blog,auth)
+  run(blog,"go mod tidy -diff")
   const password="local blog test"
   execFileSync("sh",["-ec",user],{cwd:blog,input:password+"\n"})
   await withServer("exec "+serve,async (address,nextBuild)=>{
