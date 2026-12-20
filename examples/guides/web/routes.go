@@ -1,3 +1,4 @@
+// Package web serves the Grail guides, examples and package directory.
 package web
 
 import (
@@ -22,10 +23,10 @@ const entry web.View[*layout, document] = "page.html.grail"
 type layout struct {
 	web.ViewContent
 	document
+	Assets               *web.Assets
+	Prev, Next, Continue link
 	Sections             []section
 	Posts                []document
-	Prev, Next, Continue link
-	Assets               *web.Assets
 }
 
 func Routes() (http.Handler, error) {
@@ -94,9 +95,9 @@ func build(files fs.FS, serve func(string, []byte) http.HandlerFunc) (http.Handl
 				l.Next = pages[i+1].link
 			}
 		}
-		html, err := entry.Render(set.Snapshot(), &l, page)
-		if err != nil {
-			return nil, fmt.Errorf("%s: %w", page.URL, err)
+		html, renderErr := entry.Render(set.Snapshot(), &l, page)
+		if renderErr != nil {
+			return nil, fmt.Errorf("%s: %w", page.URL, renderErr)
 		}
 		pattern := page.URL
 		if pattern == "/" {

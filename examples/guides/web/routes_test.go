@@ -11,7 +11,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -192,7 +191,7 @@ func checkAPIReferences(t *testing.T, refs map[string]*url.URL) {
 				continue
 			}
 		}
-		cmd := exec.CommandContext(t.Context(), "go", "doc", "-c", "-short", path, dest.Fragment)
+		cmd := testcases.GoCommand(t.Context(), "doc", "-c", "-short", path, dest.Fragment)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("unresolved API link %s: %v\n%s", link, err, out)
 		}
@@ -238,11 +237,15 @@ func TestGuideSummary(t *testing.T) {
 	if err != nil || doc.Summary != "A mug costs $4. What about a plate?" || !strings.Contains(string(doc.HTML), `href="/guides/shop"`) {
 		t.Fatalf("summary %q, body %q, error %v", doc.Summary, doc.HTML, err)
 	}
+	doc, err = readGuide([]byte("# A form\n\nUse a label.\n\n## Fields {#fields}\n\n<label>Name</label> and `<label>`."))
+	if err != nil || strings.Contains(string(doc.HTML), "<label>") || !strings.Contains(string(doc.HTML), "<code>&lt;label&gt;</code>") {
+		t.Fatalf("raw tags must stay out of the page and code examples must stay literal: %s, %v", doc.HTML, err)
+	}
 }
 
 func TestBrowserTutorial(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	cmd := exec.CommandContext(t.Context(), "node", "testdata/tutorial.mjs")
+	cmd := testcases.Node(t.Context(), "testdata/tutorial.mjs")
 	cmd.Env = append(os.Environ(), "GRAIL_ENV=development", "GRAIL_SQLITE_PATH=", "GRAIL_APP_TEST_URL=", "GRAIL_ADDR=127.0.0.1:0", "GOWORK=off")
 	if raw := os.Getenv("GRAIL_TEST_URL"); raw != "" {
 		cmd.Env = append(cmd.Env, "GUIDE_DEV_URL="+testdb.Postgres(t, raw).Config().ConnString(), "GUIDE_TEST_URL="+testdb.Postgres(t, raw).Config().ConnString())
@@ -254,7 +257,7 @@ func TestBrowserTutorial(t *testing.T) {
 }
 
 func TestPackageDirectory(t *testing.T) {
-	cmd := exec.CommandContext(t.Context(), "go", "list", "./...")
+	cmd := testcases.GoCommand(t.Context(), "list", "./...")
 	cmd.Dir = "../../.."
 	out, err := cmd.Output()
 	if err != nil {

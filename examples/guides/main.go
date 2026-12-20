@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	site "github.com/mbriggs/grail/examples/guides/web"
 	"github.com/mbriggs/grail/web"
@@ -22,7 +23,8 @@ func main() {
 	}
 	// Keep the shop's default port available while reading the tutorial.
 	addr := cmp.Or(os.Getenv("GRAIL_ADDR"), "127.0.0.1:4000")
-	if err := web.Serve(ctx, &http.Server{Addr: addr, Handler: web.WithHealth(handler)}); err != nil {
+	server := http.Server{Addr: addr, Handler: web.WithHealth(handler), ReadHeaderTimeout: 5 * time.Second}
+	if err := web.Serve(ctx, &server); err != nil {
 		log.Fatal(err)
 	}
 }

@@ -24,8 +24,8 @@ type result struct {
 type document struct {
 	link
 	Section, Summary string
-	Headings         []result
 	HTML             template.HTML
+	Headings         []result
 }
 
 // The order here also determines the previous and next chapters.
@@ -137,7 +137,7 @@ func readGuide(raw []byte) (document, error) {
 	if err := md.Renderer().Render(&buf, src, root); err != nil {
 		return doc, err
 	}
-	// Only repository-authored Markdown reaches this boundary.
+	// #nosec G203 -- Goldmark renders repository Markdown with raw HTML disabled.
 	doc.HTML = template.HTML(buf.String())
 	return doc, nil
 }
