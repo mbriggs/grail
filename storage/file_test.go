@@ -169,7 +169,7 @@ func TestAnimatedWebP(t *testing.T) {
 			t.Errorf("accepted truncation at %d", i)
 		}
 	}
-	for _, i := range []int{30, 44, 52, 58, 68, 76, 92, 100, 106, 116, 124} {
+	for _, i := range []int{30, 44, 52, 58, 68, 76, 92, 100, 116} {
 		b := bytes.Clone(data)
 		b[i] ^= 1
 		if _, err := DecodeImage(b); err == nil {

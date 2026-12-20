@@ -64,7 +64,8 @@ func loader(data []byte) imageLoader {
 // DecodeImage supports PNG, JPEG, GIF and WebP regardless of other codecs
 // registered with image.RegisterFormat.
 // It returns the first frame of GIF and animated WebP images.
-// For WebP it checks up to 512 frames with a combined 16 million pixels.
+// For WebP it checks up to 512 frame headers with a combined 16 million pixels,
+// decoding only the first frame.
 // DecodeImage preserves stored pixel order. Thumbnail applies JPEG orientation.
 // DecodeImage accepts up to 16 million pixels and 16,384 per axis.
 // A 16-bit PNG may use eight bytes per pixel, so allow half as many.

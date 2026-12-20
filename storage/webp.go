@@ -48,7 +48,7 @@ func webpAnimation(data []byte, canvas image.Config) (image.Image, error) {
 			if !started || frames > 512 || len(payload) < 16 {
 				return nil, errAnimation
 			}
-			frame, err := webpFrame(payload, canvas, &budget)
+			frame, err := webpFrameDecode(payload, canvas, &budget, first == nil)
 			if err != nil {
 				return nil, err
 			}
@@ -72,6 +72,10 @@ func uint24(p []byte) int {
 // Wrap the frame as a still WebP. The decoder checks the compressed dimensions
 // against VP8X before allocating, including for a separate alpha plane.
 func webpFrame(frame []byte, canvas image.Config, budget *int) (image.Image, error) {
+	return webpFrameDecode(frame, canvas, budget, true)
+}
+
+func webpFrameDecode(frame []byte, canvas image.Config, budget *int, decode bool) (image.Image, error) {
 	x, y := 2*uint24(frame), 2*uint24(frame[3:])
 	w, h := 1+uint24(frame[6:]), 1+uint24(frame[9:])
 	if x+w > canvas.Width || y+h > canvas.Height || w*h > *budget {
@@ -92,5 +96,13 @@ func webpFrame(frame []byte, canvas image.Config, budget *int) (image.Image, err
 	}
 	copy(header[24:], frame[6:12])
 	binary.LittleEndian.PutUint32(header[4:], uint32(len(body)+len(header)-8))
-	return webp.Decode(io.MultiReader(bytes.NewReader(header[:]), bytes.NewReader(body)))
+	reader := io.MultiReader(bytes.NewReader(header[:]), bytes.NewReader(body))
+	if !decode {
+		config, err := webp.DecodeConfig(reader)
+		if err == nil && (config.Width != w || config.Height != h) {
+			err = errAnimation
+		}
+		return nil, err
+	}
+	return webp.Decode(reader)
 }
