@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"net/url"
+	"os"
 	"path/filepath"
 )
 
@@ -26,7 +27,19 @@ func Open(path string, readOnly bool) (*sql.DB, error) {
 	if readOnly {
 		return OpenExisting(path, true)
 	}
-	return open(path, url.Values{"mode": {"rwc"}})
+	if path == "" {
+		return nil, errors.New("sqlite: empty database path")
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err != nil && !errors.Is(err, os.ErrExist) {
+		return nil, err
+	}
+	if err == nil {
+		if err := f.Close(); err != nil {
+			return nil, err
+		}
+	}
+	return open(path, url.Values{"mode": {"rw"}})
 }
 
 // OpenExisting waits for short-lived application locks without creating a
@@ -66,6 +79,9 @@ func ApplicationDSN(path string, background bool) (string, error) {
 }
 
 func fileURI(path string, options url.Values) (string, error) {
+	if path == "" {
+		return "", errors.New("sqlite: empty database path")
+	}
 	path, err := filepath.Abs(path)
 	if err != nil {
 		return "", err

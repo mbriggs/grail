@@ -4,6 +4,7 @@ package sqlrow
 import (
 	"context"
 	"database/sql"
+	"errors"
 )
 
 type Queryer interface {
@@ -17,6 +18,11 @@ func Scan(ctx context.Context, db Queryer, query string, args []any, dest ...any
 		QueryRowContext(context.Context, string, ...any) *sql.Row
 	}); ok {
 		return native.QueryRowContext(ctx, query, args...).Scan(dest...)
+	}
+	for _, d := range dest {
+		if _, ok := d.(*sql.RawBytes); ok {
+			return errors.New("sql: RawBytes not allowed on Row.Scan")
+		}
 	}
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
