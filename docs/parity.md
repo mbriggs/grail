@@ -141,8 +141,8 @@ The [shop walkthrough](../README.md#scaffold-a-web-app) and
 [release rehearsal](../cmd/grail/release_test.go) compiles the guide
 in upgraded PostgreSQL and SQLite apps. The [checkout run](archive/COVERAGE-HISTORY.md#product-to-password-reset)
 also exercises a locally installed CLI with trimmed source paths.
-The [first independent walkthrough](archive/COVERAGE-HISTORY.md#independent-shop)
-covered both engines. Repeat it before sign-off.
+The [independent shop trials](research/guides.md#independent-shop-trials)
+covered both engines using the public guides and generated applications.
 
 Rails loads the application environment for both the server and Solid
 Queue's generated `bin/jobs`. Compare railties' `commands/server/server_command.rb`
@@ -157,11 +157,13 @@ supervision or preload behavior.
 
 Action View's `railtie.rb` uses the application reloader and a file watcher
 when template caching is disabled. Railties' `application/configuration_test.rb`
-covers the environment defaults and overrides. The [generated server](../cmd/grail/server.go)
-enables [request-time checks](../web/README.md#development-reloads)
-in development. This avoids a background watcher and checks the specific
-controller's dependencies. Sets publish independently. There is no
-application-wide reload barrier or Go code reloader.
+covers the environment defaults and overrides. In development Grail
+[reloads each view set on request](../web/README.md#development-reloads).
+Changing a template leaves the worker running. For Go and checked SQL
+edits, [the CLI](../cmd/grail/reload.go) builds the server and optional
+worker before replacing either process. The [shop edit test](../cmd/grail/edit_loop_test.go)
+repairs a template that failed at startup and checks that a later SQL
+error leaves the previous binary serving requests.
 
 ## Request to response
 
