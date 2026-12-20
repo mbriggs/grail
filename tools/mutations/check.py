@@ -56,7 +56,16 @@ CASES = [
     ("model/issues.go", "TestValidationCauses", "if !errtree.Single(err, nil)", "if false && !errtree.Single(err, nil)", "unexpected validation"),
     ("params/indexed.go", "TestIndexedCollections", "len(rows) >= spec.Limit", "len(rows) > spec.Limit", 'accepted "packs[1][id]"'),
 
-    ("tools/crap/main.go", "TestReport", "newGap || len(violations)", "false && newGap || len(violations)", "err=<nil> output="),
+    ("tools/crap/main.go", "TestReport", "newGap || len(s.violations)", "false && newGap || len(s.violations)", "err=<nil> output="),
+    ("tools/crap/main.go", "TestReportWriteFailures", "s.load); err != nil", "s.load); err == io.EOF", 'write failure on "functions,"'),
+    ("tools/crap/main.go", "TestRejectInvalidInputs", "if blk.numStmt != prev.numStmt", "if false && blk.numStmt != prev.numStmt", "accepted profile"),
+    ("tools/testlog/reference.go", "TestReferenceCounts", "if req.required[use.testKey]", 'if req.required[use.testKey] && use.variable != "GRAIL_RAILS_ROOT"', "cross-engine test lacks GRAIL_RAILS_ROOT"),
+    ("internal/view/compile.go", "TestPartialLiteralActionBoundary", '&& strings.HasPrefix(s, "{")', '&& (strings.HasPrefix(s, "{") || s == "safe")', "template action delimiter crosses a source boundary"),
+    ("internal/view/view.go", "TestViewHandler", "return template.HTML(b.String())", "return template.HTML(template.HTMLEscapeString(b.String()))", "&amp;amp;"),
+    ("internal/jobrun/lease.go", "TestHeartbeatStop", "if errors.Is(err, ErrClaimLost)", "if ctx.Err() == nil && errors.Is(err, ErrClaimLost)", "stop hid a lost claim"),
+    ("signed/verifier.go", "TestVerifierDigestRotation", "matched != len(v.keys)-1, err", "matched != len(v.keys)-1 && false, err", "signed rotation: legacy=true, rotated=false"),
+    ("signed/encryptor.go", "TestEncryption", "err == nil && rotated, err", "err == nil && rotated && false, err", "previous encryption key: rotated=false"),
+    ("webpush/send.go", "TestDeliveryProtocols", "time.AfterFunc(time.Second, cancel)", "time.AfterFunc(time.Minute, cancel)", "accepted delivery stalled or retried"),
     ("internal/testcases/cases.go", "TestCaseBounds", "len(seen) != want", "len(seen) > want", "omit: <nil>"),
     ("internal/testcases/cases.go", "TestCaseBounds", "if seen[name]", "if false && seen[name]", "one:"),
     ("internal/naming/snake.go", "TestAcronymBoundaries", "[a-z0-9]", "[a-z]", "http2api_response"),
@@ -67,13 +76,18 @@ CASES = [
 ]
 
 
+def test_package(path, test):
+    # The public record schedule exercises the shared editor implementation.
+    if test == "TestEditorSchedule":
+        return Path("record")
+    return path.parent.relative_to(ROOT)
+
+
 def run(path, test, overlay=None):
     args = ["go", "test", "-count=1", "-json", "-run", f"^{test}$"]
     if overlay:
         args.append(f"-overlay={overlay}")
-    package = path.parent.relative_to(ROOT)
-    if test == "TestEditorSchedule":
-        package = Path("record")
+    package = test_package(path, test)
     result = subprocess.run([*args, f"./{package}"],
                             cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=180)
     events = [json.loads(line) for line in result.stdout.splitlines()]
@@ -89,8 +103,12 @@ def run(path, test, overlay=None):
 
 def check(directory):
     passed = set()
+    required = set((ROOT / "tools/testlog/required.txt").read_text().splitlines())
     for name, test, before, after, message in CASES:
         path = ROOT / name
+        target = f"github.com/mbriggs/grail/{test_package(path, test).as_posix()}.{test}"
+        if target not in required:
+            raise SystemExit(f"control needs a required standalone test: {target}")
         source = path.read_text()
         if source.count(before) != 1:
             raise SystemExit(f"stale replacement in {name}: {before}")

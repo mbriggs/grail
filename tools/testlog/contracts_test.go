@@ -302,7 +302,12 @@ func checkMatrix(t *testing.T, packages []string, manifest map[string]suite, tar
 		pkg, _, _ := strings.Cut(target, "\t")
 		fuzz[strings.TrimPrefix(pkg, modulePrefix)]++
 	}
+	var last string
 	for _, key := range strings.Fields(readContract(t, "../crap/zero.txt")) {
+		if key <= last {
+			t.Errorf("zero.txt must contain sorted, unique entrypoints: %s after %s", key, last)
+		}
+		last = key
 		path, fn, _ := strings.Cut(key, ":")
 		pkg := filepath.ToSlash(filepath.Dir(path))
 		if fn != "main" || manifest[pkg] == nil || !hasEntrypoint(t, path) {

@@ -142,8 +142,10 @@ func run(args []string, out io.Writer) error {
 			return err
 		}
 		profileFile = tmp.Name()
-		_ = tmp.Close()
 		defer func() { _ = os.Remove(profileFile) }()
+		if err := tmp.Close(); err != nil {
+			return err
+		}
 
 		if err := generateCoverage(root, profileFile, *testFlags); err != nil {
 			return err
@@ -220,30 +222,36 @@ func compareScores(a, b funcScore) int {
 	return cmp.Or(cmp.Compare(b.crap, a.crap), cmp.Compare(b.cc, a.cc), cmp.Compare(a.file, b.file), cmp.Compare(a.startLine, b.startLine), cmp.Compare(a.startCol, b.startCol))
 }
 
-func report(out io.Writer, funcs []funcScore, cfg config, opts reportOptions) error {
-	staleAllow := applyAllowlist(funcs, cfg)
-	slices.SortFunc(funcs, compareScores)
-	var violations []funcScore
-	var allowlisted int
-	var zeroCov []funcScore
-	crapLoad := 0.0
-	maxCrap := 0.0
+type summary struct {
+	violations, zeroCov []funcScore
+	allowlisted         int
+	maxCrap, load       float64
+}
+
+func summarize(funcs []funcScore, threshold float64) summary {
+	var s summary
 	for _, fn := range funcs {
-		maxCrap = max(maxCrap, fn.crap)
+		s.maxCrap = max(s.maxCrap, fn.crap)
 		if fn.cov == 0.0 {
-			zeroCov = append(zeroCov, fn)
+			s.zeroCov = append(s.zeroCov, fn)
 		}
-		if fn.crap <= cfg.threshold {
+		if fn.crap <= threshold {
 			continue
 		}
 		if fn.allowed {
-			allowlisted++
+			s.allowlisted++
 			continue
 		}
-		violations = append(violations, fn)
-		crapLoad += fn.crap - cfg.threshold
+		s.violations = append(s.violations, fn)
+		s.load += fn.crap - threshold
 	}
+	return s
+}
 
+func report(out io.Writer, funcs []funcScore, cfg config, opts reportOptions) error {
+	staleAllow := applyAllowlist(funcs, cfg)
+	slices.SortFunc(funcs, compareScores)
+	s := summarize(funcs, cfg.threshold)
 	newGap := false
 	if opts.baseline != "" {
 		var err error
@@ -252,20 +260,24 @@ func report(out io.Writer, funcs []funcScore, cfg config, opts reportOptions) er
 			return err
 		}
 	}
-	rowsToPrint := opts.rows(funcs, violations, zeroCov)
+	rowsToPrint := opts.rows(funcs, s.violations, s.zeroCov)
 	if err := printRows(out, cfg, rowsToPrint); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "go-crap: %d functions, %d over %.1f (%d allowlisted), %d at 0%% cov, max %.1f, CRAP load %.1f\n",
-		len(funcs), len(violations), cfg.threshold, allowlisted, len(zeroCov), maxCrap, crapLoad)
+	if _, err := fmt.Fprintf(out, "go-crap: %d functions, %d over %.1f (%d allowlisted), %d at 0%% cov, max %.1f, CRAP load %.1f\n",
+		len(funcs), len(s.violations), cfg.threshold, s.allowlisted, len(s.zeroCov), s.maxCrap, s.load); err != nil {
+		return err
+	}
 
 	if len(staleAllow) > 0 {
-		fmt.Fprintf(out, "go-crap: stale allowlist entries (under threshold or missing): %s\n", strings.Join(staleAllow, ", "))
+		if _, err := fmt.Fprintf(out, "go-crap: stale allowlist entries (under threshold or missing): %s\n", strings.Join(staleAllow, ", ")); err != nil {
+			return err
+		}
 		if opts.strictAllow {
 			return exitCodeError{code: 1}
 		}
 	}
-	if opts.failAbove && (newGap || len(violations) > 0) {
+	if opts.failAbove && (newGap || len(s.violations) > 0) {
 		return exitCodeError{code: 1}
 	}
 	return nil
@@ -303,6 +315,7 @@ func printRows(out io.Writer, cfg config, rowsToPrint []funcScore) error {
 // cannot conceal a new gap, even when the number of uncovered functions falls.
 func compareUncovered(out io.Writer, baseline string, funcs []funcScore) (bool, error) {
 	newGap := false
+	// #nosec G304 -- The local caller selects the baseline with --zero-baseline.
 	data, err := os.ReadFile(baseline)
 	if err != nil {
 		return false, err
@@ -316,16 +329,22 @@ func compareUncovered(out io.Writer, baseline string, funcs []funcScore) (bool, 
 		if known[key] > 0 {
 			known[key]--
 			if fn.cov > 0 {
-				fmt.Fprintf(out, "go-crap: covered this run %s\n", key)
+				if _, err := fmt.Fprintf(out, "go-crap: covered this run %s\n", key); err != nil {
+					return false, err
+				}
 			}
 		} else if fn.cov == 0 {
 			newGap = true
-			fmt.Fprintf(out, "go-crap: newly uncovered %s (%s:%d)\n", key, fn.file, fn.startLine)
+			if _, err := fmt.Fprintf(out, "go-crap: newly uncovered %s (%s:%d)\n", key, fn.file, fn.startLine); err != nil {
+				return false, err
+			}
 		}
 	}
 	for _, key := range slices.Sorted(maps.Keys(known)) {
 		if known[key] > 0 {
-			fmt.Fprintf(out, "go-crap: stale zero-baseline entry %s (missing from this build)\n", key)
+			if _, err := fmt.Fprintf(out, "go-crap: stale zero-baseline entry %s (missing from this build)\n", key); err != nil {
+				return false, err
+			}
 		}
 	}
 	return newGap, nil
@@ -337,8 +356,8 @@ func findModuleRoot() (string, string, error) {
 		return "", "", err
 	}
 	for {
-		modFile := filepath.Join(dir, "go.mod")
-		if data, err := os.ReadFile(modFile); err == nil {
+		data, err := fs.ReadFile(os.DirFS(dir), "go.mod")
+		if err == nil {
 			for _, line := range strings.Split(string(data), "\n") {
 				trimmed := strings.TrimSpace(line)
 				if rest, ok := strings.CutPrefix(trimmed, "module "); ok {
@@ -346,7 +365,10 @@ func findModuleRoot() (string, string, error) {
 					return dir, strings.Trim(strings.TrimSpace(name), `"`), nil
 				}
 			}
-			return "", "", fmt.Errorf("module directive not found in %s", modFile)
+			return "", "", fmt.Errorf("module directive not found in %s", filepath.Join(dir, "go.mod"))
+		}
+		if !errors.Is(err, fs.ErrNotExist) {
+			return "", "", fmt.Errorf("reading %s: %w", filepath.Join(dir, "go.mod"), err)
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
@@ -371,28 +393,43 @@ func generateCoverage(root, profileFile, extraFlags string) error {
 }
 
 func parseCoverProfile(profilePath, modPath string) (map[string][]covBlock, error) {
+	// #nosec G304 -- The local caller selects the Go profile with --coverprofile.
 	f, err := os.Open(profilePath)
 	if err != nil {
 		return nil, fmt.Errorf("opening coverprofile %s: %w", profilePath, err)
 	}
 	defer func() { _ = f.Close() }()
 
-	dedup := make(map[covBlockKey]*covBlock)
-	prefix := modPath + "/"
-
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64*1024), 4*1024*1024)
-	first := true
+	if !sc.Scan() {
+		if readErr := sc.Err(); readErr != nil {
+			return nil, fmt.Errorf("reading coverprofile: %w", readErr)
+		}
+		return nil, errors.New("empty coverprofile")
+	}
+	switch strings.TrimSpace(sc.Text()) {
+	case "mode: set", "mode: count", "mode: atomic":
+	default:
+		return nil, fmt.Errorf("invalid coverage header %q", sc.Text())
+	}
+	dedup, err := readBlocks(sc, modPath+"/")
+	if err != nil {
+		return nil, err
+	}
+	return groupBlocks(dedup), nil
+}
+
+func readBlocks(sc *bufio.Scanner, prefix string) (map[covBlockKey]*covBlock, error) {
+	dedup := make(map[covBlockKey]*covBlock)
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" {
 			continue
 		}
-		if first && strings.HasPrefix(line, "mode:") {
-			first = false
-			continue
+		if strings.HasPrefix(line, "mode:") {
+			return nil, fmt.Errorf("duplicate coverage header %q", line)
 		}
-		first = false
 
 		blk, ok := parseCoverLine(line, prefix)
 		if !ok {
@@ -402,6 +439,9 @@ func parseCoverProfile(profilePath, modPath string) (map[string][]covBlock, erro
 			continue
 		}
 		if prev, exists := dedup[blk.covBlockKey]; exists {
+			if blk.numStmt != prev.numStmt {
+				return nil, fmt.Errorf("conflicting statement counts in coverage block %q", line)
+			}
 			if blk.count > prev.count {
 				prev.count = blk.count
 			}
@@ -413,7 +453,13 @@ func parseCoverProfile(profilePath, modPath string) (map[string][]covBlock, erro
 	if err := sc.Err(); err != nil {
 		return nil, fmt.Errorf("reading coverprofile: %w", err)
 	}
+	if len(dedup) == 0 {
+		return nil, fmt.Errorf("coverprofile has no blocks for %s", prefix)
+	}
+	return dedup, nil
+}
 
+func groupBlocks(dedup map[covBlockKey]*covBlock) map[string][]covBlock {
 	byFile := make(map[string][]covBlock)
 	for _, b := range dedup {
 		byFile[b.file] = append(byFile[b.file], *b)
@@ -426,7 +472,7 @@ func parseCoverProfile(profilePath, modPath string) (map[string][]covBlock, erro
 			return byFile[file][i].startCol < byFile[file][j].startCol
 		})
 	}
-	return byFile, nil
+	return byFile
 }
 
 func parseCoverLine(line, modPrefix string) (covBlock, bool) {
@@ -450,7 +496,7 @@ func parseCoverLine(line, modPrefix string) (covBlock, bool) {
 	}
 	sLine, sCol, ok1 := parseLineCol(spanParts[0])
 	eLine, eCol, ok2 := parseLineCol(spanParts[1])
-	if !ok1 || !ok2 {
+	if !ok1 || !ok2 || eLine < sLine || eLine == sLine && eCol < sCol {
 		return covBlock{}, false
 	}
 	numStmt, err1 := strconv.Atoi(fields[1])
@@ -478,7 +524,7 @@ func parseLineCol(s string) (int, int, bool) {
 	}
 	l, err1 := strconv.Atoi(a)
 	c, err2 := strconv.Atoi(b)
-	if err1 != nil || err2 != nil {
+	if err1 != nil || err2 != nil || l < 1 || c < 1 {
 		return 0, 0, false
 	}
 	return l, c, true
@@ -535,7 +581,7 @@ func scanSource(p, name, slashRel string, excludes []string) ([]funcScore, error
 	if isExcluded(slashRel, excludes) {
 		return nil, nil
 	}
-	//nolint:gosec // The source path comes from the repository walk.
+	// #nosec G304 -- The source path comes from the repository walk.
 	src, err := os.ReadFile(p)
 	if err != nil {
 		return nil, err
@@ -693,6 +739,7 @@ func matchAllow(fn funcScore, allow []string) (string, bool) {
 }
 
 func parseConfigFile(cfgPath string) (config, error) {
+	// #nosec G304 -- The local caller selects the configuration file with --config.
 	data, err := os.ReadFile(cfgPath)
 	if err != nil {
 		return config{}, err

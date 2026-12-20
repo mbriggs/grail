@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +14,20 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 )
+
+func TestRepositoryRiskPolicy(t *testing.T) {
+	root, _, err := findModuleRoot()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := parseConfigFile(filepath.Join(root, ".crap.toml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.threshold > 15 || cfg.missing != "pessimistic" || len(cfg.allow) != 0 || len(cfg.exclude) != 0 {
+		t.Fatalf("expected CRAP <= 15 with missing code uncovered and no exceptions, got %+v", cfg)
+	}
+}
 
 func TestProfileUnion(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "cover.out")
@@ -61,7 +76,7 @@ func TestBranchCount(t *testing.T) {
 func TestNestedModuleScanning(t *testing.T) {
 	root := t.TempDir()
 	nested := filepath.Join(root, "submod")
-	if err := os.MkdirAll(nested, 0755); err != nil {
+	if err := os.MkdirAll(nested, 0700); err != nil {
 		t.Fatal(err)
 	}
 	for file, body := range map[string]string{
@@ -188,12 +203,49 @@ func TestRejectInvalidInputs(t *testing.T) {
 			t.Errorf("accepted %q", line)
 		}
 	}
-	for _, line := range []string{"bad", "1.2,3.4 -1 0", "1.2,3.4 2 -1", "bad,pos 1 1"} {
+	for _, line := range []string{"bad", "1.2,3.4 -1 0", "1.2,3.4 2 -1", "bad,pos 1 1", "0.2,3.4 1 0", "1.2,3.0 1 0", "3.4,2.7 1 0", "3.4,3.3 1 0"} {
 		if err := os.WriteFile("profile", []byte("mode: atomic\nsample/file.go:"+line), 0600); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := parseCoverProfile("profile", "sample"); err == nil {
 			t.Errorf("accepted %q", line)
+		}
+	}
+	const row = "sample/file.go:1.2,3.4 2 1\n"
+	for _, profile := range []string{
+		"", row, "mode: bogus\n" + row, "mode: set\n", "mode: set\nmode: set\n" + row,
+		"mode: count\nother/file.go:1.2,3.4 2 1\n",
+		"mode: count\n" + row + "sample/file.go:1.2,3.4 3 1\n",
+	} {
+		if err := os.WriteFile("profile", []byte(profile), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := parseCoverProfile("profile", "sample"); err == nil {
+			t.Errorf("accepted profile %q", profile)
+		}
+	}
+}
+
+type rejectLine string
+
+func (part rejectLine) Write(data []byte) (int, error) {
+	if bytes.Contains(data, []byte(part)) {
+		return 0, io.ErrClosedPipe
+	}
+	return len(data), nil
+}
+
+func TestReportWriteFailures(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "known")
+	if err := os.WriteFile(path, []byte("p.go:Covered\np.go:Gone\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := config{threshold: 15, allow: []string{"Gone"}}
+	opts := reportOptions{baseline: path, failAbove: true, strictAllow: true}
+	for _, line := range []rejectLine{"covered this run", "newly uncovered", "stale zero-baseline", "functions,", "stale allowlist"} {
+		funcs := []funcScore{{file: "p.go", shortName: "Covered", cov: 1}, {file: "p.go", shortName: "Fresh"}}
+		if err := report(line, funcs, cfg, opts); !errors.Is(err, io.ErrClosedPipe) {
+			t.Errorf("write failure on %q returned %v", line, err)
 		}
 	}
 }
