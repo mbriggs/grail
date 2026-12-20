@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -14,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	record "github.com/mbriggs/grail/record/core"
 	orm "github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/testdb"
 )
 
 // Only the product side opts in to placement writes.
@@ -32,16 +32,15 @@ func (db *countedDB) QueryContext(ctx context.Context, query string, args ...any
 	return db.DB.QueryContext(ctx, query, args...)
 }
 
+// Migrate the empty schema once. Each catalog and photo test gets its own file.
+var shopDatabase = testdb.SQLiteTemplate(migrations)
+
 func catalog(t testing.TB) (context.Context, *countedDB) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "inventory.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { testcases.Close(t, db) })
-	_, err = db.ExecContext(ctx, `
+	db := shopDatabase(t)
+	_, err := db.ExecContext(ctx, `
  INSERT INTO categories VALUES (1,NULL,'Food'),(2,1,'Tea'),(3,NULL,'Books');
  INSERT INTO products(name, inventory_count, created_at, updated_at, category_id)
  VALUES ('Green',4,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,2),

@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"sync"
 	"testing"
 	"testing/iotest"
@@ -26,13 +25,13 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/storage"
+	"github.com/mbriggs/grail/testdb"
 	driver "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
 
 func photoShop(t testing.TB) (Photos, Photos) {
 	t.Helper()
-	file := filepath.Join(t.TempDir(), "shop.sqlite")
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -42,15 +41,14 @@ func photoShop(t testing.TB) (Photos, Photos) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	open := func() Photos {
-		db, err := Open(t.Context(), file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { testcases.Close(t, db) })
-		return Photos{DB: db, Files: root, Links: links}
+	db := shopDatabase(t)
+	peer, err := sqlite.Open(t.Context(), testdb.SQLitePath(t, db))
+	if err != nil {
+		t.Fatal(err)
 	}
-	a, b := open(), open()
+	t.Cleanup(func() { testcases.Close(t, peer) })
+	a := Photos{DB: db, Files: root, Links: links}
+	b := Photos{DB: peer, Files: root, Links: links}
 	for _, name := range []string{"Tea", "Tea refill"} {
 		if _, err := (inventory.ProductInput{Name: name}).Create(t.Context(), a.DB); err != nil {
 			t.Fatal(err)
