@@ -82,3 +82,22 @@ To check a saved value without depending on the tag around it, use
 matches one complete text node in the HTML body after trimming spaces.
 It decodes HTML entities and ignores scripts, styles and template content.
 Use a browser if the test needs to prove that a reader can see the text.
+
+## Test one controller
+
+Use `webtest.Files(t)` to load a controller’s views and assets without
+importing the application router. It opens the `web` directory beside the
+nearest `go.mod`. The same call works in `web/controllers` and
+`web/controllers/users`.
+
+[Stockroom](../../examples/store/web/controllers/view_test.go) loads just
+the product editor for its rendering test.
+
+```go
+const editorBody web.View[*ProductsController, *productEditor] = "products/_editor.html.grail"
+views := web.MustLoadApplicationViews(webtest.Files(t), editorBody)
+```
+
+[Campfire](../../examples/campfire/web/internal/controllertest/controller.go)
+also passes the files to `web.LoadAssets`. Each feature registers its own
+routes. Use the full application handler to check how those routes interact.
