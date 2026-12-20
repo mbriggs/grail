@@ -486,17 +486,16 @@ func (r *resource) addField(f resourceField, kind, arg string, cfg packages) err
 		f.Type = "float64"
 	case "decimal", "uuid":
 		r.Formatted = true
-		f.Type, f.Control = "string", kind
+		f.Control = kind
 		if kind == "uuid" {
+			f.Type, f.Display = "pgtype.UUID", ".String()"
 			f.EditValue = "72a907d2-9700-496b-a891-6cc7fe4a1536"
-			if !r.SQLite {
-				f.Type, f.Display = "pgtype.UUID", ".String()"
-			}
 		} else {
+			f.Type, f.Display = "pgtype.Numeric", ".Value()"
 			f.EditValue = "-9999999999999999.9999999999999999"
-			if !r.SQLite {
-				f.Type, f.Display = "pgtype.Numeric", ".Value()"
-			}
+		}
+		if r.SQLite {
+			f.Type, f.Display = "string", ""
 		}
 		f.EditedText = f.EditValue
 	case "integer":
