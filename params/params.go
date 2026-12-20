@@ -6,6 +6,7 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
+	"math"
 	"mime/multipart"
 	"net/url"
 	"reflect"
@@ -120,6 +121,10 @@ func binding[T any](column model.Attribute[T], name string, typ reflect.Type) (m
 		return typed[T, string](column, name, bind[string](typ))
 	case reflect.TypeFor[bool](), reflect.TypeFor[*bool]():
 		return typed[T, bool](column, name, bind[bool](typ))
+	case reflect.TypeFor[int](), reflect.TypeFor[*int]():
+		return typed[T, int](column, name, bind[int](typ))
+	case reflect.TypeFor[float64](), reflect.TypeFor[*float64]():
+		return typed[T, float64](column, name, bind[float64](typ))
 	case reflect.TypeFor[int16](), reflect.TypeFor[*int16]():
 		return typed[T, int16](column, name, bind[int16](typ))
 	case reflect.TypeFor[int32](), reflect.TypeFor[*int32]():
@@ -339,7 +344,7 @@ type value struct {
 func (v value) present() bool { return v.malformed || len(v.files) > 0 || v.json || len(v.form) > 0 }
 
 type scalar interface {
-	string | int16 | int32 | int64 | bool | time.Time
+	string | int | float64 | int16 | int32 | int64 | bool | time.Time
 }
 
 func setNullable[V scalar](dst **V, v value) error {
@@ -436,6 +441,14 @@ func parse[V scalar](dst *V, text string) error {
 		default:
 			return invalid
 		}
+	case *int:
+		return integer(x, text, strconv.IntSize)
+	case *float64:
+		n, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
+		if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+			return invalid
+		}
+		*x = n
 	case *int16:
 		return integer(x, text, 16)
 	case *int32:
@@ -446,7 +459,7 @@ func parse[V scalar](dst *V, text string) error {
 	return nil
 }
 
-func integer[V int16 | int32 | int64](dst *V, text string, bits int) error {
+func integer[V int | int16 | int32 | int64](dst *V, text string, bits int) error {
 	n, err := strconv.ParseInt(strings.TrimSpace(text), 10, bits)
 	if err != nil {
 		// Keep submitted text out of errors returned by Scalar.

@@ -127,7 +127,7 @@ generic types need an explicit prefix.
 | `listing[quantity]=` | Reject the empty integer |
 | `{"owner_id":1}` | Ignore the unpermitted key and reject the empty edit |
 
-Supported types are string, bool, int16, int32, int64, a calendar date
+Supported types are string, bool, int, int16, int32, int64, finite float64, a calendar date
 (`time.Time` in YYYY-MM-DD form) and pointers to those types. Only a
 boolean accepts the ordered hidden and checked pair.
 

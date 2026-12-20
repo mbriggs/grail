@@ -83,7 +83,9 @@ func (f *Field) setInitial(value reflect.Value) {
 	switch value.Kind() {
 	case reflect.String:
 		f.Value = value.String()
-	case reflect.Int16, reflect.Int32, reflect.Int64:
+	case reflect.Float64:
+		f.Value = strconv.FormatFloat(value.Float(), 'g', -1, 64)
+	case reflect.Int, reflect.Int16, reflect.Int32, reflect.Int64:
 		f.Kind, f.Value = "integer", strconv.FormatInt(value.Int(), 10)
 	case reflect.Bool:
 		f.Kind, f.Value, f.Checked = "checkbox", "1", value.Bool()

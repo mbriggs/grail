@@ -165,7 +165,7 @@ func Checkbox[T any](f *Form[T], col model.TypedField[T, bool], label string, in
 	return field.Checked
 }
 
-func bindField[T any, V string | int32 | int64 | time.Time](f *Form[T], col model.TypedField[T, V], label, kind, display string, initial V) V {
+func bindField[T any, V string | int | int16 | int32 | int64 | float64 | time.Time](f *Form[T], col model.TypedField[T, V], label, kind, display string, initial V) V {
 	field := f.field(col, label, kind, display)
 	if field == nil {
 		var zero V
@@ -181,23 +181,27 @@ func bindField[T any, V string | int32 | int64 | time.Time](f *Form[T], col mode
 		var err error
 		value, err = params.Scalar[V](raw)
 		if err != nil {
-			switch {
-			case len(raw) > 1:
-				field.reject("multiple", "Submit only one value.")
-			case kind == "date":
-				field.reject("invalid_date", "Enter a valid date (YYYY-MM-DD).")
-			case kind == "integer":
-				field.reject("not_an_integer", "Enter a whole number.")
-			default:
-				field.reject("invalid", "Enter a valid value.")
-			}
-			// Browsers erase malformed dates from native date inputs.
-			if kind == "date" && field.Value != "" {
-				field.Kind = "text"
-			}
+			field.rejectScalar(len(raw))
 		}
 	}
 	return value
+}
+
+func (field *Field) rejectScalar(count int) {
+	switch {
+	case count > 1:
+		field.reject("multiple", "Submit only one value.")
+	case field.Kind == "date":
+		field.reject("invalid_date", "Enter a valid date (YYYY-MM-DD).")
+	case field.Kind == "integer":
+		field.reject("not_an_integer", "Enter a whole number.")
+	default:
+		field.reject("invalid", "Enter a valid value.")
+	}
+	// Browsers erase malformed dates from native date inputs.
+	if field.Kind == "date" && field.Value != "" {
+		field.Kind = "text"
+	}
 }
 
 func Text[T any](f *Form[T], col model.TypedField[T, string], label, initial string) string {
@@ -224,7 +228,7 @@ func Date[T any](f *Form[T], col model.TypedField[T, time.Time], label string, i
 }
 
 // Integer binds PostgreSQL integer, bigint and SQLite INTEGER fields.
-func Integer[T any, V int32 | int64](f *Form[T], col model.TypedField[T, V], label string, initial V) V {
+func Integer[T any, V int | int16 | int32 | int64](f *Form[T], col model.TypedField[T, V], label string, initial V) V {
 	return bindField(f, col, label, "integer", strconv.FormatInt(int64(initial), 10), initial)
 }
 

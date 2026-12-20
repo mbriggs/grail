@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"reflect"
+	"strconv"
 	"time"
 
 	"github.com/mbriggs/grail/model"
@@ -13,6 +14,8 @@ import (
 // Only directly declared input fields with form and label tags participate.
 // Each must match a db tag and type on T. Invalid declarations panic at setup.
 // A generated LockVersion supplies Form.Version for initial display.
+// Pointer fields clear on a single blank value. Nullable booleans use text
+// (true, false or blank). Omitted nullable controls are invalid on submission.
 // Use control:"textarea" for long text. For partial edits use TaggedForm.
 func RecordForm[T, I any](scope string) func(FormTarget, T, *http.Request) (Form[T], I) {
 	params.Tagged[I](scope).Must()
@@ -48,7 +51,14 @@ func RecordForm[T, I any](scope string) func(FormTarget, T, *http.Request) (Form
 	}
 }
 
-func recordControl[T, V any](name, label string, src, dst int, bind func(*Form[T], model.TypedField[T, V], string, V) V) (model.Attribute[T], func(*Form[T], reflect.Value, reflect.Value)) {
+type recordScalar interface {
+	int | int16 | int32 | int64 | float64 | string | time.Time | bool
+}
+
+func recordControl[T any, V recordScalar](name, label, kind string, src, dst int, nullable bool, bind func(*Form[T], model.TypedField[T, V], string, V) V) (model.Attribute[T], func(*Form[T], reflect.Value, reflect.Value)) {
+	if nullable {
+		return optionalControl[T, V](name, label, kind, src, dst)
+	}
 	col := model.Field[T, V](name)
 	return col, func(f *Form[T], row, in reflect.Value) {
 		*in.Field(dst).Addr().Interface().(*V) = bind(f, col, label, row.Field(src).Interface().(V))
@@ -64,31 +74,86 @@ func recordSource(row reflect.Type, field reflect.StructField, name, label strin
 		panic("web: record field mismatch for " + name)
 	}
 	kind := field.Tag.Get("control")
-	if kind != "" && (kind != "textarea" || field.Type != reflect.TypeFor[string]()) {
+	if kind != "" && (kind != "textarea" || field.Type != reflect.TypeFor[string]() && field.Type != reflect.TypeFor[*string]()) {
 		panic("web: invalid control for " + name)
 	}
 	return source, kind
 }
+
 func recordBinding[T any](source, field reflect.StructField, name, label, kind string, i int) (model.Attribute[T], func(*Form[T], reflect.Value, reflect.Value)) {
-	var column model.Attribute[T]
-	var bind func(*Form[T], reflect.Value, reflect.Value)
-	switch field.Type {
+	typ := field.Type
+	nullable := typ.Kind() == reflect.Pointer
+	if nullable {
+		typ = typ.Elem()
+	}
+	switch typ {
+	case reflect.TypeFor[int]():
+		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[T, int])
+	case reflect.TypeFor[int16]():
+		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[T, int16])
+	case reflect.TypeFor[float64]():
+		return recordControl(name, label, kind, source.Index[0], i, nullable, func(f *Form[T], col model.TypedField[T, float64], label string, v float64) float64 {
+			return bindField(f, col, label, "text", strconv.FormatFloat(v, 'g', -1, 64), v)
+		})
 	case reflect.TypeFor[string]():
 		text := Text[T]
 		if kind == "textarea" {
 			text = TextArea[T]
 		}
-		column, bind = recordControl(name, label, source.Index[0], i, text)
+		return recordControl(name, label, kind, source.Index[0], i, nullable, text)
 	case reflect.TypeFor[int32]():
-		column, bind = recordControl(name, label, source.Index[0], i, Integer[T, int32])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[T, int32])
 	case reflect.TypeFor[int64]():
-		column, bind = recordControl(name, label, source.Index[0], i, Integer[T, int64])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[T, int64])
 	case reflect.TypeFor[bool]():
-		column, bind = recordControl(name, label, source.Index[0], i, Checkbox[T])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, Checkbox[T])
 	case reflect.TypeFor[time.Time]():
-		column, bind = recordControl(name, label, source.Index[0], i, Date[T])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, Date[T])
 	default:
 		panic("web: unsupported record control for " + name)
 	}
-	return column, bind
+}
+
+// A blank control clears a nullable value. Omitting it from a complete
+// submission is an error. A checkbox cannot represent all three bool states.
+func optionalControl[T any, V recordScalar](name, label, kind string, src, dst int) (model.Attribute[T], func(*Form[T], reflect.Value, reflect.Value)) {
+	col := model.Field[T, V](name)
+	return col, func(f *Form[T], row, in reflect.Value) {
+		field := f.field(col, label, "text", "")
+		if field == nil {
+			return
+		}
+		old := row.Field(src)
+		field.setInitial(old)
+		if field.Kind == "checkbox" {
+			field.Kind, field.Value, field.Checked = "text", "", false
+			if !old.IsNil() {
+				field.Value = strconv.FormatBool(old.Elem().Bool())
+			}
+		}
+		if kind != "" {
+			field.Kind = kind
+		}
+		target := in.Field(dst).Addr().Interface().(**V)
+		if f.submitted == nil {
+			if !old.IsNil() {
+				v := old.Elem().Interface().(V)
+				*target = &v
+			}
+			return
+		}
+		raw := f.submitted[field.Name]
+		if len(raw) > 0 {
+			field.Value = raw[0]
+		}
+		if len(raw) == 1 && raw[0] == "" {
+			return
+		}
+		value, err := params.Scalar[V](raw)
+		if err != nil {
+			field.rejectScalar(len(raw))
+			return
+		}
+		*target = &value
+	}
 }

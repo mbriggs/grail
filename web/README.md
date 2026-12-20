@@ -46,6 +46,14 @@ the form and the typed input. Use a nil request to display the initial
 values. Use `f.OK()` to check parsing, then `f.AddErrors(issues)` to
 include domain errors. `f.Valid(in.Validate())` checks both at once.
 
+`RecordForm` accepts strings, booleans, calendar dates, signed integers
+(`int`, `int16`, `int32`, `int64`), finite `float64` values and pointers
+to those types. For example, `Notes *string` with `control:"textarea"`
+clears to nil when the submitted value is empty. Omitting a nullable
+control or repeating its name is a form error. A nullable boolean uses
+a text control for true, false or blank. Partial updates through
+`params` keep their existing omission and JSON null rules.
+
 `web.FormPages("products", (*ProductsController).Show, productFields)`
 uses the same lookup for editing and for checking access before redisplay.
 Load its New and Edit pages with the controller's other views. Use
