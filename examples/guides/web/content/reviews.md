@@ -75,7 +75,7 @@ import (
 	"testing"
 
 	"example.com/shop/db"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/testdb"
 	_ "modernc.org/sqlite"
 )
@@ -110,10 +110,10 @@ func TestProductReviews(t *testing.T) {
 	}
 
 	p, r := Products, Reviews
-	_, err = r.InsertAll(ctx, db, []record.Row[Review]{
+	_, err = r.InsertAll(ctx, db, []core.Row[Review]{
 		{r.ProductID.Set(mug.ID), r.Body.Set("Great handle")},
 		{r.ProductID.Set(mug.ID), r.Body.Set("Keeps tea warm")},
-	}, record.InsertOptions[Review]{Strict: true})
+	}, core.InsertOptions[Review]{Strict: true})
 	if err != nil {
 		t.Fatal(err)
 	}

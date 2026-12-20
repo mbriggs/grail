@@ -76,9 +76,9 @@ if err != nil {
 if _, err := (ProductInput{Name: "Cup", InventoryCount: 1}).Save(ctx, db, 0); err != nil {
 	t.Fatal(err)
 }
-review := record.Row[Review]{r.ProductID.Set(bowl.ID)}
-if _, err := r.InsertAll(ctx, db, []record.Row[Review]{review, review, review},
-	record.InsertOptions[Review]{Strict: true}); err != nil {
+review := core.Row[Review]{r.ProductID.Set(bowl.ID)}
+if _, err := r.InsertAll(ctx, db, []core.Row[Review]{review, review, review},
+	core.InsertOptions[Review]{Strict: true}); err != nil {
 	t.Fatal(err)
 }
 ```
@@ -99,7 +99,7 @@ Change `dense_rank()` to `rank()` in the SQL file. Run `bin/grail db:generate --
 
 For this report, the SQL file and one call to `RankProducts` are enough. Suppose a caller needs to rank just the products in a [low-stock relation](/guides/queries#low-stock). If the query starts with a relation, you can apply its filters before the database counts reviews.
 
-Try the equivalent Arel query on all four products first. Add these imports on SQLite. On PostgreSQL, omit the SQLite import and use `record.Pluck` below.
+Try the equivalent Arel query on all four products first. Add these imports on SQLite. On PostgreSQL, replace the last import with `"github.com/mbriggs/grail/record"` and use `record.Pluck` below.
 
 ```go
 "slices"

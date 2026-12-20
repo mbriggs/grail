@@ -31,7 +31,7 @@ package domain
 import (
 	"context"
 
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -44,7 +44,7 @@ func LowStock(ctx context.Context, db sqlite.DB) ([]Product, error) {
 }
 
 func WalkLowStock(ctx context.Context, db sqlite.DB, size int, visit func([]Product) error) error {
-	return lowStock().FindInBatches(ctx, db, record.BatchOptions[Product]{Size: size}, visit)
+	return lowStock().FindInBatches(ctx, db, core.BatchOptions[Product]{Size: size}, visit)
 }
 ```
 
@@ -118,7 +118,7 @@ func TestLowStock(t *testing.T) {
 go test -count=1 -v ./domain -run '^TestLowStock$'
 ```
 
-The packing page starts with the cup. The first export batch contains the mug and cup, in that order. The second contains just the bowl.
+The packing list starts with the cup. The first export batch contains the mug and cup, in that order. The second contains just the bowl.
 
 Try changing the batch size from two to three in the call to `WalkLowStock`. The packing assertion still passes. The export now reports a single batch of three, with the names in the same order. Restore the batch size to two.
 

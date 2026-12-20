@@ -376,7 +376,7 @@ function checkReviews() {
     assert.ok(tied.includes(tie) && tied.includes(bowl))
     writeFileSync(test,tied)
     run(app,runReport,env)
-    const packages=app===shop?imports:imports.replace('"github.com/mbriggs/grail/record/sqlite"',"")
+    const packages=app===shop?imports:imports.replace("grail/record/sqlite","grail/record")
     const query=app===shop?relation:relation.replace("sqlite.Pluck","record.Pluck")
     const compare=tied.replace("import (","import (\n"+packages).trimEnd().slice(0,-1)+query+"\n}"
     writeFileSync(test,compare)
@@ -514,7 +514,15 @@ async function checkDeployment(page) {
   for (const app of shops) {
     const env=shopEnv(app)
     const target=app===shop?"shop-build":"pgshop-build"
-    run(app,build.replaceAll("../shop-build","../"+target),env)
+    const commands=app===shop?build.replaceAll("go build ","go build -tags=grail_sqlite "):build
+    run(app,commands.replaceAll("../shop-build","../"+target),env)
+    for (const name of ["server","passwords"]) {
+      const binary=join(workspace,target,name)
+      const info=JSON.parse(execFileSync("go",["version","-m","-json",binary],{encoding:"utf8"}))
+      const has=path=>info.Deps.some(dep=>dep.Path===path)
+      assert.equal(has("github.com/jackc/pgx/v5"),app===pgshop,binary+" PostgreSQL driver")
+      assert.equal(has("modernc.org/sqlite"),app===shop,binary+" SQLite driver")
+    }
     const settings=(app===shop?sqlite:"")+worker.replace("../shop-build","../"+target)
     const bad=spawnSync("sh",["-ec",settings+conflict],{cwd:app,env,encoding:"utf8"})
     assert.equal(bad.status,1,bad.stderr)
