@@ -57,12 +57,15 @@ func TestInlineDelivery(t *testing.T) {
 				}
 				root = root.parts[0]
 			}
-			if root.kind != "multipart/related" || len(root.parts) != 3 {
+			if root.kind != "multipart/alternative" || len(root.parts) != 2 || string(root.parts[0].data) != "Badges" {
 				t.Fatal(root)
 			}
-			alt := root.parts[0]
-			if alt.kind != "multipart/alternative" || len(alt.parts) != 2 || string(alt.parts[0].data) != "Badges" || string(alt.parts[1].data) != `<img src="cid:`+a.ContentID+`"><img src="cid:`+b.ContentID+`">` {
-				t.Fatal(alt)
+			root = root.parts[1]
+			if root.kind != "multipart/related" || root.params["type"] != "text/html" || len(root.parts) != 3 || root.parts[0].kind != root.params["type"] {
+				t.Fatal(root)
+			}
+			if string(root.parts[0].data) != `<img src="cid:`+a.ContentID+`"><img src="cid:`+b.ContentID+`">` {
+				t.Fatal(root.parts[0])
 			}
 			for i, expected := range []Attachment{a, b} {
 				got := root.parts[i+1]

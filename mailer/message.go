@@ -178,29 +178,14 @@ func (l Message) writeParts(out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	var mixed, related *multipart.Writer
+	var mixed *multipart.Writer
 	if inline < len(l.Attachments) {
 		mixed, err = container(out, nil, "mixed")
 		if err != nil {
 			return err
 		}
 	}
-	parent := mixed
-	if inline > 0 {
-		kind := "related; type=\"text/html\""
-		if l.Body != "" {
-			kind = "related; type=\"multipart/alternative\""
-		}
-		related, err = container(out, mixed, kind)
-		if err != nil {
-			return err
-		}
-		parent = related
-	}
-	if err := l.body(out, parent); err != nil {
-		return err
-	}
-	if err := l.files(related, true); err != nil {
+	if err := l.body(out, mixed, inline > 0); err != nil {
 		return err
 	}
 	return l.files(mixed, false)
@@ -277,12 +262,12 @@ func (l Message) files(group *multipart.Writer, inline bool) error {
 	return group.Close()
 }
 
-func (l Message) body(out io.Writer, parent *multipart.Writer) error {
+func (l Message) body(out io.Writer, parent *multipart.Writer, inline bool) error {
 	if l.HTML == "" {
 		return text(out, parent, "plain", l.Body)
 	}
 	if l.Body == "" {
-		return text(out, parent, "html", string(l.HTML))
+		return l.htmlPart(out, parent, inline)
 	}
 	alt, err := container(out, parent, "alternative")
 	if err != nil {
@@ -291,10 +276,25 @@ func (l Message) body(out io.Writer, parent *multipart.Writer) error {
 	if err := text(out, alt, "plain", l.Body); err != nil {
 		return err
 	}
-	if err := text(out, alt, "html", string(l.HTML)); err != nil {
+	if err := l.htmlPart(out, alt, inline); err != nil {
 		return err
 	}
 	return alt.Close()
+}
+
+// Inline resources belong to the HTML alternative only.
+func (l Message) htmlPart(out io.Writer, parent *multipart.Writer, inline bool) error {
+	if !inline {
+		return text(out, parent, "html", string(l.HTML))
+	}
+	related, err := container(out, parent, `related; type="text/html"`)
+	if err != nil {
+		return err
+	}
+	if err := text(out, related, "html", string(l.HTML)); err != nil {
+		return err
+	}
+	return l.files(related, true)
 }
 
 func text(out io.Writer, parent *multipart.Writer, kind, body string) error {
