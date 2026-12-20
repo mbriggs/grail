@@ -235,3 +235,28 @@ func TestReleaseCommitFailure(t *testing.T) {
 		t.Fatal(id)
 	}
 }
+
+// A scheduled enqueue updates the key without dispatching the waiter.
+// SweepBlocked must consult the key and not the waiter's original limit.
+func TestReleaseUpdatedCapacity(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	const q Queue[int] = "exports"
+	opts := Options{Concurrency: Concurrency{Key: "printer", Limit: 1}}
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		if err := q.EnqueueAllWith(ctx, tx, []int{1, 2}, opts); err != nil {
+			return err
+		}
+		opts.Concurrency.Limit = 2
+		opts.At = time.Now().Add(time.Hour)
+		return q.EnqueueWith(ctx, tx, 3, opts)
+	}))
+	n, err := SweepBlocked(ctx, db, 1)
+	check(t, err)
+	stats, err := q.Admin().Stats(ctx, db)
+	check(t, err)
+	if n != 1 || stats.Ready != 2 || stats.Blocked != 0 || stats.Scheduled != 1 {
+		t.Fatal(n, stats)
+	}
+}

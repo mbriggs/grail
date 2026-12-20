@@ -80,7 +80,7 @@ func TestJobBaseline(t *testing.T) {
 	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{Migrations()}}
 	files, err := r.Status(ctx)
 	check(t, err)
-	names := []string{"job_baseline", "capacity"}
+	names := []string{"job_baseline", "capacity", "reservations"}
 	if len(files) != len(names) {
 		t.Fatal(files)
 	}

@@ -1241,6 +1241,8 @@ github.com/mbriggs/grail/schema.TestInspectCancellation
 github.com/mbriggs/grail/migrate.TestSQLiteAtomicityAndLocking
 github.com/mbriggs/grail/record.TestEditorSchedule
 github.com/mbriggs/grail/job.TestLeaseSchedule
+github.com/mbriggs/grail/job.TestCapacitySchedule
+github.com/mbriggs/grail/job.TestReleaseUpdatedCapacity
 github.com/mbriggs/grail/internal/mailid.TestContentIDLimit
 github.com/mbriggs/grail/cache/memory.TestPrivateConnections
 github.com/mbriggs/grail/cache/memory.TestCanceledOpen

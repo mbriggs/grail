@@ -61,13 +61,14 @@ func scanRelease(row pgx.CollectableRow) (release, error) {
 // for every key before a hash aggregate sorts even a two-promotion page.
 // try_release rechecks under lock. Only successful transfers spend the limit.
 const releasePage = `WITH waiting AS MATERIALIZED (
- SELECT w.concurrency_key,min(w.concurrency_limit) AS capacity
+ SELECT w.concurrency_key
  FROM grail_jobs.pending w WHERE w.blocked
  GROUP BY w.concurrency_key ORDER BY w.concurrency_key
 )
 SELECT w.concurrency_key, r.*, true AS released FROM waiting w
+JOIN grail_jobs.key_limits l ON l.digest=w.concurrency_key
 CROSS JOIN LATERAL grail_jobs.try_release(w.concurrency_key) r
-WHERE w.capacity > (
+WHERE l.capacity > (
  SELECT count(*) FROM grail_jobs.pending h
  WHERE h.concurrency_key=w.concurrency_key AND h.slot IS NOT NULL
    AND (CASE WHEN h.claim_token IS NULL THEN h.reserved_until ELSE h.available_at END)>statement_timestamp()

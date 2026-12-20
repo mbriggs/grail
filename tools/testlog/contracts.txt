@@ -66,7 +66,7 @@ internal/testdb pg=TestEphemeralPoolIsolation sqlite=TestSQLiteReplyDriver
 internal/view fuzz
 internal/wirejson
 job pg=TestTransactionalPerformHook sqlite=job/sqlite.TestTransactionalPerformHook fault=TestJobCommitReply model=TestLeaseSchedule fuzz leak
-job/sqlite sqlite=TestTransactionalDelivery fault=job.TestWorkerCrashRecovery
+job/sqlite sqlite=TestTransactionalDelivery fault=job.TestWorkerCrashRecovery model=job.TestCapacitySchedule
 mailbox pg=TestReceiptLifecycle sqlite=TestSQLiteReceiptLifecycle fault=TestRelayCommitReply transport=TestRelayHeaderMultiplicity fuzz leak
 mailer transport=TestRelaySubmission fuzz leak
 mailer/deliveries pg=mailer.TestCapture sqlite=mailer.TestSQLiteCapture fault=mailer.TestSQLiteDeliveryAck

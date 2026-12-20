@@ -1,0 +1,181 @@
+//go:build !grail_sqlite
+
+package job_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/internal/sim"
+	fixtures "github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/job"
+	queues "github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/testdb"
+)
+
+type capacityStore struct {
+	enqueue func(context.Context, int, job.Options) error
+	run     func(context.Context, func(context.Context, int64, int) error) (bool, error)
+	retry   func(context.Context) (bool, error)
+	stats   func(context.Context) (job.Stats, error)
+	reset   func(context.Context) error
+}
+
+func postgresCapacity(t *testing.T) capacityStore {
+	db := fixtures.Postgres(t, job.Migrations())
+	const queue job.Queue[int] = "shared"
+	runner := job.Runner[int]{Queue: queue, Rules: []job.Rule[int]{{Name: "park", Attempts: 1, Match: func(error) bool { return true }}}}
+	return capacityStore{
+		enqueue: func(ctx context.Context, n int, opts job.Options) error {
+			return (job.Producer[int]{Queue: queue}).EnqueueWith(ctx, db, n, opts)
+		},
+		run: func(ctx context.Context, handle func(context.Context, int64, int) error) (bool, error) {
+			return runner.PerformOne(ctx, db, handle)
+		},
+		retry: func(ctx context.Context) (bool, error) {
+			failures, err := queue.Admin().Failures(ctx, db, 0, 1)
+			if err != nil || len(failures) == 0 {
+				return false, err
+			}
+			n, err := queue.Admin().Retry(ctx, db, failures[0].ID)
+			return n == 1, err
+		},
+		stats: func(ctx context.Context) (job.Stats, error) { return queue.Admin().Stats(ctx, db) },
+		reset: func(ctx context.Context) error {
+			if _, err := db.Exec(ctx, "DELETE FROM grail_jobs.pending"); err != nil {
+				return err
+			}
+			var keys int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.key_limits").Scan(&keys); err != nil {
+				return err
+			}
+			if keys != 0 {
+				return fmt.Errorf("orphaned keys: %d", keys)
+			}
+			return nil
+		},
+	}
+}
+
+func sqliteCapacity(t *testing.T) capacityStore {
+	db := testdb.SQLite(t, queues.Migrations())
+	const queue queues.Queue[int] = "shared"
+	runner := queues.Runner[int]{Queue: queue, Attempts: 1}
+	return capacityStore{
+		enqueue: func(ctx context.Context, n int, opts job.Options) error {
+			return queue.EnqueueWith(ctx, db, n, opts)
+		},
+		run: func(ctx context.Context, handle func(context.Context, int64, int) error) (bool, error) {
+			return runner.Poll(db, handle)(ctx)
+		},
+		retry: func(ctx context.Context) (bool, error) {
+			failures, err := queue.Failures(ctx, db, 0, 1)
+			if err != nil || len(failures) == 0 {
+				return false, err
+			}
+			return queue.Retry(ctx, db, failures[0].FailureID)
+		},
+		stats: func(ctx context.Context) (job.Stats, error) { return queue.Stats(ctx, db) },
+		reset: func(ctx context.Context) error {
+			_, err := db.ExecContext(ctx, "DELETE FROM grail_jobs_pending")
+			return err
+		},
+	}
+}
+
+// Digits enqueue with a new capacity. P completes a job, F parks it and
+// R retries one parked job. A decrease never revokes existing reservations.
+func (q capacityStore) replay(ctx context.Context, ops []byte) error {
+	if err := q.reset(ctx); err != nil {
+		return err
+	}
+	var unfailed, active, failed, limit int64
+	pending := map[int]bool{}
+	stop := errors.New("park this job")
+	for i, op := range ops {
+		switch op {
+		case 'P', 'F':
+			var value int
+			ran, err := q.run(ctx, func(_ context.Context, _ int64, n int) error {
+				value = n
+				if op == 'F' {
+					return stop
+				}
+				return nil
+			})
+			var wantErr error
+			if ran && op == 'F' {
+				wantErr = stop
+			}
+			if ran != (active > 0) || ran && !pending[value] || !errors.Is(err, wantErr) {
+				return errors.Join(fmt.Errorf("perform: %q ran=%t value=%d", ops[:i+1], ran, value), err)
+			}
+			if ran {
+				active--
+				unfailed--
+				if op == 'F' {
+					failed++
+				} else {
+					delete(pending, value)
+				}
+			}
+		case 'R':
+			ok, err := q.retry(ctx)
+			if err != nil || ok != (failed > 0) {
+				return errors.Join(fmt.Errorf("retry: %q ok=%t", ops[:i+1], ok), err)
+			}
+			if ok {
+				failed--
+				unfailed++
+			}
+		default:
+			limit = int64(op - '0')
+			opts := job.Options{Concurrency: job.Concurrency{Key: "printer", Limit: int32(op - '0')}}
+			if err := q.enqueue(ctx, i+1, opts); err != nil {
+				return fmt.Errorf("enqueue: %q: %w", ops[:i+1], err)
+			}
+			unfailed++
+			pending[i+1] = true
+		}
+		active = max(active, min(unfailed, limit))
+		want := job.Stats{Ready: active, Blocked: unfailed - active, Failed: failed}
+		got, err := q.stats(ctx)
+		got.Latency = 0
+		if err != nil || got != want || int64(len(pending)) != unfailed+failed {
+			return errors.Join(fmt.Errorf("counts: %q got %+v want %+v", ops[:i+1], got, want), err)
+		}
+	}
+	return nil
+}
+
+func TestCapacitySchedule(t *testing.T) {
+	seeds, err := sim.Seeds()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, open := range map[string]func(*testing.T) capacityStore{"postgres": postgresCapacity, "sqlite": sqliteCapacity} {
+		t.Run(name, func(t *testing.T) {
+			store := open(t)
+			for _, trace := range []string{"221P", "221F", "3332P", "112", "1F2R", "1113"} {
+				if err := store.replay(t.Context(), []byte(trace)); err != nil {
+					t.Error(err)
+				}
+			}
+			for _, seed := range seeds {
+				ops := sim.Schedule(seed, 50, func(r *rand.Rand) byte { return "123PPFR"[r.IntN(7)] })
+				if replayErr := store.replay(t.Context(), ops); replayErr != nil {
+					kind, _, _ := strings.Cut(replayErr.Error(), ":")
+					short := sim.Shrink(ops, func(candidate []byte) bool {
+						err := store.replay(t.Context(), candidate)
+						return err != nil && strings.HasPrefix(err.Error(), kind+":")
+					})
+					t.Fatalf("GRAIL_SIM_SEED=%d minimal=%q: %v", seed, short, replayErr)
+				}
+			}
+		})
+	}
+}
