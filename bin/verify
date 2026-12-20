@@ -256,14 +256,6 @@ if [ "$mode" = report ]; then
     exit
 fi
 
-# The first section runs on each edit. The complete file applies to
-# both whole-suite modes. TestVerificationInventory checks its scope.
-if [ "$mode" = fast ]; then
-    required=$(sed '/^$/q' tools/testlog/required.txt)
-else
-    required=$(cat tools/testlog/required.txt)
-fi
-
 if [ "$mode" = external ]; then
     if [ -z "${GRAIL_ACTIVE_SUPPORT_LIB:-}" ] && [ -n "${GRAIL_RAILS_ROOT:-}" ] && [ -d "$GRAIL_RAILS_ROOT/activesupport/lib" ]; then
         export GRAIL_ACTIVE_SUPPORT_LIB="$GRAIL_RAILS_ROOT/activesupport/lib"
@@ -317,10 +309,10 @@ if [ "$mode" = external ]; then
         set -- -skip '^Test(Browser|LiveBrowsers)'
     fi
     if ! go test -json -race -timeout=20m -shuffle=on -parallel=6 -count="$repeat" "$@" github.com/mbriggs/grail/... >"$tmp/ext.events"; then
-        "$tmp/testlog" -external -repeat "$repeat" -require "$required" <"$tmp/ext.events" || true
+        "$tmp/testlog" -external -repeat "$repeat" -standalone <"$tmp/ext.events" || true
         exit 1
     fi
-    "$tmp/testlog" -external -repeat "$repeat" -require "$required" <"$tmp/ext.events"
+    "$tmp/testlog" -external -repeat "$repeat" -standalone <"$tmp/ext.events"
     if [ -n "${GRAIL_CAMPFIRE_ROOT:-}" ]; then
         "$tmp/testlog" -no-skips -repeat "$repeat" -require "$(cat "$tmp/campfire")" <"$tmp/ext.events" 2>"$tmp/comparison" || {
             cat "$tmp/comparison" >&2
@@ -334,33 +326,37 @@ fi
 # Keep each regexp local to the package that owns those tests. Each
 # invocation writes its own event stream so concurrent JSON cannot interleave.
 run_required() {
+    runs=$1
+    shift
     go build -o "$tmp/testlog" ./tools/testlog
     mkdir "$tmp/runs"
-    printf '%s\n' "$required" | awk -F '[.]Test' '
+    awk -F '[.]Test' -v mode="$mode" '
+        mode == "fast" && NF == 0 { exit }
         NF == 2 { pattern[$1] = pattern[$1] (pattern[$1] ? "|" : "") $2 }
         END { for (pkg in pattern) print pkg, pattern[pkg] }
-    ' >"$tmp/packages"
+    ' tools/testlog/required.txt >"$tmp/packages"
     failed=0
     xargs -P 4 -n 2 sh -c '
         events=$(mktemp "$1/events.XXXXXXXX") || exit 1
         go test -json -race -shuffle=on -count="$2" -run "^Test($4)$" "$3" >"$events"
-    ' sh "$tmp/runs" "$1" <"$tmp/packages" || failed=1
-    cat "$tmp/runs/"* | "$tmp/testlog" -require "$required" -repeat "$1" || failed=1
+    ' sh "$tmp/runs" "$runs" <"$tmp/packages" || failed=1
+    cat "$tmp/runs/"* | "$tmp/testlog" "$@" -repeat "$runs" || failed=1
     return "$failed"
 }
 
 if [ "$mode" = fast ]; then
-    run_required "$repeat"
+    # Only the short first section is passed through argv.
+    run_required "$repeat" -require "$(sed '/^$/q' tools/testlog/required.txt)"
     exit
 fi
 
 if [ "$repeat" -gt 1 ]; then
-    run_required "$((repeat - 1))"
+    run_required "$((repeat - 1))" -standalone
 fi
 
 failed=0
 go test -count=1 -tags=grail_sqlite ./migrate || failed=1
-GRAIL_VERIFY_REQUIRED="$required" bin/crap || failed=1
+bin/crap || failed=1
 if ! wait "$pid_vet"; then
     cat "$tmp/vet.log" >&2
     failed=1

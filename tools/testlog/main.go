@@ -59,7 +59,8 @@ func run(args []string, in io.Reader, out, diagnostics io.Writer) int {
 	flags := flag.NewFlagSet("testlog", flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
 	var opts verifyOptions
-	var fuzz, progress bool
+	var fuzz, progress, standalone bool
+	flags.BoolVar(&standalone, "standalone", false, "require every check in the standalone inventory")
 	flags.StringVar(&opts.required, "require", "", "space-separated package.TestName requirements")
 	flags.IntVar(&opts.repeat, "repeat", 1, "expected passing runs per required test")
 	flags.BoolVar(&opts.noSkips, "no-skips", false, "treat every skipped test as unexpected")
@@ -86,6 +87,9 @@ func run(args []string, in io.Reader, out, diagnostics io.Writer) int {
 		return 0
 	}
 
+	if standalone {
+		opts.required += "\n" + standaloneTests
+	}
 	return opts.verify(in, diagnostics)
 }
 

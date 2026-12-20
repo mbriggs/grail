@@ -327,6 +327,7 @@ func TestCommandModes(t *testing.T) {
 		{"-external -browsers", ok, "Usage", 2},
 		{"-repeat 0", ok, "positive", 2},
 		{"-require p.TestA", ok, "p.TestA passed 0 times", 1},
+		{"-standalone", ok, "tools/testlog.TestVerificationContracts passed 0 times", 1},
 		{"-list-fuzz", targets, "p\tFuzzA", 0},
 		{"-list-fuzz", "{", "EOF", 1},
 		{"-list-fuzz -external", ok, "Usage", 2},

@@ -53,6 +53,14 @@ func TestVerificationInventory(t *testing.T) {
 	}
 	checkCampfireCutover(t, "campfire-reference.txt", 137, declared)
 	checkReferenceInventory(t, declared)
+	for line := range strings.Lines(references) {
+		delete(declared, strings.Fields(line)[0])
+	}
+	for name := range declared {
+		if !required[name] {
+			t.Errorf("unregistered test %s%s", modulePrefix, name)
+		}
+	}
 }
 
 func checkReferenceInventory(t *testing.T, tests map[string]bool) {

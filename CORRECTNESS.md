@@ -160,9 +160,11 @@ Run [bin/verify](bin/verify) from a checkout. The [inventory](tools/testlog/requ
 supplies the package names and tests. Fast mode runs the first section
 under the race detector with shuffled test order. Full and external
 runs require both sections. [An inventory test](tools/testlog/inventory_test.go)
-checks the active build for a required regression in each tested package
-and each test directly using `testcases.Expect`. The source check cannot
-see a helper calling Expect on a test’s behalf.
+requires every top-level test in the active build to appear in the standalone
+inventory, the [live comparisons](tools/testlog/references.txt), or both.
+The full list is embedded in testlog so it can outgrow command-line limits.
+Add a new standalone test at the end of the inventory and refresh the
+[verification matrix](VERIFICATION_MATRIX.md).
 Full mode expands the required set and runs `go vet`, the repository-wide
 race suite and the CRAP gate. All three modes check package-qualified test names through [testlog](tools/testlog/main.go),
 attaching each package's `shuffle=SEED` directly to its summary and failure lines.

@@ -28,10 +28,7 @@ if [ "$#" -eq 0 ]; then
     go test -json -shuffle=on -race -timeout=20m -count=1 -parallel=6 -covermode=atomic -coverpkg=github.com/mbriggs/grail/... \
         -coverprofile="$tmp/main.out" github.com/mbriggs/grail/... >"$tmp/events" || failed=1
 
-    set --
-    if [ -n "${GRAIL_VERIFY_REQUIRED:-}" ]; then
-        set -- -require "$GRAIL_VERIFY_REQUIRED"
-    fi
+    set -- -standalone
     if [ "${GRAIL_VERIFY_NO_SKIPS:-}" = 1 ]; then
         set -- "$@" -no-skips
     fi

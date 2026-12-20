@@ -8,6 +8,12 @@ import (
 	"strings"
 )
 
+// Keep the whole-suite requirement list out of argv and the environment.
+// The full inventory can exceed a process's single-argument limit.
+//
+//go:embed required.txt
+var standaloneTests string
+
 // Reference counts alone cannot tell whether a specific Campfire workflow
 // ran. Require each mapped counterpart, including tests outside required.txt.
 //
