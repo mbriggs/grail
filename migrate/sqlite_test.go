@@ -446,3 +446,8 @@ func TestSQLiteCopiedMigrationHeaders(t *testing.T) {
 	t.Parallel()
 	checkCopiedMigrationHeaders(t, sqliteRunner(t, nil))
 }
+
+func TestSQLiteMigrationProgress(t *testing.T) {
+	t.Parallel()
+	checkMigrationProgress(t, sqliteRunner(t, nil))
+}

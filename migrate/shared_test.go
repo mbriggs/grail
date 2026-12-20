@@ -1,7 +1,9 @@
 package migrate_test
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"strings"
@@ -105,4 +107,45 @@ func checkCopiedMigrationHeaders(t *testing.T, r migrate.Runner) {
 	must(t, err)
 	must(t, r.Migrate(ctx))
 	must(t, r.Check(ctx))
+}
+
+type brokenProgress struct{ err error }
+
+func (w brokenProgress) Write([]byte) (int, error) { return 0, w.err }
+
+// The result must distinguish a lost progress message from a failed step.
+// Retrying the run resumes at the first uncommitted migration.
+func checkMigrationProgress(t *testing.T, r migrate.Runner) {
+	t.Helper()
+	ctx := t.Context()
+	r.Sources = []fs.FS{fstest.MapFS{
+		"1_items.sql": sql("CREATE TABLE items(id INTEGER PRIMARY KEY)" + split + "DROP TABLE items"),
+		"2_sales.sql": sql("CREATE TABLE sales(id INTEGER PRIMARY KEY)" + split + "DROP TABLE sales"),
+	}}
+	r.Log = brokenProgress{err: io.ErrClosedPipe}
+	err := r.Migrate(ctx)
+	if !errors.Is(err, io.ErrClosedPipe) || !strings.Contains(err.Error(), "up 1_items.sql committed") {
+		t.Fatalf("missing post-commit progress error: %v", err)
+	}
+	check := func(first, second bool) {
+		t.Helper()
+		status, statusErr := r.Status(ctx)
+		must(t, statusErr)
+		if len(status) != 2 || status[0].Applied != first || status[1].Applied != second {
+			t.Fatalf("progress changed committed state: %+v", status)
+		}
+	}
+	check(true, false)
+	r.Log = io.Discard
+	must(t, r.Migrate(ctx))
+	check(true, true)
+	r.Log = brokenProgress{}
+	err = r.Rollback(ctx, 2)
+	if !errors.Is(err, io.ErrShortWrite) || !strings.Contains(err.Error(), "down 2_sales.sql committed") {
+		t.Fatalf("missing short write: %v", err)
+	}
+	check(true, false)
+	r.Log = nil
+	must(t, r.Rollback(ctx, 1))
+	check(false, false)
 }

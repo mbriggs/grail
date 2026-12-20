@@ -217,8 +217,8 @@ func run(ctx context.Context, databases []Runner, req request) error {
 		if err := c.apply(ctx, c.conn); err != nil {
 			return fmt.Errorf("%s: %s %s: %w", c.conn.Config().Database, direction, c.file.Path, err)
 		}
-		if c.log != nil {
-			_, _ = fmt.Fprintf(c.log, "%s %s (%s)\n", direction, c.file.Path, time.Since(start).Round(time.Microsecond))
+		if err := logChange(c.log, direction, c.file.Path, start); err != nil {
+			return err
 		}
 	}
 	return nil

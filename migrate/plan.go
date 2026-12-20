@@ -71,9 +71,10 @@ func planChanges(files []Status, r request) ([]change, error) {
 			changes = append(changes, change{file: selected})
 		}
 		return changes, nil
+	case latest, target, forward, rollback, redo:
+		return planRange(files, r, current)
 	}
-
-	return planRange(files, r, current)
+	return nil, fmt.Errorf("unknown migration action %d", r.action)
 }
 func (r request) validate(selected Status) error {
 	switch r.action {

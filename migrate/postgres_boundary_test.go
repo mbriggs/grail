@@ -86,3 +86,9 @@ func TestPostgresCopiedMigrationHeaders(t *testing.T) {
 	url, _ := database(t)
 	checkCopiedMigrationHeaders(t, migrate.Runner{URL: url})
 }
+
+func TestPostgresMigrationProgress(t *testing.T) {
+	t.Parallel()
+	raw, _ := database(t)
+	checkMigrationProgress(t, migrate.Runner{URL: raw})
+}

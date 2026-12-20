@@ -11,12 +11,13 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/sqlitefile"
 )
 
 // Each migration gets its own physical connection. Closing it releases all
 // locks and discards migration-local pragmas, attached files and temp tables.
-func (r Runner) sqliteSession(ctx context.Context, readOnly bool, fn func(*sql.Conn) error) error {
+func (r Runner) sqliteSession(ctx context.Context, readOnly bool, fn func(*sql.Conn) error) (result error) {
 	if r.URL != "" {
 		return errors.New("choose either URL or SQLitePath")
 	}
@@ -24,12 +25,20 @@ func (r Runner) sqliteSession(ctx context.Context, readOnly bool, fn func(*sql.C
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			result = errors.Join(result, closeErr)
+		}
+	}()
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() {
+		if closeErr := conn.Close(); closeErr != nil {
+			result = errors.Join(result, closeErr)
+		}
+	}()
 	err = fn(conn)
 	// Extended SQLite error codes store SQLITE_BUSY (5) or SQLITE_LOCKED (6) in the low byte.
 	var code interface{ Code() int }
@@ -45,7 +54,7 @@ func sqliteExists(ctx context.Context, c *sql.Conn, table string) (bool, error) 
 	return exists, err
 }
 
-func sqliteVersions(ctx context.Context, c *sql.Conn) (map[Version]bool, error) {
+func sqliteVersions(ctx context.Context, c *sql.Conn) (versions map[Version]bool, result error) {
 	if exists, err := sqliteExists(ctx, c, "schema_migrations"); err != nil || !exists {
 		return map[Version]bool{}, err
 	}
@@ -54,16 +63,54 @@ func sqliteVersions(ctx context.Context, c *sql.Conn) (map[Version]bool, error) 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			result = errors.Join(result, closeErr)
+		}
+	}()
 	return recordedVersions(rows)
 }
 
+// An exclusive migration commits before executing the script, then opens a
+// second transaction for the version record. Only roll back an open scope.
+type sqliteTx struct {
+	*sql.Conn
+	active bool
+}
+
+func (tx *sqliteTx) begin(ctx context.Context, statement string) error {
+	_, err := tx.ExecContext(ctx, statement)
+	tx.active = err == nil
+	return err
+}
+
+func (tx *sqliteTx) commit(ctx context.Context) error {
+	_, err := tx.ExecContext(ctx, "COMMIT")
+	if err == nil {
+		tx.active = false
+	}
+	return err
+}
+
+func (tx *sqliteTx) rollback(ctx context.Context, result *error) {
+	if !tx.active {
+		return
+	}
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if _, err := tx.ExecContext(cleanup, "ROLLBACK"); err != nil {
+		*result = &errtree.RollbackError{OpErr: *result, RollbackErr: err}
+	}
+	tx.active = false
+}
+
 func (r Runner) sqliteRead(ctx context.Context, fn func(*sql.Conn) error) error {
-	return r.sqliteSession(ctx, true, func(c *sql.Conn) error {
-		if _, err := c.ExecContext(ctx, "BEGIN"); err != nil {
+	return r.sqliteSession(ctx, true, func(c *sql.Conn) (result error) {
+		tx := sqliteTx{Conn: c}
+		if err := tx.begin(ctx, "BEGIN"); err != nil {
 			return err
 		}
-		defer c.ExecContext(context.Background(), "ROLLBACK")
+		defer tx.rollback(ctx, &result)
 		return fn(c)
 	})
 }
@@ -93,11 +140,12 @@ func CheckedSQLitePath(ctx context.Context, path string, embedded fs.FS) (string
 	if err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(file); err != nil {
-		if os.IsNotExist(err) {
-			return "", fmt.Errorf("check GRAIL_SQLITE_PATH or run bin/grail db:prepare: %w", err)
+	// #nosec G703 -- The caller selects the database, including symlinked deployments. Only inspect its existence here.
+	if _, statErr := os.Stat(file); statErr != nil {
+		if os.IsNotExist(statErr) {
+			return "", fmt.Errorf("check GRAIL_SQLITE_PATH or run bin/grail db:prepare: %w", statErr)
 		}
-		return "", err
+		return "", statErr
 	}
 	if embedded == nil {
 		return "", errors.New("missing embedded migrations")
@@ -155,7 +203,7 @@ func (r Runner) sqliteEnvironment(ctx context.Context, c *sql.Conn) error {
 	return nil
 }
 
-func (r Runner) sqliteInitialize(ctx context.Context, c *sql.Conn) error {
+func (r Runner) sqliteInitialize(ctx context.Context, c *sqliteTx) error {
 	_, err := c.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS main.schema_migrations(version INTEGER PRIMARY KEY);
  CREATE TABLE IF NOT EXISTS main.grail_metadata(key TEXT PRIMARY KEY NOT NULL,value TEXT NOT NULL)`)
 	if err != nil || r.Environment == "" {
@@ -183,8 +231,8 @@ func (s script) sqliteMode() sqliteMode {
 	return sqliteImmediate
 }
 
-func (r Runner) sqliteWrite(ctx context.Context, mode sqliteMode, fn func(context.Context, *sql.Conn) error) error {
-	return r.sqliteSession(ctx, false, func(c *sql.Conn) error {
+func (r Runner) sqliteWrite(ctx context.Context, mode sqliteMode, fn func(context.Context, *sqliteTx) error) error {
+	return r.sqliteSession(ctx, false, func(c *sql.Conn) (result error) {
 		begin := "PRAGMA foreign_keys=ON; BEGIN IMMEDIATE"
 		if mode == sqliteRebuild {
 			begin = "PRAGMA foreign_keys=OFF; BEGIN IMMEDIATE"
@@ -192,14 +240,15 @@ func (r Runner) sqliteWrite(ctx context.Context, mode sqliteMode, fn func(contex
 		if mode == sqliteExclusive {
 			begin = "PRAGMA foreign_keys=ON; PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE"
 		}
-		if _, err := c.ExecContext(ctx, begin); err != nil {
+		tx := sqliteTx{Conn: c}
+		if err := tx.begin(ctx, begin); err != nil {
 			return err
 		}
-		defer c.ExecContext(context.Background(), "ROLLBACK")
+		defer tx.rollback(ctx, &result)
 		if err := r.sqliteEnvironment(ctx, c); err != nil {
 			return err
 		}
-		if err := fn(ctx, c); err != nil {
+		if err := fn(ctx, &tx); err != nil {
 			return err
 		}
 		if mode == sqliteRebuild {
@@ -211,8 +260,7 @@ func (r Runner) sqliteWrite(ctx context.Context, mode sqliteMode, fn func(contex
 				return fmt.Errorf("foreign key check failed with %d violations", violations)
 			}
 		}
-		_, err := c.ExecContext(ctx, "COMMIT")
-		return err
+		return tx.commit(ctx)
 	})
 }
 
@@ -250,8 +298,8 @@ func (r Runner) sqliteRun(ctx context.Context, req request) error {
 		if step.down {
 			direction = "down"
 		}
-		err = r.sqliteWrite(ctx, step.sqliteMode(), func(ctx context.Context, c *sql.Conn) error {
-			current, sqliteVersionsErr := sqliteVersions(ctx, c)
+		err = r.sqliteWrite(ctx, step.sqliteMode(), func(ctx context.Context, c *sqliteTx) error {
+			current, sqliteVersionsErr := sqliteVersions(ctx, c.Conn)
 			if sqliteVersionsErr != nil {
 				return sqliteVersionsErr
 			}
@@ -268,17 +316,17 @@ func (r Runner) sqliteRun(ctx context.Context, req request) error {
 		} else {
 			expected[step.file.Version] = true
 		}
-		if r.Log != nil {
-			fmt.Fprintf(r.Log, "%s %s (%s)\n", direction, step.file.Path, time.Since(start).Round(time.Microsecond))
+		if err := logChange(r.Log, direction, step.file.Path, start); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-func (r Runner) sqliteApply(ctx context.Context, c *sql.Conn, step change) error {
+func (r Runner) sqliteApply(ctx context.Context, c *sqliteTx, step change) error {
 	if step.outsideTx {
 		// Exclusive locking mode retains the file lock across this commit.
-		if _, err := c.ExecContext(ctx, "COMMIT"); err != nil {
+		if err := c.commit(ctx); err != nil {
 			return err
 		}
 	}
@@ -286,7 +334,7 @@ func (r Runner) sqliteApply(ctx context.Context, c *sql.Conn, step change) error
 		return err
 	}
 	if step.outsideTx {
-		if _, err := c.ExecContext(ctx, "BEGIN EXCLUSIVE"); err != nil {
+		if err := c.begin(ctx, "BEGIN EXCLUSIVE"); err != nil {
 			return err
 		}
 	}
@@ -323,8 +371,8 @@ func (r Runner) sqliteSeed(ctx context.Context, body string) error {
 	if err != nil {
 		return err
 	}
-	return r.sqliteWrite(ctx, sqliteImmediate, func(ctx context.Context, c *sql.Conn) error {
-		versions, err := sqliteVersions(ctx, c)
+	return r.sqliteWrite(ctx, sqliteImmediate, func(ctx context.Context, c *sqliteTx) error {
+		versions, err := sqliteVersions(ctx, c.Conn)
 		if err != nil {
 			return err
 		}

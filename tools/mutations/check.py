@@ -9,6 +9,10 @@ ROOT = Path(__file__).resolve().parents[2]
 # Each replacement must match once. A compile failure, skip or unrelated failure
 # is never evidence that the regression was detected.
 CASES = [
+    ("internal/testcases/cleanup.go", "TestFixtureWrite", "n != len(body)", "n > len(body)", "partial write lost its cause"),
+    ("migrate/sqlite.go", "TestSQLiteRollbackScope", "OpErr: *result,", "OpErr: nil,", "rollback was hidden by the step error"),
+    ("migrate/migrate.go", "TestSQLiteMigrationProgress", "n != len(line)", "n > len(line)", "missing short write"),
+    ("migrate/migrate.go", "TestPostgresMigrationProgress", "if log == nil {", "if true || log == nil {", "missing post-commit progress error"),
     ("record/core/write.go", "TestEditorSchedule", "return row, ErrStale", "return row, err", "write: step"),
     ("job/queue_postgres.go", "TestConcurrencyAdmission", "c.digest(queue), c.Limit,", "c.digest(queue), c.Limit+1,", "admission counts"),
     ("web/csrf.go", "TestMaskedSessionToken", 'again.", 403', 'again.", 400', "got 400 want 403"),

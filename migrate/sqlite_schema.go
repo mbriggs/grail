@@ -28,7 +28,7 @@ func (r Runner) sqliteDump(ctx context.Context, path string, onlyInitialized boo
 	if onlyInitialized {
 		read = r.sqliteReadIfPresent
 	}
-	err := read(ctx, func(c *sql.Conn) error {
+	err := read(ctx, func(c *sql.Conn) (result error) {
 		if err := r.sqliteEnvironment(ctx, c); err != nil {
 			return err
 		}
@@ -43,7 +43,11 @@ func (r Runner) sqliteDump(ctx context.Context, path string, onlyInitialized boo
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
+		defer func() {
+			if closeErr := rows.Close(); closeErr != nil {
+				result = errors.Join(result, closeErr)
+			}
+		}()
 		var out bytes.Buffer
 		for rows.Next() {
 			var ddl string
@@ -110,7 +114,7 @@ func (r Runner) sqliteLoad(ctx context.Context, path string) error {
 	if err := validateSQLiteScript(string(data), nil); err != nil {
 		return err
 	}
-	return r.sqliteWrite(ctx, sqliteRebuild, func(ctx context.Context, c *sql.Conn) error {
+	return r.sqliteWrite(ctx, sqliteRebuild, func(ctx context.Context, c *sqliteTx) error {
 		var occupied bool
 		if err := c.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE lower(name) NOT GLOB 'sqlite_*')").Scan(&occupied); err != nil {
 			return err
@@ -124,10 +128,10 @@ func (r Runner) sqliteLoad(ctx context.Context, path string) error {
 		if err := r.sqliteInitialize(ctx, c); err != nil {
 			return err
 		}
-		if _, err := sqliteVersions(ctx, c); err != nil {
+		if _, err := sqliteVersions(ctx, c.Conn); err != nil {
 			return err
 		}
-		return r.sqliteEnvironment(ctx, c)
+		return r.sqliteEnvironment(ctx, c.Conn)
 	})
 }
 

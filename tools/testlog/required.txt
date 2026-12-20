@@ -1029,6 +1029,9 @@ github.com/mbriggs/grail/web.TestReadUpload
 github.com/mbriggs/grail/migrate.TestCheckPostgres
 github.com/mbriggs/grail/migrate.TestCheckedSQLitePath
 github.com/mbriggs/grail/migrate.TestSQLiteStartupLockPolicy
+github.com/mbriggs/grail/migrate.TestSQLiteRollbackScope
+github.com/mbriggs/grail/migrate.TestSQLiteMigrationProgress
+github.com/mbriggs/grail/migrate.TestPostgresMigrationProgress
 github.com/mbriggs/grail/migrate.TestSQLiteHistory
 github.com/mbriggs/grail/params.TestFileField
 github.com/mbriggs/grail/params.TestEmbeddedEdit

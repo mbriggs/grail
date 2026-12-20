@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"maps"
 	"slices"
+	"time"
 )
 
 // Runner uses a PostgreSQL URL or a SQLite file. SQLitePath requires a
@@ -19,7 +20,9 @@ type Runner struct {
 	Sources     []fs.FS
 	Scope       string
 	Environment string
-	Log         io.Writer
+	// Log receives progress after each commit. A failed write stops the run
+	// and identifies the migration that already committed.
+	Log io.Writer
 }
 
 var ErrLocked = errors.New("another migration is running")
@@ -128,4 +131,19 @@ func recordedVersions(rows interface {
 		versions[v] = true
 	}
 	return versions, rows.Err()
+}
+
+func logChange(log io.Writer, direction, path string, start time.Time) error {
+	if log == nil {
+		return nil
+	}
+	line := fmt.Sprintf("%s %s (%s)\n", direction, path, time.Since(start).Round(time.Microsecond))
+	n, err := io.WriteString(log, line)
+	if err == nil && n != len(line) {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
+		return fmt.Errorf("%s %s committed but progress log failed: %w", direction, path, err)
+	}
+	return nil
 }
