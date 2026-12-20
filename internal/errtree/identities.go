@@ -38,7 +38,9 @@ func Inspect(err error) (objects []error, chain int, complete bool) {
 		//nolint:errorlint // Walk exactly one edge to preserve the branch and depth limits.
 		switch u := e.(type) {
 		case interface{ Unwrap() error }:
-			pending = append(pending, u.Unwrap())
+			if child := u.Unwrap(); child != nil {
+				pending = append(pending, child)
+			}
 		case interface{ Unwrap() []error }:
 			children := u.Unwrap()
 			if len(children) > 1 {

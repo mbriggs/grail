@@ -86,10 +86,9 @@ func (c cli) generateRecords(engine recordgen.Target, tables []schema.Table, che
 			return fmt.Errorf("%s: empty tables list requires %s", target.Output, queryPath)
 		}
 		data, err := engine.Generate(target.Package, groups[i], recordgen.Options{
-			Queries:          recordgen.QueryFile{Dir: filepath.Dir(c.path(target.Output)), Text: string(sql), Describe: describe},
-			Through:          target.Through,
-			Compact:          target.Compact,
-			SkipAssociations: target.Associations != nil && !*target.Associations,
+			Queries:      recordgen.QueryFile{Dir: filepath.Dir(c.path(target.Output)), Text: string(sql), Describe: describe},
+			Through:      target.Through,
+			Associations: target.Associations != nil && *target.Associations,
 		})
 		if err != nil {
 			return fmt.Errorf("%s: %w", target.Output, err)

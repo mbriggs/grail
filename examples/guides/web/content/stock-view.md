@@ -39,12 +39,12 @@ The view reads current rows on each query. Updating a count requires no second w
 
 ## Assign the view {#package}
 
-Create `grail.json` at the root of the generated shop. This is the complete configuration for this example. If you already have a configuration, add the packing entry to your existing list.
+Open `grail.json` at the root of the generated shop. This is the complete configuration for this example. If you already have a configuration, add the packing entry to your existing list.
 
 ```json
 {
   "records": [
-    {"package": "domain", "output": "domain/records.gen.go"},
+    {"package": "domain", "output": "domain/records.gen.go", "associations": true},
     {
       "package": "packing",
       "output": "packing/records.gen.go",
@@ -75,14 +75,14 @@ import (
 	"testing"
 
 	"example.com/shop/internal/testapp"
-	"example.com/shop/domain"
+	"example.com/shop/domain/product"
 	"example.com/shop/packing"
 )
 
 func TestPackingList(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	input := domain.ProductInput{Name: "Tea", InventoryCount: 1}
+	input := product.Input{Name: "Tea", InventoryCount: 1}
 	tea, err := input.Save(ctx, db, 0)
 	if err != nil {
 		t.Fatal(err)

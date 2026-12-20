@@ -9,7 +9,7 @@ Use the type from `storage.Upload.MediaType()`. When
 as a PNG in `result.Poster`, fitting within 1200 × 800. It selects
 TIFF, AV1 for AVIF, or HEVC for HEIC. The worker needs FFmpeg support
 for the container and decoder. Some builds cannot read HEIC files.
-For tiled AVIF and HEIC photos, use matching versions of ffprobe and
+For AVIF and HEIC photos, use matching versions of ffprobe and
 FFmpeg with tile grid support. The worker checks the combined tile area
 and padded canvas before asking FFmpeg to assemble the visible image.
 Still images have a ten-second conversion deadline, a 16-million-pixel

@@ -8,6 +8,8 @@ import (
 	"github.com/mbriggs/grail/richtext"
 )
 
+const ContentType = "application/vnd.actiontext.opengraph-embed"
+
 // ForHost prepares a snapshot for readers' browsers. A remote page can
 // name Campfire itself as its canonical link or image, even after a
 // successful fetch. Never ask readers to load those with their sessions.

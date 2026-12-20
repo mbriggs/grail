@@ -70,7 +70,7 @@ func parseButton(t *testing.T, markup string) buttonForm {
 func TestButtonTo(t *testing.T) {
 	for _, method := range verbs {
 		t.Run(method, func(t *testing.T) {
-			handler := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			handler := web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path == "/" {
 					form, err := (web.FormHelpers{Token: web.Token(r)}).ButtonTo(label, action, method)
 					if err != nil {

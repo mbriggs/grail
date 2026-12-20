@@ -22,6 +22,8 @@ In this tutorial, a review belongs only to its product. **Deleting a product per
 REFERENCES "products" (id) ON DELETE CASCADE
 ```
 
+In `grail.json`, add `"associations": true` to the `domain` records entry before migrating. This enables generated relationships for the tables in that package.
+
 If your shop must retain reviews, keep the restrictive key and replace deletion with an archive action instead. Changing a migration that has already run does not update the database. Use a new migration for an existing installation.
 
 ```bash
@@ -76,12 +78,13 @@ import (
 
 	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/record/core"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestReviewOwnership(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	mug, err := (ProductInput{Name: "Mug", InventoryCount: 5}).Save(ctx, db, 0)
+	mug, err := Products.Create(ctx, db, Products.Name.Set("Mug"), Products.InventoryCount.Set(5))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,11 +102,11 @@ func TestReviewOwnership(t *testing.T) {
 func TestProductReviews(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	mug, err := (ProductInput{Name: "Mug", InventoryCount: 5}).Save(ctx, db, 0)
+	mug, err := Products.Create(ctx, db, Products.Name.Set("Mug"), Products.InventoryCount.Set(5))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (ProductInput{Name: "Plate", InventoryCount: 2}).Save(ctx, db, 0); err != nil {
+	if _, err := Products.Create(ctx, db, Products.Name.Set("Plate"), Products.InventoryCount.Set(2)); err != nil {
 		t.Fatal(err)
 	}
 
@@ -117,7 +120,7 @@ func TestProductReviews(t *testing.T) {
 	}
 
 	latest := p.Reviews.Order(r.ID.Desc())
-	rows, err := p.Order(p.Name.Asc()).Preload(latest).All(ctx, db)
+	rows, err := sqlite.RelationOf(p.Order(p.Name.Asc())).Preload(latest).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +139,7 @@ go test -count=1 -v ./domain -run '^TestReviewOwnership$'
 go test -count=1 -v ./domain -run '^TestProductReviews$'
 ```
 
-The length checks tell you that the mug has two reviews and the plate has none. The pointer check tells you where Grail got the product for the first review. For this direct foreign key, Grail fills in the reverse link as it attaches reviews to products. You only have to request the reviews.
+`RelationOf` keeps the ordering and makes `Preload` available. The length checks tell you that the mug has two reviews and the plate has none. The pointer check tells you where Grail got the product for the first review. For this direct foreign key, Grail fills in the reverse link as it attaches reviews to products. You only have to request the reviews.
 
 Try replacing `r.ID.Desc()` with `r.ID.Asc()`. The mug now starts with “Great handle”, and the last assertion fails. Restore descending order before continuing.
 
@@ -162,7 +165,7 @@ Keep the third review for [the ranking report](/guides/review-report). It counts
 
 ## Run on PostgreSQL {#postgresql}
 
-In the [PostgreSQL shop](/guides/migrations#postgresql), repeat the migration steps and prepare the request test database. Copy `domain/reviews_test.go` unchanged and run the same test command. Each call to `testapp.Database(t)` creates a [private database](/guides/records#postgresql), so both tests can use the same product name.
+In the [PostgreSQL shop](/guides/migrations#postgresql), repeat the migration steps and prepare the request test database. Copy `domain/reviews_test.go`, change the `github.com/mbriggs/grail/record/sqlite` import to `github.com/mbriggs/grail/record`, replace `sqlite.RelationOf` with `record.RelationOf` and run the same test command. Each call to `testapp.Database(t)` creates a [private database](/guides/records#postgresql), so both tests can use the same product name.
 
 ## Reach a second table through a join {#through}
 

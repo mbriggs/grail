@@ -17,7 +17,11 @@ func TestChildForms(t *testing.T) {
 		Name string
 		ID   int64
 	}
-	items := web.ChildForms[item]{ID: func(v item) int64 { return v.ID }, Rows: params.Indexed{Limit: 3, Fields: []string{"id", "_destroy", "name", "active"}}}
+	items := web.ChildForms[item]{Checkboxes: []string{"active"}, ID: func(v item) int64 { return v.ID }, Rows: params.Indexed{Limit: 3, Fields: []string{"id", "_destroy", "name", "active"}}}
+	values := url.Values{"items[0][active]": {"0"}, "items[1][active]": {"0", "1"}, "items[2][name]": {"0"}}
+	if rows, err := items.Parse("items", nil, values); err != nil || len(rows) != 2 || rows[0].Submitted.Position != 1 || rows[1].Submitted.Position != 2 {
+		t.Fatal(rows, err)
+	}
 	old := []item{{ID: 7, Name: "tea"}, {ID: 5, Name: "coffee"}}
 	parsed, bindErr := items.Parse("items", old, url.Values{
 		"items[1][name]": {"milk"},

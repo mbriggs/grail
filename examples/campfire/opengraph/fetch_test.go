@@ -44,7 +44,7 @@ func TestPreviewCloseFailure(t *testing.T) {
 	client := &http.Client{Transport: fixture(func(r *http.Request) *http.Response {
 		kind := "text/html"
 		if r.Method == "HEAD" {
-			kind = "image/png"
+			kind = "image/png; charset=binary"
 		}
 		res := response(kind, tags)
 		res.Body = brokenBody{res.Body}
@@ -206,12 +206,16 @@ func TestRedirectTargets(t *testing.T) {
 				res.Header.Set("Location", to)
 				return res
 			}
-			if calls != 2 || r.URL.String() != to || r.Method != "GET" {
+			want := to
+			if to == "/relative" {
+				want = "https://news.example/relative"
+			}
+			if calls != 2 || r.URL.String() != want || r.Method != "GET" {
 				t.Fatal(r)
 			}
 			return response("text/html", strings.Replace(tags, "https://img.example/photo", "/relative", 1))
 		}))
-		if to == "https://other.example/page" {
+		if to == "https://other.example/page" || to == "/relative" {
 			if p == nil || p.Image != "" || calls != 2 {
 				t.Fatal(p, calls)
 			}

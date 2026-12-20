@@ -417,7 +417,7 @@ func TestFilterReports(t *testing.T) {
 			mux.HandleFunc("GET /orders/{id}", actions.Show)
 			if mode == "nested" {
 				outer := http.NewServeMux()
-				outer.Handle("/", Forms(mux))
+				outer.Handle("/", FormProtection{}.Handler(mux))
 				mux = outer
 			}
 			w := httptest.NewRecorder()

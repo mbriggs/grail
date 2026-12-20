@@ -152,29 +152,23 @@ package that should receive all unassigned tables.
 
 When you compose collections of records, use typed scopes. When you need
 one database operation with its own result shape, use
-[checked SQL](#generate-typed-sql-queries). A package that follows this
-pattern can select a smaller generated API. [Campfire](../examples/campfire/grail.json)
-uses it for accounts and chat alongside checked SQL.
+[checked SQL](#generate-typed-sql-queries). [Campfire](../examples/campfire/grail.json) uses both for accounts and chat.
 
 ```json
 {
   "records": [
-    {"package": "inventory", "output": "inventory/records.gen.go", "compact": true}
+    {"package": "inventory", "output": "inventory/records.gen.go"}
   ]
 }
 ```
 
-Run `bin/grail db:generate` and compile callers. A compact package uses
+Run `bin/grail db:generate` and compile callers. A generated package uses
 `record.Collection[Product]` on PostgreSQL and `sqlite.Collection[Product]`
 on SQLite. Keep the generated package separate from the code you edit
 most often so Go can reuse its archive.
 
-`grail new --compact shop` sets this option for `domain`. When scaffolding
-a compact package Grail gives each input model its own package.
-For the configuration above, `product.Input` goes in
-`inventory/product/input.go`. Changing the option leaves existing inputs
-where you put them. Move any you want to compile separately and update
-their imports and record references.
+Grail scaffolds each input model in its own package. For the configuration
+above, `product.Input` goes in `inventory/product/input.go`.
 
 ```go
 func lowStock(limit int32) record.Collection[Product] {
@@ -184,7 +178,7 @@ func lowStock(limit int32) record.Collection[Product] {
 rows, err := lowStock(5).Limit(20).All(ctx, tx)
 ```
 
-Compact records keep typed filters, joins, ordering, pagination, locking,
+Collections support typed filters, joins, ordering, pagination, locking,
 keyset batches, revision tracking, keyed writes, counters, timestamps,
 `FindOrCreate`, `CreateOrFind` and the bulk insert and upsert methods.
 For example,
@@ -211,12 +205,15 @@ returns an item with its original values tracked. Only tables with
 these functions compile the full `record.Relation` for the wrapper.
 Views and functions stay read-only.
 
-Leave `compact` unset for generated associations and preloads. Set
-`"associations": false` to skip just the association helpers. Neither
-option changes database foreign keys. Remove any `through` paths when
-disabling associations.
+PostgreSQL fields support array, JSONB, range, interval and full-text
+operators. For example, use `Events.Where(Events.Labels.Contains("urgent"))`.
 
-By default, foreign keys within a package generate typed direct associations
+Set `"associations": true` on a records package to generate
+association helpers. Declaring a `through` path also enables them. Use
+`record.RelationOf(Products.Collection).Preload(Products.Reviews)` for eager loading.
+These options leave database foreign keys unchanged.
+
+With associations enabled, foreign keys within a package generate typed direct associations
 and inverse loading. Across packages, Grail generates the ID column. A caller
 importing both packages can use `identity.People.Find(ctx, tx, product.PersonID)`
 for a non-null key. Pass the same transaction to both operations. Keep

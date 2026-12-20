@@ -89,7 +89,7 @@ func prepareMedia(ctx context.Context, db *sql.DB, id int64, render ReplacePost,
 		if err != nil {
 			return err
 		}
-		bodies, err := messageBodies(ctx, tx, m.RoomID, []string{m.Body}, "")
+		bodies, err := (attachments{cards: []Post{{Filename: name}}}).render(ctx, tx, m.RoomID, []string{m.Body})
 		if err != nil {
 			return err
 		}

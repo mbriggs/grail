@@ -12,12 +12,27 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 )
 
 func TestStepValidation(t *testing.T) {
 	t.Parallel()
+	t.Run("empty cursor values", func(t *testing.T) {
+		for _, raw := range []string{"null", `""`, "[]", "{}"} {
+			c, err := jobrun.LoadSteps([]byte(`{"current":"scan","cursor":` + raw + `}`))
+			check(t, err)
+			c.Stopped = jobrun.ErrYield
+			d, err := (jobrun.Resume{}).Resolve(c, 0, nil)
+			check(t, err)
+			restored, err := jobrun.LoadSteps(d.Progress)
+			check(t, err)
+			if string(restored.Cursor) != raw {
+				t.Fatalf("cursor %s restored as %s", raw, restored.Cursor)
+			}
+		}
+	})
 	ok := func() error { return nil }
 	for _, tc := range []struct {
 		run         func(context.Context) error

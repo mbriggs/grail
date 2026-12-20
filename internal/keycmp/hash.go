@@ -132,10 +132,15 @@ func equalOpaque(a, b reflect.Value) bool {
 // *big.Int coefficients. Go map equality and formatted structs can both use
 // the pointer address, even when the coefficients match.
 func Hash[T any](parts []T) uint64 {
+	return HashBy(parts, func(v T) any { return v })
+}
+
+// HashBy hashes the values used by the caller's equality comparison.
+func HashBy[T any](parts []T, value func(T) any) uint64 {
 	var h maphash.Hash
 	h.SetSeed(seed)
 	for i := range parts {
-		hashValue(&h, reflect.ValueOf(parts[i]), 0)
+		hashValue(&h, reflect.ValueOf(value(parts[i])), 0)
 	}
 	return h.Sum64()
 }

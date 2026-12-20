@@ -92,7 +92,7 @@ func NewForm[T any](scope string, paths Paths, id int64, values url.Values) Form
 }
 
 // Bind restricts controls to the selection. Pass nil for display or a
-// request parsed by Forms for submission. Valid rejects files under
+// request parsed by FormProtection for submission. Valid rejects files under
 // bound scalar names, even when a text part has the same name.
 func Bind[T any](selection params.Selection[T], paths Paths, id int64, r *http.Request) Form[T] {
 	return bindTarget(selection, paths.Form(id), r)

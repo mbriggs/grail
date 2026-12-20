@@ -42,7 +42,7 @@ func fetch(ctx context.Context, raw string, tr transport) *Preview {
 	}
 	client := publichttp.Options{
 		Transport: tr, Timeout: 10 * time.Second, MaxBytes: maxBody,
-		MaxRedirects: 9, RequireAbsoluteRedirects: true,
+		MaxRedirects: 9,
 	}.Client()
 	p := page(ctx, client, u.String())
 	if p.Title == "" || p.Description == "" {
@@ -123,7 +123,11 @@ func image(ctx context.Context, client *http.Client, raw string) bool {
 	if res.Body.Close() != nil {
 		return false
 	}
-	switch strings.ToLower(res.Header.Get("Content-Type")) {
+	kind, _, err := mime.ParseMediaType(res.Header.Get("Content-Type"))
+	if err != nil {
+		return false
+	}
+	switch kind {
 	case "image/jpeg", "image/png", "image/gif", "image/webp":
 		return res.StatusCode/100 == 2
 	}

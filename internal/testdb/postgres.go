@@ -345,6 +345,22 @@ func Clone(t testing.TB, raw, template string) *pgxpool.Pool {
 	return fresh(t, raw, base, nil, template)
 }
 
+func waitForTemplate(ctx context.Context, admin *pgx.Conn, name string) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	for {
+		var idle bool
+		if err := admin.QueryRow(ctx, "SELECT NOT EXISTS (SELECT FROM pg_stat_activity WHERE datname=$1)", name).Scan(&idle); err != nil || idle {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
 func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS, template string) *pgxpool.Pool {
 	t.Helper()
 	ctx := t.Context()
@@ -369,6 +385,13 @@ func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS, template st
 	create := "CREATE DATABASE " + ident
 	if template != "" {
 		create += " TEMPLATE " + pgx.Identifier{template}.Sanitize()
+	}
+	if template != "" {
+		// Pool.Close waits for clients, but the backend can still be exiting.
+		// Observe the private template from the admin connection before cloning.
+		if err := waitForTemplate(ctx, admin, template); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if _, err := admin.Exec(ctx, create); err != nil {
 		t.Fatal(err)

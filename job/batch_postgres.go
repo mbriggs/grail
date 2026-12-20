@@ -33,7 +33,7 @@ type BatchCallback struct {
 	Priority        int32
 	At              time.Time   `json:",omitzero"`
 	Concurrency     Concurrency `json:"-"`
-	RequireProducer bool        `json:",omitempty"`
+	RequireProducer bool        `json:",omitzero"`
 	arguments       *jsontext.Value
 }
 
@@ -60,15 +60,15 @@ func Callback[T any](q Queue[BatchNotification[T]], args T, opts Options) (Batch
 
 type callbackSpec struct {
 	Environment     Environment `json:",omitzero"`
-	RequireProducer bool        `json:",omitempty"`
+	RequireProducer bool        `json:",omitzero"`
 	Queue           string
 	Priority        int32
 	At              time.Time      `json:",omitzero"`
-	Arguments       jsontext.Value `json:",omitempty"`
-	KeyDigest       string         `json:",omitempty"`
-	Limit           int32          `json:",omitempty"`
-	Micros          int64          `json:",omitempty"`
-	Discard         bool           `json:",omitempty"`
+	Arguments       jsontext.Value `json:",omitzero"`
+	KeyDigest       string         `json:",omitzero"`
+	Limit           int32          `json:",omitzero"`
+	Micros          int64          `json:",omitzero"`
+	Discard         bool           `json:",omitzero"`
 }
 
 func (cb BatchCallback) spec() (callbackSpec, error) {
@@ -211,21 +211,14 @@ func readBatchProgress(ctx context.Context, tx pgx.Tx, events []Event) {
 	}
 }
 
-// Keep status readers and ordinary sweeps compatible with pre-15 databases.
-// This mirrors the selection in grail_jobs.producer_batches.
-const needsProducer = `(coalesce(on_finish ? 'RequireProducer',false)
- OR coalesce((CASE WHEN failed>0 THEN on_failure ELSE on_success END) ? 'RequireProducer',false))`
-
 // First attempts age from batch start. Failed callbacks move to the back
 // on every attempt. A fixed preference for either group can starve the other.
-// Migration 25 indexes this order for both locking queries.
-const drainedBatches = ` FROM grail_jobs.batches WHERE pending=0 AND started_at IS NOT NULL AND finished_at IS NULL`
+const drainedBatches = ` FROM grail_jobs.batches s WHERE pending=0 AND started_at IS NOT NULL AND finished_at IS NULL`
 const callbackOrder = ` ORDER BY coalesce(callback_attempt,started_at),id`
-const sweepPage = `SELECT id,total,failed` + drainedBatches + ` AND NOT ` + needsProducer + `
+const sweepPage = `SELECT id,total,failed` + drainedBatches + ` AND NOT ` + awaitingProducer + `
  AND coalesce(callback_attempt,started_at) < coalesce($2::timestamptz,'infinity')` + callbackOrder + ` LIMIT $1 FOR UPDATE SKIP LOCKED`
 
-const awaitingProducer = `EXISTS(SELECT FROM grail_jobs.batches b WHERE b.id=s.id
- AND b.pending=0 AND b.started_at IS NOT NULL AND b.finished_at IS NULL AND ` + needsProducer + `)`
+const awaitingProducer = `EXISTS(SELECT FROM grail_jobs.producer_batches b WHERE b.id=s.id)`
 
 func (id BatchID) Status(ctx context.Context, db queryRow) (BatchStatus, error) {
 	var b BatchStatus
@@ -384,7 +377,7 @@ func insertCallback(ctx context.Context, tx pgx.Tx, spec callbackSpec, result Ba
 	return err
 }
 
-const producerPage = `SELECT id` + drainedBatches + ` AND ` + needsProducer + `
+const producerPage = `SELECT id` + drainedBatches + ` AND ` + awaitingProducer + `
  AND (callback_attempt IS NULL OR callback_attempt<=now()-interval '1 minute')` + callbackOrder + ` LIMIT 1 FOR UPDATE SKIP LOCKED`
 
 // BatchCallbacks polls one drained batch requiring application producers.

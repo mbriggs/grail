@@ -1,40 +1,29 @@
 package opengraph
 
 import (
-	"html"
 	"strings"
 	"testing"
-
-	"github.com/mbriggs/grail/richtext"
 )
 
-func TestArchiveCards(t *testing.T) {
+func TestCardURLs(t *testing.T) {
 	const host = "once.campfire.test:3000"
 	const title = "<b>Title</b>"
 	const caption = "<img src=x onerror=alert(1)>"
 	check := func(href, image, wantLink, wantImage string) {
 		t.Helper()
-		content := `<div class="og-embed__title"><a href="` + html.EscapeString(href) + `">` + html.EscapeString(title) + `</a></div>` +
-			`<div class="og-embed__description">` + html.EscapeString(caption) + `</div>` +
-			`<div class="og-embed__image"><img src="` + html.EscapeString(image) + `"></div>`
-		for _, a := range []richtext.Attachment{
-			{ContentType: ContentType, Filename: title, Caption: caption, Href: href, URL: image},
-			{ContentType: ContentType, Content: content},
-		} {
-			p := FromAttachment(a, host)
-			if p.URL != wantLink || p.Image != wantImage || p.Title != title || p.Description != caption {
-				t.Fatalf("archive %+v produced %+v", a, p)
-			}
-			markup := string(p.HTML())
-			if strings.Contains(markup, "<a ") != (wantLink != "") ||
-				strings.Contains(markup, "<img ") != (wantImage != "") ||
-				!strings.Contains(markup, "&lt;b&gt;Title&lt;/b&gt;") ||
-				!strings.Contains(markup, "&lt;img src=x onerror=alert(1)&gt;") {
-				t.Fatal(markup)
-			}
-			if wantLink != "" && !strings.Contains(markup, `rel="noreferrer" target="_blank"`) {
-				t.Fatal(markup)
-			}
+		p := Preview{Title: title, Description: caption, URL: href, Image: image}.ForHost(host)
+		if p.URL != wantLink || p.Image != wantImage || p.Title != title || p.Description != caption {
+			t.Fatal(p)
+		}
+		markup := string(p.HTML())
+		if strings.Contains(markup, "<a ") != (wantLink != "") ||
+			strings.Contains(markup, "<img ") != (wantImage != "") ||
+			!strings.Contains(markup, "&lt;b&gt;Title&lt;/b&gt;") ||
+			!strings.Contains(markup, "&lt;img src=x onerror=alert(1)&gt;") {
+			t.Fatal(markup)
+		}
+		if wantLink != "" && !strings.Contains(markup, `rel="noreferrer" target="_blank"`) {
+			t.Fatal(markup)
 		}
 	}
 	const link = "https://example.com/page"

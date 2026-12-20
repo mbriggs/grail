@@ -204,33 +204,20 @@ func exerciseEncryption[S interface {
 	if rows, err := retired.Read(ctx, "async", 0, 1); err != nil || len(rows) != 1 || !bytes.Equal(rows[0].Payload, secret) {
 		t.Fatal(rows, err)
 	}
-	legacy := append([]byte(signature), secret...)
-	if _, err := db.Broadcast(ctx, "legacy", legacy); err != nil {
+	mixed := db.Encrypted(original)
+	if _, err := mixed.Broadcast(ctx, "mixed", large); err != nil {
 		t.Fatal(err)
 	}
-	migration := original.WithPlaintextThrough("legacy", 1)
-	mixed := db.Encrypted(migration)
-	if _, err := mixed.Broadcast(ctx, "legacy", large); err != nil {
+	if _, err := db.Broadcast(ctx, "mixed", secret); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Broadcast(ctx, "legacy", secret); err != nil {
-		t.Fatal(err)
-	}
-	if rows, err := mixed.Read(ctx, "legacy", 0, 2); err != nil || len(rows) != 2 || !bytes.Equal(rows[0].Payload, legacy) || !bytes.Equal(rows[1].Payload, large) {
-		t.Fatal("legacy mixed", err)
-	}
-	for _, strict := range []Encryption{original, migration.WithPlaintextThrough("legacy", 0)} {
-		if _, err := db.Encrypted(strict).Read(ctx, "legacy", 0, 1); !errors.Is(err, ErrDecryption) {
-			t.Fatal("legacy leak", err)
-		}
-	}
-	if rows, err := mixed.Read(ctx, "legacy", 0, 3); !errors.Is(err, ErrDecryption) || rows != nil {
-		t.Fatal("plaintext past cutoff", err)
+	if rows, err := mixed.Read(ctx, "mixed", 0, 2); !errors.Is(err, ErrDecryption) || rows != nil {
+		t.Fatal("partial read", rows, err)
 	}
 	if n, err := mixed.Trim(ctx, time.Now().Add(time.Hour), 100); err != nil || n == 0 {
 		t.Fatal(n, err)
 	}
-	if _, err := mixed.Read(ctx, "legacy", 0, 3); !errors.Is(err, ErrGap) {
+	if _, err := mixed.Read(ctx, "mixed", 0, 3); !errors.Is(err, ErrGap) {
 		t.Fatal(err)
 	}
 }
@@ -250,25 +237,18 @@ func TestEncryptionFrame(t *testing.T) {
 	}
 	e := encryption(t, key)
 	// Ruby OpenSSL AES-256-GCM with IV 1..12 and the Grail header plus topic.
-	frame, err := hex.DecodeString("474c0100630dcd2966c4336691125448bbb25b4f0102030405060708090a0b0c759833a38de095c3342ab592880334009de4f35e4dae83")
+	frame, err := hex.DecodeString("474c01007ec3facfce94ef14104c5fa399c6f3400102030405060708090a0b0c759833a38de095c16bce9938492d79adf2e04fbd366708")
 	if err != nil {
 		t.Fatal(err)
 	}
-	mixed, sealErr := e.WithLegacyWrites().seal("room:7", []byte("overlap"))
-	if sealErr != nil || !bytes.HasPrefix(mixed, frame[:headerSize]) {
-		t.Fatalf("legacy header mismatch: %v", sealErr)
-	}
-	if data, openErr := e.open("room:7", Message{1, mixed}); openErr != nil || string(data) != "overlap" {
-		t.Fatal(data, openErr)
-	}
-	if data, opErr := e.open("room:7", Message{1, frame}); opErr != nil || string(data) != "private" {
+	if data, opErr := e.open("room:7", frame); opErr != nil || string(data) != "private" {
 		t.Fatal(data, opErr)
 	}
 	for i := range frame {
 		changed := bytes.Clone(frame)
 		changed[i] ^= 1
 		for _, bad := range [][]byte{changed, frame[:i]} {
-			if _, opErr := e.open("room:7", Message{1, bad}); !errors.Is(opErr, ErrDecryption) {
+			if _, opErr := e.open("room:7", bad); !errors.Is(opErr, ErrDecryption) {
 				t.Fatal(i, opErr)
 			}
 		}
@@ -281,7 +261,7 @@ func TestEncryptionFrame(t *testing.T) {
 	}
 	e.Compress = true
 	e.MaxBytes = len(data)
-	if got, err := e.open("x", Message{1, plain}); err != nil || !bytes.Equal(got, data) {
+	if got, err := e.open("x", plain); err != nil || !bytes.Equal(got, data) {
 		t.Fatal(err)
 	}
 }
@@ -297,12 +277,12 @@ func FuzzEncryptedMessage(f *testing.F) {
 		f.Add(raw)
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		m := Message{1, data}
-		if got, err := e.open("topic", m); err == nil {
+
+		if got, err := e.open("topic", data); err == nil {
 			if len(got) > e.MaxBytes {
 				t.Fatal("oversize")
 			}
-			if _, err := e.open("other", m); !errors.Is(err, ErrDecryption) {
+			if _, err := e.open("other", data); !errors.Is(err, ErrDecryption) {
 				t.Fatal("topic substitution")
 			}
 		}

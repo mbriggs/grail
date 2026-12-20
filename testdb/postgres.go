@@ -1,9 +1,12 @@
+//go:build !grail_sqlite
+
 package testdb
 
 import (
 	"context"
 	"io/fs"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -12,6 +15,14 @@ import (
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 )
+
+// Postgres creates a random database on the server at adminURL, migrates
+// it for the test environment and drops it at cleanup. Use a direct
+// PostgreSQL URL for a test role with CREATEDB on a dedicated test server.
+func Postgres(t testing.TB, adminURL string, sources ...fs.FS) *pgxpool.Pool {
+	t.Helper()
+	return testdb.Fresh(t, adminURL, sources...)
+}
 
 // PostgresTx starts a transaction on a dedicated connection to an existing,
 // migrated test database. Cleanup rolls back the transaction and closes the
@@ -56,8 +67,11 @@ func PostgresFixture[T any](parent testing.TB, adminURL string, seed func(testin
 	name := db.Config().ConnConfig.Database
 	value := seed(parent, db)
 	db.Close()
+	var clones sync.Mutex
 	return func(t testing.TB) (*pgxpool.Pool, T) {
 		t.Helper()
+		clones.Lock()
+		defer clones.Unlock()
 		return testdb.Clone(t, adminURL, name), value
 	}
 }

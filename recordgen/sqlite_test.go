@@ -19,7 +19,7 @@ func TestSQLiteFunctionTarget(t *testing.T) {
 		Columns:   []schema.Column{{Name: "id", Type: "INTEGER"}},
 		Functions: []schema.Function{{Name: "find_items"}},
 	}
-	src, err := recordgen.SQLite.Source("models", []schema.Table{table})
+	src, err := recordgen.SQLite.Generate("models", []schema.Table{table}, recordgen.Options{Associations: true})
 	if len(src) != 0 || err == nil || !strings.Contains(err.Error(), "find_items") {
 		t.Fatalf("expected a diagnostic naming find_items and no source, got %v and %d bytes", err, len(src))
 	}
@@ -31,7 +31,7 @@ func TestSQLiteIndexUsesGenerationTarget(t *testing.T) {
 		Columns: []schema.Column{{Name: "code", Type: "INTEGER"}},
 		Indexes: []schema.Index{{Name: "item_key", Valid: true, Unique: true, Columns: []string{"code"}, ConflictTarget: "(code)"}},
 	}}
-	src, err := recordgen.SQLite.Source("models", tables)
+	src, err := recordgen.SQLite.Generate("models", tables, recordgen.Options{Associations: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,11 +134,11 @@ second', enabled boolean NOT NULL DEFAULT '1',
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, sourceErr := recordgen.PostgreSQL.Source("models", tables); sourceErr == nil {
+	if _, sourceErr := recordgen.PostgreSQL.Generate("models", tables, recordgen.Options{Associations: true}); sourceErr == nil {
 		t.Fatal("accepted SQLite catalog as PostgreSQL")
 	}
 	pathConfig := recordgen.Through{Owner: "users", Via: "Memberships", Source: "Room", Writable: true}
-	if _, sourceErr := recordgen.SQLite.Source("models", tables, pathConfig); sourceErr == nil {
+	if _, sourceErr := recordgen.SQLite.Generate("models", tables, recordgen.Options{Through: []recordgen.Through{pathConfig}}); sourceErr == nil {
 		t.Fatal("BINARY room key permits multiple spellings of the same NOCASE room")
 	}
 	if _, execErr := db.ExecContext(t.Context(), "CREATE UNIQUE INDEX endpoints ON memberships(room_id COLLATE NOCASE,user_id COLLATE BINARY)"); execErr != nil {
@@ -148,7 +148,7 @@ second', enabled boolean NOT NULL DEFAULT '1',
 	if err != nil {
 		t.Fatal(err)
 	}
-	source, err := recordgen.SQLite.Source("models", tables, recordgen.Through{Owner: "tallies", Via: "TallyEvents", Source: "Parent"}, pathConfig)
+	source, err := recordgen.SQLite.Generate("models", tables, recordgen.Options{Through: []recordgen.Through{{Owner: "tallies", Via: "TallyEvents", Source: "Parent"}, pathConfig}})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -113,7 +113,7 @@ func TestTouchValidation(t *testing.T) {
 		t.Fatal("duplicate options")
 	}
 	id := arel.Column[*book, int]("id")
-	for _, scope := range []arel.Source[*book]{nil, s.Table(), s.Table().Where(id.Eq(1)).Limit(1), arel.From[*book]("public", "other").Where(id.Eq(1))} {
+	for _, scope := range []arel.Scope[*book]{nil, s.Table(), s.Table().Where(id.Eq(1)).Limit(1), arel.From[*book]("public", "other").Where(id.Eq(1))} {
 		if _, err := s.TouchWhere(t.Context(), nil, scope); err == nil {
 			t.Fatal("accepted unsafe scope")
 		}

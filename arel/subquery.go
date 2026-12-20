@@ -13,8 +13,8 @@ type CTE struct {
 	mutates bool
 }
 
-func Named[T any](name string, src Source[T]) CTE {
-	return CTE{name: name, write: requiredSource(src).core.appendSQL}
+func Named[T any](name string, src Scope[T]) CTE {
+	return CTE{name: name, write: scopeCore(src).appendSQL}
 }
 
 // Write names an INSERT, UPDATE or DELETE in a top-level PostgreSQL WITH.
@@ -79,15 +79,15 @@ func (c *compiler) with(items []CTE, recursive bool) {
 	c.writeByte(' ')
 }
 
-func Derived[T any](src Source[T], alias string) Select[T] {
-	return Select[T]{core: selectCore{alias: alias, derived: requiredSource(src).core.appendSQL}}
+func Derived[T any](src Scope[T], alias string) Select[T] {
+	return Select[T]{core: selectCore{alias: alias, derived: scopeCore(src).appendSQL}}
 }
 
 // SQLite compound operands are simple SELECTs. Keep branch-local clauses
 // inside a derived table so they cannot paginate the entire compound.
 func (q selectCore) operand(c *compiler) {
 	if c.dialect == SQLite {
-		if len(q.ctes) == 0 && len(q.order) == 0 && q.limit == nil && q.offset == nil {
+		if len(q.ctes) == 0 && len(q.order) == 0 && !q.none && q.limit == nil && q.offset == nil {
 			q.appendSQL(c)
 			return
 		}
@@ -111,15 +111,15 @@ func setSelectCore(left selectCore, op string, right selectCore) selectCore {
 }
 
 // Set operations produce a derived source. Later clauses apply to the whole set.
-func (q Select[T]) set(op string, other Source[T]) Select[T] {
-	return Select[T]{core: setSelectCore(q.core, op, requiredSource(other).core)}
+func (q Select[T]) set(op string, other Scope[T]) Select[T] {
+	return Select[T]{core: setSelectCore(q.core, op, scopeCore(other))}
 }
-func (q Select[T]) Union(other Source[T]) Select[T]        { return q.set("UNION", other) }
-func (q Select[T]) UnionAll(other Source[T]) Select[T]     { return q.set("UNION ALL", other) }
-func (q Select[T]) Intersect(other Source[T]) Select[T]    { return q.set("INTERSECT", other) }
-func (q Select[T]) IntersectAll(other Source[T]) Select[T] { return q.set("INTERSECT ALL", other) }
-func (q Select[T]) Except(other Source[T]) Select[T]       { return q.set("EXCEPT", other) }
-func (q Select[T]) ExceptAll(other Source[T]) Select[T]    { return q.set("EXCEPT ALL", other) }
+func (q Select[T]) Union(other Scope[T]) Select[T]        { return q.set("UNION", other) }
+func (q Select[T]) UnionAll(other Scope[T]) Select[T]     { return q.set("UNION ALL", other) }
+func (q Select[T]) Intersect(other Scope[T]) Select[T]    { return q.set("INTERSECT", other) }
+func (q Select[T]) IntersectAll(other Scope[T]) Select[T] { return q.set("INTERSECT ALL", other) }
+func (q Select[T]) Except(other Scope[T]) Select[T]       { return q.set("EXCEPT", other) }
+func (q Select[T]) ExceptAll(other Scope[T]) Select[T]    { return q.set("EXCEPT ALL", other) }
 
 //go:noinline
 func existsPred(q selectCore) predCore {
@@ -132,10 +132,10 @@ func (q selectCore) appendExists(c *compiler) {
 	c.writeByte(')')
 }
 
-func Exists[T, R any](src Source[R]) Predicate[T] {
-	return Predicate[T]{core: existsPred(requiredSource(src).core)}
+func Exists[T, R any](src Scope[R]) Predicate[T] {
+	return Predicate[T]{core: existsPred(scopeCore(src))}
 }
-func NotExists[T, R any](src Source[R]) Predicate[T] { return Exists[T](src).Not() }
+func NotExists[T, R any](src Scope[R]) Predicate[T] { return Exists[T](src).Not() }
 
 //go:noinline
 func scalarNode(p projectedQuery) node {
@@ -148,9 +148,13 @@ func Scalar[T, V any](p Projection[V]) Expr[T, V] {
 func (col Column[T, V]) NotInQuery(p Projection[V]) Predicate[T] { return col.InQuery(p).Not() }
 
 //go:noinline
-func recursiveCTE(name string, a, b selectCore) CTE {
+func recursiveCTE(name string, a, step selectCore) CTE {
 	return CTE{name: name, write: func(c *compiler) {
 		a.operand(c)
+		// A recursive step must reference the CTE directly. The false
+		// predicate already eliminates all input without a branch LIMIT.
+		b := step
+		b.none = false
 		c.writeString(" UNION ALL ")
 		if c.dialect == SQLite {
 			// SQLite requires the recursive reference directly in FROM.
@@ -165,6 +169,6 @@ func recursiveCTE(name string, a, b selectCore) CTE {
 }
 
 // Recursive keeps UNION ALL at the root of the CTE as required by PostgreSQL.
-func Recursive[T any](name string, seed, step Source[T]) CTE {
-	return recursiveCTE(name, requiredSource(seed).core, requiredSource(step).core)
+func Recursive[T any](name string, seed, step Scope[T]) CTE {
+	return recursiveCTE(name, scopeCore(seed), scopeCore(step))
 }

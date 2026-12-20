@@ -55,7 +55,7 @@ func TestGalleryForm(t *testing.T) {
 	g, b := galleryShop(t)
 	mux := http.NewServeMux()
 	mux.HandleFunc("/products/{id}/gallery", g.Form)
-	s := webtest.New(t, web.FormsWithLimit(mux, GalleryFormLimit), "https://shop.example")
+	s := webtest.New(t, web.FormProtection{MaxBytes: GalleryFormLimit}.Handler(mux), "https://shop.example")
 	form := s.Get(galleryPath, 200)
 	token := webtest.Token(t, form)
 	s.Get("/products/bad/gallery", 404)
@@ -83,7 +83,7 @@ func TestGalleryForm(t *testing.T) {
 	g.Visible = func(id int64) bool { return id == 1 }
 	revoked := http.NewServeMux()
 	revoked.HandleFunc("/products/{id}/gallery", g.Form)
-	denied := webtest.New(t, web.FormsWithLimit(revoked, GalleryFormLimit), "https://shop.example")
+	denied := webtest.New(t, web.FormProtection{MaxBytes: GalleryFormLimit}.Handler(revoked), "https://shop.example")
 	view := denied.Get(galleryPath, 200)
 	if strings.Contains(view.Body.String(), "Cake") {
 		t.Fatal("revoked caption")
@@ -134,7 +134,7 @@ func TestBrowserGalleryForm(t *testing.T) {
 		}
 		w.WriteHeader(204)
 	})
-	server := httptest.NewServer(web.FormsWithLimit(mux, GalleryFormLimit))
+	server := httptest.NewServer(web.FormProtection{MaxBytes: GalleryFormLimit}.Handler(mux))
 	defer server.Close()
 	cmd := testcases.Node(ctx, "testdata/gallery_form.mjs", server.URL+galleryPath)
 	var browser struct{ Editor, Display string }

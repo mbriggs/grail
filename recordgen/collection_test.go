@@ -23,11 +23,11 @@ func TestCollectionColumns(t *testing.T) {
 	}
 	// An operation without any unique order cannot support keyset batches.
 	tables := []schema.Table{{Name: "events", Columns: columns}}
-	src, err := PostgreSQL.Generate("logs", tables, Options{Compact: true})
+	src, err := PostgreSQL.Generate("logs", tables, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"CollectionColumn:", "IsNewColumn:", "IsPersistedColumn:", "arel.BindText[*Event]", "arel.BindField[*Event, []string]", "arel.BindNumber[*Event, pgtype.Numeric, pgtype.Numeric, pgtype.Numeric]", "arel.BindField[*Event, []byte]", "BinaryEquality:", "record.WallTimeField(", "BuildUpsert(", "BuildInsert("} {
+	for _, name := range []string{"CollectionColumn:", "IsNewColumn:", "IsPersistedColumn:", "arel.BindText[*Event]", "arel.Array[*Event, string]", "arel.BindNumber[*Event, pgtype.Numeric, pgtype.Numeric, pgtype.Numeric]", "arel.BindField[*Event, []byte]", "BinaryEquality:", "record.WallTimeField(", "BuildUpsert(", "BuildInsert("} {
 		if !strings.Contains(string(src), name) {
 			t.Errorf("missing %q", name)
 		}
@@ -38,7 +38,7 @@ func TestCollectionColumns(t *testing.T) {
 		}
 	}
 	tables[0].Functions = []schema.Function{{Name: "recent"}}
-	src, err = PostgreSQL.Generate("logs", tables, Options{Compact: true})
+	src, err = PostgreSQL.Generate("logs", tables, Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestCollectionColumns(t *testing.T) {
 	if len(tables[0].Functions) != 1 {
 		t.Fatal("changed caller's schema")
 	}
-	if _, err := PostgreSQL.Generate("logs", tables, Options{Compact: true, Through: []Through{{}}}); err == nil || !strings.Contains(err.Error(), "through") {
+	if _, err := PostgreSQL.Generate("logs", tables, Options{Through: []Through{{}}}); err == nil || !strings.Contains(err.Error(), "through") {
 		t.Fatalf("through: %v", err)
 	}
 }

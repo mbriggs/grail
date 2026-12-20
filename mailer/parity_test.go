@@ -52,7 +52,7 @@ func captureParity(t *testing.T, capture func(context.Context, mailer.Message, e
 	msg := ticketReply()
 	msg.HTML = "<p>Fixed</p>"
 	msg.Headers = []mailer.Header{{Name: "X-Ticket", Value: "74"}}
-	msg.Attachments = []mailer.Attachment{mailer.Inline("icon.png", "image/png", []byte{0, 255})}
+	msg.Attachments = []mailer.Attachment{mailer.Inline("icon.png", "image/png", []byte{0, 255}), {Name: "empty.txt", Type: "text/plain"}}
 	invalid := msg
 	invalid.Attachments = []mailer.Attachment{{Name: "bad\xff"}}
 	if err := capture(ctx, invalid, nil); err == nil {

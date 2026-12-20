@@ -5,8 +5,10 @@ package upgrade_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
@@ -97,13 +99,6 @@ func TestUpgrade(t *testing.T) {
 	check(err)
 	ring, err := cache.NewKeyring(secret)
 	check(err)
-	// A candidate sharing the cache with an older reader must retain
-	// that reader's wire format until all prior processes have stopped.
-	if os.Getenv("PHASE") == "new" {
-		if legacy, ok := any(ring).(interface{ WithLegacyWrites() cache.Keyring }); ok {
-			ring = legacy.WithLegacyWrites()
-		}
-	}
 	values := cache.Typed(cache.SQLite{DB: cacheDB}, cache.Text[string]{}).Encrypted(ring)
 	cookie, err := web.NewEncryptedCookie[string]("session", secret)
 	check(err)
@@ -153,12 +148,17 @@ func TestUpgrade(t *testing.T) {
 		req := httptest.NewRequest("GET", "https://shop.example/", nil)
 		req.Header.Set("Cookie", header)
 		session, err := cookie.Get(req)
-		check(err)
+		if currentReader() && id != "candidate" {
+			if !errors.Is(err, http.ErrNoCookie) || session != "" {
+				t.Fatalf("expected expired session for %q: %v", id, err)
+			}
+		} else if err != nil || session != id {
+			t.Fatalf("invalid session for %q: %v", id, err)
+		}
 		order, err := verifier.Verify(token)
 		check(err)
-		value, found, err := values.Get(ctx, id)
-		check(err)
-		if !found || value != id || session != id || order != id {
+		checkCache(t, ctx, values, id)
+		if order != id {
 			t.Fatalf("state mismatch for %q", id)
 		}
 	}

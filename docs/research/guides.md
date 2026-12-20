@@ -573,7 +573,7 @@ uses a read-only SQLite backup.
 
 Rails' model generator writes `app/models` and a migration. Its querying
 guide separates record selection from calculations. The
-[compact depot](../../examples/guides/web/content/compact-records.md)
+[stocktake](../../examples/guides/web/content/stocktake.md)
 uses a collection to list the empty shelves and one checked SQL query to
 count products and units. A validation edit changed the build ID of
 `domain/product` and left `domain` unchanged. On PostgreSQL and SQLite,

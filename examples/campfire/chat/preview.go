@@ -7,7 +7,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/opengraph"
 	"github.com/mbriggs/grail/record/sqlite"
-	"github.com/mbriggs/grail/richtext"
 )
 
 // LinkPreview carries a signed snapshot. Neither posting nor viewing a
@@ -38,17 +37,4 @@ func (cards previews) plainText(id, label string) string {
 		return ""
 	}
 	return label
-}
-
-// Only the stored-message reader upgrades unsigned Once cards. A live
-// submission always goes straight to signature verification.
-func (keys attachmentKeys) importCard(host, source string) (string, error) {
-	return messageLinks.Import(source, func(a richtext.Attachment) (string, error) {
-		card := opengraph.FromAttachment(a, host)
-		if card.Title == "" {
-			return "", nil
-		}
-		token, err := keys.preview.Sign(card, time.Time{})
-		return "preview." + token, err
-	})
 }

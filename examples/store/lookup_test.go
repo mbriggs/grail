@@ -135,12 +135,16 @@ func TestSubscriberTransfer(t *testing.T) {
 	c, err := inv.Products.Create(ctx, db, p.Name.Set("Juice"))
 	check(t, err)
 	type scope = record.Relation[inv.Subscriber]
-	group := func(q scope) scope { return q.GroupBy(s.ID).Limit(1) }
-	joined := func(q scope) scope { return q.Join(arel.On(s.ProductID, p, p.ID)).GroupBy(s.ID) }
+	group := func(q scope) scope { return q.GroupBy(arel.ColumnOf(s.ID)).Limit(1) }
+	joined := func(q scope) scope {
+		return q.Join(arel.On(s.ProductID, p, p.ID)).GroupBy(arel.ColumnOf(s.ID))
+	}
 	// Select the subscriber by ID from the old snapshot. Only the outer
 	// predicate can still exclude a transfer while the write waits.
 	guarded := func(filter record.Predicate[inv.Subscriber]) func(scope) scope {
-		return func(q scope) scope { return s.Where(filter.And(s.ID.InQuery(s.ID.SelectFrom(q)))).GroupBy(s.ID) }
+		return func(q scope) scope {
+			return record.RelationOf(s.Collection).Where(filter.And(s.ID.InQuery(s.ID.SelectFrom(q)))).GroupBy(arel.ColumnOf(s.ID))
+		}
 	}
 	for _, tc := range []struct {
 		shape    func(scope) scope
@@ -157,10 +161,10 @@ func TestSubscriberTransfer(t *testing.T) {
 		{name: "join update", transfer: true, shape: joined, remove: false, want: 0},
 		{name: "join delete", transfer: true, shape: joined, remove: true, want: 0},
 		{name: "literal owner", transfer: true, shape: guarded(s.ProductID.Eq(a.ID)), remove: false, want: 0},
-		{name: "expression owner", transfer: true, shape: guarded(s.ProductID.Expr().Eq(a.ID)), remove: false, want: 0},
-		{name: "expression range", transfer: true, shape: guarded(s.ProductID.Expr().Between(a.ID, a.ID)), remove: true, want: 0},
-		{name: "expression list", transfer: true, shape: guarded(s.ProductID.Expr().In(a.ID, c.ID)), remove: false, want: 0},
-		{name: "expression bound", transfer: true, shape: guarded(s.ProductID.Expr().EqExpr(arel.Bind[*inv.Subscriber](a.ID))), remove: true, want: 0},
+		{name: "expression owner", transfer: true, shape: guarded(arel.ColumnOf(s.ProductID).Expr().Eq(a.ID)), remove: false, want: 0},
+		{name: "expression range", transfer: true, shape: guarded(arel.ColumnOf(s.ProductID).Expr().Between(a.ID, a.ID)), remove: true, want: 0},
+		{name: "expression list", transfer: true, shape: guarded(arel.ColumnOf(s.ProductID).Expr().In(a.ID, c.ID)), remove: false, want: 0},
+		{name: "expression bound", transfer: true, shape: guarded(arel.ColumnOf(s.ProductID).Expr().EqExpr(arel.Bind[*inv.Subscriber](a.ID))), remove: true, want: 0},
 		{name: "owner list", transfer: true, shape: guarded(s.ProductID.In(a.ID, c.ID)), remove: false, want: 0},
 		{name: "exclude new owner", transfer: true, shape: guarded(s.ProductID.NotIn(b.ID)), remove: true, want: 0},
 		{name: "owner alternatives", transfer: true, shape: guarded(s.ProductID.Eq(a.ID).Or(s.ProductID.Eq(c.ID))), remove: false, want: 0},
@@ -170,7 +174,7 @@ func TestSubscriberTransfer(t *testing.T) {
 		{name: "still allowed", transfer: true, shape: guarded(s.ProductID.In(a.ID, b.ID)), remove: false, want: 1},
 		// Negative control. The old snapshot can still list the subscriber's
 		// ID after transfer. An ID alone cannot authorize the edit.
-		{name: "snapshot", transfer: true, shape: func(q scope) scope { return s.Where(s.ID.InQuery(s.ID.SelectFrom(q))) }, remove: false, want: 1},
+		{name: "snapshot", transfer: true, shape: func(q scope) scope { return record.RelationOf(s.Collection).Where(s.ID.InQuery(s.ID.SelectFrom(q))) }, remove: false, want: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			before := tc.name + "@example.org"

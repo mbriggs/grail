@@ -15,16 +15,16 @@ func TestProductProjections(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	q := p.Where(p.Name.Glob("*")).Order(p.ID.Asc()).Preload(p.Category)
+	q := orm.RelationOf(p).Where(p.Name.Glob("*")).Order(p.ID.Asc()).Preload(p.Category)
 	type entry struct {
 		Category *int64
 		Label    string
 		Stock    int64
 	}
 	projection := arel.SelectInto(q,
-		arel.Into(p.Name.Lower(), func(e *entry) *string { return &e.Label }),
-		arel.IntoNull(p.CategoryID, func(e *entry) **int64 { return &e.Category }),
-		arel.Into(p.InventoryCount.Add(1), func(e *entry) *int64 { return &e.Stock }))
+		arel.Into(arel.SQLiteTextColumn[*inv.Product](p.Name.Name()).Lower(), func(e *entry) *string { return &e.Label }),
+		arel.IntoNull(arel.NumberOf(p.CategoryID), func(e *entry) **int64 { return &e.Category }),
+		arel.Into(arel.NumberOf(p.InventoryCount).Add(1), func(e *entry) *int64 { return &e.Stock }))
 	rows, err := orm.Pluck(ctx, db, projection)
 	if err != nil || len(rows) != 3 || rows[0].Label != "green" || rows[0].Stock != 5 || rows[0].Category == nil || *rows[0].Category != 2 || rows[2].Category != nil || len(db.binds) != 1 {
 		t.Fatal(rows, db.binds, err)
@@ -53,7 +53,7 @@ func TestProductProjections(t *testing.T) {
 	if _, err := orm.Pick(ctx, db, p.ID.SelectFrom(q.Offset(3))); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if v, err := orm.PickNull(ctx, db, p.InventoryCount.Sum().SelectFrom(p.Where(p.ID.In()))); v != nil || err != nil {
+	if v, err := orm.PickNull(ctx, db, arel.NumberOf(p.InventoryCount).Sum().SelectFrom(p.Where(p.ID.In()))); v != nil || err != nil {
 		t.Fatal(v, err)
 	}
 }

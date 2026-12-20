@@ -31,10 +31,9 @@ func ColumnOf[T, V any](field ScalarField[T, V]) Column[T, V] { return Column[T,
 
 // ScalarField is the part of a column needed for record operations.
 type ScalarField[T, V any] interface {
-	Target[T]
+	Field[T, V]
 	Name() string
 	FieldName(T) string
-	FieldType(V)
 	Set(V) Assignment[T]
 	SetPtr(*V) Assignment[T]
 	Null() Assignment[T]
@@ -67,7 +66,7 @@ type Numeric[T, V, S, A any] interface {
 	numeric(*V, *S, *A)
 }
 
-// NumberField lets compact records update counters without exposing the
+// NumberField lets generated records update counters without exposing the
 // entire expression builder on every numeric column.
 type NumberField[T, V, S, A any] interface {
 	OrderedField[T, V]
@@ -113,13 +112,14 @@ func BindField[T, V any](name string) ScalarField[T, V] { return attribute[T, V]
 // BindOrdered binds a scalar with ordered comparisons.
 func BindOrdered[T, V any](name string) OrderedField[T, V] { return attribute[T, V](name) }
 
-func (c attribute[T, V]) target(*T) string       { return string(c) }
-func (c attribute[T, V]) Name() string           { return string(c) }
-func (c attribute[T, V]) FieldName(T) string     { return string(c) }
-func (c attribute[T, V]) FieldType(V)            {}
-func (c attribute[T, V]) Eq(v V) Predicate[T]    { return ColumnEqual[T](string(c), v) }
-func (c attribute[T, V]) Ne(v V) Predicate[T]    { return Predicate[T](Column[any, any](c).Ne(v)) }
-func (c attribute[T, V]) In(v ...V) Predicate[T] { return fieldMembership[T](string(c), false, v) }
+func (attribute[T, V]) literalEncoder() func(V) node { return nil }
+func (c attribute[T, V]) target(*T) string           { return string(c) }
+func (c attribute[T, V]) Name() string               { return string(c) }
+func (c attribute[T, V]) FieldName(T) string         { return string(c) }
+func (c attribute[T, V]) FieldType(V)                {}
+func (c attribute[T, V]) Eq(v V) Predicate[T]        { return ColumnEqual[T](string(c), v) }
+func (c attribute[T, V]) Ne(v V) Predicate[T]        { return Predicate[T](Column[any, any](c).Ne(v)) }
+func (c attribute[T, V]) In(v ...V) Predicate[T]     { return fieldMembership[T](string(c), false, v) }
 func (c attribute[T, V]) NotIn(v ...V) Predicate[T] {
 	return fieldMembership[T](string(c), true, v)
 }
@@ -181,7 +181,7 @@ func (c stringAttribute[T]) Like(s string) Predicate[T] {
 	return Predicate[T](Column[any, any](c.Name()).compare(" LIKE ", value(s)))
 }
 
-// Keep the full date expression builder out of every compact record's
+// Keep the full date expression builder out of every generated record's
 // method set. Only the literals and assigned values need date encoding.
 type calendar[T any] struct{ attribute[T, time.Time] }
 
@@ -190,7 +190,8 @@ func BindSQLiteDate[T any](name string) OrderedField[T, time.Time] {
 	return calendar[T]{attribute[T, time.Time](name)}
 }
 
-func (d calendar[T]) date() SQLiteDate[any] { return SQLiteDateColumn[any](d.Name()) }
+func (calendar[T]) literalEncoder() func(time.Time) node { return dateLiteral }
+func (d calendar[T]) date() SQLiteDate[any]              { return SQLiteDateColumn[any](d.Name()) }
 
 func (d calendar[T]) Set(at time.Time) Assignment[T] {
 	return Assignment[T](d.date().Set(at))

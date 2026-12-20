@@ -263,7 +263,7 @@ func TestControllerSubmissions(t *testing.T) {
 	if got, err := new(web.Controller).FormFor(web.Paths("/items").Form(7)); err == nil || got != (web.Submission{}) {
 		t.Fatal("accepted a resource form without a token")
 	}
-	h := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c := web.Controller{Request: r}
 		token := web.Token(r)
 		if token == "" || c.CSRFToken() != token {

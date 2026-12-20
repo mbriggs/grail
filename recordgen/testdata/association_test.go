@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
 	"math"
 	"math/big"
@@ -37,14 +38,13 @@ func TestNumericKey(t *testing.T) {
 	price := func() pgtype.Numeric {
 		return pgtype.Numeric{Int: big.NewInt(125), Exp: -2, Valid: true}
 	}
-	if rows, err := Prices.FindMany(ctx, conn, Prices.Key(price()), Prices.Key(price())); err != nil || len(rows) != 1 {
+	if rows, err := record.RelationOf(Prices.Collection).FindMany(ctx, conn, Prices.Key(price()), Prices.Key(price())); err != nil || len(rows) != 1 {
 		t.Errorf("duplicate keys: %v, %v", rows, err)
 	}
-	// PostgreSQL matches both scales to one price. Each requested
-	// representation must see exactly one quote before pagination.
+	// Equivalent scales must share one key before grouping and pagination.
 	scaled := pgtype.Numeric{Int: big.NewInt(1250), Exp: -3, Valid: true}
-	grouped := Prices.Join(Prices.Quotes.Join("offers")).GroupBy(Prices.Amount).Having(Prices.Amount.Count().Eq(1))
-	if rows, err := grouped.FindMany(ctx, conn, Prices.Key(price()), Prices.Key(scaled), Prices.Key(price())); err != nil || len(rows) != 2 {
+	grouped := record.RelationOf(Prices.Collection).Join(Prices.Quotes.Join("offers")).GroupBy(arel.ColumnOf(Prices.Amount)).Having(arel.ColumnOf(Prices.Amount).Count().Eq(1))
+	if rows, err := grouped.FindMany(ctx, conn, Prices.Key(price()), Prices.Key(scaled), Prices.Key(price())); err != nil || len(rows) != 1 || rows[0].Amount.Int.Cmp(big.NewInt(125)) != 0 {
 		t.Fatal("grouped numeric keys", rows, err)
 	}
 	amount := price()
@@ -60,7 +60,7 @@ func TestNumericKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rows, err := Prices.FindMany(ctx, conn, key); err != nil || len(rows) != 1 || rows[0].Amount.Int.Int64() != 125 {
+	if rows, err := record.RelationOf(Prices.Collection).FindMany(ctx, conn, key); err != nil || len(rows) != 1 || rows[0].Amount.Int.Int64() != 125 {
 		t.Errorf("retained key: %v, %v", rows, err)
 	}
 	if quote, err := scope.First(ctx, conn); err != nil || quote.ID != 1 {
@@ -80,10 +80,10 @@ func TestRetainedArrayKeys(t *testing.T) {
 	defer conn.Close(ctx)
 	parts := [][]byte{[]byte("abc"), []byte("def")}
 	segment := Segments.Key(parts)
-	others := Segments.Excluding(Segment{Parts: parts})
+	others := record.RelationOf(Segments.Collection).Excluding(Segment{Parts: parts})
 	parts[0][0] = 'x'
 	parts[1] = nil
-	if found, err := Segments.FindMany(ctx, conn, segment); err != nil || len(found) != 1 {
+	if found, err := record.RelationOf(Segments.Collection).FindMany(ctx, conn, segment); err != nil || len(found) != 1 {
 		t.Fatal("retained bytea array", found, err)
 	}
 
@@ -93,7 +93,7 @@ func TestRetainedArrayKeys(t *testing.T) {
 
 	path := []int32{1, 2}
 	key := Routes.Key(path)
-	otherRoutes := Routes.Excluding(Route{Path: path})
+	otherRoutes := record.RelationOf(Routes.Collection).Excluding(Route{Path: path})
 	stops := Routes.Stops.For(&Route{Path: path})
 	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
 		if _, err := Routes.Touch(ctx, tx, path); err != nil {
@@ -105,7 +105,7 @@ func TestRetainedArrayKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := Routes.FindMany(ctx, conn, key, Routes.Key([]int32{1, 2}))
+	rows, err := record.RelationOf(Routes.Collection).FindMany(ctx, conn, key, Routes.Key([]int32{1, 2}))
 	if err != nil || len(rows) != 1 || rows[0].Contains != "north" {
 		t.Errorf("retained key: %v, %v", rows, err)
 	}
@@ -126,7 +126,7 @@ func TestRetainedArrayKeys(t *testing.T) {
 	if n, err := otherRoutes.UpdateAll(ctx, tx, Routes.ContainsColumn.Set("changed")); err != nil || n != 1 {
 		t.Fatal("excluded write", n, err)
 	}
-	if changed, err := Routes.Where(Routes.ContainsColumn.Eq("changed")).Sole(ctx, tx); err != nil || len(changed.Path) != 2 || changed.Path[0] != 3 {
+	if changed, err := record.RelationOf(Routes.Collection).Where(Routes.ContainsColumn.Eq("changed")).Sole(ctx, tx); err != nil || len(changed.Path) != 2 || changed.Path[0] != 3 {
 		t.Errorf("exclusion changed the wrong route: %v, %v", changed, err)
 	}
 }
@@ -144,16 +144,16 @@ func TestLoad(t *testing.T) {
 	}
 	defer tx.Rollback(ctx)
 	db := &counted{Tx: tx}
-	if ok, err := Routes.Where(Routes.ContainsColumn.Eq("north")).Contains(ctx, tx, Route{Path: []int32{1, 2}}); err != nil || !ok {
+	if ok, err := record.RelationOf(Routes.Collection).Where(Routes.ContainsColumn.Eq("north")).Contains(ctx, tx, Route{Path: []int32{1, 2}}); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	if ok, err := Routes.Contains(ctx, tx, Route{Path: []int32{2, 1}}); err != nil || ok {
+	if ok, err := record.RelationOf(Routes.Collection).Contains(ctx, tx, Route{Path: []int32{2, 1}}); err != nil || ok {
 		t.Fatal(ok, err)
 	}
-	if routes, err := Routes.FindMany(ctx, tx, Routes.Key([]int32{1, 2}), Routes.Key([]int32{1, 2})); err != nil || len(routes) != 1 {
+	if routes, err := record.RelationOf(Routes.Collection).FindMany(ctx, tx, Routes.Key([]int32{1, 2}), Routes.Key([]int32{1, 2})); err != nil || len(routes) != 1 {
 		t.Fatal(routes, err)
 	}
-	if _, err := Profiles.Contains(ctx, nil, Profile{}); err == nil {
+	if _, err := record.RelationOf(Profiles.Collection).Contains(ctx, nil, Profile{}); err == nil {
 		t.Fatal("accepted a unique index as primary identity")
 	}
 	for _, table := range []string{"posts", "people", "comments"} {
@@ -164,7 +164,7 @@ func TestLoad(t *testing.T) {
 	if _, err := Posts.Create(ctx, tx, Posts.ID.Set(15), Posts.PersonID.Set(2)); err != nil {
 		t.Fatal(err)
 	}
-	q := People.Preload(People.Posts.Order(Posts.ID.Desc()).Preload(Posts.Comments), People.Profile, People.Manager)
+	q := record.RelationOf(People.Collection).Preload(People.Posts.Order(Posts.ID.Desc()).Preload(Posts.Comments), People.Profile, People.Manager)
 	people, err := q.Order(People.ID.Asc()).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
@@ -176,7 +176,7 @@ func TestLoad(t *testing.T) {
 		t.Fatal("one-to-one or self-reference")
 	}
 	db.n = 0
-	posts, err := Posts.Preload(Posts.Person, Posts.Editor).Order(Posts.ID.Asc()).All(ctx, db)
+	posts, err := record.RelationOf(Posts.Collection).Preload(Posts.Person, Posts.Editor).Order(Posts.ID.Asc()).All(ctx, db)
 	if err != nil || db.n != 3 || posts[0].Person.ID != 1 || posts[1].Person.ID != 1 || posts[0].Editor.ID != 2 || posts[3].Person != nil {
 		t.Fatalf("two roles %v, %d", err, db.n)
 	}
@@ -187,7 +187,7 @@ func TestLoad(t *testing.T) {
 	if n, err := q.Count(ctx, db); err != nil || n != 3 || db.n != 1 {
 		t.Fatal("count", n, db.n, err)
 	}
-	p, err := People.Preload(People.Posts.Where(Posts.ID.Eq(12))).Order(People.ID.Asc()).First(ctx, db)
+	p, err := record.RelationOf(People.Collection).Preload(People.Posts.Where(Posts.ID.Eq(12))).Order(People.ID.Asc()).First(ctx, db)
 	if err != nil || len(p.Posts) != 1 || p.Posts[0].ID != 12 {
 		t.Fatal("scoped first", err, p)
 	}
@@ -216,12 +216,12 @@ func TestLoad(t *testing.T) {
 	if err := record.Preload(ctx, db, large[:8192], People.Posts.Where(Posts.ID.Ne(11))); err != nil || db.n != 2 || db.binds != 8194 || len(large[8191].Posts) != 1 || large[8191].Posts[0].ID != 12 || large[8191].Posts[0].Person != &large[8191] {
 		t.Fatal("scoped preload", err, db.n, db.binds)
 	}
-	profile, err := Profiles.Preload(Profiles.PersonAssociation).First(ctx, db)
+	profile, err := record.RelationOf(Profiles.Collection).Preload(Profiles.PersonAssociation).First(ctx, db)
 	if err != nil || profile.PersonAssociation.ID != 1 || profile.Person != nil {
 		t.Fatal("name collision", err)
 	}
 	db.n = 0
-	edited, err := People.Preload(People.PostsByEditor).Where(People.ID.Eq(2)).First(ctx, db)
+	edited, err := record.RelationOf(People.Collection).Preload(People.PostsByEditor).Where(People.ID.Eq(2)).First(ctx, db)
 	if err != nil || len(edited.PostsByEditor) != 1 || edited.PostsByEditor[0].ID != 11 {
 		t.Fatal("inverse role", err)
 	}
@@ -229,15 +229,15 @@ func TestLoad(t *testing.T) {
 		t.Fatal("null owner", n, err)
 	}
 	db.n = 0
-	players, err := Players.Preload(Players.Team).Order(Players.ID.Asc()).All(ctx, db)
+	players, err := record.RelationOf(Players.Collection).Preload(Players.Team).Order(Players.ID.Asc()).All(ctx, db)
 	if err != nil || db.n != 2 || players[0].Team.ID != 1 || players[1].Team.ID != 2 || players[2].Team.ID != 3 || players[3].Team != nil {
 		t.Fatal("composite", err, db.n)
 	}
-	badge, err := Teams.Preload(Teams.Badge).Where(Teams.ID.Eq(1)).First(ctx, db)
+	badge, err := record.RelationOf(Teams.Collection).Preload(Teams.Badge).Where(Teams.ID.Eq(1)).First(ctx, db)
 	if err != nil || badge.Badge == nil || badge.Badge.ID != 1 {
 		t.Fatal("unique subset", err)
 	}
-	teams, err := Teams.Preload(Teams.Players).Order(Teams.ID.Asc()).Limit(2).All(ctx, db)
+	teams, err := record.RelationOf(Teams.Collection).Preload(Teams.Players).Order(Teams.ID.Asc()).Limit(2).All(ctx, db)
 	if err != nil || len(teams) != 2 || len(teams[1].Players) != 1 || teams[1].Players[0].ID != 2 {
 		t.Fatal("inverse", err, teams)
 	}
@@ -258,7 +258,7 @@ func TestThrough(t *testing.T) {
 	defer tx.Rollback(ctx)
 	db := &counted{Tx: tx}
 	path := People.TeamsThroughMemberships
-	people, err := People.Order(People.ID.Asc()).Preload(path.Order(Teams.ID.Desc())).All(ctx, db)
+	people, err := record.RelationOf(People.Collection).Order(People.ID.Asc()).Preload(path.Order(Teams.ID.Desc())).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,7 +300,7 @@ func TestThrough(t *testing.T) {
 	if err := record.Preload(ctx, db, owners, scoped); err != nil || len(owners[0].TeamsThroughMemberships) != 1 || owners[0].TeamsThroughMemberships[0].ID != 1 {
 		t.Fatal("scoped batch", err)
 	}
-	teams, err := Teams.Order(Teams.ID.Asc()).Preload(Teams.PeopleThroughMemberships).All(ctx, db)
+	teams, err := record.RelationOf(Teams.Collection).Order(Teams.ID.Asc()).Preload(Teams.PeopleThroughMemberships).All(ctx, db)
 	if err != nil || len(teams[0].PeopleThroughMemberships) != 3 || len(teams[1].PeopleThroughMemberships) != 1 || len(teams[2].PeopleThroughMemberships) != 0 {
 		t.Fatal("reverse composite", err, teams)
 	}
@@ -456,7 +456,7 @@ func TestInverse(t *testing.T) {
 	}
 	defer tx.Rollback(ctx)
 	db := &counted{Tx: tx}
-	people, err := People.Order(People.ID.Asc()).Preload(People.Posts.Preload(Posts.Person, Posts.Comments), People.Profile, People.PostsByEditor).All(ctx, db)
+	people, err := record.RelationOf(People.Collection).Order(People.ID.Asc()).Preload(People.Posts.Preload(Posts.Person, Posts.Comments), People.Profile, People.PostsByEditor).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -474,15 +474,15 @@ func TestInverse(t *testing.T) {
 			}
 		}
 	}
-	profile, err := Profiles.Preload(Profiles.PersonAssociation).All(ctx, db)
+	profile, err := record.RelationOf(Profiles.Collection).Preload(Profiles.PersonAssociation).All(ctx, db)
 	if err != nil || profile[0].PersonAssociation.Profile != &profile[0] {
 		t.Fatal("reverse one-to-one", err)
 	}
-	scoped, err := People.Order(People.ID.Asc()).Preload(People.Posts.Preload(Posts.Person.Where(People.ID.Eq(99)))).All(ctx, db)
+	scoped, err := record.RelationOf(People.Collection).Order(People.ID.Asc()).Preload(People.Posts.Preload(Posts.Person.Where(People.ID.Eq(99)))).All(ctx, db)
 	if err != nil || scoped[0].Posts[0].Person != nil {
 		t.Fatal("ignored explicit inverse scope", err)
 	}
-	owner, err := People.Preload(People.Posts.Preload(Posts.Person.Preload(People.Profile))).Order(People.ID.Asc()).First(ctx, db)
+	owner, err := record.RelationOf(People.Collection).Preload(People.Posts.Preload(Posts.Person.Preload(People.Profile))).Order(People.ID.Asc()).First(ctx, db)
 	if err != nil || owner.Posts[0].Person != owner || owner.Profile == nil {
 		t.Fatal("single owner identity", err)
 	}
@@ -490,7 +490,7 @@ func TestInverse(t *testing.T) {
 	if err != nil || direct[0].Person != owner {
 		t.Fatal("direct owner identity", err)
 	}
-	authors, err := Posts.Preload(Posts.Person).Order(Posts.ID.Asc()).All(ctx, db)
+	authors, err := record.RelationOf(Posts.Collection).Preload(Posts.Person).Order(Posts.ID.Asc()).All(ctx, db)
 	if err != nil || authors[0].Person.Posts != nil {
 		t.Fatal("partial collection marked loaded", err)
 	}
@@ -622,7 +622,7 @@ func TestTemporalKeys(t *testing.T) {
 		a.Key(at, at, at, slots),
 		a.Key(at, at.Add(time.Nanosecond), at.Add(time.Nanosecond), slots),
 	} {
-		if rows, err := a.FindMany(ctx, conn, first, key); err != nil || len(rows) != 1 {
+		if rows, err := record.RelationOf(a.Collection).FindMany(ctx, conn, first, key); err != nil || len(rows) != 1 {
 			t.Errorf("want one appointment for %v, got %d, %v", key, len(rows), err)
 		}
 	}
@@ -635,7 +635,7 @@ func TestTemporalKeys(t *testing.T) {
 		a.Key(at, at, at, []time.Time{instant}),
 		a.Key(at, at.Add(time.Microsecond), at, slots),
 	} {
-		if _, err := a.FindMany(ctx, conn, first, missing); !errors.Is(err, pgx.ErrNoRows) {
+		if _, err := record.RelationOf(a.Collection).FindMany(ctx, conn, first, missing); !errors.Is(err, pgx.ErrNoRows) {
 			t.Errorf("missing appointment for %v: %v", missing, err)
 		}
 	}
@@ -689,7 +689,7 @@ func TestFloatKeyPage(t *testing.T) {
 	a := key(math.NaN(), 1)
 	b := key(math.Float64frombits(0xfff8000000000002), 1)
 	c := key(math.NaN(), 2)
-	rows, err := Samples.Offset(1).Limit(1).FindMany(ctx, conn, a, b, c)
+	rows, err := record.RelationOf(Samples.Collection).Offset(1).Limit(1).FindMany(ctx, conn, a, b, c)
 	if err != nil || len(rows) != 1 || rows[0].Ys[0] != 2 {
 		t.Fatalf("duplicate displaced the next record: %+v, %v", rows, err)
 	}
@@ -699,7 +699,7 @@ func TestFloatKeyPage(t *testing.T) {
 	}
 	defer tx.Rollback(ctx)
 	db := &counted{Tx: tx}
-	owners, err := Samples.FindMany(ctx, db, a, c)
+	owners, err := record.RelationOf(Samples.Collection).FindMany(ctx, db, a, c)
 	if err != nil || len(owners) != 2 {
 		t.Fatal(owners, err)
 	}
@@ -974,7 +974,7 @@ func TestRangeQueries(t *testing.T) {
 	east := time.FixedZone("east", 2*3600)
 	local := start.Add(-2 * time.Hour).In(east)
 	instant := start.In(east)
-	match := func(id int32, scope record.Relation[Opening]) {
+	match := func(id int32, scope record.Collection[Opening]) {
 		t.Helper()
 		row, err := scope.Sole(ctx, conn)
 		if err != nil || row.ID != id {
@@ -1043,7 +1043,7 @@ func TestIntervalKeyTouch(t *testing.T) {
 
 func TestPhotoTableCopy(t *testing.T) {
 	query := func() (string, []any, error) {
-		return Photos.Where(Photos.OriginalColumn.Eq([]byte("large"))).Order(Photos.ID.Desc()).Limit(1).SQL()
+		return record.RelationOf(Photos.Collection).Where(Photos.OriginalColumn.Eq([]byte("large"))).Order(Photos.ID.Desc()).Limit(1).SQL()
 	}
 	before, args, err := query()
 	if err != nil {
@@ -1051,8 +1051,8 @@ func TestPhotoTableCopy(t *testing.T) {
 	}
 	local := Photos
 	local.OriginalColumn = local.Preview
-	local.Relation = local.None()
-	if local.OriginalColumn == Photos.OriginalColumn || !local.Query().IsNone() {
+	local.Collection = local.None()
+	if local.OriginalColumn == Photos.OriginalColumn || !arel.Query(local).IsNone() {
 		t.Fatal("expected changes on the local table only")
 	}
 	after, params, err := query()
@@ -1068,7 +1068,7 @@ func TestPhotoOriginal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	photo, err := Photos.Preload(Photos.Profile).Order(Photos.ID.Asc()).First(ctx, conn)
+	photo, err := record.RelationOf(Photos.Collection).Preload(Photos.Profile).Order(Photos.ID.Asc()).First(ctx, conn)
 	if err != nil || photo.Profile == nil || photo.Preview == nil {
 		t.Fatal("expected a photo with profile and preview", err)
 	}

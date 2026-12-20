@@ -14,8 +14,8 @@ func limitedCountCore(q selectCore, maxRows int) projectedQuery {
 
 // LimitedCount counts at most maxRows results from the existing page.
 // Counting outside the select keeps DISTINCT and grouped results intact.
-func LimitedCount[T any](src Source[T], maxRows int) Projection[int64] {
-	pq := limitedCountCore(requiredSource(src).core, maxRows)
+func LimitedCount[T any](src Scope[T], maxRows int) Projection[int64] {
+	pq := limitedCountCore(scopeCore(src), maxRows)
 	return calculation[int64](pq, "0")
 }
 
@@ -23,7 +23,7 @@ func countOfCore(q selectCore, write node) projectedQuery {
 	if write == nil {
 		return projectedQuery{}
 	}
-	if len(q.having) == 0 && (q.limit != nil || q.offset != nil) {
+	if len(q.having) == 0 && (q.none || q.limit != nil || q.offset != nil) {
 		if err := calculationError(q); err != nil {
 			return failedProjected(err)
 		}
@@ -46,8 +46,8 @@ func countOfCore(q selectCore, write node) projectedQuery {
 // CountOf counts non-NULL values. A page selects its rows before counting,
 // except with HAVING, where the page applies to the single aggregate row.
 // With Distinct the page consists of distinct values, including a possible NULL.
-func CountOf[T, V any](src Source[T], value Value[T, V]) Projection[int64] {
-	pq := countOfCore(requiredSource(src).core, operand(value))
+func CountOf[T, V any](src Scope[T], value Value[T, V]) Projection[int64] {
+	pq := countOfCore(scopeCore(src), operand(value))
 	return calculation[int64](pq, "0")
 }
 
@@ -63,8 +63,8 @@ type aggregateColumn[T, V, S, A any] interface {
 func (n Number[T, V, S, A]) sumZero() (node, string) { return zeroNode, "0" }
 
 // Sum returns zero for empty or all-NULL input. For SQL NULL use n.Sum().
-func Sum[T, V, S, A any, N aggregateColumn[T, V, S, A]](src Source[T], n N) Projection[S] {
-	q := requiredSource(src).core
+func Sum[T, V, S, A any, N aggregateColumn[T, V, S, A]](src Scope[T], n N) Projection[S] {
+	q := scopeCore(src)
 	sum := n.Sum
 	if q.distinct {
 		sum = n.SumDistinct
@@ -74,8 +74,8 @@ func Sum[T, V, S, A any, N aggregateColumn[T, V, S, A]](src Source[T], n N) Proj
 }
 
 // Average keeps the database's native average type and returns nil for NULL.
-func Average[T, V, S, A any, N aggregateColumn[T, V, S, A]](src Source[T], n N) Projection[*A] {
-	q := requiredSource(src).core
+func Average[T, V, S, A any, N aggregateColumn[T, V, S, A]](src Scope[T], n N) Projection[*A] {
+	q := scopeCore(src)
 	avg := n.Avg
 	if q.distinct {
 		avg = n.AvgDistinct
@@ -84,21 +84,21 @@ func Average[T, V, S, A any, N aggregateColumn[T, V, S, A]](src Source[T], n N) 
 }
 
 // Minimum and Maximum ignore NULLs and return nil if no values remain.
-func Minimum[T, V any](src Source[T], v interface{ Min() Expr[T, V] }) Projection[*V] {
+func Minimum[T, V any](src Scope[T], v interface{ Min() Expr[T, V] }) Projection[*V] {
 	if v == nil {
 		return Projection[*V]{}
 	}
 	return extremum(src, v.Min())
 }
-func Maximum[T, V any](src Source[T], v interface{ Max() Expr[T, V] }) Projection[*V] {
+func Maximum[T, V any](src Scope[T], v interface{ Max() Expr[T, V] }) Projection[*V] {
 	if v == nil {
 		return Projection[*V]{}
 	}
 	return extremum(src, v.Max())
 }
 
-func extremum[T, V any](src Source[T], e Expr[T, V]) Projection[*V] {
-	p := calculation[*V](calculationCore(requiredSource(src).core, e.write, nil), "")
+func extremum[T, V any](src Scope[T], e Expr[T, V]) Projection[*V] {
+	p := calculation[*V](calculationCore(scopeCore(src), e.write, nil), "")
 	p.literal = nullableLiteral(e.literal)
 	return p
 }
@@ -157,7 +157,7 @@ func calculationCore(q selectCore, expr, zero node) projectedQuery {
 	}
 	q.omitOrder = true
 	q.distinct = false
-	wrap := q.limit != nil || q.offset != nil || len(q.having) > 0
+	wrap := q.none || q.limit != nil || q.offset != nil || len(q.having) > 0
 	if wrap {
 		expr = scalarNode(selectColumnFrom(q, expr))
 	}

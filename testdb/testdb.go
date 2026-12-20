@@ -11,19 +11,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
 )
-
-// Postgres creates a random database on the server at adminURL, migrates
-// it for the test environment and drops it at cleanup. Use a direct
-// PostgreSQL URL for a test role with CREATEDB on a dedicated test server.
-func Postgres(t testing.TB, adminURL string, sources ...fs.FS) *pgxpool.Pool {
-	t.Helper()
-	return testdb.Fresh(t, adminURL, sources...)
-}
 
 // SQLite migrates a temporary file and opens it with the generated
 // application's connection settings. Register the "sqlite" driver in

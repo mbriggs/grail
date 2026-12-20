@@ -38,8 +38,12 @@ func (s *Set) refresh() error {
 		if errors.Is(err, fs.ErrNotExist) && errors.Is(prev.err, fs.ErrNotExist) {
 			continue
 		}
-		w.checked = make(map[string]source)
-		return s.compile(w.files, w.checked)
+		checked := make(map[string]source)
+		compileErr := s.compile(w.files, checked)
+		if compileErr == nil || len(checked) != 0 {
+			w.checked = checked
+		}
+		return compileErr
 	}
 	return nil
 }

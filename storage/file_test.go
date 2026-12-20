@@ -160,6 +160,12 @@ func TestAnimatedWebP(t *testing.T) {
 	}
 	// Many tiny frames consume decoder setup work even within the pixel cap.
 	const firstFrame, nextFrame = 44, 92
+	malformed := bytes.Clone(data)
+	// Keep the ANMF and chunk lengths intact but invalidate the VP8L signature.
+	malformed[nextFrame+8+16+8] = 0
+	if _, err := DecodeImage(malformed); err == nil {
+		t.Fatal("accepted corrupt second frame")
+	}
 	for _, n := range []uint32{512, 513} {
 		b := append(bytes.Clone(data[:firstFrame]), bytes.Repeat(data[firstFrame:nextFrame], int(n))...)
 		size := firstFrame - 8 + (nextFrame-firstFrame)*n

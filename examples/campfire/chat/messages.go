@@ -268,7 +268,7 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 // Resolve attachments in each post's room, then expand shortcodes for
 // the whole page.
 func presentPosts(ctx context.Context, db sqlite.DB, viewer int64, posts []Post, sources []string, host string) error {
-	bodies, err := attachments{host: host, stored: true, cards: posts}.pageBodies(ctx, db, func(i int) int64 { return posts[i].RoomID }, sources)
+	bodies, err := attachments{host: host, cards: posts}.pageBodies(ctx, db, func(i int) int64 { return posts[i].RoomID }, sources)
 	if err != nil {
 		return err
 	}
@@ -346,7 +346,7 @@ func (ref MessageRef) Editor(ctx context.Context, db *sql.DB) (MessageDetail, er
 		if detail.Post.Filename != "" {
 			return detail, nil
 		}
-		a := attachments{host: ref.Host, stored: true, cards: []Post{detail.Post}}.withMedia()
+		a := attachments{host: ref.Host, cards: []Post{detail.Post}}.withMedia()
 		bodies, err := a.resolve(ctx, db, func(int) int64 { return ref.Room }, []string{source})
 		if err != nil {
 			return MessageDetail{}, err

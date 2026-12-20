@@ -25,7 +25,7 @@ func TestReadOnlyCatalog(t *testing.T) {
 	// write a savepoint and check the outer reader remains usable.
 	opts := pgx.TxOptions{AccessMode: pgx.ReadOnly}
 	row, err := record.TransactionTx(ctx, db, opts, func(tx pgx.Tx) (inventory.Product, error) {
-		item, soleErr := p.Preload(p.Subscribers).Sole(ctx, tx)
+		item, soleErr := record.RelationOf(p.Collection).Preload(p.Subscribers).Sole(ctx, tx)
 		if soleErr != nil || item.Subscribers == nil || item.ID != tea.ID {
 			t.Fatal(item, soleErr)
 		}
@@ -40,7 +40,7 @@ func TestReadOnlyCatalog(t *testing.T) {
 				return destroyErr
 			},
 			"bulk": func(child pgx.Tx) error {
-				_, updateAllErr := p.Where(p.ID.Eq(item.ID)).UpdateAll(ctx, child, p.Name.Set(item.Name))
+				_, updateAllErr := record.RelationOf(p.Collection).Where(p.ID.Eq(item.ID)).UpdateAll(ctx, child, p.Name.Set(item.Name))
 				return updateAllErr
 			},
 		} {

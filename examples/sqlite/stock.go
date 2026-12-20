@@ -123,7 +123,7 @@ func ReprintLabels(ctx context.Context, tx *sqlite.Tx, ids []int64, opts sqlitej
 	for i, id := range ids {
 		keys[i] = inventory.Products.Key(id)
 	}
-	products, err := inventory.Products.FindMany(ctx, tx, keys...)
+	products, err := sqlite.RelationOf(inventory.Products).FindMany(ctx, tx, keys...)
 	if err != nil {
 		return err
 	}

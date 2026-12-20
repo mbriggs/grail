@@ -40,7 +40,7 @@ func Erase[T any](d Definition[T]) Definition[any] {
 		Counters: d.Counters, Touchable: d.Touchable,
 		Dest: d.destinations, Snapshot: d.capture,
 		Indexes: d.Indexes, BinaryEquality: d.BinaryEquality,
-		BatchKeys: d.BatchKeys, Cursors: readers(d.Cursors),
+		BatchKeys: d.BatchKeys, Cursors: readers(d.Cursors), IdentityColumns: readers(d.IdentityColumns),
 	}
 }
 
@@ -89,13 +89,18 @@ func Connect[D, E any](def Definition[any], stmt arel.Select[*any], reader func(
 	if def.View {
 		return Engine[D, E]{stmt: stmt, reader: reader}
 	}
+	return Engine[D, E]{reader: reader, store: Configure(def, store), stmt: stmt}
+}
+
+// Configure applies the same policy to erased collections and typed association writes.
+func Configure[T, D any](def Definition[T], store core.StoreFor[T, D]) *core.StoreFor[T, D] {
 	store = store.WithUpdateTimestamps(def.UpdateOnly...).WithDateColumns(def.Dates...)
 	store = store.WithCounterColumns(def.Counters...).WithTouchColumns(def.Touchable...)
 	store = store.WithUniqueIndexes(def.Indexes...).WithPostgresBinaryEquality(def.BinaryEquality)
 	if def.Versioned {
 		store = store.WithLockVersion()
 	}
-	return Engine[D, E]{reader: reader, store: &store, stmt: stmt}
+	return &store
 }
 
 func (s Store[T, D, E]) Create(ctx context.Context, db D, fields ...arel.Assignment[*T]) (T, error) {

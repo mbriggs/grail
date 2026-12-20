@@ -14,8 +14,8 @@ import (
 func (p Product) InStock() bool { return p.InventoryCount > 0 }
 
 type ProductInput struct {
-	Name           string
-	InventoryCount int32
+	Name           string `form:"name" label:"Product name"`
+	InventoryCount int32  `form:"inventory_count" label:"Inventory count"`
 }
 
 var ErrStale = record.ErrStale

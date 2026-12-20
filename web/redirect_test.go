@@ -181,7 +181,7 @@ func TestRedirectToLogin(t *testing.T) {
 func TestLoginSubmission(t *testing.T) {
 	const first = `/rooms/1?q=%22tea+coffee%22&sort=desc`
 	const second = "/rooms/2?section=mentions"
-	forms := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	forms := web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		render := func() url.Values {
 			t.Helper()
 			c := web.Controller{Request: r}

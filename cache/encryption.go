@@ -15,9 +15,8 @@ import (
 
 // Keyring holds AES-256 keys for cached values. Copies share immutable state.
 type Keyring struct {
-	masters      map[[16]byte][]byte
-	ring         keyring.Ring
-	legacyWrites bool
+	masters map[[16]byte][]byte
+	active  [16]byte
 }
 
 var ErrKeyring = errors.New("cache: expected distinct 32-byte encryption keys")
@@ -26,24 +25,22 @@ var ErrDecryption = errors.New("cache: cannot authenticate encrypted value")
 // NewKeyring accepts independent random keys. Only the last
 // key encrypts. Each new value uses an independently derived encryption key.
 func NewKeyring(keys ...[]byte) (Keyring, error) {
-	ring, err := keyring.New(keys...)
-	if err != nil {
+	if len(keys) == 0 {
 		return Keyring{}, ErrKeyring
 	}
-	masters := make(map[[16]byte][]byte, len(keys))
+	r := Keyring{masters: make(map[[16]byte][]byte, len(keys))}
 	for _, key := range keys {
-		single, _ := keyring.New(key)
-		id, _ := single.Active()
-		masters[id] = bytes.Clone(key)
+		if len(key) != 32 {
+			return Keyring{}, ErrKeyring
+		}
+		id := keyring.ID(key)
+		if _, ok := r.masters[id]; ok {
+			return Keyring{}, ErrKeyring
+		}
+		r.masters[id] = bytes.Clone(key)
+		r.active = id
 	}
-	return Keyring{ring: ring, masters: masters}, nil
-}
-
-// WithLegacyWrites returns a copy that emits GE1 until every reader supports GE2.
-// Rotate the key before 2^32 legacy writes across all processes.
-func (r Keyring) WithLegacyWrites() Keyring {
-	r.legacyWrites = true
-	return r
+	return r, nil
 }
 
 // Encrypted returns a view that only reads and writes authenticated values.
@@ -62,8 +59,7 @@ func (s Sharded) binding() (string, version) {
 
 // The authenticated header includes a key reference and revision digest.
 // A separate presence flag distinguishes an empty version from no version.
-const encryptedSignature = "GE\x01"
-const encryptedSignatureV2 = "GE\x02"
+const encryptedSignature = "GE\x02"
 const keyEnd = len(encryptedSignature) + 16
 const encryptedHeader = keyEnd + 1 + sha256.Size
 
@@ -75,30 +71,13 @@ func associatedData(header []byte, namespace, key string) []byte {
 }
 
 func (r Keyring) seal(namespace, key string, revision version, frame []byte) ([]byte, error) {
-	id, aead := r.ring.Active()
-	if aead == nil {
+	id := r.active
+	if len(r.masters) == 0 {
 		return nil, ErrKeyring
 	}
 	// Guard the GCM plaintext bound even if MaxBytes was raised.
 	if uint64(len(frame)) > ((1<<32)-2)*16 {
 		return nil, ErrTooLarge
-	}
-	signature := encryptedSignatureV2
-	if r.legacyWrites {
-		id, aead = r.ring.LegacyActive()
-		signature = encryptedSignature
-	}
-	header := make([]byte, encryptedHeader, encryptedHeader+32+len(frame)+aead.Overhead())
-	copy(header, signature)
-	copy(header[len(encryptedSignature):], id[:])
-	if revision.present {
-		header[keyEnd] = 1
-		digest := sha256.Sum256([]byte(revision.value))
-		copy(header[keyEnd+1:], digest[:])
-	}
-	if r.legacyWrites {
-		//nolint:gosec // NewGCMWithRandomNonce requires an empty nonce.
-		return aead.Seal(header, nil, frame, associatedData(header, namespace, key)), nil
 	}
 	salt := make([]byte, 32)
 	if _, err := rand.Read(salt); err != nil {
@@ -108,21 +87,30 @@ func (r Keyring) seal(namespace, key string, revision version, frame []byte) ([]
 	if err != nil {
 		return nil, err
 	}
+	header := make([]byte, encryptedHeader, encryptedHeader+32+len(frame)+aead.Overhead())
+	copy(header, encryptedSignature)
+	copy(header[len(encryptedSignature):], id[:])
+	if revision.present {
+		header[keyEnd] = 1
+		digest := sha256.Sum256([]byte(revision.value))
+		copy(header[keyEnd+1:], digest[:])
+	}
 	header = append(header, salt...)
 	// #nosec G407 -- NewGCMWithRandomNonce generates the nonce and requires a nil argument.
 	return aead.Seal(header, nil, frame, associatedData(header, namespace, key)), nil
 }
 
 func (r Keyring) open(namespace, key string, revision version, data []byte) ([]byte, error) {
-	if r.ring.Empty() {
+	if len(r.masters) == 0 {
 		return nil, ErrKeyring
 	}
-	if len(data) < encryptedHeader || !(bytes.HasPrefix(data, []byte(encryptedSignature)) || bytes.HasPrefix(data, []byte(encryptedSignatureV2))) || data[keyEnd] > 1 {
+	const headerEnd = encryptedHeader + 32
+	if len(data) < headerEnd || !bytes.HasPrefix(data, []byte(encryptedSignature)) || data[keyEnd] > 1 {
 		return nil, ErrDecryption
 	}
 	id := [16]byte(data[len(encryptedSignature):keyEnd])
-	aead := r.ring.Lookup(id)
-	if aead == nil {
+	master := r.masters[id]
+	if master == nil {
 		return nil, ErrDecryption
 	}
 	if revision.present && data[keyEnd] == 1 {
@@ -131,17 +119,9 @@ func (r Keyring) open(namespace, key string, revision version, data []byte) ([]b
 			return nil, ErrDecryption
 		}
 	}
-	headerEnd := encryptedHeader
-	if bytes.HasPrefix(data, []byte(encryptedSignatureV2)) {
-		headerEnd += 32
-		if len(data) < headerEnd {
-			return nil, ErrDecryption
-		}
-		var err error
-		aead, err = cacheMessageCipher(r.masters[id], data[encryptedHeader:headerEnd])
-		if err != nil {
-			return nil, ErrDecryption
-		}
+	aead, err := cacheMessageCipher(master, data[encryptedHeader:headerEnd])
+	if err != nil {
+		return nil, ErrDecryption
 	}
 	ciphertext := data[headerEnd:]
 	// Authenticate before deciding a frame can be repaired. unpack checks
@@ -171,9 +151,8 @@ func (v Values[T]) decodeEntry(key string, data []byte) (T, bool, error) {
 			return zero, false, err
 		}
 		data = frame
-	} else if bytes.HasPrefix(data, []byte(encryptedSignature)) || bytes.HasPrefix(data, []byte(encryptedSignatureV2)) {
-		// During rotation an older, unencrypted reader must not repair ciphertext
-		// by overwriting it with plaintext.
+	} else if bytes.HasPrefix(data, []byte("GE")) {
+		// Never overwrite an encrypted envelope with a plaintext repair.
 		return zero, false, ErrDecryption
 	}
 	value, ok := v.decode(data)

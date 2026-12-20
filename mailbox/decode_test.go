@@ -19,6 +19,15 @@ func TestMIMEPublicLimits(t *testing.T) {
 	if err != nil || len(parts) != 2 || parts[0].Kind != "text/plain" || string(parts[1].Data) != "y" {
 		t.Fatal(parts, err)
 	}
+	for _, enc := range []string{"7bit", "8BIT"} {
+		msg := message()
+		msg.Header["Content-Transfer-Encoding"] = []string{enc}
+		msg.Body = strings.NewReader(strings.Replace(body, "text/plain", "text/plain\r\nContent-Disposition: inline", 1))
+		parts, err = (mailbox.MIME{}).Decode(msg)
+		if err != nil || len(parts) != 2 || string(parts[0].Data) != "x" {
+			t.Fatal(enc, parts, err)
+		}
+	}
 	for _, short := range []mailbox.MIME{{MaxBytes: 1}, {MaxParts: 2}, {MaxBodyBytes: int64(len(body) - 1)}} {
 		if partial, decodeErr := short.Decode(message()); partial != nil || !errors.Is(decodeErr, mailbox.ErrBounce) {
 			t.Fatalf("partial result for %+v: %v, %v", short, partial, decodeErr)

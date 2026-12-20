@@ -22,7 +22,7 @@ func TestDescribeWithoutExecuting(t *testing.T) {
 	if _, err = db.ExecContext(t.Context(), "CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT)"); err != nil {
 		t.Fatal(err)
 	}
-	d, err := SQLite(path, "INSERT INTO items(name) VALUES(:name) RETURNING id")
+	d, err := SQLite(path, "INSERT INTO items(name) VALUES(:name) RETURNING id; /* end */ -- done")
 	if err != nil || len(d.Params) != 1 || d.Params[0].Name != ":name" || len(d.Columns) != 1 || d.Columns[0].Name != "id" {
 		t.Fatal(d, err)
 	}

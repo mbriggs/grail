@@ -83,8 +83,8 @@ func (c *ReviewsController) Show(ctx context.Context, product int64) (web.Respon
 In `web/routes.go`, replace the existing product registration with these two lines. Keep the `pathProducts` declaration and the generator marker in place.
 
 ```go
-products := web.NewRoutes(mux).Resources(pathProducts, "id", controllers.Products(application(db), pathProducts))
-products.Resources("reviews", "review", controllers.Reviews(application(db)))
+productRoutes := web.NewRoutes(mux).Resources(pathProducts, "id", products.Actions(application(db), pathProducts))
+productRoutes.Resources("reviews", "review", controllers.Reviews(application(db)))
 ```
 
 A GET for `/products/7/reviews/42` gives `web.WithID` the product ID 7 and `web.PathID` the review ID 42. Only Show is registered. The parent path groups the URLs. The embedded application controller supplies authentication. The query checks ownership.
@@ -110,11 +110,11 @@ import (
 func TestReadReview(t *testing.T) {
 	ctx := t.Context()
 	db := requestDB(t)
-	mug, err := (domain.ProductInput{Name: "Mug", InventoryCount: 2}).Save(ctx, db, 0)
+	mug, err := domain.Products.Create(ctx, db, domain.Products.Name.Set("Mug"), domain.Products.InventoryCount.Set(2))
 	if err != nil {
 		t.Fatal(err)
 	}
-	plate, err := (domain.ProductInput{Name: "Plate", InventoryCount: 1}).Save(ctx, db, 0)
+	plate, err := domain.Products.Create(ctx, db, domain.Products.Name.Set("Plate"), domain.Products.InventoryCount.Set(1))
 	if err != nil {
 		t.Fatal(err)
 	}

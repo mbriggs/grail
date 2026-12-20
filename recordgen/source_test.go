@@ -23,7 +23,7 @@ func TestSourceArguments(t *testing.T) {
 		{recordgen.PostgreSQL, "type", "invalid package name"},
 		{recordgen.Target("unknown"), "models", "unknown generation target"},
 	} {
-		if src, err := tc.target.Source(tc.pkg, nil); len(src) != 0 || err == nil || !strings.Contains(err.Error(), tc.want) {
+		if src, err := tc.target.Generate(tc.pkg, nil, recordgen.Options{Associations: true}); len(src) != 0 || err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%q package %q: expected %s, got %v", tc.target, tc.pkg, tc.want, err)
 		}
 	}
@@ -33,7 +33,7 @@ func TestCollisions(t *testing.T) {
 	c := schema.Column{Name: "user_id", TypeSchema: "pg_catalog", Type: "int8"}
 	second := c
 	second.Name = "user__id"
-	_, err := recordgen.Source("models", []schema.Table{{Name: "posts", Columns: []schema.Column{c, second}}})
+	_, err := recordgen.PostgreSQL.Generate("models", []schema.Table{{Name: "posts", Columns: []schema.Column{c, second}}}, recordgen.Options{Associations: true})
 	if err == nil || !strings.Contains(err.Error(), "UserID") {
 		t.Fatalf("ambiguous field names: %v", err)
 	}
@@ -207,10 +207,10 @@ second', enabled boolean NOT NULL DEFAULT true,
 	if len(tables) != 21 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
 		t.Fatalf("serial sequence missing: %+v", tables)
 	}
-	if _, sourceErr := recordgen.SQLite.Source("models", tables); sourceErr == nil {
+	if _, sourceErr := recordgen.SQLite.Generate("models", tables, recordgen.Options{Associations: true}); sourceErr == nil {
 		t.Fatal("accepted PostgreSQL catalog as SQLite")
 	}
-	data, err := recordgen.Source("models", tables, recordgen.Through{Owner: "tallies", Via: "TallyEvents", Source: "Parent"})
+	data, err := recordgen.PostgreSQL.Generate("models", tables, recordgen.Options{Through: []recordgen.Through{{Owner: "tallies", Via: "TallyEvents", Source: "Parent"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -307,6 +307,7 @@ import (
 )
 
 type indexDB=record.DB
+func relationOf[T any](s record.Collection[T])record.Relation[T]{return record.RelationOf(s)}
 
 func taggedWith(tag State) arel.Predicate[*Product] {
  return Products.Tags.Contains(tag)
@@ -385,24 +386,24 @@ func TestScan(t *testing.T) {
  if _,err:=Products.Find(ctx,tx,another.ID);err!=nil{t.Fatal("find after migration",err)}
  if _,err:=Products.Destroy(ctx,tx,another.ID);err!=nil{t.Fatal("destroy after migration",err)}
  type report struct { Total int64; FirstID int64 }
- summary,err:=record.Scan[report](ctx,tx,Products.Query().Project(Products.Views.Sum().As("total"),Products.ID.Min().As("first_id")).
+ summary,err:=record.Scan[report](ctx,tx,arel.Query(Products).Project(arel.NumberOf(Products.Views).Sum().As("total"),arel.NumberOf(Products.ID).Min().As("first_id")).
  Where(Products.History.Contains(3),Products.Search.Search("english","sky"),Products.Data.IsNull()))
  if err!=nil||len(summary)!=1||summary[0].Total!=4||summary[0].FirstID!=1{t.Fatalf("analytics: %+v %v",summary,err)}
- bumped,err:=Products.Update(ctx,tx,created.ID,Products.Views.SetExpr(Products.Views.Add(2)))
+ bumped,err:=Products.Update(ctx,tx,created.ID,arel.NumberOf(Products.Views).SetExpr(arel.NumberOf(Products.Views).Add(2)))
  if err!=nil||*bumped.Views!=6||bumped.UpdatedAt.UTC().Year()==2000{t.Fatalf("increment: %+v %v",bumped,err)}
  base:=ProductsAbove(-1).Where(Products.SKU.IsNull())
  nested:=MatchProductsByState(StateInProgress).As("inside").Where(Products.ID.In(1,3))
  tagged,err:=base.As("outside").Where(taggedWith(StateLive)).
  Where(Products.ID.InQuery(Products.ID.SelectFrom(nested)).Or(Products.State.Eq(StateLive))).
- Where(Products.ID.Between(1,created.ID),Products.Cost.LtColumn(Products.Doubled)).First(ctx,tx)
+ Where(Products.ID.Between(1,created.ID),arel.NumberOf(Products.Cost).LtColumn(arel.NumberOf(Products.Doubled))).First(ctx,tx)
  if err!=nil||tagged.ID!=1{t.Fatalf("nested query: %+v %v",tagged,err)}
- joined,err:=base.Join(arel.On(Products.ID,PublishedProducts.As("visible"),PublishedProducts.ID)).All(ctx,tx)
+ joined,err:=base.Join(arel.On(arel.ColumnOf(Products.ID),record.RelationOf(PublishedProducts.Collection).As("visible"),arel.ColumnOf(PublishedProducts.ID))).All(ctx,tx)
  if err!=nil||len(joined)!=1||joined[0].ID!=created.ID{t.Fatalf("join: %+v %v",joined,err)}
  if n,err:=base.Where(Products.ID.In()).Count(ctx,tx);err!=nil||n!=0{t.Fatalf("empty membership: %d %v",n,err)}
  if ok,err:=base.Order(Products.ID.Desc()).Limit(1).Contains(ctx,tx,created);err!=nil||!ok{t.Fatal("function page",ok,err)}
  if ok,err:=nested.Contains(ctx,tx,created);err!=nil||ok{t.Fatal("filtered function",ok,err)}
  if err:=base.FindEach(ctx,tx,record.BatchOptions[Product]{},func(*Product)error{return nil});err==nil{t.Fatal("batched a function")}
- ranked,err:=base.InOrderOf(arel.Values(Products.State,StateLive,StateInProgress)).All(ctx,tx)
+ ranked,err:=base.InOrderOf(arel.Values(arel.ColumnOf(Products.State),StateLive,StateInProgress)).All(ctx,tx)
  if err!=nil||len(ranked)!=2||ranked[0].ID!=created.ID||ranked[1].ID!=1{t.Fatal(ranked,err)}
  live:=base.Where(Products.State.Eq(StateLive))
  if n,err:=live.Count(ctx,tx);err!=nil||n!=1{t.Fatalf("live: %d %v",n,err)}
@@ -456,8 +457,8 @@ func TestQueryTypeErrors(t *testing.T) {
 		schema.Column{Name: "period", TypeSchema: "pg_catalog", Type: "int4range"},
 		schema.Column{Name: "periods", TypeSchema: "pg_catalog", Type: "int4multirange"})
 	tables[0].ForeignKeys = []schema.ForeignKey{{Name: "author_fk", Columns: []string{"author_id"}, ReferencedSchema: "public", ReferencedTable: "users", ReferencedColumns: []string{"id"}}}
-	for _, compact := range []bool{false, true} {
-		data, err := recordgen.PostgreSQL.Generate("models", tables, recordgen.Options{Compact: compact})
+	for _, associations := range []bool{false, true} {
+		data, err := recordgen.PostgreSQL.Generate("models", tables, recordgen.Options{Associations: associations})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -505,7 +506,7 @@ var _ = Posts.Query().Project(Users.ID)
 var _ = Posts.Published.SetExpr(Posts.AuthorID.Add(1))
 var _ = Posts.Query().GroupBy(Users.ID)
 var _ = arel.Update[*Post]("public","posts").Set(Users.ID.Set(1))
-var _ = Users.Preload(Posts.Author)
+var _ = record.RelationOf(Users.Collection).Preload(Posts.Author)
 var _ = record.Recount(Posts.AuthorID, Users.Posts)
 var _ = record.Add(Posts.Published,true)
 var _ = record.Add(Posts.AuthorID,"one")
@@ -513,8 +514,8 @@ var _ record.CounterUpdate[Post] = record.Add(Users.ID,1)
 var _ = arel.Into(Posts.AuthorID, func(*Post) *bool { return nil })
 var _ = arel.SelectInto(Posts, arel.Into(Users.ID, func(*User) *int64 { return nil }))
 var _ = Posts.AuthorID.InQuery(arel.SelectInto(Users, arel.Into(Users.ID, func(*User) *int64 { return nil })))
-var _, _ = Posts.Contains(nil, nil, User{})
-var _, _ = Posts.FindMany(nil, nil, record.Key[User]{})
+var _, _ = record.RelationOf(Posts.Collection).Contains(nil, nil, User{})
+var _, _ = record.RelationOf(Posts.Collection).FindMany(nil, nil, record.Key[User]{})
 var _ = Posts.InOrderOf(arel.Values(Users.ID, 1))
 var _ = Posts.InOrderOf(arel.Values(Posts.AuthorID, "x"))
 var _ = Posts.InOrderOf(arel.Values(Posts.Published).ThenGroup(42))
@@ -550,12 +551,12 @@ func TestCounterEligibility(t *testing.T) {
 			return schema.Column{Name: name, TypeSchema: "pg_catalog", Type: "int8"}
 		}
 		table := schema.Table{Name: "roles", PrimaryKey: []string{"id"}, Columns: []schema.Column{number("id"), number("tenant"), number("member"), number("lock_version")}, ForeignKeys: []schema.ForeignKey{{Columns: []string{"tenant", "member"}, ReferencedTable: "members"}}}
-		source, err := target.Source("models", []schema.Table{table})
+		source, err := target.Generate("models", []schema.Table{table}, recordgen.Options{Associations: true})
 		if err != nil || strings.Contains(string(source), "func (opsRole) UpdateCounters") {
 			t.Fatal("unexpected counters", target, err)
 		}
 		table.Columns = append(table.Columns, number("votes"))
-		source, err = target.Source("models", []schema.Table{table})
+		source, err = target.Generate("models", []schema.Table{table}, recordgen.Options{Associations: true})
 		if err != nil || !strings.Contains(string(source), "func (opsRole) UpdateCounters(") || !strings.Contains(string(source), "func (opsRole) UpdateCountersWhere(") {
 			t.Fatal("missing counter operations", target, err)
 		}
@@ -596,7 +597,7 @@ func TestExtensionIdentity(t *testing.T) {
 	}
 	for _, table := range tables {
 		t.Run(table.Name, func(t *testing.T) {
-			src, err := recordgen.Source("models", []schema.Table{table})
+			src, err := recordgen.PostgreSQL.Generate("models", []schema.Table{table}, recordgen.Options{Associations: true})
 			switch table.Name {
 			case "impostors", "results":
 				if err == nil || !strings.Contains(err.Error(), "unsupported PostgreSQL type app.citext") {
@@ -657,11 +658,11 @@ func TestLockVersionDiagnostic(t *testing.T) {
 				if (err != nil) != (tc.reason != "") || err != nil && (!strings.Contains(err.Error(), "items.lock_version") || !strings.Contains(err.Error(), tc.reason)) {
 					t.Fatalf("diagnostic %v, want %q", err, tc.reason)
 				}
-				src, err := target.Source("models", []schema.Table{table})
+				src, err := target.Generate("models", []schema.Table{table}, recordgen.Options{Associations: true})
 				if err != nil {
 					t.Fatal(err)
 				}
-				if strings.Contains(string(src), ".WithLockVersion()") != tc.locked || strings.Contains(string(src), "expectedVersion ") != tc.locked {
+				if strings.Contains(string(src), "Versioned: true") != tc.locked || strings.Contains(string(src), "expectedVersion ") != tc.locked {
 					t.Fatalf("expected locked=%v", tc.locked)
 				}
 			})

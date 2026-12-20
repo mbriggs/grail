@@ -88,8 +88,7 @@ func (Verifier[T]) String() string     { return "signed.Verifier[redacted]" }
 func (v Verifier[T]) GoString() string { return v.String() }
 
 type metadata struct {
-	Data    jsontext.Value `json:"data,omitempty"`
-	Message string         `json:"message,omitempty"`
+	Data    jsontext.Value `json:"data"`
 	Expiry  string         `json:"exp,omitempty"`
 	Purpose string         `json:"pur,omitempty"`
 }
@@ -117,7 +116,7 @@ func (v *Verifier[T]) sign(value T, expiresAt time.Time, encoding *base64.Encodi
 	if v == nil || len(v.keys) == 0 {
 		return "", ErrKey
 	}
-	data, err := marshal(value, v.purpose, expiresAt, false)
+	data, err := marshal(value, v.purpose, expiresAt)
 	if err != nil {
 		return "", err
 	}
@@ -129,7 +128,7 @@ func (v *Verifier[T]) sign(value T, expiresAt time.Time, encoding *base64.Encodi
 	return body + "--" + key.digest(body), nil
 }
 
-func marshal(value any, purpose string, expiresAt time.Time, legacy bool) ([]byte, error) {
+func marshal(value any, purpose string, expiresAt time.Time) ([]byte, error) {
 	data, err := json.Marshal(value, wirejson.Stored())
 	if err != nil {
 		return nil, err
@@ -138,10 +137,6 @@ func marshal(value any, purpose string, expiresAt time.Time, legacy bool) ([]byt
 		m := metadata{Data: data, Purpose: purpose}
 		if !expiresAt.IsZero() {
 			m.Expiry = expiresAt.UTC().Format("2006-01-02T15:04:05.000Z")
-		}
-		if legacy {
-			m.Message = base64.StdEncoding.EncodeToString(data)
-			m.Data = nil
 		}
 		data, err = json.Marshal(envelope{m}, wirejson.Stored())
 		if err != nil {
@@ -232,7 +227,7 @@ func unwrapEnvelope(data []byte, purpose string, now time.Time) ([]byte, error) 
 		return data, nil
 	}
 	var m metadata
-	if json.Unmarshal(raw, &m, wirejson.Stored()) != nil || m.Purpose != purpose {
+	if json.Unmarshal(raw, &m, json.RejectUnknownMembers(true)) != nil || len(m.Data) == 0 || m.Purpose != purpose {
 		return nil, ErrInvalid
 	}
 	if m.Expiry != "" {
@@ -241,16 +236,5 @@ func unwrapEnvelope(data []byte, purpose string, now time.Time) ([]byte, error) 
 			return nil, ErrInvalid
 		}
 	}
-	if m.Message == "" {
-		return m.Data, nil
-	}
-	// Older Rails JSON envelopes encode the serialized value a second time.
-	if len(m.Data) != 0 {
-		return nil, ErrInvalid
-	}
-	decoded, err := base64.StdEncoding.Strict().DecodeString(m.Message)
-	if err != nil {
-		return nil, ErrInvalid
-	}
-	return decoded, nil
+	return m.Data, nil
 }

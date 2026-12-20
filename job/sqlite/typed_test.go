@@ -3,7 +3,7 @@ package sqlitejob
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io/fs"
 	"path/filepath"
@@ -28,7 +28,7 @@ func TestTypedQueue(t *testing.T) {
 	if err := Queue[string]("").Submit(ctx, db, ""); !errors.Is(err, engine.ErrSchedule) {
 		t.Fatal(err)
 	}
-	if _, ok := errors.AsType[*json.UnsupportedTypeError](Queue[chan int](q).Submit(ctx, db, make(chan int))); !ok {
+	if _, ok := errors.AsType[*json.SemanticError](Queue[chan int](q).Submit(ctx, db, make(chan int))); !ok {
 		t.Fatal("expected serialization error")
 	}
 	const label = "Tea\x00Coffee"

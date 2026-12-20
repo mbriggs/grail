@@ -16,6 +16,7 @@ import (
 )
 
 const querySchema = `CREATE TABLE items(id BIGINT PRIMARY KEY NOT NULL, label TEXT NOT NULL);
+CREATE TABLE item_notes(id BIGINT PRIMARY KEY NOT NULL, item_id BIGINT NOT NULL REFERENCES items(id), body TEXT NOT NULL);
 CREATE TABLE entries(
   site_id BIGINT NOT NULL, id BIGINT NOT NULL, label TEXT NOT NULL DEFAULT 'entry',
   note TEXT, day DATE NOT NULL, hits BIGINT NOT NULL DEFAULT 0, lock_version BIGINT NOT NULL DEFAULT 0,
@@ -79,7 +80,16 @@ func TestSQLiteTypedQueries(t *testing.T) {
 	if _, execErr := db.ExecContext(t.Context(), querySchema); execErr != nil {
 		t.Fatal(execErr)
 	}
-	file := recordgen.QueryFile{Text: queryFile, Describe: func(s string) (recordgen.Description, error) { return querydescribe.SQLite(path, s) }}
+	file := recordgen.QueryFile{Text: queryFile + `
+-- name: readStamp :one
+-- result: stamp time.Time, data []byte
+SELECT '2026-01-02' AS stamp,x'' AS data;
+-- name: readDays :many
+-- result: stamp time.Time
+SELECT '2026-01-02' AS stamp;
+-- name: visitDays :each
+-- result: stamp time.Time
+SELECT '2026-01-02' AS stamp;`, Describe: func(s string) (recordgen.Description, error) { return querydescribe.SQLite(path, s) }}
 	tables, err := sqlite.Inspect(t.Context(), db)
 	if err != nil {
 		t.Fatal(err)
@@ -99,6 +109,10 @@ func TestPostgresTypedQueries(t *testing.T) {
 	db := testdb.Postgres(t)
 	ctx := t.Context()
 	if _, err := db.Exec(ctx, querySchema+`
+CREATE TYPE mood AS ENUM ('ready','busy');
+ CREATE DOMAIN item_number AS bigint;
+ CREATE TABLE metrics(id bigint PRIMARY KEY, state mood NOT NULL DEFAULT 'ready', labels text[], document jsonb, span int4range, words tsvector, elapsed interval);
+INSERT INTO metrics(id,labels,document,span,words,elapsed) VALUES(1,ARRAY['tag'],'{"key":1}','[1,3)',to_tsvector('simple','word'),'1 second');
 CREATE FUNCTION items_above(min_id bigint) RETURNS SETOF items LANGUAGE SQL STABLE AS
 $$ SELECT * FROM items WHERE id>min_id $$;`); err != nil {
 		t.Fatal(err)
@@ -110,7 +124,11 @@ $$ SELECT * FROM items WHERE id>min_id $$;`); err != nil {
 	defer conn.Release()
 	text := strings.ReplaceAll(queryFile, "IN (SELECT value FROM json_each(:ids))", "= ANY(@ids::bigint[])")
 	text = strings.NewReplacer(":id", "@id", ":label", "@label", ":owner", "@owner", ":current_label", "@current_label").Replace(text)
-	file := recordgen.QueryFile{Text: text, Describe: func(s string) (recordgen.Description, error) { return querydescribe.Postgres(ctx, conn.Conn(), s) }}
+	file := recordgen.QueryFile{Text: text + `
+-- name: metric :one
+-- params: id int64
+-- into: Metric
+SELECT * FROM metrics WHERE id=@id::item_number AND '$100' <> ''; `, Describe: func(s string) (recordgen.Description, error) { return querydescribe.Postgres(ctx, conn.Conn(), s) }}
 	tables, err := schema.Inspect(ctx, conn.Conn(), "public")
 	if err != nil {
 		t.Fatal(err)
@@ -139,8 +157,21 @@ func runTypedQueries(t *testing.T, dir string, target recordgen.Target, tables [
 	if target == recordgen.SQLite {
 		adapter += "/sqlite"
 		dialect = "arel.SQLite"
+		functionTest = `
+ stamp,err:=readStamp(ctx,tx)
+ if err!=nil||stamp.Stamp.Day()!=2||stamp.Data==nil{t.Fatal(stamp,err)}
+ days,err:=readDays(ctx,tx)
+ if err!=nil||len(days)!=1||!days[0].Equal(stamp.Stamp){t.Fatal(days,err)}
+ dayCount:=0
+ err=visitDays(ctx,tx,func(day time.Time)error{if day.Equal(stamp.Stamp){dayCount++};return nil})
+ if err!=nil||dayCount!=1{t.Fatal(dayCount,err)}
+ `
 	} else {
 		functionTest = `
+ details,err:=metric(ctx,tx,1)
+ if err!=nil||details.State!="ready"||details.Span==nil{t.Fatal(details,err)}
+ metrics,err:=Metrics.Where(Metrics.Labels.Contains("tag"),Metrics.Document.HasKey("key"),Metrics.Span.Contains(2),Metrics.Words.PlainSearch("simple","word"),Metrics.Elapsed.IsNotNull()).Count(ctx,tx)
+ if err!=nil||metrics!=1{t.Fatal(metrics,err)}
  above:=ItemsAbove(1).Where(Items.Label.Eq("second"))
  matchItem,err:=above.First(ctx,tx)
  if err!=nil||matchItem==nil||matchItem.ID!=2||!Items.IsPersisted(*matchItem){t.Fatal(matchItem,err)}
@@ -179,6 +210,11 @@ func TestQueries(t *testing.T){
  item,err:=findItem(ctx,tx,1)
  if err!=nil||item.ID!=1||item.Label!="first"{t.Fatal(item,err)}
  if Items.IsNew(item)||!Items.IsPersisted(item){t.Fatal("lost SQL revision")}
+ note,err:=Items.ItemNotes.For(&item).Create(ctx,tx,ItemNotes.ID.Set(9),ItemNotes.Body.Set("detail"))
+ if err!=nil||note.ItemID!=item.ID{t.Fatal(note,err)}
+ parent,err:=ItemNotes.Item.For(&note).Take(ctx,tx)
+ if err!=nil||parent==nil||parent.ID!=item.ID{t.Fatal(parent,err)}
+ if _,err:=ItemNotes.Where(ItemNotes.ID.Eq(9)).DeleteAll(ctx,tx);err!=nil{t.Fatal(err)}
  item.Label="edited"
  if original,ok:=Items.Original(item);!ok||original.Label!="first"{t.Fatal("lost revision",original)}
  all,err:=allItems(ctx,tx)
@@ -253,36 +289,27 @@ func TestQueries(t *testing.T){
  if err:=ClearItems(ctx,db);err!=nil{t.Fatal(err)}
  if rows,err:=ReadItems(ctx,db);err!=nil||len(rows)!=0{t.Fatal(rows,err)}
 }`
-	for _, compact := range []bool{false, true} {
-		name := "relations"
-		code := test
-		if compact {
-			name = "collections"
-			code = strings.Replace(test, "// Advanced relation checks", compactRelationChecks, 1)
-		}
-		t.Run(name, func(t *testing.T) {
-			if err := os.WriteFile(filepath.Join(dir, "query_test.go"), []byte(code), 0600); err != nil {
-				t.Fatal(err)
-			}
-			src, err := target.Generate("models", tables, recordgen.Options{Queries: file, Compact: compact})
-			if err != nil {
-				t.Fatal(err)
-			}
-			for _, method := range []string{"Create", "Find", "Update", "Destroy", "Touch"} {
-				if strings.Contains(string(src), "//go:noinline\nfunc (opsEntry) "+method+"(") != compact {
-					t.Fatalf("unexpected inlining policy for Entry.%s (compact=%t)", method, compact)
-				}
-			}
-			if err := os.WriteFile(filepath.Join(dir, "records.gen.go"), src, 0600); err != nil {
-				t.Fatal(err)
-			}
-			runGeneratedTest(t, "example.com/querytest", dir, "QUERY_TEST_URL="+url)
-			checkQueryDriver(t, dir, target)
-		})
+	code := strings.Replace(test, "// Advanced relation checks", relationChecks, 1)
+	if err := os.WriteFile(filepath.Join(dir, "query_test.go"), []byte(code), 0600); err != nil {
+		t.Fatal(err)
 	}
+	src, err := target.Generate("models", tables, recordgen.Options{Queries: file, Associations: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, method := range []string{"Create", "Find", "Update", "Destroy", "Touch"} {
+		if !strings.Contains(string(src), "//go:noinline\nfunc (opsEntry) "+method+"(") {
+			t.Fatalf("unexpected inlining policy for Entry.%s", method)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "records.gen.go"), src, 0600); err != nil {
+		t.Fatal(err)
+	}
+	runGeneratedTest(t, "example.com/querytest", dir, "QUERY_TEST_URL="+url)
+	checkQueryDriver(t, dir, target)
 }
 
-const compactRelationChecks = `
+const relationChecks = `
  advanced:=adapter.RelationOf(match)
  if ok,err:=advanced.Contains(ctx,tx,touchedRows[0]);err!=nil||!ok{t.Fatal(ok,err)}
  entries,err:=advanced.FindMany(ctx,tx,Entries.Key(2,5))

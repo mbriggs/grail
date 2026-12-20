@@ -2525,22 +2525,14 @@ type emojiCodesRow struct {
 
 func emojiCodes(ctx context.Context, db sqlite.DB, names []string, visit func(emojiCodesRow) error) error {
 	const querySQL = "SELECT name,id FROM custom_emojis WHERE name IN (SELECT value FROM json_each(:names));"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("names", sqlite.JSON(names)))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("names", sqlite.JSON(names))}, func(row sqlite.Row) error {
 		var result emojiCodesRow
-		if err := rows.Scan(&result.Name, &result.ID); err != nil {
+		if err := row.Scan(&result.Name, &result.ID); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 type matchEmojisRow struct {
@@ -2550,22 +2542,14 @@ type matchEmojisRow struct {
 
 func matchEmojis(ctx context.Context, db sqlite.DB, term string, visit func(matchEmojisRow) error) error {
 	const querySQL = "SELECT id,name FROM custom_emojis WHERE instr(name,:term)>0\nORDER BY instr(name,:term)=1 DESC,name LIMIT 20;"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("term", term))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("term", term)}, func(row sqlite.Row) error {
 		var result matchEmojisRow
-		if err := rows.Scan(&result.ID, &result.Name); err != nil {
+		if err := row.Scan(&result.ID, &result.Name); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 func writeIndex(ctx context.Context, db sqlite.Execer, id int64, body string) error {
@@ -2595,42 +2579,26 @@ func readInvolvement(ctx context.Context, db sqlite.DB, user int64, room int64) 
 
 func markReadersUnread(ctx context.Context, db sqlite.DB, created int64, room int64, seconds int64, creator int64, direct bool, visit func(int64) error) error {
 	const querySQL = "UPDATE memberships SET unread_at=:created\nWHERE room_id=:room AND involvement<>'invisible'\nAND user_id<>:creator AND (unread_at IS NULL OR :direct)\nAND NOT EXISTS (SELECT 1 FROM room_presences v\n WHERE v.room_id=:room AND v.user_id=memberships.user_id\n AND v.present_until>=:created AND v.expires_at>:seconds)\nRETURNING user_id;"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("created", created), sql.Named("room", room), sql.Named("seconds", seconds), sql.Named("creator", creator), sql.Named("direct", direct))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("created", created), sql.Named("room", room), sql.Named("seconds", seconds), sql.Named("creator", creator), sql.Named("direct", direct)}, func(row sqlite.Row) error {
 		var result int64
-		if err := rows.Scan(&result); err != nil {
+		if err := row.Scan(&result); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 func liveReaders(ctx context.Context, db sqlite.DB, created int64, room int64, seconds int64, visit func(int64) error) error {
 	const querySQL = "SELECT user_id FROM memberships WHERE room_id=:room AND involvement<>'invisible'\nAND EXISTS (SELECT 1 FROM room_presences v\n WHERE v.room_id=:room AND v.user_id=memberships.user_id\n AND v.present_until>=:created AND v.expires_at>:seconds);"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("created", created), sql.Named("room", room), sql.Named("seconds", seconds))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("created", created), sql.Named("room", room), sql.Named("seconds", seconds)}, func(row sqlite.Row) error {
 		var result int64
-		if err := rows.Scan(&result); err != nil {
+		if err := row.Scan(&result); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 func directWebhooks(ctx context.Context, db sqlite.DB, message int64, room int64, creator int64) ([]int64, error) {
@@ -2752,62 +2720,38 @@ func grantSelected(ctx context.Context, db sqlite.Execer, room int64, mode strin
 
 func directParticipants(ctx context.Context, db sqlite.DB, room int64, visit func(participant) error) error {
 	const querySQL = "SELECT u.id,u.name,a.version,CASE WHEN u.status='active' THEN u.bio END AS bio,true AS selected\nFROM memberships m JOIN users u ON u.id=m.user_id LEFT JOIN avatars a ON a.user_id=u.id\nWHERE m.room_id=:room ORDER BY u.id;"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("room", room))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("room", room)}, func(row sqlite.Row) error {
 		var result participant
-		if err := rows.Scan(&result.ID, &result.Name, &result.Version, &result.Bio, &result.Selected); err != nil {
+		if err := row.Scan(&result.ID, &result.Name, &result.Version, &result.Bio, &result.Selected); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 func selectablePeople(ctx context.Context, db sqlite.DB, viewer int64, direct bool, visit func(participant) error) error {
 	const querySQL = "SELECT id,name,avatar_version AS version,bio,false AS selected FROM chat_directory\nWHERE NOT :direct OR id<>:viewer ORDER BY lower(name),id;"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("viewer", viewer), sql.Named("direct", direct))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("direct", direct)}, func(row sqlite.Row) error {
 		var result participant
-		if err := rows.Scan(&result.ID, &result.Name, &result.Version, &result.Bio, &result.Selected); err != nil {
+		if err := row.Scan(&result.ID, &result.Name, &result.Version, &result.Bio, &result.Selected); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 func closedRoomPeople(ctx context.Context, db sqlite.DB, room int64, visit func(participant) error) error {
 	const querySQL = "SELECT u.id,u.name,u.avatar_version AS version,u.bio,m.user_id IS NOT NULL AS selected\nFROM chat_directory u LEFT JOIN memberships m ON m.user_id=u.id AND m.room_id=:room\nORDER BY selected DESC,lower(u.name),u.id;"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("room", room))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("room", room)}, func(row sqlite.Row) error {
 		var result participant
-		if err := rows.Scan(&result.ID, &result.Name, &result.Version, &result.Bio, &result.Selected); err != nil {
+		if err := row.Scan(&result.ID, &result.Name, &result.Version, &result.Bio, &result.Selected); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 type sidebarParticipantsRow struct {
@@ -2820,22 +2764,14 @@ type sidebarParticipantsRow struct {
 
 func sidebarParticipants(ctx context.Context, db sqlite.DB, viewer int64, visit func(sidebarParticipantsRow) error) error {
 	const querySQL = "WITH participants AS (\n SELECT mine.room_id,other.user_id FROM memberships mine\n JOIN rooms r ON r.id=mine.room_id AND r.type='Rooms::Direct'\n JOIN memberships other ON other.room_id=mine.room_id\n WHERE mine.user_id=:viewer\n), suggestions AS (\n SELECT id FROM users WHERE status='active' AND id<>:viewer AND id NOT IN (SELECT user_id FROM participants)\n ORDER BY id LIMIT max(0,19-(SELECT count(DISTINCT user_id) FROM participants))\n), people AS (\n SELECT room_id,user_id FROM participants WHERE user_id<>:viewer OR room_id NOT IN\n   (SELECT room_id FROM participants WHERE user_id<>:viewer)\n UNION ALL SELECT NULL,id FROM suggestions\n UNION ALL SELECT NULL,:viewer\n)\nSELECT p.room_id,u.id,u.name,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n (SELECT version FROM avatars WHERE user_id=u.id) AS version\n FROM users u JOIN users viewer ON viewer.id=:viewer AND viewer.status='active'\n JOIN people p ON p.user_id=u.id ORDER BY p.room_id,u.id;"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("viewer", viewer))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("viewer", viewer)}, func(row sqlite.Row) error {
 		var result sidebarParticipantsRow
-		if err := rows.Scan(&result.RoomID, &result.ID, &result.Name, &result.Secret, &result.Version); err != nil {
+		if err := row.Scan(&result.RoomID, &result.ID, &result.Name, &result.Secret, &result.Version); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 type roomDirectoryRow struct {
@@ -2848,22 +2784,14 @@ type roomDirectoryRow struct {
 
 func roomDirectory(ctx context.Context, db sqlite.DB, viewer int64, recent bool, visit func(roomDirectoryRow) error) error {
 	const querySQL = "SELECT r.id,\n CASE WHEN r.type='Rooms::Direct' THEN coalesce(\n   (SELECT group_concat(name, CASE WHEN following IS NOT NULL THEN ', ' WHEN pos = 2 THEN ' and ' ELSE ', and ' END)\n    FROM (SELECT u.name, row_number() OVER members AS pos, lead(other.user_id) OVER members AS following\n          FROM memberships other JOIN users u ON other.user_id=u.id\n          WHERE other.room_id=r.id AND other.user_id<>viewer.id\n          WINDOW members AS (ORDER BY other.user_id) ORDER BY other.user_id)), viewer.name)\n ELSE r.name END AS name,r.type AS kind,m.involvement AS mode,m.unread_at IS NOT NULL AS unread\n\n FROM rooms r JOIN memberships m ON m.room_id=r.id\n JOIN users viewer ON viewer.id=m.user_id WHERE viewer.id=:viewer AND viewer.status='active'\nORDER BY :recent AND r.type='Rooms::Direct' DESC,\n CASE WHEN :recent AND r.type='Rooms::Direct' THEN r.updated_at END DESC,lower(r.name),r.id;"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("viewer", viewer), sql.Named("recent", recent))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("recent", recent)}, func(row sqlite.Row) error {
 		var result roomDirectoryRow
-		if err := rows.Scan(&result.ID, &result.Name, &result.Kind, &result.Mode, &result.Unread); err != nil {
+		if err := row.Scan(&result.ID, &result.Name, &result.Kind, &result.Mode, &result.Unread); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 type roomHeaderRow struct {
@@ -2938,22 +2866,14 @@ type pageBoostsRow struct {
 
 func pageBoosts(ctx context.Context, db sqlite.DB, viewer int64, messages []int64, visit func(pageBoostsRow) error) error {
 	const querySQL = "SELECT b.id,b.message_id,b.booster_id,u.name,u.bio,b.content,(SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n (SELECT version FROM avatars WHERE user_id=u.id) AS version\nFROM boosts b JOIN messages m ON m.id=b.message_id JOIN memberships a ON a.room_id=m.room_id\nJOIN users u ON u.id=b.booster_id WHERE a.user_id=:viewer AND b.message_id IN (SELECT value FROM json_each(:messages))\nORDER BY b.message_id,b.created_at,b.id;"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("viewer", viewer), sql.Named("messages", sqlite.JSON(messages)))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("messages", sqlite.JSON(messages))}, func(row sqlite.Row) error {
 		var result pageBoostsRow
-		if err := rows.Scan(&result.ID, &result.MessageID, &result.BoosterID, &result.Name, &result.Bio, &result.Content, &result.Secret, &result.Version); err != nil {
+		if err := row.Scan(&result.ID, &result.MessageID, &result.BoosterID, &result.Name, &result.Bio, &result.Content, &result.Secret, &result.Version); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 type attachmentLabelsRow struct {
@@ -2968,62 +2888,38 @@ type attachmentLabelsRow struct {
 
 func attachmentLabels(ctx context.Context, db sqlite.DB, wanted string, visit func(attachmentLabelsRow) error) error {
 	const querySQL = "WITH wanted(room,id) AS (\n SELECT CAST(r.key AS INTEGER), ref.value FROM json_each(:wanted) r CROSS JOIN json_each(r.value) ref\n )\n SELECT w.room,w.id,u.name,0 AS size,u.id AS user_id,u.avatar_version,u.bio FROM wanted w\n CROSS JOIN memberships m ON m.room_id=w.room AND m.user_id=w.id\n JOIN chat_directory u ON u.id=m.user_id\n UNION ALL SELECT w.room,w.id,':'||e.name||':',0,NULL,NULL,'' FROM wanted w\n CROSS JOIN custom_emojis e ON e.id=substr(w.id,7) WHERE w.id GLOB 'emoji:*'\n UNION ALL SELECT w.room,w.id,f.filename,f.byte_size,NULL,NULL,''\n FROM wanted w CROSS JOIN message_files f ON f.file_id=substr(w.id,6)\n JOIN messages m ON m.id=f.message_id AND m.room_id=w.room WHERE w.id GLOB 'file:*';"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("wanted", wanted))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("wanted", wanted)}, func(row sqlite.Row) error {
 		var result attachmentLabelsRow
-		if err := rows.Scan(&result.Room, &result.ID, &result.Name, &result.Size, &result.UserID, &result.AvatarVersion, &result.Bio); err != nil {
+		if err := row.Scan(&result.Room, &result.ID, &result.Name, &result.Size, &result.UserID, &result.AvatarVersion, &result.Bio); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 func directoryCandidates(ctx context.Context, db sqlite.DB, viewer int64, visit func(candidate) error) error {
 	const querySQL = "SELECT u.id,u.name,u.avatar_version FROM chat_directory u\nJOIN chat_directory viewer ON viewer.id=:viewer\nORDER BY lower(u.name),u.id;"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("viewer", viewer))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("viewer", viewer)}, func(row sqlite.Row) error {
 		var result candidate
-		if err := rows.Scan(&result.ID, &result.Name, &result.AvatarVersion); err != nil {
+		if err := row.Scan(&result.ID, &result.Name, &result.AvatarVersion); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 func roomCandidates(ctx context.Context, db sqlite.DB, viewer int64, room int64, visit func(candidate) error) error {
 	const querySQL = "SELECT u.id,u.name,u.avatar_version FROM chat_directory u\nJOIN chat_directory viewer ON viewer.id=:viewer\nJOIN memberships m ON u.id=m.user_id\nJOIN memberships access ON access.room_id=m.room_id AND access.user_id=viewer.id\nWHERE m.room_id=:room\nORDER BY lower(u.name),u.id;"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("viewer", viewer), sql.Named("room", room))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("viewer", viewer), sql.Named("room", room)}, func(row sqlite.Row) error {
 		var result candidate
-		if err := rows.Scan(&result.ID, &result.Name, &result.AvatarVersion); err != nil {
+		if err := row.Scan(&result.ID, &result.Name, &result.AvatarVersion); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 func checkMessageCursor(ctx context.Context, db sqlite.DB, viewer int64, room int64, cursor int64) (int64, error) {

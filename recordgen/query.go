@@ -14,10 +14,7 @@ import (
 // representation, aggregate results, write conventions and execution package.
 type backend interface {
 	column(schema.Column) columnType
-	relation(*generator, schema.Table, string, string, string, string)
 	runtime() string
-	storeArgs(schema.Table) string
-	source(schema.Table) string
 }
 
 type columnType struct {
@@ -49,19 +46,7 @@ func writableTable(t schema.Table) bool {
 	return t.Kind == "" || t.Kind == "table"
 }
 
-func sourceConstructor(t schema.Table) string {
-	if writableTable(t) {
-		return "From"
-	}
-	return "FromView"
-}
-
-func (postgresBackend) source(t schema.Table) string {
-	return fmt.Sprintf("record.ProjectRecord(record.%s[%s](%q,%q),columns%s).WithBatchSchema(&batches%s)", sourceConstructor(t), singular(t), t.Schema, t.Name, singular(t), singular(t)) + snapshotOption(t)
-}
-
-func (postgresBackend) runtime() string                 { return "record" }
-func (postgresBackend) storeArgs(t schema.Table) string { return ",columns" + singular(t) + "..." }
+func (postgresBackend) runtime() string { return "record" }
 
 // A scalar pgx multirange already represents NULL with a nil slice.
 // Scanning through an extra pointer can panic during pgx scan planning.
@@ -116,7 +101,7 @@ func reserved(field string) bool {
 	return false
 }
 
-// queries emits a relation and typed fields for both writable tables and views.
+// queries emits a collection and typed fields for both writable tables and views.
 func (g *generator) queries(t schema.Table, model string, overloads map[string]int) error {
 	name := RelationName(t.Name)
 	if err := g.declare(name, t.Schema+"."+t.Name); err != nil {
@@ -155,22 +140,13 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 		fmt.Fprintf(&fields, "%s %s\n", a.name, a.fieldType(model, g.backend.runtime()))
 		fmt.Fprintf(&values, "%s:%s,\n", a.name, literal)
 	}
-	if g.compact {
-		if err := g.collection(t, model, name, fields.String(), values.String()); err != nil {
-			return err
-		}
-	} else {
-		g.batchSchema(t, model)
-		g.backend.relation(g, t, model, name, fields.String(), values.String())
-		g.diff(t, model, name)
+	if err := g.collection(t, model, name, fields.String(), values.String()); err != nil {
+		return err
 	}
 	for _, f := range t.Functions {
 		if err := g.function(t, model, f, overloads[f.Name] > 1); err != nil {
 			return err
 		}
-	}
-	if !g.compact && writableTable(t) {
-		return g.writes(t, model)
 	}
 	return nil
 }
@@ -312,42 +288,6 @@ func binaryEquality(t schema.Table) map[string]string {
 	return send
 }
 
-func (g *generator) writes(t schema.Table, model string) error {
-	store := "store" + model
-	g.imports["context"] = true
-	g.imports["github.com/mbriggs/grail/record"] = true
-	g.newRecord(t, model)
-	policy := g.writePolicy(t)
-	runtime, extra := g.backend.runtime(), g.backend.storeArgs(t)
-	fmt.Fprintf(&g.body, "var %s=%s.NewStore[%s](%q,%q,%#v,%#v,%#v%s)", store, runtime, model, t.Schema, t.Name, t.PrimaryKey, policy.writable, policy.stamps, extra)
-	if runtime == "record" {
-		fmt.Fprintf(&g.body, ".WithBatchSchema(&batches%s)", model)
-		g.body.WriteString(snapshotOption(t))
-	}
-	g.uniqueIndexes(t)
-	if send := binaryEquality(t); len(send) > 0 {
-		fmt.Fprintf(&g.body, ".WithPostgresBinaryEquality(%#v)", send)
-	}
-	if len(policy.counters) > 0 {
-		fmt.Fprintf(&g.body, ".WithCounterColumns(%#v...)", policy.counters)
-	}
-	if policy.versionType != "" {
-		g.body.WriteString(".WithLockVersion()")
-	}
-	if len(policy.updateOnly) > 0 {
-		fmt.Fprintf(&g.body, ".WithUpdateTimestamps(%#v...)", policy.updateOnly)
-	}
-	if len(policy.touchable) > 0 {
-		fmt.Fprintf(&g.body, ".WithTouchColumns(%#v...)", policy.touchable)
-	}
-	if len(policy.dates) > 0 {
-		fmt.Fprintf(&g.body, ".WithDateColumns(%#v...)", policy.dates)
-	}
-	g.body.WriteString("\n\n")
-	g.unkeyedWrites(model)
-	return g.keyedWrites(t, model, policy)
-}
-
 func (g *generator) unkeyedWrites(model string) {
 	store := "store" + model
 	runtime := g.backend.runtime()
@@ -381,10 +321,7 @@ func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy
 	if len(keys) > 0 {
 		fmt.Fprintf(&g.body, "func (ops%s) Key(%s) record.Key[%s]{%sreturn record.NewKey[%s](%s)}\n\n", model, strings.Join(params, ","), model, snapshot.String(), model, strings.Join(keyArgs, ","))
 	}
-	scope := "arel.Source[*" + model + "]"
-	if g.compact {
-		scope = "arel.Scope[*" + model + "]"
-	}
+	scope := "arel.Scope[*" + model + "]"
 	if len(policy.counters) > 0 {
 		if len(keys) > 0 {
 			fmt.Fprintf(&g.body, "func (ops%s) UpdateCounters(ctx context.Context,db %s.DB,%s,updates ...record.CounterUpdate[%s])(%s,error){return %s.UpdateCounters(ctx,db,[]any{%s},updates...)}\n\n", model, runtime, strings.Join(params, ", "), model, model, store, strings.Join(keys, ", "))
@@ -439,9 +376,7 @@ func (g *generator) rowWrites(model string, params, keys []string, policy writeP
 		// Inlining a forwarding call exposes the concrete store to every
 		// importer. Keep the SQL engine in the records package, including
 		// when callers need just Find. See docs/research/query-builds.md.
-		if g.compact {
-			fmt.Fprintln(&g.body, "//go:noinline")
-		}
+		fmt.Fprintln(&g.body, "//go:noinline")
 		fmt.Fprintf(&g.body, "func (ops%s) %s(%s)(%s,error){\nreturn %s.%s(%s)\n}\n\n", model, fn, signature, model, store, op, call)
 	}
 }
@@ -473,18 +408,10 @@ func (g *generator) recordColumns(t schema.Table, model string) {
 	fmt.Fprintln(&g.body, ")")
 }
 
-func (b postgresBackend) relation(g *generator, t schema.Table, model, name, fields, values string) {
-	g.recordColumns(t, model)
-	fmt.Fprintf(&g.body, "type table%s struct {\nrecord.Relation[%s]\n%s}\nvar %s = table%s{\nRelation:%s,\n%s}\n\n", model, model, fields, name, model, b.source(t), values)
-}
-
 // Diff and Save must agree on what a column stores. DATE and timestamp
 // columns share a Go type, including inside PostgreSQL arrays.
 func (g *generator) comparisonField(relation string, c schema.Column) string {
 	field := relation + "." + QueryField(c.Name)
-	if !g.compact {
-		field = "&" + field
-	}
 	if g.backend.column(c).date {
 		return "record.DateField(" + field + ")"
 	}
@@ -512,39 +439,8 @@ func (g *generator) diff(t schema.Table, model, relation string) {
 
 func (g *generator) queryColumn(c schema.Column, tag, typ string) (string, string) {
 	g.imports["github.com/mbriggs/grail/arel"] = true
-	if g.compact {
-		return g.collectionColumn(c, tag, typ)
-	}
-	column := fmt.Sprintf("arel.Column[%s,%s]", tag, typ)
-	literal := fmt.Sprintf("%q", c.Name)
-	native := g.backend.column(c)
-	subtype := rangeTypes[rangeName(c.Type)].subtype
-	switch {
-	case c.Array:
-		column = fmt.Sprintf("arel.Array[%s,%s]", tag, scalar(c))
-		literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
-	case native.sum != "":
-		if native.average == "pgtype.Numeric" {
-			g.imports[importPaths["pgtype"]] = true
-		}
-		params := strings.Join([]string{tag, typ, native.sum, native.average}, ", ")
-		column = "arel.Number[" + params + "]"
-		literal = fmt.Sprintf("arel.NumericColumn[%s](%q)", params, c.Name)
-	case c.TypeSchema == "pg_catalog" && (c.Type == "interval" || subtype != "" || c.Type == "jsonb" || c.Type == "tsvector"):
-		return g.catalogColumn(c, tag, typ, subtype)
-	case native.textColumn != "":
-		column = fmt.Sprintf("arel.%s[%s]", native.textColumn, tag)
-		literal = fmt.Sprintf("arel.%sColumn[%s](%q)", native.textColumn, tag, c.Name)
-	case native.date && g.backend.runtime() == "sqlite":
-		column = fmt.Sprintf("arel.SQLiteDate[%s]", tag)
-		literal = fmt.Sprintf("arel.SQLiteDateColumn[%s](%q)", tag, c.Name)
-	case native.ordered:
-		column = fmt.Sprintf("arel.Ordered[%s,%s]", tag, typ)
-		literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
-	}
-	return column, literal
+	return g.collectionColumn(c, tag, typ)
 }
-
 func (g *generator) catalogColumn(c schema.Column, tag, typ, subtype string) (column, literal string) {
 	switch {
 	case c.Type == "interval":

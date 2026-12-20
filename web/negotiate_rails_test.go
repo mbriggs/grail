@@ -10,22 +10,22 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
-// Compare both Action Dispatch profiles. Each column pins its own behavior,
-// including intentional differences when Rails aliases or drops precision.
+// Compare strict Action Dispatch negotiation, including differences when
+// Rails aliases a type or drops precision.
 var mimeCases = []struct {
-	accept, grail, strict, legacy string
+	accept, grail, strict string
 }{
-	{"application/json", JSON, JSON, JSON},
-	{"text/*;q=0.4,application/json;q=0.8", JSON, JSON, JSON},
-	{"image/png", "", "", ""},
-	{"application/json, */*;q=0.1", JSON, JSON, HTML},
-	{"*/*, application/json", JSON, JSON, HTML},
-	{"application/json;q=0", "", JSON, JSON},
-	{"text/html;q=0, */*;q=1", JSON, HTML, HTML},
-	{"text/html;q=0.501,application/json;q=0.509", JSON, HTML, HTML},
-	{"text/xml", "", "application/xml", "application/xml"},
-	{"application/*", JSON, HTML, HTML},
-	{"", "", HTML, HTML},
+	{"application/json", JSON, JSON},
+	{"text/*;q=0.4,application/json;q=0.8", JSON, JSON},
+	{"image/png", "", ""},
+	{"application/json, */*;q=0.1", JSON, JSON},
+	{"*/*, application/json", JSON, JSON},
+	{"application/json;q=0", "", JSON},
+	{"text/html;q=0, */*;q=1", JSON, HTML},
+	{"text/html;q=0.501,application/json;q=0.509", JSON, HTML},
+	{"text/xml", "", "application/xml"},
+	{"application/*", JSON, HTML},
+	{"", "", HTML},
 }
 
 func TestNegotiatedFormats(t *testing.T) {
@@ -90,13 +90,11 @@ end
   raise "unexpected Vary: #{vary.inspect}" unless status == 200 && vary == expected
 end
 offers = [Mime[:html], Mime[:json], Mime[:xml]]
+ActionDispatch::Http::MimeNegotiation.strict_accept_header = true
 puts JSON.generate(JSON.parse(STDIN.read).map do |header|
-  [true, false].map do |strict|
-    ActionDispatch::Http::MimeNegotiation.strict_accept_header = strict
-    request = ActionDispatch::Request.new(Rack::MockRequest.env_for("/", "HTTP_ACCEPT" => header))
-    raise unless request.should_apply_vary_header?
-    request.negotiate_mime(offers).to_s
-  end
+  request = ActionDispatch::Request.new(Rack::MockRequest.env_for("/", "HTTP_ACCEPT" => header))
+  raise unless request.should_apply_vary_header?
+  request.negotiate_mime(offers).to_s
 end)
 routes = ActionDispatch::Routing::RouteSet.new
 probe = lambda do |env|
@@ -137,13 +135,13 @@ end
 	if err != nil {
 		t.Fatal(err, stderr.String())
 	}
-	var got [][2]string
+	var got []string
 	if err := json.Unmarshal(out, &got); err != nil || len(got) != len(mimeCases) {
 		t.Fatal(err, string(out))
 	}
 	for i, tc := range mimeCases {
-		if got[i] != [2]string{tc.strict, tc.legacy} {
-			t.Errorf("%q Rails strict/legacy: got %q, want %q/%q", tc.accept, got[i], tc.strict, tc.legacy)
+		if got[i] != tc.strict {
+			t.Errorf("%q Rails strict: got %q, want %q", tc.accept, got[i], tc.strict)
 		}
 	}
 }

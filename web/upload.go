@@ -139,7 +139,7 @@ func Permitted[T any, B *http.Request | Input](body B, fields params.Selection[T
 }
 
 // Edit returns a partial edit to apply to an authorized record during
-// this request. Call after Forms has parsed the body. Query parameters
+// this request. Call after FormProtection has parsed the body. Query parameters
 // never participate. A file under a selected scalar key rejects the edit.
 func Edit[T any, B *http.Request | Input](body B, fields params.Selection[T]) func(T) (T, error) {
 	in := inputOf(body)
@@ -155,7 +155,7 @@ func Edit[T any, B *http.Request | Input](body B, fields params.Selection[T]) fu
 	}
 }
 
-// SingleFile reads one optional file field after Forms has parsed the request.
+// SingleFile reads one optional file field after FormProtection has parsed the request.
 // An omitted or unselected control returns (nil, true). Mixed, repeated,
 // nonempty text or oversized parts return (nil, false). Open and close the
 // file within the request. The filename and content type come from the client.

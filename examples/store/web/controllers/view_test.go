@@ -20,16 +20,11 @@ func testViews(t testing.TB, entries ...web.ViewBinding) *web.ViewSnapshot {
 	return web.MustLoadApplicationViews(webtest.Files(t), entries...).Snapshot()
 }
 
+const editor web.View[*ProductsController, *productEditor] = "products/form.html.grail"
+const index web.View[*ProductsController, *productIndex] = "products/index.html.grail"
 const editorBody web.View[*ProductsController, *productEditor] = "products/_editor.html.grail"
 
-// The pre-migration template remains a test-only differential oracle.
-var original = template.Must(template.ParseFiles("testdata/form.html"))
-
-func fragment(t *template.Template, name string, data any) (string, error) {
-	var b strings.Builder
-	err := t.ExecuteTemplate(&b, name, data)
-	return b.String(), err
-}
+const showProduct web.View[*ApplicationController, productDetail] = "products/show.html.grail"
 
 func TestEditorBlock(t *testing.T) {
 	tpl := testViews(t, editorBody)
@@ -40,23 +35,34 @@ func TestEditorBlock(t *testing.T) {
 				for _, name := range []string{"Tea", "café + tea \" &'< >\x00", "", "🚲"} {
 					run(fmt.Sprintf("%d/%t/%t/%q", id, invalid, stale, name), func(t *testing.T) {
 						p := editFixture(t, id, invalid, stale, name)
-						want, err := fragment(original, "form", p)
+						got, err := editorBody.Render(tpl, p.controller(), &p.productEditor)
 						if err != nil {
 							t.Fatal(err)
 						}
-						// A new form has no product zero to reload.
-						if id == 0 && stale {
-							want = strings.Replace(want, `href="/products/0/edit"`, `href="/products/new"`, 1)
+						body := string(got)
+						for _, want := range []string{
+							`action="` + p.Form.Action + `"`,
+							`name="authenticity_token" value="` + p.Token + `"`,
+							`name="product[name]" value="` + strings.ReplaceAll(template.HTMLEscaper(name), "+", "&#43;") + `"`,
+							`name="product[inventory_count]"`,
+						} {
+							if !strings.Contains(body, want) {
+								t.Fatalf("missing %q in %s", want, body)
+							}
 						}
-						// The wrapper now emits PATCH next to the token, ahead of the version.
-						if id != 0 {
-							old := `<input type="hidden" name="version" value="23">` + "\n\t" + `<input type="hidden" name="_method" value="PATCH">`
-							moved := `<input name="_method" type="hidden" value="PATCH">` + "\n\t" + `<input type="hidden" name="version" value="23">` + "\n\t"
-							want = strings.Replace(want, "\n\t"+old, moved, 1)
-						}
-						got, err := editorBody.Render(tpl, p.controller(), &p.productEditor)
-						if err != nil || string(got) != want {
-							t.Fatalf("id=%d invalid=%t stale=%t name=%q: %v\ngot %s\nwant %s", id, invalid, stale, name, err, got, want)
+						for fragment, required := range map[string]bool{
+							`name="_method" type="hidden" value="PATCH"`:               id != 0,
+							`name="version" value="23"`:                                id != 0,
+							`aria-invalid="true"`:                                      invalid,
+							`<li>Second error</li>`:                                    invalid,
+							`value="oops"`:                                             invalid,
+							`href="` + p.Form.EditorPath() + `">Reload latest version`: stale,
+							`<button>Save changes</button>`:                            !stale && id != 0,
+							`<button>Create product</button>`:                          !stale && id == 0,
+						} {
+							if strings.Contains(body, fragment) != required {
+								t.Fatalf("want %q present=%t in %s", fragment, required, body)
+							}
 						}
 					})
 				}
@@ -80,7 +86,7 @@ func (p editorFixture) controller() *ProductsController {
 }
 func editFixture(t testing.TB, id int64, invalid, stale bool, name string) editorFixture {
 	p := editorFixture{Paths: "/products"}
-	web.Forms(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	web.FormProtection{}.Handler(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		p.Request, p.Token = r, web.Token(r)
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), "GET", "/products/new", nil))
 	if id != 0 {
@@ -105,29 +111,19 @@ func editFixture(t testing.TB, id int64, invalid, stale bool, name string) edito
 func BenchmarkEditorBlock(b *testing.B) {
 	p := editFixture(b, 7, true, true, "<tea>")
 	tpl := testViews(b, editorBody)
-	b.Run("original", func(b *testing.B) {
-		b.ReportAllocs()
-		for b.Loop() {
-			if _, err := fragment(original, "form", p); err != nil {
-				b.Fatal(err)
-			}
+	b.ReportAllocs()
+	for b.Loop() {
+		if _, err := editorBody.Render(tpl, p.controller(), &p.productEditor); err != nil {
+			b.Fatal(err)
 		}
-	})
-	b.Run("partial", func(b *testing.B) {
-		b.ReportAllocs()
-		for b.Loop() {
-			if _, err := editorBody.Render(tpl, p.controller(), &p.productEditor); err != nil {
-				b.Fatal(err)
-			}
-		}
-	})
+	}
 }
 
 func TestStockStatusAcrossPages(t *testing.T) {
 	// The same partial receives a loop variable on Index and a record on Show.
 	snapshot := testViews(t, index, showProduct)
 	c := &ProductsController{ApplicationController: ApplicationController{Paths: "/products"}}
-	web.Forms(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	web.FormProtection{}.Handler(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		c.Request = r
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), "GET", "/products", nil))
 	var list productIndex
@@ -177,13 +173,14 @@ func TestSubscriptionControls(t *testing.T) {
 		form, _ := subscriptionForm("/products", 7, &http.Request{PostForm: url.Values{"subscriber[email]": {email}}})
 		form.Fields[0].Error = "Invalid <address> & retry"
 		form.Summary = []string{"No <script> allowed"}
-		want, err := fragment(original, "controls", form)
+		got, err := fields.Render(snapshot, struct{}{}, form)
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := fields.Render(snapshot, struct{}{}, form)
-		if err != nil || string(got) != want || !strings.Contains(string(got), template.HTMLEscapeString(email)) {
-			t.Fatalf("subscriber fields: %v\ngot %s\nwant %s", err, got, want)
+		for _, want := range []string{`type="email"`, `value="` + template.HTMLEscaper(email) + `"`, `aria-invalid="true"`, `Invalid &lt;address&gt; &amp; retry`, `No &lt;script&gt; allowed`} {
+			if !strings.Contains(string(got), want) {
+				t.Fatalf("missing %q in %s", want, got)
+			}
 		}
 	}
 }

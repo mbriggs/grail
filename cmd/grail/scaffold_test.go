@@ -241,11 +241,11 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 	args := []string{"g", "scaffold", "Product", "name:string", "inventory_count:integer"}
 	check(app.run(ctx, args))
 	shop := sourceRoot(t, appDir)
-	file := filepath.Join(dir, "product.go")
+	file := filepath.Join(dir, "product/input.go")
 	b, err := shop.ReadFile(file)
 	check(err)
 	edited := strings.Replace(string(b), "return errs", `if in.InventoryCount < 0 {
- errs.Add(Products.InventoryCount, "Stock cannot be negative.")
+ errs.Add(domain.Products.InventoryCount, "Stock cannot be negative.")
  }
  return errs`, 1)
 	check(shop.WriteFile(file, []byte(edited), 0600))
@@ -323,6 +323,7 @@ import (
 
  "example.com/shop/identity"
  "example.com/shop/identity/review"
+ "example.com/shop/identity/person"
  "example.com/shop/internal/stock"
  "github.com/mbriggs/grail/model"
  "github.com/mbriggs/grail/testdb"
@@ -331,7 +332,7 @@ import (
 func TestOwnership(t *testing.T) {
  ctx:=t.Context()
  tx:=testdb.PostgresTx(t,os.Getenv("GRAIL_APP_TEST_URL"))
- owner,err:=(params.PersonInput{Email:"dev@example.org"}).Save(ctx,tx,0)
+ owner,err:=(person.Input{Email:"dev@example.org"}).Save(ctx,tx,0)
  if err!=nil{t.Fatal(err)}
  p,err:=inventory.Products.Create(ctx,tx,inventory.Products.PersonID.Set(owner.ID),inventory.Products.Name.Set("Tea"),inventory.Products.InventoryCount.Set(3))
  if err!=nil{t.Fatal(err)}
@@ -392,7 +393,7 @@ func TestScaffoldRoutePreflight(t *testing.T) {
 			if after, err := os.ReadFile(app.path("web/routes.go")); err != nil || string(after) != before {
 				t.Fatal("routes changed", err)
 			}
-			for _, path := range []string{"db", "domain", "web/controllers/vendors_controller.go", "web/views"} {
+			for _, path := range []string{"db", "domain", "web/controllers/vendors/vendors_controller.go", "web/views"} {
 				if _, err := os.Stat(app.path(path)); !os.IsNotExist(err) {
 					t.Fatalf("unexpected %s: %v", path, err)
 				}
@@ -431,7 +432,7 @@ func TestEditedScaffoldRoutes(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if !bytes.Contains(routes, []byte(`"github.com/mbriggs/grail/web"`)) || !strings.Contains(string(routes), `_ = "// grail:resources"`) || !strings.Contains(string(routes), "web.NewRoutes(mux).Resources(pathVendors, \"id\", controllers.Vendors(application(db), pathVendors))\n\t// grail:resources") {
+		if !bytes.Contains(routes, []byte(`"github.com/mbriggs/grail/web"`)) || !strings.Contains(string(routes), `_ = "// grail:resources"`) || !strings.Contains(string(routes), "web.NewRoutes(mux).Resources(pathVendors, \"id\", vendors.Actions(application(db), pathVendors))\n\t// grail:resources") {
 			t.Fatalf("wrong insertion point:\n%s", routes)
 		}
 	}

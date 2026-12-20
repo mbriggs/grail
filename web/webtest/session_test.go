@@ -15,7 +15,7 @@ import (
 )
 
 func TestSessions(t *testing.T) {
-	h := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Host != "shop.example:8443" || r.TLS == nil || r.TLS.ServerName != "shop.example" || r.RequestURI != "/items?q=a%2Bb" || r.URL.Query().Get("q") != "a+b" {
 			t.Fatal("wrong origin or query")
 		}

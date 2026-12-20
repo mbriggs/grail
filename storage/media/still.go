@@ -65,8 +65,6 @@ type tileGrid struct {
 }
 
 func gridSize(ctx context.Context, path string, input []string) (string, error) {
-	// Older ffprobe builds understand single images but have no stream
-	// group fields. Only request those fields for a grouped image.
 	var probe struct {
 		Streams []struct{ Disposition struct{ Default int } }
 		Groups  []struct {
@@ -76,31 +74,20 @@ func gridSize(ctx context.Context, path string, input []string) (string, error) 
 			Disposition struct{ Default int }
 		} `json:"stream_groups"`
 	}
-	read := func(entries string) error {
-		var buf bytes.Buffer
-		if err := runWith(ctx, "ffprobe", path, &buf, 64<<10, input, "-show_entries", entries, "-of", "json=compact=1"); err != nil {
-			return err
-		}
-		if json.Unmarshal(buf.Bytes(), &probe, json.MatchCaseInsensitiveNames(true)) != nil {
-			return ErrMedia
-		}
-		return nil
-	}
-	if err := read("stream=index:stream_disposition=default"); err != nil {
+	const fields = "stream=index:stream_disposition=default:stream_group=type:stream_group_disposition=default:stream_group_stream=width,height:" +
+		"stream_group_component=width,height,coded_width,coded_height,nb_tiles"
+	var buf bytes.Buffer
+	if err := runWith(ctx, "ffprobe", path, &buf, 64<<10, input, "-show_entries", fields, "-of", "json=compact=1"); err != nil {
 		return "", err
+	}
+	if json.Unmarshal(buf.Bytes(), &probe, json.MatchCaseInsensitiveNames(true)) != nil {
+		return "", ErrMedia
 	}
 	if len(probe.Groups) == 0 {
 		if len(probe.Streams) == 1 || len(probe.Streams) > 1 && probe.Streams[0].Disposition.Default == 1 {
 			return "", nil
 		}
 		return "", ErrMedia
-	}
-	// A separate embedded thumbnail is not part of the grid.
-	probe.Groups = nil
-	const fields = "stream_group=type:stream_group_disposition=default:stream_group_stream=width,height:" +
-		"stream_group_component=width,height,coded_width,coded_height,nb_tiles"
-	if err := read(fields); err != nil {
-		return "", err
 	}
 	for _, group := range probe.Groups {
 		if group.Type == "Tile Grid" && group.Disposition.Default == 1 && len(group.Components) == 1 {

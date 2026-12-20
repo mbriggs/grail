@@ -122,7 +122,7 @@ func FuzzDisplayMarkup(f *testing.F) {
 		// Compare one pass, before canonicalization can hide a difference.
 		if !strings.Contains(source, "<") {
 			got, err := new(writer).parse(source)
-			want, refErr := new(writer).parseFragment(source)
+			want, refErr := new(writer).parseFragment(source, 0)
 			if err != nil || refErr != nil || got != want {
 				t.Fatalf("text %q: got %#v (%v), HTML5 %#v (%v)", source, got, err, want, refErr)
 			}

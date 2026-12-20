@@ -94,7 +94,10 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 		fileLimit:  config.FileLimit,
 		pushKey:    pushKey,
 	}
-	serve := r.handler(base, sockets)
+	serve, err := r.handler(base, sockets)
+	if err != nil {
+		return nil, err
+	}
 	local := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		serve.ServeHTTP(w, req.WithContext(cable.WithSQLiteHub(req.Context(), &hub)))
 	})

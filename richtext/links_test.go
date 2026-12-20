@@ -27,20 +27,13 @@ func TestLinkPolicy(t *testing.T) {
 		if err != nil || string(plain.HTML) != want {
 			t.Fatal(policy, plain, err)
 		}
-		archived, err := policy.Import(source+slot, func(Attachment) (string, error) {
-			t.Fatal("signed slot treated as unsigned")
-			return "", nil
-		})
-		if err != nil || archived != want+slot {
-			t.Fatal(policy, archived, err)
-		}
-		doc, err := policy.Scan(archived, func(s string) (string, error) { return s, nil })
+		doc, err := policy.Scan(source+slot, func(s string) (string, error) { return s, nil })
 		if err != nil {
 			t.Fatal(err)
 		}
 		labels := map[string]string{"signed": "Ada"}
 		stored, _, err := doc.Stored(labels, "guest", "@")
-		if err != nil || stored != archived {
+		if err != nil || stored != want+slot {
 			t.Fatal(policy, stored, err)
 		}
 		for _, render := range []func(map[string]string, string) (Content, error){doc.Display, doc.Editor} {

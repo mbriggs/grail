@@ -93,7 +93,7 @@ func Ref[T, R, V any](alias string, f Field[R, V]) Expr[T, V] {
 	if f == nil {
 		return Expr[T, V]{write: missingOperand}
 	}
-	return Expr[T, V]{literal: f.Expr().literal, write: refNode(alias, string(f.column()))}
+	return Expr[T, V]{literal: f.literalEncoder(), write: refNode(alias, Name(f))}
 }
 
 func bindNode(v any) node {

@@ -14,6 +14,13 @@ func WithLayout(entry entryBinding, root string, selectName func(func(string) er
 	return Page{entryBinding: entry, root: root, selectName: selectName}
 }
 
+func (p Page) key() key {
+	if p.entryBinding == nil || p.selectName == nil {
+		return key{}
+	}
+	return p.entryBinding.key()
+}
+
 func (p Page) layout(read readView) (string, error) {
 	file := func(name string) string { return path.Join(p.root, name+suffix(p.key().plain)) }
 	name, err := p.selectName(func(candidate string) error {

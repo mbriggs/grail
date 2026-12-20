@@ -63,6 +63,11 @@ func TestHistory(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	raw, conn := database(t)
+	if strings.Contains(raw, "?") {
+		raw += "&pool_max_conns=4"
+	} else {
+		raw += "?pool_max_conns=4"
+	}
 	files := fstest.MapFS{
 		"003_posts.sql":      sql("CREATE TABLE posts(id int)" + split + "DROP TABLE posts"),
 		"sub/001_people.sql": sql("CREATE TABLE people(id int)" + split + "DROP TABLE people"),

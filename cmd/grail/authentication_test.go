@@ -94,15 +94,15 @@ import httpweb "github.com/mbriggs/grail/web"
 import ctrl "example.org/shop/web/controllers"
 func Routes(db DB) (Handler,error) {
 	// grail:resources
-	return httpweb.Forms(httpweb.ReportErrors(mux)),nil
+	return httpweb.App{}.Handler(mux)
 }`
 	r := resource{Module: "example.org/shop"}
-	routes, err := r.insertRoutes([]byte(src), "web.NewRoutes(mux).Resource(\"session\", sessions)")
+	routes, err := r.insertRoutes([]byte(src), "", "web.NewRoutes(mux).Resource(\"session\", sessions)")
 	if err != nil {
 		t.Fatal(err)
 	}
 	swapped := strings.NewReplacer("httpweb", "controllers", "ctrl ", "web ").Replace(src)
-	aliased, err := r.insertRoutes([]byte(swapped), "web.NewRoutes(mux).Resource(\"session\", controllers.Sessions(application(db)))")
+	aliased, err := r.insertRoutes([]byte(swapped), "", "web.NewRoutes(mux).Resource(\"session\", controllers.Sessions(application(db)))")
 	if err != nil || !bytes.Contains(aliased, []byte("controllers.NewRoutes(mux).Resource(\"session\", web.Sessions(application(db)))")) {
 		t.Fatalf("swapped import aliases: %s, %v", aliased, err)
 	}
@@ -110,13 +110,13 @@ func Routes(db DB) (Handler,error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"httpweb.NewRoutes(mux)", "httpweb.FormProtection{SessionCookie: ctrl.SessionCookie}.Handler(httpweb.ReportErrors(mux))"} {
+	for _, want := range []string{"httpweb.NewRoutes(mux)", "httpweb.App{Forms: httpweb.FormProtection{SessionCookie: ctrl.SessionCookie}}.Handler(mux)"} {
 		if !bytes.Contains(bound, []byte(want)) {
 			t.Fatalf("missing %s in %s", want, bound)
 		}
 	}
 	for _, other := range []string{
-		strings.Replace(src, "httpweb.Forms", "web.Forms", 1),
+		strings.Replace(src, "httpweb.App", "web.App", 1),
 		strings.ReplaceAll(strings.Replace(src, "github.com/mbriggs/grail/web", "example.org/other", 1), "httpweb", "web"),
 	} {
 		if _, err := r.bindSession([]byte(other)); err == nil {

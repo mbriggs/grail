@@ -30,7 +30,7 @@ func TestWritersRejectUnreadableTokens(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, write := range []func(string, time.Time) (string, error){v.Sign, v.SignURL, e.Encrypt, e.EncryptURL, e.EncryptLegacy} {
+	for _, write := range []func(string, time.Time) (string, error){v.Sign, v.SignURL, e.Encrypt, e.EncryptURL} {
 		if token, err := write(strings.Repeat("x", MaxTokenLength), time.Time{}); !errors.Is(err, ErrTooLarge) || token != "" {
 			t.Fatal(len(token), err)
 		}

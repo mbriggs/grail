@@ -171,16 +171,8 @@ func TestConcurrentProductLabel(t *testing.T) {
 
 func TestImportedLabel(t *testing.T) {
 	t.Parallel()
-	// Active Support exports of the trusted label with version: 0.to_s (US-ASCII).
-	for format, data := range map[string]string{
-		"7.0": "0004085b084922263c7374726f6e673e5465613c2f7374726f6e673e20283320696e2073746f636b29063a0645543049220630063b0046",
-		"7.1": "001102000000000000f0bf0b000000040849220630063a0645463c7374726f6e673e5465613c2f7374726f6e673e20283320696e2073746f636b29",
-	} {
-		t.Run(format, func(t *testing.T) { checkImportedLabel(t, data) })
-	}
-}
-
-func checkImportedLabel(t *testing.T, encoded string) {
+	// Active Support 7.1 export of a trusted label with a US-ASCII version.
+	const encoded = "001102000000000000f0bf0b000000040849220630063a0645463c7374726f6e673e5465613c2f7374726f6e673e20283320696e2073746f636b29"
 	ctx := t.Context()
 	dir := t.TempDir()
 	shop, err := Open(ctx, filepath.Join(dir, "shop.sqlite"))

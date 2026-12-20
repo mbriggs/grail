@@ -1,5 +1,5 @@
 # Once helper and lines | Grail package.Test | comparison and limits
-content_filters 5,14,24,55,64 | chat.TestLinkPreview,chat.TestArchivedPreviews,opengraph.TestEmbed | Suppress a solo preview URL, including X aliases, and retain surrounding prose.
+content_filters 5,14,24,55,64 | chat.TestLinkPreview,chat.TestUnsignedPreviews,opengraph.TestEmbed | Suppress a solo preview URL, including X aliases, and retain surrounding prose.
 content_filters 33,40,48 | opengraph.TestEmbed | Distinguish profile photos from content images in Twitter cards.
 content_filters 73,169,177 | richtext.TestLinksAndFormatting,richtext.TestListsAndTables,richtext.TestPreformattedEdit,web.TestBrowserComposer | Edit stored Trix formatting in Lexxy. Preserve tables and code. Scroll wide tables inside the message after reload without retaining user CSS classes.
 content_filters 84,92,100,108,118,126,137,148 | richtext.TestContent,richtext.TestLinkPolicy,richtext.TestFilteredText | Per-call filtering and URI policy. Grail can discard more markup than Once.
@@ -10,5 +10,5 @@ messages_helper 16,24,32 | richtext.TestLinkPolicy,richtext.TestLinksAndFormatti
 messages_helper 40,49,56,68,74 | richtext.TestAutoLink,web.TestMessageLinks | Link decoded text on display while preserving anchors, attributes, preformatted whitespace and editable source.
 messages_helper 81,87,94,100,107,118 | web.TestMessageFiles,web.TestBrowserMessageFiles,web.TestVideoPlayback,web.TestBrowserMessageMedia,media.TestPrepare | Reserve space for completed previews before they load. Play originals and MP4 copies without a poster. Discard partial codec bytes. PDF files download directly without a page renderer.
 messages_helper 134,144,154 | chat.TestHistoryPreviews,chat.TestQuotedFileIdentity,web.TestMessageFiles,web.TestBrowserMessageFiles | Inline images and videos show filenames and sizes even with prepared previews. Check blockquotes and editing in Chromium. These checks use local file identities. Importing Rails blob records remains unverified.
-rich_text_helper 5,18 | chat.TestArchivedPreviews,chat.TestLinkPreview | Rebuild archived cards from validated details.
+rich_text_helper 5,18 | chat.TestUnsignedPreviews,chat.TestLinkPreview | Render cards only from validated signed details.
 rich_text_helper 38,48 | chat.TestRoomMentions,web.TestMessageLinks,web.TestBrowserComposer | Restore the mention type and current label from a stored octet-stream attachment. Save and reload in Lexxy. Keep plain message source unchanged.

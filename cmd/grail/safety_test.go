@@ -83,6 +83,10 @@ func TestNewAppTidyEnvironment(t *testing.T) {
 	if runErr := app.run(t.Context(), []string{"new", "shop"}); runErr != nil {
 		t.Fatal(runErr)
 	}
+	settings, err := (cli{dir: app.path("shop")}).readPackages()
+	if err != nil || len(settings.Records) != 1 {
+		t.Fatal(settings, err)
+	}
 	mod, err := os.ReadFile(app.path("shop/go.mod"))
 	if err != nil || !strings.HasPrefix(string(mod), "module shop\n") {
 		t.Fatalf("retry with default module got %q: %v", mod, err)

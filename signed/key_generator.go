@@ -39,7 +39,6 @@ func (KeyGenerator) String() string     { return "signed.KeyGenerator[redacted]"
 func (g KeyGenerator) GoString() string { return g.String() }
 
 // NewKeyGenerator copies the secret. Use the exact secret_key_base bytes.
-// SHA1 is supported for reading deployments with legacy derivation settings.
 func NewKeyGenerator(secret []byte, options KeyOptions) (KeyGenerator, error) {
 	if len(secret) < 32 {
 		return KeyGenerator{}, errors.New("signed: supply a secret of at least 32 bytes")

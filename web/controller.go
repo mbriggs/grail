@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -273,6 +274,9 @@ func (b *buffer) send(ctx context.Context, w http.ResponseWriter, response Respo
 	if b.stream != nil {
 		b.stream(w)
 		return nil
+	}
+	if b.head && b.body.Len() > 0 && headers.Get("Content-Length") == "" && headers.Get("Transfer-Encoding") == "" {
+		headers.Set("Content-Length", strconv.Itoa(b.body.Len()))
 	}
 	if b.status != 0 {
 		w.WriteHeader(b.status)

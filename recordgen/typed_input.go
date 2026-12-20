@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"maps"
 	"slices"
+	"strings"
 	"unicode"
 	"unicode/utf8"
 )
@@ -47,7 +48,7 @@ func (g *generator) parameters(file QueryFile, q *namedQuery) error {
 			return fmt.Errorf("reserved parameter name %q", p.Name)
 		}
 		seen[p.Name] = true
-		if !token.IsIdentifier(p.Type) || queryScalar(p.Type) {
+		if !token.IsIdentifier(p.Type) || queryScalar(p.Type) || g.enumType(p.Type) {
 			q.bindings = append(q.bindings, queryBinding{name: p.Name, index: i})
 			continue
 		}
@@ -84,4 +85,14 @@ func (g *generator) bindStruct(file QueryFile, q *namedQuery, index int) error {
 		q.bindings = append(q.bindings, queryBinding{name: field.bind, index: index, field: field.SQLField})
 	}
 	return nil
+}
+
+func (g *generator) enumType(typ string) bool {
+	for name := range g.enums {
+		_, base, _ := strings.Cut(name, ".")
+		if GoName(base) == typ {
+			return true
+		}
+	}
+	return false
 }

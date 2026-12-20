@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -22,7 +23,7 @@ func ScanRow(ctx context.Context, db DB, query string, args []any, dest ...any) 
 			return fmt.Errorf("sqlite: cannot scan a single row into sql.RawBytes")
 		}
 	}
-	return sqlrow.Scan(ctx, db, query, args, dest...)
+	return sqlrow.Scan(ctx, db, query, args, scanDestinations(slices.Clone(dest))...)
 }
 
 // RowTo decodes one column with Row.Scan for use with Collect.
@@ -45,7 +46,7 @@ func Collect[T any](ctx context.Context, db DB, query string, args []any, decode
 		return nil, fmt.Errorf("sqlite: missing row decoder")
 	}
 	result := []T{}
-	err := visitRows(ctx, db, query, args, func(row Row) error {
+	err := VisitRows(ctx, db, query, args, func(row Row) error {
 		value, err := decode(row)
 		if err != nil {
 			return err
@@ -66,7 +67,7 @@ func ForEach(ctx context.Context, db DB, query string, args, dest []any, visit f
 	if visit == nil {
 		return fmt.Errorf("sqlite: missing row visitor")
 	}
-	return visitRows(ctx, db, query, args, func(row Row) error {
+	return VisitRows(ctx, db, query, args, func(row Row) error {
 		if err := row.Scan(dest...); err != nil {
 			return err
 		}
@@ -74,14 +75,25 @@ func ForEach(ctx context.Context, db DB, query string, args, dest []any, visit f
 	})
 }
 
-func visitRows(ctx context.Context, db DB, query string, args []any, visit func(Row) error) (failure error) {
+type queryRow struct{ Row }
+
+func (r queryRow) Scan(dest ...any) error {
+	return r.Row.Scan(scanDestinations(slices.Clone(dest))...)
+}
+
+// VisitRows streams checked SQL results using the same time and BLOB
+// conversions as generated records. The row is valid only during visit.
+func VisitRows(ctx context.Context, db DB, query string, args []any, visit func(Row) error) (failure error) {
+	if visit == nil {
+		return fmt.Errorf("sqlite: missing row visitor")
+	}
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
 	defer func() { errtree.Append(&failure, rows.Close()) }()
 	for rows.Next() {
-		if err := visit(rows); err != nil {
+		if err := visit(queryRow{rows}); err != nil {
 			return err
 		}
 	}

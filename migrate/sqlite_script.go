@@ -49,10 +49,10 @@ func (c change) validateSQLite() error {
 	if c.down {
 		empty = ErrIrreversible
 	}
-	return validateSQLiteScript(c.sql, empty)
+	return validateSQLiteScript(c.sql, empty, c.outsideTx)
 }
 
-func validateSQLiteScript(rest string, empty error) error {
+func validateSQLiteScript(rest string, empty error, outsideTx bool) error {
 	if strings.ContainsRune(rest, 0) {
 		return errors.New("NUL in SQLite script")
 	}
@@ -73,7 +73,7 @@ func validateSQLiteScript(rest string, empty error) error {
 					return errors.New("migration cannot end the runner transaction")
 				}
 				trigger = false
-			case word == "BEGIN", word == "COMMIT", word == "ROLLBACK" && !rollbackTo(rest):
+			case outsideTx && (word == "SAVEPOINT" || word == "RELEASE" || word == "ROLLBACK"), word == "BEGIN", word == "COMMIT", word == "ROLLBACK" && !rollbackTo(rest):
 				return fmt.Errorf("migration cannot control the runner transaction with %s", word)
 			}
 			prefix = word

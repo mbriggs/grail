@@ -2,6 +2,35 @@
 
 Keep a shop’s custom controller, check the generated records and make sure a new worker can still handle yesterday’s queue.
 
+## Moving to the single records API {#records}
+
+Remove the `compact` setting from each records package in `grail.json`.
+Add `"associations": true` wherever you use generated associations or
+preloads. Run `bin/grail db:generate` and review the diff. Programmatic
+generators now call `recordgen.PostgreSQL.Generate` or
+`recordgen.SQLite.Generate` with `recordgen.Options`. Use
+`arel.Query(scope)` for select operations and the database adapter’s
+`RelationOf` for preload operations. See [Stocktake](/guides/stocktake).
+
+Use `web.App.Handler` for the browser stack or `web.FormProtection{MaxBytes: limit}.Handler(mux)`
+for form processing alone. AVIF and HEIC workers need an ffprobe build
+that supports tile grids.
+
+Before switching traffic, check the formats your application uses.
+
+- Encrypted cookies and flash values using nested metadata expire on the
+  switch. Plan for users to sign in again. Replace SHA-1 key settings and
+  reissue affected signed links.
+- Start a fresh cache namespace for GE1 entries. Move encrypted cable
+  subscriptions to a new topic if retained messages use plaintext or
+  previous key identifiers. Drain old subscribers first.
+- Check queued payloads with custom JSON methods, fixed byte arrays or
+  `omitempty` fields. Stored JSON now uses Go JSON v2 with deterministic
+  map ordering, null collections and nanosecond durations. Finish any
+  incompatible work before switching workers.
+- Signed attachments remain usable. Unsigned archived cards no longer
+  acquire a signature on read.
+
 ## Identify the version in use {#version}
 
 From either [tutorial shop](/guides/shop), check where Go finds Grail.

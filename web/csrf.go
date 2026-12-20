@@ -35,11 +35,6 @@ type FormProtection struct {
 	MaxMultipartBytes int64
 }
 
-func Forms(next http.Handler) http.Handler { return FormProtection{}.Handler(next) }
-func FormsWithLimit(next http.Handler, maxBytes int64) http.Handler {
-	return FormProtection{MaxBytes: maxBytes}.Handler(next)
-}
-
 func csrfCookie(r *http.Request, value string, age int) *http.Cookie {
 	// Keep the secret on top-level links from other sites. Replacing it
 	// during that GET would invalidate forms still open in other tabs.
@@ -122,16 +117,16 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), csrfKey{}, mask(token))))
 			return
 		}
-		mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if mediaType == "multipart/form-data" {
+		multipartLimit, err := p.prepareBrowserForm(w, r, streams, token)
+		if multipartLimit > 0 {
 			release, busy := uploads.Try()
 			if busy != nil {
 				_ = busy(w) // uploadsBusy writes the rejection and always returns nil.
 				return
 			}
 			defer release()
+			err = parseMultipart(r, multipartLimit)
 		}
-		err := p.parseBrowserForm(w, r, streams, token)
 		if r.MultipartForm != nil {
 			defer removeUploads(r, r.MultipartForm)
 		}
@@ -221,24 +216,26 @@ func streamPatterns(limits map[string]int64) *http.ServeMux {
 	return mux
 }
 
-func (p FormProtection) parseBrowserForm(w http.ResponseWriter, r *http.Request, streams *http.ServeMux, token []byte) error {
+// prepareBrowserForm parses ordinary forms. Multipart forms return their
+// byte limit after early token validation, before reserving an upload slot.
+func (p FormProtection) prepareBrowserForm(w http.ResponseWriter, r *http.Request, streams *http.ServeMux, token []byte) (int64, error) {
 	media, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	limit := p.browserLimit(r, streams, err == nil && media == "multipart/form-data")
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	if r.ContentLength > limit {
-		return &http.MaxBytesError{Limit: limit}
+		return 0, &http.MaxBytesError{Limit: limit}
 	}
 	if err != nil && r.Header.Get("Content-Type") != "" {
-		return err
+		return 0, err
 	}
 	switch media {
 	case "multipart/form-data":
 		if !matches(token, r.Header.Get("X-CSRF-Token")) {
 			if err := checkMultipartToken(r, params["boundary"], token); err != nil {
-				return err
+				return 0, err
 			}
 		}
-		return parseMultipart(r, limit)
+		return limit, nil
 	case "application/x-www-form-urlencoded":
 		// net/http reads urlencoded bodies only on POST, PUT and PATCH.
 		if r.Method == http.MethodDelete {
@@ -246,10 +243,10 @@ func (p FormProtection) parseBrowserForm(w http.ResponseWriter, r *http.Request,
 			copy.Method = http.MethodPost
 			err := copy.ParseForm()
 			r.PostForm, r.Form = copy.PostForm, copy.Form
-			return err
+			return 0, err
 		}
 	}
-	return r.ParseForm()
+	return 0, r.ParseForm()
 }
 
 // Token returns the masked token for an HTML field or X-CSRF-Token header.

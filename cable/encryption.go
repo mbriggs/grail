@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"maps"
 	"time"
 
 	"github.com/mbriggs/grail/internal/errtree"
@@ -21,11 +20,9 @@ var (
 
 // Encryption configures retained payloads. Configure a copy before sharing it.
 type Encryption struct {
-	legacy       map[string]int64
-	ring         keyring.Ring
-	MaxBytes     int // Maximum uncompressed payload size, initially 16 MiB.
-	legacyWrites bool
-	Compress     bool // Try zlib for payloads larger than 140 bytes.
+	ring     keyring.Ring
+	MaxBytes int  // Maximum uncompressed payload size, initially 16 MiB.
+	Compress bool // Try zlib for payloads larger than 140 bytes.
 }
 
 // NewEncryption uses the last key for writes. Rotate before 2^32 encryptions
@@ -36,27 +33,6 @@ func NewEncryption(keys ...[]byte) (Encryption, error) {
 		return Encryption{}, ErrEncryption
 	}
 	return Encryption{ring: ring, MaxBytes: 16 << 20, Compress: true}, nil
-}
-
-// WithLegacyWrites emits the previous key identifier until all readers have upgraded.
-func (e Encryption) WithLegacyWrites() Encryption {
-	e.legacyWrites = true
-	return e
-}
-
-// WithPlaintextThrough accepts historical plaintext up to the last position
-// written before encryption was enabled. Zero removes the exception.
-func (e Encryption) WithPlaintextThrough(topic string, last int64) Encryption {
-	e.legacy = maps.Clone(e.legacy)
-	if last <= 0 {
-		delete(e.legacy, topic)
-		return e
-	}
-	if e.legacy == nil {
-		e.legacy = make(map[string]int64)
-	}
-	e.legacy[topic] = last
-	return e
 }
 
 const signature = "GL\x01"
@@ -85,9 +61,6 @@ func (e Encryption) seal(topic string, data []byte) ([]byte, error) {
 		return nil, err
 	}
 	id, aead := e.ring.Active()
-	if e.legacyWrites {
-		id, aead = e.ring.LegacyActive()
-	}
 	var flag byte
 	if e.Compress && len(data) > 140 {
 		var b bytes.Buffer
@@ -111,18 +84,9 @@ func (e Encryption) seal(topic string, data []byte) ([]byte, error) {
 	return aead.Seal(header, nil, data, associatedData(header, topic)), nil
 }
 
-func (e Encryption) open(topic string, m Message) ([]byte, error) {
+func (e Encryption) open(topic string, raw []byte) ([]byte, error) {
 	if e.ring.Empty() || e.MaxBytes <= 0 {
 		return nil, ErrEncryption
-	}
-	raw := m.Payload
-	// Legacy broadcasts are arbitrary binary data, including valid-looking
-	// envelope prefixes. Only the configured position determines the format.
-	if m.Position > 0 && m.Position <= e.legacy[topic] {
-		if len(raw) > e.MaxBytes {
-			return nil, ErrTooLarge
-		}
-		return raw, nil
 	}
 	if len(raw) < headerSize || !bytes.HasPrefix(raw, []byte(signature)) || raw[len(signature)] > 1 {
 		return nil, ErrDecryption
@@ -234,7 +198,7 @@ func (l EncryptedLog) BroadcastBatch(ctx context.Context, batch []Broadcast) err
 
 func (l EncryptedLog) decrypt(topic string, messages []Message) ([]Message, error) {
 	for i, m := range messages {
-		data, err := l.encryption.open(topic, m)
+		data, err := l.encryption.open(topic, m.Payload)
 		if err != nil {
 			return nil, err
 		}

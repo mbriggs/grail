@@ -87,12 +87,9 @@ if err != nil {
 inserted, err := labels.WithVersion(revision).Import(ctx, key, entry, nil)
 ```
 
-Export trusted, decrypted strings from Solid Cache. `DecodeRailsString` preserves UTF-8, binary and US-ASCII bytes in two Active Support formats. Both support optional zlib compression.
+Export trusted, decrypted strings from Solid Cache. `DecodeRailsString` preserves UTF-8, binary and US-ASCII bytes from Active Support Cache::Coder. Rails 7.1 stores the revision in the header and optionally compresses the payload with zlib. The revision limit includes any Marshal framing, including for UTF-8 revisions beginning with the Marshal signature.
 
-- Rails 7.0 packs the value, optional deadline and revision into one Marshal array. The payload and revision each have their own byte limit. The whole record must fit twice that limit plus 64 framing bytes, before and after decompression.
-- Rails 7.1 stores the revision in the header and compresses only the payload. The revision limit includes any Marshal framing, including for UTF-8 revisions beginning with the Marshal signature.
-
-Use `cache.Bytes{}` or `cache.Text[string]{}` for binary strings. JSON replaces invalid UTF-8. Version matching uses the original bytes, so identical bytes with different Ruby encoding tags share a revision. Rails 7.0 can reuse the payload string as the revision. Grail recognizes that one Marshal reference. Convert other object references, Ruby objects, named encodings and custom compression at the source. Malformed zlib streams match `ErrCorrupt` and size violations match `ErrTooLarge`. Run the [live Ruby comparison](import_test.go) with `GRAIL_ACTIVE_SUPPORT_LIB` set to the absolute path of `rails/activesupport/lib`.
+Use `cache.Bytes{}` or `cache.Text[string]{}` for binary strings. JSON replaces invalid UTF-8. Version matching uses the original bytes, so identical bytes with different Ruby encoding tags share a revision. Convert object references, Ruby objects, named encodings and custom compression at the source. Malformed zlib streams match `ErrCorrupt` and size violations match `ErrTooLarge`. Run the [live Ruby comparison](import_test.go) with `GRAIL_ACTIVE_SUPPORT_LIB` set to the absolute path of `rails/activesupport/lib`.
 
 For unframed values, build a `cache.ImportEntry` directly with Payload, optional Version and absolute ExpiresAt. A zero time means no expiry. Pass the source codec as the last argument. Nil selects the destination codec. Import applies the destination's current format, compression, size limits and encryption. Decode errors return to the caller.
 
@@ -125,9 +122,7 @@ The last key in the ring writes. All supplied keys can read. To rotate without a
 2. Deploy `cache.NewKeyring(currentKey, nextKey)`. New writes use the next key. Reads leave existing ciphertext unchanged.
 3. Once every writer has switched and old values have expired or been replaced, deploy `cache.NewKeyring(nextKey)`. Include any stale-read intervals and account for entries with no TTL. Clear the namespace or explicitly refresh long-lived entries before retiring their key.
 
-New GE2 writes derive an independent AES key for each entry using HKDF-SHA256 and a random 32-byte salt. Readers accept GE1 and GE2. During a rolling upgrade, pass `ring.WithLegacyWrites()` to `Encrypted` until all readers support GE2, including any rollback targets. Then remove the option.
-
-For legacy writes, rotate before the [Go random-nonce GCM limit](https://pkg.go.dev/crypto/cipher#NewGCMWithRandomNonce) of 2³² encryptions per key. Count all processes, namespaces and shards using that key, including encryption attempts that never reach storage. The application manages this budget.
+Encrypted caches use GE2 exclusively. Each entry uses an independent AES key derived with HKDF-SHA256 and a random 32-byte salt. Choose a fresh namespace when switching from a different format.
 
 See the [database and rotation tests](encryption_test.go), [Ruby OpenSSL fixture](codec_test.go) and [encrypted label requests](../examples/sqlite/sheet_test.go).
 
@@ -145,7 +140,7 @@ data, err := store.WithVersion(revision).Fetch(ctx, key, cache.FetchOptions{
 })
 ```
 
-A read misses when the stored and requested versions are both present and differ. An empty string counts as a version. As in Active Support, unversioned reads accept any revision and legacy unversioned values match any requested version. Clear legacy values or start a new namespace when introducing version checks for previously cached content. Include all rendered dependencies in the revision. A revision is an equality check, so a writer with an older snapshot can still replace a newer entry. Readers of the newer revision will miss and rebuild.
+A read misses when the stored and requested versions are both present and differ. An empty string counts as a version. As in Active Support, unversioned reads accept any revision and unversioned values match any requested version. Clear unversioned values or start a new namespace when introducing version checks for previously cached content. Include all rendered dependencies in the revision. A revision is an equality check, so a writer with an older snapshot can still replace a newer entry. Readers of the newer revision will miss and rebuild.
 
 `Delete` and `Clear` apply across versions. `SetIfAbsent` preserves a live entry even if its version differs. Rate-limit counters are independent. Campfire uses the message ID as a stable key and a digest of the exact markup as the version of the sanitized fragment.
 

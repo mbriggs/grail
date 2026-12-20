@@ -19,20 +19,51 @@ func Postgres(ctx context.Context, conn *pgx.Conn, query string) (recordgen.Desc
 	if err != nil {
 		return d, err
 	}
-	field := func(name string, oid uint32) recordgen.SQLField {
-		f := recordgen.SQLField{Name: name}
-		if typ, ok := conn.TypeMap().TypeForOID(oid); ok {
-			f.Type = typ.Name
-		}
-		return f
-	}
 	for i, oid := range stmt.ParamOIDs {
-		d.Params = append(d.Params, field(fmt.Sprintf("$%d", i+1), oid))
+		typ, err := postgresType(ctx, conn, oid)
+		if err != nil {
+			return d, err
+		}
+		d.Params = append(d.Params, recordgen.SQLField{Name: fmt.Sprintf("$%d", i+1), Type: typ})
 	}
 	for _, col := range stmt.Fields {
-		d.Columns = append(d.Columns, field(col.Name, col.DataTypeOID))
+		typ, err := postgresType(ctx, conn, col.DataTypeOID)
+		if err != nil {
+			return d, err
+		}
+		d.Columns = append(d.Columns, recordgen.SQLField{Name: col.Name, Type: typ})
 	}
 	return d, nil
+}
+
+// Resolve domain parameters and generated enums even on a fresh connection
+// where the application's custom codecs have not been registered yet.
+func postgresType(ctx context.Context, conn *pgx.Conn, oid uint32) (string, error) {
+	if typ, ok := conn.TypeMap().TypeForOID(oid); ok {
+		return typ.Name, nil
+	}
+	var schema, name, kind, extension string
+	var base, element uint32
+	err := conn.QueryRow(ctx, `SELECT n.nspname,t.typname,t.typtype::text,t.typbasetype,t.typelem,coalesce(e.extname,'')
+ FROM pg_catalog.pg_type t JOIN pg_catalog.pg_namespace n ON t.typnamespace=n.oid
+ LEFT JOIN pg_catalog.pg_depend d ON d.classid='pg_catalog.pg_type'::regclass AND d.objid=t.oid AND d.deptype='e'
+ LEFT JOIN pg_catalog.pg_extension e ON e.oid=d.refobjid
+ WHERE t.oid=$1`, oid).Scan(&schema, &name, &kind, &base, &element, &extension)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case base != 0:
+		return postgresType(ctx, conn, base)
+	case element != 0 && strings.HasPrefix(name, "_"):
+		typ, err := postgresType(ctx, conn, element)
+		return "_" + typ, err
+	case kind == "e":
+		return schema + "." + name, nil
+	case schema == "pg_catalog" || extension == name:
+		return name, nil
+	}
+	return "", fmt.Errorf("unsupported PostgreSQL type %s.%s", schema, name)
 }
 
 // SQLite describes a statement without running it.
@@ -77,7 +108,7 @@ func SQLite(path, query string) (recordgen.Description, error) {
 		return d, fmt.Errorf("empty statement")
 	}
 	defer lib.Xsqlite3_finalize(tls, stmt)
-	if tail := libc.GoString(libc.AtomicLoadPUintptr(slot + 8)); strings.TrimSpace(tail) != "" {
+	if tail := libc.GoString(libc.AtomicLoadPUintptr(slot + 8)); !onlyComments(tail) {
 		return d, fmt.Errorf("expected a single statement")
 	}
 	for i := int32(1); i <= lib.Xsqlite3_bind_parameter_count(tls, stmt); i++ {
@@ -90,4 +121,21 @@ func SQLite(path, query string) (recordgen.Description, error) {
 		d.Columns = append(d.Columns, recordgen.SQLField{Name: name, Type: typ})
 	}
 	return d, nil
+}
+
+// Preparing a second statement could have side effects for some pragmas.
+func onlyComments(tail string) bool {
+	for {
+		tail = strings.TrimSpace(tail)
+		switch {
+		case tail == "":
+			return true
+		case strings.HasPrefix(tail, "--"):
+			_, tail, _ = strings.Cut(tail, "\n")
+		case strings.HasPrefix(tail, "/*"):
+			_, tail, _ = strings.Cut(tail[2:], "*/")
+		default:
+			return false
+		}
+	}
 }

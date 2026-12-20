@@ -32,8 +32,8 @@ func ForCallbacks[T job.CallbackPayload](p Producer[T]) CallbackProducer {
 			return errors.New("sqlitejob: callback arguments do not match producer")
 		}
 		e.Options.Priority = c.Priority
-		if c.Due != 0 || c.Epoch {
-			e.Options.At = time.UnixMilli(c.Due).UTC()
+		if c.Due != nil {
+			e.Options.At = time.UnixMilli(*c.Due).UTC()
 		}
 		payload, err := c.payload(b)
 		if err != nil {

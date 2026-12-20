@@ -129,7 +129,7 @@ variant. Removing a link cannot take back bytes already sent.
 
 For authenticated multipart uploads, register the action on the generated
 mux in `web/routes.go`. This keeps the form and upload under the same
-session-bound `web.FormProtection` policy. A separate `web.Forms` wrapper
+session-bound `web.FormProtection` policy. A separate default form handler
 cannot verify a token bound to the session cookie.
 
 ## Local disk

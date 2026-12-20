@@ -32,7 +32,7 @@ func Add[T, V, S, A any](column arel.Numeric[*T, V, S, A], delta V) CounterUpdat
 	return core.Add(column, delta)
 }
 
-func Recount[T, V, S, A any](column arel.Number[*T, V, S, A], association interface{ CountExpr() arel.Expr[*T, int64] }) CounterUpdate[T] {
+func Recount[T, V, S, A any](column arel.Numeric[*T, V, S, A], association interface{ CountExpr() arel.Expr[*T, int64] }) CounterUpdate[T] {
 	return core.Recount(column, association)
 }
 

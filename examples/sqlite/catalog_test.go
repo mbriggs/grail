@@ -66,7 +66,7 @@ func TestNativeCatalog(t *testing.T) {
 	if !idx.Partial || !idx.Unique || !slices.Equal(idx.Columns, []string{"", "y"}) || !strings.Contains(idx.Definition, "lower(x)") {
 		t.Fatal(idx)
 	}
-	src, err := recordgen.SQLite.Source("test", tables)
+	src, err := recordgen.SQLite.Generate("test", tables, recordgen.Options{Associations: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,11 +180,11 @@ func TestSQLiteSchemaSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	migratedSrc, err := recordgen.SQLite.Source("inventory", migratedTables)
+	migratedSrc, err := recordgen.SQLite.Generate("inventory", migratedTables, recordgen.Options{Associations: true})
 	if err != nil {
 		t.Fatal(err)
 	}
-	restoredSrc, err := recordgen.SQLite.Source("inventory", restoredTables)
+	restoredSrc, err := recordgen.SQLite.Generate("inventory", restoredTables, recordgen.Options{Associations: true})
 	if err != nil {
 		t.Fatal(err)
 	}

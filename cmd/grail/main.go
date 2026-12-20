@@ -19,7 +19,7 @@ import (
 	"github.com/mbriggs/grail/migrate"
 )
 
-const usage = `grail new [--sqlite] [--compact] [--module PATH] [--source CHECKOUT] DIRECTORY
+const usage = `grail new [--sqlite] [--module PATH] [--source CHECKOUT] DIRECTORY
 grail lint [FILE|DIRECTORY ... | -]
 grail fmt [-w | --check] [FILE|DIRECTORY ...]
 grail server [-b HOST] [-p PORT] [--no-reload] [--debug-errors] [--worker ./cmd/worker]

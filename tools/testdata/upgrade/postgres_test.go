@@ -196,13 +196,6 @@ func TestPostgresUpgrade(t *testing.T) {
 	check(err)
 	ring, err := cache.NewKeyring(key)
 	check(err)
-	// A candidate sharing the cache with an older reader must retain
-	// that reader's wire format until all prior processes have stopped.
-	if os.Getenv("PHASE") == "new" {
-		if legacy, ok := any(ring).(interface{ WithLegacyWrites() cache.Keyring }); ok {
-			ring = legacy.WithLegacyWrites()
-		}
-	}
 	values := cache.Typed(cache.Postgres{DB: db}, cache.Text[string]{}).Encrypted(ring)
 	log := cable.Postgres{DB: db}
 	const queue job.Queue[string] = "orders"
@@ -226,9 +219,8 @@ func TestPostgresUpgrade(t *testing.T) {
 		check(db.QueryRow(ctx, "SELECT position FROM orders WHERE id=$1", id).Scan(&pos))
 		messages, err := log.Read(ctx, "orders", pos-1, 1)
 		check(err)
-		value, found, err := values.Get(ctx, id)
-		check(err)
-		if !found || value != id || len(messages) != 1 || messages[0].Position != pos || string(messages[0].Payload) != id {
+		checkCache(t, ctx, values, id)
+		if len(messages) != 1 || messages[0].Position != pos || string(messages[0].Payload) != id {
 			t.Fatalf("lost PostgreSQL state for %q", id)
 		}
 	}
@@ -295,5 +287,26 @@ func TestPostgresUpgrade(t *testing.T) {
 		checkReservations(t, stats, want, len(want))
 	default:
 		t.Fatal("missing PHASE")
+	}
+}
+
+func currentReader() bool {
+	phase := os.Getenv("PHASE")
+	return phase == "new" || phase == "cutover"
+}
+
+// Only persisted business data crosses this format boundary. Both readers
+// must reject incompatible entries and accept entries from their own writer.
+func checkCache(t *testing.T, ctx context.Context, values cache.Values[string], id string) {
+	t.Helper()
+	value, found, err := values.Get(ctx, id)
+	if os.Getenv("PHASE") != "pool" && currentReader() != (id == "candidate") {
+		if !errors.Is(err, cache.ErrDecryption) || found || value != "" {
+			t.Fatalf("expected cache format rejection for %q: %v, found %t", id, err, found)
+		}
+		return
+	}
+	if err != nil || !found || value != id {
+		t.Fatalf("cache mismatch for %q: %v", id, err)
 	}
 }

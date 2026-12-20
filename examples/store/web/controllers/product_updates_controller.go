@@ -7,9 +7,12 @@ import (
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/web"
 )
+
+var patchFields = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount).Must()
 
 type ProductUpdatesController struct {
 	web.Controller
@@ -45,7 +48,7 @@ func (c *ProductUpdatesController) Update(ctx context.Context, id int64) (web.Re
 	if !ok {
 		return rejectPatch(400, "Invalid edit version."), nil
 	}
-	_, err = inventory.PatchProduct(ctx, c.DB, id, version, web.Edit(input, productFields))
+	_, err = inventory.PatchProduct(ctx, c.DB, id, version, web.Edit(input, patchFields))
 	if err != nil {
 		var issues model.Errors[inventory.Product]
 		if errors.As(err, &issues) {

@@ -60,6 +60,7 @@ github.com/mbriggs/grail/web.TestResourcePaths
 github.com/mbriggs/grail/web.TestResourceHelpers
 github.com/mbriggs/grail/web.TestResourceDeclarations
 github.com/mbriggs/grail/actioncable.TestHeartbeat
+github.com/mbriggs/grail/actioncable.TestPongDuringCommandHandoff
 github.com/mbriggs/grail/actioncable.TestSessionCheckInterval
 github.com/mbriggs/grail/actioncable.TestOriginAndProtocol
 github.com/mbriggs/grail/actioncable.TestRemoteSQLite
@@ -1010,7 +1011,7 @@ github.com/mbriggs/grail/examples/campfire/accounts.TestTransferRecheck
 github.com/mbriggs/grail/examples/campfire/accounts.TestTransferExpiry
 github.com/mbriggs/grail/examples/campfire/chat.TestDeviceExpiry
 github.com/mbriggs/grail/examples/campfire/chat.TestPushProviderResponses
-github.com/mbriggs/grail/examples/campfire/opengraph.TestArchiveCards
+github.com/mbriggs/grail/examples/campfire/opengraph.TestCardURLs
 github.com/mbriggs/grail/examples/campfire/web.TestUnverifiedMentions
 github.com/mbriggs/grail/publichttp.TestAddressPolicy
 github.com/mbriggs/grail/publichttp.TestLookupPolicy
@@ -1033,8 +1034,7 @@ github.com/mbriggs/grail/examples/campfire/web.TestUnfurlLink
 github.com/mbriggs/grail/richtext.TestAttachmentText
 github.com/mbriggs/grail/examples/campfire/opengraph.TestPreviewURLs
 github.com/mbriggs/grail/examples/campfire/chat.TestLinkPreview
-github.com/mbriggs/grail/richtext.TestImportAttachments
-github.com/mbriggs/grail/examples/campfire/chat.TestArchivedPreviews
+github.com/mbriggs/grail/examples/campfire/chat.TestUnsignedPreviews
 github.com/mbriggs/grail/examples/campfire/chat.TestMessageMediaType
 github.com/mbriggs/grail/examples/campfire/chat.TestAttachmentProbe
 github.com/mbriggs/grail/examples/campfire/chat.TestAttachmentSize
@@ -1280,6 +1280,7 @@ github.com/mbriggs/grail/examples/campfire.TestInvalidStartupTimeout
 github.com/mbriggs/grail/testdb.TestPostgresFixture
 github.com/mbriggs/grail/cache.TestConditionalWriteReply
 github.com/mbriggs/grail/schema.TestInspectCancellation
+github.com/mbriggs/grail/schema.TestPostgresInspectCancellation
 github.com/mbriggs/grail/migrate.TestSQLiteAtomicityAndLocking
 github.com/mbriggs/grail/record.TestEditorSchedule
 github.com/mbriggs/grail/job.TestLeaseSchedule
@@ -1476,7 +1477,7 @@ github.com/mbriggs/grail/cache.TestCounterWindowAfterLock
 github.com/mbriggs/grail/cache.TestDamagedValues
 github.com/mbriggs/grail/cache.TestDelayedLeaseReplacement
 github.com/mbriggs/grail/cache.TestEncryptedDisablesCompression
-github.com/mbriggs/grail/cache.TestEncryptedLegacyReadAndNewFormat
+github.com/mbriggs/grail/cache.TestEncryptedEntryFormat
 github.com/mbriggs/grail/cache.TestEncryptedSizeChange
 github.com/mbriggs/grail/cache.TestEntries
 github.com/mbriggs/grail/cache.TestFetch
@@ -1512,8 +1513,6 @@ github.com/mbriggs/grail/cache.TestPostgresDelayedLease
 github.com/mbriggs/grail/cache.TestPostgresEncryption
 github.com/mbriggs/grail/cache.TestPostgresLocal
 github.com/mbriggs/grail/cache.TestPostgresValues
-github.com/mbriggs/grail/cache.TestRailsPackedFraming
-github.com/mbriggs/grail/cache.TestRailsPackedStrings
 github.com/mbriggs/grail/cache.TestRailsRevisionLengths
 github.com/mbriggs/grail/cache.TestRailsRevisions
 github.com/mbriggs/grail/cache.TestRailsStrings
@@ -1763,7 +1762,7 @@ github.com/mbriggs/grail/examples/store/web/controllers.TestStockStatusAcrossPag
 github.com/mbriggs/grail/examples/store/web/controllers.TestVersionCannotBeAFile
 github.com/mbriggs/grail/internal/errtree.TestRollbackDiagnostics
 github.com/mbriggs/grail/internal/formkey.TestAlternatesIgnoreUnpermittedFields
-github.com/mbriggs/grail/internal/keyring.TestLegacyIDReadsAfterIDMigration
+github.com/mbriggs/grail/internal/keyring.TestKeyIdentifiers
 github.com/mbriggs/grail/internal/localpath.TestHeaderSafePaths
 github.com/mbriggs/grail/internal/sqlitefile.TestCreationPermissionsAndEmptyPath
 github.com/mbriggs/grail/internal/sqlitejob.TestClaimOrder
@@ -1885,6 +1884,7 @@ github.com/mbriggs/grail/job.TestExecSupervisorConfiguration
 github.com/mbriggs/grail/job.TestExpiredClaim
 github.com/mbriggs/grail/job.TestExpiredLeasesWithUnlimitedRetries
 github.com/mbriggs/grail/job.TestExpiryContention
+github.com/mbriggs/grail/job.TestExpiryAfterCapacityDrop
 github.com/mbriggs/grail/job.TestExpiryPlan
 github.com/mbriggs/grail/job.TestExpirySharedCapacity
 github.com/mbriggs/grail/job.TestExplicitPayloadDiscard
@@ -2146,7 +2146,7 @@ github.com/mbriggs/grail/record.TestUpsertComparisonPolicy
 github.com/mbriggs/grail/record.TestViewWrites
 github.com/mbriggs/grail/record.TestWallTimeChanges
 github.com/mbriggs/grail/record/core.TestSyncMissingChild
-github.com/mbriggs/grail/record/internal/assoc.TestFloatOwnerKeys
+github.com/mbriggs/grail/record/internal/assoc.TestEquivalentOwnerKeys
 github.com/mbriggs/grail/record/internal/assoc.TestKeyCapacity
 github.com/mbriggs/grail/record/internal/assoc.TestOwnerKeys
 github.com/mbriggs/grail/record/internal/assoc.TestThroughExclusion

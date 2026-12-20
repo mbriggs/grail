@@ -103,7 +103,7 @@ func FuzzButtonEscaping(f *testing.F) {
 func TestBrowserBoostButton(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	snapshot := boostViews(t, true)
-	handler, err := web.TrustProxies(web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler, err := web.TrustProxies(web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !web.IsHTTPS(r) || web.RemoteIP(r) != "192.0.2.10" {
 			http.Error(w, "missing proxy", 500)
 			return

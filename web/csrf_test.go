@@ -104,7 +104,7 @@ func TestMaskedSessionToken(t *testing.T) {
 }
 
 func TestDeleteForm(t *testing.T) {
-	h := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
 			testcases.WriteString(t, w, web.Token(r))
 			return
@@ -147,10 +147,10 @@ func FuzzFormProtection(f *testing.F) {
 		r.Header.Set("Cookie", "grail_csrf="+base64.RawURLEncoding.EncodeToString(secret))
 		w := httptest.NewRecorder()
 		method := ""
-		web.FormsWithLimit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		web.FormProtection{MaxBytes: 1024}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			method = r.Method
 			w.WriteHeader(http.StatusNoContent)
-		}), 1024).ServeHTTP(w, r)
+		})).ServeHTTP(w, r)
 		form, err := url.ParseQuery(body)
 		valid := func(s string) bool {
 			b, decodeStringErr := base64.RawURLEncoding.DecodeString(s)

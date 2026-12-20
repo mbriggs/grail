@@ -68,7 +68,7 @@ func TestPackingDesk(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
 	log := cable.SQLite{DB: db}
-	mug, err := (ProductInput{Name: "Mug", InventoryCount: 5}).Save(ctx, db, 0)
+	mug, err := Products.Create(ctx, db, Products.Name.Set("Mug"), Products.InventoryCount.Set(5))
 	if err != nil {
 		t.Fatal(err)
 	}

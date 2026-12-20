@@ -30,17 +30,12 @@ func (e Encryptor[T]) GoString() string { return e.String() }
 
 // Encrypt uses padded Base64. A zero expiration gives the token no deadline.
 func (e *Encryptor[T]) Encrypt(value T, expiresAt time.Time) (string, error) {
-	return e.encrypt(value, expiresAt, base64.StdEncoding, false)
+	return e.encrypt(value, expiresAt, base64.StdEncoding)
 }
 
 // EncryptURL uses unpadded URL-safe Base64.
 func (e *Encryptor[T]) EncryptURL(value T, expiresAt time.Time) (string, error) {
-	return e.encrypt(value, expiresAt, base64.RawURLEncoding, false)
-}
-
-// EncryptLegacy uses nested Base64 JSON metadata for Action Dispatch cookies.
-func (e *Encryptor[T]) EncryptLegacy(value T, expiresAt time.Time) (string, error) {
-	return e.encrypt(value, expiresAt, base64.StdEncoding, true)
+	return e.encrypt(value, expiresAt, base64.RawURLEncoding)
 }
 
 const (
@@ -48,11 +43,11 @@ const (
 	tagSize = 16
 )
 
-func (e *Encryptor[T]) encrypt(value T, expiresAt time.Time, enc *base64.Encoding, legacy bool) (string, error) {
+func (e *Encryptor[T]) encrypt(value T, expiresAt time.Time, enc *base64.Encoding) (string, error) {
 	if e == nil || e.keys.Empty() {
 		return "", ErrEncryptionKey
 	}
-	data, err := marshal(value, e.purpose, expiresAt, legacy)
+	data, err := marshal(value, e.purpose, expiresAt)
 	if err != nil {
 		return "", err
 	}

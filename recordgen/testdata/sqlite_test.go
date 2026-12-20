@@ -175,7 +175,7 @@ func TestGraph(t *testing.T) {
 	defer cancel()
 	db := openCatalog(t)
 	db.SetMaxOpenConns(1)
-	rows, err := People.Order(People.ID.Asc()).Preload(People.Aliases, People.Profile.Preload(Profiles.Person), People.PostsByEditor, People.PostsByAuthor).All(ctx, db)
+	rows, err := sqlite.RelationOf(People.Collection).Order(People.ID.Asc()).Preload(People.Aliases, People.Profile.Preload(Profiles.Person), People.PostsByEditor, People.PostsByAuthor).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,11 +186,11 @@ func TestGraph(t *testing.T) {
 		t.Fatal("integer parent must match both text spellings", rows)
 	}
 	checkPreloadRevision(t, rows[1].PostsByEditor[0])
-	rooms, err := Rooms.Preload(Rooms.Subscriptions).All(ctx, db)
+	rooms, err := sqlite.RelationOf(Rooms.Collection).Preload(Rooms.Subscriptions).All(ctx, db)
 	if err != nil || len(rooms) != 1 || len(rooms[0].Subscriptions) != 2 {
 		t.Fatal("NOCASE parent must match both binary spellings", rooms, err)
 	}
-	children, err := Attachments.Order(Attachments.ID.Asc()).Preload(Attachments.Asset).All(ctx, db)
+	children, err := sqlite.RelationOf(Attachments.Collection).Order(Attachments.ID.Asc()).Preload(Attachments.Asset).All(ctx, db)
 	if err != nil || len(children) != 3 || children[0].Asset == nil || children[1].Asset != nil || children[0].Asset != children[2].Asset {
 		t.Fatal(children, err)
 	}
@@ -208,7 +208,7 @@ func TestParentKeyIdentity(t *testing.T) {
 	if n, err := attached.DeleteAll(ctx, tx); err != nil || n != 2 {
 		t.Fatal("scope followed a reused key buffer", n, err)
 	}
-	accounts, err := Accounts.Order(Accounts.ID.Asc()).Preload(Accounts.Invoices).All(ctx, tx)
+	accounts, err := sqlite.RelationOf(Accounts.Collection).Order(Accounts.ID.Asc()).Preload(Accounts.Invoices).All(ctx, tx)
 	if err != nil || len(accounts) != 2 || accounts[0].ID != "01" || len(accounts[0].Invoices) != 0 || len(accounts[1].Invoices) != 1 {
 		t.Fatal(accounts, err)
 	}
@@ -226,7 +226,7 @@ func TestParentKeyIdentity(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	path := Users.RoomsThroughMemberships
-	rows, err := Users.Order(Users.ID.Asc()).Preload(Users.Memberships, path).All(ctx, tx)
+	rows, err := sqlite.RelationOf(Users.Collection).Order(Users.ID.Asc()).Preload(Users.Memberships, path).All(ctx, tx)
 	if err != nil || len(rows) != 2 {
 		t.Fatal(rows, err)
 	}
@@ -278,7 +278,7 @@ func TestBatchKeyStorage(t *testing.T) {
 	for _, ranges := range []bool{false, true} {
 		ids = nil
 		opts.UseRanges = ranges
-		err := s.InBatches(t.Context(), db, opts, func(page sqlite.Relation[Spelling]) error {
+		err := s.InBatches(t.Context(), db, opts, func(page sqlite.Collection[Spelling]) error {
 			rows, err := page.All(t.Context(), db)
 			if err != nil || len(rows) != 1 {
 				t.Fatal(ranges, rows, err)
@@ -292,6 +292,8 @@ func TestBatchKeyStorage(t *testing.T) {
 }
 
 type indexDB = sqlite.DB
+
+func relationOf[T any](s sqlite.Collection[T]) sqlite.Relation[T] { return sqlite.RelationOf(s) }
 
 func TestNamedIndexes(t *testing.T) {
 	db := openCatalog(t)
@@ -401,18 +403,18 @@ func TestNullableKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := Labels.Contains(ctx, tx, a); err != nil || !ok {
+	if ok, err := sqlite.RelationOf(Labels.Collection).Contains(ctx, tx, a); err != nil || !ok {
 		t.Errorf("membership: %t, %v", ok, err)
 	}
-	others := Labels.Excluding(a)
+	others := sqlite.RelationOf(Labels.Collection).Excluding(a)
 	*a.Code = "b"
 	if other, err := others.Sole(ctx, tx); err != nil || other.Code == nil || *other.Code != "b" {
 		t.Errorf("exclusion: %v, %v", other, err)
 	}
-	if _, err := Labels.Contains(ctx, tx, Label{}); err == nil {
+	if _, err := sqlite.RelationOf(Labels.Collection).Contains(ctx, tx, Label{}); err == nil {
 		t.Fatal("accepted NULL membership")
 	}
-	if _, err := Labels.Excluding(Label{}).DeleteAll(ctx, tx); err == nil {
+	if _, err := sqlite.RelationOf(Labels.Collection).Excluding(Label{}).DeleteAll(ctx, tx); err == nil {
 		t.Fatal("accepted NULL exclusion")
 	}
 	if err := Labels.FindEach(ctx, tx, record.BatchOptions[Label]{}, func(*Label) error {
@@ -421,7 +423,7 @@ func TestNullableKey(t *testing.T) {
 	}); err == nil {
 		t.Fatal("missing cursor error")
 	}
-	grouped := Labels.Where(Labels.Name.IsNull()).GroupBy(Labels.Code)
+	grouped := sqlite.RelationOf(Labels.Collection).Where(Labels.Name.IsNull()).GroupBy(arel.ColumnOf(Labels.Code))
 	if n, err := grouped.UpdateAll(ctx, tx, Labels.Name.Set("changed")); err != nil || n != 2 {
 		t.Errorf("grouped write: %d, %v", n, err)
 	}
@@ -445,16 +447,16 @@ func TestCalendarDay(t *testing.T) {
 		t.Fatal(err)
 	}
 	key := Holiday{Day: at}
-	if ok, err := Holidays.Contains(ctx, tx, key); err != nil || !ok {
+	if ok, err := sqlite.RelationOf(Holidays.Collection).Contains(ctx, tx, key); err != nil || !ok {
 		t.Errorf("calendar membership: %t, %v", ok, err)
 	}
-	if ok, err := Holidays.Order(Holidays.Day.Asc()).Limit(1).Contains(ctx, tx, key); err != nil || ok {
+	if ok, err := sqlite.RelationOf(Holidays.Collection).Order(Holidays.Day.Asc()).Limit(1).Contains(ctx, tx, key); err != nil || ok {
 		t.Errorf("paged membership: %t, %v", ok, err)
 	}
-	if other, err := Holidays.Excluding(key).Sole(ctx, tx); err != nil || other.Name != "eve" {
+	if other, err := sqlite.RelationOf(Holidays.Collection).Excluding(key).Sole(ctx, tx); err != nil || other.Name != "eve" {
 		t.Errorf("calendar exclusion: %v, %v", other, err)
 	}
-	if rows, err := Holidays.FindMany(ctx, tx, Holidays.Key(at), Holidays.Key(at.UTC())); err != nil || len(rows) != 2 || rows[0].Name != "new year" || rows[1].Name != "eve" {
+	if rows, err := sqlite.RelationOf(Holidays.Collection).FindMany(ctx, tx, Holidays.Key(at), Holidays.Key(at.UTC())); err != nil || len(rows) != 2 || rows[0].Name != "new year" || rows[1].Name != "eve" {
 		t.Errorf("calendar keys: %v, %v", rows, err)
 	}
 	if err := Holidays.FindInBatches(ctx, tx, record.BatchOptions[Holiday]{}, func([]Holiday) error {
@@ -477,7 +479,7 @@ func TestCalendarDay(t *testing.T) {
 	// Compare a holiday's day in a different row scope from the visit.
 	holiday := Holidays.Where(Holidays.Name.Eq("new year"))
 	holidayDay := arel.Scalar[*Visit](Holidays.Day.SelectFrom(holiday))
-	visit, err := p.Where(holidayDay.Eq(at), p.CreatedOn.Expr().EqExpr(holidayDay)).Sole(ctx, tx)
+	visit, err := p.Where(holidayDay.Eq(at), arel.SQLiteDateColumn[*Visit](p.CreatedOn.Name()).Expr().EqExpr(holidayDay)).Sole(ctx, tx)
 	if err != nil || visit.ID != row.ID {
 		t.Fatal(visit, err)
 	}
@@ -505,11 +507,11 @@ func TestRailsTimestampColumns(t *testing.T) {
 	if err != nil || !row.CreatedAt.Equal(at) || !row.UpdatedAt.Equal(at) || row.SeenAt == nil || !row.SeenAt.Equal(at.Truncate(time.Millisecond)) {
 		t.Fatal(row, err)
 	}
-	person, err := People.Preload(People.Readings).Where(People.ID.Eq(1)).Sole(ctx, tx)
+	person, err := sqlite.RelationOf(People.Collection).Preload(People.Readings).Where(People.ID.Eq(1)).Sole(ctx, tx)
 	if err != nil || len(person.Readings) != 1 || !person.Readings[0].CreatedAt.Equal(at) {
 		t.Fatal(person, err)
 	}
-	stamp, err := sqlite.Pick(ctx, tx, Readings.CreatedAt.Max().SelectFrom(Readings))
+	stamp, err := sqlite.Pick(ctx, tx, arel.ColumnOf(Readings.CreatedAt).Expr().Max().SelectFrom(Readings))
 	if err != nil || !stamp.Equal(at) {
 		t.Fatal(stamp, err)
 	}
@@ -530,7 +532,7 @@ func TestRailsTimestampColumns(t *testing.T) {
 	}
 }
 
-// A legacy application binding time.Now directly through database/sql gets
+// Binding time.Now directly through database/sql yields
 // modernc's default time.Time.String representation, including m=.
 func TestDriverTimestampColumns(t *testing.T) {
 	ctx := t.Context()
@@ -543,7 +545,7 @@ func TestDriverTimestampColumns(t *testing.T) {
 	if err != nil || !row.CreatedAt.Equal(at) || row.SeenAt == nil || !row.SeenAt.Equal(at) {
 		t.Fatal(row, err)
 	}
-	stamp, err := sqlite.Pick(ctx, tx, Readings.UpdatedAt.Max().SelectFrom(Readings))
+	stamp, err := sqlite.Pick(ctx, tx, arel.ColumnOf(Readings.UpdatedAt).Expr().Max().SelectFrom(Readings))
 	if err != nil || !stamp.Equal(at) {
 		t.Fatal(stamp, err)
 	}

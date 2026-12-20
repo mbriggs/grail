@@ -85,7 +85,7 @@ func TestOrderStates(t *testing.T) {
 		}
 		trace = append(trace, numbers)
 	}
-	s, c := Orders.Stage, Orders.Carrier
+	s, c := arel.ColumnOf(Orders.Stage), arel.ColumnOf(Orders.Carrier)
 	match(s.Eq(stages["shipped"]), c.Eq(carriers["courier"]))
 	match(s.IsDistinctFrom(stages["shipped"]), c.IsDistinctFrom(carriers["courier"]))
 	match(s.IsNull(), c.IsNull())

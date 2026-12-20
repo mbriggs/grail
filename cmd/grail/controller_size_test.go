@@ -5,10 +5,6 @@ import (
 	"testing"
 )
 
-func scaffoldModes() []struct{ sqlite, compact bool } {
-	return []struct{ sqlite, compact bool }{{}, {sqlite: true}, {compact: true}, {sqlite: true, compact: true}}
-}
-
 func TestControllerSize(t *testing.T) {
 	cfg := packages{
 		Records: []recordPackage{
@@ -19,8 +15,7 @@ func TestControllerSize(t *testing.T) {
 		},
 		owners: map[string]int{"": 0, "products": 1, "people": 2, "rooms": 3},
 	}
-	for _, mode := range scaffoldModes() {
-		sqlite, compact := mode.sqlite, mode.compact
+	for _, sqlite := range []bool{false, true} {
 		for _, fields := range [][]string{
 			{"name:string", "inventory_count:integer"},
 			{"total:decimal:uniq", "external_id:uuid:uniq", "lock_version:integer"},
@@ -37,7 +32,7 @@ func TestControllerSize(t *testing.T) {
 				"address:references", "route:references", "shelf:references", "parcel:references", "lock_version:integer"},
 			{"active:boolean", "email:string", "delivery_on:date", "bio:text", "lock_version:integer"},
 		} {
-			r := resource{SQLite: sqlite, Compact: compact, Module: "example.org/shop", Package: "domain", Domain: "domain", Scope: "item", Table: "items", Model: "Item", Controller: "Items", Relation: "Items"}
+			r := resource{SQLite: sqlite, Module: "example.org/shop", Package: "domain", Domain: "domain", Scope: "item", Table: "items", Model: "Item", Controller: "Items", Relation: "Items"}
 			if err := r.bindFields(fields, cfg); err != nil {
 				t.Fatal(err)
 			}
@@ -46,7 +41,7 @@ func TestControllerSize(t *testing.T) {
 				t.Fatal(err)
 			}
 			lines := bytes.Count(src, []byte("\n"))
-			t.Logf("sqlite=%v compact=%v %v: %d lines", sqlite, compact, fields, lines)
+			t.Logf("sqlite=%v %v: %d lines", sqlite, fields, lines)
 			if lines >= 75 {
 				t.Errorf("expected fewer than 75 controller lines, got %d\n%s", lines, src)
 			}
@@ -82,11 +77,10 @@ func checkReferenceInput(t *testing.T, r resource, controller []byte) {
 // the detail view. In particular the request test must follow the form.
 func TestScaffoldColumnEdits(t *testing.T) {
 	cfg := packages{Records: []recordPackage{{Package: "domain", Output: "domain/records.gen.go"}}, owners: map[string]int{"": 0}}
-	for _, mode := range scaffoldModes() {
-		sqlite, compact := mode.sqlite, mode.compact
+	for _, sqlite := range []bool{false, true} {
 		render := func(name string, fields ...string) []byte {
 			t.Helper()
-			r := resource{SQLite: sqlite, Compact: compact, Module: "example.org/shop", Package: "domain", Domain: "domain", Scope: "item", Table: "items", Model: "Item", Controller: "Items", Relation: "Items"}
+			r := resource{SQLite: sqlite, Module: "example.org/shop", Package: "domain", Domain: "domain", Scope: "item", Table: "items", Model: "Item", Controller: "Items", Relation: "Items"}
 			if err := r.bindFields(fields, cfg); err != nil {
 				t.Fatal(err)
 			}
@@ -105,7 +99,7 @@ func TestScaffoldColumnEdits(t *testing.T) {
 			}
 			changed := !bytes.Equal(before, after)
 			if changed != (name == "model" || name == "show.html") {
-				t.Errorf("sqlite=%v compact=%v: %s changed=%v", sqlite, compact, name, changed)
+				t.Errorf("sqlite=%v: %s changed=%v", sqlite, name, changed)
 			}
 		}
 	}

@@ -70,10 +70,10 @@ func TestEncryptedCookie(t *testing.T) {
 	}
 }
 
-// Action Dispatch passes JSON bytes through MessageEncryptor::NullSerializer.
+// Active Support uses its JSON serializer for both metadata and value.
 func TestRailsCookie(t *testing.T) {
 	// #nosec G101 -- Fixed Rails fixture generated with the test key below.
-	const token = "FuL3m5E4GMYUvZHw0CV717+wdC4xabocMNIXra51xR3dosmr8MtXDZYkZrOR5JXOK3PMga1P1Z6ToRFl1HKbKfTAktSS4Ka0ydlUCn3DNc53sngz6ewY6q2LUcwtBN23rjbu--m8iqLswLop+XdU80--Nt2ojMC05Jrv4AiDaaaz7Q=="
+	const token = "GKDqfcdkoow2f8aw2eFNYyArFzuufskWOuEcIbhpzC0ATd0+nSLOvGoCSJ/Lhwu66GHuRQyUZ22pFA==--PHxcxM3OgOQ/3fnb--fPYRGdIkNN+xN7tqkFOBGw=="
 	c, err := NewEncryptedCookie[string]("notice", bytes.Repeat([]byte("x"), 32))
 	if err != nil {
 		t.Fatal(err)
@@ -96,9 +96,10 @@ func TestRailsReadsGoCookie(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := testcases.Ruby(t.Context(), "-I"+lib, "-ractive_support", "-ractive_support/message_encryptor", "-ruri", "-e", `
-reader = ActiveSupport::MessageEncryptor.new("x"*32, cipher: "aes-256-gcm", serializer: ActiveSupport::MessageEncryptor::NullSerializer)
+ActiveSupport::Messages::Metadata.use_message_serializer_for_metadata = true
+reader = ActiveSupport::MessageEncryptor.new("x"*32, cipher: "aes-256-gcm", serializer: :json)
 data = reader.decrypt_and_verify(URI.decode_www_form_component(STDIN.read), purpose: "cookie.__Host-notice")
-abort "bad value" unless JSON.parse(data) == "private"`)
+abort "bad value" unless data == "private"`)
 	cmd.Stdin = strings.NewReader(w.Result().Cookies()[0].Value)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))

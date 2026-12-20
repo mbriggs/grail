@@ -23,17 +23,19 @@ Choose where to do the work by asking what would happen if the process stopped j
 In the [SQLite shop](/guides/shop), create `domain/import_test.go`. Pass the same transaction handle to `Save` and `AfterCommit`. A callback registered on the pool runs immediately because the pool has no way to know which transaction you mean.
 
 ```go
-package domain
+package domain_test
 
 import (
 	"context"
 	"testing"
 
+	"example.com/shop/domain"
+	"example.com/shop/domain/product"
 	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
-func importProduct(ctx context.Context, db sqlite.DB, in ProductInput, count func()) error {
+func importProduct(ctx context.Context, db sqlite.DB, in product.Input, count func()) error {
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		if _, err := in.Save(ctx, tx, 0); err != nil {
 			return err
@@ -49,7 +51,7 @@ func TestImport(t *testing.T) {
 	batch := func(names ...string) error {
 		return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 			for _, name := range names {
-				in := ProductInput{Name: name, InventoryCount: 1}
+				in := product.Input{Name: name, InventoryCount: 1}
 				if err := importProduct(ctx, tx, in, func() { imported++ }); err != nil {
 					return err
 				}
@@ -63,7 +65,7 @@ func TestImport(t *testing.T) {
 	if err := batch("Cup", ""); err == nil {
 		t.Fatal("accepted a blank name")
 	}
-	if found, err := Products.Exists(ctx, db); err != nil || found || imported != 0 {
+	if found, err := domain.Products.Exists(ctx, db); err != nil || found || imported != 0 {
 		t.Fatalf("rollback: found %v, counted %d, error %v", found, imported, err)
 	}
 	if err := batch("Cup", "Plate"); err != nil {
@@ -97,6 +99,8 @@ import (
 	"context"
 	"testing"
 
+	"example.com/shop/domain"
+	"example.com/shop/domain/product"
 	"example.com/shop/internal/testapp"
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/record"

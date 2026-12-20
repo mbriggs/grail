@@ -146,7 +146,7 @@ func (p Photos) Sweep(ctx context.Context, before time.Time) error {
 			}
 			return p.disk().Remove(ctx, key)
 		})
-	}, "256.png", "256-v2.png")
+	})
 }
 
 // ServeHTTP mounts at GET /photos/{token}. Each request verifies the

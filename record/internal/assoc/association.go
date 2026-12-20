@@ -7,7 +7,7 @@ import (
 	"slices"
 
 	"github.com/mbriggs/grail/arel"
-	"github.com/mbriggs/grail/internal/keycmp"
+
 	"github.com/mbriggs/grail/record/internal/batch"
 	"github.com/mbriggs/grail/record/internal/identity"
 )
@@ -308,7 +308,7 @@ func UniqueKeys[T any](owners []T, read func(T) []arel.Argument) ([][]arel.Argum
 		if len(key) == 0 {
 			continue
 		}
-		hash := keycmp.Hash(key)
+		hash := arel.HashArguments(key)
 		for slot := buckets[hash]; slot != 0; slot = previous[slot-1] {
 			if slices.EqualFunc(keys[slot-1], key, arel.Argument.Equal) {
 				slots[i] = slot
@@ -461,7 +461,7 @@ func (a Association[T, R, D, Q]) Excluding(rows ...R) Association[T, R, D, Q] {
 	return a.Where(identity.Rows(a.target.Schema, rows))
 }
 
-func (a Association[T, R, D, Q]) ExcludingQuery(src arel.Source[*R]) Association[T, R, D, Q] {
+func (a Association[T, R, D, Q]) ExcludingQuery(src arel.Scope[*R]) Association[T, R, D, Q] {
 	return a.Where(identity.Query(a.target.Schema, src))
 }
 

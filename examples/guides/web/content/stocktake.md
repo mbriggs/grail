@@ -1,32 +1,25 @@
-# Work with compact records
+# Count stock across the depot
 
 A depot manager needs a list of empty shelves and a total for the whole
 depot. Build both in a small app where you can change the stock rules
 without recompiling the generated records.
 
-## Choose a layout {#layout}
+## Find the input and the records {#layout}
 
-Start with the [ordinary shop](/guides/shop) if you want to load a
-product and [its reviews](/guides/reviews) together. That scaffold
-generates associations and preloads.
-
-Use `--compact` when you mostly filter and save records and write SQL
-for reports. It generates a smaller set of methods and gives each
-resource its own input and controller packages. Both layouts keep the
-database’s foreign keys.
+Grail gives each resource its own input and controller packages. To load related records together, enable associations as shown in the [reviews guide](/guides/reviews).
 
 In a new terminal, start in the [Grail checkout](/guides/shop#requirements).
 Use a fresh directory next to it. Leave the shop as it is.
 
 ```bash
-go run ./cmd/grail new --sqlite --compact --module example.com/depot --source "$PWD" ../depot
+go run ./cmd/grail new --sqlite --module example.com/depot --source "$PWD" ../depot
 cd ../depot
 bin/grail generate scaffold Product name:string inventory_count:integer
 bin/grail db:prepare
 go test -count=1 -v ./web -run '^TestProducts$'
 ```
 
-Open `grail.json`. The `domain` package has `"compact": true`. Follow a
+Open `grail.json`. Find the output path for the `domain` package. Follow a
 product from the form to the database.
 
 | File | What to look for |
@@ -155,7 +148,7 @@ app. Use a local role that can create databases and choose an unused
 test database name. Open a new terminal in the Grail checkout.
 
 ```bash
-go run ./cmd/grail new --compact --module example.com/depot --source "$PWD" ../pgdepot
+go run ./cmd/grail new --module example.com/depot --source "$PWD" ../pgdepot
 cd ../pgdepot
 bin/grail generate scaffold Product name:string inventory_count:integer
 cp ../depot/domain/queries.sql domain/

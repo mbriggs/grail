@@ -128,7 +128,7 @@ func (s StoreFor[T, D]) TouchFields(ctx context.Context, db D, keys []any, optio
 }
 
 // TouchWhere advances timestamps and lock versions in one filtered UPDATE.
-func (s StoreFor[T, D]) TouchWhere(ctx context.Context, db D, scope arel.Source[*T], options ...TouchOptions[T]) ([]T, error) {
+func (s StoreFor[T, D]) TouchWhere(ctx context.Context, db D, scope arel.Scope[*T], options ...TouchOptions[T]) ([]T, error) {
 	if scope == nil {
 		return nil, fmt.Errorf("%s: missing touch scope", s.table)
 	}
@@ -143,5 +143,5 @@ func (s StoreFor[T, D]) TouchWhere(ctx context.Context, db D, scope arel.Source[
 	if err != nil {
 		return nil, err
 	}
-	return s.updateWhere(ctx, db, scope.Query(), fields)
+	return s.updateWhere(ctx, db, arel.Query(scope), fields)
 }

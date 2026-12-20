@@ -27,13 +27,13 @@ func TestRailsEncryption(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, token := range []string{
-		"Q6Gggzu_Je0frbLm05EEI9qQ--vlXuwvBa_GAwBAvuAKMiJVQtXh-ZV_pEj4ccIdxW6L1qLXa6hHfrzVX-fdt74_mfrzAGX3SuN1--UO5kQ0ibQO21g2oY--2xA6qnuGJRIX8RgoW_khmA",
-		"MI6ZMp70n9RZB0CHohPFQBjX0NgC9/rj3buI+99gHz6Bfw3ldCaQHz5+imK2PAkhtUa3bv5/BAEjbqb4z2QkIRPjY9YvFph/naxw07rg3HM4UpN5Hg==--0EL80q+LwOpTSD3V--3kmDiHqyX00Jdgpyf2ozbA==",
-	} {
-		if got, err := e.Decrypt(token); err != nil || got != "rooms" {
-			t.Fatal(got, err)
-		}
+	const current = "Q6Gggzu_Je0frbLm05EEI9qQ--vlXuwvBa_GAwBAvuAKMiJVQtXh-ZV_pEj4ccIdxW6L1qLXa6hHfrzVX-fdt74_mfrzAGX3SuN1--UO5kQ0ibQO21g2oY--2xA6qnuGJRIX8RgoW_khmA"
+	const nested = "MI6ZMp70n9RZB0CHohPFQBjX0NgC9/rj3buI+99gHz6Bfw3ldCaQHz5+imK2PAkhtUa3bv5/BAEjbqb4z2QkIRPjY9YvFph/naxw07rg3HM4UpN5Hg==--0EL80q+LwOpTSD3V--3kmDiHqyX00Jdgpyf2ozbA=="
+	if got, err := e.Decrypt(current); err != nil || got != "rooms" {
+		t.Fatal(got, err)
+	}
+	if _, err := e.Decrypt(nested); !errtree.Exact(err, ErrInvalid) {
+		t.Fatal("accepted nested metadata", err)
 	}
 	if _, err := DeriveKey(key, ""); err == nil {
 		t.Fatal("empty salt")
@@ -70,7 +70,7 @@ func TestEncryption(t *testing.T) {
 	if _, err := next.Decrypt(first); !errtree.Exact(err, ErrInvalid) {
 		t.Fatal(err)
 	}
-	for _, write := range []func(string, time.Time) (string, error){both.Encrypt, both.EncryptURL, both.EncryptLegacy} {
+	for _, write := range []func(string, time.Time) (string, error){both.Encrypt, both.EncryptURL} {
 		token, err := write(text, time.Time{})
 		if err != nil {
 			t.Fatal(err)
@@ -112,7 +112,7 @@ func TestRailsReadsGoEncryption(t *testing.T) {
 	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
 	e, _ := NewEncryptor[string]("stream", bytes.Repeat([]byte("x"), 32))
 	var input strings.Builder
-	for _, write := range []func(string, time.Time) (string, error){e.Encrypt, e.EncryptURL, e.EncryptLegacy} {
+	for _, write := range []func(string, time.Time) (string, error){e.Encrypt, e.EncryptURL} {
 		value, err := write("rooms", time.Now().Add(time.Hour))
 		if err != nil {
 			t.Fatal(err)
@@ -121,7 +121,7 @@ func TestRailsReadsGoEncryption(t *testing.T) {
 	}
 	cmd := testcases.Ruby(t.Context(), "-I"+lib, "-ractive_support", "-ractive_support/message_encryptor", "-e", `
 ActiveSupport::Messages::Metadata.use_message_serializer_for_metadata = true
-[false,true,false].each do |url|
+[false,true].each do |url|
   reader = ActiveSupport::MessageEncryptor.new("x"*32, cipher: "aes-256-gcm", serializer: JSON, url_safe: url)
   abort "bad value" unless reader.decrypt_and_verify(STDIN.readline.chomp, purpose: "stream") == "rooms"
 end`)
@@ -180,7 +180,7 @@ func FuzzDecrypt(f *testing.F) {
 		}
 		// Round-trip valid UTF-8 strings across all three JSON-backed encodings.
 		if utf8.ValidString(s) {
-			for _, write := range []func(string, time.Time) (string, error){e.Encrypt, e.EncryptURL, e.EncryptLegacy} {
+			for _, write := range []func(string, time.Time) (string, error){e.Encrypt, e.EncryptURL} {
 				tok, err := write(s, time.Time{})
 				if err != nil {
 					t.Fatal(err)

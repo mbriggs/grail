@@ -125,7 +125,7 @@ func TestShop(t *testing.T) {
 		probe.calls = 0
 	}
 	// Resolve the requested page in batches. Let the database map SKU spellings.
-	orders, err := o.Where(o.TenantID.Eq(1)).Order(o.ID.Asc()).Preload(o.OrderLines.Order(l.LineNo.Asc())).All(ctx, probe)
+	orders, err := records.RelationOf(o.Where(o.TenantID.Eq(1)).Order(o.ID.Asc())).Preload(o.OrderLines.Order(l.LineNo.Asc())).All(ctx, probe)
 	must(err)
 	var ids, orderIDs []int64
 	for _, order := range orders {
@@ -140,7 +140,7 @@ func TestShop(t *testing.T) {
 	tenant := arel.Ref[*f.OrderLine]("p", p.TenantID)
 	sku := arel.Ref[*f.OrderLine]("p", p.SKU)
 	product := arel.Ref[*f.OrderLine]("p", p.Title)
-	joinProduct := arel.JoinOn(p.Where(p.Listed.Eq(1)).As("p"), tenant.EqExpr(l.TenantID.Expr()), sku.EqExpr(l.SKU.Expr())).Left()
+	joinProduct := arel.JoinOn(p.Where(p.Listed.Eq(1)).As("p"), tenant.EqExpr(arel.ColumnOf(l.TenantID).Expr()), sku.EqExpr(arel.ColumnOf(l.SKU).Expr())).Left()
 	lines := l.Where(l.TenantID.Eq(1)).Join(joinProduct).Order(l.OrderID.Asc(), l.LineNo.Asc())
 	batch := lines.Where(l.OrderID.In(orderIDs...))
 	type item struct {
@@ -148,7 +148,7 @@ func TestShop(t *testing.T) {
 		title       *string
 	}
 	items, err := records.Pluck(ctx, probe, arel.SelectInto(batch,
-		arel.Into(l.OrderID, func(x *item) *int64 { return &x.order }), arel.Into(l.LineNo, func(x *item) *int64 { return &x.line }),
+		arel.Into(arel.ColumnOf(l.OrderID), func(x *item) *int64 { return &x.order }), arel.Into(arel.ColumnOf(l.LineNo), func(x *item) *int64 { return &x.line }),
 		arel.IntoNull(product, func(x *item) **string { return &x.title })))
 	must(err)
 	if len(items) != len(want) || items[2].title != nil {
@@ -172,14 +172,14 @@ func TestShop(t *testing.T) {
 	orderID := arel.Ref[*f.OrderLine]("o", o.ID)
 	owner := arel.Ref[*f.OrderLine]("o", o.CustomerID)
 	buyer := arel.Ref[*f.OrderLine]("c", c.Name)
-	q := lines.Join(arel.JoinOn(o.As("o"), arel.Ref[*f.OrderLine]("o", o.TenantID).EqExpr(l.TenantID.Expr()), orderID.EqExpr(l.OrderID.Expr()))).
-		Join(arel.JoinOn(c.As("c"), arel.Ref[*f.OrderLine]("c", c.TenantID).EqExpr(l.TenantID.Expr()), arel.Ref[*f.OrderLine]("c", c.ID).EqExpr(owner)))
+	q := lines.Join(arel.JoinOn(o.As("o"), arel.Ref[*f.OrderLine]("o", o.TenantID).EqExpr(arel.ColumnOf(l.TenantID).Expr()), orderID.EqExpr(arel.ColumnOf(l.OrderID).Expr()))).
+		Join(arel.JoinOn(c.As("c"), arel.Ref[*f.OrderLine]("c", c.TenantID).EqExpr(arel.ColumnOf(l.TenantID).Expr()), arel.Ref[*f.OrderLine]("c", c.ID).EqExpr(owner)))
 	type joined struct {
 		row
 		value *string
 	}
 	rows, err := records.Pluck(ctx, probe, arel.SelectInto(q,
-		arel.Into(l.OrderID, func(x *joined) *int64 { return &x.order }), arel.Into(l.LineNo, func(x *joined) *int64 { return &x.line }),
+		arel.Into(arel.ColumnOf(l.OrderID), func(x *joined) *int64 { return &x.order }), arel.Into(arel.ColumnOf(l.LineNo), func(x *joined) *int64 { return &x.line }),
 		arel.Into(buyer, func(x *joined) *string { return &x.buyer }), arel.IntoNull(product, func(x *joined) **string { return &x.value })))
 	must(err)
 	got = nil
@@ -208,7 +208,7 @@ func TestShop(t *testing.T) {
 	check("view", read(0, 10), 1)
 	check("pages", append(read(0, 1), read(1, 2)...), 2)
 	notes := f.OrderNotes
-	target := notes.Where(notes.TenantID.Eq(1), notes.ID.Eq(7))
+	target := records.RelationOf(notes.Where(notes.TenantID.Eq(1), notes.ID.Eq(7)))
 	current, err := target.Sole(ctx, db)
 	must(err)
 	if current.Note != nil || current.ID == nil || *current.ID != 7 {

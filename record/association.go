@@ -81,6 +81,6 @@ func (q Relation[T]) Excluding(rows ...T) Relation[T] {
 }
 
 // ExcludingQuery excludes the keys of a scope in the same SQL statement.
-func (q Relation[T]) ExcludingQuery(src arel.Source[*T]) Relation[T] {
+func (q Relation[T]) ExcludingQuery(src arel.Scope[*T]) Relation[T] {
 	return q.Where(identity.Query(q.batches, src))
 }

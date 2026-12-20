@@ -1,12 +1,6 @@
 <%$controller := printf "%sController" .Controller%>
-<%$base := "ApplicationController"%>
-<%$action := .Controller%>
-<%$input := printf "domain.%sInput" .Model%>
-<%if .Compact%>
-<%$base = "controllers.ApplicationController"%>
-<%$action = "Actions"%>
-<%end%>
-<%if .SeparateInput%><%$input = printf "%s.Input" .InputPackage%><%end%>
+<%$base := "controllers.ApplicationController"%>
+<%$input := printf "%s.Input" .InputPackage%>
 package <%.ControllerPackage%>
 
 import (
@@ -15,8 +9,8 @@ import (
  <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/mbriggs/grail/record"<%end%><%end%>
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
- <%if .SeparateInput%>"<%.Module%>/<%.Domain%>/<%.InputPackage%>"<%end%>
- <%if .Compact%>"<%.Module%>/web/controllers"<%end%>
+ "<%.Module%>/<%.Domain%>/<%.InputPackage%>"
+ "<%.Module%>/web/controllers"
  "github.com/mbriggs/grail/web"
 )
 
@@ -25,7 +19,7 @@ type <%$controller%> struct { <%$base%> }
 var <%.Scope%>Fields=web.RecordForm[domain.<%.Model%>,<%$input%>]("<%.Scope%>")
 var <%.Scope%>Forms = web.FormPages("<%.Table%>", (*<%$controller%>).Show, <%.Scope%>Fields)<%if .LockType%>.WithConflict(<%if .SQLite%>sqlite<%else%>record<%end%>.ErrStale)<%end%>
 
-func <%$action%>(app <%$base%>, collection string) web.Actions {
+func Actions(app <%$base%>, collection string) web.Actions {
  c:=<%$controller%>{ApplicationController:app}
  c.Paths=web.Paths("/"+collection)
  c.Heading="<%.Controller%>"

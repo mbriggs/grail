@@ -278,6 +278,11 @@ func TestSQLiteMigrationSavepoints(t *testing.T) {
 	files := fstest.MapFS{"1_base.sql": sql("CREATE TABLE items(id INTEGER PRIMARY KEY)")}
 	r := sqliteRunner(t, files)
 	must(t, r.Migrate(ctx))
+	files["2_bad.sql"] = sql("---- tern: disable-tx ----\nSAVEPOINT draft; RELEASE draft")
+	if err := r.Migrate(ctx); err == nil {
+		t.Fatal("accepted a transaction outside runner control")
+	}
+	delete(files, "2_bad.sql")
 	const prefix = "INSERT INTO items VALUES(1); SAVEPOINT draft; INSERT INTO items VALUES(2); "
 	const suffix = "; RELEASE draft; INSERT INTO items VALUES(3);"
 	for _, rollback := range []string{

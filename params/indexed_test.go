@@ -14,6 +14,7 @@ func TestIndexedCollections(t *testing.T) {
 	packs := params.Indexed{Limit: 2, Fields: []string{"id"}, Nested: map[string]params.Indexed{"codes": codes, "aliases": codes}}
 	huge := strings.Repeat("9", 100)
 	v := url.Values{
+		"packs_note":                          {"x"},
 		"unrelated":                           {"x"},
 		"packs[" + huge + "][id]":             {"1"},
 		"packs[" + huge + "][codes][1][code]": {"123"},

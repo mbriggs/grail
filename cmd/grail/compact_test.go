@@ -20,7 +20,7 @@ func TestCompactScaffold(t *testing.T) {
 	app := cli{dir: dir, env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
 	config := func(extra string) {
 		t.Helper()
-		data := `{"records":[{"package":"stock","output":"internal/inventory/records.gen.go","compact":true,"tables":["products"]},` + extra + `]}`
+		data := `{"records":[{"package":"stock","output":"internal/inventory/records.gen.go","tables":["products"]},` + extra + `]}`
 		if err := shop.WriteFile("grail.json", []byte(data), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -90,7 +90,7 @@ func Routes(db DB) {
 		{"offers", "Offers", "offersactions"},
 		{"orders", "Orders", "orders"},
 	} {
-		r := resource{Module: "example.com/shop", Compact: true, Controller: tc.name, Table: tc.table}
+		r := resource{Module: "example.com/shop", Controller: tc.name, Table: tc.table}
 		b, err := r.addRoute(src)
 		if err != nil {
 			t.Fatal(err)

@@ -107,12 +107,6 @@ func TestRailsPhotoOrientation(t *testing.T) {
 		t.Fatal(err)
 	}
 	url := a.attach(t, 1, photo)
-	legacy := []string{"256.png", "256-v2.png"}
-	for _, name := range legacy {
-		if writeFileErr := a.Files.WriteFile(photo.key+"/"+name, samplePNG(t, 256), 0600); writeFileErr != nil {
-			t.Fatal(writeFileErr)
-		}
-	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /photos/{token}", b)
 	for range 2 {
@@ -125,11 +119,6 @@ func TestRailsPhotoOrientation(t *testing.T) {
 	}
 	if sweepErr := b.Sweep(t.Context(), time.Now().Add(time.Hour)); sweepErr != nil {
 		t.Fatal(sweepErr)
-	}
-	for _, name := range legacy {
-		if _, statErr := a.Files.Stat(photo.key + "/" + name); !errors.Is(statErr, fs.ErrNotExist) {
-			t.Fatal("legacy preview remains", name, statErr)
-		}
 	}
 	if _, statErr := a.Files.Stat(photo.key + "/" + photoThumbnail); statErr != nil {
 		t.Fatal(statErr)

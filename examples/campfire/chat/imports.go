@@ -26,7 +26,7 @@ func recentImports() sqlite.Collection[ImportRun] {
 
 // RunningImport returns the administrator's redirect destination, or nil.
 func RunningImport(ctx context.Context, db sqlite.DB) (*ImportRun, error) {
-	r, err := recentImports().Where(ImportRuns.Status.In("pending", "processing").Or(ImportRuns.Failure.Eq("staging"))).Last(ctx, db)
+	r, err := recentImports().Where(ImportRuns.Status.In("pending", "processing")).Last(ctx, db)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -120,16 +120,16 @@ func StartImport(ctx context.Context, db *sql.DB, actor int64, upload *storage.U
 		}
 		off += int64(len(part))
 	}
-	err = accounts.Administer(ctx, db, actor, func(tx *sqlite.Tx) error {
-		if _, updateErr := ImportRuns.Update(ctx, tx, id, ImportRuns.Status.Set("pending"), ImportRuns.Failure.Set("")); updateErr != nil {
-			return updateErr
-		}
-		return importQueue.Enqueue(ctx, tx, id)
+	// Staging is private to this upload. Only publish a redirect after
+	// every part is durable, rechecking for a concurrent winner.
+	winner, err := queueImport(ctx, db, actor, func(tx *sqlite.Tx) (ImportRun, error) {
+		return ImportRuns.Update(ctx, tx, id, ImportRuns.Status.Set("pending"), ImportRuns.Failure.Set(""))
 	})
-	if err != nil {
-		return cleanup(err)
+	if err != nil || winner != id {
+		_, cleanupErr := cleanup(err)
+		return winner, cleanupErr
 	}
-	return id, nil
+	return winner, nil
 }
 
 func RetryImport(ctx context.Context, db *sql.DB, actor, id int64) (int64, error) {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -411,14 +412,14 @@ func TestLabelWorkerFailures(t *testing.T) {
 	if runErr := worker.Run(run); runErr != nil {
 		t.Fatal(runErr)
 	}
-	if _, ok := errors.AsType[*json.SyntaxError](failure); !ok || !errors.Is(failure, job.ErrInvalidPayload) || !errors.Is(failure, job.ErrDeserialization) || len(events) != 1 {
+	if _, ok := errors.AsType[*jsontext.SyntacticError](failure); !ok || !errors.Is(failure, job.ErrInvalidPayload) || !errors.Is(failure, job.ErrDeserialization) || len(events) != 1 {
 		t.Fatal(failure, len(events))
 	}
 	if len(printed) != 1 || printed[0] != (StockChange{7, 9, 2}) {
 		t.Fatal(printed)
 	}
 	e := events[0]
-	if _, ok := errors.AsType[*json.SyntaxError](e.Err); !ok || e.Source != "application.active_job" || e.Handled || e.Fields["job_id"] != fmt.Sprint(invalidID) || e.Fields["queue"] != string(Labels) || e.Fields["attempt"] != "1" {
+	if _, ok := errors.AsType[*jsontext.SyntacticError](e.Err); !ok || e.Source != "application.active_job" || e.Handled || e.Fields["job_id"] != fmt.Sprint(invalidID) || e.Fields["queue"] != string(Labels) || e.Fields["attempt"] != "1" {
 		t.Fatal(e)
 	}
 	// Simulate an operator correcting the parked payload before retry.

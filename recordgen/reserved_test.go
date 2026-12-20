@@ -36,7 +36,7 @@ func TestTableOperationNames(t *testing.T) {
 				Columns:     []schema.Column{col("id"), col("find"), col("key"), col("update_id"), col("save"), col("original"), col("definition")},
 				ForeignKeys: []schema.ForeignKey{{Columns: []string{"update_id"}, ReferencedTable: "users", ReferencedColumns: []string{"id"}}}}
 			users := schema.Table{Name: "users", Columns: []schema.Column{col("id")}}
-			src, err := target.Source("models", []schema.Table{items, users})
+			src, err := target.Generate("models", []schema.Table{items, users}, Options{Associations: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -45,15 +45,8 @@ func TestTableOperationNames(t *testing.T) {
 					t.Errorf("missing %q", part)
 				}
 			}
-			compact, err := target.Generate("models", []schema.Table{items, users}, Options{Compact: true})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !strings.Contains(string(compact), "Definition:") || !strings.Contains(string(compact), "FindColumn:") {
-				t.Fatal("compact fields must distinguish private definition from exported Find")
-			}
 			items.Columns = append(items.Columns, col("find_column"))
-			if _, err := target.Source("models", []schema.Table{items, users}); err == nil || !strings.Contains(err.Error(), "duplicate query field FindColumn") {
+			if _, err := target.Generate("models", []schema.Table{items, users}, Options{Associations: true}); err == nil || !strings.Contains(err.Error(), "duplicate query field FindColumn") {
 				t.Fatalf("ambiguous field: %v", err)
 			}
 		})

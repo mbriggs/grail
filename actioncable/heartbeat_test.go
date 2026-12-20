@@ -2,12 +2,37 @@ package actioncable
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"github.com/mbriggs/grail/internal/errtree"
 )
+
+func TestPongDuringCommandHandoff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithCancelCause(t.Context())
+		defer cancel(nil)
+		c := session{ctx: ctx, cancel: cancel, probe: make(chan struct{})}
+		go c.monitorPongs(ctx, func(ctx context.Context) error { <-ctx.Done(); return ctx.Err() })
+		c.probe <- struct{}{}
+		synctest.Wait()
+		commands := make(chan command)
+		go c.forward(ctx, commands, command{Command: "subscribe"})
+		time.Sleep(6 * time.Second)
+		if ctx.Err() != nil {
+			t.Fatal("disconnected during command handoff", context.Cause(ctx))
+		}
+		<-commands
+		synctest.Wait()
+		c.probe <- struct{}{}
+		time.Sleep(6 * time.Second)
+		if !errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
+			t.Fatal("missed unresponsive client", context.Cause(ctx))
+		}
+	})
+}
 
 func TestSessionCheckInterval(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {

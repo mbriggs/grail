@@ -10,7 +10,7 @@ import (
 	"github.com/mbriggs/grail/record/internal/finder"
 )
 
-// Collection is a composable, typed scope on compact generated records.
+// Collection is a composable, typed scope on generated records.
 type Collection[T any] = collection.Collection[T, DB, Execer]
 
 // Definition describes a generated table and its positional scan order.
@@ -24,9 +24,12 @@ func NewTable[T any](def Definition[T]) Table[T] {
 	return collection.New(def, connectTable(collection.Erase(def)))
 }
 
-// RelationOf opens the full relation API for a compact collection. It
+// RelationOf opens the full relation API for a generated collection. It
 // preserves the current scope, schema order, revision and batch keys.
 func RelationOf[T any](scope Collection[T]) Relation[T] {
+	if scope == nil {
+		return Relation[T]{query: arel.Query(scope)}
+	}
 	def := collection.Describe(scope)
 	rel := Relation[T]{query: arel.Query(scope)}
 	return tableRelation(rel, *def)
@@ -42,6 +45,14 @@ func tableRelation[T any](rel Relation[T], def Definition[T]) Relation[T] {
 	return rel
 }
 
+// AssociationStore binds typed child and link writes for generated associations.
+func AssociationStore[T any](table Table[T]) *Store[T] {
+	def := collection.Describe(table.Collection)
+	rel := RelationOf(table.Collection)
+	store := storeWithDecoder(def.Schema, def.Name, def.Keys, def.Writable, def.Timestamps, rel.decode, Columns[T](def.Columns...)).WithBatchSchema(rel.batches).WithSnapshot(def.Snapshot)
+	return collection.Configure(*def, store)
+}
+
 func connectTable(def Definition[any]) collection.Engine[DB, Execer] {
 	columns := Columns[any](def.Columns...)
 	rel := From[any](def.Schema, def.Name)
@@ -49,7 +60,7 @@ func connectTable(def Definition[any]) collection.Engine[DB, Execer] {
 		rel = FromView[any](def.Schema, def.Name)
 	}
 	rel = tableRelation(ProjectRecord(rel, columns), def)
-	store := storeWithDecoder(def.Schema, def.Name, def.Keys, def.Writable, def.Timestamps, rel.decode, columns).WithSnapshot(def.Snapshot)
+	store := storeWithDecoder(def.Schema, def.Name, def.Keys, def.Writable, def.Timestamps, rel.decode, columns).WithBatchSchema(rel.batches).WithSnapshot(def.Snapshot)
 	return collection.Connect(def, rel.Query(), func(q arel.Select[*any]) collection.Reader[DB, Execer] {
 		r := rel
 		r.query = q

@@ -3,6 +3,7 @@ package web_test
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/web"
@@ -44,12 +45,15 @@ func TestApp(t *testing.T) {
 		if w.Code != tc.status || w.Header().Get("X-Request-ID") == "" || w.Header().Get("X-Content-Type-Options") != "nosniff" || w.Header().Get("X-Frame-Options") != "DENY" {
 			t.Fatal(tc, w.Code, w.Header())
 		}
-		if tc.status == 204 && w.Header().Get("Content-Security-Policy") == "" {
+		if tc.status == 204 && !strings.Contains(w.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
 			t.Fatal("missing policy")
 		}
 		if tc.status == 403 && tc.method == "GET" && w.Header().Get("Set-Cookie") != "" {
 			t.Fatal("processed rejected host")
 		}
+	}
+	if _, err := (web.App{Scripts: &web.ScriptPolicy{Worker: "bad"}}).Handler(next); err == nil {
+		t.Fatal("accepted bad worker")
 	}
 	for _, host := range []string{"", "*", "https://shop.example", "shop.example:65536", "a@shop.example", "[invalid]"} {
 		if _, err := (web.App{Hosts: []string{host}}).Handler(next); err == nil {

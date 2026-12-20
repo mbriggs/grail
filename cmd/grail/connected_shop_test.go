@@ -62,7 +62,7 @@ func connectedShop(t *testing.T, lite bool) {
 	write := func(path, src string) { t.Helper(); must(os.WriteFile(app.path(path), []byte(src), 0600)) }
 	write("grail.json", `{"records":[{"package":"accounts","output":"accounts/records.gen.go","tables":["customers"]},
  {"package":"catalog","output":"catalog/records.gen.go","tables":["products"]},
- {"package":"fulfillment","output":"fulfillment/records.gen.go"}]}`)
+ {"package":"fulfillment","associations":true,"output":"fulfillment/records.gen.go"}]}`)
 	dir := app.path("db/migrate")
 	must(os.MkdirAll(dir, 0700))
 	runner := migrate.Runner{Sources: []fs.FS{os.DirFS(dir)}, Environment: "test"}

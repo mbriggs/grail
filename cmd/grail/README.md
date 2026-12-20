@@ -13,13 +13,12 @@ Database commands take a filename after `--sqlite`.
 
 ## Keep generated records out of everyday edits
 
-Use `grail new --compact shop` or `grail new --sqlite --compact shop`
-when the application uses typed record collections and checked SQL.
-The command writes a `grail.json` that selects
-[compact records](../../recordgen/README.md#choose-the-records-api).
-Choose the default layout when you need generated associations or preloads.
+Use `grail new shop` or `grail new --sqlite shop`.
+The command writes a `grail.json` that configures
+[record collections](../../recordgen/README.md).
+Set `"associations": true` on a records package for generated associations.
 
-In a compact shop, `bin/grail g scaffold Product name:string` writes
+`bin/grail g scaffold Product name:string` writes
 `product.Input` in `domain/product/input.go` and `ProductsController` in
 `web/controllers/products/products_controller.go`. Each resource gets its
 own packages. Edit a product validation and Go can reuse the compiled
@@ -58,7 +57,7 @@ to narrow the check, or use `-` to read an editor buffer from standard input.
 ```sh
 bin/grail lint
 bin/grail lint web/views
-bin/grail lint --stdin-filename web/controllers/products_controller.go - < web/controllers/products_controller.go
+bin/grail lint --stdin-filename web/controllers/products/products_controller.go - < web/controllers/products/products_controller.go
 bin/grail lint --stdin-filename notice.text.grail - < notice.text.grail
 ```
 
@@ -123,7 +122,7 @@ data. Keep the default when sharing logs. The option requires development.
 
 The listener defaults to `127.0.0.1:3000`. Use `bin/grail server -b 127.0.0.1 -p 4000` to change it. Setting `GRAIL_ADDR=:3000` listens on all interfaces. Interrupt or SIGTERM allows up to ten seconds for active requests to finish. The [health endpoint](http://127.0.0.1:3000/up) and `/up.json` report process liveness without querying the database.
 
-Visit [products](http://127.0.0.1:3000/products). The scaffold generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Add rules to `ProductInput.Validate` in `domain/product.go`. In a compact shop, edit `Input.Validate` in `domain/product/input.go`. Scaffold fields are required. Use `:string` (the default) for a single line, `:text` for a textarea, `:integer` or `:bigint` for whole numbers, `:float` for approximate measurements, `:date` for a calendar day and `:boolean` for a checkbox.
+Visit [products](http://127.0.0.1:3000/products). The scaffold generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Add rules to `Input.Validate` in `domain/product/input.go`. Scaffold fields are required. Use `:string` (the default) for a single line, `:text` for a textarea, `:integer` or `:bigint` for whole numbers, `:float` for approximate measurements, `:date` for a calendar day and `:boolean` for a checkbox.
 
 Add `:index` for a lookup or `:uniq` for a unique index. For example, run
 `bin/grail g scaffold Offer sku:string:uniq quantity:bigint:index rate:float lock_version:integer`
@@ -138,9 +137,9 @@ PostgreSQL uses native `numeric` and `uuid` columns. SQLite scaffolds use
 `TEXT` for both. The forms normalize equivalent inputs such as `1.20` and
 `1.2` before checking uniqueness. On SQLite decimal text sorts lexically.
 For arithmetic and numeric sorting on fixed-scale amounts, consider
-`cents:bigint`. Standalone SQLite migrations still map `:decimal` to
-`NUMERIC`, which can round through floating point. Use `:text` to extend an
-existing table with the same exact representation as the scaffold.
+`cents:bigint`. SQLite migrations also use `TEXT` for `:decimal`.
+Use `:numeric` to request SQLite’s `NUMERIC` affinity explicitly. It can
+round through floating point.
 
 For a date and time, use `starts_at:datetime` or `starts_at:timestamp`.
 PostgreSQL stores the former with a time zone and the latter without one.
@@ -178,18 +177,14 @@ on the product. SQLite uses the generated app's immediate write
 transaction. When adding authorization, scope the lookup in the input
 to products the current user may reference.
 
-Find the input in `domain/review.go` for a single default package.
-Compact records and references to another records package put it in
-`domain/review/input.go` under the package that owns the reviews. This
+Find the input in `domain/review/input.go` under the package that owns the reviews. This
 lets the input import both packages without a cycle. The generated
 request test rejects malformed IDs. To exercise a successful write,
 create a product in the test and submit its ID as `review[product_id]`.
 
-Start with `web/controllers/products_controller.go`. The `Products`
+Start with `web/controllers/products/products_controller.go`. The `products.Actions`
 function uses `web.BindPages` to register the four read pages and bind the
-three writes. Compact shops use `products.Actions` in
-`web/controllers/products/products_controller.go`. Both use the same
-`ProductsController` and look for a product layout before the application
+three writes. `ProductsController` looks for a product layout before the application
 layout. See `web/routes.go` for the URL. Run `go test ./web -run '^TestProducts$'`
 to exercise the resource through the router.
 
@@ -274,7 +269,7 @@ Use a new schema without existing users or sessions tables. Both belong
 in one records package. The generator expects the `// grail:resources`
 marker and the default `return web.App{}.Handler(mux)` in `web/routes.go`.
 It preserves keyed app settings, refuses to overwrite custom `Forms`
-configuration and also recognizes older `return web.Forms(...), nil` routes. It
+configuration and
 binds form tokens to the session cookie and adds the sign-in filter to
 `web/controllers/application_controller.go`. Each controller that embeds
 `ApplicationController` inherits the filter. The public exceptions are in

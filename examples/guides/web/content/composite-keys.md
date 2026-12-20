@@ -40,9 +40,9 @@ Open `domain/records.gen.go` and search for `func (opsStockCheck) Find(`. Look a
 
 ## Correct one count {#correct}
 
-Save this test as `domain/stock_checks_test.go`. The same file works in both shops. On PostgreSQL, [check the test role](/guides/records#postgresql) first.
+Save this test as `domain/stock_checks_test.go`. On PostgreSQL, [check the test role](/guides/records#postgresql), import `github.com/mbriggs/grail/record` instead of `github.com/mbriggs/grail/record/sqlite` and use `record.RelationOf`.
 
-The clerk updates north, then asks for south first. `Key` groups the two values for each row. With no explicit sort, `FindMany` returns the rows in the order you requested.
+The clerk updates north, then asks for south first. `Key` groups the two values for each row. `RelationOf` exposes the full query API for the collection. With no explicit sort, `FindMany` returns the rows in the order you requested.
 
 ```go
 package domain
@@ -53,12 +53,13 @@ import (
 	"testing"
 
 	"example.com/shop/internal/testapp"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestStockChecks(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	mug, err := (ProductInput{Name: "Mug", InventoryCount: 9}).Save(ctx, db, 0)
+	mug, err := Products.Create(ctx, db, Products.Name.Set("Mug"), Products.InventoryCount.Set(9))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +81,7 @@ func TestStockChecks(t *testing.T) {
 
 	southKey := checks.Key("south", mug.ID)
 	northKey := checks.Key("north", mug.ID)
-	rows, err := checks.FindMany(ctx, db, southKey, northKey)
+	rows, err := sqlite.RelationOf(checks.Collection).FindMany(ctx, db, southKey, northKey)
 	if err != nil {
 		t.Fatal(err)
 	}

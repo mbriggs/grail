@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mbriggs/grail/arel"
 	inv "github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/record"
 )
@@ -118,7 +119,7 @@ func TestBulkProjection(t *testing.T) {
 		Address string
 		ID      int64
 	}
-	got, err := record.Scan[recipient](ctx, db, ins.Returning(s.ID, s.Email.Lower().As("address")))
+	got, err := record.Scan[recipient](ctx, db, ins.Returning(arel.ColumnOf(s.ID), arel.TextColumn[*inv.Subscriber](s.Email.Name()).Lower().As("address")))
 	check(t, err)
 	if len(got) != 1 || got[0].ID == 0 || got[0].Address != "tea@example.org" {
 		t.Fatal(got)
@@ -147,7 +148,7 @@ func TestBulkProjectionRollback(t *testing.T) {
 	check(t, err)
 	type invalid struct{ Name int64 }
 	_, err = record.Transaction(ctx, db, func(tx pgx.Tx) ([]invalid, error) {
-		return record.Scan[invalid](ctx, tx, stmt.Returning(p.Name))
+		return record.Scan[invalid](ctx, tx, stmt.Returning(arel.ColumnOf(p.Name)))
 	})
 	var scanErr pgx.ScanArgError
 	if !errors.As(err, &scanErr) {
@@ -215,10 +216,11 @@ func TestConditionalStockUpsert(t *testing.T) {
 	old := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	tea, err := inv.Products.Create(ctx, db, p.Name.Set("Tea"), p.InventoryCount.Set(3), p.UpdatedAt.Set(old))
 	check(t, err)
+	count := arel.NumberOf(p.InventoryCount)
 	opts := record.UpsertOptions[inv.Product]{
 		UniqueBy: record.Targets[inv.Product]{p.Name}, IndexWhere: []record.Predicate[inv.Product]{p.InventoryCount.IsNotNull()},
-		UpdateSet:   record.Row[inv.Product]{p.InventoryCount.SetExpr(p.InventoryCount.AddExpr(p.InventoryCount.Excluded()))},
-		UpdateWhere: []record.Predicate[inv.Product]{p.LockVersion.Eq(0), p.InventoryCount.Excluded().Gt(0)},
+		UpdateSet:   record.Row[inv.Product]{count.SetExpr(count.AddExpr(count.Excluded()))},
+		UpdateWhere: []record.Predicate[inv.Product]{p.LockVersion.Eq(0), count.Excluded().Gt(0)},
 	}
 	input := []record.Row[inv.Product]{{p.Name.Set("Tea"), p.InventoryCount.Set(4)}}
 	rows, err := inv.Products.UpsertAll(ctx, db, input, opts)

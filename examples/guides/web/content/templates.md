@@ -6,7 +6,7 @@ Follow a product from a Go method to the browser. Then use the browser console t
 
 Open a product in the [shop](/guides/shop). The page shows two names. The heading links to **Products**. Below it you’ll see the name you gave the product, such as **Enamel mug**. Where does each one come from?
 
-In `web/controllers/products_controller.go`, find the call to `web.Page` that pairs `"products/show"` with `Show`. The method returns a `domain.Product`. In `web/views/products/show.html.grail`, that product is called `data`.
+In `web/controllers/products/products_controller.go`, find the call to `web.Page` that pairs `"products/show"` with `Show`. The method returns a `domain.Product`. In `web/views/products/show.html.grail`, that product is called `data`.
 
 ```grail
 <dt>Name</dt><dd>{{ data.Name }}</dd>
@@ -37,7 +37,7 @@ The production server checks its embedded templates at startup.
 
 ## Find the heading {#heading}
 
-Open `web/views/layouts/application.html.grail`. The layout reads `view.Heading` from the controller. Look for the assignment to `c.Heading` in `controllers.Products`. The same heading appears above the list, the details and both forms.
+Open `web/views/layouts/application.html.grail`. The layout reads `view.Heading` from the controller. Look for the assignment to `c.Heading` in `products.Actions`. The same heading appears above the list, the details and both forms.
 
 In the layout, `{{ data }}` marks where the rendered page goes. That explains why the layout can wrap a list and a single product without knowing which fields either one has.
 
@@ -65,7 +65,7 @@ The block keeps the page’s `data`. That’s why the inner call can pass the fo
 
 The packing desk has space for a product panel. A visitor opening its URL directly still needs navigation. Serve both responses from Show so the permission check and product lookup stay together.
 
-In `web/controllers/products_controller.go`, replace the line that declares `show` with this one. Leave `web.BindPages` alone. It already uses `show` for the detail page.
+In `web/controllers/products/products_controller.go`, replace the line that declares `show` with this one. Leave `web.BindPages` alone. It already uses `show` for the detail page.
 
 ```go
 show := web.Page("products/show", web.WithID((*ProductsController).Show)).InFrame(

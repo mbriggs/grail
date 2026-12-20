@@ -2,8 +2,8 @@
 package controllers
 
 import (
+	"context"
 	"io/fs"
-	"net/http"
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/examples/store/locale"
@@ -21,7 +21,7 @@ type ApplicationController struct {
 }
 
 func New(db record.DB, notices *web.FlashStore[string], paths web.Paths, files fs.FS) ApplicationController {
-	views := web.MustLoadApplicationViews(files, index, editor, showProduct, unsubscribe)
+	views := web.MustLoadApplicationViews(files, indexPage, editorPage, productPage, unsubscribe)
 	return ApplicationController{Controller: web.Controller{Views: views}, DB: db, notices: notices, Paths: paths, Copy: locale.For("en")}
 }
 
@@ -34,12 +34,18 @@ type productDetail struct {
 	Subscription web.Form[inventory.Subscriber]
 }
 
-const showProduct web.View[*ApplicationController, productDetail] = "products/show.html.grail"
+var productPage = web.Page("products/show", web.WithID((*ApplicationController).productDetail))
 
-func (c *ApplicationController) detail(product inventory.Product, form web.Form[inventory.Subscriber], status int) web.Response {
-	c.Title = product.Name
-	if status == http.StatusOK {
-		c.takeNotice()
+func (c *ApplicationController) productDetail(ctx context.Context, id int64) (productDetail, error) {
+	product, err := inventory.Products.Find(ctx, c.DB, id)
+	if err != nil {
+		return productDetail{}, err
 	}
-	return web.RenderView(c, showProduct, productDetail{Product: product, Subscription: form}, status)
+	c.Title = product.Name
+	c.takeNotice()
+	detail := productDetail{Product: product}
+	if !product.InStock() {
+		detail.Subscription, _ = subscriptionForm(c.Paths, product.ID, nil)
+	}
+	return detail, nil
 }

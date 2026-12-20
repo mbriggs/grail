@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"embed"
-	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
 	"fmt"
@@ -28,7 +27,7 @@ func (s Stock) Locations(db *sql.DB) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /products/{id}/locations", handle)
 	mux.HandleFunc("POST /products/{id}/locations", handle)
-	return web.Forms(mux)
+	return web.FormProtection{}.Handler(mux)
 }
 
 type locationPage struct {
@@ -142,7 +141,7 @@ func (page *locationPage) load(ctx context.Context, db sqlite.DB, id int64) (inv
 		return p, err
 	}
 	page.Name, page.Version = p.Name, p.LockVersion
-	p.Packs, err = inventory.Packs.Where(inventory.Packs.ProductID.Eq(id)).Order(inventory.Packs.ID.Asc()).
+	p.Packs, err = sqlite.RelationOf(inventory.Packs).Where(inventory.Packs.ProductID.Eq(id)).Order(inventory.Packs.ID.Asc()).
 		Preload(inventory.Packs.Barcodes.Order(inventory.Barcodes.ID.Asc())).All(ctx, db)
 	if err != nil {
 		return p, err
@@ -156,8 +155,7 @@ func (page *locationPage) load(ctx context.Context, db sqlite.DB, id int64) (inv
 		row.Scope = fmt.Sprintf("product[placements_attributes][%d]", len(page.Rows))
 		// Imports can move a placement without touching Product.LockVersion.
 		// Compare the displayed slot as well as its ID under the writer lock.
-		// Preserve hashes on forms rendered before the JSON v2 upgrade.
-		data, encodeErr := json.Marshal([]string{row.Region, row.Code, row.Aisle}, jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true))
+		data, encodeErr := json.Marshal([]string{row.Region, row.Code, row.Aisle})
 		if encodeErr != nil {
 			return p, encodeErr
 		}

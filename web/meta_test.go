@@ -124,7 +124,7 @@ end)
 
 func TestBrowserDocumentMetadata(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	app := httptest.NewServer(web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	app := httptest.NewServer(web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" {
 			w.WriteHeader(http.StatusNoContent)
 			return

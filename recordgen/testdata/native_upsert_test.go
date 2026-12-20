@@ -911,7 +911,7 @@ func testIntervalCalculations(t *testing.T, conn *pgx.Conn) {
 			t.Fatal(err)
 		}
 	}
-	check := func(db record.DB, q record.Relation[Subscription], total, mean int32) {
+	check := func(db record.DB, q record.Collection[Subscription], total, mean int32) {
 		t.Helper()
 		sum, err := record.Pick(ctx, db, arel.Sum(q, p.DefaultTerm))
 		if err != nil || sum != (pgtype.Interval{Valid: true, Months: total}) {

@@ -30,6 +30,7 @@ import (
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/recordgen"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/schema"
@@ -53,10 +54,10 @@ func storeSource(ctx context.Context, db *pgx.Conn, tables []schema.Table) ([]by
 	if err != nil {
 		return nil, err
 	}
-	return recordgen.PostgreSQL.SourceWithQueries("inventory", tables, recordgen.QueryFile{
+	return recordgen.PostgreSQL.Generate("inventory", tables, recordgen.Options{Associations: true, Queries: recordgen.QueryFile{
 		Dir: "inventory", Text: string(text),
 		Describe: func(sql string) (recordgen.Description, error) { return querydescribe.Postgres(ctx, db, sql) },
-	})
+	}})
 }
 
 func storeDB(t *testing.T) *pgx.Conn {
@@ -324,7 +325,7 @@ func TestRestock(t *testing.T) {
 	}
 	subscribe("tea@example.org", 303)
 	subscribe("sam@example.org", 303)
-	product, err := inventory.Products.Preload(inventory.Products.Subscribers).First(ctx, db)
+	product, err := record.RelationOf(inventory.Products.Collection).Preload(inventory.Products.Subscribers).First(ctx, db)
 	check(t, err)
 	if len(product.Subscribers) != 2 || product.Subscribers[0].Product != product {
 		t.Fatal("subscriber identity or duplicate")

@@ -45,7 +45,7 @@ func TestSQLiteGeneration(t *testing.T) {
 	}
 	const file = "domain/records.gen.go"
 	old, err := readSource(dir, file)
-	if err != nil || !bytes.Contains(old, []byte("sqlite.Relation[Product]")) {
+	if err != nil || !bytes.Contains(old, []byte("sqlite.Collection[Product]")) {
 		t.Fatal(err, string(old))
 	}
 	sql("ALTER TABLE products ADD COLUMN notes text")
@@ -95,7 +95,7 @@ CREATE TABLE memberships(id INTEGER PRIMARY KEY,
 		return data
 	}
 	args := []string{"db:generate", "--sqlite", path}
-	config("")
+	config(`,"associations":true`)
 	if err := app.run(t.Context(), args); err != nil {
 		t.Fatal(err)
 	}
@@ -116,27 +116,21 @@ CREATE TABLE memberships(id INTEGER PRIMARY KEY,
 	if err := app.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "through") {
 		t.Fatalf("expected through conflict, got %v", err)
 	}
-	config(`,"compact":true`)
-	if err := app.run(t.Context(), args); err != nil {
-		t.Fatal(err)
-	}
+	config("")
 	if err := app.run(t.Context(), append(args, "--check")); err != nil {
 		t.Fatal(err)
 	}
-	compact := read("people")
-	if !bytes.Contains(compact, []byte("sqlite.Collection[Membership]")) || bytes.Contains(compact, []byte("sqlite.Relation[")) || !bytes.Equal(read("rooms"), rooms) {
-		t.Fatal("compact must be local to a package")
+	if !bytes.Contains(flat, []byte("sqlite.Collection[Membership]")) || !bytes.Equal(read("rooms"), rooms) {
+		t.Fatal("changing associations should only affect the selected package")
 	}
-	for _, extra := range []string{`,"associations":true`, `,"through":[{"owner":"users","via":"Memberships","source":"Room"}]`, `,"tables":[]`} {
-		config(`,"compact":true` + extra)
-		if err := app.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "compact") {
-			t.Fatalf("invalid compact package %s: %v", extra, err)
-		}
-		if !bytes.Equal(read("people"), compact) {
-			t.Fatal("overwrote valid records after configuration error")
-		}
+	config(`,"associations":true,"tables":[]`)
+	if err := app.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "associations") {
+		t.Fatalf("invalid query-only package: %v", err)
 	}
-	config("")
+	if !bytes.Equal(read("people"), flat) {
+		t.Fatal("overwrote valid records after configuration error")
+	}
+	config(`,"associations":true`)
 	if err := app.run(t.Context(), args); err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +145,7 @@ CREATE TABLE memberships(id INTEGER PRIMARY KEY,
 	if !bytes.Equal(rooms, read("rooms")) || !bytes.Equal(people, read("people")) {
 		t.Fatal("partial regeneration after a broken path")
 	}
-	config("")
+	config(`,"associations":true`)
 	// Even unchanged output can conflict with a new declaration. Check
 	// the second package before publishing changes to the first.
 	code := func(source string) {
@@ -220,7 +214,7 @@ func TestSQLiteCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	env["GRAIL_SQLITE_PATH"] = ""
-	grail("g", "migration", "--sqlite", "AddStockToProducts", "stock:integer:index")
+	grail("g", "migration", "--sqlite", "AddStockToProducts", "stock:integer:index", "rate:decimal", "quantity:numeric")
 	if err := os.WriteFile(filepath.Join(dir, "db/seeds.sql"), []byte("INSERT INTO products(name,created_at,updated_at) VALUES('Mug',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -229,6 +223,9 @@ func TestSQLiteCLI(t *testing.T) {
 	grail("db:check")
 	grail("db:generate", "--check")
 	data, err := readSource(dir, "db/schema.sql")
+	if !bytes.Contains(data, []byte(`"rate" TEXT`)) || !bytes.Contains(data, []byte(`"quantity" NUMERIC`)) {
+		t.Fatal(string(data), err)
+	}
 	if err != nil || !bytes.Contains(data, []byte("INTEGER PRIMARY KEY AUTOINCREMENT")) || !bytes.Contains(data, []byte("BLOB")) || bytes.Contains(data, []byte("Mug")) {
 		t.Fatal(string(data), err)
 	}

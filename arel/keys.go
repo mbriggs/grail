@@ -14,6 +14,12 @@ func (a Argument) Equal(b Argument) bool {
 	return a.schema == b.schema && a.name == b.name && keycmp.Equal(a.value, b.value)
 }
 
+// HashArguments groups potential matches for Argument.Equal.
+// Collisions, including equal values with different SQL types, are resolved by Equal.
+func HashArguments(args []Argument) uint64 {
+	return keycmp.HashBy(args, func(a Argument) any { return a.value })
+}
+
 func (a Argument) appendSQL(c *compiler) {
 	c.bind(a.value)
 	a.cast(c)
@@ -346,7 +352,7 @@ func inKeyQueryPred(fields []node, q selectCore) predCore {
 // InKeyQuery compares a complete key against a result set. The derived table
 // keeps the inner query's page and DISTINCT ON selection intact. Skip NULL
 // identities so negating this predicate cannot poison every comparison.
-func InKeyQuery[T any](fields []Expr[T, any], src Source[T]) Predicate[T] {
+func InKeyQuery[T any](fields []Expr[T, any], src Scope[T]) Predicate[T] {
 	if len(fields) == 0 || src == nil {
 		return InvalidPredicate[T](fmt.Errorf("arel: missing key or source"))
 	}
@@ -354,7 +360,7 @@ func InKeyQuery[T any](fields []Expr[T, any], src Source[T]) Predicate[T] {
 	for i, field := range fields {
 		cols[i] = field.write
 	}
-	return Predicate[T]{core: inKeyQueryPred(cols, requiredSource(src).core)}
+	return Predicate[T]{core: inKeyQueryPred(cols, scopeCore(src))}
 }
 
 func validateKeyBatch(columns []string, keys [][]Argument) error {

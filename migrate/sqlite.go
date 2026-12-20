@@ -118,6 +118,9 @@ func (r Runner) sqliteRead(ctx context.Context, fn func(*sql.Conn) error) error 
 // Planning and automatic snapshot refresh can encounter an application
 // that has never created its database. Explicit reads still require a file.
 func (r Runner) sqliteReadIfPresent(ctx context.Context, fn func(*sql.Conn) error) error {
+	if r.SQLitePath == "" {
+		return errors.New("missing SQLite database path")
+	}
 	if _, err := os.Stat(r.SQLitePath); os.IsNotExist(err) && r.URL == "" {
 		return ctx.Err()
 	}
@@ -364,7 +367,7 @@ func (r Runner) sqliteApply(ctx context.Context, c *sqliteTx, step change) error
 }
 
 func (r Runner) sqliteSeed(ctx context.Context, body string) error {
-	if err := validateSQLiteScript(body, nil); err != nil {
+	if err := validateSQLiteScript(body, nil, false); err != nil {
 		return err
 	}
 	files, err := discover(r.Sources)

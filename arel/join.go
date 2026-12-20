@@ -72,8 +72,8 @@ func (j Join[T]) And(ps ...Predicate[T]) Join[T] {
 
 // JoinOn accepts arbitrary predicates scoped to the left source. Use Ref to
 // address projected columns on the right. Empty conditions mean ON TRUE.
-func JoinOn[L, R any](right Source[R], ps ...Predicate[L]) Join[L] {
-	q := requiredSource(right)
+func JoinOn[L, R any](right Scope[R], ps ...Predicate[L]) Join[L] {
+	q := Query(right)
 	return JoinOnAs(q, q.core.qualifier(), ps...)
 }
 
@@ -107,14 +107,14 @@ func JoinOnAs[L, R any](q Select[R], alias string, ps ...Predicate[L]) Join[L] {
 	return Join[L]{core: joinOnCore(q.core, alias, unwrapPreds(ps))}
 }
 
-func Cross[L, R any](right Source[R]) Join[L] {
+func Cross[L, R any](right Scope[R]) Join[L] {
 	j := JoinOn[L](right)
 	j.core.kind = " CROSS JOIN "
 	return j
 }
 
-func On[L, R, V any](left Field[L, V], right Source[R], key Field[R, V]) Join[L] {
-	q := requiredSource(right)
+func On[L, R, V any](left Field[L, V], right Scope[R], key Field[R, V]) Join[L] {
+	q := Query(right)
 	return JoinOn(q, Expr[L, V]{write: field(left)}.EqExpr(Ref[L](q.core.qualifier(), key)))
 }
 

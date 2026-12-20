@@ -14,7 +14,7 @@ import (
 	"github.com/robfig/cron/v3"
 )
 
-// Normalize at registration so the tick path and older replicas only need
+// Normalize at registration so the tick path only needs
 // the cron parser. A default zone becomes part of the stored schedule.
 func normalizeSchedule(spec string) (string, error) {
 	spec = strings.TrimSpace(spec)

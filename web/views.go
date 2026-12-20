@@ -81,9 +81,7 @@ type PageAction[P controller, D any] struct {
 // LoadViews and bind its Run method with Action.
 func Page[C, D any, P controllerPointer[C]](name string, action func(P, context.Context) (D, error)) PageAction[P, D] {
 	entry := View[P, D](view.HTMLName(name))
-	binding := view.WithLayout(entry, ".", func(lookup func(string) error) (string, error) {
-		return view.ControllerLayout[C, Controller](lookup, "", "")
-	})
+	binding := view.WithLayout(entry, ".", view.ControllerLayout[C, Controller])
 	return PageAction[P, D]{Page: binding, entry: entry, action: action}
 }
 

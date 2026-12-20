@@ -366,7 +366,7 @@ if [ "$repeat" -gt 1 ]; then
 fi
 
 failed=0
-go test -count=1 -tags=grail_sqlite ./migrate || failed=1
+go test -count=1 -tags=grail_sqlite ./migrate ./schema ./schema/sqlite ./cache ./cache/memory ./record/sqlite ./testdb || failed=1
 bin/crap || failed=1
 if ! wait "$pid_vet"; then
     cat "$tmp/vet.log" >&2

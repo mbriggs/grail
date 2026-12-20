@@ -23,11 +23,13 @@ func dateLiteral(at time.Time) node {
 	}
 }
 
+func (SQLiteDate[T]) literalEncoder() func(time.Time) node { return dateLiteral }
+
 func (d SQLiteDate[T]) Expr() Expr[T, time.Time] {
 	return Expr[T, time.Time]{write: columnNode(string(d.Column)), literal: dateLiteral, local: true}
 }
 
-func (d SQLiteDate[T]) SelectFrom(src Source[T]) Projection[time.Time] {
+func (d SQLiteDate[T]) SelectFrom(src Scope[T]) Projection[time.Time] {
 	return d.Expr().SelectFrom(src)
 }
 

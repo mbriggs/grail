@@ -35,7 +35,7 @@ func cleanupForm(t *testing.T, form *multipart.Form) {
 }
 
 func TestMultipartForms(t *testing.T) {
-	handler := web.FormsWithLimit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := web.FormProtection{MaxBytes: 2048}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
 			testcases.WriteString(t, w, web.Token(r))
 			return
@@ -44,7 +44,7 @@ func TestMultipartForms(t *testing.T) {
 			t.Fatal("fields, file or method lost")
 		}
 		w.WriteHeader(204)
-	}), 2048)
+	}))
 	first := httptest.NewRecorder()
 	handler.ServeHTTP(first, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 	cookie := first.Result().Cookies()[0]
@@ -251,8 +251,8 @@ func TestUploadSlots(t *testing.T) {
 	if code := send("/", true); code != http.StatusServiceUnavailable {
 		t.Errorf("saturated upload: %d", code)
 	}
-	if code := send("/invalid", true); code != http.StatusServiceUnavailable {
-		t.Errorf("multipart parsing must be admitted first: %d", code)
+	if code := send("/invalid", true); code != http.StatusForbidden {
+		t.Errorf("invalid token must be rejected before admission: %d", code)
 	}
 	if calls.Load() != 2 {
 		t.Error("busy upload reached handler")
@@ -603,7 +603,7 @@ func TestJSONOrForm(t *testing.T) {
 	if _, err := web.JSONOrForm(unprotected, ""); err == nil {
 		t.Fatal("unbounded JSON body accepted")
 	}
-	handler := web.FormsWithLimit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := web.FormProtection{MaxBytes: 2048}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
 			if _, err := web.JSONOrForm(r, ""); err == nil {
 				t.Fatal("unbounded read on GET")
@@ -620,7 +620,7 @@ func TestJSONOrForm(t *testing.T) {
 			t.Fatal("wrong body value", name, err)
 		}
 		w.WriteHeader(204)
-	}), 2048)
+	}))
 	client := webtest.New(t, handler, "https://shop.example")
 	token := client.Get("/", 200).Header().Get("Token")
 	for _, tc := range []struct {
@@ -655,7 +655,7 @@ func TestJSONOrFormEdit(t *testing.T) {
 		Admin bool
 	}
 	fields := params.Tagged[item]("item").Must()
-	handler := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
 			w.Header().Set("Token", web.Token(r))
 			return
@@ -848,11 +848,11 @@ end
 }
 
 func TestMultipartRejectsBeforeSpooling(t *testing.T) {
-	handler := web.FormsWithLimit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := web.FormProtection{MaxBytes: 4 << 20}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" {
 			t.Fatal("invalid upload reached handler")
 		}
-	}), 4<<20)
+	}))
 	seed := httptest.NewRecorder()
 	handler.ServeHTTP(seed, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 	var data bytes.Buffer

@@ -5,6 +5,8 @@ import (
 	"net/http"
 )
 
+const framePolicy = "frame-ancestors 'none'; "
+
 // App assembles the browser request stack around an ordinary mux. Mount
 // non-browser endpoints such as signed webhooks separately. An empty Hosts
 // list leaves host restrictions to the deployment's front end. An explicit
@@ -29,7 +31,11 @@ func (a App) Handler(mux http.Handler) (http.Handler, error) {
 	}
 	next := ReportErrors(mux)
 	if a.Scripts != nil {
-		next = a.Scripts.Handler(next)
+		var err error
+		next, err = a.Scripts.handler(next, framePolicy)
+		if err != nil {
+			return nil, err
+		}
 	}
 	next, err := TrustProxies(a.Forms.Handler(next), a.TrustedProxies)
 	if err != nil {
@@ -41,7 +47,7 @@ func (a App) Handler(mux http.Handler) (http.Handler, error) {
 	return RequestIDs(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", "frame-ancestors 'none'; object-src 'none'; base-uri 'self'")
+		w.Header().Set("Content-Security-Policy", framePolicy+"object-src 'none'; base-uri 'self'")
 		next.ServeHTTP(w, r)
 	})), nil
 }

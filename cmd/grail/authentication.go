@@ -29,7 +29,7 @@ func (c cli) authentication(ctx context.Context, dir string, args []string) erro
 	if err != nil {
 		return err
 	}
-	routes, err := r.insertRoutes(src, `sessions, resets, authErr := controllers.Authentication(application(db))
+	routes, err := r.insertRoutes(src, "", `sessions, resets, authErr := controllers.Authentication(application(db))
 	if authErr != nil { return nil, authErr }
 	web.NewRoutes(mux).Resource("session",sessions)
 	if resets != nil {
@@ -139,14 +139,9 @@ func (r resource) bindSession(src []byte) ([]byte, error) {
 			field := "Forms:" + name + ".FormProtection{SessionCookie:" + ctrl + ".SessionCookie},"
 			return format.Source(slices.Insert(src, at, []byte(field)...))
 		}
-		selector := formsReturn(fn, name)
-		if selector == nil {
-			break
-		}
-		start, end := fset.PositionFor(selector.Sel.Pos(), false).Offset, fset.PositionFor(selector.Sel.End(), false).Offset
-		return format.Source(slices.Replace(src, start, end, []byte("FormProtection{SessionCookie:"+ctrl+".SessionCookie}.Handler")...))
+
 	}
-	return nil, errors.New("authentication needs Routes ending in return web.App{}.Handler(mux) without a custom Forms field or return web.Forms(...), nil in web/routes.go")
+	return nil, errors.New("authentication needs Routes ending in return web.App{}.Handler(mux) without a custom Forms field in web/routes.go")
 }
 
 func appFormsPosition(fn *ast.FuncDecl, name string) token.Pos {
@@ -189,11 +184,6 @@ func formsInsertion(app *ast.CompositeLit, name string) token.Pos {
 		}
 	}
 	return app.Lbrace + 1
-}
-
-func isNilResult(expr ast.Expr) bool {
-	id, ok := expr.(*ast.Ident)
-	return ok && id.Name == "nil"
 }
 
 // The session declaration lives in a new file. Catch conflicts with
@@ -359,26 +349,6 @@ func (c cli) authenticationResource(lite bool) (resource, error) {
 		return resource{}, err
 	}
 	return resource{SQLite: lite, Module: module, Package: target.Package, Domain: filepath.ToSlash(filepath.Dir(target.Output)), Controller: "Sessions", Table: "session"}, nil
-}
-
-func formsReturn(fn *ast.FuncDecl, name string) *ast.SelectorExpr {
-	ret, ok := fn.Body.List[len(fn.Body.List)-1].(*ast.ReturnStmt)
-	if !ok || len(ret.Results) != 2 || !isNilResult(ret.Results[1]) {
-		return nil
-	}
-	call, ok := ret.Results[0].(*ast.CallExpr)
-	if !ok {
-		return nil
-	}
-	selector, ok := call.Fun.(*ast.SelectorExpr)
-	if !ok || selector.Sel.Name != "Forms" {
-		return nil
-	}
-	pkg, ok := selector.X.(*ast.Ident)
-	if !ok || pkg.Name != name {
-		return nil
-	}
-	return selector
 }
 
 func sessionMethodConflict(pkg string, d *ast.FuncDecl) error {

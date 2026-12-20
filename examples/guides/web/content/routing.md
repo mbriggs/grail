@@ -4,11 +4,11 @@ Find the Go method that handles a URL, then move the product pages without editi
 
 ## Read the product routes {#map}
 
-Open `web/routes.go` in the [shop](/guides/shop). Find the two lines that register products. If you have the [blog](/guides/getting-started) open instead, follow `pathPosts` to `controllers.Posts`. Both controllers handle a request the same way.
+Open `web/routes.go` in the [shop](/guides/shop). Find the two lines that register products. If you have the [blog](/guides/getting-started) open instead, follow `pathPosts` to `posts.Actions`. Both controllers handle a request the same way.
 
 ```go
 const pathProducts = "products"
-web.NewRoutes(mux).Resources(pathProducts, "id", controllers.Products(application(db), pathProducts))
+web.NewRoutes(mux).Resources(pathProducts, "id", products.Actions(application(db), pathProducts))
 ```
 
 The router uses the first `pathProducts` to match incoming requests. The controller uses the same value to build outgoing links. The name `id` tells the router where to put the product number for the action to read.
@@ -29,7 +29,7 @@ The number 3 stands for an actual product ID. Try `/products/new`. Go’s `http.
 
 ## Follow a web request {#member}
 
-Open a product. In `web/controllers/products_controller.go`, find the line that connects the page to `Show`.
+Open a product. In `web/controllers/products/products_controller.go`, find the line that connects the page to `Show`.
 
 ```go
 show := web.Page("products/show", web.WithID((*ProductsController).Show))

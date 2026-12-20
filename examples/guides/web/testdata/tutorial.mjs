@@ -138,9 +138,9 @@ async function tutorial(page) {
     await page.getByLabel("Name").waitFor()
     assert.equal(await page.getByLabel(/shelf/i).count(),0)
     const edit=new URL(page.url()).pathname
-    const model=join(shop,"domain/product.go")
+    const model=join(shop,"domain/product/input.go")
     const change=readFileSync(model,"utf8")
-      .replace("type ProductInput struct {",line=>line+"\n"+field)
+      .replace("type Input struct {",line=>line+"\n"+field)
       .replace("Products.InventoryCount.Set(in.InventoryCount),",line=>line+"\n"+createShelf)
       .replace("row.InventoryCount = in.InventoryCount",line=>line+"\n"+moveShelf)
     for (const part of [field,createShelf,moveShelf]) assert.ok(change.includes(part),part)
@@ -320,7 +320,7 @@ async function tutorial(page) {
     run(app,runReport)
   }
   checkCapacity(single,assertions,rule,all)
-  checkCompactRecords()
+  checkStocktake()
   await checkRecovery(page,serve,password)
   await checkStockChannel(page,serve,password)
 }
@@ -331,12 +331,12 @@ function checkProducts() {
   const save="updated, err := p.Save(ctx, db, edit)"
   const stale=/got "Enamel mug" with 5 in stock/
   for (const app of shops) {
-    checkTestEdit(app,path,[initial,command],s=>s.replace("draft := p.New()","draft := Product{}"),/cannot save untracked Product/)
+    checkTestEdit(app,path,[initial,command],s=>s.replace("draft := p.New()","draft := domain.Product{}"),/cannot save untracked Product/)
     const source=initial.replace("if _, err := p.Destroy",edit+"\nif _, err := p.Destroy")
     const write=body=>source.replace(save,body)
     checkTestEdit(app,path,[source,command],()=>write(update),stale)
     const rename=write(update.replace(/.*p\.InventoryCount\.Set\(edit\.InventoryCount\).*/, ""))
-    checkTestEdit(app,path,[rename,command],()=>write(form),stale)
+    checkTestEdit(app,path,[rename,command],()=>write(form).replace('import (','import (\n"example.com/shop/domain/product"'),stale)
     writeFileSync(join(app,path),source)
     run(app,command,shopEnv(app))
   }
@@ -347,7 +347,7 @@ function checkProducts() {
 function checkQueries() {
   const [index,lookup,runLookup,low,lowTest,runLow]=chapter("queries",6)
   for (const app of shops) {
-    const controller=readFileSync(join(app,"web/controllers/products_controller.go"),"utf8")
+    const controller=readFileSync(join(app,"web/controllers/products/products_controller.go"),"utf8")
     assert.ok(controller.includes(index.trim()),"Index no longer matches the generated controller")
     checkTestEdit(app,"domain/lookup_test.go",[lookup,runLookup],
       s=>s.replace("jars.Sole(ctx, db); !errors.Is(err, core.","jars.Limit(1).Sole(ctx, db); !errors.Is(err, core."),
@@ -362,21 +362,21 @@ function checkQueries() {
   }
 }
 
-function checkCompactController(app) {
+function checkProductController(app) {
   const routes=readFileSync(join(app,"web/routes.go"),"utf8")
-  assert.ok(routes.includes("products.Actions("),"Check the compact route registration")
+  assert.ok(routes.includes("products.Actions("),"Check the product route registration")
   const controller=readFileSync(join(app,"web/controllers/products/products_controller.go"),"utf8")
-  assert.ok(controller.includes("web.RecordForm[domain.Product, product.Input]"),"Check the compact input type")
-  assert.ok(controller.includes("web.BindPages(c, index, show, productForms"),"Check the compact page bindings")
+  assert.ok(controller.includes("web.RecordForm[domain.Product, product.Input]"),"Check the product input type")
+  assert.ok(controller.includes("web.BindPages(c, index, show, productForms"),"Check the product page bindings")
 }
 
-function checkCompactRecords() {
-  const [setup,sql,generate,test,command,negative,rule,postgres,open,verify]=chapter("compact-records",10)
+function checkStocktake() {
+  const [setup,sql,generate,test,command,negative,rule,postgres,open,verify]=chapter("stocktake",10)
   const depot=join(workspace,"depot")
   run(root,setup.replaceAll(" ../depot",' "$DEPOT"'),{...process.env,DEPOT:depot})
-  checkCompactController(depot)
+  checkProductController(depot)
   const config=JSON.parse(readFileSync(join(depot,"grail.json"),"utf8"))
-  assert.ok(config.records.some(r=>r.package==="domain" && r.compact===true))
+  assert.ok(config.records.some(r=>r.package==="domain" && r.output==="domain/records.gen.go"))
   writeFileSync(join(depot,"domain/queries.sql"),sql)
   run(depot,generate)
   const generated=readFileSync(join(depot,"domain/records.gen.go"),"utf8")
@@ -407,7 +407,7 @@ function checkCompactRecords() {
     .replace("postgres:///depot_test",'"$GUIDE_DEPOT_URL"')
   assert.ok(!script.includes("postgres:///"))
   run(root,script,env)
-  checkCompactController(pgdepot)
+  checkProductController(pgdepot)
   addRule(pgdepot)
   const file=join(pgdepot,path)
   run(pgdepot,verify,env)
@@ -585,7 +585,7 @@ function checkShelf(move,assertions,command) {
   assert.ok(source.includes(assertions))
   writeFileSync(test,source)
   run(shop,command)
-  const model=join(shop,"domain/product.go")
+  const model=join(shop,"domain/product/input.go")
   const product=readFileSync(model,"utf8")
   writeFileSync(model,product.replace(move,""))
   const broken=spawnSync("sh",["-ec",command],{cwd:shop,encoding:"utf8"})
@@ -608,7 +608,7 @@ function checkCapacity(single,assertions,rule,all) {
     const before=spawnSync("sh",["-ec",single],{cwd:app,env,encoding:"utf8"})
     assert.equal(before.status,1,before.stderr)
     assert.match(before.stdout,/POST returned 303, want 422/)
-    const model=join(app,"domain/product.go")
+    const model=join(app,"domain/product/input.go")
     const product=readFileSync(model,"utf8")
     assert.ok(product.includes("return errs"))
     writeFileSync(model,product.replace("return errs",rule+"return errs"))
@@ -680,7 +680,7 @@ async function withServer(script,visit,cwd,env,{detached=false,firstError}={}) {
 
 async function checkFrames(page,serve) {
   const [name,partial,binding,wrapper,request]=chapter("templates",5)
-  const controller=join(shop,"web/controllers/products_controller.go")
+  const controller=join(shop,"web/controllers/products/products_controller.go")
   const before=readFileSync(controller,"utf8")
   assert.ok(before.includes("web.BindPages(c, index, show, productForms"),"Check the shop page bindings")
   const after=before.replace(/show := web.Page\("products\/show".*/,binding.trim())
@@ -751,6 +751,10 @@ function checkReviews() {
     const clause='REFERENCES "products" (id)'
     assert.ok(ddl.includes(clause+","))
     writeFileSync(migration,ddl.replace(clause,ownership.trim()))
+    const config=join(app,"grail.json")
+    const settings=JSON.parse(readFileSync(config,"utf8"))
+    settings.records.find(r=>r.package==="domain").associations=true
+    writeFileSync(config,JSON.stringify(settings))
     run(app,apply,env)
     const before=execFileSync("sh",["-ec",status],{cwd:app,env,encoding:"utf8"}).trim()
     assert.match(before,/up +\d+ .*_create_reviews\.sql$/)
@@ -767,10 +771,11 @@ function checkReviews() {
     run(app,forward,env)
     assert.equal(readFileSync(records,"utf8"),expected)
     const test=join(app,"domain/reviews_test.go")
-    writeFileSync(test,code)
+    const reviewCode=app===shop?code:code.replace("grail/record/sqlite","grail/record").replaceAll("sqlite.","record.")
+    writeFileSync(test,reviewCode)
     run(app,check,env)
-    const more=code.replace(/.*r.Body.Set\("Keeps tea warm"\).*/,line=>line+"\n\t\t"+third.trim())
-    assert.notEqual(more,code)
+    const more=reviewCode.replace(/.*r.Body.Set\("Keeps tea warm"\).*/,line=>line+"\n\t\t"+third.trim())
+    assert.notEqual(more,reviewCode)
     writeFileSync(test,more)
     const unfiltered=spawnSync("sh",["-ec",runReport],{cwd:app,env,encoding:"utf8"})
     assert.equal(unfiltered.status,1)
@@ -789,9 +794,8 @@ function checkReviews() {
     assert.ok(tied.includes(tie) && tied.includes(bowl))
     writeFileSync(test,tied)
     run(app,runReport,env)
-    const packages=app===shop?imports:imports.replace("grail/record/sqlite","grail/record")
-    const query=app===shop?relation:relation.replace("sqlite.Pluck","record.Pluck")
-    const compare=tied.replace("import (","import (\n"+packages).trimEnd().slice(0,-1)+query+"\n}"
+    const query=app===shop?relation:relation.replaceAll("sqlite.","record.")
+    const compare=tied.replace("import (","import (\n"+imports).trimEnd().slice(0,-1)+query+"\n}"
     writeFileSync(test,compare)
     run(app,runReport,env)
     const queryFile=join(app,"domain/queries.sql")
@@ -833,7 +837,8 @@ function checkStockChecks() {
     run(app,apply,shopEnv(app))
     const records=readFileSync(join(app,"domain/records.gen.go"),"utf8")
     assert.ok(records.includes("func (opsStockCheck) Find("))
-    checkTestEdit(app,"domain/stock_checks_test.go",[source,command],
+    const checks=app===shop?source:source.replace("grail/record/sqlite","grail/record").replace("sqlite.RelationOf","record.RelationOf")
+    checkTestEdit(app,"domain/stock_checks_test.go",[checks,command],
       s=>s.replace('checks.Update(ctx, db, "north"','checks.Update(ctx, db, "south"'),
       /expected south 5 and north 3, got south 3 and north 4/)
   }
@@ -860,13 +865,13 @@ function checkStockView() {
 }
 
 async function checkValidation(page,serve,validate,model,translate) {
-  const file=join(shop,"domain/product.go")
+  const file=join(shop,"domain/product/input.go")
   const source=readFileSync(file,"utf8")
-  const updated=source.replace(/func \(in ProductInput\) Validate[^]*?\n}/,validate)
+  const updated=source.replace(/func \(in Input\) Validate[^]*?\n}/,validate)
   assert.notEqual(updated,source)
   const relabelled=updated.replace('label:"Inventory count"','label:"Units on hand"')
   assert.notEqual(relabelled,updated)
-  const controller=join(shop,"web/controllers/products_controller.go")
+  const controller=join(shop,"web/controllers/products/products_controller.go")
   const original=readFileSync(controller,"utf8")
   const localized=original.replace("import (","import (\n"+model)
     .replace("if !f.Valid(in.Validate()) {",line=>line+"\n"+translate)
@@ -947,7 +952,7 @@ async function checkSessions(page,serve) {
     await page.goto(products)
     await page.getByLabel("Email address").waitFor()
     assert.equal(new URL(page.url()).pathname,"/session/new")
-    const file=join(shop,"web/controllers/products_controller.go")
+    const file=join(shop,"web/controllers/products/products_controller.go")
     writeFileSync(file,readFileSync(file,"utf8")+"\n"+filters)
     products=await nextBuild()
     await page.goto(products)
@@ -1214,7 +1219,7 @@ async function checkRoutes(page,serve) {
   const path=join(shop,"web/routes.go")
   const routes=readFileSync(path,"utf8")
   assert.ok(routes.replaceAll("\n\t","\n").includes(registration.trim()))
-  const controller=readFileSync(join(shop,"web/controllers/products_controller.go"),"utf8")
+  const controller=readFileSync(join(shop,"web/controllers/products/products_controller.go"),"utf8")
   assert.ok(controller.includes(show.trim()),"Check the Show binding in the routing guide")
   try {
     await withServer("exec "+serve,async (address,nextBuild)=>{
@@ -1370,7 +1375,7 @@ async function buildBlog(guide) {
   const blog=join(workspace,"blog")
   run(root,create.replaceAll(" ../blog",' "$BLOG"'),{...process.env,BLOG:blog})
   run(blog,scaffold+prepare)
-  const controller=join(blog,"web/controllers/posts_controller.go")
+  const controller=join(blog,"web/controllers/posts/posts_controller.go")
   const source=readFileSync(controller,"utf8")
   assert.ok(source.includes(show.trim()))
   const page=await browser.newPage()

@@ -41,65 +41,71 @@ func (opsProduct) Original(row Product) (Product, bool) {
 
 type opsProduct struct{}
 
-var batchesProduct = record.BatchSchema[Product]{Keys: []record.BatchKey{
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*Product) any{
-	"id":              func(row *Product) any { return row.ID },
-	"name":            func(row *Product) any { return row.Name },
-	"inventory_count": func(row *Product) any { return row.InventoryCount },
-	"created_at":      func(row *Product) any { return row.CreatedAt },
-	"updated_at":      func(row *Product) any { return row.UpdatedAt },
-	"lock_version":    func(row *Product) any { return row.LockVersion },
-}}
-var columnsProduct = record.Columns[Product]("id", "name", "inventory_count", "created_at", "updated_at", "lock_version")
+var storeProduct = record.NewTable(record.Definition[Product]{Schema: "public", Name: "products", Columns: []string{"id", "name", "inventory_count", "created_at", "updated_at", "lock_version"},
+	Dest: func(r *Product) []any {
+		return []any{&r.ID, &r.Name, &r.InventoryCount, &r.CreatedAt, &r.UpdatedAt, &r.LockVersion}
+	},
+	Snapshot: snapshotProduct,
+	Keys:     []string{"id"}, Writable: []string{"name", "inventory_count", "created_at", "updated_at"}, Timestamps: []string{"created_at", "updated_at"}, UpdateOnly: []string(nil), Dates: []string(nil), Versioned: true,
+	Counters:  []string{"inventory_count"},
+	Touchable: []string{"created_at", "updated_at"},
+	Indexes: []record.UniqueIndex{
+		record.UniqueIndex{Name: "products_pkey", Columns: []string{"id"}, Constraint: "products_pkey"},
+	},
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"id"}, Primary: true},
+	}, Cursors: map[string]func(*Product) any{
+		"id":              func(row *Product) any { return row.ID },
+		"name":            func(row *Product) any { return row.Name },
+		"inventory_count": func(row *Product) any { return row.InventoryCount },
+		"created_at":      func(row *Product) any { return row.CreatedAt },
+		"updated_at":      func(row *Product) any { return row.UpdatedAt },
+		"lock_version":    func(row *Product) any { return row.LockVersion },
+	},
+})
 
 type tableProduct struct {
-	record.Relation[Product]
+	record.Collection[Product]
 	opsProduct
-	ID             arel.Number[*Product, int64, pgtype.Numeric, pgtype.Numeric]
-	Name           arel.Text[*Product]
-	InventoryCount arel.Number[*Product, int32, int64, pgtype.Numeric]
-	CreatedAt      arel.Ordered[*Product, time.Time]
-	UpdatedAt      arel.Ordered[*Product, time.Time]
-	LockVersion    arel.Number[*Product, int64, pgtype.Numeric, pgtype.Numeric]
+	ID             arel.NumberField[*Product, int64, pgtype.Numeric, pgtype.Numeric]
+	Name           arel.StringField[*Product]
+	InventoryCount arel.NumberField[*Product, int32, int64, pgtype.Numeric]
+	CreatedAt      arel.OrderedField[*Product, time.Time]
+	UpdatedAt      arel.OrderedField[*Product, time.Time]
+	LockVersion    arel.NumberField[*Product, int64, pgtype.Numeric, pgtype.Numeric]
 	Subscribers    childAssociation[Product, Subscriber]
 }
 
-var Products = tableProduct{
-	Relation:       record.ProjectRecord(record.From[Product]("public", "products"), columnsProduct).WithBatchSchema(&batchesProduct).WithSnapshot(snapshotProduct),
-	ID:             arel.NumericColumn[*Product, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	Name:           arel.TextColumn[*Product]("name"),
-	InventoryCount: arel.NumericColumn[*Product, int32, int64, pgtype.Numeric]("inventory_count"),
-	CreatedAt:      arel.Ordered[*Product, time.Time]{Column: "created_at"},
-	UpdatedAt:      arel.Ordered[*Product, time.Time]{Column: "updated_at"},
-	LockVersion:    arel.NumericColumn[*Product, int64, pgtype.Numeric, pgtype.Numeric]("lock_version"),
-	Subscribers: childAssociation[Product, Subscriber]{record.NewAssociation("Product.Subscribers", record.ProjectRecord(record.From[Subscriber]("public", "subscribers"), columnsSubscriber).WithBatchSchema(&batchesSubscriber).WithSnapshot(snapshotSubscriber), []string{"product_id"}, func(row *Product) []arel.Argument {
+var Products = tableProduct{Collection: storeProduct.Collection,
+	ID:             arel.BindNumber[*Product, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	Name:           arel.BindText[*Product]("name"),
+	InventoryCount: arel.BindNumber[*Product, int32, int64, pgtype.Numeric]("inventory_count"),
+	CreatedAt:      arel.BindOrdered[*Product, time.Time]("created_at"),
+	UpdatedAt:      arel.BindOrdered[*Product, time.Time]("updated_at"),
+	LockVersion:    arel.BindNumber[*Product, int64, pgtype.Numeric, pgtype.Numeric]("lock_version"),
+	Subscribers: childAssociation[Product, Subscriber]{record.NewAssociation("Product.Subscribers", record.RelationOf(storeSubscriber.Collection), []string{"product_id"}, func(row *Product) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ID)}
 	}, func(row *Product, items []Subscriber) {
 		if items == nil {
 			items = []Subscriber{}
 		}
 		row.Subscribers = items
-	}).WithParentKeys([]string{"id"}).WithInverse("Subscriber.Product", func(child *Subscriber, owner *Product) { child.Product = owner }), &storeSubscriber, childPlanner[Subscriber](opsSubscriber{}).writePlan},
+	}).WithParentKeys([]string{"id"}).WithInverse("Subscriber.Product", func(child *Subscriber, owner *Product) { child.Product = owner }), associationStoreSubscriber, childPlanner[Subscriber](opsSubscriber{}).writePlan},
 }
 
 func (opsProduct) Diff(before, after *Product) record.Diff[Product] {
 	var d record.Diff[Product]
-	record.Compare(&d, &Products.ID, before.ID, after.ID)
-	record.Compare(&d, &Products.Name, before.Name, after.Name)
-	record.Compare(&d, &Products.InventoryCount, before.InventoryCount, after.InventoryCount)
-	record.Compare(&d, &Products.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, &Products.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
-	record.Compare(&d, &Products.LockVersion, before.LockVersion, after.LockVersion)
+	record.Compare(&d, Products.ID, before.ID, after.ID)
+	record.Compare(&d, Products.Name, before.Name, after.Name)
+	record.Compare(&d, Products.InventoryCount, before.InventoryCount, after.InventoryCount)
+	record.Compare(&d, Products.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, Products.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, Products.LockVersion, before.LockVersion, after.LockVersion)
 	return d
 }
 func defaultsProduct() Product {
 	return Product{InventoryCount: 0, LockVersion: 0}
 }
-
-var storeProduct = record.NewStore[Product]("public", "products", []string{"id"}, []string{"name", "inventory_count", "created_at", "updated_at"}, []string{"created_at", "updated_at"}, columnsProduct...).WithBatchSchema(&batchesProduct).WithSnapshot(snapshotProduct).WithUniqueIndexes(
-	record.UniqueIndex{Name: "products_pkey", Columns: []string{"id"}, Constraint: "products_pkey"},
-).WithCounterColumns([]string{"inventory_count"}...).WithLockVersion().WithTouchColumns([]string{"created_at", "updated_at"}...)
 
 func (opsProduct) BuildInsert(rows []record.Row[Product], opts record.InsertOptions[Product]) (arel.Mutation[*Product], error) {
 	return storeProduct.BuildInsert(rows, opts)
@@ -133,30 +139,35 @@ func (opsProduct) UpdateCounters(ctx context.Context, db record.DB, keyID int64,
 	return storeProduct.UpdateCounters(ctx, db, []any{keyID}, updates...)
 }
 
-func (opsProduct) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Source[*Product], updates ...record.CounterUpdate[Product]) ([]Product, error) {
+func (opsProduct) UpdateCountersWhere(ctx context.Context, db record.DB, scope arel.Scope[*Product], updates ...record.CounterUpdate[Product]) ([]Product, error) {
 	return storeProduct.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
-func (opsProduct) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Product], opts ...record.TouchOptions[Product]) ([]Product, error) {
+func (opsProduct) TouchWhere(ctx context.Context, db record.DB, scope arel.Scope[*Product], opts ...record.TouchOptions[Product]) ([]Product, error) {
 	return storeProduct.TouchWhere(ctx, db, scope, opts...)
 }
 
+//go:noinline
 func (opsProduct) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Product]) (Product, error) {
 	return storeProduct.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsProduct) Find(ctx context.Context, db record.DB, keyID int64) (Product, error) {
 	return storeProduct.Find(ctx, db, keyID)
 }
 
+//go:noinline
 func (opsProduct) Update(ctx context.Context, db record.DB, keyID int64, expectedVersion int64, fields ...record.Assignment[Product]) (Product, error) {
 	return storeProduct.Update(ctx, db, []any{keyID, expectedVersion}, fields...)
 }
 
+//go:noinline
 func (opsProduct) Destroy(ctx context.Context, db record.DB, keyID int64, expectedVersion int64) (Product, error) {
 	return storeProduct.Destroy(ctx, db, keyID, expectedVersion)
 }
 
+//go:noinline
 func (opsProduct) Touch(ctx context.Context, db record.DB, keyID int64, expectedVersion int64, opts ...record.TouchOptions[Product]) (Product, error) {
 	return storeProduct.TouchFields(ctx, db, []any{keyID, expectedVersion}, opts...)
 }
@@ -205,10 +216,10 @@ func (opsProduct) writePlan(row Product, collect bool) ([]any, record.Row[Produc
 	insert := before == &draftProduct
 	var fields record.Row[Product]
 	if collect {
-		record.AppendChange(&fields, &Products.Name, before.Name, row.Name, insert)
-		record.AppendChange(&fields, &Products.InventoryCount, before.InventoryCount, row.InventoryCount, false)
-		record.AppendChange(&fields, &Products.CreatedAt, before.CreatedAt, row.CreatedAt, false)
-		record.AppendChange(&fields, &Products.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+		record.AppendChange(&fields, Products.Name, before.Name, row.Name, insert)
+		record.AppendChange(&fields, Products.InventoryCount, before.InventoryCount, row.InventoryCount, false)
+		record.AppendChange(&fields, Products.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+		record.AppendChange(&fields, Products.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
 	}
 	if insert {
 		return nil, fields, nil
@@ -243,38 +254,47 @@ func (opsSubscriber) Original(row Subscriber) (Subscriber, bool) {
 
 type opsSubscriber struct{}
 
-var batchesSubscriber = record.BatchSchema[Subscriber]{Keys: []record.BatchKey{
-	{Columns: []string{"id"}, Primary: true},
-	{Columns: []string{"product_id", "email"}},
-	{Columns: []string{"token"}},
-}, Columns: map[string]func(*Subscriber) any{
-	"id":         func(row *Subscriber) any { return row.ID },
-	"product_id": func(row *Subscriber) any { return row.ProductID },
-	"email":      func(row *Subscriber) any { return row.Email },
-	"token":      func(row *Subscriber) any { return row.Token },
-	"created_at": func(row *Subscriber) any { return row.CreatedAt },
-}}
-var columnsSubscriber = record.Columns[Subscriber]("id", "product_id", "email", "token", "created_at")
+var storeSubscriber = record.NewTable(record.Definition[Subscriber]{Schema: "public", Name: "subscribers", Columns: []string{"id", "product_id", "email", "token", "created_at"},
+	Dest:     func(r *Subscriber) []any { return []any{&r.ID, &r.ProductID, &r.Email, &r.Token, &r.CreatedAt} },
+	Snapshot: snapshotSubscriber,
+	Keys:     []string{"id"}, Writable: []string{"product_id", "email", "token", "created_at"}, Timestamps: []string{"created_at"}, UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Touchable: []string{"created_at"},
+	Indexes: []record.UniqueIndex{
+		record.UniqueIndex{Name: "subscribers_pkey", Columns: []string{"id"}, Constraint: "subscribers_pkey"},
+		record.UniqueIndex{Name: "subscribers_product_id_email_key", Columns: []string{"product_id", "email"}, Constraint: "subscribers_product_id_email_key"},
+		record.UniqueIndex{Name: "subscribers_token_key", Columns: []string{"token"}, Constraint: "subscribers_token_key"},
+	},
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"id"}, Primary: true},
+		{Columns: []string{"product_id", "email"}},
+		{Columns: []string{"token"}},
+	}, Cursors: map[string]func(*Subscriber) any{
+		"id":         func(row *Subscriber) any { return row.ID },
+		"product_id": func(row *Subscriber) any { return row.ProductID },
+		"email":      func(row *Subscriber) any { return row.Email },
+		"token":      func(row *Subscriber) any { return row.Token },
+		"created_at": func(row *Subscriber) any { return row.CreatedAt },
+	},
+})
 
 type tableSubscriber struct {
-	record.Relation[Subscriber]
+	record.Collection[Subscriber]
 	opsSubscriber
-	ID        arel.Number[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]
-	ProductID arel.Number[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]
-	Email     arel.Text[*Subscriber]
-	Token     arel.Text[*Subscriber]
-	CreatedAt arel.Ordered[*Subscriber, time.Time]
+	ID        arel.NumberField[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]
+	ProductID arel.NumberField[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]
+	Email     arel.StringField[*Subscriber]
+	Token     arel.StringField[*Subscriber]
+	CreatedAt arel.OrderedField[*Subscriber, time.Time]
 	Product   record.Association[Subscriber, Product]
 }
 
-var Subscribers = tableSubscriber{
-	Relation:  record.ProjectRecord(record.From[Subscriber]("public", "subscribers"), columnsSubscriber).WithBatchSchema(&batchesSubscriber).WithSnapshot(snapshotSubscriber),
-	ID:        arel.NumericColumn[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("id"),
-	ProductID: arel.NumericColumn[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("product_id"),
-	Email:     arel.TextColumn[*Subscriber]("email"),
-	Token:     arel.TextColumn[*Subscriber]("token"),
-	CreatedAt: arel.Ordered[*Subscriber, time.Time]{Column: "created_at"},
-	Product: record.NewAssociation("Subscriber.Product", record.ProjectRecord(record.From[Product]("public", "products"), columnsProduct).WithBatchSchema(&batchesProduct).WithSnapshot(snapshotProduct), []string{"id"}, func(row *Subscriber) []arel.Argument {
+var Subscribers = tableSubscriber{Collection: storeSubscriber.Collection,
+	ID:        arel.BindNumber[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("id"),
+	ProductID: arel.BindNumber[*Subscriber, int64, pgtype.Numeric, pgtype.Numeric]("product_id"),
+	Email:     arel.BindText[*Subscriber]("email"),
+	Token:     arel.BindText[*Subscriber]("token"),
+	CreatedAt: arel.BindOrdered[*Subscriber, time.Time]("created_at"),
+	Product: record.NewAssociation("Subscriber.Product", record.RelationOf(storeProduct.Collection), []string{"id"}, func(row *Subscriber) []arel.Argument {
 		return []arel.Argument{arel.Arg("pg_catalog", "int8", row.ProductID)}
 	}, func(row *Subscriber, items []Product) {
 		row.Product = nil
@@ -286,22 +306,16 @@ var Subscribers = tableSubscriber{
 
 func (opsSubscriber) Diff(before, after *Subscriber) record.Diff[Subscriber] {
 	var d record.Diff[Subscriber]
-	record.Compare(&d, &Subscribers.ID, before.ID, after.ID)
-	record.Compare(&d, &Subscribers.ProductID, before.ProductID, after.ProductID)
-	record.Compare(&d, &Subscribers.Email, before.Email, after.Email)
-	record.Compare(&d, &Subscribers.Token, before.Token, after.Token)
-	record.Compare(&d, &Subscribers.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, Subscribers.ID, before.ID, after.ID)
+	record.Compare(&d, Subscribers.ProductID, before.ProductID, after.ProductID)
+	record.Compare(&d, Subscribers.Email, before.Email, after.Email)
+	record.Compare(&d, Subscribers.Token, before.Token, after.Token)
+	record.Compare(&d, Subscribers.CreatedAt, before.CreatedAt, after.CreatedAt)
 	return d
 }
 func defaultsSubscriber() Subscriber {
 	return Subscriber{}
 }
-
-var storeSubscriber = record.NewStore[Subscriber]("public", "subscribers", []string{"id"}, []string{"product_id", "email", "token", "created_at"}, []string{"created_at"}, columnsSubscriber...).WithBatchSchema(&batchesSubscriber).WithSnapshot(snapshotSubscriber).WithUniqueIndexes(
-	record.UniqueIndex{Name: "subscribers_pkey", Columns: []string{"id"}, Constraint: "subscribers_pkey"},
-	record.UniqueIndex{Name: "subscribers_product_id_email_key", Columns: []string{"product_id", "email"}, Constraint: "subscribers_product_id_email_key"},
-	record.UniqueIndex{Name: "subscribers_token_key", Columns: []string{"token"}, Constraint: "subscribers_token_key"},
-).WithTouchColumns([]string{"created_at"}...)
 
 func (opsSubscriber) BuildInsert(rows []record.Row[Subscriber], opts record.InsertOptions[Subscriber]) (arel.Mutation[*Subscriber], error) {
 	return storeSubscriber.BuildInsert(rows, opts)
@@ -331,26 +345,31 @@ func (opsSubscriber) Key(keyID int64) record.Key[Subscriber] {
 	return record.NewKey[Subscriber](arel.Arg("pg_catalog", "int8", keyID))
 }
 
-func (opsSubscriber) TouchWhere(ctx context.Context, db record.DB, scope arel.Source[*Subscriber], opts ...record.TouchOptions[Subscriber]) ([]Subscriber, error) {
+func (opsSubscriber) TouchWhere(ctx context.Context, db record.DB, scope arel.Scope[*Subscriber], opts ...record.TouchOptions[Subscriber]) ([]Subscriber, error) {
 	return storeSubscriber.TouchWhere(ctx, db, scope, opts...)
 }
 
+//go:noinline
 func (opsSubscriber) Create(ctx context.Context, db record.DB, fields ...record.Assignment[Subscriber]) (Subscriber, error) {
 	return storeSubscriber.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsSubscriber) Find(ctx context.Context, db record.DB, keyID int64) (Subscriber, error) {
 	return storeSubscriber.Find(ctx, db, keyID)
 }
 
+//go:noinline
 func (opsSubscriber) Update(ctx context.Context, db record.DB, keyID int64, fields ...record.Assignment[Subscriber]) (Subscriber, error) {
 	return storeSubscriber.Update(ctx, db, []any{keyID}, fields...)
 }
 
+//go:noinline
 func (opsSubscriber) Destroy(ctx context.Context, db record.DB, keyID int64) (Subscriber, error) {
 	return storeSubscriber.Destroy(ctx, db, keyID)
 }
 
+//go:noinline
 func (opsSubscriber) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Subscriber]) (Subscriber, error) {
 	return storeSubscriber.TouchFields(ctx, db, []any{keyID}, opts...)
 }
@@ -398,16 +417,18 @@ func (opsSubscriber) writePlan(row Subscriber, collect bool) ([]any, record.Row[
 	insert := before == &draftSubscriber
 	var fields record.Row[Subscriber]
 	if collect {
-		record.AppendChange(&fields, &Subscribers.ProductID, before.ProductID, row.ProductID, insert)
-		record.AppendChange(&fields, &Subscribers.Email, before.Email, row.Email, insert)
-		record.AppendChange(&fields, &Subscribers.Token, before.Token, row.Token, false)
-		record.AppendChange(&fields, &Subscribers.CreatedAt, before.CreatedAt, row.CreatedAt, false)
+		record.AppendChange(&fields, Subscribers.ProductID, before.ProductID, row.ProductID, insert)
+		record.AppendChange(&fields, Subscribers.Email, before.Email, row.Email, insert)
+		record.AppendChange(&fields, Subscribers.Token, before.Token, row.Token, false)
+		record.AppendChange(&fields, Subscribers.CreatedAt, before.CreatedAt, row.CreatedAt, false)
 	}
 	if insert {
 		return nil, fields, nil
 	}
 	return []any{before.ID}, fields, nil
 }
+
+var associationStoreSubscriber = record.AssociationStore(storeSubscriber)
 
 type childPlanner[T any] interface {
 	writePlan(T, bool) ([]any, record.Row[T], error)

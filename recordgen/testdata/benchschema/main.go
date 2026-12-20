@@ -18,12 +18,10 @@ func column(name, typ string) schema.Column {
 func main() {
 	count := flag.Int("tables", 100, "number of generated tables (1 to 128)")
 	associations := flag.Bool("associations", true, "generate foreign-key associations")
-	probe := flag.Bool("query-core", false, "probe shared read-only query compilation without persistence")
-	crud := flag.Bool("crud-core", false, "probe direct scans and writes on temporary PostgreSQL tables")
-	compact := flag.Bool("compact", false, "use production compact records with temporary tables")
+	temporary := flag.Bool("temporary", false, "use generated records with temporary tables")
 	sqlite := flag.Bool("sqlite", false, "use SQLite instead of PostgreSQL")
 	flag.Parse()
-	if *crud && *probe || (*crud || *probe) && (*compact || *sqlite) || *count < 1 || *count > 128 || flag.NArg() != 0 {
+	if *sqlite && *temporary || *count < 1 || *count > 128 || flag.NArg() != 0 {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -36,7 +34,7 @@ func main() {
 		switch {
 		case *sqlite:
 			t.Schema = ""
-		case *compact:
+		case *temporary:
 			t.Schema = "pg_temp"
 		default:
 			t.Schema = "public"
@@ -69,14 +67,9 @@ func main() {
 	if *sqlite {
 		engine = recordgen.SQLite
 	}
-	src, err := engine.Generate("main", tables, recordgen.Options{SkipAssociations: !*associations, Compact: *compact})
+	src, err := engine.Generate("main", tables, recordgen.Options{Associations: *associations})
 	if err != nil {
 		panic(err)
-	}
-	if *probe {
-		src = queryCore(tables)
-	} else if *crud {
-		src = crudCore(tables)
 	}
 	if _, err := os.Stdout.Write(src); err != nil {
 		panic(err)

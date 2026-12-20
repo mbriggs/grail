@@ -2412,22 +2412,14 @@ type pendingAvatarsRow struct {
 
 func pendingAvatars(ctx context.Context, db sqlite.DB, ids []string, prefix string, visit func(pendingAvatarsRow) error) error {
 	const querySQL = "SELECT source.value AS source_id,o.key,u.id AS user_id FROM json_each(:ids) source\nCROSS JOIN import_origins o ON o.key=:prefix||source.value\nJOIN users u ON u.id=o.user_id\nWHERE u.password_digest='' AND u.role<>'bot'\nAND NOT EXISTS (SELECT 1 FROM avatars WHERE user_id=u.id) ORDER BY o.key;"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("ids", sqlite.JSON(ids)), sql.Named("prefix", prefix))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("ids", sqlite.JSON(ids)), sql.Named("prefix", prefix)}, func(row sqlite.Row) error {
 		var result pendingAvatarsRow
-		if err := rows.Scan(&result.SourceID, &result.Key, &result.UserID); err != nil {
+		if err := row.Scan(&result.SourceID, &result.Key, &result.UserID); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 func attachAvatar(ctx context.Context, db sqlite.Execer, image []byte, key string, user int64) error {
@@ -2449,22 +2441,14 @@ type botDirectoryRow struct {
 
 func botDirectory(ctx context.Context, db sqlite.DB, actor int64, visit func(botDirectoryRow) error) error {
 	const querySQL = "SELECT u.id,u.name,b.token,\n       (SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n       (SELECT version FROM avatars WHERE user_id=u.id) AS version,\n       coalesce(r.id,0) AS room_id,coalesce(r.name,'') AS room_name\nFROM users u JOIN bot_credentials b ON b.user_id=u.id\nLEFT JOIN memberships m ON m.user_id=u.id LEFT JOIN shared_rooms r ON r.id=m.room_id\nWHERE u.status='active' AND u.role='bot'\nAND EXISTS(SELECT 1 FROM users WHERE id=:actor AND role='administrator' AND status='active')\nORDER BY lower(u.name),u.id,lower(r.name),r.id;"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("actor", actor))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("actor", actor)}, func(row sqlite.Row) error {
 		var result botDirectoryRow
-		if err := rows.Scan(&result.ID, &result.Name, &result.Token, &result.Secret, &result.Version, &result.RoomID, &result.RoomName); err != nil {
+		if err := row.Scan(&result.ID, &result.Name, &result.Token, &result.Secret, &result.Version, &result.RoomID, &result.RoomName); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 type botForEditRow struct {
@@ -2497,22 +2481,14 @@ type directoryPageRow struct {
 
 func directoryPage(ctx context.Context, db sqlite.DB, admin bool, viewer int64, size int64, offset int64, admins bool, visit func(directoryPageRow) error) error {
 	const querySQL = "WITH visible AS (\n SELECT u.id,u.name,u.role,u.status='banned' AS banned,\n        viewer.admin AND viewer.id<>u.id AND u.status='active' AS manage\n FROM users u JOIN (\n   SELECT id, :admin AND role='administrator' AS admin FROM users WHERE id=:viewer AND status='active'\n ) viewer ON true\n WHERE u.role<>'bot' AND (u.status='active' OR (u.status='banned' AND viewer.admin))\n), members AS (\n SELECT * FROM visible WHERE role='member' ORDER BY lower(name),id LIMIT :size OFFSET :offset\n)\nSELECT u.id,u.name,banned,role='administrator' AS admin,manage,\n       (SELECT secret FROM mention_keys WHERE account_id=1) AS secret,\n       (SELECT version FROM avatars WHERE user_id=u.id) AS version\nFROM (\n SELECT * FROM visible WHERE role='administrator' AND :admins\n UNION ALL SELECT * FROM members\n) u ORDER BY role,lower(name),u.id;"
-	rows, err := db.QueryContext(ctx, querySQL, sql.Named("admin", admin), sql.Named("viewer", viewer), sql.Named("size", size), sql.Named("offset", offset), sql.Named("admins", admins))
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
+	return sqlite.VisitRows(ctx, db, querySQL, []any{sql.Named("admin", admin), sql.Named("viewer", viewer), sql.Named("size", size), sql.Named("offset", offset), sql.Named("admins", admins)}, func(row sqlite.Row) error {
 		var result directoryPageRow
-		if err := rows.Scan(&result.ID, &result.Name, &result.Banned, &result.Admin, &result.Manage, &result.Secret, &result.Version); err != nil {
+		if err := row.Scan(&result.ID, &result.Name, &result.Banned, &result.Admin, &result.Manage, &result.Secret, &result.Version); err != nil {
 			return err
 		}
 
-		if err := visit(result); err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+		return visit(result)
+	})
 }
 
 type directoryPersonRow struct {

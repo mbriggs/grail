@@ -13,7 +13,7 @@ tables, err := schema.Inspect(ctx, conn, "public")
 if err != nil {
     return err
 }
-source, err := recordgen.Source("domain", tables)
+source, err := recordgen.PostgreSQL.Generate("domain", tables, recordgen.Options{})
 if err != nil {
     return err
 }
@@ -40,7 +40,7 @@ tables, err := sqlite.InspectFile(ctx, "db/development.sqlite3")
 if err != nil {
     return err
 }
-source, err := recordgen.SQLite.Source("domain", tables)
+source, err := recordgen.SQLite.Generate("domain", tables, recordgen.Options{})
 if err != nil {
     return err
 }

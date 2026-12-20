@@ -23,29 +23,29 @@ func TestThroughPolicy(t *testing.T) {
 		{Name: "rooms", Columns: []schema.Column{col("id")}},
 		{Name: "messages", Columns: []schema.Column{col("user_id"), col("room_id")}, ForeignKeys: []schema.ForeignKey{fk("user_id", "users"), fk("room_id", "rooms")}},
 	}
-	data, err := recordgen.Source("chat", tables)
+	data, err := recordgen.PostgreSQL.Generate("chat", tables, recordgen.Options{Associations: true})
 	if err != nil || strings.Contains(string(data), "ThroughMessages") {
 		t.Fatalf("implicit two-hop path: %v", err)
 	}
 	path := recordgen.Through{Owner: "users", Via: "Messages", Source: "Room"}
-	data, err = recordgen.Source("chat", tables, path)
+	data, err = recordgen.PostgreSQL.Generate("chat", tables, recordgen.Options{Through: []recordgen.Through{path}})
 	if err != nil || !strings.Contains(string(data), "RoomsThroughMessages") || strings.Contains(string(data), "record.Links[") {
 		t.Fatalf("read-only path: %v", err)
 	}
-	if _, sourceErr := recordgen.Source("chat", tables, path, path); sourceErr == nil {
+	if _, sourceErr := recordgen.PostgreSQL.Generate("chat", tables, recordgen.Options{Through: []recordgen.Through{path, path}}); sourceErr == nil {
 		t.Fatal("accepted duplicate path")
 	}
 	bad := path
 	bad.Source = "Typo"
-	if _, sourceErr := recordgen.Source("chat", tables, bad); sourceErr == nil {
+	if _, sourceErr := recordgen.PostgreSQL.Generate("chat", tables, recordgen.Options{Through: []recordgen.Through{bad}}); sourceErr == nil {
 		t.Fatal("accepted unknown source")
 	}
 	bad.Source = "User"
-	if _, sourceErr := recordgen.Source("chat", tables, bad); sourceErr == nil || !strings.Contains(sourceErr.Error(), "User reverses Messages") {
+	if _, sourceErr := recordgen.PostgreSQL.Generate("chat", tables, recordgen.Options{Through: []recordgen.Through{bad}}); sourceErr == nil || !strings.Contains(sourceErr.Error(), "User reverses Messages") {
 		t.Fatalf("accepted a path directly back to its owner: %v", sourceErr)
 	}
 	shared := recordgen.Through{Owner: "messages", Via: "User", Source: "Messages", Writable: true}
-	if _, sourceErr := recordgen.Source("chat", tables, shared); sourceErr == nil || !strings.Contains(sourceErr.Error(), "writes require") {
+	if _, sourceErr := recordgen.PostgreSQL.Generate("chat", tables, recordgen.Options{Through: []recordgen.Through{shared}}); sourceErr == nil || !strings.Contains(sourceErr.Error(), "writes require") {
 		t.Fatalf("allowed writes through a shared parent: %v", sourceErr)
 	}
 	path.Writable = true
@@ -57,12 +57,12 @@ func TestThroughPolicy(t *testing.T) {
 		{Unique: true, Columns: []string{"room_id", "user_id"}},
 	} {
 		tables[2].Indexes = []schema.Index{idx}
-		if _, sourceErr := recordgen.Source("chat", tables, path); sourceErr == nil {
+		if _, sourceErr := recordgen.PostgreSQL.Generate("chat", tables, recordgen.Options{Through: []recordgen.Through{path}}); sourceErr == nil {
 			t.Fatalf("unsafe writes enabled: %+v", idx)
 		}
 	}
 	tables[2].Indexes = []schema.Index{{Unique: true, Valid: true, Columns: []string{"room_id", "user_id"}}}
-	data, err = recordgen.Source("chat", tables, path)
+	data, err = recordgen.PostgreSQL.Generate("chat", tables, recordgen.Options{Through: []recordgen.Through{path}})
 	if err != nil || !strings.Contains(string(data), "record.Links[") {
 		t.Fatalf("unique link: %v", err)
 	}
@@ -77,7 +77,7 @@ func TestThroughPolicy(t *testing.T) {
 		{Unique: true, Valid: true, Columns: []string{"user_id"}, NonstandardEquality: true},
 	} {
 		tables[2].Indexes = []schema.Index{idx}
-		if _, sourceErr := recordgen.Source("chat", tables, single); sourceErr == nil {
+		if _, sourceErr := recordgen.PostgreSQL.Generate("chat", tables, recordgen.Options{Through: []recordgen.Through{single}}); sourceErr == nil {
 			t.Fatalf("ambiguous singular path: %+v", idx)
 		}
 	}
@@ -85,12 +85,12 @@ func TestThroughPolicy(t *testing.T) {
 		{Unique: true, Valid: true, Columns: []string{"user_id"}},
 		{Unique: true, Valid: true, Columns: []string{"user_id", "room_id"}},
 	}
-	data, err = recordgen.Source("chat", tables, single)
+	data, err = recordgen.PostgreSQL.Generate("chat", tables, recordgen.Options{Through: []recordgen.Through{single}})
 	if err != nil || !strings.Contains(strings.Join(strings.Fields(string(data)), " "), "RoomThroughMessage *Room") {
 		t.Fatalf("singular path: %v", err)
 	}
 	single.Writable = true
-	if _, err := recordgen.Source("chat", tables, single); err == nil || !strings.Contains(err.Error(), "singular paths are read-only") {
+	if _, err := recordgen.PostgreSQL.Generate("chat", tables, recordgen.Options{Through: []recordgen.Through{single}}); err == nil || !strings.Contains(err.Error(), "singular paths are read-only") {
 		t.Fatalf("singular link writes: %v", err)
 	}
 }

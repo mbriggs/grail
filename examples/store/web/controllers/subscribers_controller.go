@@ -7,28 +7,31 @@ import (
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/model"
-	"github.com/mbriggs/grail/params"
+
 	"github.com/mbriggs/grail/web"
 )
 
 type SubscribersController struct{ ApplicationController }
 
-const unsubscribe web.View[*SubscribersController, string] = "products/unsubscribe.html.grail"
+var unsubscribe = web.Page("products/unsubscribe", (*SubscribersController).Show)
 
 func (c SubscribersController) Actions() web.Actions {
 	return web.BindActions(c, web.Methods[*SubscribersController]{
 		Create:  web.WithID((*SubscribersController).Create),
-		Show:    (*SubscribersController).Show,
+		Show:    unsubscribe.Run,
 		Destroy: (*SubscribersController).Destroy,
 	})
 }
 
-var subscriptionFields = params.Permit(inventory.Subscribers.Email).Must()
+type subscriptionInput struct {
+	Email string `form:"email" label:"Email address" control:"email"`
+}
+
+var subscriptionFields = web.RecordForm[inventory.Subscriber, subscriptionInput]("subscriber")
 
 func subscriptionForm(paths web.Paths, id int64, r *http.Request) (web.Form[inventory.Subscriber], string) {
-	f := web.Bind(subscriptionFields, paths.Nested(id, "subscribers"), 0, r)
-	email := web.Email(&f, inventory.Subscribers.Email, "Email address", "")
-	return f, email
+	f, in := subscriptionFields(paths.Nested(id, "subscribers").Form(0), inventory.Subscriber{}, r)
+	return f, in.Email
 }
 
 func (c *SubscribersController) Create(ctx context.Context, id int64) (web.Response, error) {
@@ -56,17 +59,18 @@ func (c *SubscribersController) Create(ctx context.Context, id int64) (web.Respo
 	if product.InStock() {
 		return restocked, nil
 	}
-	return c.detail(product, form, http.StatusUnprocessableEntity), nil
+	c.Title = product.Name
+	return productPage.Render(&c.ApplicationController, productDetail{Product: product, Subscription: form}, http.StatusUnprocessableEntity), nil
 }
 
-func (c *SubscribersController) Show(ctx context.Context) (web.Response, error) {
+func (c *SubscribersController) Show(ctx context.Context) (string, error) {
 	token := c.Request.PathValue("token")
 	if _, err := inventory.Subscribers.Where(inventory.Subscribers.Token.Eq(token)).Take(ctx, c.DB); err != nil {
-		return nil, err
+		return "", err
 	}
 	c.Title = "Inventory"
 	c.takeNotice()
-	return web.RenderView(c, unsubscribe, c.Request.URL.Path, http.StatusOK), nil
+	return c.Request.URL.Path, nil
 }
 
 func (c *SubscribersController) Destroy(ctx context.Context) (web.Response, error) {

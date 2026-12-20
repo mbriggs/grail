@@ -92,11 +92,11 @@ func selectColumnFrom(q selectCore, write node) projectedQuery {
 	return projectedCore(q)
 }
 
-func (col Column[T, V]) SelectFrom(src Source[T]) Projection[V] {
-	return Projection[V]{projectedQuery: selectColumnFrom(requiredSource(src).core, columnNode(string(col)))}
+func (col Column[T, V]) SelectFrom(src Scope[T]) Projection[V] {
+	return Projection[V]{projectedQuery: selectColumnFrom(scopeCore(src), columnNode(string(col)))}
 }
-func (e Expr[T, V]) SelectFrom(src Source[T]) Projection[V] {
-	return Projection[V]{projectedQuery: selectColumnFrom(requiredSource(src).core, e.write), literal: e.literal}
+func (e Expr[T, V]) SelectFrom(src Scope[T]) Projection[V] {
+	return Projection[V]{projectedQuery: selectColumnFrom(scopeCore(src), e.write), literal: e.literal}
 }
 func (p Projection[V]) Destinations(v *V) []any { return []any{v} }
 
@@ -166,7 +166,7 @@ func (p RowProjection[R]) Destinations(row *R) []any {
 
 // SelectInto replaces the source's select list. Field accessors should return
 // pointers into the supplied row and may be called concurrently.
-func SelectInto[T, R any](src Source[T], first Output[T, R], rest ...Output[T, R]) RowProjection[R] {
+func SelectInto[T, R any](src Scope[T], first Output[T, R], rest ...Output[T, R]) RowProjection[R] {
 	terms := make([]Term[T], 1, 1+len(rest))
 	fields := make([]func(*R) any, 1, 1+len(rest))
 	terms[0], fields[0] = first.term, first.dest
@@ -179,7 +179,7 @@ func SelectInto[T, R any](src Source[T], first Output[T, R], rest ...Output[T, R
 			return RowProjection[R]{}
 		}
 	}
-	q := requiredSource(src).core
+	q := scopeCore(src)
 	q.projects = nodes(terms)
 	return RowProjection[R]{projectedCore(q), fields}
 }

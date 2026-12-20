@@ -125,26 +125,14 @@ func TestStockDisplays(t *testing.T) {
 
 func TestEncryptedStockReplay(t *testing.T) {
 	t.Parallel()
+	shop := shopDatabase(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	shop, err := Open(ctx, filepath.Join(t.TempDir(), "shop.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer testcases.Close(t, shop)
 	product, err := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, shop)
 	if err != nil {
 		t.Fatal(err)
 	}
-	product, err = UpdateStock(ctx, shop, product, 1)
-	if err != nil {
-		t.Fatal(err)
-	}
 	raw := cable.SQLite{DB: shop}
-	cutoff, err := raw.Head(ctx, StockTopic)
-	if err != nil || cutoff != 1 {
-		t.Fatal(cutoff, err)
-	}
 	old, newKey := make([]byte, 32), make([]byte, 32)
 	rand.Read(old)
 	rand.Read(newKey)
@@ -153,8 +141,11 @@ func TestEncryptedStockReplay(t *testing.T) {
 		if newEncryptionErr != nil {
 			t.Fatal(newEncryptionErr)
 		}
-		e = e.WithPlaintextThrough(StockTopic, cutoff)
 		return Stock{Encryption: &e}
+	}
+	product, err = stock(old).Update(ctx, shop, product, 1)
+	if err != nil {
+		t.Fatal(err)
 	}
 	product, err = stock(newKey, old).Update(ctx, shop, product, 2)
 	if err != nil {
@@ -169,7 +160,7 @@ func TestEncryptedStockReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i, m := range messages {
-		if bytes.Contains(m.Payload, []byte("product_id")) != (i == 0) {
+		if bytes.Contains(m.Payload, []byte("product_id")) {
 			t.Fatal("unexpected plaintext at", i)
 		}
 	}
@@ -202,15 +193,9 @@ func TestEncryptedStockReplay(t *testing.T) {
 // store does not reverse the other store's independently committed edit.
 func TestTwoStoreRefresh(t *testing.T) {
 	t.Parallel()
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
 	openStore := func() (*sql.DB, inventory.Product) {
-		db, err := Open(ctx, filepath.Join(t.TempDir(), "shop.db"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { testcases.Close(t, db) })
-		p, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 1}).Create(ctx, db)
+		db := shopDatabase(t)
+		p, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 1}).Create(t.Context(), db)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -218,6 +203,8 @@ func TestTwoStoreRefresh(t *testing.T) {
 	}
 	a, teaA := openStore()
 	b, teaB := openStore()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
 	read := func(db *sql.DB, p inventory.Product) inventory.Product {
 		current, err := inventory.Products.Find(ctx, db, p.ID)
 		if err != nil {
@@ -428,13 +415,9 @@ func TestDeferredPrinter(t *testing.T) {
 }
 
 func TestStockChannel(t *testing.T) {
+	db := shopDatabase(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	db, err := Open(ctx, filepath.Join(t.TempDir(), "shop.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer testcases.Close(t, db)
 	tea, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, db)
 	if err != nil {
 		t.Fatal(err)

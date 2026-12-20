@@ -18,7 +18,7 @@ func TestCompactSkeleton(t *testing.T) {
 		t.Run(backend, func(t *testing.T) {
 			dir := t.TempDir()
 			root := sourceRoot(t, dir)
-			app := resource{Module: "example.org/shop", Compact: true, SQLite: backend == "sqlite"}
+			app := resource{Module: "example.org/shop", SQLite: backend == "sqlite"}
 			if err := writeSkeleton(root, app); err != nil {
 				t.Fatal(err)
 			}
@@ -27,7 +27,7 @@ func TestCompactSkeleton(t *testing.T) {
 				t.Fatal(settings, err)
 			}
 			domain := settings.Records[0]
-			if !domain.Compact || domain.Package != "domain" || domain.Output != "domain/records.gen.go" {
+			if domain.Package != "domain" || domain.Output != "domain/records.gen.go" {
 				t.Fatalf("unexpected compact records configuration: %+v", domain)
 			}
 			wrapper, err := root.ReadFile("bin/grail")
@@ -47,7 +47,7 @@ func TestCompactSkeleton(t *testing.T) {
 			} else if err := root.MkdirAll(path, 0700); err != nil {
 				t.Fatal(err)
 			}
-			err := writeSkeleton(root, resource{Module: "example.org/shop", Compact: true})
+			err := writeSkeleton(root, resource{Module: "example.org/shop"})
 			if err == nil || !strings.Contains(filepath.ToSlash(err.Error()), path) {
 				t.Fatalf("expected a conflict at %s, got %v", path, err)
 			}
@@ -190,17 +190,17 @@ func TestNewApp(t *testing.T) {
 			edit("web/products_test.go", "db := requestDB(t)", `ctx:=t.Context()
  db := requestDB(t)`)
 			addStockCard(t, app, edit)
-			edit("domain/product.go", "return errs", `if in.InventoryCount < 0 { errs.Add(Products.InventoryCount, "Cannot have negative stock.") }
+			edit("domain/product/input.go", "return errs", `if in.InventoryCount < 0 { errs.Add(domain.Products.InventoryCount, "Cannot have negative stock.") }
  return errs`)
-			edit("web/controllers/products_controller.go", "import (", `import (
+			edit("web/controllers/products/products_controller.go", "import (", `import (
  "net/http"`)
-			edit("web/controllers/products_controller.go", "return c.save(ctx, 0)", `response, err := c.save(ctx, 0)
+			edit("web/controllers/products/products_controller.go", "return c.save(ctx, 0)", `response, err := c.save(ctx, 0)
  if err != nil { return nil, err }
  return func(w http.ResponseWriter) error {
     w.Header().Set("Cache-Control", "private, no-store")
     return response(w)
  }, nil`)
-			const controller = "web/controllers/products_controller.go"
+			const controller = "web/controllers/products/products_controller.go"
 			edited, err := shop.ReadFile(controller)
 			if err != nil {
 				t.Fatal(err)
@@ -275,12 +275,12 @@ func TestNewApp(t *testing.T) {
 			copySource("route_tree", "route_tree_test.go")
 			copySource("preview", "preview_test.go")
 			copySource("upload", "upload_test.go")
-			copySource("review_import", "controllers/review_import.go")
+			copySource("review_import", "controllers/reviews/review_import.go")
 			edit("web/views/reviews/new.html.grail", "view.FormFor(data)", "view.FormFor(data).WithFiles()")
 			edit("web/views/reviews/new.html.grail", "<button>Save Review</button>", `<label>Review file <input type="file" name="draft"></label>
  <label>Import key <input type="password" name="import_key"></label>
  <button>Save Review</button>`)
-			edit("web/controllers/reviews_controller.go", "if !f.Valid(in.Validate()) {", `ok,err:=importDraft(c.Request,&in.Body)
+			edit("web/controllers/reviews/reviews_controller.go", "if !f.Valid(in.Validate()) {", `ok,err:=importDraft(c.Request,&in.Body)
  if err!=nil{return nil,err}
  errs:=in.Validate()
  if !ok {errs.Add(domain.Reviews.Body,"Check the review file and import key.")}
@@ -549,13 +549,13 @@ func checkReviewLocks(backend string, edit func(string, string, string)) {
 	} else {
 		edit("web/reviews_test.go", `"net/url"`, `"net/url"; "os"; "github.com/jackc/pgx/v5"`)
 	}
-	edit("domain/review.go", "type ReviewInput struct", "type BeforeReviewWrite struct{}\ntype ReviewInput struct")
-	edit("domain/review.go", "if id == 0 {", `if before,ok:=ctx.Value(BeforeReviewWrite{}).(func());ok{before()}
+	edit("domain/review/input.go", "type Input struct", "type BeforeReviewWrite struct{}\ntype Input struct")
+	edit("domain/review/input.go", "if id == 0 {", `if before,ok:=ctx.Value(BeforeReviewWrite{}).(func());ok{before()}
  if id == 0 {`)
 	edit("web/reviews_test.go", "// competing deletion", open+`
  var review string
  for _,name:=range []string{"Race create","Race update"}{
-    parent,err:=(domain.ProductInput{Name:name}).Save(ctx,other,0)
+    parent,err:=(productinput.Input{Name:name}).Save(ctx,other,0)
     if err!=nil{t.Fatal(err)}
     submissions:=0
     before:=func(){
@@ -566,7 +566,7 @@ func checkReviewLocks(backend string, edit func(string, string, string)) {
     target:=base
     if review!=""{target=review;form.Set("_method","PATCH")}
     original:=ctx
-    ctx=context.WithValue(ctx,domain.BeforeReviewWrite{},before)
+    ctx=context.WithValue(ctx,reviewinput.BeforeReviewWrite{},before)
     w:=post(target,form,303)
     ctx=original
     if submissions!=1{t.Fatal("missed write",submissions)}
@@ -593,6 +593,8 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
  "github.com/mbriggs/grail/model"
  "net/http"
  "example.com/shop/domain"
+ productinput "example.com/shop/domain/product"
+ reviewinput "example.com/shop/domain/review"
  "context"
  "strconv"
  "errors"`)
@@ -636,7 +638,7 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
  client.Get(path,404)
  // competing deletion
  const missing = 9223372036854775807
- _,invalid:=(domain.ReviewInput{ProductID:missing,Body:"Missing"}).Save(ctx,db,0)
+ _,invalid:=(reviewinput.Input{ProductID:missing,Body:"Missing"}).Save(ctx,db,0)
  issues,validErr:=errors.AsType[model.Errors[domain.Review]](invalid)
  if !validErr || !issues.Has(domain.Reviews.ProductID){t.Fatal("missing product was not a validation failure",invalid)}
  // Bypass input validation. The database still enforces the relationship.
@@ -671,7 +673,7 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
 		edit(file, "client := webtest.New", `
  cancel:=errors.New("discard import")
  err=sqlite.TransactionFunc(ctx,db,func(tx *sqlite.Tx)error{
-   in:=domain.ProductInput{Name:"Sample"}
+   in:=productinput.Input{Name:"Sample"}
    product,err:=in.Save(ctx,tx,0)
    if err!=nil{return err}
    in.Name="Updated sample"
@@ -684,6 +686,7 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
 	}
 	edit(file, `"example.com/shop/web"`, `"example.com/shop/web"
  "example.com/shop/web/controllers"
+ productinput "example.com/shop/domain/product"
  "example.com/shop/domain"`)
 	edit(file, `"net/url"`, `"net/url"
  "net/http"`)
@@ -697,7 +700,7 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
  })
  client := webtest.New`)
 	edit(file, `values.Set("product[name]", "42")`, `
- if _, err := (domain.ProductInput{Name:"Cup", InventoryCount:-1}).Save(ctx,db,0); err == nil || !strings.Contains(err.Error(),"Cannot have negative stock.") {
+ if _, err := (productinput.Input{Name:"Cup", InventoryCount:-1}).Save(ctx,db,0); err == nil || !strings.Contains(err.Error(),"Cannot have negative stock.") {
     t.Fatal("direct validation",err)
  }
  values.Set("product[private_note]", "submitted")
@@ -848,7 +851,7 @@ func checkResetWait(backend string, edit func(string, string, string)) {
 // Allow only catalog reads after checking the inherited default. A new
 // collection action still needs a session, including through an alias.
 func openCatalog(edit func(string, string, string), webName string) {
-	edit("web/controllers/products_controller.go", "type ProductsController struct", `func (*ProductsController) Filters() web.Filters[*ProductsController] {
+	edit("web/controllers/products/products_controller.go", "type ProductsController struct", `func (*ProductsController) Filters() web.Filters[*ProductsController] {
  return web.Filters[*ProductsController]{{Skip:"session",Only:[]string{"Index","Show"}}}
 }
 func (c *ProductsController) Export(context.Context)(web.Response,error){
@@ -858,10 +861,10 @@ func (c *ProductsController) Export(context.Context)(web.Response,error){
  },nil
 }
 type ProductsController struct`)
-	edit("web/controllers/products_controller.go", "web.Methods[*ProductsController]{", `web.Methods[*ProductsController]{
+	edit("web/controllers/products/products_controller.go", "web.Methods[*ProductsController]{", `web.Methods[*ProductsController]{
  Custom:map[string]func(*ProductsController,context.Context)(web.Response,error){"Export":(*ProductsController).Export},`)
-	edit("web/routes.go", `products := `+webName+`.NewRoutes(mux).Resources(pathProducts, "id", controllers.Products(application(db), pathProducts))`, `
- catalog:=controllers.Products(application(db), pathProducts)
+	edit("web/routes.go", `products := `+webName+`.NewRoutes(mux).Resources(pathProducts, "id", products.Actions(application(db), pathProducts))`, `
+ catalog:=products.Actions(application(db), pathProducts)
  products:=`+webName+`.NewRoutes(mux).Resources(pathProducts,"id",catalog)
  products.Collection("GET","export",catalog.Custom("Export"))
  mux.HandleFunc("GET /export",catalog.Custom("Export"))`)

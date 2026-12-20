@@ -49,8 +49,8 @@ func BenchmarkProductAssignments(b *testing.B) {
 	for b.Loop() {
 		next := input.apply(old)
 		var fields record.Row[Product]
-		record.AppendChange(&fields, &Products.Name, old.Name, next.Name, false)
-		record.AppendChange(&fields, &Products.InventoryCount, old.InventoryCount, next.InventoryCount, false)
+		record.AppendChange(&fields, Products.Name, old.Name, next.Name, false)
+		record.AppendChange(&fields, Products.InventoryCount, old.InventoryCount, next.InventoryCount, false)
 		if len(fields) != 2 || fields[0].Value() != "Coffee" || fields[1].Value() != int32(0) {
 			b.Fatal(fields)
 		}

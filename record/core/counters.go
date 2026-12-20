@@ -26,11 +26,11 @@ func Add[T, V, S, A any](n arel.Numeric[*T, V, S, A], delta V) CounterUpdate[T] 
 
 // Recount replaces a counter with the number of related rows visible to
 // this statement. Pass a generated reverse or through association.
-func Recount[T, V, S, A any](column arel.Number[*T, V, S, A], association interface{ CountExpr() arel.Expr[*T, int64] }) CounterUpdate[T] {
+func Recount[T, V, S, A any](column arel.Numeric[*T, V, S, A], association interface{ CountExpr() arel.Expr[*T, int64] }) CounterUpdate[T] {
 	if association == nil {
 		return CounterUpdate[T]{}
 	}
-	return CounterUpdate[T]{field: arel.Assignment[any](column.SetCount(association.CountExpr()))}
+	return CounterUpdate[T]{field: arel.Assignment[any](arel.NumberOf(column).SetCount(association.CountExpr()))}
 }
 
 // Touch updates a timestamp with the adapter's clock in a counter write.
@@ -93,7 +93,7 @@ func (s StoreFor[T, D]) UpdateCounters(ctx context.Context, db D, keys []any, up
 
 // UpdateCountersWhere applies one statement to a filtered table. Use a
 // version predicate on the scope when the adjustment depends on an earlier read.
-func (s StoreFor[T, D]) UpdateCountersWhere(ctx context.Context, db D, scope arel.Source[*T], updates ...CounterUpdate[T]) ([]T, error) {
+func (s StoreFor[T, D]) UpdateCountersWhere(ctx context.Context, db D, scope arel.Scope[*T], updates ...CounterUpdate[T]) ([]T, error) {
 	if scope == nil {
 		return nil, fmt.Errorf("%s: missing counter scope", s.table)
 	}
@@ -101,5 +101,5 @@ func (s StoreFor[T, D]) UpdateCountersWhere(ctx context.Context, db D, scope are
 	if err != nil {
 		return nil, err
 	}
-	return s.updateWhere(ctx, db, scope.Query(), fields)
+	return s.updateWhere(ctx, db, arel.Query(scope), fields)
 }

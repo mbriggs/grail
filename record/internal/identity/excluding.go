@@ -32,7 +32,7 @@ func Rows[T any](schema *batch.Schema[T], rows []T) arel.Predicate[*T] {
 	return arel.InTuples(fields[T](key), keys).Not()
 }
 
-func Query[T any](schema *batch.Schema[T], src arel.Source[*T]) arel.Predicate[*T] {
+func Query[T any](schema *batch.Schema[T], src arel.Scope[*T]) arel.Predicate[*T] {
 	key := schema.Primary()
 	if len(key.Columns) == 0 {
 		return arel.InvalidPredicate[*T](errors.New("record: exclusion requires a primary key"))

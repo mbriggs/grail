@@ -35,22 +35,14 @@ func (c *example) Show(ctx context.Context) (string, error) {
 }
 
 func TestDispatchImplicit(t *testing.T) {
-	var views *view.Set
-	render := func(c *example, w http.ResponseWriter, entry view.Entry[*example, string], data string) error {
-		if data != c.entered {
-			return errors.New("wrong receiver")
-		}
-		html, err := entry.Render(views.Snapshot(), c, data)
-		if err != nil {
-			return err
-		}
-		_, err = io.WriteString(w, string(html))
-		return err
+	page := web.Page("show", (*example).Show)
+	views, loadErr := web.LoadViews(fstest.MapFS{"show.html.grail": {Data: []byte("<b>{{ data }}</b>")}}, page)
+	if loadErr != nil {
+		t.Fatal(loadErr)
 	}
-	page := Implicit("show.html.grail", (*example).Show, render)
-	views = Must(view.Load(fstest.MapFS{"show.html.grail": {Data: []byte("<b>{{ data }}</b>")}}, page))
 	action := page.Run
 	base := example{ready: make(chan *example, 2), release: make(chan struct{})}
+	base.Views = views
 	done := make(chan error, 2)
 	for _, path := range []string{"/one", "/two"} {
 		r := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
@@ -260,7 +252,10 @@ func TestPartialFromPageHelperAndAction(t *testing.T) {
 		"messages.html.grail": {Data: []byte(`{% render "badge", data %}{{ view.Badge(data) }}`)},
 		"_badge.html.grail":   {Data: []byte(`<b>{{ view.Request.Host }} {{ data }}</b>`)},
 	}
-	set := Must(view.Load(files, view.Entry[*inbox, string]("messages.html.grail"), badge))
+	set, loadErr := web.LoadViews(files, web.View[*inbox, string]("messages.html.grail"), badge)
+	if loadErr != nil {
+		t.Fatal(loadErr)
+	}
 	for _, path := range []string{"/badge", "/messages"} {
 		r := httptest.NewRequestWithContext(t.Context(), "GET", "https://shop.test"+path, nil)
 		w := httptest.NewRecorder()

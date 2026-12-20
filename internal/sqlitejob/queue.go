@@ -62,11 +62,11 @@ type Submission struct {
 }
 
 // EnqueueMany requires the caller to roll back all pages on error.
-// Keep each INSERT below 999 variables, even on older SQLite builds.
+// Bound the number of payloads held in memory for each INSERT.
 func EnqueueMany(ctx context.Context, tx writer, queue string, env []byte, n int, row func(int) (Submission, error)) error {
 	const insert = "INSERT INTO grail_jobs_pending(queue,environment,payload,available_at,priority,key_digest,capacity,duration_ms,discard_conflict,batch_id) VALUES"
 	const values = "(?1,?2,?,coalesce(?," + now + "),?,?,?,?,?,nullif(?,0)),"
-	const page = 120
+	const page = 256
 	args := make([]any, 2, 2+8*min(page, n))
 	args[0], args[1] = queue, env
 	for start := 0; start < n; start += page {

@@ -105,11 +105,16 @@ func (g *generator) queryBody(target Target, q *namedQuery, exec, args, typ, des
 		}
 		b.WriteString("if err!=nil{var zero " + typ + ";return zero,err}\n" + snapshot + "return result,nil")
 	case ":each":
-		query := "Query"
 		if target == SQLite {
-			query = "QueryContext"
+			fmt.Fprintf(b, `return sqlite.VisitRows(ctx,db,querySQL,[]any{%s},func(row sqlite.Row)error{
+ var result %s
+ if err:=row.Scan(%s);err!=nil{return err}
+ %s
+ return visit(result)
+ })`, strings.TrimPrefix(args, ", "), typ, dest, snapshot)
+			break
 		}
-		fmt.Fprintf(b, `rows,err:=db.%s(ctx,querySQL%s)
+		fmt.Fprintf(b, `rows,err:=db.Query(ctx,querySQL%s)
  if err!=nil{return err}
  defer rows.Close()
  for rows.Next(){
@@ -118,7 +123,7 @@ func (g *generator) queryBody(target Target, q *namedQuery, exec, args, typ, des
  %s
  if err:=visit(result);err!=nil{return err}
  }
- return rows.Err()`, query, args, typ, dest, snapshot)
+ return rows.Err()`, args, typ, dest, snapshot)
 	case ":many":
 		if target == SQLite {
 			fmt.Fprintf(b, "return sqlite.Collect(ctx,db,querySQL,[]any{%s},func(row sqlite.Row)(%s,error){\n", strings.TrimPrefix(args, ", "), typ)

@@ -12,7 +12,17 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// Accept the application's pool URL but use one dedicated migration connection.
+func (r Runner) connect(ctx context.Context) (*pgx.Conn, error) {
+	cfg, err := pgxpool.ParseConfig(r.URL)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.ConnectConfig(ctx, cfg.ConnConfig)
+}
 
 // Status reports the union of files and recorded versions without writing.
 func (r Runner) Status(ctx context.Context) ([]Status, error) {
@@ -22,7 +32,7 @@ func (r Runner) Status(ctx context.Context) ([]Status, error) {
 	if r.SQLitePath != "" {
 		return r.sqliteStatus(ctx)
 	}
-	conn, err := pgx.Connect(ctx, r.URL)
+	conn, err := r.connect(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +122,7 @@ func (r Runner) acquire(ctx context.Context) (*pgx.Conn, error) {
 	if r.SQLitePath != "" {
 		return nil, errors.New("choose either URL or SQLitePath")
 	}
-	conn, err := pgx.Connect(ctx, r.URL)
+	conn, err := r.connect(ctx)
 	if err != nil {
 		return nil, err
 	}

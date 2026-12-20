@@ -99,7 +99,7 @@ func TestPostgresCursor(t *testing.T) {
 	check(t, err)
 	defer testdb.Rollback(t, tx)
 	var got []int64
-	q := s.As("subscriptions").Where(s.ProductID.Gt(0)).ForUpdate().Preload(s.Product)
+	q := record.RelationOf(s.Collection).As("subscriptions").Where(s.ProductID.Gt(0)).ForUpdate().Preload(s.Product)
 	check(t, q.FindEach(ctx, tx, opts, func(row *inventory.Subscriber) error {
 		if row.Product == nil || row.Product.ID != row.ProductID {
 			t.Fatal("missing preload")
@@ -134,7 +134,7 @@ func TestBatchMembership(t *testing.T) {
 		check(t, beginErr)
 		opts := record.BatchOptions[inventory.Product]{Size: 2, UseRanges: ranges}
 		var counts []int64
-		batchesErr := p.Where(p.Name.Eq("tea")).Limit(4).InBatches(ctx, tx, opts, func(page record.Relation[inventory.Product]) error {
+		batchesErr := p.Where(p.Name.Eq("tea")).Limit(4).InBatches(ctx, tx, opts, func(page record.Collection[inventory.Product]) error {
 			if len(counts) == 0 {
 				_, execErr := tx.Exec(ctx, `INSERT INTO products(id,name,created_at,updated_at) OVERRIDING SYSTEM VALUE
     VALUES(15,'tea',now(),now()),(16,'coffee',now(),now())`)
@@ -169,7 +169,7 @@ func TestBatchMembership(t *testing.T) {
 	check(t, err)
 	q := p.ForUpdate().SkipLocked()
 	var counts []int64
-	erase := func(page record.Relation[inventory.Product]) error {
+	erase := func(page record.Collection[inventory.Product]) error {
 		n, deleteAllErr := page.DeleteAll(ctx, tx)
 		counts = append(counts, n)
 		return deleteAllErr
@@ -199,7 +199,7 @@ func TestBatchTupleDelete(t *testing.T) {
 		check(t, err)
 		opts := record.BatchOptions[inventory.Subscriber]{Size: 3, UseRanges: ranges, Order: []record.Order[inventory.Subscriber]{s.ProductID.Asc(), s.Email.Desc()}, Finish: &inventory.Subscriber{ProductID: 3, Email: "2@example.org"}}
 		var counts []int64
-		check(t, s.Offset(1).Limit(5).InBatches(ctx, tx, opts, func(page record.Relation[inventory.Subscriber]) error {
+		check(t, s.Offset(1).Limit(5).InBatches(ctx, tx, opts, func(page record.Collection[inventory.Subscriber]) error {
 			n, deleteAllErr := page.DeleteAll(ctx, tx)
 			counts = append(counts, n)
 			return deleteAllErr
@@ -314,7 +314,7 @@ func TestBatchParameterBudget(t *testing.T) {
 	s := inventory.Subscribers
 	opts := record.BatchOptions[inventory.Subscriber]{Order: []record.Order[inventory.Subscriber]{s.ProductID.Asc(), s.Email.Desc()}}
 	var counts []int64
-	err = s.Where(s.ProductID.In(ids...)).Offset(1).Limit(7).InBatches(ctx, db, opts, func(page record.Relation[inventory.Subscriber]) error {
+	err = s.Where(s.ProductID.In(ids...)).Offset(1).Limit(7).InBatches(ctx, db, opts, func(page record.Collection[inventory.Subscriber]) error {
 		n, deleteAllErr := page.DeleteAll(ctx, db)
 		counts = append(counts, n)
 		return deleteAllErr
@@ -349,12 +349,12 @@ func TestBatchPreflight(t *testing.T) {
 	}
 	opts.UseRanges = true
 	visits = 0
-	err = q.InBatches(ctx, db, opts, func(page record.Relation[inventory.Subscriber]) error { visits++; return nil })
+	err = q.InBatches(ctx, db, opts, func(page record.Collection[inventory.Subscriber]) error { visits++; return nil })
 	if err == nil || visits != 0 {
 		t.Errorf("range batches visited %d pages, err %v", visits, err)
 	}
 	// LIMIT rules out any continuation. The single inclusive bound fits exactly.
-	check(t, q.Limit(1).InBatches(ctx, db, opts, func(page record.Relation[inventory.Subscriber]) error {
+	check(t, q.Limit(1).InBatches(ctx, db, opts, func(page record.Collection[inventory.Subscriber]) error {
 		n, err := page.DeleteAll(ctx, db)
 		if n != 1 {
 			t.Errorf("deleted %d, want 1", n)

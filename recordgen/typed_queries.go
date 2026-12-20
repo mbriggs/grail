@@ -178,6 +178,21 @@ func (g *generator) describeQuery(target Target, file QueryFile, q *namedQuery, 
 
 var positionalBind = regexp.MustCompile(`\$[0-9]+`)
 
+// Let pgx distinguish placeholders from dollar amounts in strings and comments.
+// A fresh name increases the argument count only when the lexer consumes it.
+func mixedBindings(sql string, args pgx.NamedArgs, count int) bool {
+	if !positionalBind.MatchString(sql) {
+		return false
+	}
+	name := "_grail_position"
+	for strings.Contains(sql, name) {
+		name += "_"
+	}
+	probe := positionalBind.ReplaceAllString(sql, "@"+name)
+	_, order, err := args.RewriteQuery(context.Background(), nil, probe, nil)
+	return err != nil || len(order) > count
+}
+
 // pgx's lexer knows which @names are inside strings and comments. Rewrite
 // once at generation time while keeping the declared Go argument order.
 func (q *namedQuery) rewritePostgres() error {
@@ -197,7 +212,7 @@ func (q *namedQuery) rewritePostgres() error {
 		}
 		return nil
 	}
-	if positionalBind.MatchString(q.sql) {
+	if mixedBindings(q.sql, args, len(order)) {
 		return fmt.Errorf("use either named or positional PostgreSQL parameters")
 	}
 	if len(order) != len(q.bindings) {
@@ -355,10 +370,21 @@ func (g *generator) bindParams(target Target, q *namedQuery, fields []SQLField) 
 }
 
 func (g *generator) queryType(target Target, f SQLField, decl string, result, importType bool) (string, error) {
-	inferred := goTypes[f.Type]
-	if target == PostgreSQL && strings.HasPrefix(f.Type, "_") {
-		if elem := goTypes[f.Type[1:]]; elem != "" {
-			inferred = "[]" + elem
+	inferred := ""
+	if target == PostgreSQL {
+		name, array := strings.CutPrefix(f.Type, "_")
+		inferred = goTypes[name]
+		if g.enums[name] {
+			_, typ, _ := strings.Cut(name, ".")
+			inferred = GoName(typ)
+		} else if rangeTypes[rangeName(name)].wrapper != "" {
+			inferred = scalar(schema.Column{TypeSchema: "pg_catalog", Type: name})
+		}
+		if inferred == "" {
+			return "", fmt.Errorf("%s: unsupported PostgreSQL type %q", f.Name, f.Type)
+		}
+		if array {
+			inferred = "[]" + inferred
 		}
 	}
 	if target == SQLite {
@@ -398,7 +424,7 @@ func (g *generator) validateQueryType(target Target, f SQLField, typ, decl strin
 		}
 		element = typ[2:]
 	}
-	if !queryScalar(element) {
+	if target == SQLite && !queryScalar(element) {
 		return "", fmt.Errorf("%s: unsupported type %q", f.Name, decl)
 	}
 	if pkg, _, ok := strings.Cut(element, "."); ok && importType {

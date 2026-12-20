@@ -1,2 +1,2 @@
 go test fuzz v1
-string("PT0.1S")
+string("[{\"unit\":\"seconds\",\"amount\":0.1}]")

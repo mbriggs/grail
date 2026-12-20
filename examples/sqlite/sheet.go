@@ -44,7 +44,7 @@ func labelSheet(shop *sql.DB, labels cache.Store, keys *cache.Keyring) http.Hand
 			order[i] = strconv.FormatInt(id, 10)
 			requested[i] = inventory.Products.Key(id)
 		}
-		products, err := inventory.Products.FindMany(ctx, shop, requested...)
+		products, err := sqlite.RelationOf(inventory.Products).FindMany(ctx, shop, requested...)
 		if errors.Is(err, sql.ErrNoRows) {
 			http.NotFound(w, r)
 			return

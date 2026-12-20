@@ -32,7 +32,7 @@ case "$#:${1-}" in
         imports=$(go list -f '{{join .Imports " "}}' "$tmp/scale.go")
         set -- "$tmp/scale.go"
         ;;
-    *) echo 'usage: bin/bench-compile [chat|scale [--tables N] [--associations=false] [--compact]]' >&2; exit 2 ;;
+    *) echo 'usage: bin/bench-compile [chat|scale [--tables N] [--associations=false]]' >&2; exit 2 ;;
 esac
 
 go version

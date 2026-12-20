@@ -38,7 +38,7 @@ func TestEditorFailureKeepsNotice(t *testing.T) {
 		t.Fatal(w.Code, w.Header(), w.Body.String())
 	}
 	w = httptest.NewRecorder()
-	web.Forms(newProduct).ServeHTTP(w, r)
+	web.FormProtection{}.Handler(newProduct).ServeHTTP(w, r)
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `role="status">Try again</p>`) || !strings.Contains(w.Body.String(), "<title>New product · Stockroom</title>") {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -50,7 +50,7 @@ func BenchmarkCreateRejected(b *testing.B) {
 	// Supply the masked token the editor needs to render another form.
 	// Keep middleware and parsing outside the measured action.
 	r := httptest.NewRequestWithContext(b.Context(), http.MethodPost, "/products", nil)
-	web.Forms(http.HandlerFunc(func(_ http.ResponseWriter, form *http.Request) {
+	web.FormProtection{}.Handler(http.HandlerFunc(func(_ http.ResponseWriter, form *http.Request) {
 		r = r.WithContext(form.Context())
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/products/new", nil))
 	r.PostForm = url.Values{"product[name]": {" "}, "product[inventory_count]": {"twelve"}}

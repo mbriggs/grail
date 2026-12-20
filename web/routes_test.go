@@ -381,7 +381,7 @@ func TestRouteGroupProtection(t *testing.T) {
 	api.HandleFunc("DELETE /{merchant}/sync", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(202) })
 	shop.HandleFunc("OPTIONS /products/preview", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
 	protect := func(next http.Handler) http.Handler {
-		return web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		return web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Browser", "yes")
 			next.ServeHTTP(w, r)
 		}))

@@ -11,6 +11,14 @@ import (
 func TestGallery(t *testing.T) {
 	policy := LinkPolicy{LocalPaths: true}
 	const first = `<figure data-trix-attachment='{"sgid":"temp","url":"spoof","filename":"spoof","content":"spoof"}' data-trix-attributes='{"caption":"Tea & <mint>","presentation":"gallery"}'><figcaption>spoof</figcaption></figure>`
+	for _, inner := range []string{
+		strings.Repeat("<div>", 99) + first + strings.Repeat("</div>", 99),
+		"<div>" + strings.Repeat("<b>", 100) + "text" + strings.Repeat("</b>", 100) + "<div>" + first + "</div></div>",
+	} {
+		if _, parseErr := policy.ParseGallery(inner); parseErr == nil {
+			t.Error("accepted gallery too deep to display")
+		}
+	}
 	second, err := GalleryFigure("withdrawn", "Private")
 	if err != nil {
 		t.Fatal(err)

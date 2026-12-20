@@ -1,7 +1,7 @@
 package sqlite
 
 import (
-	"errors"
+	"reflect"
 	"strings"
 
 	"github.com/mbriggs/grail/internal/errtree"
@@ -18,14 +18,36 @@ var ErrTooManyRows = core.ErrTooManyRows
 // :uniq index. SQLite reports the table and column in the driver message.
 // Unknown diagnostics, joined failures and failed rollbacks pass through.
 func UniqueConflict(err error, table string, column interface{ Name() string }) bool {
-	if table == "" || column == nil || !errtree.Single(err, nil) {
+	if table == "" || column == nil {
 		return false
 	}
-	failure, ok := errors.AsType[interface {
-		error
-		Code() int
-	}](err)
-	// SQLITE_CONSTRAINT_UNIQUE identifies the class. Require the complete
-	// column list from modernc.org/sqlite so a composite index won't match.
-	return ok && failure.Code() == 2067 && strings.HasSuffix(failure.Error(), "UNIQUE constraint failed: "+table+"."+column.Name()+" (2067)")
+	return constraint(err, 2067, "UNIQUE constraint failed: "+table+"."+column.Name())
+}
+
+// Drivers expose incompatible extended code types. Keep the driver packages
+// optional and require the exact native diagnostic for drivers without Code() int.
+// Inspect each wrapper only after excluding branches and failed rollbacks.
+func constraint(err error, code int, diagnostic string) bool {
+	if !errtree.Single(err, nil) {
+		return false
+	}
+	return errtree.Single(err, func(e error) bool {
+		if native, ok := e.(interface{ Code() int }); ok {
+			return native.Code() == code && (code == 787 || strings.HasSuffix(e.Error(), diagnostic+" (2067)"))
+		}
+		typ := reflect.TypeOf(e)
+		if typ.Kind() == reflect.Pointer {
+			typ = typ.Elem()
+		}
+		if typ.Name() != "Error" {
+			return false
+		}
+		switch typ.PkgPath() {
+		case "github.com/ncruces/go-sqlite3":
+			return e.Error() == "sqlite3: constraint failed: "+diagnostic
+		case "github.com/mattn/go-sqlite3":
+			return e.Error() == diagnostic
+		}
+		return false
+	})
 }

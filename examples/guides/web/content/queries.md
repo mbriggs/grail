@@ -49,8 +49,8 @@ func TestJarLabel(t *testing.T) {
 		t.Fatalf("empty catalog: %v", err)
 	}
 
-	in := ProductInput{Name: "Jar", InventoryCount: 1}
-	small, err := in.Save(ctx, db, 0)
+	in := Product{Name: "Jar", InventoryCount: 1}
+	small, err := Products.Create(ctx, db, Products.Name.Set(in.Name), Products.InventoryCount.Set(in.InventoryCount))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -60,7 +60,7 @@ func TestJarLabel(t *testing.T) {
 	}
 
 	in.InventoryCount = 8
-	if _, err := in.Save(ctx, db, 0); err != nil {
+	if _, err := Products.Create(ctx, db, Products.Name.Set(in.Name), Products.InventoryCount.Set(in.InventoryCount)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := jars.Sole(ctx, db); !errors.Is(err, core.ErrTooManyRows) {
@@ -100,7 +100,7 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
-func lowStock() sqlite.Relation[Product] {
+func lowStock() sqlite.Collection[Product] {
 	return Products.Where(Products.InventoryCount.Lt(5))
 }
 
@@ -142,13 +142,13 @@ import (
 func TestLowStock(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	for _, in := range []ProductInput{
+	for _, in := range []Product{
 		{Name: "Mug", InventoryCount: 3},
 		{Name: "Tray", InventoryCount: 5},
 		{Name: "Cup", InventoryCount: 1},
 		{Name: "Bowl", InventoryCount: 3},
 	} {
-		if _, err := in.Save(ctx, db, 0); err != nil {
+		if _, err := Products.Create(ctx, db, Products.Name.Set(in.Name), Products.InventoryCount.Set(in.InventoryCount)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -205,4 +205,4 @@ Inside a transaction, pass the transaction handle to every query that must see t
 
 ## Try PostgreSQL {#postgresql}
 
-Both test files run unchanged in the [PostgreSQL shop](/guides/records#postgresql). The relation itself uses the database adapter. In `domain/low.go`, replace the `github.com/mbriggs/grail/record/sqlite` import with `github.com/mbriggs/grail/record`. Change `sqlite.Relation` to `record.Relation` and `sqlite.DB` to `record.DB`. Keep `core.BatchOptions`. Run both tests again from the PostgreSQL shop.
+Both test files run unchanged in the [PostgreSQL shop](/guides/records#postgresql). The relation itself uses the database adapter. In `domain/low.go`, replace the `github.com/mbriggs/grail/record/sqlite` import with `github.com/mbriggs/grail/record`. Change `sqlite.Collection` to `record.Collection` and `sqlite.DB` to `record.DB`. Keep `core.BatchOptions`. Run both tests again from the PostgreSQL shop.

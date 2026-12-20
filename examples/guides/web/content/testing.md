@@ -53,11 +53,11 @@ Run the same test again. Expect `POST returned 303, want 422`. The test client r
 
 ## Make the rule pass {#capacity}
 
-In `domain/product.go`, add this check just before `return errs` in `ProductInput.Validate`.
+In `domain/product/input.go`, add this check just before `return errs` in `Input.Validate`.
 
 ```go
 if in.InventoryCount > 500 {
-	errs.AddCode(Products.InventoryCount, "over_capacity", "Shelf capacity is 500 units.")
+	errs.AddCode(domain.Products.InventoryCount, "over_capacity", "Shelf capacity is 500 units.")
 }
 ```
 

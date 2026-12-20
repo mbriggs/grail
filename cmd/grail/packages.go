@@ -17,7 +17,6 @@ type recordPackage struct {
 	Output       string              `json:"output"`
 	Through      []recordgen.Through `json:"through"`
 	Tables       []string            `json:"tables"`
-	Compact      bool                `json:"compact,omitempty"`
 }
 
 const sqlOnlyOwner = -1
@@ -57,16 +56,16 @@ func (c cli) readPackages() (packages, error) {
 }
 
 func (r recordPackage) claimTables(owners map[string]int, i int) error {
-	if r.Compact && (r.Associations != nil && *r.Associations || len(r.Through) != 0) {
-		return fmt.Errorf("compact package %s cannot generate associations or through paths", r.Package)
+	if r.Associations != nil && !*r.Associations && len(r.Through) != 0 {
+		return fmt.Errorf("package %s requires associations for through paths", r.Package)
 	}
 	if r.Tables == nil {
 		if _, ok := owners[""]; ok {
 			return fmt.Errorf("only one records package may omit tables")
 		}
 		owners[""] = i
-	} else if len(r.Tables) == 0 && (r.Compact || len(r.Through) != 0 || r.Associations != nil) {
-		return fmt.Errorf("query-only package %s cannot declare associations or compact records", r.Package)
+	} else if len(r.Tables) == 0 && (len(r.Through) != 0 || r.Associations != nil) {
+		return fmt.Errorf("query-only package %s cannot declare associations", r.Package)
 	}
 	for _, table := range r.Tables {
 		if _, ok := owners[table]; ok || table == "" {
@@ -113,7 +112,7 @@ func (r recordPackage) claimDirectory(dirs map[string]bool) error {
 	if !token.IsIdentifier(r.Package) || r.Package == "_" || r.Package == "main" && !r.queriesOnly() {
 		return fmt.Errorf("invalid records package %q", r.Package)
 	}
-	if !filepath.IsLocal(r.Output) || filepath.Clean(r.Output) != r.Output || !strings.HasSuffix(r.Output, ".gen.go") || dirs[dir] || strings.HasPrefix(filepath.Base(r.Output), ".") || strings.HasPrefix(filepath.Base(r.Output), "_") {
+	if !filepath.IsLocal(r.Output) || filepath.Clean(r.Output) != filepath.FromSlash(r.Output) || !strings.HasSuffix(r.Output, ".gen.go") || dirs[dir] || strings.HasPrefix(filepath.Base(r.Output), ".") || strings.HasPrefix(filepath.Base(r.Output), "_") {
 		return fmt.Errorf("invalid or conflicting records output %q", r.Output)
 	}
 	dirs[dir] = true

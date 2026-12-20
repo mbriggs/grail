@@ -167,7 +167,7 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	run("bin/grail", "g", "scaffold", "Product", "name:string", "inventory_count:integer")
 	run("bin/grail", "g", "install", "job")
 	run("bin/grail", "db:prepare")
-	const controller = "web/controllers/products_controller.go"
+	const controller = "web/controllers/products/products_controller.go"
 	src, err := shop.ReadFile(controller)
 	if err != nil {
 		t.Fatal(err)

@@ -34,7 +34,7 @@ The model generator writes a migration. After migrating, inspect `db/schema.sql`
 
 ## Typed queries
 
-The store example generates a relation called Posts and a row type called Post. These examples live in the domain package. From another package, qualify the generated names with `domain.`. Pass a pgx connection, pool or transaction when executing a query.
+The store example generates a collection called Posts and a row type called Post. These examples live in the domain package. From another package, qualify the generated names with `domain.`. Pass a pgx connection, pool or transaction when executing a query.
 
 ```go
 published := Posts.Where(Posts.Published.Eq(true))
@@ -46,7 +46,7 @@ Where combines predicates with AND. The compiler checks the row type and value t
 
 Queries can branch and run repeatedly. First defaults to ascending primary key order on generated relations with key metadata. Take omits that implicit order. Sole returns ErrTooManyRows if the current page has a second row. See [Match a label to one product](../examples/guides/web/content/queries.md#one) for an example where Limit hides a duplicate.
 
-Last, Nth, FirstN, LastN and Count respect the current page. Use `sql, args, err := recent.Query().Build()` to inspect a query without executing it. Treat the generated relation variables and any mutable argument values as read-only.
+Last and Count respect the current page. Use `record.RelationOf(recent)` for Nth, FirstN and LastN. Use `sql, args, err := recent.SQL()` to inspect a query without executing it. Treat the generated relation variables and any mutable argument values as read-only.
 
 For a [composite primary key](../examples/guides/web/content/composite-keys.md), pass each key column to Find, Update and Destroy in primary key order. Use the table’s Key method to group each row’s values for FindMany. An unordered relation returns the rows in the order you requested.
 
@@ -65,14 +65,14 @@ Use InBatches for a filtered relation per page on PostgreSQL or SQLite. It selec
 
 ## Associations and eager loading
 
-Run `grail db:generate` after adding a foreign key. For the store above, `posts.person_id REFERENCES people(id)` generates `Posts.Person` and `People.Posts`. Load a page of people and their published posts in two queries.
+Set `"associations": true` on the records package in `grail.json`, then run `grail db:generate` after adding a foreign key. Use `record.RelationOf` on the collection to preload a graph. For the store above, `posts.person_id REFERENCES people(id)` generates `Posts.Person` and `People.Posts`. Load a page of people and their published posts in two queries.
 
 ```go
 published := People.Posts.
     Where(Posts.Published.Eq(true)).
     Order(Posts.CreatedAt.Desc(), Posts.ID.Desc())
 
-people, err := People.Order(People.ID.Asc()).Limit(25).
+people, err := record.RelationOf(People.Order(People.ID.Asc()).Limit(25)).
     Preload(published).All(ctx, db)
 if err != nil {
     return err
@@ -92,13 +92,13 @@ latest, err := People.Posts.For(person).Order(Posts.ID.Desc()).First(ctx, db)
 err = record.Preload(ctx, db, posts, Posts.Person)
 
 // Load both directions explicitly, one query per level for this page.
-people, err := People.Limit(25).Preload(People.Posts.Preload(Posts.Person)).All(ctx, db)
+people, err := record.RelationOf(People.Limit(25)).Preload(People.Posts.Preload(Posts.Person)).All(ctx, db)
 ```
 
 For a direct collection, Grail also fills each child's singular back-reference. With the page above, `people[i].Posts[j].Person == &people[i]` for a unique owner. First, Take, Last, Nth and Sole return pointers to preserve that identity. Check the error before dereferencing a result.
 
 ```go
-person, err := People.Where(People.ID.Eq(id)).Preload(People.Posts).First(ctx, db)
+person, err := record.RelationOf(People.Where(People.ID.Eq(id))).Preload(People.Posts).First(ctx, db)
 if err != nil {
     return err
 }
@@ -159,7 +159,7 @@ active := People.TeamsThroughMemberships.
     WhereThrough(Memberships.Active.Eq(true)).
     Distinct().Order(Teams.ID.Desc())
 
-people, err := People.Order(People.ID.Asc()).Limit(25).
+people, err := record.RelationOf(People.Order(People.ID.Asc()).Limit(25)).
     Preload(active).All(ctx, db)
 ```
 
@@ -185,7 +185,7 @@ The projection carries the type of People.ID through the subquery. Go checks tha
 
 - Group predicates with `And`, `Or` and `Not`. A separate `Where` adds another AND condition. SQL NULL semantics apply, including under negation.
 - Use `Posts.ID.In(1, 2)` or `Posts.ID.NotIn(ids...)`. Empty IN is false and empty NOT IN is true. Ordered columns support inclusive `Between`.
-- Use `Posts.UpdatedAt.GtColumn(Posts.CreatedAt)` for a comparison between fields of the same record. Use `Gt` to compare a field to a Go value.
+- Use `arel.ColumnOf(Posts.UpdatedAt).Expr().GtExpr(arel.ColumnOf(Posts.CreatedAt))` for a comparison between fields of the same record. Use `Gt` to compare a field to a Go value.
 - Text columns support `Like` and `ILike` with PostgreSQL pattern syntax. An array column's `Contains(value)` tests one element using `value = ANY(column)`.
 
 ### Joins and scopes
@@ -220,10 +220,11 @@ type AuthorTotal struct {
     PersonID int64 `db:"person_id"`
     Total    int64
 }
-total := Posts.ID.Count()
-report := Posts.Where(Posts.Published.Eq(true)).Query().
-    Project(Posts.PersonID, total.As("total")).
-    GroupBy(Posts.PersonID).
+total := arel.ColumnOf(Posts.ID).Count()
+person := arel.ColumnOf(Posts.PersonID)
+report := arel.Query(Posts.Where(Posts.Published.Eq(true))).
+    Project(person, total.As("total")).
+    GroupBy(person).
     Having(total.Gt(1)).
     Order(total.Desc(), Posts.PersonID.Asc())
 totals, err := record.Scan[AuthorTotal](ctx, db, report)
@@ -250,7 +251,7 @@ DROP VIEW public.post_titles;
 DROP FUNCTION public.published_posts(bigint);
 ```
 
-The generated function returns the same relation type as a query on posts. A view has its own row type and columns.
+The generated function returns a relation on posts. A view has its own row type and columns.
 
 ```go
 posts, err := PublishedPosts(author.ID).
@@ -360,7 +361,6 @@ added, err := inventory.Subscribers.InsertAll(ctx, tx, rows, record.InsertOption
 ```
 
 For `Lookup.Match` and `CreateFrom`, pass the generated relation, collection or Arel select
-directly. The options accept an `arel.Scope`. If you hold a custom
-`arel.Source` that only supplies `Query()`, pass `source.Query()`.
+directly. The options accept an `arel.Scope`.
 
 Here existing subscriptions keep their tokens and only new subscriptions appear in added. To supply the product ID once for the batch, use [CreateFrom with the product’s subscriber association](../docs/archive/AREL.md#creation-attributes-from-a-scope). To select the same key by its catalog name, replace the UniqueBy field with `UniqueIndex: "subscribers_product_id_email_key"`. Named indexes also carry expressions, collations and partial predicates from the generated schema. By default InsertAll skips conflicts on any unique key. Set Strict to true with no conflict target to surface every constraint violation. Use [UpdateSet and UpdateWhere](../docs/archive/AREL.md#conditional-conflict-updates) for computed assignments and conditional updates. See the [bulk write rules](../docs/archive/AREL.md#generated-bulk-writes) for upsert column selection, timestamps, versioning and native database behavior.

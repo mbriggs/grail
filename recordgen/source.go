@@ -109,7 +109,6 @@ type generator struct {
 	enums        map[string]bool
 	imports      map[string]bool
 	body         strings.Builder
-	compact      bool
 }
 
 func (g *generator) declare(name, origin string) error {
@@ -214,41 +213,21 @@ func (g *generator) resolveNames(t schema.Table) error {
 	return nil
 }
 
-// Source produces a Go file with typed relations without querying the database.
-// It preserves column order and emits shared enum declarations once.
-func Source(pkg string, tables []schema.Table, paths ...Through) ([]byte, error) {
-	return PostgreSQL.Source(pkg, tables, paths...)
-}
-
-func (target Target) Source(pkg string, tables []schema.Table, paths ...Through) ([]byte, error) {
-	return target.SourceWithQueries(pkg, tables, QueryFile{}, paths...)
-}
-
-// SourceWithQueries validates named SQL against the same database as the records.
-func (target Target) SourceWithQueries(pkg string, tables []schema.Table, file QueryFile, paths ...Through) ([]byte, error) {
-	return target.Generate(pkg, tables, Options{Queries: file, Through: paths})
-}
-
 // Options selects additional query functions and association generation.
 type Options struct {
-	Queries          QueryFile
-	Through          []Through
-	SkipAssociations bool
-	// Compact generates typed collections, keyed writes, batches and checked SQL.
-	// Generated associations require the full API.
-	Compact bool
+	Queries QueryFile
+	Through []Through
+	// Associations emits foreign key helpers. Through paths also enable them.
+	Associations bool
 }
 
 // Generate renders one records package and its SQL functions.
 func (target Target) Generate(pkg string, tables []schema.Table, opts Options) ([]byte, error) {
 	file, paths := opts.Queries, opts.Through
-	if (opts.SkipAssociations || opts.Compact) && len(paths) > 0 {
-		return nil, fmt.Errorf("through requires generated associations")
-	}
 	if !token.IsIdentifier(pkg) || pkg == "_" {
 		return nil, fmt.Errorf("invalid package name %q", pkg)
 	}
-	g := generator{compact: opts.Compact, models: map[string]queryModel{}, helpers: map[string]string{}, names: map[string]string{}, enums: map[string]bool{}, imports: map[string]bool{}}
+	g := generator{models: map[string]queryModel{}, helpers: map[string]string{}, names: map[string]string{}, enums: map[string]bool{}, imports: map[string]bool{}}
 	switch target {
 	case PostgreSQL:
 		g.backend = postgresBackend{}
@@ -261,7 +240,7 @@ func (target Target) Generate(pkg string, tables []schema.Table, opts Options) (
 	if err != nil {
 		return nil, err
 	}
-	if !opts.Compact && !opts.SkipAssociations {
+	if opts.Associations || len(paths) > 0 {
 		g.associations = associations(tables)
 	}
 	if err := g.writeTables(tables, paths); err != nil {

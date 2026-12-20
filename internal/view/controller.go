@@ -10,28 +10,15 @@ import (
 	"github.com/mbriggs/grail/internal/naming"
 )
 
-const NoLayout = "-"
-
-// ControllerLayout inherits empty choices and requires named layouts to
-// exist. Only a missing conventional layout allows a search on the next
-// controller.
-func ControllerLayout[C, Base any](lookup func(string) error, defaultName, override string) (string, error) {
+// ControllerLayout finds the closest conventional layout in the controller
+// chain. Only a missing file allows a search on the next controller.
+func ControllerLayout[C, Base any](lookup func(string) error) (string, error) {
 	chain, err := ControllerChain(reflect.TypeFor[C](), reflect.TypeFor[Base]())
 	if err != nil {
 		return "", err
 	}
 	if chain == nil {
 		return "", fmt.Errorf("%v must embed the controller by value", reflect.TypeFor[C]())
-	}
-	if override == "" {
-		override = defaultName
-	}
-	if override == NoLayout {
-		return "", nil
-	}
-	if override != "" {
-		name := "layouts/" + override
-		return name, lookup(name)
 	}
 	for _, t := range chain {
 		name := naming.Snake(strings.TrimSuffix(t.Name(), "Controller"))

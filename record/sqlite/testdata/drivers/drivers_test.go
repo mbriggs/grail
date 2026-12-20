@@ -19,6 +19,37 @@ func TestDriversModernc(t *testing.T) { checkDriver(t, "sqlite") }
 
 func TestDriversNcruces(t *testing.T) { checkDriver(t, "sqlite3") }
 
+type labelColumn struct{}
+
+func (labelColumn) Name() string { return "label" }
+
+func checkConstraints(t *testing.T, db *sql.DB) {
+	t.Helper()
+	ctx := t.Context()
+	db.SetMaxOpenConns(1)
+	defer db.SetMaxOpenConns(2)
+	for _, stmt := range []string{"PRAGMA foreign_keys=ON", "CREATE TABLE labels(label TEXT UNIQUE, entry INTEGER REFERENCES entries(id) DEFERRABLE INITIALLY DEFERRED)", "INSERT INTO labels(label) VALUES ('a')"} {
+		if _, err := db.ExecContext(ctx, stmt); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, err := db.ExecContext(ctx, "INSERT INTO labels(label) VALUES ('a')")
+	if !sqlite.UniqueConflict(err, "labels", labelColumn{}) || sqlite.UniqueConflict(err, "other", labelColumn{}) || sqlite.UniqueConflict(errors.Join(err, errors.New("other")), "labels", labelColumn{}) {
+		t.Errorf("unique conflict: %v", err)
+	}
+	rolled := false
+	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		if hookErr := sqlite.AfterRollback(tx, func() { rolled = true }); hookErr != nil {
+			return hookErr
+		}
+		_, insertErr := tx.ExecContext(ctx, "INSERT INTO labels(entry) VALUES (99)")
+		return insertErr
+	})
+	if err == nil || !rolled {
+		t.Errorf("deferred rollback = %t: %v", rolled, err)
+	}
+}
+
 func checkDriver(t *testing.T, driver string) {
 	t.Helper()
 	db, err := sql.Open(driver, filepath.Join(t.TempDir(), "test.db"))
@@ -73,6 +104,7 @@ func checkDriver(t *testing.T, driver string) {
 		t.Fatal(rows, err)
 	}
 	checkContention(t, db)
+	checkConstraints(t, db)
 }
 
 func sqliteCode(err error, code sqlite3.ErrorCode) bool {

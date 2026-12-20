@@ -6,16 +6,6 @@ import (
 	"slices"
 )
 
-// Source lets query consumers project and join a Select without executing it.
-type Source[T any] interface{ Query() Select[T] }
-
-func requiredSource[T any](src Source[T]) Select[T] {
-	if src == nil {
-		return Select[T]{core: selectCore{derived: missingSource}}
-	}
-	return src.Query()
-}
-
 func missingSource(c *compiler) { missingOperand(c, "") }
 
 type selectCore struct {
@@ -58,7 +48,6 @@ func Function[T any](schema, name string, args ...Argument) Select[T] {
 	return Select[T]{core: selectCore{from: source{schema: schema, name: name, function: true, arguments: slices.Clone(args)}}}
 }
 
-func (q Select[T]) Query() Select[T]          { return q }
 func (q Select[T]) As(alias string) Select[T] { q.core.alias = alias; return q }
 
 //go:noinline

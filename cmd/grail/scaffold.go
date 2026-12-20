@@ -35,14 +35,14 @@ type resourceField struct {
 }
 
 type resource struct {
-	LockType                          string
-	Module, Package, Domain           string
-	Scope, Table                      string
-	Model, Controller, Relation       string
-	Fields                            []resourceField
-	Parents                           map[string]string
-	References, Unique                []resourceField
-	SQLite, Dates, Formatted, Compact bool
+	LockType                    string
+	Module, Package, Domain     string
+	Scope, Table                string
+	Model, Controller, Relation string
+	Fields                      []resourceField
+	Parents                     map[string]string
+	References, Unique          []resourceField
+	SQLite, Dates, Formatted    bool
 }
 
 func (r resource) render(name string) ([]byte, error) {
@@ -107,19 +107,9 @@ func parseModulePath(data []byte) string {
 	return ""
 }
 
-// Keep a validator that checks another package out of both record packages.
-// Two resources can then reference each other without an import cycle.
-func (r resource) SeparateInput() bool { return r.Compact || len(r.Parents) > 0 }
-
 func (r resource) sources(cfg packages) (string, string, error) {
 	filename := naming.Snake(r.Controller+"Controller") + ".go"
-	controller := "web/controllers"
-	if r.Compact {
-		controller = filepath.Join(controller, r.ControllerPackage())
-	}
-	if !r.SeparateInput() {
-		return filepath.Join(r.Domain, r.Scope+".go"), filepath.Join(controller, filename), nil
-	}
+	controller := filepath.Join("web/controllers", r.ControllerPackage())
 	input := filepath.Join(filepath.FromSlash(r.Domain), r.InputPackage())
 	for _, other := range cfg.Records {
 		if dir := filepath.Dir(other.Output); dir == input || dir == controller {
@@ -131,9 +121,6 @@ func (r resource) sources(cfg packages) (string, string, error) {
 
 func (r resource) InputPackage() string { return resourcePackage(r.Model, "input") }
 func (r resource) ControllerPackage() string {
-	if !r.Compact {
-		return "controllers"
-	}
 	return resourcePackage(r.Controller, "actions")
 }
 
@@ -169,7 +156,7 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 	}
 	target := cfg.Records[i]
 	domain := filepath.Dir(target.Output)
-	r := resource{SQLite: sqlite, Compact: target.Compact,
+	r := resource{SQLite: sqlite,
 		Package: target.Package, Domain: filepath.ToSlash(domain),
 		Scope: scope, Table: table, Model: recordgen.GoName(scope),
 		Controller: recordgen.GoName(table), Relation: recordgen.RelationName(table),
@@ -276,18 +263,14 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 }
 
 func (r resource) addRoute(src []byte) ([]byte, error) {
-	action := r.Controller
-	if r.Compact {
-		action = "Actions"
-	}
 	line := fmt.Sprintf(`const path%[1]s = %[2]q
-	web.NewRoutes(mux).Resources(path%[1]s,"id",controllers.%[3]s(application(db),path%[1]s))`, r.Controller, r.Table, action)
-	return r.insertRoutes(src, line)
+	web.NewRoutes(mux).Resources(path%[1]s,"id",controllers.Actions(application(db),path%[1]s))`, r.Controller, r.Table)
+	return r.insertRoutes(src, r.ControllerPackage(), line)
 }
 
 // Inspect the source before generating a migration. The application's
 // record package may not exist yet, so this cannot require a build.
-func (r resource) insertRoutes(src []byte, registration string) ([]byte, error) {
+func (r resource) insertRoutes(src []byte, controllerPackage, registration string) ([]byte, error) {
 	files := token.NewFileSet()
 	file, err := parser.ParseFile(files, "web/routes.go", src, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
@@ -319,7 +302,7 @@ func (r resource) insertRoutes(src []byte, registration string) ([]byte, error) 
 		}
 		offset := files.PositionFor(marker, false).Offset
 		line := registration + "\n\t"
-		return r.registerRoutes(files, file, src, offset, line)
+		return r.registerRoutes(files, file, src, offset, controllerPackage, line)
 	}
 	return nil, errors.New("web/routes.go needs a standalone // grail:resources marker inside the route function")
 }
@@ -328,10 +311,10 @@ func (r resource) insertRoutes(src []byte, registration string) ([]byte, error) 
 // only standard library handlers. Only qualify the generated declaration.
 const frameworkWeb = "github.com/mbriggs/grail/web"
 
-func (r resource) registerRoutes(files *token.FileSet, file *ast.File, src []byte, offset int, line string) ([]byte, error) {
+func (r resource) registerRoutes(files *token.FileSet, file *ast.File, src []byte, offset int, controllerPackage, line string) ([]byte, error) {
 	resourcePath := r.Module + "/web/controllers"
-	if r.Compact {
-		resourcePath += "/" + r.ControllerPackage()
+	if controllerPackage != "" {
+		resourcePath += "/" + controllerPackage
 	}
 	var imports, aliases []string
 	for _, item := range []struct{ qualifier, path string }{{"web", frameworkWeb}, {"controllers", resourcePath}} {
@@ -345,7 +328,7 @@ func (r resource) registerRoutes(files *token.FileSet, file *ast.File, src []byt
 		if name == "" {
 			name = filepath.Base(item.path)
 			spec := strconv.Quote(item.path)
-			if r.Compact && item.path == resourcePath {
+			if item.path == resourcePath {
 				if alias := availableName(file, name); alias != name {
 					name, spec = alias, alias+" "+spec
 				}
@@ -530,15 +513,6 @@ func (r *resource) bindFields(args []string, cfg packages) error {
 	return nil
 }
 
-// A same-package input uses the relation directly. A separate input
-// imports its own records as domain and other parents by package number.
-func (r resource) ParentTable(f resourceField) string {
-	if r.SeparateInput() {
-		return f.Parent
-	}
-	return strings.TrimPrefix(f.Parent, "domain.")
-}
-
 func (r *resource) parentRelation(cfg packages, table string) (string, error) {
 	i, err := cfg.owner(table)
 	if err != nil {
@@ -564,10 +538,6 @@ func scaffoldMigration(scope, table string, args []string, sqlite bool) (string,
 	dialect := postgresDDL
 	if sqlite {
 		dialect = sqliteDDL
-		// SQLite NUMERIC affinity can silently round an exact decimal to REAL.
-		// Keep the migration generator's existing NUMERIC contract.
-		dialect.types = maps.Clone(dialect.types)
-		dialect.types["decimal"] = "TEXT"
 	}
 	return dialect.columns(migration, args, true)
 }

@@ -165,7 +165,9 @@ func stage(path string, src io.Reader) error {
 }
 
 func fit(w, h int) string {
-	return scale(w, h) + ":force_divisible_by=2,pad=ceil(iw/2)*2:ceil(ih/2)*2"
+	// Clamp after scaling. force_divisible_by can round a thin edge to zero.
+	ratio := fmt.Sprintf("min(1,min(%d/iw,%d/ih))", w, h)
+	return fmt.Sprintf("scale=w='max(2,2*trunc(iw*%[1]s/2))':h='max(2,2*trunc(ih*%[1]s/2))'", ratio)
 }
 
 func scale(w, h int) string {
@@ -238,7 +240,7 @@ func (w limitedOutput) Write(p []byte) (int, error) {
 }
 
 func videoInput() []string {
-	return []string{"-format_whitelist", "mov,matroska,ogg,avi,mp3,wav,flac,aac"}
+	return []string{"-format_whitelist", "mov,matroska,ogg,avi,mp3,wav,flac,aac,mpeg"}
 }
 
 func run(ctx context.Context, tool, path string, out *bytes.Buffer, max int, args ...string) error {

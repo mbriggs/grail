@@ -334,7 +334,9 @@ By default `RemoteIP` and `IsHTTPS` use the peer and TLS state. Configure
 ## Encrypted cookies
 
 Construct `NewEncryptedCookie` once using the [key ring](../signed/README.md).
-Use distinct names and explicit lifetime and transport policies.
+Use distinct names and explicit lifetime and transport policies. Cookies use
+the Active Support JSON serializer for both the value and its metadata.
+Existing cookies with nested Base64 metadata are invalidated on upgrade.
 
 ## Flash messages
 

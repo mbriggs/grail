@@ -143,7 +143,12 @@ func (b *mimeBody) multipart(h mail.Header, src io.Reader, kind, boundary string
 	default:
 		return ErrBounce
 	}
-	if boundary == "" || h.Get("Content-Transfer-Encoding") != "" || len(h["Content-Disposition"]) > 0 {
+	switch strings.ToLower(h.Get("Content-Transfer-Encoding")) {
+	case "", "7bit", "8bit":
+	default:
+		return ErrBounce
+	}
+	if boundary == "" || len(h["Content-Disposition"]) > 0 {
 		return ErrBounce
 	}
 	return b.children(multipart.NewReader(src, boundary), kind == "multipart/related", save)
@@ -205,6 +210,9 @@ func (b *mimeBody) disposition(h mail.Header, related bool, p *Part) error {
 	}
 	mode, params, err := mime.ParseMediaType(h.Get("Content-Disposition"))
 	p.Name = params["filename"]
+	if err == nil && mode == "inline" && len(params) == 0 && (p.Kind == "text/plain" || p.Kind == "text/html") {
+		return nil
+	}
 	// PostgreSQL text rejects NUL and malformed UTF-8. Retry cannot help.
 	if err != nil || p.Name == "" || !utf8.ValidString(p.Name) || strings.ContainsRune(p.Name, 0) {
 		return ErrBounce
@@ -224,7 +232,7 @@ func (b *mimeBody) inlineID(h mail.Header, p *Part) error {
 		return ErrBounce
 	}
 	p.CID = raw[1 : len(raw)-1]
-	if !mailid.Valid(p.CID) || b.ids[p.CID] {
+	if !mailid.Incoming(p.CID) || b.ids[p.CID] {
 		return ErrBounce
 	}
 	if b.ids == nil {

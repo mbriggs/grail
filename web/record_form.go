@@ -16,7 +16,7 @@ import (
 // A generated LockVersion supplies Form.Version for initial display.
 // Pointer fields clear on a single blank value. Nullable booleans use text
 // (true, false or blank). Omitted nullable controls are invalid on submission.
-// Use control:"textarea" for long text and control:"timestamp" for a UTC
+// Use control:"email" for email, control:"textarea" for long text and control:"timestamp" for a UTC
 // date and time. Use control:"decimal" or control:"uuid" with a string
 // or a SQL value such as pgtype.Numeric or pgtype.UUID. For partial edits
 // use TaggedForm.
@@ -171,7 +171,7 @@ func recordSource(row reflect.Type, columns []reflect.StructField, field reflect
 		if field.Type != reflect.TypeFor[time.Time]() && field.Type != reflect.TypeFor[*time.Time]() {
 			panic("web: expected time.Time")
 		}
-	case "textarea":
+	case "textarea", "email":
 		if field.Type != reflect.TypeFor[string]() && field.Type != reflect.TypeFor[*string]() {
 			panic("web: invalid control for " + name)
 		}
@@ -206,6 +206,8 @@ func recordBinding(source, field reflect.StructField, name, label, kind string, 
 		text := Text[any]
 		if kind == "textarea" {
 			text = TextArea[any]
+		} else if kind == "email" {
+			text = Email[any]
 		}
 		return recordControl(name, label, kind, source.Index[0], i, nullable, text)
 	case reflect.TypeFor[int32]():

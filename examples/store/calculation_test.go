@@ -19,13 +19,13 @@ func TestStockCalculations(t *testing.T) {
 		check(t, err)
 		ids += product.ID
 	}
-	q := p.Where(p.Name.Eq("Tea")).Order(p.ID.Desc())
-	total, err := record.Pick(ctx, db, arel.Sum(q, p.InventoryCount))
+	q := record.RelationOf(p.Collection).Where(p.Name.Eq("Tea")).Order(p.ID.Desc())
+	total, err := record.Pick(ctx, db, arel.Sum(q, arel.NumberOf(p.InventoryCount)))
 	check(t, err)
 	if total != 1<<32 {
 		t.Fatal(total)
 	}
-	mean, err := record.Pick(ctx, db, arel.Average(q.Distinct(), p.InventoryCount))
+	mean, err := record.Pick(ctx, db, arel.Average(q.Distinct(), arel.NumberOf(p.InventoryCount)))
 	check(t, err)
 	if mean == nil {
 		t.Fatal("missing average")
@@ -36,10 +36,10 @@ func TestStockCalculations(t *testing.T) {
 		t.Fatal(f)
 	}
 	for _, tc := range []struct {
-		src  arel.Source[*inv.Product]
+		src  arel.Scope[*inv.Product]
 		want int64
 	}{{q, ids}, {q.Where(p.ID.In()), 0}, {q.Offset(1), 0}} {
-		n, pickErr := record.Pick(ctx, db, arel.Sum(tc.src, p.ID))
+		n, pickErr := record.Pick(ctx, db, arel.Sum(tc.src, arel.NumberOf(p.ID)))
 		check(t, pickErr)
 		v, pickErr := n.Int64Value()
 		check(t, pickErr)
@@ -47,12 +47,12 @@ func TestStockCalculations(t *testing.T) {
 			t.Fatal(v, tc.want)
 		}
 	}
-	low, err := record.Pick(ctx, db, arel.Minimum(arel.Derived(q.Limit(1), "latest"), p.InventoryCount))
+	low, err := record.Pick(ctx, db, arel.Minimum(arel.Derived(q.Limit(1), "latest"), arel.NumberOf(p.InventoryCount)))
 	check(t, err)
 	if low == nil || *low != 2 {
 		t.Fatal(low)
 	}
-	levels := q.GroupBy(p.InventoryCount)
+	levels := q.GroupBy(arel.ColumnOf(p.InventoryCount))
 	for _, scope := range []record.Relation[inv.Product]{levels, levels.Distinct()} {
 		n, err := scope.Count(ctx, db)
 		check(t, err)
@@ -65,7 +65,7 @@ func TestStockCalculations(t *testing.T) {
 			t.Fatal("expected one repeated stock level")
 		}
 	}
-	empty := p.Where(p.ID.Eq(-1)).Having(arel.Count[*inv.Product]().Eq(0))
+	empty := record.RelationOf(p.Collection).Where(p.ID.Eq(-1)).Having(arel.Count[*inv.Product]().Eq(0))
 	for i, scope := range []record.Relation[inv.Product]{empty, empty.None()} {
 		n, err := q.Where(arel.Exists[*inv.Product](scope)).Count(ctx, db)
 		check(t, err)
@@ -84,7 +84,7 @@ func TestStockCalculations(t *testing.T) {
 		if groups != int64(1-offset) || exists != (offset == 0) {
 			t.Fatal(offset, groups, exists)
 		}
-		n, err := record.Pick(ctx, db, arel.CountOf(page, p.InventoryCount))
+		n, err := record.Pick(ctx, db, arel.CountOf(page, arel.NumberOf(p.InventoryCount)))
 		check(t, err)
 		if n != want {
 			t.Fatal(offset, n, want)

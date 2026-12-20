@@ -142,7 +142,7 @@ The default uncompressed limit is 16 MiB per message. Configure `MaxBytes` on a 
 
 ### Migration and rotation
 
-For existing plaintext logs, stop plaintext writers and drain asynchronous batches. Record each affected topic's committed head and persist that cutoff in deployment configuration. Configure readers with `config = config.WithPlaintextThrough(topic, lastPlainPosition)` before starting encrypted writes. Positions through that cutoff are always treated as unauthenticated bytes. A later plaintext row fails authentication. Never recompute the cutoff on each restart. Remove the exception after trimming all older rows. For a clean break, use a new topic.
+Use a fresh topic when enabling encryption or switching from a different envelope format. Stop writers and drain asynchronous batches before switching topics. Start readers with a fresh cursor and reload authoritative state.
 
 The last key passed to NewEncryption writes. Every supplied key can read. Deploy `NewEncryption(nextKey, currentKey)` everywhere, then switch to `NewEncryption(currentKey, nextKey)`. Retire the old key once no retained messages or queued writes need it. Use independent keys for separate applications and stores. Rotate before the [Go random-nonce GCM limit](https://pkg.go.dev/crypto/cipher#NewGCMWithRandomNonce) of 2³² encryptions per key across all processes, including writes that roll back.
 
@@ -223,12 +223,11 @@ Use `log.Trim(ctx, before, limit)` for an exclusive cutoff, including times betw
 Topic heads remain after the payloads are gone. Direct and shared reads return ErrGap with no messages if the cursor is ahead of the head or any position in the requested page through the committed head is missing. A gap beyond the page leaves that page readable. The [retention tests](retention_test.go) exercise every subset of four messages on both engines. To recover, subscribe first and reload authoritative state, accounting for messages overlapping that reload.
 
 Budget one head row per distinct topic ever published. Deleting a head
-resets its position. A returning reader can then silently miss a broadcast
-and a legacy plaintext cutoff can apply to new messages. Keep the head
+resets its position. A returning reader can then silently miss a broadcast. Keep the head
 for as long as the topic could be used again. For [remote disconnects](../actioncable/README.md),
 choose a stable user identity when all their sessions should close together.
 Session-specific disconnects cost one head per targeted session.
 
 ## Reference coverage
 
-The local Action Cable PostgreSQL adapter and subscriber map inform listener ownership and readiness. Solid Cable's message model, batched broadcaster, trimming and trim job inform the retained stream. Grail uses explicit per-topic cursors and a bounded in-memory writer. Solid Cable’s Listener and Action Cable’s SubscriberMap inform shared polling. Solid Cable’s message encryption concern and Rails Active Record encryption inform compression, key selection and legacy reads. The separate [Action Cable server](../actioncable/README.md) implements the JSON WebSocket protocol and channel lifecycle.
+The local Action Cable PostgreSQL adapter and subscriber map inform listener ownership and readiness. Solid Cable's message model, batched broadcaster, trimming and trim job inform the retained stream. Grail uses explicit per-topic cursors and a bounded in-memory writer. Solid Cable’s Listener and Action Cable’s SubscriberMap inform shared polling. Solid Cable’s message encryption concern and Rails Active Record encryption inform compression and key selection. The separate [Action Cable server](../actioncable/README.md) implements the JSON WebSocket protocol and channel lifecycle.

@@ -45,7 +45,7 @@ func (c *EncryptedCookie[T]) codec(r *http.Request) *signed.Encryptor[T] {
 // Set enforces the deadline both in the browser and in the encrypted value.
 // Zero creates a session cookie without an authenticated deadline.
 func (c *EncryptedCookie[T]) Set(w HeaderWriter, r *http.Request, value T, expiresAt time.Time) error {
-	token, err := c.codec(r).EncryptLegacy(value, expiresAt)
+	token, err := c.codec(r).Encrypt(value, expiresAt)
 	if err != nil {
 		return err
 	}

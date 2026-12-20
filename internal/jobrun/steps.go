@@ -23,7 +23,7 @@ type ExecutionKey struct{}
 type Progress struct {
 	Completed []string       `json:"completed,omitempty"`
 	Current   string         `json:"current,omitempty"`
-	Cursor    jsontext.Value `json:"cursor,omitempty"`
+	Cursor    jsontext.Value `json:"cursor,omitzero"`
 }
 
 // Steps lives for one handler invocation. Only Progress survives a pause.

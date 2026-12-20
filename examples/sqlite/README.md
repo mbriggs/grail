@@ -111,7 +111,7 @@ p, w := inventory.Products, inventory.Warehouses
 warehouses := p.WarehousesThroughPlacements.
     WhereThrough(inventory.Placements.Aisle.Eq("7")).
     Order(w.Region.Asc(), w.Code.Asc())
-products, err := p.Order(p.ID.Asc()).Preload(
+products, err := sqlite.RelationOf(p).Order(p.ID.Asc()).Preload(
     p.Category.Preload(inventory.Categories.Parent),
     warehouses,
 ).All(ctx, db)
@@ -125,7 +125,7 @@ for a small page. The products retain their individual destinations.
 c := inventory.Categories
 path := p.WarehousesThroughPlacements.Order(w.Region.Asc(), w.Code.Asc())
 items := c.Products.Order(p.ID.Asc()).Preload(path)
-categories, err := c.Order(c.ID.Asc()).Preload(items).All(ctx, db)
+categories, err := sqlite.RelationOf(c).Order(c.ID.Asc()).Preload(items).All(ctx, db)
 ```
 
 Two products in Tea can share a warehouse. Calling `Distinct` on the
@@ -162,7 +162,7 @@ Create one `StockFeed(db)` per process and call `feed.Subscribe(ctx, StockTopic)
 
 For a live Action Cable display, return `actioncable.Forward[json.RawMessage](ctx, feed, StockTopic, checkAccess)` from the subscription. The [channel test](stock_test.go) revokes access between two stock updates. Refresh inventory after confirmation and on reconnect because the channel starts at the current position.
 
-For [encrypted retained messages](../../cable/README.md#encrypted-retained-messages), construct `stock := Stock{Encryption: &config}` and use `stock.Feed(db)` and `stock.Update(ctx, db, product, count)` together. The standalone helpers use plaintext. The [encrypted replay test](stock_test.go) reads across a fixed plaintext cutoff and a key rotation, then verifies that a failed encryption rolls back the stock edit. Encryption covers the notification payload only. Inventory rows remain readable in the same file.
+For [encrypted retained messages](../../cable/README.md#encrypted-retained-messages), construct `stock := Stock{Encryption: &config}` and use `stock.Feed(db)` and `stock.Update(ctx, db, product, count)` together. The standalone helpers use plaintext. The [encrypted replay test](stock_test.go) reads across a key rotation, then verifies that a failed encryption rolls back the stock edit. Encryption covers the notification payload only. Inventory rows remain readable in the same file.
 
 The application owns retention. Use [bounded trimming](../../cable/README.md#batching-and-retention) to keep the log within budget and reload inventory after a gap.
 
@@ -957,13 +957,12 @@ product ID to revoke it. An already authorized response can finish.
 Deleting a product cascades to its attachment.
 
 The shop fits the JPEG's display orientation into 256×256. The first
-request after upgrading builds `256-v3.png` from the original even if
-an earlier server left `256.png` or `256-v2.png`. Signed links stay valid.
+request builds `256-v3.png` from the original.
 
 Run photos.Sweep(ctx, time.Now().Add(-24*time.Hour)) periodically.
 Choose a grace period longer than upload, retry, thumbnail generation
 and attachment combined. In a retained directory older than the cutoff,
-the sweep removes abandoned staging names and both earlier preview formats by
+the sweep removes abandoned staging names by
 modification time. It keeps the original and the current thumbnail. A writer
 stalled longer than the grace period can lose its temporary file.
 The cutoff uses directory modification time, so a previously shared
@@ -1196,9 +1195,9 @@ For a staff session that may edit a specific product, the route can use
 the same `Gallery` value as the example above.
 
 ```go
-mux.Handle("/products/{id}/gallery", web.FormsWithLimit(
-    http.HandlerFunc(gallery.Form), sqlite.GalleryFormLimit,
-))
+mux.Handle("/products/{id}/gallery", web.FormProtection{
+    MaxBytes: sqlite.GalleryFormLimit,
+}.Handler(http.HandlerFunc(gallery.Form)))
 mux.Handle("GET /photos/{token}", photos)
 ```
 

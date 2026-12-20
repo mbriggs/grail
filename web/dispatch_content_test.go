@@ -31,7 +31,11 @@ type contribution struct {
 	Flush      bool
 }
 
-var story = Page[storiesController, []contribution]{Entry: "views/story.html.grail"}
+const story web.View[*storiesController, []contribution] = "views/story.html.grail"
+
+func withControllerLayout[C, D any](entry web.View[*C, D]) web.ViewBinding {
+	return view.WithLayout(entry, "views", view.ControllerLayout[C, web.Controller])
+}
 
 func storyFiles() fstest.MapFS {
 	return fstest.MapFS{
@@ -42,7 +46,7 @@ func storyFiles() fstest.MapFS {
 }
 
 func TestContentHistories(t *testing.T) {
-	set, err := view.Load(storyFiles(), HTML(story, "views", "", ""))
+	set, err := view.Load(storyFiles(), withControllerLayout(story))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,8 +85,8 @@ func nestedContent(t *testing.T) string {
 	files := storyFiles()
 	files["views/story.html.grail"].Data = []byte(`{{ view.Title("</title>&") }}{% view.Append("footer") do %}outer{% render "slot", data.Name %}{% end %}<main>{{ data.Text }}</main>`)
 	files["views/_slot.html.grail"].Data = []byte(`{% view.Append("footer") do %}<i>{{ data }}</i>{% end %}`)
-	entry := Page[storiesController, contribution]{Entry: "views/story.html.grail"}
-	set, err := view.Load(files, HTML(entry, "views", "", ""))
+	const entry web.View[*storiesController, contribution] = "views/story.html.grail"
+	set, err := view.Load(files, withControllerLayout(entry))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +131,7 @@ func TestLayoutReload(t *testing.T) {
 	files := storyFiles()
 	files["views/story.html.grail"].Data = []byte(`{% render "slot", data %}{{ view.Pause() }}old`)
 	files["views/_slot.html.grail"].Data = []byte(`{% view.Append("head") do %}old{% end %}`)
-	set, err := view.Load(files, HTML(story, "views", "", ""))
+	set, err := view.Load(files, withControllerLayout(story))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -202,14 +206,12 @@ func (f faultyLayout) Open(name string) (fs.File, error) {
 
 func TestLayoutFailure(t *testing.T) {
 	files := storyFiles()
-	if _, err := view.Load(faultyLayout{files}, HTML(story, "views", "", "")); !errors.Is(err, fs.ErrPermission) {
+	if _, err := view.Load(faultyLayout{files}, withControllerLayout(story)); !errors.Is(err, fs.ErrPermission) {
 		t.Fatalf("layout read: %v", err)
 	}
-	if _, err := view.Load(files, HTML(story, "views", "absent", "")); err == nil {
-		t.Fatal("missing explicit layout")
-	}
+
 	files["views/layouts/application.html.grail"].Data = []byte(`<p>{{ data }}{{ view.Section("head") }}</p>{% if view.PageTitle() != "" %}{{ view.Fail() }}{% end %}`)
-	set, err := view.Load(files, HTML(story, "views", "", ""))
+	set, err := view.Load(files, withControllerLayout(story))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,14 +257,14 @@ func TestLayoutFailure(t *testing.T) {
 
 func TestPageBindings(t *testing.T) {
 	files := storyFiles()
-	if _, err := view.Load(files, story, HTML(story, "views", "", "")); err == nil {
+	if _, err := view.Load(files, story, withControllerLayout(story)); err == nil {
 		t.Fatal("ambiguous page binding")
 	}
-	for _, override := range []string{NoLayout, ""} {
-		if override == "" {
+	for i, binding := range []view.Binding{story, withControllerLayout(story)} {
+		if i == 1 {
 			delete(files, "views/layouts/application.html.grail")
 		}
-		set, err := view.Load(files, HTML(story, "views", "", override))
+		set, err := view.Load(files, binding)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -276,9 +278,9 @@ func TestPageBindings(t *testing.T) {
 func TestLayoutReceivers(t *testing.T) {
 	files := storyFiles()
 	// A second controller sharing the layout must also support section access.
-	other := Page[settingsController, string]{Entry: "views/settings.html.grail"}
+	const other web.View[*settingsController, string] = "views/settings.html.grail"
 	files["views/settings.html.grail"] = &fstest.MapFile{Data: []byte("plain")}
-	if _, err := view.Load(files, HTML(story, "views", "", ""), HTML(other, "views", "", "")); err == nil || !strings.Contains(err.Error(), "application.html.grail") {
+	if _, err := view.Load(files, withControllerLayout(story), withControllerLayout(other)); err == nil || !strings.Contains(err.Error(), "application.html.grail") {
 		t.Fatalf("missing section helpers: %v", err)
 	}
 	files["views/settings.html.grail"].Data = []byte(`{% view.Append("head") do %}unsafe{% end %}`)

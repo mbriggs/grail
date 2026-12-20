@@ -24,7 +24,7 @@ func TestCounterValidation(t *testing.T) {
 	}
 	table := s.Table()
 	filtered := table.Where(id.Eq(1))
-	for i, scope := range []arel.Source[*book]{nil, table, filtered.Order(id.Asc()), filtered.Limit(1), filtered.As("alias"), arel.From[*book]("other", "books").Where(id.Eq(1)), arel.From[*book]("public", "other").Where(id.Eq(1))} {
+	for i, scope := range []arel.Scope[*book]{nil, table, filtered.Order(id.Asc()), filtered.Limit(1), filtered.As("alias"), arel.From[*book]("other", "books").Where(id.Eq(1)), arel.From[*book]("public", "other").Where(id.Eq(1))} {
 		if _, err := s.UpdateCountersWhere(t.Context(), nil, scope, add); err == nil {
 			t.Fatal(i)
 		}

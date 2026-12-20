@@ -2,7 +2,6 @@ package web_test
 
 import (
 	"encoding/json"
-	"html"
 	"testing"
 	"time"
 
@@ -16,23 +15,22 @@ func TestBrowserLinkPreview(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	matches, err := (chat.UserSearch{RoomID: 2, Query: "Kevin"}).Suggestions(t.Context(), db, 1)
 	if err != nil || len(matches.Users) != 1 {
-		t.Fatal("archive mention", err)
+		t.Fatal("mention", err)
 	}
 	const link = "https://archive.example/post"
-	const lexxy = `<div class="og-embed__title"><a href="https://archive.example/post">Lexxy archive</a></div>`
 	const standalone = `<p><a href="` + link + `">` + link + `</a></p>`
-	for editor, attrs := range map[string]string{
-		"mixed": `filename="Mixed archive" href="` + link + `" caption="Example description"`,
-		"trix":  `filename="Trix archive" href="` + link + `"`,
-		"lexxy": `content="` + html.EscapeString(lexxy) + `"`,
-	} {
-		body := `<action-text-attachment content-type="` + opengraph.ContentType + `" ` + attrs + `></action-text-attachment>`
-		if editor == "mixed" {
+	for _, title := range []string{"Standalone preview", "Mixed preview"} {
+		preview, previewErr := chat.PreviewLink(t.Context(), db, "chat.example", opengraph.Preview{Title: title, URL: link, Description: "Example description"})
+		if previewErr != nil {
+			t.Fatal(previewErr)
+		}
+		body := `<action-text-attachment sgid="` + preview.SGID + `" content-type="` + opengraph.ContentType + `"></action-text-attachment>`
+		if title == "Mixed preview" {
 			body = `<div>Hey <action-text-attachment sgid="` + matches.Users[0].Token + `" content-type="application/vnd.campfire.mention"></action-text-attachment> check ` + body + `</div>`
 		} else {
 			body = standalone + body
 		}
-		if _, execErr := db.ExecContext(t.Context(), "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(2,1,?,?,?)", body, editor, time.Now().UnixMicro()); execErr != nil {
+		if _, execErr := db.ExecContext(t.Context(), "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(2,1,?,?,?)", body, title, time.Now().UnixMicro()); execErr != nil {
 			t.Fatal(execErr)
 		}
 	}

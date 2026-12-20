@@ -73,7 +73,7 @@ func editShop(b *testing.B, engine string) cli {
 	app := cli{dir: filepath.Join(root, "cmd/grail", work, "shop"), env: map[string]string{
 		"GRAIL_ROOT": root, "GOWORK": "off", "GRAIL_ENV": "development", "GRAIL_SQLITE_PATH": "", "DATABASE_URL": "",
 	}}
-	args := []string{"new", "--source", root, "--module", "example.org/warehouse", "--compact"}
+	args := []string{"new", "--source", root, "--module", "example.org/warehouse"}
 	if engine == "sqlite" {
 		args = append(args, "--sqlite")
 	} else {

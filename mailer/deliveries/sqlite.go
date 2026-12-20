@@ -9,6 +9,7 @@ import (
 	"net/mail"
 
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -87,7 +88,7 @@ func (list jsonList[T]) Value() (driver.Value, error) {
 	if len(list) == 0 {
 		return nil, nil
 	}
-	data, err := json.Marshal(list)
+	data, err := json.Marshal(list, wirejson.Stored())
 	return string(data), err
 }
 

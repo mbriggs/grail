@@ -2,7 +2,7 @@ package sqlitejob
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"testing"
 
@@ -22,7 +22,7 @@ func TestSQLiteSerialization(t *testing.T) {
 	v := refusedArgument{cause}
 	check := func(name string, err error) {
 		t.Helper()
-		var marshaler *json.MarshalerError
+		var marshaler *json.SemanticError
 		if !errors.Is(err, job.ErrSerialization) || !errors.Is(err, cause) || !errors.As(err, &marshaler) {
 			t.Errorf("%s lost classification or cause: %v", name, err)
 		}

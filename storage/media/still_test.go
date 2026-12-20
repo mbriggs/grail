@@ -55,8 +55,7 @@ func TestTileGrid(t *testing.T) {
 	// An embedded thumbnail appears in the top-level streams only.
 	const probe = `#!/bin/sh
 case "$*" in
-  *"stream=index"*) echo '{"stream_groups":[{}],"streams":[{},{},{}]}' ;;
-  *"stream_group_component="*) echo '{"stream_groups":[{"type":"Tile Grid","disposition":{"default":1},
+  *"stream=index"*"stream_group_component="*) echo '{"streams":[{},{},{}],"stream_groups":[{"type":"Tile Grid","disposition":{"default":1},
     "components":[{"nb_tiles":2,"width":1590,"height":790,"coded_width":1600,"coded_height":800}],
     "streams":[{"width":800,"height":800},{"width":800,"height":800}]}]}' ;;
   *) exit 1 ;;

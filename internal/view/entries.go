@@ -92,6 +92,9 @@ func load(files fs.FS, dev *watch, entries []Binding) (*Set, error) {
 	s := &Set{watch: dev}
 	seen := make(map[key]bool, len(entries))
 	for _, binding := range entries {
+		if v := reflect.ValueOf(binding); v.Kind() == reflect.Pointer && v.IsNil() {
+			return nil, fmt.Errorf("nil view binding %T", binding)
+		}
 		if h, ok := binding.(Handler); ok {
 			if err := s.register(h); err != nil {
 				return nil, err
@@ -151,6 +154,9 @@ type source struct {
 }
 
 func (s *Set) Reload(files fs.FS) error {
+	if files == nil {
+		return fmt.Errorf("view: missing filesystem")
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sources := make(map[string]source)

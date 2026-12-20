@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/mbriggs/grail/model"
@@ -13,8 +14,10 @@ import (
 // this parent. Load the complete authorized collection in the write
 // transaction. The caller still owns validation and persistence.
 type ChildForms[T any] struct {
-	ID   func(T) int64
-	Rows params.Indexed
+	ID func(T) int64
+	// Checkboxes names controls whose unchecked fallback is blank on a new row.
+	Checkboxes []string
+	Rows       params.Indexed
 }
 
 // Child keeps the submitted position for error paths even when HTML
@@ -71,7 +74,7 @@ func (c ChildForms[T]) match(old []T, rows []params.IndexedRow, parentRemoved bo
 	}
 	for i := range rows {
 		row := &rows[i]
-		id, remove, blank, err := childControls(row)
+		id, remove, blank, err := childControls(row, c.Checkboxes)
 		if err != nil {
 			return nil, err
 		}
@@ -106,7 +109,7 @@ func (c ChildForms[T]) match(old []T, rows []params.IndexedRow, parentRemoved bo
 func discardedChildren(row *params.IndexedRow) error {
 	for _, rows := range row.Children {
 		for i := range rows {
-			id, _, _, err := childControls(&rows[i])
+			id, _, _, err := childControls(&rows[i], nil)
 			if err != nil {
 				return err
 			}
@@ -121,7 +124,7 @@ func discardedChildren(row *params.IndexedRow) error {
 	return nil
 }
 
-func childControls(row *params.IndexedRow) (int64, bool, bool, error) {
+func childControls(row *params.IndexedRow, checkboxes []string) (int64, bool, bool, error) {
 	var id int64
 	var remove bool
 	var err error
@@ -152,6 +155,9 @@ func childControls(row *params.IndexedRow) (int64, bool, bool, error) {
 			if _, err := params.Checkbox(raw); err != nil {
 				return 0, false, false, params.ErrIndexed
 			}
+		}
+		if len(raw) == 1 && raw[0] == "0" && slices.Contains(checkboxes, name) {
+			continue
 		}
 		if strings.TrimSpace(raw[0]) != "" {
 			blank = false

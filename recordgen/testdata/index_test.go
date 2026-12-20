@@ -211,7 +211,7 @@ func testCounterWrites(t *testing.T, db indexDB) {
 func testRecounts(t *testing.T, db indexDB) {
 	ctx := t.Context()
 	p, events := Tallies, TallyEvents
-	parent, err := p.Where(p.Tenant.Eq("a"), p.Slot.Eq(1)).Preload(p.TallyEvents).First(ctx, db)
+	parent, err := relationOf(p.Collection).Where(p.Tenant.Eq("a"), p.Slot.Eq(1)).Preload(p.TallyEvents).First(ctx, db)
 	if err != nil || parent.revision == nil || parent.revision.TallyEvents != nil || len(parent.TallyEvents) != 3 {
 		t.Fatal(parent, err)
 	}
@@ -398,7 +398,7 @@ func testRevisions(t *testing.T, db indexDB, stored Preference) {
 		t.Fatal(err)
 	}
 	check(*last)
-	found, err := p.FindMany(ctx, db, p.Key(stored.ID))
+	found, err := relationOf(p.Collection).FindMany(ctx, db, p.Key(stored.ID))
 	if err != nil || len(found) != 1 {
 		t.Fatal(found, err)
 	}

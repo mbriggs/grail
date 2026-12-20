@@ -178,6 +178,9 @@ func TestVideoRedelivery(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := MessageRef{Viewer: accounts.Viewer{UserID: 2}, Room: 1, ID: 1}
+	if _, err := db.ExecContext(ctx, `UPDATE messages SET body='<action-text-attachment sgid="bad"></action-text-attachment>' WHERE id=1`); err != nil {
+		t.Fatal(err)
+	}
 	var updates int
 	update := func(p Post) ([]byte, error) {
 		updates++

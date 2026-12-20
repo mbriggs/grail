@@ -40,7 +40,7 @@ func TestReorderedProductProjection(t *testing.T) {
 	if created.ID == created.LockVersion {
 		t.Fatal("fixture needs distinct key and version")
 	}
-	q := record.ProjectRecord(p.Where(p.ID.Eq(created.ID)), record.Columns[inv.Product](
+	q := record.ProjectRecord(record.RelationOf(p.Collection).Where(p.ID.Eq(created.ID)), record.Columns[inv.Product](
 		"lock_version", "name", "inventory_count", "created_at", "updated_at", "id"))
 	row, err := q.Sole(ctx, db)
 	check(t, err)
@@ -59,6 +59,7 @@ func TestProductFinders(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p, s := inv.Products, inv.Subscribers
+	rel := record.RelationOf(p.Collection)
 	for i, name := range []string{"C", "B", "A", "B", "C"} {
 		product, err := inv.Products.Create(ctx, db, p.Name.Set(name), p.InventoryCount.Set(int32(i)))
 		check(t, err)
@@ -93,12 +94,12 @@ func TestProductFinders(t *testing.T) {
 	if _, soleErr := p.Where(p.Name.Eq("none")).Sole(ctx, db); !errors.Is(soleErr, pgx.ErrNoRows) {
 		t.Fatal(soleErr)
 	}
-	only, err := p.Where(p.Name.Eq("A")).Preload(p.Subscribers).Sole(ctx, db)
+	only, err := rel.Where(p.Name.Eq("A")).Preload(p.Subscribers).Sole(ctx, db)
 	check(t, err)
 	if len(only.Subscribers) != 1 || only.Subscribers[0].Product != only {
 		t.Fatal(only)
 	}
-	page := p.Order(p.Name.Asc(), p.ID.Desc()).Offset(1).Limit(3)
+	page := rel.Order(p.Name.Asc(), p.ID.Desc()).Offset(1).Limit(3)
 	probe.calls = 0
 	firstPage, err := page.Preload(p.Subscribers).Take(ctx, probe)
 	check(t, err)
@@ -126,7 +127,7 @@ func TestProductFinders(t *testing.T) {
 	if len(head) != 3 || head[0].ID != 4 || head[2].ID != 5 {
 		t.Fatal(head)
 	}
-	tail, err := p.Preload(p.Subscribers).LastN(ctx, db, 2)
+	tail, err := rel.Preload(p.Subscribers).LastN(ctx, db, 2)
 	check(t, err)
 	if len(tail) != 2 || tail[0].ID != 4 || tail[1].ID != 5 {
 		t.Fatal(tail)
@@ -136,14 +137,14 @@ func TestProductFinders(t *testing.T) {
 			t.Fatal(tail)
 		}
 	}
-	if _, firstErr := p.DistinctOn(p.Name).First(ctx, db); firstErr != nil {
+	if _, firstErr := rel.DistinctOn(arel.ColumnOf(p.Name)).First(ctx, db); firstErr != nil {
 		t.Fatal(firstErr)
 	}
-	if _, lastErr := p.DistinctOn(p.Name).Last(ctx, db); lastErr == nil {
+	if _, lastErr := rel.DistinctOn(arel.ColumnOf(p.Name)).Last(ctx, db); lastErr == nil {
 		t.Fatal("ambiguous DISTINCT ON order")
 	}
 	// Reversing this ORDER BY before DISTINCT ON would pick C1.
-	last, err := p.DistinctOn(p.Name).Order(p.Name.Asc(), p.ID.Desc()).Last(ctx, probe)
+	last, err := rel.DistinctOn(arel.ColumnOf(p.Name)).Order(p.Name.Asc(), p.ID.Desc()).Last(ctx, probe)
 	check(t, err)
 	if last.ID != 5 || !strings.Contains(probe.query, "FROM (SELECT DISTINCT ON") || len(probe.args) != 1 || probe.args[0] != 1 {
 		t.Fatal(last, probe.query, probe.args)
@@ -154,19 +155,20 @@ func TestProductMembership(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p := inv.Products
+	rel := record.RelationOf(p.Collection)
 	first, err := inv.Products.Create(ctx, db, p.Name.Set("Book"), p.InventoryCount.Set(3))
 	check(t, err)
 	second, err := inv.Products.Create(ctx, db, p.Name.Set("Book"), p.InventoryCount.Set(9))
 	check(t, err)
 	probe := &finderProbe{DB: db}
-	latest := p.DistinctOn(p.Name).Order(p.Name.Asc(), p.ID.Desc()).Preload(p.Subscribers)
+	latest := rel.DistinctOn(arel.ColumnOf(p.Name)).Order(p.Name.Asc(), p.ID.Desc()).Preload(p.Subscribers)
 	if ok, err := latest.Contains(ctx, probe, first); err != nil || ok {
 		t.Fatal(ok, err, probe.query)
 	}
 	if ok, err := latest.Contains(ctx, probe, second); err != nil || !ok || !strings.HasPrefix(probe.query, "SELECT EXISTS (") {
 		t.Fatal(ok, err, probe.query)
 	}
-	if ok, err := p.Where(p.InventoryCount.Gt(5)).Contains(ctx, probe, first); err != nil || ok || strings.Contains(probe.query, "FROM (SELECT") {
+	if ok, err := rel.Where(p.InventoryCount.Gt(5)).Contains(ctx, probe, first); err != nil || ok || strings.Contains(probe.query, "FROM (SELECT") {
 		t.Fatal(ok, err, probe.query)
 	}
 }
@@ -175,24 +177,25 @@ func TestFindManyProducts(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p := inv.Products
+	rel := record.RelationOf(p.Collection)
 	for _, name := range []string{"Pen", "Cup", "Book"} {
 		_, err := inv.Products.Create(ctx, db, p.Name.Set(name), p.InventoryCount.Set(1))
 		check(t, err)
 	}
 	a, b, c := inv.Products.Key(3), inv.Products.Key(1), inv.Products.Key(2)
 	// Both the base and an existing join occupy names used by the key lookup.
-	copies := p.As("_grail_keys_").Limit(1)
-	joined := p.As("_grail_keys").Join(arel.Cross[*inv.Product](copies))
+	copies := rel.As("_grail_keys_").Limit(1)
+	joined := rel.As("_grail_keys").Join(arel.Cross[*inv.Product](copies))
 	rows, err := joined.Preload(p.Subscribers).FindMany(ctx, db, a, b, c, a)
 	if err != nil || len(rows) != 3 || rows[0].ID != 3 || rows[1].ID != 1 || rows[2].ID != 2 || rows[0].Subscribers == nil {
 		t.Fatal(rows, err)
 	}
-	if filtered, findErr := p.Where(p.ID.Gt(1)).FindMany(ctx, db, a, b); !errors.Is(findErr, pgx.ErrNoRows) || filtered != nil {
+	if filtered, findErr := rel.Where(p.ID.Gt(1)).FindMany(ctx, db, a, b); !errors.Is(findErr, pgx.ErrNoRows) || filtered != nil {
 		t.Fatal(filtered, findErr)
 	}
 	// Two rows for a must not conceal that b is absent, even when the
 	// number of returned rows equals the number of input keys.
-	expanded := p.Where(p.ID.Eq(3)).Join(arel.Cross[*inv.Product](p.As("copies").Limit(2)))
+	expanded := rel.Where(p.ID.Eq(3)).Join(arel.Cross[*inv.Product](rel.As("copies").Limit(2)))
 	for _, scope := range []record.Relation[inv.Product]{expanded, expanded.Order(p.ID.Asc())} {
 		probe := &finderProbe{DB: db}
 		duplicates, findErr := scope.Preload(p.Subscribers).FindMany(ctx, probe, a, b)
@@ -203,7 +206,7 @@ func TestFindManyProducts(t *testing.T) {
 	if distinct, findErr := expanded.Distinct().FindMany(ctx, db, a); findErr != nil || len(distinct) != 1 || distinct[0].ID != 3 {
 		t.Fatal(distinct, findErr)
 	}
-	rows, err = p.Order(p.Name.Asc()).Offset(1).Limit(1).FindMany(ctx, db, a, b, c)
+	rows, err = rel.Order(p.Name.Asc()).Offset(1).Limit(1).FindMany(ctx, db, a, b, c)
 	if err != nil || len(rows) != 1 || rows[0].Name != "Cup" {
 		t.Fatal(rows, err)
 	}
@@ -213,6 +216,7 @@ func TestGroupedProducts(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
 	p, s := inv.Products, inv.Subscribers
+	rel := record.RelationOf(p.Collection)
 	var products []inv.Product
 	for i, name := range []string{"one", "two", "three"} {
 		item, err := inv.Products.Create(ctx, db, p.Name.Set(name), p.InventoryCount.Set(1))
@@ -224,7 +228,7 @@ func TestGroupedProducts(t *testing.T) {
 		}
 	}
 	// Counting a distinct page must not project the sort key from the join.
-	joined := p.Join(p.Subscribers.Join("subscribers")).Order(arel.OrderFrom[*inv.Product]("subscribers", s.ID.Desc()))
+	joined := rel.Join(p.Subscribers.Join("subscribers")).Order(arel.OrderFrom[*inv.Product]("subscribers", s.ID.Desc()))
 	for _, distinct := range []bool{false, true} {
 		scope, size := joined, 6
 		if distinct {
@@ -248,7 +252,7 @@ func TestGroupedProducts(t *testing.T) {
 			}
 		}
 	}
-	grouped := p.Join(p.Subscribers.Join("subscribers")).GroupBy(p.ID).Having(arel.Count[*inv.Product]().Gt(1))
+	grouped := rel.Join(p.Subscribers.Join("subscribers")).GroupBy(arel.ColumnOf(p.ID)).Having(arel.Count[*inv.Product]().Gt(1))
 	n, err := grouped.Count(ctx, db)
 	check(t, err)
 	if n != 2 {
@@ -307,7 +311,7 @@ func BenchmarkProductFinder(b *testing.B) {
 	}{{"plain", 0}, {"preload", 1}} {
 		b.Run(tc.name, func(b *testing.B) {
 			db := &finderProbe{DB: pool}
-			q := p.Where(p.ID.Eq(product.ID))
+			q := record.RelationOf(p.Collection).Where(p.ID.Eq(product.ID))
 			if tc.subscribers > 0 {
 				q = q.Preload(p.Subscribers)
 			}
@@ -336,11 +340,12 @@ func TestProductPageTails(t *testing.T) {
  SELECT id,'test@example.org',now() FROM products`)
 	check(t, err)
 	p := inv.Products
+	rel := record.RelationOf(p.Collection)
 	probe := &finderProbe{DB: db}
-	ordered := p.Order(p.ID.Asc())
+	ordered := rel.Order(p.ID.Asc())
 	for _, q := range []record.Relation[inv.Product]{
 		ordered.Offset(1), ordered.Limit(3), ordered.Offset(2).Limit(2), ordered.Offset(4).Limit(3), ordered.Offset(6),
-		p.As("stock").Order(p.Name.Asc(), p.ID.Desc()).Offset(1).Limit(3),
+		rel.As("stock").Order(p.Name.Asc(), p.ID.Desc()).Offset(1).Limit(3),
 	} {
 		all, err := q.All(ctx, db)
 		check(t, err)
@@ -411,7 +416,7 @@ func TestLockedProductPageTail(t *testing.T) {
 	// Lowercase order breaks ties by descending ID: 3,2,4,1,6,5,7.
 	// Skip busy 4, offset past 3, then take the tail of [2,1,6].
 	p := inv.Products
-	page := p.Order(p.Name.Lower().Asc(), p.ID.Desc()).Offset(1).Limit(3).ForUpdate().SkipLocked()
+	page := record.RelationOf(p.Collection).Order(arel.TextColumn[*inv.Product](p.Name.Name()).Lower().Asc(), p.ID.Desc()).Offset(1).Limit(3).ForUpdate().SkipLocked()
 	tail, err := page.LastN(ctx, tx, 2)
 	check(t, err)
 	if len(tail) != 2 || tail[0].ID != 1 || tail[1].ID != 6 {
@@ -441,7 +446,7 @@ func TestNativeProductRevision(t *testing.T) {
 	check(t, err)
 	const selection = `["Sam's tea","Sam's tea"]`
 	match := arel.Raw[*inv.Product, bool]([]string{"name IN (SELECT jsonb_array_elements_text(", "::jsonb))"}, selection)
-	q := p.Where(match.Eq(true))
+	q := record.RelationOf(p.Collection).Where(match.Eq(true))
 	probe := &finderProbe{DB: db}
 	custom, err := record.Scan[inv.Product](ctx, probe, q.Query())
 	check(t, err)

@@ -2,6 +2,7 @@
   "records": [
     {
       "package": "inventory",
+      "associations": true,
       "output": "inventory/records.gen.go",
       "through": [
         {"owner": "products", "via": "Placements", "source": "Warehouse", "writable": true},

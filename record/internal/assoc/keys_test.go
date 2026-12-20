@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mbriggs/grail/arel"
@@ -86,9 +87,12 @@ func TestKeyIdentity(t *testing.T) {
 	}
 }
 
-func TestFloatOwnerKeys(t *testing.T) {
+func TestEquivalentOwnerKeys(t *testing.T) {
 	nan, other := math.NaN(), math.Float64frombits(0xfff8000000000002)
+	instant := time.Now()
 	groups := [][]any{
+		{instant, instant.UTC()},
+		{pgtype.Numeric{Int: big.NewInt(10), Exp: -1, Valid: true}, pgtype.Numeric{Int: big.NewInt(1), Valid: true}},
 		{nan, other}, {float32(nan), float32(other)},
 		{[]float64{nan, 0}, []float64{other, math.Copysign(0, -1)}},
 		{[]float32{float32(nan)}, []float32{float32(other)}},

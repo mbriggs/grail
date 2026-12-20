@@ -29,7 +29,7 @@ type routes struct {
 	fileLimit  chat.AttachmentLimit
 }
 
-func (r routes) handler(app controllers.ApplicationController, sockets http.Handler) http.Handler {
+func (r routes) handler(app controllers.ApplicationController, sockets http.Handler) (http.Handler, error) {
 	// These handlers bypass form protection. Controller filters still run.
 	direct := http.NewServeMux()
 	direct.Handle("GET /assets/{name}", app.Assets)
@@ -43,9 +43,17 @@ func (r routes) handler(app controllers.ApplicationController, sockets http.Hand
 	bots.Register(api, app.DB, r.fileLimit, r.uploads, app.Files)
 
 	root, anchor, forms := r.browser(app, direct)
-	dynamic := web.BrowserRoutes(r.browserForms, api, root, anchor, forms)
+	var err error
+	dynamic := web.BrowserRoutes(func(next http.Handler) http.Handler {
+		var browser http.Handler
+		browser, err = r.browserForms(next)
+		return browser
+	}, api, root, anchor, forms)
+	if err != nil {
+		return nil, err
+	}
 	direct.Handle("/", web.RequestIDs(web.ReportErrors(dynamic)))
-	return direct
+	return direct, nil
 }
 
 func (r routes) browser(app controllers.ApplicationController, direct *http.ServeMux) (web.Routes, web.RouteGroup, web.Routes) {
@@ -90,18 +98,19 @@ func serviceWorker(w http.ResponseWriter, r *http.Request) {
 	http.ServeFileFS(w, r, files, "service-worker.js")
 }
 
-func (r routes) browserForms(handler http.Handler) http.Handler {
+func (r routes) browserForms(handler http.Handler) (http.Handler, error) {
 	handler = web.ErrorPages{NotFound: notFound, InternalServerError: serverError}.Handler(handler)
 	const imageFormLimit = max(accounts.AvatarLimit, accounts.LogoLimit) + (64 << 10)
 	forms := web.FormProtection{SessionCookie: controllers.SessionCookie, MaxBytes: (1 << 20) + (64 << 10)}
 	forms.MaxMultipartBytes = max(imageFormLimit, controllers.MessageFormLimit(r.fileLimit, chat.MaxMessageBody))
-	if os.Getenv("DISABLE_CONTENT_SECURITY_POLICY") != "true" {
-		policy := web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
-		handler = policy.Handler(handler)
-	}
 	// The action checks the administrator before reading the archive.
 	forms.StreamLimits = map[string]int64{"POST " + paths.ImportsPath: chat.MaxImportBytes}
-	return forms.Handler(r.uploads.Handler(handler))
+	handler = r.uploads.Handler(handler)
+	if os.Getenv("DISABLE_CONTENT_SECURITY_POLICY") == "true" {
+		return forms.Handler(handler), nil
+	}
+	policy := web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
+	return (web.App{Forms: forms, Scripts: &policy}).Handler(handler)
 }
 
 func ServerHandler(db *sql.DB, trusted string) (*Application, error) {

@@ -121,4 +121,11 @@ func TestQueueLatency(t *testing.T) {
 	if s, err := q.Stats(ctx, db); err != nil || !s.Paused || s.Latency < 299*time.Second || s.Ready != 1 {
 		t.Fatal(s, err)
 	}
+	epoch := time.UnixMilli(0)
+	if err := q.SubmitWith(ctx, db, 2, Options{At: epoch}); err != nil {
+		t.Fatal(err)
+	}
+	if s, err := q.Stats(ctx, db); err != nil || s.Ready != 2 || s.Latency < time.Since(epoch)-time.Minute {
+		t.Fatal(s, err)
+	}
 }

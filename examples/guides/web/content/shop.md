@@ -53,7 +53,7 @@ bin/grail server
 
 Open [the product list](http://127.0.0.1:3000/products). Choose **New Product**. Enter **Enamel mug** for the name and **3** for the inventory count. Choose **Save Product**. The browser should show the saved name and count, along with a link to edit them.
 
-Follow that request through three files. The products controller in `web/controllers/products_controller.go` reads the submitted fields. The save method in `domain/product.go` checks the input and writes the row. The browser follows a redirect to the product page, which renders `web/views/products/show.html.grail`.
+Follow that request through three files. The products controller in `web/controllers/products/products_controller.go` reads the submitted fields. The save method in `domain/product/input.go` checks the input and writes the row. The browser follows a redirect to the product page, which renders `web/views/products/show.html.grail`.
 
 ## Flag low stock {#low-stock}
 

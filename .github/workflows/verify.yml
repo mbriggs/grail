@@ -71,6 +71,9 @@ jobs:
       - name: Exercise SQLite and the non-Unix supervisor on the current patch
         shell: bash
         run: |
+          set -o pipefail
+          go test -json -run '^TestCompactScaffold$' ./cmd/grail |
+            go run ./tools/testlog -no-skips -require github.com/mbriggs/grail/cmd/grail.TestCompactScaffold
           go test -json -shuffle=on ./record/sqlite ./schema/sqlite ./job/sqlite |
             go run ./tools/testlog -no-skips -require github.com/mbriggs/grail/job/sqlite.TestTransactionalDelivery
           go test -json -run '^TestExecSupervisorUnsupported$' ./job |

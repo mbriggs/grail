@@ -50,12 +50,11 @@ func TestQueuedImport(t *testing.T) {
 	}
 	db.SetMaxOpenConns(2)
 	done := make(chan error, 2)
-	for range 2 {
+	var ids [2]int64
+	for i := range ids {
 		go func() {
 			id, err := StartImport(ctx, db, 1, file)
-			if err == nil && id != 2 {
-				err = errors.New("different import IDs")
-			}
+			ids[i] = id
 			done <- err
 		}()
 	}
@@ -63,6 +62,9 @@ func TestQueuedImport(t *testing.T) {
 		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
+	}
+	if ids[0] == 0 || ids[0] != ids[1] {
+		t.Fatal(ids)
 	}
 	checkHistory(t, db, map[string]int{"import_runs": 1, "import_parts": 1, "grail_jobs_pending": 1})
 	poll, registerErr := ImportJobs(db, 1024)
@@ -72,11 +74,11 @@ func TestQueuedImport(t *testing.T) {
 	if ok, err := poll(ctx); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	r, err := ImportProgress(ctx, db, 2)
+	r, err := ImportProgress(ctx, db, ids[0])
 	if err != nil || r.Status != "completed" || r.Source != "discord" || r.RoomsTotal != 2 || r.RoomsImported != 2 {
 		t.Fatal(r, err)
 	}
-	if _, err := RetryImport(ctx, db, 1, 2); err != nil {
+	if _, err := RetryImport(ctx, db, 1, ids[0]); err != nil {
 		t.Fatal(err)
 	}
 	checkHistory(t, db, map[string]int{"import_parts": 0, "grail_jobs_pending": 0, "messages": 5, "avatars": 2})
@@ -399,6 +401,9 @@ func TestImportClaimWaitsForCompleteStage(t *testing.T) {
 	staged, err := ImportRuns.Create(ctx, db, ImportRuns.CreatorID.Set(1), ImportRuns.ByteSize.Set(3), ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()), ImportRuns.Status.Set("failed"), ImportRuns.Failure.Set("staging"))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if current, e := RunningImport(ctx, db); e != nil || current != nil {
+		t.Fatal(current, e)
 	}
 	id := staged.ID
 	run, err := claimImport(ctx, db, id, 1)

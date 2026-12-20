@@ -114,20 +114,20 @@ func TestAssociations(t *testing.T) {
 			}
 		}
 	}
-	if _, throughErr := recordgen.Source("models", tables, recordgen.Through{Owner: "missing_people", Via: "Memberships", Source: "Team"}); throughErr == nil || !strings.Contains(throughErr.Error(), "unknown owner table") {
+	if _, throughErr := recordgen.PostgreSQL.Generate("models", tables, recordgen.Options{Through: []recordgen.Through{{Owner: "missing_people", Via: "Memberships", Source: "Team"}}}); throughErr == nil || !strings.Contains(throughErr.Error(), "unknown owner table") {
 		t.Fatalf("missing through owner: %v", throughErr)
 	}
-	data, err := recordgen.Source("models", tables,
-		recordgen.Through{Owner: "people", Via: "Memberships", Source: "Team"},
-		recordgen.Through{Owner: "teams", Via: "Memberships", Source: "Person"},
-		recordgen.Through{Owner: "people", Via: "Enrollments", Source: "Team", Writable: true},
-		recordgen.Through{Owner: "teams", Via: "Enrollments", Source: "Person", Writable: true},
-		recordgen.Through{Owner: "people", Via: "Registrations", Source: "Team", Writable: true},
-		recordgen.Through{Owner: "teams", Via: "Registrations", Source: "Person", Writable: true},
-		recordgen.Through{Owner: "people", Via: "Profile", Source: "Photos"},
-		recordgen.Through{Owner: "people", Via: "Posts", Source: "Comments"},
-		recordgen.Through{Owner: "people", Via: "Posts", Source: "Editor"},
-	)
+	data, err := recordgen.PostgreSQL.Generate("models", tables, recordgen.Options{Through: []recordgen.Through{
+		{Owner: "people", Via: "Memberships", Source: "Team"},
+		{Owner: "teams", Via: "Memberships", Source: "Person"},
+		{Owner: "people", Via: "Enrollments", Source: "Team", Writable: true},
+		{Owner: "teams", Via: "Enrollments", Source: "Person", Writable: true},
+		{Owner: "people", Via: "Registrations", Source: "Team", Writable: true},
+		{Owner: "teams", Via: "Registrations", Source: "Person", Writable: true},
+		{Owner: "people", Via: "Profile", Source: "Photos"},
+		{Owner: "people", Via: "Posts", Source: "Comments"},
+		{Owner: "people", Via: "Posts", Source: "Editor"},
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,11 +165,14 @@ func checkThroughTypeErrors(t *testing.T, target recordgen.Target) {
 	fk := func(name, parent string) schema.ForeignKey {
 		return schema.ForeignKey{Name: name, Columns: []string{name}, ReferencedTable: parent, ReferencedColumns: []string{"id"}}
 	}
-	data, err := target.Source("models", []schema.Table{
+	data, err := target.Generate("models", []schema.Table{
 		{Name: "people", Columns: []schema.Column{col("id")}},
 		{Name: "posts", PrimaryKey: []string{"id"}, Columns: []schema.Column{col("id"), col("person_id"), col("editor_id")}, ForeignKeys: []schema.ForeignKey{fk("person_id", "people"), fk("editor_id", "people")}},
 		{Name: "comments", Columns: []schema.Column{col("id"), col("post_id")}, ForeignKeys: []schema.ForeignKey{fk("post_id", "posts")}},
-	}, recordgen.Through{Owner: "people", Via: "Posts", Source: "Comments"}, recordgen.Through{Owner: "people", Via: "Posts", Source: "Editor"})
+	}, recordgen.Options{Through: []recordgen.Through{
+		{Owner: "people", Via: "Posts", Source: "Comments"},
+		{Owner: "people", Via: "Posts", Source: "Editor"},
+	}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,10 +223,10 @@ func TestAssociationNames(t *testing.T) {
 		return schema.Column{Name: name, TypeSchema: "pg_catalog", Type: "int8"}
 	}
 	for _, name := range []string{"_id", "count_column_id"} {
-		_, err := recordgen.Source("models", []schema.Table{
+		_, err := recordgen.PostgreSQL.Generate("models", []schema.Table{
 			{Name: "people", Columns: []schema.Column{c("id")}},
 			{Name: "jobs", Columns: []schema.Column{c("count"), c(name)}, ForeignKeys: []schema.ForeignKey{{Columns: []string{name}, ReferencedTable: "people", ReferencedColumns: []string{"id"}}}},
-		})
+		}, recordgen.Options{Associations: true})
 		if err != nil {
 			t.Error(name, err)
 		}

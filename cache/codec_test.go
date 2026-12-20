@@ -85,14 +85,14 @@ func TestDamagedValues(t *testing.T) {
 }
 
 func FuzzDecode(f *testing.F) {
-	legacy := Typed(SQLite{}, Text[string]{})
-	v, err := legacy.WithFormats(127, Format[string]{ID: 0, Codec: Text[string]{}})
+	base := Typed(SQLite{}, Text[string]{})
+	v, err := base.WithFormats(127, Format[string]{ID: 0, Codec: Text[string]{}})
 	if err != nil {
 		f.Fatal(err)
 	}
 	v.MaxBytes = 4096
 	for _, value := range []string{"", "abcdef", strings.Repeat("hello", 500)} {
-		for _, writer := range []Values[string]{legacy, v} {
+		for _, writer := range []Values[string]{base, v} {
 			data, err := writer.encode(value)
 			if err != nil {
 				f.Fatal(err)
@@ -117,7 +117,7 @@ func FuzzDecode(f *testing.F) {
 	})
 }
 
-// Ruby OpenSSL AES-256-GCM with key bytes 0..31, IV bytes 1..12 and the
+// Ruby OpenSSL AES-256-GCM with key bytes 0..31, salt 32..63, IV 1..12 and the
 // Grail associated data for catalog / sku:9 / v1. This pins the wire format
 // independently of Go's Seal implementation.
 func TestOpenSSLEnvelope(t *testing.T) {
@@ -130,7 +130,7 @@ func TestOpenSSLEnvelope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := hex.DecodeString("474501630dcd2966c4336691125448bbb25b4f013bfc269594ef649228e9a74bab00f042efc91d5acc6fbee31a382e80d42388fe0102030405060708090a0b0c64ca3ca78df9956fa5a74f37e889f00a0c5f4e240bee1d")
+	data, err := hex.DecodeString("4745027ec3facfce94ef14104c5fa399c6f340013bfc269594ef649228e9a74bab00f042efc91d5acc6fbee31a382e80d42388fe202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f0102030405060708090a0b0cfcba364f8989da541f4c0e1f373fd32a542bf1fbdcf64a")
 	if err != nil {
 		t.Fatal(err)
 	}

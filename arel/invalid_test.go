@@ -21,7 +21,7 @@ func TestMissingOperands(t *testing.T) {
 	var order arel.Order[post]
 	update := arel.Update[post]("", "posts").Where(ok)
 	insert := arel.Insert[post]("", "posts")
-	var absent arel.Source[post]
+	var absent arel.Scope[post]
 	for name, build := range map[string]func() statement{
 		"zero fallback":     func() statement { return update.Set(arel.ColumnSetWhen("id", id.Eq(8), e)) },
 		"nil fallback":      func() statement { return update.Set(arel.ColumnSetWhen("id", id.Eq(8), nil)) },

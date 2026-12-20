@@ -25,7 +25,7 @@ func (s Scheduler) Process(name string) Process {
 // at the last heartbeat. Expired registrations remain visible until pruned.
 func Processes(ctx context.Context, db record.DB) ([]ProcessStatus, error) {
 	rows, err := db.Query(ctx, `SELECT id,supervisor,name,kind,hostname,pid,concurrency,active,
- started_at,heartbeat_at,expires_at,expires_at<=statement_timestamp(),to_jsonb(p)->'dispatcher' FROM grail_jobs.processes p ORDER BY id`)
+ started_at,heartbeat_at,expires_at,expires_at<=statement_timestamp(),dispatcher FROM grail_jobs.processes ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -53,16 +53,9 @@ func PruneProcesses(ctx context.Context, db record.Execer, size int) (int64, err
 
 func (s Supervisor) register(ctx context.Context, db queryRow, p Process, group, host string) (*registration, error) {
 	r := &registration{name: p.name, last: time.Now()}
-	// Worker-only installations can migrate independently of dispatcher rollout.
-	const insert = `INSERT INTO grail_jobs.processes(supervisor,name,kind,hostname,pid,concurrency,expires_at`
-	const values = `) VALUES($1,$2,$3,$4,$5,$6,statement_timestamp()+$7::interval`
-	args := []any{group, p.name, p.kind, host, os.Getpid(), p.concurrency, s.Timeout}
-	query := insert + values + ") RETURNING id"
-	if p.dispatcher != nil {
-		query = insert + ",dispatcher" + values + ",$8) RETURNING id"
-		args = append(args, p.dispatcher)
-	}
-	err := db.QueryRow(ctx, query, args...).Scan(&r.id)
+	const query = `INSERT INTO grail_jobs.processes(supervisor,name,kind,hostname,pid,concurrency,expires_at,dispatcher)
+ VALUES($1,$2,$3,$4,$5,$6,statement_timestamp()+$7::interval,$8) RETURNING id`
+	err := db.QueryRow(ctx, query, group, p.name, p.kind, host, os.Getpid(), p.concurrency, s.Timeout, p.dispatcher).Scan(&r.id)
 	return r, err
 }
 

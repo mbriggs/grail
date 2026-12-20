@@ -40,7 +40,7 @@ www addresses clickable. Enable `Mailto` to link email addresses too.
 Existing links stay intact. Pass only trusted, rendered fragments and
 keep the original for editing and search.
 
-Use the same policy for `Parse`, `Import`, `Scan` and `ScanMany` on every
+Use the same policy for `Parse`, `Scan` and `ScanMany` on every
 read and write. Each document retains its policy for storage, display
 and editing. A later scan cannot recover a link removed on write.
 
@@ -185,16 +185,3 @@ check the writer's access to every photo and save in the same transaction.
 `Stored` preserves positions and captions and drops preview URLs, filenames
 and child markup. Check its size before writing. See the [packing note](../examples/guides/web/content/photo-gallery.md),
 [SQLite gallery](../examples/sqlite/gallery.go) and [upload transaction](../examples/sqlite/gallery_upload.go).
-
-## Import archived attachments
-
-Use `Import` on stored Action Text tags and Trix figures that predate
-your signing keys. It passes unsigned fields to your callback. Treat
-every field as untrusted, including HTML in `Content`. Validate against
-your records or rebuild a safe representation before signing. Return
-an empty token for an unavailable attachment or an error to abort.
-
-Pass the result to `Scan` or `ScanMany` to verify all tokens, including
-those already in the archive. Never run the importer on a form post.
-[Campfire](../examples/campfire/chat/preview.go) imports archived link
-previews and requires signed tokens on edits.

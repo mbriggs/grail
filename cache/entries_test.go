@@ -1,3 +1,5 @@
+//go:build !grail_sqlite
+
 package cache_test
 
 import (
@@ -15,13 +17,6 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
 )
-
-func check(t *testing.T, err error) {
-	t.Helper()
-	if err != nil {
-		t.Fatal(err)
-	}
-}
 
 func TestEntries(t *testing.T) {
 	t.Parallel()

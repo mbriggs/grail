@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/coder/websocket"
@@ -193,7 +194,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	commands := make(chan command)
 	reader.Go(func() { c.read(ctx, commands) })
 	c.probe = make(chan struct{})
-	reader.Go(c.monitorPongs)
+	reader.Go(func() { c.monitorPongs(ctx, c.ws.Ping) })
 	err = c.serve(r.WithContext(ctx), connect, s.connectTimeout(), period, commands)
 	if err == nil || c.writeFailed || websocket.CloseStatus(err) != -1 {
 		return
@@ -281,6 +282,7 @@ type session struct {
 	ws          *websocket.Conn
 	subs        map[string]*subscription
 	events      chan event
+	handoffs    atomic.Uint64 // odd while the sole reader waits for the event loop
 	max         int
 	writeFailed bool
 }
@@ -438,18 +440,27 @@ func (c *session) heartbeat(conn Connection, checked *time.Time, now time.Time) 
 // Waiting for a pong in the event loop can block the reader handing off
 // the command immediately ahead of it. Keep one probe in flight and allow
 // the final disconnect frame to use the socket during shutdown.
-func (c *session) monitorPongs() {
+func (c *session) monitorPongs(parent context.Context, ping func(context.Context) error) {
 	for {
 		select {
-		case <-c.ctx.Done():
+		case <-parent.Done():
 			return
 		case <-c.probe:
-			if c.ctx.Err() != nil {
+			if parent.Err() != nil {
 				return
 			}
-			ctx, cancel := context.WithTimeout(context.WithoutCancel(c.ctx), 5*time.Second)
-			err := c.ws.Ping(ctx)
+			before := c.handoffs.Load()
+			if before%2 != 0 {
+				continue
+			}
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 5*time.Second)
+			err := ping(ctx)
 			cancel()
+			// Read processes control frames. A command handed off during this
+			// probe can delay its pong. Require a full idle timeout before closing.
+			if errors.Is(err, context.DeadlineExceeded) && c.handoffs.Load() != before {
+				continue
+			}
 			if err != nil {
 				c.cancel(err)
 				return
@@ -487,11 +498,20 @@ func (c *session) read(ctx context.Context, out chan<- command) {
 			c.cancel(errInvalid)
 			return
 		}
-		select {
-		case out <- cmd:
-		case <-ctx.Done():
+		if !c.forward(ctx, out, cmd) {
 			return
 		}
+	}
+}
+
+func (c *session) forward(ctx context.Context, out chan<- command, cmd command) bool {
+	c.handoffs.Add(1)
+	defer c.handoffs.Add(1)
+	select {
+	case out <- cmd:
+		return true
+	case <-ctx.Done():
+		return false
 	}
 }
 

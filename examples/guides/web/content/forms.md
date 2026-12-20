@@ -6,14 +6,14 @@ Show a validation error next to the field, keep the seller’s other changes and
 
 A stock count of zero means the shelf is empty. In this shop a negative count means someone made a mistake. A store that tracks backorders might choose a different rule.
 
-Open `domain/product.go` in the [tutorial shop](/guides/shop). Replace the existing Validate method with this one. The scaffold already imports the model package.
+Open `domain/product/input.go` in the [tutorial shop](/guides/shop). Replace the existing Validate method with this one. The scaffold already imports the model package.
 
 ```go
-func (in ProductInput) Validate() model.Errors[Product] {
-	var errs model.Errors[Product]
-	errs.Require(Products.Name, in.Name, "Name is required.")
+func (in Input) Validate() model.Errors[domain.Product] {
+	var errs model.Errors[domain.Product]
+	errs.Require(domain.Products.Name, in.Name, "Name is required.")
 	if in.InventoryCount < 0 {
-		errs.AddCode(Products.InventoryCount,
+		errs.AddCode(domain.Products.InventoryCount,
 			"negative_stock", "Enter zero or more.")
 	}
 	return errs
@@ -30,9 +30,9 @@ The controller checks the input to redisplay the submitted form. The save method
 
 ## Follow a field through the form {#binding}
 
-In `domain/product.go`, find `InventoryCount` on `ProductInput`. The tag `form:"inventory_count"` names the field. The tag `label:"Inventory count"` supplies the text the seller sees.
+In `domain/product/input.go`, find `InventoryCount` on `Input`. The tag `form:"inventory_count"` names the field. The tag `label:"Inventory count"` supplies the text the seller sees.
 
-Look for `productFields` in `web/controllers/products_controller.go`. [RecordForm](https://pkg.go.dev/github.com/mbriggs/grail/web#RecordForm) matches each tagged input field to a product column at startup. The root `product` gives the count its HTML name, `product[inventory_count]`. The controller gets the row ID from the route. A submitted ID cannot select another product through this form.
+Look for `productFields` in `web/controllers/products/products_controller.go`. [RecordForm](https://pkg.go.dev/github.com/mbriggs/grail/web#RecordForm) matches each tagged input field to a product column at startup. The root `product` gives the count its HTML name, `product[inventory_count]`. The controller gets the row ID from the route. A submitted ID cannot select another product through this form.
 
 Try changing just the label to **Units on hand**. Once the server rebuilds, refresh New and Edit. Both now use that label. Inspect the field in your browser. Its name is still `product[inventory_count]`. Restore the label before continuing.
 
@@ -41,7 +41,7 @@ Open the edit form again. Clear the name, type **five** in the count field and s
 | Count | Who checks it? | Result |
 | --- | --- | --- |
 | `five` | `web.Integer` | The form can’t convert the text to an integer. |
-| `-1` | `ProductInput.Validate` | The shop rejects a negative count. |
+| `-1` | `Input.Validate` | The shop rejects a negative count. |
 | `0` | Both | Enter a name and the shop can save a count of zero. |
 
 Look at `f.Valid(in.Validate())` in the controller. The form combines conversion errors with the issues from your rule. When a field fails conversion, the form shows only the conversion error for that field. Other fields still get their own messages.
@@ -56,7 +56,7 @@ In `web/views/shared/_fields.html.grail`, each control has a label and a place f
 
 ## Choose a different input shape {#input}
 
-For a complete edit form, keep the scaffold’s `ProductInput`. The same tags supply the controls on New and Edit and select what the server reads on save. Adding a [shelf column](/guides/migrations#column) to the database leaves it out of both forms.
+For a complete edit form, keep the scaffold’s `Input`. The same tags supply the controls on New and Edit and select what the server reads on save. Adding a [shelf column](/guides/migrations#column) to the database leaves it out of both forms.
 
 For a request with its own fields, such as a search form, put `form` tags on the input struct. [params.Tagged](https://pkg.go.dev/github.com/mbriggs/grail/params#Tagged) reads only fields declared directly on that struct. It ignores fields promoted from an embedded struct. Use [web.TaggedForm](https://pkg.go.dev/github.com/mbriggs/grail/web#TaggedForm) for labelled controls. Leave server-owned values such as the current user untagged. Set those after authorizing the request.
 
@@ -131,7 +131,7 @@ In the [browser test](https://github.com/mbriggs/grail/blob/main/examples/sqlite
 
 A seller asks for French instructions. Start with the negative count. Leave the rule in the domain and translate its code where the controller prepares the response.
 
-In `web/controllers/products_controller.go`, add this import.
+In `web/controllers/products/products_controller.go`, add this import.
 
 ```go
 "github.com/mbriggs/grail/model"

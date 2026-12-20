@@ -8,11 +8,12 @@ type Column[T, V any] string
 
 // Field accepts columns and specialized columns with the same row and value types.
 type Field[T, V any] interface {
-	column() Column[T, V]
-	Expr() Expr[T, V]
+	Target[T]
+	FieldType(V)
+	literalEncoder() func(V) node
 }
 
-func (c Column[T, V]) column() Column[T, V] { return c }
+func (Column[T, V]) literalEncoder() func(V) node { return nil }
 
 type assignCore struct {
 	value      any
@@ -119,7 +120,7 @@ func field[T, V any](f Field[T, V]) node {
 	if f == nil {
 		return missingOperand
 	}
-	return columnNode(string(f.column()))
+	return columnNode(Name(f))
 }
 
 func (col Column[T, V]) compare(op string, rhs node) Predicate[T] {

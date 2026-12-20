@@ -50,7 +50,7 @@ func Queues(ctx context.Context, db *sql.DB) (names []string, failure error) {
 }
 
 // Stats counts jobs at one SQLite statement snapshot. Pausing leaves
-// eligibility unchanged. Legacy zero timestamps have no measurable age.
+// eligibility unchanged.
 func (q Queue[T]) Stats(ctx context.Context, db *sql.DB) (job.Stats, error) {
 	var s job.Stats
 	if q == "" {
@@ -65,7 +65,7 @@ func (q Queue[T]) Stats(ctx context.Context, db *sql.DB) (job.Stats, error) {
  count(*) FILTER (WHERE claimed AND NOT due),
  count(*) FILTER (WHERE claimed AND due),
  count(*) FILTER (WHERE failed),
- `+engine.NowSQL+`, min(nullif(available_at,0)) FILTER (WHERE waiting AND due)
+ `+engine.NowSQL+`, min(available_at) FILTER (WHERE waiting AND due)
  FROM (SELECT admission, admission='ready' AND failed_at IS NULL AND token IS NULL AS waiting,
  failed_at IS NULL AND token IS NOT NULL AS claimed, failed_at IS NOT NULL AS failed,
  available_at, available_at<=`+engine.NowSQL+` AS due

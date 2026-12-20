@@ -125,13 +125,13 @@ func (deps graphImports) check(t *testing.T, flags byte, codes []byte) []byte {
 	if flags&1 != 0 {
 		target = recordgen.SQLite
 	}
-	opts := recordgen.Options{Compact: flags&2 != 0}
+	opts := recordgen.Options{Associations: flags&2 != 0}
 	tables := modelGraph(target, codes)
 	generate := func() []byte {
 		t.Helper()
 		src, err := target.Generate("inventory", modelGraph(target, codes), opts)
 		if err != nil {
-			t.Fatalf("generate %s compact=%t graph=%x: %v", target, opts.Compact, codes, err)
+			t.Fatalf("generate %s associations=%t graph=%x: %v", target, opts.Associations, codes, err)
 		}
 		return src
 	}
@@ -147,7 +147,7 @@ func (deps graphImports) check(t *testing.T, flags byte, codes []byte) []byte {
 	cfg := types.Config{Importer: deps}
 	pkg, err := cfg.Check("inventory", files, []*ast.File{file}, nil)
 	if err != nil {
-		t.Fatalf("%s compact=%t graph=%x: %v", target, opts.Compact, codes, err)
+		t.Fatalf("%s associations=%t graph=%x: %v", target, opts.Associations, codes, err)
 	}
 	// Valid but empty source would otherwise satisfy the type checker.
 	for i, table := range tables {

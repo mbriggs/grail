@@ -49,7 +49,12 @@ func (spec Indexed) Parse(prefix string, values url.Values) ([]IndexedRow, error
 	rows := indexedGroup{}
 	for key, raw := range values {
 		tail, ok := strings.CutPrefix(key, prefix)
-		if ok && !rows.add(spec, key, tail, raw) {
+		// A bare name can be a prefix of a sibling field. A bracketed
+		// path already names a complete control, so reject malformed suffixes.
+		if !ok || !strings.HasSuffix(prefix, "]") && tail != "" && tail[0] != '[' {
+			continue
+		}
+		if !rows.add(spec, key, tail, raw) {
 			return nil, ErrIndexed
 		}
 	}

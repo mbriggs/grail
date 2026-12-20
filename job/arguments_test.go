@@ -2,7 +2,7 @@ package job
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"reflect"
 	"slices"
@@ -191,7 +191,7 @@ func TestReferenceCopyErrors(t *testing.T) {
 		},
 	} {
 		err := pgx.BeginFunc(ctx, db, submit)
-		var cause *json.MarshalerError
+		var cause *json.SemanticError
 		var pg *pgconn.PgError
 		if !errors.Is(err, ErrSerialization) || !errors.As(err, &cause) || !errors.As(err, &pg) {
 			t.Fatal(err)

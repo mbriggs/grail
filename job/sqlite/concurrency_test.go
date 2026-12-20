@@ -318,7 +318,10 @@ func TestScheduledConflictPage(t *testing.T) {
 func TestConcurrencyCapacityChanges(t *testing.T) {
 	db, _ := openQueue(t)
 	const q Queue[int] = "capacity"
-	for _, limit := range []int32{2, 1, 3} {
+	_, err := db.ExecContext(t.Context(), `CREATE TRIGGER reject_redundant_capacity BEFORE UPDATE OF capacity ON grail_jobs_pending
+ WHEN old.capacity=new.capacity BEGIN SELECT RAISE(ABORT,'rewrote unchanged capacity'); END;`)
+	mustOK(t, err)
+	for _, limit := range []int32{2, 2, 1, 3, 3} {
 		mustOK(t, q.SubmitWith(t.Context(), db, 1, Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "shared", Limit: limit}}))
 		var mismatches int
 		mustOK(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM grail_jobs_pending WHERE capacity<>?", limit).Scan(&mismatches))

@@ -18,7 +18,7 @@ func TestPagePolicy(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, host := range []string{"campfire.example", "second.example:8443", "campfire.example"} {
-			want := "object-src 'none'; base-uri 'self'; script-src " + host + "/assets/; worker-src " + host + "/service-worker.js"
+			want := "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; script-src " + host + "/assets/; worker-src " + host + "/service-worker.js"
 			if disabled == "true" {
 				want = ""
 			}

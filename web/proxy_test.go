@@ -17,7 +17,7 @@ func TestForwardingBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	inner := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	inner := web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Client", web.RemoteIP(r))
 		flash := store.Load(r)
 		if r.URL.Path == "/consume" {

@@ -70,7 +70,7 @@ func TestGroupedStockChanges(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	page := p.Join(p.Placements.Join("places")).GroupBy(p.ID).Having(arel.Count[*inv.Product]().Gt(0)).Order(p.ID.Asc()).Limit(1)
+	page := sqlite.RelationOf(p).Join(p.Placements.Join("places")).GroupBy(arel.NumberOf(p.ID)).Having(arel.Count[*inv.Product]().Gt(0)).Order(p.ID.Asc()).Limit(1)
 	rows, err := p.UpdateCountersWhere(ctx, db, page, sqlite.Add(p.InventoryCount, 2))
 	if err != nil || len(rows) != 1 || rows[0].ID != 1 || rows[0].InventoryCount != 6 || rows[0].LockVersion != 1 {
 		t.Fatal(rows, err)
@@ -84,7 +84,7 @@ func TestGroupedStockChanges(t *testing.T) {
 	if err != nil || len(rows) != 0 || len(db.binds) != 2 {
 		t.Fatal(rows, err, db.binds)
 	}
-	if _, err := p.UpdateCountersWhere(ctx, nil, p.GroupBy(p.CategoryID).Where(p.ID.Eq(1)), sqlite.Add(p.InventoryCount, 1)); err == nil {
+	if _, err := p.UpdateCountersWhere(ctx, nil, sqlite.RelationOf(p).GroupBy(arel.NumberOf(p.CategoryID)).Where(p.ID.Eq(1)), sqlite.Add(p.InventoryCount, 1)); err == nil {
 		t.Fatal("accepted a non-key group")
 	}
 }

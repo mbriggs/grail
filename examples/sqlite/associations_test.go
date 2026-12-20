@@ -146,7 +146,7 @@ func TestSQLitePreload(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
-	rows, err := p.Order(p.ID.Asc()).Preload(p.Category.Preload(c.Parent)).All(ctx, db)
+	rows, err := orm.RelationOf(p).Order(p.ID.Asc()).Preload(p.Category.Preload(c.Parent)).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,14 +157,14 @@ func TestSQLitePreload(t *testing.T) {
 		t.Fatal(db.binds)
 	}
 	db.binds = nil
-	cats, err := c.Order(c.ID.Asc()).Preload(c.Products.Order(p.ID.Desc()).Preload(p.Category)).All(ctx, db)
+	cats, err := orm.RelationOf(c).Order(c.ID.Asc()).Preload(c.Products.Order(p.ID.Desc()).Preload(p.Category)).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(db.binds, []int{0, 3}) || cats[0].Products == nil || len(cats[0].Products) != 0 || len(cats[1].Products) != 2 || cats[1].Products[0].ID != 2 || cats[1].Products[0].Category != &cats[1] {
 		t.Fatal(cats, db.binds)
 	}
-	cat, err := c.Where(c.ID.Eq(1)).Preload(c.Categories.Preload(c.Parent)).First(ctx, db)
+	cat, err := orm.RelationOf(c).Where(c.ID.Eq(1)).Preload(c.Categories.Preload(c.Parent)).First(ctx, db)
 	if err != nil || len(cat.Categories) != 1 || cat.Categories[0].Parent != cat {
 		t.Fatal(cat, err)
 	}
@@ -250,7 +250,7 @@ func TestSQLiteThrough(t *testing.T) {
 	p, w, l := inv.Products, inv.Warehouses, inv.Placements
 	path := p.WarehousesThroughPlacements
 	scoped := path.WhereThrough(l.Aisle.Gt("1")).Where(w.Region.Eq("ca")).OrderThrough(l.Aisle.Asc())
-	rows, err := p.Order(p.ID.Asc()).Preload(scoped.Preload(w.Placements)).All(ctx, db)
+	rows, err := orm.RelationOf(p).Order(p.ID.Asc()).Preload(scoped.Preload(w.Placements)).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +265,7 @@ func TestSQLiteThrough(t *testing.T) {
 	if err != nil || len(targets) != 2 || targets[0].Code != "B" {
 		t.Fatal(targets, err)
 	}
-	all, err := w.Order(w.Region.Asc(), w.Code.Asc()).Preload(w.ProductsThroughPlacements.Distinct()).All(ctx, db)
+	all, err := orm.RelationOf(w).Order(w.Region.Asc(), w.Code.Asc()).Preload(w.ProductsThroughPlacements.Distinct()).All(ctx, db)
 	if err != nil || len(all) != 3 || len(all[0].ProductsThroughPlacements) != 2 || len(all[1].ProductsThroughPlacements) != 0 || len(all[2].ProductsThroughPlacements) != 1 {
 		t.Fatal(all, err)
 	}
@@ -331,23 +331,23 @@ func TestSQLiteCorrelatedAssociationCounts(t *testing.T) {
 	c, p := inv.Categories, inv.Products
 	for _, alias := range []string{"categories", "CATEGORIES", "Products", "owner"} {
 		owners := c.As(alias).Order(c.ID.Asc())
-		children, err := orm.Pluck(ctx, db, c.Categories.CountExpr().SelectFrom(owners))
+		children, err := orm.Pluck(ctx, db, c.Categories.CountExpr().SelectFrom(orm.RelationOf(owners)))
 		if err != nil || !slices.Equal(children, []int64{1, 0, 0}) {
 			t.Fatalf("%s children %v: %v", alias, children, err)
 		}
-		products, err := orm.Pluck(ctx, db, c.Products.CountExpr().SelectFrom(owners))
+		products, err := orm.Pluck(ctx, db, c.Products.CountExpr().SelectFrom(orm.RelationOf(owners)))
 		if err != nil || !slices.Equal(products, []int64{0, 2, 0}) {
 			t.Fatalf("%s products %v: %v", alias, products, err)
 		}
 	}
 	links := p.WarehousesThroughPlacements.CountExpr()
 	// SQLite does not fold the Kelvin sign to ASCII k.
-	counts, err := orm.Pluck(ctx, db, links.SelectFrom(p.As("_grail_linK").Order(p.ID.Asc())))
+	counts, err := orm.Pluck(ctx, db, links.SelectFrom(orm.RelationOf(p.As("_grail_linK").Order(p.ID.Asc()))))
 	if err != nil || !slices.Equal(counts, []int64{2, 1, 0}) {
 		t.Fatalf("warehouse counts %v: %v", counts, err)
 	}
 	for _, alias := range []string{"_grail_link", "_GRAIL_LINK"} {
-		if _, err := orm.Pluck(ctx, db, links.SelectFrom(p.As(alias))); err == nil {
+		if _, err := orm.Pluck(ctx, db, links.SelectFrom(orm.RelationOf(p.As(alias)))); err == nil {
 			t.Fatalf("accepted shadowed link alias %q", alias)
 		}
 	}
@@ -364,7 +364,7 @@ func TestSQLiteAssociationJoins(t *testing.T) {
 		t.Fatal(aisles, err)
 	}
 	high := l.Aisle.Gt("3")
-	empty := w.As("owner").Join(w.Placements.Where(high).Join("high").Left()).Where(arel.Ref[*inv.Warehouse]("high", l.Aisle).IsNull())
+	empty := w.As("owner").Join(w.Placements.Where(high).Join("high").Left()).Where(arel.Ref[*inv.Warehouse]("high", arel.ColumnOf(l.Aisle)).IsNull())
 	if rows, err := empty.All(ctx, db); err != nil || len(rows) != 2 || rows[0].Code != "B" || rows[1].Code != "B" {
 		t.Fatal(rows, err)
 	}
@@ -440,7 +440,7 @@ func TestSharedPreloadBranches(t *testing.T) {
 	products := c.Products.Order(p.ID.Asc())
 	left := products.Preload(p.Placements)
 	right := products.Preload(p.WarehousesThroughPlacements)
-	base := c.Where(c.ID.Eq(2)).Preload(left)
+	base := orm.RelationOf(c).Where(c.ID.Eq(2)).Preload(left)
 	rows, err := base.Preload(right, products).All(ctx, db)
 	if err != nil || len(rows) != 1 || len(rows[0].Products) != 2 {
 		t.Fatal(rows, err)
@@ -570,7 +570,7 @@ func TestFilteredCategoryPage(t *testing.T) {
 		{load: stocked.Order(p.ID.Asc()), want: []string{"Green", "Black"}},
 	} {
 		db.binds = nil
-		rows, err := page.Preload(tc.load).All(ctx, db)
+		rows, err := orm.RelationOf(page).Preload(tc.load).All(ctx, db)
 		if err != nil || len(db.binds) != 2 || len(rows) != 2 || rows[0].Name != "Tea" || rows[1].Name != "Books" ||
 			len(rows[1].Products) != 1 || rows[1].Products[0].Name != "Novel" {
 			t.Fatal(rows, db.binds, err)
@@ -593,7 +593,7 @@ func TestCategoryWarehouses(t *testing.T) {
 	c, p, w := inv.Categories, inv.Products, inv.Warehouses
 	path := p.WarehousesThroughPlacements
 	products := c.Products.Order(p.ID.Asc()).Preload(path.Order(w.Region.Asc(), w.Code.Asc()))
-	categories, err := c.Order(c.ID.Asc()).Preload(products).All(ctx, db)
+	categories, err := orm.RelationOf(c).Order(c.ID.Asc()).Preload(products).All(ctx, db)
 	if err != nil || len(categories) != 3 || len(db.binds) != 3 {
 		t.Fatal(categories, db.binds, err)
 	}
@@ -609,7 +609,7 @@ func TestCategoryWarehouses(t *testing.T) {
 
 	// Distinct on the inner path alone would keep CA/A twice, once per product.
 	type destination struct{ region, code string }
-	region, code := arel.Ref[*inv.Product]("w", w.Region), arel.Ref[*inv.Product]("w", w.Code)
+	region, code := arel.Ref[*inv.Product]("w", arel.ColumnOf(w.Region)), arel.Ref[*inv.Product]("w", arel.ColumnOf(w.Code))
 	for _, category := range categories {
 		q := c.Products.For(&category).Join(path.Join("w")).Distinct().Order(region.Asc(), code.Asc())
 		got, err := orm.Pluck(ctx, db, arel.SelectInto(q,

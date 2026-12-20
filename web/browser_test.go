@@ -15,7 +15,7 @@ import (
 
 func TestBrowserFormAcrossTabs(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	app := httptest.NewServer(web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	app := httptest.NewServer(web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost {
 			w.WriteHeader(http.StatusCreated)
 			return
@@ -31,7 +31,7 @@ func TestBrowserFormAcrossTabs(t *testing.T) {
 func TestBrowserTextArea(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 
-	app := httptest.NewServer(web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	app := httptest.NewServer(web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f, body := noteForm("\noriginal", r.PostForm)
 		status := http.StatusOK
 		if r.Method == http.MethodPatch {
@@ -69,7 +69,7 @@ func TestBrowserTaggedEdit(t *testing.T) {
 	}
 	bind := web.TaggedForm[item]("item")
 	old := item{Quantity: 4}
-	app := httptest.NewServer(web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	app := httptest.NewServer(web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var submission *http.Request
 		if r.Method == http.MethodPatch {
 			submission = r

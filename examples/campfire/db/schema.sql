@@ -498,14 +498,6 @@ BEGIN
     DELETE FROM webhook_deliveries WHERE message_id=OLD.message_id;
 END
 ;
-CREATE TRIGGER grail_jobs_register AFTER INSERT ON grail_jobs_pending
- WHEN new.key_digest IS NOT NULL
- BEGIN
-  UPDATE grail_jobs_pending SET capacity=new.capacity WHERE key_digest=new.key_digest AND id<>new.id;
-  UPDATE grail_jobs_pending SET admission=CASE WHEN new.available_at<=CAST(unixepoch('subsec')*1000 AS INTEGER)
-   THEN 'admit' ELSE 'scheduled' END WHERE id=new.id;
- END
-;
 CREATE TRIGGER grail_jobs_admit AFTER UPDATE OF admission ON grail_jobs_pending
  WHEN new.admission='admit'
  BEGIN
@@ -552,6 +544,19 @@ CREATE TRIGGER grail_jobs_finish AFTER DELETE ON grail_jobs_pending
    readmitted=coalesce((SELECT generation FROM grail_jobs_clears),0)
    WHERE id=(SELECT id FROM grail_jobs_pending WHERE key_digest=old.key_digest AND admission='blocked'
     ORDER BY priority,id LIMIT 1);
+ END
+;
+CREATE TRIGGER grail_jobs_register AFTER INSERT ON grail_jobs_pending
+ WHEN new.key_digest IS NOT NULL
+ BEGIN
+  -- Siblings share one capacity. Probe one indexed row and skip the
+  -- group update entirely when the incoming limit has not changed.
+  UPDATE grail_jobs_pending SET capacity=new.capacity
+   WHERE key_digest=CASE WHEN new.capacity<>(
+    SELECT capacity FROM grail_jobs_pending WHERE key_digest=new.key_digest AND id<>new.id LIMIT 1
+   ) THEN new.key_digest END AND id<>new.id;
+  UPDATE grail_jobs_pending SET admission=CASE WHEN new.available_at<=CAST(unixepoch('subsec')*1000 AS INTEGER)
+   THEN 'admit' ELSE 'scheduled' END WHERE id=new.id;
  END
 ;
 INSERT INTO schema_migrations(version) VALUES (20261216161404);
@@ -616,3 +621,4 @@ INSERT INTO schema_migrations(version) VALUES (20261218110000);
 INSERT INTO schema_migrations(version) VALUES (20261219000000);
 INSERT INTO schema_migrations(version) VALUES (20261220000000);
 INSERT INTO schema_migrations(version) VALUES (20261220010000);
+INSERT INTO schema_migrations(version) VALUES (20261220150000);

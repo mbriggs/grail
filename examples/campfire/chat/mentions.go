@@ -209,21 +209,6 @@ func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string) 
 		}
 		return keyErr
 	}
-	if a.stored && a.host != "" {
-		for i, source := range sources {
-			if !strings.Contains(source, opengraph.ContentType) {
-				continue
-			}
-			if err := load(); err != nil {
-				return nil, err
-			}
-			converted, err := signers.importCard(a.host, source)
-			if err != nil {
-				return nil, err
-			}
-			sources[i] = converted
-		}
-	}
 	verify := func(token string) (string, error) {
 		if err := load(); err != nil {
 			return "", err
@@ -275,8 +260,7 @@ func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string) 
 	return docs, nil
 }
 
-// Only stored messages can contain imported cards. Signed previews are
-// filtered for the current host on both submission and readback.
+// Signed previews are filtered for the current host on both submission and readback.
 type attachments struct {
 	previews
 	avatars   accounts.AvatarPaths
@@ -284,7 +268,6 @@ type attachments struct {
 	images    map[string]inlineImage
 	host      string
 	cards     []Post
-	stored    bool
 }
 
 // Deduplicate signature checks across the page, but never share a visibility
@@ -460,8 +443,8 @@ func (b messageBody) plain(omit string) (string, error) {
 	return content.Text, err
 }
 
-func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []string, archiveHost string) ([]messageBody, error) {
-	return attachments{host: archiveHost, stored: true}.render(ctx, db, room, sources)
+func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []string, host string) ([]messageBody, error) {
+	return attachments{host: host}.render(ctx, db, room, sources)
 }
 
 func (a attachments) render(ctx context.Context, db sqlite.DB, room int64, sources []string) ([]messageBody, error) {

@@ -11,20 +11,21 @@ Create `domain/records_test.go`. The test adds a mug, removes it and checks that
 `testapp.Database(t)` creates a private database from the shop’s migrations in `db/migrate` and removes it after the test. The products in your development database stay untouched. If you use [PostgreSQL](#postgresql), check your test role first.
 
 ```go
-package domain
+package domain_test
 
 import (
 	"database/sql"
 	"errors"
 	"testing"
 
+	"example.com/shop/domain"
 	"example.com/shop/internal/testapp"
 )
 
 func TestProductEdits(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	p := Products
+	p := domain.Products
 	draft := p.New()
 	draft.Name = "Mug"
 	draft.InventoryCount = 5
@@ -55,7 +56,7 @@ go test -count=1 -v ./domain -run '^TestProductEdits$'
 
 `IsNew` and `IsPersisted` describe the Go value in your hand. Neither queries the database. Even after `Destroy`, `p.IsPersisted(saved)` is still true. The final `Find` checks what’s in the database now.
 
-Try replacing `draft := p.New()` with `draft := Product{}`. Run the test again. Expect `cannot save untracked Product`. The literal has neither a draft marker nor an original row to compare against. Restore `p.New()`.
+Try replacing `draft := p.New()` with `draft := domain.Product{}`. Run the test again. Expect `cannot save untracked Product`. The literal has neither a draft marker nor an original row to compare against. Restore `p.New()`.
 
 ## Keep the new count {#changes}
 
@@ -105,18 +106,18 @@ Use `Update` when you already know which fields to write. Use `Save` when you ha
 
 ## Follow a form submission {#form}
 
-Open `domain/product.go`. The shop’s `ProductInput.Save` validates the submitted fields before it calls the generated methods. A direct call to `Products.Save` skips that application rule.
+Open `domain/product/input.go`. The shop’s `product.Input.Save` validates the submitted fields before it calls the generated methods. A direct call to `Products.Save` skips that application rule.
 
-Try the same rename through the form’s input type. Replace the `Save` line once more.
+Try the same rename through the form’s input type. Import `"example.com/shop/domain/product"` and replace the `Save` line once more.
 
 ```go
-form := ProductInput{Name: edit.Name, InventoryCount: edit.InventoryCount}
+form := product.Input{Name: edit.Name, InventoryCount: edit.InventoryCount}
 updated, err := form.Save(ctx, db, edit.ID)
 ```
 
 The test fails with five in stock again. The scaffold loads the row when the request arrives. The form submitted five, which differs from the seven it just loaded. Grail sees a change to both fields.
 
-For a rename screen, accept only the name and update only that column. For a full edit, send the version the clerk saw when opening the page. Restore the original `Save` line and check that the test passes.
+For a rename screen, accept only the name and update only that column. For a full edit, send the version the clerk saw when opening the page. Restore the original `Save` line, remove the unused product import and check that the test passes.
 
 ## Try PostgreSQL {#postgresql}
 

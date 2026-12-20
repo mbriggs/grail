@@ -45,7 +45,7 @@ async function checkAccessibility(page, path, theme) {
 
 // Check transitions between languages as well as the visible token colors.
 const samples = {
-  "/guides/forms": {go:{keyword:"func",type:"ProductInput",title:"Validate",property:"InventoryCount",number:"0"}},
+  "/guides/forms": {go:{keyword:"func",type:"Input",title:"Validate",property:"InventoryCount",number:"0"}},
   "/guides/shop": {
     bash:{built_in:"bin/grail",type:":integer"},
     grail:{meta:"%}",keyword:"end",property:"InventoryCount",operator:"<",name:"p"},
@@ -289,7 +289,7 @@ export async function readSite(browser, origin) {
   await page.goto(origin+"/guides/templates#frames")
   await page.evaluate(()=>document.fonts.ready)
   const file = page.locator("#frames ~ p code").filter({hasText:"products_controller.go"})
-  assert.equal(await file.textContent(),"web/controllers/products_controller.go","Keep the path copyable")
+  assert.equal(await file.textContent(),"web/controllers/products/products_controller.go","Keep the path copyable")
   const lines = await file.evaluate(el=>{
     const range = document.createRange()
     range.selectNodeContents(el.lastChild)

@@ -43,6 +43,12 @@ func checkEmptyGroup(t *testing.T, q arel.Select[item], dialect arel.Dialect, ro
 			t.Errorf("%s got %d rows, want %d: %s", name, got, want, stmt)
 		}
 	}
+	check("left none", q.None().UnionAll(q), 3)
+	check("right none", q.Except(q.None()), 3)
+	walk := arel.From[item]("", "walk")
+	check("empty recursive step", walk.WithRecursive(arel.Recursive("walk", q, walk.None())), 3)
+	check("empty sum", q.Where(arel.Scalar[item](arel.Sum(q.None(), id)).Eq(0)), 3)
+	check("empty count", q.Where(arel.Scalar[item](arel.CountOf(q.None(), id)).Eq(0)), 3)
 	n := arel.Count[item]()
 	base := q.Project(n.As("n")).Having(n.Eq(0))
 	empty := base.None().Limit(1)

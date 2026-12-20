@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/arel"
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
 	record "github.com/mbriggs/grail/record/core"
@@ -142,7 +143,7 @@ func TestBulkProjection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids, err := sqlite.Scan(ctx, db, ins.Returning(p.ID), func(id *int64) []any { return []any{id} })
+	ids, err := sqlite.Scan(ctx, db, ins.Returning(arel.NumberOf(p.ID)), func(id *int64) []any { return []any{id} })
 	if err != nil || len(ids) != 1 || ids[0] != 4 {
 		t.Fatal(ids, err)
 	}
@@ -158,7 +159,7 @@ func TestBulkProjection(t *testing.T) {
 		Name           string
 		Count, Version int64
 	}
-	out, err := sqlite.Scan(ctx, db, up.Returning(p.Name.Upper(), p.InventoryCount, p.LockVersion), func(r *summary) []any { return []any{&r.Name, &r.Count, &r.Version} })
+	out, err := sqlite.Scan(ctx, db, up.Returning(arel.SQLiteTextColumn[*inv.Product](p.Name.Name()).Upper(), arel.NumberOf(p.InventoryCount), arel.NumberOf(p.LockVersion)), func(r *summary) []any { return []any{&r.Name, &r.Count, &r.Version} })
 	if err != nil || len(out) != 1 || out[0] != (summary{"MUG", 4, 1}) {
 		t.Fatal(out, err)
 	}
@@ -172,12 +173,12 @@ func TestBulkProjectionRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, scanErr := sqlite.Scan[int64](ctx, db, stmt.Returning(p.ID), nil); scanErr == nil || len(db.binds) != 0 {
+	if _, scanErr := sqlite.Scan[int64](ctx, db, stmt.Returning(arel.NumberOf(p.ID)), nil); scanErr == nil || len(db.binds) != 0 {
 		t.Fatal("missing destinations must fail before execution", scanErr, db.binds)
 	}
 	scanned := false
 	_, err = sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) ([]int64, error) {
-		return sqlite.Scan(ctx, tx, stmt.Returning(p.Name), func(n *int64) []any {
+		return sqlite.Scan(ctx, tx, stmt.Returning(arel.ColumnOf(p.Name)), func(n *int64) []any {
 			scanned = true
 			return []any{n}
 		})
@@ -239,7 +240,7 @@ func TestConditionalStockUpsert(t *testing.T) {
 	stamp := time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
 	input := []record.Row[inv.Product]{{p.ID.Set(1), p.Name.Set("ignored"), p.InventoryCount.Set(3)}}
 	opts := record.UpsertOptions[inv.Product]{
-		UpdateSet:   record.Row[inv.Product]{p.InventoryCount.SetExpr(p.InventoryCount.AddExpr(p.InventoryCount.Excluded())), p.UpdatedAt.Set(stamp)},
+		UpdateSet:   record.Row[inv.Product]{arel.NumberOf(p.InventoryCount).SetExpr(arel.NumberOf(p.InventoryCount).AddExpr(arel.NumberOf(p.InventoryCount).Excluded())), p.UpdatedAt.Set(stamp)},
 		UpdateWhere: []record.Predicate[inv.Product]{p.LockVersion.Eq(0)},
 	}
 	rows, err := inv.Products.UpsertAll(ctx, db, input, opts)
@@ -256,7 +257,7 @@ func TestConditionalStockUpsert(t *testing.T) {
 	}
 	opts.UpdateSet = nil
 	opts.UpdateOnly = record.Targets[inv.Product]{p.InventoryCount}
-	opts.UpdateWhere = []record.Predicate[inv.Product]{p.InventoryCount.Expr().IsDistinctFromExpr(p.InventoryCount.Excluded())}
+	opts.UpdateWhere = []record.Predicate[inv.Product]{arel.NumberOf(p.InventoryCount).Expr().IsDistinctFromExpr(arel.NumberOf(p.InventoryCount).Excluded())}
 	rows, err = inv.Products.UpsertAll(ctx, db, input, opts)
 	if err != nil || len(rows) != 1 || rows[0].LockVersion != 2 || rows[0].InventoryCount != 3 || !rows[0].UpdatedAt.After(stamp) {
 		t.Fatal(rows, err)

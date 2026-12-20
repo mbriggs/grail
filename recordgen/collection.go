@@ -12,19 +12,25 @@ func (g *generator) collectionColumn(c schema.Column, tag, typ string) (string, 
 	native := g.backend.column(c)
 	args := tag + "," + typ
 	switch {
+	case c.Array:
+		elem := scalar(c)
+		col := fmt.Sprintf("arel.Array[%s,%s]", tag, elem)
+		return col, fmt.Sprintf("%s{Column:%q}", col, c.Name)
+	case c.TypeSchema == "pg_catalog" && (c.Type == "interval" || c.Type == "jsonb" || c.Type == "tsvector" || rangeTypes[rangeName(c.Type)].subtype != ""):
+		return g.catalogColumn(c, tag, typ, rangeTypes[rangeName(c.Type)].subtype)
 	case native.textColumn == "SQLiteText":
 		return "arel.SQLiteStringField[" + tag + "]", fmt.Sprintf("arel.BindSQLiteText[%s](%q)", tag, c.Name)
-	case !c.Array && native.textColumn != "":
+	case native.textColumn != "":
 		return "arel.StringField[" + tag + "]", fmt.Sprintf("arel.BindText[%s](%q)", tag, c.Name)
 	case native.date && g.backend.runtime() == "sqlite":
 		return "arel.OrderedField[" + args + "]", fmt.Sprintf("arel.BindSQLiteDate[%s](%q)", tag, c.Name)
-	case !c.Array && native.sum != "":
+	case native.sum != "":
 		if native.average == "pgtype.Numeric" {
 			g.imports[importPaths["pgtype"]] = true
 		}
 		args += "," + native.sum + "," + native.average
 		return "arel.NumberField[" + args + "]", fmt.Sprintf("arel.BindNumber[%s](%q)", args, c.Name)
-	case !c.Array && native.ordered:
+	case native.ordered:
 		return "arel.OrderedField[" + args + "]", fmt.Sprintf("arel.BindOrdered[%s](%q)", args, c.Name)
 	default:
 		return "arel.ScalarField[" + args + "]", fmt.Sprintf("arel.BindField[%s](%q)", args, c.Name)

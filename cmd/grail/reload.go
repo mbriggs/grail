@@ -107,9 +107,13 @@ func (c cli) watchServer(ctx context.Context, dir, addr, worker string) error {
 				return fatal
 			}
 		} else if build.done != nil {
-			if drainErr := current.drain(); drainErr != nil || ctx.Err() != nil {
+			drainErr := current.drain()
+			if ctx.Err() != nil {
 				build.stop()
 				return drainErr
+			}
+			if drainErr != nil {
+				fmt.Fprintln(os.Stderr, "previous server exited:", drainErr)
 			}
 			current = build
 			current.start()

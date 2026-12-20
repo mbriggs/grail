@@ -24,25 +24,19 @@ import (
 // Use a disposable PostgreSQL database through the normal testdb fixture.
 func TestShopEditLoop(t *testing.T) {
 	for _, engine := range []string{"sqlite", "postgres"} {
-		t.Run(engine, func(t *testing.T) { exerciseShopLoop(t, engine, false) })
-		t.Run(engine+"-compact", func(t *testing.T) { exerciseShopLoop(t, engine, true) })
+		t.Run(engine, func(t *testing.T) { exerciseShopLoop(t, engine) })
 	}
 }
 
-func exerciseShopLoop(t *testing.T, engine string, compact bool) {
+func exerciseShopLoop(t *testing.T, engine string) {
 	root, err := filepath.Abs("../..")
 	if err != nil {
 		t.Fatal(err)
 	}
 	app := cli{dir: filepath.Join(t.TempDir(), "shop"), env: map[string]string{"GOWORK": "off", "GRAIL_ROOT": root, "GRAIL_ENV": "development", "DATABASE_URL": "", "GRAIL_SQLITE_PATH": ""}}
 	args := []string{"new", "--source", root, "--module", "example.org/shop"}
-	input, products := "domain/product.go", "Products"
-	kind, controller := "ProductInput", "web/controllers/products_controller.go"
-	if compact {
-		args = append(args, "--compact")
-		input, products = "domain/product/input.go", "domain.Products"
-		kind, controller = "Input", "web/controllers/products/products_controller.go"
-	}
+	input, products := "domain/product/input.go", "domain.Products"
+	kind, controller := "Input", "web/controllers/products/products_controller.go"
 	number := "int32"
 	if engine == "sqlite" {
 		app.env["GRAIL_SQLITE_PATH"] = "db/development.sqlite3"
@@ -117,21 +111,19 @@ func exerciseShopLoop(t *testing.T, engine string, compact bool) {
 	}
 	exerciseLiveShop(t, ctx, app, files, controller)
 	t.Logf("completed edit and recovery in %s", time.Since(start))
-	if compact {
-		runShop("g", "scaffold", "Review", "product:references", "body:text", "lock_version:integer")
-		runShop("g", "scaffold", "Offer", "sku:uuid:uniq", "amount:decimal:uniq", "lock_version:integer")
-		runShop("g", "authentication")
-		runShop("db:prepare")
-		runShop("db:generate", "--check")
-		runShop("lint")
-		for _, cmd := range []*exec.Cmd{testcases.GoCommand(ctx, "mod", "tidy", "-diff"), testcases.GoCommand(ctx, "test", "-count=1", "./...")} {
-			cmd.Dir, cmd.Env = app.dir, app.environ()
-			if out, err := cmd.CombinedOutput(); err != nil {
-				t.Fatalf("compact shop: %v\n%s", err, out)
-			}
+	runShop("g", "scaffold", "Review", "product:references", "body:text", "lock_version:integer")
+	runShop("g", "scaffold", "Offer", "sku:uuid:uniq", "amount:decimal:uniq", "lock_version:integer")
+	runShop("g", "authentication")
+	runShop("db:prepare")
+	runShop("db:generate", "--check")
+	runShop("lint")
+	for _, cmd := range []*exec.Cmd{testcases.GoCommand(ctx, "mod", "tidy", "-diff"), testcases.GoCommand(ctx, "test", "-count=1", "./...")} {
+		cmd.Dir, cmd.Env = app.dir, app.environ()
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("generated shop: %v\n%s", err, out)
 		}
-		t.Logf("tested references, unique decimal and UUID, and authentication in %s", time.Since(start))
 	}
+	t.Logf("tested references, unique decimal and UUID, and authentication in %s", time.Since(start))
 }
 
 func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root, file string) {

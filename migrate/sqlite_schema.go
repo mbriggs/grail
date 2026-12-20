@@ -103,7 +103,7 @@ func (r Runner) sqliteLoad(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	if err := validateSQLiteScript(string(data), nil); err != nil {
+	if err := validateSQLiteScript(string(data), nil, false); err != nil {
 		return err
 	}
 	return r.sqliteWrite(ctx, sqliteRebuild, func(ctx context.Context, c *sqliteTx) error {

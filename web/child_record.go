@@ -55,7 +55,11 @@ func ChildRecordForm[T, I any, P interface {
 	if options.Remove != "" {
 		rows.Fields = append(rows.Fields, "_destroy")
 	}
+	var checkboxes []string
 	for _, field := range fields {
+		if reflect.TypeFor[I]().Field(field.dst).Type.Kind() == reflect.Bool {
+			checkboxes = append(checkboxes, field.name)
+		}
 		if field.name == "id" || field.name == "_destroy" {
 			panic("web: reserved child field " + field.name)
 		}
@@ -67,7 +71,7 @@ func ChildRecordForm[T, I any, P interface {
 		}
 	}
 	return ChildRecords[T, I]{
-		forms:    ChildForms[T]{ID: func(row T) int64 { return reflect.ValueOf(row).Field(id.Index[0]).Int() }, Rows: rows},
+		forms:    ChildForms[T]{ID: func(row T) int64 { return reflect.ValueOf(row).Field(id.Index[0]).Int() }, Rows: rows, Checkboxes: checkboxes},
 		fields:   fields,
 		validate: func(in *I) model.Errors[T] { return P(in).Validate() },
 		remove:   options.Remove,

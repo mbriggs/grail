@@ -49,11 +49,10 @@ PostgreSQL. A first-time developer's reading and typing time is unmeasured.
 
 ### Compact shop
 
-`grail new --compact` puts the product input in `domain/product`
+`grail new` puts the product input in `domain/product`
 and its controller in `web/controllers/products`. Each resource has
 separate packages. Generated records and checked queries stay in
-`domain`. Compact records omit generated associations and preloads.
-The default package layout is unchanged.
+`domain`. Set `"associations": true` to generate associations and preloads.
 
 The 40-resource HTTP benchmark checks a validation edit in one package.
 The request test still links the entire application. In a separate SQLite
@@ -68,7 +67,7 @@ and UUID fields, and authentication. Both shops passed `grail lint`
 and their generated test suites.
 
 ```sh
-GOMAXPROCS=2 go test -p 1 -tags=editloop -count=1 ./cmd/grail -run '^TestShopEditLoop$/^(sqlite|postgres)-compact$' -v
+GOMAXPROCS=2 go test -p 1 -tags=editloop -count=1 ./cmd/grail -run '^TestShopEditLoop$/^(sqlite|postgres)$' -v
 ```
 
 ### Installing authentication
@@ -255,8 +254,8 @@ At `3234dc84` the import checks passed for ordinary builds and
 `-tags=grail_sqlite`. The tagged Campfire and SQLite applications built
 without pgx. Both engines use JSON v2. Cache entries, queued arguments
 and signed values use a single stored format. `TestStoredJSON` checks
-byte-for-byte compatibility with existing data, including duration,
-nil slice and map values. Public HTTP and WebSocket JSON use v2 defaults.
+deterministic JSON v2 output, integer nanosecond durations and null
+collections. Public HTTP and WebSocket JSON use v2 defaults.
 
 Campfire, Stockroom and the Guides use `slog` for command failures.
 `grail server --debug-errors` includes error messages and database codes
@@ -379,8 +378,8 @@ rg 'report\.(Single|IsOnly)\(' examples/*/web/controllers cmd/grail/scaffold/{co
 rg -c '^-- name:' examples/campfire -g queries.sql
 rg -ni '\b(select |insert into |delete from |update .+ set )' examples/campfire -g '*.go' -g '!*.gen.go' -g '!*_test.go'
 go test -p 1 ./record ./recordgen -run 'Test(CompactTable|CollectionColumns|QueryTypeErrors)$'
-GOMAXPROCS=2 bin/bench-edit --compact --layout split --tables 40 --runs 5 --check
-GOMAXPROCS=2 bin/bench-edit --compact --sqlite --layout split --tables 40 --runs 5 --check
+GOMAXPROCS=2 bin/bench-edit --layout split --tables 40 --runs 5 --check
+GOMAXPROCS=2 bin/bench-edit --sqlite --layout split --tables 40 --runs 5 --check
 GOMAXPROCS=2 GRAIL_BENCH_RUNS=3 bin/bench-compile chat
 ```
 

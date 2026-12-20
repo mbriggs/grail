@@ -260,6 +260,9 @@ func Columns[T any](names ...string) []arel.Term[*T] {
 
 // ProjectRecord binds a generated relation or set-returning function to its model.
 func ProjectRecord[T any](q Relation[T], columns []arel.Term[*T]) Relation[T] {
+	// A custom projection can reorder columns. Generated positional scans
+	// are only valid for the original table order.
+	q.decode = nil
 	q.query = q.query.ProjectRecord(columns)
 	return q
 }

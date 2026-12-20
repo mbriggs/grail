@@ -14,28 +14,19 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
-// Active Support's key_generator_test.rb vectors, including standalone defaults.
+// Active Support's key_generator_test.rb vectors.
 func TestKeyGeneratorVectors(t *testing.T) {
-	for _, tc := range []struct {
-		want       string
-		digest     crypto.Hash
-		iterations int
-	}{
-		{digest: crypto.SHA1, iterations: 65536, want: "b129376f68f1ecae788d7433310249d65ceec090ecacd4c872a3a9e9ec78e055739be5cc6956345d5ae38e7e1daa66f1de587dc8da2bf9e8b965af4b3918a122"},
-		{digest: crypto.SHA1, iterations: 2, want: "cbea7f7f47df705967dc508f4e446fd99e7797b1d70011c6899cd39bbe62907b8508337d678505a7dc8184e037f1003ba3d19fc5d829454668e91d2518692eae"},
-		{digest: crypto.SHA256, iterations: 65536, want: "c92322ad55ee691520e8e0f279b53e7a5cc9c1f8efca98295ae252b04cc6e2274c3aaf75ef53b260a6dc548f3e5fbb8af0edf10e7663cf7054c35bcc12835fc0"},
-	} {
-		secret := bytes.Repeat([]byte("0"), 64)
-		g, err := NewKeyGenerator(secret, KeyOptions{Digest: tc.digest, Iterations: tc.iterations})
-		if err != nil {
-			t.Fatal(err)
-		}
-		clear(secret)
-		for _, size := range []int{64, 32} {
-			got, err := g.GenerateKey("some_salt", size)
-			if err != nil || hex.EncodeToString(got) != tc.want[:size*2] {
-				t.Fatal(tc.digest, tc.iterations, size, err)
-			}
+	const want = "c92322ad55ee691520e8e0f279b53e7a5cc9c1f8efca98295ae252b04cc6e2274c3aaf75ef53b260a6dc548f3e5fbb8af0edf10e7663cf7054c35bcc12835fc0"
+	secret := bytes.Repeat([]byte("0"), 64)
+	g, err := NewKeyGenerator(secret, KeyOptions{Digest: crypto.SHA256, Iterations: 65536})
+	if err != nil {
+		t.Fatal(err)
+	}
+	clear(secret)
+	for _, size := range []int{64, 32} {
+		got, err := g.GenerateKey("some_salt", size)
+		if err != nil || hex.EncodeToString(got) != want[:size*2] {
+			t.Fatal(size, err)
 		}
 	}
 }
@@ -75,7 +66,7 @@ func TestKeyGeneratorCache(t *testing.T) {
 
 func TestInvalidKeyGenerator(t *testing.T) {
 	secret := make([]byte, 32)
-	for _, o := range []KeyOptions{{Digest: crypto.MD5}, {Iterations: -1}} {
+	for _, o := range []KeyOptions{{Digest: crypto.SHA1}, {Digest: crypto.MD5}, {Iterations: -1}} {
 		if _, err := NewKeyGenerator(secret, o); err == nil {
 			t.Fatal(o)
 		}
@@ -94,7 +85,7 @@ func TestInvalidKeyGenerator(t *testing.T) {
 func TestLiveRailsDigestRotation(t *testing.T) {
 	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
 	secret := bytes.Repeat([]byte("x"), 64)
-	old, err := NewKeyGenerator(secret, KeyOptions{Digest: crypto.SHA1})
+	old, err := NewKeyGenerator(secret, KeyOptions{Digest: crypto.SHA512})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,28 +106,29 @@ func TestLiveRailsDigestRotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := testcases.Ruby(t.Context(), "-I"+lib, "-ractive_support", "-ractive_support/key_generator", "-ractive_support/message_encryptor", "-e", `
+ActiveSupport::Messages::Metadata.use_message_serializer_for_metadata = true
 def encryptor(digest)
   generator = ActiveSupport::KeyGenerator.new("x"*64, iterations: 1000, hash_digest_class: digest)
   ActiveSupport::MessageEncryptor.new(generator.generate_key("notices", 32), cipher: "aes-256-gcm", serializer: JSON)
 end
 current = encryptor(OpenSSL::Digest::SHA256)
 abort "invalid current key" unless current.decrypt_and_verify(STDIN.read, purpose: "notice") == "from Go"
-puts encryptor(OpenSSL::Digest::SHA1).encrypt_and_sign("from Rails", purpose: "notice")
+puts encryptor(OpenSSL::Digest::SHA512).encrypt_and_sign("from Rails", purpose: "notice")
 `)
 	cmd.Stdin = strings.NewReader(token)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatal(err, string(out))
 	}
-	legacy := strings.TrimSpace(string(out))
-	if got, decryptErr := both.Decrypt(legacy); decryptErr != nil || got != "from Rails" {
+	previous := strings.TrimSpace(string(out))
+	if got, decryptErr := both.Decrypt(previous); decryptErr != nil || got != "from Rails" {
 		t.Fatal(got, decryptErr)
 	}
 	retired, err := NewEncryptor[string]("notice", current)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := retired.Decrypt(legacy); !errtree.Exact(err, ErrInvalid) {
+	if _, err := retired.Decrypt(previous); !errtree.Exact(err, ErrInvalid) {
 		t.Fatal("accepted retired key", err)
 	}
 }
@@ -165,9 +157,10 @@ func TestAdditionalDigests(t *testing.T) {
 // the explicit length used by the AES-256-GCM encryptor.
 func TestRailsVerifierKeyLength(t *testing.T) {
 	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
-	cmd := testcases.Ruby(t.Context(), "-I"+lib, "-ractive_support", "-ractive_support/key_generator", "-ractive_support/message_verifiers", "-rjson", "-e", `
+	cmd := testcases.Ruby(t.Context(), "-I"+lib, "-ractive_support", "-ractive_support/key_generator", "-ractive_support/message_verifier", "-ractive_support/message_verifiers", "-rjson", "-e", `
+ActiveSupport::Messages::Metadata.use_message_serializer_for_metadata = true
 generator = ActiveSupport::KeyGenerator.new("x"*64, iterations: 1000, hash_digest_class: OpenSSL::Digest::SHA256)
-verifiers = ActiveSupport::MessageVerifiers.new { |salt| generator.generate_key(salt) }.rotate(serializer: JSON)
+verifiers = ActiveSupport::MessageVerifiers.new { |salt| generator.generate_key(salt) }.rotate(serializer: JSON, digest: "SHA256")
 puts verifiers["notices"].generate("from Rails", purpose: "notice")
 `)
 	out, err := cmd.CombinedOutput()
@@ -183,7 +176,7 @@ puts verifiers["notices"].generate("from Rails", purpose: "notice")
 		if err != nil {
 			t.Fatal(err)
 		}
-		v, err := NewVerifier[string]("notice", SigningKey{Secret: key, Digest: crypto.SHA1})
+		v, err := NewVerifier[string]("notice", SigningKey{Secret: key, Digest: crypto.SHA256})
 		if err != nil {
 			t.Fatal(err)
 		}

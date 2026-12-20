@@ -60,12 +60,11 @@ func (c cli) newApp(ctx context.Context, args []string) error {
 	source := flags.String("source", c.getenv("GRAIL_ROOT"), "Grail checkout")
 	module := flags.String("module", "", "Go module path (defaults to the directory name)")
 	sqlite := flags.Bool("sqlite", false, "use SQLite instead of PostgreSQL")
-	compact := flags.Bool("compact", false, "generate compact records and scaffold inputs in a separate package")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() != 1 || flags.Arg(0) == "" {
-		return errors.New("usage: grail new [--sqlite] [--compact] [--module PATH] [--source CHECKOUT] DIRECTORY")
+		return errors.New("usage: grail new [--sqlite] [--module PATH] [--source CHECKOUT] DIRECTORY")
 	}
 	target, err := filepath.Abs(c.path(flags.Arg(0)))
 	if err != nil {
@@ -81,7 +80,7 @@ func (c cli) newApp(ctx context.Context, args []string) error {
 		return fmt.Errorf("invalid application module %q", *module)
 	}
 
-	return c.createApp(ctx, target, *source, resource{Module: *module, SQLite: *sqlite, Compact: *compact})
+	return c.createApp(ctx, target, *source, resource{Module: *module, SQLite: *sqlite})
 }
 
 func (c cli) createApp(ctx context.Context, target, source string, app resource) (result error) {
@@ -165,16 +164,15 @@ func writeGoMod(stage *os.Root, module, source string) error {
 }
 
 func writeSkeleton(stage *os.Root, r resource) error {
-	if r.Compact {
-		const config = `{
+
+	const config = `{
   "records": [
-    {"package": "domain", "output": "domain/records.gen.go", "compact": true}
+    {"package": "domain", "output": "domain/records.gen.go"}
   ]
 }
 `
-		if err := stage.WriteFile("grail.json", []byte(config), 0644); err != nil {
-			return err
-		}
+	if err := stage.WriteFile("grail.json", []byte(config), 0644); err != nil {
+		return err
 	}
 	for _, dir := range []string{"bin", "db/migrate", "internal/boot", "internal/testapp", "web"} {
 		if err := stage.MkdirAll(dir, 0755); err != nil {

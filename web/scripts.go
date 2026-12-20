@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"net/http"
 	"path"
 	"regexp"
@@ -43,19 +44,27 @@ func validScriptSource(source string, directory bool) bool {
 // Mount it on page handlers. A response can set a more specific policy,
 // as storage.ServeDownload does for an attachment.
 func (p ScriptPolicy) Handler(next http.Handler) http.Handler {
+	h, err := p.handler(next, "")
+	if err != nil {
+		panic(err.Error())
+	}
+	return h
+}
+
+func (p ScriptPolicy) handler(next http.Handler, prefix string) (http.Handler, error) {
 	p.Scripts = slices.Clone(p.Scripts)
 	for _, dir := range p.Scripts {
 		if !validScriptSource(dir, true) {
-			panic("web: invalid script directory")
+			return nil, errors.New("web: invalid script directory")
 		}
 	}
 	if p.Worker != "" && !validScriptSource(p.Worker, false) {
-		panic("web: invalid worker path")
+		return nil, errors.New("web: invalid worker path")
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", p.header(r.Host))
+		w.Header().Set("Content-Security-Policy", prefix+p.header(r.Host))
 		next.ServeHTTP(w, r)
-	})
+	}), nil
 }
 
 func (p ScriptPolicy) header(host string) string {

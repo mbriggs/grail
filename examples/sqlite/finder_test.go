@@ -27,9 +27,9 @@ func TestFinderPageContract(t *testing.T) {
 			q := p.Order(p.Name.Asc()).Offset(offset).Limit(limit)
 			for n := 0; n <= len(ids)+1; n++ {
 				size := min(n, len(page))
-				head, err := q.FirstN(ctx, db, n)
+				head, err := orm.RelationOf(q).FirstN(ctx, db, n)
 				checkPageIDs(t, head, err, page[:size])
-				tail, err := q.LastN(ctx, db, n)
+				tail, err := orm.RelationOf(q).LastN(ctx, db, n)
 				checkPageIDs(t, tail, err, page[len(page)-size:])
 			}
 			rows, err := q.Limit(len(ids)).All(ctx, db)
@@ -53,7 +53,7 @@ func TestWarehouseFinders(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	w := inv.Warehouses
-	if _, err := w.Preload(w.Placements).Sole(ctx, db); !errors.Is(err, record.ErrTooManyRows) || len(db.binds) != 1 {
+	if _, err := orm.RelationOf(w).Preload(w.Placements).Sole(ctx, db); !errors.Is(err, record.ErrTooManyRows) || len(db.binds) != 1 {
 		t.Fatal(err, db.binds)
 	}
 	if _, err := w.Where(w.Region.Eq("gb")).Sole(ctx, db); !errors.Is(err, sql.ErrNoRows) {
@@ -63,7 +63,7 @@ func TestWarehouseFinders(t *testing.T) {
 	if err != nil || first.Region != "CA" || first.Code != "A" {
 		t.Fatal(first, err)
 	}
-	last, err := w.Preload(w.Placements).Last(ctx, db)
+	last, err := orm.RelationOf(w).Preload(w.Placements).Last(ctx, db)
 	if err != nil || last.Region != "US" || last.Code != "B" || len(last.Placements) != 1 || last.Placements[0].Warehouse != last {
 		t.Fatal(last, err)
 	}
@@ -72,7 +72,7 @@ func TestWarehouseFinders(t *testing.T) {
 		t.Fatal(only, err)
 	}
 	db.binds = nil
-	tail, err := w.Offset(1).LastN(ctx, db, 3)
+	tail, err := orm.RelationOf(w).Offset(1).LastN(ctx, db, 3)
 	if err != nil || len(tail) != 2 || tail[0].Region != "CA" || tail[0].Code != "B" || tail[1].Region != "US" {
 		t.Fatal(tail, err)
 	}
@@ -85,14 +85,14 @@ func TestWarehouseFinders(t *testing.T) {
 	if err != nil || pageLast.Region != "CA" || pageLast.Code != "B" {
 		t.Fatal(pageLast, err)
 	}
-	penultimate, err := w.Nth(ctx, db, -2)
+	penultimate, err := orm.RelationOf(w).Nth(ctx, db, -2)
 	if err != nil || penultimate.Region != "CA" || penultimate.Code != "B" {
 		t.Fatal(penultimate, err)
 	}
 	p := inv.Products
 	// Explicit NULL placement must reverse with the direction.
 	q := p.Order(p.CategoryID.Asc().NullsLast(), p.ID.Desc())
-	rows, err := q.LastN(ctx, db, 2)
+	rows, err := orm.RelationOf(q).LastN(ctx, db, 2)
 	if err != nil || len(rows) != 2 || rows[0].ID != 1 || rows[1].ID != 3 {
 		t.Fatal(rows, err)
 	}
@@ -103,7 +103,7 @@ func TestWarehouseFinders(t *testing.T) {
 	if _, err := p.Limit(0).Last(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := p.Offset(1).Limit(1).Nth(ctx, db, 1); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := orm.RelationOf(p).Offset(1).Limit(1).Nth(ctx, db, 1); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 }
@@ -112,7 +112,7 @@ func TestWarehouseMembership(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	w := inv.Warehouses
-	page := w.As("stock").Order(w.Region.Asc(), w.Code.Asc()).Offset(1).Limit(1).Preload(w.Placements)
+	page := orm.RelationOf(w).As("stock").Order(w.Region.Asc(), w.Code.Asc()).Offset(1).Limit(1).Preload(w.Placements)
 	for _, tc := range []struct {
 		region, code string
 		want         bool
@@ -124,7 +124,7 @@ func TestWarehouseMembership(t *testing.T) {
 			t.Fatal(candidate, ok, err)
 		}
 	}
-	if ok, err := w.Limit(0).Contains(ctx, nil, inv.Warehouse{}); err != nil || ok {
+	if ok, err := orm.RelationOf(w).Limit(0).Contains(ctx, nil, inv.Warehouse{}); err != nil || ok {
 		t.Fatal(ok, err)
 	}
 }
@@ -135,9 +135,9 @@ func TestFindManyWarehouses(t *testing.T) {
 	w := inv.Warehouses
 	a, b, c := inv.Warehouses.Key("us", "B"), inv.Warehouses.Key("CA", "A"), inv.Warehouses.Key("ca", "B")
 	// A user join can expose the same column names as SQLite's VALUES table.
-	other := w.Query().As("_Grail_Keys").Project(arel.Count[*inv.Warehouse]().As("column1"))
+	other := orm.RelationOf(w).Query().As("_Grail_Keys").Project(arel.Count[*inv.Warehouse]().As("column1"))
 	joined := w.As("depots").Join(arel.Cross[*inv.Warehouse](other))
-	rows, err := joined.Preload(w.Placements).FindMany(ctx, db, a, b, a, c)
+	rows, err := orm.RelationOf(joined).Preload(w.Placements).FindMany(ctx, db, a, b, a, c)
 	if err != nil || len(rows) != 3 || rows[0].Region != "US" || rows[1].Code != "A" || rows[2].Code != "B" || len(rows[0].Placements) != 1 || rows[0].Placements[0].Warehouse != &rows[0] {
 		t.Fatal(rows, err)
 	}
@@ -146,21 +146,21 @@ func TestFindManyWarehouses(t *testing.T) {
 	}
 	db.binds = nil
 	missing := inv.Warehouses.Key("CA", "a")
-	if missingRows, findErr := w.Preload(w.Placements).FindMany(ctx, db, a, missing); !errors.Is(findErr, sql.ErrNoRows) || missingRows != nil || len(db.binds) != 1 {
+	if missingRows, findErr := orm.RelationOf(w).Preload(w.Placements).FindMany(ctx, db, a, missing); !errors.Is(findErr, sql.ErrNoRows) || missingRows != nil || len(db.binds) != 1 {
 		t.Fatal(missingRows, findErr, db.binds)
 	}
-	rows, err = w.Order(w.Region.Asc(), w.Code.Asc()).Offset(1).Limit(1).FindMany(ctx, db, a, b, c)
+	rows, err = orm.RelationOf(w).Order(w.Region.Asc(), w.Code.Asc()).Offset(1).Limit(1).FindMany(ctx, db, a, b, c)
 	if err != nil || len(rows) != 1 || rows[0].Region != "CA" || rows[0].Code != "B" {
 		t.Fatal(rows, err)
 	}
-	rows, err = w.Offset(1).Limit(1).FindMany(ctx, db, missing, b, c)
+	rows, err = orm.RelationOf(w).Offset(1).Limit(1).FindMany(ctx, db, missing, b, c)
 	if err != nil || len(rows) != 1 || rows[0].Code != "A" {
 		t.Fatal(rows, err)
 	}
-	if rows, err := w.FindMany(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
+	if rows, err := orm.RelationOf(w).FindMany(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
-	if _, err := w.FindMany(ctx, nil, record.Key[inv.Warehouse]{}); err == nil {
+	if _, err := orm.RelationOf(w).FindMany(ctx, nil, record.Key[inv.Warehouse]{}); err == nil {
 		t.Fatal("incomplete key")
 	}
 }
@@ -178,7 +178,7 @@ func TestFindManyBatches(t *testing.T) {
 		keys = append(keys, inv.Warehouses.Key("de", strconv.Itoa(i)))
 	}
 	keys = append(keys, keys[0])
-	rows, err := inv.Warehouses.FindMany(ctx, db, keys...)
+	rows, err := orm.RelationOf(inv.Warehouses).FindMany(ctx, db, keys...)
 	if err != nil || len(rows) != 451 || !slices.Equal(db.binds, []int{900, 2}) {
 		t.Fatal(len(rows), db.binds, err)
 	}
@@ -188,17 +188,17 @@ func TestFindManyBatches(t *testing.T) {
 		}
 	}
 	db.binds = nil
-	rows, err = inv.Warehouses.Where(inv.Warehouses.Region.Eq("DE")).FindMany(ctx, db, keys...)
+	rows, err = orm.RelationOf(inv.Warehouses).Where(inv.Warehouses.Region.Eq("DE")).FindMany(ctx, db, keys...)
 	if err != nil || !slices.Equal(db.binds, []int{899, 5}) || len(rows) != 451 || rows[449].Code != "2" || rows[450].Code != "1" {
 		t.Fatal("scoped composite lookup", len(rows), db.binds, err)
 	}
 	db.binds = nil
-	rows, err = inv.Warehouses.Order(inv.Warehouses.Code.Asc()).Limit(1).FindMany(ctx, db, keys...)
+	rows, err = orm.RelationOf(inv.Warehouses).Order(inv.Warehouses.Code.Asc()).Limit(1).FindMany(ctx, db, keys...)
 	if err != nil || len(rows) != 1 || rows[0].Code != "1" || len(db.binds) != 1 {
 		t.Fatal(rows, db.binds, err)
 	}
 	keys[450] = inv.Warehouses.Key("de", "missing")
-	if rows, err = inv.Warehouses.Preload(inv.Warehouses.Placements).FindMany(ctx, db, keys...); !errors.Is(err, sql.ErrNoRows) || rows != nil {
+	if rows, err = orm.RelationOf(inv.Warehouses).Preload(inv.Warehouses.Placements).FindMany(ctx, db, keys...); !errors.Is(err, sql.ErrNoRows) || rows != nil {
 		t.Fatal(rows, err)
 	}
 }
@@ -209,7 +209,7 @@ func TestGroupedMembership(t *testing.T) {
 	p, c := inv.Products, inv.Categories
 	// SQLite permits bare columns. Each product alone fails HAVING, so
 	// the candidate filter must stay outside the group.
-	group := p.GroupBy(p.CategoryID).Having(arel.Count[*inv.Product]().Gt(1))
+	group := orm.RelationOf(p).GroupBy(arel.NumberOf(p.CategoryID)).Having(arel.Count[*inv.Product]().Gt(1))
 	rows, err := group.All(ctx, db)
 	if err != nil || len(rows) != 1 {
 		t.Fatal(rows, err)
@@ -220,7 +220,7 @@ func TestGroupedMembership(t *testing.T) {
 			t.Fatal("grouped membership", id, rows[0].ID, hit, containsErr)
 		}
 	}
-	categories := c.Join(c.Products.Join("products")).GroupBy(c.ID).Having(arel.Count[*inv.Category]().Gt(1))
+	categories := orm.RelationOf(c).Join(c.Products.Join("products")).GroupBy(arel.NumberOf(c.ID)).Having(arel.Count[*inv.Category]().Gt(1))
 	db.binds = nil
 	found, err := categories.Preload(c.Products).FindMany(ctx, db, inv.Categories.Key(2))
 	if err != nil || len(found) != 1 || len(found[0].Products) != 2 || found[0].Products[0].Category != &found[0] || len(db.binds) != 2 {
@@ -235,10 +235,10 @@ func TestGroupedWrites(t *testing.T) {
 	ctx, db := catalog(t)
 	p, w := inv.Products, inv.Warehouses
 	for _, q := range []orm.Relation[inv.Product]{
-		p.GroupBy(p.ID),
-		p.GroupBy(p.Name).Where(p.ID.Eq(1)),
-		p.GroupBy(p.ID.Expr()).Where(p.ID.Eq(1)),
-		p.GroupBy(p.ID).Distinct().Where(p.ID.Eq(1)),
+		orm.RelationOf(p).GroupBy(arel.NumberOf(p.ID)),
+		orm.RelationOf(p).GroupBy(arel.ColumnOf(p.Name)).Where(p.ID.Eq(1)),
+		orm.RelationOf(p).GroupBy(arel.NumberOf(p.ID).Expr()).Where(p.ID.Eq(1)),
+		orm.RelationOf(p).GroupBy(arel.NumberOf(p.ID)).Distinct().Where(p.ID.Eq(1)),
 	} {
 		if _, err := q.DeleteAll(ctx, nil); err == nil {
 			t.Fatal("unsafe grouped delete")
@@ -247,10 +247,10 @@ func TestGroupedWrites(t *testing.T) {
 			t.Fatal("unsafe grouped update")
 		}
 	}
-	if _, err := w.GroupBy(w.Code).Where(w.Code.Eq("B")).DeleteAll(ctx, nil); err == nil {
+	if _, err := orm.RelationOf(w).GroupBy(arel.ColumnOf(w.Code)).Where(w.Code.Eq("B")).DeleteAll(ctx, nil); err == nil {
 		t.Fatal("partial key")
 	}
-	n, err := w.GroupBy(w.Code, w.Region).Where(w.Code.Eq("B")).Order(w.Region.Desc()).Offset(1).Limit(1).DeleteAll(ctx, db)
+	n, err := orm.RelationOf(w).GroupBy(arel.ColumnOf(w.Code), arel.ColumnOf(w.Region)).Where(w.Code.Eq("B")).Order(w.Region.Desc()).Offset(1).Limit(1).DeleteAll(ctx, db)
 	if err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
@@ -258,7 +258,7 @@ func TestGroupedWrites(t *testing.T) {
 	if err != nil || len(rows) != 2 || rows[0].Code != "A" || rows[1].Region != "US" {
 		t.Fatal(rows, err)
 	}
-	n, err = p.GroupBy(p.ID).Having(arel.Count[*inv.Product]().Eq(1)).Order(p.ID.Asc()).Offset(1).Limit(1).UpdateAll(ctx, db, p.InventoryCount.Set(11))
+	n, err = orm.RelationOf(p).GroupBy(arel.NumberOf(p.ID)).Having(arel.Count[*inv.Product]().Eq(1)).Order(p.ID.Asc()).Offset(1).Limit(1).UpdateAll(ctx, db, p.InventoryCount.Set(11))
 	if err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
@@ -276,7 +276,7 @@ func BenchmarkCategoryFinder(b *testing.B) {
 		products int
 	}{{"plain", 0}, {"inverse", 2}} {
 		b.Run(tc.name, func(b *testing.B) {
-			q := c.Where(c.ID.Eq(2))
+			q := orm.RelationOf(c).Where(c.ID.Eq(2))
 			if tc.products > 0 {
 				q = q.Preload(c.Products)
 			}
@@ -302,7 +302,7 @@ func TestGroupedWarehouseKeys(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	w := inv.Warehouses
-	grouped := w.Join(w.Placements.Join("stock")).GroupBy(w.Region, w.Code)
+	grouped := orm.RelationOf(w).Join(w.Placements.Join("stock")).GroupBy(arel.ColumnOf(w.Region), arel.ColumnOf(w.Code))
 	placements := arel.Count[*inv.Warehouse]()
 	two := grouped.Having(placements.Eq(2))
 	upper, lower := w.Key("CA", "A"), w.Key("ca", "A")
@@ -336,7 +336,7 @@ func TestWarehouseRegionGroup(t *testing.T) {
 	w := inv.Warehouses
 	// Both Canadian warehouses belong to one region. The finder must not
 	// split that group by code just to satisfy two requested positions.
-	q := w.GroupBy(w.Region).Having(arel.Count[*inv.Warehouse]().Eq(1))
+	q := orm.RelationOf(w).GroupBy(arel.ColumnOf(w.Region)).Having(arel.Count[*inv.Warehouse]().Eq(1))
 	if rows, err := q.FindMany(ctx, db, w.Key("CA", "A"), w.Key("CA", "B")); !errors.Is(err, sql.ErrNoRows) || rows != nil {
 		t.Fatal(rows, err)
 	}
@@ -349,7 +349,7 @@ func TestDuplicateWarehouseMatches(t *testing.T) {
 	a, b := w.Key("CA", "A"), w.Key("CA", "B")
 	// A has two placements. Filter out B so the row count still looks right.
 	expanded := w.Join(w.Placements.Join("stock")).Where(w.Code.Eq("A"))
-	for _, scope := range []orm.Relation[inv.Warehouse]{expanded, expanded.Order(w.Code.Asc())} {
+	for _, scope := range []orm.Relation[inv.Warehouse]{orm.RelationOf(expanded), orm.RelationOf(expanded.Order(w.Code.Asc()))} {
 		db.binds = nil
 		rows, err := scope.Preload(w.Placements).FindMany(ctx, db, a, b)
 		if !errors.Is(err, record.ErrTooManyRows) || rows != nil || len(db.binds) != 1 {
@@ -370,7 +370,7 @@ func TestNativeStockRevision(t *testing.T) {
 	match := arel.Raw[*inv.Product, bool]([]string{"name IN (SELECT value FROM json_each(", "))"}, `["Green","Green"]`)
 	q := p.Where(match.Eq(true))
 	// A projection with plausible identity and lock version is still a report.
-	report, err := orm.Scan(ctx, db, q.Query().Project(p.ID, p.Name, p.LockVersion), func(r *inv.Product) []any {
+	report, err := orm.Scan(ctx, db, orm.RelationOf(q).Query().Project(arel.NumberOf(p.ID), arel.ColumnOf(p.Name), arel.NumberOf(p.LockVersion)), func(r *inv.Product) []any {
 		return []any{&r.ID, &r.Name, &r.LockVersion}
 	})
 	if err != nil || len(report) != 1 || report[0].Name != "Green" {

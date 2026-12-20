@@ -49,7 +49,7 @@ func (p Photos) Editor(secret []byte, authorize func(*http.Request, int64) strin
 	browser.HandleFunc("POST /products/{id}/photo/{version}/uploads", e.reserveUpload)
 	browser.HandleFunc("POST /products/{id}/photo", e.save)
 	mux := http.NewServeMux()
-	mux.Handle("/products/", web.Forms(browser))
+	mux.Handle("/products/", web.FormProtection{}.Handler(browser))
 	mux.HandleFunc("PUT /uploads/{token}", e.put)
 	mux.Handle("GET /photos/{token}", p)
 	return mux, nil
@@ -91,7 +91,7 @@ func (e photoEditor) form(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := inventory.Products
-	product, err := p.Where(p.ID.Eq(id)).Preload(p.ProductPhoto).Take(r.Context(), e.DB)
+	product, err := sqlite.RelationOf(p).Where(p.ID.Eq(id)).Preload(p.ProductPhoto).Take(r.Context(), e.DB)
 	if err != nil {
 		web.Failure(w, r, err)
 		return

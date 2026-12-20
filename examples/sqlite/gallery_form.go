@@ -36,7 +36,7 @@ var galleryForm = template.Must(template.New("gallery").Parse(`<!doctype html>
 <a href="?preview=1">View gallery</a>`))
 
 // Form handles GET and POST /products/{id}/gallery behind destination
-// authorization and web.FormsWithLimit. Provide a request-local Gallery.
+// authorization and web.FormProtection. Provide a request-local Gallery.
 func (g Gallery) Form(w http.ResponseWriter, r *http.Request) {
 	id, err := web.ID(r)
 	if err == nil {

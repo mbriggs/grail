@@ -107,7 +107,7 @@ func (p LinkPolicy) ParseGallery(source string) (Gallery, error) {
 
 // Sanitize runs independently so no prose tag spans a trusted preview.
 func (doc *Gallery) parseBlocks(nodes iter.Seq[*html.Node], depth int) ([]galleryBlock, error) {
-	if depth > 100 {
+	if depth > maxDepth {
 		return nil, ErrGallery
 	}
 	var blocks []galleryBlock
@@ -116,7 +116,10 @@ func (doc *Gallery) parseBlocks(nodes iter.Seq[*html.Node], depth int) ([]galler
 		if prose.Len() == 0 {
 			return nil
 		}
-		content, err := doc.links.Parse(prose.String())
+		content, err := canonical(prose.String(), func(s string) (Content, error) {
+			w := writer{links: doc.links}
+			return w.parseFragment(s, depth)
+		})
 		if err != nil {
 			return err
 		}
@@ -155,6 +158,10 @@ func (doc *Gallery) parseBlock(n *html.Node, depth int) (galleryBlock, error) {
 		for child := range n.ChildNodes() {
 			if child.DataAtom != atom.Figure {
 				continue
+			}
+			// Display adds a figure, a figcaption and its text under this div.
+			if depth+3 > maxDepth {
+				return galleryBlock{}, ErrGallery
 			}
 			items, err := galleryFigures(n)
 			if err != nil || len(doc.items)+len(items) > 32 {

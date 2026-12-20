@@ -152,8 +152,8 @@ func targetNames[T any](cols []Target[T]) []string {
 }
 
 // InsertFrom accepts a typed source, including a generated relation.
-func InsertFrom[T, R any](m Mutation[T], src Source[R], cols ...Target[T]) Mutation[T] {
-	return m.FromSelect(requiredSource(src), cols...)
+func InsertFrom[T, R any](m Mutation[T], src Scope[R], cols ...Target[T]) Mutation[T] {
+	return m.FromSelect(Query(src), cols...)
 }
 
 // SelectStatement is a SELECT that can share the enclosing bind sequence.

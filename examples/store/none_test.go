@@ -15,7 +15,7 @@ func TestEmptyStockScope(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	p := inv.Products
-	q := p.None().Where(p.InventoryCount.Eq(0)).Preload(p.Subscribers)
+	q := record.RelationOf(p.Collection).None().Where(p.InventoryCount.Eq(0)).Preload(p.Subscribers)
 	if _, err := q.FindMany(ctx, nil, inv.Products.Key(1)); !errtree.Exact(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestSubscriberInverseScopeOrder(t *testing.T) {
 		{name: "clear", path: s.Product.Preload(p.Subscribers.Preload(s.Product, s.Product.None())), restore: false},
 	} {
 		probe.calls = 0
-		owner, err := p.Preload(p.Subscribers.Preload(tc.path)).First(ctx, probe)
+		owner, err := record.RelationOf(p.Collection).Preload(p.Subscribers.Preload(tc.path)).First(ctx, probe)
 		check(t, err)
 		if probe.calls != 2 || len(owner.Subscribers) != 1 {
 			t.Fatal(tc.name, probe.calls, owner)
@@ -91,7 +91,7 @@ func TestZeroStockPage(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	p := inv.Products
-	q := p.Order(p.ID.Desc()).Preload(p.Subscribers).Limit(0)
+	q := record.RelationOf(p.Collection).Order(p.ID.Desc()).Preload(p.Subscribers).Limit(0)
 	if rows, err := q.All(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
@@ -105,22 +105,22 @@ func TestZeroStockPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, projection := range []arel.Projection[int64]{
-		arel.LimitedCount(p, 0), arel.CountOf(q, p.Name), arel.Sum(q, p.InventoryCount),
+		arel.LimitedCount(p, 0), arel.CountOf(q, arel.ColumnOf(p.Name)), arel.Sum(q, arel.NumberOf(p.InventoryCount)),
 	} {
 		rows, err := record.Pluck(ctx, nil, projection)
 		if err != nil || len(rows) != 1 || rows[0] != 0 {
 			t.Fatal(rows, err)
 		}
 	}
-	total, err := record.Pick(ctx, nil, arel.Sum(q, p.ID))
+	total, err := record.Pick(ctx, nil, arel.Sum(q, arel.NumberOf(p.ID)))
 	check(t, err)
 	if !total.Valid || total.Int.Sign() != 0 {
 		t.Fatal(total)
 	}
-	if mean, err := record.Pick(ctx, nil, arel.Average(q, p.ID)); err != nil || mean != nil {
+	if mean, err := record.Pick(ctx, nil, arel.Average(q, arel.NumberOf(p.ID))); err != nil || mean != nil {
 		t.Fatal(mean, err)
 	}
-	if _, err := record.Pick(ctx, nil, arel.Sum(q.Offset(-1), p.InventoryCount)); err == nil {
+	if _, err := record.Pick(ctx, nil, arel.Sum(q.Offset(-1), arel.NumberOf(p.InventoryCount))); err == nil {
 		t.Fatal("accepted negative offset")
 	}
 }
@@ -138,7 +138,7 @@ func TestEmptyWriteTriggers(t *testing.T) {
 		FOR EACH STATEMENT EXECUTE FUNCTION audit_stock()`)
 	check(t, err)
 	p := inv.Products
-	scope := p.Where(p.ID.Eq(-1)).GroupBy(p.ID)
+	scope := record.RelationOf(p.Collection).Where(p.ID.Eq(-1)).GroupBy(arel.ColumnOf(p.ID))
 	for _, page := range []record.Relation[inv.Product]{scope.None(), scope.Limit(0), scope.Limit(1)} {
 		_, err = page.UpdateAll(ctx, db, p.InventoryCount.Set(1))
 		check(t, err)

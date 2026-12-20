@@ -50,6 +50,15 @@ func FuzzIncomingMIME(f *testing.F) {
 			t.Fatalf("rejected generated message: %v", err)
 		}
 		checkReceipt(t, msg, body, data)
+		incoming, err := mail.ReadMessage(bytes.NewReader(wire))
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts, err := (MIME{MaxBytes: len(wire), MaxBodyBytes: int64(len(wire))}).Decode(incoming)
+		if err != nil || len(parts) != 2 || parts[1].Name != "receipt.bin" || !bytes.Equal(parts[1].Data, data) {
+			t.Fatal("incoming MIME round trip", err)
+		}
+
 		msg.Header["Content-Type"] = append(msg.Header["Content-Type"], string(data))
 		if validContentType(msg.Header) {
 			t.Fatal("duplicate MIME declaration accepted")
@@ -143,6 +152,15 @@ func TestMIMEDelivery(t *testing.T) {
 	handle := func(_ context.Context, _ pgx.Tx, msg *mail.Message) error {
 		calls++
 		checkReceipt(t, msg, body, data)
+		incoming, err := mail.ReadMessage(bytes.NewReader(wire))
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts, err := (MIME{MaxBytes: len(wire), MaxBodyBytes: int64(len(wire))}).Decode(incoming)
+		if err != nil || len(parts) != 2 || parts[1].Name != "receipt.bin" || !bytes.Equal(parts[1].Data, data) {
+			t.Fatal("incoming MIME round trip", err)
+		}
+
 		return nil
 	}
 	for _, want := range []bool{true, false} {
@@ -283,6 +301,10 @@ func TestTicketDelivery(t *testing.T) {
 	}
 	badName := []byte("To: tickets@example.org\r\nContent-Disposition: attachment; filename*=utf-8''bad%00name\r\n\r\ncontent")
 	inline := relatedMessage(t, "photo")
+	gmail := bytes.ReplaceAll(inline, []byte("photo@shop.test"), []byte("ii_abc123"))
+	if gmailParts, gmailErr := readTicket(gmail); gmailErr != nil || len(gmailParts) == 0 || gmailParts[len(gmailParts)-1].CID != "ii_abc123" {
+		t.Fatal(gmailParts, gmailErr)
+	}
 	badID := bytes.Replace(inline, []byte("<photo@shop.test>"), []byte("<bad id>"), 1)
 	duplicateHeader := bytes.Replace(inline, []byte("<photo@shop.test>"), []byte("<photo@shop.test>\r\nContent-ID: <photo@shop.test>"), 1)
 	unrelated := bytes.Replace(inline, []byte("multipart/related"), []byte("multipart/mixed"), 1)

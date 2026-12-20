@@ -82,7 +82,7 @@ func (g Gallery) UploadForm(secret []byte, authorize func(*http.Request, int64) 
 		e.servePreview(w, r, edit.Key)
 	})
 	mux := http.NewServeMux()
-	mux.Handle("/products/", web.FormsWithLimit(browser, GalleryFormLimit))
+	mux.Handle("/products/", web.FormProtection{MaxBytes: GalleryFormLimit}.Handler(browser))
 	if e.bucket == nil {
 		mux.HandleFunc("PUT /uploads/{token}", e.put)
 	}

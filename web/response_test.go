@@ -16,7 +16,7 @@ import (
 )
 
 func TestPrivateFormResponse(t *testing.T) {
-	handler := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		err := web.Send(r.Context(), w, func(out http.ResponseWriter) error {
 			web.ServePrivate(out, r, web.HTML, []byte("item"))
 			return nil
@@ -207,11 +207,9 @@ func TestBufferedStatus(t *testing.T) {
 func TestHeadRequest(t *testing.T) {
 	for _, protocol := range []int{1, 2} {
 		mux := http.NewServeMux()
-		mux.HandleFunc("GET /item", func(w http.ResponseWriter, r *http.Request) {
-			if err := web.Send(r.Context(), w, web.RenderText("stock", http.StatusOK)); err != nil {
-				t.Errorf("HEAD delivery: %v", err)
-			}
-		})
+		mux.HandleFunc("GET /item", web.Action(web.Controller{}, func(*web.Controller, context.Context) (web.Response, error) {
+			return web.RenderText("stock", http.StatusOK), nil
+		}))
 		server := httptest.NewUnstartedServer(mux)
 		server.EnableHTTP2 = protocol == 2
 		server.StartTLS()

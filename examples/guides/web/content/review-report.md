@@ -69,11 +69,11 @@ The earlier preload only fetched reviews with comments. Its filter belongs to th
 Give the bowl three reviews and leave the cup unreviewed. Insert this code immediately before `table, err := RankProducts(ctx, db)` so the earlier preload assertions still run against two products.
 
 ```go
-bowl, err := (ProductInput{Name: "Bowl", InventoryCount: 1}).Save(ctx, db, 0)
+bowl, err := Products.Create(ctx, db, Products.Name.Set("Bowl"), Products.InventoryCount.Set(1))
 if err != nil {
 	t.Fatal(err)
 }
-if _, err := (ProductInput{Name: "Cup", InventoryCount: 1}).Save(ctx, db, 0); err != nil {
+if _, err := Products.Create(ctx, db, Products.Name.Set("Cup"), Products.InventoryCount.Set(1)); err != nil {
 	t.Fatal(err)
 }
 review := core.Row[Review]{r.ProductID.Set(bowl.ID)}
@@ -99,25 +99,24 @@ Change `dense_rank()` to `rank()` in the SQL file. Run `bin/grail db:generate --
 
 For this report, the SQL file and one call to `RankProducts` are enough. Suppose a caller needs to rank just the products in a [low-stock relation](/guides/queries#low-stock). If the query starts with a relation, you can apply its filters before the database counts reviews.
 
-Try the equivalent Arel query on all four products first. Add these imports on SQLite. On PostgreSQL, replace the last import with `"github.com/mbriggs/grail/record"` and use `record.Pluck` below.
+Try the equivalent Arel query on all four products first. Add these imports on SQLite. On PostgreSQL, use `record.RelationOf` and `record.Pluck` below.
 
 ```go
 "slices"
 "github.com/mbriggs/grail/arel"
-"github.com/mbriggs/grail/record/sqlite"
 ```
 
-Append this comparison to `TestProductReviews` and run the same test.
+`ColumnOf` exposes the column expression used for grouping and projection. Append this comparison to `TestProductReviews` and run the same test.
 
 ```go
 count := arel.Ref[*Product]("r", r.ID).Count()
 window := arel.PartitionBy[*Product]().Order(count.Desc())
 rank := arel.DenseRank[*Product]().Over(window)
-report := p.Join(p.Reviews.Join("r").Left()).
-	GroupBy(p.ID, p.Name).
+report := sqlite.RelationOf(p.Join(p.Reviews.Join("r").Left())).
+	GroupBy(arel.ColumnOf(p.ID), arel.ColumnOf(p.Name)).
 	Order(count.Desc(), p.Name.Asc(), p.ID.Asc())
 other, err := sqlite.Pluck(ctx, db, arel.SelectInto(report,
-	arel.Into(p.Name, func(s *RankProductsRow) *string { return &s.Name }),
+	arel.Into(arel.ColumnOf(p.Name), func(s *RankProductsRow) *string { return &s.Name }),
 	arel.Into(count, func(s *RankProductsRow) *int64 { return &s.Reviews }),
 	arel.Into(rank, func(s *RankProductsRow) *int64 { return &s.Ranking }),
 ))

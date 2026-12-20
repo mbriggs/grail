@@ -20,7 +20,7 @@ job/batch_postgres.go callbackSpec Environment RequireProducer Queue Priority At
 job/range.go rangeArgument Begin End ExcludeEnd
 job/sqlite/batch.go BatchCallback Queue Priority At Concurrency RequireProducer arguments
 job/sqlite/batch.go BatchOptions Description Metadata OnSuccess OnFailure OnFinish
-job/sqlite/batch.go callback RequireProducer Queue Priority Due Epoch Arguments Digest Capacity Duration Discard
+job/sqlite/batch.go callback RequireProducer Queue Priority Due Arguments Digest Capacity Duration Discard
 job/sqlite/failure.go Failure FailureID EnqueuedAt ScheduledAt Priority Attempts FailedAt LastError
 job/supervisor.go ProcessStatus ID Supervisor Name Kind Hostname PID Concurrency Active StartedAt HeartbeatAt ExpiresAt Expired Dispatcher
 mailer/message.go Attachment Name Type Data ContentID
@@ -29,5 +29,5 @@ schema/metadata.go Column Name SQLType DomainBase DeclaredTypeSchema DeclaredTyp
 schema/metadata.go ForeignKey Name Columns ReferencedSchema ReferencedTable ReferencedColumns OnUpdate OnDelete Deferrable InitiallyDeferred Validated
 schema/metadata.go Index Name Method Primary Unique Valid Partial Collations NonstandardOrder NonstandardEquality Keys Columns Predicate Definition Constraint Deferrable ConflictTarget
 schema/metadata.go Table Engine Schema Name Comment Kind Definition WithoutRowID Strict Functions Columns PrimaryKey ForeignKeys Indexes Checks
-signed/verifier.go metadata Data Message Expiry Purpose
+signed/verifier.go metadata Data Expiry Purpose
 web/flash_store.go flashValue Discard Flashes

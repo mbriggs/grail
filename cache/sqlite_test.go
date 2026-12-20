@@ -21,6 +21,13 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+func check(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func sqliteStores(t *testing.T) (cache.SQLite, cache.SQLite) {
 	t.Helper()
 	return sqlitePair(t, "_pragma=busy_timeout(5000)")

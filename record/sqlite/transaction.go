@@ -217,8 +217,7 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 		// A joined failure can carry a foreign-key code from an unrelated
 		// statement. Only a single rejection identifies the commit outcome.
 		const foreignKeyConstraint = 787 // SQLITE_CONSTRAINT_FOREIGNKEY
-		var sqliteError interface{ Code() int }
-		if errtree.Single(err, nil) && errors.As(err, &sqliteError) && sqliteError.Code() == foreignKeyConstraint {
+		if constraint(err, foreignKeyConstraint, "FOREIGN KEY constraint failed") {
 			tx.hooks.Rollback()
 		} else {
 			tx.hooks.Close()

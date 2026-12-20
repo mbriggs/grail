@@ -42,16 +42,16 @@ Start `bin/grail server`. Open [the product list](http://127.0.0.1:3000/products
 
 ## Let a seller assign a shelf {#edit}
 
-The warehouse has found a spot for the mugs. Make three changes in `domain/product.go`. First, add this field to `ProductInput`. Both New and Edit use the same input.
+The warehouse has found a spot for the mugs. Make three changes in `domain/product/input.go`. First, add this field to `Input`. Both New and Edit use the same input.
 
 ```go
 Shelf *string `form:"shelf" label:"Shelf"`
 ```
 
-Next, find `Products.Create` in `ProductInput.Save`. Add this argument after the inventory count. `SetPtr` writes the text when the seller supplies a shelf and SQL NULL when the pointer is nil.
+Next, find `Products.Create` in `Input.Save`. Add this argument after the inventory count. `SetPtr` writes the text when the seller supplies a shelf and SQL NULL when the pointer is nil.
 
 ```go
-Products.Shelf.SetPtr(in.Shelf),
+domain.Products.Shelf.SetPtr(in.Shelf),
 ```
 
 Finally, find the line that assigns `row.InventoryCount`. Add this line immediately below it so a seller can move an existing product.
@@ -156,7 +156,7 @@ keeps the new weight. Change just the barcode to `0072` and save.
 
 Now edit the second parcel. Change its barcode back to `0071`. After the
 error, open the parcel again from the list. Its barcode is still `0072`.
-The generated `parcelResult` function in `domain/parcel.go` recognizes this
+The generated `parcelResult` function in `domain/parcel/input.go` recognizes this
 index conflict and adds the error to the barcode field. The controller
 redisplays the form with status 422. Other database errors still reach
 the [request logger](/guides/reporting).
@@ -223,9 +223,9 @@ Check the migration in `db/migrate`. PostgreSQL uses `uuid` and `numeric`.
 The SQLite scaffold stores both values as text to preserve every digit.
 That affects ordering. As text, `10` sorts before `2`. If you need to
 sort or sum amounts in cents, use `cents:bigint`. When adding an exact
-rate to an existing SQLite table, use `:text` in the migration. A
-standalone `:decimal` migration uses SQLite’s `NUMERIC` affinity, which
-can round a value as it stores it.
+rate to an existing SQLite table, use `:decimal` in the migration.
+It stores text just like the scaffold. SQLite’s `:numeric` type can
+round a value as it stores it.
 
 ## Start on PostgreSQL {#postgresql}
 

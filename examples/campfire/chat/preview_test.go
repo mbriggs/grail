@@ -48,12 +48,12 @@ func TestLinkPreview(t *testing.T) {
 	}
 }
 
-func TestArchivedPreviews(t *testing.T) {
+func TestUnsignedPreviews(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	const link = "https://news.example/article"
 	const before = `<p><a href="https://news.example/article">https://news.example/article</a></p>`
-	const kind = "application/vnd.actiontext.opengraph-embed"
+	const kind = opengraph.ContentType
 	const fields = ` filename="Post &amp; news" caption="A &lt;b&gt;caption&lt;/b&gt;" href="https://news.example/article" url="https://CHAT.example./secret"`
 	const content = `<div class="og-embed"><div class="og-embed__title"><a href="https://news.example/article">Post &amp; news</a></div><div class="og-embed__description"> A &lt;b&gt;caption&lt;/b&gt; </div><div class="og-embed__image"><img src="http://chat.example/secret"></div></div>`
 	render := func(p Post) ([]byte, error) { return []byte(p.Body.HTML), nil }
@@ -75,32 +75,20 @@ func TestArchivedPreviews(t *testing.T) {
 			t.Fatal(err)
 		}
 		ref := MessageRef{Viewer: accounts.Viewer{UserID: 1}, Room: 1, ID: id, Host: "chat.example:3000"}
-		detail, err := ref.displayAndEditor(ctx, db)
-		if err != nil {
-			t.Fatal(err)
-		}
-		markup := string(detail.Post.Body.HTML)
-		if !strings.Contains(markup, "Post &amp; news") || !strings.Contains(markup, "A &lt;b&gt;caption&lt;/b&gt;") || strings.Count(markup, link) != 1 || strings.Contains(markup, "secret") || !strings.Contains(detail.Editor, `sgid="preview.`) {
-			t.Fatal(i, markup, detail.Editor)
-		}
 		page, err := (History{Viewer: 1, Room: 1, Host: ref.Host}).Page(ctx, db)
-		if err != nil || page[len(page)-1].Body.HTML != detail.Post.Body.HTML {
-			t.Fatal(page, err)
+		if err != nil || len(page) != i+1 {
+			t.Fatal(i, len(page), err)
 		}
-		row, err := Messages.Find(ctx, db, id)
-		if err != nil || row.Body != input {
-			t.Fatal("read changed the archive", err)
+		markup := string(page[i].Body.HTML)
+		if !strings.Contains(markup, before) || strings.Contains(markup, "og-embed") || strings.Contains(markup, "secret") {
+			t.Fatal(i, markup)
+		}
+		detail, err := ref.displayAndEditor(ctx, db)
+		if err != nil || strings.Contains(detail.Editor, "preview.") {
+			t.Fatal("unexpected signed preview", i, detail.Editor, err)
 		}
 		if _, updateErr := ref.Update(ctx, db, Draft{Body: input}, render); !errors.Is(updateErr, ErrBody) {
 			t.Fatal(i, "accepted unsigned edit", updateErr)
-		}
-		saved, err := ref.Update(ctx, db, Draft{Body: detail.Editor}, render)
-		if err != nil || string(saved) != markup {
-			t.Fatal(string(saved), err)
-		}
-		row, err = Messages.Find(ctx, db, id)
-		if err != nil || strings.Contains(row.Body, "content-type") || !strings.Contains(row.Body, `sgid="preview.`) {
-			t.Fatal(row.Body, err)
 		}
 	}
 }

@@ -44,7 +44,7 @@ puts Message.count
 	body := arel.Column[*ownedMessage, string]("body")
 	id := arel.Column[*ownedMessage, int64]("id")
 	store := record.NewStore[ownedMessage]("", "messages", []string{"id"}, []string{"id", "room_id", "body"}, nil).WithLockVersion()
-	messages := store.ForOwner(store.Table().Where(room.Eq(1)).Query(), func(m ownedMessage, _ bool) ([]any, record.Row[ownedMessage], error) {
+	messages := store.ForOwner(store.Table().Where(room.Eq(1)), func(m ownedMessage, _ bool) ([]any, record.Row[ownedMessage], error) {
 		return []any{m.ID, m.LockVersion}, nil, nil
 	})
 	draft, err := messages.Sync(ctx, db, nil, false, id.Set(7), body.Set("draft"))

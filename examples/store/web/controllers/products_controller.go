@@ -10,7 +10,7 @@ import (
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/examples/store/locale"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/params"
+
 	"github.com/mbriggs/grail/web"
 )
 
@@ -32,10 +32,8 @@ type productEditor struct {
 	CanSwitchLanguage bool
 }
 
-const (
-	index  web.View[*ProductsController, *productIndex]  = "products/index.html.grail"
-	editor web.View[*ProductsController, *productEditor] = "products/form.html.grail"
-)
+var indexPage = web.Page("products/index", (*ProductsController).Index)
+var editorPage = web.Page("products/form", (*ProductsController).New)
 
 // Names are unbounded text. Keep the cookie small even for heavily escaped JSON.
 func productNotice(verb string, product inventory.Product) string {
@@ -45,7 +43,7 @@ func productNotice(verb string, product inventory.Product) string {
 	return verb + " " + product.Name + "."
 }
 
-func (c *ProductsController) Index(ctx context.Context) (web.Response, error) {
+func (c *ProductsController) Index(ctx context.Context) (*productIndex, error) {
 	c.Title = "Inventory"
 	p := productIndex{Search: strings.TrimSpace(c.Query.Get("q"))}
 	rows, err := inventory.ProductSummaries(ctx, c.DB, p.Search)
@@ -60,23 +58,21 @@ func (c *ProductsController) Index(ctx context.Context) (web.Response, error) {
 		}
 	}
 	c.takeNotice()
-	return web.RenderView(c, index, &p, http.StatusOK), nil
+	return &p, nil
 }
 
-var productFields = params.Permit(inventory.Products.Name, inventory.Products.InventoryCount).Must()
+var productFields = web.RecordForm[inventory.Product, inventory.ProductInput]("product")
 
 func productForm(paths web.Paths, p inventory.Product, r *http.Request) (web.Form[inventory.Product], inventory.ProductInput) {
-	f := web.Bind(productFields, paths, p.ID, r)
-	input := inventory.ProductInput{
-		Name:           web.Text(&f, inventory.Products.Name, "Product name", p.Name),
-		InventoryCount: web.Integer(&f, inventory.Products.InventoryCount, "Inventory count", p.InventoryCount),
-	}
-	return f, input
+	return productFields(paths.Form(p.ID), p, r)
 }
 
-func (c *ProductsController) New(ctx context.Context) (web.Response, error) {
+func (c *ProductsController) New(ctx context.Context) (*productEditor, error) {
 	form, _ := productForm(c.Paths, inventory.Product{}, nil)
-	return c.editPage(&productEditor{Form: form}, http.StatusOK), nil
+	p := &productEditor{Form: form, CanSwitchLanguage: true}
+	c.prepareEditor(p)
+	c.takeNotice()
+	return p, nil
 }
 
 func (c *ProductsController) editPage(p *productEditor, status int) web.Response {
@@ -85,19 +81,11 @@ func (c *ProductsController) editPage(p *productEditor, status int) web.Response
 	if status == http.StatusOK {
 		c.takeNotice()
 	}
-	return web.RenderView(c, editor, p, status)
+	return editorPage.Render(c, p, status)
 }
 
-func (c *ProductsController) Show(ctx context.Context, id int64) (web.Response, error) {
-	product, err := inventory.Products.Find(ctx, c.DB, id)
-	if err != nil {
-		return nil, err
-	}
-	var form web.Form[inventory.Subscriber]
-	if !product.InStock() {
-		form, _ = subscriptionForm(c.Paths, product.ID, nil)
-	}
-	return c.detail(product, form, http.StatusOK), nil
+func (c *ProductsController) Show(ctx context.Context) (web.Response, error) {
+	return productPage.Run(&c.ApplicationController, ctx)
 }
 
 func (*ProductsController) Filters() web.Filters[*ProductsController] {
@@ -112,10 +100,10 @@ func (*ProductsController) Filters() web.Filters[*ProductsController] {
 
 func (c ProductsController) Actions() web.Actions {
 	return web.BindActions(c, web.Methods[*ProductsController]{
-		Index:   (*ProductsController).Index,
-		New:     (*ProductsController).New,
+		Index:   indexPage.Run,
+		New:     editorPage.Run,
 		Create:  (*ProductsController).Create,
-		Show:    web.WithID((*ProductsController).Show),
+		Show:    (*ProductsController).Show,
 		Edit:    web.WithID((*ProductsController).Edit),
 		Update:  web.WithID((*ProductsController).Update),
 		Destroy: web.WithID((*ProductsController).Destroy),

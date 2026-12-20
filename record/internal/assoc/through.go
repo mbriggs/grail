@@ -200,7 +200,7 @@ func (p Through[T, M, R, D, Q]) Excluding(rows ...R) Through[T, M, R, D, Q] {
 	p.base = p.base.Excluding(rows...)
 	return p
 }
-func (p Through[T, M, R, D, Q]) ExcludingQuery(src arel.Source[*R]) Through[T, M, R, D, Q] {
+func (p Through[T, M, R, D, Q]) ExcludingQuery(src arel.Scope[*R]) Through[T, M, R, D, Q] {
 	p.base = p.base.ExcludingQuery(src)
 	return p
 }

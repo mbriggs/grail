@@ -263,6 +263,16 @@ func (g *generator) keyReader(owner schema.Table, cols []string, element string,
 	return b.String(), nil
 }
 
+func (g *generator) associationSource(t schema.Table) string {
+	return fmt.Sprintf("%s.RelationOf(store%s.Collection)", g.backend.runtime(), singular(t))
+}
+
+func (g *generator) associationStore(model string) string {
+	name := "associationStore" + model
+	g.helpers[name] = fmt.Sprintf("\nvar %s=%s.AssociationStore(store%s)\n", name, g.backend.runtime(), model)
+	return name
+}
+
 func (g *generator) associationLiteral(owner schema.Table, model string, a association) (string, error) {
 	runtime := g.backend.runtime()
 	key, err := g.keyReader(owner, a.local, "arel.Argument", g.keyArg)
@@ -270,7 +280,7 @@ func (g *generator) associationLiteral(owner schema.Table, model string, a assoc
 		return "", err
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s.NewAssociation(%q,%s,%#v,%s,func(row *%s,items []%s){", runtime, model+"."+a.name, g.backend.source(a.target), a.remote, key, model, a.model())
+	fmt.Fprintf(&b, "%s.NewAssociation(%q,%s,%#v,%s,func(row *%s,items []%s){", runtime, model+"."+a.name, g.associationSource(a.target), a.remote, key, model, a.model())
 	if a.many {
 		fmt.Fprintf(&b, "if items==nil{items=[]%s{}};row.%s=items", a.model(), a.name)
 	} else {
@@ -290,7 +300,7 @@ func (g *generator) associationLiteral(owner schema.Table, model string, a assoc
 	}
 	if a.ownsChildren() {
 		g.childTypes()
-		return fmt.Sprintf("%s{%s,&store%[3]s,childPlanner[%[3]s](ops%[3]s{}).writePlan}", a.fieldType(model, runtime), b.String(), a.model()), nil
+		return fmt.Sprintf("%s{%s,%s,childPlanner[%[4]s](ops%[4]s{}).writePlan}", a.fieldType(model, runtime), b.String(), g.associationStore(a.model()), a.model()), nil
 	}
 	if a.via == nil {
 		return b.String(), nil
@@ -300,7 +310,7 @@ func (g *generator) associationLiteral(owner schema.Table, model string, a assoc
 	for a.target.Name == alias || owner.Name == alias {
 		alias += "_"
 	}
-	path := fmt.Sprintf("%s.NewThrough(%s,%s,%q,%#v,%#v,%#v)", runtime, b.String(), g.backend.source(m), alias, a.local, s.local, s.remote)
+	path := fmt.Sprintf("%s.NewThrough(%s,%s,%q,%#v,%#v,%#v)", runtime, b.String(), g.associationSource(m), alias, a.local, s.local, s.remote)
 	if runtime == "sqlite" {
 		path += fmt.Sprintf(".WithSource(%q,%t)", a.target.Name, !s.forward)
 	}
@@ -311,7 +321,8 @@ func (g *generator) associationLiteral(owner schema.Table, model string, a assoc
 	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("%s.NewLinks(%s,store%s,%s)", runtime, path, singular(m), targetKey), nil
+	store := "*" + g.associationStore(singular(m))
+	return fmt.Sprintf("%s.NewLinks(%s,%s,%s)", runtime, path, store, targetKey), nil
 }
 
 // Only generated reverse edges to keyed tables can assign a child owner.

@@ -13,9 +13,15 @@ import (
 var ErrKeys = errors.New("expected distinct 32-byte encryption keys")
 
 type Ring struct {
-	keys                 map[[16]byte]cipher.AEAD
-	legacy               map[[16]byte]cipher.AEAD
-	active, legacyActive [16]byte
+	keys   map[[16]byte]cipher.AEAD
+	active [16]byte
+}
+
+// ID identifies a validated 32-byte key in a storage envelope.
+func ID(key []byte) [16]byte {
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte("grail/keyring/key-id/v1"))
+	return [16]byte(mac.Sum(nil)[:16])
 }
 
 // New makes the last supplied key active and retains every key for reading.
@@ -23,16 +29,12 @@ func New(keys ...[]byte) (Ring, error) {
 	if len(keys) == 0 {
 		return Ring{}, ErrKeys
 	}
-	ring := Ring{keys: make(map[[16]byte]cipher.AEAD, len(keys)), legacy: make(map[[16]byte]cipher.AEAD, len(keys))}
+	ring := Ring{keys: make(map[[16]byte]cipher.AEAD, len(keys))}
 	for _, key := range keys {
 		if len(key) != 32 {
 			return Ring{}, ErrKeys
 		}
-		sum := sha256.Sum256(key)
-		legacyID := [16]byte(sum[:16])
-		mac := hmac.New(sha256.New, key)
-		mac.Write([]byte("grail/keyring/key-id/v1"))
-		id := [16]byte(mac.Sum(nil)[:16])
+		id := ID(key)
 		if _, ok := ring.keys[id]; ok {
 			return Ring{}, ErrKeys
 		}
@@ -45,26 +47,15 @@ func New(keys ...[]byte) (Ring, error) {
 			return Ring{}, err
 		}
 		ring.active = id
-		ring.legacyActive = legacyID
 		ring.keys[id] = aead
-		ring.legacy[legacyID] = aead
 	}
 	return ring, nil
 }
 
 func (r Ring) Active() ([16]byte, cipher.AEAD) { return r.active, r.keys[r.active] }
 
-// LegacyActive supports rolling deployments with readers using SHA-256 IDs.
-func (r Ring) LegacyActive() ([16]byte, cipher.AEAD) { return r.legacyActive, r.keys[r.active] }
-
-// Lookup accepts current IDs and the SHA-256 IDs used by older wire formats.
-func (r Ring) Lookup(id [16]byte) cipher.AEAD {
-	if key := r.keys[id]; key != nil {
-		return key
-	}
-	return r.legacy[id]
-}
-func (r Ring) Empty() bool { return len(r.keys) == 0 }
+func (r Ring) Lookup(id [16]byte) cipher.AEAD { return r.keys[id] }
+func (r Ring) Empty() bool                    { return len(r.keys) == 0 }
 
 // OpenAny handles formats without a key ID. Try the current key first.
 func (r Ring) OpenAny(sealed []byte) (plaintext []byte, rotated, ok bool) {

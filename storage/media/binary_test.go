@@ -40,14 +40,32 @@ func TestVideoTools(t *testing.T) {
 	if err != nil || string(bytes.TrimSpace(output)) != "h264,64,32" {
 		t.Fatalf("playback: %s %v", output, err)
 	}
+	mpeg := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=s=64x32:d=1", "-c:v", "mpeg2video", "-f", "mpeg", "pipe:1")
+	program, err := mpeg.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	playback, err := Prepare(ctx, bytes.NewReader(program), "video/mpeg")
+	if playback.MP4 != nil {
+		defer func() {
+			if closeErr := playback.MP4.Close(); closeErr != nil {
+				t.Error(closeErr)
+			}
+		}()
+	}
+	if err != nil || playback.Warning != nil || playback.MP4 == nil {
+		t.Fatal(err, playback.Warning)
+	}
 }
 
 func TestThinVideoPlayback(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	//nolint:gosec // The filter and input dimensions are fixed by this fixture.
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=1x17:rate=2:duration=1", "-vf", fit(1920, 1920), "-frames:v", "1", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-threads", "1", "-f", "null", "-")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatal(err, string(out))
+	for _, size := range []string{"1x17", "1x900", "4000x1"} {
+		//nolint:gosec // The filter and input dimensions are fixed by this fixture.
+		cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size="+size+":rate=2:duration=1", "-vf", fit(1920, 1920), "-frames:v", "1", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-threads", "1", "-f", "null", "-")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Errorf("%s: %v %s", size, err, out)
+		}
 	}
 }

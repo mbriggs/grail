@@ -9,7 +9,21 @@ type listError []string
 
 func (listError) Error() string { return "non-comparable" }
 
+type optionalCause struct{ error }
+
+func (e *optionalCause) Unwrap() error { return e.error }
+
 func TestSentinelIdentity(t *testing.T) {
+	var chain error
+	for range 64 {
+		chain = &optionalCause{chain}
+	}
+	if _, n, complete := Inspect(chain); !complete || n != 64 {
+		t.Fatal(n, complete)
+	}
+	if _, _, complete := Inspect(&optionalCause{chain}); complete {
+		t.Fatal("accepted oversized chain")
+	}
 	sentinel := errors.New("pause")
 	other := errors.New("pause")
 	wrapped := errors.Join(sentinel)

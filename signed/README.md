@@ -39,7 +39,7 @@ can outlive a deleted record or a permission change.
 
 Signing and encryption return `ErrTooLarge` if the encoded token would exceed 1 MiB. Readers reject longer tokens with `ErrInvalid` before trying any key.
 
-The default wire format matches Active Support MessageVerifier configured with `digest: "SHA256", serializer: JSON`. Supply the actual verifier secret on each side. The verifier uses the supplied bytes directly. `Sign` emits padded Base64 and `SignURL` emits unpadded URL-safe Base64. Verification accepts either and authenticates the bytes before decoding. Expiry has millisecond precision. The reader supports the current JSON metadata format and the legacy nested Base64 JSON envelope. Unsigned, expired, malformed and wrong-purpose messages return `ErrInvalid`.
+The default wire format matches Active Support MessageVerifier configured with `digest: "SHA256", serializer: JSON`. Supply the actual verifier secret on each side. The verifier uses the supplied bytes directly. `Sign` emits padded Base64 and `SignURL` emits unpadded URL-safe Base64. Verification accepts either and authenticates the bytes before decoding. Expiry has millisecond precision. Set `ActiveSupport::Messages::Metadata.use_message_serializer_for_metadata = true` for both signed and encrypted messages. Grail requires the JSON `_rails.data` format for scoped or expiring messages. Unsigned, expired, malformed and wrong-purpose messages return `ErrInvalid`.
 
 Use JSON representations both runtimes understand. Choose a concrete Go type and validate domain constraints after decoding. The Go type name is absent from the token. Unscoped messages without expiration reserve the top-level `_rails` key for metadata. Rails Marshal, MessagePack and AES-CBC are outside this package.
 
@@ -47,11 +47,11 @@ Use JSON representations both runtimes understand. Choose a concrete Go type and
 
 ## Verifier rotation
 
-Use `NewVerifier` for [Active Support MessageVerifier rotations](https://api.rubyonrails.org/classes/ActiveSupport/MessageVerifier.html) that change the HMAC digest, the secret, or both. Configure each accepted pair explicitly. The final pair signs every new token. Each key must have at least 32 bytes. The digest defaults to SHA256. Grail also supports the other SHA2 variants and SHA1 for interoperability with existing tokens.
+Use `NewVerifier` for [Active Support MessageVerifier rotations](https://api.rubyonrails.org/classes/ActiveSupport/MessageVerifier.html) that change the HMAC digest, the secret, or both. Configure each accepted pair explicitly. The final pair signs every new token. Each key must have at least 32 bytes. The digest defaults to SHA256. Grail supports the SHA2 family.
 
 ```go
 invites, err := signed.NewVerifier[int64]("account-invitation",
-    signed.SigningKey{Secret: previous, Digest: crypto.SHA1},
+    signed.SigningKey{Secret: previous, Digest: crypto.SHA256},
     signed.SigningKey{Secret: current, Digest: crypto.SHA512},
 )
 if err != nil {
@@ -60,7 +60,7 @@ if err != nil {
 id, rotated, err := invites.VerifyWithRotation(token)
 ```
 
-Here the previous secret only verifies SHA1 signatures. The current secret only verifies SHA512 signatures. For a digest-only change, supply the same secret in both pairs. Verification uses [hmac.Equal](https://pkg.go.dev/crypto/hmac#Equal) and authenticates the encoded body before decoding. The token carries no digest identifier.
+Here the previous secret only verifies SHA256 signatures. The current secret only verifies SHA512 signatures. For a digest-only change, supply the same secret in both pairs. Verification uses [hmac.Equal](https://pkg.go.dev/crypto/hmac#Equal) and authenticates the encoded body before decoding. The token carries no digest identifier.
 
 `rotated` is true only after a fallback succeeds, including purpose, expiration and payload checks. The ordinary `Verify` method accepts the same tokens and discards the rotation flag. Use the flag to measure remaining fallback use or to issue a replacement after checking application policy. Verify that replacement deadlines respect the original grant. See the [bidirectional Rails rotation test](rotation_test.go).
 
@@ -89,25 +89,23 @@ if err != nil {
 
 `DeriveKey` matches `Rails.application.key_generator.generate_key(salt, 32)` with SHA256 and 1,000 PBKDF2 iterations. Pass the exact high-entropy secret_key_base bytes and use a distinct salt per application use. This setting assumes a random secret. Keep password hashing separate. You can also pass a random AES key directly to NewEncryptor.
 
-Configure Rails MessageEncryptor with aes-256-gcm and the JSON serializer. `Encrypt` emits padded Base64. `EncryptURL` matches url_safe mode. `EncryptLegacy` uses nested JSON metadata for [encrypted cookies](../web/README.md#encrypted-cookies). All three protect purpose and expiration inside the ciphertext. Use `DecryptWithRotation` to identify valid messages decrypted with a fallback key. The reader rejects invalid tags, mismatched purposes and expired tokens with ErrInvalid. A token can be replayed until expiration or key retirement. Keep authorization and revocation in application state.
+Configure Rails MessageEncryptor with aes-256-gcm and the JSON serializer. `Encrypt` emits padded Base64. `EncryptURL` matches url_safe mode. Both protect purpose and expiration inside the ciphertext. Use `DecryptWithRotation` to identify valid messages decrypted with a fallback key. The reader rejects invalid tags, mismatched purposes and expired tokens with ErrInvalid. A token can be replayed until expiration or key retirement. Keep authorization and revocation in application state.
 
 To run the live interoperability tests, set GRAIL_ACTIVE_SUPPORT_LIB to the absolute path of rails/activesupport/lib and run `go test -count=1 ./signed ./web` with Ruby and Active Support dependencies installed. The checked-in Rails fixtures also run without Ruby.
 
 ## Key derivation and rotation
 
-Use the exact secret, salt, digest, iteration count and byte length from the source application. `signed.NewKeyGenerator(secret, signed.KeyOptions{})` follows Rails 7 application defaults. Standalone Active Support and applications with older defaults can differ. Check the [Rails upgrade guide](https://guides.rubyonrails.org/upgrading_ruby_on_rails.html#key-generator-digest-class-change-requires-a-cookie-rotator) before changing the digest.
+Use the exact secret, salt, digest, iteration count and byte length from the source application. `signed.NewKeyGenerator(secret, signed.KeyOptions{})` follows Rails 7 application defaults.
 
 | Source settings | Digest | Iterations | Output bytes |
 | --- | --- | --- | --- |
 | Rails 7 application message verifier | SHA256 | 1,000 | 64 |
 | Rails 7 application with AES-256-GCM | SHA256 | 1,000 | 32 |
-| Earlier Rails application using SHA1 and AES-256-GCM | SHA1 | 1,000 | 32 |
-| Standalone Active Support defaults | SHA1 | 65,536 | 64 |
 
 For `Rails.application.message_verifier("notices")`, Rails calls
 `generate_key("notices")` with the default length of 64 bytes.
 The verifier's HMAC digest is a separate setting. For example, to
-read JSON messages signed with the default Active Support HMAC
+read JSON messages signed with HMAC-SHA256
 and purpose `"notice"`, use the following settings for an existing key.
 
 ```go
@@ -120,27 +118,9 @@ if err != nil {
     return err
 }
 verifier, err := signed.NewVerifier[string]("notice",
-    signed.SigningKey{Secret: key, Digest: crypto.SHA1})
+    signed.SigningKey{Secret: key, Digest: crypto.SHA256})
 ```
 
-For a digest transition, use the earlier settings to derive a read key and supply the current key last.
-
-```go
-legacy, err := signed.NewKeyGenerator(secret, signed.KeyOptions{Digest: crypto.SHA1})
-if err != nil {
-    return err
-}
-old, err := legacy.GenerateKey("notices", 32)
-if err != nil {
-    return err
-}
-current, err := signed.DeriveKey(secret, "notices")
-if err != nil {
-    return err
-}
-notices, err := signed.NewEncryptor[string]("notice", old, current)
-```
-
-The generator uses [Go's PBKDF2 implementation](https://pkg.go.dev/crypto/pbkdf2) with SHA1 or the SHA2 family. The digest setting only controls key derivation. Choose the verifier digest separately. Keep salts, lengths and iteration counts in application configuration. Each generator retains one result per salt and length for its lifetime and returns independent byte slices. Copies share the cache. Create a fresh generator for a different secret or configuration. `DeriveKey` performs a single uncached derivation.
+The generator uses [Go's PBKDF2 implementation](https://pkg.go.dev/crypto/pbkdf2) with the SHA2 family. The digest setting only controls key derivation. Choose the verifier digest separately. Keep salts, lengths and iteration counts in application configuration. Each generator retains one result per salt and length for its lifetime and returns independent byte slices. Copies share the cache. Create a fresh generator for a different secret or configuration. `DeriveKey` performs a single uncached derivation.
 
 See the [live Rails rotation test](key_generator_test.go) and [Stockroom deployment example](../examples/store/README.md#rotate-notice-keys).

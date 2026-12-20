@@ -6,7 +6,7 @@ Follow an edit through the shop and learn which files you can change. If you bui
 
 Suppose a seller wants to change how a product looks. Open a product in the [shop](/guides/shop) and choose **Edit Product**. If the address ends in `/products/3/edit`, you have two clues. The collection is `products` and the action is `Edit`. The number identifies one row.
 
-Start in `web/routes.go`. Search for `pathProducts`. The call to `Resources` connects that address to `controllers.Products`. Follow the function into `web/controllers/products_controller.go`.
+Start in `web/routes.go`. Search for `pathProducts`. The call to `Resources` connects that address to `products.Actions`. Follow the function into `web/controllers/products/products_controller.go`.
 
 Look for [web.BindPages](https://pkg.go.dev/github.com/mbriggs/grail/web#BindPages). The first two pages, `index` and `show`, display the collection and a single product. The next argument, `productForms`, supplies New and Edit. Follow it up to `web.FormPages` to see how Edit loads a product with `Show` and renders `products/edit`. The controller lists the three writes separately under `web.Methods`.
 
@@ -16,7 +16,7 @@ Where you go next depends on what the seller wants to change.
 | --- | --- |
 | Rename the save button on the edit page | `web/views/products/edit.html.grail` |
 | Change how both forms show errors | `web/views/shared/_fields.html.grail` |
-| Change a field label on both forms | `ProductInput` in `domain/product.go` |
+| Change a field label on both forms | `Input` in `domain/product/input.go` |
 | Change the heading link on every page that uses the layout | `web/views/layouts/application.html.grail` |
 | Check what happens after a save | `web/products_test.go` |
 
@@ -24,7 +24,7 @@ Try changing **Save Product** to **Save changes** in the edit template while `bi
 
 ## See a change in the browser {#reload}
 
-Now change the label on `ProductInput.InventoryCount` to **Units on hand** in `domain/product.go`. Save the file. Wait for `listening` in the terminal and refresh both forms. They share the input type, so both labels change. Restore the original label.
+Now change the label on `Input.InventoryCount` to **Units on hand** in `domain/product/input.go`. Save the file. Wait for `listening` in the terminal and refresh both forms. They share the input type, so both labels change. Restore the original label.
 
 The development server checks templates on each request. A change to Go source, `go.mod`, `go.sum` or `grail.json` triggers a build. When you edit [queries.sql](/guides/review-report#generate), Grail regenerates the query code first. You still run [migrations](/guides/migrations) yourself.
 
@@ -44,7 +44,7 @@ These updates run when `GRAIL_ENV` is unset or set to `development`. To keep one
 
 ## Keep a rule near the write {#domain}
 
-A seller enters a count of minus one. Should the shop accept it? Answer that question in `ProductInput.Validate` in `domain/product.go`. The controller can use the result to mark the field on the form. A command that imports a delivery can use the same rule without knowing anything about HTTP.
+A seller enters a count of minus one. Should the shop accept it? Answer that question in `Input.Validate` in `domain/product/input.go`. The controller can use the result to mark the field on the form. A command that imports a delivery can use the same rule without knowing anything about HTTP.
 
 The controller's job is to decide how to respond. A failed edit returns the submitted values and an explanation. A successful edit redirects to the product. The [form guide](/guides/forms) walks through both outcomes.
 
@@ -52,7 +52,7 @@ If every writer must obey the rule, including someone running SQL directly, add 
 
 ## Know which files to edit {#ownership}
 
-The scaffold wrote the controller and tests so you could change them. The same is true of the templates and `domain/product.go`. You don’t run the scaffold again to add a field.
+The scaffold wrote the controller and tests so you could change them. The same is true of the templates and `domain/product/input.go`. You don’t run the scaffold again to add a field.
 
 Grail replaces `domain/records.gen.go` when you regenerate records. To add a column, [write a migration](/guides/migrations#column) under `db/migrate`. Review the generated changes alongside the SQL and commit both. A teammate can then build the Go packages before applying the migration locally.
 
@@ -60,14 +60,10 @@ Grail replaces `domain/records.gen.go` when you regenerate records. To add a col
 
 Start with `domain`. A second screen for the same products can call the same Go functions. A second package makes sense when another part of the business needs its own rules.
 
-For example, packing staff need to see which products they can ship. They don't need to edit stock. A [SQL view](/guides/stock-view) can give the packing package just the rows and columns it needs. Keep foreign keys in the database. Grail generates associations between records in the same package.
+For example, packing staff need to see which products they can ship. They don't need to edit stock. A [SQL view](/guides/stock-view) can give the packing package just the rows and columns it needs. Keep foreign keys in the database. Set `"associations": true` on a records package to generate associations between its records.
 
-Suppose you scaffold a review form with `product:references`. Look in `domain/review.go` for the check that the product exists. If another package owns products, look in `domain/review/input.go` instead. That input can import both packages without making them import each other.
+Suppose you scaffold a review form with `product:references`. Look in `domain/review/input.go` for the check that the product exists. The input can import both packages when another package owns products.
 
 The input checks the product and saves the review in one transaction. If a seller can review only certain products, narrow the lookup in `SaveTx`. A product ID alone tells you nothing about the seller’s access.
 
-If changing a validation rule makes Go recompile a large set of records,
-try [compact records](/guides/compact-records) in a separate project.
-That scaffold puts the editable inputs in their own package. Keep the
-shop’s current layout for the [reviews exercise](/guides/reviews),
-which uses generated associations.
+The [stock report exercise](/guides/stocktake) shows how to change an input without rebuilding the generated records. The [reviews exercise](/guides/reviews) shows how to enable associations.

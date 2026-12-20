@@ -48,6 +48,7 @@ func TestChildRecordForm(t *testing.T) {
 		t.Fatal(err, rows)
 	}
 	req := &http.Request{PostForm: url.Values{
+		"shop[items][1][active]": {"0"},
 		"shop[items][1][name]":   {" "},
 		"shop[items][3][id]":     {"8"},
 		"shop[items][3][name]":   {""},

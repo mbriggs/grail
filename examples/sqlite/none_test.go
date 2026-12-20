@@ -15,13 +15,13 @@ func TestNoneInventory(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	if rows, err := p.InOrderOf(arel.Values(p.ID)).All(ctx, nil); err != nil || len(rows) != 0 {
+	if rows, err := orm.RelationOf(p).InOrderOf(arel.Values(arel.NumberOf(p.ID))).All(ctx, nil); err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
-	if n, err := p.InOrderOf(arel.Values(p.ID).KeepOthers()).Count(ctx, db); err != nil || n != 3 {
+	if n, err := orm.RelationOf(p).InOrderOf(arel.Values(arel.NumberOf(p.ID)).KeepOthers()).Count(ctx, db); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
-	q := p.None().Preload(p.Category).Limit(1).Where(p.ID.Eq(1))
+	q := orm.RelationOf(p).None().Preload(p.Category).Limit(1).Where(p.ID.Eq(1))
 	if rows, err := q.All(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
@@ -46,26 +46,26 @@ func TestNoneInventory(t *testing.T) {
 	if _, err := orm.Pick(ctx, nil, p.Name.SelectFrom(q)); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if n, err := orm.Pick(ctx, nil, arel.Sum(q, p.InventoryCount)); err != nil || n != 0 {
+	if n, err := orm.Pick(ctx, nil, arel.Sum(q, arel.NumberOf(p.InventoryCount))); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	if n, err := orm.Pick(ctx, nil, arel.Minimum(q, p.Name)); err != nil || n != nil {
+	if n, err := orm.Pick(ctx, nil, arel.Minimum(q, arel.ColumnOf(p.Name).Expr())); err != nil || n != nil {
 		t.Fatal(n, err)
 	}
 	type group struct {
 		Category *int64
 		Count    int64
 	}
-	grouped := arel.SelectInto(q.Query().GroupBy(p.CategoryID),
-		arel.IntoNull(p.CategoryID, func(g *group) **int64 { return &g.Category }),
-		arel.Into(p.ID.Count(), func(g *group) *int64 { return &g.Count }))
+	grouped := arel.SelectInto(q.Query().GroupBy(arel.NumberOf(p.CategoryID)),
+		arel.IntoNull(arel.NumberOf(p.CategoryID), func(g *group) **int64 { return &g.Category }),
+		arel.Into(arel.NumberOf(p.ID).Count(), func(g *group) *int64 { return &g.Count }))
 	if rows, err := orm.Pluck(ctx, nil, grouped); err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
 	if err := q.InBatches(ctx, nil, record.BatchOptions[inv.Product]{}, func(orm.Relation[inv.Product]) error { t.Fatal("empty batch"); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := p.Preload(p.Category, p.WarehousesThroughPlacements).All(ctx, db)
+	rows, err := orm.RelationOf(p).Preload(p.Category, p.WarehousesThroughPlacements).All(ctx, db)
 	if err != nil || len(rows) != 3 {
 		t.Fatal(rows, err)
 	}
@@ -87,7 +87,7 @@ func TestNoneInverseAndLinkOrder(t *testing.T) {
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
 	// No inverse reuse when the inverse itself is explicitly empty.
-	cat, err := c.Where(c.ID.Eq(2)).Preload(c.Products.Preload(p.Category.None())).First(ctx, db)
+	cat, err := orm.RelationOf(c).Where(c.ID.Eq(2)).Preload(c.Products.Preload(p.Category.None())).First(ctx, db)
 	if err != nil || len(cat.Products) != 2 || len(db.binds) != 2 {
 		t.Fatal(cat, err, db.binds)
 	}
@@ -97,8 +97,8 @@ func TestNoneInverseAndLinkOrder(t *testing.T) {
 		}
 	}
 	// Empty priorities on either edge must avoid the association query.
-	category := p.Category.InOrderOf(arel.Values(c.ID))
-	warehouses := p.WarehousesThroughPlacements.InOrderOfThrough(arel.Values(inv.Placements.ID))
+	category := p.Category.InOrderOf(arel.Values(arel.NumberOf(c.ID)))
+	warehouses := p.WarehousesThroughPlacements.InOrderOfThrough(arel.Values(arel.NumberOf(inv.Placements.ID)))
 	if err := orm.Preload(ctx, nil, cat.Products, category, warehouses); err != nil {
 		t.Fatal(err)
 	}
@@ -113,12 +113,12 @@ func TestNoneRejectsInvalidScope(t *testing.T) {
 	ctx := t.Context()
 	p := inv.Products
 	base := p.None()
-	for _, fields := range [][]record.Assignment[inv.Product]{nil, {p.Name.Set("a"), p.Name.Set("b")}, {p.Name.Default()}} {
+	for _, fields := range [][]record.Assignment[inv.Product]{nil, {p.Name.Set("a"), p.Name.Set("b")}, {arel.ColumnOf(p.Name).Default()}} {
 		if _, err := base.Limit(1).UpdateAll(ctx, nil, fields...); err == nil {
 			t.Errorf("accepted invalid assignments %v", fields)
 		}
 	}
-	for _, q := range []orm.Relation[inv.Product]{base.Limit(-1), base.Offset(-1), base.Where(p.Name.Expr().ILike("tea"))} {
+	for _, q := range []orm.Relation[inv.Product]{orm.RelationOf(base.Limit(-1)), orm.RelationOf(base.Offset(-1)), orm.RelationOf(base).Where(arel.ColumnOf(p.Name).Expr().ILike("tea"))} {
 		_, all := q.All(ctx, nil)
 		_, take := q.Take(ctx, nil)
 		_, last := q.Last(ctx, nil)
@@ -139,11 +139,11 @@ func TestNoneRejectsInvalidScope(t *testing.T) {
 func TestEmptyBatchScope(t *testing.T) {
 	ctx := t.Context()
 	p := inv.Products
-	for _, q := range []orm.Relation[inv.Product]{p.None(), p.Limit(0)} {
+	for _, q := range []orm.Relation[inv.Product]{orm.RelationOf(p.None()), orm.RelationOf(p.Limit(0))} {
 		for _, invalid := range []bool{false, true} {
 			scope := q
 			if invalid {
-				scope = q.Where(p.Name.Expr().ILike("tea"))
+				scope = q.Where(arel.ColumnOf(p.Name).Expr().ILike("tea"))
 			}
 			opts := record.BatchOptions[inv.Product]{}
 			loaded := scope.FindInBatches(ctx, nil, opts, func([]inv.Product) error { t.Fatal("unexpected loaded page"); return nil })
@@ -165,11 +165,11 @@ func TestEmptyPreloadChecksScopesBeforeClearing(t *testing.T) {
 	rows := []inv.Product{{ID: 1, Category: category, WarehousesThroughPlacements: []inv.Warehouse{{Region: "CA"}}}}
 	// The owner has no category key. A missing reference and an explicitly
 	// empty edge must both reject invalid scopes without issuing SQL.
-	bad := c.Name.Expr().ILike("tea")
+	bad := arel.ColumnOf(c.Name).Expr().ILike("tea")
 	for _, path := range []orm.Preloader[inv.Product]{
 		p.Category.Where(bad),
 		p.Category.None().Where(bad),
-		p.WarehousesThroughPlacements.WhereThrough(inv.Placements.Aisle.Expr().ILike("a")).None(),
+		p.WarehousesThroughPlacements.WhereThrough(arel.ColumnOf(inv.Placements.Aisle).Expr().ILike("a")).None(),
 	} {
 		if err := orm.Preload(ctx, nil, rows, path); err == nil {
 			t.Error("accepted PostgreSQL-only preload filter")
@@ -190,7 +190,7 @@ func TestZeroInventoryPage(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	q := p.Preload(p.Category).Limit(0)
+	q := orm.RelationOf(p).Preload(p.Category).Limit(0)
 	if _, err := q.Take(ctx, nil); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
@@ -204,21 +204,21 @@ func TestZeroInventoryPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	type item struct{ ID int64 }
-	rows, err := orm.Pluck(ctx, nil, arel.SelectInto(q, arel.Into(p.ID, func(i *item) *int64 { return &i.ID })))
+	rows, err := orm.Pluck(ctx, nil, arel.SelectInto(q, arel.Into(arel.NumberOf(p.ID), func(i *item) *int64 { return &i.ID })))
 	if err != nil || rows == nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
-	if max, err := orm.Pick(ctx, nil, arel.Maximum(q, p.ID)); err != nil || max != nil {
+	if max, err := orm.Pick(ctx, nil, arel.Maximum(q, arel.NumberOf(p.ID).Expr())); err != nil || max != nil {
 		t.Fatal(max, err)
 	}
-	count := arel.CountOf(q, p.CategoryID)
+	count := arel.CountOf(q, arel.NumberOf(p.CategoryID))
 	if n, err := orm.Pick(ctx, nil, count); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	if n, err := orm.Pick(ctx, db, arel.Scalar[*inv.Product](count).SelectFrom(p)); err != nil || n != 0 {
+	if n, err := orm.Pick(ctx, db, arel.Scalar[*inv.Product](count).SelectFrom(orm.RelationOf(p))); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	if n, err := orm.Pick(ctx, db, arel.CountOf(q.Limit(3), p.CategoryID)); err != nil || n != 2 {
+	if n, err := orm.Pick(ctx, db, arel.CountOf(q.Limit(3), arel.NumberOf(p.CategoryID))); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
 	bad := q.Where(arel.TextColumn[*inv.Product]("name").ILike("%"))

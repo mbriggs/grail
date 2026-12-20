@@ -8,6 +8,7 @@ import (
 )
 
 const recordPath = "github.com/mbriggs/grail/record"
+const collectionPath = recordPath + "/internal/collection"
 
 func recordPackage(p string) bool {
 	return p == recordPath || p == recordPath+"/core" || p == recordPath+"/sqlite"
@@ -111,11 +112,18 @@ func (c *checker) perKeyRead(sel *ast.SelectorExpr) bool {
 }
 
 func (c *checker) relation(call *ast.CallExpr, sel *ast.SelectorExpr) bool {
-	if c.info == nil || !recordPackage(owner(c.info, sel.Sel)) {
+	p := owner(c.info, sel.Sel)
+	if p != collectionPath && !recordPackage(p) {
 		return false
 	}
-	result, ok := c.info.TypeOf(call).(*types.Named)
-	return ok && result.Obj().Name() == "Relation" && recordPackage(result.Obj().Pkg().Path())
+	// Both adapters expose the same immutable Collection through type aliases.
+	result, ok := types.Unalias(c.info.TypeOf(call)).(*types.Named)
+	if !ok || result.Obj().Pkg() == nil {
+		return false
+	}
+	path := result.Obj().Pkg().Path()
+	return result.Obj().Name() == "Collection" && path == collectionPath ||
+		result.Obj().Name() == "Relation" && recordPackage(path)
 }
 
 func readOperation(name string) bool {

@@ -29,7 +29,7 @@ func TestRails(t *testing.T) {
 	}
 	const turbo = "InJvb21zIg==--178f69c7261e2762db99546300583d93b518e6ae8808bd64cff4d2ff5866c2b4"
 	const modern = "eyJfcmFpbHMiOnsiZGF0YSI6InJvb21zIiwiZXhwIjoiMjA5OS0wMS0wMVQwMDowMDowMC4wMDBaIiwicHVyIjoic3RyZWFtIn19--5824082be2b35eab6ad826f3b853e7517de240fcf526c6e2aa9a765665feec0a"
-	const legacy = "eyJfcmFpbHMiOnsibWVzc2FnZSI6IkluSnZiMjF6SWc9PSIsImV4cCI6IjIwOTktMDEtMDFUMDA6MDA6MDAuMDAwWiIsInB1ciI6InN0cmVhbSJ9fQ==--0eeb79db14343853bdd352691f62b13cd7661c6f6f99b38e66daacd284c7fd39"
+	const nested = "eyJfcmFpbHMiOnsibWVzc2FnZSI6IkluSnZiMjF6SWc9PSIsImV4cCI6IjIwOTktMDEtMDFUMDA6MDA6MDAuMDAwWiIsInB1ciI6InN0cmVhbSJ9fQ==--0eeb79db14343853bdd352691f62b13cd7661c6f6f99b38e66daacd284c7fd39"
 	expiry := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
 	if got, err := plain.Sign("rooms", time.Time{}); err != nil || got != turbo {
 		t.Fatal(got, err)
@@ -40,16 +40,18 @@ func TestRails(t *testing.T) {
 	if _, err := scoped.Verify(turbo); !errtree.Exact(err, ErrInvalid) {
 		t.Fatal(err)
 	}
-	for _, token := range []string{modern, legacy} {
-		if got, _, err := scoped.verify(token, expiry.Add(-time.Millisecond)); err != nil || got != "rooms" {
-			t.Fatal(got, err)
-		}
-		if _, _, err := scoped.verify(token, expiry); !errtree.Exact(err, ErrInvalid) {
-			t.Fatal("not expired", err)
-		}
-		if _, err := plain.Verify(token); !errtree.Exact(err, ErrInvalid) {
-			t.Fatal("purpose ignored", err)
-		}
+	if _, _, err := scoped.verify(nested, expiry.Add(-time.Millisecond)); !errtree.Exact(err, ErrInvalid) {
+		t.Fatal("accepted nested metadata", err)
+	}
+
+	if got, _, err := scoped.verify(modern, expiry.Add(-time.Millisecond)); err != nil || got != "rooms" {
+		t.Fatal(got, err)
+	}
+	if _, _, err := scoped.verify(modern, expiry); !errtree.Exact(err, ErrInvalid) {
+		t.Fatal("not expired", err)
+	}
+	if _, err := plain.Verify(modern); !errtree.Exact(err, ErrInvalid) {
+		t.Fatal("purpose ignored", err)
 	}
 }
 

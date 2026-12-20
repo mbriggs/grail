@@ -63,14 +63,14 @@ try {
     await route.fulfill({response})
   }, {times:1})
   await page.goto(url + "/rooms/2")
-  for (const title of ["Trix archive","Lexxy archive","Mixed archive"]) {
+  for (const title of ["Standalone preview","Mixed preview"]) {
     const article = page.locator("article").filter({hasText:title})
     await article.locator(".og-embed__title").waitFor()
     const links = article.locator("[dir=auto] a")
-    assert.equal(await links.count(), title === "Mixed archive" ? 2 : 1)
+    assert.equal(await links.count(), title === "Mixed preview" ? 2 : 1)
     assert.equal(await article.locator("[dir=auto] .og-embed__title a").count(),1)
-    if (title === "Mixed archive") assert.equal(await article.locator(".mention a img").count(),1)
-    if (title === "Trix archive") {
+    if (title === "Mixed preview") assert.equal(await article.locator(".mention a img").count(),1)
+    if (title === "Standalone preview") {
       await held.promise
       await article.getByRole("button", {name:"Message options"}).click()
       const menu = article.locator("message-actions:popover-open")
@@ -84,11 +84,11 @@ try {
     }
     const edit = page.locator("article lexxy-editor [contenteditable=true]")
     await edit.locator(".og-embed").filter({hasText:title}).waitFor()
-    if (title === "Mixed archive") assert.equal(await edit.locator(".mention").textContent(),"<em>Kevin</em>")
+    if (title === "Mixed preview") assert.equal(await edit.locator(".mention").textContent(),"<em>Kevin</em>")
     await edit.press("Control+Enter")
     await edit.waitFor({state:"detached"})
     await page.reload()
-    if (title === "Mixed archive") assert.equal(await article.locator(".mention").textContent(),"<em>Kevin</em>")
+    if (title === "Mixed preview") assert.equal(await article.locator(".mention").textContent(),"<em>Kevin</em>")
     assert.equal(await article.locator(".og-embed__title a").getAttribute("href"),"https://archive.example/post")
   }
 } finally {

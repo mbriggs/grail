@@ -81,10 +81,10 @@ func (w *writer) parse(source string) (Content, error) {
 		// #nosec G203 -- This fast path escapes the entire text node.
 		return Content{HTML: template.HTML(html.EscapeString(source)), Text: strings.TrimRight(source, "\n")}, nil
 	}
-	return w.parseFragment(source)
+	return w.parseFragment(source, 0)
 }
 
-func (w *writer) parseFragment(source string) (Content, error) {
+func (w *writer) parseFragment(source string, depth int) (Content, error) {
 	parent := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}
 	nodes, err := html.ParseFragment(strings.NewReader(source), parent)
 	if err != nil {
@@ -93,7 +93,7 @@ func (w *writer) parseFragment(source string) (Content, error) {
 	size := min(len(source), 4096)
 	w.text = make([]byte, 0, size)
 	w.markup.Grow(size)
-	root := position{sibling: 1}
+	root := position{sibling: 1, depth: depth}
 	for _, node := range nodes {
 		if err := w.write(node, &root); err != nil {
 			return Content{}, err
@@ -104,7 +104,6 @@ func (w *writer) parseFragment(source string) (Content, error) {
 }
 
 type writer struct {
-	importer   func(Attachment) (string, error)
 	attachment resolveSlot
 	markup     strings.Builder
 	text       []byte
@@ -140,8 +139,10 @@ func (w *writer) children(n *html.Node, p *position) error {
 	return nil
 }
 
+const maxDepth = 100
+
 func (w *writer) write(n *html.Node, parent *position) error {
-	if parent.depth > 100 {
+	if parent.depth > maxDepth {
 		return errors.New("rich text nesting too deep")
 	}
 	if n.Type == html.TextNode {

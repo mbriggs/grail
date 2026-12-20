@@ -14,6 +14,10 @@ func TestBoundFields(t *testing.T) {
 	title := arel.BindText[*post]("title")
 	posts := arel.From[*post]("data", "posts").As("p")
 	users := arel.From[*author]("data", "authors").As("a")
+	joined, _, joinErr := posts.Join(arel.On(id, users.Scope(), owner)).Build()
+	if joinErr != nil || joined == "" {
+		t.Fatal(joined, joinErr)
+	}
 	values := []int64{1, 2}
 	q := arel.Query(posts.Where(
 		id.InQuery(owner.SelectFrom(users.Where(owner.In(values...).Or(owner.Eq(5))))),
@@ -64,6 +68,10 @@ func TestBoundSQLiteFields(t *testing.T) {
 	}
 	if day.SetPtr(nil).Value() != nil || day.SetPtr(&at).Value() != "2026-01-01" {
 		t.Fatal("lost pointer date encoding")
+	}
+	_, refArgs, refErr := q.Where(arel.Ref[*post]("posts", day).Eq(at)).BuildFor(arel.SQLite)
+	if refErr != nil || !reflect.DeepEqual(refArgs, []any{"2026-01-01", "a*", "2026-01-01"}) {
+		t.Fatal(refArgs, refErr)
 	}
 	later := at.AddDate(0, 0, 2)
 	full := arel.SQLiteDateColumn[*post]("day")

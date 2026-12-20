@@ -127,3 +127,25 @@ func TestExpirySharedCapacity(t *testing.T) {
 		}
 	}
 }
+
+func TestExpiryAfterCapacityDrop(t *testing.T) {
+	t.Parallel()
+	db := testdb.Postgres(t, Migrations())
+	ctx := t.Context()
+	q := Queue[int]("mail")
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		check(t, q.EnqueueAllWith(ctx, tx, []int{1, 2, 3}, Options{Concurrency: Concurrency{Key: "account", Limit: 3}}))
+		return q.EnqueueWith(ctx, tx, 4, Options{Concurrency: Concurrency{Key: "account", Limit: 1}, Priority: -1})
+	}))
+	_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET reserved_until=now() WHERE slot IS NOT NULL")
+	check(t, err)
+	for range 3 {
+		_, err = (Dispatcher{BatchSize: 1}).DispatchNext(ctx, db)
+		check(t, err)
+	}
+	var owners []int
+	check(t, db.QueryRow(ctx, "SELECT array_agg(payload::text::int) FROM grail_jobs.pending WHERE slot IS NOT NULL").Scan(&owners))
+	if len(owners) != 1 || owners[0] != 4 {
+		t.Fatal(owners)
+	}
+}

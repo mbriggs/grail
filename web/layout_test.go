@@ -1,12 +1,16 @@
 package web_test
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/view"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -19,40 +23,49 @@ type APIItemsController struct {
 }
 type settingsController struct{ web.Controller }
 
-func available(mask int) func(string) error {
-	return func(name string) error {
-		if name == "layouts/print" || name == "layouts/compact" {
-			return nil
-		}
-		for i, base := range []string{"application", "catalog", "api_items"} {
-			if mask&(1<<i) != 0 && name == "layouts/"+base {
-				return nil
-			}
-		}
-		return fs.ErrNotExist
-	}
-}
-
 func layoutName(t *testing.T, mask int, controller, override string) string {
 	t.Helper()
-	picked, err := layout[APIItemsController](available(mask), controller, override)
+	files := fstest.MapFS{"item.html.grail": {Data: []byte("body")}}
+	for i, name := range []string{"application", "catalog", "api_items", "compact", "print"} {
+		if i >= 3 || mask&(1<<i) != 0 {
+			files["layouts/"+name+".html.grail"] = &fstest.MapFile{Data: []byte(name + ":{{ data }}")}
+		}
+	}
+	page := web.Page("item", func(*APIItemsController, context.Context) (string, error) { return "", nil })
+	for _, choice := range []string{controller, override} {
+		switch choice {
+		case "":
+		case "-":
+			page = page.WithoutLayout()
+		default:
+			page = page.WithLayout("layouts/" + choice)
+		}
+	}
+	var c APIItemsController
+	views, err := web.LoadViews(files, page)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.TrimPrefix(picked, "layouts/")
+	c.Views = views
+	w := httptest.NewRecorder()
+	web.Action(c, page.Run).ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
+	if w.Code != 200 || !strings.HasSuffix(w.Body.String(), "body") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	return strings.TrimSuffix(strings.TrimSuffix(w.Body.String(), "body"), ":")
 }
 
 func TestLayoutPriority(t *testing.T) {
 	run := testcases.Expect(t, 8*3*3)
 	for mask, convention := range []string{"", "application", "catalog", "catalog", "api_items", "api_items", "api_items", "api_items"} {
-		for _, controller := range []string{"", "compact", NoLayout} {
-			for _, override := range []string{"", "print", NoLayout} {
+		for _, controller := range []string{"", "compact", "-"} {
+			for _, override := range []string{"", "print", "-"} {
 				run(fmt.Sprintf("%d/controller=%s/response=%s", mask, controller, override), func(t *testing.T) {
 					want := convention
 					for _, choice := range []string{controller, override} {
 						switch choice {
 						case "":
-						case NoLayout:
+						case "-":
 							want = ""
 						default:
 							want = choice
@@ -69,7 +82,7 @@ func TestLayoutPriority(t *testing.T) {
 
 func TestSharedLayoutParent(t *testing.T) {
 	type shared struct{ *CatalogController }
-	if _, err := layout[shared](available(7), "", NoLayout); err == nil {
+	if _, err := view.ControllerLayout[shared, web.Controller](nil); err == nil {
 		t.Fatal("accepted shared request state during binding")
 	}
 }
@@ -79,20 +92,25 @@ func TestAmbiguousLayout(t *testing.T) {
 		web.Controller
 		CatalogController
 	}
-	if _, err := layout[ambiguousController](available(7), "", ""); err == nil {
+	if _, err := view.ControllerLayout[ambiguousController, web.Controller](nil); err == nil {
 		t.Fatal("layout selected by field order")
 	}
 }
 
 func TestLayoutFallback(t *testing.T) {
-	l, err := layout[settingsController](available(1), "", "")
+	l, err := view.ControllerLayout[settingsController, web.Controller](func(name string) error {
+		if name == "layouts/application" {
+			return nil
+		}
+		return fs.ErrNotExist
+	})
 	if err != nil || l != "layouts/application" {
 		t.Fatalf("fallback %v %v", l, err)
 	}
-	for _, pair := range [][2]string{{"absent", ""}, {"compact", "absent"}} {
-		if _, err := layout[settingsController](available(1), pair[0], pair[1]); err == nil {
-			t.Fatalf("accepted %q", pair)
-		}
+	files := fstest.MapFS{"item.html.grail": {Data: []byte("body")}}
+	page := web.Page("item", func(*settingsController, context.Context) (string, error) { return "", nil }).WithLayout("layouts/absent")
+	if _, err := web.LoadViews(files, page); err == nil {
+		t.Fatal("accepted missing layout")
 	}
 }
 
@@ -123,8 +141,8 @@ end
 	out := testcases.RailsFixture(t, []string{"actionpack", "actionview", "activesupport"}, nil, "-e", ruby)
 	var want strings.Builder
 	for mask := range 8 {
-		for _, controller := range []string{"", "compact", NoLayout} {
-			for _, override := range []string{"", "print", NoLayout} {
+		for _, controller := range []string{"", "compact", "-"} {
+			for _, override := range []string{"", "print", "-"} {
 				if name := layoutName(t, mask, controller, override); name != "" {
 					want.WriteString(name + ":")
 				}

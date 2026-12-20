@@ -50,7 +50,7 @@ A plain handler mounted directly on the router never passes through this control
 
 ## Publish the catalog {#public-reads}
 
-For this shop, assume anyone may read product names and stock levels. Add this method to `web/controllers/products_controller.go`. The file already imports the web package.
+For this shop, assume anyone may read product names and stock levels. Add this method to `web/controllers/products/products_controller.go`. The file already imports the web package.
 
 ```go
 func (*ProductsController) Filters() web.Filters[*ProductsController] {
