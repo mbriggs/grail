@@ -2331,3 +2331,8 @@ github.com/mbriggs/grail/record.TestServerTimeoutRecovery
 github.com/mbriggs/grail/web.TestStalledRequestBody
 github.com/mbriggs/grail/arel.TestStatementTrees
 github.com/mbriggs/grail/recordgen.TestModelGraphs
+github.com/mbriggs/grail/mailer.TestCaptureParity
+github.com/mbriggs/grail/mailbox.TestReceiptParity
+github.com/mbriggs/grail/migrate.TestMigrationParity
+github.com/mbriggs/grail/internal/testdb.TestCommitParity
+github.com/mbriggs/grail/tools/testlog.TestParityProof

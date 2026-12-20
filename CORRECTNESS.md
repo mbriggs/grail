@@ -171,6 +171,16 @@ inventory, the [live comparisons](tools/testlog/references.txt), or both.
 The full list is embedded in testlog so it can outgrow command-line limits.
 Add a new standalone test at the end of the inventory and refresh the
 [verification matrix](VERIFICATION_MATRIX.md).
+
+For a shared PostgreSQL and SQLite contract, add `parity=TestName` in
+[contracts.txt](tools/testlog/contracts.txt). Run both adapters in direct
+`Postgres` and `SQLite` subtests of that parent. [Testlog](tools/testlog/parity.go)
+requires one pass from each engine every time the parent runs. A second
+PostgreSQL pass cannot make up for a missing SQLite run. The
+[delivery](mailer/parity_test.go) and [mailbox](mailbox/parity_test.go)
+suites drop a real commit acknowledgement on each engine and verify the
+durable result before retrying.
+
 Full mode expands the required set and runs `go vet`, the repository-wide
 race suite and the CRAP gate. All three modes check package-qualified test names through [testlog](tools/testlog/main.go),
 attaching each package's `shuffle=SEED` directly to its summary and failure lines.

@@ -1,7 +1,7 @@
 actioncable transport=TestHTTP2RequiresUpgrade fault=TestBlockedStreamShutdown model=TestStreamSchedule formal=Socket,Switch fuzz leak
 arel pg=TestOperatorResults,TestStatementTrees sqlite=TestForeignKeyAffinity,TestStatementTrees model=TestStatementTrees fuzz
-cable pg=TestPostgresLog sqlite=TestSQLiteLog fault=TestCloseDuringRead model=TestCursorSchedule formal=Retention fuzz leak
-cache pg=TestPostgresShards sqlite=TestSQLiteShards fault=TestConditionalWriteReply model=TestVersionSchedule formal=Refresh fuzz leak
+cable pg=TestPostgresLog sqlite=TestSQLiteLog parity=TestCursorSchedule fault=TestCloseDuringRead model=TestCursorSchedule formal=Retention fuzz leak
+cache pg=TestPostgresShards sqlite=TestSQLiteShards parity=TestConditionalWriteReply fault=TestConditionalWriteReply model=TestVersionSchedule formal=Refresh fuzz leak
 cache/memory sqlite=TestPrivateConnections fault=TestCanceledOpen
 calendar fuzz
 cmd/grail pg=TestSchemaOutput fuzz leak
@@ -65,20 +65,20 @@ internal/sqlitefile
 internal/sqlitejob sqlite=TestBusyAcknowledgement fault=TestLostFailure formal=Lease
 internal/sqlrow sqlite=TestManagedScanRejectsRawBytes fault=TestRollbackReply
 internal/testcases
-internal/testdb pg=TestEphemeralPoolIsolation sqlite=TestSQLiteReplyDriver fault=TestAdvisoryCleanup
+internal/testdb pg=TestEphemeralPoolIsolation sqlite=TestSQLiteReplyDriver parity=TestCommitParity fault=TestAdvisoryCleanup
 internal/view fuzz
 internal/wirejson
-job pg=TestTransactionalPerformHook sqlite=job/sqlite.TestTransactionalPerformHook fault=TestJobCommitReply crash=TestWorkerCrashRecovery model=TestLeaseSchedule formal=Admission fuzz leak
+job pg=TestTransactionalPerformHook sqlite=job/sqlite.TestTransactionalPerformHook parity=TestWorkerCrashRecovery,TestCapacitySchedule fault=TestJobCommitReply crash=TestWorkerCrashRecovery model=TestLeaseSchedule formal=Admission fuzz leak
 job/sqlite sqlite=TestTransactionalDelivery fault=job.TestWorkerCrashRecovery model=job.TestCapacitySchedule
-mailbox pg=TestReceiptLifecycle sqlite=TestSQLiteReceiptLifecycle fault=TestRelayCommitReply transport=TestRelayHeaderMultiplicity fuzz leak
+mailbox pg=TestReceiptLifecycle sqlite=TestSQLiteReceiptLifecycle parity=TestReceiptParity fault=TestRelayCommitReply transport=TestRelayHeaderMultiplicity fuzz leak
 mailer transport=TestRelaySubmission fault=TestRelayHandshakeCancellation fuzz leak
-mailer/deliveries pg=mailer.TestCapture sqlite=mailer.TestSQLiteCapture fault=mailer.TestSQLiteDeliveryAck
+mailer/deliveries pg=mailer.TestCapture sqlite=mailer.TestSQLiteCapture parity=mailer.TestCaptureParity fault=mailer.TestSQLiteDeliveryAck
 mailer/preview
-migrate pg=TestRestoreBookkeeping sqlite=TestSQLiteRestoreBookkeeping binary=TestSnapshotConnectionOptions fuzz fault=TestSQLiteAtomicityAndLocking crash=TestPostgresMigrationCrash,TestSQLiteMigrationCrash model=TestPostgresMigrationSchedule,TestSQLiteMigrationSchedule
+migrate pg=TestRestoreBookkeeping sqlite=TestSQLiteRestoreBookkeeping binary=TestSnapshotConnectionOptions fuzz parity=TestMigrationParity fault=TestSQLiteAtomicityAndLocking crash=TestPostgresMigrationCrash,TestSQLiteMigrationCrash model=TestPostgresMigrationSchedule,TestSQLiteMigrationSchedule
 model
 params fuzz
 publichttp transport=TestPinnedRedirect fault=TestStalledResponse,TestRequestHandshakeCancellation fuzz leak
-record pg=TestPostgresHistories sqlite=TestSQLiteHistories fault=TestTransactionReply,TestInterruptedCommit,TestServerTimeoutRecovery model=TestEditorSchedule leak
+record pg=TestPostgresHistories sqlite=TestSQLiteHistories parity=TestEditorSchedule fault=TestTransactionReply,TestInterruptedCommit,TestServerTimeoutRecovery model=TestEditorSchedule leak
 record/core fault=TestLookupFailures
 record/internal/assoc
 record/internal/batch
@@ -90,7 +90,7 @@ record/sqlite sqlite=TestRelationSQL fault=TestDeferredCommitReply fuzz leak
 recordgen pg=TestPostgresTypedQueries sqlite=TestSQLiteTypedQueries model=TestModelGraphs fuzz
 report
 richtext fuzz
-schema pg=TestInspect sqlite=schema/sqlite.TestInspectManagedSavepoint fault=TestInspectCancellation
+schema pg=TestInspect sqlite=schema/sqlite.TestInspectManagedSavepoint parity=TestInspectCancellation fault=TestInspectCancellation
 schema/sqlite sqlite=TestInspectManagedSavepoint fuzz
 signed fuzz
 storage fuzz crash=TestDiskUploadCrash fault=TestDiskPublication

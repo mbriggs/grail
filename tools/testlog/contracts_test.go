@@ -51,7 +51,7 @@ func TestVerificationContracts(t *testing.T) {
 					t.Fatal(field)
 				}
 				value = "yes"
-			case "pg", "sqlite", "transport", "fault", "crash", "binary", "formal", "model":
+			case "pg", "sqlite", "parity", "transport", "fault", "crash", "binary", "formal", "model":
 				if value == "" {
 					t.Fatal(field)
 				}
@@ -65,15 +65,15 @@ func TestVerificationContracts(t *testing.T) {
 	// Required roles are independent of the evidence names. Deleting the
 	// last suite and regenerating the matrix must not silently drop a gate.
 	for role, members := range map[string]string{
-		"pg sqlite fault": "record job cache cable migrate schema mailbox mailer/deliveries internal/testdb",
-		"sqlite fault":    "internal/sqlrow internal/sqlitejob",
-		"transport leak":  "web actioncable publichttp webpush mailer mailbox internal/fault",
-		"binary":          "storage/media migrate",
-		"fault":           "internal/sourcefile storage examples/campfire/chat web webpush publichttp actioncable mailer internal/fault",
-		"crash":           "job migrate internal/sourcefile examples/sqlite examples/campfire/web examples/campfire/chat storage",
-		"model":           "actioncable arel cache cable examples/campfire/chat job job/sqlite migrate record recordgen",
-		"fuzz":            "actioncable arel cable cache calendar cmd/grail examples/campfire/imports examples/campfire/opengraph examples/sqlite internal/errtree internal/formkey internal/forwarded internal/keycmp internal/keyring internal/localpath internal/mailid internal/view job mailbox mailer migrate params publichttp record/sqlite recordgen richtext schema/sqlite signed storage web webpush",
-		"formal":          "actioncable cable cache internal/sqlitejob job",
+		"pg sqlite parity fault": "record job cache cable migrate schema mailbox mailer/deliveries internal/testdb",
+		"sqlite fault":           "internal/sqlrow internal/sqlitejob",
+		"transport leak":         "web actioncable publichttp webpush mailer mailbox internal/fault",
+		"binary":                 "storage/media migrate",
+		"fault":                  "internal/sourcefile storage examples/campfire/chat web webpush publichttp actioncable mailer internal/fault",
+		"crash":                  "job migrate internal/sourcefile examples/sqlite examples/campfire/web examples/campfire/chat storage",
+		"model":                  "actioncable arel cache cable examples/campfire/chat job job/sqlite migrate record recordgen",
+		"fuzz":                   "actioncable arel cable cache calendar cmd/grail examples/campfire/imports examples/campfire/opengraph examples/sqlite internal/errtree internal/formkey internal/forwarded internal/keycmp internal/keyring internal/localpath internal/mailid internal/view job mailbox mailer migrate params publichttp record/sqlite recordgen richtext schema/sqlite signed storage web webpush",
+		"formal":                 "actioncable cable cache internal/sqlitejob job",
 	} {
 		for pkg := range strings.FieldsSeq(members) {
 			for layer := range strings.FieldsSeq(role) {
@@ -122,12 +122,10 @@ func TestVerificationContracts(t *testing.T) {
 				}
 			default:
 				for entry := range strings.SplitSeq(value, ",") {
-					owner, name, qualified := strings.Cut(entry, ".")
-					if !qualified {
-						owner, name = pkg, entry
-					}
-					if !tests[owner+"."+name] || !required.required[testKey{modulePrefix + owner, name}] {
-						t.Errorf("%s %s needs required test %s.%s", pkg, key, owner, name)
+					test := contractTest(pkg, entry)
+					owner := strings.TrimPrefix(test.Package, modulePrefix)
+					if !tests[owner+"."+test.Test] || !required.required[test] {
+						t.Errorf("%s %s needs required test %s.%s", pkg, key, owner, test.Test)
 					}
 				}
 			}
@@ -360,12 +358,12 @@ func checkMatrix(t *testing.T, packages []string, manifest map[string]suite, tar
 	}
 	var b strings.Builder
 	b.WriteString("# Verification matrix\n\n")
-	fmt.Fprintf(&b, "All %d packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Crash marks a required test that restarts after abrupt process exit. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). The Controls column counts [negative controls](tools/mutations/cases.json) by the package changed. Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.\n\n", len(packages))
+	fmt.Fprintf(&b, "All %d packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Parity requires a shared suite whose PostgreSQL and SQLite subtests both pass on each run. Crash marks a required test that restarts after abrupt process exit. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). The Controls column counts [negative controls](tools/mutations/cases.json) by the package changed. Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.\n\n", len(packages))
 	b.WriteString("See [verification commands](CORRECTNESS.md) and the [evidence and limitations](docs/archive/COVERAGE-HISTORY.md). Refresh with `GRAIL_UPDATE_MATRIX=1 go test ./tools/testlog -run '^TestVerificationContracts$' -count=1`.\n\n")
 	// The delimiter row must have exactly as many columns as the header.
 	// Use the same list for every row, including the folded packages.
 	layers := []struct{ key, title string }{
-		{"pg", "PG"}, {"sqlite", "SQLite"}, {"fault", "Fault"}, {"crash", "Crash"},
+		{"pg", "PG"}, {"sqlite", "SQLite"}, {"parity", "Parity"}, {"fault", "Fault"}, {"crash", "Crash"},
 		{"transport", "Transport"}, {"binary", "Binary"}, {"fuzz", "Fuzz"},
 		{"leak", "Leak"}, {"model", "Model"}, {"formal", "Formal"},
 	}

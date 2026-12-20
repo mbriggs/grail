@@ -13,8 +13,6 @@ import (
 	"testing"
 )
 
-const modulePrefix = "github.com/mbriggs/grail/"
-
 type listedPackage struct {
 	Dir, ImportPath                                   string
 	Imports, Deps, GoFiles, TestGoFiles, XTestGoFiles []string

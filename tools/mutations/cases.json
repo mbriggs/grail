@@ -64,6 +64,7 @@
   ["tools/crap/main.go", "tools/crap.TestReport", "newGap || len(s.violations)", "false && newGap || len(s.violations)", "err=<nil> output="],
   ["tools/crap/main.go", "tools/crap.TestReportWriteFailures", "s.load); err != nil", "s.load); err == io.EOF", "write failure on \"functions,\""],
   ["tools/testlog/layouts_test.go", "tools/testlog.TestVerificationContracts", "got := layoutFields(t, file, name)", "got := layoutFields(t, file, name); slices.Reverse(got)", "cable/messages.go Message field order changed from"],
+  ["tools/testlog/main.go", "tools/testlog.TestParityProof", "c.observeEngine(e.testKey)", "", "accepted=true want false"],
   ["tools/testlog/reference.go", "tools/testlog.TestReferenceCounts", "if req.required[use.testKey]", "if req.required[use.testKey] && use.variable != \"GRAIL_RAILS_ROOT\"", "cross-engine test lacks GRAIL_RAILS_ROOT"],
   ["web/client_errors.go", "web.TestClientErrors", "err != nil && !errtree.Single(err, nil)", "err != nil && false", "lost input failure"],
   ["web/client_errors.go", "web.TestClientErrors", "if !errtree.Single(err, nil) {", "if err == nil {", "misclassified failure"],

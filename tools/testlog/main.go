@@ -39,6 +39,7 @@ type checker struct {
 	running    map[testKey]bool
 	seeds      map[string]string
 	seen       map[testKey]int
+	pairs      map[testKey]engineCounts
 	req        requirements
 	passed     int
 	failed     int
@@ -151,6 +152,7 @@ func checkWith(in io.Reader, out io.Writer, getenv func(string) string, req requ
 		running:     map[testKey]bool{},
 		seeds:       map[string]string{},
 		seen:        map[testKey]int{},
+		pairs:       pairedSuites(req.required),
 	}
 	dec := jsontext.NewDecoder(in)
 	for {
@@ -229,6 +231,7 @@ func (c *checker) handlePass(e testEvent) {
 		c.passed++
 		return
 	}
+	c.observeEngine(e.testKey)
 	if c.req.required[e.testKey] {
 		c.seen[e.testKey]++
 	}
@@ -326,6 +329,9 @@ func (c *checker) verifyRequirements() error {
 	}
 	if failed {
 		return fmt.Errorf("testlog: required verification checks failed")
+	}
+	if len(c.pairs) > 0 {
+		c.report("%d paired suites passed on PostgreSQL and SQLite per run\n", len(c.pairs))
 	}
 	c.report("%d required tests passed per run, %d run(s)\n", len(req.required), req.repeat)
 	return c.writeErr
