@@ -35,7 +35,7 @@ for _, tooMany := range []string{"501", "4294967296"} {
 }
 ```
 
-Run the same test again. Expect `PATCH returned 303, want 422`. The form submits a POST, and Grail applies the `_method` override before the request reaches the controller. The shop still accepts 501 units. The test leaves your development inventory alone.
+Run the same test again. Expect `POST returned 303, want 422`. The test client reports the POST it sent. Grail reads `_method` and follows the PATCH route to `Update`. The redirect tells you the shop accepted 501 units.
 
 ## Make the rule pass {#capacity}
 

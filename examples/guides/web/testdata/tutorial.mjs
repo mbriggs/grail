@@ -313,7 +313,7 @@ function checkCapacity() {
     writeFileSync(test,source.replace(anchor,anchor+"\n"+extra))
     const before=spawnSync("sh",["-ec",single],{cwd:app,env,encoding:"utf8"})
     assert.equal(before.status,1,before.stderr)
-    assert.match(before.stdout,/PATCH returned 303, want 422/)
+    assert.match(before.stdout,/POST returned 303, want 422/)
     const model=join(app,"domain/product.go")
     const product=readFileSync(model,"utf8")
     assert.ok(product.includes("return errs"))
