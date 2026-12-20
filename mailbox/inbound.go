@@ -76,7 +76,7 @@ func reportFailure(ctx context.Context, source string, cause error, fields repor
 
 // A bounce only settles a delivery when no other failure needs a retry.
 func bounceOnly(err error) bool {
-	return errtree.Single(err, func(cause error) bool { return cause == ErrBounce })
+	return errtree.Only(err, ErrBounce)
 }
 
 // Check the top-level MIME declaration before handing the raw body to

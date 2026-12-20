@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 func TestRecipientNames(t *testing.T) {
@@ -26,7 +28,7 @@ func TestRecipientCharset(t *testing.T) {
 			t.Fatal(key, err)
 		}
 		for _, field := range []string{"=?windows-1252?Q?a=0Ab?= <help@example.org>", "=?unknown?Q?name?= <help@example.org>"} {
-			if got, err := Recipients(mail.Header{key: {field}, "Cc": {"other@example.org"}}); err != ErrBounce || got != nil {
+			if got, err := Recipients(mail.Header{key: {field}, "Cc": {"other@example.org"}}); !errtree.Exact(err, ErrBounce) || got != nil {
 				t.Fatal(key, err)
 			}
 		}
@@ -46,7 +48,7 @@ func FuzzRecipients(f *testing.F) {
 		h := mail.Header{key: {field}}
 		single, err := Recipients(h)
 		if err != nil {
-			if single != nil || err != ErrBounce {
+			if single != nil || !errtree.Exact(err, ErrBounce) {
 				t.Fatal("partial input accepted")
 			}
 		} else {
@@ -66,7 +68,7 @@ func FuzzRecipients(f *testing.F) {
 			h["To"] = []string{"before@example.org"}
 		}
 		combined, combinedErr := Recipients(h)
-		if combinedErr != err || err != nil && combined != nil {
+		if !errtree.Exact(combinedErr, err) || err != nil && combined != nil {
 			t.Fatal("changed validity after adding a recipient")
 		}
 		if err == nil {
@@ -90,7 +92,7 @@ func FuzzRecipients(f *testing.F) {
 			if repeatErr != nil || !slices.EqualFunc(repeated, append(single, single...), func(a, b *mail.Address) bool { return *a == *b }) {
 				t.Fatal("forwarding order lost")
 			}
-		} else if repeatErr != ErrBounce || repeated != nil {
+		} else if !errtree.Exact(repeatErr, ErrBounce) || repeated != nil {
 			t.Fatal("ambiguous recipient accepted")
 		}
 	})

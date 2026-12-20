@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 )
@@ -91,7 +92,7 @@ func TestRecipients(t *testing.T) {
 		}
 		got, err := Recipients(msg.Header)
 		if tc.addresses == nil {
-			if got != nil || err != ErrBounce {
+			if got != nil || !errtree.Exact(err, ErrBounce) {
 				t.Errorf("%q returned a partial or ambiguous route", tc.header)
 			}
 			continue

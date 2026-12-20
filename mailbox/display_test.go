@@ -145,6 +145,7 @@ func deskMessage(t *testing.T, width int) []byte {
 	// The second ticket has a Shift_JIS HTML alternative alongside
 	// a UTF-8 text body. Keep a short placeholder clear of soft line breaks.
 	if width == 2 {
+		// #nosec G203 -- Only the fixed MIME fixture changes encoding. The renderer must still strip its active tags.
 		msg.HTML = template.HTML(strings.Replace(markup, "茶", "X", 1))
 	}
 	raw, err := msg.Encode(time.Unix(0, 0))

@@ -17,18 +17,58 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
+type relayTrace struct {
+	Statuses []int
+	Sources  [][]byte
+}
+
+func TestRelayHistory(t *testing.T) {
+	welcome := []byte("Message-ID: <welcome@shop.test>\r\nTo: user@shop.test\r\n\r\nHello")
+	invalid := []byte("Message-ID: <bytes@shop.test>\r\nTo: user@shop.test\r\n\r\n\xff")
+	exerciseRelay(t, welcome, invalid)
+}
+
 func TestRailsRelay(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	ctx, db := t.Context(), database(t)
-	files := filepath.Join(root, "actionmailbox/test/fixtures/files")
+	files, err := os.OpenRoot(filepath.Join(root, "actionmailbox/test/fixtures/files"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer testcases.Close(t, files)
 	fixture := func(name string) []byte {
 		t.Helper()
-		data, err := os.ReadFile(filepath.Join(files, name))
-		if err != nil {
-			t.Fatal(err)
+		data, readErr := files.ReadFile(name)
+		if readErr != nil {
+			t.Fatal(readErr)
 		}
 		return data
 	}
+	dsn, input, got := exerciseRelay(t, fixture("welcome.eml"), fixture("invalid_utf.eml"))
+	cmd := testcases.Ruby(t.Context(), append(railsMailboxArgs(root), "testdata/relay.rb")...)
+	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+dsn)
+	data, err := json.Marshal(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd.Stdin = bytes.NewReader(data)
+	var rails relayTrace
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatal(err, stderr.String())
+	}
+	if decodeErr := json.Unmarshal(out, &rails); decodeErr != nil {
+		t.Fatal(decodeErr)
+	}
+	if !slices.Equal(got.Statuses, rails.Statuses) || !slices.EqualFunc(got.Sources, rails.Sources, bytes.Equal) {
+		t.Fatalf("Grail %v receipts=%d, Rails %v receipts=%d", got.Statuses, len(got.Sources), rails.Statuses, len(rails.Sources))
+	}
+}
+
+func exerciseRelay(t *testing.T, welcome, invalid []byte) (string, [][]any, relayTrace) {
+	t.Helper()
+	ctx, db := t.Context(), database(t)
 	relay := Relay{DB: db, Password: "secret", MaxBytes: 1 << 20}
 	sqliteDB := sqliteMailbox(t)
 	sqliteRelay := SQLiteRelay{DB: sqliteDB, Password: relay.Password, MaxBytes: relay.MaxBytes}
@@ -52,13 +92,12 @@ func TestRailsRelay(t *testing.T) {
 		}
 	}
 	const mime = "message/rfc822"
-	welcome := fixture("welcome.eml")
 	post("", mime, welcome)
 	post("wrong", mime, welcome)
 	post("secret", "text/plain", welcome)
 	sources := [][]byte{
 		welcome,
-		fixture("invalid_utf.eml"),
+		invalid,
 		[]byte("To: ada@example.org\r\n\r\nno id"),
 		append(bytes.Clone(welcome), '!'), // Same Message-ID, different checksum.
 	}
@@ -66,34 +105,21 @@ func TestRailsRelay(t *testing.T) {
 		post("secret", mime, source)
 		post("secret", mime, source)
 	}
-	cmd := testcases.Ruby(ctx, append(railsMailboxArgs(root), "testdata/relay.rb")...)
-	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
-	data, err := json.Marshal(input)
-	if err != nil {
-		t.Fatal(err)
+	wantStatuses := []int{401, 401, 415}
+	for range sources {
+		wantStatuses = append(wantStatuses, 204, 204)
 	}
-	cmd.Stdin = bytes.NewReader(data)
-	var rails struct {
-		Statuses []int
-		Sources  [][]byte
-	}
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatal(err, stderr.String())
-	}
-	if decodeErr := json.Unmarshal(out, &rails); decodeErr != nil {
-		t.Fatal(decodeErr)
+	if !slices.Equal(statuses, wantStatuses) {
+		t.Fatalf("relay returned %v, want %v", statuses, wantStatuses)
 	}
 	var stored [][]byte
 	var jobs int
-	err = db.QueryRow(ctx, `SELECT array_agg(r.source ORDER BY j.id), count(j.id)
+	err := db.QueryRow(ctx, `SELECT array_agg(r.source ORDER BY j.id), count(j.id)
 		FROM grail_mailbox.inbound_emails r FULL JOIN grail_jobs.pending j ON j.payload=to_jsonb(r.id)
 		AND j.queue=$1 AND r.status='pending'`, string(route)).Scan(&stored, &jobs)
 	equal := func(a, b [][]byte) bool { return slices.EqualFunc(a, b, bytes.Equal) }
-	if err != nil || !slices.Equal(statuses, rails.Statuses) || !equal(stored, sources) || !equal(stored, rails.Sources) || jobs != len(sources) {
-		t.Fatalf("Grail %v receipts=%d jobs=%d, Rails %v receipts=%d: %v", statuses, len(stored), jobs, rails.Statuses, len(rails.Sources), err)
+	if err != nil || !equal(stored, sources) || jobs != len(sources) {
+		t.Fatalf("PostgreSQL receipts=%d jobs=%d, want %d: %v", len(stored), jobs, len(sources), err)
 	}
 	rows, err := sqliteDB.QueryContext(ctx, `SELECT r.source FROM grail_mailbox_inbound_emails r
  FULL JOIN grail_jobs_pending j ON CAST(j.payload AS TEXT)=CAST(r.id AS TEXT)
@@ -114,18 +140,18 @@ func TestRailsRelay(t *testing.T) {
 		}
 		sqliteSources = append(sqliteSources, raw)
 	}
-	if err := rows.Err(); err != nil || !equal(sqliteSources, rails.Sources) {
+	if err := rows.Err(); err != nil || !equal(sqliteSources, sources) {
 		t.Fatal("SQLite source or job mismatch", len(sqliteSources), err)
 	}
 
 	router := Router{}
-	for i, want := range rails.Sources {
+	for i, want := range sources {
 		calls := 0
 		check := func(ctx context.Context) error {
 			calls++
 			receipt, ok := Current(ctx)
 			if !ok || receipt.ID <= 0 || !bytes.Equal(receipt.Source(), want) {
-				t.Errorf("source %d differs from Action Mailbox", i)
+				t.Errorf("source %d differs from the submitted message", i)
 			}
 			return nil
 		}
@@ -139,6 +165,7 @@ func TestRailsRelay(t *testing.T) {
 			t.Fatalf("source %d reached %d handlers", i, calls)
 		}
 	}
+	return db.Config().ConnString(), input, relayTrace{Statuses: statuses, Sources: stored}
 }
 
 func railsMailboxArgs(root string) []string {
