@@ -127,6 +127,7 @@ func checkServerGroup(t *testing.T, dir, mode string, args ...string) {
 	if mode == "ignored" {
 		args = append([]string{"sh", "-c", `trap '' CHLD; exec "$@"`, "sh"}, args...)
 	}
+	// #nosec G204 -- The fixture runs this test binary or its local launcher with fixed arguments.
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_SERVER_GROUP=1", "GRAIL_DEBUG_ERRORS=1", "GOWORK=off", "GRAIL_ADDR=127.0.0.1:0")
@@ -145,11 +146,12 @@ func checkServerGroup(t *testing.T, dir, mode string, args ...string) {
 	children := map[string]int{}
 	defer func() {
 		if cmd.ProcessState == nil {
+			// On an early assertion failure any of these processes may already be gone.
 			for _, pid := range children {
-				syscall.Kill(pid, syscall.SIGKILL)
+				_ = syscall.Kill(pid, syscall.SIGKILL)
 			}
-			cmd.Process.Kill()
-			cmd.Wait()
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
 		}
 	}()
 	lines := bufio.NewScanner(out)

@@ -5,8 +5,11 @@ package main
 import (
 	"bufio"
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -21,7 +24,17 @@ func TestDevelopmentReload(t *testing.T) {
 		main()
 		os.Exit(0)
 	}
-	dir := t.TempDir()
+	app, query, read := queryApp(t)
+	dir := app.dir
+	db, openErr := sql.Open("sqlite", app.path("shop.db"))
+	if openErr != nil {
+		t.Fatal(openErr)
+	}
+	_, createErr := db.ExecContext(t.Context(), "CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+	if err := db.Close(); err != nil || createErr != nil {
+		t.Fatal(createErr, err)
+	}
+	query("-- name: lookupLabel :one\nSELECT missing_name FROM items")
 	write := func(path, src string) {
 		t.Helper()
 		if err := os.WriteFile(filepath.Join(dir, path), []byte(src), 0600); err != nil {
@@ -32,13 +45,20 @@ func TestDevelopmentReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	write("go.mod", "module demo\n")
-	write("main.go", serverFixture)
+	write("main.go", serverFixture+"\nvar _ = missingVariable\n")
 	write("jobs/main.go", serverFixture)
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
 	defer cancel()
+	for env, args := range map[string][]string{"production": nil, "development": {"--no-reload"}} {
+		app.env = map[string]string{"GRAIL_ENV": env, "GOWORK": "off", "GRAIL_ADDR": ""}
+		failure := app.server(ctx, args)
+		if _, ok := errors.AsType[*exec.ExitError](failure); !ok {
+			t.Fatalf("%s %v: expected a compiler failure, got %v", env, args, failure)
+		}
+	}
 	cmd := testcases.Reexec(ctx, "-test.run=^TestDevelopmentReload$")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GRAIL_RELOAD_FIXTURE=1", "GRAIL_ENV=", "GOWORK=off", "GRAIL_ADDR=")
+	cmd.Env = append(os.Environ(), "GRAIL_RELOAD_FIXTURE=1", "GRAIL_ENV=", "GOWORK=off", "GRAIL_ADDR=", "DATABASE_URL=", "GRAIL_SQLITE_PATH=shop.db")
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)
@@ -77,6 +97,32 @@ func TestDevelopmentReload(t *testing.T) {
 		}
 		return pids
 	}
+	// Start on two broken files. The same CLI must watch the repair without
+	// starting either child or claiming a previous build is still serving.
+	waitForRepair := func(detail string) {
+		t.Helper()
+		var output strings.Builder
+		for {
+			line := next()
+			output.WriteString(line + "\n")
+			if strings.HasPrefix(line, "app ") || strings.HasPrefix(line, "worker ") || strings.Contains(line, "keeping previous") {
+				t.Fatal(output.String())
+			}
+			if strings.Contains(line, "waiting for a source edit") {
+				if !strings.Contains(output.String(), detail) {
+					t.Fatalf("missing %q in %s", detail, output.String())
+				}
+				return
+			}
+		}
+	}
+	waitForRepair("missing_name")
+	query("-- name: lookupLabel :one\nSELECT name FROM items")
+	waitForRepair("missingVariable")
+	if !strings.Contains(read(), "func lookupLabel(") {
+		t.Fatal("SQL repair did not regenerate the query")
+	}
+	write("main.go", serverFixture)
 	before := ready()
 	write("main.go", "package main\nfunc main(\n")
 	for {

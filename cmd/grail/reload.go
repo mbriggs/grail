@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-
 	"time"
 )
 
@@ -79,49 +78,80 @@ func (b serverBuild) wait() error {
 	return err
 }
 
-func (c cli) watchServer(ctx context.Context, dir, addr, worker string, files sourceTree, current serverBuild) error {
+func (b serverBuild) drain() error {
+	if b.stop == nil {
+		return nil // Still waiting for the first successful build.
+	}
+	b.stop()
+	return b.wait()
+}
+
+func (c cli) watchServer(ctx context.Context, dir, addr, worker string) error {
+	files, err := c.serverSources()
+	if err != nil {
+		return err
+	}
+	// Windows locks the executable while it runs. Alternate two build directories.
+	slot := "a"
+	var current serverBuild
+	for {
+		build, snapshot, err := c.rebuildServer(ctx, filepath.Join(dir, slot), addr, worker)
+		if snapshot != nil {
+			files = snapshot
+		}
+		if err != nil {
+			if ctx.Err() != nil {
+				return current.drain()
+			}
+			if fatal := current.buildFailure(err, files, snapshot == nil); fatal != nil {
+				return fatal
+			}
+		} else if build.done != nil {
+			if drainErr := current.drain(); drainErr != nil || ctx.Err() != nil {
+				build.stop()
+				return drainErr
+			}
+			current = build
+			current.start()
+			slot = nextBuildSlot(slot)
+		}
+		files, err = c.waitForEdit(ctx, current, files)
+		if files == nil {
+			return err
+		}
+	}
+}
+
+func (b serverBuild) buildFailure(err error, files sourceTree, generation bool) error {
+	if b.done != nil {
+		fmt.Fprintln(os.Stderr, "keeping previous build:", err)
+		return nil
+	}
+	// Source edits can repair invalid SQL and compiler errors. Report setup
+	// failures such as a missing tool or a non-executable package directly.
+	if _, compiler := errors.AsType[*exec.ExitError](err); len(files) == 0 || !generation && !compiler {
+		return err
+	}
+	fmt.Fprintln(os.Stderr, "waiting for a source edit before starting:", err)
+	return nil
+}
+
+func (c cli) waitForEdit(ctx context.Context, current serverBuild, files sourceTree) (sourceTree, error) {
 	timer := time.NewTicker(250 * time.Millisecond)
 	defer timer.Stop()
-	// Windows locks the executable while it runs. Alternate two build directories.
-	slot := "b"
 	var pending sourceTree
 	for {
 		select {
 		case err := <-current.done:
-			return current.waitRemaining(err)
+			return nil, current.waitRemaining(err)
 		case <-ctx.Done():
-			current.stop()
-			return current.wait()
+			return nil, current.drain()
 		case <-timer.C:
 			next, stable := c.stableSources(files, pending)
-			if !stable {
-				pending = next
-				continue
+			if stable {
+				return next, nil
 			}
-			files, pending = next, nil
-			replacement, snapshot, ok := c.rebuildServer(ctx, filepath.Join(dir, slot), addr, worker)
-			files = chooseSnapshot(snapshot, files)
-			if !ok {
-				continue
-			}
-			// An edit during a slow build should not trigger two restarts.
-			latest, err := c.serverSources()
-			if err != nil || !maps.Equal(latest, files) {
-				replacement.stop()
-				pending = latest
-				if err != nil {
-					fmt.Fprintln(os.Stderr, err)
-				}
-				continue
-			}
-			current.stop()
-			if err := current.wait(); err != nil || ctx.Err() != nil {
-				replacement.stop()
-				return err
-			}
-			slot = nextBuildSlot(slot)
-			current = replacement
-			current.start()
+			pending = next
 		}
 	}
 }
@@ -137,24 +167,26 @@ func buildInput(name string) bool {
 	if strings.HasPrefix(name, ".") || strings.HasSuffix(name, "_test.go") {
 		return false
 	}
-	if !strings.HasSuffix(name, ".go") && name != "queries.sql" && name != "go.mod" && name != "go.sum" && name != "grail.json" {
-		return false
-	}
-	return true
+	return strings.HasSuffix(name, ".go") || name == "queries.sql" || name == "go.mod" || name == "go.sum" || name == "grail.json"
 }
 
 // Both binaries must build before the healthy pair is interrupted.
-func (c cli) rebuildServer(ctx context.Context, dir, addr, worker string) (serverBuild, sourceTree, bool) {
+func (c cli) rebuildServer(ctx context.Context, dir, addr, worker string) (serverBuild, sourceTree, error) {
 	snapshot, err := c.refreshedSources(ctx)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "keeping previous build:", err)
-		return serverBuild{}, nil, false
+		return serverBuild{}, nil, err
 	}
 	replacement, err := c.compileServer(ctx, dir, addr, worker, true)
-	if err != nil && ctx.Err() == nil {
-		fmt.Fprintln(os.Stderr, "keeping previous build:", err)
+	if err != nil {
+		return serverBuild{}, snapshot, err
 	}
-	return replacement, snapshot, err == nil
+	// Coalesce edits made during generation or compilation, including startup.
+	latest, err := c.serverSources()
+	if err != nil || !maps.Equal(latest, snapshot) {
+		replacement.stop()
+		return serverBuild{}, snapshot, err
+	}
+	return replacement, snapshot, nil
 }
 
 func (b serverBuild) waitRemaining(err error) error {
@@ -162,13 +194,6 @@ func (b serverBuild) waitRemaining(err error) error {
 		err = errors.Join(err, <-b.done)
 	}
 	return err
-}
-
-func chooseSnapshot(snapshot, previous sourceTree) sourceTree {
-	if snapshot == nil {
-		return previous
-	}
-	return snapshot
 }
 
 func (c cli) stableSources(files, pending sourceTree) (sourceTree, bool) {

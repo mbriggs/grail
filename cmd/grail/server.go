@@ -77,28 +77,25 @@ func (c cli) server(ctx context.Context, args []string) error {
 	return c.runServer(ctx, net.JoinHostPort(host, strconv.Itoa(port)), worker, reload)
 }
 
-func (c cli) runServer(ctx context.Context, addr, worker string, reload bool) error {
+func (c cli) runServer(ctx context.Context, addr, worker string, reload bool) (result error) {
 	tmp, err := os.MkdirTemp("", "grail-server-")
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(tmp)
-	var files sourceTree
-	if reload {
-		files, err = c.refreshedSources(ctx)
-		if err != nil {
-			return err
+	defer func() {
+		if cleanupErr := os.RemoveAll(tmp); cleanupErr != nil {
+			result = errors.Join(result, cleanupErr)
 		}
+	}()
+	if reload {
+		return c.watchServer(ctx, tmp, addr, worker)
 	}
-	build, err := c.compileServer(ctx, filepath.Join(tmp, "a"), addr, worker, reload)
+	build, err := c.compileServer(ctx, filepath.Join(tmp, "a"), addr, worker, false)
 	if err != nil {
 		return err
 	}
 	build.start()
-	if !reload {
-		return build.wait()
-	}
-	return c.watchServer(ctx, tmp, addr, worker, files, build)
+	return build.wait()
 }
 
 func (c cli) compileServer(ctx context.Context, tmp, addr, worker string, reload bool) (serverBuild, error) {
@@ -134,6 +131,7 @@ func (c cli) buildServer(ctx context.Context, path, pkg string) (*exec.Cmd, erro
 	if runtime.GOOS == "windows" {
 		path += ".exe"
 	}
+	// #nosec G204 -- Fixed go build arguments, private output path and either "." or a validated ./worker package.
 	build := exec.CommandContext(ctx, "go", "build", "-o", path, pkg)
 	build.Dir = c.dir
 	build.Env = c.environ()

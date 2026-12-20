@@ -305,6 +305,7 @@ github.com/mbriggs/grail/cmd/grail.TestLintPartialLayout
 github.com/mbriggs/grail/cmd/grail.TestCommandHelp
 github.com/mbriggs/grail/cmd/grail.TestServerAddress
 github.com/mbriggs/grail/cmd/grail.TestServerGroup
+github.com/mbriggs/grail/cmd/grail.TestDevelopmentReload
 github.com/mbriggs/grail/cmd/grail.TestSQLiteLauncherEnvironment
 github.com/mbriggs/grail/cmd/grail.TestSQLiteBeforeNew
 github.com/mbriggs/grail/cmd/grail.TestCopyUsage
