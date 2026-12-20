@@ -75,29 +75,34 @@ func failure(w http.ResponseWriter, r, current *http.Request, err error) {
 			return
 		}
 	}
-	if single {
-		if errors.Is(err, ErrInvalidJSON) {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		if errors.Is(err, ErrUnsupportedMediaType) {
-			w.WriteHeader(http.StatusUnsupportedMediaType)
-			return
-		}
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			http.Error(w, "Request too large.", http.StatusRequestEntityTooLarge)
-			return
-		}
-		if errors.Is(err, sql.ErrNoRows) {
-			if !writeErrorPage(w, r, http.StatusNotFound) {
-				http.NotFound(w, r)
-			}
-			return
-		}
+	if single && clientError(w, r, err) {
+		return
 	}
 	reportRequest(r, current, err)
 	if !writeErrorPage(w, r, http.StatusInternalServerError) {
 		http.Error(w, "Could not complete the request. Please try again.", http.StatusInternalServerError)
 	}
+}
+
+func clientError(w http.ResponseWriter, r *http.Request, err error) bool {
+	if errors.Is(err, ErrInvalidJSON) {
+		w.WriteHeader(http.StatusBadRequest)
+		return true
+	}
+	if errors.Is(err, ErrUnsupportedMediaType) {
+		w.WriteHeader(http.StatusUnsupportedMediaType)
+		return true
+	}
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		http.Error(w, "Request too large.", http.StatusRequestEntityTooLarge)
+		return true
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		if !writeErrorPage(w, r, http.StatusNotFound) {
+			http.NotFound(w, r)
+		}
+		return true
+	}
+	return false
 }

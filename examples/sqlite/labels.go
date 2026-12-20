@@ -25,18 +25,12 @@ func OpenLabels(ctx context.Context, path string) (cache.SQLite, error) {
 	return cache.SQLite{DB: db, Namespace: "labels:v2"}, nil
 }
 
-// LabelCache supplies a fresh view for one request, whether labels live in
-// one SQLite file or several.
-type LabelCache interface {
-	Local() cache.Local
-}
-
 var label = template.Must(template.New("label").Parse(`<strong>{{.Name}}</strong> ({{.InventoryCount}} in stock)`))
 
 // ProductLabel renders a committed product snapshot. The namespace tracks
 // template changes and the lock version tracks changes to product data.
-func ProductLabel(ctx context.Context, store LabelCache, product inventory.Product) ([]byte, error) {
-	printer := labelPrinter{store: cache.Typed(store.Local(), cache.Text[string]{})}
+func ProductLabel(ctx context.Context, store cache.Store, product inventory.Product) ([]byte, error) {
+	printer := labelPrinter{store: cache.Typed(store, cache.Text[string]{}).Local()}
 	html, err := printer.print(ctx, product)
 	if err != nil {
 		return nil, err

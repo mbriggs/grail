@@ -54,6 +54,9 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 	defer db.Close()
+	return runStore(db, args, out)
+}
+func runStore(db *pgxpool.Pool, args []string, out io.Writer) error {
 	if len(args) > 0 {
 		ctx := context.Background()
 		switch args[0] {

@@ -25,7 +25,11 @@ func TestRailsInventoryTimestamps(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	db.SetMaxOpenConns(1)
 	_, err = db.ExecContext(ctx, `CREATE TABLE products (
 	  id INTEGER PRIMARY KEY, name TEXT, inventory_count INTEGER,
@@ -47,9 +51,9 @@ func checkTimestampBoundary(t *testing.T, ctx context.Context, db *sql.DB) {
 	}
 	match := func(at time.Time) {
 		t.Helper()
-		got, err := p.Where(p.ID.Eq(1), p.UpdatedAt.Eq(at)).First(ctx, db)
-		if err != nil || !got.UpdatedAt.Equal(at) {
-			t.Errorf("lookup %v: got %v, %v", at, got.UpdatedAt, err)
+		got, readErr := p.Where(p.ID.Eq(1), p.UpdatedAt.Eq(at)).First(ctx, db)
+		if readErr != nil || !got.UpdatedAt.Equal(at) {
+			t.Errorf("lookup %v: got %v, %v", at, got.UpdatedAt, readErr)
 		}
 	}
 	match(product.UpdatedAt)

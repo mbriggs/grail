@@ -106,8 +106,8 @@ func TestProductFinders(t *testing.T) {
 		t.Fatal(firstPage, probe.calls)
 	}
 	probe.calls = 0
-	if _, err := page.Limit(0).Preload(p.Subscribers).First(ctx, probe); !errors.Is(err, pgx.ErrNoRows) || probe.calls != 0 {
-		t.Fatal(err, probe.calls)
+	if _, findErr := page.Limit(0).Preload(p.Subscribers).First(ctx, probe); !errors.Is(findErr, pgx.ErrNoRows) || probe.calls != 0 {
+		t.Fatal(findErr, probe.calls)
 	}
 	// B4, B2, C5. Do not extend this page to include C1.
 	for i, want := range map[int]int64{0: 4, 1: 2, 2: 5, -1: 5, -2: 2, -3: 4} {

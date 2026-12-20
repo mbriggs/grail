@@ -53,7 +53,7 @@ func storeSource(ctx context.Context, db *pgx.Conn, tables []schema.Table) ([]by
 		return nil, err
 	}
 	return recordgen.PostgreSQL.SourceWithQueries("inventory", tables, recordgen.QueryFile{
-		Text:     string(text),
+		Dir: "inventory", Text: string(text),
 		Describe: func(sql string) (recordgen.Description, error) { return querydescribe.Postgres(ctx, db, sql) },
 	})
 }

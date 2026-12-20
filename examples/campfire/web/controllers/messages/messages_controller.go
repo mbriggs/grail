@@ -148,10 +148,14 @@ func authorizeEdit(ctx context.Context, db *sql.DB, ref chat.MessageRef) (web.Re
 	return nil, nil
 }
 
+func emptyMessage(input messageInput[*multipart.FileHeader]) bool {
+	return input.Body == nil && input.Attachment == nil
+}
+
 func (c *MessagesController) withDraft(ctx context.Context, save controllers.SaveDraft) (web.Response, error) {
 	r := c.Request
 	input, detach, err := readMessage(r)
-	if err != nil || len(input.ClientID) > 128 || input.Body == nil && input.Attachment == nil && !detach {
+	if err != nil || len(input.ClientID) > 128 || emptyMessage(input) && !detach {
 		return web.Head(400), nil
 	}
 	draft := chat.Draft{ClientMessageID: input.ClientID, Detach: detach}

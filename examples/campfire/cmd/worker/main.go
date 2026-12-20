@@ -46,6 +46,9 @@ func run(args []string) error {
 		return err
 	}
 	defer db.Close()
+	return runQueues(ctx, db, concurrency, check)
+}
+func runQueues(ctx context.Context, db *sql.DB, concurrency int, check bool) error {
 	config, err := settings.Load()
 	if err != nil {
 		return err

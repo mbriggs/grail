@@ -14,17 +14,17 @@ import (
 
 // LabelSheet prints labels in the requested order. Repeat a product ID for
 // additional copies. Mount on GET /labels inside the inventory application.
-func LabelSheet(shop *sql.DB, labels LabelCache) http.Handler {
+func LabelSheet(shop *sql.DB, labels cache.Store) http.Handler {
 	return labelSheet(shop, labels, nil)
 }
 
 // EncryptedLabelSheet requires a dedicated cache namespace and application
 // keys shared across requests. An unreadable label fails the entire sheet.
-func EncryptedLabelSheet(shop *sql.DB, labels LabelCache, keys cache.Keyring) http.Handler {
+func EncryptedLabelSheet(shop *sql.DB, labels cache.Store, keys cache.Keyring) http.Handler {
 	return labelSheet(shop, labels, &keys)
 }
 
-func labelSheet(shop *sql.DB, labels LabelCache, keys *cache.Keyring) http.Handler {
+func labelSheet(shop *sql.DB, labels cache.Store, keys *cache.Keyring) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
 		raw := r.URL.Query()["id"]
@@ -59,7 +59,7 @@ func labelSheet(shop *sql.DB, labels LabelCache, keys *cache.Keyring) http.Handl
 			byID[key] = product
 			versions[key] = strconv.FormatInt(product.LockVersion, 10)
 		}
-		values := cache.Typed(labels.Local(), cache.Text[string]{})
+		values := cache.Typed(labels, cache.Text[string]{}).Local()
 		if keys != nil {
 			values = values.Encrypted(*keys)
 		}

@@ -39,7 +39,7 @@ func exerciseSheet(t *testing.T, sharded bool) {
 		t.Fatal(err)
 	}
 	defer labels.DB.Close()
-	var backend LabelCache = labels
+	var backend cache.Store = labels
 	var east cache.SQLite
 	if sharded {
 		east, err = OpenLabels(ctx, filepath.Join(dir, "east.db"))

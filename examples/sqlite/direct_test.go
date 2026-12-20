@@ -367,3 +367,10 @@ func TestRailsPhotoCaptions(t *testing.T) {
 		t.Fatalf("Grail %q Rails %s (%v)", got, out, err)
 	}
 }
+
+func TestMissingPhotoConflict(t *testing.T) {
+	req := &http.Request{PostForm: url.Values{"product[photo_attributes][id]": {"7"}}}
+	if _, status := photoAttributes(req, false); status != http.StatusConflict {
+		t.Fatalf("stale photo edit returned %d", status)
+	}
+}

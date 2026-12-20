@@ -219,3 +219,10 @@ func TestServerTimeouts(t *testing.T) {
 		t.Setenv(key, "")
 	}
 }
+
+func TestInvalidStartupTimeout(t *testing.T) {
+	t.Setenv("HTTP_READ_TIMEOUT", "invalid")
+	if err := run(); err == nil || !strings.Contains(err.Error(), "HTTP_READ_TIMEOUT") {
+		t.Fatal(err)
+	}
+}

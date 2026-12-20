@@ -158,6 +158,9 @@ func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {
 		e.reserveRemote(w, r, edit, upload)
 		return
 	}
+	e.reserveLocal(w, r, edit, upload)
+}
+func (e photoEditor) reserveLocal(w http.ResponseWriter, r *http.Request, edit photoEdit, upload storage.DirectUpload) {
 	photo, err := e.reserve()
 	if err != nil {
 		web.Failure(w, r, err)
@@ -286,6 +289,10 @@ func (e photoEditor) save(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(422)
 		return
 	}
+	e.savePhoto(w, r, edit, attrs, name, existing)
+}
+func (e photoEditor) savePhoto(w http.ResponseWriter, r *http.Request, edit photoEdit, attrs photoChanges, name string, existing bool) {
+	id := edit.Product
 	ctx := r.Context()
 	link, err := sqlite.Transaction(ctx, e.DB, func(tx *sqlite.Tx) (string, error) {
 		p := inventory.Products

@@ -78,67 +78,88 @@ func browserSystem(agent string) string {
 	return ""
 }
 
+type browserTokens struct {
+	chrome, firefox, opera, version string
+	webkit, safari                  bool
+}
+
 func browserProduct(agent string, display bool) (string, string) {
-	var chrome, firefox, opera, version string
-	var webkit, safari bool
+	var products browserTokens
 	for field := range strings.FieldsSeq(agent) {
 		name, number, ok := strings.Cut(field, "/")
 		if !ok {
 			continue
 		}
-		switch name {
-		case "Edge", "Edg", "EdgA", "EdgiOS":
-			if display {
-				return "Edge", number
-			}
-			if name == "Edge" {
+		if product, done := browserOverride(name, display); done {
+			if product == "" {
 				return "", ""
 			}
-		case "FxiOS":
-			if display {
-				return "Firefox", number
-			}
-		case "Vivaldi", "MicroMessenger":
-			if display && name == "Vivaldi" {
-				return "Vivaldi", number
-			}
-			return "", ""
+			return product, number
+		}
+		switch name {
 		case "Chrome", "CriOS":
-			chrome = number
+			products.chrome = number
 		case "HeadlessChrome":
-			// Rails omits this product from its version check. For help
+			// Rails omits this product from its products.version check. For help
 			// text it identifies Chrome despite the trailing Safari token.
 			if display {
-				chrome = number
+				products.chrome = number
 			}
 		case "Firefox":
-			firefox = number
+			products.firefox = number
 		case "OPR":
-			opera = number
+			products.opera = number
 		case "AppleWebKit":
-			webkit = true
+			products.webkit = true
 		case "Safari":
-			safari = true
+			products.safari = true
 		case "Version":
-			version = number
+			products.version = number
 		}
 	}
+	return products.identify(agent, display)
+}
+
+// Some products identify themselves after a compatible browser. The
+// display name and the product used for version checks can differ.
+func browserOverride(name string, display bool) (string, bool) {
+	switch name {
+	case "Edge", "Edg", "EdgA", "EdgiOS":
+		if display {
+			return "Edge", true
+		}
+		return "", name == "Edge"
+	case "FxiOS":
+		return "Firefox", display
+	case "Vivaldi":
+		if display {
+			return name, true
+		}
+		return "", true
+	case "MicroMessenger":
+		return "", true
+	}
+	return "", false
+}
+
+func (products browserTokens) identify(agent string, display bool) (string, string) {
+
 	switch {
-	case opera != "":
-		return "Opera", opera
+	case products.opera != "":
+		return "Opera", products.opera
 	case strings.HasPrefix(agent, "Opera/"):
-		return "Opera", version
-	case chrome != "":
-		return "Chrome", chrome
-	case (webkit || display && safari) && !strings.Contains(agent, "Android"):
-		if version == "" {
+		return "Opera", products.version
+	case products.chrome != "":
+		return "Chrome", products.chrome
+	case (products.webkit || display && products.safari) && !strings.Contains(agent, "Android"):
+		if products.version == "" {
 			if ios := iosVersion.FindStringSubmatch(agent); ios != nil {
-				version = strings.ReplaceAll(ios[1], "_", ".")
+				products.version = strings.ReplaceAll(ios[1], "_", ".")
 			}
 		}
-		return "Safari", version
-	case firefox != "":
-		return "Firefox", firefox
+		return "Safari", products.version
+	case products.firefox != "":
+		return "Firefox", products.firefox
 	}
 	return "", ""
 }

@@ -46,7 +46,7 @@ func TestThumbnail(t *testing.T) {
 			t.Fatal("missing preview")
 		}
 		w := httptest.NewRecorder()
-		req := httptest.NewRequest("GET", "/", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 		req.Header.Set("Range", "bytes=1-5")
 		preview(w, req)
 		_, format, _ := image.DecodeConfig(bytes.NewReader(in))

@@ -26,12 +26,12 @@ func (c *productActions) index(context.Context) (Response, error) {
 }
 
 func TestRequireID(t *testing.T) {
-	original := httptest.NewRequest("GET", "/99", nil)
+	original := httptest.NewRequestWithContext(t.Context(), "GET", "/99", nil)
 	original.SetPathValue("id", "99")
 	base := productActions{Controller{Request: original}}
 	actions := BindActions(base, Methods[*productActions]{Index: (*productActions).index, Show: WithID((*productActions).read)})
 	for _, id := range []string{"", "0", "-1", "abc", "9223372036854775808", "42"} {
-		r := httptest.NewRequest("GET", "/?id=17", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/?id=17", nil)
 		r.SetPathValue("id", id)
 		w := httptest.NewRecorder()
 		actions.Show(w, r)
@@ -54,7 +54,7 @@ func BenchmarkRouteFilter(b *testing.B) {
 	actions := BindActions(productActions{}, Methods[*productActions]{Show: WithID((*productActions).read)})
 	for _, id := range []string{"42", "bad"} {
 		b.Run(id, func(b *testing.B) {
-			r := httptest.NewRequest("GET", "/", nil)
+			r := httptest.NewRequestWithContext(b.Context(), "GET", "/", nil)
 			r.SetPathValue("id", id)
 			b.ReportAllocs()
 			for b.Loop() {
@@ -72,7 +72,7 @@ func TestControllerQuery(t *testing.T) {
 	// The Show binding would return 404 for the missing path ID if reached.
 	actions := BindActions(productActions{}, Methods[*productActions]{Show: WithID((*productActions).read)})
 	for _, raw := range []string{"before=%ZZ", "before=3&after=%", "key=1;key=2", "%ff=x", "name=one&name=%ff", "%00=val", "key=%00"} {
-		r := httptest.NewRequest("GET", "/?"+raw, nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/?"+raw, nil)
 		w := httptest.NewRecorder()
 		actions.Show(w, r)
 		if w.Code != 400 || w.Body.Len() != 0 {
@@ -80,7 +80,7 @@ func TestControllerQuery(t *testing.T) {
 		}
 	}
 	for _, raw := range []string{"q=red+tea&id=1&id=2&extra=a%3Bb", ""} {
-		r := httptest.NewRequest("POST", "/?"+raw, nil)
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/?"+raw, nil)
 		r.SetPathValue("id", "7")
 		r.PostForm = map[string][]string{"id": {"8"}}
 		w := httptest.NewRecorder()
@@ -128,7 +128,7 @@ func TestWithID(t *testing.T) {
 	}{
 		{"/bad", "bad", 403}, {"/bad?allowed&id=42", "bad", 404}, {"/42?allowed&id=3", "42", 204},
 	} {
-		r := httptest.NewRequest("DELETE", tc.path, nil)
+		r := httptest.NewRequestWithContext(t.Context(), "DELETE", tc.path, nil)
 		r.SetPathValue("id", tc.id)
 		r.PostForm = map[string][]string{"id": {"4"}}
 		w := httptest.NewRecorder()

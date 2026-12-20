@@ -76,7 +76,7 @@ func TestFormPagesJoinedConflict(t *testing.T) {
 	stale := errors.New("stale row")
 	pages := web.FormPages("products", func(*editController, context.Context, int64) (int, error) { return 0, nil }, func(web.FormTarget, int, *http.Request) (web.Form[int], int) { return web.Form[int]{}, 0 }).WithConflict(stale)
 	failure := errors.Join(stale, errors.New("storage unavailable"))
-	if response, err := pages.AfterWrite(web.Head(204), failure); err != failure || response != nil {
+	if response, err := pages.AfterWrite(web.Head(204), failure); !errors.Is(err, failure) || response != nil {
 		t.Fatal("conflict masked another error", err)
 	}
 }

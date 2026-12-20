@@ -132,6 +132,9 @@ func (g Gallery) attachUpload(ctx context.Context, tx *sqlite.Tx, id, version in
 	if (edit.Remote != nil) != (g.Bucket != nil) {
 		return "", errGallery
 	}
+	return g.createUpload(ctx, tx, id, edit)
+}
+func (g Gallery) createUpload(ctx context.Context, tx *sqlite.Tx, id int64, edit photoEdit) (string, error) {
 	f := inventory.GalleryPhotos
 	preview := f.Preview.Null()
 	if edit.Remote != nil {
@@ -149,7 +152,7 @@ func (g Gallery) attachUpload(ctx context.Context, tx *sqlite.Tx, id, version in
 		return "", err
 	}
 	key := "gallery-" + rand.Text()
-	_, err = f.Create(ctx, tx, f.AccessToken.Set(key), f.ProductID.Set(id), f.BlobKey.Set(edit.Key), f.Filename.Set(edit.Filename), preview)
+	_, err := f.Create(ctx, tx, f.AccessToken.Set(key), f.ProductID.Set(id), f.BlobKey.Set(edit.Key), f.Filename.Set(edit.Filename), preview)
 	if err != nil {
 		return "", err
 	}

@@ -135,22 +135,26 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 			rejectToken(w)
 			return
 		}
-		if r.Method == http.MethodPost {
-			if len(r.PostForm["_method"]) > 1 || r.MultipartForm != nil && len(r.MultipartForm.File["_method"]) != 0 {
-				http.Error(w, "Invalid method.", http.StatusBadRequest)
-				return
-			}
-			switch method := r.PostForm.Get("_method"); method {
-			case "PATCH", "PUT", "DELETE":
-				r.Method = method
-			case "":
-			default:
-				http.Error(w, "Invalid method.", 400)
-				return
-			}
+		if r.Method == http.MethodPost && !applyFormMethod(r) {
+			http.Error(w, "Invalid method.", http.StatusBadRequest)
+			return
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), csrfKey{}, mask(token))))
 	}))
+}
+
+func applyFormMethod(r *http.Request) bool {
+	if len(r.PostForm["_method"]) > 1 || r.MultipartForm != nil && len(r.MultipartForm.File["_method"]) != 0 {
+		return false
+	}
+	switch method := r.PostForm.Get("_method"); method {
+	case "PATCH", "PUT", "DELETE":
+		r.Method = method
+	case "":
+	default:
+		return false
+	}
+	return true
 }
 
 func csrfSecret(r *http.Request) []byte {

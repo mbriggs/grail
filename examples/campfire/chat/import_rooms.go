@@ -86,7 +86,10 @@ func (h history) destination(ctx context.Context, tx *sqlite.Tx, r imports.Room)
 	} else {
 		change.Users = []int64{creator}
 	}
-	if change.Type == Open && r.General {
+	return change.importRoom(ctx, tx, creator, r.General)
+}
+func (change RoomChange) importRoom(ctx context.Context, tx *sqlite.Tx, creator int64, general bool) (int64, error) {
+	if change.Type == Open && general {
 		original, err := Rooms.First(ctx, tx)
 		if err != nil {
 			return 0, err

@@ -91,12 +91,12 @@ func TestBulkPartialIndex(t *testing.T) {
 	}
 	// The batch supplies no ID. Only RETURNING identifies the existing product.
 	check(t, record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
-		rows, err := inv.Products.UpsertAll(ctx, tx, []record.Row[inv.Product]{{p.Name.Set("Tea"), p.InventoryCount.Set(8)}}, opts)
-		if err != nil {
-			return err
+		rows, upsertErr := inv.Products.UpsertAll(ctx, tx, []record.Row[inv.Product]{{p.Name.Set("Tea"), p.InventoryCount.Set(8)}}, opts)
+		if upsertErr != nil {
+			return upsertErr
 		}
-		_, err = p.Touch(ctx, tx, rows[0].ID, rows[0].LockVersion, record.TouchOptions[inv.Product]{Time: &old})
-		return err
+		_, upsertErr = p.Touch(ctx, tx, rows[0].ID, rows[0].LockVersion, record.TouchOptions[inv.Product]{Time: &old})
+		return upsertErr
 	}))
 	got, err := inv.Products.Find(ctx, db, changed.ID)
 	check(t, err)
