@@ -55,7 +55,7 @@ func TestPostgresCacheFailures(t *testing.T) {
 			default:
 				tx, err := db.Begin(ctx)
 				check(t, err)
-				defer testdb.Rollback(t, tx)
+				defer testdb.RollbackContext(ctx, t, tx)
 				_, err = tx.Exec(ctx, "LOCK TABLE grail_cache.entries, grail_cache.counters IN ACCESS EXCLUSIVE MODE")
 				check(t, err)
 				setting := "lock_timeout"

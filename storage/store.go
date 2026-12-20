@@ -24,6 +24,6 @@ type Store interface {
 
 // ObjectInfo describes a published original. ETag is empty on local disk.
 type ObjectInfo struct {
-	Size int64
 	ETag string
+	Size int64
 }

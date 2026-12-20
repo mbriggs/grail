@@ -73,7 +73,7 @@ func checkStore(t *testing.T, store storage.Store, key string) {
 
 func checkRejected(t *testing.T, ctx context.Context, store storage.Store, key string, want error) {
 	t.Helper()
-	if store.Owns(key) != (want == context.Canceled) {
+	if store.Owns(key) != errors.Is(want, context.Canceled) {
 		t.Fatal(key)
 	}
 	if _, err := store.Put(ctx, key, []byte("invalid")); !errors.Is(err, want) {

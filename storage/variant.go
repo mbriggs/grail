@@ -15,10 +15,10 @@ import (
 // the transform changes. Limit bounds each file read and the published bytes.
 // Workers optionally shares a process-wide budget with upload decoders.
 type Variant struct {
-	Name      string
-	Limit     int64
 	Workers   *semaphore.Weighted
 	Transform func([]byte) ([]byte, error)
+	Name      string
+	Limit     int64
 }
 
 // Variant serves a cache hit without reserving a worker. Concurrent misses
@@ -51,8 +51,8 @@ func (d Disk) Variant(ctx context.Context, key string, v Variant) ([]byte, error
 	if err != nil {
 		return nil, err
 	}
-	if err := ctx.Err(); err != nil {
-		return nil, err
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return nil, ctxErr
 	}
 	created, err := d.Publish(key, v.Name, bytes.NewReader(data), v.Limit, nil)
 	if err != nil {

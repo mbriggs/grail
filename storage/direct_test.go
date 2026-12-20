@@ -94,10 +94,10 @@ func TestUploadHeaders(t *testing.T) {
 		t.Fatal(err)
 	}
 	var reply struct {
-		Verify bool `json:"verify"`
 		Direct struct {
 			Headers map[string]string `json:"headers"`
 		} `json:"direct_upload"`
+		Verify bool `json:"verify"`
 	}
 	if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
 		t.Fatal(err)
