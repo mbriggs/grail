@@ -38,6 +38,22 @@ highlight.registerLanguage("grail", h => ({
   }],
 }))
 
+// In queries.sql the leading comments declare a Go function. Keep its
+// signature distinct from both SQL comments and the inputs in the query.
+const sql = highlight.getLanguage("sql")
+highlight.registerLanguage("sql", h => h.inherit(sql, {
+  contains: [
+    {
+      match: [/^-- name:/, /[ \t]+/, /\w+/, /[ \t]+/, /:\w+/],
+      scope: {1:"meta", 3:"title.function", 5:"keyword"},
+    },
+    {begin: /^-- (?:params|result):/, beginScope: "meta", end: /$/, subLanguage: "go"},
+    {scope: "variable", match: /(?<![:@\w])(?:[:@][A-Za-z_]\w*|\$[1-9]\d*)/},
+    {scope: "keyword", match: /\b(?:LIMIT|OFFSET)\b/},
+    ...sql.contains,
+  ],
+}))
+
 const bash = highlight.getLanguage("bash")
 highlight.registerLanguage("bash", h => h.inherit(bash, {
   contains: [
