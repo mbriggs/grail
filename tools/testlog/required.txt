@@ -1194,3 +1194,4 @@ github.com/mbriggs/grail/job.TestLeaseSchedule
 github.com/mbriggs/grail/internal/mailid.TestContentIDLimit
 github.com/mbriggs/grail/cache/memory.TestPrivateConnections
 github.com/mbriggs/grail/cache/memory.TestCanceledOpen
+github.com/mbriggs/grail/internal/catalogsql.TestConflictTargetRetainsPartialIndexPredicate

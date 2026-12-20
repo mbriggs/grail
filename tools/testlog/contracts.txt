@@ -44,6 +44,7 @@ examples/store/inventory
 examples/store/locale
 examples/store/web
 examples/store/web/controllers
+internal/catalogsql
 internal/errtree fuzz
 internal/formkey fuzz
 internal/forwarded fuzz
