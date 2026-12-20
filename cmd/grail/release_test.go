@@ -112,6 +112,19 @@ func TestReleasedShop(t *testing.T) {
 
 const firstRelease, secondRelease = "v0.0.0-rc.1", "v0.0.0-rc.2"
 
+func shopCommand(t *testing.T, name string, args ...string) *exec.Cmd {
+	t.Helper()
+	switch name {
+	case "go":
+		return testcases.GoCommand(t.Context(), args...)
+	case "bin/grail":
+		return testcases.GrailCommand(t.Context(), args...)
+	default:
+		t.Fatalf("unknown shop command %q", name)
+		return nil
+	}
+}
+
 func releasedShop(t *testing.T, backend string, env []string) {
 	root := t.TempDir()
 	args := []string{"go", "run", frameworkModule + "/cmd/grail@" + firstRelease, "new"}
@@ -126,7 +139,7 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	dir := root
 	run := func(args ...string) string {
 		t.Helper()
-		cmd := exec.CommandContext(t.Context(), args[0], args[1:]...)
+		cmd := shopCommand(t, args[0], args[1:]...)
 		cmd.Dir, cmd.Env = dir, env
 		out, err := cmd.CombinedOutput()
 		if err != nil {
@@ -136,6 +149,7 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	}
 	run(append(args, "--module", "example.com/shop", "shop")...)
 	dir = filepath.Join(root, "shop")
+	shop := sourceRoot(t, dir)
 	checkVersion := func(v string) {
 		t.Helper()
 		if got := run("go", "list", "-m", "-f", "{{.Version}} {{if .Replace}}replaced{{end}}", frameworkModule); got != v {
@@ -153,8 +167,8 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	run("bin/grail", "g", "scaffold", "Product", "name:string", "inventory_count:integer")
 	run("bin/grail", "g", "install", "job")
 	run("bin/grail", "db:prepare")
-	controller := filepath.Join(dir, "web", "controllers", "products_controller.go")
-	src, err := os.ReadFile(controller)
+	const controller = "web/controllers/products_controller.go"
+	src, err := shop.ReadFile(controller)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,15 +176,15 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	if edited == string(src) {
 		t.Fatal("missing product heading")
 	}
-	if err := os.WriteFile(controller, []byte(edited), 0644); err != nil {
+	if err := shop.WriteFile(controller, []byte(edited), 0600); err != nil {
 		t.Fatal(err)
 	}
 	for _, file := range []string{"release_" + backend, "release_mail"} {
-		probe, err := os.ReadFile("testdata/" + file + ".go")
+		probe, err := readSource("testdata", file+".go")
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(dir, file+"_test.go"), probe, 0644); err != nil {
+		if err := shop.WriteFile(file+"_test.go", probe, 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -244,7 +258,7 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	checkShopBinaries(t, backend, run)
 	tests := installGuide(t, dir, backend)
 	checkVersion(secondRelease)
-	if got, err := os.ReadFile(controller); err != nil || string(got) != edited {
+	if got, err := shop.ReadFile(controller); err != nil || string(got) != edited {
 		t.Fatalf("upgrade changed the customized controller: %v", err)
 	}
 	checkImports()
@@ -314,17 +328,17 @@ func installGuide(t *testing.T, dir, backend string) []string {
 func installExample(t *testing.T, source, heading, dest string) {
 	t.Helper()
 	code := guideBlock(t, source, heading, "go")
-	if err := os.MkdirAll(filepath.Dir(dest), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(dest), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(dest, []byte(code+"\n"), 0644); err != nil {
+	if err := os.WriteFile(dest, []byte(code+"\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func guideBlock(t *testing.T, source, heading, language string) string {
 	t.Helper()
-	guide, err := os.ReadFile(source)
+	guide, err := readSource(filepath.Dir(source), filepath.Base(source))
 	if err != nil {
 		t.Fatal(err)
 	}

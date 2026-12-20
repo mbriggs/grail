@@ -36,7 +36,7 @@ func TestReferenceCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, run := range map[string]func(context.Context, ...string) *exec.Cmd{
-		"ruby": Ruby, "node": Node, "go": GoCommand, current: Reexec,
+		"ruby": Ruby, "node": Node, "go": GoCommand, "bin/grail": GrailCommand, current: Reexec,
 	} {
 		cmd := run(t.Context(), "path with spaces", "one argument")
 		if cmd.WaitDelay <= 0 || !slices.Equal(cmd.Args, []string{name, "path with spaces", "one argument"}) {

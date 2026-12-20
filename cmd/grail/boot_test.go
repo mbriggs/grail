@@ -26,7 +26,14 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		"RESET_ORIGIN=https://shop.example", "RESET_FROM=reset@shop.example",
 		"GRAIL_ADDR=127.0.0.1:0", "GRAIL_TRUSTED_PROXIES=")
 	command := func(name string, override ...string) *exec.Cmd {
+		switch name {
+		case "shop", "passwords", "grail":
+		default:
+			t.Fatalf("unknown shop binary %q", name)
+		}
+		// #nosec G204 -- Only the three binaries built into the private test directory above.
 		cmd := exec.CommandContext(ctx, filepath.Join(dir, name))
+		cmd.WaitDelay = 10 * time.Second
 		cmd.Dir = app
 		cmd.Env = append(env, override...)
 		return cmd
@@ -97,7 +104,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		missing := command("passwords", production)
 		missing.Args = append(missing.Args, "check")
 		bootFailure(t, missing, "production.sqlite3")
-		prepare := exec.CommandContext(ctx, filepath.Join(app, "bin/grail"), "db:prepare")
+		prepare := testcases.GrailCommand(ctx, "db:prepare")
 		prepare.Dir = app
 		prepare.Env = append(env, production)
 		if out, err := prepare.CombinedOutput(); err != nil {
@@ -197,9 +204,19 @@ func runShopProcess(t *testing.T, cmd *exec.Cmd, match string, check func(string
 	case err := <-done:
 		t.Fatalf("%s exited before %q: %v %s", cmd.Path, match, err, log.data.String())
 	case line := <-ready:
+		// A failed readiness check can stop the test before graceful shutdown.
+		stopped := false
 		defer func() {
-			cmd.Process.Kill()
-			<-done
+			if stopped {
+				return
+			}
+			if err := cmd.Process.Kill(); err != nil && !errors.Is(err, os.ErrProcessDone) {
+				t.Error(err)
+			}
+			var exit *exec.ExitError
+			if err := <-done; err != nil && !errors.As(err, &exit) {
+				t.Error(err)
+			}
 		}()
 		if check != nil {
 			check(line)
@@ -207,7 +224,9 @@ func runShopProcess(t *testing.T, cmd *exec.Cmd, match string, check func(string
 		if err := cmd.Process.Signal(os.Interrupt); err != nil {
 			t.Fatal(err)
 		}
-		if err := <-done; err != nil {
+		err := <-done
+		stopped = true
+		if err != nil {
 			t.Fatalf("%s shutdown: %v %s", cmd.Path, err, log.data.String())
 		}
 	}
@@ -218,14 +237,15 @@ func runShopProcess(t *testing.T, cmd *exec.Cmd, match string, check func(string
 // and the generated application's template source selection.
 func checkServerEdits(t *testing.T, ctx context.Context, server *exec.Cmd, app string, development bool) {
 	t.Helper()
-	file := filepath.Join(app, "web/views/shared/_form.html.grail")
-	original, err := os.ReadFile(file)
+	root := sourceRoot(t, app)
+	const file = "web/views/shared/_form.html.grail"
+	original, err := root.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
 	write := func(data []byte) {
 		t.Helper()
-		if err := os.WriteFile(file, data, 0644); err != nil {
+		if err := root.WriteFile(file, data, 0600); err != nil {
 			t.Fatal(err)
 		}
 	}

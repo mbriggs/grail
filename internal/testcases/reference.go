@@ -23,6 +23,11 @@ func GoCommand(ctx context.Context, args ...string) *exec.Cmd {
 	return command(ctx, "go", args)
 }
 
+// GrailCommand runs a generated launcher. Set cmd.Dir to the application's root.
+func GrailCommand(ctx context.Context, args ...string) *exec.Cmd {
+	return command(ctx, "bin/grail", args)
+}
+
 // Reexec runs the current test binary as a child process.
 func Reexec(ctx context.Context, args ...string) *exec.Cmd {
 	path, err := os.Executable()

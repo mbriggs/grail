@@ -11,27 +11,28 @@ import (
 func TestAuthenticationPreflight(t *testing.T) {
 	t.Parallel()
 	app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
-	if err := os.WriteFile(app.path("go.mod"), []byte("module example.org/shop\n"), 0644); err != nil {
+	if err := os.WriteFile(app.path("go.mod"), []byte("module example.org/shop\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeSkeleton(app.dir, resource{Module: "example.org/shop"}); err != nil {
+	root := sourceRoot(t, app.dir)
+	if err := writeSkeleton(root, resource{Module: "example.org/shop"}); err != nil {
 		t.Fatal(err)
 	}
-	path := app.path("web/routes.go")
-	original, err := os.ReadFile(path)
+	path := "web/routes.go"
+	original, err := root.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	reject := func(args ...string) {
 		t.Helper()
-		before, err := os.ReadFile(path)
+		before, err := root.ReadFile(path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if err := app.run(t.Context(), append([]string{"g", "authentication"}, args...)); err == nil {
 			t.Fatal("accepted", args)
 		}
-		if after, err := os.ReadFile(path); err != nil || !bytes.Equal(before, after) {
+		if after, err := root.ReadFile(path); err != nil || !bytes.Equal(before, after) {
 			t.Fatal("rewrote routes", err)
 		}
 		if files, err := filepath.Glob(app.path("db/migrate/*.sql")); err != nil || len(files) > 0 {
@@ -52,11 +53,11 @@ func TestAuthenticationPreflight(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.MkdirAll(app.path("web/controllers"), 0755); err != nil {
+	if err := os.MkdirAll(app.path("web/controllers"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	guard := app.path("web/controllers/guards.go")
-	if err := os.WriteFile(guard, []byte("package controllers\nfunc requireAuthentication() {}"), 0644); err != nil {
+	if err := os.WriteFile(guard, []byte("package controllers\nfunc requireAuthentication() {}"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	reject()
@@ -67,19 +68,19 @@ func TestAuthenticationPreflight(t *testing.T) {
 	reject("unknown")
 	legacy := strings.Replace(string(original), "(http.Handler, error)", "http.Handler", 1)
 	legacy = strings.Replace(legacy, "web.App{}.Handler(mux)", "web.Forms(mux)", 1)
-	if err := os.WriteFile(path, []byte(legacy), 0644); err != nil {
+	if err := root.WriteFile(path, []byte(legacy), 0600); err != nil {
 		t.Fatal(err)
 	}
 	reject()
 	edited := strings.Replace(string(original), "return web.App{}.Handler(", "// return web.Forms(mux)\n return customForms(", 1)
-	if err := os.WriteFile(path, []byte(edited), 0644); err != nil {
+	if err := root.WriteFile(path, []byte(edited), 0600); err != nil {
 		t.Fatal(err)
 	}
 	reject()
-	if err := os.WriteFile(path, original, 0644); err != nil {
+	if err := root.WriteFile(path, original, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(app.path("grail.json"), []byte(`{"records":[{"package":"identity","output":"identity/records.gen.go","tables":["users"]},{"package":"shop","output":"shop/records.gen.go"}]}`), 0644); err != nil {
+	if err := os.WriteFile(app.path("grail.json"), []byte(`{"records":[{"package":"identity","output":"identity/records.gen.go","tables":["users"]},{"package":"shop","output":"shop/records.gen.go"}]}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	reject()
@@ -124,7 +125,8 @@ func Routes(db DB) (Handler,error) {
 
 func TestAuthenticationControllerEdit(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "application_controller.go")
+	root := sourceRoot(t, dir)
+	name := "application_controller.go"
 	original := []byte(`package controllers
 import httpweb "github.com/mbriggs/grail/web"
 type ApplicationController struct { httpweb.Controller; DB any; UserID int64 }
@@ -133,13 +135,11 @@ func (*ApplicationController) Label() string { return "shop" }
 `)
 	write := func(data []byte) {
 		t.Helper()
-		if err := os.WriteFile(path, data, 0644); err != nil {
+		if err := root.WriteFile(name, data, 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
 	write(original)
-	root := sourceRoot(t, dir)
-	name := filepath.Base(path)
 	edit, err := addSessionFilter(root, name, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -154,7 +154,7 @@ func (*ApplicationController) Label() string { return "shop" }
 			write(want)
 		}
 		migration := filepath.Join(dir, "migration.sql")
-		if err := os.WriteFile(migration, nil, 0644); err != nil {
+		if err := os.WriteFile(migration, nil, 0600); err != nil {
 			t.Fatal(err)
 		}
 		// Publishing routes to a directory fails after the controller update.
@@ -162,7 +162,7 @@ func (*ApplicationController) Label() string { return "shop" }
 		if err == nil || conflict != strings.Contains(err.Error(), "changed during generation") {
 			t.Fatal(conflict, err)
 		}
-		if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, want) {
+		if data, err := root.ReadFile(name); err != nil || !bytes.Equal(data, want) {
 			t.Fatal("lost application controller", string(data), err)
 		}
 		if _, err := os.Stat(migration); !os.IsNotExist(err) {
@@ -182,7 +182,8 @@ func TestAuthenticationPublication(t *testing.T) {
 		if err := os.WriteFile(app.path("go.mod"), []byte("module example.org/shop\n"), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err := writeSkeleton(app.dir, resource{Module: "example.org/shop", SQLite: lite}); err != nil {
+		root := sourceRoot(t, app.dir)
+		if err := writeSkeleton(root, resource{Module: "example.org/shop", SQLite: lite}); err != nil {
 			t.Fatal(err)
 		}
 		args := []string{"g", "authentication"}

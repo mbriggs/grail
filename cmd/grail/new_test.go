@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -36,9 +35,10 @@ func TestNewApp(t *testing.T) {
 			if err := run(t.Context(), append(args, app)); err != nil {
 				t.Fatal(err)
 			}
+			shop := sourceRoot(t, app)
 			command := func(name string, args ...string) []byte {
 				t.Helper()
-				cmd := exec.CommandContext(t.Context(), name, args...)
+				cmd := shopCommand(t, name, args...)
 				cmd.Dir = app
 				cmd.Env = env
 				out, err := cmd.CombinedOutput()
@@ -47,7 +47,7 @@ func TestNewApp(t *testing.T) {
 				}
 				return out
 			}
-			bin := filepath.Join(app, "bin/grail")
+			const bin = "bin/grail"
 			appEnv := map[string]string{
 				"GRAIL_ROOT": root,
 				"GOWORK":     "off",
@@ -95,25 +95,24 @@ func TestNewApp(t *testing.T) {
 			}
 			edit := func(file, from, to string) {
 				t.Helper()
-				path := filepath.Join(app, file)
-				data, err := os.ReadFile(path)
+				data, err := shop.ReadFile(file)
 				if err != nil {
 					t.Fatal(err)
 				}
 				if !strings.Contains(string(data), from) {
 					t.Fatalf("missing %q in %s", from, file)
 				}
-				if err := os.WriteFile(path, []byte(strings.Replace(string(data), from, to, 1)), 0644); err != nil {
+				if err := shop.WriteFile(file, []byte(strings.Replace(string(data), from, to, 1)), 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
 			copySource := func(name, dest string) {
 				t.Helper()
-				probe, err := os.ReadFile("testdata/" + name + ".go")
+				probe, err := readSource("testdata", name+".go")
 				if err != nil {
 					t.Fatal(err)
 				}
-				if err := os.WriteFile(filepath.Join(app, "web", dest), probe, 0644); err != nil {
+				if err := shop.WriteFile(filepath.Join("web", dest), probe, 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -159,8 +158,8 @@ func TestNewApp(t *testing.T) {
     w.Header().Set("Cache-Control", "private, no-store")
     return response(w)
  }, nil`)
-			controller := filepath.Join(app, "web/controllers/products_controller.go")
-			edited, err := os.ReadFile(controller)
+			const controller = "web/controllers/products_controller.go"
+			edited, err := shop.ReadFile(controller)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -256,14 +255,14 @@ func TestNewApp(t *testing.T) {
 			webName := "web"
 			if backend == "sqlite" {
 				webName = "httpweb"
-				path := filepath.Join(app, "web/routes.go")
-				src, err := os.ReadFile(path)
+				const path = "web/routes.go"
+				src, err := shop.ReadFile(path)
 				if err != nil {
 					t.Fatal(err)
 				}
 				src = bytes.ReplaceAll(src, []byte("web."), []byte(webName+"."))
 				src = bytes.Replace(src, []byte(`"github.com/mbriggs/grail/web"`), []byte(webName+` "github.com/mbriggs/grail/web"`), 1)
-				if err := os.WriteFile(path, src, 0644); err != nil {
+				if err := shop.WriteFile(path, src, 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -311,7 +310,7 @@ func TestNewApp(t *testing.T) {
 			}
 			// Give only the sign-in action a guest layout. Rejections render
 			// that page from Create, while Show keeps the application layout.
-			if err := os.WriteFile(filepath.Join(app, "web/views/layouts/guest.html.grail"), []byte(`<!doctype html><main id="guest">{{ data }}</main>`), 0644); err != nil {
+			if err := shop.WriteFile("web/views/layouts/guest.html.grail", []byte(`<!doctype html><main id="guest">{{ data }}</main>`), 0600); err != nil {
 				t.Fatal(err)
 			}
 			edit("web/controllers/sessions_controller.go", `web.Page("session/new", (*SessionsController).New)`, `web.Page("session/new", (*SessionsController).New).WithLayout("layouts/guest")`)
@@ -322,7 +321,7 @@ func TestNewApp(t *testing.T) {
 			}
 			inApp("db:migrate")
 			inApp("db:generate", "--check")
-			if got, err := os.ReadFile(controller); err != nil || !bytes.Equal(got, edited) {
+			if got, err := shop.ReadFile(controller); err != nil || !bytes.Equal(got, edited) {
 				t.Fatalf("scaffolding or record regeneration changed the edited controller: %v", err)
 			}
 			installExample(t, "../../params/README.md", "Partial edits", filepath.Join(app, "input", "listing.go"))
@@ -344,10 +343,10 @@ func TestNewApp(t *testing.T) {
 			edit("web/views/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Limit portrait uploads {#limit-portrait-uploads}", "grail"))
 			testcases.CheckControllers(t, filepath.Join(app, "web"))
 			command("go", "mod", "tidy")
-			if data, err := os.ReadFile(filepath.Join(app, "web/controllers/sessions_controller.go")); err != nil || !bytes.Contains(data, []byte("Check your shop credentials.")) {
+			if data, err := shop.ReadFile("web/controllers/sessions_controller.go"); err != nil || !bytes.Contains(data, []byte("Check your shop credentials.")) {
 				t.Fatal("lost edited session action", err)
 			}
-			if data, err := os.ReadFile(filepath.Join(app, "domain/password_mailer/reset.text.grail")); err != nil || !bytes.Contains(data, []byte("Shop support:")) {
+			if data, err := shop.ReadFile("domain/password_mailer/reset.text.grail"); err != nil || !bytes.Contains(data, []byte("Shop support:")) {
 				t.Fatal("lost edited reset mail", err)
 			}
 			edit("web/access_test.go", "const want = 200", "const want = 302")
@@ -373,7 +372,7 @@ func TestNewApp(t *testing.T) {
 			if backend == "sqlite" {
 				seed = `INSERT INTO grail_jobs_pending(queue,payload,environment) VALUES('passwords.reset',CAST('"private-job-secret"' AS BLOB),CAST('{"request_id":"boot-42"}' AS BLOB))`
 			}
-			if err := os.WriteFile(filepath.Join(app, "db/seeds.sql"), []byte(seed+";"), 0600); err != nil {
+			if err := shop.WriteFile("db/seeds.sql", []byte(seed+";"), 0600); err != nil {
 				t.Fatal(err)
 			}
 			inApp("db:seed")
@@ -654,7 +653,7 @@ func (c ApplicationController) StockCard(p domain.Product)(string,error){
  html,err:=card.Render(c.Views.Snapshot(),ApplicationHelper{},p)
  return string(html),err
 }`)
-	if err := os.WriteFile(filepath.Join(app, "web/views/products/_card.html.card"), []byte(`<strong>[[stock]]</strong>`), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(app, "web/views/products/_card.html.card"), []byte(`<strong>[[stock]]</strong>`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	edit("web/views/products/show.html.grail", "<dl>", `{% render "card", data %}<dl>`)

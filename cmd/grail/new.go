@@ -44,7 +44,7 @@ func sourceDirectory(path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	data, err := readSource(root, "go.mod")
 	if err != nil || !strings.HasPrefix(string(data), "module "+frameworkModule+"\n") {
 		return "", errors.New(missing)
 	}
@@ -83,29 +83,24 @@ func (c cli) newApp(ctx context.Context, args []string) error {
 	return c.createApp(ctx, target, *module, *source, *sqlite)
 }
 
-func (c cli) createApp(ctx context.Context, target, module, source string, sqlite bool) error {
+func (c cli) createApp(ctx context.Context, target, module, source string, sqlite bool) (result error) {
 	parent := filepath.Dir(target)
-	if err := os.MkdirAll(parent, 0755); err != nil {
+	if err := os.MkdirAll(parent, 0750); err != nil {
 		return err
 	}
 	stage, err := os.MkdirTemp(parent, ".grail-new-")
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(stage)
-	if err := writeGoMod(stage, module, source); err != nil {
-		return err
-	}
-	if err := writeSkeleton(stage, resource{Module: module, SQLite: sqlite}); err != nil {
-		return err
-	}
-	if err := c.tidyModule(ctx, stage); err != nil {
+	defer func() {
+		if result != nil {
+			result = errors.Join(result, os.RemoveAll(stage))
+		}
+	}()
+	if err := c.populateApp(ctx, stage, module, source, sqlite); err != nil {
 		return err
 	}
 	if err := ctx.Err(); err != nil {
-		return err
-	}
-	if err := os.Chmod(stage, 0755); err != nil {
 		return err
 	}
 	if err := os.Rename(stage, target); err != nil {
@@ -117,6 +112,25 @@ func (c cli) createApp(ctx context.Context, target, module, source string, sqlit
 	}
 	fmt.Println("From the application directory run bin/grail db:prepare and bin/grail server.")
 	return nil
+}
+
+func (c cli) populateApp(ctx context.Context, stage, module, source string, sqlite bool) (result error) {
+	root, err := os.OpenRoot(stage)
+	if err != nil {
+		return err
+	}
+	defer closeResource(root, &result)
+	if err := writeGoMod(root, module, source); err != nil {
+		return err
+	}
+	if err := writeSkeleton(root, resource{Module: module, SQLite: sqlite}); err != nil {
+		return err
+	}
+	if err := c.tidyModule(ctx, stage); err != nil {
+		return err
+	}
+	// Publish the same source permissions as a checkout, only after tidy succeeds.
+	return root.Chmod(".", 0755)
 }
 
 func validAppModule(module string) bool {
@@ -133,7 +147,7 @@ func (c cli) tidyModule(ctx context.Context, dir string) error {
 	return nil
 }
 
-func writeGoMod(stage, module, source string) error {
+func writeGoMod(stage *os.Root, module, source string) error {
 	info, _ := debug.ReadBuildInfo()
 	version := installedVersion(info)
 	var replace string
@@ -146,13 +160,13 @@ func writeGoMod(stage, module, source string) error {
 		replace = fmt.Sprintf("\nreplace %s => %q\n", frameworkModule, root)
 	}
 	body := fmt.Sprintf("module %s\n\ngo 1.27.5\n\nrequire %s %s\n%s\ntool %s/cmd/grail\n", module, frameworkModule, version, replace, frameworkModule)
-	return os.WriteFile(filepath.Join(stage, "go.mod"), []byte(body), 0644)
+	return stage.WriteFile("go.mod", []byte(body), 0644)
 }
 
-func writeSkeleton(stage string, r resource) error {
+func writeSkeleton(stage *os.Root, r resource) error {
 
 	for _, dir := range []string{"bin", "db/migrate", "internal/boot", "web"} {
-		if err := os.MkdirAll(filepath.Join(stage, dir), 0755); err != nil {
+		if err := stage.MkdirAll(dir, 0755); err != nil {
 			return err
 		}
 	}
@@ -163,7 +177,7 @@ func writeSkeleton(stage string, r resource) error {
 		if err != nil {
 			return fmt.Errorf("%s: %w", file, err)
 		}
-		if err := os.WriteFile(filepath.Join(stage, file), data, 0644); err != nil {
+		if err := stage.WriteFile(file, data, 0644); err != nil {
 			return err
 		}
 	}
@@ -173,13 +187,13 @@ func writeSkeleton(stage string, r resource) error {
 	} else {
 		wrapper += "unset GRAIL_SQLITE_PATH\nexec go tool grail \"$@\"\n"
 	}
-	if err := os.WriteFile(filepath.Join(stage, "bin/grail"), []byte(wrapper), 0755); err != nil {
+	if err := stage.WriteFile("bin/grail", []byte(wrapper), 0755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(stage, "db/migrate/.keep"), nil, 0644); err != nil {
+	if err := stage.WriteFile("db/migrate/.keep", nil, 0644); err != nil {
 		return err
 	}
-	if err := os.WriteFile(filepath.Join(stage, ".gitignore"), []byte("/db/*.sqlite3*\n.env\n"), 0644); err != nil {
+	if err := stage.WriteFile(".gitignore", []byte("/db/*.sqlite3*\n.env\n"), 0644); err != nil {
 		return err
 	}
 	return nil
