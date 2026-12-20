@@ -362,6 +362,7 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 	if err = c.write(map[string]string{"type": "welcome"}); err != nil {
 		return err
 	}
+	//nolint:contextcheck // The socket owns c.ctx. The authentication deadline has already been canceled.
 	return c.eventLoop(conn, period, commands)
 }
 func (c *session) eventLoop(conn Connection, period time.Duration, commands <-chan command) error {
@@ -373,18 +374,8 @@ func (c *session) eventLoop(conn Connection, period time.Duration, commands <-ch
 		case <-c.ctx.Done():
 			return context.Cause(c.ctx)
 		case now := <-tick.C:
-			if cause := context.Cause(c.ctx); cause != nil {
-				return cause
-			}
-			if err := conn.checkSession(c.ctx, &checked); err != nil {
+			if err := c.heartbeat(conn, &checked, now); err != nil {
 				return err
-			}
-			if err := c.write(map[string]any{"type": "ping", "message": now.Unix()}); err != nil {
-				return err
-			}
-			select {
-			case c.probe <- struct{}{}:
-			default: // A previous probe is still outstanding.
 			}
 		case cmd := <-commands:
 			if c.ctx.Err() != nil {
@@ -402,6 +393,23 @@ func (c *session) eventLoop(conn Connection, period time.Duration, commands <-ch
 			}
 		}
 	}
+}
+
+func (c *session) heartbeat(conn Connection, checked *time.Time, now time.Time) error {
+	if cause := context.Cause(c.ctx); cause != nil {
+		return cause
+	}
+	if err := conn.checkSession(c.ctx, checked); err != nil {
+		return err
+	}
+	if err := c.write(map[string]any{"type": "ping", "message": now.Unix()}); err != nil {
+		return err
+	}
+	select {
+	case c.probe <- struct{}{}:
+	default: // A previous probe is still outstanding.
+	}
+	return nil
 }
 
 // Waiting for a pong in the event loop can block the reader handing off

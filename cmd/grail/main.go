@@ -188,7 +188,10 @@ func (c cli) databaseCommand(ctx context.Context, args []string, sqliteDefault, 
 	opts := dbOptions{cli: c, r: r, op: op, paths: dir, schema: c.path("db/schema.sql"), steps: 1, dump: env == "development"}
 	flags := flag.NewFlagSet(op, flag.ContinueOnError)
 
-	if op != "db:drop" && op != "db:create" && op != "db:reset" && op != "db:migrate:reset" {
+	switch op {
+	case "db:drop", "db:create", "db:reset", "db:migrate:reset":
+	// These lifecycle commands operate on PostgreSQL databases.
+	default:
 		flags.StringVar(&opts.sqliteFile, "sqlite", sqliteDefault, "use a SQLite database file")
 	}
 	if op == "db:generate" {

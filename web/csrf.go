@@ -158,10 +158,10 @@ func formParseError(w http.ResponseWriter, err error) {
 	}
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
-		http.Error(w, "Form too large.", 413)
+		http.Error(w, "Form too large.", http.StatusRequestEntityTooLarge)
 		return
 	}
-	http.Error(w, "Invalid form.", 400)
+	http.Error(w, "Invalid form.", http.StatusBadRequest)
 }
 
 func applyFormMethod(r *http.Request) bool {
