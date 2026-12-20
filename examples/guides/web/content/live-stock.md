@@ -157,3 +157,40 @@ Move the call to `Head` below the third sale and rerun the test. The desk starts
 In production, run `TrimOlderThan` periodically with a retention period longer than a typical outage. It trims across topics in bounded batches.
 
 Keep database access on the server. For a continuous reader, use [Stream.Resume](https://pkg.go.dev/github.com/mbriggs/grail/cable#Stream.Resume) and close the subscription when the desk disconnects. Check who may see the inventory before streaming any changes to a browser.
+
+## Wake a desk in the same process {#local}
+
+By default, the server checks SQLite for new sales at regular intervals. If the same server also takes orders, it can wake the listener as soon as a sale commits.
+
+Use one [Hub](https://pkg.go.dev/github.com/mbriggs/grail/cable#Hub) per database in that process. Pass the hub to the listener in `cable.Stream{Source: log, Hub: hub}`. On the writing side, `cable.WithSQLiteHub` lets you reuse `SellAndNotify` unchanged.
+
+Try this in `TestPackingDesk`. Replace `ctx := t.Context()` with these lines. The test subscribes directly to the signal so you can tell when it arrives.
+
+```go
+hub := new(cable.Hub)
+ctx := cable.WithSQLiteHub(t.Context(), hub)
+wake, stop := hub.Subscribe(StockTopic)
+defer stop()
+```
+
+Just before `for range 2`, check that the cancelled sale left the desk asleep.
+
+```go
+select {
+case <-wake:
+	t.Fatal("a cancelled sale woke the desk")
+default:
+}
+```
+
+Immediately after the loop, check for a signal and rerun the test.
+
+```go
+select {
+case <-wake:
+default:
+	t.Fatal("no signal after commit")
+}
+```
+
+Two sales can share one signal. The desk still reads both messages from the database. A separate worker can write a sale without sending any local signal, so the listener keeps polling.

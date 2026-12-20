@@ -155,6 +155,8 @@ go run ./cmd/sell 1
 
 The page should change to **Sold product 1** without a reload. Open `/session` in another tab. The new tab should say **Watching sales**. It starts at the current position, so it misses the earlier sale.
 
+The command and the web server run in separate processes. They share a SQLite file. The listener finds the sale on its next poll. A [local hub](/guides/live-stock#local) can wake the listener sooner only when the sale runs inside the web server.
+
 Sign out in the second tab. The first tab should say **Disconnected** after the next heartbeat. By default the server checks every three seconds.
 
 ## Decide what to replay {#replay}

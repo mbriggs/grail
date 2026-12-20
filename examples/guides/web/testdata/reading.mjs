@@ -251,6 +251,7 @@ export async function readSite(browser, origin) {
     ["save a record","records"], ["IsPersisted","records#draft"],
     ["lost update","records#overwrite"],
     ["composite primary key","composite-keys#key"], ["FindMany","composite-keys#correct"],
+    ["replication lag","replicas#freshness"],
     ["background jobs","restocks#install"], ["login","authentication#install"], ["routes","routing#map"],
     ["password reset","password-reset"], ["cache","cache"], ["json","partial-updates"],
     ["rollback","reviews#rollback"], ["SQL","review-report#generate"], ["CSRF","testing#handler"],

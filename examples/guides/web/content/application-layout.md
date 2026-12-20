@@ -62,6 +62,10 @@ Start with `domain`. A second screen for the same products can call the same Go 
 
 For example, packing staff need to see which products they can ship. They don't need to edit stock. A [SQL view](/guides/stock-view) can give the packing package just the rows and columns it needs. Keep foreign keys in the database. Grail generates associations between records in the same package.
 
+Suppose you scaffold a review form with `product:references`. Look in `domain/review.go` for the check that the product exists. If another package owns products, look in `domain/review/input.go` instead. That input can import both packages without making them import each other.
+
+The input checks the product and saves the review in one transaction. If a seller can review only certain products, narrow the lookup in `SaveTx`. A product ID alone tells you nothing about the seller’s access.
+
 If changing a validation rule makes Go recompile a large set of records,
 try [compact records](/guides/compact-records) in a separate project.
 That scaffold puts the editable inputs in their own package. Keep the

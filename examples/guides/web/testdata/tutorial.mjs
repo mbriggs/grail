@@ -180,6 +180,9 @@ async function tutorial(page) {
   for (const app of shops) {
     const env=shopEnv(app)
     run(app,parcels,env)
+    checkTestEdit(app,"domain/replica_test.go",chapter("replicas",2),
+      s=>s.replace("Parcels.Find(ctx, writer, shown.ID)","Parcels.Find(ctx, replica, shown.ID)"),
+      /reload: depot "West"/)
     checkScanner(app,scan,readScan,runScan)
     run(app,rates,env)
     checkRateClients(app,clients,testClients)
@@ -249,11 +252,16 @@ async function tutorial(page) {
   }
   checkTestEdit(shop,"domain/retry_test.go",[retry,runRetry],
     code=>code.replace("Discard(ctx, db, first)","Discard(ctx, db, second)"),/stale discard true/)
-  const [installCable,packing,packingTest,runPacking]=chapter("live-stock",4)
+  const [installCable,packing,packingTest,runPacking,subscribe,quiet,wake]=chapter("live-stock",7)
   run(shop,installCable)
   writeFileSync(join(shop,"domain/packing.go"),packing)
   writeFileSync(join(shop,"domain/packing_test.go"),packingTest)
   run(shop,runPacking)
+  const localDesk=packingTest.replace("ctx := t.Context()",subscribe)
+    .replace("for range 2",quiet+"\nfor range 2")
+    .replace("refresh :=",wake+"\nrefresh :=")
+  checkTestEdit(shop,"domain/packing_test.go",[localDesk,runPacking],
+    s=>s.replace("cable.WithSQLiteHub(t.Context(), hub)","t.Context()"),/no signal after commit/)
   const [review,runReview,week,runWeek]=chapter("calendar",4)
   const calendar=join(shop,"domain/calendar_test.go")
   writeFileSync(calendar,review)

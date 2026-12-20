@@ -179,7 +179,9 @@ Change the depot to `North` again and save. This time you keep both edits.
 The scaffold added a hidden `version` field because you included
 `lock_version:integer`. The update checks the version and advances it
 in the same statement. A [transaction](/guides/transactions#stale) alone
-cannot tell how long a packer has had the page open.
+cannot tell how long a packer has had the page open. If you use a
+[read replica](/guides/replicas#reload), check which database serves
+the reload link.
 
 ## Keep a carrier’s exact rate {#rate}
 
