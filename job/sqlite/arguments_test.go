@@ -44,7 +44,7 @@ func TestSQLiteSerialization(t *testing.T) {
 	const text Queue[string] = "text"
 	mustOK(t, text.Enqueue(ctx, db, "a\x00b"))
 	var value string
-	worked, err := text.Poll(db, func(_ context.Context, _ int64, s string) error { value = s; return nil })(ctx)
+	worked, err := text.Handle(func(_ context.Context, _ int64, s string) error { value = s; return nil }).mustPoll(t, db)(ctx)
 	if !worked || err != nil || value != "a\x00b" {
 		t.Fatal(worked, err, value)
 	}

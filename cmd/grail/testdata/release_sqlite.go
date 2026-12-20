@@ -31,9 +31,13 @@ func TestUpgrade(t *testing.T) {
 		if err := receipts.Enqueue(ctx, db, "Coffee"); err != nil {
 			t.Fatal(err)
 		}
-		ok, err := receipts.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, name string) error {
+		receiptsPoll, registerErr := receipts.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, name string) error {
 			return deliveries.CaptureSQLite(ctx, tx, id, receipt(name))
-		})(ctx)
+		}).Poll(db)
+		if registerErr != nil {
+			t.Fatal(registerErr)
+		}
+		ok, err := receiptsPoll(ctx)
 		if !ok || err != nil {
 			t.Fatal(ok, err)
 		}
@@ -65,10 +69,14 @@ func TestUpgrade(t *testing.T) {
 		runner := sqlitejob.Runner[string]{Queue: q, Rules: []sqlitejob.Rule[string]{
 			{Name: "printer", Match: func(err error) bool { return errors.Is(err, offline) }, Attempts: 2, Wait: job.Fixed(0, 0)},
 		}}
+		retryPoll, registerErr := runner.Handle(func(context.Context, int64, string) error {
+			return offline
+		}).Poll(db)
+		if registerErr != nil {
+			t.Fatal(registerErr)
+		}
 		for range 2 {
-			if worked, err := runner.Poll(db, func(context.Context, int64, string) error {
-				return offline
-			})(ctx); !worked || !errors.Is(err, offline) {
+			if worked, err := retryPoll(ctx); !worked || !errors.Is(err, offline) {
 				t.Fatal(worked, err)
 			}
 		}
@@ -132,12 +140,16 @@ func TestUpgrade(t *testing.T) {
 	if len(trace) != 4 || trace[0].Kind != job.Completed || trace[1].Kind != job.BatchProgress || trace[1].CompletedJobs != 1 || trace[2].Kind != job.FinishBatch || trace[2].CompletedJobs != 1 || trace[3].Affected != 1 {
 		t.Fatal(trace)
 	}
-	if worked, err := audit.Poll(db, func(_ context.Context, _ int64, result job.BatchResult) error {
+	auditPoll, registerErr := audit.Handle(func(_ context.Context, _ int64, result job.BatchResult) error {
 		if result.ID != id || result.Completed != 1 || result.Total != 1 || result.Failed != 0 {
 			return errors.New("wrong print audit")
 		}
 		return nil
-	})(ctx); !worked || err != nil {
+	}).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
+	if worked, err := auditPoll(ctx); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
 	if !checked {
@@ -166,7 +178,7 @@ func checkStocktake(t *testing.T, db *sql.DB) {
 		}
 	}
 	r := sqlitejob.Runner[string]{Queue: q, Attempts: 1, Resume: &sqlitejob.ResumePolicy[string]{Wait: job.Fixed(0, 0)}}
-	ok, err := r.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, name string) error {
+	stocktakePoll, registerErr := r.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, name string) error {
 		return job.RunCursor(ctx, job.Step{Name: "stocktake"}, int64(0), func(c *job.Cursor[int64]) error {
 			if first {
 				if _, err := domain.Products.Create(ctx, tx, domain.Products.Name.Set(name), domain.Products.InventoryCount.Set(1)); err != nil {
@@ -186,7 +198,11 @@ func checkStocktake(t *testing.T, db *sql.DB) {
 			}
 			return nil
 		})
-	})(ctx)
+	}).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
+	ok, err := stocktakePoll(ctx)
 	if err != nil || !ok {
 		t.Fatal(ok, err)
 	}
@@ -204,12 +220,16 @@ func checkStocktake(t *testing.T, db *sql.DB) {
 		}
 		return
 	}
-	if worked, err := audit.Poll(db, func(_ context.Context, _ int64, r job.BatchResult) error {
+	auditPoll, registerErr := audit.Handle(func(_ context.Context, _ int64, r job.BatchResult) error {
 		if r.Completed != 1 || r.Total != 1 {
 			return errors.New("wrong stocktake counts")
 		}
 		return nil
-	})(ctx); err != nil || !worked {
+	}).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
+	if worked, err := auditPoll(ctx); err != nil || !worked {
 		t.Fatal(worked, err)
 	}
 }

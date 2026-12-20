@@ -36,8 +36,14 @@ func newPrinter(t *testing.T, ctx context.Context, engine string) printer {
 		}
 		mustOK(t, other.PingContext(ctx))
 		return printer{
-			run:       func(ctx context.Context, p job.Process) error { return s.RunSQLite(ctx, db, p) },
-			poll:      func(ctx context.Context, h labelHandler) (bool, error) { return q.Poll(db, h)(ctx) },
+			run: func(ctx context.Context, p job.Process) error { return s.RunSQLite(ctx, db, p) },
+			poll: func(ctx context.Context, h labelHandler) (bool, error) {
+				poll, err := q.Handle(h).Poll(db)
+				if err != nil {
+					return false, err
+				}
+				return poll(ctx)
+			},
 			processes: func() ([]job.ProcessStatus, error) { return job.SQLiteProcesses(ctx, other) },
 			prune:     func() (int64, error) { return job.PruneSQLiteProcesses(ctx, other, 1) },
 			expireProcess: func() error {

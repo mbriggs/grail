@@ -48,14 +48,14 @@ func TestConcurrencyAdmission(t *testing.T) {
 	mustOK(t, q.EnqueueWith(ctx, db, 8, Options{Concurrency: job.Concurrency{Key: "account-2"}}))
 	checkCounts(t, other, q, job.Stats{Ready: 3, Blocked: 3})
 	var got []int
-	poll := q.Poll(other, func(ctx context.Context, _ int64, v int) error {
+	poll := q.Handle(func(ctx context.Context, _ int64, v int) error {
 		e, _ := job.Current(ctx)
 		if v != 8 && !e.ScheduledAt.Equal(opts.At) {
 			t.Fatal("promotion changed schedule", e)
 		}
 		got = append(got, v)
 		return nil
-	})
+	}).mustPoll(t, other)
 	for {
 		worked, err := poll(ctx)
 		mustOK(t, err)
@@ -162,7 +162,7 @@ func TestConcurrencyRetries(t *testing.T) {
 	var got []int
 	run := func(want error) {
 		t.Helper()
-		worked, err := (Runner[int]{Queue: q, Attempts: 2, Wait: time.Hour}).Poll(db, func(_ context.Context, _ int64, v int) error { got = append(got, v); return want })(ctx)
+		worked, err := (Runner[int]{Queue: q, Attempts: 2, Wait: time.Hour}).Handle(func(_ context.Context, _ int64, v int) error { got = append(got, v); return want }).mustPoll(t, db)(ctx)
 		if !worked || !errors.Is(err, want) {
 			t.Fatal(worked, err)
 		}
@@ -208,7 +208,7 @@ func TestConcurrencySchedules(t *testing.T) {
 	mustOK(t, err)
 	checkCounts(t, other, q, job.Stats{Scheduled: 3})
 	var got []int
-	poll := q.Poll(other, func(_ context.Context, _ int64, v int) error { got = append(got, v); return nil })
+	poll := q.Handle(func(_ context.Context, _ int64, v int) error { got = append(got, v); return nil }).mustPoll(t, other)
 	for {
 		worked, err := poll(ctx)
 		mustOK(t, err)
@@ -235,16 +235,17 @@ func TestConcurrencyWorkers(t *testing.T) {
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	done := make(chan error, 1)
+	first := a.Handle(func(work context.Context, _ int64, _ int) error {
+		close(entered)
+		select {
+		case <-work.Done():
+			return work.Err()
+		case <-release:
+			return nil
+		}
+	}).mustPoll(t, db)
 	go func() {
-		worked, err := a.Poll(db, func(work context.Context, _ int64, v int) error {
-			close(entered)
-			select {
-			case <-work.Done():
-				return work.Err()
-			case <-release:
-				return nil
-			}
-		})(ctx)
+		worked, err := first(ctx)
 		if err == nil && !worked {
 			err = errors.New("first worker idle")
 		}
@@ -261,7 +262,7 @@ func TestConcurrencyWorkers(t *testing.T) {
 	opts.Concurrency.Key = "b"
 	mustOK(t, b.EnqueueWith(ctx, other, "other", opts))
 	var got []string
-	poll := b.Poll(other, func(_ context.Context, _ int64, v string) error { got = append(got, v); return nil })
+	poll := b.Handle(func(_ context.Context, _ int64, v string) error { got = append(got, v); return nil }).mustPoll(t, other)
 	for _, want := range []bool{true, false} {
 		if worked, err := poll(ctx); err != nil || worked != want {
 			t.Fatal(worked, err)

@@ -54,7 +54,7 @@ func TestBatchLifecycle(t *testing.T) {
 	mustOK(t, err)
 	mustOK(t, q.EnqueueWith(ctx, other, 3, Options{Batch: id}))
 	mustOK(t, q.Enqueue(ctx, other, 4))
-	if ok, pollTxErr := q.PollTx(db, func(context.Context, *sqlite.Tx, int64, int) error { return nil })(ctx); !ok || pollTxErr != nil {
+	if ok, pollTxErr := q.HandleTx(func(context.Context, *sqlite.Tx, int64, int) error { return nil }).mustPoll(t, db)(ctx); !ok || pollTxErr != nil {
 		t.Fatal(ok, pollTxErr)
 	}
 	b, err := BatchStatus(ctx, other, id)
@@ -79,13 +79,13 @@ func TestBatchLifecycle(t *testing.T) {
 	}
 	var last int64
 	for _, cb := range []Queue[job.BatchResult]{"success", "finish", "failure"} {
-		ok, err := cb.Poll(db, func(_ context.Context, jid int64, r job.BatchResult) error {
+		ok, err := cb.Handle(func(_ context.Context, jid int64, r job.BatchResult) error {
 			if jid <= last || r.ID != id || r.Completed != 3 || r.Failed != 0 || r.Total != 3 || r.Description != "daily" || string(r.Metadata) != `{"report":42}` || !r.FinishedAt.Equal(*b.FinishedAt) {
 				t.Fatal(jid, r)
 			}
 			last = jid
 			return nil
-		})(ctx)
+		}).mustPoll(t, db)(ctx)
 		if ok != (cb != "failure") || err != nil {
 			t.Fatal(ok, err)
 		}
@@ -112,7 +112,7 @@ func TestBatchRetry(t *testing.T) {
 	})
 	mustOK(t, err)
 	broken := errors.New("offline")
-	poll := Runner[int]{Queue: q, Attempts: 2, Wait: time.Hour}.Poll(db, func(context.Context, int64, int) error { return broken })
+	poll := Runner[int]{Queue: q, Attempts: 2, Wait: time.Hour}.Handle(func(context.Context, int64, int) error { return broken }).mustPoll(t, db)
 	var progress []job.Event
 	ctx = job.WithObserver(ctx, func(_ context.Context, e job.Event) {
 		if e.Kind == job.BatchProgress || e.Kind == job.FinishBatch {
@@ -160,12 +160,12 @@ func TestBatchRetry(t *testing.T) {
 	if n, clearBatchesErr := ClearBatches(ctx, db, time.Now().Add(time.Hour), 100); clearBatchesErr != nil || n != 0 {
 		t.Fatal(n, clearBatchesErr)
 	}
-	ok, err := failed.Poll(db, func(_ context.Context, _ int64, v job.BatchNotification[[]int]) error {
+	ok, err := failed.Handle(func(_ context.Context, _ int64, v job.BatchNotification[[]int]) error {
 		if v.ID != id || v.Total != 2 || v.Failed != 1 || v.Completed != 1 || len(v.Arguments) != 1 || v.Arguments[0] != 17 {
 			t.Fatal(v)
 		}
 		return nil
-	})(ctx)
+	}).mustPoll(t, db)(ctx)
 	if !ok || err != nil {
 		t.Fatal(ok, err)
 	}
@@ -258,7 +258,7 @@ func TestBatchEvents(t *testing.T) {
 		}
 	})
 	go func() {
-		ok, err := q.Poll(db, func(context.Context, int64, int) error { return nil })(slow)
+		ok, err := q.Handle(func(context.Context, int64, int) error { return nil }).mustPoll(t, db)(slow)
 		if !ok && err == nil {
 			err = sql.ErrNoRows
 		}
@@ -272,7 +272,7 @@ func TestBatchEvents(t *testing.T) {
 		t.Fatal(ctx.Err())
 	}
 	fast := job.WithObserver(ctx, func(_ context.Context, e job.Event) { second = append(second, e) })
-	if ok, err := q.PollTx(other, func(context.Context, *sqlite.Tx, int64, int) error { return nil })(fast); !ok || err != nil {
+	if ok, err := q.HandleTx(func(context.Context, *sqlite.Tx, int64, int) error { return nil }).mustPoll(t, other)(fast); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	if ok, err := BatchMaintenance(other)(fast); !ok || err != nil {
@@ -328,10 +328,10 @@ func TestBatchEventRollback(t *testing.T) {
 	mustOK(t, err)
 	_, err = db.ExecContext(t.Context(), "PRAGMA foreign_keys=ON; CREATE TABLE parent(id INTEGER PRIMARY KEY); CREATE TABLE child(id REFERENCES parent DEFERRABLE INITIALLY DEFERRED)")
 	mustOK(t, err)
-	if ok, pollTxErr := q.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
+	if ok, pollTxErr := q.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
 		_, execErr := tx.ExecContext(ctx, "INSERT INTO child VALUES(1)")
 		return execErr
-	})(ctx); !ok || pollTxErr == nil {
+	}).mustPoll(t, db)(ctx); !ok || pollTxErr == nil {
 		t.Fatal(ok, pollTxErr)
 	}
 	if len(events) != 3 || events[2].Kind != job.Interrupted || events[2].Err == nil {
@@ -342,7 +342,7 @@ func TestBatchEventRollback(t *testing.T) {
 	}
 	expire(t, other)
 	events = nil
-	if ok, pollErr := q.Poll(other, func(context.Context, int64, int) error { return nil })(ctx); !ok || pollErr != nil {
+	if ok, pollErr := q.Handle(func(context.Context, int64, int) error { return nil }).mustPoll(t, other)(ctx); !ok || pollErr != nil {
 		t.Fatal(ok, pollErr)
 	}
 	if len(events) != 4 || events[3].Kind != job.BatchProgress || events[3].CompletedJobs != 1 {

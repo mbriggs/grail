@@ -63,10 +63,10 @@ func TestTransactionalDelivery(t *testing.T) {
 				}
 				return nil
 			}
-			if q.PollTx(db, nil) != nil || q.PollTx(nil, handle) != nil || Queue[int]("").PollTx(db, handle) != nil {
-				t.Fatal("invalid poller accepted")
-			}
-			poll := q.PollTx(db, handle)
+			q.HandleTx(nil).checkInvalid(t, db)
+			q.HandleTx(handle).checkInvalid(t, nil)
+			Queue[int]("").HandleTx(handle).checkInvalid(t, db)
+			poll := q.HandleTx(handle).mustPoll(t, db)
 			if worked, err := poll(work); worked || err != nil {
 				t.Fatal(worked, err)
 			}
@@ -139,7 +139,7 @@ func TestRejectedLabelCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	var commits, rollbacks, inserts int
-	poll := q.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, revision int) error {
+	poll := q.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, revision int) error {
 		if err := sqlite.AfterCommit(tx, func() { commits++ }); err != nil {
 			return err
 		}
@@ -151,7 +151,7 @@ func TestRejectedLabelCommit(t *testing.T) {
 		}
 		inserts++
 		return nil
-	})
+	}).mustPoll(t, db)
 	worked, err := poll(ctx)
 	a := jobrun.Attempt(err)
 	const foreignKeyConstraint = 787 // SQLITE_CONSTRAINT_FOREIGNKEY
@@ -203,9 +203,9 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	const queue Queue[int] = "labels"
 	mustOK(t, queue.Enqueue(ctx, db, 42))
 	page := Runner[int]{Queue: queue, Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
-	if worked, pollErr := page.Poll(db, func(ctx context.Context, _ int64, _ int) error {
+	if worked, pollErr := page.Handle(func(ctx context.Context, _ int64, _ int) error {
 		return job.RunCursor(ctx, job.Step{Name: "page"}, 0, func(c *job.Cursor[int]) error { return c.Pause(1) })
-	})(ctx); !worked || pollErr != nil {
+	}).mustPoll(t, db)(ctx); !worked || pollErr != nil {
 		t.Fatal(worked, pollErr)
 	}
 	mustOK(t, migrations.To(ctx, 9))
@@ -256,7 +256,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	failure := errors.New("label offline")
 	handle := func(context.Context, *sqlite.Tx, int64, int) error { return failure }
 	runner := Runner[int]{Queue: queue, Attempts: 2, Wait: time.Hour}
-	poll := runner.PollTx(db, handle)
+	poll := runner.HandleTx(handle).mustPoll(t, db)
 	for attempt := 1; attempt <= 2; attempt++ {
 		if worked, pollErr := poll(ctx); !worked || !errors.Is(pollErr, failure) {
 			t.Fatal(worked, pollErr)
@@ -271,7 +271,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	}
 	mustOK(t, queue.Enqueue(ctx, db, 18))
 	named := Runner[int]{Queue: queue, Rules: []Rule[int]{{Name: "printer", Match: func(err error) bool { return errors.Is(err, failure) }, Wait: job.Fixed(0, 0)}}}
-	if worked, pollTxErr := named.PollTx(db, handle)(ctx); !worked || !errors.Is(pollTxErr, failure) {
+	if worked, pollTxErr := named.HandleTx(handle).mustPoll(t, db)(ctx); !worked || !errors.Is(pollTxErr, failure) {
 		t.Fatal(worked, pollTxErr)
 	}
 	if toErr := migrations.To(ctx, 5); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
@@ -331,7 +331,7 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if ok, err := queue.Retry(ctx, db, failures[0].FailureID); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	if worked, err := queue.Poll(db, func(context.Context, int64, int) error { return nil })(ctx); !worked || err != nil {
+	if worked, err := queue.Handle(func(context.Context, int64, int) error { return nil }).mustPoll(t, db)(ctx); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
 	if err := migrations.To(ctx, 0); err != nil {
@@ -348,12 +348,13 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 func TestInvalidPollers(t *testing.T) {
 	db, _ := openQueue(t)
 	for _, r := range []Runner[int]{{Queue: "q", Attempts: -1}, {Queue: "q", Wait: -1}} {
-		for _, poll := range []job.Poll{
-			r.Poll(db, func(context.Context, int64, int) error { return nil }),
-			r.PollTx(db, func(context.Context, *sqlite.Tx, int64, int) error { return nil }),
+		for _, h := range []Handler{
+			r.Handle(func(context.Context, int64, int) error { return nil }),
+			r.HandleTx(func(context.Context, *sqlite.Tx, int64, int) error { return nil }),
 		} {
+			poll, err := h.Poll(db)
 			w := job.Worker{Queues: []job.Poll{poll}}
-			if poll != nil || w.Drain(t.Context()) == nil {
+			if err == nil || poll != nil || w.Drain(t.Context()) == nil {
 				t.Fatalf("accepted invalid runner %+v", r)
 			}
 		}

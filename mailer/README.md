@@ -384,9 +384,12 @@ Run `grail generate install --sqlite job` and `grail db:migrate --sqlite FILE`.
 In a SQLite worker, use the transaction and job ID supplied by the queue.
 
 ```go
-poll := notices.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, msg mailer.Message) error {
+poll, err := notices.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, msg mailer.Message) error {
     return deliveries.CaptureSQLite(ctx, tx, id, msg)
-})
+}).Poll(db)
+if err != nil {
+    return err
+}
 ```
 
 Use `deliveries.AllSQLite(ctx, db)` for complete messages or

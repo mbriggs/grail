@@ -240,7 +240,11 @@ func TestSQLiteBounceRecovery(t *testing.T) {
 		t.Fatal(bounces, effects, queued, err)
 	}
 	var ticket int
-	ok, err := notices.Poll(db, func(_ context.Context, _ int64, n int) error { ticket = n; return nil })(ctx)
+	registered, registerErr := notices.Handle(func(_ context.Context, _ int64, n int) error { ticket = n; return nil }).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
+	ok, err := registered(ctx)
 	if !ok || err != nil || ticket != 74 {
 		t.Fatal(ok, ticket, err)
 	}

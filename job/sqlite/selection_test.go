@@ -2,6 +2,7 @@ package sqlitejob
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"testing"
 	"time"
@@ -30,7 +31,7 @@ func TestIdleClaimsLeaveWriterFree(t *testing.T) {
 	}
 	selected, err := Select(reader, nil, Runner[int]{Queue: mail}.Handle(handle), Runner[int]{Queue: labels}.Handle(handle))
 	mustOK(t, err)
-	single := labels.Poll(reader, handle)
+	single := labels.Handle(handle).mustPoll(t, reader)
 
 	// These jobs belong to the writer until it commits. Unrelated and
 	// paused jobs must not send either poller into a write transaction.
@@ -213,5 +214,19 @@ func TestQueueRegistration(t *testing.T) {
 	}
 	if sent != "reserved" {
 		t.Fatal(sent)
+	}
+}
+
+func (h Handler) mustPoll(t testing.TB, db *sql.DB) job.Poll {
+	t.Helper()
+	poll, err := h.Poll(db)
+	mustOK(t, err)
+	return poll
+}
+
+func (h Handler) checkInvalid(t testing.TB, db *sql.DB) {
+	t.Helper()
+	if poll, err := h.Poll(db); err == nil || poll != nil {
+		t.Fatalf("invalid poller accepted, error %v", err)
 	}
 }

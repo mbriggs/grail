@@ -40,12 +40,15 @@ func TestSoak(t *testing.T) {
 				t.Error(err)
 			}
 		}()
-		poll := jobs.PollTx(pool, func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
+		poll, registerErr := jobs.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
 			if _, err := (cable.SQLite{DB: tx}).Broadcast(ctx, "soak", []byte("uncommitted")); err != nil {
 				return err
 			}
 			return testcases.AwaitKill(ctx)
-		})
+		}).Poll(pool)
+		if registerErr != nil {
+			t.Fatal(registerErr)
+		}
 		ran, err := poll(t.Context())
 		t.Fatalf("worker exited before crash: ran=%t err=%v", ran, err)
 	}
@@ -94,7 +97,7 @@ func TestSoak(t *testing.T) {
 	log := cable.SQLite{DB: db}
 	path := testdb.SQLitePath(t, db)
 	var sequence, crashes int
-	poll := jobs.Poll(db, func(ctx context.Context, _ int64, value int) error {
+	poll, registerErr := jobs.Handle(func(ctx context.Context, _ int64, value int) error {
 		if value != sequence {
 			return errors.New("job sequence changed")
 		}
@@ -106,7 +109,10 @@ func TestSoak(t *testing.T) {
 			return fmt.Errorf("topic position %d, want %d", position, value)
 		}
 		return nil
-	})
+	}).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	var initial int
 	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM grail_cable_topics").Scan(&initial); err != nil {
 		t.Fatal(err)

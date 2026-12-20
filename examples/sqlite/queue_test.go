@@ -37,7 +37,11 @@ func TestStockJobCrash(t *testing.T) {
 		point := os.Getenv("GRAIL_TEST_CRASH_POINT")
 		switch point {
 		case "claimed":
-			worker := job.Worker{Queues: []job.Poll{Labels.Poll(db, func(context.Context, int64, StockChange) error { crash(); return nil })}}
+			poll, registerErr := Labels.Handle(func(context.Context, int64, StockChange) error { crash(); return nil }).Poll(db)
+			if registerErr != nil {
+				t.Fatal(registerErr)
+			}
+			worker := job.Worker{Queues: []job.Poll{poll}}
 			err = (job.Supervisor{}).RunSQLite(ctx, db, worker.Process("printer"))
 		case "before commit":
 			claim, takeErr := sqlitejob.Take(ctx, db, string(Labels))
@@ -57,7 +61,7 @@ func TestStockJobCrash(t *testing.T) {
 			})
 			t.Fatalf("manual worker did not exit: %v", runErr)
 		case "during handler", "after commit":
-			poll := Labels.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, change StockChange) error {
+			poll, registerErr := Labels.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, change StockChange) error {
 				if _, execErr := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", change.Revision); execErr != nil {
 					return execErr
 				}
@@ -65,7 +69,10 @@ func TestStockJobCrash(t *testing.T) {
 					crash()
 				}
 				return sqlite.AfterCommit(tx, crash)
-			})
+			}).Poll(db)
+			if registerErr != nil {
+				t.Fatal(registerErr)
+			}
 			_, err = poll(ctx)
 		}
 		t.Fatalf("worker did not exit at crash point: %v", err)
@@ -313,7 +320,7 @@ func TestLabelWorkerShutdown(t *testing.T) {
 			defer stop()
 			failure := errors.New("printer unavailable")
 			var reported error
-			poll := Labels.Poll(db, func(handler context.Context, _ int64, got StockChange) error {
+			poll, registerErr := Labels.Handle(func(handler context.Context, _ int64, got StockChange) error {
 				if got != change {
 					return errors.New("invalid stock change")
 				}
@@ -326,7 +333,10 @@ func TestLabelWorkerShutdown(t *testing.T) {
 					return errors.Join(handler.Err(), failure)
 				}
 				return fmt.Errorf("interrupted: %w", handler.Err())
-			})
+			}).Poll(db)
+			if registerErr != nil {
+				t.Fatal(registerErr)
+			}
 			worker := job.Worker{Queues: []job.Poll{poll}, Grace: time.Millisecond, OnError: func(err error) { reported = err }}
 			if err := worker.Run(run); err != nil || ctx.Err() != nil {
 				t.Fatal(err, ctx.Err())
@@ -345,13 +355,17 @@ func TestLabelWorkerShutdown(t *testing.T) {
 				t.Fatal(reported)
 			}
 			printed := 0
-			worker.Queues = []job.Poll{Labels.Poll(db, func(_ context.Context, _ int64, got StockChange) error {
+			reprint, printErr := Labels.Handle(func(_ context.Context, _ int64, got StockChange) error {
 				if got != change {
 					return errors.New("changed payload")
 				}
 				printed++
 				return nil
-			})}
+			}).Poll(db)
+			if printErr != nil {
+				t.Fatal(printErr)
+			}
+			worker.Queues = []job.Poll{reprint}
 			if err := worker.Drain(ctx); err != nil || (mode == "release") != (printed == 1) {
 				t.Fatal(err, printed)
 			}
@@ -383,12 +397,15 @@ func TestLabelWorkerFailures(t *testing.T) {
 	defer stop()
 	var printed []StockChange
 	var printedID int64
-	poll := Labels.Poll(db, func(_ context.Context, id int64, label StockChange) error {
+	poll, registerErr := Labels.Handle(func(_ context.Context, id int64, label StockChange) error {
 		printedID = id
 		printed = append(printed, label)
 		stop()
 		return nil
-	})
+	}).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	var failure error
 	worker := job.Worker{Queues: []job.Poll{poll}, Interval: time.Hour, OnError: func(err error) { failure = err }}
 	if runErr := worker.Run(run); runErr != nil {
@@ -436,7 +453,10 @@ func BenchmarkLabelTransaction(b *testing.B) {
 				_, execErr := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", change.Revision)
 				return execErr
 			}
-			poll := Labels.PollTx(db, handle)
+			poll, registerErr := Labels.HandleTx(handle).Poll(db)
+			if registerErr != nil {
+				b.Fatal(registerErr)
+			}
 			if name == "global" || name == "ordered" {
 				var patterns []string
 				if name == "ordered" {
@@ -558,7 +578,7 @@ func TestStockJobEvents(t *testing.T) {
 	offline := errors.New("private printer details")
 	runner := queues.Runner[StockChange]{Queue: Labels, Rules: []queues.Rule[StockChange]{{Name: "printer", Attempts: 2, Match: func(e error) bool { return errors.Is(e, offline) }, Wait: job.Fixed(0, 0)}}}
 	var tokens []string
-	poll := runner.Poll(db, func(ctx context.Context, id int64, change StockChange) error {
+	poll, registerErr := runner.Handle(func(ctx context.Context, id int64, change StockChange) error {
 		if change.Count != count || job.CurrentEnvironment(ctx).RequestID != "desk-7" {
 			t.Fatal(change)
 		}
@@ -571,7 +591,10 @@ func TestStockJobEvents(t *testing.T) {
 			return offline
 		}
 		return nil
-	})
+	}).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	if worked, err := poll(worker); worked || err != nil {
 		t.Fatal("rollback", worked, err)
 	}

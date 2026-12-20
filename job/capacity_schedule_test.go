@@ -70,7 +70,11 @@ func sqliteCapacity(t *testing.T) capacityStore {
 			return queue.EnqueueWith(ctx, db, n, opts)
 		},
 		run: func(ctx context.Context, handle func(context.Context, int64, int) error) (bool, error) {
-			return runner.Poll(db, handle)(ctx)
+			registered, registerErr := runner.Handle(handle).Poll(db)
+			if registerErr != nil {
+				return false, registerErr
+			}
+			return registered(ctx)
 		},
 		retry: func(ctx context.Context) (bool, error) {
 			failures, err := queue.Failures(ctx, db, 0, 1)

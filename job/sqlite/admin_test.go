@@ -27,7 +27,7 @@ func TestPausedClaims(t *testing.T) {
 	}
 	offline := errors.New("offline")
 	runner := Runner[int]{Queue: q, Attempts: 1}
-	if ok, pollErr := runner.Poll(other, func(context.Context, int64, int) error { return offline })(ctx); !ok || !errors.Is(pollErr, offline) {
+	if ok, pollErr := runner.Handle(func(context.Context, int64, int) error { return offline }).mustPoll(t, other)(ctx); !ok || !errors.Is(pollErr, offline) {
 		t.Fatal(ok, pollErr)
 	}
 	failures, err := q.Failures(ctx, db, 0, 10)
@@ -66,7 +66,7 @@ func TestPausedClaims(t *testing.T) {
 	if enqueueErr := mail.Enqueue(ctx, db, 5); enqueueErr != nil {
 		t.Fatal(enqueueErr)
 	}
-	if ok, pollErr := mail.Poll(other, func(context.Context, int64, int) error { return nil })(ctx); pollErr != nil || !ok {
+	if ok, pollErr := mail.Handle(func(context.Context, int64, int) error { return nil }).mustPoll(t, other)(ctx); pollErr != nil || !ok {
 		t.Fatal(ok, pollErr)
 	}
 	if resumeErr := q.Resume(ctx, other); resumeErr != nil {

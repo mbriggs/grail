@@ -3,7 +3,6 @@ package sqlitejob
 
 import (
 	"context"
-	"database/sql"
 	"embed"
 	"io/fs"
 	"time"
@@ -84,14 +83,13 @@ func (q Queue[T]) enqueue(ctx context.Context, tx sqlite.Execer, value T, opts O
 // including the first, with a fixed three-second wait between failures.
 //
 // To validate settings at startup, use Handle(fn).Poll(db) for external
-// work or HandleTx(fn).Poll(db) for transactional work. The older Poll
-// and PollTx methods return nil for an invalid configuration.
+// work or HandleTx(fn).Poll(db) for transactional work.
 type Runner[T any] struct {
 	Queue    Queue[T]
 	Attempts int
 	Wait     time.Duration
 	// Resolve loads current records after decoding on every attempt, before
-	// AroundPerform. Poll supplies nil. PollTx supplies the handler transaction.
+	// AroundPerform. Handle supplies nil. HandleTx supplies the handler transaction.
 	Resolve func(context.Context, *sqlite.Tx, *T) error
 	// AroundPerform wraps each decoded attempt. Omitting next discards it.
 	AroundPerform Hook[T]
@@ -102,30 +100,4 @@ type Runner[T any] struct {
 	Resume *ResumePolicy[T]
 	// OnStop runs after any rule handler, on discard or terminal failure.
 	OnStop func(context.Context, *sqlite.Tx, job.Stop) error
-}
-
-// Poll runs outside the writer transaction. The handler must tolerate
-// redelivery after process loss. Use the job ID to deduplicate external effects.
-// With no schedules or reservations to dispatch, empty and paused queues
-// need only a read. Work committed after that read waits for the next poll.
-func (q Queue[T]) Poll(db *sql.DB, handle func(context.Context, int64, T) error) func(context.Context) (bool, error) {
-	return Runner[T]{Queue: q}.Poll(db, handle)
-}
-
-// Poll uses the configured attempt budget and delay with Queue.Poll.
-func (r Runner[T]) Poll(db *sql.DB, handle func(context.Context, int64, T) error) func(context.Context) (bool, error) {
-	return r.Handle(handle).poll(db)
-}
-
-// PollTx runs short database effects and acknowledgement in one SQLite writer transaction.
-// Cancellation while acquiring the writer releases the unused attempt
-// after clean rollback if the lease is still owned and release succeeds.
-// Use Poll for network calls and other external effects.
-func (q Queue[T]) PollTx(db *sql.DB, handle func(context.Context, *sqlite.Tx, int64, T) error) func(context.Context) (bool, error) {
-	return Runner[T]{Queue: q}.PollTx(db, handle)
-}
-
-// PollTx uses the configured attempt budget and delay with Queue.PollTx.
-func (r Runner[T]) PollTx(db *sql.DB, handle func(context.Context, *sqlite.Tx, int64, T) error) func(context.Context) (bool, error) {
-	return r.HandleTx(handle).poll(db)
 }

@@ -55,7 +55,7 @@ func TestRailsIndividualHooks(t *testing.T) {
 		fmt.Fprintln(&trace, "done", *v)
 		return nil
 	}}
-	poll := r.Poll(other, func(_ context.Context, _ int64, v int) error { fmt.Fprintln(&trace, "print", v); return nil })
+	poll := r.Handle(func(_ context.Context, _ int64, v int) error { fmt.Fprintln(&trace, "print", v); return nil }).mustPoll(t, other)
 	for i := range 3 {
 		if ok, err := poll(ctx); ok != (i < 2) || err != nil {
 			t.Fatal(i, ok, err)
@@ -121,7 +121,7 @@ func TestProducerLifecycle(t *testing.T) {
 		t.Fatal(events)
 	}
 	var printed []int
-	poll := p.Queue.Poll(other, func(_ context.Context, _ int64, v int) error { printed = append(printed, v); return nil })
+	poll := p.Queue.Handle(func(_ context.Context, _ int64, v int) error { printed = append(printed, v); return nil }).mustPoll(t, other)
 	for i, want := range []bool{true, false, true, false} {
 		if i == 2 {
 			expire(t, db)
@@ -169,10 +169,10 @@ func TestTransactionalPerformHook(t *testing.T) {
 	for _, v := range []int{1, 2} {
 		mustOK(t, r.Queue.Enqueue(ctx, db, v))
 	}
-	poll := r.PollTx(other, func(ctx context.Context, tx *sqlite.Tx, _ int64, v int) error {
+	poll := r.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, v int) error {
 		_, err := tx.ExecContext(ctx, "INSERT INTO audit VALUES (?)", v)
 		return err
-	})
+	}).mustPoll(t, other)
 	for i, want := range []error{nil, after, nil} {
 		if ok, err := poll(ctx); !ok || !errors.Is(err, want) {
 			t.Fatal(i, ok, err)
@@ -224,12 +224,12 @@ func TestNestedEnqueueAbort(t *testing.T) {
 	child := Producer[int]{Queue: "child", AroundEnqueue: func(context.Context, *sqlite.Tx, *Entry[int], job.Next) error { return nil }}
 	parent := Runner[int]{Queue: "parent", Rules: []Rule[int]{{Name: "child", Match: func(err error) bool { return errors.Is(err, job.ErrAborted) }, Attempts: 2, Wait: job.Fixed(0, 0)}}}
 	mustOK(t, parent.Queue.Enqueue(ctx, db, 1))
-	poll := parent.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, v int) error {
+	poll := parent.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, v int) error {
 		if e, _ := job.Current(ctx); e.Attempt == 1 {
 			return child.Enqueue(ctx, tx, v)
 		}
 		return child.Queue.Enqueue(ctx, tx, v)
-	})
+	}).mustPoll(t, db)
 	for i, want := range []error{job.ErrAborted, nil} {
 		if ok, err := poll(ctx); !ok || !errors.Is(err, want) {
 			t.Fatal(i, ok, err)
@@ -254,7 +254,7 @@ func TestPerformHookPause(t *testing.T) {
 	}}
 	mustOK(t, r.Queue.Enqueue(ctx, db, 1))
 	var pages []int
-	poll := r.Poll(db, func(ctx context.Context, _ int64, v int) error {
+	poll := r.Handle(func(ctx context.Context, _ int64, v int) error {
 		return job.RunCursor(ctx, job.Step{Name: "page"}, 0, func(c *job.Cursor[int]) error {
 			pages = append(pages, c.Value())
 			if c.Value() == 0 {
@@ -262,7 +262,7 @@ func TestPerformHookPause(t *testing.T) {
 			}
 			return nil
 		})
-	})
+	}).mustPoll(t, db)
 	for range 2 {
 		if ok, err := poll(ctx); !ok || err != nil {
 			t.Fatal(ok, err)

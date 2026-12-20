@@ -98,7 +98,11 @@ func TestReportWindows(t *testing.T) {
 				const q sqlitejob.Queue[report] = "stockroom.daily_products"
 				check(t, sqlitejob.Queue[json.RawMessage](q).Enqueue(ctx, writer, stored))
 				enqueue = func(r report) error { return q.Enqueue(ctx, writer, r) }
-				poll = q.Poll(reader, handle)
+				registered, registerErr := q.Handle(handle).Poll(reader)
+				if registerErr != nil {
+					t.Fatal(registerErr)
+				}
+				poll = registered
 			} else {
 				db := storeDB(t)
 				const q job.Queue[report] = "stockroom.daily_products"

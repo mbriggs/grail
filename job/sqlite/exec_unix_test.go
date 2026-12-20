@@ -54,7 +54,7 @@ func TestSQLiteExecHelper(t *testing.T) {
 	}
 	db := execDB(t, path)
 	stopped := make(chan struct{})
-	poll := execLabels.Poll(db, func(ctx context.Context, id int64, value int) error {
+	poll := execLabels.Handle(func(ctx context.Context, id int64, value int) error {
 		var n int
 		err := db.QueryRowContext(ctx, "INSERT INTO deliveries(job,pid,value) VALUES(?,?,?) RETURNING id", id, os.Getpid(), value).Scan(&n)
 		if err != nil {
@@ -69,7 +69,7 @@ func TestSQLiteExecHelper(t *testing.T) {
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-	})
+	}).mustPoll(t, db)
 	w := job.Worker{Queues: []job.Poll{poll}, Interval: 20 * time.Millisecond}
 	w.Lifecycle.Stop = []job.ProcessHook{func(context.Context, job.ProcessInfo) error { close(stopped); return nil }}
 	s := job.ExecSupervisor{Supervisor: job.Supervisor{Heartbeat: 100 * time.Millisecond, Timeout: 10 * time.Second, RestartDelay: 20 * time.Millisecond}, BootTimeout: 15 * time.Second, ShutdownTimeout: 10 * time.Second}

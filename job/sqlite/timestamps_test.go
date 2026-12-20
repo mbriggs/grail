@@ -54,13 +54,13 @@ func TestSubmissionTimes(t *testing.T) {
 	if ok, err := retry.Retry(ctx, db, failures[0].FailureID); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	if worked, err := retry.PollTx(other, func(ctx context.Context, _ *sqlite.Tx, _ int64, _ int) error {
+	if worked, err := retry.HandleTx(func(ctx context.Context, _ *sqlite.Tx, _ int64, _ int) error {
 		e, _ := job.Current(ctx)
 		if e.Attempt != 1 || e.ScheduledAt != last.ScheduledAt || e.EnqueuedAt != last.EnqueuedAt {
 			t.Fatal(e, last)
 		}
 		return nil
-	})(ctx); !worked || err != nil {
+	}).mustPoll(t, other)(ctx); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
 }
@@ -93,7 +93,7 @@ func TestCallbackSubmissionTimes(t *testing.T) {
 	for _, at := range []time.Time{time.UnixMilli(0), time.Unix(1, 1), time.Time{}} {
 		_, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: q, At: at}}, nil)
 		mustOK(t, err)
-		worked, err := q.Poll(other, func(ctx context.Context, _ int64, _ job.BatchResult) error {
+		worked, err := q.Handle(func(ctx context.Context, _ int64, _ job.BatchResult) error {
 			e, _ := job.Current(ctx)
 			want := at.UTC()
 			if want.IsZero() {
@@ -105,7 +105,7 @@ func TestCallbackSubmissionTimes(t *testing.T) {
 				t.Errorf("requested %v got %+v", at, e)
 			}
 			return nil
-		})(ctx)
+		}).mustPoll(t, other)(ctx)
 		if !worked || err != nil {
 			t.Fatal(worked, err)
 		}

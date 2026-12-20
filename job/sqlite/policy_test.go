@@ -110,13 +110,13 @@ func TestStopRollbackAndFencing(t *testing.T) {
 		}
 		return nil
 	}}
-	poll := r.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
+	poll := r.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
 		_, execErr := tx.ExecContext(ctx, "INSERT INTO effects VALUES ('handler')")
 		if execErr != nil {
 			return execErr
 		}
 		return failure
-	})
+	}).mustPoll(t, db)
 	if worked, pollErr := poll(ctx); !worked || pollErr != nil {
 		t.Fatal(worked, pollErr)
 	}
@@ -131,14 +131,14 @@ func TestStopRollbackAndFencing(t *testing.T) {
 		t.Fatal(steps)
 	}
 	var next engine.Claim
-	worked, err := r.Poll(db, func(ctx context.Context, id int64, v int) error {
+	worked, err := r.Handle(func(ctx context.Context, id int64, v int) error {
 		_, execErr := other.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE id=?", id)
 		mustOK(t, execErr)
 		var claimErr error
 		next, claimErr = engine.Take(ctx, other, string(q))
 		mustOK(t, claimErr)
 		return failure
-	})(ctx)
+	}).mustPoll(t, db)(ctx)
 	if !worked || !errors.Is(err, job.ErrClaimLost) || !slices.Equal(callbacks, []string{"handle", "stop", "handle", "stop"}) {
 		t.Fatal(worked, err, callbacks)
 	}
@@ -151,9 +151,7 @@ func TestRuleBoundaries(t *testing.T) {
 	const q Queue[int] = "labels"
 	match := func(error) bool { return true }
 	for _, rule := range []Rule[int]{{Name: "missing"}, {Match: match}, {Match: match, Discard: true, Queue: q}} {
-		if (Runner[int]{Queue: q, Rules: []Rule[int]{rule}}).Poll(db, func(context.Context, int64, int) error { return nil }) != nil {
-			t.Fatal("accepted invalid rule")
-		}
+		Runner[int]{Queue: q, Rules: []Rule[int]{rule}}.Handle(func(context.Context, int64, int) error { return nil }).checkInvalid(t, db)
 	}
 	mustOK(t, Queue[string](q).Enqueue(ctx, db, "invalid"))
 	var stopped bool
@@ -165,7 +163,7 @@ func TestRuleBoundaries(t *testing.T) {
 		return nil
 	}}
 	reject := func(context.Context, int64, int) error { t.Fatal("unexpected invocation"); return nil }
-	if ok, err := (Runner[int]{Queue: q, Rules: []Rule[int]{rule}}).Poll(db, reject)(ctx); !ok || err != nil || !stopped {
+	if ok, err := (Runner[int]{Queue: q, Rules: []Rule[int]{rule}}).Handle(reject).mustPoll(t, db)(ctx); !ok || err != nil || !stopped {
 		t.Fatal(ok, err, stopped)
 	}
 	mustOK(t, q.Enqueue(ctx, db, 10))
@@ -176,7 +174,7 @@ func TestRuleBoundaries(t *testing.T) {
 		mustOK(t, err)
 	}
 	r := Runner[int]{Queue: q, Attempts: 2, Rules: []Rule[int]{{Name: "always", Match: match, Attempts: job.Unlimited}}}
-	if ok, err := r.Poll(db, reject)(ctx); !ok || err == nil || !strings.Contains(err.Error(), "expired") {
+	if ok, err := r.Handle(reject).mustPoll(t, db)(ctx); !ok || err == nil || !strings.Contains(err.Error(), "expired") {
 		t.Fatal(ok, err)
 	}
 	checkCounts(t, db, q, job.Stats{Failed: 1})

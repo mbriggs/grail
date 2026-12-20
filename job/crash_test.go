@@ -168,14 +168,22 @@ func openCrashWorker(t *testing.T, engine, target string) crashWorker {
 		enqueue: func(n int) error { return queue.EnqueueWith(ctx, db, n, opts) },
 		run: func(point string) (bool, error) {
 			if point == "claimed" {
-				return queue.Poll(db, claim)(ctx)
+				registered, registerErr := queue.Handle(claim).Poll(db)
+				if registerErr != nil {
+					return false, registerErr
+				}
+				return registered(ctx)
 			}
-			return queue.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, n int) error {
+			registered, registerErr := queue.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, n int) error {
 				if _, err := tx.ExecContext(ctx, "INSERT INTO receipts VALUES (?,?)", id, n); err != nil {
 					return err
 				}
 				return effect(ctx, point, func(f func()) error { return sqlite.AfterCommit(tx, f) })
-			})(ctx)
+			}).Poll(db)
+			if registerErr != nil {
+				return false, registerErr
+			}
+			return registered(ctx)
 		},
 		expire: func() error {
 			_, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE token IS NOT NULL")

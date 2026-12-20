@@ -77,14 +77,17 @@ func sheetTrace(t *testing.T) string {
 		return nil
 	}
 	var calls int
-	poll := runner.Poll(db, func(_ context.Context, _ int64, order SheetOrder) error {
+	poll, registerErr := runner.Handle(func(_ context.Context, _ int64, order SheetOrder) error {
 		fmt.Fprintln(&trace, "print", order[0].Record == order[2].Record)
 		calls++
 		if calls == 1 {
 			return busy
 		}
 		return nil
-	})
+	}).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	a, b := job.Ref[inventory.Product](int64(1)), job.Ref[inventory.Product](int64(2))
 	order := SheetOrder{b, a, b}
 	must := func(err error) {
@@ -162,10 +165,13 @@ func TestResolveReference(t *testing.T) {
 			calls = append(calls, "missing")
 			return nil
 		}}}}
-	poll := r.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, v ref) error {
+	poll, registerErr := r.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, v ref) error {
 		calls = append(calls, fmt.Sprint("print ", v.Record.InventoryCount))
 		return nil
-	})
+	}).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	value := job.Ref[inventory.Product](int64(1))
 	value.Record = &inventory.Product{InventoryCount: 999}
 	if err := q.Enqueue(ctx, db, value); err != nil {

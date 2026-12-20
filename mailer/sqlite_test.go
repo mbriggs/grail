@@ -101,14 +101,17 @@ func TestSQLiteDeliveryAck(t *testing.T) {
  WHEN EXISTS (SELECT 1 FROM grail_jobs_deliveries WHERE job_id=OLD.id)
  BEGIN SELECT RAISE(ABORT,'ack fault'); END`)
 	recipient := "rollback@example.org"
-	poll := q.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, subject string) error {
+	poll, registerErr := q.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, subject string) error {
 		m := mailer.Message{To: []mail.Address{{Address: recipient}}, Subject: subject}
 		if err := deliveries.CaptureSQLite(ctx, tx, id, m); err != nil {
 			return err
 		}
 		m.Subject = "duplicate"
 		return deliveries.CaptureSQLite(ctx, tx, id, m)
-	})
+	}).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	if _, err := poll(ctx); err == nil || !strings.Contains(err.Error(), "ack fault") {
 		t.Fatal(err)
 	}
@@ -151,9 +154,12 @@ func TestSQLiteDeliveryMigration(t *testing.T) {
 	if err := r.To(ctx, 14); err != nil {
 		t.Fatal(err)
 	}
-	poll := q.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, n int) error {
+	poll, registerErr := q.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, n int) error {
 		return deliveries.CaptureSQLite(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "staff@example.org"}}})
-	})
+	}).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	if ok, err := poll(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
@@ -197,9 +203,12 @@ puts JSON.generate(emails.map { |m| [m.to.first,m.subject,m.body.to_s] })
 	}
 	db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
 	const q sqlitejob.Queue[string] = "desk"
-	poll := q.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, item string) error {
+	poll, registerErr := q.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, item string) error {
 		return deliveries.CaptureSQLite(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "staff@example.org"}}, Subject: item, Body: "Ready"})
-	})
+	}).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	for _, item := range []string{"previous", "Tea", "Tea", "Coffee"} {
 		if enqueueErr := q.Enqueue(ctx, db, item); enqueueErr != nil {
 			t.Fatal(enqueueErr)

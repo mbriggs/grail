@@ -413,7 +413,10 @@ func TestDeferredPrinter(t *testing.T) {
 		t.Fatal(err)
 	}
 	var printed []StockChange
-	poll := Labels.Poll(printer, func(_ context.Context, _ int64, v StockChange) error { printed = append(printed, v); return nil })
+	poll, registerErr := Labels.Handle(func(_ context.Context, _ int64, v StockChange) error { printed = append(printed, v); return nil }).Poll(printer)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	for _, want := range []bool{true, true, false} {
 		if ok, err := poll(ctx); ok != want || err != nil {
 			t.Fatal(ok, err)

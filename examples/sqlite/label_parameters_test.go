@@ -76,7 +76,7 @@ func labelAttempts(t *testing.T) (string, []StockChange) {
 	}}}
 	var labels []StockChange
 	var id int64
-	poll := runner.Poll(db.DB, func(_ context.Context, jobID int64, label StockChange) error {
+	poll, registerErr := runner.Handle(func(_ context.Context, jobID int64, label StockChange) error {
 		if jobID != id {
 			t.Fatal("unexpected label job", jobID)
 		}
@@ -85,7 +85,10 @@ func labelAttempts(t *testing.T) (string, []StockChange) {
 			return offline
 		}
 		return nil
-	})
+	}).Poll(db.DB)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	for attempt := range 2 {
 		assertPending(1)
 		var stored int64

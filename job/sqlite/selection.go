@@ -19,23 +19,30 @@ type Handler struct {
 	worker engine.Handler
 }
 
-// Handle registers external work with the default retry policy.
+// Handle registers external work with the default retry policy. The handler
+// runs outside the writer transaction and may be retried after process
+// loss. Use the job ID to deduplicate external effects.
 func (q Queue[T]) Handle(fn func(context.Context, int64, T) error) Handler {
 	return Runner[T]{Queue: q}.Handle(fn)
 }
 
-// HandleTx registers short database work committed with its acknowledgement.
+// HandleTx commits short database effects and acknowledgement in one writer
+// transaction. Cancellation while acquiring the writer releases the unused
+// attempt after a clean rollback if the lease is still owned and release
+// succeeds. Use Handle for network calls.
 func (q Queue[T]) HandleTx(fn func(context.Context, *sqlite.Tx, int64, T) error) Handler {
 	return Runner[T]{Queue: q}.HandleTx(fn)
 }
 
 // Poll validates one handler before the worker starts. Use Select when
 // several handlers should compete for a single priority-ordered claim.
+// Without schedules or reservations to dispatch, empty and paused queues
+// need only a read. Work committed after that read waits for the next poll.
 func (h Handler) Poll(db *sql.DB) (job.Poll, error) {
 	return Select(db, nil, h)
 }
 
-// Handle registers an external handler with Poll semantics.
+// Handle registers an external handler with the configured retry policy.
 func (r Runner[T]) Handle(fn func(context.Context, int64, T) error) Handler {
 	if fn == nil {
 		return Handler{err: fmt.Errorf("job: invalid handler for %q", r.Queue)}
@@ -43,7 +50,7 @@ func (r Runner[T]) Handle(fn func(context.Context, int64, T) error) Handler {
 	return r.bind(false, func(ctx context.Context, _ *sqlite.Tx, id int64, value T) error { return fn(ctx, id, value) })
 }
 
-// HandleTx registers a transactional handler with PollTx semantics.
+// HandleTx registers a transactional handler with the configured retry policy.
 func (r Runner[T]) HandleTx(fn func(context.Context, *sqlite.Tx, int64, T) error) Handler {
 	if fn == nil {
 		return Handler{err: fmt.Errorf("job: invalid handler for %q", r.Queue)}
@@ -52,9 +59,6 @@ func (r Runner[T]) HandleTx(fn func(context.Context, *sqlite.Tx, int64, T) error
 }
 
 func (h Handler) poll(db *sql.DB) job.Poll {
-	if db == nil || h.worker.Run == nil {
-		return nil
-	}
 	return func(ctx context.Context) (bool, error) {
 		if observer(ctx) == nil {
 			return h.worker.PerformOne(ctx, db)

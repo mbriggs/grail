@@ -108,7 +108,7 @@ func TestQueueObservation(t *testing.T) {
 	const q Queue[int] = "print"
 	var events []job.Event
 	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) { events = append(events, e); panic("private") })
-	poll := q.Poll(db, func(context.Context, int64, int) error { return nil })
+	poll := q.Handle(func(context.Context, int64, int) error { return nil }).mustPoll(t, db)
 	if worked, err := poll(ctx); worked || err != nil || len(events) != 0 {
 		t.Fatal(worked, err, events)
 	}
@@ -177,12 +177,12 @@ Printer.perform_later
 	r := Runner[int]{Queue: "printer", Rules: []Rule[int]{{Name: "offline", Match: func(error) bool { return true }, Attempts: 2, Wait: job.Fixed(0, 0)}}}
 	mustOK(t, r.Queue.Enqueue(ctx, db, 1))
 	offline := errors.New("offline")
-	poll := r.Poll(db, func(ctx context.Context, _ int64, _ int) error {
+	poll := r.Handle(func(ctx context.Context, _ int64, _ int) error {
 		if e, _ := job.Current(ctx); e.Attempt == 1 {
 			return offline
 		}
 		return nil
-	})
+	}).mustPoll(t, db)
 	if worked, err := poll(ctx); !worked || !errors.Is(err, offline) {
 		t.Fatal(worked, err)
 	}

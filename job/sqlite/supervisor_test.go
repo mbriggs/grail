@@ -58,13 +58,13 @@ func TestSQLiteWorkerLifecycle(t *testing.T) {
 	release := make(chan struct{})
 	unblock := sync.OnceFunc(func() { close(release) })
 	defer unblock()
-	poll := q.Poll(db, func(_ context.Context, _ int64, value int) error {
+	poll := q.Handle(func(_ context.Context, _ int64, value int) error {
 		if value != 7 {
 			t.Errorf("payload %d", value)
 		}
 		<-release
 		return nil
-	})
+	}).mustPoll(t, db)
 	var phases []string
 	hook := func(phase string) []job.ProcessHook {
 		return []job.ProcessHook{func(_ context.Context, p job.ProcessInfo) error {

@@ -44,10 +44,13 @@ func TestBulkLabelRun(t *testing.T) {
 		t.Fatal(adjustErr)
 	}
 	var printed []StockChange
-	poll := Labels.Poll(db, func(ctx context.Context, _ int64, v StockChange) error {
+	poll, registerErr := Labels.Handle(func(ctx context.Context, _ int64, v StockChange) error {
 		printed = append(printed, v)
 		return nil
-	})
+	}).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	for range 4 {
 		worked, pollErr := poll(ctx)
 		if pollErr != nil {
@@ -114,7 +117,11 @@ func TestRecurringShelfLabels(t *testing.T) {
 		}
 	}
 	var printed StockChange
-	worked, err := Labels.Poll(db, func(_ context.Context, _ int64, v StockChange) error { printed = v; return nil })(ctx)
+	registered, registerErr := Labels.Handle(func(_ context.Context, _ int64, v StockChange) error { printed = v; return nil }).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
+	worked, err := registered(ctx)
 	if err != nil || !worked || printed != (StockChange{3, 9, 2}) {
 		t.Fatal(printed, worked, err)
 	}
@@ -126,12 +133,15 @@ func TestLabelReport(t *testing.T) {
 	finish := sqlitejob.BatchCallback{Queue: LabelReports, RequireProducer: true}
 	callbacks := sqlitejob.BatchCallbacks(db, LabelReportProducer())
 	offline := errors.New("printer offline")
-	printLabel := sqlitejob.Runner[StockChange]{Queue: Labels, Attempts: 1}.Poll(db, func(_ context.Context, _ int64, v StockChange) error {
+	printLabel, registerErr := sqlitejob.Runner[StockChange]{Queue: Labels, Attempts: 1}.Handle(func(_ context.Context, _ int64, v StockChange) error {
 		if v.ProductID == 2 {
 			return offline
 		}
 		return nil
-	})
+	}).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	var ids []job.BatchID
 	for _, selected := range [][]int64{nil, {1}, {1, 2}} {
 		id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{OnFinish: finish}, func(tx *sqlite.Tx, id job.BatchID) error {
@@ -195,7 +205,10 @@ func TestPrintRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	var printed []StockChange
-	poll := Labels.Poll(db, func(_ context.Context, _ int64, v StockChange) error { printed = append(printed, v); return nil })
+	poll, registerErr := Labels.Handle(func(_ context.Context, _ int64, v StockChange) error { printed = append(printed, v); return nil }).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	for _, want := range []bool{true, false} {
 		if ok, err := poll(ctx); ok != want || err != nil {
 			t.Fatal(ok, err)

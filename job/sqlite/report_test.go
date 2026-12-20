@@ -77,7 +77,7 @@ CREATE TABLE reports(id INTEGER PRIMARY KEY, labels TEXT NOT NULL, price TEXT NO
 			return nil
 		}
 		runner := Runner[report]{Queue: q, Attempts: 1}
-		if worked, err := runner.PollTx(db, handle)(ctx); !worked || !errors.Is(err, stop) {
+		if worked, err := runner.HandleTx(handle).mustPoll(t, db)(ctx); !worked || !errors.Is(err, stop) {
 			t.Fatal(worked, err)
 		}
 		var n int
@@ -90,7 +90,7 @@ CREATE TABLE reports(id INTEGER PRIMARY KEY, labels TEXT NOT NULL, price TEXT NO
 		if ok, err := q.Retry(ctx, other, failures[0].FailureID); !ok || err != nil {
 			t.Fatal(ok, err)
 		}
-		if worked, err := q.PollTx(other, handle)(ctx); !worked || err != nil || calls != 2 {
+		if worked, err := q.HandleTx(handle).mustPoll(t, other)(ctx); !worked || err != nil || calls != 2 {
 			t.Fatal(worked, err, calls)
 		}
 		var labels, price string
@@ -113,10 +113,10 @@ func TestInvalidStoredRangeParks(t *testing.T) {
 		`{"begin":null,"end":"2024-02-29"}`,
 	} {
 		mustOK(t, Queue[json.RawMessage](q).Enqueue(ctx, db, json.RawMessage(raw)))
-		worked, err := q.Poll(other, func(context.Context, int64, job.Range[string]) error {
+		worked, err := q.Handle(func(context.Context, int64, job.Range[string]) error {
 			t.Error("incomplete bounds reached handler", raw)
 			return nil
-		})(ctx)
+		}).mustPoll(t, other)(ctx)
 		if !worked || !errors.Is(err, job.ErrInvalidPayload) {
 			t.Fatal(worked, err)
 		}

@@ -53,7 +53,7 @@ func TestParkedDiagnostics(t *testing.T) {
 	const q Queue[int] = "print"
 	mustOK(t, q.Enqueue(ctx, db, 1))
 	r := Runner[int]{Queue: q, Attempts: 1}
-	worked, err := r.Poll(db, func(context.Context, int64, int) error { panic("printer") })(ctx)
+	worked, err := r.Handle(func(context.Context, int64, int) error { panic("printer") }).mustPoll(t, db)(ctx)
 	if !worked || err == nil || !strings.Contains(err.Error(), "TestParkedDiagnostics") {
 		t.Errorf("panic missing stack: %v", err)
 	}

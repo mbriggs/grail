@@ -63,7 +63,7 @@ func TestAutomaticPromotions(t *testing.T) {
 				_, err := db.ExecContext(t.Context(), "UPDATE grail_jobs_pending SET reserved_until=0 WHERE reserved_until IS NOT NULL")
 				mustOK(t, err)
 				handle := func(context.Context, int64, int) error { return nil }
-				poll := b.Poll(db, handle)
+				poll := b.Handle(handle).mustPoll(t, db)
 				if mode == "select" {
 					poll, err = Select(db, nil, Runner[int]{Queue: a}.Handle(handle), Runner[int]{Queue: b}.Handle(handle))
 					mustOK(t, err)
@@ -74,13 +74,13 @@ func TestAutomaticPromotions(t *testing.T) {
 			case "transaction", "rollback":
 				_, err := db.ExecContext(t.Context(), "PRAGMA foreign_keys=ON;CREATE TABLE parent(id INTEGER PRIMARY KEY);CREATE TABLE child(id REFERENCES parent DEFERRABLE INITIALLY DEFERRED)")
 				mustOK(t, err)
-				ok, err := a.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
+				ok, err := a.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
 					if mode == "rollback" {
 						_, execErr := tx.ExecContext(ctx, "INSERT INTO child VALUES(1)")
 						return execErr
 					}
 					return nil
-				})(ctx)
+				}).mustPoll(t, db)(ctx)
 				if !ok {
 					t.Fatal(err)
 				}
@@ -101,12 +101,12 @@ func TestAutomaticPromotions(t *testing.T) {
 				if mode == "discard" {
 					r.Rules = []Rule[int]{{Discard: true, Match: func(error) bool { return true }}}
 				}
-				ok, err := r.Poll(db, func(context.Context, int64, int) error {
+				ok, err := r.Handle(func(context.Context, int64, int) error {
 					if mode == "complete" {
 						return nil
 					}
 					return failed
-				})(ctx)
+				}).mustPoll(t, db)(ctx)
 				want := map[string]job.EventKind{"retry": job.RetryScheduled, "park": job.Failed, "discard": job.Discarded, "complete": job.Completed}
 				if len(events) != 4 || events[3].Kind != want[mode] {
 					t.Fatal(events)
@@ -147,7 +147,7 @@ func BenchmarkWorkerObservation(b *testing.B) {
 						}
 					})
 				}
-				poll := q.Poll(db, func(context.Context, int64, int) error { return nil })
+				poll := q.Handle(func(context.Context, int64, int) error { return nil }).mustPoll(b, db)
 				var opts Options
 				if mode == "handoff" {
 					opts.Concurrency = job.Concurrency{Key: "printer"}

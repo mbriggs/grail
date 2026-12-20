@@ -80,7 +80,7 @@ func TestRailsContinuationSequence(t *testing.T) {
 	}
 	for i, pool := range []*sql.DB{db, other, db, other, db} {
 		expire(t, db)
-		if worked, err := r.Poll(pool, handle)(ctx); worked != (i < 4) || err != nil {
+		if worked, err := r.Handle(handle).mustPoll(t, pool)(ctx); worked != (i < 4) || err != nil {
 			t.Fatal(i, worked, err)
 		}
 	}
@@ -125,7 +125,7 @@ func TestContinuationAtomicity(t *testing.T) {
 		})
 	}
 	for attempt := 1; attempt <= 8; attempt++ {
-		worked, pollTxErr := r.PollTx(db, printPage)(ctx)
+		worked, pollTxErr := r.HandleTx(printPage).mustPoll(t, db)(ctx)
 		if !worked || ((attempt == 2) != errors.Is(pollTxErr, broken)) || (attempt != 2 && pollTxErr != nil) {
 			t.Fatal(attempt, worked, pollTxErr)
 		}
@@ -173,12 +173,12 @@ func TestContinuationShutdown(t *testing.T) {
 			return nil
 		})
 	}
-	w := job.Worker{Queues: []job.Poll{r.PollTx(db, handle)}, OnError: func(err error) { t.Error(err); stop() }}
+	w := job.Worker{Queues: []job.Poll{r.HandleTx(handle).mustPoll(t, db)}, OnError: func(err error) { t.Error(err); stop() }}
 	mustOK(t, w.Run(parent))
 	if calls != 1 {
 		t.Fatal(calls)
 	}
-	if ok, err := r.PollTx(other, handle)(ctx); err != nil || !ok || calls != 2 {
+	if ok, err := r.HandleTx(handle).mustPoll(t, other)(ctx); err != nil || !ok || calls != 2 {
 		t.Fatal(ok, err, calls)
 	}
 }
@@ -211,14 +211,14 @@ func TestContinuationLimits(t *testing.T) {
 			return broken
 		})
 	}
-	if ok, err := r.Poll(db, handle)(ctx); !ok || err != nil {
+	if ok, err := r.Handle(handle).mustPoll(t, db)(ctx); !ok || err != nil {
 		t.Errorf("committed resume: %v %v", ok, err)
 	}
 	if len(resumes) != 1 || !errors.Is(resumes[0].Cause, broken) || resumes[0].Err != nil || resumes[0].RetryQueue != "resume" {
 		t.Fatal(resumes)
 	}
 	r.Queue = "resume"
-	if ok, err := r.Poll(other, handle)(ctx); !ok || !errors.Is(err, job.ErrResumeLimit) {
+	if ok, err := r.Handle(handle).mustPoll(t, other)(ctx); !ok || !errors.Is(err, job.ErrResumeLimit) {
 		t.Fatal(ok, err)
 	}
 	fs, err := r.Queue.Failures(ctx, db, 0, 1)
@@ -228,7 +228,7 @@ func TestContinuationLimits(t *testing.T) {
 	if ok, err := r.Queue.Retry(ctx, db, fs[0].FailureID); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	if ok, err := r.Queue.Poll(db, func(context.Context, int64, int) error { t.Fatal("lost checkpoint"); return nil })(ctx); !ok || !errors.Is(err, job.ErrInvalidStep) {
+	if ok, err := r.Queue.Handle(func(context.Context, int64, int) error { t.Fatal("lost checkpoint"); return nil }).mustPoll(t, db)(ctx); !ok || !errors.Is(err, job.ErrInvalidStep) {
 		t.Fatal(ok, err)
 	}
 }
@@ -243,14 +243,14 @@ func TestCheckpointFencing(t *testing.T) {
  CREATE TRIGGER reject_checkpoint BEFORE UPDATE OF continuation ON grail_jobs_pending
  BEGIN SELECT RAISE(ABORT,'checkpoint refused'); END`)
 	mustOK(t, err)
-	ok, err := r.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
+	ok, err := r.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
 		return job.RunCursor(ctx, job.Step{Name: "pages"}, 0, func(c *job.Cursor[int]) error {
 			if _, execErr := tx.ExecContext(ctx, "INSERT INTO copied VALUES(0)"); execErr != nil {
 				return execErr
 			}
 			return c.Pause(1)
 		})
-	})(ctx)
+	}).mustPoll(t, db)(ctx)
 	if !ok || err == nil || !strings.Contains(err.Error(), "checkpoint refused") {
 		t.Fatal(ok, err)
 	}
@@ -283,19 +283,19 @@ func TestCheckpointFencing(t *testing.T) {
 			})
 		}
 	}
-	ok, err = r.Poll(db, func(ctx context.Context, id int64, v int) error {
+	ok, err = r.Handle(func(ctx context.Context, id int64, v int) error {
 		expire(t, other)
-		if ran, pollErr := r.Poll(other, page(2))(ctx); pollErr != nil {
+		if ran, pollErr := r.Handle(page(2)).mustPoll(t, other)(ctx); pollErr != nil {
 			return fmt.Errorf("replacement claim: %w", pollErr)
 		} else if !ran {
 			return errors.New("replacement claim did not run")
 		}
 		return page(1)(ctx, id, v)
-	})(ctx)
+	}).mustPoll(t, db)(ctx)
 	if !ok || !errors.Is(err, job.ErrClaimLost) {
 		t.Fatal(ok, err)
 	}
-	if ok, err := r.Poll(other, page(0))(ctx); !ok || err != nil {
+	if ok, err := r.Handle(page(0)).mustPoll(t, other)(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 }
@@ -317,9 +317,9 @@ func TestCheckpointGraceExpiry(t *testing.T) {
 			return ctx.Err()
 		})
 	}
-	w := job.Worker{Queues: []job.Poll{r.Poll(db, handler)}, Grace: time.Millisecond, OnError: func(err error) { t.Error(err) }}
+	w := job.Worker{Queues: []job.Poll{r.Handle(handler).mustPoll(t, db)}, Grace: time.Millisecond, OnError: func(err error) { t.Error(err) }}
 	mustOK(t, w.Run(parent))
-	ok, err := r.Poll(other, func(ctx context.Context, _ int64, _ int) error {
+	ok, err := r.Handle(func(ctx context.Context, _ int64, _ int) error {
 		return job.RunCursor(ctx, job.Step{Name: "pages"}, 0, func(c *job.Cursor[int]) error {
 			e, _ := job.Current(ctx)
 			if e.Attempt != 1 || e.Resumptions != 0 || !c.Resumed() || c.Value() != 7 {
@@ -327,7 +327,7 @@ func TestCheckpointGraceExpiry(t *testing.T) {
 			}
 			return nil
 		})
-	})(ctx)
+	}).mustPoll(t, other)(ctx)
 	if !ok || err != nil {
 		t.Fatal(ok, err)
 	}

@@ -47,10 +47,10 @@ func TestTypedQueue(t *testing.T) {
 		}
 		return nil
 	}
-	if q.Poll(db, nil) != nil || q.Poll(nil, handle) != nil || Queue[string]("").Poll(db, handle) != nil {
-		t.Fatal("invalid poller accepted")
-	}
-	poll := q.Poll(other, handle)
+	q.Handle(nil).checkInvalid(t, db)
+	q.Handle(handle).checkInvalid(t, nil)
+	Queue[string]("").Handle(handle).checkInvalid(t, db)
+	poll := q.Handle(handle).mustPoll(t, other)
 	if worked, err := poll(ctx); worked || err != nil {
 		t.Fatal(worked, err)
 	}
@@ -89,16 +89,16 @@ func TestTypedFailureBudget(t *testing.T) {
 				t.Fatal(err)
 			}
 			calls := 0
-			poll := q.Poll(db, func(context.Context, int64, string) error {
+			poll := q.Handle(func(context.Context, int64, string) error {
 				calls++
 				return json.Unmarshal([]byte("{"), new(any))
-			})
+			}).mustPoll(t, db)
 			budget, wantCalls := 1, 0
 			if kind == "panic" {
-				poll = Queue[brokenLabel](q).Poll(db, func(context.Context, int64, brokenLabel) error {
+				poll = Queue[brokenLabel](q).Handle(func(context.Context, int64, brokenLabel) error {
 					t.Fatal("handler received undecodable label")
 					return nil
-				})
+				}).mustPoll(t, db)
 			} else if kind == "printer" {
 				budget, wantCalls = 5, 5
 			}
@@ -176,7 +176,7 @@ func TestScheduledAttempts(t *testing.T) {
 	calls := 0
 	run := func(want bool, wantErr error) {
 		t.Helper()
-		poll := r.Poll(db, func(ctx context.Context, key int64, payload string) error {
+		poll := r.Handle(func(ctx context.Context, key int64, payload string) error {
 			if id == 0 {
 				id = key
 			}
@@ -191,7 +191,7 @@ func TestScheduledAttempts(t *testing.T) {
 				panic("offline again")
 			}
 			return nil
-		})
+		}).mustPoll(t, db)
 		worked, err := poll(ctx)
 		if worked != want {
 			t.Fatal(worked, err)
@@ -248,7 +248,7 @@ func TestFailureGeneration(t *testing.T) {
 	park := func() {
 		t.Helper()
 		for i := 1; i <= 2; i++ {
-			worked, err := r.Poll(db, func(context.Context, int64, int) error { return failure })(ctx)
+			worked, err := r.Handle(func(context.Context, int64, int) error { return failure }).mustPoll(t, db)(ctx)
 			if !worked || !errors.Is(err, failure) {
 				t.Fatal(worked, err)
 			}
@@ -320,12 +320,12 @@ func TestPriorityRetry(t *testing.T) {
 	}
 	offline := errors.New("offline")
 	runner := Runner[int]{Queue: q, Attempts: 1}
-	if worked, err := runner.Poll(other, func(_ context.Context, _ int64, value int) error {
+	if worked, err := runner.Handle(func(_ context.Context, _ int64, value int) error {
 		if value != 1 {
 			t.Errorf("first job %d", value)
 		}
 		return offline
-	})(ctx); !worked || !errors.Is(err, offline) {
+	}).mustPoll(t, other)(ctx); !worked || !errors.Is(err, offline) {
 		t.Fatal(worked, err)
 	}
 	failed, err := q.Failures(ctx, db, 0, 1)
@@ -336,10 +336,10 @@ func TestPriorityRetry(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 	var values []int
-	poll := q.Poll(other, func(_ context.Context, _ int64, value int) error {
+	poll := q.Handle(func(_ context.Context, _ int64, value int) error {
 		values = append(values, value)
 		return nil
-	})
+	}).mustPoll(t, other)
 	for {
 		ok, err := poll(ctx)
 		if err != nil {

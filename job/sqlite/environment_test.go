@@ -115,13 +115,13 @@ func TestEnvironmentBatchAndSchedule(t *testing.T) {
 	}
 	worker := scoped(t, tokyo)
 	for i, want := range []job.Environment{{}, tokyo} {
-		worked, pollErr := q.Poll(other, func(ctx context.Context, _ int64, v int) error {
+		worked, pollErr := q.Handle(func(ctx context.Context, _ int64, v int) error {
 			if v != i+1 {
 				t.Fatal(v)
 			}
 			checkEnvironment(t, ctx, want)
 			return nil
-		})(worker)
+		}).mustPoll(t, other)(worker)
 		if !worked || pollErr != nil {
 			t.Fatal(worked, pollErr)
 		}
@@ -129,10 +129,10 @@ func TestEnvironmentBatchAndSchedule(t *testing.T) {
 	if n, sweepBatchesErr := SweepBatches(worker, other, 1); sweepBatchesErr != nil || n != 1 {
 		t.Fatal(n, sweepBatchesErr)
 	}
-	worked, err := done.Poll(other, func(ctx context.Context, _ int64, _ job.BatchResult) error {
+	worked, err := done.Handle(func(ctx context.Context, _ int64, _ job.BatchResult) error {
 		checkEnvironment(t, ctx, eastern)
 		return nil
-	})(worker)
+	}).mustPoll(t, other)(worker)
 	if !worked || err != nil {
 		t.Fatal(worked, err)
 	}
@@ -151,10 +151,10 @@ func TestInvalidEnvironment(t *testing.T) {
 		stopped = true
 		return nil
 	}}
-	worked, err := r.PollTx(db, func(context.Context, *sqlite.Tx, int64, int) error {
+	worked, err := r.HandleTx(func(context.Context, *sqlite.Tx, int64, int) error {
 		t.Fatal("ran with invalid settings")
 		return nil
-	})(ctx)
+	}).mustPoll(t, db)(ctx)
 	if !worked || !stopped || !errors.Is(err, job.ErrInvalidPayload) || !errors.Is(err, job.ErrDeserialization) {
 		t.Fatal(worked, stopped, err)
 	}
@@ -179,10 +179,10 @@ func TestEnvironmentUpgrade(t *testing.T) {
 	const done Queue[job.BatchResult] = "done"
 	drain := func() {
 		t.Helper()
-		ok, pollErr := q.Poll(db, func(ctx context.Context, _ int64, _ int) error {
+		ok, pollErr := q.Handle(func(ctx context.Context, _ int64, _ int) error {
 			checkEnvironment(t, ctx, job.Environment{})
 			return nil
-		})(scoped(t, tokyo))
+		}).mustPoll(t, db)(scoped(t, tokyo))
 		if !ok || pollErr != nil {
 			t.Fatal(ok, pollErr)
 		}
@@ -204,10 +204,10 @@ func TestEnvironmentUpgrade(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	protected()
-	if ok, err := done.Poll(db, func(ctx context.Context, _ int64, _ job.BatchResult) error {
+	if ok, err := done.Handle(func(ctx context.Context, _ int64, _ job.BatchResult) error {
 		checkEnvironment(t, ctx, eastern)
 		return nil
-	})(ctx); !ok || err != nil {
+	}).mustPoll(t, db)(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	mustOK(t, m.To(ctx, 10))
@@ -261,13 +261,13 @@ end`)
 		return nil
 	}}
 	offline := errors.New("offline")
-	poll := r.Poll(db, func(ctx context.Context, _ int64, stage string) error {
+	poll := r.Handle(func(ctx context.Context, _ int64, stage string) error {
 		record(ctx, stage)
 		if stage == "child" {
 			return offline
 		}
 		return q.Enqueue(ctx, db, "child")
-	})
+	}).mustPoll(t, db)
 	for i := range 4 {
 		ok, err := poll(t.Context())
 		if !ok || i < 2 && err != nil || i >= 2 && !errors.Is(err, offline) {

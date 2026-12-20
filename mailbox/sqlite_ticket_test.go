@@ -71,7 +71,7 @@ func TestSQLiteTicketThread(t *testing.T) {
 	if ok, err := router.ProcessOneSQLite(ctx, db, handle); !ok || !errors.Is(err, interrupted) {
 		t.Fatal(ok, err)
 	}
-	poll := replies.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, v reply) error {
+	poll, registerErr := replies.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, v reply) error {
 		m := mailer.Message{Subject: "Ticket update", Body: "Fixed", InReplyTo: v.Parent, References: v.Ancestors}
 		var owner string
 		if err := tx.QueryRowContext(ctx, "SELECT owner FROM tickets WHERE id=?", v.Ticket).Scan(&owner); err != nil {
@@ -79,7 +79,10 @@ func TestSQLiteTicketThread(t *testing.T) {
 		}
 		m.To = []mail.Address{{Address: owner}}
 		return deliveries.CaptureSQLite(ctx, tx, id, m)
-	})
+	}).Poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	if ok, err := poll(ctx); ok || err != nil {
 		t.Fatal("reply survived rollback", ok, err)
 	}

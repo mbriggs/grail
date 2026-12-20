@@ -213,7 +213,11 @@ if err := Labels.Enqueue(ctx, tx, change); err != nil {
 }
 
 // In a worker process
-worker := job.Worker{Queues: []job.Poll{Labels.Poll(db, printLabel)}}
+poll, err := Labels.Handle(printLabel).Poll(db)
+if err != nil {
+    return err
+}
+worker := job.Worker{Queues: []job.Poll{poll}}
 return (job.Supervisor{}).RunSQLite(ctx, db, worker.Process("labels"))
 ```
 
@@ -242,8 +246,8 @@ rolls both earlier writes back even when the caller commits the outer transactio
 
 The printer receives `(ctx context.Context, id int64, change StockChange)`
 and returns an error. Use the stable job ID to deduplicate sends. To
-override retries only on this consumer, pass `runner.Poll(db, printLabel)`
-instead, with `runner := sqlitejob.Runner[StockChange]{Queue: Labels, Attempts: 3, Wait: time.Minute}`.
+override retries only on this consumer, call `runner.Handle(printLabel).Poll(db)`
+with `runner := sqlitejob.Runner[StockChange]{Queue: Labels, Attempts: 3, Wait: time.Minute}`.
 Use `worker.Drain(ctx)` to process available work until idle or the first error.
 
 Use `Labels.EnqueueWith(ctx, tx, change, sqlitejob.Options{Priority: -5})`
@@ -254,9 +258,9 @@ stream of urgent work can starve ordinary jobs.
 
 An atomic `UPDATE … RETURNING` takes the first eligible job on one queue
 and assigns a random token and a one-minute lease. SQLite serializes writers.
-Use `Poll` for an external printer. It releases the writer before processing
+Use `Handle` for an external printer. It releases the writer before processing
 and can print twice after a crash. For a short database effect,
-`Labels.PollTx(db, recordLabel)` passes a transaction to
+`Labels.HandleTx(recordLabel).Poll(db)` passes a transaction to
 `recordLabel(ctx, tx, id, change)`. It checks ownership after acquiring
 the writer, then commits the label and the job deletion together. The
 handler must finish within the renewed lease. Expiry rolls both writes back.
@@ -375,7 +379,7 @@ runner := sqlitejob.Runner[int64]{
     Queue: "inventory.stocktake",
     Resume: &sqlitejob.ResumePolicy[int64]{Wait: job.Fixed(0, 0)},
 }
-poll := runner.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id, warehouse int64) error {
+poll, err := runner.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id, warehouse int64) error {
     return job.RunCursor(ctx, job.Step{Name: "count"}, int64(0), func(c *job.Cursor[int64]) error {
         next, more, err := countPage(ctx, tx, warehouse, c.Value())
         if err != nil || !more {
@@ -383,12 +387,15 @@ poll := runner.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id, warehouse
         }
         return c.Pause(next)
     })
-})
+}).Poll(db)
+if err != nil {
+    return err
+}
 ```
 
 Each page commits its writes and cursor together. The final page returns
 nil. An error rolls the page back even when joined with a pause.
-External handlers using `Poll` may resume after an error if they advanced
+External handlers using `Handle` may resume after an error if they advanced
 the cursor. Set `DisableResumeOnError` to use the usual error rules instead.
 Pauses have their own `MaxResumptions` budget. A manual retry resets the
 budgets and retains the cursor. Keep names and types stable across
@@ -415,9 +422,9 @@ rejects the run. The [printer test](label_run_test.go) shows how a
 printer reservation, an urgent request and a future delivery interact.
 The printed count comes from the selected product revision.
 
-Pass the stock transaction to `StartBatch`. Register
-`sqlitejob.BatchMaintenance(db)` alongside `Labels.Poll(db, printLabel)`
-and `audit.Poll(db, recordAudit)`. A drained batch waits for maintenance
+Pass the stock transaction to `StartBatch`. Register `Labels.Handle(printLabel)`
+and `audit.Handle(recordAudit)`. Check the error from `Poll(db)` on each, then
+run both alongside `sqlitejob.BatchMaintenance(db)`. A drained batch waits for maintenance
 unless it drained during creation. The worker enqueues `OnSuccess` or
 `OnFailure` first, then `OnFinish`. Delivery order depends on priorities
 and available workers. Use `sqlitejob.Callback` for extra typed arguments.
@@ -531,10 +538,10 @@ Repeat a key to print another copy.
 
 ```go
 tea := job.Ref[inventory.Product](int64(1))
-err := Sheets.Enqueue(ctx, db, SheetOrder{tea, tea})
+err := Sheets.Submit(ctx, db, SheetOrder{tea, tea})
 ```
 
-Register `SheetPrinter(db).Poll(db, printSheet)`. The handler receives
+Register `SheetPrinter(db).Handle(printSheet).Poll(db)` and check the error. The handler receives
 the job ID and an ordered `SheetOrder`. Read each item's `Record` and
 use the job ID to deduplicate deliveries at the printer. The runner
 loads distinct products in one query on each attempt. A missing product
@@ -644,7 +651,10 @@ runner := sqlitejob.Runner[StockChange]{
             }},
     },
 }
-poll := runner.Poll(db, printLabel)
+poll, err := runner.Handle(printLabel).Poll(db)
+if err != nil {
+    return err
+}
 ```
 
 The first matching rule wins. Offline errors and timeouts share three

@@ -136,8 +136,9 @@ and `resets.Handle(send).Poll(db)` on both engines. Campfire's mail worker
 selects two handlers in one priority-ordered claim. The SQLite inbox uses
 `HandleTx` so the reply and receipt commit alongside the acknowledgement.
 The two `TestQueueRegistration` tests check invalid configurations,
-rollback of a standalone submission inside a transaction, and a second
-job enqueued by a transactional handler. Campfire validates setup for
+rollback of a standalone submission inside a transaction, scheduling and
+priority via `SubmitWith`, and a second job enqueued by a transactional
+handler. Campfire validates setup for
 cleanup, moderation, media, webhooks, imports and push delivery before
 starting the worker. Cleanup and moderation rotate with cable maintenance.
 Media, webhooks and imports still run as separate serial processes.
@@ -147,8 +148,13 @@ GOMAXPROCS=2 go test -race -p 1 -count=1 ./job ./job/sqlite -run '^Test(QueueReg
 GOMAXPROCS=2 go test -race -tags grail_sqlite -p 1 -count=1 ./examples/campfire/cmd/worker ./examples/campfire/web ./examples/sqlite -run '^Test(WorkerCheck|ModerationRecovery|LabelReport)$' -v
 ```
 
-Older SQLite `Poll` and `PollTx` calls can still return nil on invalid
-settings. Use the checked registration call in new code. Keep the
+Both release shops passed `TestReleasedShop` with checked handlers.
+A short Campfire soak (`GRAIL_SOAK=7s go test -tags=soak -count=1
+-run '^TestSoak$' ./examples/campfire/web`) completed 78 jobs, 78
+connections and one forced worker termination. The worker reclaimed
+the abandoned job and checked each published message position against
+the job sequence.
+Invalid registrations return an error and no runnable poller. Keep the
 transaction explicit with `queue.Enqueue(ctx, tx, value)` for a job
 that must commit with a record change.
 

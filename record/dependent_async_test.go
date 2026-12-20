@@ -181,9 +181,13 @@ func sqliteDestruction(t *testing.T, name sqlitejob.Queue[destruction]) destruct
 			return err
 		},
 		poll: func(fn func(destructionTx, int64, destruction) error) (bool, error) {
-			return runner.PollTx(db, func(_ context.Context, tx *sqlite.Tx, jobID int64, batch destruction) error {
+			registered, registerErr := runner.HandleTx(func(_ context.Context, tx *sqlite.Tx, jobID int64, batch destruction) error {
 				return fn(adapt(tx), jobID, batch)
-			})(ctx)
+			}).Poll(db)
+			if registerErr != nil {
+				return false, registerErr
+			}
+			return registered(ctx)
 		},
 	}
 }
