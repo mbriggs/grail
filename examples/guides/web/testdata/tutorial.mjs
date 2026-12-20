@@ -220,10 +220,16 @@ async function tutorial(page) {
     writeFileSync(join(pgshop,"domain/quotes_test.go"),source)
     run(pgshop,testPG,shopEnv(pgshop))
   }
-  const [mailbox,routeNotice,dockTest,runDock]=chapter("inbound",4)
+  const [mailbox,relay,routeNotice,dockTest,runDock]=chapter("inbound",5)
   run(shop,mailbox)
+  const routes=join(shop,"web/routes.go")
+  const source=readFileSync(routes,"utf8")
+  const proxy="handler, err := web.TrustProxies(routes, trusted)"
+  assert.ok(source.includes(proxy))
+  writeFileSync(routes,source.replace("import (",'import (\n"os"\n"github.com/mbriggs/grail/mailbox"')
+    .replace(proxy,relay.trim()))
   writeFileSync(join(shop,"domain/receiving.go"),routeNotice)
-  writeFileSync(join(shop,"domain/receiving_test.go"),dockTest)
+  writeFileSync(join(shop,"web/receiving_test.go"),dockTest)
   run(shop,runDock)
   const [notes,runNotes]=chapter("notes",2)
   const [countTest,runCount]=chapter("partial-updates",2)

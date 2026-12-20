@@ -1,17 +1,36 @@
 # Route a delivery notice
 
-A supplier emails the receiving desk. Notify the stock team once, even when the mail relay submits the same message twice.
+A supplier emails the receiving desk. The mail relay sends the notice twice after losing the first acknowledgment. The stock team should get one alert.
 
 ## Install receipts {#install}
 
-Use the SQLite shop after [installing authentication](/guides/authentication#install). The job tables are already there. Add the mailbox to the same database.
+Start with the SQLite shop and [install the queue](/guides/restocks#install). Add the mailbox to the same database.
 
 ```bash
 bin/grail generate install mailbox
 bin/grail db:prepare
 ```
 
-Three things happen at different times. The relay stores the original bytes and queues routing. The router decides what work the shop needs. The notification worker handles the outgoing message. You can exercise all three in a test without a mail server.
+Follow one notice through three steps. The relay stores the original message and queues it for routing. A router chooses who to alert. A worker sends the alert. You can exercise all three locally without a mail server.
+
+## Give the relay its own endpoint {#endpoint}
+
+In `web/routes.go`, import `"os"` and `"github.com/mbriggs/grail/mailbox"`. In `ServerHandler`, replace the line that calls `web.TrustProxies(routes, trusted)` with the following code.
+
+```go
+app := http.NewServeMux()
+app.Handle("/inbound", mailbox.SQLiteRelay{
+	DB:       db,
+	Password: os.Getenv("RELAY_PASSWORD"),
+	MaxBytes: 1 << 20,
+})
+app.Handle("/", routes)
+handler, err := web.TrustProxies(app, trusted)
+```
+
+The browser routes keep their form protection. The relay accepts an HTTPS POST with HTTP Basic authentication and a raw `message/rfc822` body of at most one MiB. Configure the sending relay with username `actionmailbox` and the same password you supply to the server. The test below sets a password for its own process.
+
+A 204 response tells the relay it can stop retrying. The shop has either committed the receipt and its routing job together or recognized a previous delivery. The stock team might still be waiting for the alert.
 
 ## Choose who to notify {#route}
 
@@ -54,19 +73,24 @@ Returning `mailbox.ErrBounce` rejects the notice silently. Returning a database 
 
 ## Replay the relay request {#duplicate}
 
-Save this in `domain/receiving_test.go`. The worker records a local delivery with the job ID instead of contacting an SMTP server.
+Save this in `web/receiving_test.go`. The test starts your shop on a local HTTPS server. It submits the notice twice and then an invoice with the same Message-ID. Predict how many messages the router will see and how many alerts the worker will send.
 
 ```go
-package domain
+package web_test
 
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/mail"
+	"strings"
 	"testing"
 	"time"
 
 	"example.com/shop/db"
+	"example.com/shop/domain"
+	"example.com/shop/web"
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
@@ -78,26 +102,46 @@ import (
 func TestDockAlert(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.SQLite(t, database.Migrations)
-	raw := []byte("To: receiving@example.org\r\nReply-To: stranger@example.org\r\n\r\nMugs arrived.")
-	for _, want := range []bool{true, false} {
-		if fresh, err := mailbox.ReceiveSQLite(ctx, db, raw); err != nil || fresh != want {
-			t.Fatalf("fresh %v, want %v, error %v", fresh, want, err)
+	t.Setenv("RELAY_PASSWORD", "local-test")
+	handler, err := web.ServerHandler(db, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewTLSServer(handler)
+	defer server.Close()
+	post := func(raw string) {
+		t.Helper()
+		r, err := http.NewRequestWithContext(ctx, "POST", server.URL+"/inbound", strings.NewReader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.SetBasicAuth("actionmailbox", "local-test")
+		r.Header.Set("Content-Type", "message/rfc822")
+		res, err := server.Client().Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		if res.StatusCode != http.StatusNoContent {
+			t.Fatal(res.Status)
 		}
 	}
-	other := []byte("To: invoices@example.org\r\n\r\nInvoice attached.")
-	if fresh, err := mailbox.ReceiveSQLite(ctx, db, other); err != nil || !fresh {
-		t.Fatalf("invoice %v, error %v", fresh, err)
-	}
+	const id = "Message-ID: <42@supplier.example>\r\n"
+	const notice = id + "To: receiving@example.org\r\nReply-To: stranger@example.org\r\n\r\nMugs arrived."
+	post(notice)
+	post(notice)
+	post(id + "To: invoices@example.org\r\n\r\nInvoice attached.")
+
 	router := mailbox.Router{}
 	for _, want := range []bool{true, true, false} {
-		worked, err := router.ProcessOneSQLite(ctx, db, RouteNotice)
+		worked, err := router.ProcessOneSQLite(ctx, db, domain.RouteNotice)
 		if err != nil || worked != want {
 			t.Fatalf("routed %v, want %v, error %v", worked, want, err)
 		}
 	}
 
 	const team = "stock@example.org"
-	poll := DockAlerts.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, jobID, receiptID int64) error {
+	poll := domain.DockAlerts.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, jobID, receiptID int64) error {
 		alert := mailer.Message{
 			To:      []mail.Address{{Address: team}},
 			Subject: "Check the loading dock",
@@ -119,20 +163,32 @@ func TestDockAlert(t *testing.T) {
 	if n, err := mailbox.PurgeBatchSQLite(ctx, db, cutoff, 10); err != nil || n != 2 {
 		t.Fatalf("purged %d, error %v", n, err)
 	}
-	if fresh, err := mailbox.ReceiveSQLite(ctx, db, raw); err != nil || !fresh {
+	if fresh, err := mailbox.ReceiveSQLite(ctx, db, []byte(notice)); err != nil || !fresh {
 		t.Fatalf("fresh after purge %v, error %v", fresh, err)
 	}
 }
 ```
 
 ```bash
-go test -count=1 -v ./domain -run '^TestDockAlert$'
+go test -count=1 -v ./web -run '^TestDockAlert$'
 ```
 
-The duplicate creates no new routing job. The router processes the invoice too, but that address produces no alert. The only outgoing message goes to the stock team. The final assertion explains a limit of this guarantee. Once the receipt is gone, identical bytes count as new mail.
+Three requests get a 204. Two reach the router. Only one generates an alert.
+
+| Request | What happened |
+| --- | --- |
+| Notice | The worker captured one message to the stock team. It ignored the supplier's Reply-To address. |
+| Identical retry | The retained receipt matched every byte, so the shop queued no new work. |
+| Invoice | The bytes changed. The router saw a second receipt and rejected the invoice address. |
+
+Try a fourth case. Add `Cc: receiving@example.org` to the invoice. The current rule alerts the team because [Recipients](https://pkg.go.dev/github.com/mbriggs/grail/mailbox#Recipients) includes Cc. If invoices must always go to the billing desk, reject the invoice address first. Then add `north-dock@example.org` as a second address for receiving. Test both changes together.
+
+If the first POST returns 404, check that the relay has a password and that Grail sees HTTPS. Behind a proxy, [configure the trusted proxy addresses](/guides/deployment#proxy). A 401 points to the credentials. A 415 means the relay sent the wrong content type.
 
 ## Set a retention window {#retention}
 
-The test deliberately purges everything by using a future cutoff. In service, keep terminal receipts long enough to cover relay retries and operator investigations. Run bounded purge batches using a cutoff in the past. A changed message can arrive with the same Message-ID. If you need one business operation per shipment, enforce that separately with an authenticated shipment identifier and a database constraint.
+The test uses a future cutoff to remove both processed receipts. The last call hands the original bytes straight to `ReceiveSQLite`. With the receipt gone, the shop accepts them as new mail.
 
-Use [SQLiteRelay](https://pkg.go.dev/github.com/mbriggs/grail/mailbox#SQLiteRelay) to receive a raw message over HTTPS. Keep the relay separate from the browser form routes. Set a request size limit and supply the relay password through deployment configuration. An acknowledgment means the shop has accepted or recognized the message. Check routing failures and the notification queue separately.
+In service, use a cutoff in the past and purge in small batches. Keep receipts long enough to cover relay retries and operator investigations. If you need one stock adjustment per shipment, enforce that separately with a verified shipment identifier and a database constraint.
+
+The test drives the router and the notification worker one job at a time. Starting the web server only accepts mail. To process it continuously, run both polls in a [worker](/guides/restocks#retry) and replace local capture with your chosen delivery service.

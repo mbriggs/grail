@@ -6,13 +6,15 @@ A seller wants a low-stock alert when the shop is closed in their browser. Send 
 
 The shop needs one stable signing identity. Generate a pair once with [webpush.GenerateKey](https://pkg.go.dev/github.com/mbriggs/grail/webpush#GenerateKey). Keep the private value in the worker's secret store. Give the browser the public value as the application server key when it subscribes through its service worker.
 
-Each browser supplies a separate subscription. Save its endpoint, `keys.p256dh` and `keys.auth` with the signed-in user and a unique subscription ID. Keep the endpoint and key material out of logs. If the browser replaces the subscription, give the replacement a new ID.
+Each browser supplies a separate subscription. Save its endpoint, `keys.p256dh` and `keys.auth` with the signed-in user and a unique subscription ID. Keep the endpoint and key material out of logs.
+
+Suppose a seller's phone has subscription 1. A worker starts sending a notification. Before the provider replies, the seller subscribes again on the same phone. Give the replacement ID 2. If the provider then tells the worker that subscription 1 expired, deleting by user or device would also silence the new subscription.
 
 Choose the permitted push service domains for your audience. Call `Providers.Resolve` before accepting a subscription. A domain entry includes its subdomains. An empty list accepts nothing. The sender resolves again at delivery.
 
 ## Practice a failed delivery {#test}
 
-Create `domain/push_test.go` in the [shop](/guides/shop). The test generates disposable keys for both sides. It captures the outgoing request in memory. No DNS request or notification leaves your machine.
+Create `domain/push_test.go` in the [shop](/guides/shop). The test generates disposable keys for both sides and simulates two replies. A rate limit leaves the subscription in place. An expired subscription removes just the ID the worker used. No DNS request or notification leaves your machine.
 
 ```go
 package domain
@@ -66,6 +68,7 @@ func TestPushExpiry(t *testing.T) {
 	}
 	ip := netip.MustParseAddr("1.1.1.1")
 	lookups := 0
+	var reply error
 	providers := webpush.Providers{
 		Domains: []string{"push.example.org"},
 		Resolver: publichttp.Transport{
@@ -79,7 +82,7 @@ func TestPushExpiry(t *testing.T) {
 			if approved != ip || r.Header.Get("TTL") != "300" {
 				t.Fatal("unexpected destination or lifetime")
 			}
-			return webpush.ErrExpired
+			return reply
 		},
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -87,12 +90,21 @@ func TestPushExpiry(t *testing.T) {
 	if _, err := providers.Resolve(ctx, alert.Endpoint); err != nil {
 		t.Fatal(err)
 	}
-	subscriptions := map[int64]bool{1: true, 2: true}
-	err = sendAlert(ctx, sender, providers, 1, alert, func(id int64) error {
+	subscriptions := map[int64]bool{1: true}
+	retire := func(id int64) error {
 		delete(subscriptions, id)
 		return nil
-	})
-	if err != nil || subscriptions[1] || !subscriptions[2] || lookups != 2 {
+	}
+	reply = webpush.StatusError(http.StatusTooManyRequests)
+	err = sendAlert(ctx, sender, providers, 1, alert, retire)
+	if !errors.Is(err, reply) || !subscriptions[1] {
+		t.Fatalf("rate limit left subscriptions %v, error %v", subscriptions, err)
+	}
+
+	subscriptions[2] = true
+	reply = webpush.ErrExpired
+	err = sendAlert(ctx, sender, providers, 1, alert, retire)
+	if err != nil || subscriptions[1] || !subscriptions[2] || lookups != 3 {
 		t.Fatalf("subscriptions %v after %d lookups, error %v", subscriptions, lookups, err)
 	}
 }
@@ -102,7 +114,7 @@ func TestPushExpiry(t *testing.T) {
 go test -count=1 -v ./domain -run '^TestPushExpiry$'
 ```
 
-The first lookup represents registration. The second occurs when the worker sends the alert. In production, leave the two test callbacks unset. Grail connects directly to the checked address over HTTPS and does not follow redirects.
+Expect three address lookups for subscription 1. Registration makes the first and each delivery attempt makes another. In production, leave the two test callbacks unset. Grail connects directly to the checked address over HTTPS and does not follow redirects.
 
 ## Decide what to retry {#outcomes}
 

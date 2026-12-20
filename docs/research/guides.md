@@ -433,3 +433,24 @@ saved position and revocation within a batch. The reader needed clearer
 seller setup, standalone SQLite migrations and cursor semantics. Those
 now live in the [channel guide](../../examples/guides/web/content/stock-channel.md),
 the [cable README](../../cable/README.md#retained-messages) and Listener docs.
+
+## Accepting a request and finishing work
+
+Rails' [Action Mailbox guide](https://guides.rubyonrails.org/action_mailbox_basics.html)
+separates ingress, routing and retention. Its `InboundEmail` tests
+redeliver sources with and without a Message-ID. The shop sends three
+HTTPS requests with one ID to the generated server, routes two receipts
+and captures one alert. Changing a byte produced a third receipt.
+Ignoring the recipient produced a second alert.
+
+A fresh reader built the shop, signed in, tested the relay and printer
+and added a second dock in about four minutes with a warm build cache.
+Eight recipient cases passed with no source lookup. A copied invoice
+exposed an application decision about which address takes priority.
+The guide now asks readers to make that choice.
+
+Rails Campfire follows redirects for link previews. The shop refuses
+them for a fixed supplier feed. Following the test redirect imported a
+login page. Removing the extra byte read accepted an oversized feed.
+Deleting the replacement push subscription instead of the expired one
+failed TestPushExpiry. These checks use local responses.
