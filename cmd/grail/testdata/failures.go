@@ -78,7 +78,7 @@ func TestShopRejection(t *testing.T) {
 						t.Fatal("write unexpectedly succeeded")
 					}
 					err = fmt.Errorf("save: %w", errors.Join(err, nil))
-					if report.Single(err) && rejected(err) {
+					if rejected(err) {
 						w.WriteHeader(status)
 						return
 					}
@@ -87,8 +87,10 @@ func TestShopRejection(t *testing.T) {
 				w := httptest.NewRecorder()
 				handler.ServeHTTP(w, httptest.NewRequestWithContext(ctx, "POST", "/members", nil))
 				if broken {
+					var failure *record.RollbackError
 					if w.Code != 500 || len(events) != 1 || events[0].Handled ||
-						!rejected(events[0].Err) || !errors.Is(events[0].Err, context.Canceled) {
+						!errors.As(events[0].Err, &failure) || !rejected(failure.OpErr) || rejected(events[0].Err) ||
+						!errors.Is(events[0].Err, context.Canceled) {
 						t.Fatalf("got %d with %d reports, want 500 with both causes", w.Code, len(events))
 					}
 				} else if w.Code != status || len(events) != 0 {

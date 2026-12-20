@@ -247,6 +247,13 @@ func TestFailedSavepointCleanup(t *testing.T) {
 			return 1, nil
 		})
 	})
+	for {
+		failure, ok := errors.AsType[*sqlite.RollbackError](err)
+		if !ok || errors.Is(err, cause) {
+			break
+		}
+		err = failure.OpErr
+	}
 	if !errors.Is(err, cause) {
 		t.Fatal(err)
 	}

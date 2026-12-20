@@ -65,12 +65,16 @@ func TestProductRollbackFailure(t *testing.T) {
 			if w.Code != 500 || w.Header().Get("Location") != "" || len(events) != 1 || events[0].Handled || !errors.Is(events[0].Err, context.Canceled) {
 				t.Fatalf("status %d, reports %d", w.Code, len(events))
 			}
+			failure, ok := errors.AsType[*record.RollbackError](events[0].Err)
+			if !ok || errors.Is(events[0].Err, inventory.ErrStale) {
+				t.Fatal(events[0].Err)
+			}
 			if tc.name == "patch" {
 				var issues model.Errors[inventory.Product]
-				if !errors.As(events[0].Err, &issues) || !issues.HasCode(inventory.Products.Name, "blank") || strings.Contains(w.Body.String(), "Enter a product name.") {
+				if errors.As(events[0].Err, &issues) || !errors.As(failure.OpErr, &issues) || !issues.HasCode(inventory.Products.Name, "blank") || strings.Contains(w.Body.String(), "Enter a product name.") {
 					t.Fatalf("lost or exposed validation failure: %v, %s", events[0].Err, w.Body)
 				}
-			} else if !errors.Is(events[0].Err, inventory.ErrStale) {
+			} else if !errors.Is(failure.OpErr, inventory.ErrStale) {
 				t.Fatal(events[0].Err)
 			}
 		})

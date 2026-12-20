@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/testdata"
 	"github.com/mbriggs/grail/internal/sqlitefile"
 	fault "github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -257,7 +258,9 @@ func TestImportTakeover(t *testing.T) {
 	if err := first.finish(ctx, worker, errSuperseded); err != nil {
 		t.Errorf("a cleanly superseded write needs no further transaction: %v", err)
 	}
-	if err := first.finish(ctx, worker, nil); !errors.Is(err, errSuperseded) || !errors.Is(err, lost) {
+	err = first.finish(ctx, worker, nil)
+	failure, failed := errors.AsType[*sqlite.RollbackError](err)
+	if !failed || !errors.Is(failure.OpErr, errSuperseded) || errors.Is(err, errSuperseded) || !errors.Is(err, lost) {
 		t.Errorf("lost failure while releasing stale claim: %v", err)
 	}
 	if err := first.finish(ctx, db, errors.Join(errSuperseded, lost)); !errors.Is(err, lost) {

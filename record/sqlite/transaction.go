@@ -11,6 +11,10 @@ import (
 	"github.com/mbriggs/grail/record/internal/txhooks"
 )
 
+// RollbackError indicates failed transaction cleanup. Inspect OpErr for
+// diagnostics. Only RollbackErr participates in errors.Is and errors.As.
+type RollbackError = errtree.RollbackError
+
 // Tx is a SQLite transaction or savepoint. Use it synchronously inside
 // Transaction or TransactionFunc. Grail owns the commit and rollback boundaries.
 type Tx struct {
@@ -152,7 +156,7 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 			tx.hooks.Rollback()
 		} else {
 			tx.hooks.Close()
-			err = errors.Join(err, undo)
+			err = &RollbackError{OpErr: err, RollbackErr: undo}
 		}
 	}()
 	result, err = run(tx)
@@ -212,7 +216,7 @@ func savepoint[T any](ctx context.Context, parent *Tx, run func(*Tx) (T, error))
 				parent.rollbackOnly = undoErr
 			}
 			tx.hooks.Close()
-			err = errors.Join(err, undoErr)
+			err = &RollbackError{OpErr: err, RollbackErr: undoErr}
 			return
 		}
 		tx.hooks.Rollback()

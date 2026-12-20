@@ -107,7 +107,13 @@ func TestTransactionalDelivery(t *testing.T) {
 			if calls != 1 || (!storage && rollbacks != 1) {
 				t.Fatal(calls, rollbacks)
 			}
-			if mode == "lost" && !errors.Is(err, jobrun.ErrClaimLost) || (mode == "retry" || mode == "rollback failure") && !errors.Is(err, failure) {
+			if mode == "rollback failure" {
+				var rollback *sqlite.RollbackError
+				if !errors.As(err, &rollback) || !errors.Is(rollback.OpErr, failure) || errors.Is(err, failure) || rollback.RollbackErr == nil {
+					t.Fatal(err)
+				}
+			}
+			if mode == "lost" && !errors.Is(err, jobrun.ErrClaimLost) || mode == "retry" && !errors.Is(err, failure) {
 				t.Fatal(err)
 			}
 		})

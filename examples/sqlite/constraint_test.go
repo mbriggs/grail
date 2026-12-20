@@ -231,7 +231,11 @@ func TestSQLiteContendedConstraint(t *testing.T) {
 	row, err := sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) (inv.Category, error) {
 		return c.Create(ctx, tx, c.Name.Set("Order"))
 	})
-	cause, ok := errors.AsType[*driver.Error](err)
+	failure, failed := errors.AsType[*sqlite.RollbackError](err)
+	if !failed {
+		t.Fatal(err)
+	}
+	cause, ok := errors.AsType[*driver.Error](failure.OpErr)
 	_, input := errors.AsType[model.Errors[inv.Category]](err)
 	if !ok || cause.Code() != native.Code() || input || report.Single(err) || row.ID != 0 {
 		t.Fatal("lost rollback failure", err)

@@ -8,8 +8,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/record/internal/txhooks"
 )
+
+// RollbackError indicates failed transaction cleanup. Inspect OpErr for
+// diagnostics. Only RollbackErr participates in errors.Is and errors.As.
+type RollbackError = errtree.RollbackError
 
 // ErrUnmanagedTransaction means the caller owns a transaction whose
 // final outcome Grail cannot observe.
@@ -178,7 +183,7 @@ func runTransaction[T any](ctx context.Context, db any, begin func(context.Conte
 		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		if undo := tx.Rollback(cleanup); undo != nil && !errors.Is(undo, pgx.ErrTxClosed) {
-			err = errors.Join(err, undo)
+			err = &RollbackError{OpErr: err, RollbackErr: undo}
 		}
 	}()
 	result, err = run(tx)

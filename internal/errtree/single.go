@@ -10,6 +10,10 @@ import "errors"
 // own causes branch. Without a match, require a single path to a leaf.
 func Single(err error, match func(error) bool) bool {
 	for depth := 0; depth < 64 && err != nil; depth++ {
+		//nolint:errorlint // Inspect only this node. Recursive matching would bypass the depth bound.
+		if _, failed := err.(*RollbackError); failed {
+			return false
+		}
 		if match != nil && match(err) {
 			return true
 		}

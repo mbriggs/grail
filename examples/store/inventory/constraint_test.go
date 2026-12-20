@@ -34,11 +34,21 @@ func TestConstraintBeforeRollback(t *testing.T) {
 			return err
 		})
 		conn.Release()
+		failure, failed := errors.AsType[*record.RollbackError](err)
+		if failed != drop {
+			t.Fatal(err)
+		}
+		if failed {
+			if record.Constraint(err, record.CheckViolation, "products_inventory_count_check") || report.Single(err) {
+				t.Fatal(err)
+			}
+			err = failure.OpErr
+		}
 		_, input := errors.AsType[model.Errors[Product]](err)
 		if input || !record.Constraint(err, record.CheckViolation, "products_inventory_count_check") {
 			t.Fatal(err)
 		}
-		if report.Single(err) == drop {
+		if !report.Single(err) {
 			t.Fatalf("connection lost %t, wrong failure attribution: %v", drop, err)
 		}
 	}

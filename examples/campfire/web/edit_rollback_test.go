@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/sqlitefile"
 	fault "github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -65,7 +66,11 @@ func TestMessageEditRollback(t *testing.T) {
 	if body := reject(500); strings.Contains(body, invalid) || strings.Contains(body, chat.ErrBody.Error()) || strings.Contains(body, context.Canceled.Error()) {
 		t.Fatal("rendered a failed rollback", body)
 	}
-	if rollbacks != 2 || len(events) != 1 || events[0].Handled || !errors.Is(events[0].Err, chat.ErrBody) || !errors.Is(events[0].Err, context.Canceled) {
+	failedRollback := func(err, op error) bool {
+		failure, ok := errors.AsType[*sqlite.RollbackError](err)
+		return ok && errors.Is(failure.OpErr, op) && !errors.Is(err, op) && errors.Is(err, context.Canceled)
+	}
+	if rollbacks != 2 || len(events) != 1 || events[0].Handled || !failedRollback(events[0].Err, chat.ErrBody) {
 		t.Fatal("expected both causes in one report", rollbacks, events)
 	}
 	post, err := chat.Messages.Find(ctx, db, 1)
@@ -83,7 +88,7 @@ func TestMessageEditRollback(t *testing.T) {
 			t.Fatal("denied editor returned the message")
 		}
 	}
-	if rollbacks != 4 || len(events) != 2 || events[1].Handled || !errors.Is(events[1].Err, accounts.ErrForbidden) || !errors.Is(events[1].Err, context.Canceled) {
+	if rollbacks != 4 || len(events) != 2 || events[1].Handled || !failedRollback(events[1].Err, accounts.ErrForbidden) {
 		t.Fatal("expected a single report for the failed editor rollback", rollbacks, events)
 	}
 }

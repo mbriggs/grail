@@ -105,7 +105,22 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 	if err == nil || fault == "cancel" && !errors.Is(err, context.Canceled) {
 		t.Fatal("unexpected savepoint result", err)
 	}
-	if effects != 0 || cmd == "rollback to" && !errors.Is(err, rejected) {
+	if cmd == "rollback to" {
+		// A lost savepoint reply can also make the outer rollback fail.
+		// Each failure exposes its operation separately from the cleanup cause.
+		if errors.Is(err, rejected) {
+			t.Fatalf("operation escaped rollback failure: %v", err)
+		}
+		cause := err
+		for !errors.Is(cause, rejected) {
+			var failure *record.RollbackError
+			if !errors.As(cause, &failure) || failure.RollbackErr == nil || failure.OpErr == nil {
+				t.Fatalf("lost operation in %v", cause)
+			}
+			cause = failure.OpErr
+		}
+	}
+	if effects != 0 {
 		t.Fatalf("effects=%d err=%v", effects, err)
 	}
 }

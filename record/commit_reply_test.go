@@ -150,7 +150,11 @@ func testSavepointCleanup(t *testing.T, command, parent string) {
 			return nil
 		})
 		fault.Check(t)
-		if !errors.Is(err, context.Canceled) || errors.Is(err, rejected) != (command == "rollback to") {
+		var failure *record.RollbackError
+		if !errors.Is(err, context.Canceled) || errors.Is(err, rejected) {
+			t.Fatal(err)
+		}
+		if command == "rollback to" && (!errors.As(err, &failure) || !errors.Is(failure.OpErr, rejected) || !errors.Is(failure.RollbackErr, context.Canceled)) {
 			t.Fatal(err)
 		}
 		return nil

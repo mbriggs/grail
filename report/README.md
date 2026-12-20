@@ -50,11 +50,13 @@ of source names and selected fields.
 
 ## Handling a rejection
 
-Check the error chain before treating an expected failure as the whole
-outcome. A stale edit and a failed rollback can both match `errors.Is`.
+Grail transactions return the original operation error after a successful
+rollback. If cleanup fails, both adapters return a `*RollbackError`. Only
+the rollback failure participates in `errors.Is` and `errors.As`. Inspect
+`OpErr` for diagnostics and let the failed rollback reach the reporter.
 
 ```go
-if report.IsOnly(err, inventory.ErrStale) {
+if errors.Is(err, inventory.ErrStale) {
     w.WriteHeader(http.StatusConflict)
     return
 }
@@ -64,9 +66,9 @@ if err != nil {
 }
 ```
 
-`IsOnly` checks `Single` before calling `errors.Is`. Use `Single` directly
+For application code that joins independent errors, `IsOnly` checks `Single` before calling `errors.Is`. Use `Single` directly
 before an `errors.As` check or a switch over several possible causes.
 `Single` accepts ordinary wrappers and single-child joins. It declines
-nil, forks, cycles and chains longer than 64 nodes. It checks shape only.
+nil, failed rollbacks, forks, cycles and chains longer than 64 nodes.
 The application still has to identify the operation that failed before
 turning a database constraint into a field error.
