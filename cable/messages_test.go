@@ -212,17 +212,17 @@ func TestConcurrentBatches(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	results := make(chan error, 12)
-	for i := range 12 {
+	for i := range byte(12) {
 		go func() {
 			a, b := "a", "b"
 			if i%2 == 0 {
 				a, b = b, a
 			}
 			results <- log.BroadcastBatch(ctx, []cable.Broadcast{
-				{Topic: a, Payload: []byte{byte(i), 1}},
-				{Topic: b, Payload: []byte{byte(i), 1}},
-				{Topic: a, Payload: []byte{byte(i), 2}},
-				{Topic: b, Payload: []byte{byte(i), 2}},
+				{Topic: a, Payload: []byte{i, 1}},
+				{Topic: b, Payload: []byte{i, 1}},
+				{Topic: a, Payload: []byte{i, 2}},
+				{Topic: b, Payload: []byte{i, 2}},
 			})
 		}()
 	}

@@ -26,11 +26,11 @@ func TestSetupRace(t *testing.T) {
 	db.SetMaxOpenConns(5)
 	start := make(chan struct{})
 	var wg sync.WaitGroup
-	var tokens [5]string
-	for i := range tokens {
+	names := [...]string{"A", "B", "C", "D", "E"}
+	var tokens [len(names)]string
+	for i, name := range names {
 		wg.Go(func() {
 			<-start
-			name := string(rune('A' + i))
 			token, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456", Avatar: []byte(name)})
 			if err != nil {
 				t.Error(err)
@@ -52,7 +52,7 @@ func TestSetupRace(t *testing.T) {
 			t.Fatal(err)
 		}
 		user, err := accounts.Users.Find(t.Context(), db, id)
-		if err != nil || user.Name != string(rune('A'+i)) {
+		if err != nil || user.Name != names[i] {
 			t.Fatalf("wrong administrator for request %d: %v", i, err)
 		}
 	}

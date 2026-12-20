@@ -359,10 +359,14 @@ func (r destructionRun) blockedCleanup(t *testing.T, db *pgxpool.Pool, change st
 			if idsErr != nil {
 				return idsErr
 			}
-			if len(ids) != 1 || ids[0] < 1 || ids[0] > math.MaxInt32 {
+			if len(ids) != 1 {
+				return fmt.Errorf("expected one PostgreSQL backend ID, got %v", ids)
+			}
+			backend := ids[0]
+			if backend < 1 || backend > math.MaxInt32 {
 				return fmt.Errorf("invalid PostgreSQL backend ID: %v", ids)
 			}
-			pid <- uint32(ids[0])
+			pid <- uint32(backend)
 			_, idsErr = destroy(tx, b)
 			return idsErr
 		})

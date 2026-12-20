@@ -127,7 +127,7 @@ func TestSQLiteHexMasks(t *testing.T) {
 		mask := uint64(1) << bit
 		for _, bits := range []uint64{mask, ^mask} {
 			for _, sign := range []string{"", "-"} {
-				literal := fmt.Sprintf("%s0x%08x_%08x", sign, bits>>32, uint32(bits))
+				literal := fmt.Sprintf("%s0x%08x_%08x", sign, bits>>32, bits&0xffff_ffff)
 				var want int64
 				err := db.QueryRowContext(t.Context(), "SELECT "+literal).Scan(&want)
 				got := sqliteLiteral(literal, true)

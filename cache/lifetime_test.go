@@ -19,8 +19,8 @@ import (
 func TestCacheLifetime(t *testing.T) {
 	t.Parallel()
 	runCase := testcases.Expect(t, 2)
-	ctx := t.Context()
 	runCase("postgres", func(t *testing.T) {
+		ctx := t.Context()
 		db := testdb.Postgres(t, cache.Migrations())
 		store := cache.Postgres{DB: db}
 		check(t, store.Set(ctx, "long", []byte("live"), 0))
@@ -40,6 +40,7 @@ func TestCacheLifetime(t *testing.T) {
 		})
 	})
 	runCase("sqlite", func(t *testing.T) {
+		ctx := t.Context()
 		store, _ := sqliteStores(t)
 		exerciseFIFO(t, store, func() {
 			_, err := store.DB.ExecContext(ctx, "UPDATE grail_cache_entries SET created_at=0")
@@ -92,17 +93,17 @@ func TestAgePruneHistories(t *testing.T) {
 			s := cache.SQLite{DB: lite.DB, Namespace: ns}
 			// Mix protected and unprotected rows. Age order differs from
 			// insertion order, and one expired entry meets both cutoffs.
-			order := []int{7, 0, 2, 5, 1, 4, 3, 6}
+			order := []byte{7, 0, 2, 5, 1, 4, 3, 6}
 			for _, mask := range order {
 				old, expired, leased := mask&1 != 0, mask&2 != 0, mask&4 != 0
 				_, err := pg.Exec(ctx, `INSERT INTO grail_cache.entries(namespace,key,value,created_at,expires_at,refresh_token,refresh_until)
  VALUES ($1,$2,'v',CASE WHEN $3 THEN now()-interval '2 days' ELSE now() END,
  CASE WHEN $4 THEN now()-interval '1 day' ELSE 'infinity' END,
- CASE WHEN $5 THEN 'lease' END,CASE WHEN $5 THEN now()+interval '1 day' END)`, ns, []byte{byte(mask)}, old, expired, leased)
+ CASE WHEN $5 THEN 'lease' END,CASE WHEN $5 THEN now()+interval '1 day' END)`, ns, []byte{mask}, old, expired, leased)
 				check(t, err)
 				_, err = s.DB.ExecContext(ctx, `INSERT INTO grail_cache_entries(namespace,key,value,created_at,expires_at,refresh_token,refresh_until)
  VALUES (?1,?2,x'01',CASE WHEN ?3 THEN 0 ELSE ?6 END,CASE WHEN ?4 THEN 0 ELSE 9223372036854775807 END,
- CASE WHEN ?5 THEN 'lease' END,CASE WHEN ?5 THEN 9223372036854775807 END)`, ns, []byte{byte(mask)}, old, expired, leased, time.Now().UnixMicro())
+ CASE WHEN ?5 THEN 'lease' END,CASE WHEN ?5 THEN 9223372036854775807 END)`, ns, []byte{mask}, old, expired, leased, time.Now().UnixMicro())
 				check(t, err)
 			}
 			limits := cache.Limits{MaxAge: time.Hour, MaxEntries: capacity}

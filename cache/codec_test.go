@@ -26,10 +26,10 @@ func TestCompressionThreshold(t *testing.T) {
 			t.Fatal(n, hit)
 		}
 	}
-	random := rand.New(rand.NewPCG(1, 2))
+	random := rand.New(rand.NewPCG(1, 2)) // #nosec G404 -- Reproducible compression fixture.
 	buf := make([]byte, 4096)
 	for i := range buf {
-		buf[i] = byte(random.Uint32())
+		buf[i] = byte(random.Uint32() & 0xff)
 	}
 	data, err := v.encode(html(buf))
 	if err != nil || !bytes.Equal(data[headerSize:], buf) {

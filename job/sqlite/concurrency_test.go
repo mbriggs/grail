@@ -199,9 +199,9 @@ func TestConcurrencySchedules(t *testing.T) {
 	db, other := openQueue(t)
 	const q Queue[int] = "print"
 	opts := Options{Concurrency: job.Concurrency{Key: "printer"}, At: time.Now().Add(time.Hour)}
-	for _, n := range []int{1, 2, 3} {
-		opts.Priority = int32(-n)
-		mustOK(t, q.EnqueueWith(ctx, db, n, opts))
+	for _, n := range []int32{1, 2, 3} {
+		opts.Priority = -n
+		mustOK(t, q.EnqueueWith(ctx, db, int(n), opts))
 	}
 	checkCounts(t, other, q, job.Stats{Scheduled: 3})
 	_, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=1")

@@ -105,11 +105,11 @@ func TestConcurrentFileDelivery(t *testing.T) {
 	name, _ := outboxFile(t, dir)
 	var wg sync.WaitGroup
 	start := make(chan struct{})
-	for i := range 8 {
+	for letter := 'A'; letter < 'A'+8; letter++ {
 		wg.Go(func() {
 			<-start
 			next := m
-			next.Body = strings.Repeat(string(rune('A'+i))+"\r\n", 1024)
+			next.Body = strings.Repeat(string(letter)+"\r\n", 1024)
 			if err := send(t.Context(), next); err != nil {
 				t.Error(err)
 			}

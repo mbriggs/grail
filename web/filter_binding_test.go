@@ -15,9 +15,9 @@ type SessionBase struct {
 }
 
 func (*SessionBase) Filters() Filters[*SessionBase] {
-	return Filters[*SessionBase]{{Name: "session", Before: (*SessionBase).authenticate}}
+	return Filters[*SessionBase]{{Name: "session", Before: (*SessionBase).Authenticate}}
 }
-func (c *SessionBase) authenticate(context.Context) (Response, error) {
+func (c *SessionBase) Authenticate(context.Context) (Response, error) {
 	if c.member != "" {
 		panic("session reused")
 	}
@@ -36,7 +36,7 @@ type catalogActions struct {
 
 // Neither shadowing the method nor adding local filters can erase the
 // parent's check. CatalogBase promotes the parent declaration unchanged.
-func (c *catalogActions) authenticate(context.Context) (Response, error) { panic("shadow") }
+func (c *catalogActions) Authenticate(context.Context) (Response, error) { panic("shadow") }
 func (*catalogActions) Filters() Filters[*catalogActions] {
 	return Filters[*catalogActions]{
 		{Skip: "session", Only: []string{"Index"}},
@@ -73,9 +73,9 @@ func TestFilterInheritance(t *testing.T) {
 		t.Fatal(w)
 	}
 	var wg sync.WaitGroup
-	for member := range 32 {
+	for member := 'A'; member < 'A'+32; member++ {
 		wg.Go(func() {
-			id := string(rune('A' + member))
+			id := string(member)
 			w := httptest.NewRecorder()
 			r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 			r.Header.Set("Member", id)
@@ -148,12 +148,12 @@ func TestFilterParentAlias(t *testing.T) {
 	}
 }
 
-type filterCollision struct{}
+type FilterCollision struct{}
 
-func (filterCollision) Filters() {}
+func (FilterCollision) Filters() {}
 
 type shadowedSession struct {
-	filterCollision
+	FilterCollision
 	SessionBase
 }
 

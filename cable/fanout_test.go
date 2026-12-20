@@ -69,7 +69,7 @@ func fanoutRound(t testing.TB, l *Listener, lagging int) {
 					done <- err
 					return
 				}
-				if msg.Position != int64(after+j) || len(msg.Payload) != 1024 || msg.Payload[0] != byte(after+j) {
+				if msg.Position != int64(after+j) || len(msg.Payload) != 1024 || int(msg.Payload[0]) != after+j {
 					done <- fmt.Errorf("reader %d at %d, expected %d", i, msg.Position, after+j)
 					return
 				}

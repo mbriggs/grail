@@ -132,7 +132,7 @@ func TestAccountLogo(t *testing.T) {
 	var jpg bytes.Buffer
 	original := image.NewGray(image.Rect(0, 0, 640, 640))
 	for i := range original.Pix {
-		original.Pix[i] = byte((i % 640) * 19)
+		original.Pix[i] = byte((i % 640) * 19 & 0xff)
 	}
 	if encodeErr := jpeg.Encode(&jpg, original, nil); encodeErr != nil {
 		t.Fatal(encodeErr)

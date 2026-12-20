@@ -275,7 +275,10 @@ func TestDurationFinalGap(t *testing.T) {
 	data := append(zoneHeader(0, 1, 4), make([]byte, 6)...)
 	data = append(data, "UTC\x00"...)
 	data = append(data, zoneHeader(1, 2, 8)...)
-	data = binary.BigEndian.AppendUint64(data, uint64(transition.Unix()))
+	data, err := binary.Append(data, binary.BigEndian, transition.Unix())
+	if err != nil {
+		t.Fatal(err)
+	}
 	data = append(data, 1)
 	data = append(data, make([]byte, 6)...)
 	data = binary.BigEndian.AppendUint32(data, 3600)

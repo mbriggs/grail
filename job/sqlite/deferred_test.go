@@ -42,9 +42,9 @@ type deferredQueue[T any] struct {
 
 func checkDeferred(t *testing.T, want string) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
-	defer cancel()
 	t.Run("SQLite", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
 		db, other := openQueue(t)
 		run := func(f func(*sqlite.Tx) error) func(*sqlite.Tx) (int, error) {
 			return func(tx *sqlite.Tx) (int, error) { return 0, f(tx) }
@@ -81,6 +81,8 @@ func checkDeferred(t *testing.T, want string) {
 		q.check(t, ctx, want)
 	})
 	t.Run("PostgreSQL", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
 		db := testdb.Postgres(t, job.Migrations())
 		q := deferredQueue[pgx.Tx]{
 			root:   func(f func(pgx.Tx) error) error { return record.TransactionFunc(ctx, db, f) },
@@ -129,7 +131,7 @@ func (q deferredQueue[T]) check(t *testing.T, ctx context.Context, want string) 
 	submit := func(tx T, e Entry[int]) error {
 		return q.scope(tx).AfterCommit(func() { published = q.send(e, hook) })
 	}
-	entry := func(n int) Entry[int] { return Entry[int]{Value: n, Options: Options{Priority: int32(n)}} }
+	entry := func(n int32) Entry[int] { return Entry[int]{Value: int(n), Options: Options{Priority: n}} }
 	err := q.root(func(tx T) error {
 		mustOK(t, q.nested(tx, func(child T) error { return submit(child, entry(7)) }))
 		return abort

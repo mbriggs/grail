@@ -41,9 +41,9 @@ func TestBatchedWriter(t *testing.T) {
 	w, err := cable.NewWriter(rec, cable.WriterOptions{BatchSize: 2, Delay: time.Hour, Retention: time.Hour, TrimBatch: 2})
 	check(t, err)
 	var group sync.WaitGroup
-	for i := range 5 {
+	for i := range byte(5) {
 		group.Go(func() {
-			data := []byte{byte(i)}
+			data := []byte{i}
 			if err := w.Enqueue("room", data); err != nil {
 				t.Error(err)
 			}

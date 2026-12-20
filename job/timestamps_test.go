@@ -212,6 +212,14 @@ func TestPromotionKeepsSubmissionTimes(t *testing.T) {
 	}
 }
 
+func expectedMicroseconds(delay time.Duration) int64 {
+	us := delay.Microseconds()
+	if delay%time.Microsecond != 0 {
+		us++
+	}
+	return us
+}
+
 // Freeze the scheduling clock at the same instant as stamp_submission so
 // even sub-microsecond rounding is observable without a wall-clock tolerance.
 func TestRetryDelayPrecision(t *testing.T) {
@@ -231,8 +239,8 @@ func TestRetryDelayPrecision(t *testing.T) {
 			sql = strings.ReplaceAll(sql, "clock_timestamp()", "statement_timestamp()")
 			var us int64
 			check(t, tx.QueryRow(ctx, sql+" RETURNING (extract(epoch FROM scheduled_at-enqueued_at)*1000000)::bigint", args...).Scan(&us))
-			want := (uint64(wait) + 999) / 1000
-			if us != int64(want) {
+			want := expectedMicroseconds(wait)
+			if us != want {
 				t.Errorf("resume=%t wait=%v: got %d microseconds, want %d", progress != nil, wait, us, want)
 			}
 			_, err = tx.Exec(ctx, "DELETE FROM grail_jobs.pending WHERE id=$1", c.id)
@@ -284,7 +292,7 @@ func TestSubmissionPrecision(t *testing.T) {
 				if name != "daily" && (scheduled.Before(at) || scheduled.Sub(at) >= time.Microsecond) {
 					t.Errorf("%s: schedule drift %v", name, scheduled.Sub(at))
 				}
-				if want := (uint64(delta) + 999) / 1000; us != int64(want) {
+				if want := expectedMicroseconds(delta); us != want {
 					t.Errorf("%s: reservation %d microseconds, want %d", name, us, want)
 				}
 				return nil

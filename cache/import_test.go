@@ -297,8 +297,12 @@ func TestRailsRevisionLengths(t *testing.T) {
 	frame, err := hex.DecodeString(binaryRevision)
 	check(t, err)
 	decode := func(revision string) (cache.ImportEntry, error) {
+		size := len(revision)
+		if size > 512 {
+			return cache.ImportEntry{}, errors.New("revision exceeds the fixture's decode budget")
+		}
 		data := append(frame[:15:15], revision...)
-		binary.LittleEndian.PutUint32(data[11:], uint32(len(revision)))
+		binary.LittleEndian.PutUint32(data[11:], uint32(size))
 		return cache.DecodeRailsString(data, 512)
 	}
 	const literal = "\x04\x08\""

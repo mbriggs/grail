@@ -395,9 +395,9 @@ func TestConcurrencyScheduledPriority(t *testing.T) {
 	const q Queue[int] = "print"
 	opts := Options{Concurrency: Concurrency{Key: "printer"}, At: time.Now().Add(time.Hour)}
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		for _, n := range []int{1, 2, 3} {
-			opts.Priority = int32(-n)
-			check(t, q.EnqueueWith(ctx, tx, n, opts))
+		for _, n := range []int32{1, 2, 3} {
+			opts.Priority = -n
+			check(t, q.EnqueueWith(ctx, tx, int(n), opts))
 		}
 		_, err := tx.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 		return err
