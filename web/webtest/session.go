@@ -198,7 +198,7 @@ func AssertText(t testing.TB, w *httptest.ResponseRecorder, want string) {
 		t.Fatal(err)
 	}
 	if !hasText(doc, want) {
-		t.Fatalf("webtest: missing HTML body text %q", want)
+		t.Fatalf("webtest: no complete text node in the HTML body matches %q", want)
 	}
 }
 

@@ -18,7 +18,7 @@ func TestAssertText(t *testing.T) {
 		}
 	}
 	for _, body := range []string{
-		"<title>42</title>", "<p>142</p>", "<input value=42>", "<!--42-->",
+		"<title>42</title>", "<p>142</p>", "<p>Signed in as 42</p>", "<input value=42>", "<!--42-->",
 		"<body><script>42</script>", "<body><style>42</style>", "<template>42</template>",
 	} {
 		doc, err := html.Parse(strings.NewReader(body))

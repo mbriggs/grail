@@ -233,6 +233,13 @@ another product's review. Deleting through the browser returned 303
 then 200. The remaining review matched its owner and
 `PRAGMA foreign_key_check` returned no rows.
 
+A fresh blog reader tested a guest and a signed-in author, loaded the
+post view from `web/controllers/posts` with `webtest.Files` and imposed a
+48-character title limit. A 49-character edit first returned 303. With
+validation it returned 422 and the other reader saw the original post.
+An assertion for the email alone failed on the full sign-in sentence.
+The test guide and failure message now explain the complete text match.
+
 ## Deployment rehearsal
 
 At 82fb9964 a Go 1.27.5 darwin/arm64 build with `-trimpath` measured

@@ -72,4 +72,12 @@ A stale record file means the generated Go and the current schema disagree. Veri
 
 In the [blog](/guides/getting-started#article), the post title moved from a list to a heading. Open `web/posts_test.go` and find the call to [webtest.AssertText](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#AssertText). The test changes the title to `42`, requests the post again and looks for that exact text. Both a heading and a list entry pass. A title of `142` fails.
 
-Use this check when the value matters and the tag can change. If you want to know whether the post title is a heading, check for a heading in a browser. A text match alone can’t tell you that.
+Pass the full text between tags. For example, the generated account
+page displays `Signed in as customer@example.org` in one text node.
+An assertion for just `customer@example.org` fails. If you want to know
+whether the post title is a heading, check for a heading in a browser.
+
+If you move a controller into a package such as `web/controllers/posts`,
+load its views with [webtest.Files(t)](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Files).
+It finds the nearest Go module and opens its `web` directory. A test
+can read `views/posts/show.html.grail` at any depth in that module.
