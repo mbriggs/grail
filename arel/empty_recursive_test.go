@@ -1,18 +1,35 @@
 package arel_test
 
 import (
-	"strings"
+	"database/sql"
 	"testing"
 
 	"github.com/mbriggs/grail/arel"
+	_ "modernc.org/sqlite"
 )
 
 func TestNoneAggregateHasNoRows(t *testing.T) {
-	q := arel.From[item]("public", "items").Project(arel.Count[item]()).None()
-	for _, dialect := range []arel.Dialect{arel.SQLite, arel.PostgreSQL} {
-		sql, _, err := q.BuildFor(dialect)
-		if err != nil || !strings.Contains(sql, "LIMIT 0") {
-			t.Fatal(sql, err)
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec("CREATE TABLE items(id INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	q := arel.From[item]("", "items").Project(arel.Count[item]())
+	for _, none := range []bool{false, true} {
+		src := q
+		if none {
+			src = q.None()
+		}
+		query, args, err := src.BuildExistsFor(arel.SQLite)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var exists bool
+		if err := db.QueryRow(query, args...).Scan(&exists); err != nil || exists == none {
+			t.Fatal(query, exists, err)
 		}
 	}
 }
