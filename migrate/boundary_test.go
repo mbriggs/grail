@@ -2,6 +2,7 @@ package migrate_test
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,7 +50,7 @@ func TestCopyLateConflict(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	const original = "SELECT 'local'"
-	must(t, os.WriteFile(filepath.Join(dir, "1_callbacks.sql"), []byte(original), 0644))
+	must(t, os.WriteFile(filepath.Join(dir, "1_callbacks.sql"), []byte(original), 0600))
 	src := fstest.MapFS{
 		"1_jobs.sql":      sql("SELECT 1"),
 		"2_callbacks.sql": sql("SELECT 2"),
@@ -63,7 +64,7 @@ func TestCopyLateConflict(t *testing.T) {
 	if len(paths) != 0 || len(entries) != 1 {
 		t.Fatalf("partial install: %v, %v", paths, entries)
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "1_callbacks.sql"))
+	data, err := fs.ReadFile(os.DirFS(dir), "1_callbacks.sql")
 	must(t, err)
 	if string(data) != original {
 		t.Fatal("overwrote local SQL")
@@ -123,7 +124,7 @@ func TestCopyScopedHistory(t *testing.T) {
 		t.Fatal(paths, newPaths)
 	}
 	for i, path := range append(paths, newPaths...) {
-		data, err := os.ReadFile(path)
+		data, err := fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
 		must(t, err)
 		if string(data) != fmt.Sprintf("-- From blog (%d)\nSELECT %d", i+1, []int{1, 3, 4}[i]) {
 			t.Fatalf("%s: %q", path, data)
@@ -136,7 +137,7 @@ func TestCreateTimestampLimit(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(500 * time.Millisecond)
 		last := time.Now().UTC().Add(24*time.Hour - time.Second)
-		must(t, os.WriteFile(filepath.Join(dir, last.Format("20060102150405")+"_last.sql"), []byte("SELECT 1"), 0644))
+		must(t, os.WriteFile(filepath.Join(dir, last.Format("20060102150405")+"_last.sql"), []byte("SELECT 1"), 0600))
 		if _, err := migrate.Create(dir, "next", "SELECT 2", ""); err == nil {
 			t.Fatal("created an undiscoverable migration")
 		}
@@ -157,7 +158,7 @@ func TestRepeatedRevert(t *testing.T) {
 			t.Error(err)
 			continue
 		}
-		reverted, err := os.ReadFile(path)
+		reverted, err := fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
 		must(t, err)
 		if strings.Count(string(reverted), marker) != 2 || strings.Count(string(reverted), "DROP TABLE items") != 1 || strings.Count(string(reverted), "CREATE TABLE items") != 1 {
 			t.Fatal(string(reverted))

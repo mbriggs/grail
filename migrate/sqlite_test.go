@@ -59,7 +59,7 @@ func TestCheckedSQLitePath(t *testing.T) {
 	r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{src}}
 	must(t, r.Migrate(ctx))
 	check(nil, "")
-	must(t, os.MkdirAll("db/migrate", 0755))
+	must(t, os.MkdirAll("db/migrate", 0700))
 	must(t, os.WriteFile("db/migrate/1_setup.sql", src["migrate/1_setup.sql"].Data, 0600))
 	check(nil, "")
 	src["migrate/2_binary.sql"] = &fstest.MapFile{}
@@ -117,10 +117,10 @@ func TestSQLiteHistory(t *testing.T) {
 	copy.Environment = "new"
 	must(t, copy.Load(ctx, path))
 	must(t, copy.Check(ctx))
-	first, err := os.ReadFile(path)
+	first, err := fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
 	must(t, err)
 	must(t, copy.Dump(ctx, path))
-	second, err := os.ReadFile(path)
+	second, err := fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
 	must(t, err)
 	if string(first) != string(second) {
 		t.Fatalf("dump changed after reload\n%s\n%s", first, second)
@@ -217,14 +217,14 @@ func TestSQLiteSnapshotMissingSource(t *testing.T) {
 	t.Parallel()
 	r := sqliteRunner(t, nil)
 	path := filepath.Join(t.TempDir(), "schema.sql")
-	must(t, os.WriteFile(path, []byte("keep"), 0644))
+	must(t, os.WriteFile(path, []byte("keep"), 0600))
 	if err := r.Dump(t.Context(), path); err == nil {
 		t.Fatal("dumped missing source")
 	}
 	if _, err := os.Stat(r.SQLitePath); !os.IsNotExist(err) {
 		t.Fatal("created SQLite file")
 	}
-	data, err := os.ReadFile(path)
+	data, err := fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
 	must(t, err)
 	if string(data) != "keep" {
 		t.Fatal("overwrote snapshot")
@@ -239,7 +239,7 @@ func TestCopiedSQLiteRebuild(t *testing.T) {
  CREATE TABLE children(parent_id INTEGER REFERENCES parents(id) ON DELETE CASCADE);
  INSERT INTO parents VALUES(1); INSERT INTO children VALUES(1);
  ---- create above / drop below ----
- DROP TABLE children; DROP TABLE parents;`), 0644))
+ DROP TABLE children; DROP TABLE parents;`), 0600))
 	rebuild := `---- grail: sqlite-rebuild ----
  CREATE TABLE replacement(id INTEGER PRIMARY KEY);
  INSERT INTO replacement SELECT id FROM parents;

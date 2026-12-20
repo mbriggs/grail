@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -74,40 +75,31 @@ func (r Runner) sqliteDump(ctx context.Context, path string, onlyInitialized boo
 	return wrote, err
 }
 
+// Explicit snapshot inputs may be symlinks. Only publication needs a
+// fixed directory handle for staging and rename.
+func readSnapshot(path string) ([]byte, error) {
+	return fs.ReadFile(os.DirFS(filepath.Dir(path)), filepath.Base(path))
+}
+
 func writeSnapshot(path string, data []byte) error {
-	old, err := os.ReadFile(path)
+	old, err := readSnapshot(path)
 	if err == nil && bytes.Equal(data, old) {
 		return nil
 	}
-	if err != nil && !os.IsNotExist(err) {
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+	return publishSnapshot(path, func(f *os.File) error {
+		_, err := f.Write(data)
 		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".grail-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	defer f.Close()
-	if _, err := f.Write(data); err != nil {
-		return err
-	}
-	if err := f.Chmod(0644); err != nil {
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), path)
+	}, nil)
 }
 
 func (r Runner) sqliteLoad(ctx context.Context, path string) error {
 	if r.URL != "" {
 		return errors.New("choose either URL or SQLitePath")
 	}
-	data, err := os.ReadFile(path)
+	data, err := readSnapshot(path)
 	if err != nil {
 		return err
 	}

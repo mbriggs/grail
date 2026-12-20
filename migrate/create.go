@@ -133,7 +133,7 @@ func checkCopy(local, incoming Status) error {
 
 func destination(dir string) (map[string]Status, time.Time, error) {
 	var next time.Time
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, 0750); err != nil {
 		return nil, next, err
 	}
 	files, err := discover([]fs.FS{os.DirFS(dir)})
@@ -157,17 +157,26 @@ func destination(dir string) (map[string]Status, time.Time, error) {
 	return names, next, nil
 }
 
-func writeFile(dir string, next time.Time, suffix string, data []byte) (string, error) {
-	p := filepath.Join(dir, next.Format(timestampLayout)+"_"+suffix+".sql")
-	file, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
+func writeFile(dir string, next time.Time, suffix string, data []byte) (path string, result error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return "", err
+	}
+	defer func() {
+		if closeErr := root.Close(); closeErr != nil {
+			result = errors.Join(result, closeErr)
+		}
+	}()
+	name := next.Format(timestampLayout) + "_" + suffix + ".sql"
+	file, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
 	if err != nil {
 		return "", err
 	}
 	_, err = file.Write(data)
 	if joinErr := errors.Join(err, file.Close()); joinErr != nil {
-		return "", errors.Join(joinErr, os.Remove(p))
+		return "", errors.Join(joinErr, root.Remove(name))
 	}
-	return p, nil
+	return filepath.Join(dir, name), nil
 }
 
 // Revert writes an inverse migration without editing previously applied SQL.

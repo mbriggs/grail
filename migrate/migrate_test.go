@@ -45,7 +45,7 @@ func TestCheckPostgres(t *testing.T) {
 	r := migrate.Runner{URL: raw, Sources: []fs.FS{src}, Environment: "test"}
 	must(t, r.Migrate(ctx))
 	must(t, migrate.CheckPostgres(ctx, conn, src))
-	must(t, os.MkdirAll("db/migrate", 0755))
+	must(t, os.MkdirAll("db/migrate", 0700))
 	must(t, os.WriteFile("db/migrate/1_setup.sql", src["migrate/1_setup.sql"].Data, 0600))
 	must(t, migrate.CheckPostgres(ctx, conn, src))
 	src["migrate/2_binary.sql"] = sql("SELECT 2")

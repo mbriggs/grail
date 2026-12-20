@@ -9,10 +9,10 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -54,48 +54,26 @@ func (r Runner) dump(ctx context.Context, conn *pgx.Conn, path string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-		return err
-	}
-	out, err := os.CreateTemp(filepath.Dir(path), ".grail-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(out.Name())
-	defer out.Close()
-	if err := r.tool(ctx, out, "pg_dump", "--schema-only", "--no-owner", "--no-privileges"); err != nil {
-		return err
-	}
-	var ids []Version
-	for v := range versions {
-		ids = append(ids, v)
-	}
-	slices.Sort(ids)
-	for _, v := range ids {
-		if _, err := fmt.Fprintf(out, "\nINSERT INTO public.schema_migrations(version) VALUES ('%d');\n", v); err != nil {
+	return publishSnapshot(path, func(out *os.File) error {
+		cmd := exec.CommandContext(ctx, "pg_dump", "--schema-only", "--no-owner", "--no-privileges")
+		cmd.Stdout = out
+		if err := r.tool(cmd); err != nil {
 			return err
 		}
-	}
-	return publishDump(out, path)
-}
-func publishDump(out *os.File, path string) error {
-	if err := out.Chmod(0644); err != nil {
-		out.Close()
-		return err
-	}
-	if err := out.Close(); err != nil {
-		return err
-	}
-	if old, err := os.ReadFile(path); err == nil {
-		fresh, err := os.ReadFile(out.Name())
-		if err != nil {
-			return err
+		var ids []Version
+		for v := range versions {
+			ids = append(ids, v)
 		}
-		if bytes.Equal(comparableDump(old), comparableDump(fresh)) {
-			return nil
+		slices.Sort(ids)
+		for _, v := range ids {
+			if _, err := fmt.Fprintf(out, "\nINSERT INTO public.schema_migrations(version) VALUES ('%d');\n", v); err != nil {
+				return err
+			}
 		}
-	}
-	return os.Rename(out.Name(), path)
+		return nil
+	}, func(old, next []byte) bool {
+		return bytes.Equal(comparableDump(old), comparableDump(next))
+	})
 }
 
 // Load restores a trusted pg_dump script into a fresh database in one transaction.
@@ -132,9 +110,10 @@ func (r Runner) Load(ctx context.Context, path string) error {
 	}
 	// psql runs --file and the following --command in the same transaction.
 	// Encode the environment as data even if the dump changed string settings.
-	return r.tool(ctx, nil, "psql", "-X", "-q", "--set=ON_ERROR_STOP=1",
-		"--set=VERBOSITY=sqlstate", "--single-transaction", "--file", path,
-		"--command", fmt.Sprintf(finishRestore, r.Environment))
+	cmd := exec.CommandContext(ctx, "psql", "-X", "-q", "--set=ON_ERROR_STOP=1",
+		"--set=VERBOSITY=sqlstate", "--single-transaction")
+	cmd.Args = append(cmd.Args, "--file", path, "--command", fmt.Sprintf(finishRestore, r.Environment))
+	return r.tool(cmd)
 }
 
 // Mirror recordedVersions before psql commits. Numeric aliases must collide
@@ -194,24 +173,22 @@ func toolURL(raw string) (string, string, bool, error) {
 	return u.String(), pw, set, nil
 }
 
-func (r Runner) tool(ctx context.Context, out *os.File, name string, args ...string) error {
+func (r Runner) tool(cmd *exec.Cmd) error {
 	db, pw, set, err := toolURL(r.URL)
 	if err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, name, append(args, "--no-password", "--dbname", db)...)
+	cmd.Args = append(cmd.Args, "--no-password", "--dbname", db)
+	cmd.WaitDelay = 10 * time.Second
 	cmd.Env = append(os.Environ(), "LC_MESSAGES=C")
 	if set {
 		cmd.Env = append(cmd.Env, "PGPASSWORD="+pw)
-	}
-	if out != nil {
-		cmd.Stdout = out
 	}
 	// Tool output can contain connection options, SQL and application data.
 	var diagnostic bytes.Buffer
 	cmd.Stderr = &diagnostic
 	if err := cmd.Run(); err != nil {
-		return toolError(name, diagnostic.Bytes(), err)
+		return toolError(cmd.Args[0], diagnostic.Bytes(), err)
 	}
 	return nil
 }
