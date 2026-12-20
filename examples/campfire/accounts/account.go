@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"errors"
 	"fmt"
 	"strings"
 	"unicode"
@@ -21,7 +20,12 @@ type Settings struct {
 	RestrictRoomCreation *bool   `db:"restrict_room_creation"`
 }
 
-var ErrAccountName = errors.New("Enter a single-line account name of up to 200 bytes.")
+// validationMessage is feedback for the person editing an account.
+type validationMessage string
+
+func (m validationMessage) Error() string { return string(m) }
+
+const ErrAccountName validationMessage = "Enter a single-line account name of up to 200 bytes."
 
 // UpdateSettings validates the account name before saving it. The name also
 // appears in verification email subjects.

@@ -127,8 +127,8 @@ func (c *AccountsController) Update(ctx context.Context) (web.Response, error) {
 		return web.Head(404), nil
 	}
 	err = accounts.UpdateSettings(ctx, c.DB, c.UserID, edit)
-	if err == accounts.ErrAccountName {
-		return c.RedirectAlert(paths.EditAccount, err.Error())
+	if message, ok := controllers.ValidationMessage(err, accounts.ErrAccountName); ok {
+		return c.RedirectAlert(paths.EditAccount, message)
 	}
 	return c.saved(err)
 }
@@ -146,8 +146,8 @@ func (c *AccountsController) upload(ctx context.Context, file *multipart.FileHea
 		return nil, err
 	}
 	err = accounts.SetLogo(ctx, c.DB, c.UserID, data)
-	if err == accounts.ErrLogo {
-		return c.RedirectAlert(paths.EditAccount, err.Error())
+	if message, ok := controllers.ValidationMessage(err, accounts.ErrLogo); ok {
+		return c.RedirectAlert(paths.EditAccount, message)
 	}
 	return c.saved(err)
 }

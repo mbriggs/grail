@@ -2,7 +2,6 @@ package users
 
 import (
 	"context"
-	"errors"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
@@ -10,6 +9,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -112,14 +112,15 @@ func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 
 func (c *ProfilesController) rejected(edit accounts.ProfileEdit, err error) (web.Response, error) {
 	switch {
-	case errors.Is(err, accounts.ErrUnauthorized):
+	case report.IsOnly(err, accounts.ErrUnauthorized):
 		return web.RedirectTo(c.SignInPath(), 302), nil
-	case errors.Is(err, accounts.ErrChallenge) && edit.Challenge == "":
+	case report.IsOnly(err, accounts.ErrChallenge) && edit.Challenge == "":
 		return c.RedirectAlert(paths.ProfilePath, "Enter your current password to change your email address or password.")
-	case errors.Is(err, accounts.ErrRegistered):
+	case report.IsOnly(err, accounts.ErrRegistered):
 		return c.RedirectAlert(paths.ProfilePath, "That email address is already in use.")
-	case errors.Is(err, accounts.ErrChallenge), errors.Is(err, accounts.ErrProfile), errors.Is(err, accounts.ErrPassword):
-		return c.RedirectAlert(paths.ProfilePath, err.Error())
+	}
+	if message, ok := controllers.ValidationMessage(err, accounts.ErrChallenge, accounts.ErrProfile, accounts.ErrPassword); ok {
+		return c.RedirectAlert(paths.ProfilePath, message)
 	}
 	return nil, err
 }

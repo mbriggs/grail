@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/rendercache"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/storage"
 )
@@ -131,7 +132,7 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 	photo := accounts.NewAvatarLink(member.Secret, member.Version)
 	body, err := d.prepareBody(ctx, tx, room, file.Filename, d.Host)
 	// Consume empty webhook acknowledgements before any writes.
-	if !notifyBots && err == ErrBody {
+	if !notifyBots && report.IsOnly(err, ErrBody) {
 		return renderedPost{}, nil
 	}
 	if err != nil {

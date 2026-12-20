@@ -3,7 +3,6 @@ package chat
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"regexp"
 	"strings"
 
@@ -14,12 +13,17 @@ import (
 
 const EmojiLimit = 128 << 10
 
-var (
-	emojiName     = regexp.MustCompile("^[a-z0-9_+-]{1,14}$")
-	ErrEmojiName  = errors.New("Use up to 14 letters, numbers, +, - or _")
-	ErrEmojiTaken = errors.New("That name is taken")
-	ErrEmojiSize  = errors.New("Use an image smaller than 128 KB")
-	ErrEmojiImage = errors.New("Use a PNG, GIF, JPEG or WebP image")
+var emojiName = regexp.MustCompile("^[a-z0-9_+-]{1,14}$")
+
+type emojiError string
+
+func (e emojiError) Error() string { return string(e) }
+
+const (
+	ErrEmojiName  emojiError = "Use up to 14 letters, numbers, +, - or _"
+	ErrEmojiTaken emojiError = "That name is taken"
+	ErrEmojiSize  emojiError = "Use an image smaller than 128 KB"
+	ErrEmojiImage emojiError = "Use a PNG, GIF, JPEG or WebP image"
 )
 
 type Emoji struct {

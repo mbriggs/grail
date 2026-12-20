@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -124,7 +125,7 @@ func (c *MessagesController) Index(ctx context.Context) (web.Response, error) {
 
 func (c *MessagesController) Show(ctx context.Context) (chat.MessageDetail, error) {
 	detail, err := c.ref.Find(ctx, c.DB)
-	if err == chat.ErrBody && detail.Post.Unreadable {
+	if report.IsOnly(err, chat.ErrBody) && detail.Post.Unreadable {
 		return detail, nil
 	}
 	return detail, err

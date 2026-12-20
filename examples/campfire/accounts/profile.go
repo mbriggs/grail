@@ -3,7 +3,6 @@ package accounts
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"strings"
 	"time"
 
@@ -36,8 +35,10 @@ type ProfileEdit struct {
 	Avatar    []byte
 }
 
-var ErrChallenge = errors.New("That isn't your current password.")
-var ErrProfile = errors.New("Check your name and email address.")
+const (
+	ErrChallenge validationMessage = "That isn't your current password."
+	ErrProfile   validationMessage = "Check your name and email address."
+)
 
 // UpdateProfile authenticates the proposed change against the old digest.
 // Keep bcrypt outside the writer lock, then fence the save with the session

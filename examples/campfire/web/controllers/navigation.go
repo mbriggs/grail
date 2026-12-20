@@ -2,13 +2,13 @@ package controllers
 
 import (
 	"database/sql"
-	"errors"
 	"net/http"
 	"net/url"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -24,7 +24,7 @@ func PageNumber(q url.Values) (int32, error) {
 }
 
 func RoomPath(id int64, err error) (string, error) {
-	if errors.Is(err, sql.ErrNoRows) {
+	if report.IsOnly(err, sql.ErrNoRows) {
 		return "/", nil
 	}
 	if err != nil {
@@ -33,10 +33,21 @@ func RoomPath(id int64, err error) (string, error) {
 	return paths.Room(id), nil
 }
 
+// ValidationMessage returns only the known user-facing text. A wrapper
+// can contain private details and a second error must still be reported.
+func ValidationMessage(err error, allowed ...error) (string, bool) {
+	for _, known := range allowed {
+		if report.IsOnly(err, known) {
+			return known.Error(), true
+		}
+	}
+	return "", false
+}
+
 // PermissionResult handles a domain denial even after a controller filter
 // passes. It preserves other errors, including rollback failures.
 func PermissionResult(response web.Response, err error) (web.Response, error) {
-	if errors.Is(err, accounts.ErrForbidden) {
+	if report.IsOnly(err, accounts.ErrForbidden) {
 		return web.Head(http.StatusForbidden), nil
 	}
 	if err != nil {

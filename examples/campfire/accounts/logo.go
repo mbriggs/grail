@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
-	"errors"
 	"net/url"
 
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
@@ -31,7 +30,7 @@ func LogoImage(ctx context.Context, db *sql.DB, small bool) ([]byte, error) {
 	return sqlite.Pick(ctx, db, column.SelectFrom(Logos))
 }
 
-var ErrLogo = errors.New("Logo is too large or can't be read")
+const ErrLogo validationMessage = "Logo is too large or can't be read"
 
 // SetLogo decodes the image before taking the writer lock and publishes both
 // PNGs in one statement.

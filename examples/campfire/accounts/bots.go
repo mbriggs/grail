@@ -22,7 +22,7 @@ type BotEdit struct {
 	Avatar     []byte
 }
 
-var ErrBot = errors.New("Provide a name and an optional HTTP or HTTPS webhook URL.")
+const ErrBot validationMessage = "Provide a name and an optional HTTP or HTTPS webhook URL."
 
 func (edit *BotEdit) prepare() error {
 	if edit.Name == nil || strings.TrimSpace(*edit.Name) == "" {

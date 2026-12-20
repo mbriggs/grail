@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -53,7 +54,7 @@ func (c *AccessController) authorize(ctx context.Context, db sqlite.DB) (web.Res
 			continue
 		}
 		id, err := accounts.AuthenticateBot(ctx, db, key)
-		if err == accounts.ErrUnauthorized {
+		if report.IsOnly(err, accounts.ErrUnauthorized) {
 			continue
 		}
 		if err != nil {

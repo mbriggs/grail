@@ -8,6 +8,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
@@ -30,7 +31,7 @@ func (*LogosController) Filters() web.Filters[*LogosController] {
 func (c *LogosController) Show(ctx context.Context) (web.Response, error) {
 	small := c.Query.Get("size") == "small"
 	data, err := accounts.LogoImage(ctx, c.DB, small)
-	if err != nil && err != sql.ErrNoRows {
+	if err != nil && !report.IsOnly(err, sql.ErrNoRows) {
 		return nil, err
 	}
 	if preview := storage.Preview(data); preview != nil {

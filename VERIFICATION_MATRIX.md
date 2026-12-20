@@ -64,7 +64,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `examples/campfire/opengraph` | 11 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `examples/campfire/web` | 121 | 55 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/web/channels` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `examples/campfire/web/controllers` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/web/controllers` | 2 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/web/controllers/account` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/web/controllers/authentication` | 2 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/web/controllers/autocomplete` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |

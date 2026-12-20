@@ -111,8 +111,8 @@ func (c *BotsController) save(ctx context.Context, id int64) (web.Response, erro
 	} else {
 		err = accounts.UpdateBot(ctx, c.DB, c.UserID, id, edit)
 	}
-	if err == accounts.ErrBot {
-		return c.RedirectAlert(path, err.Error())
+	if message, ok := controllers.ValidationMessage(err, accounts.ErrBot); ok {
+		return c.RedirectAlert(path, message)
 	}
 	return c.moderated(c.BotsPath(), err)
 }

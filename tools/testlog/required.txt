@@ -1350,3 +1350,4 @@ github.com/mbriggs/grail/examples/sqlite.TestArchiveCloseFailures
 github.com/mbriggs/grail/examples/sqlite.TestInterruptedResponses
 github.com/mbriggs/grail/examples/sqlite.TestSQLiteThroughBindBudget
 github.com/mbriggs/grail/examples/store.TestFlashAcrossReplicas
+github.com/mbriggs/grail/examples/campfire/web/controllers.TestValidationMessage
