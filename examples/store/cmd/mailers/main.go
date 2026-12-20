@@ -11,12 +11,15 @@ import (
 )
 
 func main() {
-	m := inventory.RestockMailer{Origin: "https://store.example.org", From: "alerts@example.org"}
-	examples := preview.Catalog{
-		"restock": func() (mailer.Message, error) { return m.Sample(os.DirFS("inventory")) },
-	}
-	if err := examples.Serve(); err != nil {
+	if err := previews().Serve(); err != nil {
 		slog.Error("Mail previews stopped", "error", err)
 		os.Exit(1)
+	}
+}
+
+func previews() preview.Catalog {
+	m := inventory.RestockMailer{Origin: "https://store.example.org", From: "alerts@example.org"}
+	return preview.Catalog{
+		"restock": func() (mailer.Message, error) { return m.Sample(os.DirFS("inventory")) },
 	}
 }

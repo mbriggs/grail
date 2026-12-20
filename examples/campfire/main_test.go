@@ -25,6 +25,8 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
+func TestMain(m *testing.M) { os.Exit(testcases.Run(m, nil)) }
+
 // Exercise the actual signal handler and development view loader. Only the
 // child process sees the temporary templates and receives SIGTERM.
 func TestServerLifecycle(t *testing.T) {
@@ -41,6 +43,15 @@ func TestServerLifecycle(t *testing.T) {
 	if err := runner.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
+	t.Run("failed setup releases the database and checkpointer", func(t *testing.T) {
+		t.Setenv("GRAIL_SQLITE_PATH", db)
+		t.Setenv("GRAIL_TRUSTED_PROXIES", "broken-prefix")
+		t.Setenv("GRAIL_ADDR", "invalid address")
+		t.Setenv("RESET_KEY", "")
+		if err := run(); err == nil || !strings.Contains(err.Error(), "invalid trusted proxy prefix") {
+			t.Fatal(err)
+		}
+	})
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	cmd := testcases.Reexec(ctx, "-test.run=^TestServerLifecycle$")

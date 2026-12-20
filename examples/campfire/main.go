@@ -14,8 +14,8 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/internal/boot"
-	"github.com/mbriggs/grail/examples/campfire/web"
-	platform "github.com/mbriggs/grail/web"
+	appweb "github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/web"
 )
 
 func main() {
@@ -40,12 +40,12 @@ func run() (result error) {
 	// Let room and search reads overlap posts on the WAL database.
 	db.SetMaxOpenConns(4)
 	db.SetMaxIdleConns(4)
-	handler, err := web.ServerHandler(db, os.Getenv("GRAIL_TRUSTED_PROXIES"))
+	handler, err := appweb.ServerHandler(db, os.Getenv("GRAIL_TRUSTED_PROXIES"))
 	if err != nil {
 		return err
 	}
 	server.Handler = handler
-	return platform.ServeWithShutdown(ctx, server, handler.Sockets.Shutdown)
+	return web.ServeWithShutdown(ctx, server, handler.Sockets.Shutdown)
 }
 
 // Match the transfer budgets in Campfire's container when serving directly.

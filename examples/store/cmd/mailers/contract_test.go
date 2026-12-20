@@ -18,6 +18,21 @@ func TestPreviewServer(t *testing.T) {
 		main()
 		return
 	}
+	t.Run("restock envelope", func(t *testing.T) {
+		t.Chdir("../..")
+		restock := previews()["restock"]
+		if restock == nil {
+			t.Fatal("missing restock preview")
+		}
+		msg, err := restock()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := msg.Encode(time.Now())
+		if err != nil || !strings.Contains(string(data), "List-Unsubscribe: <mailto:stop+preview@example.org>") {
+			t.Fatal("missing restock unsubscribe address", err)
+		}
+	})
 	t.Setenv("GRAIL_TEST_PREVIEW", "1")
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()

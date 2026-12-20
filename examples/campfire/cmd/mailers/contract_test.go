@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -17,6 +18,31 @@ func TestPreviewServer(t *testing.T) {
 		main()
 		return
 	}
+	t.Run("missing icon", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		if _, err := previews(); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+	})
+	t.Run("render all account previews", func(t *testing.T) {
+		t.Chdir("../..")
+		messages, err := previews()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, action := range []string{"reset", "existing_account", "email_verification"} {
+			if messages[action] == nil {
+				t.Fatal("missing preview", action)
+			}
+			msg, renderErr := messages[action]()
+			if renderErr != nil || msg.ID != "preview-"+action+"@campfire.example" || len(msg.Attachments) != 1 || len(msg.Attachments[0].Data) == 0 {
+				t.Fatal(action, msg.ID, renderErr)
+			}
+			if _, encodeErr := msg.Encode(time.Now()); encodeErr != nil {
+				t.Fatal(action, encodeErr)
+			}
+		}
+	})
 	t.Setenv("GRAIL_TEST_PREVIEW", "1")
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
