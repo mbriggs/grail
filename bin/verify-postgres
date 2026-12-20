@@ -100,7 +100,7 @@ go test -race -c -o "$tmp/stores" ./tools/testdata/upgrade/postgres_test.go ./to
 day=$(date -u +%Y%m%d)
 export GRAIL_SIM_SEED="${GRAIL_SIM_SEED:-$((day * 1000 + (major - 15) * 250))}"
 echo "GRAIL_SIM_SEED=$GRAIL_SIM_SEED GRAIL_SIM_RUNS=${GRAIL_SIM_RUNS:-1}"
-set -- ./internal/testdb ./record ./schema ./job ./cache ./cable ./migrate ./mailer ./mailbox ./examples/store/...
+set -- ./internal/testdb ./record ./schema ./job ./cache ./cable ./actioncable ./migrate ./mailer ./mailbox ./examples/store/...
 go list -f '{{.ImportPath}}' "$@" >"$tmp/packages"
 inventory=$(awk 'NR==FNR { pkg[$0]=1; next } { p=$0; sub(/\.Test.*/, "", p); if (p in pkg) print }' \
     "$tmp/packages" tools/testlog/required.txt)

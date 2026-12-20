@@ -1365,3 +1365,5 @@ github.com/mbriggs/grail/examples/sqlite.TestBusyLabelSheet
 github.com/mbriggs/grail/examples/sqlite.TestEncryptedLabelRotation
 github.com/mbriggs/grail/cmd/grail.TestAuthenticationPreflight
 github.com/mbriggs/grail/cmd/grail.TestAuthenticationPublication
+github.com/mbriggs/grail/actioncable.TestStreamChanges
+github.com/mbriggs/grail/actioncable.TestStreamSchedule

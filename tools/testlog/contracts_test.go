@@ -69,7 +69,7 @@ func TestVerificationContracts(t *testing.T) {
 		"transport leak":  "web actioncable publichttp webpush mailer mailbox",
 		"binary":          "storage/media migrate",
 		"fault":           "internal/sourcefile",
-		"model":           "cache cable job job/sqlite record",
+		"model":           "actioncable cache cable job job/sqlite record",
 		"fuzz":            "actioncable arel cable cache calendar cmd/grail examples/campfire/imports examples/campfire/opengraph examples/sqlite internal/errtree internal/formkey internal/forwarded internal/keycmp internal/keyring internal/localpath internal/mailid internal/view job mailbox mailer migrate params publichttp record/sqlite recordgen richtext schema/sqlite signed storage web webpush",
 		"formal":          "actioncable cable cache internal/sqlitejob job",
 	} {

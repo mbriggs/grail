@@ -62,8 +62,15 @@ func pause(context.Context, json.RawMessage) (any, error) {
 	return actioncable.StopAllStreams{Reply: "paused"}, nil
 }
 
+func TestStreamChanges(t *testing.T) {
+	streamChanges(t, "")
+}
+
 func TestRailsStreamChanges(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+	streamChanges(t, testcases.Reference(t, "GRAIL_RAILS_ROOT"))
+}
+
+func streamChanges(t *testing.T, root string) {
 	t.Run("SQLite", func(t *testing.T) { switchTrace(t, root, sqliteLog(t)) })
 	t.Run("PostgreSQL", func(t *testing.T) { switchTrace(t, root, cable.Postgres{DB: testdb.Postgres(t, cable.Migrations())}) })
 }
@@ -132,6 +139,9 @@ func switchTrace(t *testing.T, root string, log retainedLog) {
 	publish("news", roomB)
 	change(roomA, "room", "one")
 	publish("one", roomA)
+	if root == "" {
+		return
+	}
 	input, err := json.Marshal(trace)
 	if err != nil {
 		t.Fatal(err)
