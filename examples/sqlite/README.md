@@ -1143,7 +1143,10 @@ product owns the file. A quote never extends the source file's lifetime.
 
 Authorize the destination product first. Supply a source visibility check
 using the current user's permissions. Keep it local since it also runs
-inside the save transaction.
+inside the save transaction. The gallery verifies each distinct token and
+looks up all the photo IDs in one query. An ID present in both source
+tables is ambiguous and fails the operation. Reusing one photo with
+different captions is fine.
 
 ```go
 refs, err := signed.New[string]("catalog.gallery", secret)

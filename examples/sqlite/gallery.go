@@ -40,34 +40,28 @@ func (g Gallery) Figure(photo inventory.ProductPhoto, caption string) (string, e
 	return richtext.GalleryFigure(token, caption)
 }
 
-// Resolve verified references in a single snapshot.
-func (g Gallery) resolve(ctx context.Context, db sqlite.DB, tokens []string) ([]inventory.GallerySourcesRow, error) {
-	if len(tokens) == 0 {
+// Load the visible sources in a single snapshot.
+func (g Gallery) sources(ctx context.Context, db sqlite.DB, keys []string) (map[string]inventory.GallerySourcesRow, error) {
+	if len(keys) == 0 || g.Visible == nil {
 		return nil, nil
-	}
-	keys := make([]string, len(tokens))
-	for i, token := range tokens {
-		key, err := g.References.Verify(token)
-		if err != nil {
-			return nil, errGallery
-		}
-		keys[i] = key
 	}
 	byKey := make(map[string]inventory.GallerySourcesRow, len(keys))
 	err := inventory.GallerySources(ctx, db, keys, func(photo inventory.GallerySourcesRow) error {
+		if _, duplicate := byKey[photo.AccessToken]; duplicate {
+			return errGallery
+		}
 		byKey[photo.AccessToken] = photo
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	ordered := make([]inventory.GallerySourcesRow, len(keys))
-	for i, key := range keys {
-		if row, ok := byKey[key]; ok && g.Visible != nil && g.Visible(row.ProductID) {
-			ordered[i] = row
+	for _, key := range keys {
+		if row, ok := byKey[key]; ok && !g.Visible(row.ProductID) {
+			delete(byKey, key)
 		}
 	}
-	return ordered, nil
+	return byKey, nil
 }
 
 // Edit rebuilds the editor value with only currently visible figures.
@@ -90,23 +84,24 @@ func (g Gallery) Save(ctx context.Context, id, version int64, source string) err
 		if claimErr != nil {
 			return inventory.Product{}, claimErr
 		}
-		markup, markupErr := claimed.Stored()
+		verified, verifyErr := claimed.Verify(g.References.Verify)
+		if verifyErr != nil {
+			return inventory.Product{}, verifyErr
+		}
+		markup, markupErr := verified.Stored()
 		if markupErr != nil {
 			return inventory.Product{}, markupErr
 		}
 		if len(markup) > galleryStorageLimit {
 			return inventory.Product{}, errGallery
 		}
-		rows, resolveErr := g.resolve(ctx, tx, claimed.Tokens())
+		keep := verified.References()
+		rows, resolveErr := g.sources(ctx, tx, keep)
 		if resolveErr != nil {
 			return inventory.Product{}, resolveErr
 		}
-		keep := make([]string, 0, len(rows))
-		for _, row := range rows {
-			if row.AccessToken == "" {
-				return inventory.Product{}, sqlite.ErrStale
-			}
-			keep = append(keep, row.AccessToken)
+		if len(rows) != len(keep) {
+			return inventory.Product{}, sqlite.ErrStale
 		}
 		f := inventory.GalleryPhotos
 		if _, deleteAllErr := f.Where(f.ProductID.Eq(id), f.AccessToken.NotIn(keep...)).DeleteAll(ctx, tx); deleteAllErr != nil {
@@ -133,27 +128,27 @@ func (g Gallery) Render(ctx context.Context, source string) (richtext.Content, e
 	return content, nil
 }
 
-func (g Gallery) previews(ctx context.Context, source string) (richtext.Gallery, map[string]richtext.Preview, error) {
-	doc, err := galleryLinks.ParseGallery(source)
+func (g Gallery) previews(ctx context.Context, source string) (richtext.VerifiedGallery, map[string]richtext.Preview, error) {
+	draft, err := galleryLinks.ParseGallery(source)
 	if err != nil {
-		return richtext.Gallery{}, nil, err
+		return richtext.VerifiedGallery{}, nil, err
 	}
-	tokens := doc.Tokens()
-	rows, err := g.resolve(ctx, g.DB, tokens)
+	doc, err := draft.Verify(g.References.Verify)
 	if err != nil {
-		return richtext.Gallery{}, nil, err
+		return richtext.VerifiedGallery{}, nil, err
+	}
+	rows, err := g.sources(ctx, g.DB, doc.References())
+	if err != nil {
+		return richtext.VerifiedGallery{}, nil, err
 	}
 	previews := make(map[string]richtext.Preview, len(rows))
 	expires := time.Now().Add(5 * time.Minute)
-	for i, row := range rows {
-		if row.AccessToken == "" {
-			continue
-		}
-		link, err := g.Links.SignURL(row.AccessToken, expires)
+	for key, row := range rows {
+		link, err := g.Links.SignURL(key, expires)
 		if err != nil {
-			return richtext.Gallery{}, nil, err
+			return richtext.VerifiedGallery{}, nil, err
 		}
-		previews[tokens[i]] = richtext.Preview{URL: "/photos/" + link, Media: "image/png", Filename: row.Filename}
+		previews[key] = richtext.Preview{URL: "/photos/" + link, Media: "image/png", Filename: row.Filename}
 	}
 	return doc, previews, nil
 }

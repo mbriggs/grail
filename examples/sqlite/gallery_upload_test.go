@@ -159,6 +159,15 @@ func galleryUpload(t *testing.T, remote bool) {
 	save("staff", "1", body, 409)
 	rows(0)
 	visible = true
+	// Verification happens after claiming the upload. Failure must leave
+	// the original grant available for the corrected submission below.
+	bad, err := richtext.GalleryFigure("invalid", "Missing")
+	if err != nil {
+		t.Fatal(err)
+	}
+	save("staff", "1", body+"<div>"+bad+"</div>", 422)
+	rows(0)
+	c.request("GET", preview, "staff", "", nil, 200)
 	save("staff", "1", body, 303)
 	row := rows(1)[0]
 	if remote {

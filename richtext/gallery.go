@@ -18,7 +18,7 @@ import (
 var ErrGallery = errors.New("richtext: invalid gallery")
 
 // GalleryEditorLimit leaves room for editor previews and duplicate captions.
-// Apply any smaller storage limit to the canonical result of Gallery.Stored.
+// Apply any smaller storage limit to the canonical result of VerifiedGallery.Stored.
 const GalleryEditorLimit = 512 << 10
 
 // Preview supplies fresh, authorized metadata for one verified token.
@@ -255,29 +255,71 @@ func (doc Gallery) ReplaceTokens(replacements map[string]string) (Gallery, error
 	return doc, nil
 }
 
-// Stored rebuilds editor markup with tokens and captions alone. Verify
-// every token and recheck access in the save transaction. Never display
-// stored editor markup directly.
-func (doc Gallery) Stored() (string, error) {
-	return doc.compose(func(f figure) (string, error) { return f.markup(Preview{}) })
+// VerifiedGallery binds each figure to a verified photo ID. The caller
+// decides which photos a given reader can see.
+type VerifiedGallery struct {
+	ids []string // one entry per figure, including repeated photos
+	doc Gallery
 }
 
-// Editor emits Trix markup using only the authorized previews. The map
-// is keyed by the original token, not by the position of a database row.
-func (doc Gallery) Editor(previews map[string]Preview) (string, error) {
-	return doc.present(previews, func(f figure, p Preview) (string, error) { return f.markup(p) })
+func (VerifiedGallery) String() string     { return "richtext.VerifiedGallery[redacted]" }
+func (g VerifiedGallery) GoString() string { return g.String() }
+
+// Verify checks each distinct token once, in document order. Any rejected
+// token or empty ID invalidates the entire gallery. Claim uploads first.
+func (doc Gallery) Verify(verify func(string) (string, error)) (VerifiedGallery, error) {
+	if verify == nil {
+		return VerifiedGallery{}, ErrGallery
+	}
+	ids := make([]string, len(doc.items))
+	checked := make(map[string]string)
+	for i, f := range doc.items {
+		id, ok := checked[f.token]
+		if !ok {
+			var err error
+			id, err = verify(f.token)
+			if err != nil || id == "" {
+				return VerifiedGallery{}, ErrGallery
+			}
+			checked[f.token] = id
+		}
+		ids[i] = id
+	}
+	return VerifiedGallery{doc: doc, ids: ids}, nil
+}
+
+// References returns distinct photo IDs in first-appearance order for a bulk lookup.
+func (g VerifiedGallery) References() []string {
+	ids := make([]string, 0, len(g.ids))
+	for _, id := range g.ids {
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+// Stored rebuilds private editor markup with the original tokens and captions.
+// Recheck access to every referenced photo inside the save transaction.
+func (g VerifiedGallery) Stored() (string, error) {
+	return g.compose(func(f figure, _ string) (string, error) { return f.markup(Preview{}) })
+}
+
+// Editor emits Trix markup using authorized previews keyed by verified photo ID.
+func (g VerifiedGallery) Editor(previews map[string]Preview) (string, error) {
+	return g.present(previews, func(f figure, p Preview) (string, error) { return f.markup(p) })
 }
 
 var galleryFigure = template.Must(template.New("figure").Parse(`<figure><img src="{{.URL}}" alt="{{.Filename}}"><figcaption>{{.Caption}}</figcaption></figure>`))
 
-// Display builds reader HTML and searchable text without emitting tokens
-// or any URLs, filenames or child markup submitted by the editor.
-func (doc Gallery) Display(previews map[string]Preview) (Content, error) {
-	markup, err := doc.present(previews, displayFigure)
+// Display builds reader HTML and searchable text from previews keyed by
+// verified photo ID. Missing previews omit the figure and its caption.
+func (g VerifiedGallery) Display(previews map[string]Preview) (Content, error) {
+	markup, err := g.present(previews, displayFigure)
 	if err != nil {
 		return Content{}, err
 	}
-	content, err := doc.links.Parse(markup)
+	content, err := g.doc.links.Parse(markup)
 	if err != nil {
 		return Content{}, err
 	}
@@ -303,11 +345,11 @@ func displayFigure(f figure, p Preview) (string, error) {
 	return body.String(), nil
 }
 
-func (doc Gallery) present(previews map[string]Preview, render func(figure, Preview) (string, error)) (string, error) {
-	images := doc.links
+func (g VerifiedGallery) present(previews map[string]Preview, render func(figure, Preview) (string, error)) (string, error) {
+	images := g.doc.links
 	images.Mailto = false
-	return doc.compose(func(f figure) (string, error) {
-		p, ok := previews[f.token]
+	return g.compose(func(f figure, id string) (string, error) {
+		p, ok := previews[id]
 		if !ok {
 			return "", nil
 		}
@@ -318,17 +360,17 @@ func (doc Gallery) present(previews map[string]Preview, render func(figure, Prev
 	})
 }
 
-func (doc Gallery) compose(render func(figure) (string, error)) (string, error) {
-	figures := make([]string, len(doc.items))
-	for i, item := range doc.items {
-		markup, err := render(item)
+func (g VerifiedGallery) compose(render func(figure, string) (string, error)) (string, error) {
+	figures := make([]string, len(g.doc.items))
+	for i, item := range g.doc.items {
+		markup, err := render(item, g.ids[i])
 		if err != nil {
 			return "", err
 		}
 		figures[i] = markup
 	}
 	var body bytes.Buffer
-	for _, b := range doc.blocks {
+	for _, b := range g.doc.blocks {
 		b.write(&body, figures)
 	}
 	return body.String(), nil

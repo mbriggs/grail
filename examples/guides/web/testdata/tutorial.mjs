@@ -50,6 +50,23 @@ function run(cwd,script,env=process.env) {
   }
 }
 
+// Run the reader's test, make the suggested edit and check the reason for failure.
+function checkTestEdit(app,path,[source,command],edit,expected) {
+  const file=join(app,path)
+  writeFileSync(file,source)
+  run(app,command)
+  const changed=edit(source)
+  assert.notEqual(changed,source,path)
+  writeFileSync(file,changed)
+  try {
+    const result=spawnSync("sh",["-ec",command],{cwd:app,encoding:"utf8"})
+    assert.equal(result.status,1,result.stderr)
+    assert.match(result.stdout,expected)
+  } finally {
+    writeFileSync(file,source)
+  }
+}
+
 async function checkAssets(page) {
   const [embed,load,mount,tag,inspect]=chapter("assets",5)
   const source=readFileSync("routes.go","utf8").replaceAll("\n\t","\n")
@@ -204,10 +221,15 @@ async function tutorial(page) {
   checkNestedRoutes()
   const password=await checkPasswordMail(page)
   await checkPortrait(page,serve,password)
-  checkPortraitMirror()
+  const mirror=chapter("portrait-mirror",2)
   const [repair,verifyRepair,sweep,verifySweep]=chapter("portrait-cleanup",4)
-  writeFileSync(join(shop,"photos/repair_test.go"),repair)
-  run(shop,verifyRepair)
+  for (const app of shops) {
+    checkTestEdit(app,"photos/mirror_test.go",mirror,
+      code=>code.replace('sha256.Sum256([]byte("blue"))','sha256.Sum256([]byte("gold"))'),
+      /stored size or checksum does not match/)
+    writeFileSync(join(app,"photos/repair_test.go"),repair)
+    run(app,verifyRepair)
+  }
   writeFileSync(join(shop,"photos/sweep_test.go"),sweep)
   run(shop,verifySweep)
   const [video,verifyVideo]=chapter("product-video",2)
@@ -261,6 +283,7 @@ async function tutorial(page) {
   writeFileSync(join(shop,"web/receiving_test.go"),dockTest)
   run(shop,runDock)
   const [notes,runNotes]=chapter("notes",2)
+  const gallery=chapter("photo-gallery",2)
   const [countTest,runCount]=chapter("partial-updates",2)
   const [linkTest,runLinks]=chapter("packing-links",2)
   const [push,runPush]=chapter("push",2)
@@ -273,6 +296,8 @@ async function tutorial(page) {
     run(app,runLinks)
     writeFileSync(join(app,"domain/note_test.go"),notes)
     run(app,runNotes)
+    checkTestEdit(app,"domain/gallery_test.go",gallery,
+      code=>code.replace("delete(visible, id)",""),/expected both photos and captions to disappear/)
     writeFileSync(join(app,"domain/push_test.go"),push)
     run(app,runPush)
     writeFileSync(join(app,"domain/feed.go"),feed)
@@ -741,30 +766,15 @@ async function checkPasswordMail(page) {
   return updated
 }
 
-function checkPortraitMirror() {
-  const [mirror,verify]=chapter("portrait-mirror",2)
-  const file=join(shop,"photos/mirror_test.go")
-  writeFileSync(file,mirror)
-  run(shop,verify)
-  const mismatch=mirror.replace('sha256.Sum256([]byte("blue"))','sha256.Sum256([]byte("gold"))')
-  assert.notEqual(mismatch,mirror)
-  writeFileSync(file,mismatch)
-  try {
-    const result=spawnSync("sh",["-ec",verify],{cwd:shop,encoding:"utf8"})
-    assert.equal(result.status,1)
-    assert.match(result.stdout,/stored size or checksum does not match/)
-  } finally {
-    writeFileSync(file,mirror)
-  }
-}
-
 async function checkPortrait(page,serve,password) {
   const [migrate,store,controller,route,limits,form,check]=chapter("portrait",7)
   run(shop,migrate)
-  for (const [dir,name,body] of [["photos","store.go",store],["web/controllers/users","portrait_controller.go",controller]]) {
-    mkdirSync(join(shop,dir))
-    writeFileSync(join(shop,dir,name),body)
+  for (const app of shops) {
+    mkdirSync(join(app,"photos"))
+    writeFileSync(join(app,"photos/store.go"),store)
   }
+  mkdirSync(join(shop,"web/controllers/users"))
+  writeFileSync(join(shop,"web/controllers/users/portrait_controller.go"),controller)
   const routes=join(shop,"web/routes.go")
   writeFileSync(routes,readFileSync(routes,"utf8")
     .replace("import (",'import (\n"example.com/shop/photos"\n"example.com/shop/web/controllers/users"')

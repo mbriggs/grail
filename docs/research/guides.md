@@ -365,9 +365,10 @@ stock warning check in Chromium. The clipboard kept the exact source.
   root handle.
 - Campfire analyzes an avatar on upload. Rails can process a variant on
   demand. The shop makes its preview before reserving storage and uses
-  the same function to repair one offline. Both generated shops checked
-  byte-for-byte recovery and rejected invalid images without leaving a
-  directory. The browser walkthrough took 534 seconds.
+  the same function to repair one offline. The SQLite browser walkthrough
+  checked byte-for-byte recovery and rejected invalid images without
+  leaving a directory. Both generated shops exercised the controller in
+  `TestNewApp`.
 - Rails’ `MirrorService#mirror` skips an existing key. In the SQLite
   inventory race both workers tried the PUT and neither checked the
   winner. `Bucket.Copy` verifies size and checksum on conflict. The
@@ -376,9 +377,27 @@ stock warning check in Chromium. The clipboard kept the exact source.
   The 64 KiB disk-to-transport trial went from 41 allocations (140,485 B)
   to 42 (140,660 B). A retry took 57 allocations and one HEAD. Storage
   archive size rose from 1,207,718 to 1,225,126 bytes. Concurrent edit
-  rebuilds took 188 and 171 ms respectively. Both shops caught a
+  rebuilds took 188 and 171 ms respectively. The SQLite shop caught a
   different four-byte object behind the same ETag on a local TLS
   endpoint. Provider signing and retention policy stay with the app.
+- Action Text’s `Content` test resolves a gallery in one query. Campfire
+  preloads message embeds. The [packing note](../../examples/guides/web/content/photo-gallery.md)
+  repeats one photo with two captions. The SQLite inventory used to
+  align query rows with token positions by hand. Now `draft.Verify`
+  binds the positions and `VerifiedGallery` takes previews by photo ID.
+  The app still checks access in document order. A collision across the
+  two source tables now fails the save. Both upload tests recovered a
+  claimed grant after a later reference failed.
+- The change removed five SQLite lines, added 42 rich text lines and
+  added 109 test lines in total. Generated code and the single bulk query
+  stayed the same. Six alternating warm app edits on a shared machine
+  had medians of 7.83 and 7.94 s. The app archive shrank 2,730 bytes and
+  the rich text archive grew 38,500. Rendering three positions for two
+  photos took 540 allocations (54,177 B), up from 538 (53,672 B).
+  With one photo hidden, allocations went from 341 to 343. Both shop
+  tests caught a preview keyed by token and a missing revocation. A
+  generated shop rejected `Stored`, `Display` and `Editor` on a draft
+  at compile time. Rails and the three Trix browser tests passed.
 - *Caching with Rails* covers low-level data, fragments and conditional
   GETs. The quote and card exercises now isolate each cache decision.
   Reusing the shipment revision returned 750 cents instead of 1050.

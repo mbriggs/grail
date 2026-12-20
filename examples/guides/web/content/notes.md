@@ -92,6 +92,8 @@ The test saves once and renders three times. The saved reference still identifie
 
 The placeholder only applies to mentions. If a packer types “Ask Sam” as ordinary text, the search index will contain Sam’s name.
 
+For a packing note with photos, see [Use a photo twice in a packing note](/guides/photo-gallery). Each occurrence can have its own caption.
+
 ## Resolve names for each reader {#visibility}
 
 When saving, look up `note.References()` among the people the **writer** may mention. Store the two values returned by `Stored` with the shipment. Keep the markup private. When reading, scan that markup again and look up the references among the people the **reader** can see now. Render `Display`'s HTML. A verified ID alone grants no access.

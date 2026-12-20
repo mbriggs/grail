@@ -152,30 +152,39 @@ bytes and each caption up to 1024 bytes.
 
 ```go
 links := richtext.LinkPolicy{LocalPaths: true}
-doc, err := links.ParseGallery(source)
+draft, err := links.ParseGallery(source)
 if err != nil {
     return richtext.Content{}, err
 }
-previews, err := visiblePhotos(ctx, db, viewer, doc.Tokens())
+doc, err := draft.Verify(photos.Verify)
+if err != nil {
+    return richtext.Content{}, err
+}
+previews, err := visiblePhotos(ctx, db, viewer, doc.References())
 if err != nil {
     return richtext.Content{}, err
 }
 return doc.Display(previews)
 ```
 
-`Tokens` returns distinct **unverified** strings in order of appearance.
-In `visiblePhotos`, verify each signature and check the viewer's access.
-Return a `map[string]richtext.Preview` keyed by the original token. Give
-each entry a fresh trusted image URL, filename and media type. Both
-`Display` and `Editor` omit missing photos and their captions. Use
-`Editor` only for authorized editors.
+Here `photos` is a `*signed.Verifier[string]` dedicated to photo references.
+`Verify` checks each distinct token once, in order. A rejected token or
+empty ID returns `ErrGallery`. The resulting `VerifiedGallery` keeps each
+placement and caption. Its `References` lists each photo ID once.
 
-On save, check the destination revision, claim temporary uploads with
-`ReplaceTokens` and recheck every source photo in one transaction.
+In `visiblePhotos`, fetch the photos this viewer may see in one query.
+Return a `map[string]richtext.Preview` keyed by **photo ID**. Give each
+entry a fresh trusted image URL, filename and media type. Both `Display`
+and `Editor` omit missing photos and their captions. Use `Editor` only
+for authorized editors.
+
+When saving, check the destination revision and claim any temporary
+uploads before calling `Verify`. Find grants in `draft.Tokens()` and keep
+the draft returned by `ReplaceTokens`. Verify the permanent references,
+check the writer's access to every photo and save in the same transaction.
 `Stored` preserves positions and captions and drops preview URLs, filenames
-and child markup. Check its size before writing. Always rebuild the reader
-view from current permissions. See the [SQLite gallery](../examples/sqlite/gallery.go)
-and [upload transaction](../examples/sqlite/gallery_upload.go).
+and child markup. Check its size before writing. See the [packing note](../examples/guides/web/content/photo-gallery.md),
+[SQLite gallery](../examples/sqlite/gallery.go) and [upload transaction](../examples/sqlite/gallery_upload.go).
 
 ## Import archived attachments
 

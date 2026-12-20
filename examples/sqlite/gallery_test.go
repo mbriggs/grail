@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -52,6 +53,25 @@ func TestProductGallery(t *testing.T) {
 	}
 	one, two, again := figure(1, "<b>one</b>"), figure(2, " "), figure(1, "again")
 	source := "<div>" + one + two + again + "</div>"
+	t.Run("source order", func(t *testing.T) {
+		probe := g
+		for _, tc := range []struct {
+			body string
+			want []int64
+		}{
+			{source, []int64{1, 2}},
+			{"<div>" + two + one + two + "</div>", []int64{2, 1}},
+		} {
+			var seen []int64
+			probe.Visible = func(id int64) bool {
+				seen = append(seen, id)
+				return true
+			}
+			if _, renderErr := probe.Render(t.Context(), tc.body); renderErr != nil || !slices.Equal(seen, tc.want) {
+				t.Errorf("checked products %v, want %v, err %v", seen, tc.want, renderErr)
+			}
+		}
+	})
 	save := func(version int64, body string, want error) {
 		t.Helper()
 		if saveErr := g.Save(ctx, 1, version, body); !errors.Is(saveErr, want) {
@@ -119,6 +139,26 @@ func TestProductGallery(t *testing.T) {
 	check(3, "[tea.png]")
 	save(3, "", nil)
 	check(4, "")
+	// The two source tables enforce uniqueness independently.
+	t.Run("ambiguous source", func(t *testing.T) {
+		ctx := t.Context()
+		row, err := inventory.ProductPhotos.Find(ctx, a.DB, 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := inventory.GalleryPhotos
+		_, err = f.Create(ctx, a.DB, f.AccessToken.Set(row.AccessToken), f.ProductID.Set(1), f.BlobKey.Set("other"), f.Filename.Set("other.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := "<div>" + two + "</div>"
+		if _, err := g.Render(ctx, body); !errors.Is(err, errGallery) {
+			t.Errorf("ambiguous photo displayed, got %v", err)
+		}
+		if err := g.Save(ctx, 1, 4, body); !errors.Is(err, errGallery) {
+			t.Errorf("ambiguous photo saved, got %v", err)
+		}
+	})
 }
 
 func TestRailsProductGallery(t *testing.T) {
@@ -284,7 +324,12 @@ func canonicalGallery(t *testing.T, source string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	markup, err := doc.Stored()
+	// These parser fixtures use literal IDs in place of signed tokens.
+	verified, err := doc.Verify(func(token string) (string, error) { return token, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	markup, err := verified.Stored()
 	if err != nil {
 		t.Fatal(err)
 	}

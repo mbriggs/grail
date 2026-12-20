@@ -38,19 +38,32 @@ func TestGallery(t *testing.T) {
 	if strings.Contains(fmt.Sprintf("%v %#v", saved, saved), "signed") {
 		t.Fatal("reference in logged document")
 	}
-	stored, err := saved.Stored()
+	verify := func(draft Gallery) VerifiedGallery {
+		t.Helper()
+		got, verifyErr := draft.Verify(func(token string) (string, error) { return "id:" + token, nil })
+		if verifyErr != nil {
+			t.Fatal(verifyErr)
+		}
+		return got
+	}
+	t.Run("references", func(t *testing.T) { checkGalleryReferences(t, saved) })
+	stored, err := verify(saved).Stored()
 	if err != nil || strings.Contains(stored, "spoof") || strings.Count(stored, "signed") != 2 || !strings.Contains(stored, `href="/list"`) {
 		t.Fatalf("stored markup: %s, %v", stored, err)
 	}
-	parsed, err := policy.ParseGallery(stored)
+	draft, err := policy.ParseGallery(stored)
 	if err != nil {
 		t.Fatal(err)
 	}
+	parsed := verify(draft)
 	roundTrip, err := parsed.Stored()
 	if err != nil || roundTrip != stored {
 		t.Fatalf("unstable gallery: %s, %v", roundTrip, err)
 	}
-	previews := map[string]Preview{"signed": {URL: "/files/42", Filename: `Photo "é" <img>`, Media: "image/png"}}
+	previews := map[string]Preview{
+		"id:signed": {URL: "/files/42", Filename: `Photo "é" <img>`, Media: "image/png"},
+		"withdrawn": {URL: "/files/wrong"},
+	}
 	editor, err := parsed.Editor(previews)
 	if err != nil || strings.Count(editor, "/files/42") != 2 || strings.Contains(editor, "Private") || strings.Contains(editor, "withdrawn") {
 		t.Fatalf("editor: %s, %v", editor, err)
@@ -59,7 +72,7 @@ func TestGallery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	clean, err := reopened.Stored()
+	clean, err := verify(reopened).Stored()
 	if err != nil || strings.Contains(clean, "/files/") || strings.Contains(clean, "Photo") || strings.Contains(clean, "image/png") {
 		t.Fatalf("saved preview data: %s, %v", clean, err)
 	}
@@ -79,6 +92,44 @@ func TestGallery(t *testing.T) {
 	hidden, err := parsed.Display(nil)
 	if err != nil || string(hidden.HTML) != `<div><a href="/list">Before</a></div><div>After</div>` || strings.Contains(hidden.Text, "Tea") {
 		t.Fatalf("all revoked: %#v, %v", hidden, err)
+	}
+}
+
+func checkGalleryReferences(t *testing.T, draft Gallery) {
+	t.Helper()
+	var checked []string
+	verified, err := draft.Verify(func(token string) (string, error) {
+		checked = append(checked, token)
+		return "id:" + token, nil
+	})
+	if err != nil || !slices.Equal(checked, []string{"signed", "withdrawn"}) {
+		t.Fatalf("verification order %v, %v", checked, err)
+	}
+	ids := verified.References()
+	if !slices.Equal(ids, []string{"id:signed", "id:withdrawn"}) {
+		t.Fatal(ids)
+	}
+	ids[0] = "changed"
+	if verified.References()[0] != "id:signed" || strings.Contains(fmt.Sprintf("%v %#v", verified, verified), "signed") {
+		t.Fatal("exposed the original reference")
+	}
+	same, err := draft.Verify(func(string) (string, error) { return "id:42", nil })
+	if err != nil || !slices.Equal(same.References(), []string{"id:42"}) {
+		t.Fatal("multiple tokens for one photo should need a single lookup")
+	}
+	for _, reject := range []func(string) (string, error){
+		nil,
+		func(string) (string, error) { return "", nil },
+		func(token string) (string, error) {
+			if token == "withdrawn" {
+				return "partial", errors.New("unrecognized token")
+			}
+			return token, nil
+		},
+	} {
+		if result, err := draft.Verify(reject); !errors.Is(err, ErrGallery) || len(result.References()) != 0 {
+			t.Fatalf("expected complete rejection, got %v, %v", result, err)
+		}
 	}
 }
 
@@ -118,12 +169,16 @@ func TestGalleryLimits(t *testing.T) {
 			t.Fatalf("accepted invalid caption: %v", err)
 		}
 	}
+	verified, err := doc.Verify(func(token string) (string, error) { return token, nil })
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, url := range []string{"", "/disabled", "//site", "mailto:a@example.org", "javascript:alert(1)", "https://user@site/"} {
 		previews := map[string]Preview{"one": {URL: url}}
-		if _, err := doc.Editor(previews); !errors.Is(err, ErrGallery) {
+		if _, err := verified.Editor(previews); !errors.Is(err, ErrGallery) {
 			t.Fatalf("accepted preview URL %q: %v", url, err)
 		}
-		if _, err := doc.Display(previews); !errors.Is(err, ErrGallery) {
+		if _, err := verified.Display(previews); !errors.Is(err, ErrGallery) {
 			t.Fatalf("displayed preview URL %q: %v", url, err)
 		}
 	}
