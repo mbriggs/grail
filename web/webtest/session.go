@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/web"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -38,6 +39,20 @@ func New(t testing.TB, handler http.Handler, origin string) *Session {
 // SetCookie installs a cookie as if received at the root of the application.
 func (s *Session) SetCookie(c *http.Cookie) {
 	s.jar.SetCookies(s.origin, []*http.Cookie{c})
+}
+
+// SetSession installs an existing session token using the application's
+// cookie policy. Pass an empty token to sign out. Fetch a fresh form after
+// either change because SessionCookie.Set discards the previous CSRF secret.
+func (s *Session) SetSession(cookie web.SessionCookie, token string) {
+	s.t.Helper()
+	r := &http.Request{Method: http.MethodGet, URL: s.origin}
+	s.setOrigin(r)
+	w := httptest.NewRecorder()
+	if err := cookie.Set(w, r, token); err != nil {
+		s.t.Fatal(err)
+	}
+	s.jar.SetCookies(s.origin, w.Result().Cookies())
 }
 
 // Get requests a path, including any query string, and checks the response status.
@@ -92,11 +107,7 @@ func (s *Session) Do(r *http.Request, status int) *httptest.ResponseRecorder {
 	}
 	target := *s.origin
 	target.Path = r.URL.Path
-	r.Host = target.Host
-	r.TLS = nil
-	if target.Scheme == "https" {
-		r.TLS = &tls.ConnectionState{HandshakeComplete: true, Version: tls.VersionTLS12, ServerName: target.Hostname()}
-	}
+	s.setOrigin(r)
 	for _, c := range s.jar.Cookies(&target) {
 		r.AddCookie(c)
 	}
@@ -107,6 +118,14 @@ func (s *Session) Do(r *http.Request, status int) *httptest.ResponseRecorder {
 	}
 	s.jar.SetCookies(&target, w.Result().Cookies())
 	return w
+}
+
+func (s *Session) setOrigin(r *http.Request) {
+	r.Host = s.origin.Host
+	r.TLS = nil
+	if s.origin.Scheme == "https" {
+		r.TLS = &tls.ConnectionState{HandshakeComplete: true, Version: tls.VersionTLS12, ServerName: s.origin.Hostname()}
+	}
 }
 
 // Token returns the hidden authenticity_token rendered by Grail. Multiple

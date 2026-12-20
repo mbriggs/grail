@@ -672,6 +672,7 @@ github.com/mbriggs/grail/web.TestDateControl
 github.com/mbriggs/grail/web/webtest.TestSessions
 github.com/mbriggs/grail/web/webtest.TestAssertRedirect
 github.com/mbriggs/grail/web/webtest.TestCookieScope
+github.com/mbriggs/grail/web/webtest.TestSessionTransition
 github.com/mbriggs/grail/web/webtest.TestFormToken
 github.com/mbriggs/grail/testdb.TestSQLite
 github.com/mbriggs/grail/testdb.TestSQLiteFixture
