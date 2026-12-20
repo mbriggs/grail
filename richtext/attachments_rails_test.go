@@ -3,7 +3,6 @@ package richtext
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -28,7 +27,7 @@ func TestRailsAttachments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activesupport/lib", "-I"+root+"/activemodel/lib",
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activesupport/lib", "-I"+root+"/activemodel/lib",
 		"-I"+root+"/activerecord/lib", "-I"+root+"/actiontext/lib", "testdata/attachments.rb")
 	cmd.Stdin = strings.NewReader(token)
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())

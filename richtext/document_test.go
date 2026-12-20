@@ -281,10 +281,18 @@ func TestScanEach(t *testing.T) {
 	if calls != 2 {
 		t.Fatalf("verified %d times, want once per iteration", calls)
 	}
-	for range (LinkPolicy{}).ScanEach([]string{"plain", slot}, func(string) (string, error) {
+	first := false
+	for doc, err := range (LinkPolicy{}).ScanEach([]string{"plain", slot}, func(string) (string, error) {
 		t.Fatal("verified beyond break")
 		return "", nil
 	}) {
+		if err != nil || len(doc.References()) != 0 {
+			t.Fatalf("unexpected first item: %v, %v", doc.References(), err)
+		}
+		first = true
 		break
+	}
+	if !first {
+		t.Fatal("missing first item")
 	}
 }

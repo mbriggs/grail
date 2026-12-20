@@ -132,6 +132,7 @@ func FuzzDisplayMarkup(f *testing.F) {
 			return
 		}
 		// Decoding and escaping each replaceable text run must be lossless.
+		// #nosec G203 -- The round-trip oracle explicitly escapes every decoded text run.
 		if got := ReplaceText(doc.HTML, wholeRun, func(text string) template.HTML { return template.HTML(html.EscapeString(text)) }); got != doc.HTML {
 			t.Fatalf("text round trip: %q became %q", doc.HTML, got)
 		}
@@ -158,13 +159,16 @@ func FuzzDisplayMarkup(f *testing.F) {
 		}
 		// Check the serialized tags and the DOM after HTML5 tree repair.
 		z := html.NewTokenizer(strings.NewReader(string(doc.HTML)))
-		for kind := z.Next(); kind != html.ErrorToken; kind = z.Next() {
-			switch kind {
+	tokens:
+		for {
+			switch z.Next() {
+			case html.ErrorToken:
+				break tokens
 			case html.TextToken:
 			case html.StartTagToken, html.EndTagToken:
 				token := z.Token()
 				check(token.Data, token.Attr)
-			default:
+			case html.SelfClosingTagToken, html.CommentToken, html.DoctypeToken:
 				t.Fatal("unexpected markup")
 			}
 		}

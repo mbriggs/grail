@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"strings"
 	"testing"
 
@@ -81,7 +80,7 @@ func TestRailsPlainText(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activesupport/lib", "-I"+root+"/actiontext/lib",
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activesupport/lib", "-I"+root+"/actiontext/lib",
 		"-ractive_support", "-ractive_support/core_ext/object/blank", "-rjson", "-rnokogiri",
 		"-raction_text/bottom_up_reducer", "-raction_text/plain_text_conversion", "-e",
 		"puts JSON.generate(JSON.parse(STDIN.read).map { |s| ActionText::PlainTextConversion.node_to_plain_text(Nokogiri::HTML5.fragment(s)) })")

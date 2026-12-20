@@ -73,6 +73,7 @@ func FuzzLinkPolicy(f *testing.F) {
 		if len(href) > 2048 || strings.Contains(href, `"`) {
 			return
 		}
+		// #nosec G203 -- The input for this linking check is a fully escaped text node.
 		plain := template.HTML(html.EscapeString(href))
 		linked := links.AutoLink(plain)
 		if links.AutoLink(linked) != linked {

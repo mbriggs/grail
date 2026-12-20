@@ -38,6 +38,7 @@ func (p LinkPolicy) AutoLink(markup template.HTML) template.HTML {
 		if strings.HasPrefix(href, "mailto:") {
 			href = "mailto:" + url.PathEscape(label)
 		}
+		// #nosec G203 -- The policy approved the URL. Escape it and every text segment before adding the fixed anchor.
 		return template.HTML(html.EscapeString(strings.TrimSuffix(match, raw)) +
 			`<a href="` + html.EscapeString(href) + `" target="_blank" rel="noopener noreferrer">` +
 			html.EscapeString(label) + `</a>` + html.EscapeString(raw[len(label):]))

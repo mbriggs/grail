@@ -23,11 +23,13 @@ func replaceOutside(markup template.HTML, pattern *regexp.Regexp, render func(st
 	depth := 0
 	for {
 		kind := tokens.Next()
-		if kind == html.ErrorToken {
-			return template.HTML(out.String())
-		}
 		raw := string(tokens.Raw())
 		switch kind {
+		case html.ErrorToken:
+			// #nosec G203 -- Keep trusted input markup. replaceRun escapes text around trusted replacements.
+			return template.HTML(out.String())
+		case html.SelfClosingTagToken, html.CommentToken, html.DoctypeToken:
+			// Pass these through without changing the excluded element depth.
 		case html.StartTagToken, html.EndTagToken:
 			name, _ := tokens.TagName()
 			if slices.Contains(excluded, string(name)) {

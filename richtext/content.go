@@ -78,6 +78,7 @@ func (w *writer) parse(source string) (Content, error) {
 	// Without tag or entity openers, only CR and NUL can change a
 	// fragment's text during HTML tokenization. Still escape the text.
 	if !strings.ContainsAny(source, "<&\r\x00") {
+		// #nosec G203 -- This fast path escapes the entire text node.
 		return Content{HTML: template.HTML(html.EscapeString(source)), Text: strings.TrimRight(source, "\n")}, nil
 	}
 	return w.parseFragment(source)
@@ -98,6 +99,7 @@ func (w *writer) parseFragment(source string) (Content, error) {
 			return Content{}, err
 		}
 	}
+	// #nosec G203 -- The writer allows selected elements and escapes text and attribute values.
 	return Content{HTML: template.HTML(w.markup.String()), Text: string(chomp(w.text, 0))}, nil
 }
 
@@ -239,10 +241,10 @@ func (w *writer) slot(n *html.Node, token string) error {
 	}
 	var at Inline
 	for parent := n.Parent; parent != nil; parent = parent.Parent {
-		switch parent.DataAtom {
-		case atom.A:
+		if parent.DataAtom == atom.A {
 			at.InLink = true
-		case atom.Pre, atom.Code:
+		}
+		if parent.DataAtom == atom.Pre || parent.DataAtom == atom.Code {
 			at.InCode = true
 		}
 	}
