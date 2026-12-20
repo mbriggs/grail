@@ -19,6 +19,14 @@ as open. A passing generator test alone cannot establish developer productivity.
 
 ## Repeatable checks
 
+After the browser stack change, the generated-shop suite passed on both
+engines with the embedded-migration check from `6d6183de`. It exercises
+authentication, portrait uploads, worker startup and a pending migration
+compiled into the app. Stockroom's restock trace now checks that nested
+middleware, SQL and job retries share a single server-issued request ID.
+The SQLite [shelf exercise](../../examples/guides/web/content/migrations.md)
+also covers assigning and clearing a nullable field in a browser.
+
 Run from the repository root with a disposable PostgreSQL test database
 configured in `GRAIL_TEST_URL`. Run compiler measurements separately on
 an idle machine.
@@ -29,7 +37,7 @@ go test -p 1 ./web -run 'Test(NullableRecordForm|NamedMemberMiddleware|App|Neste
 go test -p 1 ./cmd/grail -run 'Test(NestedApplicationCommands|SQLiteFlagPosition)$'
 go test -p 1 ./cache ./cache/memory -run 'Test(FetchBatch.*|PrivateConnections)$'
 go build -tags=grail_sqlite ./cache ./cache/memory
-go test -p 1 -parallel 1 -count=1 ./cmd/grail -run 'Test(NewApp|ControllerSize|ScaffoldColumnEdits)$' -v
+go test -p 1 -parallel 1 -count=1 -timeout 15m ./cmd/grail -run 'Test(NewApp|ControllerSize|ScaffoldColumnEdits|AppSessionBinding|Authentication.*)$' -v
 go test -p 1 ./params ./web ./examples/sqlite -run 'Test(IndexedCollections|IndexedSlots|ChildForms|SparseLocations|LocationFileCollisions|LocationEdits|PackScopes|DiscardedPackLimit|PackEdits|PackLimit|BarcodeEdits|BarcodeLimit|SubmittedErrors)$|^FuzzPackScopes$'
 go test -p 1 ./cmd/grail -run 'Test(DevelopmentReload|ServerQueryRefresh|SQLiteQueryGeneration|PostgresQueryGeneration|Scaffold)$'
 go test -p 1 ./mailbox ./mailer -run '^(Test(MIME.*|Ticket.*|SQLiteTicketThread|Inline.*)|Fuzz(IncomingMIME|Attachment))$'
