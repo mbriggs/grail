@@ -56,7 +56,7 @@ func (p Plan) Messages(room Room, write func(Message) error) error {
 }
 
 func (m *Message) react(content string, people []Person) {
-	if utf8.RuneCountInString(content) <= 16 && len(people) > 0 {
+	if strings.TrimSpace(content) != "" && utf8.RuneCountInString(content) <= 16 && len(people) > 0 {
 		m.Reactions = append(m.Reactions, Reaction{content, people})
 	}
 }

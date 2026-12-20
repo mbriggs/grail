@@ -107,3 +107,12 @@ func TestSlackResume(t *testing.T) {
 		}
 	}
 }
+
+func TestEmptyReactionIgnored(t *testing.T) {
+	var m Message
+	m.react("", []Person{{ID: "1"}})
+	m.react("👍", []Person{{ID: "1"}})
+	if len(m.Reactions) != 1 || m.Reactions[0].Content != "👍" {
+		t.Fatalf("reactions: %#v", m.Reactions)
+	}
+}
