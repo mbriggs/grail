@@ -356,7 +356,7 @@ func TestScaffoldRoutePreflight(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := strings.Replace(string(routes), "// grail:resources", tc.marker, 1)
-			if writeFileErr := os.WriteFile(app.path("web/routes.go"), []byte(before), 0644); writeFileErr != nil {
+			if writeFileErr := os.WriteFile(app.path("web/routes.go"), []byte(before), 0600); writeFileErr != nil {
 				t.Fatal(writeFileErr)
 			}
 			if tc.sqliteGenerator {

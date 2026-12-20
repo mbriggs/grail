@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailbox"
@@ -62,16 +63,22 @@ func TestQueueInstall(t *testing.T) {
 			check(err)
 			scripts = append(scripts, capture...)
 			run("g", "install", "job")
+			migrations, err := os.OpenRoot(dir)
+			check(err)
+			defer testcases.Close(t, migrations)
 			const q job.Queue[string] = "welcome"
 			var first, local string
 			if path == "upgrade" {
-				files, readDirErr := os.ReadDir(dir)
+				files, readDirErr := fs.ReadDir(migrations.FS(), ".")
 				check(readDirErr)
-				first = filepath.Join(dir, files[0].Name())
-				original, readDirErr := os.ReadFile(first)
-				check(readDirErr)
+				if len(files) == 0 {
+					t.Fatal("job install produced no migrations")
+				}
+				first = files[0].Name()
+				original, readErr := migrations.ReadFile(first)
+				check(readErr)
 				local = "-- local customization\n" + string(original)
-				check(os.WriteFile(first, []byte(local), 0644))
+				check(migrations.WriteFile(first, []byte(local), 0600))
 			}
 			run("db:migrate")
 			check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, "first") }))
@@ -100,7 +107,7 @@ ALTER TABLE grail_jobs.pending DROP COLUMN dispatch_note;`)}}
 			run("db:check")
 			// db:check allows applied versions with missing files. Require a
 			// one-to-one match with the complete package after reinstall.
-			r := migrate.Runner{URL: app.env["DATABASE_URL"], Environment: "test", Sources: []fs.FS{os.DirFS(dir)}}
+			r := migrate.Runner{URL: app.env["DATABASE_URL"], Environment: "test", Sources: []fs.FS{migrations.FS()}}
 			files, err := r.Status(ctx)
 			check(err)
 			if len(files) != len(scripts) {
@@ -113,8 +120,8 @@ ALTER TABLE grail_jobs.pending DROP COLUMN dispatch_note;`)}}
 				}
 			}
 			if path == "upgrade" {
-				got, err := os.ReadFile(first)
-				check(err)
+				got, readErr := migrations.ReadFile(first)
+				check(readErr)
 				if string(got) != local {
 					t.Fatal("reinstall overwrote the application's migration")
 				}

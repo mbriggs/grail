@@ -44,7 +44,7 @@ func TestAuthenticationPreflight(t *testing.T) {
 		"func (ApplicationController) requireAuthentication() {}",
 	} {
 		guardsPath := app.path("web/guards.go")
-		if err := os.WriteFile(guardsPath, []byte("package web\n"+src), 0644); err != nil {
+		if err := os.WriteFile(guardsPath, []byte("package web\n"+src), 0600); err != nil {
 			t.Fatal(err)
 		}
 		reject()

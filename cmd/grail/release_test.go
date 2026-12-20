@@ -49,10 +49,13 @@ func releaseProxy(t *testing.T, root string, versions ...string) string {
 			t.Fatal(err)
 		}
 	}
-	must(os.MkdirAll(dir, 0755))
+	must(os.MkdirAll(dir, 0700))
+	proxy, err := os.OpenRoot(dir)
+	must(err)
+	defer testcases.Close(t, proxy)
 	write := func(name string, b []byte) {
 		t.Helper()
-		must(os.WriteFile(filepath.Join(dir, name), b, 0644))
+		must(proxy.WriteFile(name, b, 0600))
 	}
 	// Include new source files and embedded assets before they are staged.
 	list := exec.CommandContext(t.Context(), "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard",
@@ -60,25 +63,28 @@ func releaseProxy(t *testing.T, root string, versions ...string) string {
 	list.Dir = "../.."
 	paths, err := list.Output()
 	must(err)
-	mod, err := os.ReadFile("../../go.mod")
+	source, err := os.OpenRoot(list.Dir)
+	must(err)
+	defer testcases.Close(t, source)
+	mod, err := source.ReadFile("go.mod")
 	must(err)
 	write("list", []byte(strings.Join(versions, "\n")+"\n"))
 	for _, v := range versions {
 		write(v+".mod", mod)
 		write(v+".info", fmt.Appendf(nil, `{"Version":%q,"Time":"2026-01-01T00:00:00Z"}`, v))
-		f, createErr := os.Create(filepath.Join(dir, v+".zip"))
+		f, createErr := proxy.Create(v + ".zip")
 		must(createErr)
 		z := zip.NewWriter(f)
 		for name := range strings.SplitSeq(strings.TrimSuffix(string(paths), "\x00"), "\x00") {
-			data, err := os.ReadFile(filepath.Join("../..", name))
-			if os.IsNotExist(err) {
+			data, entryErr := source.ReadFile(name)
+			if os.IsNotExist(entryErr) {
 				continue
 			}
-			must(err)
-			w, err := z.Create(frameworkModule + "@" + v + "/" + name)
-			must(err)
-			_, err = w.Write(data)
-			must(err)
+			must(entryErr)
+			w, entryErr := z.Create(frameworkModule + "@" + v + "/" + name)
+			must(entryErr)
+			_, entryErr = w.Write(data)
+			must(entryErr)
 		}
 		must(z.Close())
 		must(f.Close())
