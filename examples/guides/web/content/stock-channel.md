@@ -111,7 +111,8 @@ package main
 
 import (
 	"context"
-	"log"
+	"errors"
+	"log/slog"
 	"os"
 	"strconv"
 
@@ -120,25 +121,31 @@ import (
 )
 
 func main() {
+	if err := sell(); err != nil {
+		slog.Error("sale failed", "error", err)
+		os.Exit(1)
+	}
+}
+
+func sell() error {
 	if len(os.Args) != 2 {
-		log.Fatal("usage: sell PRODUCT_ID")
+		return errors.New("usage: sell PRODUCT_ID")
 	}
 	id, err := strconv.ParseInt(os.Args[1], 10, 64)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	ctx := context.Background()
 	db, err := boot.Database(ctx)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	err = domain.SellAndNotify(ctx, db, id)
-	db.Close()
-	if err != nil {
-		log.Fatal(err)
-	}
+	defer db.Close()
+	return domain.SellAndNotify(ctx, db, id)
 }
 ```
+
+Try `go run ./cmd/sell` without an ID first. It should print `usage: sell PRODUCT_ID` and stop before opening the database.
 
 Use an in-stock product from your development database. For a mug at `/products/1`, run the following command once. It **decrements the real count** in that database.
 

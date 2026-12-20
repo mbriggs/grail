@@ -1290,6 +1290,9 @@ async function checkStockChannel(page,serve,password) {
   const show=join(shop,"web/views/session/show.html.grail")
   writeFileSync(show,readFileSync(show,"utf8")+"\n"+notice)
   run(shop,"go mod tidy && bin/grail lint && go test -count=1 ./...")
+  const missing=spawnSync("go",["run","./cmd/sell"],{cwd:shop,encoding:"utf8"})
+  assert.equal(missing.status,1)
+  assert.match(missing.stderr,/sale failed.*error="usage: sell PRODUCT_ID"/)
   await page.context().clearCookies()
   await withShop(serve,async products=>{
     const account=new URL("/session",products).href

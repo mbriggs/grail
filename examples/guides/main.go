@@ -3,7 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -15,16 +15,21 @@ import (
 )
 
 func main() {
+	if err := run(); err != nil {
+		slog.Error("guides stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	handler, err := site.Routes()
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	// Keep the shop's default port available while reading the tutorial.
 	addr := cmp.Or(os.Getenv("GRAIL_ADDR"), "127.0.0.1:4000")
 	server := http.Server{Addr: addr, Handler: web.WithHealth(handler), ReadHeaderTimeout: 5 * time.Second}
-	if err := web.Serve(ctx, &server); err != nil {
-		log.Fatal(err)
-	}
+	return web.Serve(ctx, &server)
 }
