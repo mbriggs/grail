@@ -165,7 +165,11 @@ func (m *Memory[V]) Delete(key string) bool {
 // the number removed. It snapshots the keys and runs match without the LRU
 // lock. Inserts and replacements after the snapshot survive the sweep.
 func (m *Memory[V]) DeleteMatched(match func(string) bool) int {
+	if match == nil {
+		return 0
+	}
 	m.mu.Lock()
+	m.removeExpired(time.Now())
 	candidates := maps.Clone(m.items)
 	m.mu.Unlock()
 

@@ -2,6 +2,10 @@ package cache
 
 import (
 	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hkdf"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/binary"
 	"errors"
@@ -11,26 +15,42 @@ import (
 
 // Keyring holds AES-256 keys for cached values. Copies share immutable state.
 type Keyring struct {
-	ring keyring.Ring
+	ring         keyring.Ring
+	legacyWrites bool
+	masters      map[[16]byte][]byte
 }
 
 var ErrKeyring = errors.New("cache: expected distinct 32-byte encryption keys")
 var ErrDecryption = errors.New("cache: cannot authenticate encrypted value")
 
 // NewKeyring accepts independent random keys. Only the last
-// key encrypts. Rotate before 2^32 writes per key across all processes.
+// key encrypts. Each new value uses an independently derived encryption key.
 func NewKeyring(keys ...[]byte) (Keyring, error) {
 	ring, err := keyring.New(keys...)
 	if err != nil {
 		return Keyring{}, ErrKeyring
 	}
-	return Keyring{ring}, nil
+	masters := make(map[[16]byte][]byte, len(keys))
+	for _, key := range keys {
+		single, _ := keyring.New(key)
+		id, _ := single.Active()
+		masters[id] = bytes.Clone(key)
+	}
+	return Keyring{ring: ring, masters: masters}, nil
+}
+
+// WithLegacyWrites returns a copy that emits GE1 until every reader supports GE2.
+// Rotate the key before 2^32 legacy writes across all processes.
+func (r Keyring) WithLegacyWrites() Keyring {
+	r.legacyWrites = true
+	return r
 }
 
 // Encrypted returns a view that only reads and writes authenticated values.
 // A zero keyring cannot read or write a value. Use a dedicated namespace.
 func (v Values[T]) Encrypted(ring Keyring) Values[T] {
 	v.ring = &ring
+	v.CompressThreshold = 0
 	return v
 }
 
@@ -43,6 +63,7 @@ func (s Sharded) binding() (string, version) {
 // The authenticated header includes a key reference and revision digest.
 // A separate presence flag distinguishes an empty version from no version.
 const encryptedSignature = "GE\x01"
+const encryptedSignatureV2 = "GE\x02"
 const keyEnd = len(encryptedSignature) + 16
 const encryptedHeader = keyEnd + 1 + sha256.Size
 
@@ -62,14 +83,31 @@ func (r Keyring) seal(namespace, key string, revision version, frame []byte) ([]
 	if uint64(len(frame)) > ((1<<32)-2)*16 {
 		return nil, ErrTooLarge
 	}
-	header := make([]byte, encryptedHeader, encryptedHeader+len(frame)+aead.Overhead())
-	copy(header, encryptedSignature)
+	signature := encryptedSignatureV2
+	if r.legacyWrites {
+		id, aead = r.ring.LegacyActive()
+		signature = encryptedSignature
+	}
+	header := make([]byte, encryptedHeader, encryptedHeader+32+len(frame)+aead.Overhead())
+	copy(header, signature)
 	copy(header[len(encryptedSignature):], id[:])
 	if revision.present {
 		header[keyEnd] = 1
 		digest := sha256.Sum256([]byte(revision.value))
 		copy(header[keyEnd+1:], digest[:])
 	}
+	if r.legacyWrites {
+		return aead.Seal(header, nil, frame, associatedData(header, namespace, key)), nil
+	}
+	salt := make([]byte, 32)
+	if _, err := rand.Read(salt); err != nil {
+		return nil, err
+	}
+	aead, err := cacheMessageCipher(r.masters[id], salt)
+	if err != nil {
+		return nil, err
+	}
+	header = append(header, salt...)
 	return aead.Seal(header, nil, frame, associatedData(header, namespace, key)), nil
 }
 
@@ -77,7 +115,7 @@ func (r Keyring) open(namespace, key string, revision version, data []byte) ([]b
 	if r.ring.Empty() {
 		return nil, ErrKeyring
 	}
-	if len(data) < encryptedHeader || !bytes.HasPrefix(data, []byte(encryptedSignature)) || data[keyEnd] > 1 {
+	if len(data) < encryptedHeader || !(bytes.HasPrefix(data, []byte(encryptedSignature)) || bytes.HasPrefix(data, []byte(encryptedSignatureV2))) || data[keyEnd] > 1 {
 		return nil, ErrDecryption
 	}
 	id := [16]byte(data[len(encryptedSignature):keyEnd])
@@ -91,10 +129,22 @@ func (r Keyring) open(namespace, key string, revision version, data []byte) ([]b
 			return nil, ErrDecryption
 		}
 	}
-	ciphertext := data[encryptedHeader:]
+	headerEnd := encryptedHeader
+	if bytes.HasPrefix(data, []byte(encryptedSignatureV2)) {
+		headerEnd += 32
+		if len(data) < headerEnd {
+			return nil, ErrDecryption
+		}
+		var err error
+		aead, err = cacheMessageCipher(r.masters[id], data[encryptedHeader:headerEnd])
+		if err != nil {
+			return nil, ErrDecryption
+		}
+	}
+	ciphertext := data[headerEnd:]
 	// Authenticate before deciding a frame can be repaired. unpack checks
 	// the serialized size before decoding and bounds decompression separately.
-	frame, err := aead.Open(nil, nil, ciphertext, associatedData(data[:encryptedHeader], namespace, key))
+	frame, err := aead.Open(nil, nil, ciphertext, associatedData(data[:headerEnd], namespace, key))
 	if err != nil {
 		return nil, ErrDecryption
 	}
@@ -119,11 +169,27 @@ func (v Values[T]) decodeEntry(key string, data []byte) (T, bool, error) {
 			return zero, false, err
 		}
 		data = frame
-	} else if bytes.HasPrefix(data, []byte(encryptedSignature)) {
+	} else if bytes.HasPrefix(data, []byte(encryptedSignature)) || bytes.HasPrefix(data, []byte(encryptedSignatureV2)) {
 		// During rotation an older, unencrypted reader must not repair ciphertext
 		// by overwriting it with plaintext.
 		return zero, false, ErrDecryption
 	}
 	value, ok := v.decode(data)
 	return value, ok, nil
+}
+
+// cacheMessageCipher derives an independent AES key for each random salt.
+func cacheMessageCipher(master, salt []byte) (cipher.AEAD, error) {
+	if len(master) != 32 {
+		return nil, ErrKeyring
+	}
+	key, err := hkdf.Key(sha256.New, master, salt, "grail/cache/GE2", 32)
+	if err != nil {
+		return nil, err
+	}
+	block, err := aes.NewCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCMWithRandomNonce(block)
 }

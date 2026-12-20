@@ -170,6 +170,7 @@ func exerciseEncryption(t *testing.T, raw, other cache.Local, plain cache.Values
 		t.Fatal(err)
 	}
 
+	local.CompressThreshold = 1024 // Explicit opt-in for this compression compatibility case.
 	big := strings.Repeat(secret, 500)
 	check(t, local.SetVersions(ctx, map[string]cache.Versioned[string]{
 		"large": {Version: "1", Value: big},

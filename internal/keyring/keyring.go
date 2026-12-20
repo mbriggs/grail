@@ -13,9 +13,9 @@ import (
 var ErrKeys = errors.New("expected distinct 32-byte encryption keys")
 
 type Ring struct {
-	active [16]byte
-	keys   map[[16]byte]cipher.AEAD
-	legacy map[[16]byte]cipher.AEAD
+	active, legacyActive [16]byte
+	keys                 map[[16]byte]cipher.AEAD
+	legacy               map[[16]byte]cipher.AEAD
 }
 
 // New makes the last supplied key active and retains every key for reading.
@@ -45,6 +45,7 @@ func New(keys ...[]byte) (Ring, error) {
 			return Ring{}, err
 		}
 		ring.active = id
+		ring.legacyActive = legacyID
 		ring.keys[id] = aead
 		ring.legacy[legacyID] = aead
 	}
@@ -52,6 +53,9 @@ func New(keys ...[]byte) (Ring, error) {
 }
 
 func (r Ring) Active() ([16]byte, cipher.AEAD) { return r.active, r.keys[r.active] }
+
+// LegacyActive supports rolling deployments with readers using SHA-256 IDs.
+func (r Ring) LegacyActive() ([16]byte, cipher.AEAD) { return r.legacyActive, r.keys[r.active] }
 
 // Lookup accepts current IDs and the SHA-256 IDs used by older wire formats.
 func (r Ring) Lookup(id [16]byte) cipher.AEAD {

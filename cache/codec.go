@@ -165,7 +165,7 @@ func (v Values[T]) unpack(data []byte) ([]byte, Codec[T], error) {
 		var err error
 		payload, err = decompress(payload, c, v.MaxBytes)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, errors.Join(ErrCorrupt, err)
 		}
 	}
 	if checksum(id, payload) != binary.BigEndian.Uint32(data[4:]) {

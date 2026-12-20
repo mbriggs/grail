@@ -11,6 +11,9 @@ import (
 )
 
 func (p Postgres) claim(ctx context.Context, key string, token string, options FetchOptions, invalid []byte) (bool, error) {
+	if _, ok := p.DB.(pgx.Tx); ok {
+		return false, errors.New("cache: Fetch requires a database outside a transaction")
+	}
 	start := time.Now()
 	n, err := p.affected(ctx, `INSERT INTO grail_cache.entries AS e(namespace,key,expires_at,refresh_token,refresh_until)
  VALUES($1,$2,'-infinity',$3,clock_timestamp()+$4::interval)

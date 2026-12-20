@@ -69,6 +69,8 @@ func exerciseFormats(t *testing.T, a, b cache.Local) {
 			old = old.Encrypted(before)
 			forward = forward.Encrypted(before)
 			backward = backward.Encrypted(after)
+			old.CompressThreshold = 1024
+			backward.CompressThreshold = 1024
 		}
 		large := strings.Repeat("grail", 1000)
 		check(t, old.WithVersion("v").Set(ctx, "1", large, time.Hour))

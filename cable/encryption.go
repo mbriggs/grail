@@ -20,10 +20,11 @@ var (
 
 // Encryption configures retained payloads. Configure a copy before sharing it.
 type Encryption struct {
-	ring     keyring.Ring
-	legacy   map[string]int64
-	MaxBytes int  // Maximum uncompressed payload size, initially 16 MiB.
-	Compress bool // Try zlib for payloads larger than 140 bytes.
+	ring         keyring.Ring
+	legacyWrites bool
+	legacy       map[string]int64
+	MaxBytes     int  // Maximum uncompressed payload size, initially 16 MiB.
+	Compress     bool // Try zlib for payloads larger than 140 bytes.
 }
 
 // NewEncryption uses the last key for writes. Rotate before 2^32 encryptions
@@ -34,6 +35,12 @@ func NewEncryption(keys ...[]byte) (Encryption, error) {
 		return Encryption{}, ErrEncryption
 	}
 	return Encryption{ring: ring, MaxBytes: 16 << 20, Compress: true}, nil
+}
+
+// WithLegacyWrites emits the previous key identifier until all readers have upgraded.
+func (e Encryption) WithLegacyWrites() Encryption {
+	e.legacyWrites = true
+	return e
 }
 
 // WithPlaintextThrough accepts historical plaintext up to the last position
@@ -77,6 +84,9 @@ func (e Encryption) seal(topic string, data []byte) ([]byte, error) {
 		return nil, err
 	}
 	id, aead := e.ring.Active()
+	if e.legacyWrites {
+		id, aead = e.ring.LegacyActive()
+	}
 	var flag byte
 	if e.Compress && len(data) > 140 {
 		var b bytes.Buffer
