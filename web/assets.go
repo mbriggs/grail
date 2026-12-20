@@ -29,9 +29,9 @@ type Assets struct {
 func (a *Assets) Version() string { return a.version }
 
 type asset struct {
-	body, compressed        []byte
 	compressedTag           string
 	media, tag, fingerprint string
+	body, compressed        []byte
 }
 
 // Reserve these names across deployments, including after a file is removed.
@@ -143,8 +143,8 @@ func (w gzipAssetWriter) WriteHeader(status int) {
 
 // Reuse the encoder and scratch space only during snapshot construction.
 type assetCompressor struct {
-	buf    bytes.Buffer
 	writer *gzip.Writer
+	buf    bytes.Buffer
 }
 
 func (c *assetCompressor) encode(media string, body []byte) []byte {

@@ -216,8 +216,8 @@ func TestLocalConcurrent(t *testing.T) {
 
 type observedQueries struct {
 	record.DB
-	calls      int
 	afterQuery func()
+	calls      int
 }
 
 func (db *observedQueries) Query(ctx context.Context, query string, args ...any) (pgx.Rows, error) {

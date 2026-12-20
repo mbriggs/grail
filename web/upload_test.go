@@ -79,8 +79,8 @@ func TestMultipartForms(t *testing.T) {
 
 func TestMultipartControls(t *testing.T) {
 	type product struct {
-		Active bool   `db:"active"`
 		Name   string `db:"name"`
+		Active bool   `db:"active"`
 	}
 	const active = model.Field[product, bool]("active")
 	const name = model.Field[product, string]("name")
@@ -124,17 +124,17 @@ func TestMultipartEdit(t *testing.T) {
 	selection := params.Permit(name, active)
 	old := item{Name: "old", Active: true}
 	for _, tc := range []struct {
-		flags             []string
 		file              string
+		flags             []string
 		full, partial, on bool
 	}{
-		{[]string{"0", "1"}, "photo", true, true, true},
-		{[]string{"0"}, "", true, true, false},
-		{nil, "", false, true, true},
-		{[]string{"1", "0"}, "", false, false, false},
-		{[]string{"0", "1"}, "item[name]", false, false, false},
-		{[]string{"0"}, "item[active]", false, false, false},
-		{nil, "item[active]", false, false, false},
+		{flags: []string{"0", "1"}, file: "photo", full: true, partial: true, on: true},
+		{flags: []string{"0"}, file: "", full: true, partial: true, on: false},
+		{flags: nil, file: "", full: false, partial: true, on: true},
+		{flags: []string{"1", "0"}, file: "", full: false, partial: false, on: false},
+		{flags: []string{"0", "1"}, file: "item[name]", full: false, partial: false, on: false},
+		{flags: []string{"0"}, file: "item[active]", full: false, partial: false, on: false},
+		{flags: nil, file: "item[active]", full: false, partial: false, on: false},
 	} {
 		var body bytes.Buffer
 		parts := multipart.NewWriter(&body)
@@ -286,19 +286,19 @@ func TestFormIDs(t *testing.T) {
 
 func TestFormText(t *testing.T) {
 	for _, tc := range []struct {
-		values []string
 		file   string
 		want   string
+		values []string
 		valid  bool
 	}{
-		{nil, "", "", false},
-		{[]string{""}, "", "", true},
-		{[]string{"☀"}, "", "☀", true},
-		{[]string{"a", "a"}, "", "", false},
-		{[]string{"x\x00"}, "", "", false},
-		{[]string{"\xff"}, "", "", false},
-		{[]string{"a"}, "name", "", false},
-		{[]string{"a"}, "other", "", false},
+		{values: nil, file: "", want: "", valid: false},
+		{values: []string{""}, file: "", want: "", valid: true},
+		{values: []string{"☀"}, file: "", want: "☀", valid: true},
+		{values: []string{"a", "a"}, file: "", want: "", valid: false},
+		{values: []string{"x\x00"}, file: "", want: "", valid: false},
+		{values: []string{"\xff"}, file: "", want: "", valid: false},
+		{values: []string{"a"}, file: "name", want: "", valid: false},
+		{values: []string{"a"}, file: "other", want: "", valid: false},
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), "POST", "/?name=query", nil)
 		r.PostForm = url.Values{"name": tc.values}
@@ -722,8 +722,8 @@ func TestStreamLimits(t *testing.T) {
 func TestRailsOptionalFile(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	type user struct {
-		Name   string                `form:"name"`
 		Avatar *multipart.FileHeader `form:"avatar"`
+		Name   string                `form:"name"`
 	}
 	fields := params.Tagged[user]("user").Must()
 	old := user{Avatar: &multipart.FileHeader{Filename: "old.png"}}

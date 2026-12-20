@@ -34,7 +34,7 @@ func Tagged[T any](root string) Selection[T] {
 			continue
 		}
 		seen[name] = true
-		s.fields = append(s.fields, field[T]{col, name, root + "[" + name + "]", f.Index, assign})
+		s.fields = append(s.fields, field[T]{column: col, name: name, key: root + "[" + name + "]", index: f.Index, assign: assign})
 	}
 	return s
 }

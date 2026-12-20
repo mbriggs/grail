@@ -37,9 +37,9 @@ func TestTicketThread(t *testing.T) {
 		t.Fatal("expected new receipt")
 	}
 	type response struct {
-		Ticket    int64
 		Parent    string
 		Ancestors []string
+		Ticket    int64
 	}
 	const replies job.Queue[response] = "desk.reply"
 	router := Router{Attempts: 2, Wait: job.Fixed(0, 0)}
@@ -61,7 +61,7 @@ func TestTicketThread(t *testing.T) {
 		if withParentErr != nil {
 			return ErrBounce
 		}
-		if enqueueErr := replies.Enqueue(ctx, tx, response{74, m.InReplyTo, m.References}); enqueueErr != nil {
+		if enqueueErr := replies.Enqueue(ctx, tx, response{Ticket: 74, Parent: m.InReplyTo, Ancestors: m.References}); enqueueErr != nil {
 			return enqueueErr
 		}
 		return fail

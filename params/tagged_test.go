@@ -16,17 +16,17 @@ func TestTaggedForm(t *testing.T) {
 		Email string `form:"email"`
 	}
 	type input struct {
+		Date  time.Time             `form:"date"`
+		Count *int16                `form:"count"`
+		File  *multipart.FileHeader `form:"file"`
 		Identity
-		ID     int64                 `path:"id"`
-		Admin  bool                  `db:"admin"`
-		Token  string                `form:"-"`
-		Name   string                `form:"name"`
-		Count  *int16                `form:"count"`
-		Limit  int32                 `form:"limit"`
-		Price  int64                 `form:"price"`
-		Active bool                  `form:"active"`
-		Date   time.Time             `form:"date"`
-		File   *multipart.FileHeader `form:"file"`
+		Token  string `form:"-"`
+		Name   string `form:"name"`
+		ID     int64  `path:"id"`
+		Price  int64  `form:"price"`
+		Limit  int32  `form:"limit"`
+		Admin  bool   `db:"admin"`
+		Active bool   `form:"active"`
 	}
 	s := params.Tagged[input]("item").WithCheckboxes().Must()
 	old := input{ID: 42, Identity: Identity{"verified"}}

@@ -15,8 +15,8 @@ import (
 )
 
 type request struct {
-	Name   string `db:"name"`
 	Count  *int16 `db:"count"`
+	Name   string `db:"name"`
 	Active bool   `db:"active"`
 }
 
@@ -64,7 +64,7 @@ func TestScalarHistories(t *testing.T) {
 	// Invalid and missing submissions must leave the original exactly intact,
 	// including the address and contents of nullable values.
 	n := int16(42)
-	old := request{"old", &n, true}
+	old := request{Name: "old", Count: &n, Active: true}
 	for _, token := range []string{"", "null", "0", "-32768", "32768", "1.2", `"3"`, "[]"} {
 		for _, flag := range []string{"", "false", "true", "null", "0"} {
 			raw := map[string]json.RawMessage{"ignored": []byte("42")}
@@ -286,8 +286,8 @@ func TestCheckboxEdit(t *testing.T) {
 
 func TestNullableCheckbox(t *testing.T) {
 	type settings struct {
-		Label   string `db:"label"`
 		Enabled *bool  `db:"enabled"`
+		Label   string `db:"label"`
 	}
 	enabled := model.Field[settings, bool]("enabled")
 	edit := Permit(model.Field[settings, string]("label"), enabled)
@@ -339,13 +339,13 @@ func TestJSONObject(t *testing.T) {
 
 func TestFileField(t *testing.T) {
 	type input struct {
-		Title string                `db:"title"`
 		Photo *multipart.FileHeader `db:"photo"`
+		Title string                `db:"title"`
 	}
 	const title = model.Field[input, string]("title")
 	const photo = model.Field[input, *multipart.FileHeader]("photo")
 	selection := Permit(title, photo).Must()
-	old := input{"old", &multipart.FileHeader{Filename: "old.png"}}
+	old := input{Title: "old", Photo: &multipart.FileHeader{Filename: "old.png"}}
 	f := &multipart.FileHeader{Filename: "new.png"}
 	for _, tc := range []struct {
 		fields url.Values
@@ -353,9 +353,9 @@ func TestFileField(t *testing.T) {
 		want   input
 		valid  bool
 	}{
-		{nil, map[string][]*multipart.FileHeader{"input[photo]": {f}}, input{"old", f}, true},
-		{url.Values{"input[title]": {"new"}}, nil, input{"new", old.Photo}, true},
-		{url.Values{"input[title]": {"new"}, "input[photo]": {""}}, nil, input{"new", old.Photo}, true},
+		{nil, map[string][]*multipart.FileHeader{"input[photo]": {f}}, input{Title: "old", Photo: f}, true},
+		{url.Values{"input[title]": {"new"}}, nil, input{Title: "new", Photo: old.Photo}, true},
+		{url.Values{"input[title]": {"new"}, "input[photo]": {""}}, nil, input{Title: "new", Photo: old.Photo}, true},
 		{url.Values{"input[title]": {"new"}, "input[photo]": {"", ""}}, nil, old, false},
 		{url.Values{"input[title]": {"new"}, "input[photo]": {""}, "input[photo][]": {""}}, nil, old, false},
 		{url.Values{"input[title]": {"new"}}, map[string][]*multipart.FileHeader{"input[photo]": {f, f}}, old, false},
@@ -410,8 +410,8 @@ func TestEmbeddedEdit(t *testing.T) {
 		Admin bool   `db:"admin"`
 	}
 	type upload struct {
-		Edit
 		Photo *multipart.FileHeader `db:"photo"`
+		Edit
 	}
 	fields := Permit(model.Field[upload, string]("name"), model.Field[upload, *multipart.FileHeader]("photo")).Must()
 	old := upload{Edit: Edit{Name: "Tea"}}
@@ -425,12 +425,12 @@ func TestEmbeddedEdit(t *testing.T) {
 	type private struct{ Edit }
 	type hidden struct{ private }
 	type duplicate struct {
-		Edit
 		Alias string `db:"name"`
+		Edit
 	}
 	type shadow struct {
-		Edit
 		Name string
+		Edit
 	}
 	for _, err := range []error{
 		Permit(model.Field[pointer, string]("name")).Err(),

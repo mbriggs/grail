@@ -149,20 +149,20 @@ exclude = ["vendor"]
 `
 	for _, tc := range []struct {
 		name, extra      string
+		contains, absent string
 		args             []string
 		fail             bool
-		contains, absent string
 	}{
-		{"report", "", nil, false, "3 functions, 1 over 30.0", "newly uncovered"},
-		{"limit", "", []string{"-top", "1"}, false, "uncovered lines: L2", "NewGap"},
-		{"gate", "", []string{"-fail-above"}, true, "42.0", "Tested"},
-		{"override", "", []string{"-threshold", "42", "-fail-above"}, false, "0 over 42.0", "Risky"},
-		{"new low complexity gap", "", []string{"-threshold", "42", "-fail-above", "-zero-baseline", "known"}, true, "newly uncovered sample.go:NewGap", "newly uncovered sample.go:Risky"},
-		{"same count different functions", "", []string{"-zero-cov", "-zero-baseline", "known"}, false, "newly uncovered sample.go:NewGap", "newly uncovered sample.go:Risky"},
-		{"missing identity", "", []string{"-zero-baseline", "known"}, false, "stale zero-baseline entry sample.go:Removed", "stale zero-baseline entry sample.go:Risky"},
-		{"known gap still fails", "", []string{"-zero-baseline", "known", "-fail-above"}, true, "1 over 30.0", "Tested"},
-		{"allowed", "allow = [\n\"sample.go:Risky\"\n]", []string{"-strict-allow", "-fail-above"}, false, "1 allowlisted", "stale"},
-		{"stale", "allow = [\"Tested\"]", []string{"-strict-allow"}, true, "stale allowlist", "missing profile"},
+		{name: "report", extra: "", args: nil, fail: false, contains: "3 functions, 1 over 30.0", absent: "newly uncovered"},
+		{name: "limit", extra: "", args: []string{"-top", "1"}, fail: false, contains: "uncovered lines: L2", absent: "NewGap"},
+		{name: "gate", extra: "", args: []string{"-fail-above"}, fail: true, contains: "42.0", absent: "Tested"},
+		{name: "override", extra: "", args: []string{"-threshold", "42", "-fail-above"}, fail: false, contains: "0 over 42.0", absent: "Risky"},
+		{name: "new low complexity gap", extra: "", args: []string{"-threshold", "42", "-fail-above", "-zero-baseline", "known"}, fail: true, contains: "newly uncovered sample.go:NewGap", absent: "newly uncovered sample.go:Risky"},
+		{name: "same count different functions", extra: "", args: []string{"-zero-cov", "-zero-baseline", "known"}, fail: false, contains: "newly uncovered sample.go:NewGap", absent: "newly uncovered sample.go:Risky"},
+		{name: "missing identity", extra: "", args: []string{"-zero-baseline", "known"}, fail: false, contains: "stale zero-baseline entry sample.go:Removed", absent: "stale zero-baseline entry sample.go:Risky"},
+		{name: "known gap still fails", extra: "", args: []string{"-zero-baseline", "known", "-fail-above"}, fail: true, contains: "1 over 30.0", absent: "Tested"},
+		{name: "allowed", extra: "allow = [\n\"sample.go:Risky\"\n]", args: []string{"-strict-allow", "-fail-above"}, fail: false, contains: "1 allowlisted", absent: "stale"},
+		{name: "stale", extra: "allow = [\"Tested\"]", args: []string{"-strict-allow"}, fail: true, contains: "stale allowlist", absent: "missing profile"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			write(".crap.toml", base+tc.extra)

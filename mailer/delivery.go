@@ -67,10 +67,10 @@ func (d *Delivery) Send(ctx context.Context, m Message) error {
 }
 
 type relay struct {
+	roots              *x509.CertPool
 	host, port, domain string
 	user, password     string
 	implicit           bool
-	roots              *x509.CertPool
 }
 
 func relaySettings(getenv func(string) string, host string) (relay, error) {

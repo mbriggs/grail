@@ -13,8 +13,8 @@ import (
 )
 
 type decisions struct {
-	flags int
 	calls string
+	flags int
 }
 
 func (d *decisions) Check(name string) bool {
@@ -78,12 +78,12 @@ func TestPresence(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		data optional
 		want template.HTML
+		data optional
 	}{
-		{optional{}, "missing0"},
-		{optional{&item{}, []string{}, -1}, "empty-"},
-		{optional{&item{"tea"}, []string{"a", "b"}, 1}, "N2+"},
+		{data: optional{}, want: "missing0"},
+		{data: optional{&item{}, []string{}, -1}, want: "empty-"},
+		{data: optional{&item{"tea"}, []string{"a", "b"}, 1}, want: "N2+"},
 	} {
 		if got, err := tpl.Render(tc.data, nil); err != nil || got != tc.want {
 			t.Errorf("got %q, %v, want %q", got, err, tc.want)
@@ -110,8 +110,8 @@ func TestInvalidCondition(t *testing.T) {
 func TestConditionalReload(t *testing.T) {
 	type visible bool
 	type input struct {
-		Show  visible
 		Other *visible
+		Show  visible
 	}
 	const page Entry[struct{}, input] = "product.html.grail"
 	files := fstest.MapFS{"product.html.grail": {Data: []byte(`{% if data.Show %}show{% else if data.Other != nil %}present{% end %}`)}}
@@ -164,9 +164,9 @@ func TestStringConditions(t *testing.T) {
 func TestIntegerConditions(t *testing.T) {
 	type count uint8
 	type input struct {
+		Rows   []int
 		Count  count
 		Signed int8
-		Rows   []int
 	}
 	typ := reflect.TypeFor[input]()
 	const src = `{% if data.Count == 255 %}max{% end %}{% if data.Signed != 1 %}!{% end %}{% if len(data.Rows) > 2 %}many{% end %}{% if len(data.Rows) >= 3 && data.Signed < 0 %}negative{% end %}{% if len(data.Rows) <= 0 %}empty{% end %}`
@@ -175,12 +175,12 @@ func TestIntegerConditions(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		data input
 		want template.HTML
+		data input
 	}{
-		{input{255, -1, make([]int, 3)}, "max!manynegative"},
-		{input{0, 1, make([]int, 2)}, ""},
-		{input{}, "!empty"},
+		{data: input{Count: 255, Signed: -1, Rows: make([]int, 3)}, want: "max!manynegative"},
+		{data: input{Count: 0, Signed: 1, Rows: make([]int, 2)}, want: ""},
+		{data: input{}, want: "!empty"},
 	} {
 		if got, err := tpl.Render(tc.data, nil); err != nil || got != tc.want {
 			t.Errorf("got %q, %v, want %q", got, err, tc.want)

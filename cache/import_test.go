@@ -159,18 +159,18 @@ const legacyRails = "01789c63e188e6f05462d2614c4c4a1e454422362b36d79034611343032
 func TestRailsPackedStrings(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
+		expiry              time.Time
 		hex, value, version string
 		unversioned         bool
-		expiry              time.Time
 	}{
-		{"0004085b06492208666f6f063a064554", "foo", "", true, time.Time{}},
-		{"0004085b08492208666f6f063a06455430492208626172063b0054", "foo", "bar", false, time.Time{}},
-		{"0004085b08492208666f6f063a064554304006", "foo", "foo", false, time.Time{}},
-		{"0004085b082206ff6613343130323434343830302e3132354006", "\xff", "\xff", false, importExpiry},
-		{"0004085b08492208666f6f063a064554302200", "foo", "", false, time.Time{}},
-		{"0004085b07492208666f6f063a064554660630", "foo", "", true, time.Unix(0, 0)},
-		{"0004085b082206786613343130323434343830302e3132352207ff00", "x", "\xff\x00", false, importExpiry},
-		{legacyRails, strings.Repeat("abc", 100), "v1", false, importExpiry},
+		{hex: "0004085b06492208666f6f063a064554", value: "foo", version: "", unversioned: true, expiry: time.Time{}},
+		{hex: "0004085b08492208666f6f063a06455430492208626172063b0054", value: "foo", version: "bar", unversioned: false, expiry: time.Time{}},
+		{hex: "0004085b08492208666f6f063a064554304006", value: "foo", version: "foo", unversioned: false, expiry: time.Time{}},
+		{hex: "0004085b082206ff6613343130323434343830302e3132354006", value: "\xff", version: "\xff", unversioned: false, expiry: importExpiry},
+		{hex: "0004085b08492208666f6f063a064554302200", value: "foo", version: "", unversioned: false, expiry: time.Time{}},
+		{hex: "0004085b07492208666f6f063a064554660630", value: "foo", version: "", unversioned: true, expiry: time.Unix(0, 0)},
+		{hex: "0004085b082206786613343130323434343830302e3132352207ff00", value: "x", version: "\xff\x00", unversioned: false, expiry: importExpiry},
+		{hex: legacyRails, value: strings.Repeat("abc", 100), version: "v1", unversioned: false, expiry: importExpiry},
 	} {
 		data, err := hex.DecodeString(tc.hex)
 		check(t, err)
@@ -206,13 +206,13 @@ func TestRailsPackedStrings(t *testing.T) {
 
 func TestRailsPackedFraming(t *testing.T) {
 	for _, tc := range []struct {
-		raw  string
 		want error
+		raw  string
 	}{
-		{"i/", cache.ErrUnknownFormat},
-		{"[\x06i/", cache.ErrUnknownFormat},
-		{"[\x07\"\x00f" + string(byte(33+5)) + strings.Repeat("1", 33), cache.ErrCorrupt},
-		{"[\x08\"\x00f\x060@\x06x", cache.ErrCorrupt},
+		{raw: "i/", want: cache.ErrUnknownFormat},
+		{raw: "[\x06i/", want: cache.ErrUnknownFormat},
+		{raw: "[\x07\"\x00f" + string(byte(33+5)) + strings.Repeat("1", 33), want: cache.ErrCorrupt},
+		{raw: "[\x08\"\x00f\x060@\x06x", want: cache.ErrCorrupt},
 	} {
 		if _, err := cache.DecodeRailsString([]byte("\x00\x04\x08"+tc.raw), 128); !errors.Is(err, tc.want) {
 			t.Errorf("record %x: got %v, want %v", tc.raw, err, tc.want)

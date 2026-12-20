@@ -39,9 +39,9 @@ func TestSQLiteTicketThread(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 	type reply struct {
-		Ticket    int64
 		Parent    string
 		Ancestors []string
+		Ticket    int64
 	}
 	const replies sqlitejob.Queue[reply] = "desk.reply"
 	interrupted := errors.New("interrupted")
@@ -62,7 +62,7 @@ func TestSQLiteTicketThread(t *testing.T) {
 		if err != nil {
 			return mailbox.ErrBounce
 		}
-		if err := replies.Enqueue(ctx, tx, reply{74, thread.InReplyTo, thread.References}); err != nil {
+		if err := replies.Enqueue(ctx, tx, reply{Ticket: 74, Parent: thread.InReplyTo, Ancestors: thread.References}); err != nil {
 			return err
 		}
 		return fail

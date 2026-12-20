@@ -99,11 +99,11 @@ type Channel struct {
 }
 
 type subscription struct {
-	id      string
 	channel Channel
 	ctx     context.Context
 	cancel  context.CancelFunc
 	sources map[string]producer
+	id      string
 }
 
 type producer struct {
@@ -113,10 +113,10 @@ type producer struct {
 
 type event struct {
 	source  context.Context
-	sub     *subscription
-	data    jsontext.Value
-	written chan error
 	err     error
+	sub     *subscription
+	written chan error
+	data    jsontext.Value
 }
 
 func (c *session) execute(conn Connection, cmd command) error {

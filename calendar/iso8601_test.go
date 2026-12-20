@@ -35,13 +35,13 @@ func TestISO8601(t *testing.T) {
 		}
 	}
 	for _, c := range []struct {
-		d    Duration
 		want string
+		d    Duration
 	}{
-		{Weeks(2).Add(Months(1)).Add(Days(-3)), "P1M11D"},
-		{Weeks(1).Add(Days(-7)), "PT0S"},
-		{Elapsed(math.MinInt64), "PT-9223372036.854775808S"},
-		{Elapsed(125 * time.Millisecond), "PT0.125S"},
+		{d: Weeks(2).Add(Months(1)).Add(Days(-3)), want: "P1M11D"},
+		{d: Weeks(1).Add(Days(-7)), want: "PT0S"},
+		{d: Elapsed(math.MinInt64), want: "PT-9223372036.854775808S"},
+		{d: Elapsed(125 * time.Millisecond), want: "PT0.125S"},
 	} {
 		if got, err := c.d.ISO8601(); err != nil || got != c.want {
 			t.Error(got, c.want, err)

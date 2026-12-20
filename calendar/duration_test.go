@@ -28,22 +28,22 @@ func TestCalendarArithmetic(t *testing.T) {
 	const toronto = "America/Toronto"
 	for _, tt := range []struct {
 		zone, stamp string
-		duration    Duration
 		want        string
+		duration    Duration
 	}{
-		{"UTC", "2024-01-31T12:34:56.123456789Z", Months(1), "2024-02-29T12:34:56.123456789Z"},
-		{"UTC", "2024-02-29T12:00:00Z", Years(-1), "2023-02-28T12:00:00Z"},
-		{"UTC", "2025-01-31T12:00:00Z", Months(1).Add(Days(1)), "2025-03-01T12:00:00Z"},
-		{"UTC", "2025-01-30T12:00:00Z", Days(1).Add(Months(1)), "2025-02-28T12:00:00Z"},
-		{"UTC", "2025-01-31T12:00:00Z", Months(1).Add(Days(1)).Add(Months(1)), "2025-04-01T12:00:00Z"},
-		{toronto, "2025-03-08T02:15:00-05:00", Days(1), "2025-03-09T03:15:00-04:00"},
-		{toronto, "2025-03-08T12:00:00-05:00", Days(1), "2025-03-09T12:00:00-04:00"},
-		{toronto, "2025-03-08T12:00:00-05:00", Elapsed(24 * time.Hour), "2025-03-09T13:00:00-04:00"},
-		{toronto, "2025-11-01T01:30:00-04:00", Days(1), "2025-11-02T01:30:00-04:00"},
-		{toronto, "2025-11-03T01:30:00-05:00", Days(-1), "2025-11-02T01:30:00-05:00"},
-		{toronto, "2025-11-02T01:30:00-04:00", Hours(1), "2025-11-02T01:30:00-05:00"},
-		{"Australia/Lord_Howe", "2025-10-04T02:15:00+10:30", Days(1), "2025-10-05T02:45:00+11:00"},
-		{"Pacific/Apia", "2011-12-29T10:00:00-10:00", Days(1), "2011-12-31T10:00:00+14:00"},
+		{zone: "UTC", stamp: "2024-01-31T12:34:56.123456789Z", duration: Months(1), want: "2024-02-29T12:34:56.123456789Z"},
+		{zone: "UTC", stamp: "2024-02-29T12:00:00Z", duration: Years(-1), want: "2023-02-28T12:00:00Z"},
+		{zone: "UTC", stamp: "2025-01-31T12:00:00Z", duration: Months(1).Add(Days(1)), want: "2025-03-01T12:00:00Z"},
+		{zone: "UTC", stamp: "2025-01-30T12:00:00Z", duration: Days(1).Add(Months(1)), want: "2025-02-28T12:00:00Z"},
+		{zone: "UTC", stamp: "2025-01-31T12:00:00Z", duration: Months(1).Add(Days(1)).Add(Months(1)), want: "2025-04-01T12:00:00Z"},
+		{zone: toronto, stamp: "2025-03-08T02:15:00-05:00", duration: Days(1), want: "2025-03-09T03:15:00-04:00"},
+		{zone: toronto, stamp: "2025-03-08T12:00:00-05:00", duration: Days(1), want: "2025-03-09T12:00:00-04:00"},
+		{zone: toronto, stamp: "2025-03-08T12:00:00-05:00", duration: Elapsed(24 * time.Hour), want: "2025-03-09T13:00:00-04:00"},
+		{zone: toronto, stamp: "2025-11-01T01:30:00-04:00", duration: Days(1), want: "2025-11-02T01:30:00-04:00"},
+		{zone: toronto, stamp: "2025-11-03T01:30:00-05:00", duration: Days(-1), want: "2025-11-02T01:30:00-05:00"},
+		{zone: toronto, stamp: "2025-11-02T01:30:00-04:00", duration: Hours(1), want: "2025-11-02T01:30:00-05:00"},
+		{zone: "Australia/Lord_Howe", stamp: "2025-10-04T02:15:00+10:30", duration: Days(1), want: "2025-10-05T02:45:00+11:00"},
+		{zone: "Pacific/Apia", stamp: "2011-12-29T10:00:00-10:00", duration: Days(1), want: "2011-12-31T10:00:00+14:00"},
 	} {
 		start := instant(t, tt.zone, tt.stamp)
 		data, err := json.Marshal(tt.duration)
@@ -331,12 +331,12 @@ func TestRepeatedHourAcrossYears(t *testing.T) {
 				t.Fatal("missing overlap", year)
 			}
 			for _, tc := range []struct {
-				month time.Month
 				want  time.Time
+				month time.Month
 			}{
 				// February belongs to a different winter. Matching the offset
 				// alone would select the second occurrence here.
-				{2, first}, {10, first}, {12, second}, {13, second}, {14, second},
+				{month: 2, want: first}, {month: 10, want: first}, {month: 12, want: second}, {month: 13, want: second}, {month: 14, want: second},
 			} {
 				from := time.Date(year, tc.month, day, 1, minute, 0, 123, loc)
 				delta := int(time.November - tc.month)
@@ -377,16 +377,16 @@ func TestDurationDifferences(t *testing.T) {
 	base := Months(2).Add(Days(1))
 	delta := Months(1).Add(Hours(2))
 	for _, tc := range []struct {
-		d    Duration
 		want string
+		d    Duration
 	}{
-		{base.Sub(delta), "P1M1DT-2H"},
-		{base.Neg(), "P-2M-1D"},
-		{base.Sub(base), "PT0S"},
-		{base.Scale(-3), "P-6M-3D"},
-		{base.Scale(0), "PT0S"},
-		{base, "P2M1D"},
-		{delta, "P1MT2H"},
+		{d: base.Sub(delta), want: "P1M1DT-2H"},
+		{d: base.Neg(), want: "P-2M-1D"},
+		{d: base.Sub(base), want: "PT0S"},
+		{d: base.Scale(-3), want: "P-6M-3D"},
+		{d: base.Scale(0), want: "PT0S"},
+		{d: base, want: "P2M1D"},
+		{d: delta, want: "P1MT2H"},
 	} {
 		if got, err := tc.d.ISO8601(); err != nil || got != tc.want {
 			t.Errorf("got %q (%v), want %q", got, err, tc.want)

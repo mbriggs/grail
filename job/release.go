@@ -14,9 +14,9 @@ import (
 )
 
 type release struct {
+	queue    string
 	key      []byte
 	id       int64
-	queue    string
 	released bool
 }
 

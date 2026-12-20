@@ -298,12 +298,12 @@ func TestFlashRedirectFailure(t *testing.T) {
 	r := httptest.NewRequestWithContext(t.Context(), "POST", "/", nil)
 	for _, tc := range []struct {
 		path   string
-		status int
 		value  string
+		status int
 	}{
-		{"//outside.example", 302, "saved"},
-		{"/profile", 200, "saved"},
-		{"/profile", 302, strings.Repeat("x", 4096)},
+		{path: "//outside.example", status: 302, value: "saved"},
+		{path: "/profile", status: 200, value: "saved"},
+		{path: "/profile", status: 302, value: strings.Repeat("x", 4096)},
 	} {
 		w := httptest.NewRecorder()
 		err := s.Redirect(r, tc.path, tc.status, tc.value)(w)

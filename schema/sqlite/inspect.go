@@ -42,7 +42,6 @@ func InspectFile(ctx context.Context, path string) ([]schema.Table, error) {
 
 type table struct {
 	Name, Kind, Definition string
-	Strict, WithoutRowID   int
 	Columns                []struct {
 		Name, SQLType, Default     string
 		Required, Position, Hidden int
@@ -56,6 +55,7 @@ type table struct {
 		ID                                        int
 		Target, Local, Remote, OnDelete, OnUpdate string
 	}
+	Strict, WithoutRowID int
 }
 
 func decode(data []byte) ([]schema.Table, error) {

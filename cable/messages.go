@@ -159,15 +159,15 @@ type Stream struct {
 
 // Subscription has a single consumer. Close may run concurrently with Next.
 type Subscription struct {
-	stream   Stream
+	lifetime context.Context
 	listener *Listener
-	topic    string
-	after    int64
-	pending  []Message
 	signals  <-chan struct{}
 	stop     func()
-	lifetime context.Context
 	cancel   context.CancelFunc
+	topic    string
+	stream   Stream
+	pending  []Message
+	after    int64
 	once     sync.Once
 }
 

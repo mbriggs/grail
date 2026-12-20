@@ -27,20 +27,20 @@ func suffix(plain bool) string {
 type Entry[C, D any] string
 
 type key struct {
-	name           string
 	receiver, data reflect.Type
+	name           string
 	plain          bool
 }
 
 func (e Entry[C, D]) key() key {
-	return key{string(e), reflect.TypeFor[C](), reflect.TypeFor[D](), false}
+	return key{name: string(e), receiver: reflect.TypeFor[C](), data: reflect.TypeFor[D](), plain: false}
 }
 
 // Text has a distinct key so HTML callers cannot retrieve unescaped text.
 type Text[C, D any] string
 
 func (e Text[C, D]) key() key {
-	return key{string(e), reflect.TypeFor[C](), reflect.TypeFor[D](), true}
+	return key{name: string(e), receiver: reflect.TypeFor[C](), data: reflect.TypeFor[D](), plain: true}
 }
 
 func (e Text[C, D]) Render(s Pinned, c C, data D) (string, error) {
@@ -55,11 +55,11 @@ type Binding interface{ binding() }
 
 // Set only publishes complete snapshots. Pin one snapshot per render tree.
 type Set struct {
+	current  atomic.Pointer[Snapshot]
+	watch    *watch
 	entries  []entryBinding
 	handlers []Handler
 	mu       sync.Mutex
-	current  atomic.Pointer[Snapshot]
-	watch    *watch
 }
 
 type Snapshot struct{ templates map[key]renderTree }
@@ -123,8 +123,8 @@ func (s *Set) Snapshot() *Snapshot {
 }
 
 type source struct {
-	text string
 	err  error
+	text string
 }
 
 func (s *Set) Reload(files fs.FS) error {
@@ -192,7 +192,7 @@ func (s *Set) compile(files fs.FS, sources map[string]source) error {
 				if k.plain {
 					typ = reflect.TypeFor[string]()
 				}
-				tree.layout, err = compile(key{name, k.receiver, typ, k.plain}, read)
+				tree.layout, err = compile(key{name: name, receiver: k.receiver, data: typ, plain: k.plain}, read)
 				if err != nil {
 					return err
 				}
@@ -221,12 +221,12 @@ func (e Entry[C, D]) Execute(w io.Writer, s Pinned, c C, data D) error {
 // Execute resolves a dynamic render against a previously compiled binding.
 // Include both types so a name alone can never select a different contract.
 func (s *Snapshot) Execute(w io.Writer, name string, c, data any) error {
-	return s.execute(w, key{name, reflect.TypeOf(c), reflect.TypeOf(data), false}, c, data, true)
+	return s.execute(w, key{name: name, receiver: reflect.TypeOf(c), data: reflect.TypeOf(data), plain: false}, c, data, true)
 }
 
 // ExecuteBody renders the registered HTML template without its layout.
 func ExecuteBody(s *Snapshot, w io.Writer, name string, c, data any) error {
-	return s.execute(w, key{name, reflect.TypeOf(c), reflect.TypeOf(data), false}, c, data, false)
+	return s.execute(w, key{name: name, receiver: reflect.TypeOf(c), data: reflect.TypeOf(data), plain: false}, c, data, false)
 }
 
 func (s *Snapshot) execute(w io.Writer, k key, c, data any, layout bool) error {

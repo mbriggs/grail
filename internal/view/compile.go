@@ -42,9 +42,9 @@ func (c *compiler) compile(data, receiver reflect.Type) (*Template, error) {
 }
 
 func rootScope(data, receiver reflect.Type) scope {
-	s := scope{"data": {"$.Data", data}}
+	s := scope{"data": {code: "$.Data", typ: data}}
 	if receiver != nil {
-		s["view"] = value{"$.View", receiver}
+		s["view"] = value{code: "$.View", typ: receiver}
 	}
 	return s
 }
@@ -125,7 +125,7 @@ func (s scope) loop(tag syntaxTag, pos int) (scope, string) {
 	}
 	inner := maps.Clone(s)
 	local := fmt.Sprintf("$local%d", pos)
-	inner.declare(tag.names[0], value{local, v.typ.Elem()})
+	inner.declare(tag.names[0], value{code: local, typ: v.typ.Elem()})
 	return inner, "{{range " + local + " := " + v.code + "}}"
 }
 
@@ -246,7 +246,7 @@ func (s scope) capture(depth int) (scope, []string) {
 }
 
 func argument(index int, typ reflect.Type) value {
-	return value{fmt.Sprintf("(index $.Args %d)", index), typ}
+	return value{code: fmt.Sprintf("(index $.Args %d)", index), typ: typ}
 }
 
 func blockCall(tag string) (string, *ast.CallExpr, []string) {

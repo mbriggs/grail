@@ -6,12 +6,12 @@ import "path"
 // are logical paths. A failed read must reach the selection policy.
 type Page struct {
 	entryBinding
-	root       string
 	selectName func(func(string) error) (string, error)
+	root       string
 }
 
 func WithLayout(entry entryBinding, root string, selectName func(func(string) error) (string, error)) Page {
-	return Page{entry, root, selectName}
+	return Page{entryBinding: entry, root: root, selectName: selectName}
 }
 
 func (p Page) layout(read readView) (string, error) {

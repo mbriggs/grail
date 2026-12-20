@@ -52,7 +52,7 @@ func (c *compiler) partial(out *program, caller scope, depth int, tag syntaxTag)
 		v := caller.expr(tag.expr)
 		local := fmt.Sprintf("$local%d", out.Len())
 		out.WriteString("{{" + local + " := " + v.code + "}}")
-		inner["data"] = value{local, v.typ}
+		inner["data"] = value{code: local, typ: v.typ}
 	}
 	if receiver, ok := caller["view"]; ok {
 		inner["view"] = receiver

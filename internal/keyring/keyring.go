@@ -13,9 +13,9 @@ import (
 var ErrKeys = errors.New("expected distinct 32-byte encryption keys")
 
 type Ring struct {
-	active, legacyActive [16]byte
 	keys                 map[[16]byte]cipher.AEAD
 	legacy               map[[16]byte]cipher.AEAD
+	active, legacyActive [16]byte
 }
 
 // New makes the last supplied key active and retains every key for reading.

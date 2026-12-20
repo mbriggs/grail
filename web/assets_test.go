@@ -93,9 +93,9 @@ func TestAssetSnapshot(t *testing.T) {
 	var tag string
 	for _, tc := range []struct {
 		server http.Handler
-		status int
 		body   string
-	}{{old, 200, "a{}"}, {old, 304, ""}, {next, 200, "b{}"}, {next, 304, ""}} {
+		status int
+	}{{server: old, status: 200, body: "a{}"}, {server: old, status: 304, body: ""}, {server: next, status: 200, body: "b{}"}, {server: next, status: 304, body: ""}} {
 		req := httptest.NewRequestWithContext(t.Context(), "GET", logical, nil)
 		if tag != "" {
 			req.Header.Set("If-None-Match", tag)
@@ -130,13 +130,13 @@ func TestLogicalAsset(t *testing.T) {
 	var tag string
 	for _, tc := range []struct {
 		method, validator string
-		status            int
 		body              string
+		status            int
 	}{
-		{"GET", "", 200, "run()"},
-		{"HEAD", "", 200, ""},
-		{"GET", "current", 304, ""},
-		{"GET", `"old"`, 200, "run()"},
+		{method: "GET", validator: "", status: 200, body: "run()"},
+		{method: "HEAD", validator: "", status: 200, body: ""},
+		{method: "GET", validator: "current", status: 304, body: ""},
+		{method: "GET", validator: `"old"`, status: 200, body: "run()"},
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), tc.method, "/assets/app.js", nil)
 		if tc.validator == "current" {

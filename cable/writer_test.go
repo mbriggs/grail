@@ -13,10 +13,10 @@ import (
 )
 
 type recorder struct {
+	failure        error
+	start, release chan struct{}
 	batches        [][]cable.Broadcast
 	trims          atomic.Int64
-	start, release chan struct{}
-	failure        error
 }
 
 func (r *recorder) BroadcastBatch(ctx context.Context, b []cable.Broadcast) error {

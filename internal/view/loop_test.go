@@ -16,8 +16,8 @@ type group struct {
 }
 
 type catalog struct {
-	Show   bool
 	Groups []group
+	Show   bool
 }
 
 func TestLoopScope(t *testing.T) {
@@ -87,10 +87,10 @@ func TestLoopValidation(t *testing.T) {
 func TestLoopBetweenBlocks(t *testing.T) {
 	const src = `{% view.Each() do |a, label| %}{% for b in data %}{% view.Guard(b.Show) do %}{{ a.Label(label) }}{{ b.Name }}{% end %}{% end %}{% end %}`
 	type row struct {
-		Show bool
 		Name string
+		Show bool
 	}
-	data := [3]row{{true, "<&"}, {false, "hidden"}, {true, "!"}}
+	data := [3]row{{Show: true, Name: "<&"}, {Show: false, Name: "hidden"}, {Show: true, Name: "!"}}
 	tpl, err := Compile("array", src, reflect.TypeOf(data), reflect.TypeFor[*helper]())
 	if err != nil {
 		t.Fatal(err)

@@ -27,19 +27,19 @@ func TestErrorPages(t *testing.T) {
 	})
 	for _, tc := range []struct {
 		method, path, accept string
-		status               int
 		body                 string
+		status               int
 	}{
-		{"GET", "/unknown", "text/html,*/*", 404, missing},
-		{"GET", "/orders/missing", HTML, 404, missing},
-		{"GET", "/orders/broken", HTML, 500, broken},
-		{"HEAD", "/orders/broken", HTML, 500, ""},
-		{"GET", "/unknown", "*/*", 404, "404 page not found\n"},
-		{"GET", "/orders/missing", "application/json,text/html;q=0.5", 404, "404 page not found\n"},
-		{"GET", "/orders/missing", "text/vnd.turbo-stream.html, text/html", 404, "404 page not found\n"},
-		{"GET", "/orders/broken", "", 500, "Could not complete the request. Please try again.\n"},
-		{"GET", "/orders/custom", HTML, 404, "order unavailable\n"},
-		{"POST", "/orders/missing", HTML, 405, "Method Not Allowed\n"},
+		{method: "GET", path: "/unknown", accept: "text/html,*/*", status: 404, body: missing},
+		{method: "GET", path: "/orders/missing", accept: HTML, status: 404, body: missing},
+		{method: "GET", path: "/orders/broken", accept: HTML, status: 500, body: broken},
+		{method: "HEAD", path: "/orders/broken", accept: HTML, status: 500, body: ""},
+		{method: "GET", path: "/unknown", accept: "*/*", status: 404, body: "404 page not found\n"},
+		{method: "GET", path: "/orders/missing", accept: "application/json,text/html;q=0.5", status: 404, body: "404 page not found\n"},
+		{method: "GET", path: "/orders/missing", accept: "text/vnd.turbo-stream.html, text/html", status: 404, body: "404 page not found\n"},
+		{method: "GET", path: "/orders/broken", accept: "", status: 500, body: "Could not complete the request. Please try again.\n"},
+		{method: "GET", path: "/orders/custom", accept: HTML, status: 404, body: "order unavailable\n"},
+		{method: "POST", path: "/orders/missing", accept: HTML, status: 405, body: "Method Not Allowed\n"},
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)
 		r.Header.Set("Accept", tc.accept)

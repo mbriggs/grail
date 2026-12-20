@@ -254,15 +254,15 @@ func TestSQLiteRetryRace(t *testing.T) {
 		const clients = 8
 		start := make(chan struct{})
 		type result struct {
-			won bool
 			err error
+			won bool
 		}
 		results := make(chan result, clients)
 		for range clients {
 			go func() {
 				<-start
 				won, err := claim()
-				results <- result{won, err}
+				results <- result{won: won, err: err}
 			}()
 		}
 		close(start)

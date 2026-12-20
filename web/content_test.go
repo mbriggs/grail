@@ -114,8 +114,8 @@ func TestRailsPrivateRendering(t *testing.T) {
 		Public                                bool
 	}
 	type result struct {
-		Status, Calls int
 		Modified      string
+		Status, Calls int
 		Public        bool
 	}
 	const now = "Mon, 02 Jan 2006 15:04:05 GMT"
@@ -163,7 +163,7 @@ func TestRailsPrivateRendering(t *testing.T) {
 		if (tc.Method == "HEAD" || w.Code == 304) && w.Body.Len() != 0 {
 			t.Fatal(tc, w)
 		}
-		got = append(got, result{w.Code, calls, w.Header().Get("Last-Modified"), strings.HasPrefix(w.Header().Get("Cache-Control"), "public")})
+		got = append(got, result{Status: w.Code, Calls: calls, Modified: w.Header().Get("Last-Modified"), Public: strings.HasPrefix(w.Header().Get("Cache-Control"), "public")})
 	}
 	data, err := json.Marshal(cases)
 	if err != nil {

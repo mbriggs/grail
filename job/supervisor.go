@@ -19,13 +19,13 @@ var ErrRegistrationLost = errors.New("job: process registration expired or remov
 // Process describes an independently restartable service. Service-specific
 // configuration is captured once, and a fresh run starts on every replacement.
 type Process struct {
-	name, kind  string
-	concurrency int
+	schedule    scheduleConfig
 	validate    func() error
 	serve       func(context.Context, processStore) error
-	schedule    scheduleConfig
 	dispatcher  *DispatcherStatus
 	sqlite      *SQLiteService
+	name, kind  string
+	concurrency int
 }
 
 func (w Worker) Process(name string) Process {
@@ -52,12 +52,12 @@ type ProcessStatus struct {
 }
 
 type registration struct {
+	last   time.Time
+	ready  func() // Set only in a supervised OS child.
 	name   string
 	group  string
 	id     int64
-	last   time.Time
 	active atomic.Int32
-	ready  func() // Set only in a supervised OS child.
 }
 type registrationKey struct{}
 

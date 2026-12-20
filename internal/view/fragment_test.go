@@ -206,8 +206,8 @@ type viewer struct {
 	view.Content
 	snapshot    *view.Snapshot
 	store       *countedStore
-	Owner       bool
 	Name, Token string
+	Owner       bool
 }
 
 func (v *viewer) Label(data string) (template.HTML, error) {
@@ -293,13 +293,13 @@ func TestMissingRenderInputs(t *testing.T) {
 		}
 	})
 	for _, tc := range []struct {
-		name  string
-		s     *view.Snapshot
 		store view.Store
+		s     *view.Snapshot
+		name  string
 	}{
-		{"snapshot", nil, &countedStore{}},
-		{"store", set.Snapshot(), nil},
-		{"typed nil store", set.Snapshot(), (*countedStore)(nil)},
+		{name: "snapshot", s: nil, store: &countedStore{}},
+		{name: "store", s: set.Snapshot(), store: nil},
+		{name: "typed nil store", s: set.Snapshot(), store: (*countedStore)(nil)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if body, err := label.Cached(tc.s, tc.store, "key", "secret"); err == nil || body != "" {

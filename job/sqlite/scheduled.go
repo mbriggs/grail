@@ -15,8 +15,8 @@ import (
 // ScheduledProducer applies a typed enqueue hook to one recurring queue.
 // Register the same producers on every scheduler polling the database.
 type ScheduledProducer struct {
-	queue string
 	run   func(context.Context, *sqlite.Tx, *scheduledEntry) error
+	queue string
 }
 
 type scheduledEntry struct {

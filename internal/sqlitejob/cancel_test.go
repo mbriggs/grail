@@ -18,8 +18,8 @@ import (
 // point in place of the driver's busy timeout.
 type busyConnector struct {
 	base driver.Driver
-	path string
 	busy func()
+	path string
 }
 
 func (c busyConnector) Driver() driver.Driver { return c.base }
@@ -71,7 +71,7 @@ func TestCanceledWriter(t *testing.T) {
 			defer testcases.Rollback(t, lock)
 			work, cancel := context.WithCancelCause(ctx)
 			defer cancel(nil)
-			waiting := sql.OpenDB(busyConnector{db.Driver(), path, func() {
+			waiting := sql.OpenDB(busyConnector{base: db.Driver(), path: path, busy: func() {
 				if grace {
 					cancel(jobrun.ErrGraceExpired)
 				} else {

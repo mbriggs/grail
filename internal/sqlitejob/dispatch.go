@@ -27,9 +27,9 @@ const releasePage = `UPDATE grail_jobs_pending AS h SET admission='blocked',toke
 type page struct {
 	promote            func(Promotion)
 	queue              string
-	ready              bool
-	cutoff             int64
 	scheduled, holders []int64
+	cutoff             int64
+	ready              bool
 }
 
 // Workers drain the schedules due at the initial probe, in bounded writer
@@ -195,9 +195,9 @@ func (p page) admit(ctx context.Context, tx *sql.Tx) (int, error) {
 // Promotion identifies the actual winner of a reservation transfer.
 // A queue-scoped dispatch can release a waiter in another queue.
 type Promotion struct {
-	ID     int64
 	Queue  string
 	Digest string
+	ID     int64
 }
 
 // UPDATE RETURNING sees the expired holder, not the waiter selected by

@@ -9,8 +9,8 @@ import (
 )
 
 type value struct {
-	code string
 	typ  reflect.Type
+	code string
 }
 
 type scope map[string]value
@@ -26,20 +26,20 @@ func (s scope) expr(x ast.Expr) value {
 		if n.Kind == token.STRING {
 			text, err := strconv.Unquote(n.Value)
 			if err == nil {
-				return value{strconv.Quote(text), reflect.TypeFor[string]()}
+				return value{code: strconv.Quote(text), typ: reflect.TypeFor[string]()}
 			}
 		}
 	case *ast.SelectorExpr:
 		return s.field(n)
 	case *ast.CallExpr:
 		if arg, ok := s.lengthArg(n); ok {
-			return value{"(len " + arg + ")", reflect.TypeFor[int]()}
+			return value{code: "(len " + arg + ")", typ: reflect.TypeFor[int]()}
 		}
 		m, r, args := s.method(n, false)
 		if m.Type.NumOut() != 1 && !(m.Type.NumOut() == 2 && m.Type.Out(1) == errorType) {
 			reject("invalid result from %s", m.Name)
 		}
-		return value{"(" + r.code + "." + m.Name + args + ")", m.Type.Out(0)}
+		return value{code: "(" + r.code + "." + m.Name + args + ")", typ: m.Type.Out(0)}
 	}
 	reject("unsupported expression")
 	return value{}
@@ -113,7 +113,7 @@ func (s scope) field(n *ast.SelectorExpr) value {
 					reject("method %s hides a promoted field on %v", f.Name, v.typ)
 				}
 			}
-			return value{v.code + "." + f.Name, f.Type}
+			return value{code: v.code + "." + f.Name, typ: f.Type}
 		}
 	}
 	reject("unknown field %s on %v", n.Sel.Name, v.typ)

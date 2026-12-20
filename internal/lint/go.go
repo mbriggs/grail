@@ -13,12 +13,12 @@ import (
 
 // Source retains the caller's spelling of a path for diagnostics.
 type Source struct {
-	Path, Filename      string
-	MisplacedController bool
-	Data                []byte
 	File                *ast.File
 	Files               *token.FileSet
 	Info                *types.Info
+	Path, Filename      string
+	Data                []byte
+	MisplacedController bool
 }
 
 type checker struct {

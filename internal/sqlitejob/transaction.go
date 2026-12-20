@@ -73,8 +73,8 @@ func (c Claim) watchCommit(tx *sqlite.Tx, decision *jobrun.Decision) error {
 }
 
 type BatchProgress struct {
-	Total, Pending, Failed int64
 	Err                    error
+	Total, Pending, Failed int64
 }
 
 // Read counts after the member trigger fires, before another writer can

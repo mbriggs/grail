@@ -20,8 +20,8 @@ const action = "/products/7?a=1&b=2"
 var verbs = []string{"GET", "POST", "PUT", "PATCH", "DELETE"}
 
 type buttonForm struct {
-	action, method, label string
 	values                url.Values
+	action, method, label string
 }
 
 func parseButton(t *testing.T, markup string) buttonForm {

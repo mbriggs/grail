@@ -161,8 +161,8 @@ func finish(ctx context.Context, tx *sqlite.Tx, id job.BatchID) (bool, error) {
 // A rejected callback pair commits the retry time. Keep its failure
 // separate from transaction errors that must abort the whole attempt.
 type completion struct {
-	finished bool
 	failure  error
+	finished bool
 }
 
 func finishBatch(ctx context.Context, tx *sqlite.Tx, id job.BatchID, producers map[string]CallbackProducer) (completion, error) {

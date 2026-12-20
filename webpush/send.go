@@ -35,9 +35,9 @@ func (s *Sender) CloseIdleConnections() {
 }
 
 type connections struct {
-	mu    sync.Mutex
 	pools map[netip.Addr]*http.Transport
 	dial  func(context.Context, string, string) (net.Conn, error)
+	mu    sync.Mutex
 }
 
 // Each transport pins one approved address. net/http keys its own idle

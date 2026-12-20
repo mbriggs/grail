@@ -17,10 +17,10 @@ type Sharded struct {
 }
 
 type distribution struct {
+	prefix string
 	names  []string
 	stores []backendStore
 	slots  maglev
-	prefix string
 }
 
 // NewSharded copies the configuration. Each database needs its own cache

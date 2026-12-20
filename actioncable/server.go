@@ -256,14 +256,14 @@ func (s *Server) Shutdown(ctx context.Context) error {
 }
 
 type session struct {
-	writeFailed bool
-	probe       chan struct{}
 	ctx         context.Context
+	probe       chan struct{}
 	cancel      context.CancelCauseFunc
 	ws          *websocket.Conn
 	subs        map[string]*subscription
 	events      chan event
 	max         int
+	writeFailed bool
 }
 
 func (c *session) write(v any) error {

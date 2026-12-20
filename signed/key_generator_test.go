@@ -17,13 +17,13 @@ import (
 // Active Support's key_generator_test.rb vectors, including standalone defaults.
 func TestKeyGeneratorVectors(t *testing.T) {
 	for _, tc := range []struct {
+		want       string
 		digest     crypto.Hash
 		iterations int
-		want       string
 	}{
-		{crypto.SHA1, 65536, "b129376f68f1ecae788d7433310249d65ceec090ecacd4c872a3a9e9ec78e055739be5cc6956345d5ae38e7e1daa66f1de587dc8da2bf9e8b965af4b3918a122"},
-		{crypto.SHA1, 2, "cbea7f7f47df705967dc508f4e446fd99e7797b1d70011c6899cd39bbe62907b8508337d678505a7dc8184e037f1003ba3d19fc5d829454668e91d2518692eae"},
-		{crypto.SHA256, 65536, "c92322ad55ee691520e8e0f279b53e7a5cc9c1f8efca98295ae252b04cc6e2274c3aaf75ef53b260a6dc548f3e5fbb8af0edf10e7663cf7054c35bcc12835fc0"},
+		{digest: crypto.SHA1, iterations: 65536, want: "b129376f68f1ecae788d7433310249d65ceec090ecacd4c872a3a9e9ec78e055739be5cc6956345d5ae38e7e1daa66f1de587dc8da2bf9e8b965af4b3918a122"},
+		{digest: crypto.SHA1, iterations: 2, want: "cbea7f7f47df705967dc508f4e446fd99e7797b1d70011c6899cd39bbe62907b8508337d678505a7dc8184e037f1003ba3d19fc5d829454668e91d2518692eae"},
+		{digest: crypto.SHA256, iterations: 65536, want: "c92322ad55ee691520e8e0f279b53e7a5cc9c1f8efca98295ae252b04cc6e2274c3aaf75ef53b260a6dc548f3e5fbb8af0edf10e7663cf7054c35bcc12835fc0"},
 	} {
 		secret := bytes.Repeat([]byte("0"), 64)
 		g, err := NewKeyGenerator(secret, KeyOptions{Digest: tc.digest, Iterations: tc.iterations})

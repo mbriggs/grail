@@ -191,11 +191,11 @@ func TestFailureAfterRollback(t *testing.T) {
 // Record every attempted status and byte, including writes a normal recorder
 // would silently ignore after the first WriteHeader.
 type interruptedWriter struct {
-	header   http.Header
-	statuses []int
-	body     strings.Builder
 	failure  error
+	header   http.Header
 	cancel   context.CancelFunc
+	body     strings.Builder
+	statuses []int
 }
 
 func (w *interruptedWriter) Header() http.Header    { return w.header }
@@ -213,16 +213,16 @@ func (w *interruptedWriter) Write(p []byte) (int, error) {
 
 func TestDeliveryFailure(t *testing.T) {
 	for _, tc := range []struct {
+		cause  error
 		name   string
 		status int
-		cause  error
 		cancel bool
 	}{
-		{"disconnected", 201, io.ErrClosedPipe, true},
-		{"implicit", 0, io.ErrClosedPipe, false},
-		{"short", 201, nil, false},
-		{"canceled", 201, context.Canceled, true},
-		{"lookup sentinel", 201, sql.ErrNoRows, false},
+		{name: "disconnected", status: 201, cause: io.ErrClosedPipe, cancel: true},
+		{name: "implicit", status: 0, cause: io.ErrClosedPipe, cancel: false},
+		{name: "short", status: 201, cause: nil, cancel: false},
+		{name: "canceled", status: 201, cause: context.Canceled, cancel: true},
+		{name: "lookup sentinel", status: 201, cause: sql.ErrNoRows, cancel: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var reports []report.Event

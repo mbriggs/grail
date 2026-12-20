@@ -67,8 +67,8 @@ func (s Schedule) Next(after time.Time) (time.Time, error) { return nextRun(s.sp
 type Task struct {
 	key, spec, queue string
 	payload          []byte
-	priority         int32
 	limit            []any
+	priority         int32
 }
 
 // Next returns the first scheduled instant strictly after the argument.

@@ -70,12 +70,12 @@ func TestBulkRollback(t *testing.T) {
 			entries[i] = Entry[any]{Value: i, Options: Options{Batch: id, Concurrency: job.Concurrency{Key: "printer"}}}
 		}
 		for _, tc := range []struct {
-			last Entry[any]
 			want error
+			last Entry[any]
 		}{
-			{Entry[any]{Value: make(chan int)}, job.ErrSerialization},
-			{Entry[any]{Value: 999}, nil},
-			{Entry[any]{Value: 2, Options: Options{Batch: finished}}, job.ErrBatchFinished},
+			{last: Entry[any]{Value: make(chan int)}, want: job.ErrSerialization},
+			{last: Entry[any]{Value: 999}, want: nil},
+			{last: Entry[any]{Value: 2, Options: Options{Batch: finished}}, want: job.ErrBatchFinished},
 		} {
 			entries[len(entries)-1] = tc.last
 			enqueueBatchErr := q.EnqueueBatch(ctx, tx, entries)

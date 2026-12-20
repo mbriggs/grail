@@ -52,7 +52,7 @@ func (s *Set) reader(files fs.FS, sources map[string]source) readView {
 			return src
 		}
 		b, err := fs.ReadFile(files, name)
-		src := source{string(b), err}
+		src := source{text: string(b), err: err}
 		sources[name] = src
 		return src
 	}

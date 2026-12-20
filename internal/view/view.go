@@ -53,13 +53,13 @@ var errLifetime = errors.New("view: yield must run synchronously during its help
 // One callback belongs to one helper invocation. Never hold the lock while
 // running template code. A recursive yield must fail instead of deadlocking.
 type callback struct {
-	mu      sync.Mutex
-	body    *template.Template
-	outer   frame
-	locals  []any
-	running bool
 	failure error
+	body    *template.Template
 	drained chan struct{}
+	locals  []any
+	outer   frame
+	mu      sync.Mutex
+	running bool
 }
 
 func (b *callback) call(values []reflect.Value) (html template.HTML, err error) {

@@ -259,8 +259,8 @@ func TestConcurrentSchedulers(t *testing.T) {
 	setDue(t, db, time.Unix(0, 0))
 	// Both readers finish their page before either writer can advance it.
 	type result struct {
-		n   int
 		err error
+		n   int
 	}
 	ready := make(chan struct{}, 2)
 	start := make(chan struct{})
@@ -286,7 +286,7 @@ func TestConcurrentSchedulers(t *testing.T) {
 					return sqlite.Transaction(ctx, pool, run)
 				}
 			})
-			results <- result{n, err}
+			results <- result{n: n, err: err}
 		}()
 	}
 	for range 2 {

@@ -9,12 +9,12 @@ import (
 // syntaxTag holds the syntax shared by compilation, fmt and lint. Offsets refer
 // to the original source, even when a formatter changes the tag's width.
 type syntaxTag struct {
-	start, end    int
+	expr          ast.Expr
 	kind          string
 	source        string
-	expr          ast.Expr
-	names         []string
 	path, partial string
+	names         []string
+	start, end    int
 	open, close   bool
 }
 

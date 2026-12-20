@@ -35,8 +35,8 @@ func (SigningKey) String() string     { return "signed.SigningKey[redacted]" }
 func (k SigningKey) GoString() string { return k.String() }
 
 type verifierKey struct {
-	SigningKey
 	newHash func() hash.Hash
+	SigningKey
 }
 
 // Verifier is immutable. Use a different purpose for each kind of value.
@@ -79,7 +79,7 @@ func NewVerifier[T any](purpose string, keys ...SigningKey) (*Verifier[T], error
 			}
 		}
 		key.Secret = bytes.Clone(key.Secret)
-		v.keys = append(v.keys, verifierKey{key, newHash})
+		v.keys = append(v.keys, verifierKey{SigningKey: key, newHash: newHash})
 	}
 	return v, nil
 }

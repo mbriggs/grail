@@ -129,9 +129,9 @@ func BenchmarkPushRequest(b *testing.B) {
 		b.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name, key string
 		want      error
-	}{{"preview", browserKey, nil}, {"invalid", "AA", ErrSubscription}} {
+		name, key string
+	}{{name: "preview", key: browserKey, want: nil}, {name: "invalid", key: "AA", want: ErrSubscription}} {
 		b.Run(tc.name, func(b *testing.B) {
 			payload := bytes.Repeat([]byte("a"), 300)
 			b.ReportAllocs()

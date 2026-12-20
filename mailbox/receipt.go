@@ -8,8 +8,8 @@ import (
 // Receipt identifies one stored delivery. Its ID is local to the database
 // and remains stable across attempts until the receipt is purged.
 type Receipt struct {
-	ID     int64
 	source []byte
+	ID     int64
 }
 
 // Source returns a private copy of the exact submitted bytes, including

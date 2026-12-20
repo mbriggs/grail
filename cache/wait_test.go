@@ -12,8 +12,8 @@ import (
 // Drive the polling loop without depending on a database timer.
 type contestedStore struct {
 	refreshStore
-	polls  int
 	cancel context.CancelFunc
+	polls  int
 }
 
 func (s *contestedStore) binding() (string, version) { return "", version{} }
@@ -63,9 +63,9 @@ func TestLeaseWaitOutcomes(t *testing.T) {
 // Another worker always wins between inspection and claim. Neither
 // operation blocks, so a lost claim must itself participate in backoff.
 type racingStore struct {
+	start time.Time
 	refreshStore
 	attempts []time.Duration
-	start    time.Time
 }
 
 func (s *racingStore) inspect(context.Context, string, FetchOptions) (refreshState, error) {

@@ -196,12 +196,12 @@ func TestConcurrentFailureActions(t *testing.T) {
 	reverse := slices.Clone(ids)
 	slices.Reverse(reverse)
 	type result struct {
-		n   int64
 		err error
+		n   int64
 	}
 	done := make(chan result, 2)
-	go func() { n, err := a.Discard(ctx, db, reverse...); done <- result{n, err} }()
-	go func() { n, err := a.Retry(ctx, db, ids...); done <- result{n, err} }()
+	go func() { n, err := a.Discard(ctx, db, reverse...); done <- result{n: n, err: err} }()
+	go func() { n, err := a.Retry(ctx, db, ids...); done <- result{n: n, err: err} }()
 	x, y := <-done, <-done
 	check(t, x.err)
 	check(t, y.err)
@@ -326,14 +326,14 @@ func failureLockHandoff(t *testing.T, ctx context.Context, db *pgxpool.Pool, adm
 	pid := int32(conn.Conn().PgConn().PID())
 	slices.Reverse(ids)
 	type result struct {
-		n   int64
 		err error
+		n   int64
 	}
 	done := make(chan result, 1)
 	go func() {
 		defer conn.Release()
 		n, err := second(ctx, conn, ids...)
-		done <- result{n, err}
+		done <- result{n: n, err: err}
 	}()
 	testdb.WaitForBlock(t, ctx, tx, pid, done)
 	var want int64

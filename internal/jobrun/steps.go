@@ -28,12 +28,12 @@ type Progress struct {
 
 // Steps lives for one handler invocation. Only Progress survives a pause.
 type Steps struct {
+	Stopped error
+	Seen    map[string]bool
+	Reason  string
 	Progress
 	Transactional, ResumePending         bool
-	Reason                               string
-	Seen                                 map[string]bool
 	Running, Advanced, Isolating, Closed bool
-	Stopped                              error
 }
 
 func LoadSteps(data []byte) (*Steps, error) {
@@ -48,11 +48,11 @@ func LoadSteps(data []byte) (*Steps, error) {
 }
 
 type Resume struct {
+	Wait                 func(int, error) time.Duration
+	Priority             *int32
+	Queue                string
 	MaxResumptions       int
 	DisableResumeOnError bool
-	Wait                 func(int, error) time.Duration
-	Queue                string
-	Priority             *int32
 }
 
 // Resolve returns a checkpoint only for an intentional pause or advanced

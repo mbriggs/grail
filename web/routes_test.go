@@ -346,16 +346,16 @@ func TestOrderedRoutes(t *testing.T) {
 	app := web.OrderedRoutes(web.NewRoutes(first), web.NewRoutes(second), web.NewRoutes(third))
 	for _, tc := range []struct {
 		method, path           string
-		status                 int
 		match, allow, location string
+		status                 int
 	}{
-		{"GET", "/drafts/edit", 404, "GET /{id}/edit drafts", "", ""},
-		{"HEAD", "/drafts/edit", 404, "GET /{id}/edit drafts", "", ""},
-		{"GET", "/drafts/a%2Fb", 404, "GET /drafts/{id} a/b", "", ""},
-		{"PROPFIND", "/drafts/edit", 404, "PROPFIND /drafts/{id} edit", "", ""},
-		{"OPTIONS", "/drafts/edit", 405, "", "DELETE, GET, HEAD, PROPFIND", ""},
-		{"GET", "/missing", 404, "", "", ""},
-		{"GET", "/a/../missing?q=1", 307, "", "", "/missing?q=1"},
+		{method: "GET", path: "/drafts/edit", status: 404, match: "GET /{id}/edit drafts", allow: "", location: ""},
+		{method: "HEAD", path: "/drafts/edit", status: 404, match: "GET /{id}/edit drafts", allow: "", location: ""},
+		{method: "GET", path: "/drafts/a%2Fb", status: 404, match: "GET /drafts/{id} a/b", allow: "", location: ""},
+		{method: "PROPFIND", path: "/drafts/edit", status: 404, match: "PROPFIND /drafts/{id} edit", allow: "", location: ""},
+		{method: "OPTIONS", path: "/drafts/edit", status: 405, match: "", allow: "DELETE, GET, HEAD, PROPFIND", location: ""},
+		{method: "GET", path: "/missing", status: 404, match: "", allow: "", location: ""},
+		{method: "GET", path: "/a/../missing?q=1", status: 307, match: "", allow: "", location: "/missing?q=1"},
 	} {
 		calls = 0
 		w := httptest.NewRecorder()
@@ -421,14 +421,14 @@ func TestPrefixedMember(t *testing.T) {
 	app := web.OrderedRoutes(rooms.PrefixedMember("GET", "@{message}", show), rooms.PrefixedMember("PATCH", "@{message}", show))
 	for _, tc := range []struct {
 		method, suffix string
-		status         int
 		message, allow string
+		status         int
 	}{
-		{"GET", "@", 404, "", ""},
-		{"GET", "%4043", 200, "43", ""},
-		{"PATCH", "@a%2Fb", 200, "a/b", ""},
-		{"POST", "@43", 405, "", "GET, HEAD, PATCH"},
-		{"POST", "43", 404, "", ""},
+		{method: "GET", suffix: "@", status: 404, message: "", allow: ""},
+		{method: "GET", suffix: "%4043", status: 200, message: "43", allow: ""},
+		{method: "PATCH", suffix: "@a%2Fb", status: 200, message: "a/b", allow: ""},
+		{method: "POST", suffix: "@43", status: 405, message: "", allow: "GET, HEAD, PATCH"},
+		{method: "POST", suffix: "43", status: 404, message: "", allow: ""},
 	} {
 		w := httptest.NewRecorder()
 		app.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), tc.method, "/rooms/1/"+tc.suffix, nil))

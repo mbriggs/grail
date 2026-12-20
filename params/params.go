@@ -22,17 +22,17 @@ import (
 
 // Selection is an ordered allowlist shared by input handlers and renderers.
 type Selection[T any] struct {
+	policy     model.Errors[T]
 	root       string
 	fields     []field[T]
-	policy     model.Errors[T]
 	checkboxes bool
 }
 
 type field[T any] struct {
 	column    model.Attribute[T]
+	assign    setter
 	name, key string
 	index     []int
-	assign    setter
 }
 
 // Permit resolves only explicitly selected, exported fields with matching db
@@ -72,7 +72,7 @@ func Permit[T any](columns ...model.Attribute[T]) Selection[T] {
 			selection.policy.AddCode(column, "unsupported", "Field cannot be submitted.")
 			continue
 		}
-		selection.fields = append(selection.fields, field[T]{column, name, root + "[" + name + "]", index, assign})
+		selection.fields = append(selection.fields, field[T]{column: column, name: name, key: root + "[" + name + "]", index: index, assign: assign})
 	}
 	return selection
 }
@@ -338,10 +338,10 @@ func (s Selection[T]) cast(old T, read func(field[T]) value) (T, error) {
 var invalid = errors.New("invalid scalar")
 
 type value struct {
-	malformed bool
 	files     []*multipart.FileHeader
 	form      []string
 	raw       jsontext.Value
+	malformed bool
 	json      bool
 }
 

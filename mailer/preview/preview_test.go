@@ -111,18 +111,18 @@ func TestPreview(t *testing.T) {
 
 func TestPreviewParts(t *testing.T) {
 	for _, tc := range []struct {
-		m            mailer.Message
 		method, path string
-		code         int
 		kind         string
+		m            mailer.Message
+		code         int
 	}{
-		{mailer.Message{Body: "one"}, "GET", "/", 200, "text/plain"},
-		{mailer.Message{Body: "one"}, "GET", "/?part=text/html", 404, ""},
-		{mailer.Message{HTML: "two"}, "GET", "/?part=text/plain", 404, ""},
-		{mailer.Message{HTML: "two"}, "HEAD", "/", 200, "text/html"},
-		{ticket(t), "HEAD", "/?part=text/plain", 200, "text/plain"},
-		{ticket(t), "GET", "/?part=application/octet-stream", 404, ""},
-		{ticket(t), "POST", "/", 405, ""},
+		{m: mailer.Message{Body: "one"}, method: "GET", path: "/", code: 200, kind: "text/plain"},
+		{m: mailer.Message{Body: "one"}, method: "GET", path: "/?part=text/html", code: 404, kind: ""},
+		{m: mailer.Message{HTML: "two"}, method: "GET", path: "/?part=text/plain", code: 404, kind: ""},
+		{m: mailer.Message{HTML: "two"}, method: "HEAD", path: "/", code: 200, kind: "text/html"},
+		{m: ticket(t), method: "HEAD", path: "/?part=text/plain", code: 200, kind: "text/plain"},
+		{m: ticket(t), method: "GET", path: "/?part=application/octet-stream", code: 404, kind: ""},
+		{m: ticket(t), method: "POST", path: "/", code: 405, kind: ""},
 	} {
 		h, err := preview.New(tc.m)
 		if err != nil {

@@ -17,8 +17,8 @@ import (
 
 // CallbackProducer handles deliveries marked RequireProducer.
 type CallbackProducer struct {
-	queue string
 	run   func(context.Context, *sqlite.Tx, callback, job.BatchResult) error
+	queue string
 }
 
 // ForCallbacks registers a typed hook for one callback queue. Only the

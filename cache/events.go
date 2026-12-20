@@ -66,12 +66,12 @@ func LogEvents(logger *slog.Logger) Observer {
 }
 
 type operation struct {
-	Event
 	start   time.Time
 	ctx     context.Context
 	observe Observer
 	// Only mixed batches need the intersection with successfully decoded keys.
 	localKeys []string
+	Event
 }
 
 // The outer call owns the event. Its private context suppresses nested

@@ -32,7 +32,7 @@ func TaggedForm[T any](root string) func(*http.Request, Paths, int64, T) (Form[T
 		if name == "" || name == "-" || field.Type == reflect.TypeFor[*multipart.FileHeader]() {
 			panic("web: label requires a permitted scalar field: " + field.Name)
 		}
-		controls = append(controls, taggedControl{i, Field{
+		controls = append(controls, taggedControl{index: i, field: Field{
 			Label: label, column: name, Name: root + "[" + name + "]", ID: root + "-" + name,
 		}})
 	}
@@ -64,8 +64,8 @@ func TaggedForm[T any](root string) func(*http.Request, Paths, int64, T) (Form[T
 }
 
 type taggedControl struct {
-	index int
 	field Field
+	index int
 }
 
 func (f *Field) setInitial(value reflect.Value) {

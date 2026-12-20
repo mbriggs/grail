@@ -32,13 +32,13 @@ var controlsView = func() func(io.Writer, formData) error {
 }()
 
 type formData struct {
-	Edit    bool
 	Summary []string
 	Fields  []web.Field
+	Edit    bool
 }
 
 func renderFields[T any](w io.Writer, f web.Form[T], standalone bool) error {
-	return controlsView(w, formData{standalone && f.ID != 0, f.Summary, f.Fields})
+	return controlsView(w, formData{Edit: standalone && f.ID != 0, Summary: f.Summary, Fields: f.Fields})
 }
 
 func TestFieldControl(t *testing.T) {

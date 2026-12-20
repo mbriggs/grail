@@ -9,14 +9,14 @@ import (
 // Listener shares polling across concurrent Next calls. A listener owns
 // no database connections. Use a pool that sees commits from other sessions.
 type Listener struct {
-	stream  Stream
+	db      batchReader
 	hub     *Hub
-	mu      sync.Mutex
 	waiting map[cursor]*poll
 	ready   map[*poll]struct{}
 	wake    chan struct{}
+	stream  Stream
+	mu      sync.Mutex
 	running bool
-	db      batchReader
 }
 
 type cursor struct {
@@ -25,23 +25,23 @@ type cursor struct {
 }
 
 type readResult struct {
-	head     int64
-	messages []Message
 	err      error
+	messages []Message
+	head     int64
 }
 
 type poll struct {
-	cursor
+	result   readResult
 	done     chan struct{}
 	listener *Listener
-	readers  int
 	batch    *readBatch
-	result   readResult
+	cursor
+	readers int
 }
 
 type readBatch struct {
-	active int
 	cancel context.CancelFunc
+	active int
 }
 
 // Shared creates one polling group. Reuse it for subscriptions to all

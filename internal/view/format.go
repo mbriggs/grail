@@ -77,9 +77,9 @@ func printExpression(src string, x ast.Expr) string {
 }
 
 type formatTag struct {
+	verbatim    string
 	start, end  int
 	open, close bool
-	verbatim    string
 }
 
 // Mask template syntax so quotes and comparisons inside a tag cannot change

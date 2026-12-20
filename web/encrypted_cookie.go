@@ -16,8 +16,8 @@ var ErrCookieOverflow = errors.New("web: cookie exceeds 4096 bytes")
 // EncryptedCookie stores a JSON value under one host-only name. The name
 // on the wire is part of the authenticated purpose, including __Host- on TLS.
 type EncryptedCookie[T any] struct {
-	name          string
 	plain, secure *signed.Encryptor[T]
+	name          string
 }
 
 // NewEncryptedCookie takes distinct AES-256 keys, oldest first.
@@ -33,7 +33,7 @@ func NewEncryptedCookie[T any](name string, keys ...[]byte) (*EncryptedCookie[T]
 	if err != nil {
 		return nil, err
 	}
-	return &EncryptedCookie[T]{name, plain, secure}, nil
+	return &EncryptedCookie[T]{name: name, plain: plain, secure: secure}, nil
 }
 
 func (c *EncryptedCookie[T]) codec(r *http.Request) *signed.Encryptor[T] {

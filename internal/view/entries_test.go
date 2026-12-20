@@ -12,9 +12,9 @@ import (
 
 type helper struct{ Brand string }
 type products struct {
-	helper
 	snapshot *view.Snapshot
 	wait     func()
+	helper
 }
 type subscriptions struct{ helper }
 
@@ -74,13 +74,13 @@ func files(version string) fstest.MapFS {
 
 func TestEntryContracts(t *testing.T) {
 	for _, tc := range []struct {
-		name  string
 		entry view.Binding
+		name  string
 	}{
-		{"missing", view.Entry[helper, int]("missing.html.grail")},
-		{"receiver", view.Entry[struct{}, int]("layout.html.grail")},
-		{"data", view.Entry[*products, int]("edit.html.grail")},
-		{"interface", view.Entry[helper, any]("badge.html.grail")},
+		{name: "missing", entry: view.Entry[helper, int]("missing.html.grail")},
+		{name: "receiver", entry: view.Entry[struct{}, int]("layout.html.grail")},
+		{name: "data", entry: view.Entry[*products, int]("edit.html.grail")},
+		{name: "interface", entry: view.Entry[helper, any]("badge.html.grail")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if _, err := view.Load(files("v1"), productLayout, tc.entry); err == nil {

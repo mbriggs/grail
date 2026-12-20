@@ -11,13 +11,13 @@ import (
 // Page infers a view binding from a method expression. Only the template
 // path is a string. Renaming or changing the action is checked by Go.
 type Page[C, D any] struct {
-	view.Entry[*C, D]
 	action func(*C, context.Context) (D, error)
 	render func(*C, http.ResponseWriter, view.Entry[*C, D], D) error
+	view.Entry[*C, D]
 }
 
 func Implicit[C, D any](path string, action func(*C, context.Context) (D, error), render func(*C, http.ResponseWriter, view.Entry[*C, D], D) error) Page[C, D] {
-	return Page[C, D]{view.Entry[*C, D](path), action, render}
+	return Page[C, D]{Entry: view.Entry[*C, D](path), action: action, render: render}
 }
 
 func (p Page[C, D]) Run(c *C, ctx context.Context) (web.Response, error) {

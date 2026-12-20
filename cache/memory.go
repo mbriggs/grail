@@ -16,11 +16,11 @@ type Memory[V ~string] struct {
 }
 
 type memoryState[V any] struct {
-	mu          sync.Mutex
+	earliest    time.Time
 	items       map[string]*list.Element
 	order       list.List
 	used, limit int
-	earliest    time.Time
+	mu          sync.Mutex
 }
 
 type entry[V any] struct {

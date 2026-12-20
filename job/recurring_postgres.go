@@ -19,8 +19,8 @@ import (
 // ScheduledProducer binds a typed enqueue hook to one scheduler queue.
 // Register the same producers on every scheduler polling a database.
 type ScheduledProducer struct {
-	queue string
 	run   func(context.Context, pgx.Tx, *scheduledEntry) error
+	queue string
 }
 
 // Scheduled applies this producer to static and dynamic tasks for its queue.
@@ -144,7 +144,7 @@ func Recurring[T any](key, spec string, q Queue[T], value T, opts Options) (Task
 	if limit == nil {
 		limit = []any{nil, nil, nil, false}
 	}
-	return Task{key, spec, string(q), payload, opts.Priority, limit}, nil
+	return Task{key: key, spec: spec, queue: string(q), payload: payload, priority: opts.Priority, limit: limit}, nil
 }
 
 func (t Task) queueSave(b *pgx.Batch, dynamic bool, now time.Time) error {

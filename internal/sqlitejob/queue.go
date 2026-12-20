@@ -25,7 +25,7 @@ func Enqueue(ctx context.Context, tx writer, queue string, payload []byte) error
 func EnqueueWith(ctx context.Context, tx writer, queue string, payload, environment []byte, at time.Time, priority int32, limit jobrun.Concurrency, batch int64) error {
 	if batch != 0 || limit != (jobrun.Concurrency{}) {
 		return EnqueueMany(ctx, tx, queue, environment, 1, func(int) (Submission, error) {
-			return Submission{payload, at, priority, limit, batch}, nil
+			return Submission{Payload: payload, At: at, Priority: priority, Limit: limit, Batch: batch}, nil
 		})
 	}
 	due, err := DueMillis(at)
@@ -54,11 +54,11 @@ func DueMillis(at time.Time) (any, error) {
 }
 
 type Submission struct {
-	Payload  []byte
 	At       time.Time
-	Priority int32
+	Payload  []byte
 	Limit    jobrun.Concurrency
 	Batch    int64
+	Priority int32
 }
 
 // EnqueueMany requires the caller to roll back all pages on error.
@@ -114,20 +114,20 @@ func LimitColumns(queue string, limit jobrun.Concurrency) ([4]any, error) {
 }
 
 type Claim struct {
-	keyed                   bool
-	BatchID                 int64
-	Outcome                 *Outcome
-	Environment             []byte
 	EnvironmentErr          error
-	Queue                   string
-	EnqueuedAt, ScheduledAt sql.NullInt64
-	ID                      int64
-	Attempt                 int
-	Payload                 []byte
-	Progress                []byte
-	Priority                int32
-	token                   string
 	counts                  retryCounts
+	Outcome                 *Outcome
+	Queue                   string
+	token                   string
+	Payload                 []byte
+	Environment             []byte
+	Progress                []byte
+	EnqueuedAt, ScheduledAt sql.NullInt64
+	Attempt                 int
+	ID                      int64
+	BatchID                 int64
+	Priority                int32
+	keyed                   bool
 }
 
 func (c Claim) Resumptions() int { return c.counts[""] }

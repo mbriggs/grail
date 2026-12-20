@@ -198,26 +198,26 @@ func TestRelayCommitReply(t *testing.T) {
 
 type receiptCase struct {
 	name     string
-	attempts int
-	results  []error
 	status   string
+	results  []error
+	attempts int
 }
 
 func receiptCases() []receiptCase {
 	transient := errors.New("retry")
 	return []receiptCase{
-		{"success", 2, []error{nil}, "delivered"},
-		{"retry", 2, []error{transient, nil}, "delivered"},
-		{"reject", 2, []error{ErrBounce}, "bounced"},
-		{"wrapped rejection", 2, []error{errors.Join(ErrBounce, nil)}, "bounced"},
-		{"mixed failure", 2, []error{errors.Join(ErrBounce, transient), nil}, "delivered"},
-		{"no retry", 1, []error{transient}, "failed"},
-		{"third attempt", 3, []error{transient, transient, nil}, "delivered"},
-		{"exhaust", 2, []error{transient, transient}, "failed"},
-		{"malformed", 2, []error{ErrBounce}, "bounced"},
-		{"missing boundary", 2, []error{ErrBounce}, "bounced"},
-		{"duplicate type", 2, []error{ErrBounce}, "bounced"},
-		{"invalid type", 2, []error{ErrBounce}, "bounced"},
+		{name: "success", attempts: 2, results: []error{nil}, status: "delivered"},
+		{name: "retry", attempts: 2, results: []error{transient, nil}, status: "delivered"},
+		{name: "reject", attempts: 2, results: []error{ErrBounce}, status: "bounced"},
+		{name: "wrapped rejection", attempts: 2, results: []error{errors.Join(ErrBounce, nil)}, status: "bounced"},
+		{name: "mixed failure", attempts: 2, results: []error{errors.Join(ErrBounce, transient), nil}, status: "delivered"},
+		{name: "no retry", attempts: 1, results: []error{transient}, status: "failed"},
+		{name: "third attempt", attempts: 3, results: []error{transient, transient, nil}, status: "delivered"},
+		{name: "exhaust", attempts: 2, results: []error{transient, transient}, status: "failed"},
+		{name: "malformed", attempts: 2, results: []error{ErrBounce}, status: "bounced"},
+		{name: "missing boundary", attempts: 2, results: []error{ErrBounce}, status: "bounced"},
+		{name: "duplicate type", attempts: 2, results: []error{ErrBounce}, status: "bounced"},
+		{name: "invalid type", attempts: 2, results: []error{ErrBounce}, status: "bounced"},
 	}
 }
 

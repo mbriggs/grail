@@ -18,8 +18,8 @@ func TestRecurringFugit(t *testing.T) {
 	data, err := os.ReadFile("testdata/calendar.json")
 	check(t, err)
 	var cases []struct {
-		Spec string
 		Runs map[string]time.Time
+		Spec string
 	}
 	check(t, json.Unmarshal(data, &cases))
 	if len(cases) < 123 {

@@ -54,8 +54,8 @@ func routeMessage(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
 type routeCase struct {
 	header    string
 	route     string
-	addresses []string // nil rejects the whole input
 	rails     string   // upstream route when it differs
+	addresses []string // nil rejects the whole input
 }
 
 var routeCases = []routeCase{

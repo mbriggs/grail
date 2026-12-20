@@ -16,8 +16,8 @@ import (
 // Keyring holds AES-256 keys for cached values. Copies share immutable state.
 type Keyring struct {
 	ring         keyring.Ring
-	legacyWrites bool
 	masters      map[[16]byte][]byte
+	legacyWrites bool
 }
 
 var ErrKeyring = errors.New("cache: expected distinct 32-byte encryption keys")

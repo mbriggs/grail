@@ -20,11 +20,11 @@ import (
 
 // Task snapshots typed arguments and scheduling options at registration.
 type Task struct {
+	limit      [4]any
 	key, queue string
 	schedule   job.Schedule
 	payload    []byte
 	priority   int32
-	limit      [4]any
 }
 
 // Recurring binds a queue to a cron expression or recurring phrase.
@@ -47,7 +47,7 @@ func Recurring[T any](key, spec string, q Queue[T], value T, opts Options) (Task
 	if err != nil {
 		return Task{}, err
 	}
-	return Task{key, string(q), schedule, payload, opts.Priority, limit}, nil
+	return Task{key: key, queue: string(q), schedule: schedule, payload: payload, priority: opts.Priority, limit: limit}, nil
 }
 
 // Next returns the next occurrence strictly after the argument.

@@ -23,11 +23,11 @@ type KeyGenerator struct {
 }
 
 type generatorState struct {
-	secret     string
 	digest     func() hash.Hash
+	keys       map[keyRequest]func() ([]byte, error)
+	secret     string
 	iterations int
 	mu         sync.Mutex
-	keys       map[keyRequest]func() ([]byte, error)
 }
 
 type keyRequest struct {

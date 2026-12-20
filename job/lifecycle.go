@@ -28,9 +28,9 @@ type Lifecycle struct {
 }
 
 type lifetime struct {
+	notify func(error)
 	hooks  Lifecycle
 	info   ProcessInfo
-	notify func(error)
 }
 
 func (h Lifecycle) start(ctx context.Context, info ProcessInfo, notify func(error)) lifetime {

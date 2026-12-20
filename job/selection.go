@@ -15,11 +15,11 @@ import (
 
 // Handler binds one queue to its decoder, execution mode and retry rules.
 type Handler struct {
-	name     string
-	batch    int
 	err      error
 	tx       func(*attemptResult, pgx.Tx, claim) error
 	external func(context.Context, *pgxpool.Pool, claim) error
+	name     string
+	batch    int
 }
 
 func (r Runner[T]) handler() Handler {
@@ -51,10 +51,10 @@ func (r Runner[T]) Handle(fn func(context.Context, int64, T) error) Handler {
 }
 
 type selection struct {
+	handlers map[string]Handler
 	names    []string
 	sizes    []int
 	global   bool
-	handlers map[string]Handler
 }
 
 func selectQueues(patterns []string, handlers []Handler) (selection, error) {

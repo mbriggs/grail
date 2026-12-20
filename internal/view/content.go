@@ -8,8 +8,8 @@ import (
 // Content belongs to one page render, including its partials and layout.
 // Embed it only on receivers that can contribute to a page.
 type Content struct {
-	title    string
 	sections map[string]*strings.Builder
+	title    string
 }
 
 // Title is usable as a statement in Go or an empty interpolation in a page.

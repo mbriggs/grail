@@ -220,11 +220,11 @@ func BenchmarkViewSnapshot(b *testing.B) {
 		b.Fatal(err)
 	}
 	for _, tc := range []struct {
-		name  string
 		views *web.ViewSet
+		name  string
 		edit  bool
 	}{
-		{"fixed", fixed, false}, {"development", dev, false}, {"edit", dev, true},
+		{name: "fixed", views: fixed, edit: false}, {name: "development", views: dev, edit: false}, {name: "edit", views: dev, edit: true},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			path := filepath.Join(dir, "catalog/_card.html.grail")

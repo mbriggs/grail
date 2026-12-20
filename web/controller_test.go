@@ -70,15 +70,15 @@ func TestActionServer(t *testing.T) {
 	var tag string
 	for _, step := range []struct {
 		method, path   string
-		status         int
 		location, body string
+		status         int
 	}{
-		{"GET", "/rooms/8", 302, "/login", ""},
-		{"POST", "/rooms/7", 303, "/rooms/7", ""},
-		{"GET", "/rooms/7", 200, "", "room:joined"},
-		{"GET", "/rooms/7", 200, "", "room:"},
-		{"GET", "/rooms/7", 304, "", ""},
-		{"GET", "/empty", 204, "", ""},
+		{method: "GET", path: "/rooms/8", status: 302, location: "/login", body: ""},
+		{method: "POST", path: "/rooms/7", status: 303, location: "/rooms/7", body: ""},
+		{method: "GET", path: "/rooms/7", status: 200, location: "", body: "room:joined"},
+		{method: "GET", path: "/rooms/7", status: 200, location: "", body: "room:"},
+		{method: "GET", path: "/rooms/7", status: 304, location: "", body: ""},
+		{method: "GET", path: "/empty", status: 204, location: "", body: ""},
 	} {
 		r, err := http.NewRequestWithContext(t.Context(), step.method, server.URL+step.path, nil)
 		if err != nil {

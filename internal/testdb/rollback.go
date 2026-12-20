@@ -54,10 +54,10 @@ func CancelRollback(t testing.TB, db *pgxpool.Pool) *pgx.Conn {
 // It cancels before transmission unless Drop is set with DropNextReply.
 // SkipFirst lets a nested savepoint close before targeting its parent.
 type CommandFault struct {
-	Prefix    string
-	SkipFirst bool
 	Drop      *atomic.Bool
 	conn      *pgx.Conn
+	Prefix    string
+	SkipFirst bool
 }
 
 func (f *CommandFault) TraceQueryStart(ctx context.Context, conn *pgx.Conn, q pgx.TraceQueryStartData) context.Context {

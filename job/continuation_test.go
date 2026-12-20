@@ -19,23 +19,23 @@ func TestStepValidation(t *testing.T) {
 	t.Parallel()
 	ok := func() error { return nil }
 	for _, tc := range []struct {
-		name, state string
 		run         func(context.Context) error
+		name, state string
 	}{
-		{"duplicate", "{}", func(ctx context.Context) error {
+		{name: "duplicate", state: "{}", run: func(ctx context.Context) error {
 			s := Step{Name: "one"}
 			if err := s.Run(ctx, ok); err != nil {
 				return err
 			}
 			return s.Run(ctx, ok)
 		}},
-		{"nested", "{}", func(ctx context.Context) error {
+		{name: "nested", state: "{}", run: func(ctx context.Context) error {
 			return (Step{Name: "outer"}).Run(ctx, func() error { return (Step{Name: "inner"}).Run(ctx, ok) })
 		}},
-		{"reordered", `{"completed":["first"]}`, func(ctx context.Context) error { return (Step{Name: "second"}).Run(ctx, ok) }},
-		{"renamed", `{"current":"one"}`, func(ctx context.Context) error { return (Step{Name: "changed"}).Run(ctx, ok) }},
-		{"no cursor", `{"current":"one","cursor":1}`, func(ctx context.Context) error { return (Step{Name: "one"}).Run(ctx, ok) }},
-		{"missing", `{"completed":["first"]}`, func(ctx context.Context) error { return nil }},
+		{name: "reordered", state: `{"completed":["first"]}`, run: func(ctx context.Context) error { return (Step{Name: "second"}).Run(ctx, ok) }},
+		{name: "renamed", state: `{"current":"one"}`, run: func(ctx context.Context) error { return (Step{Name: "changed"}).Run(ctx, ok) }},
+		{name: "no cursor", state: `{"current":"one","cursor":1}`, run: func(ctx context.Context) error { return (Step{Name: "one"}).Run(ctx, ok) }},
+		{name: "missing", state: `{"completed":["first"]}`, run: func(ctx context.Context) error { return nil }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, err := loadContinuation([]byte(tc.state))
@@ -159,8 +159,8 @@ func TestContinuationShutdown(t *testing.T) {
 	parent, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
 	type position struct {
-		ID    int64
 		Parts []string
+		ID    int64
 	}
 	calls := 0
 	poll, err := Select(db, nil, r.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, _ int) error {
@@ -171,7 +171,7 @@ func TestContinuationShutdown(t *testing.T) {
 				if ctx.Err() != nil {
 					return errors.New("worker interrupted before grace")
 				}
-				return c.Set(position{9007199254740993, []string{"a", "b"}})
+				return c.Set(position{ID: 9007199254740993, Parts: []string{"a", "b"}})
 			}
 			if c.Value().ID != 9007199254740993 || strings.Join(c.Value().Parts, "") != "ab" {
 				return errors.New("cursor lost")

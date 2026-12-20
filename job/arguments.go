@@ -75,8 +75,8 @@ func unmarshalPayload(data []byte, dest any) error {
 // M identifies the model even when several models have the same key type.
 type Reference[M, K any] struct {
 	key    K
-	set    bool
 	Record *M
+	set    bool
 }
 
 // Ref captures a key, including a valid zero key. Use a key from a saved row.

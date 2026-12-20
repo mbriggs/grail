@@ -153,8 +153,8 @@ type filterCollision struct{}
 func (filterCollision) Filters() {}
 
 type shadowedSession struct {
-	SessionBase
 	filterCollision
+	SessionBase
 }
 
 // Hiding one controller method does not make a shared pointer safe.
@@ -231,13 +231,13 @@ func TestCustomCollectionFilters(t *testing.T) {
 	NewRoutes(mux).Resources("searches", "id", actions).Collection("DELETE", "clear", actions.Custom("Clear"))
 	for _, tc := range []struct {
 		method, path, member string
-		status               int
 		body                 string
+		status               int
 	}{
-		{"GET", "/searches", "", 200, "/"},
-		{"DELETE", "/searches/clear", "", 303, ""},
-		{"DELETE", "/searches/clear", "Ada", 200, "Ada/"},
-		{"DELETE", "/searches/1", "Ada", 404, ""},
+		{method: "GET", path: "/searches", member: "", status: 200, body: "/"},
+		{method: "DELETE", path: "/searches/clear", member: "", status: 303, body: ""},
+		{method: "DELETE", path: "/searches/clear", member: "Ada", status: 200, body: "Ada/"},
+		{method: "DELETE", path: "/searches/1", member: "Ada", status: 404, body: ""},
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)
 		r.Header.Set("Member", tc.member)

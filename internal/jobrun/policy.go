@@ -15,12 +15,12 @@ const DefaultAttempts = 5
 // Rule contains the parts of a retry rule independent of the payload
 // and transaction types. The caller keeps the typed terminal callback.
 type Rule struct {
-	Name, Queue                 string
 	Match                       func(error) bool
-	Discard, Report, HasHandler bool
-	Attempts                    int
 	Wait                        func(int, error) time.Duration
 	Priority                    *int32
+	Name, Queue                 string
+	Attempts                    int
+	Discard, Report, HasHandler bool
 }
 
 func ValidateRules[R any](rules []R, policy func(R) Rule) error {
@@ -59,13 +59,13 @@ func DefaultAttempt(attempt int, counts map[string]int) int {
 }
 
 type Decision struct {
-	Progress               []byte
 	Cause                  error
-	Name, Queue            string
 	Priority               *int32
+	Name, Queue            string
+	Progress               []byte
 	Wait                   time.Duration
-	Retry, Discard, Report bool
 	Index                  int // -1 unless a terminal handler must run
+	Retry, Discard, Report bool
 }
 
 // Decide returns false for an unmatched error. Each engine supplies its

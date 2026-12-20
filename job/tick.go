@@ -54,9 +54,9 @@ func (s Scheduler) validateRunner(db record.DB) (map[string]ScheduledProducer, e
 
 type occurrence struct {
 	cutoff           time.Time
-	id               int64
 	at               time.Time
 	key, queue, spec string
+	id               int64
 }
 
 // A generic plan cannot estimate how many tasks precede the parameterized

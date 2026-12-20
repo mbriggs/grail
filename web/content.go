@@ -168,9 +168,9 @@ func (w validatedWriter) WriteHeader(status int) {
 // Let net/http own precondition ordering, range handling and HEAD.
 // ServeContent consults the reader only when it needs the representation.
 type lazyBody struct {
+	err    error
 	render func(io.Writer) error
 	data   bytes.Reader
-	err    error
 }
 
 func (b *lazyBody) load() error {

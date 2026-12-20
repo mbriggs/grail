@@ -306,14 +306,14 @@ func stage(ctx context.Context, w http.ResponseWriter, response Response) error 
 }
 
 type buffer struct {
-	head   bool
+	err    error
 	stream func(http.ResponseWriter)
-	public bool
 	header http.Header
 	frozen http.Header
-	err    error
 	body   bytes.Buffer
 	status int
+	head   bool
+	public bool
 }
 
 func (b *buffer) Header() http.Header { return b.header }

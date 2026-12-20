@@ -9,9 +9,9 @@ import (
 // WriteOptions controls one FetchWith publication. Only use it during the
 // loader call. Settings never change the lookup, lease or store defaults.
 type WriteOptions struct {
-	ttl      time.Duration
 	at       *time.Time
 	revision version
+	ttl      time.Duration
 }
 
 // TTL returns the relative lifetime, or zero for a deadline or no expiry.

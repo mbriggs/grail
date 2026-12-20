@@ -40,22 +40,22 @@ func TestForwardingBoundary(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		peer   string
-		chain  []string
 		scheme string
-		tls    bool
 		want   string
+		chain  []string
+		tls    bool
 		secure bool
 	}{
-		{"192.0.2.5:42", []string{"198.51.100.1"}, "https", false, "192.0.2.5", false},
-		{"192.0.2.5:42", nil, "http", true, "192.0.2.5", true},
-		{"10.1.2.3:42", []string{"junk, 198.51.100.1", "2001:db8:1::2, 10.2.3.4"}, "https", false, "198.51.100.1", true},
-		{"[::ffff:10.1.2.3]:42", []string{"198.51.100.9, 192.0.2.6"}, "http", false, "192.0.2.6", false},
-		{"[2001:db8:1::1]:42", []string{"2001:db8:2::1"}, "https", false, "2001:db8:2::1", true},
-		{"10.1.2.3:42", []string{"192.0.2.1, unknown"}, "https", false, "", false},
-		{"10.1.2.3:42", []string{"192.0.2.1"}, "https, http", false, "", false},
-		{"10.1.2.3:42", []string{"192.0.2.1"}, "HTTPS", false, "", false},
-		{"10.1.2.3:42", []string{"192.0.2.1"}, "HtTpS", true, "", false},
-		{"10.1.2.3:42", nil, "https", false, "", false},
+		{peer: "192.0.2.5:42", chain: []string{"198.51.100.1"}, scheme: "https", tls: false, want: "192.0.2.5", secure: false},
+		{peer: "192.0.2.5:42", chain: nil, scheme: "http", tls: true, want: "192.0.2.5", secure: true},
+		{peer: "10.1.2.3:42", chain: []string{"junk, 198.51.100.1", "2001:db8:1::2, 10.2.3.4"}, scheme: "https", tls: false, want: "198.51.100.1", secure: true},
+		{peer: "[::ffff:10.1.2.3]:42", chain: []string{"198.51.100.9, 192.0.2.6"}, scheme: "http", tls: false, want: "192.0.2.6", secure: false},
+		{peer: "[2001:db8:1::1]:42", chain: []string{"2001:db8:2::1"}, scheme: "https", tls: false, want: "2001:db8:2::1", secure: true},
+		{peer: "10.1.2.3:42", chain: []string{"192.0.2.1, unknown"}, scheme: "https", tls: false, want: "", secure: false},
+		{peer: "10.1.2.3:42", chain: []string{"192.0.2.1"}, scheme: "https, http", tls: false, want: "", secure: false},
+		{peer: "10.1.2.3:42", chain: []string{"192.0.2.1"}, scheme: "HTTPS", tls: false, want: "", secure: false},
+		{peer: "10.1.2.3:42", chain: []string{"192.0.2.1"}, scheme: "HtTpS", tls: true, want: "", secure: false},
+		{peer: "10.1.2.3:42", chain: nil, scheme: "https", tls: false, want: "", secure: false},
 	} {
 		target := "http://app.test/"
 		if tc.tls {

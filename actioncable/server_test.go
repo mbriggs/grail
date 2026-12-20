@@ -46,9 +46,9 @@ func (c client) send(cmd, id, data string) {
 }
 
 type frame struct {
-	Type, Identifier, Reason string
 	Message                  any
 	Reconnect                *bool
+	Type, Identifier, Reason string
 }
 
 func (c client) expect(kind, id string) frame {

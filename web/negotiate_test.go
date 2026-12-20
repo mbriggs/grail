@@ -32,30 +32,30 @@ func FuzzQuotedParameter(f *testing.F) {
 func TestNegotiate(t *testing.T) {
 	const csv = "text/csv"
 	for _, tc := range []struct {
-		header []string
 		want   string
+		header []string
 	}{
-		{nil, HTML},
-		{[]string{""}, ""},
-		{[]string{"invalid, , /, */json, image/png"}, ""},
-		{[]string{"text/*;q=0", "*/*;q=0"}, ""},
-		{[]string{"text/*;q=0", "*/*"}, JSON},
-		{[]string{"text/*;q=0, text/csv;q=0.1"}, csv},
-		{[]string{"TEXT/*;Q=0.99, */*;q=0.9"}, HTML},
-		{[]string{"text/html;q=0.501, application/json;q=0.509"}, JSON},
-		{[]string{"text/html;q=1.000, application/json;q=0.999"}, HTML},
-		{[]string{"text/csv;q=0.001"}, csv},
-		{[]string{"application/json;q=0.1234, text/html;q=1.01"}, ""},
-		{[]string{"application/json;q=+1, text/html;q=1e0, text/csv;q=NaN"}, ""},
-		{[]string{"application/json;q=0.3, text/*;q=0.5", "text/csv;q=0.4"}, HTML},
-		{[]string{"application/json;q=0.5, text/*;q=0.5"}, JSON},
-		{[]string{"*/*, text/*, text/csv"}, csv},
-		{[]string{"text/csv", "text/html"}, csv},
-		{[]string{"text/csv;q=0.3, text/html;q=0.4, text/csv;q=0.5"}, csv},
-		{[]string{"application/json;q=0, application/*;q=1"}, ""},
-		{[]string{"application/json;q=0.8, */*;q=1"}, HTML},
-		{[]string{"text/html;q=0.1, */*;q=0.9"}, JSON},
-		{[]string{"text/html;q=0.1, text/*;q=0.9, */*;q=0.8"}, csv},
+		{header: nil, want: HTML},
+		{header: []string{""}, want: ""},
+		{header: []string{"invalid, , /, */json, image/png"}, want: ""},
+		{header: []string{"text/*;q=0", "*/*;q=0"}, want: ""},
+		{header: []string{"text/*;q=0", "*/*"}, want: JSON},
+		{header: []string{"text/*;q=0, text/csv;q=0.1"}, want: csv},
+		{header: []string{"TEXT/*;Q=0.99, */*;q=0.9"}, want: HTML},
+		{header: []string{"text/html;q=0.501, application/json;q=0.509"}, want: JSON},
+		{header: []string{"text/html;q=1.000, application/json;q=0.999"}, want: HTML},
+		{header: []string{"text/csv;q=0.001"}, want: csv},
+		{header: []string{"application/json;q=0.1234, text/html;q=1.01"}, want: ""},
+		{header: []string{"application/json;q=+1, text/html;q=1e0, text/csv;q=NaN"}, want: ""},
+		{header: []string{"application/json;q=0.3, text/*;q=0.5", "text/csv;q=0.4"}, want: HTML},
+		{header: []string{"application/json;q=0.5, text/*;q=0.5"}, want: JSON},
+		{header: []string{"*/*, text/*, text/csv"}, want: csv},
+		{header: []string{"text/csv", "text/html"}, want: csv},
+		{header: []string{"text/csv;q=0.3, text/html;q=0.4, text/csv;q=0.5"}, want: csv},
+		{header: []string{"application/json;q=0, application/*;q=1"}, want: ""},
+		{header: []string{"application/json;q=0.8, */*;q=1"}, want: HTML},
+		{header: []string{"text/html;q=0.1, */*;q=0.9"}, want: JSON},
+		{header: []string{"text/html;q=0.1, text/*;q=0.9, */*;q=0.8"}, want: csv},
 	} {
 		r := &http.Request{Header: http.Header{"Accept": tc.header}}
 		if got := Negotiate(r, HTML, JSON, csv); got != tc.want {

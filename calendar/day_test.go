@@ -229,13 +229,13 @@ func TestWeekdayOccurrences(t *testing.T) {
 
 var occurrenceTransitions = []struct {
 	zone, start   string
-	day           time.Weekday
 	before, after string
+	day           time.Weekday
 }{
-	{"Pacific/Apia", "2011-12-31T12:00:00+14:00", time.Friday, "2011-12-31T12:00:00+14:00", "2012-01-06T12:00:00+14:00"},
-	{"Australia/Lord_Howe", "2025-10-03T02:15:00+10:30", time.Sunday, "2025-09-28T02:15:00+10:30", "2025-10-05T02:45:00+11:00"},
-	{"America/Toronto", "2025-11-03T01:30:00-05:00", time.Sunday, "2025-11-02T01:30:00-05:00", "2025-11-09T01:30:00-05:00"},
-	{"America/Toronto", "2025-10-31T01:30:00-04:00", time.Sunday, "2025-10-26T01:30:00-04:00", "2025-11-02T01:30:00-04:00"},
+	{zone: "Pacific/Apia", start: "2011-12-31T12:00:00+14:00", day: time.Friday, before: "2011-12-31T12:00:00+14:00", after: "2012-01-06T12:00:00+14:00"},
+	{zone: "Australia/Lord_Howe", start: "2025-10-03T02:15:00+10:30", day: time.Sunday, before: "2025-09-28T02:15:00+10:30", after: "2025-10-05T02:45:00+11:00"},
+	{zone: "America/Toronto", start: "2025-11-03T01:30:00-05:00", day: time.Sunday, before: "2025-11-02T01:30:00-05:00", after: "2025-11-09T01:30:00-05:00"},
+	{zone: "America/Toronto", start: "2025-10-31T01:30:00-04:00", day: time.Sunday, before: "2025-10-26T01:30:00-04:00", after: "2025-11-02T01:30:00-04:00"},
 }
 
 func TestRailsWeekdayOccurrences(t *testing.T) {

@@ -193,9 +193,9 @@ func TestConcurrentQueueClears(t *testing.T) {
 	})
 	check(t, err)
 	type result struct {
+		err    error
 		events []Event
 		n      int64
-		err    error
 	}
 	done := make(chan result, len(queues))
 	for _, q := range queues {

@@ -27,14 +27,14 @@ func TestIndexTargetMismatch(t *testing.T) {
 func TestIndexTerms(t *testing.T) {
 	for _, tc := range []struct {
 		ddl       string
-		keys      []string
 		predicate string
+		keys      []string
 	}{
-		{`CREATE UNIQUE INDEX "idx""(" ON [test)] ("Key", lower(replace([value,], 'it''s )', ',')) COLLATE NOCASE DESC) WHERE ("Key" > 5)`, []string{`"Key"`, `lower(replace([value,], 'it''s )', ',')) COLLATE NOCASE DESC`}, `("Key" > 5)`},
-		{"CREATE UNIQUE INDEX a ON b /* ( */ (`a,b`,-- ) ,\n c) whERe (a='--') -- tail", []string{"`a,b`", "c"}, "(a='--')"},
-		{`CREATE INDEX x ON y(lower('a;/*'), [z]) WHERE z='where' AND length(name)>0;`, []string{"lower('a;/*')", "[z]"}, "z='where' AND length(name)>0"},
-		{"CREATE INDEX a ON b ((c+d), e) WHERE/* guard */(f); /* end */ -- note", []string{"(c+d)", "e"}, "(f)"},
-		{"(x) WHERE \u2003id\u00a0;--trail", []string{"x"}, "\u2003id\u00a0"},
+		{ddl: `CREATE UNIQUE INDEX "idx""(" ON [test)] ("Key", lower(replace([value,], 'it''s )', ',')) COLLATE NOCASE DESC) WHERE ("Key" > 5)`, keys: []string{`"Key"`, `lower(replace([value,], 'it''s )', ',')) COLLATE NOCASE DESC`}, predicate: `("Key" > 5)`},
+		{ddl: "CREATE UNIQUE INDEX a ON b /* ( */ (`a,b`,-- ) ,\n c) whERe (a='--') -- tail", keys: []string{"`a,b`", "c"}, predicate: "(a='--')"},
+		{ddl: `CREATE INDEX x ON y(lower('a;/*'), [z]) WHERE z='where' AND length(name)>0;`, keys: []string{"lower('a;/*')", "[z]"}, predicate: "z='where' AND length(name)>0"},
+		{ddl: "CREATE INDEX a ON b ((c+d), e) WHERE/* guard */(f); /* end */ -- note", keys: []string{"(c+d)", "e"}, predicate: "(f)"},
+		{ddl: "(x) WHERE \u2003id\u00a0;--trail", keys: []string{"x"}, predicate: "\u2003id\u00a0"},
 	} {
 		keys, predicate := indexTerms(tc.ddl)
 		if !slices.Equal(keys, tc.keys) || predicate != tc.predicate {

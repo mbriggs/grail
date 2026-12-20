@@ -14,9 +14,9 @@ import (
 )
 
 type occurrence struct {
+	key, spec, queue string
 	cutoff           int64
 	id, at           int64
-	key, spec, queue string
 }
 
 // Tick tries each due task once. Each occurrence commits independently.
@@ -72,8 +72,8 @@ func (s Scheduler) tick(ctx context.Context, db sqlite.DB, commit transaction) (
 }
 
 type taskPage struct {
-	cutoff, end int64
 	tasks       []occurrence
+	cutoff, end int64
 }
 
 // Freeze both bounds on the first read. Close rows before waiting for

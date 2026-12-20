@@ -89,12 +89,12 @@ func BenchmarkClaimBacklog(b *testing.B) {
 // connections. A failed write leaves an old claim available to the caller.
 func TestDelayedWrite(t *testing.T) {
 	for _, op := range []struct {
-		name string
 		run  func(Claim, context.Context, writer) error
+		name string
 	}{
-		{"renew", Claim.Renew},
-		{"finish", Claim.Finish},
-		{"release", Claim.Release},
+		{name: "renew", run: Claim.Renew},
+		{name: "finish", run: Claim.Finish},
+		{name: "release", run: Claim.Release},
 	} {
 		for _, history := range []string{"live", "expired", "reclaimed", "drained"} {
 			t.Run(op.name+"/"+history, func(t *testing.T) {

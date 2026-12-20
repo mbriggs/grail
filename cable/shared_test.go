@@ -21,8 +21,8 @@ import (
 
 type pollReader struct {
 	Reader
-	calls int
 	read  func(context.Context, int) ([]Message, error)
+	calls int
 }
 
 func (p *pollReader) Read(ctx context.Context, _ string, _ int64, _ int) ([]Message, error) {

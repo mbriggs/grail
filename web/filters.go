@@ -130,8 +130,8 @@ type filterCall[P any] struct {
 	ctx        context.Context
 	controller P
 	w          http.ResponseWriter
-	chain      []Filter[P]
 	action     controllerAction[P]
+	chain      []Filter[P]
 	completed  bool
 }
 

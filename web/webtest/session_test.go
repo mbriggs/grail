@@ -123,20 +123,20 @@ func (f *redirectFailure) Fatalf(format string, args ...any) {
 func TestAssertRedirect(t *testing.T) {
 	const target = "/session?next=%2Fprivate"
 	for _, tc := range []struct {
-		code      int
 		locations []string
+		code      int
 		ok        bool
 	}{
-		{301, []string{target}, true},
-		{302, []string{target}, true},
-		{303, []string{target}, true},
-		{307, []string{target}, true},
-		{308, []string{target}, true},
-		{201, []string{target}, false},
-		{304, []string{target}, false},
-		{302, nil, false},
-		{302, []string{target, target}, false},
-		{302, []string{"/session?next=/private"}, false},
+		{code: 301, locations: []string{target}, ok: true},
+		{code: 302, locations: []string{target}, ok: true},
+		{code: 303, locations: []string{target}, ok: true},
+		{code: 307, locations: []string{target}, ok: true},
+		{code: 308, locations: []string{target}, ok: true},
+		{code: 201, locations: []string{target}, ok: false},
+		{code: 304, locations: []string{target}, ok: false},
+		{code: 302, locations: nil, ok: false},
+		{code: 302, locations: []string{target, target}, ok: false},
+		{code: 302, locations: []string{"/session?next=/private"}, ok: false},
 	} {
 		w := httptest.NewRecorder()
 		for _, location := range tc.locations {

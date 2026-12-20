@@ -19,8 +19,8 @@ import (
 
 type filterController struct {
 	Controller
-	stop  string
 	trace *[]string
+	stop  string
 }
 
 func (c *filterController) log(s string) { *c.trace = append(*c.trace, s) }
@@ -57,21 +57,21 @@ func aroundStep(name string) testFilter {
 
 var filterTraces = []struct {
 	action, stop string
-	status       int
 	trace        string
+	status       int
 }{
-	{"index", "", 200, "+outer +inner action observe -inner audit -outer"},
-	{"show", "", 200, "+outer authenticate +inner load action observe -inner audit -outer"},
-	{"update", "", 200, "+outer authenticate +inner load authorize action observe -inner audit -outer"},
-	{"update", "authenticate", 403, "+outer authenticate -outer"},
-	{"update", "load", 403, "+outer authenticate +inner load -inner -outer"},
-	{"update", "authorize", 403, "+outer authenticate +inner load authorize -inner -outer"},
+	{action: "index", stop: "", status: 200, trace: "+outer +inner action observe -inner audit -outer"},
+	{action: "show", stop: "", status: 200, trace: "+outer authenticate +inner load action observe -inner audit -outer"},
+	{action: "update", stop: "", status: 200, trace: "+outer authenticate +inner load authorize action observe -inner audit -outer"},
+	{action: "update", stop: "authenticate", status: 403, trace: "+outer authenticate -outer"},
+	{action: "update", stop: "load", status: 403, trace: "+outer authenticate +inner load -inner -outer"},
+	{action: "update", stop: "authorize", status: 403, trace: "+outer authenticate +inner load authorize -inner -outer"},
 }
 
 type FilterParent struct {
 	Controller
-	stop  string
 	trace *[]string
+	stop  string
 }
 
 func (c *FilterParent) log(s string) {
@@ -159,9 +159,9 @@ func TestRailsFilterTraces(t *testing.T) {
 		t.Fatal(err, string(out))
 	}
 	var traces []struct {
-		Status int
-		Trace  []string
 		Header string
+		Trace  []string
+		Status int
 	}
 	if err := json.Unmarshal(out, &traces); err != nil || len(traces) != len(filterTraces) {
 		t.Fatal(err, string(out))

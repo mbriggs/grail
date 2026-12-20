@@ -9,20 +9,20 @@ import (
 
 func TestHumanDuration(t *testing.T) {
 	for _, tc := range []struct {
-		d    Duration
 		want string
+		d    Duration
 	}{
-		{Duration{}, "0 seconds"},
-		{Elapsed(time.Nanosecond), "0.000000001 seconds"},
-		{Elapsed(-time.Second), "-1 seconds"},
-		{Days(1).Add(Months(2)).Add(Years(10)), "10 years, 2 months, and 1 day"},
-		{Months(6).Add(Days(-2)), "6 months and -2 days"},
-		{Days(7), "7 days"},
-		{Decompose(7 * 24 * time.Hour), "1 week"},
-		{Decompose(2716146 * time.Second), "1 month and 1 day"},
-		{Decompose(31556952 * time.Second), "1 year"},
-		{Decompose(25*time.Hour + time.Minute + 500*time.Millisecond), "1 day, 1 hour, 1 minute, and 0.5 seconds"},
-		{Decompose(-61 * time.Second), "-1 minutes and -1 seconds"},
+		{d: Duration{}, want: "0 seconds"},
+		{d: Elapsed(time.Nanosecond), want: "0.000000001 seconds"},
+		{d: Elapsed(-time.Second), want: "-1 seconds"},
+		{d: Days(1).Add(Months(2)).Add(Years(10)), want: "10 years, 2 months, and 1 day"},
+		{d: Months(6).Add(Days(-2)), want: "6 months and -2 days"},
+		{d: Days(7), want: "7 days"},
+		{d: Decompose(7 * 24 * time.Hour), want: "1 week"},
+		{d: Decompose(2716146 * time.Second), want: "1 month and 1 day"},
+		{d: Decompose(31556952 * time.Second), want: "1 year"},
+		{d: Decompose(25*time.Hour + time.Minute + 500*time.Millisecond), want: "1 day, 1 hour, 1 minute, and 0.5 seconds"},
+		{d: Decompose(-61 * time.Second), want: "-1 minutes and -1 seconds"},
 	} {
 		if got := tc.d.String(); got != tc.want {
 			t.Errorf("got %q want %q", got, tc.want)

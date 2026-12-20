@@ -146,15 +146,15 @@ func TestRedirectToLogin(t *testing.T) {
 	const nested = "/rooms/a%2Fb?tag=one%20two&tag=%2B&return_to=/other"
 	for _, tc := range []struct {
 		method, path string
-		status       int
 		want         string
+		status       int
 	}{
-		{"GET", home, 302, ""},
-		{"GET", home + "?tab=security", 302, home + "?tab=security"},
-		{"GET", nested, 302, nested},
-		{"GET", "/%2Fother", 302, ""},
-		{"HEAD", nested, 302, ""},
-		{"POST", nested, 303, ""},
+		{method: "GET", path: home, status: 302, want: ""},
+		{method: "GET", path: home + "?tab=security", status: 302, want: home + "?tab=security"},
+		{method: "GET", path: nested, status: 302, want: nested},
+		{method: "GET", path: "/%2Fother", status: 302, want: ""},
+		{method: "HEAD", path: nested, status: 302, want: ""},
+		{method: "POST", path: nested, status: 303, want: ""},
 	} {
 		c := web.Controller{Request: httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)}
 		w := httptest.NewRecorder()
@@ -232,18 +232,18 @@ func TestReturnTo(t *testing.T) {
 	query := "return_to=" + url.QueryEscape(destination)
 	for _, tc := range []struct {
 		method, query string
-		body          []string
 		want          string
+		body          []string
 	}{
-		{"GET", query, nil, destination},
-		{"HEAD", query, nil, destination},
-		{"GET", query + "&return_to=/other", nil, "/home"},
-		{"GET", query + "&return_to=%zz", nil, "/home"},
-		{"GET", "return_to=%2F%252fevil", nil, "/home"},
-		{"POST", query, nil, "/home"},
-		{"POST", "return_to=/other", []string{destination}, destination},
-		{"POST", "", []string{destination, destination}, "/home"},
-		{"POST", "", []string{"//evil"}, "/home"},
+		{method: "GET", query: query, body: nil, want: destination},
+		{method: "HEAD", query: query, body: nil, want: destination},
+		{method: "GET", query: query + "&return_to=/other", body: nil, want: "/home"},
+		{method: "GET", query: query + "&return_to=%zz", body: nil, want: "/home"},
+		{method: "GET", query: "return_to=%2F%252fevil", body: nil, want: "/home"},
+		{method: "POST", query: query, body: nil, want: "/home"},
+		{method: "POST", query: "return_to=/other", body: []string{destination}, want: destination},
+		{method: "POST", query: "", body: []string{destination, destination}, want: "/home"},
+		{method: "POST", query: "", body: []string{"//evil"}, want: "/home"},
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), tc.method, "/session?"+tc.query, nil)
 		r.PostForm = url.Values{"return_to": tc.body}

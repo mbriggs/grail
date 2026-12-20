@@ -53,10 +53,10 @@ func (r Runner) decision(c Claim, failure error) jobrun.Decision {
 
 // Outcome crosses the acknowledgement boundary only for observed attempts.
 type Outcome struct {
-	Promotions         []Promotion
-	Batch              *BatchProgress
-	Decision           jobrun.Decision
 	Storage            error
+	Batch              *BatchProgress
+	Promotions         []Promotion
+	Decision           jobrun.Decision
 	Released, Finished bool
 }
 

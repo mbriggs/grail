@@ -26,8 +26,8 @@ type request struct {
 
 type change struct {
 	file Status
-	down bool
 	script
+	down bool
 }
 
 // Decide the complete sequence before executing any SQL. Redo is Rails'

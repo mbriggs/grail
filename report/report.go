@@ -62,13 +62,13 @@ type Subscriber func(context.Context, Event)
 type Middleware func(context.Context, Event) Fields
 
 type registration struct {
-	name string
 	send Subscriber
+	name string
 }
 type settings struct {
+	fields      Fields
 	subscribers []registration
 	middleware  []Middleware
-	fields      Fields
 }
 type configKey struct{}
 type scopeKey struct{}
@@ -97,7 +97,7 @@ func WithSubscriber(ctx context.Context, name string, send Subscriber) context.C
 	if send == nil {
 		return ctx
 	}
-	cfg.subscribers = append(cfg.subscribers, registration{name, send})
+	cfg.subscribers = append(cfg.subscribers, registration{name: name, send: send})
 	return context.WithValue(ctx, configKey{}, cfg)
 }
 
@@ -144,9 +144,9 @@ func Enabled(ctx context.Context) bool {
 }
 
 type scope struct {
-	mu        sync.Mutex
 	seen      map[error]bool // true for reported roots, false for their causes
 	unhandled *scope
+	mu        sync.Mutex
 }
 
 // Scope isolates duplicate suppression. Subscriber registrations and fields

@@ -37,11 +37,11 @@ import (
 )
 
 type config struct {
-	threshold      float64
 	missing        string
-	uncoveredHints bool
 	allow          []string
 	exclude        []string
+	threshold      float64
+	uncoveredHints bool
 }
 
 type covBlockKey struct {
@@ -63,18 +63,18 @@ type funcScore struct {
 	symbol         string
 	shortName      string
 	literalID      string
-	startLine      int
-	startCol       int
-	endLine        int
-	endCol         int
+	children       []covBlockKey
+	uncoveredLines []string
 	cc             int
+	endCol         int
+	endLine        int
 	totalStmts     int
 	coveredStmts   int
 	cov            float64
 	crap           float64
+	startCol       int
+	startLine      int
 	allowed        bool
-	uncoveredLines []string
-	children       []covBlockKey
 }
 
 func main() {
@@ -93,9 +93,9 @@ type exitCodeError struct{ code int }
 func (e exitCodeError) Error() string { return fmt.Sprintf("exit %d", e.code) }
 
 type reportOptions struct {
-	failAbove, strictAllow, zeroOnly bool
-	top                              int
 	baseline                         string
+	top                              int
+	failAbove, strictAllow, zeroOnly bool
 }
 
 func run(args []string, out io.Writer) error {

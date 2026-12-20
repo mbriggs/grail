@@ -58,14 +58,14 @@ func TestVerifierPairBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		key     SigningKey
-		purpose string
 		expiry  time.Time
+		purpose string
+		key     SigningKey
 	}{
-		{SigningKey{Secret: a, Digest: active.Digest}, "notice", time.Time{}},
-		{SigningKey{Secret: b, Digest: previous.Digest}, "notice", time.Time{}},
-		{previous, "other", time.Time{}},
-		{previous, "notice", time.Unix(1, 0)},
+		{key: SigningKey{Secret: a, Digest: active.Digest}, purpose: "notice", expiry: time.Time{}},
+		{key: SigningKey{Secret: b, Digest: previous.Digest}, purpose: "notice", expiry: time.Time{}},
+		{key: previous, purpose: "other", expiry: time.Time{}},
+		{key: previous, purpose: "notice", expiry: time.Unix(1, 0)},
 	} {
 		writer, newVerifierErr := NewVerifier[string](tc.purpose, tc.key)
 		if newVerifierErr != nil {

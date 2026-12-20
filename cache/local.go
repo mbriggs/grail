@@ -31,15 +31,15 @@ type backendStore interface {
 }
 
 type localState struct {
-	mu         sync.Mutex
-	generation uint64
 	entries    map[string]localEntry
+	generation uint64
+	mu         sync.Mutex
 }
 
 type localEntry struct {
+	expires time.Time
 	data    string
 	version version
-	expires time.Time
 	missing bool
 }
 

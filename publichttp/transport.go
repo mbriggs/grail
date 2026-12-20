@@ -65,10 +65,10 @@ func (t Transport) timeout() time.Duration {
 }
 
 type timedConn struct {
-	net.Conn
-	timeout                     time.Duration
-	mu                          sync.Mutex
 	readDeadline, writeDeadline time.Time
+	net.Conn
+	timeout time.Duration
+	mu      sync.Mutex
 }
 
 func (c *timedConn) SetDeadline(t time.Time) error {

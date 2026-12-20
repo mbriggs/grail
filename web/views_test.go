@@ -102,11 +102,11 @@ func TestRenderContract(t *testing.T) {
 	}
 	c.Views = views
 	for _, tc := range []struct {
-		name  string
 		data  any
+		name  string
 		valid bool
 	}{
-		{"catalog/new", "<bad>", true}, {"catalog/missing", "a", false}, {"catalog/new", 42, false}, {"catalog/new", nil, false},
+		{name: "catalog/new", data: "<bad>", valid: true}, {name: "catalog/missing", data: "a", valid: false}, {name: "catalog/new", data: 42, valid: false}, {name: "catalog/new", data: nil, valid: false},
 	} {
 		w := httptest.NewRecorder()
 		w.Header().Set("Set-Cookie", "outer=1")
@@ -357,14 +357,14 @@ func BenchmarkBoundRenderer(b *testing.B) {
 	}
 	snapshot := views.Snapshot()
 	for _, tc := range []struct {
-		name   string
 		render func(string) ([]byte, error)
+		name   string
 	}{
-		{"convert", func(data string) ([]byte, error) {
+		{name: "convert", render: func(data string) ([]byte, error) {
 			html, err := itemCard.Render(snapshot, catalogHelper{}, data)
 			return []byte(html), err
 		}},
-		{"bound", web.Renderer(snapshot, itemCard)},
+		{name: "bound", render: web.Renderer(snapshot, itemCard)},
 	} {
 		for _, sample := range []struct{ name, suffix string }{{"small", ""}, {"message", strings.Repeat("x", 1024)}} {
 			b.Run(tc.name+"/"+sample.name, func(b *testing.B) {

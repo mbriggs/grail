@@ -23,18 +23,17 @@ const maxAttempts = jobrun.DefaultAttempts
 const lease = jobrun.Lease
 
 type claim struct {
-	polled  time.Time
-	id      int64
-	token   string
-	attempt int
-	payload []byte
-	more    bool
-	counts  map[string]int
-
+	polled              time.Time
+	counts              map[string]int
+	enqueued, scheduled pgtype.Timestamptz
+	token               string
+	payload             []byte
 	environment         []byte
 	progress            []byte
+	id                  int64
+	attempt             int
 	priority            int32
-	enqueued, scheduled pgtype.Timestamptz
+	more                bool
 }
 
 type queryRow interface {

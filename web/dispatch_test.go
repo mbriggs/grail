@@ -18,9 +18,9 @@ import (
 
 type example struct {
 	web.Controller
-	entered string
 	ready   chan *example
 	release chan struct{}
+	entered string
 }
 
 func (c *example) Show(ctx context.Context) (string, error) {

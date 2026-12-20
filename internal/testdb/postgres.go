@@ -50,20 +50,20 @@ type pooledDB struct {
 }
 
 type migrationPool struct {
+	tmplErr  error
+	meta     dbMeta
 	rawURL   string
 	key      string
+	tmplName string
 	sources  []fs.FS
 	tmplOnce sync.Once
-	tmplErr  error
-	tmplName string
-	meta     dbMeta
 	cloneMu  sync.Mutex
 }
 
 type adminState struct {
+	sharedError error
 	pool        *pgxpool.Pool
 	sharedOnce  sync.Once
-	sharedError error
 	emptyMu     sync.Mutex
 }
 

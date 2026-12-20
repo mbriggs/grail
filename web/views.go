@@ -71,9 +71,9 @@ func (c *Controller) ViewSnapshot() *ViewSnapshot { return c.snapshot }
 // PageAction binds an action to its validated HTML page.
 type PageAction[P controller, D any] struct {
 	view.Page
-	entry   View[P, D]
 	action  func(P, context.Context) (D, error)
 	frameID func(D) string
+	entry   View[P, D]
 }
 
 // Page infers a view's data type from the action. Pass the result to

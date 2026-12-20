@@ -194,13 +194,13 @@ func TestInt64Form(t *testing.T) {
 func TestBoundForm(t *testing.T) {
 	type item struct {
 		Title  string `db:"title" form:"title"`
-		Count  int32  `db:"count" form:"count"`
 		Secret string `db:"secret"`
+		Count  int32  `db:"count" form:"count"`
 	}
 	title := model.Field[item, string]("title")
 	count := model.Field[item, int32]("count")
 	secret := model.Field[item, string]("secret")
-	old := item{"Tea", 8, "stored secret"}
+	old := item{Title: "Tea", Count: 8, Secret: "stored secret"}
 	for name, edit := range map[string]params.Selection[item]{
 		"columns": params.Permit(title, count).WithRoot("edit"),
 		"tags":    params.Tagged[item]("edit"),

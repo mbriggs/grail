@@ -10,8 +10,8 @@ import (
 // database/sql receives. A nil hook leaves that operation unchanged.
 type SQLiteReplies struct {
 	Base             driver.Driver
-	DSN              string
 	Commit, Rollback func(error) error
+	DSN              string
 }
 
 func (c SQLiteReplies) Driver() driver.Driver { return c.Base }

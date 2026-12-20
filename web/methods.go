@@ -31,17 +31,17 @@ func BindActions[C any, P controllerPointer[C]](base C, methods Methods[P], wrap
 	}
 	var actions Actions
 	standard := []struct {
-		name   string
 		method controllerAction[P]
 		dest   *http.HandlerFunc
+		name   string
 	}{
-		{"Index", methods.Index, &actions.Index},
-		{"New", methods.New, &actions.New},
-		{"Create", methods.Create, &actions.Create},
-		{"Show", methods.Show, &actions.Show},
-		{"Edit", methods.Edit, &actions.Edit},
-		{"Update", methods.Update, &actions.Update},
-		{"Destroy", methods.Destroy, &actions.Destroy},
+		{name: "Index", method: methods.Index, dest: &actions.Index},
+		{name: "New", method: methods.New, dest: &actions.New},
+		{name: "Create", method: methods.Create, dest: &actions.Create},
+		{name: "Show", method: methods.Show, dest: &actions.Show},
+		{name: "Edit", method: methods.Edit, dest: &actions.Edit},
+		{name: "Update", method: methods.Update, dest: &actions.Update},
+		{name: "Destroy", method: methods.Destroy, dest: &actions.Destroy},
 	}
 	var names []string
 	for _, entry := range standard {
