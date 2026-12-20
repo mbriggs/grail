@@ -4,22 +4,21 @@ set -eu
 cd "$(dirname "$0")/.."
 mode=${1:-fast}
 shift || true
+usage() {
+    echo 'usage: bin/verify [fast|full|minimum|controls|drivers|bench|report [--zero-cov]|fuzz|browsers|external]' >&2
+    exit 2
+}
 case "$mode" in
-    fast|full|minimum|controls|bench|fuzz|external)
-        if [ "$#" -ne 0 ]; then
-            echo 'usage: bin/verify [fast|full|minimum|controls|bench|report [--zero-cov]|fuzz|external]' >&2
-            exit 2
-        fi
+    fast|full|minimum|controls|drivers|bench|fuzz|browsers|external)
+        [ "$#" -eq 0 ] || usage
         ;;
     report)
         if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ "$1" != --zero-cov ]; }; then
-            echo 'usage: bin/verify [fast|full|minimum|controls|bench|report [--zero-cov]|fuzz|external]' >&2
-            exit 2
+            usage
         fi
         ;;
     *)
-        echo 'usage: bin/verify [fast|full|minimum|controls|bench|report [--zero-cov]|fuzz|external]' >&2
-        exit 2
+        usage
         ;;
 esac
 
@@ -69,6 +68,16 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
+
+if [ "$mode" = drivers ]; then
+    dir=record/sqlite/testdata/drivers
+    GOWORK=off go -C "$dir" mod verify
+    required=$(printf 'github.com/mbriggs/grail/%s.TestDrivers%s\n' "$dir" Modernc "$dir" Ncruces)
+    failed=0
+    GOWORK=off go -C "$dir" test -race -json -mod=readonly -count="$repeat" . >"$tmp/drivers.events" || failed=1
+    go run ./tools/testlog -no-skips -repeat "$repeat" -require "$required" <"$tmp/drivers.events" || failed=1
+    exit "$failed"
+fi
 
 if [ "$mode" = fuzz ]; then
     fuzztime=${GRAIL_FUZZTIME:-5s}
@@ -139,8 +148,21 @@ if [ "$mode" = fuzz ]; then
     exit 0
 fi
 
+if [ "$mode" = external ] || [ "$mode" = browsers ]; then
+    if [ -z "${GRAIL_RAILS_ROOT:-}" ] && [ -d ../rails ]; then
+        GRAIL_RAILS_ROOT="$(cd ../rails && pwd)"
+        export GRAIL_RAILS_ROOT
+    fi
+    if [ "$mode" = browsers ] || [ -n "${GRAIL_PLAYWRIGHT:-}" ] || [ "${GRAIL_VERIFY_ALL_EXTERNAL:-}" = 1 ]; then
+        if [ ! -f "${GRAIL_AXE:-}" ] || [ ! -r "$GRAIL_AXE" ] || [ ! -s "$GRAIL_AXE" ]; then
+            echo "bin/verify $mode requires a readable, non-empty GRAIL_AXE" >&2
+            exit 2
+        fi
+    fi
+fi
+
 # Populate the file proxy used by the isolated shop with verified dependencies.
-if [ "$mode" != fast ]; then
+if [ "$mode" != fast ] && [ "$mode" != browsers ]; then
     for mod in go.mod examples/*/go.mod; do
         [ -f "$mod" ] || continue
         (cd "$(dirname "$mod")" && GOWORK=off go mod tidy -diff)
@@ -186,6 +208,35 @@ start_postgres() {
     fi
 }
 
+if [ "$mode" = browsers ]; then
+    export GRAIL_BROWSER_ENGINE="${GRAIL_BROWSER_ENGINE:-chromium}"
+    case "$GRAIL_BROWSER_ENGINE" in
+        chromium|firefox|webkit) ;;
+        *) echo "unknown GRAIL_BROWSER_ENGINE: $GRAIL_BROWSER_ENGINE" >&2; exit 2 ;;
+    esac
+    export ONCE_MEDIA_BROWSER="$GRAIL_BROWSER_ENGINE"
+    if [ -z "${GRAIL_PLAYWRIGHT:-}" ] || [ -z "${GRAIL_RAILS_ROOT:-}" ]; then
+        echo "bin/verify browsers requires GRAIL_PLAYWRIGHT and GRAIL_RAILS_ROOT" >&2
+        exit 2
+    fi
+    start_postgres
+    go build -o "$tmp/testlog" ./tools/testlog
+    set --
+    inventory=tools/testlog/browsers.txt
+    [ -s "$inventory" ] || { echo "missing browser inventory" >&2; exit 1; }
+    while IFS= read -r pkg; do
+        set -- "$@" "./$pkg"
+    done <<EOF
+$(cut -d. -f1 "$inventory" | sort -u)
+EOF
+    tests=$(cut -d. -f2 "$inventory" | paste -sd '|' -)
+    echo "Checking $GRAIL_BROWSER_ENGINE with $(wc -l <"$inventory" | tr -d ' ') live browser tests"
+    failed=0
+    go test -json -race -p 1 -timeout=10m -shuffle=on -count="$repeat" -run "^($tests)$" "$@" >"$tmp/browsers.events" || failed=1
+    "$tmp/testlog" -browsers -repeat "$repeat" <"$tmp/browsers.events" || failed=1
+    exit "$failed"
+fi
+
 start_postgres
 
 if [ "$mode" = controls ]; then
@@ -216,10 +267,6 @@ else
 fi
 
 if [ "$mode" = external ]; then
-    if [ -z "${GRAIL_RAILS_ROOT:-}" ] && [ -d ../rails ]; then
-        GRAIL_RAILS_ROOT="$(cd ../rails && pwd)"
-        export GRAIL_RAILS_ROOT
-    fi
     if [ -z "${GRAIL_ACTIVE_SUPPORT_LIB:-}" ] && [ -n "${GRAIL_RAILS_ROOT:-}" ] && [ -d "$GRAIL_RAILS_ROOT/activesupport/lib" ]; then
         export GRAIL_ACTIVE_SUPPORT_LIB="$GRAIL_RAILS_ROOT/activesupport/lib"
     fi
@@ -245,11 +292,6 @@ if [ "$mode" = external ]; then
     done
     if { [ "${GRAIL_VERIFY_ALL_EXTERNAL:-}" = 1 ] || [ -n "${GRAIL_CAMPFIRE_ROOT:-}" ]; } && [ -z "${GRAIL_PLAYWRIGHT:-}" ]; then
         missing="$missing GRAIL_PLAYWRIGHT"
-    fi
-    if [ -n "${GRAIL_PLAYWRIGHT:-}" ] || [ "${GRAIL_VERIFY_ALL_EXTERNAL:-}" = 1 ]; then
-        if [ ! -f "${GRAIL_AXE:-}" ] || [ ! -r "$GRAIL_AXE" ] || [ ! -s "$GRAIL_AXE" ]; then
-            missing="$missing GRAIL_AXE"
-        fi
     fi
     if [ -n "$missing" ]; then
         echo "bin/verify external requires:$missing" >&2

@@ -41,6 +41,29 @@ func browserTest(name string) bool {
 //go:embed references.txt
 var references string
 
+// Cross-engine runs use the same reference requirements as Chromium, including
+// the live Rails client on the two WebSocket tests.
+//
+//go:embed browsers.txt
+var browserTargets string
+
+func (req *requirements) requireBrowsers() {
+	all := requirements{required: make(map[testKey]bool)}
+	all.requireReferences(true)
+	req.references = make(map[referenceUse]bool)
+	for target := range strings.FieldsSeq(browserTargets) {
+		pkg, name, _ := strings.Cut(target, ".")
+		key := testKey{"github.com/mbriggs/grail/" + pkg, name}
+		req.required[key] = true
+		req.references[referenceUse{key, "GRAIL_PLAYWRIGHT"}] = true
+	}
+	for use := range all.references {
+		if req.required[use.testKey] {
+			req.references[use] = true
+		}
+	}
+}
+
 // Keep the reviewed floors independent of edits to the inventory. Only
 // these dependencies may excuse skips when absent outside external runs.
 var referenceMinimum = map[string]int{

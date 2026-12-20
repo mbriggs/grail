@@ -110,13 +110,8 @@ jobs:
           go-version-file: go.mod
       - run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
       - run: bin/verify controls
-      - name: Exercise WAL visibility and savepoints on both SQLite drivers
-        working-directory: record/sqlite/testdata/drivers
-        env:
-          GOWORK: 'off'
-        run: |
-          go mod verify
-          go test -race -mod=readonly -count=1 .
+      - name: Exercise savepoints, writer contention and WAL checkpoints on both SQLite drivers
+        run: bin/verify drivers
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
@@ -200,7 +195,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [firefox, webkit]
+        engine: [chromium, firefox, webkit]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -211,14 +206,30 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
-      - name: Exercise Campfire sessions, forms, live delivery and media
+      - name: Read the Rails client pin from the reference suite
+        id: rails
+        run: |
+          sha=$(awk '$1 == "RAILS_SHA:" {print $2}' .github/workflows/reference.yml)
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: rails/rails
+          ref: ${{ steps.rails.outputs.sha }}
+          path: .reference/rails
+          sparse-checkout: actioncable/app/assets/javascripts
+          persist-credentials: false
+      - name: Exercise forms, cookies, sockets, rich text, media and Guides
         env:
-          ONCE_MEDIA_BROWSER: ${{ matrix.engine }}
+          GRAIL_BROWSER_ENGINE: ${{ matrix.engine }}
+          GRAIL_BROWSER_CHANNEL: chromium
+          GRAIL_RAILS_ROOT: ${{ github.workspace }}/.reference/rails
+          GRAIL_PLAYWRIGHT: ${{ runner.temp }}/pw/node_modules/playwright-core
+          GRAIL_AXE: ${{ runner.temp }}/pw/node_modules/axe-core/axe.min.js
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg
-          npm --prefix "$RUNNER_TEMP/pw" install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5
-          "$RUNNER_TEMP/pw/node_modules/.bin/playwright-core" install --with-deps "$ONCE_MEDIA_BROWSER"
-          export GRAIL_PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright-core"
-          go test -json -race -count=1 -run '^TestBrowser(Message(Media|Files|Code)|Login|SetupRetry|Delivery|VoiceNotes)$' ./examples/campfire/web |
-            go run ./tools/testlog -no-skips -require "$(printf 'github.com/mbriggs/grail/examples/campfire/web.TestBrowser%s\n' MessageMedia MessageFiles MessageCode Login SetupRetry Delivery VoiceNotes)"
+          sudo apt-get install -y ffmpeg postgresql
+          export PATH="$(pg_config --bindir):$PATH"
+          npm --prefix "$RUNNER_TEMP/pw" install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5 axe-core@4.10.3
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright-core" install --with-deps "$GRAIL_BROWSER_ENGINE"
+          bin/verify browsers

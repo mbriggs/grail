@@ -49,22 +49,28 @@ func main() {
 	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
 }
 
+type verifyOptions struct {
+	required                    string
+	repeat                      int
+	noSkips, external, browsers bool
+}
+
 func run(args []string, in io.Reader, out, diagnostics io.Writer) int {
 	flags := flag.NewFlagSet("testlog", flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
-	var requireFlag string
-	var repeat int
-	var noSkips, fuzz, progress, external bool
-	flags.StringVar(&requireFlag, "require", "", "space-separated package.TestName requirements")
-	flags.IntVar(&repeat, "repeat", 1, "expected passing runs per required test")
-	flags.BoolVar(&noSkips, "no-skips", false, "treat every skipped test as unexpected")
+	var opts verifyOptions
+	var fuzz, progress bool
+	flags.StringVar(&opts.required, "require", "", "space-separated package.TestName requirements")
+	flags.IntVar(&opts.repeat, "repeat", 1, "expected passing runs per required test")
+	flags.BoolVar(&opts.noSkips, "no-skips", false, "treat every skipped test as unexpected")
 	flags.BoolVar(&fuzz, "list-fuzz", false, "extract targets from go test -json -list '^Fuzz'")
 	flags.BoolVar(&progress, "fuzz-count", false, "count Go fuzz executions after corpus replay")
-	flags.BoolVar(&external, "external", false, "require live reference comparisons and reject every skip")
+	flags.BoolVar(&opts.external, "external", false, "require live reference comparisons and reject every skip")
+	flags.BoolVar(&opts.browsers, "browsers", false, "require the cross-engine inventory and reject every skip")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
-	if flags.NArg() > 0 || (fuzz || progress) && flags.NFlag() != 1 {
+	if flags.NArg() > 0 || opts.external && opts.browsers || (fuzz || progress) && flags.NFlag() != 1 {
 		flags.Usage()
 		return 2
 	}
@@ -80,13 +86,20 @@ func run(args []string, in io.Reader, out, diagnostics io.Writer) int {
 		return 0
 	}
 
-	req, err := parseRequirements(requireFlag, repeat)
+	return opts.verify(in, diagnostics)
+}
+
+func (opts verifyOptions) verify(in io.Reader, diagnostics io.Writer) int {
+	req, err := parseRequirements(opts.required, opts.repeat)
 	if err != nil {
 		_, _ = fmt.Fprintln(diagnostics, err)
 		return 2
 	}
-	req.noSkips = noSkips || external
-	if external {
+	req.noSkips = opts.noSkips || opts.external || opts.browsers
+	if opts.browsers {
+		req.requireBrowsers()
+	}
+	if opts.external {
 		browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
 		req.requireReferences(browser)
 		req.requireCampfire(browser)

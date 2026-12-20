@@ -323,6 +323,8 @@ func TestCommandModes(t *testing.T) {
 	}{
 		{"", ok, "", 0},
 		{"-external", ok, "missing live comparisons", 1},
+		{"-browsers", ok, "TestBrowserStreamRevocation exercised GRAIL_RAILS_ROOT 0 times", 1},
+		{"-external -browsers", ok, "Usage", 2},
 		{"-repeat 0", ok, "positive", 2},
 		{"-require p.TestA", ok, "p.TestA passed 0 times", 1},
 		{"-list-fuzz", targets, "p\tFuzzA", 0},
@@ -339,9 +341,32 @@ func TestCommandModes(t *testing.T) {
 }
 
 func checkBrowserReferences(t *testing.T) {
+	cross := requirements{repeat: 1, required: map[testKey]bool{}}
+	cross.requireBrowsers()
+	if len(cross.required) < 18 || len(cross.required) != len(strings.Fields(browserTargets)) {
+		t.Fatalf("browsers.txt needs at least 18 distinct tests, got %d", len(cross.required))
+	}
 	for _, browser := range []bool{false, true} {
 		req := requirements{repeat: 1, required: make(map[testKey]bool)}
 		req.requireReferences(browser)
+		if browser {
+			for key := range req.required {
+				pkg := strings.TrimPrefix(key.Package, modulePrefix)
+				if browserTest(key.Test) && (pkg == "web" || pkg == "richtext" || pkg == "actioncable") && !cross.required[key] {
+					t.Errorf("missing cross-engine comparison for %s", localName(key))
+				}
+			}
+			for use := range cross.references {
+				if !browserTest(use.Test) || !req.references[use] {
+					t.Errorf("cross-engine test lacks a matching live browser comparison: %v", use)
+				}
+			}
+			for use := range req.references {
+				if cross.required[use.testKey] && !cross.references[use] {
+					t.Errorf("cross-engine test lacks %s: %v", use.variable, use.testKey)
+				}
+			}
+		}
 		var log bytes.Buffer
 		c := checker{out: &log, req: req, comparisons: map[referenceUse]int{}}
 		for use := range req.references {

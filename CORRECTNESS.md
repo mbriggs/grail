@@ -230,7 +230,8 @@ after query and compilation failures.
 
 The [nightly workflow](.github/workflows/maturity.yml) runs PostgreSQL
 15 through 18, transaction pooling, longer fuzz runs, [six TLC models](docs/formal.md)
-with negative controls and selected Firefox and WebKit scenarios, including voice notes. The
+with negative controls and [browser scenarios](tools/testlog/browsers.txt)
+in Chromium, Firefox and WebKit. The
 [database check](bin/verify-postgres) verifies the server major, TLS,
 durability settings, time zone and collation before starting PgBouncer.
 It runs the named pool tests and every required test in the selected
@@ -297,7 +298,10 @@ That binary writes the initial state. Both later versions must read it,
 and the candidate must drain its pending job exactly once.
 The [driver test](record/sqlite/testdata/drivers) has its own module so
 the alternative SQLite driver stays out of application dependencies.
-Run `GOWORK=off go test -race .` in that directory.
+Run `bin/verify drivers` to require both drivers under the race detector.
+The test pins a reader while a second writer commits, checks that a
+truncate checkpoint stays blocked until the reader finishes, and verifies
+that a read-only connection can write again after it returns to the pool.
 
 Full verification needs golangci-lint v2.16.0, govulncheck v1.11.0,
 ffmpeg and ffprobe on PATH. The [core lint rules](.golangci-core.yml)
@@ -355,6 +359,15 @@ Rails' yarn.lock beside it with
 `npm install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5 axe-core@4.10.3`.
 Set `GRAIL_AXE` to the absolute path of `node_modules/axe-core/axe.min.js`
 for the Guides accessibility scan. The full external run requires it.
+Run `GRAIL_BROWSER_ENGINE=webkit bin/verify browsers` for the smaller
+cross-engine suite. It also accepts `firefox` and `chromium`. Install
+the selected engine with `node_modules/.bin/playwright-core install webkit`,
+substituting the engine name. For bundled Chromium, set
+`GRAIL_BROWSER_CHANNEL=chromium`. Point `GRAIL_RAILS_ROOT` at Rails
+for the WebSocket client. The suite exercises real HTTPS cookies, form
+submission, rich text, socket revocation, Campfire login and media, and
+the Guides accessibility scan. Skips and missing live dependencies fail.
+
 The [Campfire media test](examples/campfire/web/testdata/media.mjs) also needs
 `ffmpeg` with libx264 and `ffprobe` on PATH.
 The [gallery form](examples/sqlite/testdata/gallery_form.mjs) uses Trix from
@@ -387,7 +400,10 @@ go test ./migrate -run '^$' -fuzz '^FuzzSQLiteRebuildHeader$' -fuzztime 30s
 
 The [gate](bin/crap) runs `go test -race` with one atomic coverage profile
 for all packages. A function scoring above 15 fails the check.
-The scorer checks itself under the same threshold. A [real Go profile](tools/crap/testdata/closures/closures.go)
+The scorer checks itself under the same threshold. The [policy test](tools/crap/main_test.go)
+rejects a higher ceiling, optimistic treatment of missing code, allowlists and exclusions.
+The gate also rejects invalid profile headers, conflicting statement counts and
+failures to write the report. A [real Go profile](tools/crap/testdata/closures/closures.go)
 tests that a callback's branches and statements belong to its own score.
 Constructing a callback counts toward the enclosing function. Invoking its
 body counts toward the callback. Generated files and test files are excluded.
@@ -409,7 +425,7 @@ establish behavioral coverage.
 
 The full gate enforces a maximum score of 15 with no allowlist. Run
 `bin/verify report` to inspect scores and `bin/verify report --zero-cov`
-to list uncovered functions. Printed scores round to one decimal. The
+to list uncovered functions. Rows show three decimal places and the summary shows one. The
 gate compares the unrounded score.
 
 At full coverage the score equals cyclomatic complexity (CC).
