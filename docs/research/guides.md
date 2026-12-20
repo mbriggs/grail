@@ -290,16 +290,16 @@ All 21 measured Guides functions had coverage. The highest CRAP score
 was 14.7 against a ceiling of 15 with no exemptions. Adding a cookie
 only on revalidation of `syntax.js` failed TestPublishedPages.
 
-Chromium, WebKit and Firefox checked 47 pages, including themes with
+Chromium, WebKit and Firefox checked 49 pages, including themes with
 scripts disabled. Chromium ran axe-core in light desktop and dark mobile
 layouts. At 125% text size, a 761-pixel window exposed a navigation
 overflow. The regression checks the header bounds. Font metrics vary
-by platform. Keyboard copies matched all 172 original code blocks.
+by platform. Keyboard copies matched all 188 original code blocks.
 
 Chromium's accessibility tree repeated 199 section titles because each
 heading contained a second label for its link. Like Rails Guides, Grail
-now links the title itself. All 199 accessible names matched the original
-headings and every bookmark still worked without JavaScript. Manual
+now links the title itself. All 214 current article headings had the
+expected accessible name and fragment. Bookmarks work without JavaScript. Manual
 screen reader and hosted checks remain open.
 
 ## First application and request tests
@@ -338,6 +338,35 @@ a shared machine. Parsing four controls cost 80 allocations (7,400 B)
 on a match and 83 (7,464 B) on a mismatch. The old substring check
 used one (224 B) but accepted the right value in the wrong field.
 This cost is confined to tests.
+
+### Request isolation
+
+Rails’ `ActiveRecord::TestFixtures` wraps tests in transactions. ONCE
+shares that setup in `test/test_helper.rb`. At `501bfca2`, Grail’s
+generated request and sign-in tests share `db := requestDB(t)`. Two
+guide examples lost six lines. The helper uses a temporary SQLite file
+or a dedicated PostgreSQL transaction. Workers on separate connections
+still need committed data. [PostgresTx](../../testdb/postgres.go) added
+35 lines and 43 test lines. Omitting rollback, committing instead or
+leaving the connection open each failed the PostgreSQL regression.
+
+| Generated web tests | One resource, lines / bytes | Five with sign-in, lines / bytes | Warm edit and test | Test binary growth |
+| --- | --- | --- | --- | --- |
+| PostgreSQL | 84 / 2,016 → 72 / 1,871 | 536 / 14,261 → 399 / 11,924 | 1.13 → 1.07 s | 18,064 B |
+| SQLite | 65 / 1,552 → 63 / 1,620 | 424 / 11,712 → 373 / 11,166 | 1.31 → 1.33 s | 48 B |
+
+Four alternating edits against `9e82682c` used Go 1.27.5 and two CPUs
+on a shared Mac. The table reports medians. Across 11 trials including
+the test harness, a complete request test added 37 allocations (3,560 B)
+on PostgreSQL and nine (33,584 B) on SQLite. Stopping after an invalid
+form added 45 (40,784 B) and seven (32,320 B) respectively. The SQL
+and request counts stayed the same. The changes affect test binaries only.
+
+A fresh PostgreSQL reader found that Go printed PASS after skipping
+the requested test. The [rate exercise](../../examples/guides/web/content/testing.md)
+now distinguishes the named result and gives each clerk a separate
+form token. The reader reproduced the skip, ran the test and changed
+one UUID digit. The second quote succeeded, failing the 422 assertion.
 
 ## Application layout and routing
 

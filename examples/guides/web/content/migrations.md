@@ -125,6 +125,10 @@ fi
 go test -count=1 -v ./web -run '^TestParcels$'
 ```
 
+Look for `--- PASS: TestParcels`. If the test skipped the database
+requests, [prepare the PostgreSQL test database](#postgresql) and rerun
+the test in the same terminal.
+
 Open the file ending in `_create_parcels.sql` in `db/migrate`. Look for
 `CREATE UNIQUE INDEX` on the barcode and `CREATE INDEX` on the depot.
 Many parcels can pass through the same depot. The second index helps
@@ -159,6 +163,50 @@ the [request logger](/guides/reporting).
 
 The version field answers a different question. If two packers edit the
 **same** parcel, it lets the shop detect an edit based on an older version.
+
+## Keep a carrier’s exact rate {#rate}
+
+A carrier quotes a price per gram and gives the quote a UUID. A small
+rounding error on each gram adds up across a truckload. Use a decimal
+for the price and keep the carrier’s reference separate from the shop’s
+own integer ID.
+
+Stop the server. Run these commands in either shop. On PostgreSQL,
+keep [both database URLs](#postgresql) set in this terminal.
+
+```bash
+bin/grail generate scaffold Rate reference:uuid:uniq price:decimal
+bin/grail db:migrate
+if [ -n "$GRAIL_APP_TEST_URL" ]; then
+    DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:prepare
+fi
+go test -count=1 -v ./web -run '^TestRates$'
+```
+
+Look for `--- PASS: TestRates`. If you see `--- SKIP: TestRates` and
+then `PASS`, Go finished without running the database requests. Set
+`GRAIL_APP_TEST_URL` to the test database, then repeat the preparation
+and test commands above.
+
+Restart [the server](/guides/shop#first-delivery) and open
+[/rates/new](http://127.0.0.1:3000/rates/new). Enter
+`10AC3268-A6AB-4D35-BD42-8BBC09D2E68F` and `0.0123456789012345678900`.
+Save the rate, then choose **Edit Rate**. The reference is lowercase.
+The price reads `0.01234567890123456789`. Only the trailing zeros have gone.
+
+Open the new rate form again. Use the lowercase reference and try `1e3`
+as the price. The form asks for a decimal without an exponent. Change
+the price to `0.02`. This time the shop recognizes the same reference
+and rejects the duplicate quote. Try the same check with
+[two clerks who open the form before either saves](/guides/testing#two-clients).
+
+Check the migration in `db/migrate`. PostgreSQL uses `uuid` and `numeric`.
+The SQLite scaffold stores both values as text to preserve every digit.
+That affects ordering. As text, `10` sorts before `2`. If you need to
+sort or sum amounts in cents, use `cents:bigint`. When adding an exact
+rate to an existing SQLite table, use `:text` in the migration. A
+standalone `:decimal` migration uses SQLite’s `NUMERIC` affinity, which
+can round a value as it stores it.
 
 ## Start on PostgreSQL {#postgresql}
 

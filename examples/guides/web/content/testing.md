@@ -17,6 +17,12 @@ Look for `--- PASS: TestProducts`. Open `web/products_test.go` and follow the re
 3. The server responds with a 303 redirect. The client makes a separate GET request to the address in `Location`.
 4. The test changes the product name to `42`, checks the saved page and deletes the product.
 
+When you have the form response, [webtest.Token(t, page)](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Token)
+reads the token without another request. If you only need the token,
+[client.GetToken("/products/new")](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Session.GetToken)
+opens the form and reads it in one call. Use the same client to submit
+the form so the cookie travels with the token.
+
 Once you add [authentication](/guides/authentication), the generated test signs in before it opens the form. In your own `web_test` tests, call `signInForTest(t, db, client)` to start with a signed-in user. The helper creates a session in the test database and calls [SetSession](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Session.SetSession) to set the client’s cookie. Open the form **after** signing in so its token belongs to the new session.
 
 ## See the test fail {#limits}
@@ -34,6 +40,7 @@ for _, tooMany := range []string{"501", "4294967296"} {
 	stock.Set(count, tooMany)
 	form := post(path, stock, 422)
 	webtest.AssertText(t, form, "Shelf capacity is 500 units.")
+	webtest.AssertValue(t, form, count, tooMany)
 	webtest.AssertText(t, client.Get(path, 200), "500")
 }
 ```
@@ -52,11 +59,80 @@ if in.InventoryCount > 500 {
 }
 ```
 
-Rerun `TestProducts`. Both the error text and the saved count matter. SQLite accepts a 64-bit count, so `4294967296` should reach the capacity rule. An accidental conversion to a 32-bit field could also give you a 422, but the form would show a conversion error. The final GET checks what another reader sees after each rejection.
+Rerun `TestProducts`. Look at the three assertions after the 422.
+
+1. The form explains which rule failed. SQLite accepts a 64-bit count,
+   so `4294967296` should reach the capacity rule. A 32-bit input would
+   give you a conversion error instead.
+2. [AssertValue](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#AssertValue)
+   checks the rejected count in the named field. The seller can correct
+   it without typing the whole number again.
+3. A fresh GET still shows 500 on the shelf.
 
 ## Use an isolated database {#isolation}
 
-SQLite request tests run migrations in a temporary directory. PostgreSQL scaffold tests need a separate migrated database and `GRAIL_APP_TEST_URL`. Check the verbose output for a skip if a request never reaches the database.
+Look at `db := requestDB(t)` near the top of `TestProducts`. The first
+scaffold creates this helper in `web/application_test.go`. Call it once
+per test in `package web_test`. Pass the same handle to the handler and
+to any domain calls that set up or check the data.
+
+- **SQLite** creates a temporary file and applies the shop’s migrations.
+  You can commit changes and read them from a second connection.
+- **PostgreSQL** uses [testdb.PostgresTx](https://pkg.go.dev/github.com/mbriggs/grail/testdb#PostgresTx)
+  to start a transaction in the [test database](/guides/migrations#postgresql).
+  The test rolls it back at cleanup. Sequences still advance, so read
+  the ID from the saved product. Without `GRAIL_APP_TEST_URL`, `requestDB(t)` returns
+  `nil`. The generated test can still open an anonymous form. It skips
+  requests that need the database. Run `go test -v ./web` to see why.
+
+A worker with its own PostgreSQL connection can’t see the uncommitted
+rows. For a [test that runs a worker](/guides/recovery), use
+[testdb.Postgres](https://pkg.go.dev/github.com/mbriggs/grail/testdb#Postgres)
+to create a private database where the request can commit.
+
+## Try the same quote in two browsers {#two-clients}
+
+Two clerks open a carrier’s rate form. One enters a UUID in uppercase.
+The other pastes the same UUID in lowercase. Both have valid forms.
+Only one quote should reach the database.
+
+First [add rates to either shop](/guides/migrations#rate). Do this
+exercise before adding authentication. In `web/rates_test.go`, find the
+two lines after `webtest.ExampleValues` that create a rate and submit it
+again. Replace those two lines with the following code. Keep the rest
+of `TestRates` in place.
+
+```go
+second := webtest.New(t, handler, "http://shop.example")
+other := values.Clone()
+other.Set("authenticity_token", second.GetToken(base+"/new"))
+other.Set("rate[reference]", "10ac3268-a6ab-4d35-bd42-8bbc09d2e68f")
+other.Set("rate[price]", "0.02")
+
+values.Set("rate[reference]", "10AC3268-A6AB-4D35-BD42-8BBC09D2E68F")
+values.Set("rate[price]", "0.01")
+path := post(base, values, 303).Header().Get("Location")
+rejected := second.Post(base, other, 422)
+webtest.AssertText(t, rejected, "Reference is already in use.")
+webtest.AssertValue(t, rejected, "rate[price]", "0.02")
+webtest.AssertText(t, second.Get(path, 200), "0.01")
+```
+
+```bash
+go test -count=1 -v ./web -run '^TestRates$'
+```
+
+The clients share a handler and database. Each has its own cookies.
+The generated `post` function supplies the first client’s token, so
+the second clerk uses `second.Post` with the token from their own form.
+The second clerk sees their draft price of `0.02` and can still open
+the first clerk’s saved quote for `0.01`.
+
+Look for `--- PASS: TestRates`. Change the last digit of the lowercase
+reference from `f` to `e` and rerun the test. Expect
+`POST returned 303, want 422`. The second reference now identifies a
+different quote. Change `e` back to `f` and rerun `TestRates`. It should
+pass again. Before adding sign-in, restore the original two lines.
 
 ## Check the whole shop {#checks}
 

@@ -236,7 +236,7 @@ var packageGuides = map[string]string{
 	"storage/media":     "product-video",
 	"testdb":            "reviews",
 	"web":               "nested-routes",
-	"web/webtest":       "nested-routes",
+	"web/webtest":       "testing",
 	"webpush":           "push",
 }
 

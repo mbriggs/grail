@@ -145,6 +145,8 @@ export async function readSite(browser, origin) {
     }
   }
   await page.goto(origin+"/api")
+  const webtest=page.locator(".packages section").filter({has:page.getByRole("heading",{name:/^web\/webtest /})})
+  assert.equal(await webtest.locator(":scope > a").getAttribute("href"),"/guides/testing")
   const arel=page.locator(".packages section").filter({has:page.getByRole("heading",{name:/^arel /})})
   assert.equal(await arel.locator("h2 a").getAttribute("href"),"https://pkg.go.dev/github.com/mbriggs/grail/arel")
   await arel.getByRole("link",{name:"Rank products by review count"}).click()

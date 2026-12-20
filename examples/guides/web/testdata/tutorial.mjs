@@ -135,7 +135,8 @@ async function tutorial(page) {
   writeFileSync(join(shop,"domain/low.go"),low)
   writeFileSync(join(shop,"domain/low_test.go"),lowTest)
   run(shop,runLow)
-  const [migration,apply,field,createShelf,moveShelf,assertShelf,testShelf,parcels,postgres]=chapter("migrations",9)
+  const [migration,apply,field,createShelf,moveShelf,assertShelf,testShelf,parcels,rates,postgres]=chapter("migrations",10)
+  const [single,assertions,rule,clients,testClients,all]=chapter("testing",6)
   for (const [script,state] of [[migration,"down"],[apply,"up"]]) {
     const output=execFileSync("sh",["-ec",script],{cwd:shop,encoding:"utf8"})
     assert.ok(output.split("\n").some(line=>line.startsWith(state+" ") && line.endsWith("_add_shelf_to_products.sql")),output)
@@ -192,7 +193,12 @@ async function tutorial(page) {
     const env=shopEnv(app)
     run(app,parcels,env)
     checkScanner(app,scan,readScan,runScan)
-    await withServer("exec "+serve,origin=>checkParcels(page,origin),app,env)
+    run(app,rates,env)
+    checkRateClients(app,clients,testClients)
+    await withServer("exec "+serve,async origin=>{
+      await checkParcels(page,origin)
+      await checkRates(page,origin)
+    },app,env)
   }
   checkReviews()
   checkStockView()
@@ -316,9 +322,24 @@ async function tutorial(page) {
     writeFileSync(join(app,"web/reporting_test.go"),report)
     run(app,runReport)
   }
-  checkCapacity()
+  checkCapacity(single,assertions,rule,all)
   await checkRecovery(page,serve,password)
   await checkStockChannel(page,serve,password)
+}
+
+function checkRateClients(app,clients,command) {
+  const path="web/rates_test.go"
+  const file=join(app,path)
+  const original=readFileSync(file,"utf8")
+  const source=original.replace(/path := post\(base, values, 303\).*\n\s*post\(base, values, 422\).*/,clients)
+  assert.notEqual(source,original)
+  try {
+    checkTestEdit(app,path,[source,command],code=>code.replace("8bbc09d2e68f","8bbc09d2e68e"),
+      /POST returned 303, want 422/)
+    run(app,command,shopEnv(app))
+  } finally {
+    writeFileSync(file,original)
+  }
 }
 
 function checkScanner(app,scan,checks,command) {
@@ -329,6 +350,39 @@ function checkScanner(app,scan,checks,command) {
   assert.ok(source.includes(scan) && source.includes(checks))
   checkTestEdit(app,path,[source,command],
     code=>code.replace('.123456")','.123")'),/form control "parcel\[scanned_at\]" does not match/)
+}
+
+async function saveResource(page,button,status) {
+  const sent=page.waitForResponse(r=>r.request().method()==="POST")
+  await page.getByRole("button",{name:button,exact:true}).click()
+  assert.equal((await sent).status(),status)
+}
+
+async function checkRates(page,origin) {
+  const id="10AC3268-A6AB-4D35-BD42-8BBC09D2E68F"
+  const amount="0.01234567890123456789"
+  const reference=page.getByLabel("Reference")
+  const price=page.getByLabel("Price")
+  await page.goto(origin+"/rates/new")
+  await reference.fill(id)
+  await price.fill(amount+"00")
+  await saveResource(page,"Save Rate",303)
+  await page.getByText(id.toLowerCase(),{exact:true}).waitFor()
+  await page.getByText(amount,{exact:true}).waitFor()
+  await page.getByRole("link",{name:"Edit Rate"}).click()
+  assert.equal(await reference.inputValue(),id.toLowerCase())
+  assert.equal(await price.inputValue(),amount)
+
+  await page.goto(origin+"/rates/new")
+  await reference.fill(id.toLowerCase())
+  await price.fill("1e3")
+  await saveResource(page,"Save Rate",422)
+  await page.getByText("Enter a decimal number without an exponent.",{exact:true}).waitFor()
+  assert.equal(await price.inputValue(),"1e3")
+  await price.fill("0.02")
+  await saveResource(page,"Save Rate",422)
+  await page.getByText("Reference is already in use.",{exact:true}).waitFor()
+  assert.equal(await price.inputValue(),"0.02")
 }
 
 async function checkParcels(page,origin) {
@@ -342,11 +396,7 @@ async function checkParcels(page,origin) {
     assert.equal(await when.getAttribute("type"),"datetime-local")
     await when.fill("2026-12-18T14:30")
   }
-  const submit = async status => {
-    const sent=page.waitForResponse(r=>r.request().method()==="POST")
-    await page.getByRole("button",{name:"Save Parcel"}).click()
-    assert.equal((await sent).status(),status)
-  }
+  const submit=status=>saveResource(page,"Save Parcel",status)
   await fill("0071","0.25")
   await submit(303)
   await page.getByText("4294967296",{exact:true}).waitFor()
@@ -404,8 +454,7 @@ function checkShelf(move,assertions,command) {
   run(shop,command)
 }
 
-function checkCapacity() {
-  const [single,assertions,rule,all]=chapter("testing",4)
+function checkCapacity(single,assertions,rule,all) {
   for (const app of shops) {
     const env=shopEnv(app)
     run(app,single,env)
