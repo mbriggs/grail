@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
-import {launch} from "../../testdata/browser.mjs"
+import {launchMedia} from "../../testdata/browser.mjs"
 
 const url = process.argv[2]
-const browser = await launch()
+const browser = await launchMedia()
 try {
   const setup = async () => {
     const page = await browser.newPage()

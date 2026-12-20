@@ -9,6 +9,13 @@ ROOT = Path(__file__).resolve().parents[2]
 # Each replacement must match once. A compile failure, skip or unrelated failure
 # is never evidence that the regression was detected.
 CASES = [
+    ("record/core/write.go", "TestEditorSchedule", "return row, ErrStale", "return row, err", "write: step"),
+    ("job/queue_postgres.go", "TestConcurrencyAdmission", "c.digest(queue), c.Limit,", "c.digest(queue), c.Limit+1,", "admission counts"),
+    ("web/csrf.go", "TestMaskedSessionToken", 'again.", 403', 'again.", 400', "got 400 want 403"),
+    ("actioncable/server.go", "TestOriginAndProtocol", 'http.Error(w, "Forbidden", http.StatusForbidden)', 'http.Error(w, "Forbidden", http.StatusBadRequest)', "400 Bad Request"),
+    ("storage/disk.go", "TestDiskNames", "return false, fs.ErrInvalid", "return false, fs.ErrPermission", 'name "": permission denied'),
+    ("richtext/content.go", "TestDisplayWith", "w.markup.WriteString(html.EscapeString(s))", "w.markup.WriteString(html.EscapeString(html.EscapeString(s)))", "&amp;lt;"),
+    ("publichttp/address.go", "TestAddressPolicy", '"192.0.2.0/24",', '"192.0.2.0/24", "8.8.8.8/32",', 'blocked "8.8.8.8"'),
     ("internal/requestid/requestid.go", "TestNestedRequests", "key{}, id)", 'key{}, id+"x")', "request ID escaped its scope"),
     ("internal/errtree/single.go", "TestRollbackCause", "len(children) != 1", "len(children) < 1", "lost rollback cause"),
     ("internal/mailid/content.go", "TestContentIDLimit", "<= 980", "< 980", "length limit changed"),
@@ -47,7 +54,10 @@ def run(path, test, overlay=None):
     args = ["go", "test", "-count=1", "-json", "-run", f"^{test}$"]
     if overlay:
         args.append(f"-overlay={overlay}")
-    result = subprocess.run([*args, f"./{path.parent.relative_to(ROOT)}"],
+    package = path.parent.relative_to(ROOT)
+    if test == "TestEditorSchedule":
+        package = Path("record")
+    result = subprocess.run([*args, f"./{package}"],
                             cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=180)
     events = [json.loads(line) for line in result.stdout.splitlines()]
     action = "fail" if overlay else "pass"

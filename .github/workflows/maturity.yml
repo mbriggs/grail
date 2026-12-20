@@ -1,0 +1,217 @@
+name: Maturity
+
+on:
+  push:
+    tags: ['v*']
+  schedule:
+    - cron: '15 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maturity-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  soak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 155
+    env:
+      GRAIL_SOAK: ${{ startsWith(github.ref, 'refs/tags/') && '2h' || '15m' }}
+      GRAIL_TEST_URL: postgres://grail:grail@127.0.0.1:5432/postgres?sslmode=disable
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: grail
+          POSTGRES_PASSWORD: grail
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U grail -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - name: Exercise generated shop edits and live recovery on both databases
+        run: |
+          go test -json -tags=editloop -count=1 -timeout=12m -run '^TestShopEditLoop$' ./cmd/grail |
+            go run ./tools/testlog -no-skips -require github.com/mbriggs/grail/cmd/grail.TestShopEditLoop
+      - name: Run both example applications under sustained traffic
+        run: |
+          go test -json -race -tags=soak -p 2 -timeout=135m -count=1 -run '^TestSoak$' \
+            ./examples/campfire/web ./examples/store/web |
+            tee "$RUNNER_TEMP/soak.events" |
+            go run ./tools/testlog -no-skips -require "$(printf 'github.com/mbriggs/grail/examples/%s/web.TestSoak\n' campfire store)"
+          grep 'rounds, p99' "$RUNNER_TEMP/soak.events"
+
+  compilation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      GOMAXPROCS: '2'
+      GRAIL_BENCH_RUNS: '3'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - name: Check chat compilation and linked executable size
+        env:
+          GRAIL_MAX_COMPILE_SECONDS: '30'
+          GRAIL_MAX_COMPILE_RSS: '3000000000'
+          GRAIL_MAX_COMPILE_ARCHIVE: '170000000'
+        run: |
+          bin/bench-compile chat
+          go build -o "$RUNNER_TEMP/campfire" ./examples/campfire
+          size=$(stat -c %s "$RUNNER_TEMP/campfire")
+          echo "Campfire executable bytes $size"
+          test "$size" -le 130000000
+      - name: Check generated package compilation
+        env:
+          GRAIL_MAX_COMPILE_SECONDS: '90'
+          GRAIL_MAX_COMPILE_RSS: '6000000000'
+          GRAIL_MAX_COMPILE_ARCHIVE: '480000000'
+        run: bin/bench-compile scale -tables=32
+      - name: Check the full 100-table release workload
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GRAIL_MAX_COMPILE_SECONDS: '420'
+          GRAIL_MAX_COMPILE_RSS: '14000000000'
+          GRAIL_MAX_COMPILE_ARCHIVE: '1400000000'
+        run: bin/bench-compile scale
+
+  controls:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
+      - run: bin/verify controls
+      - name: Exercise WAL visibility and savepoints on both SQLite drivers
+        working-directory: record/sqlite/testdata/drivers
+        env:
+          GOWORK: 'off'
+        run: |
+          go mod verify
+          go test -race -mod=readonly -count=1 .
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: 42190d22ec60ffbf2933fad32e89fe8b04b11fcf
+          path: previous
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          ref: f77fbe824621e128f32f4d1d5ddad9c4cfc54263
+          path: ancestor
+      - name: Check N-2 persistence, overlapping versions and final cutover
+        run: bin/verify-upgrade previous ancestor
+
+  postgres:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [15, 16, 17, 18]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - name: Install matching server and client tools
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get update
+          sudo apt-get install -y postgresql-${{ matrix.version }} pgbouncer
+          sudo locale-gen en_US.UTF-8
+          echo "/usr/lib/postgresql/${{ matrix.version }}/bin" >> "$GITHUB_PATH"
+      - name: Exercise durable TCP and transaction pooling
+        env:
+          GRAIL_SIM_RUNS: "250"
+          GRAIL_SIM_SHARD: ${{ matrix.version }}
+        run: bin/verify-postgres
+
+  fuzz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - name: Replay committed seeds under the race detector
+        run: go test -race -count=1 -run '^Fuzz' github.com/mbriggs/grail/...
+      - name: Extend every registered target
+        env:
+          GRAIL_FUZZTIME: 3m
+          GRAIL_FUZZ_PARALLEL: 1
+          GRAIL_FUZZ_JOBS: 4
+        run: bin/verify fuzz
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: failure()
+        with:
+          name: fuzz-corpora
+          path: '**/testdata/fuzz/**'
+
+  formal:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check socket, switch and lease invariants
+        run: |
+          jar="$RUNNER_TEMP/tla2tools.jar"
+          curl --fail --location --retry 3 -o "$jar" https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+          echo "b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7  $jar" | sha256sum -c -
+          for spec in actioncable/testdata/formal/{Socket,Switch} internal/sqlitejob/testdata/formal/Lease; do
+            (cd "$(dirname "$spec")" && java -XX:+UseParallelGC -Xmx1g -cp "$jar" tlc2.TLC -workers 1 -seed 1 -config "${spec##*/}.cfg" "${spec##*/}.tla")
+          done
+
+  browsers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [firefox, webkit]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '24'
+      - name: Exercise Campfire sessions, forms, live delivery and media
+        env:
+          ONCE_MEDIA_BROWSER: ${{ matrix.engine }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+          npm --prefix "$RUNNER_TEMP/pw" install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright-core" install --with-deps "$ONCE_MEDIA_BROWSER"
+          export GRAIL_PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright-core"
+          go test -json -race -count=1 -run '^TestBrowser(Message(Media|Files|Code)|Login|SetupRetry|Delivery)$' ./examples/campfire/web |
+            go run ./tools/testlog -no-skips -require "$(printf 'github.com/mbriggs/grail/examples/campfire/web.TestBrowser%s\n' MessageMedia MessageFiles MessageCode Login SetupRetry Delivery)"

@@ -449,11 +449,7 @@ func parse[V scalar](dst *V, text string) error {
 	case *int:
 		return integer(x, text, strconv.IntSize)
 	case *float64:
-		n, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
-		if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
-			return invalid
-		}
-		*x = n
+		return finiteFloat(x, text)
 	case *int16:
 		return integer(x, text, 16)
 	case *int32:
@@ -461,6 +457,15 @@ func parse[V scalar](dst *V, text string) error {
 	case *int64:
 		return integer(x, text, 64)
 	}
+	return nil
+}
+
+func finiteFloat(x *float64, text string) error {
+	n, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
+	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+		return invalid
+	}
+	*x = n
 	return nil
 }
 

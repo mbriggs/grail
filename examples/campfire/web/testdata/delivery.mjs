@@ -2,10 +2,10 @@ import {openEditor} from "./editor.mjs"
 import {cableConnection} from "./connection.mjs"
 import {deleteFrom, nextPost, post} from "./actions.mjs"
 import assert from "node:assert/strict"
-import {launch, request} from "../../testdata/browser.mjs"
+import {launchMedia, request} from "../../testdata/browser.mjs"
 
 const [url, ada, pat] = process.argv.slice(2)
-const browser = await launch()
+const browser = await launchMedia()
 try {
   const {context,tab,field,room,restored,empty} = await openEditor(browser,url,ada)
   await room(2)

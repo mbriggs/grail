@@ -221,14 +221,60 @@ SQLite schema, record and job tests and checks the supervisor's Unix
 requirement. These checks do not imply [Windows support](docs/archive/DECISIONS.md#d101-is-windows-a-supported-platform).
 Linux runs every benchmark once with `bin/verify bench`
 to catch broken setup and result assertions. Timings have no pass threshold.
-CI runs
-[golangci-lint](.golangci.yml) for staticcheck SA diagnostics,
-HTTP response body leaks and duration multiplication.
+
+The generated shop exercise uses a disposable PostgreSQL server and SQLite.
+With `GRAIL_TEST_URL` set, run
+`go test -tags=editloop -count=1 -timeout=12m -run '^TestShopEditLoop$' ./cmd/grail`.
+It edits an existing scaffold, migrates the database and checks live reload
+after query and compilation failures.
+
+The [nightly workflow](.github/workflows/maturity.yml) runs PostgreSQL
+15 through 18, transaction pooling, longer fuzz runs, three TLC models
+and selected Firefox and WebKit scenarios. Its compile checks use two workers and the median of three warm runs.
+Nightly runs measure chat and a 32-table package. Tags also exercise
+100 tables. The workflow sets ceilings for compile time, compiler RSS,
+archive size and the Campfire executable. Run the negative controls with
+`bin/verify controls`. Each control checks the original test,
+then substitutes one source change with `go test -overlay` and requires
+the expected failure message. Replay schedules by setting
+`GRAIL_SIM_SEED` to the value printed by a failing test. The record, cache and cable models replay shorter schedules to isolate a failing sequence. The lease test prints its full trace.
+
+The nightly database matrix splits 1,000 seeds for each model across the four
+server versions. Set `GRAIL_SIM_RUNS` to advance through consecutive seeds.
+Record, cable and cache exercise SQLite and PostgreSQL. The lease schedule exercises PostgreSQL.
+
+With `GRAIL_TEST_URL` pointing at a test server, run
+`GRAIL_SOAK=15m go test -race -tags=soak -timeout=25m -count=1 -v -run '^TestSoak$' ./examples/campfire/web ./examples/store/web`.
+Store serves product pages. Campfire handles authenticated room requests,
+socket reconnects, queue polling and cable trimming. The tests check
+round latency and sample goroutines, descriptors and live heap after
+warmup. Linux also checks resident memory. Version tags run for two hours.
+
+Run `bin/verify-upgrade ../previous` with a clean checkout of
+`42190d22ec60ffbf2933fad32e89fe8b04b11fcf` at that path. The two
+binaries share SQLite files and a disposable PostgreSQL cluster during the handover. Each version reads
+the other's rows, signed tokens, encrypted cookies, cache entries, retained cable messages and uploaded originals.
+After the old process exits, the candidate must process all pending jobs.
+PostgreSQL also checks that a one-slot queue promotes one job at a time.
+The PgBouncer suite runs application operations and migration history reads
+through the pool. Migrations take session locks on a direct connection.
+Nightly and release checks pass a second checkout at
+`f77fbe824621e128f32f4d1d5ddad9c4cfc54263` as the final argument.
+That binary writes the initial state. Both later versions must read it,
+and the candidate must drain its pending job exactly once.
+The [driver test](record/sqlite/testdata/drivers) has its own module so
+the alternative SQLite driver stays out of application dependencies.
+Run `GOWORK=off go test -race .` in that directory.
+
+Full verification needs golangci-lint v2.16.0, govulncheck v1.11.0,
+ffmpeg and ffprobe on PATH. The [core lint rules](.golangci-core.yml)
+apply everywhere. The [expanded rules](.golangci.yml) cover changes since
+`a2f1a26a`. Use a checkout with that revision available.
 
 Full and external verification run `go mod tidy -diff` to check the module
 and populate the download cache. [TestReleasedShop](cmd/grail/release_test.go)
-requires a Git checkout and PostgreSQL. It packages working files selected by
-`git ls-files`, so stage new files before testing. Child Go commands use
+requires a Git checkout and PostgreSQL. It packages tracked files and non-ignored untracked files selected by
+`git ls-files`. Child Go commands use
 `-trimpath`, a private module cache and file proxies for synthetic releases
 and cached dependencies. Checksum database lookup is disabled only in those
 offline children. With `GRAIL_TEST_URL` set, replay with
@@ -236,11 +282,10 @@ offline children. With `GRAIL_TEST_URL` set, replay with
 
 `bin/verify fuzz` [lists compiled targets](tools/testlog/fuzz.go)
 using `go test -json -list '^Fuzz'` and fuzzes each for five seconds by
-default. It requires a minimum count and positive executions in the Go
+default. It requires an exact match with [the per-package manifest](tools/testlog/fuzz.txt) and positive executions in the Go
 fuzzer's progress report. An unmatched name or a run that only gathers
 baseline coverage fails even when Go exits successfully. Increase
-`GRAIL_FUZZTIME` if the existing corpus takes longer. A count cannot
-detect one target replacing another. Mutation runs use Go's text log
+`GRAIL_FUZZTIME` if the existing corpus takes longer. Mutation runs use Go's text log
 without the race detector. Full mode runs seeds under the race detector.
 Full mode lists skipped tests and fails on unexpected skips. Only missing external
 reference dependencies are optional, and the required histories always fail on skips.
@@ -307,7 +352,7 @@ go test ./migrate -run '^$' -fuzz '^FuzzSQLiteRebuildHeader$' -fuzztime 30s
 ```
 
 The [gate](bin/crap) runs `go test -race` with one atomic coverage profile
-for all packages. A function scoring above 30 fails the check.
+for all packages. A function scoring above 15 fails the check.
 The scorer checks itself under the same threshold. A [real Go profile](tools/crap/testdata/closures/closures.go)
 tests that a callback's branches and statements belong to its own score.
 Constructing a callback counts toward the enclosing function. Invoking its
@@ -315,33 +360,24 @@ body counts toward the callback. Generated files and test files are excluded.
 
 Full runs flag newly uncovered functions against the [reviewed inventory](tools/crap/zero.txt).
 Use `bin/verify report --zero-cov` to inspect all zero-coverage functions.
-The inventory is advisory. A new gap prints a diagnostic even if another
-gap disappears. The checker distinguishes entries missing from this build
+A new gap fails full verification even if another gap disappears. The checker distinguishes entries missing from this build
 from functions covered in this run. Neither fails CI. Check platform
 differences and repeat the run before removing intermittent entries. Entries
-never exempt code from the CRAP gate. Remove entries as tests land. Review
-new gaps individually before adding their reported keys. Keys include the
+never exempt code from the CRAP gate. Only main entrypoints may appear in
+the inventory. Cover other gaps with tests. Keys include the
 file and function name. Literals also carry a source hash because another
 closure can take a deleted sibling's position. Reformatting one can therefore
 prompt review. Closure allowlist entries require the same hash so an
 ordinal alone cannot transfer an exemption. A matching name cannot
 establish behavioral coverage.
 
-### Evaluating a lower CRAP ceiling
+### CRAP ceiling
 
-With `GRAIL_TEST_URL` set to a disposable server, score one full coverage
-profile at each proposed limit. Run from the checkout that produced it.
-Each report lists functions over its limit and exits nonzero if any fail.
+The full gate enforces a maximum score of 15 with no allowlist. Run
+`bin/verify report` to inspect scores and `bin/verify report --zero-cov`
+to list uncovered functions. Printed scores round to one decimal. The
+gate compares the unrounded score.
 
-```sh
-profile=$(mktemp)
-go test -race -shuffle=on -count=1 -parallel=6 -covermode=atomic \
-  -coverpkg=./... -coverprofile="$profile" ./...
-go run ./tools/crap --coverprofile "$profile" --threshold 20 --fail-above
-```
-
-Repeat only the last command with 15 and 30. Use the summary for exact
-counts because printed scores round to one decimal.
 At full coverage the score equals cyclomatic complexity (CC).
 When CC alone exceeds the limit, tests cannot close the
 gap. Review the decisions a reader has to follow. When CC fits, inspect

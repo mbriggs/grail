@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
-import {launch} from "../../testdata/browser.mjs"
+import {launchMedia} from "../../testdata/browser.mjs"
 
 const url = process.argv[2]
-const browser = await launch()
+const browser = await launchMedia()
 try {
   const outdated = await browser.newPage({colorScheme:"dark", reducedMotion:"reduce",userAgent:"Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:109.0) Gecko/20100101 Firefox/114.0"})
   await outdated.goto(url + "/session/new")

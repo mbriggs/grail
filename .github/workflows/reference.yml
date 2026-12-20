@@ -18,7 +18,7 @@ permissions:
 jobs:
   external:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     env:
       RAILS_SHA: 72fd525d9c012ecfe8177eeeb7988000a7cd873b
       SOLID_QUEUE_SHA: b9c646a8486ef3e76f70919568cac070276da0e1

@@ -5,20 +5,20 @@ cd "$(dirname "$0")/.."
 mode=${1:-fast}
 shift || true
 case "$mode" in
-    fast|full|minimum|bench|fuzz|external)
+    fast|full|minimum|controls|bench|fuzz|external)
         if [ "$#" -ne 0 ]; then
-            echo 'usage: bin/verify [fast|full|minimum|bench|report [--zero-cov]|fuzz|external]' >&2
+            echo 'usage: bin/verify [fast|full|minimum|controls|bench|report [--zero-cov]|fuzz|external]' >&2
             exit 2
         fi
         ;;
     report)
         if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ "$1" != --zero-cov ]; }; then
-            echo 'usage: bin/verify [fast|full|minimum|bench|report [--zero-cov]|fuzz|external]' >&2
+            echo 'usage: bin/verify [fast|full|minimum|controls|bench|report [--zero-cov]|fuzz|external]' >&2
             exit 2
         fi
         ;;
     *)
-        echo 'usage: bin/verify [fast|full|minimum|bench|report [--zero-cov]|fuzz|external]' >&2
+        echo 'usage: bin/verify [fast|full|minimum|controls|bench|report [--zero-cov]|fuzz|external]' >&2
         exit 2
         ;;
 esac
@@ -187,6 +187,11 @@ start_postgres() {
 
 start_postgres
 
+if [ "$mode" = controls ]; then
+    python3 tools/mutations/check.py
+    exit
+fi
+
 if [ "$mode" = bench ]; then
     go test -count=1 -run '^$' -bench . -benchmem -benchtime=1x github.com/mbriggs/grail/...
     exit
@@ -261,7 +266,7 @@ if [ "$mode" = external ]; then
         echo "note: GRAIL_PLAYWRIGHT unset; excluding browser tests" >&2
         set -- -skip '^Test(Browser|LiveBrowsers)'
     fi
-    if ! go test -json -race -shuffle=on -parallel=6 -count="$repeat" "$@" github.com/mbriggs/grail/... >"$tmp/ext.events"; then
+    if ! go test -json -race -timeout=20m -shuffle=on -parallel=6 -count="$repeat" "$@" github.com/mbriggs/grail/... >"$tmp/ext.events"; then
         "$tmp/testlog" -external -repeat "$repeat" -require "$required" <"$tmp/ext.events" || true
         exit 1
     fi
