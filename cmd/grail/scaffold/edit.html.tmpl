@@ -1,6 +1,15 @@
 <h2>Edit <%.Model%></h2>
-{% render "shared/form", view.FormFor(data) do %}
+<%if .LockType%>{% if data.Stale %}
+  <p class="error" role="alert">This record changed while you were editing. Your changes were not saved.</p>
+  <p><a href="{{ data.EditorPath() }}">Review the latest version</a></p>
+  <fieldset disabled>
+    <legend>Your unsaved changes</legend>
+    {% render "shared/fields", data %}
+  </fieldset>
+{% else %}
+<%end%>{% render "shared/form", view.FormFor(data) do %}
 <%if .LockType%>  <input type="hidden" name="version" value="{{ data.Version }}">
 <%end%>  {% render "shared/fields", data %}
   <button>Save <%.Model%></button>
-{% end %}
+{% end %}<%if .LockType%>
+{% end %}<%end%>

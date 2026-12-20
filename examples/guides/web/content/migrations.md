@@ -161,8 +161,25 @@ index conflict and adds the error to the barcode field. The controller
 redisplays the form with status 422. Other database errors still reach
 the [request logger](/guides/reporting).
 
-The version field answers a different question. If two packers edit the
-**same** parcel, it lets the shop detect an edit based on an older version.
+## Catch two edits to the same parcel {#stale}
+
+One packer corrects the weight while another changes the depot. Both
+opened the form when the parcel weighed `0.75` kg. What happens if the
+second packer sends that old weight back?
+
+1. Open **Edit Parcel** for `0072` in two tabs.
+2. In the first tab, change the weight to `0.5` and save.
+3. In the second tab, change only the depot to `North` and save.
+
+The second tab shows your unsaved values, `North` and `0.75`. The shop
+rejected that edit with HTTP 409. Choose **Review the latest version**.
+The saved parcel still shows `West` and the corrected weight of `0.5`.
+Change the depot to `North` again and save. This time you keep both edits.
+
+The scaffold added a hidden `version` field because you included
+`lock_version:integer`. The update checks the version and advances it
+in the same statement. A [transaction](/guides/transactions#stale) alone
+cannot tell how long a packer has had the page open.
 
 ## Keep a carrier’s exact rate {#rate}
 

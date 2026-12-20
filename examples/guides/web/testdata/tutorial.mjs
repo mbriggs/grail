@@ -505,6 +505,7 @@ async function checkParcels(page,origin) {
   await page.goto(saved)
   await page.getByText("0072",{exact:true}).waitFor()
   await page.getByText("0.75",{exact:true}).waitFor()
+  await checkStaleParcel(page,saved)
 
   // A scanner can submit an offset and more precision than a native control accepts.
   await page.getByRole("link",{name:"Edit Parcel"}).click()
@@ -518,6 +519,44 @@ async function checkParcels(page,origin) {
   assert.equal(await scanned.inputValue(),"2024-03-01T03:40:30.123456")
   await submit(303)
   await instant.waitFor()
+}
+
+async function checkStaleParcel(page,saved) {
+  await page.getByRole("link",{name:"Edit Parcel"}).click()
+  const editor=page.url()
+  const other=await page.context().newPage()
+  try {
+    await other.goto(editor)
+    const version=other.locator('input[name="version"]')
+    assert.equal(await version.inputValue(),"0")
+    await page.getByLabel("Weight").fill("0.5")
+    await saveResource(page,"Save Parcel",303)
+    await page.getByText("0.5",{exact:true}).waitFor()
+
+    const depot=other.getByLabel("Depot")
+    const weight=other.getByLabel("Weight")
+    await depot.fill("North")
+    await saveResource(other,"Save Parcel",409)
+    assert.match(await other.getByRole("alert").innerText(),/Your changes were not saved/)
+    assert.equal(await depot.inputValue(),"North")
+    assert.equal(await weight.inputValue(),"0.75")
+    assert.ok(await depot.isDisabled())
+    assert.ok(await depot.evaluate(field=>field.form===null))
+    assert.equal(await version.count(),0)
+    assert.equal(await other.getByRole("button",{name:"Save Parcel"}).count(),0)
+
+    await other.getByRole("link",{name:"Review the latest version"}).click()
+    assert.equal(other.url(),editor)
+    assert.equal(await version.inputValue(),"1")
+    assert.equal(await weight.inputValue(),"0.5")
+    assert.equal(await depot.inputValue(),"West")
+    await depot.fill("North")
+    await saveResource(other,"Save Parcel",303)
+    await other.getByText("North",{exact:true}).waitFor()
+  } finally {await other.close()}
+  await page.goto(saved)
+  await page.getByText("North",{exact:true}).waitFor()
+  await page.getByText("0.5",{exact:true}).waitFor()
 }
 
 function checkShelf(move,assertions,command) {

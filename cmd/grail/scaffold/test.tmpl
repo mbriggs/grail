@@ -46,7 +46,7 @@ func Test<%.Controller%>(t *testing.T){
  <%end%><%with index .Fields 0%>values.Set("<%$.Scope%>[<%.Column%>]","<%.EditValue%>")
  post(path,values,303)
  webtest.AssertText(t,client.Get(path,200),"<%.EditedText%>")
- <%end%><%if .LockType%>post(path,values,409)
+ <%end%><%if .LockType%>webtest.AssertText(t,post(path,values,409),"Review the latest version")
  post(path,url.Values{"_method":{"DELETE"},"version":{"0"}},409)
  <%end%>post(path,url.Values{"_method":{"DELETE"}<%if .LockType%>,"version":{"1"}<%end%>},303)
  client.Get(path,404)

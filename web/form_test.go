@@ -241,13 +241,13 @@ func TestBoundForm(t *testing.T) {
 func TestEditorPath(t *testing.T) {
 	const items web.Paths = "/shops/blue%20sky/items"
 	for _, tc := range []struct {
-		target web.FormTarget
 		want   string
+		target web.FormTarget
 	}{
-		{items.Form(0), "/shops/blue%20sky/items/new"},
-		{items.Form(7), "/shops/blue%20sky/items/7/edit"},
-		{web.FormTarget{Action: "/"}, "/new"},
-		{web.FormTarget{Action: "/items/"}, "/items/new"},
+		{"/shops/blue%20sky/items/new", items.Form(0)},
+		{"/shops/blue%20sky/items/7/edit", items.Form(7)},
+		{"/new", web.FormTarget{Action: "/"}},
+		{"/items/new", web.FormTarget{Action: "/items/"}},
 	} {
 		for _, tail := range []string{"", "?next=%2Fitems&tag=a+b#name", "#name?label"} {
 			f := tc.target

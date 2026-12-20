@@ -93,7 +93,13 @@ Use `BindActions` directly when you need a different set of pages.
   form to redisplay.
 
 Both methods return the redirect on success. Set
-`pages = pages.WithConflict(stale)` to return 409 on a stale write.
+`pages = pages.WithConflict(stale)` to return 409 when a write fails
+with your stale record error. For a submitted edit, `AfterSave` checks
+access again and renders the edit page with `data.Stale` set. The form
+keeps the submitted values and version. Show the reader what they tried
+to save and link to `data.EditorPath()` to review the latest version.
+The [parcel exercise](../examples/guides/web/content/migrations.md)
+shows this in two tabs. A stale deletion gets a short text response.
 Database and cleanup failures still reach the error handler.
 
 ## Nested collections

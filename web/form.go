@@ -26,8 +26,8 @@ func (f *Field) reject(code, message string) {
 // FormTarget pairs a resource's identity with its local write URL.
 // Embed it in custom editors to use FormFor without binding fields.
 type FormTarget struct {
-	ID     int64
 	Action string
+	ID     int64
 }
 
 // Form targets the collection for a new record (id == 0) or a member for edits.
@@ -60,20 +60,20 @@ func (f FormTarget) EditorPath() string {
 // Valid rejects repeated scalars, nested or component keys, invalid UTF-8
 // and NUL in those fields.
 type Form[T any] struct {
-	FormTarget
-	Version    int64 // Optimistic lock value for versioned edit forms.
+	key        func(model.Attribute[T]) (string, bool)
+	submitted  url.Values
+	files      map[string][]*multipart.FileHeader
+	input      model.Errors[T]
+	validation model.Errors[T]
+	scope      string
 	Fields     []Field
 	Summary    []string
 	Issues     []model.Issue
-	scope      string
-	key        func(model.Attribute[T]) (string, bool)
-	input      model.Errors[T]
-	validation model.Errors[T]
-	partial    bool
-	denied     bool
-	submitted  url.Values
-
-	files map[string][]*multipart.FileHeader
+	FormTarget
+	Version int64 // Optimistic lock value for versioned edit forms.
+	Stale   bool  // AfterSave rejected this edit because the record changed.
+	partial bool
+	denied  bool
 }
 
 // Method is the intended submission method before HTML method override.

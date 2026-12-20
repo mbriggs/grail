@@ -21,11 +21,14 @@ type pageEditor struct {
 }
 
 func (c *pageEditor) LoadViews(entries ...ViewBinding) {
+	const editor = "edit {{ data.ID }}" +
+		"{% if data.Stale %} stale {{ data.Version }} {{ data.EditorPath() }}" +
+		"{% for field in data.Fields %} {{ field.Value }}{% end %}{% end %}"
 	views, err := LoadViews(fstest.MapFS{
 		"products/index.html.grail": {Data: []byte("index")},
 		"products/show.html.grail":  {Data: []byte("show {{ data }}")},
 		"products/new.html.grail":   {Data: []byte("new {{ data.ID }}")},
-		"products/edit.html.grail":  {Data: []byte("edit {{ data.ID }}")},
+		"products/edit.html.grail":  {Data: []byte(editor)},
 	}, entries...)
 	if err != nil {
 		panic(err)
@@ -38,13 +41,20 @@ func TestBindPages(t *testing.T) {
 	find := func(_ *pageEditor, _ context.Context, id int64) (int64, error) { return id, nil }
 	index := Page("products/index", func(*pageEditor, context.Context) ([]int64, error) { return nil, nil })
 	show := Page("products/show", WithID(find))
+	stale := errors.New("stale")
 	forms := FormPages("products", find, func(target FormTarget, row int64, _ *http.Request) (Form[int64], int64) {
 		return NewForm[int64]("product", c.Paths, target.ID, nil), row
-	})
+	}).WithConflict(stale)
 	write := func(*pageEditor, context.Context) (Response, error) {
 		return RenderText("create", http.StatusCreated), nil
 	}
-	actions := BindPages(c, index, show, forms, Methods[*pageEditor]{Create: write}, func(next http.HandlerFunc) http.HandlerFunc {
+	update := func(c *pageEditor, ctx context.Context) (Response, error) {
+		f := NewForm[int64]("product", c.Paths, 7, url.Values{"product[name]": {"Red & Blue"}})
+		f.Version = 3
+		Text(&f, model.Field[int64, string]("name"), "Name", "original")
+		return forms.AfterSave(c, ctx, f, Head(204), fmt.Errorf("update: %w", stale))
+	}
+	actions := BindPages(c, index, show, forms, Methods[*pageEditor]{Create: write, Update: update}, func(next http.HandlerFunc) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("X-Wrapped", "yes")
 			next(w, r)
@@ -60,6 +70,7 @@ func TestBindPages(t *testing.T) {
 		{actions.New, "GET", "new 0", 200},
 		{actions.Edit, "GET", "edit 7", 200},
 		{actions.Create, "POST", "create", 201},
+		{actions.Update, "PATCH", "edit 7 stale 3 /products/7/edit Red &amp; Blue", 409},
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), tc.method, "/products", nil)
 		r.SetPathValue("id", "7")
@@ -142,6 +153,19 @@ func TestFormPageAccess(t *testing.T) {
 	}
 	stale := errors.New("stale")
 	pages = pages.WithConflict(stale)
+	submitted := NewForm[int64]("product", c.Paths, 7, url.Values{})
+	if response, err := pages.AfterSave(c, ctx, submitted, nil, stale); response != nil || !errors.Is(err, denied) {
+		t.Fatal("redisplayed a stale edit after revocation", err)
+	}
+	before := finds
+	reply := httptest.NewRecorder()
+	deleted, deleteErr := pages.AfterWrite(Head(204), stale)
+	if deleteErr != nil {
+		t.Fatal(deleteErr)
+	}
+	if sendErr := Send(ctx, reply, deleted); sendErr != nil || reply.Code != http.StatusConflict || reply.Body.Len() == 0 || finds != before {
+		t.Fatal("stale delete", reply.Code, reply.Body.String(), finds, sendErr)
+	}
 	for _, tc := range []struct {
 		failure error
 		status  int
@@ -162,7 +186,9 @@ func TestFormPageAccess(t *testing.T) {
 
 func TestFormSaveFailure(t *testing.T) {
 	ctx := t.Context()
-	pages := ResourceForms[*pageEditor, int64]{}
+	stale := errors.New("stale")
+	pages := ResourceForms[*pageEditor, int64]{}.WithConflict(stale)
+	submitted := NewForm[int64]("product", "/products", 7, url.Values{})
 	var invalid model.Errors[int64]
 	invalid.AddBase("missing", "Choose a product.")
 	var foreign model.Errors[string]
@@ -171,9 +197,12 @@ func TestFormSaveFailure(t *testing.T) {
 	for _, err := range []error{
 		foreign.Err(), model.Errors[int64]{}, errors.Join(invalid.Err(), failure),
 		&errtree.RollbackError{OpErr: invalid.Err(), RollbackErr: failure},
+		errors.Join(stale, failure), &errtree.RollbackError{OpErr: stale, RollbackErr: failure},
 	} {
-		if response, got := pages.AfterSave(nil, ctx, Form[int64]{}, nil, err); response != nil || !errors.Is(got, err) {
-			t.Fatal(response, got)
+		for _, form := range []Form[int64]{{}, submitted} {
+			if response, got := pages.AfterSave(nil, ctx, form, nil, err); response != nil || !errors.Is(got, err) {
+				t.Fatal(response, got)
+			}
 		}
 	}
 }

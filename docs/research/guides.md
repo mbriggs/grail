@@ -291,7 +291,7 @@ a framework source lookup. The warehouse guide separates application
 policy from shared job mechanics, following the Active Job guide and
 Solid Queue's recurring task implementation.
 
-TestBrowserTutorial passed at `b469281c` with a SQLite blog and
+TestBrowserTutorial passed at `38d2ac52` with a SQLite blog and
 PostgreSQL and SQLite shops and depots. At the earlier
 [shared verification run](campfire.md#verification-across-revisions),
 all 21 measured Guides functions had coverage. The highest CRAP score
@@ -466,6 +466,21 @@ stock warning check in Chromium. The clipboard kept the exact source.
   the generated model translates that index conflict. On both databases,
   the browser got 422 on duplicate creation and on an edit. The form kept
   the unsaved weight. A reload showed the original barcode.
+- Rails maps `StaleObjectError` to 409. Live on both engines, Rails
+  rejected a stale update and delete. A fresh edit kept the new weight.
+  Grail’s empty 409 left Chromium showing its own error page. Following
+  Stockroom, versioned editors show the submitted fields and a link to
+  the latest version. Both shops kept the first packer’s weight when
+  the second reapplied the depot. Bypassing the access check failed
+  `TestFormPageAccess`. Joined failures still reach the error handler.
+  The controller and unversioned form stay unchanged. The framework
+  adds ten lines and `Form.Stale`. The generated editor adds nine lines
+  (337 bytes). In a SQLite shop, three runs of 400 updates kept four
+  driver calls and about 30 KB per success. On conflict the access
+  check added one call to three, and rendering took allocations from
+  278 to 728 (23 to 48 KB). The binary grew by 18,528 bytes. Five
+  alternating heading edits and request tests took a median 5.46 s
+  before and 5.06 s after on a busy host. The timings overlap.
 - Action View’s `DatetimeLocalField` formats wall time with optional
   seconds. Grail labels the generated control UTC and displays finer
   fractions in a text box. With Chromium in Toronto, both generated

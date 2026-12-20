@@ -66,19 +66,29 @@ func (pages ResourceForms[P, T]) Invalid(c P, ctx context.Context, f Form[T]) (R
 	if f.ID == 0 {
 		return pages.New.Render(c, f, http.StatusUnprocessableEntity), nil
 	}
+	return pages.redisplayEdit(c, ctx, f, http.StatusUnprocessableEntity)
+}
+
+func (pages ResourceForms[P, T]) redisplayEdit(c P, ctx context.Context, f Form[T], status int) (Response, error) {
 	if _, err := pages.find(c, ctx, f.ID); err != nil {
 		return nil, err
 	}
-	return pages.Edit.Render(c, f, http.StatusUnprocessableEntity), nil
+	return pages.Edit.Render(c, f, status), nil
 }
 
-// AfterSave redisplays validation errors returned by the write. A database
-// or cleanup failure still reaches the application's error handler.
+// AfterSave redisplays validation errors. If WithConflict is configured,
+// a stale edit keeps the submitted fields and version. When Form.Stale is
+// true, link to EditorPath so the reader can review the latest version.
+// Database and cleanup failures still reach the application's error handler.
 func (pages ResourceForms[P, T]) AfterSave(c P, ctx context.Context, f Form[T], success Response, err error) (Response, error) {
 	if err != nil && errtree.Single(err, nil) {
 		if issues, ok := errors.AsType[model.Errors[T]](err); ok && issues.Len() > 0 {
 			f.AddErrors(issues)
 			return pages.Invalid(c, ctx, f)
+		}
+		if f.ID != 0 && f.submitted != nil && errors.Is(err, pages.conflict) {
+			f.Stale = true
+			return pages.redisplayEdit(c, ctx, f, http.StatusConflict)
 		}
 	}
 	return pages.AfterWrite(success, err)
@@ -96,7 +106,7 @@ func (pages ResourceForms[P, T]) AfterWrite(success Response, err error) (Respon
 		return success, nil
 	}
 	if pages.conflict != nil && errtree.Single(err, nil) && errors.Is(err, pages.conflict) {
-		return Head(http.StatusConflict), nil
+		return RenderText("This record changed or was deleted. Check the latest version before trying again.\n", http.StatusConflict), nil
 	}
 	return nil, err
 }

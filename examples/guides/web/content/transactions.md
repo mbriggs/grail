@@ -121,7 +121,7 @@ db := testdb.Postgres(t, os.Getenv("GRAIL_APP_TEST_URL"), database.Migrations)
 
 Open the same edit page twice. Save a new count in the first tab. In the second, change only the name and submit. The original shop also posts the old count. [Reproduce the lost update](/guides/records#form) in a test. A transaction around each save cannot protect the time a seller spends reading the page.
 
-When generating a new scaffold for shared editing, include `lock_version:integer` alongside the editable fields. The generated form carries the revision. The write compares it with the current row inside the transaction. A stale submission gets 409. Ask the seller to review the latest values before trying again. Automatically resubmitting with the latest revision can silently overwrite a colleague's change.
+When generating a scaffold for shared editing, include `lock_version:integer` alongside the editable fields. [Try the same two-tab edit on a parcel](/guides/migrations#stale). The generated form carries the version the seller saw. If the row has changed, the shop returns 409, shows the unsaved values and links to the latest version. Let the seller decide which changes to keep. Retrying automatically with the new version can overwrite a colleague’s work.
 
 Both adapters return the same [`core.ErrStale`](https://pkg.go.dev/github.com/mbriggs/grail/record/core#ErrStale) when a version check fails. You can handle that conflict in a shared form without importing either database driver.
 
