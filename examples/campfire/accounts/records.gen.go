@@ -116,18 +116,22 @@ func (opsAccount) Key(keyID int64) record.Key[Account] {
 	return record.NewKey[Account](arel.Arg("", "INTEGER", keyID))
 }
 
+//go:noinline
 func (opsAccount) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Account]) (Account, error) {
 	return storeAccount.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsAccount) Find(ctx context.Context, db sqlite.DB, keyID int64) (Account, error) {
 	return storeAccount.Find(ctx, db, keyID)
 }
 
+//go:noinline
 func (opsAccount) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Account]) (Account, error) {
 	return storeAccount.Update(ctx, db, []any{keyID}, fields...)
 }
 
+//go:noinline
 func (opsAccount) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Account, error) {
 	return storeAccount.Destroy(ctx, db, keyID)
 }
@@ -292,18 +296,22 @@ func (opsAvatar) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope ar
 	return storeAvatar.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
+//go:noinline
 func (opsAvatar) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Avatar]) (Avatar, error) {
 	return storeAvatar.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsAvatar) Find(ctx context.Context, db sqlite.DB, keyUserID int64) (Avatar, error) {
 	return storeAvatar.Find(ctx, db, keyUserID)
 }
 
+//go:noinline
 func (opsAvatar) Update(ctx context.Context, db sqlite.DB, keyUserID int64, fields ...record.Assignment[Avatar]) (Avatar, error) {
 	return storeAvatar.Update(ctx, db, []any{keyUserID}, fields...)
 }
 
+//go:noinline
 func (opsAvatar) Destroy(ctx context.Context, db sqlite.DB, keyUserID int64) (Avatar, error) {
 	return storeAvatar.Destroy(ctx, db, keyUserID)
 }
@@ -453,18 +461,22 @@ func (opsBan) Key(keyUserID int64, keyIPAddress string) record.Key[Ban] {
 	return record.NewKey[Ban](arel.Arg("", "INTEGER", keyUserID), arel.Arg("", "TEXT", keyIPAddress))
 }
 
+//go:noinline
 func (opsBan) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Ban]) (Ban, error) {
 	return storeBan.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsBan) Find(ctx context.Context, db sqlite.DB, keyUserID int64, keyIPAddress string) (Ban, error) {
 	return storeBan.Find(ctx, db, keyUserID, keyIPAddress)
 }
 
+//go:noinline
 func (opsBan) Update(ctx context.Context, db sqlite.DB, keyUserID int64, keyIPAddress string, fields ...record.Assignment[Ban]) (Ban, error) {
 	return storeBan.Update(ctx, db, []any{keyUserID, keyIPAddress}, fields...)
 }
 
+//go:noinline
 func (opsBan) Destroy(ctx context.Context, db sqlite.DB, keyUserID int64, keyIPAddress string) (Ban, error) {
 	return storeBan.Destroy(ctx, db, keyUserID, keyIPAddress)
 }
@@ -618,18 +630,22 @@ func (opsBotCredential) Key(keyUserID int64) record.Key[BotCredential] {
 	return record.NewKey[BotCredential](arel.Arg("", "INTEGER", keyUserID))
 }
 
+//go:noinline
 func (opsBotCredential) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[BotCredential]) (BotCredential, error) {
 	return storeBotCredential.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsBotCredential) Find(ctx context.Context, db sqlite.DB, keyUserID int64) (BotCredential, error) {
 	return storeBotCredential.Find(ctx, db, keyUserID)
 }
 
+//go:noinline
 func (opsBotCredential) Update(ctx context.Context, db sqlite.DB, keyUserID int64, fields ...record.Assignment[BotCredential]) (BotCredential, error) {
 	return storeBotCredential.Update(ctx, db, []any{keyUserID}, fields...)
 }
 
+//go:noinline
 func (opsBotCredential) Destroy(ctx context.Context, db sqlite.DB, keyUserID int64) (BotCredential, error) {
 	return storeBotCredential.Destroy(ctx, db, keyUserID)
 }
@@ -780,18 +796,22 @@ func (opsInvitation) Key(keyAccountID int64) record.Key[Invitation] {
 	return record.NewKey[Invitation](arel.Arg("", "INTEGER", keyAccountID))
 }
 
+//go:noinline
 func (opsInvitation) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Invitation]) (Invitation, error) {
 	return storeInvitation.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsInvitation) Find(ctx context.Context, db sqlite.DB, keyAccountID int64) (Invitation, error) {
 	return storeInvitation.Find(ctx, db, keyAccountID)
 }
 
+//go:noinline
 func (opsInvitation) Update(ctx context.Context, db sqlite.DB, keyAccountID int64, fields ...record.Assignment[Invitation]) (Invitation, error) {
 	return storeInvitation.Update(ctx, db, []any{keyAccountID}, fields...)
 }
 
+//go:noinline
 func (opsInvitation) Destroy(ctx context.Context, db sqlite.DB, keyAccountID int64) (Invitation, error) {
 	return storeInvitation.Destroy(ctx, db, keyAccountID)
 }
@@ -949,18 +969,22 @@ func (opsLogo) Key(keyAccountID int64) record.Key[Logo] {
 	return record.NewKey[Logo](arel.Arg("", "INTEGER", keyAccountID))
 }
 
+//go:noinline
 func (opsLogo) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Logo]) (Logo, error) {
 	return storeLogo.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsLogo) Find(ctx context.Context, db sqlite.DB, keyAccountID int64) (Logo, error) {
 	return storeLogo.Find(ctx, db, keyAccountID)
 }
 
+//go:noinline
 func (opsLogo) Update(ctx context.Context, db sqlite.DB, keyAccountID int64, fields ...record.Assignment[Logo]) (Logo, error) {
 	return storeLogo.Update(ctx, db, []any{keyAccountID}, fields...)
 }
 
+//go:noinline
 func (opsLogo) Destroy(ctx context.Context, db sqlite.DB, keyAccountID int64) (Logo, error) {
 	return storeLogo.Destroy(ctx, db, keyAccountID)
 }
@@ -1107,18 +1131,22 @@ func (opsMentionKey) Key(keyAccountID int64) record.Key[MentionKey] {
 	return record.NewKey[MentionKey](arel.Arg("", "INTEGER", keyAccountID))
 }
 
+//go:noinline
 func (opsMentionKey) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[MentionKey]) (MentionKey, error) {
 	return storeMentionKey.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsMentionKey) Find(ctx context.Context, db sqlite.DB, keyAccountID int64) (MentionKey, error) {
 	return storeMentionKey.Find(ctx, db, keyAccountID)
 }
 
+//go:noinline
 func (opsMentionKey) Update(ctx context.Context, db sqlite.DB, keyAccountID int64, fields ...record.Assignment[MentionKey]) (MentionKey, error) {
 	return storeMentionKey.Update(ctx, db, []any{keyAccountID}, fields...)
 }
 
+//go:noinline
 func (opsMentionKey) Destroy(ctx context.Context, db sqlite.DB, keyAccountID int64) (MentionKey, error) {
 	return storeMentionKey.Destroy(ctx, db, keyAccountID)
 }
@@ -1309,18 +1337,22 @@ func (opsPushSubscription) UpdateCountersWhere(ctx context.Context, db sqlite.DB
 	return storePushSubscription.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
+//go:noinline
 func (opsPushSubscription) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[PushSubscription]) (PushSubscription, error) {
 	return storePushSubscription.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsPushSubscription) Find(ctx context.Context, db sqlite.DB, keyID int64) (PushSubscription, error) {
 	return storePushSubscription.Find(ctx, db, keyID)
 }
 
+//go:noinline
 func (opsPushSubscription) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[PushSubscription]) (PushSubscription, error) {
 	return storePushSubscription.Update(ctx, db, []any{keyID}, fields...)
 }
 
+//go:noinline
 func (opsPushSubscription) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (PushSubscription, error) {
 	return storePushSubscription.Destroy(ctx, db, keyID)
 }
@@ -1483,18 +1515,22 @@ func (opsSearch) Key(keyID int64) record.Key[Search] {
 	return record.NewKey[Search](arel.Arg("", "INTEGER", keyID))
 }
 
+//go:noinline
 func (opsSearch) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Search]) (Search, error) {
 	return storeSearch.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsSearch) Find(ctx context.Context, db sqlite.DB, keyID int64) (Search, error) {
 	return storeSearch.Find(ctx, db, keyID)
 }
 
+//go:noinline
 func (opsSearch) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Search]) (Search, error) {
 	return storeSearch.Update(ctx, db, []any{keyID}, fields...)
 }
 
+//go:noinline
 func (opsSearch) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Search, error) {
 	return storeSearch.Destroy(ctx, db, keyID)
 }
@@ -1681,18 +1717,22 @@ func (opsSession) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope a
 	return storeSession.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
+//go:noinline
 func (opsSession) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Session]) (Session, error) {
 	return storeSession.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsSession) Find(ctx context.Context, db sqlite.DB, keyID int64) (Session, error) {
 	return storeSession.Find(ctx, db, keyID)
 }
 
+//go:noinline
 func (opsSession) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Session]) (Session, error) {
 	return storeSession.Update(ctx, db, []any{keyID}, fields...)
 }
 
+//go:noinline
 func (opsSession) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Session, error) {
 	return storeSession.Destroy(ctx, db, keyID)
 }
@@ -1902,18 +1942,22 @@ func (opsUser) Key(keyID int64) record.Key[User] {
 	return record.NewKey[User](arel.Arg("", "INTEGER", keyID))
 }
 
+//go:noinline
 func (opsUser) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[User]) (User, error) {
 	return storeUser.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsUser) Find(ctx context.Context, db sqlite.DB, keyID int64) (User, error) {
 	return storeUser.Find(ctx, db, keyID)
 }
 
+//go:noinline
 func (opsUser) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[User]) (User, error) {
 	return storeUser.Update(ctx, db, []any{keyID}, fields...)
 }
 
+//go:noinline
 func (opsUser) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (User, error) {
 	return storeUser.Destroy(ctx, db, keyID)
 }

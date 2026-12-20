@@ -268,6 +268,11 @@ func TestQueries(t *testing.T){
 			if err != nil {
 				t.Fatal(err)
 			}
+			for _, method := range []string{"Create", "Find", "Update", "Destroy", "Touch"} {
+				if strings.Contains(string(src), "//go:noinline\nfunc (opsEntry) "+method+"(") != compact {
+					t.Fatalf("unexpected inlining policy for Entry.%s (compact=%t)", method, compact)
+				}
+			}
 			if err := os.WriteFile(filepath.Join(dir, "records.gen.go"), src, 0600); err != nil {
 				t.Fatal(err)
 			}

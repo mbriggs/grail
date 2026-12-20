@@ -122,18 +122,22 @@ func (opsBoost) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope are
 	return storeBoost.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
+//go:noinline
 func (opsBoost) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Boost]) (Boost, error) {
 	return storeBoost.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsBoost) Find(ctx context.Context, db sqlite.DB, keyID int64) (Boost, error) {
 	return storeBoost.Find(ctx, db, keyID)
 }
 
+//go:noinline
 func (opsBoost) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Boost]) (Boost, error) {
 	return storeBoost.Update(ctx, db, []any{keyID}, fields...)
 }
 
+//go:noinline
 func (opsBoost) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Boost, error) {
 	return storeBoost.Destroy(ctx, db, keyID)
 }
@@ -305,18 +309,22 @@ func (opsCustomEmoji) Key(keyID int64) record.Key[CustomEmoji] {
 	return record.NewKey[CustomEmoji](arel.Arg("", "INTEGER", keyID))
 }
 
+//go:noinline
 func (opsCustomEmoji) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[CustomEmoji]) (CustomEmoji, error) {
 	return storeCustomEmoji.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsCustomEmoji) Find(ctx context.Context, db sqlite.DB, keyID int64) (CustomEmoji, error) {
 	return storeCustomEmoji.Find(ctx, db, keyID)
 }
 
+//go:noinline
 func (opsCustomEmoji) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[CustomEmoji]) (CustomEmoji, error) {
 	return storeCustomEmoji.Update(ctx, db, []any{keyID}, fields...)
 }
 
+//go:noinline
 func (opsCustomEmoji) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (CustomEmoji, error) {
 	return storeCustomEmoji.Destroy(ctx, db, keyID)
 }
@@ -487,18 +495,22 @@ func (opsImportOrigin) Key(keyKey string) record.Key[ImportOrigin] {
 	return record.NewKey[ImportOrigin](arel.Arg("", "TEXT", keyKey))
 }
 
+//go:noinline
 func (opsImportOrigin) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[ImportOrigin]) (ImportOrigin, error) {
 	return storeImportOrigin.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsImportOrigin) Find(ctx context.Context, db sqlite.DB, keyKey string) (ImportOrigin, error) {
 	return storeImportOrigin.Find(ctx, db, keyKey)
 }
 
+//go:noinline
 func (opsImportOrigin) Update(ctx context.Context, db sqlite.DB, keyKey string, fields ...record.Assignment[ImportOrigin]) (ImportOrigin, error) {
 	return storeImportOrigin.Update(ctx, db, []any{keyKey}, fields...)
 }
 
+//go:noinline
 func (opsImportOrigin) Destroy(ctx context.Context, db sqlite.DB, keyKey string) (ImportOrigin, error) {
 	return storeImportOrigin.Destroy(ctx, db, keyKey)
 }
@@ -655,18 +667,22 @@ func (opsImportPart) Key(keyImportRunID int64, keyPosition int64) record.Key[Imp
 	return record.NewKey[ImportPart](arel.Arg("", "INTEGER", keyImportRunID), arel.Arg("", "INTEGER", keyPosition))
 }
 
+//go:noinline
 func (opsImportPart) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[ImportPart]) (ImportPart, error) {
 	return storeImportPart.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsImportPart) Find(ctx context.Context, db sqlite.DB, keyImportRunID int64, keyPosition int64) (ImportPart, error) {
 	return storeImportPart.Find(ctx, db, keyImportRunID, keyPosition)
 }
 
+//go:noinline
 func (opsImportPart) Update(ctx context.Context, db sqlite.DB, keyImportRunID int64, keyPosition int64, fields ...record.Assignment[ImportPart]) (ImportPart, error) {
 	return storeImportPart.Update(ctx, db, []any{keyImportRunID, keyPosition}, fields...)
 }
 
+//go:noinline
 func (opsImportPart) Destroy(ctx context.Context, db sqlite.DB, keyImportRunID int64, keyPosition int64) (ImportPart, error) {
 	return storeImportPart.Destroy(ctx, db, keyImportRunID, keyPosition)
 }
@@ -874,18 +890,22 @@ func (opsImportRun) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope
 	return storeImportRun.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
+//go:noinline
 func (opsImportRun) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[ImportRun]) (ImportRun, error) {
 	return storeImportRun.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsImportRun) Find(ctx context.Context, db sqlite.DB, keyID int64) (ImportRun, error) {
 	return storeImportRun.Find(ctx, db, keyID)
 }
 
+//go:noinline
 func (opsImportRun) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[ImportRun]) (ImportRun, error) {
 	return storeImportRun.Update(ctx, db, []any{keyID}, fields...)
 }
 
+//go:noinline
 func (opsImportRun) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (ImportRun, error) {
 	return storeImportRun.Destroy(ctx, db, keyID)
 }
@@ -1072,18 +1092,22 @@ func (opsMembership) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scop
 	return storeMembership.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
+//go:noinline
 func (opsMembership) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Membership]) (Membership, error) {
 	return storeMembership.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsMembership) Find(ctx context.Context, db sqlite.DB, keyRoomID int64, keyUserID int64) (Membership, error) {
 	return storeMembership.Find(ctx, db, keyRoomID, keyUserID)
 }
 
+//go:noinline
 func (opsMembership) Update(ctx context.Context, db sqlite.DB, keyRoomID int64, keyUserID int64, fields ...record.Assignment[Membership]) (Membership, error) {
 	return storeMembership.Update(ctx, db, []any{keyRoomID, keyUserID}, fields...)
 }
 
+//go:noinline
 func (opsMembership) Destroy(ctx context.Context, db sqlite.DB, keyRoomID int64, keyUserID int64) (Membership, error) {
 	return storeMembership.Destroy(ctx, db, keyRoomID, keyUserID)
 }
@@ -1302,18 +1326,22 @@ func (opsMessageFile) UpdateCountersWhere(ctx context.Context, db sqlite.DB, sco
 	return storeMessageFile.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
+//go:noinline
 func (opsMessageFile) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[MessageFile]) (MessageFile, error) {
 	return storeMessageFile.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsMessageFile) Find(ctx context.Context, db sqlite.DB, keyMessageID int64) (MessageFile, error) {
 	return storeMessageFile.Find(ctx, db, keyMessageID)
 }
 
+//go:noinline
 func (opsMessageFile) Update(ctx context.Context, db sqlite.DB, keyMessageID int64, fields ...record.Assignment[MessageFile]) (MessageFile, error) {
 	return storeMessageFile.Update(ctx, db, []any{keyMessageID}, fields...)
 }
 
+//go:noinline
 func (opsMessageFile) Destroy(ctx context.Context, db sqlite.DB, keyMessageID int64) (MessageFile, error) {
 	return storeMessageFile.Destroy(ctx, db, keyMessageID)
 }
@@ -1498,18 +1526,22 @@ func (opsMessage) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope a
 	return storeMessage.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
+//go:noinline
 func (opsMessage) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Message]) (Message, error) {
 	return storeMessage.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsMessage) Find(ctx context.Context, db sqlite.DB, keyID int64) (Message, error) {
 	return storeMessage.Find(ctx, db, keyID)
 }
 
+//go:noinline
 func (opsMessage) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Message]) (Message, error) {
 	return storeMessage.Update(ctx, db, []any{keyID}, fields...)
 }
 
+//go:noinline
 func (opsMessage) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Message, error) {
 	return storeMessage.Destroy(ctx, db, keyID)
 }
@@ -1721,18 +1753,22 @@ func (opsRoom) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel
 	return storeRoom.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
+//go:noinline
 func (opsRoom) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Room]) (Room, error) {
 	return storeRoom.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsRoom) Find(ctx context.Context, db sqlite.DB, keyID int64) (Room, error) {
 	return storeRoom.Find(ctx, db, keyID)
 }
 
+//go:noinline
 func (opsRoom) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Room]) (Room, error) {
 	return storeRoom.Update(ctx, db, []any{keyID}, fields...)
 }
 
+//go:noinline
 func (opsRoom) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Room, error) {
 	return storeRoom.Destroy(ctx, db, keyID)
 }
@@ -1914,18 +1950,22 @@ func (opsVisit) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope are
 	return storeVisit.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
+//go:noinline
 func (opsVisit) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Visit]) (Visit, error) {
 	return storeVisit.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsVisit) Find(ctx context.Context, db sqlite.DB, keyID int64) (Visit, error) {
 	return storeVisit.Find(ctx, db, keyID)
 }
 
+//go:noinline
 func (opsVisit) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[Visit]) (Visit, error) {
 	return storeVisit.Update(ctx, db, []any{keyID}, fields...)
 }
 
+//go:noinline
 func (opsVisit) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (Visit, error) {
 	return storeVisit.Destroy(ctx, db, keyID)
 }
@@ -2089,18 +2129,22 @@ func (opsWebhookDelivery) Key(keyID int64) record.Key[WebhookDelivery] {
 	return record.NewKey[WebhookDelivery](arel.Arg("", "INTEGER", keyID))
 }
 
+//go:noinline
 func (opsWebhookDelivery) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[WebhookDelivery]) (WebhookDelivery, error) {
 	return storeWebhookDelivery.Create(ctx, db, fields...)
 }
 
+//go:noinline
 func (opsWebhookDelivery) Find(ctx context.Context, db sqlite.DB, keyID int64) (WebhookDelivery, error) {
 	return storeWebhookDelivery.Find(ctx, db, keyID)
 }
 
+//go:noinline
 func (opsWebhookDelivery) Update(ctx context.Context, db sqlite.DB, keyID int64, fields ...record.Assignment[WebhookDelivery]) (WebhookDelivery, error) {
 	return storeWebhookDelivery.Update(ctx, db, []any{keyID}, fields...)
 }
 
+//go:noinline
 func (opsWebhookDelivery) Destroy(ctx context.Context, db sqlite.DB, keyID int64) (WebhookDelivery, error) {
 	return storeWebhookDelivery.Destroy(ctx, db, keyID)
 }

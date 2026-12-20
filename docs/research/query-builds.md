@@ -40,6 +40,47 @@ The [Campfire chat compilation](../../bin/bench-compile) took 2.726,
 137,464 symbols in 65.4 MB. That measurement recompiles the entire
 package, including its generated records, without linking or running tests.
 
+### One package per resource
+
+At `1ef56a2b` the compact scaffold from `dc18a647` put the product
+input and controller in `domain/product` and `web/controllers/products`.
+The request test still registered all 40 resources. On the same Apple M5
+Pro, the command above gave these results with two Go workers.
+
+| Engine | Warm edits in seconds | Median | Peak warm RSS |
+| --- | --- | ---: | ---: |
+| SQLite | 3.183, 2.098, 2.070, 2.123, 2.098 | 2.098 s | 1184 MB |
+| PostgreSQL | 3.530, 2.109, 2.109, 2.073, 2.127 | 2.109 s | 1184 MB |
+
+### Inlining generated database calls
+
+Compiling a separate package that called `Products.Find(ctx, db, id)`
+produced a 5.815 MB archive. The same probe calling
+`Products.Where(Products.ID.Eq(id)).First(ctx, db)` produced 1.730 MB.
+The first archive contained 1,344 symbols matching `arel.(*Expr[` and
+261 matching `core.(*StoreFor[`. The second contained neither.
+
+For the SQLite shop, preventing inlining of the five generated row
+operations reduced the Find archive to 1.741 MB and removed both groups
+of symbols. The product input archive fell from 6.27 to 2.19 MB and the
+controller from 11.75 to 7.71 MB. An alternative using a typed interface
+for the write operations left the input at 2.58 MB and the controller at
+8.06 MB. It also increased the domain archive from 199 to 216 MB.
+
+Compact records emit `//go:noinline` on Create, Find, Update, Destroy and
+Touch when present. The compiler keeps the store implementation inside
+the records package. The default generator and the operations themselves
+are unchanged. Inspect a generated shop with these commands.
+
+```sh
+for pkg in ./domain ./domain/product ./web/controllers/products; do
+  archive=$(go list -export -f '{{.Export}}' "$pkg")
+  wc -c "$archive"
+  go tool nm "$archive" | grep -Fc 'arel.(*Expr['
+  go tool nm "$archive" | grep -Fc 'core.(*StoreFor['
+done
+```
+
 ### Diagnosing the shop rebuild
 
 A diagnostic SQLite edit with Go's action graph enabled attributed
