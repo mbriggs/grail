@@ -92,6 +92,43 @@ async function checkCode(page, path, response) {
   return blocks
 }
 
+async function checkSectionLinks(page, origin) {
+  const guide = origin+"/guides/queries"
+  const sections = page.locator("aside nav")
+  const active = sections.locator('a[aria-current="location"]')
+  const check = async hash => {
+    await sections.locator(`a[href="${hash}"][aria-current="location"]`).waitFor()
+    assert.equal(await active.count(),1)
+    assert.equal(await page.locator('details nav [aria-current="location"]').getAttribute("href"),hash)
+  }
+  await page.goto(guide+"#batches")
+  await check("#batches")
+  const entries = await page.evaluate(()=>history.length)
+  const link = sections.locator('[href="#index"]')
+  await link.focus()
+  await page.locator("article h2#test").evaluate(h=>h.scrollIntoView())
+  await check("#test")
+  assert.equal(page.url(),guide+"#batches")
+  assert.equal(await page.evaluate(()=>history.length),entries)
+  assert.ok(await link.evaluate(a=>a===document.activeElement))
+  await page.keyboard.press("Enter")
+  await check("#index")
+  await sections.locator('[href="#transaction"]').click()
+  await check("#transaction")
+  await page.evaluate(()=>scrollTo(0,0))
+  await active.waitFor({state:"detached"})
+  await page.setViewportSize({width:1280,height:350})
+  await page.goto(origin+"/guides/forms#optional-file")
+  await check("#optional-file")
+  assert.ok(await active.evaluate(a=>{
+    const name=document.createRange()
+    name.selectNodeContents(a)
+    const link=name.getBoundingClientRect(), menu=a.closest("aside").getBoundingClientRect()
+    return menu.top<=link.top && link.bottom<=menu.bottom
+  }),"the marked link should stay visible in a short window")
+  await page.setViewportSize({width:1280,height:800})
+}
+
 // Visit every page the site claims is ready to read.
 export async function readSite(browser, origin) {
   await checkInitialTheme(browser, origin)
@@ -162,6 +199,7 @@ export async function readSite(browser, origin) {
       assert.ok(await logo.evaluate(img=>img.complete && img.naturalWidth>0))
     }
   }
+  await checkSectionLinks(page, origin)
   await page.goto(origin+"/api")
   const packages = await page.locator(".packages section").evaluateAll(rows => rows.map(row => [
     row.querySelector("h2 a").href.split("github.com/mbriggs/grail/")[1],

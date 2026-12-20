@@ -67,8 +67,13 @@ body:has(.hero) :is(.bar,footer){max-width:1100px}
 .chapters,aside{position:sticky;top:2.5rem;max-height:85vh;overflow:auto;color:var(--muted);font-size:.94rem}
 .label,.chapters .label{display:block;color:var(--warm);margin:0 0 .8rem}
 .chapters a,aside a,details a{display:block;padding:.46rem .8rem;line-height:1.45}
-aside a,.chapters .label{padding-left:0}
+aside{margin-left:-.8rem}
+aside .label{padding-left:.8rem}
+.chapters .label{padding-left:0}
 .chapters [aria-current]{background:var(--tint);border-radius:6px;color:var(--ink);font-weight:600}
+.reader a[aria-current="location"]{position:relative;color:var(--ink)}
+.reader a[aria-current="location"]::before{content:"";position:absolute;inset:.5rem auto .5rem 0;border-left:3px solid var(--gold)}
+.chapters a:focus-visible,aside a:focus-visible{outline-offset:-3px}
 details{display:none}summary{cursor:pointer}
 article p{ text-wrap:pretty }
 article{font-size:1.125rem;line-height:1.6;overflow-wrap:anywhere}

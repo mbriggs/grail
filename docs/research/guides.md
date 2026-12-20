@@ -32,6 +32,12 @@ failed TestPublishedPages. The browser reads commands and code from the
 rendered chapters. It substitutes temporary project destinations and
 private database URLs. It uses the checkout under test instead of cloning.
 
+Rails marks the current section in `guides/assets/javascripts/guides.js`.
+Grail uses the same heading IDs for both menus. Chromium, WebKit and
+Firefox followed a deep link, scrolled past it without changing focus
+or history and reached a short final section. At 350 px high, the forms
+guide also had to scroll its own menu to keep the label visible.
+
 The application renders the catalog once at startup with Grail’s typed
 standalone layouts and embedded files. It avoids a separate output tree
 and per-request Markdown rendering. Development rebuilds from disk. Measure

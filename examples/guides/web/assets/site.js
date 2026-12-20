@@ -1,13 +1,20 @@
 import highlight from "./syntax.js"
 import "./search.js"
 
-const current = document.querySelector(".chapters [aria-current]")
-if (current) {
-  const nav = current.parentElement
-  if (current.offsetTop + current.offsetHeight > nav.clientHeight) {
-    nav.scrollTop = current.offsetTop - nav.clientHeight / 2
+// Scroll only the sidebar. Leave keyboard navigation in the reader's hands.
+function revealCurrent(nav) {
+  const link = nav.querySelector("[aria-current]")
+  if (!link || nav.matches(":focus-within")) return
+  const top = link.offsetTop - nav.scrollTop
+  if (top < 0 || top + link.offsetHeight > nav.clientHeight) {
+    nav.scrollTop = link.offsetTop - nav.clientHeight / 2
   }
 }
+const sidebars = new ResizeObserver(entries => {
+  for (const entry of entries) revealCurrent(entry.target)
+})
+for (const nav of document.querySelectorAll(".chapters, aside")) sidebars.observe(nav)
+
 const narrow = matchMedia("(max-width: 760px)")
 function allowScrolling(block) {
   if (block.scrollWidth > block.clientWidth) block.tabIndex = 0
@@ -69,3 +76,29 @@ for (const code of document.querySelectorAll("pre code")) {
 const blocks = document.querySelectorAll("pre")
 blocks.forEach(allowScrolling)
 document.fonts.ready.then(() => blocks.forEach(allowScrolling))
+
+// Both tables of contents point to the same headings. Mark the section
+// being read without changing focus, the address bar or browser history.
+const headings = [...document.querySelectorAll(".reader article h2[id]")]
+if (headings.length) {
+  const links = document.querySelectorAll("aside nav a, article details nav a")
+  let marked
+  function markSection() {
+    let heading = headings.findLast(h => h.getBoundingClientRect().top <= 100)
+    // The last section may be too short to reach the top of the window.
+    if (scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 1) {
+      heading = headings.find(h => "#" + h.id === location.hash && h.getBoundingClientRect().top >= 0) || headings.at(-1)
+    }
+    if (heading === marked) return
+    marked = heading
+    for (const link of links) {
+      if (heading && link.hash === "#" + heading.id) link.setAttribute("aria-current", "location")
+      else link.removeAttribute("aria-current")
+    }
+    revealCurrent(document.querySelector("aside"))
+  }
+  addEventListener("scroll", markSection, {passive:true})
+  addEventListener("hashchange", markSection)
+  new ResizeObserver(markSection).observe(document.querySelector(".reader article"))
+  markSection()
+}
