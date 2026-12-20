@@ -512,7 +512,34 @@ func TestBrowserLogin(t *testing.T) {
 	if err := accounts.UpdateSettings(t.Context(), db, 1, accounts.Settings{Name: &name}); err != nil {
 		t.Fatal(err)
 	}
-	runRoomBrowser(t, db, "login", browserInbox(t, db, "ada@example.org", "/session/password_resets/"))
+	inbox := browserInbox(t, db, "ada@example.org", "/session/password_resets/")
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// WebKit omits custom headers on the redirect. Capture each reset
+	// response independently of the worker that delivers its email.
+	var resetID atomic.Pointer[string]
+	handler := app.Handler
+	app.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		handler.ServeHTTP(w, r)
+		if r.Method == http.MethodPost && r.URL.Path == "/session/password_resets" {
+			id := w.Header().Get("X-Request-ID")
+			if resetID.Swap(&id) != nil {
+				t.Error("previous reset request was not checked")
+			}
+		}
+	})
+	probe := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		id := resetID.Swap(nil)
+		if id == nil || *id == "" {
+			http.Error(w, "missing reset request ID", http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("X-Request-ID", *id)
+	}))
+	defer probe.Close()
+	runBrowser(t, app, "login", inbox, probe.URL)
 	if count, err := accounts.Sessions.Where(accounts.Sessions.UserID.Eq(1)).Count(t.Context(), db); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}

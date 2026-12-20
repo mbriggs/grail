@@ -105,9 +105,15 @@ try {
     await tab.getByLabel("Email address").fill("ada@example.org")
     const submission = tab.waitForResponse(r => r.request().method() === "POST" && r.url() === url + "/session/password_resets")
     await tab.getByRole("button",{name:"Email me a link"}).click()
-    const requestID = (await submission).headers()["x-request-id"]
-    assert.ok(requestID)
+    const response = await submission
+    assert.equal(response.status(),302)
     await tab.getByText(/Check your email/).waitFor()
+    const observed = await tab.request.get(process.argv[4])
+    assert.equal(observed.status(),200)
+    const requestID = observed.headers()["x-request-id"]
+    assert.ok(requestID)
+    const browserID = await response.headerValue("x-request-id")
+    if (browser.browserType().name() !== "webkit" || browserID !== null) assert.equal(browserID,requestID)
     assert.equal(await tab.getByRole("status").filter({hasText:"Check your email"}).count(),1)
     await tab.locator(".flash img[src$='/check.svg']").evaluate(img => img.decode())
     const mail = await tab.request.post(process.argv[3])
