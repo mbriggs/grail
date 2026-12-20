@@ -1,0 +1,146 @@
+==================
+Nested branches and empty collection
+==================
+{% for row in data.Rows %}{% if !row.Hidden && (len(row.Items) > 0 || row.Tag != nil) %}{{row.Name}}{% else if row.Other %}x{% else %}y{% end %}{% else %}empty{% end %}
+---
+
+(template
+  (for_block
+    (identifier)
+    (selector
+      (identifier)
+      (identifier))
+    (if_block
+      (binary_expression
+        (negation
+          (selector
+            (identifier)
+            (identifier)))
+        (parenthesized_expression
+          (binary_expression
+            (binary_expression
+              (call
+                (identifier)
+                (arguments
+                  (selector
+                    (identifier)
+                    (identifier))))
+              (number))
+            (binary_expression
+              (selector
+                (identifier)
+                (identifier))
+              (nil)))))
+      (output
+        (selector
+          (identifier)
+          (identifier)))
+      (else_if_tag
+        (selector
+          (identifier)
+          (identifier)))
+      (text)
+      (else_tag)
+      (text)
+      (end))
+    (else_tag)
+    (text)
+    (end)))
+
+==================
+Partial and block parameters
+==================
+{% render "layout", data do %}{% view.Form(data) do |form, field| %}{% render "field", form.Input(field) %}{% yield %}{% end %}{% end %}
+---
+
+(template
+  (render_block
+    (string)
+    (identifier)
+    (helper_block
+      (call
+        (selector
+          (identifier)
+          (identifier))
+        (arguments
+          (identifier)))
+      (parameters
+        (identifier)
+        (identifier))
+      (render
+        (string)
+        (call
+          (selector
+            (identifier)
+            (identifier))
+          (arguments
+            (identifier))))
+      (yield)
+      (end))
+    (end)))
+
+==================
+Quoted delimiters and literal braces
+==================
+<style>a { color: red }</style>{{ view.Label("a\"}}", `}}`) }}{% if view.Is("%}") %}ok{% end %}
+---
+
+(template
+  (text)
+  (text)
+  (text)
+  (output
+    (call
+      (selector
+        (identifier)
+        (identifier))
+      (arguments
+        (string)
+        (string))))
+  (if_block
+    (call
+      (selector
+        (identifier)
+        (identifier))
+      (arguments
+        (string)))
+    (text)
+    (end)))
+
+==================
+Unclosed branch
+:error
+==================
+{% if data.Active %}<p>
+---
+
+(template)
+
+==================
+Partials without input
+==================
+{% render "frame" do %}{% render "logo" %}{% end %}
+---
+
+(template
+  (render_block
+    (string)
+    (render
+      (string))
+    (end)))
+
+==================
+Decimal comparisons
+==================
+{% if data >= 10 && data <= 20 %}a{% else if data < 5 %}b{% end %}
+---
+
+(template
+  (if_block
+    (binary_expression
+      (binary_expression (identifier) (number))
+      (binary_expression (identifier) (number)))
+    (text)
+    (else_if_tag (binary_expression (identifier) (number)))
+    (text)
+    (end)))

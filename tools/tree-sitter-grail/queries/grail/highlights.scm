@@ -1,0 +1,17 @@
+; Keep template captures visible inside HTML strings and other injected spans.
+((identifier) @variable (#set! priority 110))
+((selector member: (identifier) @variable.member) (#set! priority 111))
+((call function: (identifier) @function.call) (#set! priority 112))
+((call function: (selector member: (identifier) @function.method.call)) (#set! priority 112))
+((parameters (identifier) @variable.parameter) (#set! priority 111))
+((string) @string (#set! priority 110))
+((number) @number (#set! priority 110))
+((nil) @constant.builtin (#set! priority 110))
+
+(["{{" "}}" "{%" "%}"] @punctuation.special (#set! priority 110))
+(["(" ")" "|"] @punctuation.bracket (#set! priority 110))
+(["." ","] @punctuation.delimiter (#set! priority 110))
+(["!" "&&" "||" "==" "!=" ">" "<" ">=" "<="] @operator (#set! priority 110))
+(["if" "else"] @keyword.conditional (#set! priority 110))
+(["for" "in"] @keyword.repeat (#set! priority 110))
+(["render" "yield" "do" "end"] @keyword (#set! priority 110))

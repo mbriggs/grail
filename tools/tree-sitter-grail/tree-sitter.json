@@ -1,0 +1,11 @@
+{
+  "grammars": [
+    {
+      "name": "grail",
+      "scope": "source.grail",
+      "file-types": ["grail"],
+      "highlights": "queries/grail/highlights.scm"
+    }
+  ],
+  "metadata": { "version": "0.1.0" }
+}
