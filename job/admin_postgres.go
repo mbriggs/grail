@@ -121,7 +121,11 @@ func RecurringTasks(ctx context.Context, db record.DB) ([]TaskStatus, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[TaskStatus])
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (TaskStatus, error) {
+		var task TaskStatus
+		scanErr := row.Scan(&task.Key, &task.Dynamic, &task.Schedule, &task.Queue, &task.Priority, &task.NextRun, &task.LastRun)
+		return task, scanErr
+	})
 }
 
 // DispatchNext admits up to size due concurrency-limited jobs and recovers

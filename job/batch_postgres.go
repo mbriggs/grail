@@ -311,7 +311,11 @@ func Batches(ctx context.Context, db record.DB, before BatchID, size int) ([]Bat
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[BatchSummary])
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (BatchSummary, error) {
+		var b BatchSummary
+		scanErr := row.Scan(&b.ID, &b.Total, &b.Pending, &b.Completed, &b.Failed, &b.FinishedAt, &b.CallbackError, &b.AwaitingProducer)
+		return b, scanErr
+	})
 }
 
 // BatchMaintenance starts a sweep on first use and at most once per minute

@@ -29,7 +29,12 @@ func Processes(ctx context.Context, db record.DB) ([]ProcessStatus, error) {
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[ProcessStatus])
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ProcessStatus, error) {
+		var p ProcessStatus
+		scanErr := row.Scan(&p.ID, &p.Supervisor, &p.Name, &p.Kind, &p.Hostname, &p.PID, &p.Concurrency, &p.Active,
+			&p.StartedAt, &p.HeartbeatAt, &p.ExpiresAt, &p.Expired, &p.Dispatcher)
+		return p, scanErr
+	})
 }
 
 // PruneProcesses removes one page of stale registrations. Claims are fenced

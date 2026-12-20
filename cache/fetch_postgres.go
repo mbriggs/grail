@@ -43,7 +43,11 @@ func (p Postgres) inspect(ctx context.Context, key string, options FetchOptions)
 	if err != nil {
 		return refreshState{}, err
 	}
-	entry, err := pgx.CollectExactlyOneRow(rows, pgx.RowToStructByPos[refreshState])
+	entry, err := pgx.CollectExactlyOneRow(rows, func(row pgx.CollectableRow) (refreshState, error) {
+		var state refreshState
+		scanErr := row.Scan(&state.Value, &state.Refreshing, &state.Expired)
+		return state, scanErr
+	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return refreshState{}, nil
 	}
