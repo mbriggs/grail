@@ -24,7 +24,7 @@ func TestUnreadTransitions(t *testing.T) {
 		t.Fatal(err)
 	}
 	var until int64
-	if err := db.QueryRowContext(t.Context(), "SELECT present_until FROM visits WHERE id=?", visit.ID).Scan(&until); err != nil {
+	if err := db.QueryRowContext(ctx, "SELECT present_until FROM visits WHERE id=?", visit.ID).Scan(&until); err != nil {
 		t.Fatal(err)
 	}
 	log := cable.SQLite{DB: db}
@@ -43,10 +43,10 @@ func TestUnreadTransitions(t *testing.T) {
 				for _, behind := range []bool{false, true} {
 					for _, offset := range []int64{-1, 0, 1} {
 						run(fmt.Sprintf("%s/%s/%d/%t/%d", kind, mode, sender, behind, offset), func(t *testing.T) {
-							if _, err := db.ExecContext(t.Context(), "UPDATE rooms SET type=?", kind); err != nil {
+							if _, err := db.ExecContext(ctx, "UPDATE rooms SET type=?", kind); err != nil {
 								t.Fatal(err)
 							}
-							if _, err := db.ExecContext(t.Context(), "UPDATE memberships SET unread_at=CASE WHEN ? THEN 7 END, involvement=? WHERE user_id=1", behind, mode); err != nil {
+							if _, err := db.ExecContext(ctx, "UPDATE memberships SET unread_at=CASE WHEN ? THEN 7 END, involvement=? WHERE user_id=1", behind, mode); err != nil {
 								t.Fatal(err)
 							}
 							before := head()
@@ -65,7 +65,7 @@ func TestUnreadTransitions(t *testing.T) {
 								before++
 							}
 							var got sql.NullInt64
-							if err := db.QueryRowContext(t.Context(), "SELECT unread_at FROM memberships WHERE user_id=1").Scan(&got); err != nil {
+							if err := db.QueryRowContext(ctx, "SELECT unread_at FROM memberships WHERE user_id=1").Scan(&got); err != nil {
 								t.Fatal(err)
 							}
 							if got != want || head() != before {

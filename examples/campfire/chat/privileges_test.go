@@ -60,7 +60,7 @@ func TestMessagePrivileges(t *testing.T) {
 	}
 	role := func(name string) accounts.Viewer {
 		t.Helper()
-		if _, err := db.ExecContext(t.Context(), "UPDATE users SET role=? WHERE id=1", name); err != nil {
+		if _, err := db.ExecContext(ctx, "UPDATE users SET role=? WHERE id=1", name); err != nil {
 			t.Fatal(err)
 		}
 		v, err := accounts.CurrentViewer(ctx, db, token)

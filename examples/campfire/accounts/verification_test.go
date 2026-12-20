@@ -44,7 +44,7 @@ func TestInvitationRecheck(t *testing.T) {
 	if _, execErr := db.ExecContext(t.Context(), "UPDATE accounts SET verify_email_addresses=1"); execErr != nil {
 		t.Fatal(execErr)
 	}
-	if session, joinErr := invites.Join(ctx, db, invite.Code, "", input); joinErr != ErrRegistration || session != "" {
+	if session, joinErr := invites.Join(ctx, db, invite.Code, "", input); !errors.Is(joinErr, ErrRegistration) || session != "" {
 		t.Fatal("ignored verification requirement", joinErr)
 	}
 	proof, err := invites.invitations.EncryptURL(verification{input.Email, invite.Code}, time.Now().Add(time.Hour))

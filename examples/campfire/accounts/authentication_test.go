@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -21,8 +22,11 @@ func TestSessionCredentialFence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, change := range []string{"password_digest='changed'", "email_address='changed@example.org'", "status='banned'", "status='deactivated'", "role='bot'"} {
-		t.Run(change, func(t *testing.T) {
+	for _, change := range []sqlite.Assignment[User]{
+		Users.PasswordDigest.Set("changed"), Users.EmailAddress.Set("changed@example.org"),
+		Users.Status.Set("banned"), Users.Status.Set("deactivated"), Users.Role.Set("bot"),
+	} {
+		t.Run(fmt.Sprintf("%s='%v'", change.Name(), change.Value()), func(t *testing.T) {
 			ctx := t.Context()
 			db, previous := presenceDB(t)
 			checked, err := Users.Find(ctx, db, 2)
@@ -36,8 +40,8 @@ func TestSessionCredentialFence(t *testing.T) {
 			if email, resetEmailErr := links.ResetEmail(ctx, db, link); resetEmailErr != nil || email != checked.Email() {
 				t.Fatal("expected a working reset link before the change", resetEmailErr)
 			}
-			if _, execErr := db.ExecContext(ctx, "UPDATE users SET "+change+" WHERE id=2"); execErr != nil {
-				t.Fatal(execErr)
+			if _, updateErr := Users.Update(ctx, db, 2, change); updateErr != nil {
+				t.Fatal(updateErr)
 			}
 			if email, resetEmailErr := links.ResetEmail(ctx, db, link); email != "" || !errors.Is(resetEmailErr, signed.ErrInvalid) {
 				t.Fatal("stale link still revealed an address", resetEmailErr)
@@ -113,7 +117,7 @@ func TestSessionActivity(t *testing.T) {
 			race := activityRace{db, func() {
 				writes++
 				if tc.change == "" {
-					other := WithDevice(t.Context(), "8.8.8.8", "winner")
+					other := WithDevice(ctx, "8.8.8.8", "winner")
 					if _, currentViewerErr := currentViewer(other, db, token, due); currentViewerErr != nil {
 						t.Fatal(currentViewerErr)
 					}

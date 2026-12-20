@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -12,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/calendar"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 )
 
@@ -217,7 +219,7 @@ func TestAccountMailAddressChange(t *testing.T) {
 	}
 	const old, current = "ada@example.org", "new@example.org"
 	for _, raw := range []string{"bad\xff@example.org", strings.Repeat("Ⱥ", 323) + "@example.org", "Ada <ada@example.org>"} {
-		if err := RequestVerification(ctx, db, invite.Code, raw); err != ErrRegistration {
+		if err := RequestVerification(ctx, db, invite.Code, raw); !errors.Is(err, ErrRegistration) {
 			t.Fatalf("expected invalid verification recipient, got %v", err)
 		}
 	}
@@ -303,8 +305,8 @@ INSERT INTO logos(account_id,version,large,small) VALUES(1,'updated',x'01',x'02'
 }
 
 func TestResetDeliveryChange(t *testing.T) {
-	for _, change := range []string{"email_address='new@example.org'", "password_digest='changed'"} {
-		t.Run(change, func(t *testing.T) {
+	for _, change := range []sqlite.Assignment[User]{Users.EmailAddress.Set("new@example.org"), Users.PasswordDigest.Set("changed")} {
+		t.Run(fmt.Sprintf("%s='%v'", change.Name(), change.Value()), func(t *testing.T) {
 			ctx := t.Context()
 			db, _ := presenceDB(t)
 			links, err := NewMailLinks(strings.Repeat("ab", 32))
@@ -322,8 +324,8 @@ func TestResetDeliveryChange(t *testing.T) {
 				Deliver: func(ctx context.Context, m mailer.Message) error {
 					// The first message is in flight when the credentials change.
 					sent = append(sent, m)
-					_, execErr := db.ExecContext(ctx, "UPDATE users SET "+change+" WHERE id=1")
-					return execErr
+					_, updateErr := Users.Update(ctx, db, 1, change)
+					return updateErr
 				},
 			}
 			poll, err := worker.Poll(db, links)

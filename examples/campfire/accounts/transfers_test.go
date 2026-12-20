@@ -6,6 +6,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestTransfer(t *testing.T) {
@@ -18,7 +20,7 @@ func TestTransfer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, opErr := AcceptTransfer(ctx, db, token+"!", previous); opErr != ErrUnauthorized {
+	if _, opErr := AcceptTransfer(ctx, db, token+"!", previous); !errors.Is(opErr, ErrUnauthorized) {
 		t.Fatal(opErr)
 	}
 	if _, execErr := db.ExecContext(t.Context(), "UPDATE users SET name='changed', email_address='updated@example.org' WHERE id=2"); execErr != nil {
@@ -31,7 +33,7 @@ func TestTransfer(t *testing.T) {
 	if id, resumeErr := Resume(ctx, db, next); resumeErr != nil || id != 2 {
 		t.Fatal(id, resumeErr)
 	}
-	if _, opErr := Resume(ctx, db, previous); opErr != ErrUnauthorized {
+	if _, opErr := Resume(ctx, db, previous); !errors.Is(opErr, ErrUnauthorized) {
 		t.Fatal("old session survived", opErr)
 	}
 	if _, acceptTransferErr := AcceptTransfer(ctx, db, token, ""); acceptTransferErr != nil {
@@ -40,7 +42,7 @@ func TestTransfer(t *testing.T) {
 	if _, execErr := db.ExecContext(t.Context(), "UPDATE users SET password_digest='changed' WHERE id=2"); execErr != nil {
 		t.Fatal(execErr)
 	}
-	if _, opErr := AcceptTransfer(ctx, db, token, ""); opErr != ErrUnauthorized {
+	if _, opErr := AcceptTransfer(ctx, db, token, ""); !errors.Is(opErr, ErrUnauthorized) {
 		t.Fatal("old password", opErr)
 	}
 	fresh, err := TransferToken(ctx, db, 1, 2)
@@ -53,13 +55,13 @@ func TestTransfer(t *testing.T) {
 	if _, err := db.ExecContext(t.Context(), "UPDATE users SET status='deactivated' WHERE id=2"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := AcceptTransfer(ctx, db, fresh, ""); err != ErrUnauthorized {
+	if _, err := AcceptTransfer(ctx, db, fresh, ""); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("inactive recipient", err)
 	}
 }
 
 func TestTransferRecheck(t *testing.T) {
-	for _, change := range []string{"password_digest='changed'", "status='banned'"} {
+	for _, change := range []sqlite.Assignment[User]{Users.PasswordDigest.Set("changed"), Users.Status.Set("banned")} {
 		db, previous := presenceDB(t)
 		ctx := t.Context()
 		token, err := TransferToken(ctx, db, 2, 2)
@@ -78,11 +80,11 @@ func TestTransferRecheck(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.ExecContext(t.Context(), "UPDATE users SET "+change+" WHERE id=2"); err != nil {
-			t.Fatal(err)
+		if _, updateErr := Users.Update(ctx, db, 2, change); updateErr != nil {
+			t.Fatal(updateErr)
 		}
-		if _, err := redeem(ctx, db, links, user, token, previous); err != ErrUnauthorized {
-			t.Fatal(change, err)
+		if _, redeemErr := redeem(ctx, db, links, user, token, previous); !errors.Is(redeemErr, ErrUnauthorized) {
+			t.Fatal(change.Name(), redeemErr)
 		}
 		if id, err := Resume(ctx, db, previous); err != nil || id != 1 {
 			t.Fatal("lost previous session", id, err)
@@ -120,7 +122,7 @@ func TestTransferExpiry(t *testing.T) {
 			t.Fatal(err)
 		}
 		time.Sleep(time.Second)
-		if _, err := redeem(ctx, db, links, user, token, previous); err != ErrUnauthorized {
+		if _, err := redeem(ctx, db, links, user, token, previous); !errors.Is(err, ErrUnauthorized) {
 			t.Fatal("expired during write", err)
 		}
 		if id, err := Resume(ctx, db, previous); err != nil || id != 1 {
@@ -129,7 +131,7 @@ func TestTransferExpiry(t *testing.T) {
 		if n, err := Sessions.Count(ctx, db); err != nil || n != 2 {
 			t.Fatal(n, err)
 		}
-		if _, err := AcceptTransfer(ctx, db, token, previous); err != ErrUnauthorized {
+		if _, err := AcceptTransfer(ctx, db, token, previous); !errors.Is(err, ErrUnauthorized) {
 			t.Fatal("expired", err)
 		}
 	})
