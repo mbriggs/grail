@@ -5,7 +5,7 @@
 //
 // Usage:
 //
-//	go run ./tools/crap [--config .crap.toml] [--coverprofile cover.out] [--threshold 30.0]
+//	go run ./tools/crap [--config .crap.toml] [--coverprofile cover.out] [--threshold 15.0]
 //	                  [--fail-above] [--uncovered-hints] [--top N] [--strict-allow]
 //	                  [--include-nested] [--zero-cov]
 package main
@@ -13,6 +13,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"flag"
@@ -102,7 +103,7 @@ func run(args []string, out io.Writer) error {
 	fsFlags := flag.NewFlagSet("go-crap", flag.ContinueOnError)
 	cfgPath := fsFlags.String("config", ".crap.toml", "path to CRAP config file (optional)")
 	coverPath := fsFlags.String("coverprofile", "", "existing go test -coverprofile output (runs go test if omitted)")
-	thresholdFlag := fsFlags.Float64("threshold", -1, "CRAP threshold override (default 30.0 or config value)")
+	thresholdFlag := fsFlags.Float64("threshold", -1, "CRAP threshold override (default 15.0 or config value)")
 	fsFlags.BoolVar(&opts.failAbove, "fail-above", false, "exit 1 if any non-allowlisted function exceeds threshold")
 	uncoveredHints := fsFlags.Bool("uncovered-hints", false, "show uncovered line spans for failing functions")
 	fsFlags.BoolVar(&opts.strictAllow, "strict-allow", false, "exit 1 if any allowlist entry no longer exceeds threshold or does not match")
@@ -123,21 +124,8 @@ func run(args []string, out io.Writer) error {
 		return err
 	}
 
-	cfg := config{
-		threshold: 30.0,
-		missing:   "pessimistic",
-	}
-	resolvedCfgPath := *cfgPath
-	if !filepath.IsAbs(resolvedCfgPath) {
-		resolvedCfgPath = filepath.Join(root, resolvedCfgPath)
-	}
-	if _, err := os.Stat(resolvedCfgPath); err == nil {
-		loaded, loadErr := parseConfigFile(resolvedCfgPath)
-		if loadErr != nil {
-			return fmt.Errorf("parsing %s: %w", resolvedCfgPath, loadErr)
-		}
-		cfg = loaded
-	} else if !os.IsNotExist(err) || *cfgPath != ".crap.toml" {
+	cfg, err := loadConfig(root, *cfgPath)
+	if err != nil {
 		return err
 	}
 	if *thresholdFlag >= 0 {
@@ -162,12 +150,16 @@ func run(args []string, out io.Writer) error {
 		}
 	}
 
+	return scoreProfile(out, root, modPath, profileFile, cfg, opts, *includeNested)
+}
+
+func scoreProfile(out io.Writer, root, modPath, profileFile string, cfg config, opts reportOptions, includeNested bool) error {
 	blocksByFile, err := parseCoverProfile(profileFile, modPath)
 	if err != nil {
 		return err
 	}
 
-	funcs, err := scanModuleFuncs(root, cfg.exclude, *includeNested)
+	funcs, err := scanModuleFuncs(root, cfg.exclude, includeNested)
 	if err != nil {
 		return err
 	}
@@ -178,7 +170,28 @@ func run(args []string, out io.Writer) error {
 	return report(out, funcs, cfg, opts)
 }
 
-func report(out io.Writer, funcs []funcScore, cfg config, opts reportOptions) error {
+func loadConfig(root, cfgPath string) (config, error) {
+	cfg := config{
+		threshold: 15.0,
+		missing:   "pessimistic",
+	}
+	resolvedCfgPath := cfgPath
+	if !filepath.IsAbs(resolvedCfgPath) {
+		resolvedCfgPath = filepath.Join(root, resolvedCfgPath)
+	}
+	if _, err := os.Stat(resolvedCfgPath); err == nil {
+		loaded, loadErr := parseConfigFile(resolvedCfgPath)
+		if loadErr != nil {
+			return config{}, fmt.Errorf("parsing %s: %w", resolvedCfgPath, loadErr)
+		}
+		cfg = loaded
+	} else if !os.IsNotExist(err) || cfgPath != ".crap.toml" {
+		return config{}, err
+	}
+	return cfg, nil
+}
+
+func applyAllowlist(funcs []funcScore, cfg config) []string {
 	allowExceeded := make(map[string]bool, len(cfg.allow))
 
 	for i := range funcs {
@@ -193,22 +206,23 @@ func report(out io.Writer, funcs []funcScore, cfg config, opts reportOptions) er
 		}
 	}
 
-	sort.Slice(funcs, func(i, j int) bool {
-		if funcs[i].crap != funcs[j].crap {
-			return funcs[i].crap > funcs[j].crap
+	var staleAllow []string
+	for _, entry := range cfg.allow {
+		if !allowExceeded[entry] {
+			staleAllow = append(staleAllow, entry)
 		}
-		if funcs[i].cc != funcs[j].cc {
-			return funcs[i].cc > funcs[j].cc
-		}
-		if funcs[i].file != funcs[j].file {
-			return funcs[i].file < funcs[j].file
-		}
-		if funcs[i].startLine != funcs[j].startLine {
-			return funcs[i].startLine < funcs[j].startLine
-		}
-		return funcs[i].startCol < funcs[j].startCol
-	})
+	}
 
+	return staleAllow
+}
+
+func compareScores(a, b funcScore) int {
+	return cmp.Or(cmp.Compare(b.crap, a.crap), cmp.Compare(b.cc, a.cc), cmp.Compare(a.file, b.file), cmp.Compare(a.startLine, b.startLine), cmp.Compare(a.startCol, b.startCol))
+}
+
+func report(out io.Writer, funcs []funcScore, cfg config, opts reportOptions) error {
+	staleAllow := applyAllowlist(funcs, cfg)
+	slices.SortFunc(funcs, compareScores)
 	var violations []funcScore
 	var allowlisted int
 	var zeroCov []funcScore
@@ -230,32 +244,18 @@ func report(out io.Writer, funcs []funcScore, cfg config, opts reportOptions) er
 		crapLoad += fn.crap - cfg.threshold
 	}
 
-	var staleAllow []string
-	for _, entry := range cfg.allow {
-		if !allowExceeded[entry] {
-			staleAllow = append(staleAllow, entry)
-		}
-	}
-
+	newGap := false
 	if opts.baseline != "" {
-		if err := compareUncovered(out, opts.baseline, funcs); err != nil {
+		var err error
+		newGap, err = compareUncovered(out, opts.baseline, funcs)
+		if err != nil {
 			return err
 		}
 	}
-	rowsToPrint := violations
-	switch {
-	case opts.zeroOnly:
-		rowsToPrint = zeroCov
-	case !opts.failAbove:
-		rowsToPrint = funcs
-		if opts.top <= 0 {
-			opts.top = 25
-		}
+	rowsToPrint := opts.rows(funcs, violations, zeroCov)
+	if err := printRows(out, cfg, rowsToPrint); err != nil {
+		return err
 	}
-	if opts.top > 0 && opts.top < len(rowsToPrint) {
-		rowsToPrint = rowsToPrint[:opts.top]
-	}
-	printRows(out, cfg, rowsToPrint)
 	fmt.Fprintf(out, "go-crap: %d functions, %d over %.1f (%d allowlisted), %d at 0%% cov, max %.1f, CRAP load %.1f\n",
 		len(funcs), len(violations), cfg.threshold, allowlisted, len(zeroCov), maxCrap, crapLoad)
 
@@ -265,36 +265,47 @@ func report(out io.Writer, funcs []funcScore, cfg config, opts reportOptions) er
 			return exitCodeError{code: 1}
 		}
 	}
-	if opts.failAbove && len(violations) > 0 {
+	if opts.failAbove && (newGap || len(violations) > 0) {
 		return exitCodeError{code: 1}
 	}
 	return nil
 }
 
-func printRows(out io.Writer, cfg config, rowsToPrint []funcScore) {
+func printRows(out io.Writer, cfg config, rowsToPrint []funcScore) error {
 	if len(rowsToPrint) == 0 {
-		return
+		return nil
 	}
-	fmt.Fprintf(out, "%8s  %4s  %6s  %-44s  %s\n", "CRAP", "CC", "COV", "FUNCTION", "LOCATION")
+	if _, err := fmt.Fprintf(out, "%8s  %4s  %6s  %-44s  %s\n", "CRAP", "CC", "COV", "FUNCTION", "LOCATION"); err != nil {
+		return err
+	}
 	for _, fn := range rowsToPrint {
 		tag := ""
+		if fn.crap > cfg.threshold {
+			tag = " [over threshold]"
+		}
 		if fn.allowed && fn.crap > cfg.threshold {
 			tag = " [allowed]"
 		}
-		fmt.Fprintf(out, "%8.1f  %4d  %5.1f%%  %-44s  %s:%d%s\n",
-			fn.crap, fn.cc, fn.cov*100.0, fn.symbol, fn.file, fn.startLine, tag)
+		if _, err := fmt.Fprintf(out, "%8.3f  %4d  %5.1f%%  %-44s  %s:%d%s\n",
+			fn.crap, fn.cc, fn.cov*100.0, fn.symbol, fn.file, fn.startLine, tag); err != nil {
+			return err
+		}
 		if cfg.uncoveredHints && fn.crap > cfg.threshold && len(fn.uncoveredLines) > 0 {
-			fmt.Fprintf(out, "          uncovered lines: %s\n", strings.Join(fn.uncoveredLines, ", "))
+			if _, err := fmt.Fprintf(out, "          uncovered lines: %s\n", strings.Join(fn.uncoveredLines, ", ")); err != nil {
+				return err
+			}
 		}
 	}
+	return nil
 }
 
 // Compare uncovered functions by identity. Removing an unrelated untested function
 // cannot conceal a new gap, even when the number of uncovered functions falls.
-func compareUncovered(out io.Writer, baseline string, funcs []funcScore) error {
+func compareUncovered(out io.Writer, baseline string, funcs []funcScore) (bool, error) {
+	newGap := false
 	data, err := os.ReadFile(baseline)
 	if err != nil {
-		return err
+		return false, err
 	}
 	known := map[string]int{}
 	for _, name := range strings.Fields(string(data)) {
@@ -308,6 +319,7 @@ func compareUncovered(out io.Writer, baseline string, funcs []funcScore) error {
 				fmt.Fprintf(out, "go-crap: covered this run %s\n", key)
 			}
 		} else if fn.cov == 0 {
+			newGap = true
 			fmt.Fprintf(out, "go-crap: newly uncovered %s (%s:%d)\n", key, fn.file, fn.startLine)
 		}
 	}
@@ -316,7 +328,7 @@ func compareUncovered(out io.Writer, baseline string, funcs []funcScore) error {
 			fmt.Fprintf(out, "go-crap: stale zero-baseline entry %s (missing from this build)\n", key)
 		}
 	}
-	return nil
+	return newGap, nil
 }
 
 func findModuleRoot() (string, string, error) {
@@ -502,35 +514,41 @@ func scanModuleFuncs(root string, excludes []string, includeNested bool) ([]func
 			}
 			return nil
 		}
-		if !strings.HasSuffix(d.Name(), ".go") || strings.HasSuffix(d.Name(), "_test.go") {
-			return nil
-		}
-		matched, err := build.Default.MatchFile(filepath.Dir(p), d.Name())
-		if err != nil {
-			return err
-		}
-		if !matched {
-			return nil
-		}
-		if isExcluded(slashRel, excludes) {
-			return nil
-		}
-		src, err := os.ReadFile(p)
-		if err != nil {
-			return err
-		}
-		if isGeneratedFile(src) {
-			return nil
-		}
-		fset := token.NewFileSet()
-		fileAST, err := parser.ParseFile(fset, p, src, 0)
-		if err != nil {
-			return fmt.Errorf("parsing %s: %w", slashRel, err)
-		}
-		out = append(out, fileFunctions(fset, fileAST, slashRel, src)...)
-		return nil
+		funcs, err := scanSource(p, d.Name(), slashRel, excludes)
+		out = append(out, funcs...)
+		return err
 	})
 	return out, err
+}
+
+func scanSource(p, name, slashRel string, excludes []string) ([]funcScore, error) {
+	if !strings.HasSuffix(name, ".go") || strings.HasSuffix(name, "_test.go") {
+		return nil, nil
+	}
+	matched, err := build.Default.MatchFile(filepath.Dir(p), name)
+	if err != nil {
+		return nil, err
+	}
+	if !matched {
+		return nil, nil
+	}
+	if isExcluded(slashRel, excludes) {
+		return nil, nil
+	}
+	//nolint:gosec // The source path comes from the repository walk.
+	src, err := os.ReadFile(p)
+	if err != nil {
+		return nil, err
+	}
+	if isGeneratedFile(src) {
+		return nil, nil
+	}
+	fset := token.NewFileSet()
+	fileAST, err := parser.ParseFile(fset, p, src, 0)
+	if err != nil {
+		return nil, fmt.Errorf("parsing %s: %w", slashRel, err)
+	}
+	return fileFunctions(fset, fileAST, slashRel, src), nil
 }
 
 func isGeneratedFile(src []byte) bool {
@@ -680,7 +698,7 @@ func parseConfigFile(cfgPath string) (config, error) {
 		return config{}, err
 	}
 	cfg := config{
-		threshold: 30.0,
+		threshold: 15.0,
 		missing:   "pessimistic",
 	}
 	lines := strings.Split(string(data), "\n")
@@ -704,27 +722,7 @@ func parseConfigFile(cfgPath string) (config, error) {
 		}
 		key = strings.TrimSpace(key)
 		val = strings.TrimSpace(val)
-		switch key {
-		case "threshold":
-			v, err := strconv.ParseFloat(val, 64)
-			if err != nil {
-				return config{}, fmt.Errorf("invalid threshold %q: %w", val, err)
-			}
-			if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
-				return config{}, fmt.Errorf("invalid threshold %q", val)
-			}
-			cfg.threshold = v
-		case "missing":
-			cfg.missing = strings.Trim(val, `"'`)
-			if cfg.missing != "optimistic" && cfg.missing != "pessimistic" {
-				return config{}, fmt.Errorf("invalid missing policy %q", val)
-			}
-		case "uncovered-hints", "uncovered_hints":
-			if val != "true" && val != "false" {
-				return config{}, fmt.Errorf("invalid hints setting %q", val)
-			}
-			cfg.uncoveredHints = val == "true"
-		case "allow", "exclude":
+		if key == "allow" || key == "exclude" {
 			if rest, ok := strings.CutPrefix(val, "["); ok {
 				items, done := parseTOMLArrayFragment(rest)
 				appendConfigList(&cfg, key, items)
@@ -734,14 +732,43 @@ func parseConfigFile(cfgPath string) (config, error) {
 			} else {
 				return config{}, fmt.Errorf("expected list for %q", key)
 			}
-		default:
-			return config{}, fmt.Errorf("unknown config key %q", key)
+			continue
+		}
+		if err := cfg.setOption(key, val); err != nil {
+			return config{}, err
 		}
 	}
 	if currentList != "" {
 		return config{}, fmt.Errorf("unterminated list %q", currentList)
 	}
 	return cfg, nil
+}
+
+func (cfg *config) setOption(key, val string) error {
+	switch key {
+	case "threshold":
+		v, err := strconv.ParseFloat(val, 64)
+		if err != nil {
+			return fmt.Errorf("invalid threshold %q: %w", val, err)
+		}
+		if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+			return fmt.Errorf("invalid threshold %q", val)
+		}
+		cfg.threshold = v
+	case "missing":
+		cfg.missing = strings.Trim(val, `"'`)
+		if cfg.missing != "optimistic" && cfg.missing != "pessimistic" {
+			return fmt.Errorf("invalid missing policy %q", val)
+		}
+	case "uncovered-hints", "uncovered_hints":
+		if val != "true" && val != "false" {
+			return fmt.Errorf("invalid hints setting %q", val)
+		}
+		cfg.uncoveredHints = val == "true"
+	default:
+		return fmt.Errorf("unknown config key %q", key)
+	}
+	return nil
 }
 
 func stripTOMLComment(line string) string {
@@ -780,4 +807,21 @@ func appendConfigList(cfg *config, name string, items []string) {
 	case "exclude":
 		cfg.exclude = append(cfg.exclude, items...)
 	}
+}
+
+func (opts reportOptions) rows(funcs, violations, zeroCov []funcScore) []funcScore {
+	rowsToPrint := violations
+	switch {
+	case opts.zeroOnly:
+		rowsToPrint = zeroCov
+	case !opts.failAbove:
+		rowsToPrint = funcs
+		if opts.top <= 0 {
+			opts.top = 25
+		}
+	}
+	if opts.top > 0 && opts.top < len(rowsToPrint) {
+		rowsToPrint = rowsToPrint[:opts.top]
+	}
+	return rowsToPrint
 }

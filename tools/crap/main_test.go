@@ -157,6 +157,7 @@ exclude = ["vendor"]
 		{"limit", "", []string{"-top", "1"}, false, "uncovered lines: L2", "NewGap"},
 		{"gate", "", []string{"-fail-above"}, true, "42.0", "Tested"},
 		{"override", "", []string{"-threshold", "42", "-fail-above"}, false, "0 over 42.0", "Risky"},
+		{"new low complexity gap", "", []string{"-threshold", "42", "-fail-above", "-zero-baseline", "known"}, true, "newly uncovered sample.go:NewGap", "newly uncovered sample.go:Risky"},
 		{"same count different functions", "", []string{"-zero-cov", "-zero-baseline", "known"}, false, "newly uncovered sample.go:NewGap", "newly uncovered sample.go:Risky"},
 		{"missing identity", "", []string{"-zero-baseline", "known"}, false, "stale zero-baseline entry sample.go:Removed", "stale zero-baseline entry sample.go:Risky"},
 		{"known gap still fails", "", []string{"-zero-baseline", "known", "-fail-above"}, true, "1 over 30.0", "Tested"},
@@ -168,7 +169,7 @@ exclude = ["vendor"]
 			var out bytes.Buffer
 			err := run(append([]string{"-coverprofile", "profile"}, tc.args...), &out)
 			var status exitCodeError
-			if (err != nil) != tc.fail || (tc.fail && (!errors.As(err, &status) || status.code != 1)) ||
+			if (err != nil) != tc.fail || (tc.fail && (!errors.As(err, &status) || status.code != 1 || err.Error() != "exit 1")) ||
 				!strings.Contains(out.String(), tc.contains) || strings.Contains(out.String(), tc.absent) {
 				t.Fatalf("err=%v output=%s", err, out.String())
 			}
@@ -262,7 +263,7 @@ func TestReusedClosureOrdinal(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := compareUncovered(&out, baseline, []funcScore{next}); err != nil || !strings.Contains(out.String(), "newly uncovered p.go:Build.func1") {
+	if gap, err := compareUncovered(&out, baseline, []funcScore{next}); !gap || err != nil || !strings.Contains(out.String(), "newly uncovered p.go:Build.func1") {
 		t.Fatal(err, out.String())
 	}
 }
@@ -273,10 +274,20 @@ func TestBaselineCoverageVariation(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := compareUncovered(&out, path, []funcScore{{file: "p.go", shortName: "Sometimes", cov: 0.1}}); err != nil {
+	if gap, err := compareUncovered(&out, path, []funcScore{{file: "p.go", shortName: "Sometimes", cov: 0.1}}); gap || err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "covered this run p.go:Sometimes") || strings.Contains(out.String(), "stale zero-baseline entry p.go:Sometimes") || !strings.Contains(out.String(), "stale zero-baseline entry p.go:Removed") {
+		t.Fatal(out.String())
+	}
+}
+
+func TestScoreRounding(t *testing.T) {
+	var out bytes.Buffer
+	if err := printRows(&out, config{threshold: 15}, []funcScore{{crap: 15}, {crap: 15.0068}, {crap: 15.00001}}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "15.007") || strings.Count(out.String(), "[over threshold]") != 2 {
 		t.Fatal(out.String())
 	}
 }

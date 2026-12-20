@@ -1,4 +1,4 @@
-threshold = 30.0
+threshold = 15.0
 missing = "pessimistic"
 uncovered-hints = true
 exclude = []
