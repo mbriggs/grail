@@ -79,6 +79,7 @@ record pg=TestPostgresHistories sqlite=TestSQLiteHistories fault=TestTransaction
 record/core fault=TestLookupFailures
 record/internal/assoc
 record/internal/batch
+record/internal/collection pg=record.TestCompactTable sqlite=record.TestCompactTable fault=TestScanSnapshots
 record/internal/finder
 record/internal/identity
 record/internal/txhooks
