@@ -1,19 +1,26 @@
 package main
 
 import (
-	"slices"
 	"strings"
 	"testing"
 )
 
 // Check transitive imports so a shared policy cannot pull in another driver.
 func TestDriverDependencies(t *testing.T) {
-	t.Run("query-descriptions", func(t *testing.T) {
-		// SQLite statement inspection uses the driver's libc bindings.
+	t.Run("runtime", func(t *testing.T) {
 		for _, b := range []*packageGraph{&standard, &sqliteOnly} {
-			for name, pkg := range b.list(t) {
-				if name != "cmd/grail" && slices.Contains(pkg.Deps, modulePrefix+"internal/querydescribe") {
-					t.Errorf("%s depends on internal/querydescribe with tags %q", name, b.tags)
+			for name := range b.list(t) {
+				if name != "cmd/grail" {
+					// SQLite statement inspection uses the driver's libc bindings.
+					b.exclude(t, modulePrefix+"internal/querydescribe", name)
+					if !strings.HasPrefix(name, "tools/") {
+						b.exclude(t, "golang.org/x/tools", name)
+					}
+				}
+				if !strings.HasPrefix(name, "examples/") {
+					b.exclude(t, "github.com/yuin/goldmark", name)
+					b.exclude(t, "github.com/skip2/go-qrcode", name)
+					b.exclude(t, "github.com/mayahiro/go-webp", name)
 				}
 			}
 		}

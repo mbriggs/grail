@@ -324,7 +324,7 @@ export GRAIL_TEST_URL=postgres:///postgres
 go test -race -count=1 ./...
 ```
 
-The request test creates its own database, runs the store migrations, checks the generated source byte for byte and drops that database afterward. It never uses DATABASE_URL. Without GRAIL_TEST_URL the validation and invalid-form tests still run. The repository's top-level `go test ./...` includes this app.
+The request test creates its own database, runs the store migrations, checks the generated source byte for byte and drops that database afterward. It never uses DATABASE_URL. Without GRAIL_TEST_URL the validation and invalid-form tests still run. From the repository root, run `go test ./examples/store/...`.
 
 When changing the schema, add a file in db/migrate and run the following from this directory against the development database.
 

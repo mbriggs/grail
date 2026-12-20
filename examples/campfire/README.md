@@ -17,6 +17,10 @@ file. For example, `production` uses `db/production.sqlite3`. Set
 `GRAIL_SQLITE_PATH` to an absolute path in every process when using a
 persistent volume or an existing file. It takes precedence.
 
+Build the SQLite-only server and worker with
+`go build -tags=grail_sqlite -o bin/ . ./cmd/worker`.
+Check their linked modules with `go version -m bin/campfire bin/worker`.
+
 One terminal runs HTTP, Cable and the [worker](cmd/worker/main.go).
 The worker handles cleanup, imports, webhooks and media preparation.
 Ctrl-C stops both processes. For separate supervision, run the server

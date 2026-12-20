@@ -56,7 +56,7 @@ func TestDocumentationPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	link := regexp.MustCompile(`\]\(([^()#?[:space:]]+\.(?:md|go|sql|rb|txt)|(?:\.{1,2}/)+[[:alnum:]_./-]+)(?:#[^)]*)?\)`)
+	link := regexp.MustCompile(`\]\(([^()#?[:space:]]+\.(?:md|go|mod|work|sql|rb|txt)|(?:\.{1,2}/)+[[:alnum:]_./-]+)(?:#[^)]*)?\)`)
 	for _, pattern := range []string{"*.md", "docs/*.md", "docs/research/*.md", "*/README.md", "*/*/README.md"} {
 		paths, err := filepath.Glob(filepath.Join(root, pattern))
 		if err != nil {

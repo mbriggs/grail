@@ -1,6 +1,6 @@
 # SQLite inventory
 
-This example generates its own [inventory package](inventory/records.gen.go) from a SQLite file. It uses the pure Go modernc.org/sqlite driver from the [root module](../../go.mod). No PostgreSQL server or DATABASE_URL is needed. The CLI, application and Go tests use an embedded SQLite driver. The application embeds the [migration files](db/migrate) and checks for pending changes when it opens the file.
+This [module](go.mod) generates its [inventory package](inventory/records.gen.go) from a SQLite file using `modernc.org/sqlite`. The app embeds its [migrations](db/migrate) and checks for pending changes when it opens the file. It needs no PostgreSQL server or `DATABASE_URL`.
 
 ## Generate and test
 
@@ -16,7 +16,7 @@ go run ../../cmd/grail db:generate --sqlite "$db" --check
 go test -race -count=1 ./...
 ```
 
-The root `go test ./...` also runs these tests. The tests compare the checked-in source against the embedded driver's catalog, including the exact order of scan destinations.
+From the repository root, run `go test ./examples/sqlite/...`. The tests compare the checked-in source against the embedded driver's catalog, including the exact order of scan destinations.
 
 ## Use the generated API
 

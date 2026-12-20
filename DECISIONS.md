@@ -7,8 +7,12 @@ and superseded APIs.
 ## Module boundaries
 
 The framework and CLI ship together. Generated applications can pin the
-library and `go tool grail` to one version. Each example has its own module
-and chooses its providers. Verify the whole workspace with
+library and `go tool grail` to one version. The CLI uses `x/tools/go/packages`
+to lint unsaved buffers. Its module requirements include Goldmark, which
+only Guides imports. Check package imports with `go list -deps` and linked
+modules with `go version -m`.
+
+Each example owns its module and providers. Verify the whole workspace with
 `go test github.com/mbriggs/grail/...`. Verify a module's dependency
 declarations with `GOWORK=off go mod tidy -diff` in that module.
 

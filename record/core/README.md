@@ -4,9 +4,9 @@ Generated SQLite records import this package as `record`. It supplies
 key and batch metadata, change tracking, write options and optimistic
 locking without loading either database driver.
 
-Application code uses the same types. For example, pass
-`core.BatchOptions[Product]{Size: 100}` to `FindEach` in a SQLite app.
-The PostgreSQL package re-exports these options as `record.BatchOptions`.
+Applications can use `sqlite.BatchOptions` or `record.BatchOptions` directly.
+Use `core.BatchOptions` when a helper serves both engines. All three names
+refer to the same type.
 Look up shared methods with `go doc github.com/mbriggs/grail/record/core StoreFor.Touch`.
 
 Use [record/sqlite](../sqlite/) for SQLite execution and [record](../)
