@@ -372,7 +372,7 @@ func TestHeartbeatLockExpiry(t *testing.T) {
  UPDATE grail_jobs.processes SET expires_at=deadline.at FROM deadline WHERE id=$2 RETURNING expires_at`, job.id, r.id).Scan(&deadline))
 	_, err = lock.Exec(ctx, "SELECT FROM grail_jobs.pending, grail_jobs.processes FOR UPDATE")
 	check(t, err)
-	workerPID, processPID := int32(worker.Conn().PgConn().PID()), int32(process.Conn().PgConn().PID())
+	workerPID, processPID := worker.Conn().PgConn().PID(), process.Conn().PgConn().PID()
 	var claimed, registered error
 	var wg sync.WaitGroup
 	wg.Go(func() { claimed = job.renew(ctx, worker) })

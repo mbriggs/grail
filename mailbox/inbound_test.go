@@ -346,7 +346,7 @@ func TestRedeliveryDuringPurge(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer conn.Release()
-			pid := int32(conn.Conn().PgConn().PID())
+			pid := conn.Conn().PgConn().PID()
 			var fresh bool
 			var receiveErr error
 			done := make(chan struct{})

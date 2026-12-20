@@ -93,7 +93,7 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 	done := make(chan result, 1)
 	stopped := make(chan struct{})
 	defer func() { cancel(); <-stopped }()
-	pid := int32(other.PgConn().PID())
+	pid := other.PgConn().PID()
 	go func() {
 		defer close(stopped)
 		r, c, e := inv.Subscribers.FindOrCreate(ctx, contender, lookup)
@@ -126,7 +126,7 @@ func TestSubscriberTransfer(t *testing.T) {
 	other, err := pgx.ConnectConfig(ctx, db.Config().Copy())
 	check(t, err)
 	defer testcases.CloseContext(t, other)
-	pid := int32(other.PgConn().PID())
+	pid := other.PgConn().PID()
 	p, s := inv.Products, inv.Subscribers
 	a, err := inv.Products.Create(ctx, db, p.Name.Set("Tea"))
 	check(t, err)
@@ -313,7 +313,7 @@ func TestScopedSubscriberSave(t *testing.T) {
 	row.Email = "after@example.org"
 	done := make(chan error, 1)
 	go func() { _, saveErr := subscribers.Save(ctx, other, row); done <- saveErr }()
-	testdb.WaitForBlock(t, ctx, tx, int32(other.PgConn().PID()), done)
+	testdb.WaitForBlock(t, ctx, tx, other.PgConn().PID(), done)
 	check(t, tx.Commit(ctx))
 	if doneErr := <-done; !errors.Is(doneErr, pgx.ErrNoRows) {
 		t.Fatal(doneErr)

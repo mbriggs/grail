@@ -556,7 +556,7 @@ func TestConcurrentRestock(t *testing.T) {
 	defer testdb.Rollback(t, tx)
 	_, err = (inventory.ProductInput{Name: "Tea", InventoryCount: 1}).Save(ctx, tx, p.ID)
 	check(t, err)
-	pid := int32(other.PgConn().PID())
+	pid := other.PgConn().PID()
 	done := make(chan error, 1)
 	go func() {
 		_, saveErr := (inventory.ProductInput{Name: "Tea", InventoryCount: 2}).Save(ctx, other, p.ID)
@@ -997,7 +997,7 @@ func TestUnsubscribeRotation(t *testing.T) {
 			for _, cookie := range b.cookies {
 				req.AddCookie(cookie)
 			}
-			pid := int32(db.PgConn().PID())
+			pid := db.PgConn().PID()
 			done := make(chan int, 1)
 			go func() {
 				w := httptest.NewRecorder()

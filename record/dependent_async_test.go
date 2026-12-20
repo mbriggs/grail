@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -346,11 +347,11 @@ func (r destructionRun) blockedCleanup(t *testing.T, db *pgxpool.Pool, change st
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testdb.Rollback(t, writer)
+	defer testdb.RollbackContext(ctx, t, writer)
 	if _, execErr := writer.Exec(ctx, change); execErr != nil {
 		t.Fatal(execErr)
 	}
-	pid := make(chan int32, 1)
+	pid := make(chan uint32, 1)
 	done := make(chan error, 1)
 	go func() {
 		worked, pollErr := r.poll(func(tx destructionTx, _ int64, b destruction) error {
@@ -358,7 +359,10 @@ func (r destructionRun) blockedCleanup(t *testing.T, db *pgxpool.Pool, change st
 			if idsErr != nil {
 				return idsErr
 			}
-			pid <- int32(ids[0])
+			if len(ids) != 1 || ids[0] < 1 || ids[0] > math.MaxInt32 {
+				return fmt.Errorf("invalid PostgreSQL backend ID: %v", ids)
+			}
+			pid <- uint32(ids[0])
 			_, idsErr = destroy(tx, b)
 			return idsErr
 		})

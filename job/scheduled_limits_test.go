@@ -105,7 +105,7 @@ func TestConcurrentScheduledLimits(t *testing.T) {
 	pid := other.Conn().PgConn().PID()
 	done := make(chan error, 1)
 	go func() { done <- q.EnqueueWith(ctx, other, 2, opts) }()
-	testdb.WaitForBlock(t, ctx, tx, int32(pid), done)
+	testdb.WaitForBlock(t, ctx, tx, pid, done)
 	check(t, tx.Commit(ctx))
 	check(t, <-done)
 }

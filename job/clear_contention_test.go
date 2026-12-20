@@ -57,7 +57,7 @@ func checkClearContention(t *testing.T, db *pgxpool.Pool, size int, outcome stri
 	defer admin.Release()
 	var deleted int64
 	var clearErr error
-	pid := int32(admin.Conn().PgConn().PID())
+	pid := admin.Conn().PgConn().PID()
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

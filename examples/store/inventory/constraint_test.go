@@ -150,7 +150,7 @@ func TestSubscriptionAttribution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pid := int32(other.Conn().PgConn().PID())
+	pid := other.Conn().PgConn().PID()
 	done := make(chan error, 1)
 	go func() { defer other.Release(); done <- insert(other, product.ID, email) }()
 	testdb.WaitForBlock(t, ctx, tx, pid, done)

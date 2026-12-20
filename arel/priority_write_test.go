@@ -50,7 +50,7 @@ func TestPriorityWrite(t *testing.T) {
 			_, err := other.Exec(ctx, stmt, args...)
 			done <- err
 		}()
-		testdb.WaitForBlock(t, ctx, tx, int32(other.PgConn().PID()), done)
+		testdb.WaitForBlock(t, ctx, tx, other.PgConn().PID(), done)
 		must(t, tx.Commit(ctx))
 		must(t, <-done)
 		ids(t, db, q.Where(score.Eq(42)), 2)

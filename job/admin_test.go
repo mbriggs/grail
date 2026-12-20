@@ -323,7 +323,7 @@ func failureLockHandoff(t *testing.T, ctx context.Context, db *pgxpool.Pool, adm
 	}
 	conn, err := db.Acquire(ctx)
 	check(t, err)
-	pid := int32(conn.Conn().PgConn().PID())
+	pid := conn.Conn().PgConn().PID()
 	slices.Reverse(ids)
 	type result struct {
 		err error

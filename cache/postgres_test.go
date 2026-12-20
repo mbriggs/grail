@@ -28,7 +28,7 @@ func TestCounterWindowAfterLock(t *testing.T) {
 			defer testdb.Rollback(t, tx)
 			check(t, (cache.Postgres{DB: tx}).WriteCounter(ctx, op, 41, time.Hour))
 			waiter := cache.Postgres{DB: conn}
-			pid := int32(conn.Conn().PgConn().PID())
+			pid := conn.Conn().PgConn().PID()
 			const ttl = time.Minute
 			var n int64
 			var wrote bool

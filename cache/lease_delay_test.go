@@ -214,7 +214,7 @@ func TestPostgresDelayedEntry(t *testing.T) {
 			check(t, err)
 			defer testdb.Rollback(t, tx)
 			check(t, (cache.Postgres{DB: tx, Namespace: op}).Set(ctx, "key", []byte("old"), time.Hour))
-			pid := int32(conn.Conn().PgConn().PID())
+			pid := conn.Conn().PgConn().PID()
 			store := cache.Postgres{DB: conn, Namespace: op}.WithVersion("new")
 			const ttl = time.Minute
 			var failure error
@@ -321,7 +321,7 @@ func TestPostgresDelayedLease(t *testing.T) {
 			const lease = 50 * time.Millisecond
 			waiter := cache.Postgres{DB: conn, Namespace: outcome}
 			var until time.Time
-			pid := int32(conn.Conn().PgConn().PID())
+			pid := conn.Conn().PgConn().PID()
 			done := make(chan struct{})
 			defer func() { cancel(); <-done }()
 			var fetchErr error

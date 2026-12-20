@@ -558,7 +558,7 @@ func TestPostgresBatchClockAfterLocks(t *testing.T) {
 		defer writer.Release()
 		done <- (cable.Postgres{DB: writer}).BroadcastBatch(ctx, expiryBatch)
 	}()
-	testdb.WaitForBlock(t, ctx, holder, int32(pid), done)
+	testdb.WaitForBlock(t, ctx, holder, pid, done)
 	var beforeRelease time.Time
 	check(t, holder.QueryRow(ctx, "SELECT clock_timestamp()").Scan(&beforeRelease))
 	check(t, holder.Rollback(ctx))

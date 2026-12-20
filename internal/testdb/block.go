@@ -10,14 +10,14 @@ import (
 
 // WaitForBlock returns once PostgreSQL identifies holder as a blocker of
 // pid. On success the contender's result remains available after lock release.
-func WaitForBlock[T any](t testing.TB, ctx context.Context, holder pgx.Tx, pid int32, done <-chan T) {
+func WaitForBlock[T any](t testing.TB, ctx context.Context, holder pgx.Tx, pid uint32, done <-chan T) {
 	t.Helper()
-	WaitForBlockBy(t, ctx, holder, int32(holder.Conn().PgConn().PID()), pid, done)
+	WaitForBlockBy(t, ctx, holder, holder.Conn().PgConn().PID(), pid, done)
 }
 
 // WaitForBlockBy observes a lock chain when the blocking backend is
 // itself waiting and cannot run the observation query.
-func WaitForBlockBy[T any](t testing.TB, ctx context.Context, observer pgx.Tx, blocker, pid int32, done <-chan T) {
+func WaitForBlockBy[T any](t testing.TB, ctx context.Context, observer pgx.Tx, blocker, pid uint32, done <-chan T) {
 	t.Helper()
 	if _, bounded := ctx.Deadline(); !bounded {
 		var cancel context.CancelFunc

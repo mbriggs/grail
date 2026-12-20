@@ -157,7 +157,7 @@ func TestAdmissionDuringLastRelease(t *testing.T) {
 			other, err := db.Acquire(ctx)
 			check(t, err)
 			defer other.Release()
-			pid := int32(other.Conn().PgConn().PID())
+			pid := other.Conn().PgConn().PID()
 			done := make(chan error, 1)
 			go func() {
 				done <- pgx.BeginFunc(ctx, other, func(other pgx.Tx) error { return q.EnqueueWith(ctx, other, 2, opts) })
