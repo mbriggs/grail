@@ -51,7 +51,7 @@ func TestVerificationContracts(t *testing.T) {
 					t.Fatal(field)
 				}
 				value = "yes"
-			case "pg", "sqlite", "transport", "fault", "binary", "formal", "model":
+			case "pg", "sqlite", "transport", "fault", "crash", "binary", "formal", "model":
 				if value == "" {
 					t.Fatal(field)
 				}
@@ -70,6 +70,7 @@ func TestVerificationContracts(t *testing.T) {
 		"transport leak":  "web actioncable publichttp webpush mailer mailbox",
 		"binary":          "storage/media migrate",
 		"fault":           "internal/sourcefile",
+		"crash":           "job migrate internal/sourcefile examples/sqlite examples/campfire/web",
 		"model":           "actioncable cache cable examples/campfire/chat job job/sqlite migrate record",
 		"fuzz":            "actioncable arel cable cache calendar cmd/grail examples/campfire/imports examples/campfire/opengraph examples/sqlite internal/errtree internal/formkey internal/forwarded internal/keycmp internal/keyring internal/localpath internal/mailid internal/view job mailbox mailer migrate params publichttp record/sqlite recordgen richtext schema/sqlite signed storage web webpush",
 		"formal":          "actioncable cable cache internal/sqlitejob job",
@@ -359,13 +360,32 @@ func checkMatrix(t *testing.T, packages []string, manifest map[string]suite, tar
 	}
 	var b strings.Builder
 	b.WriteString("# Verification matrix\n\n")
-	fmt.Fprintf(&b, "All %d packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). The Controls column counts [negative controls](tools/mutations/cases.json) by the package changed. Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.\n\n", len(packages))
+	fmt.Fprintf(&b, "All %d packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Crash marks a required test that restarts after abrupt process exit. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). The Controls column counts [negative controls](tools/mutations/cases.json) by the package changed. Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.\n\n", len(packages))
 	b.WriteString("See [verification commands](CORRECTNESS.md) and the [evidence and limitations](docs/archive/COVERAGE-HISTORY.md). Refresh with `GRAIL_UPDATE_MATRIX=1 go test ./tools/testlog -run '^TestVerificationContracts$' -count=1`.\n\n")
+	// The delimiter row must have exactly as many columns as the header.
+	// Use the same list for every row, including the folded packages.
+	layers := []struct{ key, title string }{
+		{"pg", "PG"}, {"sqlite", "SQLite"}, {"fault", "Fault"}, {"crash", "Crash"},
+		{"transport", "Transport"}, {"binary", "Binary"}, {"fuzz", "Fuzz"},
+		{"leak", "Leak"}, {"model", "Model"}, {"formal", "Formal"},
+	}
 	for _, library := range []bool{true, false} {
 		if !library {
 			b.WriteString("\n<details>\n<summary>Commands, examples, internal packages and tools</summary>\n\n")
 		}
-		b.WriteString("| Package | Tests | Live | PG | SQLite | Fault | Transport | Binary | Fuzz | Leak | Model | Formal | Controls | Zero |\n|---|---:|---:|---|---|---|---|---:|---|---|---|---:|---:|\n")
+		b.WriteString("| Package | Tests | Live |")
+		for _, layer := range layers {
+			fmt.Fprintf(&b, " %s |", layer.title)
+		}
+		b.WriteString(" Controls | Zero |\n|---|---:|---:|")
+		for _, layer := range layers {
+			if layer.key == "fuzz" {
+				b.WriteString("---:|")
+			} else {
+				b.WriteString("---|")
+			}
+		}
+		b.WriteString("---:|---:|\n")
 		for _, pkg := range packages {
 			top, _, _ := strings.Cut(pkg, "/")
 			public := top != "cmd" && top != "examples" && top != "tools" && top != "internal" && !strings.Contains(pkg, "/internal/")
@@ -373,7 +393,8 @@ func checkMatrix(t *testing.T, packages []string, manifest map[string]suite, tar
 				continue
 			}
 			fmt.Fprintf(&b, "| `%s` | %d | %d |", pkg, direct[pkg], live[pkg])
-			for _, key := range []string{"pg", "sqlite", "fault", "transport", "binary", "fuzz", "leak", "model", "formal"} {
+			for _, layer := range layers {
+				key := layer.key
 				mark := "—"
 				if manifest[pkg][key] != "" {
 					mark = "✓"

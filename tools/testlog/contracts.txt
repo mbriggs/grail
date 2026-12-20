@@ -22,7 +22,7 @@ examples/campfire/internal/paths
 examples/campfire/internal/rendercache
 examples/campfire/internal/settings
 examples/campfire/opengraph fuzz
-examples/campfire/web
+examples/campfire/web crash=TestModerationRecovery
 examples/campfire/web/channels
 examples/campfire/web/controllers
 examples/campfire/web/controllers/account
@@ -36,7 +36,7 @@ examples/campfire/web/helpers
 examples/campfire/web/internal/controllertest
 examples/guides
 examples/guides/web
-examples/sqlite fuzz
+examples/sqlite fuzz crash=TestStockJobCrash
 examples/sqlite/inventory
 examples/store
 examples/store/cmd/mailers
@@ -59,7 +59,7 @@ internal/naming
 internal/querydescribe sqlite=TestDescribeWithoutExecuting
 internal/requestid
 internal/sim model=TestReplayAndShrink
-internal/sourcefile fault=TestInterruptedPublish
+internal/sourcefile fault=TestInterruptedPublish crash=TestInterruptedPublish
 internal/sqlitefile
 internal/sqlitejob sqlite=TestBusyAcknowledgement fault=TestLostFailure formal=Lease
 internal/sqlrow sqlite=TestManagedScanRejectsRawBytes fault=TestRollbackReply
@@ -67,13 +67,13 @@ internal/testcases
 internal/testdb pg=TestEphemeralPoolIsolation sqlite=TestSQLiteReplyDriver fault=TestAdvisoryCleanup
 internal/view fuzz
 internal/wirejson
-job pg=TestTransactionalPerformHook sqlite=job/sqlite.TestTransactionalPerformHook fault=TestJobCommitReply model=TestLeaseSchedule formal=Admission fuzz leak
+job pg=TestTransactionalPerformHook sqlite=job/sqlite.TestTransactionalPerformHook fault=TestJobCommitReply crash=TestWorkerCrashRecovery model=TestLeaseSchedule formal=Admission fuzz leak
 job/sqlite sqlite=TestTransactionalDelivery fault=job.TestWorkerCrashRecovery model=job.TestCapacitySchedule
 mailbox pg=TestReceiptLifecycle sqlite=TestSQLiteReceiptLifecycle fault=TestRelayCommitReply transport=TestRelayHeaderMultiplicity fuzz leak
 mailer transport=TestRelaySubmission fuzz leak
 mailer/deliveries pg=mailer.TestCapture sqlite=mailer.TestSQLiteCapture fault=mailer.TestSQLiteDeliveryAck
 mailer/preview
-migrate pg=TestRestoreBookkeeping sqlite=TestSQLiteRestoreBookkeeping binary=TestSnapshotConnectionOptions fuzz fault=TestSQLiteAtomicityAndLocking,TestPostgresMigrationCrash,TestSQLiteMigrationCrash model=TestPostgresMigrationSchedule,TestSQLiteMigrationSchedule
+migrate pg=TestRestoreBookkeeping sqlite=TestSQLiteRestoreBookkeeping binary=TestSnapshotConnectionOptions fuzz fault=TestSQLiteAtomicityAndLocking crash=TestPostgresMigrationCrash,TestSQLiteMigrationCrash model=TestPostgresMigrationSchedule,TestSQLiteMigrationSchedule
 model
 params fuzz
 publichttp transport=TestPinnedRedirect fault=TestStalledResponse fuzz leak
