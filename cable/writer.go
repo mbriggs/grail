@@ -92,7 +92,7 @@ func (w *Writer) Enqueue(topic string, payload []byte) error {
 }
 
 // Close rejects future messages and drains accepted batches. Background
-// trims share one final Timeout from the first Close, then skip the backlog.
+// writes and trims share one final Timeout from the first Close, then skip the backlog.
 // A canceled wait leaves the drain running. Subsequent Close calls can wait
 // again and retrieve the first asynchronous failure.
 func (w *Writer) Close(ctx context.Context) error {
@@ -168,8 +168,19 @@ func (w *Writer) run() {
 	budget := 0
 	for first := range w.queue {
 		batch := w.collect(first)
-		ctx, cancel := context.WithTimeout(context.Background(), w.options.Timeout)
-		err := w.store.BroadcastBatch(ctx, batch)
+		w.mu.Lock()
+		deadline := w.trimUntil
+		w.mu.Unlock()
+		if deadline.IsZero() {
+			deadline = time.Now().Add(w.options.Timeout)
+		}
+		ctx, cancel := context.WithDeadline(context.Background(), deadline)
+		var err error
+		if ctx.Err() != nil {
+			err = ctx.Err()
+		} else {
+			err = w.store.BroadcastBatch(ctx, batch)
+		}
 		cancel()
 		if err != nil {
 			w.report(err)

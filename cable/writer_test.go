@@ -133,3 +133,24 @@ func TestWriterTrimShutdown(t *testing.T) {
 		}
 	})
 }
+
+type stalledWrites struct{ recorder }
+
+func (*stalledWrites) BroadcastBatch(ctx context.Context, _ []cable.Broadcast) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestShutdownSharesOneWriteDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		w, err := cable.NewWriter(&stalledWrites{}, cable.WriterOptions{BatchSize: 1, Timeout: time.Second})
+		check(t, err)
+		for range 50 {
+			check(t, w.Enqueue("room", nil))
+		}
+		start := time.Now()
+		if err := w.Close(t.Context()); !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > time.Second {
+			t.Fatal(err, time.Since(start))
+		}
+	})
+}
