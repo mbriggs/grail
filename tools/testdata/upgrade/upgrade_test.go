@@ -54,6 +54,13 @@ func TestUpgrade(t *testing.T) {
 	check(err)
 	ring, err := cache.NewKeyring(secret)
 	check(err)
+	// A candidate sharing the cache with an older reader must retain
+	// that reader's wire format until all prior processes have stopped.
+	if os.Getenv("PHASE") == "new" {
+		if legacy, ok := any(ring).(interface{ WithLegacyWrites() cache.Keyring }); ok {
+			ring = legacy.WithLegacyWrites()
+		}
+	}
 	values := cache.Typed(cache.SQLite{DB: cacheDB}, cache.Text[string]{}).Encrypted(ring)
 	cookie, err := web.NewEncryptedCookie[string]("session", secret)
 	check(err)
@@ -123,7 +130,7 @@ func TestUpgrade(t *testing.T) {
 			read("ancestor")
 		}
 		write("prior")
-		check(os.WriteFile("ready", nil, 0600))
+		check(os.WriteFile(t.Name()+".ready", nil, 0600))
 		for {
 			var count int
 			check(db.QueryRowContext(ctx, "SELECT count(*) FROM orders WHERE id='candidate'").Scan(&count))
@@ -138,6 +145,12 @@ func TestUpgrade(t *testing.T) {
 		read("prior")
 		write("candidate")
 	case "cutover":
+		check(values.Set(ctx, "after-cutover", "current", 0))
+		current, found, cacheErr := values.Get(ctx, "after-cutover")
+		check(cacheErr)
+		if !found || current != "current" {
+			t.Fatal("lost current format")
+		}
 		pending := map[string]bool{"prior": true, "candidate": true, "overlap": true}
 		if chain {
 			pending["ancestor"] = true

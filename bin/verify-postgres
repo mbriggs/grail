@@ -52,13 +52,28 @@ default_pool_size = 2
 CONFIG
 pgbouncer "$tmp/pool.ini" >"$tmp/pool.log" 2>&1 &
 pool=$!
+ready=false
 for _ in 1 2 3 4 5; do
-    if pg_isready -h 127.0.0.1 -p 56432 -U grail -d postgres; then break; fi
+    if pg_isready -h 127.0.0.1 -p 56432 -U grail -d postgres; then ready=true; break; fi
     sleep 1
 done
-GRAIL_POOL_URL="postgres://grail:$password@127.0.0.1:56432/postgres?sslmode=disable" \
-    go test -count=1 -tags=pooltest -run '^TestTransactionPool$' ./record
+if [ "$ready" != true ]; then
+    echo "PgBouncer failed to become ready within five seconds" >&2
+    cat "$tmp/pool.log" >&2
+    exit 1
+fi
+export GRAIL_POOL_URL="postgres://grail:$password@127.0.0.1:56432/postgres?sslmode=disable"
+go test -race -count=1 -tags=pooltest -run '^TestTransactionPool$' ./record
+# Keep session locks on the direct connection. Exercise version reads,
+# limited jobs, retained messages and encrypted cache entries via PgBouncer.
+go test -race -c -o "$tmp/stores" ./tools/testdata/upgrade/postgres_test.go ./tools/testdata/upgrade/pool_test.go
+(
+    cd "$tmp"
+    openssl rand 32 >key
+    export GRAIL_UPGRADE_URL="$GRAIL_TEST_URL" GRAIL_UPGRADE_POOL="$GRAIL_POOL_URL" PHASE=pool UPGRADE_CHAIN=0
+    ./stores -test.v -test.timeout=2m
+)
 day=$(date +%Y%m%d)
 export GRAIL_SIM_SEED="${GRAIL_SIM_SEED:-$((day * 1000 + (${GRAIL_SIM_SHARD:-15} - 15) * 250))}"
 go test -race -shuffle=on -count=1 -parallel=4 -p 3 \
-    ./internal/testdb ./record ./schema ./job ./cache ./cable ./migrate ./mailer ./mailbox
+    ./internal/testdb ./record ./schema ./job ./cache ./cable ./migrate ./mailer ./mailbox ./examples/store/...
