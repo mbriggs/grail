@@ -39,9 +39,9 @@ type Stream func(context.Context, Transmit) error
 // A nil Stream stops the slot. Reply follows the usual Action reply rules
 // after the previous producer exits, before any new producer messages.
 type StreamChange struct {
-	Name   string
-	Stream Stream
 	Reply  any
+	Stream Stream
+	Name   string
 }
 
 // StopAllStreams is an Action result that stops every producer on the

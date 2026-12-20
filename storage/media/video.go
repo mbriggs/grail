@@ -21,10 +21,10 @@ import (
 // Result contains audio duration in seconds, a PNG still in Poster, or the completed video outputs.
 // Close MP4 after saving it, including when only the playback copy succeeded.
 type Result struct {
-	Duration float64
-	Poster   []byte
-	MP4      *os.File
 	Warning  error // A second output or cleanup failed after producing a usable result.
+	MP4      *os.File
+	Poster   []byte
+	Duration float64
 }
 
 // ErrMedia indicates an unsupported, unreadable or over-budget file.

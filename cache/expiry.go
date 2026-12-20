@@ -43,13 +43,13 @@ const pruneAge = `WITH due AS MATERIALIZED (
 // Maintenance schedules bounded runs of Prune. Each run starts immediately
 // after the previous interval of rest, even when the cache is still full.
 type Maintenance struct {
+	// Retry may report a failure and return true to try again after Interval.
+	// By default any failure stops maintenance.
+	Retry      func(error) bool
 	Limits     Limits
 	Batch      int           // Maximum deletions per statement per shard.
 	MaxBatches int           // Maximum statements per shard per run. Zero means one.
 	Interval   time.Duration // Rest between runs.
-	// Retry may report a failure and return true to try again after Interval.
-	// By default any failure stops maintenance.
-	Retry func(error) bool
 }
 
 // Run starts immediately. Pass a pool-backed store's Prune method and

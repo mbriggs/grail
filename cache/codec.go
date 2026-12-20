@@ -69,9 +69,9 @@ var ErrCorrupt = errors.New("cache: invalid serialized value")
 // Format describes one additional reader for a typed store. IDs are stable
 // within a namespace. ID zero reads the original untagged Grail format.
 type Format[T any] struct {
-	ID         uint8
 	Codec      Codec[T]   // Defaults to JSON.
 	Compressor Compressor // Defaults to Zlib.
+	ID         uint8
 }
 
 var ErrFormat = errors.New("cache: expected distinct format IDs in 0..127")

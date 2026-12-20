@@ -10,11 +10,11 @@ import (
 type Stats map[string]ShardStats
 
 type ShardStats struct {
-	Entries    int64 // Stored values, including expired values.
-	Expired    int64
-	Refreshing int64          // Active leases, including cold loads.
-	Bytes      int64          // Stored key, version and value bytes, including lease rows.
 	OldestAge  *time.Duration // Nil when no values are stored.
+	Entries    int64          // Stored values, including expired values.
+	Expired    int64
+	Refreshing int64 // Active leases, including cold loads.
+	Bytes      int64 // Stored key, version and value bytes, including lease rows.
 }
 
 // Time.Sub saturates at the duration bounds. Multiplying the database

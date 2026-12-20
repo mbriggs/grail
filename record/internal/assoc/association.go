@@ -121,14 +121,14 @@ type Association[T, R, D, Q any] struct {
 	scope      *scopeID
 	attach     func(*R, *T)
 	key        func(*T) []arel.Argument
-	target     Target[R, D, Q]
-	name       string
 	source     string
+	name       string
 	parent     string
 	inverse    string
 	columns    []string
 	childKeys  []string
 	parentKeys []string
+	target     Target[R, D, Q]
 	scoped     bool
 }
 

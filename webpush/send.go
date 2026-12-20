@@ -82,8 +82,8 @@ func (p *connections) transport(ip netip.Addr) *http.Transport {
 // four weeks. Set TTL to "0" to require immediate delivery.
 type Notification struct {
 	Endpoint, P256dh, Auth string
-	Payload                []byte
 	Urgency, TTL           string
+	Payload                []byte
 }
 
 // Send checks the current provider address before preparing the request,

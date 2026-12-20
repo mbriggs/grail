@@ -16,8 +16,8 @@ type Timestamps[T any] []Writable[T, time.Time]
 // uses the database statement clock. PreserveLockVersion is for keyed writes
 // only. It keeps the expected-version check and skips the increment.
 type TouchOptions[T any] struct {
-	Columns             Timestamps[T]
 	Time                *time.Time
+	Columns             Timestamps[T]
 	PreserveLockVersion bool
 }
 

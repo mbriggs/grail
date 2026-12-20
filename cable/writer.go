@@ -21,6 +21,9 @@ type BatchStore interface {
 }
 
 type WriterOptions struct {
+	// OnError receives every asynchronous error. It may run concurrently.
+	// Do not wait for the writer to close inside the callback.
+	OnError   func(error)
 	BatchSize int
 	Delay     time.Duration
 	QueueSize int
@@ -28,9 +31,6 @@ type WriterOptions struct {
 	// Retention enables background trimming. Zero preserves history.
 	Retention time.Duration
 	TrimBatch int
-	// OnError receives every asynchronous error. It may run concurrently.
-	// Do not wait for the writer to close inside the callback.
-	OnError func(error)
 }
 
 // Writer batches accepted broadcasts in a background goroutine. Enqueue

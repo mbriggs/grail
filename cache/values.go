@@ -25,15 +25,15 @@ type valueStore interface {
 // Values is a typed view of a byte store. Configure a copy before sharing it.
 // Size limits apply to serialized bytes before compression.
 type Values[T any] struct {
-	ring              *Keyring
 	store             Store
 	codec             Codec[T]
-	formatID          uint8
+	Compressor        Compressor // Defaults to Zlib.
+	ring              *Keyring
 	readers           map[uint8]Format[T]
-	MaxBytes          int
-	CompressThreshold int         // Zero disables compression on writes.
-	Compressor        Compressor  // Defaults to Zlib.
 	OnDecodeError     func(error) // Invalid entries are reported and treated as misses.
+	MaxBytes          int
+	CompressThreshold int // Zero disables compression on writes.
+	formatID          uint8
 }
 
 // Typed accepts a Postgres, SQLite, Sharded or Local store. Keep typed data in its own

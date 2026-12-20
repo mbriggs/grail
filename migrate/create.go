@@ -37,8 +37,8 @@ func Copy(dir, scope string, source fs.FS) ([]string, error) {
 
 // Package supplies migrations in its own version sequence.
 type Package struct {
-	Scope  string
 	Source fs.FS
+	Scope  string
 }
 
 // CopyPackages installs packages in order. It checks every name and timestamp

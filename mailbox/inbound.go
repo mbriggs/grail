@@ -96,8 +96,8 @@ func validContentType(h mail.Header) bool {
 // Router uses job.Rule defaults for attempts and delay. The receipt owns
 // the terminal transitions, including immediate rejection on ErrBounce.
 type Router struct {
-	Attempts int
 	Wait     job.Delay
+	Attempts int
 }
 
 func routeSource[Tx any](ctx context.Context, tx Tx, receipt Receipt, handle func(context.Context, Tx, *mail.Message) error) error {

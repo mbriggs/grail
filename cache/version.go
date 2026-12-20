@@ -15,8 +15,8 @@ func (v version) bytes() []byte {
 
 // Versioned associates a revision with a single value in a bulk write.
 type Versioned[T any] struct {
-	Version string
 	Value   T
+	Version string
 }
 
 // VersionedValue is the byte store specialization.

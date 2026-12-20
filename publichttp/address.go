@@ -13,11 +13,11 @@ import (
 // Transport makes one direct connection per request. The zero value uses
 // net.DefaultResolver. LookupNetIP can select another DNS resolver.
 type Transport struct {
+	LookupNetIP func(context.Context, string, string) ([]netip.Addr, error)
 	// Timeout bounds each lookup, dial, TLS handshake, read and write.
 	// By default DNS uses the caller's deadline. Operations otherwise
 	// default to seven seconds. Set an overall deadline on the request.
-	Timeout     time.Duration
-	LookupNetIP func(context.Context, string, string) ([]netip.Addr, error)
+	Timeout time.Duration
 }
 
 var errDestination = errors.New("publichttp: no public destination")

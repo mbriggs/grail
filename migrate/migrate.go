@@ -15,14 +15,14 @@ import (
 // database/sql driver registered as "sqlite", such as modernc.org/sqlite. Sources are walked recursively.
 // Scope limits changes to files named VERSION_name.scope.sql.
 type Runner struct {
-	URL         string
-	SQLitePath  string
-	Sources     []fs.FS
-	Scope       string
-	Environment string
 	// Log receives progress after each commit. A failed write stops the run
 	// and identifies the migration that already committed.
-	Log io.Writer
+	Log         io.Writer
+	URL         string
+	SQLitePath  string
+	Scope       string
+	Environment string
+	Sources     []fs.FS
 }
 
 var ErrLocked = errors.New("another migration is running")

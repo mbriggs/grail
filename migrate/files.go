@@ -40,10 +40,10 @@ var digits = regexp.MustCompile(`^[0-9]+(_[0-9]+)*$`)
 
 // Status includes applied versions with missing files (empty Path).
 type Status struct {
-	Version           Version
-	Path, Name, Scope string
-	Applied           bool
 	source            fs.FS
+	Path, Name, Scope string
+	Version           Version
+	Applied           bool
 }
 
 // Versions name whole UTC seconds. Discovery and generation both

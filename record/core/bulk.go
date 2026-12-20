@@ -20,11 +20,11 @@ type Targets[T any] = []arel.Target[*T]
 // InsertOptions skips conflicts with any unique key by default. UniqueBy
 // limits skipping to one index. Strict propagates every constraint error.
 type InsertOptions[T any] struct {
-	Strict         bool
 	CreateFrom     arel.Scope[*T] // Supply creation attributes, not an update filter.
+	UniqueIndex    string         // Exact catalog name. Exclusive with UniqueBy and IndexWhere.
 	UniqueBy       Targets[T]
-	UniqueIndex    string // Exact catalog name. Exclusive with UniqueBy and IndexWhere.
 	IndexWhere     []Predicate[T]
+	Strict         bool
 	SkipTimestamps bool // Suppress automatic timestamps for this statement only.
 }
 
@@ -32,23 +32,23 @@ type InsertOptions[T any] struct {
 // partial index. UpdateOnly narrows the columns copied from the input.
 type UpsertOptions[T any] struct {
 	CreateFrom     arel.Scope[*T] // Supply creation attributes, not an update filter.
+	UniqueIndex    string         // Exact catalog name. Exclusive with UniqueBy and IndexWhere.
 	UniqueBy       Targets[T]
-	UniqueIndex    string // Exact catalog name. Exclusive with UniqueBy and IndexWhere.
 	IndexWhere     []Predicate[T]
-	SkipTimestamps bool // Suppress automatic timestamps for this statement only.
 	UpdateOnly     Targets[T]
 	UpdateSet      Row[T]         // Explicit conflict assignments instead of copied columns and automatic timestamps.
 	UpdateWhere    []Predicate[T] // Conditions on DO UPDATE, independent of index inference.
+	SkipTimestamps bool           // Suppress automatic timestamps for this statement only.
 }
 
 // UniqueIndex is generated from the trusted schema of one model. TargetSQL
 // is a native inference clause. PostgreSQL constraints use Constraint instead.
 type UniqueIndex struct {
 	Name       string
-	Columns    []string
 	Constraint string
-	Dialect    arel.Dialect
 	TargetSQL  string
+	Columns    []string
+	Dialect    arel.Dialect
 }
 
 // WithUniqueIndexes snapshots the generated catalog for named conflict targets.

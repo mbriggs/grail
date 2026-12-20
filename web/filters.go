@@ -18,12 +18,12 @@ import (
 // Around calls next exactly once, synchronously, and can return an error.
 // Ordinary Go defers unwind on halts, errors and panics.
 type Filter[P any] struct {
-	Name         string
-	Only, Except []string
 	Before       func(P, context.Context) (Response, error)
 	After        func(P, context.Context) error
 	Around       func(P, context.Context, func() error) error
+	Name         string
 	Skip         string
+	Only, Except []string
 }
 
 // Bind selectors once, in declaration order, before serving any requests.

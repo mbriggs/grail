@@ -36,8 +36,8 @@ type Event struct {
 	Hits      int   // Distinct hits.
 	LocalHits int   // Hits served by the request-local view.
 	Affected  int64 // Successful writes or rows removed.
+	Polls     int   // LeaseWait inspections, including the first.
 	Failed    bool
-	Polls     int  // LeaseWait inspections, including the first.
 	Stale     bool // LeaseWait returned an expired value within StaleFor.
 }
 

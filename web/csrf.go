@@ -23,16 +23,16 @@ const tokenCookie = "grail_csrf" // #nosec G101 -- Cookie name only. Each secret
 // FormProtection protects browser routes. SessionCookie names an opaque,
 // per-session cookie before HostCookieName applies its HTTPS prefix.
 type FormProtection struct {
+	// StreamLimits overrides MaxBytes for application/octet-stream requests
+	// matching a method and path, e.g. "POST /imports". Each limit must be positive.
+	StreamLimits  map[string]int64
+	SessionCookie SessionCookie
 	// MaxUploads limits concurrent multipart parsing and handlers.
 	// Zero defaults to eight concurrent requests.
 	MaxUploads int
 	MaxBytes   int64
 	// MaxMultipartBytes overrides MaxBytes for multipart forms, including framing.
 	MaxMultipartBytes int64
-	// StreamLimits overrides MaxBytes for application/octet-stream requests
-	// matching a method and path, e.g. "POST /imports". Each limit must be positive.
-	StreamLimits  map[string]int64
-	SessionCookie SessionCookie
 }
 
 func Forms(next http.Handler) http.Handler { return FormProtection{}.Handler(next) }

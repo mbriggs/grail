@@ -44,8 +44,8 @@ func (p LinkPolicy) Scan(source string, verify func(string) (string, error)) (Do
 // ScanError identifies a document that could not be parsed in a batch.
 // Invalid signatures still produce missing references.
 type ScanError struct {
-	Index int // Zero-based position in the supplied sources.
 	Err   error
+	Index int // Zero-based position in the supplied sources.
 }
 
 func (e *ScanError) Error() string { return fmt.Sprintf("richtext: sources[%d]: %v", e.Index, e.Err) }

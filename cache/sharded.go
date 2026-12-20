@@ -83,8 +83,8 @@ func (s Sharded) backend(i int) backendStore {
 
 // ShardError identifies a failed database operation without including its key.
 type ShardError struct {
-	Name string
 	Err  error
+	Name string
 }
 
 func (e *ShardError) Error() string { return fmt.Sprintf("cache shard %q: %v", e.Name, e.Err) }

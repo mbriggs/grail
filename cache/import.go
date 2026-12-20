@@ -9,9 +9,9 @@ import (
 // ImportEntry holds source bytes before Grail framing. A nil Version is
 // unversioned. Zero ExpiresAt means the source has no expiration.
 type ImportEntry struct {
-	Payload   []byte
-	Version   *string
 	ExpiresAt time.Time
+	Version   *string
+	Payload   []byte
 }
 
 // Import decodes trusted source bytes and writes them using the destination

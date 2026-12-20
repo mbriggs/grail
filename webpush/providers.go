@@ -14,12 +14,12 @@ import (
 // Providers accepts HTTPS endpoints on port 443 at the listed domains
 // and their subdomains. An empty list permits no providers.
 type Providers struct {
-	Domains  []string
 	Resolver publichttp.Transport
 	// Transport optionally accepts the encrypted request and approved
 	// address, for example to capture a delivery in a test. It must close
 	// the body. Leave nil for pinned HTTPS delivery without redirects.
 	Transport func(*http.Request, netip.Addr) error
+	Domains   []string
 }
 
 var errEndpoint = errors.New("webpush: invalid endpoint")

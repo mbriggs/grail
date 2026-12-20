@@ -34,7 +34,6 @@ var (
 // Server is an HTTP handler. Configure it before serving. Each accepted
 // socket authenticates once before the welcome frame, including reconnects.
 type Server struct {
-	Origin string // Exact public HTTP(S) origin. Defaults to the request origin.
 	// AllowOrigin replaces the default same-origin check. Leave Origin unset
 	// when using this predicate. It receives a single HTTP(S) origin.
 	AllowOrigin func(string) bool
@@ -42,16 +41,16 @@ type Server struct {
 	// ConnectNative opts in to requests with neither Origin nor Cookie.
 	// Authenticate these clients independently, e.g. with bearer credentials.
 	ConnectNative    func(*http.Request) (Connection, error)
-	MaxConnections   int           // Defaults to 1024, including authenticating sockets.
-	ConnectTimeout   time.Duration // Defaults to ten seconds; Connect must honor its request context.
+	drained          chan struct{}
+	clients          map[*session]struct{}
+	Origin           string        // Exact public HTTP(S) origin. Defaults to the request origin.
 	Heartbeat        time.Duration // Defaults to three seconds.
 	MaxSubscriptions int           // Defaults to 64 per connection.
 	ReadLimit        int64         // Maximum bytes per command. Defaults to 32 KiB.
-
-	mu      sync.Mutex
-	clients map[*session]struct{}
-	stopped bool
-	drained chan struct{}
+	ConnectTimeout   time.Duration // Defaults to ten seconds; Connect must honor its request context.
+	MaxConnections   int           // Defaults to 1024, including authenticating sockets.
+	mu               sync.Mutex
+	stopped          bool
 }
 
 // Connection is private to one socket. Check runs on heartbeats and,
@@ -61,8 +60,8 @@ type Connection struct {
 	Remote        *cable.Subscription // Optional private disconnect commands, one subscription per socket.
 	Channels      map[string]Subscribe
 	Check         func(context.Context) error
-	CheckInterval time.Duration // Minimum between checks, starting at welcome. Zero checks every heartbeat.
 	Close         func()
+	CheckInterval time.Duration // Minimum between checks, starting at welcome. Zero checks every heartbeat.
 }
 
 // Only the socket loop schedules checks. A delayed heartbeat must not

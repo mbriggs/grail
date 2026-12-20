@@ -13,12 +13,11 @@ import (
 // Hub fans out refresh signals. Configure before starting a listener.
 // The zero value checks idle connections every 30 seconds.
 type Hub struct {
-	IdleInterval time.Duration
 	Logger       *slog.Logger
 	ready        chan struct{}
-
-	mu     sync.Mutex
-	topics map[string]map[hubTarget]struct{}
+	topics       map[string]map[hubTarget]struct{}
+	IdleInterval time.Duration
+	mu           sync.Mutex
 }
 
 // Each target is either a direct subscriber or an existing shared poll.

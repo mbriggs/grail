@@ -40,21 +40,21 @@ type Fields map[string]string
 
 // Options describes one occurrence. By default it is a handled warning.
 type Options struct {
-	Unhandled bool
+	Fields    Fields
 	Severity  Severity
 	Source    string
-	Fields    Fields
+	Unhandled bool
 }
 
 // Event carries the original error and the reporting stack. Both may contain
 // sensitive information. Each subscriber owns its Fields and Stack copies.
 type Event struct {
 	Err      error
-	Handled  bool
+	Fields   Fields
 	Severity Severity
 	Source   string
-	Fields   Fields
 	Stack    []byte
+	Handled  bool
 }
 
 // Subscriber runs synchronously and may be called concurrently.

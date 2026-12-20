@@ -12,11 +12,11 @@ import (
 // value blocks scripts and workers. Other resource types such as styles,
 // images and connections remain unrestricted.
 type ScriptPolicy struct {
+	// Worker is the exact root-relative path of a worker script.
+	Worker string
 	// Scripts contains root-relative or absolute HTTPS directories ending
 	// in a slash. Serve only trusted code at these paths.
 	Scripts []string
-	// Worker is the exact root-relative path of a worker script.
-	Worker string
 }
 
 // Host is request input. In particular, a wildcard, directive separator

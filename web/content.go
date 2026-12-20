@@ -32,8 +32,8 @@ func Private(r *http.Request, mediaType string, version []byte, render func(io.W
 // Supply at least one. Public opts into shared cache revalidation and
 // requires a viewer-independent response outside FormProtection.
 type Conditional struct {
-	Version      []byte
 	LastModified time.Time
+	Version      []byte
 	Public       bool
 }
 

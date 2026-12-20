@@ -68,17 +68,17 @@ puts JSON.generate(queries.transform_values { |s| s.order(:id).ids })
 	// second filter on the same column is instead an intersection.
 	for _, tc := range []struct {
 		name  string
-		scope record.Relation[membership]
 		want  []int32
+		scope record.Relation[membership]
 	}{
-		{"union", room.Where(unread.Or(connected)), []int32{2, 3, 4}},
-		{"intersection", q.Where(connected), []int32{4}},
-		{"replace", room.Where(unread.Not()), []int32{1, 3}},
-		{"merge", room.Where(unread.Not()), []int32{1, 3}},
-		{"remove", room, []int32{1, 2, 3, 4}},
-		{"reorder", q.Order(id.Asc()).Reorder(id.Desc()), []int32{4, 2}},
-		{"original", q, []int32{2, 4}},
-		{"conflict", q.Where(owner.Eq(2)), nil},
+		{name: "union", scope: room.Where(unread.Or(connected)), want: []int32{2, 3, 4}},
+		{name: "intersection", scope: q.Where(connected), want: []int32{4}},
+		{name: "replace", scope: room.Where(unread.Not()), want: []int32{1, 3}},
+		{name: "merge", scope: room.Where(unread.Not()), want: []int32{1, 3}},
+		{name: "remove", scope: room, want: []int32{1, 2, 3, 4}},
+		{name: "reorder", scope: q.Order(id.Asc()).Reorder(id.Desc()), want: []int32{4, 2}},
+		{name: "original", scope: q, want: []int32{2, 4}},
+		{name: "conflict", scope: q.Where(owner.Eq(2)), want: nil},
 	} {
 		checkRails(tc.name, tc.want)
 		got, err := record.Pluck(ctx, db, id.SelectFrom(tc.scope.Order(id.Asc())))
