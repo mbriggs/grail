@@ -33,7 +33,13 @@ type Queue[T any] string
 // Submit opens a transaction for a standalone job or a savepoint inside
 // a transaction. Use Enqueue for a job that accompanies a record write.
 func (q Queue[T]) Submit(ctx context.Context, db sqlite.Execer, value T) error {
-	return Producer[T]{Queue: q}.Enqueue(ctx, db, value)
+	return q.SubmitWith(ctx, db, value, Options{})
+}
+
+// SubmitWith schedules a standalone job with the supplied options.
+// An enclosing transaction still decides whether the job commits.
+func (q Queue[T]) SubmitWith(ctx context.Context, db sqlite.Execer, value T, opts Options) error {
+	return Producer[T]{Queue: q}.EnqueueWith(ctx, db, value, opts)
 }
 
 // Enqueue uses the caller's transaction. Pass a *sqlite.Tx to couple a

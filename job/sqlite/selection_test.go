@@ -200,7 +200,12 @@ func TestQueueRegistration(t *testing.T) {
 	if worked, err := reserve(ctx); worked || err != nil {
 		t.Fatal("job escaped rollback", worked, err)
 	}
-	mustOK(t, inventory.Submit(ctx, db, 5))
+	mustOK(t, inventory.SubmitWith(ctx, db, 8, Options{At: time.Now().Add(time.Hour)}))
+	if worked, err := reserve(ctx); worked || err != nil {
+		t.Fatal("scheduled job ran early", worked, err)
+	}
+	mustOK(t, inventory.Submit(ctx, db, 7))
+	mustOK(t, inventory.SubmitWith(ctx, db, 5, Options{Priority: -1}))
 	for _, poll := range []job.Poll{reserve, notifyPoll} {
 		if worked, err := poll(ctx); !worked || err != nil {
 			t.Fatal("missing work", worked, err)

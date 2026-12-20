@@ -25,7 +25,12 @@ if err := restocks.Enqueue(ctx, tx, Restock{ProductID: id}); err != nil {
 
 Use `restocks.Submit(ctx, db, item)` for an independent submission.
 It opens a transaction, or a savepoint when given an active transaction.
-The outer transaction still decides whether the job commits.
+The outer transaction still decides whether the job commits. For a delay
+or priority, pass the same options to `SubmitWith` or `EnqueueWith`.
+
+```go
+return restocks.SubmitWith(ctx, db, item, job.Options{At: tomorrow})
+```
 
 ```go
 poll, err := restocks.Handle(sendNotice).Poll(db)
