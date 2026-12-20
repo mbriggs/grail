@@ -113,8 +113,8 @@ func TestContinuationAtomicity(t *testing.T) {
 		return job.RunCursor(ctx, job.Step{Name: "pages"}, 0, func(c *job.Cursor[int]) error {
 			calls++
 			page := c.Value()
-			if _, err := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", page); err != nil {
-				return err
+			if _, execErr := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", page); execErr != nil {
+				return execErr
 			}
 			if calls == 2 {
 				return errors.Join(c.Pause(page+1), broken)
@@ -126,9 +126,9 @@ func TestContinuationAtomicity(t *testing.T) {
 		})
 	}
 	for attempt := 1; attempt <= 8; attempt++ {
-		worked, err := r.PollTx(db, printPage)(ctx)
-		if !worked || ((attempt == 2) != errors.Is(err, broken)) || (attempt != 2 && err != nil) {
-			t.Fatal(attempt, worked, err)
+		worked, pollTxErr := r.PollTx(db, printPage)(ctx)
+		if !worked || ((attempt == 2) != errors.Is(pollTxErr, broken)) || (attempt != 2 && pollTxErr != nil) {
+			t.Fatal(attempt, worked, pollTxErr)
 		}
 		if attempt == 2 {
 			expire(t, db)
@@ -138,8 +138,8 @@ func TestContinuationAtomicity(t *testing.T) {
 		if n != max(1, attempt-1) {
 			t.Fatal(attempt, n)
 		}
-		if done, err := BatchMaintenance(other)(ctx); done != (attempt == 8) || err != nil {
-			t.Fatal(attempt, done, err)
+		if done, batchMaintenanceErr := BatchMaintenance(other)(ctx); done != (attempt == 8) || batchMaintenanceErr != nil {
+			t.Fatal(attempt, done, batchMaintenanceErr)
 		}
 		db, other = other, db
 	}
@@ -246,8 +246,8 @@ func TestCheckpointFencing(t *testing.T) {
 	mustOK(t, err)
 	ok, err := r.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
 		return job.RunCursor(ctx, job.Step{Name: "pages"}, 0, func(c *job.Cursor[int]) error {
-			if _, err := tx.ExecContext(ctx, "INSERT INTO copied VALUES(0)"); err != nil {
-				return err
+			if _, execErr := tx.ExecContext(ctx, "INSERT INTO copied VALUES(0)"); execErr != nil {
+				return execErr
 			}
 			return c.Pause(1)
 		})
@@ -286,8 +286,10 @@ func TestCheckpointFencing(t *testing.T) {
 	}
 	ok, err = r.Poll(db, func(ctx context.Context, id int64, v int) error {
 		expire(t, other)
-		if ok, err := r.Poll(other, page(2))(ctx); !ok || err != nil {
-			return fmt.Errorf("replacement claim: %v %v", ok, err)
+		if ran, pollErr := r.Poll(other, page(2))(ctx); pollErr != nil {
+			return fmt.Errorf("replacement claim: %w", pollErr)
+		} else if !ran {
+			return errors.New("replacement claim did not run")
 		}
 		return page(1)(ctx, id, v)
 	})(ctx)

@@ -133,7 +133,7 @@ func TestFilterTraces(t *testing.T) {
 			for _, path := range []string{"/products/ok", "/alias/ok"} {
 				trace = nil
 				w := httptest.NewRecorder()
-				mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+				mux.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", path, nil))
 				if w.Code != tc.status || w.Result().Header.Get("X-Trace") != tc.trace || strings.Join(trace, " ") != tc.trace || (w.Body.String() == "ok") != (tc.status == 200) {
 					t.Fatal(path, w.Code, trace, w.Body)
 				}
@@ -270,7 +270,7 @@ func TestControllerHeaders(t *testing.T) {
 		w := httptest.NewRecorder()
 		w.Header().Add("Set-Cookie", "outer=1")
 		w.Header().Set("X-Stage", "outer")
-		if err := Dispatch(w, httptest.NewRequest("GET", "/", nil), filterController{stop: stop}, action); err != nil {
+		if err := Dispatch(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil), filterController{stop: stop}, action); err != nil {
 			t.Fatal(err)
 		}
 		h := w.Result().Header
@@ -349,7 +349,7 @@ func TestFilterFailures(t *testing.T) {
 							err = fault
 						}
 					}()
-					err = Dispatch(w, httptest.NewRequest("GET", "/", nil), base, act)
+					err = Dispatch(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil), base, act)
 				}()
 				want := []string{"+outer", "+inner", "-inner", "-outer"}
 				if at == "lookup" {
@@ -412,7 +412,9 @@ func TestFilterEarlyReturn(t *testing.T) {
 				return err
 			}, nil
 		})
-		go func() { out <- Dispatch(w, httptest.NewRequest("GET", "/", nil), filterController{}, act) }()
+		go func() {
+			out <- Dispatch(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil), filterController{}, act)
+		}()
 		synctest.Wait()
 		if len(out) != 0 {
 			t.Fatal("dispatch returned while rendering")

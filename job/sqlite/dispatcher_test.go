@@ -28,8 +28,8 @@ func TestDispatchPages(t *testing.T) {
 	mustOK(t, b.Pause(ctx, db))
 	var events []job.Event
 	ctx = job.WithObserver(ctx, func(_ context.Context, e job.Event) { events = append(events, e) })
-	if n, err := b.DispatchNext(ctx, other, 2); n != 2 || err != nil {
-		t.Fatal(n, err)
+	if n, dispatchNextErr := b.DispatchNext(ctx, other, 2); n != 2 || dispatchNextErr != nil {
+		t.Fatal(n, dispatchNextErr)
 	}
 	checkCounts(t, db, b, job.Stats{Ready: 1, Blocked: 1, Scheduled: 1, Paused: true})
 	checkCounts(t, db, a, job.Stats{Scheduled: 2})
@@ -40,8 +40,8 @@ func TestDispatchPages(t *testing.T) {
 	}
 	d := Dispatcher{BatchSize: 1}
 	for _, want := range []int{1, 1, 0} {
-		if n, err := d.DispatchNext(ctx, db); err != nil || n != want {
-			t.Fatal(n, err)
+		if n, dispatchNextErr := d.DispatchNext(ctx, db); dispatchNextErr != nil || n != want {
+			t.Fatal(n, dispatchNextErr)
 		}
 	}
 	checkCounts(t, other, a, job.Stats{Blocked: 1, Scheduled: 1})
@@ -115,7 +115,7 @@ func TestDispatchRecovery(t *testing.T) {
 			t.Fatal(e)
 		}
 		var leftovers int
-		mustOK(t, other.QueryRow("SELECT count(*) FROM sqlite_temp_schema WHERE name LIKE 'grail_job_promot%'").Scan(&leftovers))
+		mustOK(t, other.QueryRowContext(t.Context(), "SELECT count(*) FROM sqlite_temp_schema WHERE name LIKE 'grail_job_promot%'").Scan(&leftovers))
 		if leftovers != 0 {
 			t.Fatal("leaked capture objects", leftovers)
 		}
@@ -136,8 +136,8 @@ func TestDispatcherRun(t *testing.T) {
 	mustOK(t, err)
 	defer tx.Rollback()
 	d := Dispatcher{BatchSize: 1, Interval: time.Millisecond}
-	if n, err := d.DispatchNext(ctx, other); err != nil || n != 0 {
-		t.Fatal("idle poll used writer", n, err)
+	if n, dispatchNextErr := d.DispatchNext(ctx, other); dispatchNextErr != nil || n != 0 {
+		t.Fatal("idle poll used writer", n, dispatchNextErr)
 	}
 	mustOK(t, tx.Rollback())
 	_, err = db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=1")
@@ -221,8 +221,8 @@ func TestDispatcherBatches(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- d.Run(ctx, other) }()
 	for {
-		stats, err := Queue[int]("audit").Stats(ctx, db)
-		mustOK(t, err)
+		stats, statsErr := Queue[int]("audit").Stats(ctx, db)
+		mustOK(t, statsErr)
 		if stats.Ready == 1 {
 			break
 		}
@@ -251,8 +251,8 @@ func TestPromotionCommit(t *testing.T) {
 	mustOK(t, s.Sync(ctx, db))
 	setDue(t, db, time.Unix(0, 0))
 	for range 2 {
-		if n, err := s.Tick(ctx, db); n != 1 || err != nil {
-			t.Fatal(n, err)
+		if n, tickErr := s.Tick(ctx, db); n != 1 || tickErr != nil {
+			t.Fatal(n, tickErr)
 		}
 	}
 	if len(events) != 2 || events[1].JobID == 0 {
@@ -260,7 +260,7 @@ func TestPromotionCommit(t *testing.T) {
 	}
 	waiter := events[1].JobID
 	checkCounts(t, other, q, job.Stats{Ready: 1, Blocked: 1})
-	_, err = db.Exec(`PRAGMA foreign_keys=ON;
+	_, err = db.ExecContext(t.Context(), `PRAGMA foreign_keys=ON;
  CREATE TABLE parent(id INTEGER PRIMARY KEY);
  CREATE TABLE child(id REFERENCES parent DEFERRABLE INITIALLY DEFERRED);
  UPDATE grail_jobs_pending SET reserved_until=0 WHERE reserved_until IS NOT NULL;
@@ -269,18 +269,18 @@ func TestPromotionCommit(t *testing.T) {
  BEGIN INSERT INTO child VALUES (1); END`)
 	mustOK(t, err)
 	events = nil
-	if n, err := SweepBlocked(ctx, db, 1); n != 0 || err == nil || !strings.Contains(err.Error(), "FOREIGN KEY") {
-		t.Fatal(n, err)
+	if n, sweepBlockedErr := SweepBlocked(ctx, db, 1); n != 0 || sweepBlockedErr == nil || !strings.Contains(sweepBlockedErr.Error(), "FOREIGN KEY") {
+		t.Fatal(n, sweepBlockedErr)
 	}
 	if len(events) != 1 || events[0].Kind != job.ReleaseManyBlocked || events[0].Err == nil || events[0].Affected != 0 {
 		t.Fatal(events)
 	}
 	var state string
-	mustOK(t, other.QueryRow("SELECT admission FROM grail_jobs_pending WHERE id=?", waiter).Scan(&state))
+	mustOK(t, other.QueryRowContext(t.Context(), "SELECT admission FROM grail_jobs_pending WHERE id=?", waiter).Scan(&state))
 	if state != "blocked" {
 		t.Fatal(state)
 	}
-	_, err = db.Exec("DROP TRIGGER reject_promotion")
+	_, err = db.ExecContext(t.Context(), "DROP TRIGGER reject_promotion")
 	mustOK(t, err)
 	if n, err := SweepBlocked(ctx, db, 1); n != 1 || err != nil {
 		t.Fatal(n, err)

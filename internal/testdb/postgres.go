@@ -379,8 +379,8 @@ func leaseEmpty(t testing.TB, raw string, base *url.URL) *pgxpool.Pool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ensureSharedTables(ctx); err != nil {
-		t.Fatal(err)
+	if ensureSharedTablesErr := st.ensureSharedTables(ctx); ensureSharedTablesErr != nil {
+		t.Fatal(ensureSharedTablesErr)
 	}
 	entry, ok, err := popIdleDB(ctx, st.pool, base, "")
 	if err != nil {
@@ -395,8 +395,8 @@ func leaseEmpty(t testing.TB, raw string, base *url.URL) *pgxpool.Pool {
 			}
 			name := "grail_test_" + rand.Text()
 			ident := pgx.Identifier{name}.Sanitize()
-			if _, err := conn.Exec(ctx, "CREATE DATABASE "+ident+" STRATEGY = FILE_COPY"); err != nil {
-				return err
+			if _, execErr := conn.Exec(ctx, "CREATE DATABASE "+ident+" STRATEGY = FILE_COPY"); execErr != nil {
+				return execErr
 			}
 			entry = &pooledDB{name: name, url: databaseURL(base, name)}
 			return nil
@@ -493,8 +493,8 @@ func leaseMigrated(t testing.TB, raw string, base *url.URL, sources []fs.FS) *pg
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ensureSharedTables(ctx); err != nil {
-		t.Fatal(err)
+	if ensureSharedTablesErr := st.ensureSharedTables(ctx); ensureSharedTablesErr != nil {
+		t.Fatal(ensureSharedTablesErr)
 	}
 	key, err := sourcesKey(sources)
 	if err != nil {
@@ -571,8 +571,8 @@ func (mp *migrationPool) buildOrLoadTemplate(st *adminState, base *url.URL) erro
 		err := conn.QueryRow(ctx, "SELECT db_name, meta FROM grail_testdb_templates WHERE key = $1", mp.key).Scan(&name, &rawMeta)
 		if err == nil {
 			var meta dbMeta
-			if err := unmarshalMeta(rawMeta, &meta); err != nil {
-				return err
+			if unmarshalMetaErr := unmarshalMeta(rawMeta, &meta); unmarshalMetaErr != nil {
+				return unmarshalMetaErr
 			}
 			mp.tmplName = name
 			mp.meta = meta
@@ -603,8 +603,8 @@ func closeTemplateConnections(ctx context.Context, conn *pgxpool.Conn, name stri
 func (mp *migrationPool) createTemplate(ctx context.Context, conn *pgxpool.Conn, base *url.URL) (err error) {
 	name := "grail_tmpl_" + mp.key[:16]
 	ident := pgx.Identifier{name}.Sanitize()
-	if _, err := conn.Exec(ctx, "CREATE DATABASE "+ident+" STRATEGY = FILE_COPY"); err != nil {
-		return err
+	if _, execErr := conn.Exec(ctx, "CREATE DATABASE "+ident+" STRATEGY = FILE_COPY"); execErr != nil {
+		return execErr
 	}
 	// Only discard a database we created and have not offered for reuse.
 	// An interrupted publication can leave a valid template row.
@@ -619,15 +619,15 @@ func (mp *migrationPool) createTemplate(ctx context.Context, conn *pgxpool.Conn,
 	}()
 	tmplURL := databaseURL(base, name)
 	runner := migrate.Runner{URL: tmplURL, Environment: "test", Sources: mp.sources}
-	if err := runner.Migrate(ctx); err != nil {
-		return err
+	if migrateErr := runner.Migrate(ctx); migrateErr != nil {
+		return migrateErr
 	}
 	meta, err := inspectDatabase(ctx, tmplURL)
 	if err != nil {
 		return err
 	}
-	if err := closeTemplateConnections(ctx, conn, name); err != nil {
-		return err
+	if closeTemplateConnectionsErr := closeTemplateConnections(ctx, conn, name); closeTemplateConnectionsErr != nil {
+		return closeTemplateConnectionsErr
 	}
 	rawMeta, err := json.Marshal(meta)
 	if err != nil {

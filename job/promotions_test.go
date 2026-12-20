@@ -140,8 +140,8 @@ func TestPromotionCommitFailure(t *testing.T) {
  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.blocked AND NOT NEW.blocked)
  EXECUTE FUNCTION reject_release()`)
 	check(t, err)
-	if n, err := q.Admin().ClearReady(ctx, db); err == nil || n != 0 || len(releases(*events)) != 0 {
-		t.Fatal(n, err, *events)
+	if n, clearReadyErr := q.Admin().ClearReady(ctx, db); clearReadyErr == nil || n != 0 || len(releases(*events)) != 0 {
+		t.Fatal(n, clearReadyErr, *events)
 	}
 	_, err = db.Exec(ctx, "DROP TRIGGER reject_release ON grail_jobs.pending")
 	check(t, err)

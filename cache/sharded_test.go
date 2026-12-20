@@ -43,8 +43,8 @@ func TestPostgresShards(t *testing.T) {
 			t.Fatal(name, counter.calls)
 		}
 	}
-	if n, err := s.DeleteMulti(ctx, "1", "1", "2", "3", "5", "6"); n != 5 || err != nil {
-		t.Fatal(n, err)
+	if n, deleteMultiErr := s.DeleteMulti(ctx, "1", "1", "2", "3", "5", "6"); n != 5 || deleteMultiErr != nil {
+		t.Fatal(n, deleteMultiErr)
 	}
 	for name, counter := range counters {
 		if counter.calls != 3 {
@@ -94,9 +94,9 @@ func exerciseShards(t *testing.T, s cache.Sharded, physical func(string) cache.L
 			t.Fatal(key, name)
 		}
 		for _, node := range []string{"node1", "node2", "node3"} {
-			got, ok, err := cache.Typed(physical(node), cache.Text[string]{}).Get(ctx, key)
-			if err != nil || ok != (node == name) || ok && got != key {
-				t.Fatal(node, key, got, ok, err)
+			got, ok, getErr := cache.Typed(physical(node), cache.Text[string]{}).Get(ctx, key)
+			if getErr != nil || ok != (node == name) || ok && got != key {
+				t.Fatal(node, key, got, ok, getErr)
 			}
 		}
 	}
@@ -116,24 +116,24 @@ func exerciseShards(t *testing.T, s cache.Sharded, physical func(string) cache.L
 		if string(values[key]) != "v"+key {
 			t.Fatal(values)
 		}
-		if ok, err := s.WithVersion("new").Exists(ctx, key); err != nil || ok {
-			t.Fatal(key, ok, err)
+		if ok, existsErr := s.WithVersion("new").Exists(ctx, key); existsErr != nil || ok {
+			t.Fatal(key, ok, existsErr)
 		}
-		if ok, err := s.SetIfAbsent(ctx, key, nil, 0); err != nil || ok {
-			t.Fatal(key, ok, err)
+		if ok, setIfAbsentErr := s.SetIfAbsent(ctx, key, nil, 0); setIfAbsentErr != nil || ok {
+			t.Fatal(key, ok, setIfAbsentErr)
 		}
 	}
 	_, err = s.FetchVersions(ctx, versions, cache.FetchOptions{}, func(context.Context, string) ([]byte, error) { return nil, errors.New("unexpected load") })
 	check(t, err)
-	if n, err := s.Clear(ctx); n != 3 || err != nil {
-		t.Fatal(n, err)
+	if n, clearErr := s.Clear(ctx); n != 3 || clearErr != nil {
+		t.Fatal(n, clearErr)
 	}
 	check(t, s.SetMulti(ctx, map[string][]byte{"5": nil, "18": nil, "1": nil, "2": nil, "3": nil, "6": nil}, 0))
-	if n, err := s.Prune(ctx, cache.Limits{MaxEntries: 1}, 1); n != 3 || err != nil {
-		t.Fatal(n, err)
+	if n, pruneErr := s.Prune(ctx, cache.Limits{MaxEntries: 1}, 1); n != 3 || pruneErr != nil {
+		t.Fatal(n, pruneErr)
 	}
-	if n, err := s.Clear(ctx); n != 3 || err != nil {
-		t.Fatal(n, err)
+	if n, clearErr := s.Clear(ctx); n != 3 || clearErr != nil {
+		t.Fatal(n, clearErr)
 	}
 
 	key := strings.Repeat("long\x00", 600)
@@ -197,11 +197,11 @@ func TestShardFailure(t *testing.T) {
 		}
 	}
 	failed(s.SetMulti(ctx, map[string][]byte{"3": nil, "1": []byte("healthy")}, 0))
-	if data, ok, err := s.Get(ctx, "1"); err != nil || !ok || string(data) != "healthy" {
-		t.Fatal(data, ok, err)
+	if data, ok, getErr := s.Get(ctx, "1"); getErr != nil || !ok || string(data) != "healthy" {
+		t.Fatal(data, ok, getErr)
 	}
-	if _, ok, err := b.Get(ctx, "3"); err != nil || ok {
-		t.Fatal("rerouted key", ok, err)
+	if _, ok, getErr := b.Get(ctx, "3"); getErr != nil || ok {
+		t.Fatal("rerouted key", ok, getErr)
 	}
 	hits, err := s.GetMulti(ctx, "1", "3")
 	failed(err)

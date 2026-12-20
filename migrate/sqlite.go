@@ -225,12 +225,12 @@ func (r Runner) sqliteRun(ctx context.Context, req request) error {
 	// Each writer rechecks the complete history, including other scopes.
 	expected := make(map[Version]bool)
 	err = r.sqliteReadIfPresent(ctx, func(c *sql.Conn) error {
-		if err := r.sqliteEnvironment(ctx, c); err != nil {
-			return err
+		if sqliteEnvironmentErr := r.sqliteEnvironment(ctx, c); sqliteEnvironmentErr != nil {
+			return sqliteEnvironmentErr
 		}
-		var err error
-		expected, err = sqliteVersions(ctx, c)
-		return err
+		var readErr error
+		expected, readErr = sqliteVersions(ctx, c)
+		return readErr
 	})
 	if err != nil {
 		return err
@@ -240,8 +240,8 @@ func (r Runner) sqliteRun(ctx context.Context, req request) error {
 		return err
 	}
 	for _, step := range changes {
-		if err := step.validateSQLite(); err != nil {
-			return fmt.Errorf("%s: %w", step.file.Path, err)
+		if validateSQLiteErr := step.validateSQLite(); validateSQLiteErr != nil {
+			return fmt.Errorf("%s: %w", step.file.Path, validateSQLiteErr)
 		}
 	}
 	for _, step := range changes {
@@ -251,9 +251,9 @@ func (r Runner) sqliteRun(ctx context.Context, req request) error {
 			direction = "down"
 		}
 		err = r.sqliteWrite(ctx, step.sqliteMode(), func(ctx context.Context, c *sql.Conn) error {
-			current, err := sqliteVersions(ctx, c)
-			if err != nil {
-				return err
+			current, sqliteVersionsErr := sqliteVersions(ctx, c)
+			if sqliteVersionsErr != nil {
+				return sqliteVersionsErr
 			}
 			if !maps.Equal(current, expected) {
 				return fmt.Errorf("%w: migration history changed", ErrLocked)
@@ -328,8 +328,8 @@ func (r Runner) sqliteSeed(ctx context.Context, body string) error {
 		if err != nil {
 			return err
 		}
-		if err := checkPending(r.merge(files, versions), nil); err != nil {
-			return err
+		if checkPendingErr := checkPending(r.merge(files, versions), nil); checkPendingErr != nil {
+			return checkPendingErr
 		}
 		_, err = c.ExecContext(ctx, body)
 		return err

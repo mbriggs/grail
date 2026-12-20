@@ -215,8 +215,8 @@ func TestSQLiteExecStartup(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
 	mustOK(t, err)
 	defer db.Close()
-	if err := s.RunSQLite(ctx, db, p); err == nil || !strings.Contains(err.Error(), "file-backed") {
-		t.Fatal(err)
+	if runSQLiteErr := s.RunSQLite(ctx, db, p); runSQLiteErr == nil || !strings.Contains(runSQLiteErr.Error(), "file-backed") {
+		t.Fatal(runSQLiteErr)
 	}
 
 	file, reader := openQueue(t)
@@ -226,8 +226,8 @@ func TestSQLiteExecStartup(t *testing.T) {
  BEGIN SELECT raise(ABORT,'blocked sync'); END`)
 	mustOK(t, err)
 	next := Scheduler{Static: []Task{scheduleTask(t, "new", "@daily", 2, Options{})}}
-	if err := s.RunSQLite(ctx, file, p, next.Process("clock")); err == nil || !strings.Contains(err.Error(), "blocked sync") {
-		t.Fatal(err)
+	if runSQLiteErr := s.RunSQLite(ctx, file, p, next.Process("clock")); runSQLiteErr == nil || !strings.Contains(runSQLiteErr.Error(), "blocked sync") {
+		t.Fatal(runSQLiteErr)
 	}
 	tasks, err := RecurringTasks(ctx, reader)
 	if err != nil || len(tasks) != 1 || tasks[0].Key != "old" {

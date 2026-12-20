@@ -28,7 +28,7 @@ func TestRedirect(t *testing.T) {
 	}
 	for _, target := range rejected {
 		w := httptest.NewRecorder()
-		r := httptest.NewRequest("POST", "https://shop.test/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "https://shop.test/", nil)
 		err := web.Send(r.Context(), w, func(out http.ResponseWriter) error {
 			out.Header().Add("Set-Cookie", "notice=created")
 			return web.Redirect(out, r, target, 0)
@@ -46,7 +46,7 @@ func TestRedirect(t *testing.T) {
 	} {
 		for _, target := range []string{"/", "/products/3?from=%2Ffoo#details", "/a%20b", "/search?q=https%3A%2F%2Fother.test", "/items#part/../section", "/rooms/1?q=a%5Cb", "/items#a%5Cb"} {
 			w := httptest.NewRecorder()
-			r := httptest.NewRequest(tc.method, "/", nil)
+			r := httptest.NewRequestWithContext(t.Context(), tc.method, "/", nil)
 			err := web.Redirect(w, r, target, tc.status)
 			if tc.want == 0 {
 				if err == nil || w.Header().Get("Location") != "" {
@@ -156,7 +156,7 @@ func TestRedirectToLogin(t *testing.T) {
 		{"HEAD", nested, 302, ""},
 		{"POST", nested, 303, ""},
 	} {
-		c := web.Controller{Request: httptest.NewRequest(tc.method, tc.path, nil)}
+		c := web.Controller{Request: httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)}
 		w := httptest.NewRecorder()
 		want := login
 		if tc.want != "" {
@@ -166,12 +166,12 @@ func TestRedirectToLogin(t *testing.T) {
 		if err != nil || w.Code != tc.status || w.Header().Get("Location") != want {
 			t.Fatalf("%s %s: %d %v %v", tc.method, tc.path, w.Code, w.Header(), err)
 		}
-		c.Request = httptest.NewRequest("GET", want, nil)
+		c.Request = httptest.NewRequestWithContext(t.Context(), "GET", want, nil)
 		if got := c.ReturnTo(home); got != cmp.Or(tc.want, home) {
 			t.Errorf("%s %s returned to %q", tc.method, tc.path, got)
 		}
 	}
-	c := web.Controller{Request: httptest.NewRequest("GET", nested, nil)}
+	c := web.Controller{Request: httptest.NewRequestWithContext(t.Context(), "GET", nested, nil)}
 	for _, path := range []string{"//other", "/login#part", "/login?return_to=/other"} {
 		w := httptest.NewRecorder()
 		if err := c.RedirectToLogin(path, home)(w); err == nil || w.Header().Get("Location") != "" {
@@ -224,7 +224,7 @@ func TestLoginSubmission(t *testing.T) {
 			t.Fatal("accepted a non-local login action")
 		}
 	}))
-	forms.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/session/new", nil))
+	forms.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), "GET", "/session/new", nil))
 }
 
 func TestReturnTo(t *testing.T) {
@@ -245,14 +245,14 @@ func TestReturnTo(t *testing.T) {
 		{"POST", "", []string{destination, destination}, "/home"},
 		{"POST", "", []string{"//evil"}, "/home"},
 	} {
-		r := httptest.NewRequest(tc.method, "/session?"+tc.query, nil)
+		r := httptest.NewRequestWithContext(t.Context(), tc.method, "/session?"+tc.query, nil)
 		r.PostForm = url.Values{"return_to": tc.body}
 		c := web.Controller{Request: r}
 		if got := c.ReturnTo("/home"); got != tc.want {
 			t.Errorf("%+v: got %q", tc, got)
 		}
 	}
-	c := web.Controller{Request: httptest.NewRequest("GET", "/session/new", nil)}
+	c := web.Controller{Request: httptest.NewRequestWithContext(t.Context(), "GET", "/session/new", nil)}
 	for _, target := range rejected {
 		c.Request.URL.RawQuery = "return_to=" + url.QueryEscape(target)
 		if got := c.ReturnTo(target); got != "/" {
@@ -262,7 +262,7 @@ func TestReturnTo(t *testing.T) {
 }
 
 func TestAbsoluteURL(t *testing.T) {
-	c := web.Controller{Request: httptest.NewRequest("GET", "https://[::1]:8443/", nil)}
+	c := web.Controller{Request: httptest.NewRequestWithContext(t.Context(), "GET", "https://[::1]:8443/", nil)}
 	for _, target := range rejected {
 		if got := c.AbsoluteURL(target); got != "" {
 			t.Errorf("accepted %q as %q", target, got)
@@ -286,7 +286,7 @@ func TestAbsoluteURL(t *testing.T) {
 		t.Fatal(err)
 	}
 	for peer, scheme := range map[string]string{"10.0.0.1:1234": "https", "192.0.2.1:1234": "http"} {
-		r := httptest.NewRequest("GET", "http://chat.test:8080/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "http://chat.test:8080/", nil)
 		r.RemoteAddr = peer
 		r.Header.Set("X-Forwarded-Proto", "https")
 		r.Header.Set("X-Forwarded-Host", "other.test")
@@ -300,7 +300,7 @@ func TestAbsoluteURL(t *testing.T) {
 }
 
 func TestBackPath(t *testing.T) {
-	r := httptest.NewRequest("GET", "https://shop.example/products/42", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "https://shop.example/products/42", nil)
 	c := web.Controller{Request: r}
 	for _, tc := range []struct{ ref, want string }{
 		{"https://shop.example/products?q=a%2Fb&page=2", "/products?q=a%2Fb&page=2"},

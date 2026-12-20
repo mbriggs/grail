@@ -57,7 +57,7 @@ func TestAssetSnapshot(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, bad := range []string{".env", "unknown", "../secret"} {
-			if _, err := a.Path(bad); err == nil {
+			if _, pathErr := a.Path(bad); pathErr == nil {
 				t.Fatalf("resolved %q", bad)
 			}
 		}
@@ -82,7 +82,7 @@ func TestAssetSnapshot(t *testing.T) {
 		target, body string
 	}{{old, first, "a{}"}, {next, second, "b{}"}} {
 		w := httptest.NewRecorder()
-		test.handler.ServeHTTP(w, httptest.NewRequest("GET", test.target, nil))
+		test.handler.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", test.target, nil))
 		if w.Code != 200 || w.Body.String() != test.body || !strings.Contains(w.Header().Get("Cache-Control"), "immutable") || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/css") {
 			t.Fatalf("%s: %d %q %v", test.target, w.Code, w.Body, w.Header())
 		}
@@ -95,7 +95,7 @@ func TestAssetSnapshot(t *testing.T) {
 		status int
 		body   string
 	}{{old, 200, "a{}"}, {old, 304, ""}, {next, 200, "b{}"}, {next, 304, ""}} {
-		req := httptest.NewRequest("GET", logical, nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", logical, nil)
 		if tag != "" {
 			req.Header.Set("If-None-Match", tag)
 		}
@@ -109,7 +109,7 @@ func TestAssetSnapshot(t *testing.T) {
 	}
 	for _, target := range []string{first, "/assets/.env"} {
 		w := httptest.NewRecorder()
-		next.ServeHTTP(w, httptest.NewRequest("GET", target, nil))
+		next.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", target, nil))
 		if w.Code != 404 {
 			t.Fatalf("%s: %d", target, w.Code)
 		}
@@ -137,7 +137,7 @@ func TestLogicalAsset(t *testing.T) {
 		{"GET", "current", 304, ""},
 		{"GET", `"old"`, 200, "run()"},
 	} {
-		r := httptest.NewRequest(tc.method, "/assets/app.js", nil)
+		r := httptest.NewRequestWithContext(t.Context(), tc.method, "/assets/app.js", nil)
 		if tc.validator == "current" {
 			r.Header.Set("If-None-Match", tag)
 		} else if tc.validator != "" {
@@ -159,7 +159,7 @@ func TestLogicalAsset(t *testing.T) {
 	for _, target := range []string{path, "/assets/app.js"} {
 		w := httptest.NewRecorder()
 		w.Header().Set("Set-Cookie", "session=private")
-		a.ServeHTTP(w, httptest.NewRequest("GET", target, nil))
+		a.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", target, nil))
 		if got := w.Header().Get("Cache-Control"); got != "private, no-cache" {
 			t.Fatal(target, got)
 		}
@@ -180,7 +180,7 @@ func TestAssetEncoding(t *testing.T) {
 	for _, path := range []string{"/assets/" + name, version} {
 		request := func(method, accept, match, none, ranges string, status int) *httptest.ResponseRecorder {
 			t.Helper()
-			r := httptest.NewRequest(method, path, nil)
+			r := httptest.NewRequestWithContext(t.Context(), method, path, nil)
 			r.Header["Accept-Encoding"] = strings.Split(accept, "|")
 			r.Header.Set("If-Match", match)
 			r.Header.Set("If-None-Match", none)
@@ -242,7 +242,7 @@ func TestAssetEncoding(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest("GET", "/assets/raw.mp3", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/assets/raw.mp3", nil)
 	r.Header.Set("Accept-Encoding", "gzip")
 	a.ServeHTTP(w, r)
 	if w.Body.String() != body || w.Header().Get("Content-Encoding") != "" {

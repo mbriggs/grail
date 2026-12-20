@@ -23,8 +23,8 @@ func TestInspect(t *testing.T) {
 	defer acquired.Release()
 	conn := acquired.Conn()
 	const ns = "store_test"
-	if _, err := conn.Exec(ctx, "CREATE SCHEMA "+ns); err != nil {
-		t.Fatal(err)
+	if _, execErr := conn.Exec(ctx, "CREATE SCHEMA "+ns); execErr != nil {
+		t.Fatal(execErr)
 	}
 	_, err = conn.Exec(ctx, "SET search_path="+ns+`;
  CREATE TYPE state AS ENUM ('draft','live');

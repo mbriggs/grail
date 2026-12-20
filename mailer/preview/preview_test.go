@@ -47,9 +47,9 @@ func ticket(t *testing.T) mailer.Message {
 	}
 }
 
-func serve(h http.Handler, method, path string) *httptest.ResponseRecorder {
+func serve(t testing.TB, h http.Handler, method, path string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+	h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), method, path, nil))
 	return w
 }
 
@@ -80,7 +80,7 @@ func TestPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{"data:image/png;base64," + pixel, "data:image/png;base64," + pixel, "cid:absent@desk.test", "/track"}
-	w := serve(h, "GET", "/?part=text/html")
+	w := serve(t, h, "GET", "/?part=text/html")
 	if w.Code != 200 || !slices.Equal(sources(t, w.Body.String()), want) {
 		t.Fatal(w.Code, w.Body.String())
 	}
@@ -101,7 +101,7 @@ func TestPreview(t *testing.T) {
 	var group sync.WaitGroup
 	for range 8 {
 		group.Go(func() {
-			if got := serve(h, "GET", "/"); got.Body.String() != w.Body.String() {
+			if got := serve(t, h, "GET", "/"); got.Body.String() != w.Body.String() {
 				t.Error("preview changed")
 			}
 		})
@@ -128,7 +128,7 @@ func TestPreviewParts(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		w := serve(h, tc.method, tc.path)
+		w := serve(t, h, tc.method, tc.path)
 		if w.Code != tc.code || !strings.HasPrefix(w.Header().Get("Content-Type"), tc.kind) || tc.method == "HEAD" && w.Body.Len() != 0 {
 			t.Error(tc.method, tc.path, w.Code, w.Header(), w.Body.Len())
 		}
@@ -150,7 +150,7 @@ func TestPreviewParts(t *testing.T) {
 	m.Attachments[0].Type = "image/svg+xml"
 	m.HTML = template.HTML(`<img src="cid:pixel@desk.test">`)
 	h, err := preview.New(m)
-	if err != nil || strings.Contains(serve(h, "GET", "/").Body.String(), "base64") {
+	if err != nil || strings.Contains(serve(t, h, "GET", "/").Body.String(), "base64") {
 		t.Fatal("expanded unsupported attachment", err)
 	}
 }
@@ -176,7 +176,7 @@ func TestRailsInlinePreview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := sources(t, serve(h, "GET", "/").Body.String())
+	got := sources(t, serve(t, h, "GET", "/").Body.String())
 	want := sources(t, string(out))
 	if len(want) != 4 || !slices.Equal(got, want) {
 		t.Fatal(got, want)
@@ -228,7 +228,7 @@ func TestPreviewIndex(t *testing.T) {
 		t.Fatal(err)
 	}
 	clear(messages)
-	w := serve(index, "GET", "/mail")
+	w := serve(t, index, "GET", "/mail")
 	body := w.Body.String()
 	if w.Code != 200 || !strings.Contains(body, "Tea &amp; &lt;coffee&gt; &#43; milk") || strings.Contains(body, "Private headers") || strings.Contains(body, "blind@") || strings.Count(body, "<a ") != 4 {
 		t.Fatal(body)
@@ -241,16 +241,16 @@ func TestPreviewIndex(t *testing.T) {
 		"/mail?message=html":  "HTML only",
 		"/mail?message=Tea+%26+%3Ccoffee%3E+%2B+milk&part=text/plain": "Ticket <img src=/plain>",
 	} {
-		if got := serve(index, "GET", path); got.Code != 200 || !strings.Contains(got.Body.String(), want) {
+		if got := serve(t, index, "GET", path); got.Code != 200 || !strings.Contains(got.Body.String(), want) {
 			t.Error(path, got)
 		}
 	}
 	for _, path := range []string{"/mail?message=missing", "/mail?message=plain&part=text/html"} {
-		if serve(index, "GET", path).Code != 404 {
+		if serve(t, index, "GET", path).Code != 404 {
 			t.Error(path)
 		}
 	}
-	if serve(index, "HEAD", "/mail").Body.Len() != 0 || serve(index, "POST", "/mail").Code != 405 {
+	if serve(t, index, "HEAD", "/mail").Body.Len() != 0 || serve(t, index, "POST", "/mail").Code != 405 {
 		t.Error("unexpected preview method handling")
 	}
 	for _, invalid := range []map[string]mailer.Message{{"": ticket(t)}, {"bad": {Body: "\xff"}}} {

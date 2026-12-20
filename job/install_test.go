@@ -93,8 +93,8 @@ func TestJobBaseline(t *testing.T) {
 	// An application object outside the package must never be dropped by cascade.
 	_, err = db.Exec(ctx, "CREATE VIEW public.work AS SELECT id FROM grail_jobs.pending")
 	check(t, err)
-	if err := r.To(ctx, 0); err == nil || !strings.Contains(err.Error(), "2BP01") {
-		t.Fatalf("expected blocked uninstall, got %v", err)
+	if toErr := r.To(ctx, 0); toErr == nil || !strings.Contains(toErr.Error(), "2BP01") {
+		t.Fatalf("expected blocked uninstall, got %v", toErr)
 	}
 	_, err = db.Exec(ctx, "SELECT * FROM public.work; DROP VIEW public.work")
 	check(t, err)

@@ -22,7 +22,7 @@ func FuzzLocalPath(f *testing.F) {
 	}
 	base := &url.URL{Scheme: "https", Host: "shop.test", Path: "/sign-in"}
 	f.Fuzz(func(t *testing.T, target string) {
-		r := httptest.NewRequest("POST", base.String(), nil)
+		r := httptest.NewRequestWithContext(t.Context(), "POST", base.String(), nil)
 		w := httptest.NewRecorder()
 		err := web.Redirect(w, r, target, 0)
 		if !web.LocalPath(target) {
@@ -68,7 +68,7 @@ func FuzzFormControls(f *testing.F) {
 		f.Add(body)
 	}
 	f.Fuzz(func(t *testing.T, body string) {
-		r := httptest.NewRequest("POST", "/items/7?item[active]=1&item[name]=query", strings.NewReader(body))
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/items/7?item[active]=1&item[name]=query", strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		if r.ParseForm() != nil {
 			return

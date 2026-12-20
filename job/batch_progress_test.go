@@ -27,14 +27,14 @@ func TestBatchIndependentAcknowledgements(t *testing.T) {
 	var first int64
 	check(t, tx.QueryRow(ctx, "DELETE FROM grail_jobs.pending WHERE id=(SELECT min(id) FROM grail_jobs.pending) RETURNING id").Scan(&first))
 	check(t, pgx.BeginFunc(ctx, db, func(other pgx.Tx) error {
-		if _, err := other.Exec(ctx, "SET LOCAL lock_timeout='500ms'"); err != nil {
-			return err
+		if _, execErr := other.Exec(ctx, "SET LOCAL lock_timeout='500ms'"); execErr != nil {
+			return execErr
 		}
-		if _, err := other.Exec(ctx, "DELETE FROM grail_jobs.pending WHERE id=$1", first+1); err != nil {
-			return err
+		if _, execErr := other.Exec(ctx, "DELETE FROM grail_jobs.pending WHERE id=$1", first+1); execErr != nil {
+			return execErr
 		}
-		_, err := other.Exec(ctx, "UPDATE grail_jobs.pending SET failed_at=now() WHERE id=$1", first+2)
-		return err
+		_, opErr := other.Exec(ctx, "UPDATE grail_jobs.pending SET failed_at=now() WHERE id=$1", first+2)
+		return opErr
 	}))
 	pages, err := Batches(ctx, db, 0, 1)
 	check(t, err)
@@ -138,8 +138,8 @@ func TestBatchCallbackBusy(t *testing.T) {
 	}
 	check(t, lock.Rollback(ctx))
 	for _, want := range []int64{1, 0} {
-		n, err := SweepBatches(observed, db, 1)
-		check(t, err)
+		n, sweepBatchesErr := SweepBatches(observed, db, 1)
+		check(t, sweepBatchesErr)
 		if n != want {
 			t.Fatal(n)
 		}
@@ -215,9 +215,9 @@ func TestBatchCallbackDeadlockReleasesNextMember(t *testing.T) {
 				if outcome == "failed" {
 					cause = pgx.ErrNoRows
 				}
-				worked, err := runner.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { return cause })
-				if !worked || !errors.Is(err, cause) {
-					t.Fatal(worked, err)
+				worked, workOneTxErr := runner.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { return cause })
+				if !worked || !errors.Is(workOneTxErr, cause) {
+					t.Fatal(worked, workOneTxErr)
 				}
 			}
 			b, err := id.Status(ctx, db)
@@ -233,8 +233,8 @@ func TestBatchCallbackDeadlockReleasesNextMember(t *testing.T) {
 			_, err = db.Exec(ctx, "DROP TRIGGER reject_callback ON grail_jobs.pending")
 			check(t, err)
 			for _, want := range []int64{1, 0} {
-				n, err := SweepBatches(ctx, db, 1)
-				check(t, err)
+				n, sweepBatchesErr := SweepBatches(ctx, db, 1)
+				check(t, sweepBatchesErr)
 				if n != want {
 					t.Fatalf("recovered %d batches, want %d", n, want)
 				}

@@ -94,8 +94,8 @@ func exerciseWriteOptions(t *testing.T, s cache.Sharded, other cache.Local, want
 		t.Fatalf("absolute expiry %d want %d", got, at.UnixMicro())
 	}
 	read := func(v cache.Values[string], key string) string {
-		value, ok, err := v.Get(ctx, key)
-		check(t, err)
+		value, ok, getErr := v.Get(ctx, key)
+		check(t, getErr)
 		if !ok {
 			return "nil"
 		}
@@ -162,12 +162,12 @@ func checkPublication(t *testing.T, s cache.Sharded, other cache.Local, deadline
 		w.ExpiresAt(time.Unix(1, 0))
 		w.SetVersion("lost")
 		expire()
-		_, err := other.FetchWith(ctx, "race", opts, func(_ context.Context, w *cache.WriteOptions) ([]byte, error) {
+		_, fetchWithErr := other.FetchWith(ctx, "race", opts, func(_ context.Context, w *cache.WriteOptions) ([]byte, error) {
 			w.SetVersion("")
 			w.ExpiresAt(at)
 			return []byte("winner"), nil
 		})
-		return []byte("loser"), err
+		return []byte("loser"), fetchWithErr
 	})
 	check(t, err)
 	current, hit, err := s.WithVersion("").Get(ctx, "race")

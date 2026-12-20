@@ -29,33 +29,33 @@ func TestPurgeBatchContention(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer operator.Rollback(context.Background())
-	if ok, err := Retry(ctx, operator, id); err != nil || !ok {
-		t.Fatal(ok, err)
+	if ok, retryErr := Retry(ctx, operator, id); retryErr != nil || !ok {
+		t.Fatal(ok, retryErr)
 	}
 	first, err := db.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer first.Rollback(context.Background())
-	if n, err := PurgeBatch(ctx, first, cutoff, 2); err != nil || n != 2 {
-		t.Fatal(n, err)
+	if n, purgeBatchErr := PurgeBatch(ctx, first, cutoff, 2); purgeBatchErr != nil || n != 2 {
+		t.Fatal(n, purgeBatchErr)
 	}
-	if n, err := PurgeBatch(ctx, db, cutoff, 10); err != nil || n != 2 {
-		t.Fatal(n, err)
+	if n, purgeBatchErr := PurgeBatch(ctx, db, cutoff, 10); purgeBatchErr != nil || n != 2 {
+		t.Fatal(n, purgeBatchErr)
 	}
-	if err := operator.Commit(ctx); err != nil {
-		t.Fatal(err)
+	if commitErr := operator.Commit(ctx); commitErr != nil {
+		t.Fatal(commitErr)
 	}
-	if err := first.Rollback(ctx); err != nil {
-		t.Fatal(err)
+	if rollbackErr := first.Rollback(ctx); rollbackErr != nil {
+		t.Fatal(rollbackErr)
 	}
 	var left string
-	if err := db.QueryRow(ctx, `SELECT string_agg(convert_from(digest,'UTF8'),',' ORDER BY digest)
- FROM grail_mailbox.inbound_emails WHERE status='bounced'`).Scan(&left); err != nil || left != "0,3,4" {
-		t.Fatal(left, err)
+	if scanErr := db.QueryRow(ctx, `SELECT string_agg(convert_from(digest,'UTF8'),',' ORDER BY digest)
+ FROM grail_mailbox.inbound_emails WHERE status='bounced'`).Scan(&left); scanErr != nil || left != "0,3,4" {
+		t.Fatal(left, scanErr)
 	}
-	if n, err := PurgeBatch(ctx, db, cutoff, 10); err != nil || n != 2 {
-		t.Fatal(n, err)
+	if n, purgeBatchErr := PurgeBatch(ctx, db, cutoff, 10); purgeBatchErr != nil || n != 2 {
+		t.Fatal(n, purgeBatchErr)
 	}
 	var pending, atCutoff, jobs int
 	err = db.QueryRow(ctx, `SELECT count(*) FILTER (WHERE id=$1 AND status='pending'),

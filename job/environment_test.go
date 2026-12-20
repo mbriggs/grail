@@ -191,13 +191,13 @@ func TestEnvironmentBatchAndSchedule(t *testing.T) {
 			_, err = BatchCallbacks(db, ForCallbacks(p))(ctx)
 			check(t, err)
 		}
-		worked, err := cb.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ BatchResult) error {
+		worked, performOneErr := cb.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ BatchResult) error {
 			if CurrentEnvironment(ctx) != eastern {
 				t.Fatal("callback environment")
 			}
 			return nil
 		})
-		check(t, err)
+		check(t, performOneErr)
 		if !worked {
 			t.Fatal("missing callback")
 		}
@@ -263,9 +263,9 @@ func TestEnvironmentCallbackPair(t *testing.T) {
 	check(t, err)
 	override := Environment{Locale: "ja", TimeZone: "Asia/Tokyo"}
 	p := Producer[BatchResult]{Queue: success, AroundEnqueue: func(ctx context.Context, _ pgx.Tx, _ *Entry[BatchResult], next Next) error {
-		inner, err := WithEnvironment(ctx, override)
-		if err != nil {
-			return err
+		inner, withEnvironmentErr := WithEnvironment(ctx, override)
+		if withEnvironmentErr != nil {
+			return withEnvironmentErr
 		}
 		return next(inner)
 	}}
@@ -410,8 +410,8 @@ func TestRecurringRetryZones(t *testing.T) {
 		}
 		return nil
 	}
-	if ok, err := r.PerformOne(worker, db, handle); !ok || !errors.Is(err, transient) {
-		t.Fatal(ok, err)
+	if ok, performOneErr := r.PerformOne(worker, db, handle); !ok || !errors.Is(performOneErr, transient) {
+		t.Fatal(ok, performOneErr)
 	}
 	ok, err := r.WorkOneTx(worker, db, func(ctx context.Context, _ pgx.Tx, id int64, w window) error { return handle(ctx, id, w) })
 	if !ok || err != nil || calls != 2 || hooks != 1 {

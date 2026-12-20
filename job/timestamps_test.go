@@ -85,8 +85,8 @@ func TestSubmissionTimes(t *testing.T) {
 	}
 	poll, err := Select(db, nil, r.Handle(handler), Runner[int]{Queue: retry}.Handle(handler))
 	check(t, err)
-	if worked, err := poll(ctx); !worked || !errors.Is(err, cause) {
-		t.Fatal(worked, err)
+	if worked, pollErr := poll(ctx); !worked || !errors.Is(pollErr, cause) {
+		t.Fatal(worked, pollErr)
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 	check(t, err)

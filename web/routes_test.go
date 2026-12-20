@@ -91,7 +91,7 @@ func TestResourceRoutes(t *testing.T) {
 	for _, tc := range requests {
 		runCase(tc.method+strings.ReplaceAll(tc.path, "/", "_"), func(t *testing.T) {
 			w := httptest.NewRecorder()
-			r := httptest.NewRequest(tc.method, tc.path, nil)
+			r := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)
 			mux.ServeHTTP(w, r)
 			if strings.HasPrefix(tc.action, "messages#") {
 				room, _, _ := strings.Cut(strings.TrimPrefix(tc.path, "/rooms/"), "/")
@@ -111,7 +111,7 @@ func TestResourceRoutes(t *testing.T) {
 	}
 	for path, status := range map[string]int{"/users/7/ban": 405, "/users/7/ban/1": 404, "/session": 405, "/searches": 404, "/account/imports/8/retry": 405} {
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		mux.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", path, nil))
 		if w.Code != status {
 			t.Errorf("GET %s: got %d want %d", path, w.Code, status)
 		}
@@ -139,7 +139,7 @@ func TestResourceExposure(t *testing.T) {
 				want = http.StatusNoContent
 			}
 			w := httptest.NewRecorder()
-			mux.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+			mux.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), method, path, nil))
 			if w.Code != want || (method == "GET" && w.Body.String() != "42") {
 				t.Errorf("%s %s returned %d %q, want %d", method, path, w.Code, w.Body.String(), want)
 			}
@@ -177,7 +177,7 @@ func TestResourcePaths(t *testing.T) {
 		t.Fatal(path, err)
 	}
 	w := httptest.NewRecorder()
-	mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+	mux.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", path, nil))
 	if w.Body.String() != "42 a/b?x#% m 1" {
 		t.Fatal(w.Body)
 	}
@@ -240,7 +240,7 @@ func TestResourceHelpers(t *testing.T) {
 	}
 	messages.Member("GET", "preview", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
 	w := httptest.NewRecorder()
-	m.ServeHTTP(w, httptest.NewRequest("HEAD", "/rooms/2/messages/3/preview", nil))
+	m.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "HEAD", "/rooms/2/messages/3/preview", nil))
 	if w.Code != 204 {
 		t.Fatal(w.Code)
 	}
@@ -359,7 +359,7 @@ func TestOrderedRoutes(t *testing.T) {
 	} {
 		calls = 0
 		w := httptest.NewRecorder()
-		app.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, nil))
+		app.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil))
 		wantCalls := 0
 		if tc.match != "" {
 			wantCalls = 1
@@ -391,16 +391,16 @@ func TestRouteGroupProtection(t *testing.T) {
 	if w := c.Post("/orders/sync", nil, 201); w.Header().Get("Browser") != "" {
 		t.Fatal("API entered browser middleware")
 	}
-	if w := c.Do(httptest.NewRequest("OPTIONS", "/products/preview", nil), 204); w.Header().Get("Browser") != "yes" {
+	if w := c.Do(httptest.NewRequestWithContext(t.Context(), "OPTIONS", "/products/preview", nil), 204); w.Header().Get("Browser") != "yes" {
 		t.Fatal("explicit OPTIONS skipped browser middleware")
 	}
-	if w := c.Do(httptest.NewRequest("OPTIONS", "/products/sync", nil), 405); w.Header().Get("Allow") != "DELETE, GET, HEAD, POST" {
+	if w := c.Do(httptest.NewRequestWithContext(t.Context(), "OPTIONS", "/products/sync", nil), 405); w.Header().Get("Allow") != "DELETE, GET, HEAD, POST" {
 		t.Fatal(w.Header())
 	}
 	token := c.GetToken("/products/sync")
 	c.Post("/products/sync", url.Values{"authenticity_token": {token}}, 204)
 	c.Post("/products/sync", url.Values{"authenticity_token": {token}, "_method": {"DELETE"}}, 405)
-	c.Do(httptest.NewRequest("DELETE", "/products/sync", nil), 202)
+	c.Do(httptest.NewRequestWithContext(t.Context(), "DELETE", "/products/sync", nil), 202)
 }
 
 func TestPrefixedMember(t *testing.T) {
@@ -431,7 +431,7 @@ func TestPrefixedMember(t *testing.T) {
 		{"POST", "43", 404, "", ""},
 	} {
 		w := httptest.NewRecorder()
-		app.ServeHTTP(w, httptest.NewRequest(tc.method, "/rooms/1/"+tc.suffix, nil))
+		app.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), tc.method, "/rooms/1/"+tc.suffix, nil))
 		if w.Code != tc.status || w.Header().Get("Message") != tc.message || w.Header().Get("Allow") != tc.allow {
 			t.Errorf("%s %s: %d %v", tc.method, tc.suffix, w.Code, w.Header())
 		}

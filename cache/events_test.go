@@ -68,8 +68,8 @@ func exerciseEvents(t *testing.T, p cache.Local) {
 	_, _, err = p.Get(ctx, "1")
 	check(t, err)
 	_, err = p.FetchMulti(ctx, []string{"1", "3", "x", "x"}, cache.FetchOptions{}, func(ctx context.Context, key string) ([]byte, error) {
-		_, _, err := p.Get(ctx, "nested")
-		return []byte("loaded"), err
+		_, _, getErr := p.Get(ctx, "nested")
+		return []byte("loaded"), getErr
 	})
 	check(t, err)
 	e = expect(cache.Read, cache.ReadMulti, cache.Read, cache.Generate, cache.Write)

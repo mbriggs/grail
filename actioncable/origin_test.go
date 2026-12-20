@@ -133,7 +133,7 @@ func TestClientCredentials(t *testing.T) {
 
 func TestOriginPredicateBoundary(t *testing.T) {
 	conflict := &actioncable.Server{AllowOrigin: shopOrigin, Origin: "https://shop.example", Connect: welcome}
-	req := httptest.NewRequest("GET", "https://shop.example/cable", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "https://shop.example/cable", nil)
 	req.Header.Set("Origin", conflict.Origin)
 	w := httptest.NewRecorder()
 	conflict.ServeHTTP(w, req)

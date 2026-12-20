@@ -24,15 +24,15 @@ func TestCallbackProducerPair(t *testing.T) {
 	cb.RequireProducer = true
 	id, err := StartBatch(ctx, db, BatchOptions{OnSuccess: BatchCallback{Queue: "success"}, OnFinish: cb}, nil)
 	mustOK(t, err)
-	if n, err := SweepBatches(ctx, other, 1); n != 0 || err != nil {
-		t.Fatal(n, err)
+	if n, sweepBatchesErr := SweepBatches(ctx, other, 1); n != 0 || sweepBatchesErr != nil {
+		t.Fatal(n, sweepBatchesErr)
 	}
 	page, err := Batches(ctx, other, 0, 1)
 	mustOK(t, err)
 	if len(page) != 1 || !page[0].AwaitingProducer {
 		t.Fatal(page)
 	}
-	_, err = db.Exec("CREATE TABLE audit(id INTEGER)")
+	_, err = db.ExecContext(t.Context(), "CREATE TABLE audit(id INTEGER)")
 	mustOK(t, err)
 	commits := 0
 	cause := errors.New("private")
@@ -43,15 +43,15 @@ func TestCallbackProducerPair(t *testing.T) {
 			t.Fatal(e)
 		}
 		mustOK(t, sqlite.AfterCommit(tx, func() { commits++ }))
-		if _, err := tx.ExecContext(ctx, "INSERT INTO audit VALUES(?)", id); err != nil {
-			return err
+		if _, execErr := tx.ExecContext(ctx, "INSERT INTO audit VALUES(?)", id); execErr != nil {
+			return execErr
 		}
 		e.Value.Arguments = "updated"
 		e.Value.ID = 999
 		e.Options.Priority = -3
 		e.Options.At = at
-		if err := next(ctx); err != nil {
-			return err
+		if nextErr := next(ctx); nextErr != nil {
+			return nextErr
 		}
 		if fail {
 			return cause
@@ -60,29 +60,29 @@ func TestCallbackProducerPair(t *testing.T) {
 	})
 	poll := BatchCallbacks(db, p)
 	for i, try := range []job.Poll{BatchCallbacks(other), poll} {
-		worked, err := try(t.Context())
-		if !worked || err == nil || i == 0 && !strings.Contains(err.Error(), "missing") || i == 1 && !errors.Is(err, cause) {
-			t.Fatal(worked, err)
+		worked, tryErr := try(t.Context())
+		if !worked || tryErr == nil || i == 0 && !strings.Contains(tryErr.Error(), "missing") || i == 1 && !errors.Is(tryErr, cause) {
+			t.Fatal(worked, tryErr)
 		}
-		status, err := BatchStatus(ctx, other, id)
-		mustOK(t, err)
+		status, statusErr := BatchStatus(ctx, other, id)
+		mustOK(t, statusErr)
 		if !status.AwaitingProducer || status.CallbackError != "enqueue failed" || status.FinishedAt != nil || commits != 0 {
 			t.Fatal(status, commits)
 		}
 		var n int
-		mustOK(t, other.QueryRow("SELECT (SELECT count(*) FROM grail_jobs_pending)+(SELECT count(*) FROM audit)").Scan(&n))
+		mustOK(t, other.QueryRowContext(t.Context(), "SELECT (SELECT count(*) FROM grail_jobs_pending)+(SELECT count(*) FROM audit)").Scan(&n))
 		if n != 0 {
 			t.Fatal(n)
 		}
-		_, err = db.Exec("UPDATE grail_jobs_batches SET retry_at=0")
-		mustOK(t, err)
+		_, retryErr := db.ExecContext(t.Context(), "UPDATE grail_jobs_batches SET retry_at=0")
+		mustOK(t, retryErr)
 	}
 	fail = false
-	if ok, err := poll(t.Context()); !ok || err != nil || commits != 1 {
-		t.Fatal(ok, err, commits)
+	if ok, pollErr := poll(t.Context()); !ok || pollErr != nil || commits != 1 {
+		t.Fatal(ok, pollErr, commits)
 	}
 	var data []byte
-	mustOK(t, other.QueryRow(`SELECT payload FROM grail_jobs_pending WHERE queue='finish' AND priority=-3 AND available_at=? AND key_digest IS NOT NULL AND capacity=2 AND batch_id IS NULL`, at.UnixMilli()).Scan(&data))
+	mustOK(t, other.QueryRowContext(t.Context(), `SELECT payload FROM grail_jobs_pending WHERE queue='finish' AND priority=-3 AND available_at=? AND key_digest IS NOT NULL AND capacity=2 AND batch_id IS NULL`, at.UnixMilli()).Scan(&data))
 	var got job.BatchNotification[string]
 	mustOK(t, json.Unmarshal(data, &got))
 	if got.ID != id || got.Arguments != "updated" {
@@ -98,20 +98,20 @@ func TestCallbackProducerPair(t *testing.T) {
 func TestCallbackProducerVeto(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
-	_, err := db.Exec("CREATE TABLE audit(id INTEGER)")
+	_, err := db.ExecContext(t.Context(), "CREATE TABLE audit(id INTEGER)")
 	mustOK(t, err)
 	const q Queue[job.BatchResult] = "maybe"
 	id, err := StartBatch(ctx, db, BatchOptions{OnSuccess: BatchCallback{Queue: q, RequireProducer: true}, OnFinish: BatchCallback{Queue: "always"}}, nil)
 	mustOK(t, err)
 	p := ForCallbacks(q, func(ctx context.Context, tx *sqlite.Tx, e *Entry[job.BatchResult], next job.Next) error {
-		_, err := tx.ExecContext(ctx, "INSERT INTO audit VALUES(?)", e.Value.ID)
-		return err
+		_, execErr := tx.ExecContext(ctx, "INSERT INTO audit VALUES(?)", e.Value.ID)
+		return execErr
 	})
-	if ok, err := BatchCallbacks(db, p)(ctx); !ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, batchCallbacksErr := BatchCallbacks(db, p)(ctx); !ok || batchCallbacksErr != nil {
+		t.Fatal(ok, batchCallbacksErr)
 	}
 	var n int
-	mustOK(t, other.QueryRow("SELECT count(*) FROM audit").Scan(&n))
+	mustOK(t, other.QueryRowContext(t.Context(), "SELECT count(*) FROM audit").Scan(&n))
 	b, err := BatchStatus(ctx, other, id)
 	if err != nil || b.FinishedAt == nil || n != 0 {
 		t.Fatal(n, b, err)
@@ -140,19 +140,19 @@ func TestCallbackProducerRecovery(t *testing.T) {
 		}
 		return next(ctx)
 	})
-	if ok, err := BatchCallbacks(db, p)(ctx); !ok || err == nil {
-		t.Fatal(ok, err)
+	if ok, batchCallbacksErr := BatchCallbacks(db, p)(ctx); !ok || batchCallbacksErr == nil {
+		t.Fatal(ok, batchCallbacksErr)
 	}
-	_, err = db.Exec("UPDATE grail_jobs_batches SET retry_at=0")
+	_, err = db.ExecContext(t.Context(), "UPDATE grail_jobs_batches SET retry_at=0")
 	mustOK(t, err)
 	results := make(chan bool, 2)
 	for _, pool := range []*sql.DB{db, other} {
-		_, err := pool.Exec("PRAGMA busy_timeout=5000")
-		mustOK(t, err)
+		_, execErr := pool.ExecContext(ctx, "PRAGMA busy_timeout=5000")
+		mustOK(t, execErr)
 		go func() {
-			worked, err := BatchCallbacks(pool, p)(ctx)
-			if err != nil {
-				t.Error(err)
+			worked, opErr := BatchCallbacks(pool, p)(ctx)
+			if opErr != nil {
+				t.Error(opErr)
 			}
 			results <- worked
 		}()
@@ -181,8 +181,8 @@ func TestCallbackProducerArguments(t *testing.T) {
 		t.Fatal("mismatched producer ran")
 		return nil
 	})
-	if ok, err := BatchCallbacks(db, wrong)(ctx); !ok || err == nil {
-		t.Fatal(ok, err)
+	if ok, batchCallbacksErr := BatchCallbacks(db, wrong)(ctx); !ok || batchCallbacksErr == nil {
+		t.Fatal(ok, batchCallbacksErr)
 	}
 	p := ForCallbacks(q, func(ctx context.Context, tx *sqlite.Tx, e *Entry[job.BatchNotification[*int]], next job.Next) error {
 		if e.Value.Arguments != nil || e.Value.ID != id || !e.Options.At.Equal(time.Unix(0, 0)) {
@@ -192,17 +192,17 @@ func TestCallbackProducerArguments(t *testing.T) {
 		return next(ctx)
 	})
 	for _, ps := range [][]CallbackProducer{{p, p}, {{}}, {ForCallbacks(q, nil)}} {
-		if ok, err := BatchCallbacks(db, ps...)(ctx); ok || err == nil {
-			t.Fatal(ok, err)
+		if ok, batchCallbacksErr := BatchCallbacks(db, ps...)(ctx); ok || batchCallbacksErr == nil {
+			t.Fatal(ok, batchCallbacksErr)
 		}
 	}
-	_, err = db.Exec("UPDATE grail_jobs_batches SET retry_at=0")
+	_, err = db.ExecContext(t.Context(), "UPDATE grail_jobs_batches SET retry_at=0")
 	mustOK(t, err)
 	if ok, err := BatchCallbacks(db, p)(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	var n int
-	mustOK(t, db.QueryRow(`SELECT count(*) FROM grail_jobs_pending WHERE queue='notify' AND json_type(CAST(payload AS TEXT),'$.Arguments')='null' AND scheduled_at=0 AND key_digest IS NOT NULL`).Scan(&n))
+	mustOK(t, db.QueryRowContext(t.Context(), `SELECT count(*) FROM grail_jobs_pending WHERE queue='notify' AND json_type(CAST(payload AS TEXT),'$.Arguments')='null' AND scheduled_at=0 AND key_digest IS NOT NULL`).Scan(&n))
 	if n != 1 {
 		t.Fatal(n)
 	}

@@ -87,12 +87,12 @@ func exerciseFormats(t *testing.T, a, b cache.Local) {
 			t.Fatal("missing or uncompressed entry")
 		}
 		for _, reader := range []cache.Values[string]{forward, backward} {
-			hits, err := reader.FetchVersions(ctx, versions, cache.FetchOptions{}, func(context.Context, string) (string, error) { return "", errors.New("unexpected load") })
-			if err != nil || !maps.Equal(hits, want) {
-				t.Fatal("mixed read", len(hits), err)
+			hits, fetchVersionsErr := reader.FetchVersions(ctx, versions, cache.FetchOptions{}, func(context.Context, string) (string, error) { return "", errors.New("unexpected load") })
+			if fetchVersionsErr != nil || !maps.Equal(hits, want) {
+				t.Fatal("mixed read", len(hits), fetchVersionsErr)
 			}
-			if hit, err := reader.WithVersion("wrong").Exists(ctx, "3"); err != nil || hit {
-				t.Fatal(hit, err)
+			if hit, existsErr := reader.WithVersion("wrong").Exists(ctx, "3"); existsErr != nil || hit {
+				t.Fatal(hit, existsErr)
 			}
 			limited := reader
 			limited.MaxBytes = 64
@@ -100,8 +100,8 @@ func exerciseFormats(t *testing.T, a, b cache.Local) {
 			limited.OnDecodeError = func(err error) { cause = err }
 			for _, key := range []string{"1", "3"} {
 				cause = nil
-				if _, ok, err := limited.WithVersion("v").Get(ctx, key); err != nil || ok || !errors.Is(cause, cache.ErrTooLarge) {
-					t.Fatal(key, ok, err, cause)
+				if _, ok, getErr := limited.WithVersion("v").Get(ctx, key); getErr != nil || ok || !errors.Is(cause, cache.ErrTooLarge) {
+					t.Fatal(key, ok, getErr, cause)
 				}
 			}
 		}
@@ -127,8 +127,8 @@ func TestRetireFormat(t *testing.T) {
 	check(t, err)
 	var cause error
 	next.OnDecodeError = func(err error) { cause = err }
-	if _, hit, err := next.Get(ctx, "old"); err != nil || hit || !errors.Is(cause, cache.ErrUnknownFormat) {
-		t.Fatal(hit, err, cause)
+	if _, hit, getErr := next.Get(ctx, "old"); getErr != nil || hit || !errors.Is(cause, cache.ErrUnknownFormat) {
+		t.Fatal(hit, getErr, cause)
 	}
 	value, err := next.Fetch(ctx, "old", cache.FetchOptions{}, func(context.Context) (string, error) { return "fresh", nil })
 	if err != nil || value != "fresh" {

@@ -53,18 +53,18 @@ func deskBounce(t *testing.T) bounceResult {
 	check(err)
 	process := func(raw []byte) {
 		t.Helper()
-		fresh, err := Receive(ctx, db, raw)
-		check(err)
+		fresh, receiveErr := Receive(ctx, db, raw)
+		check(receiveErr)
 		if !fresh {
 			t.Fatal("expected new receipt")
 		}
-		worked, err := (Router{}).ProcessOne(ctx, db, closedTicket)
-		check(err)
+		worked, receiveErr := (Router{}).ProcessOne(ctx, db, closedTicket)
+		check(receiveErr)
 		if !worked {
 			t.Fatal("missing route")
 		}
-		if fresh, err := Receive(ctx, db, raw); err != nil || fresh {
-			t.Fatal("duplicate receipt", fresh, err)
+		if fresh, opErr := Receive(ctx, db, raw); opErr != nil || fresh {
+			t.Fatal("duplicate receipt", fresh, opErr)
 		}
 	}
 	process([]byte(question))
@@ -73,8 +73,8 @@ func deskBounce(t *testing.T) bounceResult {
 	send := func(ctx context.Context, tx pgx.Tx, id, ticket int64) error {
 		msg := mailer.Message{From: mail.Address{Address: "desk@example.org"}, Subject: "Your email was not delivered", Body: "Ticket closed", AutoReply: true, ID: fmt.Sprintf("rejected-%d@example.org", id)}
 		var owner string
-		if err := tx.QueryRow(ctx, "SELECT email FROM owners WHERE id=$1 FOR SHARE", ticket).Scan(&owner); err != nil {
-			return err
+		if scanErr := tx.QueryRow(ctx, "SELECT email FROM owners WHERE id=$1 FOR SHARE", ticket).Scan(&owner); scanErr != nil {
+			return scanErr
 		}
 		msg.To = []mail.Address{{Address: owner}}
 		return deliveries.Capture(ctx, tx, id, msg)
@@ -168,8 +168,8 @@ func TestBounceRecovery(t *testing.T) {
 	if len(failures) != 1 {
 		t.Fatal(failures)
 	}
-	if fresh, err := Receive(ctx, db, []byte(question)); err != nil || fresh {
-		t.Fatal(fresh, err)
+	if fresh, receiveErr := Receive(ctx, db, []byte(question)); receiveErr != nil || fresh {
+		t.Fatal(fresh, receiveErr)
 	}
 	_, err = db.Exec(ctx, "ALTER TABLE grail_jobs.pending DROP CONSTRAINT refuse_reply")
 	check(err)

@@ -108,10 +108,10 @@ func TestCopyScopedHistory(t *testing.T) {
 	if len(paths) != 1 {
 		t.Fatal(paths)
 	}
-	if _, err := migrate.Copy(dir, "other", src); err == nil {
+	if _, copyErr := migrate.Copy(dir, "other", src); copyErr == nil {
 		t.Fatal("another scope claimed posts")
 	}
-	if _, err := migrate.Create(dir, "posts", "SELECT 1", ""); err == nil {
+	if _, createErr := migrate.Create(dir, "posts", "SELECT 1", ""); createErr == nil {
 		t.Fatal("local migration claimed posts")
 	}
 	src["1_posts.sql"] = sql("SELECT 2")

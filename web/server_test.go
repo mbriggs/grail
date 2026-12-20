@@ -26,7 +26,7 @@ func TestListenAddress(t *testing.T) {
 }
 
 func TestShutdownDrainsActiveRequest(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	ln, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,11 @@ func TestShutdownDrainsActiveRequest(t *testing.T) {
 		})
 	}()
 	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Get("http://" + ln.Addr().String())
+	req, requestErr := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+ln.Addr().String(), nil)
+	if requestErr != nil {
+		t.Fatal(requestErr)
+	}
+	resp, err := client.Do(req)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +84,7 @@ func TestWithHealth(t *testing.T) {
 	for _, path := range []string{"/up", "/up.json"} {
 		for _, method := range []string{"GET", "HEAD", "POST", "DELETE"} {
 			w := httptest.NewRecorder()
-			handler.ServeHTTP(w, httptest.NewRequest(method, path, nil))
+			handler.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), method, path, nil))
 			want := http.StatusUnauthorized
 			if method == "GET" || method == "HEAD" {
 				want = http.StatusOK
@@ -92,7 +96,7 @@ func TestWithHealth(t *testing.T) {
 	}
 	for _, path := range []string{"/up/", "/up.json/details", "/updates"} {
 		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		handler.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", path, nil))
 		if w.Code != http.StatusUnauthorized {
 			t.Errorf("GET %s bypassed next", path)
 		}
@@ -101,7 +105,7 @@ func TestWithHealth(t *testing.T) {
 
 func TestHealth(t *testing.T) {
 	for accept, want := range map[string]string{"": "text/html", "application/json": "application/json", "application/jsonp": "text/html", "application/json;q=0": "text/html"} {
-		req := httptest.NewRequest("GET", "/up", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "/up", nil)
 		req.Header.Set("Accept", accept)
 		w := httptest.NewRecorder()
 		Health(w, req)
@@ -129,7 +133,7 @@ func TestHealthPreferences(t *testing.T) {
 		{[]string{"application/json;q=0, */*"}, false},
 		{[]string{"application/json;q=1.2"}, false},
 	} {
-		r := httptest.NewRequest("GET", "/up", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/up", nil)
 		r.Header["Accept"] = tc.accept
 		w := httptest.NewRecorder()
 		Health(w, r)

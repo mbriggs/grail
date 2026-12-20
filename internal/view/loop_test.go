@@ -107,8 +107,8 @@ func TestLoopContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, err := tpl.Render([]string(nil), nil); err != nil || got != "empty" {
-		t.Fatal(got, err)
+	if got, renderErr := tpl.Render([]string(nil), nil); renderErr != nil || got != "empty" {
+		t.Fatal(got, renderErr)
 	}
 	got, err := tpl.Render([]string{"javascript:1", "/a?b&c"}, nil)
 	if err != nil || got != `<a href="#ZgotmplZ">javascript:1</a><a href="/a?b&amp;c">/a?b&amp;c</a>` {

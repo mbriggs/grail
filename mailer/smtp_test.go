@@ -65,8 +65,8 @@ func (x *exchange) serve(l *net.TCPListener, fault string) error {
 				reply = "550 unknown archive@example.org"
 			}
 		case line == "DATA":
-			if _, err := io.WriteString(conn, "354 end with dot\r\n"); err != nil {
-				return err
+			if _, writeStringErr := io.WriteString(conn, "354 end with dot\r\n"); writeStringErr != nil {
+				return writeStringErr
 			}
 			x.data, err = r.ReadDotBytes()
 			if err != nil {
@@ -99,8 +99,8 @@ func observeSMTP(t *testing.T, fault string, send func(int)) {
 		t.Fatal(err)
 	}
 	defer l.Close()
-	if err := l.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
-		t.Fatal(err)
+	if setDeadlineErr := l.SetDeadline(time.Now().Add(10 * time.Second)); setDeadlineErr != nil {
+		t.Fatal(setDeadlineErr)
 	}
 	done := make(chan exchange, 1)
 	go func() { var x exchange; x.err = x.serve(l, fault); done <- x }()
@@ -141,9 +141,9 @@ func observeSMTP(t *testing.T, fault string, send func(int)) {
 		t.Fatal("wrong message ID or private recipients exposed")
 	}
 	for key, addresses := range map[string][]string{"To": {"owner@example.org", "jo@example.org"}, "Cc": {"team@example.org", "help@example.org"}} {
-		list, err := m.Header.AddressList(key)
-		if err != nil || len(list) != len(addresses) {
-			t.Fatal(key, list, err)
+		list, addressListErr := m.Header.AddressList(key)
+		if addressListErr != nil || len(list) != len(addresses) {
+			t.Fatal(key, list, addressListErr)
 		}
 		for i, a := range list {
 			if a.Address != addresses[i] {
@@ -172,13 +172,13 @@ func TestSMTP(t *testing.T) {
 				case "invalid":
 					m.ID = "bad"
 				}
-				conn, err := net.DialTimeout("tcp", "127.0.0.1:"+strconv.Itoa(port), 3*time.Second)
+				conn, err := (&net.Dialer{Timeout: 3 * time.Second}).DialContext(t.Context(), "tcp", "127.0.0.1:"+strconv.Itoa(port))
 				if err != nil {
 					t.Fatal(err)
 				}
 				defer conn.Close()
-				if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
-					t.Fatal(err)
+				if setDeadlineErr := conn.SetDeadline(time.Now().Add(5 * time.Second)); setDeadlineErr != nil {
+					t.Fatal(setDeadlineErr)
 				}
 				client, err := smtp.NewClient(conn, "localhost")
 				if err != nil {

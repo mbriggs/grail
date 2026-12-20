@@ -51,8 +51,8 @@ func (p Producer[T]) EnqueueWith(ctx context.Context, db sqlite.Execer, value T,
 	return sqlite.TransactionFunc(ctx, handle, func(tx *sqlite.Tx) error {
 		if _, pool := db.(*sql.DB); pool && observer(ctx) != nil {
 			// Observe a durable insert even if a later commit callback panics.
-			if err := sqlite.AfterCommit(tx, func() { report(&opts, &err) }); err != nil {
-				return err
+			if afterCommitErr := sqlite.AfterCommit(tx, func() { report(&opts, &err) }); afterCommitErr != nil {
+				return afterCommitErr
 			}
 		}
 		err := p.AroundEnqueue.run(ctx, tx, &entry, func(inner context.Context) error {

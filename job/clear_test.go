@@ -124,9 +124,9 @@ func TestFailureAdministrationPreservesBatch(t *testing.T) {
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "stop", Attempts: 1, Match: func(error) bool { return true }}}}
 	cause := errors.New("failed")
 	for range 2 {
-		_, err := r.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { return cause })
-		if !errors.Is(err, cause) {
-			t.Fatal(err)
+		_, workOneTxErr := r.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { return cause })
+		if !errors.Is(workOneTxErr, cause) {
+			t.Fatal(workOneTxErr)
 		}
 	}
 	failures, err := q.Admin().Failures(ctx, db, 0, 2)

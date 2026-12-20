@@ -1,6 +1,7 @@
 package preview
 
 import (
+	"context"
 	"fmt"
 	"html/template"
 	"log"
@@ -65,7 +66,7 @@ func Serve(messages map[string]mailer.Message) error {
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /{$}", index)
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	listener, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		return err
 	}

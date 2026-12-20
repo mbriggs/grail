@@ -35,9 +35,9 @@ func delayedRenewal(t *testing.T, mode string) {
 		t.Fatal(err)
 	}
 	if mode == "busy" {
-		lock, err := other.BeginTx(ctx, nil)
-		if err != nil {
-			t.Fatal(err)
+		lock, beginTxErr := other.BeginTx(ctx, nil)
+		if beginTxErr != nil {
+			t.Fatal(beginTxErr)
 		}
 		defer lock.Rollback()
 	}
@@ -53,18 +53,18 @@ func delayedRenewal(t *testing.T, mode string) {
 	calls := 0
 	err = jobrun.Guard(ctx, start, func(tick context.Context) error {
 		calls++
-		err := c.Renew(tick, db)
+		renewErr := c.Renew(tick, db)
 		if mode == "busy" {
-			if busy, ok := errors.AsType[*sqlite.Error](err); !ok || busy.Code() != sqlite3.SQLITE_BUSY {
-				t.Error("expected writer contention", err)
+			if busy, ok := errors.AsType[*sqlite.Error](renewErr); !ok || busy.Code() != sqlite3.SQLITE_BUSY {
+				t.Error("expected writer contention", renewErr)
 			}
-		} else if err != nil {
-			t.Error(err)
+		} else if renewErr != nil {
+			t.Error(renewErr)
 		}
 		if calls == wantCalls {
 			<-reply
 		}
-		return err
+		return renewErr
 	}, func(work context.Context) {
 		defer close(reply)
 		select {

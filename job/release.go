@@ -83,9 +83,9 @@ func SweepBlocked(ctx context.Context, db record.DB, size int) (n int64, err err
 	}
 	defer observeChange(ctx, db, "", ReleaseManyBlocked, size)(&n, &err)
 	if observer(ctx) == nil {
-		rows, err := db.Query(ctx, "SELECT count(*) FROM ("+releasePage+") attempts", size)
-		if err != nil {
-			return 0, err
+		rows, queryErr := db.Query(ctx, "SELECT count(*) FROM ("+releasePage+") attempts", size)
+		if queryErr != nil {
+			return 0, queryErr
 		}
 		return pgx.CollectExactlyOneRow(rows, pgx.RowTo[int64])
 	}

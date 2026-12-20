@@ -96,14 +96,14 @@ func TestStopRollbackAndFencing(t *testing.T) {
 				t.Fatal(v, s)
 			}
 			callbacks = append(callbacks, "handle")
-			_, err := tx.ExecContext(ctx, "INSERT INTO effects VALUES ('handle')")
-			return err
+			_, execErr := tx.ExecContext(ctx, "INSERT INTO effects VALUES ('handle')")
+			return execErr
 		}}
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{rule}, OnStop: func(ctx context.Context, tx *sqlite.Tx, s job.Stop) error {
 		callbacks = append(callbacks, "stop")
-		_, err := tx.ExecContext(ctx, "INSERT INTO effects VALUES ('stop')")
-		if err != nil {
-			return err
+		_, execErr := tx.ExecContext(ctx, "INSERT INTO effects VALUES ('stop')")
+		if execErr != nil {
+			return execErr
 		}
 		if s.JobID == 2 {
 			panic("stop failed")
@@ -111,18 +111,18 @@ func TestStopRollbackAndFencing(t *testing.T) {
 		return nil
 	}}
 	poll := r.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
-		_, err := tx.ExecContext(ctx, "INSERT INTO effects VALUES ('handler')")
-		if err != nil {
-			return err
+		_, execErr := tx.ExecContext(ctx, "INSERT INTO effects VALUES ('handler')")
+		if execErr != nil {
+			return execErr
 		}
 		return failure
 	})
-	if worked, err := poll(ctx); !worked || err != nil {
-		t.Fatal(worked, err)
+	if worked, pollErr := poll(ctx); !worked || pollErr != nil {
+		t.Fatal(worked, pollErr)
 	}
 	checkCounts(t, other, q, job.Stats{Ready: 1, Blocked: 1})
-	if worked, err := poll(ctx); !worked || !errors.Is(err, failure) || !strings.Contains(err.Error(), "stop failed") {
-		t.Fatal(worked, err)
+	if worked, pollErr := poll(ctx); !worked || !errors.Is(pollErr, failure) || !strings.Contains(pollErr.Error(), "stop failed") {
+		t.Fatal(worked, pollErr)
 	}
 	checkCounts(t, other, q, job.Stats{Ready: 1, Failed: 1})
 	var steps string
@@ -132,10 +132,11 @@ func TestStopRollbackAndFencing(t *testing.T) {
 	}
 	var next engine.Claim
 	worked, err := r.Poll(db, func(ctx context.Context, id int64, v int) error {
-		_, err := other.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE id=?", id)
-		mustOK(t, err)
-		next, err = engine.Take(ctx, other, string(q))
-		mustOK(t, err)
+		_, execErr := other.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE id=?", id)
+		mustOK(t, execErr)
+		var claimErr error
+		next, claimErr = engine.Take(ctx, other, string(q))
+		mustOK(t, claimErr)
 		return failure
 	})(ctx)
 	if !worked || !errors.Is(err, job.ErrClaimLost) || !slices.Equal(callbacks, []string{"handle", "stop", "handle", "stop"}) {

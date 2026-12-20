@@ -57,8 +57,8 @@ func TestDispatchRenewal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=1 WHERE token IS NOT NULL"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=1 WHERE token IS NOT NULL"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -67,11 +67,11 @@ func TestDispatchRenewal(t *testing.T) {
 	defer tx.Rollback()
 	// Simulate the committed deadline becoming stale while a renewal is
 	// already in flight, without depending on wall-clock sleeps.
-	if _, err := tx.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at="+now+"+1000 WHERE id=?", c.ID); err != nil {
-		t.Fatal(err)
+	if _, execErr := tx.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at="+now+"+1000 WHERE id=?", c.ID); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if err := c.Renew(ctx, tx); err != nil {
-		t.Fatal(err)
+	if renewErr := c.Renew(ctx, tx); renewErr != nil {
+		t.Fatal(renewErr)
 	}
 	p, err := plan(ctx, other, "", 1, true, nil)
 	if err != nil || len(p.holders) != 1 || p.holders[0] != c.ID {

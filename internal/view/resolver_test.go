@@ -30,8 +30,8 @@ func resolveHTML(t *testing.T) string {
 	for _, name := range []string{string(show), "products/_card.html.grail", "layouts/application.html.grail"} {
 		original := files[name]
 		delete(files, name)
-		if err := set.Reload(files); err == nil || !strings.Contains(err.Error(), name) || set.Snapshot() != old {
-			t.Fatalf("missing %q replaced the working page or selected a fallback: %v", name, err)
+		if reloadErr := set.Reload(files); reloadErr == nil || !strings.Contains(reloadErr.Error(), name) || set.Snapshot() != old {
+			t.Fatalf("missing %q replaced the working page or selected a fallback: %v", name, reloadErr)
 		}
 		files[name] = original
 	}

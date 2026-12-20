@@ -27,7 +27,7 @@ func TestPrivateFormResponse(t *testing.T) {
 	var tag string
 	for _, status := range []int{200, 304} {
 		w := httptest.NewRecorder()
-		r := httptest.NewRequest("GET", "/products/1", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/products/1", nil)
 		if tag != "" {
 			r.Header.Set("If-None-Match", tag)
 		}
@@ -48,7 +48,7 @@ func TestPrivateResponse(t *testing.T) {
 	issue := httptest.NewRecorder()
 	var notice web.FlashMessages[string]
 	notice.Set("notice", "Tea & coffee")
-	if err := store.Commit(issue, httptest.NewRequest("POST", "/", nil), &notice); err != nil {
+	if err := store.Commit(issue, httptest.NewRequestWithContext(t.Context(), "POST", "/", nil), &notice); err != nil {
 		t.Fatal(err)
 	}
 	cookie := issue.Result().Cookies()[0]
@@ -130,7 +130,11 @@ func TestBufferedHeaders(t *testing.T) {
 		}))
 		t.Cleanup(server.Close)
 		for _, path := range []string{"/direct", "/staged"} {
-			res, err := server.Client().Get(server.URL + path)
+			req, requestErr := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL+path, nil)
+			if requestErr != nil {
+				t.Fatal(requestErr)
+			}
+			res, err := server.Client().Do(req)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -209,7 +213,11 @@ func TestHeadRequest(t *testing.T) {
 		server.EnableHTTP2 = protocol == 2
 		server.StartTLS()
 		t.Cleanup(server.Close)
-		resp, err := server.Client().Head(server.URL + "/item")
+		req, requestErr := http.NewRequestWithContext(t.Context(), http.MethodHead, server.URL+"/item", nil)
+		if requestErr != nil {
+			t.Fatal(requestErr)
+		}
+		resp, err := server.Client().Do(req)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -224,7 +232,7 @@ func TestHeadRequest(t *testing.T) {
 func TestHeadResponse(t *testing.T) {
 	for _, code := range []int{0, 103, 199, 200, 201, 204, 205, 304, 403, 422, 503, 599, 600} {
 		w := httptest.NewRecorder()
-		r := httptest.NewRequest("POST", "/messages", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/messages", nil)
 		err := web.Dispatch(w, r, web.Controller{}, func(c *web.Controller, _ context.Context) (web.Response, error) {
 			c.Header().Set("Location", "/messages/1")
 			return web.Head(code), nil

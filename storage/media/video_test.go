@@ -81,8 +81,8 @@ func TestPrepare(t *testing.T) {
 		t.Fatal(copy, err)
 	}
 	defer copy.MP4.Close()
-	if b, err := io.ReadAll(copy.MP4); err != nil || string(b) != "playable" {
-		t.Fatal(string(b), err)
+	if b, readAllErr := io.ReadAll(copy.MP4); readAllErr != nil || string(b) != "playable" {
+		t.Fatal(string(b), readAllErr)
 	}
 	tool("ffmpeg", `for last do :; done
  case "$last" in

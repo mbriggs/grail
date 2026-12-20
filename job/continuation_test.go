@@ -333,8 +333,8 @@ func TestContinuationErrorPolicy(t *testing.T) {
 				if tc.advance {
 					value++
 				}
-				if err := cursor.Set(value); err != nil {
-					return err
+				if setErr := cursor.Set(value); setErr != nil {
+					return setErr
 				}
 				return cause
 			})

@@ -186,8 +186,8 @@ func exerciseEncryption(t *testing.T, raw, other cache.Local, plain cache.Values
 	}
 	check(t, onlyNew.SetMulti(ctx, map[string]string{"empty": "", "k": secret}, 0))
 	expect(local, "empty", "")
-	if ok, err := rotated.SetIfAbsent(ctx, "new", secret, 0); !ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, setIfAbsentErr := rotated.SetIfAbsent(ctx, "new", secret, 0); !ok || setIfAbsentErr != nil {
+		t.Fatal(ok, setIfAbsentErr)
 	}
 	expect(onlyNew, "new", secret)
 	hits, err = local.FetchVersions(ctx, map[string]string{"new": "any", "small": "changed"}, cache.FetchOptions{}, func(_ context.Context, k string) (string, error) { return k, nil })

@@ -15,7 +15,7 @@ func TestIdleClaimsLeaveWriterFree(t *testing.T) {
 	ctx := t.Context()
 	db, _ := openQueue(t)
 	reader, calls := testdb.SQLiteQueries(t, db)
-	_, err := reader.Exec("PRAGMA busy_timeout=0")
+	_, err := reader.ExecContext(t.Context(), "PRAGMA busy_timeout=0")
 	mustOK(t, err)
 	const labels Queue[int] = "labels"
 	const mail Queue[int] = "mail"
@@ -86,8 +86,8 @@ func TestSelectedClaims(t *testing.T) {
 		Runner[string]{Queue: b}.Handle(func(work context.Context, _ int64, v string) error { got = v; return db.PingContext(work) }),
 		Runner[int]{Queue: a, Attempts: 1}.HandleTx(func(work context.Context, tx *sqlite.Tx, _ int64, v int) error {
 			got = v
-			if _, err := tx.ExecContext(work, "INSERT INTO printed VALUES(?)", v); err != nil {
-				return err
+			if _, execErr := tx.ExecContext(work, "INSERT INTO printed VALUES(?)", v); execErr != nil {
+				return execErr
 			}
 			if v == 2 {
 				return offline
@@ -98,17 +98,17 @@ func TestSelectedClaims(t *testing.T) {
 	}
 	build := func(patterns ...string) job.Poll {
 		t.Helper()
-		poll, err := Select(db, patterns, handlers...)
-		check(err)
+		poll, selectErr := Select(db, patterns, handlers...)
+		check(selectErr)
 		return poll
 	}
 	all, ordered, prefix := build("*"), build("print_1", "print_*"), build("print_*")
 	run := func(poll job.Poll, want any, failure error) {
 		t.Helper()
 		got = nil
-		worked, err := poll(ctx)
-		if worked != (want != nil) || got != want || !errors.Is(err, failure) {
-			t.Fatalf("got %v, %v, %v want %v, %v", worked, got, err, want, failure)
+		worked, pollErr := poll(ctx)
+		if worked != (want != nil) || got != want || !errors.Is(pollErr, failure) {
+			t.Fatalf("got %v, %v, %v want %v, %v", worked, got, pollErr, want, failure)
 		}
 	}
 	run(all, "urgent", nil)

@@ -31,14 +31,14 @@ func TestOpenDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := d.Send(t.Context(), relayMessage()); err != nil {
-		t.Fatal(err)
+	if sendErr := d.Send(t.Context(), relayMessage()); sendErr != nil {
+		t.Fatal(sendErr)
 	}
-	if err := d.Close(); err != nil {
-		t.Fatal(err)
+	if closeErr := d.Close(); closeErr != nil {
+		t.Fatal(closeErr)
 	}
-	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
-		t.Fatal(files, err)
+	if files, readDirErr := os.ReadDir(dir); readDirErr != nil || len(files) != 1 {
+		t.Fatal(files, readDirErr)
 	}
 	for _, env := range []map[string]string{
 		{}, {"OUTBOX": dir, "SMTP_ADDRESS": "localhost"}, {"SMTP_ADDRESS": "example.org:587"},
@@ -47,8 +47,8 @@ func TestOpenDelivery(t *testing.T) {
 		{"SMTP_ADDRESS": "localhost", "SMTP_PORT": "65536"}, {"SMTP_ADDRESS": "localhost", "SMTP_USERNAME": "private"},
 		{"SMTP_ADDRESS": "localhost", "SMTP_PASSWORD": "private"},
 	} {
-		if _, err := OpenDelivery(func(k string) string { return env[k] }, "OUTBOX"); err == nil || strings.Contains(err.Error(), "private") {
-			t.Fatal("unsafe configuration", err)
+		if _, openDeliveryErr := OpenDelivery(func(k string) string { return env[k] }, "OUTBOX"); openDeliveryErr == nil || strings.Contains(openDeliveryErr.Error(), "private") {
+			t.Fatal("unsafe configuration", openDeliveryErr)
 		}
 	}
 	delete(env, "OUTBOX")
@@ -70,8 +70,8 @@ func TestRelaySubmission(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer listener.Close()
-			if err := listener.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
-				t.Fatal(err)
+			if setDeadlineErr := listener.SetDeadline(time.Now().Add(10 * time.Second)); setDeadlineErr != nil {
+				t.Fatal(setDeadlineErr)
 			}
 			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
@@ -85,9 +85,9 @@ func TestRelaySubmission(t *testing.T) {
 				delete(env, "SMTP_PASSWORD")
 			}
 			if mode == "untrusted" || mode == "cancel" {
-				d, err := OpenDelivery(func(k string) string { return env[k] }, "OUTBOX")
-				if err != nil {
-					t.Fatal(err)
+				d, openDeliveryErr := OpenDelivery(func(k string) string { return env[k] }, "OUTBOX")
+				if openDeliveryErr != nil {
+					t.Fatal(openDeliveryErr)
 				}
 				defer d.Close()
 				runRelay(t, ctx, cancel, listener, cert.TLS, mode, d.Send)
@@ -153,7 +153,7 @@ func runRelay(t *testing.T, ctx context.Context, cancel context.CancelFunc, l ne
 		}
 	}
 	secure := tls.Server(conn, cfg)
-	if err := secure.Handshake(); mode == "untrusted" {
+	if err := secure.HandshakeContext(ctx); mode == "untrusted" {
 		if err == nil || <-done == nil {
 			t.Fatal("untrusted certificate accepted")
 		}

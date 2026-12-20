@@ -145,8 +145,8 @@ func FuzzISO8601(f *testing.F) {
 			t.Fatal(err)
 		}
 		var q Duration
-		if err := json.Unmarshal(raw, &q); err != nil {
-			t.Fatal(err)
+		if decodeErr := json.Unmarshal(raw, &q); decodeErr != nil {
+			t.Fatal(decodeErr)
 		}
 		v, err := q.ISO8601()
 		// A fraction that was last on input can move before another

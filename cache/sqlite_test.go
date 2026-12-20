@@ -96,20 +96,20 @@ func TestSQLiteBatches(t *testing.T) {
 	_, err = a.DB.ExecContext(ctx, `CREATE TRIGGER reject_second BEFORE INSERT ON grail_cache_entries
  WHEN EXISTS(SELECT 1 FROM grail_cache_entries) BEGIN SELECT RAISE(ABORT,'second'); END`)
 	check(t, err)
-	if err := a.SetMulti(ctx, map[string][]byte{"a": nil, "b": nil}, 0); err == nil {
+	if setMultiErr := a.SetMulti(ctx, map[string][]byte{"a": nil, "b": nil}, 0); setMultiErr == nil {
 		t.Fatal("expected failed batch")
 	}
-	if n, err := b.Clear(ctx); err != nil || n != 0 {
-		t.Fatal(n, err)
+	if n, clearErr := b.Clear(ctx); clearErr != nil || n != 0 {
+		t.Fatal(n, clearErr)
 	}
 	_, err = a.DB.ExecContext(ctx, "DROP TRIGGER reject_second")
 	check(t, err)
 	check(t, a.WithVersion("").Set(ctx, "empty", nil, 0))
-	if ok, err := b.WithVersion("other").Exists(ctx, "empty"); ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, existsErr := b.WithVersion("other").Exists(ctx, "empty"); ok || existsErr != nil {
+		t.Fatal(ok, existsErr)
 	}
-	if ok, err := b.SetIfAbsent(ctx, "empty", []byte("x"), 0); ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, setIfAbsentErr := b.SetIfAbsent(ctx, "empty", []byte("x"), 0); ok || setIfAbsentErr != nil {
+		t.Fatal(ok, setIfAbsentErr)
 	}
 	check(t, a.SetMulti(ctx, map[string][]byte{"legacy": nil, "more": {}}, 0))
 	hits, err = b.WithVersion("other").GetMulti(ctx, "legacy", "empty", "more")
@@ -165,11 +165,11 @@ func TestSQLiteConcurrent(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	var until int64
-	check(t, a.DB.QueryRow("SELECT expires_at FROM grail_cache_counters").Scan(&until))
+	check(t, a.DB.QueryRowContext(t.Context(), "SELECT expires_at FROM grail_cache_counters").Scan(&until))
 	if until < time.Now().Add(30*time.Minute).UnixMicro() {
 		t.Fatal("window changed")
 	}
-	_, err := b.DB.Exec("UPDATE grail_cache_counters SET expires_at=0")
+	_, err := b.DB.ExecContext(t.Context(), "UPDATE grail_cache_counters SET expires_at=0")
 	check(t, err)
 	if n, err := a.Decrement(ctx, "k", time.Hour); err != nil || n != -1 {
 		t.Fatal(n, err)
@@ -187,40 +187,40 @@ func TestSQLiteRefresh(t *testing.T) {
 	defer cancel()
 	old, newer := a.WithVersion("v1"), b.WithVersion("v2")
 	check(t, old.Set(ctx, "k", []byte("old"), 0))
-	_, err := a.DB.Exec("UPDATE grail_cache_entries SET expires_at=?", time.Now().UnixMicro())
+	_, err := a.DB.ExecContext(t.Context(), "UPDATE grail_cache_entries SET expires_at=?", time.Now().UnixMicro())
 	check(t, err)
 	opts := cache.FetchOptions{StaleFor: time.Minute}
 	fail := errors.New("unexpected load")
 	noLoad := func(context.Context) ([]byte, error) { return nil, fail }
 	v, err := newer.Fetch(ctx, "k", opts, func(ctx context.Context) ([]byte, error) {
-		if stale, err := old.Fetch(ctx, "k", opts, noLoad); err != nil || string(stale) != "old" {
-			t.Fatal(string(stale), err)
+		if stale, fetchErr := old.Fetch(ctx, "k", opts, noLoad); fetchErr != nil || string(stale) != "old" {
+			t.Fatal(string(stale), fetchErr)
 		}
 		short, stop := context.WithTimeout(ctx, 40*time.Millisecond)
 		defer stop()
-		if _, err := newer.Fetch(short, "k", opts, noLoad); !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatal(err)
+		if _, fetchErr := newer.Fetch(short, "k", opts, noLoad); !errors.Is(fetchErr, context.DeadlineExceeded) {
+			t.Fatal(fetchErr)
 		}
-		if n, err := a.Prune(ctx, cache.Limits{}, 10); err != nil || n != 0 {
-			t.Fatal(n, err)
+		if n, pruneErr := a.Prune(ctx, cache.Limits{}, 10); pruneErr != nil || n != 0 {
+			t.Fatal(n, pruneErr)
 		}
-		_, err := a.DB.Exec("UPDATE grail_cache_entries SET refresh_until=0")
-		check(t, err)
-		_, err = old.Fetch(ctx, "k", opts, func(context.Context) ([]byte, error) { return []byte("winner"), nil })
-		check(t, err)
+		_, execErr := a.DB.ExecContext(ctx, "UPDATE grail_cache_entries SET refresh_until=0")
+		check(t, execErr)
+		_, fetchErr := old.Fetch(ctx, "k", opts, func(context.Context) ([]byte, error) { return []byte("winner"), nil })
+		check(t, fetchErr)
 		return []byte("late"), nil
 	})
 	if err != nil || string(v) != "late" {
 		t.Fatal(string(v), err)
 	}
-	if got, err := old.Fetch(ctx, "k", opts, noLoad); err != nil || string(got) != "winner" {
-		t.Fatal(string(got), err)
+	if got, fetchErr := old.Fetch(ctx, "k", opts, noLoad); fetchErr != nil || string(got) != "winner" {
+		t.Fatal(string(got), fetchErr)
 	}
-	if _, err := newer.Fetch(ctx, "k", opts, noLoad); !errors.Is(err, fail) {
-		t.Fatal(err)
+	if _, fetchErr := newer.Fetch(ctx, "k", opts, noLoad); !errors.Is(fetchErr, fail) {
+		t.Fatal(fetchErr)
 	}
-	if got, err := old.Fetch(ctx, "k", opts, noLoad); err != nil || string(got) != "winner" {
-		t.Fatal(string(got), err)
+	if got, fetchErr := old.Fetch(ctx, "k", opts, noLoad); fetchErr != nil || string(got) != "winner" {
+		t.Fatal(string(got), fetchErr)
 	}
 	var calls int
 	load := func(ctx context.Context, key string) ([]byte, error) { calls++; return nil, nil }
@@ -233,12 +233,12 @@ func TestSQLiteRefresh(t *testing.T) {
 		t.Fatal(hits, calls, err)
 	}
 	// Empty blobs remain hits even when read through the waiter path.
-	_, err = a.DB.Exec("UPDATE grail_cache_entries SET expires_at=?", time.Now().UnixMicro())
+	_, err = a.DB.ExecContext(t.Context(), "UPDATE grail_cache_entries SET expires_at=?", time.Now().UnixMicro())
 	check(t, err)
 	_, err = a.Fetch(ctx, "k", opts, func(ctx context.Context) ([]byte, error) {
-		stale, err := b.Fetch(ctx, "k", opts, noLoad)
-		if err != nil || stale == nil || len(stale) != 0 {
-			t.Fatal(stale, err)
+		stale, fetchErr := b.Fetch(ctx, "k", opts, noLoad)
+		if fetchErr != nil || stale == nil || len(stale) != 0 {
+			t.Fatal(stale, fetchErr)
 		}
 		return nil, nil
 	})
@@ -274,7 +274,7 @@ func TestSQLiteEviction(t *testing.T) {
 	if ok, err := a.Exists(ctx, "c"); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	_, err := a.DB.Exec("UPDATE grail_cache_entries SET created_at=0")
+	_, err := a.DB.ExecContext(t.Context(), "UPDATE grail_cache_entries SET created_at=0")
 	check(t, err)
 	if n, err := a.Prune(ctx, cache.Limits{MaxAge: time.Hour}, 10); err != nil || n != 1 {
 		t.Fatal(n, err)

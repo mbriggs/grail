@@ -39,27 +39,27 @@ func TestBrowserStreamRevocation(t *testing.T) {
 	}
 	listener := cable.Stream{Source: log}.Shared()
 	server := &actioncable.Server{Connect: func(r *http.Request) (actioncable.Connection, error) {
-		reader, err := r.Cookie("reader")
-		if err != nil {
+		reader, cookieErr := r.Cookie("reader")
+		if cookieErr != nil {
 			return actioncable.Connection{}, actioncable.ErrUnauthorized
 		}
 		subscribe := func(ctx context.Context, _ json.RawMessage) (actioncable.Channel, error) {
 			var id int
-			if err := db.QueryRow(ctx, "SELECT id FROM readers WHERE name=$1", reader.Value).Scan(&id); err != nil {
-				return actioncable.Channel{}, err
+			if scanErr := db.QueryRow(ctx, "SELECT id FROM readers WHERE name=$1", reader.Value).Scan(&id); scanErr != nil {
+				return actioncable.Channel{}, scanErr
 			}
-			sub, err := listener.Resume("posts", position-1)
-			if err != nil {
-				return actioncable.Channel{}, err
+			sub, resumeErr := listener.Resume("posts", position-1)
+			if resumeErr != nil {
+				return actioncable.Channel{}, resumeErr
 			}
 			return actioncable.StreamFrom(sub, func(ctx context.Context, event cable.Message) (any, error) {
 				var caption string
-				if err := db.QueryRow(ctx, "SELECT caption FROM captions WHERE post=$1", string(event.Payload)).Scan(&caption); err != nil {
-					return nil, err
+				if captionErr := db.QueryRow(ctx, "SELECT caption FROM captions WHERE post=$1", string(event.Payload)).Scan(&caption); captionErr != nil {
+					return nil, captionErr
 				}
 				var allowed bool
-				if err := db.QueryRow(ctx, "SELECT EXISTS(SELECT FROM readers WHERE id=$1)", id).Scan(&allowed); err != nil {
-					return nil, err
+				if permissionErr := db.QueryRow(ctx, "SELECT EXISTS(SELECT FROM readers WHERE id=$1)", id).Scan(&allowed); permissionErr != nil {
+					return nil, permissionErr
 				}
 				if !allowed {
 					return caption, actioncable.ErrReject

@@ -93,7 +93,7 @@ func partialLayout(filename, literal string, plain bool) string {
 	want := partialPath(caller, name, plain)
 	dir, file := path.Split(want)
 	bare := dir + strings.TrimPrefix(file, "_")
-	if info, err := os.Stat(root + bare); err != nil || !info.Mode().IsRegular() {
+	if info, statErr := os.Stat(root + bare); statErr != nil || !info.Mode().IsRegular() {
 		return ""
 	}
 	entries, err := os.ReadDir(root + dir)

@@ -28,7 +28,7 @@ func TestEncryptedCookie(t *testing.T) {
 	other, _ := NewEncryptedCookie[string]("alert", k)
 	save := func(deadline time.Time) *http.Cookie {
 		w := httptest.NewRecorder()
-		if err := old.Set(w, httptest.NewRequest("GET", "https://store/", nil), "private", deadline); err != nil {
+		if err := old.Set(w, httptest.NewRequestWithContext(t.Context(), "GET", "https://store/", nil), "private", deadline); err != nil {
 			t.Fatal(err)
 		}
 		c := w.Result().Cookies()[0]
@@ -38,7 +38,7 @@ func TestEncryptedCookie(t *testing.T) {
 		return c
 	}
 	c := save(time.Now().Add(time.Minute))
-	req := httptest.NewRequest("GET", "https://store/", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "https://store/", nil)
 	req.AddCookie(c)
 	if got, rotated, err := current.GetWithRotation(req); err != nil || !rotated || got != "private" {
 		t.Fatal(got, rotated, err)
@@ -54,7 +54,7 @@ func TestEncryptedCookie(t *testing.T) {
 		t.Fatal(gone)
 	}
 	check := func(codec *EncryptedCookie[string], scheme, name, value string) {
-		r := httptest.NewRequest("GET", scheme+"://store/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", scheme+"://store/", nil)
 		r.AddCookie(&http.Cookie{Name: name, Value: value})
 		if got, rotated, err := codec.GetWithRotation(r); err != http.ErrNoCookie || rotated || got != "" {
 			t.Fatal(got, err)
@@ -77,7 +77,7 @@ func TestRailsCookie(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequest("GET", "https://store/", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "https://store/", nil)
 	r.AddCookie(&http.Cookie{Name: "__Host-notice", Value: url.QueryEscape(token)})
 	if got, err := c.Get(r); err != nil || got != "private" {
 		t.Fatal(got, err)
@@ -91,7 +91,7 @@ func TestRailsReadsGoCookie(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := httptest.NewRecorder()
-	if err := c.Set(w, httptest.NewRequest("GET", "https://store/", nil), "private", time.Now().Add(time.Hour)); err != nil {
+	if err := c.Set(w, httptest.NewRequestWithContext(t.Context(), "GET", "https://store/", nil), "private", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command("ruby", "-I"+lib, "-ractive_support", "-ractive_support/message_encryptor", "-ruri", "-e", `

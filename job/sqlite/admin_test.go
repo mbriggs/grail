@@ -21,55 +21,55 @@ func TestPausedClaims(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := q.Enqueue(ctx, db, 2); err != nil {
-		t.Fatal(err)
+	if enqueueErr := q.Enqueue(ctx, db, 2); enqueueErr != nil {
+		t.Fatal(enqueueErr)
 	}
 	offline := errors.New("offline")
 	runner := Runner[int]{Queue: q, Attempts: 1}
-	if ok, err := runner.Poll(other, func(context.Context, int64, int) error { return offline })(ctx); !ok || !errors.Is(err, offline) {
-		t.Fatal(ok, err)
+	if ok, pollErr := runner.Poll(other, func(context.Context, int64, int) error { return offline })(ctx); !ok || !errors.Is(pollErr, offline) {
+		t.Fatal(ok, pollErr)
 	}
 	failures, err := q.Failures(ctx, db, 0, 10)
 	if err != nil || len(failures) != 1 {
 		t.Fatal(failures, err)
 	}
-	if s, err := q.Stats(ctx, other); err != nil || s.Failed != 1 || s.Claimed != 1 || s.Ready != 0 || s.Paused {
-		t.Fatal(s, err)
+	if s, statsErr := q.Stats(ctx, other); statsErr != nil || s.Failed != 1 || s.Claimed != 1 || s.Ready != 0 || s.Paused {
+		t.Fatal(s, statsErr)
 	}
-	if err := q.Pause(ctx, other); err != nil {
-		t.Fatal(err)
+	if pauseErr := q.Pause(ctx, other); pauseErr != nil {
+		t.Fatal(pauseErr)
 	}
-	if ok, err := q.Retry(ctx, other, failures[0].FailureID); err != nil || !ok {
-		t.Fatal(ok, err)
+	if ok, retryErr := q.Retry(ctx, other, failures[0].FailureID); retryErr != nil || !ok {
+		t.Fatal(ok, retryErr)
 	}
-	if err := q.EnqueueAt(ctx, db, 3, time.Now().Add(time.Hour)); err != nil {
-		t.Fatal(err)
+	if enqueueAtErr := q.EnqueueAt(ctx, db, 3, time.Now().Add(time.Hour)); enqueueAtErr != nil {
+		t.Fatal(enqueueAtErr)
 	}
-	if err := q.Enqueue(ctx, db, 4); err != nil {
-		t.Fatal(err)
+	if enqueueErr := q.Enqueue(ctx, db, 4); enqueueErr != nil {
+		t.Fatal(enqueueErr)
 	}
-	if c, err := engine.Take(ctx, db, string(q)); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatal("claimed paused work", active, c, err)
+	if c, takeErr := engine.Take(ctx, db, string(q)); !errors.Is(takeErr, sql.ErrNoRows) {
+		t.Fatal("claimed paused work", active, c, takeErr)
 	}
 
-	if err := active.Renew(ctx, db); err != nil {
-		t.Fatal(err)
+	if renewErr := active.Renew(ctx, db); renewErr != nil {
+		t.Fatal(renewErr)
 	}
-	if s, err := q.Stats(ctx, other); err != nil || s.Failed != 0 || s.Ready != 2 || s.Scheduled != 1 || s.Claimed != 1 || !s.Paused || s.Latency > time.Minute {
-		t.Fatal(s, err)
+	if s, statsErr := q.Stats(ctx, other); statsErr != nil || s.Failed != 0 || s.Ready != 2 || s.Scheduled != 1 || s.Claimed != 1 || !s.Paused || s.Latency > time.Minute {
+		t.Fatal(s, statsErr)
 	}
-	if err := active.Finish(ctx, db); err != nil {
-		t.Fatal(err)
+	if finishErr := active.Finish(ctx, db); finishErr != nil {
+		t.Fatal(finishErr)
 	}
 	const mail Queue[int] = "mail"
-	if err := mail.Enqueue(ctx, db, 5); err != nil {
-		t.Fatal(err)
+	if enqueueErr := mail.Enqueue(ctx, db, 5); enqueueErr != nil {
+		t.Fatal(enqueueErr)
 	}
-	if ok, err := mail.Poll(other, func(context.Context, int64, int) error { return nil })(ctx); err != nil || !ok {
-		t.Fatal(ok, err)
+	if ok, pollErr := mail.Poll(other, func(context.Context, int64, int) error { return nil })(ctx); pollErr != nil || !ok {
+		t.Fatal(ok, pollErr)
 	}
-	if err := q.Resume(ctx, other); err != nil {
-		t.Fatal(err)
+	if resumeErr := q.Resume(ctx, other); resumeErr != nil {
+		t.Fatal(resumeErr)
 	}
 	next, err := engine.Take(ctx, db, string(q))
 	if err != nil || next.ID != failures[0].JobID || next.Attempt != 1 {

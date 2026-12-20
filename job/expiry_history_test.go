@@ -51,8 +51,8 @@ func TestExpiryContention(t *testing.T) {
 					defer tx.Rollback(context.Background())
 					switch mode {
 					case "maintenance":
-						n, err := SweepBlocked(ctx, tx, 1)
-						check(t, err)
+						n, sweepBlockedErr := SweepBlocked(ctx, tx, 1)
+						check(t, sweepBlockedErr)
 						if n != 1 {
 							t.Errorf("promoted %d, want 1", n)
 						}

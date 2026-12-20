@@ -72,27 +72,27 @@ func TestProducerLifecycle(t *testing.T) {
 	db, other := openQueue(t)
 	var events []job.Event
 	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) { events = append(events, e) })
-	_, err := db.Exec("CREATE TABLE audit(value INTEGER)")
+	_, err := db.ExecContext(t.Context(), "CREATE TABLE audit(value INTEGER)")
 	mustOK(t, err)
 	after := errors.New("after enqueue")
 	at := time.Now().Add(time.Hour)
 	var committed []int
 	p := Producer[int]{Queue: "labels", AroundEnqueue: func(ctx context.Context, tx *sqlite.Tx, e *Entry[int], next job.Next) error {
 		v := e.Value
-		_, err := tx.ExecContext(ctx, "INSERT INTO audit VALUES (?)", v)
-		if err != nil {
-			return err
+		_, execErr := tx.ExecContext(ctx, "INSERT INTO audit VALUES (?)", v)
+		if execErr != nil {
+			return execErr
 		}
-		if err := sqlite.AfterCommit(tx, func() { committed = append(committed, v) }); err != nil {
-			return err
+		if afterCommitErr := sqlite.AfterCommit(tx, func() { committed = append(committed, v) }); afterCommitErr != nil {
+			return afterCommitErr
 		}
 		if v == 0 {
 			return nil
 		}
 		e.Value *= 10
 		e.Options.Priority = -5
-		if err := next(ctx); err != nil {
-			return err
+		if nextErr := next(ctx); nextErr != nil {
+			return nextErr
 		}
 		e.Options = Options{}
 		if v == 1 {
@@ -113,7 +113,7 @@ func TestProducerLifecycle(t *testing.T) {
 	})
 	mustOK(t, err)
 	var audit string
-	mustOK(t, other.QueryRow("SELECT group_concat(value) FROM audit").Scan(&audit))
+	mustOK(t, other.QueryRowContext(t.Context(), "SELECT group_concat(value) FROM audit").Scan(&audit))
 	if audit != "2" || !slices.Equal(committed, []int{2}) {
 		t.Fatal(audit, committed)
 	}
@@ -144,7 +144,7 @@ func TestTransactionalPerformHook(t *testing.T) {
 			outcomes = append(outcomes, e.Kind)
 		}
 	})
-	_, err := db.Exec("CREATE TABLE audit(value INTEGER)")
+	_, err := db.ExecContext(t.Context(), "CREATE TABLE audit(value INTEGER)")
 	mustOK(t, err)
 	after := errors.New("printer busy")
 	var stops []job.Stop
@@ -178,7 +178,7 @@ func TestTransactionalPerformHook(t *testing.T) {
 			t.Fatal(i, ok, err)
 		}
 		var got string
-		mustOK(t, db.QueryRow("SELECT coalesce(group_concat(value),'') FROM audit").Scan(&got))
+		mustOK(t, db.QueryRowContext(t.Context(), "SELECT coalesce(group_concat(value),'') FROM audit").Scan(&got))
 		if i < 2 && got != "" || i == 2 && got != "2,12" {
 			t.Fatal(i, got)
 		}

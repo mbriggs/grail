@@ -315,18 +315,18 @@ func (c *session) deliver(e event) error {
 
 func (s *subscription) run(source context.Context, stream Stream, out chan<- event) (err error) {
 	send := func(ctx context.Context, v any) error {
-		if err := ctx.Err(); err != nil {
-			return err
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
 		}
-		if err := source.Err(); err != nil {
-			return err
+		if sourceErr := source.Err(); sourceErr != nil {
+			return sourceErr
 		}
-		data, err := json.Marshal(v)
-		if err != nil {
-			return err
+		data, encodeErr := json.Marshal(v)
+		if encodeErr != nil {
+			return encodeErr
 		}
-		if err := ctx.Err(); err != nil {
-			return err
+		if opErr := ctx.Err(); opErr != nil {
+			return opErr
 		}
 		// A producer may authorize its next message as soon as send
 		// returns. Wait for this write, even on an unbuffered handoff.
@@ -340,8 +340,8 @@ func (s *subscription) run(source context.Context, stream Stream, out chan<- eve
 			return source.Err()
 		}
 		select {
-		case err := <-written:
-			return err
+		case writtenErr := <-written:
+			return writtenErr
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-source.Done():

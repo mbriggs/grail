@@ -35,9 +35,9 @@ func TestPinnedPush(t *testing.T) {
 	var calls, dials atomic.Int32
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		body, err := io.ReadAll(r.Body)
-		if err != nil || len(body) < 103 || r.Host != "example.com" || r.TLS.ServerName != "example.com" || r.Method != "POST" || r.Header.Get("Content-Encoding") != "aes128gcm" || r.Header.Get("TTL") != "2419200" {
-			t.Error("wrong delivery", err)
+		body, readAllErr := io.ReadAll(r.Body)
+		if readAllErr != nil || len(body) < 103 || r.Host != "example.com" || r.TLS.ServerName != "example.com" || r.Method != "POST" || r.Header.Get("Content-Encoding") != "aes128gcm" || r.Header.Get("TTL") != "2419200" {
+			t.Error("wrong delivery", readAllErr)
 		}
 		switch r.URL.Path {
 		case "/missing":
@@ -79,24 +79,24 @@ func TestPinnedPush(t *testing.T) {
 			Endpoint: "https://example.com/" + path + "?secret", P256dh: browserKey, Auth: authKey, Payload: []byte("hello"),
 		})
 	}
-	if err := send("ok", first); err != nil {
-		t.Fatal(err)
+	if sendErr := send("ok", first); sendErr != nil {
+		t.Fatal(sendErr)
 	}
 	// A warm connection must not bypass a changed DNS answer.
-	if err := send("secret", netip.MustParseAddr("10.0.0.5")); err == nil || strings.Contains(err.Error(), "secret") || calls.Load() != 1 || dials.Load() != 1 {
-		t.Fatal("used a stale address", err, calls.Load(), dials.Load())
+	if sendErr := send("secret", netip.MustParseAddr("10.0.0.5")); sendErr == nil || strings.Contains(sendErr.Error(), "secret") || calls.Load() != 1 || dials.Load() != 1 {
+		t.Fatal("used a stale address", sendErr, calls.Load(), dials.Load())
 	}
 	for _, ip := range []netip.Addr{first, second} {
-		if err := send("ok", ip); err != nil {
-			t.Fatal(err)
+		if sendErr := send("ok", ip); sendErr != nil {
+			t.Fatal(sendErr)
 		}
 	}
-	if err := send("gone", second); !errors.Is(err, ErrExpired) {
-		t.Fatal(err)
+	if sendErr := send("gone", second); !errors.Is(sendErr, ErrExpired) {
+		t.Fatal(sendErr)
 	}
 	for _, path := range []string{"failure", "redirect"} {
-		if err := send(path, second); err == nil || strings.Contains(err.Error(), "secret") || errors.Is(err, ErrExpired) {
-			t.Fatal(path, err)
+		if sendErr := send(path, second); sendErr == nil || strings.Contains(sendErr.Error(), "secret") || errors.Is(sendErr, ErrExpired) {
+			t.Fatal(path, sendErr)
 		}
 	}
 	if err = send("missing", second); !errors.Is(err, ErrExpired) {

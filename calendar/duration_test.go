@@ -51,8 +51,8 @@ func TestCalendarArithmetic(t *testing.T) {
 			t.Fatal(err)
 		}
 		var d Duration
-		if err := json.Unmarshal(data, &d); err != nil {
-			t.Fatal(err)
+		if decodeErr := json.Unmarshal(data, &d); decodeErr != nil {
+			t.Fatal(decodeErr)
 		}
 		got, err := d.Since(start)
 		if err != nil || got.Format(time.RFC3339Nano) != tt.want || got.Location() != start.Location() {
@@ -196,8 +196,8 @@ func TestDurationPrecision(t *testing.T) {
 		t.Fatal(string(raw), err)
 	}
 	var restored Duration
-	if err := json.Unmarshal(raw, &restored); err != nil {
-		t.Fatal(err)
+	if decodeErr := json.Unmarshal(raw, &restored); decodeErr != nil {
+		t.Fatal(decodeErr)
 	}
 	got, err := restored.Since(at)
 	if err != nil || got.Nanosecond() != 0 || got.Second() != 1 || got.Day() != 2 {

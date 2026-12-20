@@ -35,8 +35,8 @@ func TestSubmissionTimes(t *testing.T) {
 	poll, err := Select(other, nil, r.Handle(handle), Runner[int]{Queue: retry, Attempts: 1}.Handle(handle))
 	mustOK(t, err)
 	for range 2 {
-		if worked, err := poll(ctx); !worked || !errors.Is(err, cause) {
-			t.Fatal(worked, err)
+		if worked, pollErr := poll(ctx); !worked || !errors.Is(pollErr, cause) {
+			t.Fatal(worked, pollErr)
 		}
 		expire(t, db)
 	}

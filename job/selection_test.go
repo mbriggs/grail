@@ -73,8 +73,8 @@ func TestSelectedClaims(t *testing.T) {
 	check(t, err)
 	run := func(p Poll, want any) {
 		t.Helper()
-		worked, err := p(ctx)
-		check(t, err)
+		worked, pErr := p(ctx)
+		check(t, pErr)
 		if !worked || got[len(got)-1] != want {
 			t.Fatal(want, got)
 		}
@@ -83,8 +83,8 @@ func TestSelectedClaims(t *testing.T) {
 	run(all, 1)
 	check(t, b.Admin().Pause(ctx, db))
 	run(all, 2)
-	if worked, err := ordered(ctx); worked || err != nil {
-		t.Fatal("ordered poll ignored pause", worked, err)
+	if worked, orderedErr := ordered(ctx); worked || orderedErr != nil {
+		t.Fatal("ordered poll ignored pause", worked, orderedErr)
 	}
 	check(t, b.Admin().Resume(ctx, db))
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
@@ -93,8 +93,8 @@ func TestSelectedClaims(t *testing.T) {
 	run(ordered, "tie")
 	run(ordered, "later")
 	run(all, 3)
-	if worked, err := all(ctx); worked || err != nil {
-		t.Fatal(worked, err)
+	if worked, allErr := all(ctx); worked || allErr != nil {
+		t.Fatal(worked, allErr)
 	}
 	stats, err := Admin("unknown").Stats(ctx, db)
 	check(t, err)
@@ -294,8 +294,8 @@ func TestWorkerStopsAfterCommittedCallbackPanic(t *testing.T) {
 	poll, err := Select(db, nil, h)
 	check(t, err)
 	worker := Worker{Queues: []Poll{poll}}
-	if err := worker.Run(ctx); err == nil || !strings.Contains(err.Error(), "display offline") {
-		t.Fatal(err)
+	if runErr := worker.Run(ctx); runErr == nil || !strings.Contains(runErr.Error(), "display offline") {
+		t.Fatal(runErr)
 	}
 	checkKinds(t, *events, EnqueueAll, Claim, Started, Completed, Polling, ThreadError)
 	if (*events)[3].Err != nil || (*events)[4].Err == nil {

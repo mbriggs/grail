@@ -96,8 +96,8 @@ func sqliteFile(t testing.TB) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := file.Close(); err != nil {
-		t.Fatal(err)
+	if closeErr := file.Close(); closeErr != nil {
+		t.Fatal(closeErr)
 	}
 	path, err := filepath.Abs(file.Name())
 	if err != nil {

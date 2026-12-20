@@ -46,13 +46,13 @@ func exerciseValues(t *testing.T, raw cache.Local, store cache.Values[cachedCard
 	}
 	local := cache.Typed(raw, cache.JSON[cachedCard]{})
 	local.CompressThreshold = 0
-	if v, ok, err := local.WithVersion("1").Get(ctx, "a"); err != nil || !ok || v.Title != large.Title {
-		t.Fatal(ok, err)
+	if v, ok, getErr := local.WithVersion("1").Get(ctx, "a"); getErr != nil || !ok || v.Title != large.Title {
+		t.Fatal(ok, getErr)
 	}
 	expectMiss := func(key string) {
 		t.Helper()
-		if ok, err := store.Exists(ctx, key); err != nil || ok {
-			t.Fatal(key, ok, err)
+		if ok, existsErr := store.Exists(ctx, key); existsErr != nil || ok {
+			t.Fatal(key, ok, existsErr)
 		}
 	}
 	check(t, store.SetVersions(ctx, map[string]cache.Versioned[cachedCard]{
@@ -62,8 +62,8 @@ func exerciseValues(t *testing.T, raw cache.Local, store cache.Values[cachedCard
 	if err != nil || len(hits) != 1 || hits["b"].Title != "B" {
 		t.Fatal(hits, err)
 	}
-	if ok, err := store.SetIfAbsent(ctx, "a", cachedCard{}, 0); err != nil || ok {
-		t.Fatal(ok, err)
+	if ok, setIfAbsentErr := store.SetIfAbsent(ctx, "a", cachedCard{}, 0); setIfAbsentErr != nil || ok {
+		t.Fatal(ok, setIfAbsentErr)
 	}
 	v, ok, err := local.WithVersion("2").Get(ctx, "a")
 	if err != nil || !ok || !slices.Equal(v.Tags, large.Tags) {
@@ -90,18 +90,18 @@ func exerciseValues(t *testing.T, raw cache.Local, store cache.Values[cachedCard
 	}
 	small := store
 	small.MaxBytes = 64
-	if err := small.SetMulti(ctx, map[string]cachedCard{"x": {}, "y": large}, 0); !errors.Is(err, cache.ErrTooLarge) {
-		t.Fatal(err)
+	if setMultiErr := small.SetMulti(ctx, map[string]cachedCard{"x": {}, "y": large}, 0); !errors.Is(setMultiErr, cache.ErrTooLarge) {
+		t.Fatal(setMultiErr)
 	}
 	expectMiss("x")
 	var reported error
 	small.OnDecodeError = func(err error) { reported = err }
-	if _, hit, err := small.Get(ctx, "a"); err != nil || hit || !errors.Is(reported, cache.ErrTooLarge) {
-		t.Fatal(hit, err, reported)
+	if _, hit, getErr := small.Get(ctx, "a"); getErr != nil || hit || !errors.Is(reported, cache.ErrTooLarge) {
+		t.Fatal(hit, getErr, reported)
 	}
 	reported = nil
-	if _, hit, err := small.WithVersion("different").Get(ctx, "a"); err != nil || hit || reported != nil {
-		t.Fatal(hit, err, reported)
+	if _, hit, getErr := small.WithVersion("different").Get(ctx, "a"); getErr != nil || hit || reported != nil {
+		t.Fatal(hit, getErr, reported)
 	}
 	// Damaged values miss individually. Repair only after winning the lease.
 	data[len(data)-1] ^= 1
@@ -115,8 +115,8 @@ func exerciseValues(t *testing.T, raw cache.Local, store cache.Values[cachedCard
 	if err != nil || len(hits) != 3 || hits["a"].Title != "a" || hits["empty"].Title != "empty" {
 		t.Fatal(hits, err)
 	}
-	if n, err := store.DeleteMulti(ctx, "a", "empty"); err != nil || n != 2 {
-		t.Fatal(n, err)
+	if n, deleteMultiErr := store.DeleteMulti(ctx, "a", "empty"); deleteMultiErr != nil || n != 2 {
+		t.Fatal(n, deleteMultiErr)
 	}
 	expectMiss("empty")
 
@@ -126,12 +126,12 @@ func exerciseValues(t *testing.T, raw cache.Local, store cache.Values[cachedCard
 	contending := simultaneousMisses(t, ctx)
 	for range fetchers {
 		wg.Go(func() {
-			v, err := store.Fetch(contending, "bad", cache.FetchOptions{}, func(context.Context) (cachedCard, error) {
+			repaired, fetchErr := store.Fetch(contending, "bad", cache.FetchOptions{}, func(context.Context) (cachedCard, error) {
 				runs.Add(1)
 				return cachedCard{Title: "repaired"}, nil
 			})
-			if err != nil || v.Title != "repaired" {
-				t.Error(v, err)
+			if fetchErr != nil || repaired.Title != "repaired" {
+				t.Error(repaired, fetchErr)
 			}
 		})
 	}
@@ -150,8 +150,8 @@ func exerciseValues(t *testing.T, raw cache.Local, store cache.Values[cachedCard
 		t.Fatal(v, err)
 	}
 	local.OnDecodeError = nil
-	if v, ok, err := local.Get(ctx, "changed"); err != nil || !ok || v.Title != "winner" {
-		t.Fatal(v, ok, err)
+	if v, ok, getErr := local.Get(ctx, "changed"); getErr != nil || !ok || v.Title != "winner" {
+		t.Fatal(v, ok, getErr)
 	}
 
 	// A malformed stale payload must not escape while another loader owns it.
@@ -159,9 +159,9 @@ func exerciseValues(t *testing.T, raw cache.Local, store cache.Values[cachedCard
 	_, err = store.Fetch(ctx, "stale", cache.FetchOptions{}, func(ctx context.Context) (cachedCard, error) {
 		short, stop := context.WithTimeout(ctx, 30*time.Millisecond)
 		defer stop()
-		_, err := store.Fetch(short, "stale", cache.FetchOptions{StaleFor: time.Hour}, func(context.Context) (cachedCard, error) { return cachedCard{}, errors.New("second loader") })
-		if !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatal(err)
+		_, fetchErr := store.Fetch(short, "stale", cache.FetchOptions{StaleFor: time.Hour}, func(context.Context) (cachedCard, error) { return cachedCard{}, errors.New("second loader") })
+		if !errors.Is(fetchErr, context.DeadlineExceeded) {
+			t.Fatal(fetchErr)
 		}
 		return large, nil
 	})
@@ -212,8 +212,8 @@ func TestTypedErrorsAndNil(t *testing.T) {
 	load := func(context.Context) (*cachedCard, error) { return nil, nil }
 	_, err = pointers.Fetch(ctx, "pointer", cache.FetchOptions{SkipNil: true}, load)
 	check(t, err)
-	if ok, err := a.Exists(ctx, "pointer"); ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, existsErr := a.Exists(ctx, "pointer"); ok || existsErr != nil {
+		t.Fatal(ok, existsErr)
 	}
 	_, err = pointers.Fetch(ctx, "pointer", cache.FetchOptions{}, load)
 	check(t, err)

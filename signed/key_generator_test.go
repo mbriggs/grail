@@ -129,8 +129,8 @@ puts encryptor(OpenSSL::Digest::SHA1).encrypt_and_sign("from Rails", purpose: "n
 		t.Fatal(err, string(out))
 	}
 	legacy := strings.TrimSpace(string(out))
-	if got, err := both.Decrypt(legacy); err != nil || got != "from Rails" {
-		t.Fatal(got, err)
+	if got, decryptErr := both.Decrypt(legacy); decryptErr != nil || got != "from Rails" {
+		t.Fatal(got, decryptErr)
 	}
 	retired, err := NewEncryptor[string]("notice", current)
 	if err != nil {

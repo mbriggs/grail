@@ -39,30 +39,30 @@ func TestEntries(t *testing.T) {
 		t.Fatal(len(hits))
 	}
 	for key, want := range values {
-		v, hit, err := c.Get(ctx, key)
-		if err != nil || !hit || !bytes.Equal(v, want) || !bytes.Equal(hits[key], want) {
-			t.Fatal(key, v, hit, err)
+		v, hit, getErr := c.Get(ctx, key)
+		if getErr != nil || !hit || !bytes.Equal(v, want) || !bytes.Equal(hits[key], want) {
+			t.Fatal(key, v, hit, getErr)
 		}
 	}
-	if ok, err := c.SetIfAbsent(ctx, "k", nil, 0); err != nil || ok {
-		t.Fatal(ok, err)
+	if ok, setIfAbsentErr := c.SetIfAbsent(ctx, "k", nil, 0); setIfAbsentErr != nil || ok {
+		t.Fatal(ok, setIfAbsentErr)
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_cache.entries SET expires_at=now() WHERE namespace=''")
 	check(t, err)
-	if ok, err := c.Exists(ctx, "k"); err != nil || ok {
-		t.Fatal(ok, err)
+	if ok, existsErr := c.Exists(ctx, "k"); existsErr != nil || ok {
+		t.Fatal(ok, existsErr)
 	}
-	if ok, err := c.SetIfAbsent(ctx, "k", nil, 0); err != nil || !ok {
-		t.Fatal(ok, err)
+	if ok, setIfAbsentErr := c.SetIfAbsent(ctx, "k", nil, 0); setIfAbsentErr != nil || !ok {
+		t.Fatal(ok, setIfAbsentErr)
 	}
-	if n, err := c.DeleteMulti(ctx, long, long, "missing"); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, deleteMultiErr := c.DeleteMulti(ctx, long, long, "missing"); deleteMultiErr != nil || n != 1 {
+		t.Fatal(n, deleteMultiErr)
 	}
-	if n, err := c.Clear(ctx); err != nil || n != 4 {
-		t.Fatal(n, err)
+	if n, clearErr := c.Clear(ctx); clearErr != nil || n != 4 {
+		t.Fatal(n, clearErr)
 	}
-	if got, ok, err := other.Get(ctx, "k"); err != nil || !ok || string(got) != "other" {
-		t.Fatal(got, ok, err)
+	if got, ok, getErr := other.Get(ctx, "k"); getErr != nil || !ok || string(got) != "other" {
+		t.Fatal(got, ok, getErr)
 	}
 	tx, err := db.Begin(ctx)
 	check(t, err)
@@ -99,17 +99,17 @@ func TestFetch(t *testing.T) {
 	check(t, err)
 	// Interleave another caller while the loader owns the lease.
 	got, err := c.Fetch(ctx, "k", opts, func(ctx context.Context) ([]byte, error) {
-		stale, err := c.Fetch(ctx, "k", cache.FetchOptions{StaleFor: time.Minute}, load)
-		if err != nil || string(stale) != "first" {
-			t.Fatal(stale, err)
+		stale, fetchErr := c.Fetch(ctx, "k", cache.FetchOptions{StaleFor: time.Minute}, load)
+		if fetchErr != nil || string(stale) != "first" {
+			t.Fatal(stale, fetchErr)
 		}
 		timeout, stop := context.WithTimeout(ctx, 30*time.Millisecond)
 		defer stop()
-		if _, err := c.Fetch(timeout, "k", opts, load); !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatal(err)
+		if _, opErr := c.Fetch(timeout, "k", opts, load); !errors.Is(opErr, context.DeadlineExceeded) {
+			t.Fatal(opErr)
 		}
-		if n, err := c.Prune(ctx, cache.Limits{}, 10); err != nil || n != 0 {
-			t.Fatal(n, err)
+		if n, pruneErr := c.Prune(ctx, cache.Limits{}, 10); pruneErr != nil || n != 0 {
+			t.Fatal(n, pruneErr)
 		}
 		check(t, c.Set(ctx, "k", []byte("newer"), 0))
 		return []byte("superseded"), nil
@@ -117,8 +117,8 @@ func TestFetch(t *testing.T) {
 	if err != nil || string(got) != "superseded" {
 		t.Fatal(got, err)
 	}
-	if v, _, err := c.Get(ctx, "k"); err != nil || string(v) != "newer" {
-		t.Fatal(v, err)
+	if v, _, getErr := c.Get(ctx, "k"); getErr != nil || string(v) != "newer" {
+		t.Fatal(v, getErr)
 	}
 	_, err = c.Delete(ctx, "k")
 	check(t, err)
@@ -163,13 +163,13 @@ func TestPrune(t *testing.T) {
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer tx.Rollback(context.Background())
-	if n, err := (cache.Postgres{DB: tx}).Prune(ctx, limits, 1); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, pruneErr := (cache.Postgres{DB: tx}).Prune(ctx, limits, 1); pruneErr != nil || n != 1 {
+		t.Fatal(n, pruneErr)
 	}
 	prune(limits, 10, 1)
 	check(t, tx.Rollback(ctx))
-	if _, ok, err := c.Get(ctx, "4"); err != nil || !ok {
-		t.Fatal(ok, err)
+	if _, ok, getErr := c.Get(ctx, "4"); getErr != nil || !ok {
+		t.Fatal(ok, getErr)
 	}
 	prune(limits, 10, 1)
 	check(t, c.Set(ctx, "lock", nil, 0))
@@ -200,17 +200,17 @@ func TestLeaseRecovery(t *testing.T) {
 		return []byte("late"), nil
 	})
 	check(t, err)
-	if v, ok, err := c.Get(ctx, "key"); err != nil || !ok || string(v) != "recovered" {
-		t.Fatal(v, ok, err)
+	if v, ok, getErr := c.Get(ctx, "key"); getErr != nil || !ok || string(v) != "recovered" {
+		t.Fatal(v, ok, getErr)
 	}
 	_, err = c.Fetch(ctx, "deleted", opts, func(ctx context.Context) ([]byte, error) {
-		_, err := c.Delete(ctx, "deleted")
-		check(t, err)
+		_, deleteErr := c.Delete(ctx, "deleted")
+		check(t, deleteErr)
 		return []byte("late"), nil
 	})
 	check(t, err)
-	if ok, err := c.Exists(ctx, "deleted"); err != nil || ok {
-		t.Fatal(ok, err)
+	if ok, existsErr := c.Exists(ctx, "deleted"); existsErr != nil || ok {
+		t.Fatal(ok, existsErr)
 	}
 	func() {
 		defer func() {

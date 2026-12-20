@@ -87,12 +87,12 @@ func exerciseEncryption[S interface {
 			if payload == "abc" {
 				want = ErrTooLarge
 			}
-			if err := w.Enqueue("writer", []byte(payload)); !errors.Is(err, want) {
-				t.Errorf("enqueue %q: got %v, want %v", payload, err, want)
+			if enqueueErr := w.Enqueue("writer", []byte(payload)); !errors.Is(enqueueErr, want) {
+				t.Errorf("enqueue %q: got %v, want %v", payload, enqueueErr, want)
 			}
 		}
-		if err := w.Close(ctx); err != nil {
-			t.Error(err)
+		if closeErr := w.Close(ctx); closeErr != nil {
+			t.Error(closeErr)
 		}
 		rows, err := log.Read(ctx, "writer", 0, 3)
 		if err != nil || len(rows) != 2 || string(rows[0].Payload) != "ab" || string(rows[1].Payload) != "cd" {
@@ -115,23 +115,23 @@ func exerciseEncryption[S interface {
 	if err != nil || len(raw) != 3 || bytes.Equal(raw[0].Payload, raw[1].Payload) || bytes.Contains(raw[0].Payload, secret) || len(raw[2].Payload) >= len(large) {
 		t.Fatal("unexpected stored bytes", err)
 	}
-	if n, err := after.Broadcast(ctx, "room", []byte{0, 255}); err != nil || n != 4 {
-		t.Fatal(n, err)
+	if n, broadcastErr := after.Broadcast(ctx, "room", []byte{0, 255}); broadcastErr != nil || n != 4 {
+		t.Fatal(n, broadcastErr)
 	}
-	if rows, err := db.Encrypted(original).Read(ctx, "room", 0, 4); !errors.Is(err, ErrDecryption) || rows != nil {
-		t.Fatal("partial read", err)
+	if rows, readErr := db.Encrypted(original).Read(ctx, "room", 0, 4); !errors.Is(readErr, ErrDecryption) || rows != nil {
+		t.Fatal("partial read", readErr)
 	}
-	if _, err := retired.Read(ctx, "room", 0, 1); !errors.Is(err, ErrDecryption) {
-		t.Fatal("retired key", err)
+	if _, readErr := retired.Read(ctx, "room", 0, 1); !errors.Is(readErr, ErrDecryption) {
+		t.Fatal("retired key", readErr)
 	}
 	for _, reader := range []EncryptedLog{before, after} {
-		rows, err := reader.Read(ctx, "room", 0, 4)
-		if err != nil || len(rows) != 4 || !bytes.Equal(rows[0].Payload, secret) || !bytes.Equal(rows[2].Payload, large) || !bytes.Equal(rows[3].Payload, []byte{0, 255}) {
-			t.Fatal("rotation", err)
+		rows, readErr := reader.Read(ctx, "room", 0, 4)
+		if readErr != nil || len(rows) != 4 || !bytes.Equal(rows[0].Payload, secret) || !bytes.Equal(rows[2].Payload, large) || !bytes.Equal(rows[3].Payload, []byte{0, 255}) {
+			t.Fatal("rotation", readErr)
 		}
 	}
-	if _, err := db.Broadcast(ctx, "copy", raw[0].Payload); err != nil {
-		t.Fatal(err)
+	if _, broadcastErr := db.Broadcast(ctx, "copy", raw[0].Payload); broadcastErr != nil {
+		t.Fatal(broadcastErr)
 	}
 	l := (Stream{Source: after}).Shared()
 	if l.db == nil {
@@ -155,19 +155,19 @@ func exerciseEncryption[S interface {
 		t.Fatal(err)
 	}
 	defer sub.Close()
-	if m, err := sub.Next(ctx); err != nil || m.Position != 4 || !bytes.Equal(m.Payload, []byte{0, 255}) {
-		t.Fatal(m, err)
+	if m, nextErr := sub.Next(ctx); nextErr != nil || m.Position != 4 || !bytes.Equal(m.Payload, []byte{0, 255}) {
+		t.Fatal(m, nextErr)
 	}
 	limited := original
 	limited.MaxBytes = len(large) - 1
-	if _, err := db.Encrypted(limited).Read(ctx, "room", 2, 1); !errors.Is(err, ErrTooLarge) {
-		t.Fatal("decompression", err)
+	if _, readErr := db.Encrypted(limited).Read(ctx, "room", 2, 1); !errors.Is(readErr, ErrTooLarge) {
+		t.Fatal("decompression", readErr)
 	}
-	if err := db.Encrypted(limited).BroadcastBatch(ctx, []Broadcast{{"rollback", secret}, {"rollback", large}}); !errors.Is(err, ErrTooLarge) {
-		t.Fatal(err)
+	if broadcastBatchErr := db.Encrypted(limited).BroadcastBatch(ctx, []Broadcast{{"rollback", secret}, {"rollback", large}}); !errors.Is(broadcastBatchErr, ErrTooLarge) {
+		t.Fatal(broadcastBatchErr)
 	}
-	if pos, err := after.Head(ctx, "rollback"); err != nil || pos != 0 {
-		t.Fatal(pos, err)
+	if pos, headErr := after.Head(ctx, "rollback"); headErr != nil || pos != 0 {
+		t.Fatal(pos, headErr)
 	}
 	writer, err := NewWriter(after, WriterOptions{})
 	if err != nil {
@@ -239,15 +239,15 @@ func TestEncryptionFrame(t *testing.T) {
 	if data, openErr := e.open("room:7", Message{1, mixed}); openErr != nil || string(data) != "overlap" {
 		t.Fatal(data, openErr)
 	}
-	if data, err := e.open("room:7", Message{1, frame}); err != nil || string(data) != "private" {
-		t.Fatal(data, err)
+	if data, opErr := e.open("room:7", Message{1, frame}); opErr != nil || string(data) != "private" {
+		t.Fatal(data, opErr)
 	}
 	for i := range frame {
 		changed := bytes.Clone(frame)
 		changed[i] ^= 1
 		for _, bad := range [][]byte{changed, frame[:i]} {
-			if _, err := e.open("room:7", Message{1, bad}); !errors.Is(err, ErrDecryption) {
-				t.Fatal(i, err)
+			if _, opErr := e.open("room:7", Message{1, bad}); !errors.Is(opErr, ErrDecryption) {
+				t.Fatal(i, opErr)
 			}
 		}
 	}

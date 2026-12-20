@@ -108,8 +108,8 @@ func (s Scheduler) Tick(ctx context.Context, db record.DB) (int, error) {
 			if first {
 				dest = append(dest, &cutoff, &end)
 			}
-			err := row.Scan(dest...)
-			return t, err
+			scanErr := row.Scan(dest...)
+			return t, scanErr
 		})
 		if err != nil {
 			threadError(operationContext(ctx), "schedule_read", Event{Err: err})

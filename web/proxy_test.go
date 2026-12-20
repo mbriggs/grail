@@ -26,12 +26,12 @@ func TestForwardingBoundary(t *testing.T) {
 		} else {
 			flash.Set("notice", "Saved")
 		}
-		if err := store.Commit(w, r, flash); err != nil {
-			t.Fatal(err)
+		if commitErr := store.Commit(w, r, flash); commitErr != nil {
+			t.Fatal(commitErr)
 		}
 		w.WriteHeader(204)
 	}))
-	if _, err := web.TrustProxies(inner, "10.0.0.0/8, bad"); err == nil {
+	if _, trustProxiesErr := web.TrustProxies(inner, "10.0.0.0/8, bad"); trustProxiesErr == nil {
 		t.Fatal("invalid proxy configuration accepted")
 	}
 	h, err := web.TrustProxies(inner, "10.0.0.0/8, 2001:db8:1::/48")
@@ -61,7 +61,7 @@ func TestForwardingBoundary(t *testing.T) {
 		if tc.tls {
 			target = "https://app.test/"
 		}
-		r := httptest.NewRequest("GET", target, nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", target, nil)
 		r.RemoteAddr = tc.peer
 		for _, v := range tc.chain {
 			r.Header.Add("X-Forwarded-For", v)
@@ -118,7 +118,7 @@ func FuzzForwardedPrefix(f *testing.F) {
 		if len(prefix) > 8192 {
 			return
 		}
-		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 		r.RemoteAddr = "10.0.0.1:80"
 		r.Header.Set("X-Forwarded-Proto", "https")
 		r.Header.Set("X-Forwarded-For", prefix+", 192.0.2.3, 10.0.0.2")
@@ -151,7 +151,7 @@ func FuzzProxyHeaders(f *testing.F) {
 			return
 		}
 		for _, peer := range []string{"192.0.2.4", "10.0.0.1"} {
-			r := httptest.NewRequest(http.MethodGet, "/", nil)
+			r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 			r.RemoteAddr = peer + ":80"
 			r.Header.Set("X-Forwarded-Proto", proto)
 			r.Header.Set("X-Forwarded-For", chain)

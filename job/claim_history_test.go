@@ -124,8 +124,8 @@ func checkLeaseHistory(t *testing.T, tx pgx.Tx, trace string) {
 			check(t, current.apply(ctx, tx, resolution{action: park, cause: errors.New("park")}))
 			var id FailureID
 			check(t, tx.QueryRow(ctx, "SELECT failure_id FROM grail_jobs.pending").Scan(&id))
-			n, err := Admin(queue).Retry(ctx, tx, id)
-			check(t, err)
+			n, retryErr := Admin(queue).Retry(ctx, tx, id)
+			check(t, retryErr)
 			if n != 1 {
 				t.Fatal("retry missed failure")
 			}

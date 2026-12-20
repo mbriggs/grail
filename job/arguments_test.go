@@ -117,17 +117,17 @@ func TestJobReferenceAttempts(t *testing.T) {
 	runner := Runner[personRef]{Queue: q,
 		Resolve: func(ctx context.Context, tx pgx.Tx, r *personRef) error {
 			sequence = append(sequence, "resolve")
-			_, err := tx.Exec(ctx, "INSERT INTO attempts VALUES(1)")
-			if err != nil {
-				return err
+			_, execErr := tx.Exec(ctx, "INSERT INTO attempts VALUES(1)")
+			if execErr != nil {
+				return execErr
 			}
 			return r.Load(ctx, tx, func(ctx context.Context, db record.DB, id int64) (person, error) {
 				if len(sequence) == 1 {
 					return person{}, temporary
 				}
-				rows, err := db.Query(ctx, "SELECT name FROM people WHERE id=$1", id)
-				if err != nil {
-					return person{}, err
+				rows, queryErr := db.Query(ctx, "SELECT name FROM people WHERE id=$1", id)
+				if queryErr != nil {
+					return person{}, queryErr
 				}
 				return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[person])
 			})
@@ -241,17 +241,17 @@ func TestReferenceExternalBatch(t *testing.T) {
 		}
 		return LoadMany(ctx, db, *refs, func(ctx context.Context, db record.DB, keys []int64) (map[int64]*person, error) {
 			calls++
-			rows, err := db.Query(ctx, "SELECT id,name FROM people WHERE id=ANY($1)", keys)
-			if err != nil {
-				return nil, err
+			rows, queryErr := db.Query(ctx, "SELECT id,name FROM people WHERE id=ANY($1)", keys)
+			if queryErr != nil {
+				return nil, queryErr
 			}
 			defer rows.Close()
 			found := map[int64]*person{}
 			for rows.Next() {
 				var id int64
 				var p person
-				if err := rows.Scan(&id, &p.Name); err != nil {
-					return nil, err
+				if scanErr := rows.Scan(&id, &p.Name); scanErr != nil {
+					return nil, scanErr
 				}
 				found[id] = &p
 			}

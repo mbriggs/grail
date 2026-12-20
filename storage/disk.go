@@ -65,8 +65,8 @@ func (d Disk) Publish(key, name string, src io.Reader, limit int64, check func(i
 		return false, err
 	}
 	defer d.Root.Remove(tmp)
-	if err := stageFile(f, src, limit, check); err != nil {
-		return false, err
+	if stageFileErr := stageFile(f, src, limit, check); stageFileErr != nil {
+		return false, stageFileErr
 	}
 	err = d.Root.Link(tmp, key+"/"+name)
 	if errors.Is(err, fs.ErrExist) {

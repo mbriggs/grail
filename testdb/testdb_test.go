@@ -128,7 +128,7 @@ func TestSQLiteQueries(t *testing.T) {
 			t.Fatalf("got %d driver calls, want %d", n, want)
 		}
 	}
-	if _, err := setup.Exec("INSERT INTO items VALUES(1)"); err != nil {
+	if _, err := setup.ExecContext(t.Context(), "INSERT INTO items VALUES(1)"); err != nil {
 		t.Fatal(err)
 	}
 	put, err := db.PrepareContext(ctx, "INSERT INTO orders VALUES(?)")
@@ -136,7 +136,7 @@ func TestSQLiteQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer put.Close()
-	get, err := db.Prepare("SELECT count(*) FROM orders")
+	get, err := db.PrepareContext(t.Context(), "SELECT count(*) FROM orders")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestSQLiteQueries(t *testing.T) {
 		}
 	}
 	var n int
-	if err := get.QueryRow().Scan(&n); err != nil || n != 2 {
+	if err := get.QueryRowContext(t.Context()).Scan(&n); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
 	check(4)
@@ -158,9 +158,9 @@ func TestSQLiteQueries(t *testing.T) {
 			t.Fatal(err)
 		}
 		check(1)
-		if _, err := tx.Exec("INSERT INTO orders VALUES(1)"); err != nil {
+		if _, execErr := tx.ExecContext(ctx, "INSERT INTO orders VALUES(1)"); execErr != nil {
 			tx.Rollback()
-			t.Fatal(err)
+			t.Fatal(execErr)
 		}
 		if commit {
 			err = tx.Commit()
@@ -172,7 +172,7 @@ func TestSQLiteQueries(t *testing.T) {
 		}
 		check(2)
 	}
-	if err := setup.QueryRow("SELECT count(*) FROM orders").Scan(&n); err != nil || n != 3 {
+	if err := setup.QueryRowContext(t.Context(), "SELECT count(*) FROM orders").Scan(&n); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
 	check(0)
@@ -236,7 +236,7 @@ func TestSQLiteFixture(t *testing.T) {
 	var calls atomic.Int32
 	fixture := testdb.SQLiteFixture(func(t testing.TB, db *sql.DB) int {
 		calls.Add(1)
-		if _, err := db.Exec("INSERT INTO items VALUES (41)"); err != nil {
+		if _, err := db.ExecContext(t.Context(), "INSERT INTO items VALUES (41)"); err != nil {
 			t.Fatal(err)
 		}
 		return 41
@@ -247,13 +247,13 @@ func TestSQLiteFixture(t *testing.T) {
 		if id != 41 {
 			t.Fatal(id)
 		}
-		if _, err := db.Exec("INSERT INTO orders VALUES (42)"); err == nil {
+		if _, err := db.ExecContext(t.Context(), "INSERT INTO orders VALUES (42)"); err == nil {
 			t.Fatal("foreign keys disabled")
 		}
-		if _, err := db.Exec("INSERT INTO orders VALUES (?)", id); err != nil {
+		if _, err := db.ExecContext(t.Context(), "INSERT INTO orders VALUES (?)", id); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Exec("INSERT INTO items VALUES (42)"); err != nil {
+		if _, err := db.ExecContext(t.Context(), "INSERT INTO items VALUES (42)"); err != nil {
 			t.Fatal(err)
 		}
 	}

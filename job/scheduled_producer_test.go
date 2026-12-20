@@ -220,12 +220,12 @@ func TestScheduledProducerStalePage(t *testing.T) {
 	p := Producer[int]{Queue: "work", AroundEnqueue: func(ctx context.Context, tx pgx.Tx, e *Entry[int], next Next) error {
 		calls = append(calls, e.Value)
 		if e.Value == 1 {
-			_, err := tx.Exec(ctx, `UPDATE grail_jobs.recurring_tasks SET schedule='@hourly' WHERE task_key='2';
+			_, execErr := tx.Exec(ctx, `UPDATE grail_jobs.recurring_tasks SET schedule='@hourly' WHERE task_key='2';
  UPDATE grail_jobs.recurring_tasks SET queue='changed' WHERE task_key='3';
  UPDATE grail_jobs.recurring_tasks SET payload='"invalid"' WHERE task_key='4';
  UPDATE grail_jobs.recurring_tasks SET payload='55',priority=15 WHERE task_key='5'`)
-			if err != nil {
-				return err
+			if execErr != nil {
+				return execErr
 			}
 		}
 		if e.Value == 55 && e.Options.Priority != 15 {

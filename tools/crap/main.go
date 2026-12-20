@@ -505,7 +505,7 @@ func scanModuleFuncs(root string, excludes []string, includeNested bool) ([]func
 				return filepath.SkipDir
 			}
 			if p != root && !includeNested {
-				if _, err := os.Stat(filepath.Join(p, "go.mod")); err == nil {
+				if _, statErr := os.Stat(filepath.Join(p, "go.mod")); statErr == nil {
 					return filepath.SkipDir
 				}
 			}

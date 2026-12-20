@@ -79,8 +79,8 @@ func TestReceiptRetryContention(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer tx.Rollback(context.Background())
-				if ok, err := first(tx); err != nil || !ok {
-					t.Fatal(ok, err)
+				if ok, firstErr := first(tx); firstErr != nil || !ok {
+					t.Fatal(ok, firstErr)
 				}
 				conn, err := db.Acquire(ctx)
 				if err != nil {
@@ -116,8 +116,8 @@ func TestReceiptRetryContention(t *testing.T) {
 				if err != nil || pending != want || total != want {
 					t.Fatal(pending, total, err)
 				}
-				if ok, err := Retry(ctx, db, id); err != nil || ok {
-					t.Fatal(ok, err)
+				if ok, retryErr := Retry(ctx, db, id); retryErr != nil || ok {
+					t.Fatal(ok, retryErr)
 				}
 				worked, err := (Router{}).ProcessOne(ctx, db, func(context.Context, pgx.Tx, *mail.Message) error { return nil })
 				if err != nil || worked != (want == 1) {

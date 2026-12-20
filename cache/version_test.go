@@ -80,11 +80,11 @@ func TestVersionedEntries(t *testing.T) {
 	if len(hits) != 2 || hits["b"] == nil || string(hits[key]) != "long" {
 		t.Fatal(hits)
 	}
-	if ok, err := two.Exists(ctx, "a"); !ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, existsErr := two.Exists(ctx, "a"); !ok || existsErr != nil {
+		t.Fatal(ok, existsErr)
 	}
-	if deleted, err := one.Delete(ctx, "a"); !deleted || err != nil {
-		t.Fatal(deleted, err)
+	if deleted, deleteErr := one.Delete(ctx, "a"); !deleted || deleteErr != nil {
+		t.Fatal(deleted, deleteErr)
 	}
 	_, err = base.Clear(ctx)
 	check(t, err)
@@ -116,20 +116,20 @@ func TestRefreshVersionIsolation(t *testing.T) {
 	if !errors.Is(err, fail) {
 		t.Fatal(err)
 	}
-	if hit, err := old.Exists(ctx, "k"); !hit || err != nil {
-		t.Fatal(hit, err)
+	if hit, existsErr := old.Exists(ctx, "k"); !hit || existsErr != nil {
+		t.Fatal(hit, existsErr)
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_cache.entries SET expires_at=now()")
 	check(t, err)
 	got, err := newer.Fetch(ctx, "k", opts, func(ctx context.Context) ([]byte, error) {
 		noLoad := func(context.Context) ([]byte, error) { return nil, fail }
-		if stale, err := old.Fetch(ctx, "k", opts, noLoad); err != nil || string(stale) != "old" {
-			t.Fatal(string(stale), err)
+		if stale, fetchErr := old.Fetch(ctx, "k", opts, noLoad); fetchErr != nil || string(stale) != "old" {
+			t.Fatal(string(stale), fetchErr)
 		}
 		short, stop := context.WithTimeout(ctx, 40*time.Millisecond)
 		defer stop()
-		if v, err := newer.Fetch(short, "k", opts, noLoad); !errors.Is(err, context.DeadlineExceeded) {
-			t.Fatal("wrong stale revision", string(v), err)
+		if v, fetchErr := newer.Fetch(short, "k", opts, noLoad); !errors.Is(fetchErr, context.DeadlineExceeded) {
+			t.Fatal("wrong stale revision", string(v), fetchErr)
 		}
 		return []byte("new"), nil
 	})
@@ -168,8 +168,8 @@ func TestBulkFetchVersions(t *testing.T) {
 	if !slices.Equal(calls, []string{"a", "missing", "b"}) || len(hits) != 3 || hits["missing"] != nil {
 		t.Fatal(hits, calls)
 	}
-	if ok, err := c.Exists(ctx, "missing"); ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, existsErr := c.Exists(ctx, "missing"); ok || existsErr != nil {
+		t.Fatal(ok, existsErr)
 	}
 	calls = nil
 	hits, err = c.FetchVersions(ctx, map[string]string{"a": "1", "b": "2"}, opts, load)

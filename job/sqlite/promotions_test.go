@@ -20,13 +20,13 @@ func TestAutomaticPromotions(t *testing.T) {
 			mustOK(t, a.EnqueueWith(t.Context(), db, 1, opts))
 			mustOK(t, b.EnqueueWith(t.Context(), db, 2, opts))
 			var id int64
-			mustOK(t, db.QueryRow("SELECT id FROM grail_jobs_pending WHERE admission='blocked'").Scan(&id))
+			mustOK(t, db.QueryRowContext(t.Context(), "SELECT id FROM grail_jobs_pending WHERE admission='blocked'").Scan(&id))
 			var events []job.Event
 			ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) {
 				events = append(events, e)
 				if e.Kind == job.ReleaseBlocked {
 					var state string
-					if err := other.QueryRow("SELECT admission FROM grail_jobs_pending WHERE id=?", e.JobID).Scan(&state); err != nil || state != "ready" {
+					if err := other.QueryRowContext(t.Context(), "SELECT admission FROM grail_jobs_pending WHERE id=?", e.JobID).Scan(&state); err != nil || state != "ready" {
 						t.Errorf("uncommitted release %s %v", state, err)
 					}
 				}
@@ -59,7 +59,7 @@ func TestAutomaticPromotions(t *testing.T) {
 					}
 				}
 			case "expire", "select":
-				_, err := db.Exec("UPDATE grail_jobs_pending SET reserved_until=0 WHERE reserved_until IS NOT NULL")
+				_, err := db.ExecContext(t.Context(), "UPDATE grail_jobs_pending SET reserved_until=0 WHERE reserved_until IS NOT NULL")
 				mustOK(t, err)
 				handle := func(context.Context, int64, int) error { return nil }
 				poll := b.Poll(db, handle)
@@ -71,12 +71,12 @@ func TestAutomaticPromotions(t *testing.T) {
 					t.Fatal(ok, err, events)
 				}
 			case "transaction", "rollback":
-				_, err := db.Exec("PRAGMA foreign_keys=ON;CREATE TABLE parent(id INTEGER PRIMARY KEY);CREATE TABLE child(id REFERENCES parent DEFERRABLE INITIALLY DEFERRED)")
+				_, err := db.ExecContext(t.Context(), "PRAGMA foreign_keys=ON;CREATE TABLE parent(id INTEGER PRIMARY KEY);CREATE TABLE child(id REFERENCES parent DEFERRABLE INITIALLY DEFERRED)")
 				mustOK(t, err)
 				ok, err := a.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, _ int) error {
 					if mode == "rollback" {
-						_, err := tx.ExecContext(ctx, "INSERT INTO child VALUES(1)")
-						return err
+						_, execErr := tx.ExecContext(ctx, "INSERT INTO child VALUES(1)")
+						return execErr
 					}
 					return nil
 				})(ctx)
@@ -181,7 +181,7 @@ func TestPartialClearPromotions(t *testing.T) {
 			mustOK(t, q.EnqueueWith(t.Context(), db, i, Options{Concurrency: job.Concurrency{Key: key}}))
 		}
 	}
-	_, err := db.Exec("CREATE TRIGGER reject_second BEFORE DELETE ON grail_jobs_pending WHEN old.id=3 BEGIN SELECT RAISE(ABORT,'second page');END")
+	_, err := db.ExecContext(t.Context(), "CREATE TRIGGER reject_second BEFORE DELETE ON grail_jobs_pending WHEN old.id=3 BEGIN SELECT RAISE(ABORT,'second page');END")
 	mustOK(t, err)
 	var events []job.Event
 	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) { events = append(events, e) })

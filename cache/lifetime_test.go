@@ -27,8 +27,8 @@ func TestCacheLifetime(t *testing.T) {
 		check(t, store.Set(ctx, "long", []byte("live"), 0))
 		_, err := db.Exec(ctx, "UPDATE grail_cache.entries SET expires_at='9999-01-01',created_at='1500-01-01'")
 		check(t, err)
-		if v, ok, err := store.Local().Get(ctx, "long"); err != nil || !ok || string(v) != "live" {
-			t.Errorf("far expiry %q %v %v", v, ok, err)
+		if v, ok, getErr := store.Local().Get(ctx, "long"); getErr != nil || !ok || string(v) != "live" {
+			t.Errorf("far expiry %q %v %v", v, ok, getErr)
 		}
 		stats, err := store.Stats(ctx)
 		check(t, err)

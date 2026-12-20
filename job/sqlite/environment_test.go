@@ -111,24 +111,24 @@ func TestEnvironmentBatchAndSchedule(t *testing.T) {
 	s := Scheduler{TimeZone: "Europe/Rome", Static: []Task{scheduleTask(t, "daily", "@daily", 2, Options{})}}
 	mustOK(t, s.Sync(scoped(t, eastern), db))
 	setDue(t, db, time.UnixMilli(0))
-	if n, err := s.Tick(scoped(t, tokyo), db); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, tickErr := s.Tick(scoped(t, tokyo), db); tickErr != nil || n != 1 {
+		t.Fatal(n, tickErr)
 	}
 	worker := scoped(t, tokyo)
 	for i, want := range []job.Environment{{}, tokyo} {
-		worked, err := q.Poll(other, func(ctx context.Context, _ int64, v int) error {
+		worked, pollErr := q.Poll(other, func(ctx context.Context, _ int64, v int) error {
 			if v != i+1 {
 				t.Fatal(v)
 			}
 			checkEnvironment(t, ctx, want)
 			return nil
 		})(worker)
-		if !worked || err != nil {
-			t.Fatal(worked, err)
+		if !worked || pollErr != nil {
+			t.Fatal(worked, pollErr)
 		}
 	}
-	if n, err := SweepBatches(worker, other, 1); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, sweepBatchesErr := SweepBatches(worker, other, 1); sweepBatchesErr != nil || n != 1 {
+		t.Fatal(n, sweepBatchesErr)
 	}
 	worked, err := done.Poll(other, func(ctx context.Context, _ int64, _ job.BatchResult) error {
 		checkEnvironment(t, ctx, eastern)
@@ -180,12 +180,12 @@ func TestEnvironmentUpgrade(t *testing.T) {
 	const done Queue[job.BatchResult] = "done"
 	drain := func() {
 		t.Helper()
-		ok, err := q.Poll(db, func(ctx context.Context, _ int64, _ int) error {
+		ok, pollErr := q.Poll(db, func(ctx context.Context, _ int64, _ int) error {
 			checkEnvironment(t, ctx, job.Environment{})
 			return nil
 		})(scoped(t, tokyo))
-		if !ok || err != nil {
-			t.Fatal(ok, err)
+		if !ok || pollErr != nil {
+			t.Fatal(ok, pollErr)
 		}
 	}
 	drain()

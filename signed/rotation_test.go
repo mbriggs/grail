@@ -67,13 +67,13 @@ func TestVerifierPairBoundaries(t *testing.T) {
 		{previous, "other", time.Time{}},
 		{previous, "notice", time.Unix(1, 0)},
 	} {
-		writer, err := NewVerifier[string](tc.purpose, tc.key)
-		if err != nil {
-			t.Fatal(err)
+		writer, newVerifierErr := NewVerifier[string](tc.purpose, tc.key)
+		if newVerifierErr != nil {
+			t.Fatal(newVerifierErr)
 		}
-		token, err := writer.SignURL("hello", tc.expiry)
-		if err != nil {
-			t.Fatal(err)
+		token, newVerifierErr := writer.SignURL("hello", tc.expiry)
+		if newVerifierErr != nil {
+			t.Fatal(newVerifierErr)
 		}
 		if _, rotated, err := v.VerifyWithRotation(token); err != ErrInvalid || rotated {
 			t.Fatal("invalid fallback")
@@ -106,9 +106,9 @@ func TestRailsVerifierRotation(t *testing.T) {
 	}
 	var input bytes.Buffer
 	for _, writer := range []*Verifier[string]{old, v} {
-		token, err := writer.SignURL("coffee", time.Time{})
-		if err != nil {
-			t.Fatal(err)
+		token, signURLErr := writer.SignURL("coffee", time.Time{})
+		if signURLErr != nil {
+			t.Fatal(signURLErr)
 		}
 		fmt.Fprintln(&input, token)
 	}

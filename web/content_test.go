@@ -19,7 +19,7 @@ import (
 
 func TestPrivateValidator(t *testing.T) {
 	serve := func(method, tag string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest(method, "/timeline", nil)
+		r := httptest.NewRequestWithContext(t.Context(), method, "/timeline", nil)
 		r.Header.Set("If-None-Match", tag)
 		w := httptest.NewRecorder()
 		web.ServePrivate(w, r, "text/plain", []byte("body"))
@@ -45,7 +45,7 @@ func TestPrivateRendering(t *testing.T) {
 	version := []byte("timeline/version")
 	serve := func(method string, h http.Header, status, calls int, body string) string {
 		t.Helper()
-		r := httptest.NewRequest(method, "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), method, "/", nil)
 		r.Header = h
 		w := httptest.NewRecorder()
 		w.Header().Set("Cache-Control", "no-store")
@@ -85,7 +85,7 @@ func TestPrivateRendering(t *testing.T) {
 }
 
 func TestPrivateFailure(t *testing.T) {
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	fault := errors.New("template failed")
 	broken := func(out io.Writer) error {
 		io.WriteString(out, "partial")
@@ -136,7 +136,7 @@ func TestRailsPrivateRendering(t *testing.T) {
 	tags := map[bool]string{}
 	for _, tc := range cases {
 		tag := tags[tc.Public]
-		r := httptest.NewRequest(tc.Method, "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), tc.Method, "/", nil)
 		if tc.Tag != "" {
 			r.Header.Set("If-None-Match", strings.ReplaceAll(tc.Tag, "TAG", tag))
 		}
@@ -202,7 +202,7 @@ func TestPublicCookies(t *testing.T) {
 		return c.Render(p.Request, "text/plain", render), nil
 	}})
 	for _, tag := range []string{"", "*"} {
-		r := httptest.NewRequest("GET", "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 		r.Header.Set("If-None-Match", tag)
 		w := httptest.NewRecorder()
 		actions.Index(w, r)
@@ -215,7 +215,7 @@ func TestPublicCookies(t *testing.T) {
 			t.Fatal("allowed token-bearing public page")
 		}
 	}))
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	for range 2 {
 		w := httptest.NewRecorder()
 		protected.ServeHTTP(w, r)
@@ -241,7 +241,7 @@ func checkConditionalDate(t *testing.T, stamp time.Time) {
 		since  string
 		status int
 	}{{date, 304}, {stamp.Add(-time.Second).UTC().Format(http.TimeFormat), 200}, {"invalid", 200}} {
-		r := httptest.NewRequest("GET", "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 		r.Header.Set("If-Modified-Since", tc.since)
 		w := httptest.NewRecorder()
 		w.Header().Set("ETag", `"old"`)
@@ -258,7 +258,7 @@ func checkConditionalDate(t *testing.T, stamp time.Time) {
 func TestConditionalScope(t *testing.T) {
 	c := web.Conditional{Public: true, Version: []byte("same revision")}
 	render := func(w io.Writer) error { _, err := io.WriteString(w, "shared"); return err }
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	w := httptest.NewRecorder()
 	w.Header()["set-cookie"] = []string{"id=7"}
 	if err := web.Send(r.Context(), w, c.Render(r, "text/plain", render)); err == nil || w.Body.Len() != 0 || w.Header().Get("Cache-Control") != "" {
@@ -282,7 +282,7 @@ func TestConditionalPrecedence(t *testing.T) {
 	c := web.Conditional{Version: []byte("catalog v1"), LastModified: stamp, Public: true}
 	check := func(method, tag string, since time.Time, status, calls int) string {
 		t.Helper()
-		r := httptest.NewRequest(method, "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), method, "/", nil)
 		if tag != "" {
 			r.Header.Set("If-None-Match", tag)
 		}
@@ -317,7 +317,7 @@ func TestPublicCacheBytes(t *testing.T) {
 	data := []byte("catalog")
 	get := func(media, tag, span string) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest("GET", "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 		if tag != "" {
 			r.Header.Set("If-None-Match", tag)
 		}
@@ -355,7 +355,7 @@ func TestPublicCache(t *testing.T) {
 	}
 	serve := func(tag string, status int) string {
 		t.Helper()
-		r := httptest.NewRequest("GET", "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 		r.Header.Set("If-None-Match", tag)
 		w := httptest.NewRecorder()
 		if err := web.Send(r.Context(), w, cache.Serve(r, data, file)); err != nil {
@@ -372,7 +372,7 @@ func TestPublicCache(t *testing.T) {
 	if serve(tag, 200) == tag {
 		t.Fatal("reused validator across revisions")
 	}
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	for _, p := range []web.PublicCache{{}, {MaxAge: time.Nanosecond}, {MaxAge: time.Minute, StaleWhileRevalidate: -time.Second}, {MaxAge: time.Minute, StaleWhileRevalidate: time.Millisecond}} {
 		if err := web.Send(r.Context(), httptest.NewRecorder(), p.Serve(r, data, file)); err == nil {
 			t.Fatal("accepted", p)

@@ -142,8 +142,8 @@ func (o occurrence) enqueue(ctx context.Context, db sqlite.DB, commit transactio
 		if err != nil {
 			return 0, err
 		}
-		if n, err := changed.RowsAffected(); err != nil || n == 0 {
-			return 0, err
+		if n, rowsAffectedErr := changed.RowsAffected(); rowsAffectedErr != nil || n == 0 {
+			return 0, rowsAffectedErr
 		}
 		inserted, err := tx.ExecContext(ctx, `INSERT INTO grail_jobs_pending
  (queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,available_at,environment)
@@ -153,8 +153,8 @@ func (o occurrence) enqueue(ctx context.Context, db sqlite.DB, commit transactio
 		if err != nil {
 			return 0, err
 		}
-		if n, err := inserted.RowsAffected(); err != nil || n == 0 {
-			return 0, err
+		if n, rowsAffectedErr := inserted.RowsAffected(); rowsAffectedErr != nil || n == 0 {
+			return 0, rowsAffectedErr
 		}
 		id, err := inserted.LastInsertId()
 		if err != nil {

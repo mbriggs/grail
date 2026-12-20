@@ -39,7 +39,7 @@ func TestRelay(t *testing.T) {
 	send := func(handler http.Handler, password, kind, body string, want int, change func(*http.Request)) {
 		t.Helper()
 		reader := strings.NewReader(body)
-		r := httptest.NewRequest(http.MethodPost, "https://example.org/", reader)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://example.org/", reader)
 		r.ContentLength = -1
 		r.SetBasicAuth("actionmailbox", password)
 		r.Header.Set("Content-Type", kind)
@@ -336,8 +336,8 @@ func TestRedeliveryDuringPurge(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer tx.Rollback(context.Background())
-			if n, err := Purge(ctx, tx, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil || n != 1 {
-				t.Fatal(n, err)
+			if n, purgeErr := Purge(ctx, tx, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); purgeErr != nil || n != 1 {
+				t.Fatal(n, purgeErr)
 			}
 			conn, err := db.Acquire(ctx)
 			if err != nil {
@@ -367,8 +367,8 @@ func TestRedeliveryDuringPurge(t *testing.T) {
 			if receiveErr != nil || fresh != commit {
 				t.Fatal(fresh, receiveErr)
 			}
-			if worked, err := router.ProcessOne(ctx, db, handle); err != nil || worked != commit {
-				t.Fatal(worked, err)
+			if worked, processOneErr := router.ProcessOne(ctx, db, handle); processOneErr != nil || worked != commit {
+				t.Fatal(worked, processOneErr)
 			}
 			var receipts, jobs int
 			err = db.QueryRow(ctx, `SELECT count(*), (SELECT count(*) FROM grail_jobs.pending)
@@ -427,26 +427,26 @@ func TestTerminalRecovery(t *testing.T) {
 			if err != nil || len(failures) != 1 || !strings.Contains(failures[0].LastError, "terminal_fault") {
 				t.Fatal(failures, err)
 			}
-			if n, err := Purge(ctx, db, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil || n != 0 {
-				t.Fatal(n, err)
+			if n, purgeErr := Purge(ctx, db, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); purgeErr != nil || n != 0 {
+				t.Fatal(n, purgeErr)
 			}
-			if fresh, err := Receive(ctx, db, raw); err != nil || fresh {
-				t.Fatal(fresh, err)
+			if fresh, receiveErr := Receive(ctx, db, raw); receiveErr != nil || fresh {
+				t.Fatal(fresh, receiveErr)
 			}
-			if worked, err := router.ProcessOne(ctx, db, handle); worked || err != nil {
-				t.Fatal(worked, err)
+			if worked, processOneErr := router.ProcessOne(ctx, db, handle); worked || processOneErr != nil {
+				t.Fatal(worked, processOneErr)
 			}
-			if _, err := db.Exec(ctx, "ALTER TABLE grail_mailbox.inbound_emails DROP CONSTRAINT terminal_fault"); err != nil {
-				t.Fatal(err)
+			if _, execErr := db.Exec(ctx, "ALTER TABLE grail_mailbox.inbound_emails DROP CONSTRAINT terminal_fault"); execErr != nil {
+				t.Fatal(execErr)
 			}
-			if n, err := admin.Retry(ctx, db, failures[0].ID); n != 1 || err != nil {
-				t.Fatal(n, err)
+			if n, retryErr := admin.Retry(ctx, db, failures[0].ID); n != 1 || retryErr != nil {
+				t.Fatal(n, retryErr)
 			}
 			if tc.fault == "failed" {
 				cause = nil // the handler has recovered along with the database
 			}
-			if worked, err := router.ProcessOne(ctx, db, handle); !worked || err != nil {
-				t.Fatal(worked, err)
+			if worked, processOneErr := router.ProcessOne(ctx, db, handle); !worked || processOneErr != nil {
+				t.Fatal(worked, processOneErr)
 			}
 			var got string
 			var effects, jobs int

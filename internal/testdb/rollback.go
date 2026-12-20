@@ -46,9 +46,9 @@ func (f *CommandFault) TraceQueryStart(ctx context.Context, conn *pgx.Conn, q pg
 			f.Drop.Store(true)
 			return ctx
 		}
-		ctx, cancel := context.WithCancel(ctx)
+		canceled, cancel := context.WithCancel(ctx)
 		cancel()
-		return ctx
+		return canceled
 	}
 	return ctx
 }

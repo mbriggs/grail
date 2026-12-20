@@ -164,8 +164,8 @@ func fill(ctx context.Context, during EventKind, p refreshStore, key string, tok
 	if !write.revision.present {
 		write.revision = revision
 	}
-	if err := write.validate(); err != nil {
-		return nil, err
+	if validateErr := write.validate(); validateErr != nil {
+		return nil, validateErr
 	}
 	inner, op := fetchPhase(ctx, Write, during, 1)
 	stored, err := p.publish(inner, key, token, value, write)

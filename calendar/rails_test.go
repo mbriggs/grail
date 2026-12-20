@@ -162,8 +162,8 @@ puts JSON.generate(results)
 			t.Fatal(err)
 		}
 		var value Duration
-		if err := json.Unmarshal(data, &value); err != nil {
-			t.Fatal(err)
+		if decodeErr := json.Unmarshal(data, &value); decodeErr != nil {
+			t.Fatal(decodeErr)
 		}
 		iso, err := value.ISO8601()
 		if err != nil || iso != want[i][0] {
@@ -229,8 +229,8 @@ puts JSON.generate(JSON.parse(STDIN.read).flat_map do |stamp|
 end)
 `)
 	var want [][2]string
-	if err := json.Unmarshal(raw, &want); err != nil {
-		t.Fatal(err, string(raw))
+	if decodeErr := json.Unmarshal(raw, &want); decodeErr != nil {
+		t.Fatal(decodeErr, string(raw))
 	}
 	day, month, hours := Days(1), Months(1), Hours(2)
 	values := []Duration{day, month, hours, Hours(24), day.Add(month), month.Add(day), hours.Add(day), day.Add(hours)}
@@ -245,9 +245,9 @@ end)
 	}
 	scaled := values
 	for _, spec := range []string{"P1.5D", "P0.5M"} {
-		d, err := ParseISO8601(spec)
-		if err != nil {
-			t.Fatal(err)
+		d, parseISO8601Err := ParseISO8601(spec)
+		if parseISO8601Err != nil {
+			t.Fatal(parseISO8601Err)
 		}
 		scaled = append(scaled, d)
 	}

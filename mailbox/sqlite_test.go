@@ -216,20 +216,20 @@ func TestSQLiteBounceRecovery(t *testing.T) {
 		t.Fatal(parked, err)
 	}
 	var id int64
-	if err := db.QueryRowContext(ctx, "SELECT id FROM grail_mailbox_inbound_emails WHERE status='pending'").Scan(&id); err != nil {
-		t.Fatal(err)
+	if scanErr := db.QueryRowContext(ctx, "SELECT id FROM grail_mailbox_inbound_emails WHERE status='pending'").Scan(&id); scanErr != nil {
+		t.Fatal(scanErr)
 	}
-	if ok, err := RetrySQLite(ctx, db, id); ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, retrySQLiteErr := RetrySQLite(ctx, db, id); ok || retrySQLiteErr != nil {
+		t.Fatal(ok, retrySQLiteErr)
 	}
 	run("DROP TRIGGER refuse")
-	if ok, err := sqliteRoute.Retry(ctx, db, parked[0].FailureID); !ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, retryErr := sqliteRoute.Retry(ctx, db, parked[0].FailureID); !ok || retryErr != nil {
+		t.Fatal(ok, retryErr)
 	}
 	receive("Auto-Submitted: auto-replied\r\n\r\nAutomatic")
 	for range 2 {
-		if ok, err := r.ProcessOneSQLite(ctx, db, handle); !ok || err != nil {
-			t.Fatal(ok, err)
+		if ok, processOneSQLiteErr := r.ProcessOneSQLite(ctx, db, handle); !ok || processOneSQLiteErr != nil {
+			t.Fatal(ok, processOneSQLiteErr)
 		}
 	}
 	var bounces, effects, queued int
@@ -327,13 +327,13 @@ func TestSQLiteRedeliveryDuringPurge(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if n, err := PurgeBatchSQLite(ctx, tx, time.UnixMilli(101), 1); err != nil || n != 1 {
-			t.Fatal(n, err)
+		if n, purgeBatchSQLiteErr := PurgeBatchSQLite(ctx, tx, time.UnixMilli(101), 1); purgeBatchSQLiteErr != nil || n != 1 {
+			t.Fatal(n, purgeBatchSQLiteErr)
 		}
 		// The second physical connection must return contention, never a
 		// speculative duplicate acknowledgment while the deletion is in flight.
-		if _, err := db.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(ctx, "PRAGMA busy_timeout=0"); execErr != nil {
+			t.Fatal(execErr)
 		}
 		ok, err := ReceiveSQLite(ctx, db, raw)
 		var busy interface{ Code() int }

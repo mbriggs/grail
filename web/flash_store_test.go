@@ -65,7 +65,7 @@ func TestFlashStore(t *testing.T) {
 	}
 	old, both, current := store(key), store(key, newKey), store(newKey)
 	request := func(c *http.Cookie) *http.Request {
-		r := httptest.NewRequest("GET", "https://shop.test/products", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "https://shop.test/products", nil)
 		if c != nil {
 			r.AddCookie(c)
 		}
@@ -126,7 +126,7 @@ func TestFlashFromRailsSessionValue(t *testing.T) {
 		t.Fatal(err)
 	}
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	var input flashValue[string]
 	if err := json.Unmarshal([]byte(`{"discard":["farewell"],"flashes":{"greeting":"Hello","farewell":"Goodbye"}}`), &input); err != nil {
 		t.Fatal(err)
@@ -166,8 +166,8 @@ puts JSON.generate(actions.map { |action|
 		t.Fatal(err, string(out))
 	}
 	var want []map[string]string
-	if err := json.Unmarshal(out, &want); err != nil {
-		t.Fatal(err, string(out))
+	if decodeErr := json.Unmarshal(out, &want); decodeErr != nil {
+		t.Fatal(decodeErr, string(out))
 	}
 	actions := []func(*FlashMessages[string]){
 		func(f *FlashMessages[string]) { f.Set("notice", "saved"); f.Now("alert", "now"); f.Set("extra", "old") },
@@ -189,7 +189,7 @@ puts JSON.generate(actions.map { |action|
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	for i, action := range actions {
 		f := store.Load(r)
 		action(f)
@@ -200,7 +200,7 @@ puts JSON.generate(actions.map { |action|
 		if err := store.Commit(w, r, f); err != nil {
 			t.Fatal(err)
 		}
-		r = httptest.NewRequest("GET", "/", nil)
+		r = httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 		for _, cookie := range w.Result().Cookies() {
 			if cookie.MaxAge >= 0 {
 				r.AddCookie(cookie)
@@ -215,12 +215,12 @@ func TestFlashClockSkew(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		req := httptest.NewRequest("GET", "https://store/", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "https://store/", nil)
 		f := store.Load(req)
 		f.Set("notice", "saved")
 		w := httptest.NewRecorder()
-		if err := store.Commit(w, req, f); err != nil {
-			t.Fatal(err)
+		if commitErr := store.Commit(w, req, f); commitErr != nil {
+			t.Fatal(commitErr)
 		}
 		cookies := w.Result().Cookies()
 		// A client clock two minutes fast sees Expires already in the past.
@@ -254,7 +254,7 @@ func TestFlashDestination(t *testing.T) {
 	seed := httptest.NewRecorder()
 	const path = "/join/a%2Fb"
 	const target = path + "?token=secret#form"
-	if err := s.Redirect(httptest.NewRequest("POST", "/", nil), target, 0, 0)(seed); err != nil {
+	if err := s.Redirect(httptest.NewRequestWithContext(t.Context(), "POST", "/", nil), target, 0, 0)(seed); err != nil {
 		t.Fatal(err)
 	}
 	if seed.Code != http.StatusSeeOther || seed.Header().Get("Location") != target {
@@ -270,7 +270,7 @@ func TestFlashDestination(t *testing.T) {
 		{"POST", path, false},
 		{"GET", path + "?tab=1", true},
 	} {
-		r := httptest.NewRequest(tc.method, tc.target, nil)
+		r := httptest.NewRequestWithContext(t.Context(), tc.method, tc.target, nil)
 		r.AddCookie(cookie)
 		if got := s.Load(r).All(); !maps.Equal(got, map[string]int{path: 0}) {
 			t.Fatal(got)
@@ -296,7 +296,7 @@ func TestFlashRedirectFailure(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := httptest.NewRequest("POST", "/", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "POST", "/", nil)
 	for _, tc := range []struct {
 		path   string
 		status int

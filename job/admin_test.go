@@ -39,8 +39,8 @@ func TestPausePriorityAndLatency(t *testing.T) {
 	if !stats.Paused || stats.Ready != 4 || stats.Scheduled != 1 || stats.Latency < 119*time.Second || stats.Latency > 130*time.Second {
 		t.Fatal(stats)
 	}
-	if _, err := take(ctx, db, string(q), 0); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatal(err)
+	if _, takeErr := take(ctx, db, string(q), 0); !errors.Is(takeErr, pgx.ErrNoRows) {
+		t.Fatal(takeErr)
 	}
 	other, err := take(ctx, db, "other", 0)
 	check(t, err)
@@ -50,8 +50,8 @@ func TestPausePriorityAndLatency(t *testing.T) {
 	}
 	var order []string
 	for range 5 {
-		_, err := q.PerformOne(ctx, db, func(_ context.Context, _ int64, v string) error { order = append(order, v); return nil })
-		check(t, err)
+		_, performOneErr := q.PerformOne(ctx, db, func(_ context.Context, _ int64, v string) error { order = append(order, v); return nil })
+		check(t, performOneErr)
 	}
 	if !slices.Equal(order, []string{"first", "second", "normal", "last"}) {
 		t.Fatal(order)
@@ -111,9 +111,9 @@ func TestFailureAdministration(t *testing.T) {
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,priority) SELECT 'bad','{}',-3 FROM generate_series(1,3)`)
 	check(t, err)
 	fail := func() {
-		worked, err := q.PerformOne(ctx, db, func(context.Context, int64, string) error { t.Fatal("malformed payload dispatched"); return nil })
-		if !worked || !errors.Is(err, ErrInvalidPayload) {
-			t.Fatal(worked, err)
+		worked, performOneErr := q.PerformOne(ctx, db, func(context.Context, int64, string) error { t.Fatal("malformed payload dispatched"); return nil })
+		if !worked || !errors.Is(performOneErr, ErrInvalidPayload) {
+			t.Fatal(worked, performOneErr)
 		}
 	}
 	for range 3 {

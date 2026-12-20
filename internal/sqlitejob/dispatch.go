@@ -139,8 +139,8 @@ func (p page) apply(ctx context.Context, db *sql.DB) (int, int64, error) {
 	}
 	defer tx.Rollback()
 	if p.promote != nil {
-		if err := WatchPromotions(ctx, tx); err != nil {
-			return 0, 0, err
+		if watchPromotionsErr := WatchPromotions(ctx, tx); watchPromotionsErr != nil {
+			return 0, 0, watchPromotionsErr
 		}
 	}
 	released, err := p.releaseHolders(ctx, tx, ids)
@@ -229,13 +229,13 @@ func ReadPromotions(ctx context.Context, tx interface {
 	var out []Promotion
 	for rows.Next() {
 		var p Promotion
-		if err := rows.Scan(&p.ID, &p.Queue, &p.Digest); err != nil {
-			return nil, err
+		if scanErr := rows.Scan(&p.ID, &p.Queue, &p.Digest); scanErr != nil {
+			return nil, scanErr
 		}
 		out = append(out, p)
 	}
-	if err := rows.Err(); err != nil {
-		return nil, err
+	if rowsErr := rows.Err(); rowsErr != nil {
+		return nil, rowsErr
 	}
 	_, err = tx.ExecContext(ctx, "DROP TRIGGER temp.grail_job_promoted; DROP TABLE temp.grail_job_promotions")
 	return out, err

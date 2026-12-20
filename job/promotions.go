@@ -70,9 +70,9 @@ func capturePromotions(ctx context.Context, tx pgx.Tx, work func(pgx.Tx) error) 
 		return nil
 	}
 	deliver = func(nested bool) {
-		ctx := context.WithoutCancel(ctx)
+		notify := context.WithoutCancel(ctx)
 		for _, r := range changes {
-			o.emit(ctx, Event{
+			o.emit(notify, Event{
 				Kind: ReleaseBlocked, Execution: Execution{Queue: r.queue, JobID: r.id},
 				Released: true, ConcurrencyDigest: hex.EncodeToString(r.key), InTransaction: nested,
 			})

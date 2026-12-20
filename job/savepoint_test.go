@@ -53,8 +53,8 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 		id, startErr := StartBatch(ctx, db, BatchOptions{OnSuccess: BatchCallback{Queue: "success"}, OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}, nil)
 		check(t, startErr)
 		p := Producer[BatchResult]{Queue: "finish", AroundEnqueue: func(ctx context.Context, tx pgx.Tx, _ *Entry[BatchResult], next Next) error {
-			if err := next(ctx); err != nil {
-				return err
+			if nextErr := next(ctx); nextErr != nil {
+				return nextErr
 			}
 			// Finish the individual producer savepoint first. Fail the pair.
 			f.SkipFirst = true
@@ -148,12 +148,12 @@ func TestJobCommitReply(t *testing.T) {
 				calls++
 				check(t, record.AfterCommit(tx, func() { commits++ }))
 				check(t, record.AfterRollback(tx, func() { rollbacks++ }))
-				_, err := tx.Exec(ctx, "INSERT INTO effects VALUES($1)", id)
-				check(t, err)
+				_, execErr := tx.Exec(ctx, "INSERT INTO effects VALUES($1)", id)
+				check(t, execErr)
 				if calls == 1 {
 					if outcome == "constraint" {
-						_, err = tx.Exec(ctx, "INSERT INTO effects VALUES($1)", id)
-						check(t, err)
+						_, execErr = tx.Exec(ctx, "INSERT INTO effects VALUES($1)", id)
+						check(t, execErr)
 					}
 					f.Prefix = "commit"
 				}

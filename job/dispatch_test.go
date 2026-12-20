@@ -46,8 +46,8 @@ func TestDispatchOneHotKey(t *testing.T) {
 	for i := range 3 {
 		n, err = a.DispatchNext(ctx, db, 5)
 		check(t, err)
-		stats, err := a.Stats(ctx, db)
-		check(t, err)
+		stats, statsErr := a.Stats(ctx, db)
+		check(t, statsErr)
 		admitted := int64(5 * (i + 1))
 		if n != 5 || stats.Ready != 1 || stats.Blocked != admitted-1 || stats.Scheduled != 101-admitted {
 			t.Fatal(n, stats)

@@ -224,8 +224,8 @@ func TestFormatDispatch(t *testing.T) {
 		t.Fatal(got, hit)
 	}
 	frame[3] = 127 << 1
-	if _, _, err := v.unpack(frame); !errors.Is(err, ErrCorrupt) {
-		t.Fatal(err)
+	if _, _, unpackErr := v.unpack(frame); !errors.Is(unpackErr, ErrCorrupt) {
+		t.Fatal(unpackErr)
 	}
 	// Valid checksum, invalid JSON. A text decoder would accept this.
 	other, err := base.WithFormats(1)

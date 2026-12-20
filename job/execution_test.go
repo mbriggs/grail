@@ -60,11 +60,11 @@ func TestLeasedExecution(t *testing.T) {
 			t.Fatal(v, id)
 		}
 		// The worker must release its only connection and commit the claim.
-		if err := worker.Ping(ctx); err != nil {
-			return err
+		if pingErr := worker.Ping(ctx); pingErr != nil {
+			return pingErr
 		}
-		if _, err := take(ctx, db, string(q), 0); !errors.Is(err, pgx.ErrNoRows) {
-			t.Fatalf("claim already held: %v", err)
+		if _, takeErr := take(ctx, db, string(q), 0); !errors.Is(takeErr, pgx.ErrNoRows) {
+			t.Fatalf("claim already held: %v", takeErr)
 		}
 		return nil
 	})
@@ -86,16 +86,16 @@ func TestExpiredClaim(t *testing.T) {
 	first, err := take(ctx, db, string(q), 0)
 	check(t, err)
 	expire := func() {
-		_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
-		check(t, err)
+		_, execErr := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+		check(t, execErr)
 	}
 	check(t, first.renew(ctx, db))
-	if _, err := take(ctx, db, string(q), 0); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatal("renewal failed", err)
+	if _, takeErr := take(ctx, db, string(q), 0); !errors.Is(takeErr, pgx.ErrNoRows) {
+		t.Fatal("renewal failed", takeErr)
 	}
 	expire()
-	if err := first.renew(ctx, db); !errors.Is(err, ErrClaimLost) {
-		t.Fatal("revived expired lease", err)
+	if renewErr := first.renew(ctx, db); !errors.Is(renewErr, ErrClaimLost) {
+		t.Fatal("revived expired lease", renewErr)
 	}
 	next, err := take(ctx, db, string(q), 0)
 	check(t, err)
@@ -146,9 +146,9 @@ func TestFailures(t *testing.T) {
 		t.Fatal(failures)
 	}
 	for _, want := range []int64{1, 0} {
-		n, err := q.Admin().Retry(ctx, db, failures[0].ID)
-		if err != nil || n != want {
-			t.Fatal(n, err)
+		n, retryErr := q.Admin().Retry(ctx, db, failures[0].ID)
+		if retryErr != nil || n != want {
+			t.Fatal(n, retryErr)
 		}
 	}
 	worked, err := q.PerformOne(ctx, db, func(_ context.Context, key int64, v string) error {

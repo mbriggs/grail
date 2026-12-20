@@ -32,7 +32,7 @@ func TestCacheImport(t *testing.T) {
 		a, _ := sqliteStores(t)
 		exerciseImport(t, a.Local())
 		var until int64
-		check(t, a.DB.QueryRow("SELECT min(expires_at) FROM grail_cache_entries WHERE version IS NOT NULL").Scan(&until))
+		check(t, a.DB.QueryRowContext(t.Context(), "SELECT min(expires_at) FROM grail_cache_entries WHERE version IS NOT NULL").Scan(&until))
 		if until != importExpiry.UnixMicro() {
 			t.Fatal(until)
 		}
@@ -64,26 +64,26 @@ func exerciseImport(t *testing.T, raw cache.Local) {
 	entry, err := cache.DecodeRailsString(data, 200)
 	check(t, err)
 	binary := cache.Typed(raw, cache.Bytes{}).Encrypted(ring).WithVersion("")
-	if ok, err := binary.Import(ctx, "binary", entry, nil); !ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, importErr := binary.Import(ctx, "binary", entry, nil); !ok || importErr != nil {
+		t.Fatal(ok, importErr)
 	}
 	raw.Reset()
-	if got, hit, err := binary.Get(ctx, "binary"); !hit || err != nil || !bytes.Equal(got, bytes.Repeat([]byte{255, 0}, 100)) {
-		t.Fatal(got, hit, err)
+	if got, hit, getErr := binary.Get(ctx, "binary"); !hit || getErr != nil || !bytes.Equal(got, bytes.Repeat([]byte{255, 0}, 100)) {
+		t.Fatal(got, hit, getErr)
 	}
 	// Binary versions must survive storage and encryption, including NUL.
 	exported, err := hex.DecodeString(binaryRevision)
 	check(t, err)
 	imported, err := cache.DecodeRailsString(exported, 64)
 	check(t, err)
-	if ok, err := v.Import(ctx, "revision", imported, cache.Text[string]{}); !ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, importErr := v.Import(ctx, "revision", imported, cache.Text[string]{}); !ok || importErr != nil {
+		t.Fatal(ok, importErr)
 	}
 	raw.Reset()
 	for _, revision := range []string{"\xff\x00", "\xff", ""} {
-		got, hit, err := v.WithVersion(revision).Get(ctx, "revision")
-		if err != nil || hit != (revision == "\xff\x00") || hit && got != "x" {
-			t.Fatal(revision, got, hit, err)
+		got, hit, getErr := v.WithVersion(revision).Get(ctx, "revision")
+		if getErr != nil || hit != (revision == "\xff\x00") || hit && got != "x" {
+			t.Fatal(revision, got, hit, getErr)
 		}
 	}
 	packed, err := hex.DecodeString(legacyRails)
@@ -91,51 +91,51 @@ func exerciseImport(t *testing.T, raw cache.Local) {
 	legacy, err := cache.DecodeRailsString(packed, 300)
 	check(t, err)
 	target := v.WithVersion("v1")
-	if ok, err := target.Import(ctx, "packed", legacy, cache.Text[string]{}); !ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, importErr := target.Import(ctx, "packed", legacy, cache.Text[string]{}); !ok || importErr != nil {
+		t.Fatal(ok, importErr)
 	}
 	raw.Reset()
-	if got, hit, err := target.Get(ctx, "packed"); err != nil || !hit || got != strings.Repeat("abc", 100) {
-		t.Fatal(got, hit, err)
+	if got, hit, getErr := target.Get(ctx, "packed"); getErr != nil || !hit || got != strings.Repeat("abc", 100) {
+		t.Fatal(got, hit, getErr)
 	}
 	entry = cache.ImportEntry{Payload: []byte("legacy"), Version: entry.Version}
 	source := cache.Text[string]{}
-	if _, hit, err := v.Get(ctx, "key"); hit || err != nil {
-		t.Fatal(hit, err)
+	if _, hit, getErr := v.Get(ctx, "key"); hit || getErr != nil {
+		t.Fatal(hit, getErr)
 	}
-	if ok, err := v.WithVersion("other").Import(ctx, "key", entry, source); ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, importErr := v.WithVersion("other").Import(ctx, "key", entry, source); ok || importErr != nil {
+		t.Fatal(ok, importErr)
 	}
-	if ok, err := v.Import(ctx, "key", entry, source); !ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, importErr := v.Import(ctx, "key", entry, source); !ok || importErr != nil {
+		t.Fatal(ok, importErr)
 	}
-	if got, hit, err := v.WithVersion("").Get(ctx, "key"); !hit || err != nil || got != "legacy" {
-		t.Fatal(got, hit, err)
+	if got, hit, getErr := v.WithVersion("").Get(ctx, "key"); !hit || getErr != nil || got != "legacy" {
+		t.Fatal(got, hit, getErr)
 	}
-	if _, hit, err := v.WithVersion("other").Get(ctx, "key"); hit || err != nil {
-		t.Fatal(hit, err)
+	if _, hit, getErr := v.WithVersion("other").Get(ctx, "key"); hit || getErr != nil {
+		t.Fatal(hit, getErr)
 	}
-	if data, hit, err := raw.Get(ctx, "key"); !hit || err != nil || bytes.Contains(data, entry.Payload) {
-		t.Fatal(hit, err)
+	if data, hit, getErr := raw.Get(ctx, "key"); !hit || getErr != nil || bytes.Contains(data, entry.Payload) {
+		t.Fatal(hit, getErr)
 	}
-	if ok, err := v.Import(ctx, "key", cache.ImportEntry{Payload: []byte(`"different"`)}, nil); ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, importErr := v.Import(ctx, "key", cache.ImportEntry{Payload: []byte(`"different"`)}, nil); ok || importErr != nil {
+		t.Fatal(ok, importErr)
 	}
-	if ok, err := v.Import(ctx, "bad", entry, nil); ok || err == nil {
-		t.Fatal(ok, err)
+	if ok, importErr := v.Import(ctx, "bad", entry, nil); ok || importErr == nil {
+		t.Fatal(ok, importErr)
 	}
 	entry.ExpiresAt = time.Now().Add(-time.Minute)
-	if ok, err := v.Import(ctx, "expired", entry, source); ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, importErr := v.Import(ctx, "expired", entry, source); ok || importErr != nil {
+		t.Fatal(ok, importErr)
 	}
 	entry.Version = nil
 	entry.ExpiresAt = time.Time{}
-	if ok, err := v.Import(ctx, "permanent", entry, source); !ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, importErr := v.Import(ctx, "permanent", entry, source); !ok || importErr != nil {
+		t.Fatal(ok, importErr)
 	}
 	_, err = v.Fetch(ctx, "lease", cache.FetchOptions{}, func(ctx context.Context) (string, error) {
-		if ok, err := v.Import(ctx, "lease", entry, source); ok || err != nil {
-			t.Fatal(ok, err)
+		if ok, importErr := v.Import(ctx, "lease", entry, source); ok || importErr != nil {
+			t.Fatal(ok, importErr)
 		}
 		return "winner", nil
 	})

@@ -97,7 +97,7 @@ func TestCookieScope(t *testing.T) {
 		s := webtest.New(t, h, scheme+"://shop.example")
 		s.Get("/set", 200)
 		s.SetCookie(&http.Cookie{Name: "c", Value: "three", Path: "/"})
-		req := httptest.NewRequest("PUT", "/a/1", strings.NewReader("body"))
+		req := httptest.NewRequestWithContext(t.Context(), "PUT", "/a/1", strings.NewReader("body"))
 		want := "three"
 		if scheme == "https" {
 			want = "two" + want

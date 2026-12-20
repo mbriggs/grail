@@ -84,8 +84,8 @@ func (p ScheduledProducer) enqueue(ctx context.Context, commit transaction, o oc
 			return 0, err
 		}
 		// Record the durable ID before running application commit callbacks.
-		if err := sqlite.AfterCommit(tx, func() { committed = task.inserted }); err != nil {
-			return 0, err
+		if afterCommitErr := sqlite.AfterCommit(tx, func() { committed = task.inserted }); afterCommitErr != nil {
+			return 0, afterCommitErr
 		}
 		err = sqlite.TransactionFunc(ctx, tx, func(work *sqlite.Tx) error { return p.run(ctx, work, &task) })
 		if err == jobrun.ErrHookSkipped {
@@ -107,9 +107,9 @@ func (t scheduledEntry) insert(ctx context.Context, tx *sqlite.Tx, data []byte, 
 	cols := "key_digest,capacity,duration_ms,discard_conflict"
 	args := []any{data, opts.Priority, due, env}
 	if opts.Concurrency != (job.Concurrency{}) {
-		limit, err := engine.LimitColumns(t.queue, jobrun.Concurrency(opts.Concurrency))
-		if err != nil {
-			return 0, err
+		limit, limitColumnsErr := engine.LimitColumns(t.queue, jobrun.Concurrency(opts.Concurrency))
+		if limitColumnsErr != nil {
+			return 0, limitColumnsErr
 		}
 		cols = "?,?,?,?"
 		args = append(args, limit[:]...)

@@ -53,7 +53,7 @@ func TestPageSnapshot(t *testing.T) {
 	handler := web.Action(c, show.Run)
 	serve := func(h http.Handler) string {
 		w := httptest.NewRecorder()
-		h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+		h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 		return w.Body.String()
 	}
 	result := make(chan string, 1)
@@ -87,7 +87,7 @@ func TestRenderContract(t *testing.T) {
 		var c catalogController
 		c.Views = views
 		w := httptest.NewRecorder()
-		err = web.Dispatch(w, httptest.NewRequest("POST", "/", nil), c, func(c *catalogController, _ context.Context) (web.Response, error) {
+		err = web.Dispatch(w, httptest.NewRequestWithContext(t.Context(), "POST", "/", nil), c, func(c *catalogController, _ context.Context) (web.Response, error) {
 			return web.RenderView(c, form, "<bad>", 422), nil
 		})
 		if err != nil || w.Code != 422 || w.Header().Get("Content-Type") != "text/html; charset=utf-8" || w.Body.String() != "a<main><form>&lt;bad&gt;</form></main>" {
@@ -110,7 +110,7 @@ func TestRenderContract(t *testing.T) {
 	} {
 		w := httptest.NewRecorder()
 		w.Header().Set("Set-Cookie", "outer=1")
-		err := web.Dispatch(w, httptest.NewRequest("POST", "/", nil), c, func(c *catalogController, _ context.Context) (web.Response, error) {
+		err := web.Dispatch(w, httptest.NewRequestWithContext(t.Context(), "POST", "/", nil), c, func(c *catalogController, _ context.Context) (web.Response, error) {
 			return func(w http.ResponseWriter) error {
 				w.Header().Add("Set-Cookie", "notice=1")
 				w.Header().Set("Location", "/private")
@@ -151,7 +151,7 @@ func TestStandaloneLayout(t *testing.T) {
 		t.Fatal(err)
 	}
 	delete(files, "layouts/post.html.grail")
-	if err := set.Reload(files); err == nil {
+	if reloadErr := set.Reload(files); reloadErr == nil {
 		t.Fatal("published page without required layout")
 	}
 	got, err := page.Render(set.Snapshot(), &articlePage{}, "A & B")
@@ -203,7 +203,7 @@ func TestSharedViewContracts(t *testing.T) {
 			{web.Action(orders, receipt.Run), "<main><b>7</b></main>"},
 		} {
 			w := httptest.NewRecorder()
-			tc.handler(w, httptest.NewRequest("GET", "/", nil))
+			tc.handler(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 			if w.Code != 200 || w.Body.String() != tc.want {
 				t.Fatalf("got %d %q, want %q", w.Code, w.Body, tc.want)
 			}
@@ -248,7 +248,7 @@ func TestPageWithoutLayout(t *testing.T) {
 		c := catalogController{wait: func() {}}
 		c.Views = views
 		w := httptest.NewRecorder()
-		web.Action(c, action.Run).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+		web.Action(c, action.Run).ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 		if w.Code != 200 || w.Body.String() != want {
 			t.Fatal(w.Code, w.Body.String())
 		}
@@ -256,7 +256,7 @@ func TestPageWithoutLayout(t *testing.T) {
 	body := "a" + strings.Repeat("a<b>A&amp;B</b>", 2)
 	check(full, page, "a<main>"+body+"</main>")
 	named := page.WithLayout("layouts/guest")
-	if _, err := web.LoadViews(files, named, itemCard); err == nil {
+	if _, loadViewsErr := web.LoadViews(files, named, itemCard); loadViewsErr == nil {
 		t.Fatal("missing named layout accepted")
 	}
 	files["layouts/guest.html.grail"] = &fstest.MapFile{Data: []byte("guest:{{ data }}")}
@@ -341,7 +341,7 @@ func TestControllerRenderer(t *testing.T) {
 		return web.Head(204), nil
 	})
 	w := httptest.NewRecorder()
-	h(w, httptest.NewRequest("POST", "/", nil))
+	h(w, httptest.NewRequestWithContext(t.Context(), "POST", "/", nil))
 	if w.Code != 204 || render == nil {
 		t.Fatal(w.Code, w.Body)
 	}
@@ -391,7 +391,7 @@ func TestPrivateView(t *testing.T) {
 	}
 	render := func(method, tag, price string) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest(method, "/price", nil)
+		r := httptest.NewRequestWithContext(t.Context(), method, "/price", nil)
 		if tag != "" {
 			r.Header.Set("If-None-Match", tag)
 		}
@@ -435,7 +435,7 @@ func TestPageInFrame(t *testing.T) {
 	c.Views = views
 	check := func(version string, headers []string, layout bool) {
 		t.Helper()
-		r := httptest.NewRequest("GET", "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 		for _, id := range headers {
 			r.Header.Add("Turbo-Frame", id)
 		}
@@ -471,7 +471,7 @@ func TestWantsFrame(t *testing.T) {
 		return web.Head(200), nil
 	}))
 	for _, headers := range [][]string{nil, {""}, {"Stock"}, {"stock", "stock"}, {"stock, other"}, {"stock"}} {
-		r := httptest.NewRequest("GET", "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 		for _, id := range headers {
 			r.Header.Add("Turbo-Frame", id)
 		}
@@ -499,7 +499,7 @@ func TestTurboResponses(t *testing.T) {
 	for _, status := range []int{200, 422, 500} {
 		w := httptest.NewRecorder()
 		w.Header().Set("Content-Length", "1")
-		err := web.Dispatch(w, httptest.NewRequest("POST", "/", nil), web.Controller{Views: views}, func(c *web.Controller, _ context.Context) (web.Response, error) {
+		err := web.Dispatch(w, httptest.NewRequestWithContext(t.Context(), "POST", "/", nil), web.Controller{Views: views}, func(c *web.Controller, _ context.Context) (web.Response, error) {
 			if status == 200 {
 				return web.RenderTurboStream([]byte(prefix+"A&amp;B"+suffix), status), nil
 			}

@@ -32,8 +32,8 @@ func TestBulkPages(t *testing.T) {
 		values[i] = i
 	}
 	id, err := StartBatch(ctx, db, BatchOptions{}, func(tx *sqlite.Tx, id job.BatchID) error {
-		if err := q.EnqueueAll(ctx, tx, nil); err != nil {
-			return err
+		if enqueueAllErr := q.EnqueueAll(ctx, tx, nil); enqueueAllErr != nil {
+			return enqueueAllErr
 		}
 		return q.EnqueueAllWith(ctx, tx, values, Options{Batch: id, Priority: -3})
 	})
@@ -62,8 +62,8 @@ func TestBulkRollback(t *testing.T) {
 	finished, err := StartBatch(ctx, db, BatchOptions{}, func(*sqlite.Tx, job.BatchID) error { return nil })
 	mustOK(t, err)
 	id, err := StartBatch(ctx, db, BatchOptions{}, func(tx *sqlite.Tx, id job.BatchID) error {
-		if err := q.Enqueue(ctx, tx, 1); err != nil {
-			return err
+		if enqueueErr := q.Enqueue(ctx, tx, 1); enqueueErr != nil {
+			return enqueueErr
 		}
 		entries := make([]Entry[any], 257)
 		for i := range entries {
@@ -78,9 +78,9 @@ func TestBulkRollback(t *testing.T) {
 			{Entry[any]{Value: 2, Options: Options{Batch: finished}}, job.ErrBatchFinished},
 		} {
 			entries[len(entries)-1] = tc.last
-			err := q.EnqueueBatch(ctx, tx, entries)
-			if err == nil || tc.want != nil && !errors.Is(err, tc.want) || tc.want == nil && !strings.Contains(err.Error(), "printer offline") {
-				t.Fatalf("late failure: %v, want %v", err, tc.want)
+			enqueueBatchErr := q.EnqueueBatch(ctx, tx, entries)
+			if enqueueBatchErr == nil || tc.want != nil && !errors.Is(enqueueBatchErr, tc.want) || tc.want == nil && !strings.Contains(enqueueBatchErr.Error(), "printer offline") {
+				t.Fatalf("late failure: %v, want %v", enqueueBatchErr, tc.want)
 			}
 		}
 		return q.EnqueueAll(ctx, tx, []any{2, 3})

@@ -36,7 +36,7 @@ func TestRailsRelay(t *testing.T) {
 	var input [][]any
 	var statuses []int
 	post := func(password, kind string, source []byte) {
-		r := httptest.NewRequest("POST", "https://example.org/", bytes.NewReader(source))
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "https://example.org/", bytes.NewReader(source))
 		if password != "" {
 			r.SetBasicAuth("actionmailbox", password)
 		}
@@ -84,8 +84,8 @@ func TestRailsRelay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err, stderr.String())
 	}
-	if err := json.Unmarshal(out, &rails); err != nil {
-		t.Fatal(err)
+	if decodeErr := json.Unmarshal(out, &rails); decodeErr != nil {
+		t.Fatal(decodeErr)
 	}
 	var stored [][]byte
 	var jobs int

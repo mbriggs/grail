@@ -55,8 +55,8 @@ func TestSQLiteTicketThread(t *testing.T) {
 		if !ok {
 			t.Fatal("missing receipt")
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO comments VALUES(74,?,?,?)", body, receipt.ID, receipt.Source()); err != nil {
-			return err
+		if _, execErr := tx.ExecContext(ctx, "INSERT INTO comments VALUES(74,?,?,?)", body, receipt.ID, receipt.Source()); execErr != nil {
+			return execErr
 		}
 		thread, err := (mailer.Message{}).WithParent(in.Header)
 		if err != nil {

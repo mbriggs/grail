@@ -301,9 +301,9 @@ func TestPolicyUpgradeAndRollback(t *testing.T) {
 	first := failures[0]
 	retry := func(id FailureID, want int64) {
 		t.Helper()
-		n, err := q.Admin().Retry(ctx, db, id)
-		if err != nil || n != want {
-			t.Fatalf("retry %d affected %d, want %d: %v", id, n, want, err)
+		n, retryErr := q.Admin().Retry(ctx, db, id)
+		if retryErr != nil || n != want {
+			t.Fatalf("retry %d affected %d, want %d: %v", id, n, want, retryErr)
 		}
 	}
 	retry(first.ID, 1)
@@ -340,10 +340,10 @@ func TestExpiredLeasesWithUnlimitedRetries(t *testing.T) {
 		t.Fatal(worked, err)
 	}
 	for range maxAttempts {
-		_, err := take(ctx, db, string(q), 0)
-		check(t, err)
-		_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
-		check(t, err)
+		_, takeErr := take(ctx, db, string(q), 0)
+		check(t, takeErr)
+		_, updateErr := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+		check(t, updateErr)
 	}
 	worked, err = runner.PerformOne(ctx, db, func(context.Context, int64, int) error { t.Fatal("ran after final expired lease"); return nil })
 	if !worked || !errors.Is(err, errClaimExpired) {

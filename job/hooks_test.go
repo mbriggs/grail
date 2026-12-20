@@ -136,13 +136,13 @@ func TestTransactionalPerformHook(t *testing.T) {
 			if !ok || tx == nil {
 				t.Fatal(exec)
 			}
-			_, err := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", *v)
-			if *v == 1 || err != nil {
-				return err
+			_, execErr := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", *v)
+			if *v == 1 || execErr != nil {
+				return execErr
 			}
 			*v += 10
-			if err := next(context.WithValue(ctx, key{}, exec.JobID)); err != nil {
-				return err
+			if nextErr := next(context.WithValue(ctx, key{}, exec.JobID)); nextErr != nil {
+				return nextErr
 			}
 			if exec.Attempt == 1 {
 				return after
@@ -154,8 +154,8 @@ func TestTransactionalPerformHook(t *testing.T) {
 			t.Fatal(id)
 		}
 		calls = append(calls, v)
-		_, err := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", v)
-		return err
+		_, execErr := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", v)
+		return execErr
 	}))
 	check(t, err)
 	for _, want := range []error{nil, after, nil} {

@@ -201,7 +201,7 @@ func TestProcessPruningPreservesLeases(t *testing.T) {
 	defer cancel()
 	const q Queue[int] = "leased"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
-	claim, err := take(ctx, db, string(q), 1)
+	leased, err := take(ctx, db, string(q), 1)
 	check(t, err)
 	_, err = db.Exec(ctx, `INSERT INTO grail_jobs.processes(supervisor,name,kind,hostname,pid,concurrency,expires_at)
  SELECT 'group','worker','worker','host',n,1,now()+n*interval '1 hour' FROM generate_series(-3,1) n`)
@@ -212,8 +212,8 @@ func TestProcessPruningPreservesLeases(t *testing.T) {
 	_, err = tx.Exec(ctx, "SELECT FROM grail_jobs.processes WHERE pid=-3 FOR UPDATE")
 	check(t, err)
 	for _, want := range []int64{2, 1, 0} {
-		n, err := PruneProcesses(ctx, db, 2)
-		check(t, err)
+		n, pruneProcessesErr := PruneProcesses(ctx, db, 2)
+		check(t, pruneProcessesErr)
 		if n != want {
 			t.Fatal(n, want)
 		}
@@ -226,7 +226,7 @@ func TestProcessPruningPreservesLeases(t *testing.T) {
 	if n != 1 || len(rows) != 1 || rows[0].Expired {
 		t.Fatal(n, rows)
 	}
-	check(t, claim.renew(ctx, db))
+	check(t, leased.renew(ctx, db))
 }
 
 func TestSupervisorValidatesBeforeLaunch(t *testing.T) {

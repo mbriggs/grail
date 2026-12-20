@@ -23,7 +23,7 @@ type textStore struct {
 
 func (s *textStore) Get(key string) (template.HTML, bool) {
 	var body string
-	err := s.db.QueryRow("SELECT body FROM fragments WHERE key=?", key).Scan(&body)
+	err := s.db.QueryRowContext(s.t.Context(), "SELECT body FROM fragments WHERE key=?", key).Scan(&body)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", false
 	}
@@ -33,7 +33,7 @@ func (s *textStore) Get(key string) (template.HTML, bool) {
 	return template.HTML(body), true
 }
 func (s *textStore) Set(key string, body template.HTML, _ time.Duration) bool {
-	if _, err := s.db.Exec("INSERT INTO fragments VALUES(?,?)", key, string(body)); err != nil {
+	if _, err := s.db.ExecContext(s.t.Context(), "INSERT INTO fragments VALUES(?,?)", key, string(body)); err != nil {
 		s.t.Fatal(err)
 	}
 	s.writes++
@@ -53,8 +53,8 @@ func TestFragmentReplicas(t *testing.T) {
 	}
 	defer db.Close()
 	if !child {
-		if _, err := db.Exec(`CREATE TABLE fragments(key TEXT PRIMARY KEY CHECK(length(key)=length(CAST(key AS BLOB)) AND key NOT GLOB '*[^a-zA-Z0-9_-]*'), body TEXT NOT NULL)`); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(t.Context(), `CREATE TABLE fragments(key TEXT PRIMARY KEY CHECK(length(key)=length(CAST(key AS BLOB)) AND key NOT GLOB '*[^a-zA-Z0-9_-]*'), body TEXT NOT NULL)`); execErr != nil {
+			t.Fatal(execErr)
 		}
 	}
 	store := &textStore{t: t, db: db}

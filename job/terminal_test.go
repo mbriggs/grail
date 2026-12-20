@@ -70,8 +70,8 @@ func runRuleHandlers(t *testing.T) string {
 		t.Fatal(err, trace.String())
 	}
 	for range 2 {
-		worked, err := r.PerformOne(ctx, db, handle)
-		check(t, err)
+		worked, performOneErr := r.PerformOne(ctx, db, handle)
+		check(t, performOneErr)
 		if !worked {
 			t.Fatal("missing job")
 		}
@@ -152,8 +152,8 @@ func TestRuleHandlerAtomicity(t *testing.T) {
 				}
 				return nil
 			}
-			if _, err := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", *v); err != nil {
-				return err
+			if _, execErr := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", *v); execErr != nil {
+				return execErr
 			}
 			switch *v {
 			case 1:
@@ -171,20 +171,20 @@ func TestRuleHandlerAtomicity(t *testing.T) {
 		return nil
 	}}
 	for i := 1; i <= 4; i++ {
-		worked, err := r.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, v int) error {
-			if _, err := tx.Exec(ctx, "INSERT INTO audit VALUES(-1)"); err != nil {
-				return err
+		worked, workOneTxErr := r.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, v int) error {
+			if _, execErr := tx.Exec(ctx, "INSERT INTO audit VALUES(-1)"); execErr != nil {
+				return execErr
 			}
 			return cause
 		})
-		if !worked || i <= 3 && !errors.Is(err, cause) || i == 4 && err != nil {
-			t.Fatal(i, worked, err)
+		if !worked || i <= 3 && !errors.Is(workOneTxErr, cause) || i == 4 && workOneTxErr != nil {
+			t.Fatal(i, worked, workOneTxErr)
 		}
-		if (i == 1 || i == 3) && !errors.Is(err, rejected) {
-			t.Fatal(err)
+		if (i == 1 || i == 3) && !errors.Is(workOneTxErr, rejected) {
+			t.Fatal(workOneTxErr)
 		}
-		if i == 2 && !strings.Contains(err.Error(), "bad callback") {
-			t.Fatal(err)
+		if i == 2 && !strings.Contains(workOneTxErr.Error(), "bad callback") {
+			t.Fatal(workOneTxErr)
 		}
 	}
 	var n int
@@ -214,15 +214,15 @@ func TestRuleHandlerFencing(t *testing.T) {
 		Attempts: 1,
 		Handle: func(ctx context.Context, tx pgx.Tx, value *string, s Stop) error {
 			called++
-			_, err := tx.Exec(ctx, `INSERT INTO grail_jobs.deliveries(job_id,recipient,subject,body) VALUES($1,$2,'fallback','')`, s.JobID, *value)
-			return err
+			_, execErr := tx.Exec(ctx, `INSERT INTO grail_jobs.deliveries(job_id,recipient,subject,body) VALUES($1,$2,'fallback','')`, s.JobID, *value)
+			return execErr
 		},
 	}}}
 	worked, err := r.PerformOne(ctx, db, func(ctx context.Context, _ int64, v string) error {
 		value := "stale"
-		err := r.finalize(ctx, db, stale, &value, failure, &attemptResult{})
-		if !errors.Is(err, ErrClaimLost) || called != 0 {
-			t.Fatal(err, called)
+		finalizeErr := r.finalize(ctx, db, stale, &value, failure, &attemptResult{})
+		if !errors.Is(finalizeErr, ErrClaimLost) || called != 0 {
+			t.Fatal(finalizeErr, called)
 		}
 		return failure
 	})

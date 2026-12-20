@@ -31,7 +31,7 @@ var mimeCases = []struct {
 
 func TestNegotiatedFormats(t *testing.T) {
 	for _, tc := range mimeCases {
-		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 		r.Header.Set("Accept", tc.accept)
 		if got := Negotiate(r, HTML, JSON, "application/xml"); got != tc.grail {
 			t.Errorf("%q: got %q, want %q", tc.accept, got, tc.grail)
@@ -56,7 +56,7 @@ func TestRoutedFormats(t *testing.T) {
 		// Rails falls back to the extension here, even with format: false.
 		{"/files/a.json", "", "a.json", HTML, "Accept"},
 	} {
-		r := httptest.NewRequest(http.MethodGet, tc.path, nil)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.path, nil)
 		if tc.accept != "" {
 			r.Header.Set("Accept", tc.accept)
 		}

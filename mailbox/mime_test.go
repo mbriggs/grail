@@ -250,7 +250,7 @@ func TestTicketDelivery(t *testing.T) {
 	relay := Relay{DB: db, Password: "secret", MaxBytes: 1 << 20}
 	post := func(raw []byte) {
 		t.Helper()
-		r := httptest.NewRequest("POST", "https://shop.test/inbound", bytes.NewReader(raw))
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "https://shop.test/inbound", bytes.NewReader(raw))
 		r.SetBasicAuth("actionmailbox", relay.Password)
 		r.Header.Set("Content-Type", "message/rfc822")
 		w := httptest.NewRecorder()
@@ -292,27 +292,27 @@ func TestTicketDelivery(t *testing.T) {
 	rejected := [][]byte{truncated, many, badName, badID, duplicateHeader, unrelated, duplicatePart, badText}
 	for _, bad := range rejected {
 		post(bad)
-		if worked, err := router.ProcessOne(ctx, db, routeMessage); !worked || err != nil {
-			t.Fatal(worked, err)
+		if worked, processOneErr := router.ProcessOne(ctx, db, routeMessage); !worked || processOneErr != nil {
+			t.Fatal(worked, processOneErr)
 		}
 		check(bad, "bounced", 0, 0)
 	}
 	post(wire)
 	checkParts := func(q record.DB) {
 		t.Helper()
-		rows, err := q.Query(ctx, "SELECT kind,filename,cid,data FROM ticket_parts ORDER BY position")
-		if err != nil {
-			t.Fatal(err)
+		rows, queryErr := q.Query(ctx, "SELECT kind,filename,cid,data FROM ticket_parts ORDER BY position")
+		if queryErr != nil {
+			t.Fatal(queryErr)
 		}
-		got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Part])
-		if err != nil || !reflect.DeepEqual(got, want) {
-			t.Fatalf("ticket parts: %v %v", got, err)
+		got, queryErr := pgx.CollectRows(rows, pgx.RowToStructByPos[Part])
+		if queryErr != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("ticket parts: %v %v", got, queryErr)
 		}
 	}
 	abort := errors.New("interrupt after attachment insert")
 	worked, err := router.ProcessOne(ctx, db, func(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
-		if err := routeMessage(ctx, tx, msg); err != nil {
-			return err
+		if routeMessageErr := routeMessage(ctx, tx, msg); routeMessageErr != nil {
+			return routeMessageErr
 		}
 		checkParts(tx)
 		return abort
@@ -478,7 +478,7 @@ func TestTicketImages(t *testing.T) {
 		if err != nil || len(parts) != 5 {
 			t.Fatal(len(parts), err)
 		}
-		req := httptest.NewRequest("GET", "/", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 		req.SetPathValue("ticket", fmt.Sprint(ticket))
 		w := httptest.NewRecorder()
 		ticketDesk(db, int64(i+1))(w, req)

@@ -164,8 +164,8 @@ func writeFile(dir string, next time.Time, suffix string, data []byte) (string, 
 		return "", err
 	}
 	_, err = file.Write(data)
-	if err := errors.Join(err, file.Close()); err != nil {
-		return "", errors.Join(err, os.Remove(p))
+	if joinErr := errors.Join(err, file.Close()); joinErr != nil {
+		return "", errors.Join(joinErr, os.Remove(p))
 	}
 	return p, nil
 }

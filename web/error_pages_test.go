@@ -41,7 +41,7 @@ func TestErrorPages(t *testing.T) {
 		{"GET", "/orders/custom", HTML, 404, "order unavailable\n"},
 		{"POST", "/orders/missing", HTML, 405, "Method Not Allowed\n"},
 	} {
-		r := httptest.NewRequest(tc.method, tc.path, nil)
+		r := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)
 		r.Header.Set("Accept", tc.accept)
 		w := httptest.NewRecorder()
 		pages.Handler(mux).ServeHTTP(w, r)
@@ -68,7 +68,7 @@ func TestErrorPagesPreserveHandler(t *testing.T) {
 	})
 	app := ErrorPages{InternalServerError: "unavailable"}.Handler(mux)
 	for _, path := range []string{"/files", "/files/x", "/other"} {
-		r := httptest.NewRequest("GET", path, nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 		r.Header.Set("Accept", HTML)
 		want, got := httptest.NewRecorder(), httptest.NewRecorder()
 		mux.ServeHTTP(want, r.Clone(r.Context()))
@@ -81,7 +81,7 @@ func TestErrorPagesPreserveHandler(t *testing.T) {
 
 func TestErrorPageAfterCommit(t *testing.T) {
 	w := &interruptedWriter{header: make(http.Header), failure: io.ErrClosedPipe}
-	r := httptest.NewRequest("GET", "/orders", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/orders", nil)
 	r.Header.Set("Accept", HTML)
 	pages := ErrorPages{InternalServerError: "<title>Try later</title>"}
 	pages.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

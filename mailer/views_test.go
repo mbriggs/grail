@@ -239,13 +239,13 @@ func TestMailViewHandlers(t *testing.T) {
 		t.Fatal(err)
 	}
 	files["layouts/mailer.html.card"] = &fstest.MapFile{}
-	if _, err := mailer.LoadViews[struct{}, string](files, "welcome.html.grail", mailer.ViewHandler{Suffix: ".html.card", Translate: func(path, src string) (string, error) {
+	if _, loadViewsErr := mailer.LoadViews[struct{}, string](files, "welcome.html.grail", mailer.ViewHandler{Suffix: ".html.card", Translate: func(path, src string) (string, error) {
 		if strings.HasPrefix(path, "layouts/") {
 			return "", fs.ErrNotExist
 		}
 		return translate(path, src)
-	}}); err == nil || !strings.Contains(err.Error(), "layouts/mailer.html.card") {
-		t.Fatal(err)
+	}}); loadViewsErr == nil || !strings.Contains(loadViewsErr.Error(), "layouts/mailer.html.card") {
+		t.Fatal(loadViewsErr)
 	}
 	got, err := views.Render(struct{}{}, "A & <B>", mailer.Message{})
 	if err != nil || got.Body != "text A & <B>" || got.HTML != "<b>A &amp; &lt;B&gt;</b>" {

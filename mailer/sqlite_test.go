@@ -192,8 +192,8 @@ puts JSON.generate(emails.map { |m| [m.to.first,m.subject,m.body.to_s] })
 		t.Fatalf("%v: %s", err, out)
 	}
 	var want [][3]string
-	if err := json.Unmarshal(out, &want); err != nil {
-		t.Fatal(err, string(out))
+	if decodeErr := json.Unmarshal(out, &want); decodeErr != nil {
+		t.Fatal(decodeErr, string(out))
 	}
 	db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
 	const q sqlitejob.Queue[string] = "desk"
@@ -201,11 +201,11 @@ puts JSON.generate(emails.map { |m| [m.to.first,m.subject,m.body.to_s] })
 		return deliveries.CaptureSQLite(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "staff@example.org"}}, Subject: item, Body: "Ready"})
 	})
 	for _, item := range []string{"previous", "Tea", "Tea", "Coffee"} {
-		if err := q.Enqueue(ctx, db, item); err != nil {
-			t.Fatal(err)
+		if enqueueErr := q.Enqueue(ctx, db, item); enqueueErr != nil {
+			t.Fatal(enqueueErr)
 		}
-		if ok, err := poll(ctx); !ok || err != nil {
-			t.Fatal(ok, err)
+		if ok, pollErr := poll(ctx); !ok || pollErr != nil {
+			t.Fatal(ok, pollErr)
 		}
 	}
 	messages, err := deliveries.AllSQLite(ctx, db)

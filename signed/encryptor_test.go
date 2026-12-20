@@ -79,8 +79,8 @@ func TestEncryption(t *testing.T) {
 		if err != nil || token == other {
 			t.Fatal("nonce reuse", err)
 		}
-		if got, rotated, err := next.DecryptWithRotation(token); err != nil || rotated || got != text {
-			t.Fatal(got, err)
+		if got, rotated, decryptWithRotationErr := next.DecryptWithRotation(token); decryptWithRotationErr != nil || rotated || got != text {
+			t.Fatal(got, decryptWithRotationErr)
 		}
 		if _, err := wrong.Decrypt(token); err != ErrInvalid {
 			t.Fatal("purpose", err)

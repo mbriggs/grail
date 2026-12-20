@@ -22,13 +22,13 @@ func TestStreamFrom(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := actioncable.StreamFrom(invalid, nil); err == nil {
+	if _, streamFromErr := actioncable.StreamFrom(invalid, nil); streamFromErr == nil {
 		t.Fatal("missing delivery policy")
 	}
 	post := func(text string) {
 		t.Helper()
-		if _, err := log.Broadcast(ctx, "room", []byte(text)); err != nil {
-			t.Fatal(err)
+		if _, broadcastErr := log.Broadcast(ctx, "room", []byte(text)); broadcastErr != nil {
+			t.Fatal(broadcastErr)
 		}
 	}
 	post("before")
@@ -151,8 +151,8 @@ func exerciseForward(t *testing.T, log retainedLog) {
 	}
 	defer ch.Close()
 	for _, text := range []string{"one", "two", "three"} {
-		if _, err := log.Broadcast(ctx, "room", []byte(text)); err != nil {
-			t.Fatal(err)
+		if _, broadcastErr := log.Broadcast(ctx, "room", []byte(text)); broadcastErr != nil {
+			t.Fatal(broadcastErr)
 		}
 	}
 	var got []any
@@ -202,17 +202,17 @@ func TestStreamReplayPostgres(t *testing.T) {
 				t.Fatalf("wrong event %+v", event)
 			}
 			var body string
-			err := db.QueryRow(ctx, `select coalesce((select concat_ws(' ',body,author,attachment)
+			scanErr := db.QueryRow(ctx, `select coalesce((select concat_ws(' ',body,author,attachment)
 				from posts where id=$1), 'remove')`, string(event.Payload)).Scan(&body)
-			if err != nil {
-				return nil, err
+			if scanErr != nil {
+				return nil, scanErr
 			}
 			if afterRead != nil {
 				afterRead()
 			}
 			var allowed bool
-			if err := db.QueryRow(ctx, "select exists(select from readers where name=$1)", reader).Scan(&allowed); err != nil {
-				return nil, err
+			if opErr := db.QueryRow(ctx, "select exists(select from readers where name=$1)", reader).Scan(&allowed); opErr != nil {
+				return nil, opErr
 			}
 			if !allowed {
 				return body, actioncable.ErrReject

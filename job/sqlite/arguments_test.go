@@ -36,8 +36,8 @@ func TestSQLiteSerialization(t *testing.T) {
 	_, err = StartBatch(ctx, db, BatchOptions{Metadata: v}, func(*sqlite.Tx, job.BatchID) error { t.Fatal("started invalid batch"); return nil })
 	check("metadata", err)
 	var n int
-	if err := db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM grail_jobs_pending)+(SELECT count(*) FROM grail_jobs_batches)").Scan(&n); err != nil || n != 0 {
-		t.Fatal(n, err)
+	if scanErr := db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM grail_jobs_pending)+(SELECT count(*) FROM grail_jobs_batches)").Scan(&n); scanErr != nil || n != 0 {
+		t.Fatal(n, scanErr)
 	}
 
 	// SQLite stores JSON bytes and can preserve NUL in a string.

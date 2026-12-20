@@ -67,7 +67,7 @@ func TestNegotiate(t *testing.T) {
 }
 
 func TestHealthExplicitJSON(t *testing.T) {
-	r := httptest.NewRequest("GET", "/up.json", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/up.json", nil)
 	r.Header.Set("Accept", "text/html")
 	w := httptest.NewRecorder()
 	w.Header().Set("Vary", "Origin")
@@ -133,7 +133,7 @@ func TestCustomFormats(t *testing.T) {
 		w.Header().Set("Content-Type", format)
 	})
 	for accept, status := range map[string]int{"image/avif": http.StatusOK, "image/png": http.StatusNotAcceptable} {
-		r := httptest.NewRequest(http.MethodGet, "/file.json", nil)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/file.json", nil)
 		r.Header.Set("Accept", accept)
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)
@@ -170,7 +170,7 @@ func TestNegotiatedVary(t *testing.T) {
 		{[]string{"Origin", "Accept-Encoding, aCCept "}, []string{"Origin", "Accept-Encoding, aCCept "}},
 		{[]string{"*"}, []string{"*"}},
 	} {
-		r := httptest.NewRequest("GET", "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 		r.Header.Set("Accept", JSON)
 		w := httptest.NewRecorder()
 		for _, value := range tc.before {
@@ -193,7 +193,7 @@ func TestNegotiatedVary(t *testing.T) {
 		}
 	}
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	failed := errors.New("failed render")
 	err := Dispatch(w, r, Controller{}, func(c *Controller, _ context.Context) (Response, error) {
 		if c.Negotiate(HTML, JSON) != HTML {
@@ -214,7 +214,7 @@ func TestHTMLOnly(t *testing.T) {
 		"text/html;q=0, */*": 406,
 	} {
 		called := false
-		r := httptest.NewRequest("POST", "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/", nil)
 		r.Header.Set("Accept", accept)
 		if accept == "" {
 			r.Header.Del("Accept")
@@ -236,7 +236,7 @@ func TestSensitiveHTML(t *testing.T) {
 		w := httptest.NewRecorder()
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("Cache-Control", "public")
-		r := httptest.NewRequest("GET", "/reset/token", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/reset/token", nil)
 		r.Header.Set("Accept", accept)
 		SensitiveHTML(func(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "failed", 500)

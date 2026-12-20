@@ -545,25 +545,25 @@ func inspectorExit(t *testing.T, replacement bool) {
 	defer tx.Rollback(ctx)
 	const active = "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE datname=$1)"
 	var held bool
-	if err := tx.QueryRow(ctx, active, name).Scan(&held); err != nil || !held {
-		t.Fatal("missing inspector", err)
+	if scanErr := tx.QueryRow(ctx, active, name).Scan(&held); scanErr != nil || !held {
+		t.Fatal("missing inspector", scanErr)
 	}
 	db.Close()
 	for held {
-		if err := admin.pool.QueryRow(ctx, active, name).Scan(&held); err != nil {
-			t.Fatal(err)
+		if scanErr := admin.pool.QueryRow(ctx, active, name).Scan(&held); scanErr != nil {
+			t.Fatal(scanErr)
 		}
 		if held {
 			time.Sleep(time.Millisecond)
 		}
 	}
-	if err := tx.QueryRow(ctx, active, name).Scan(&held); err != nil || !held {
-		t.Fatal("lost frozen snapshot", err)
+	if scanErr := tx.QueryRow(ctx, active, name).Scan(&held); scanErr != nil || !held {
+		t.Fatal("lost frozen snapshot", scanErr)
 	}
 	if replacement {
-		other, err := pgx.ConnectConfig(ctx, db.Config().ConnConfig)
-		if err != nil {
-			t.Fatal(err)
+		other, connectConfigErr := pgx.ConnectConfig(ctx, db.Config().ConnConfig)
+		if connectConfigErr != nil {
+			t.Fatal(connectConfigErr)
 		}
 		defer other.Close(ctx)
 	}

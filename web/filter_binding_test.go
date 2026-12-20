@@ -63,12 +63,12 @@ func TestFilterInheritance(t *testing.T) {
 	actions := BindActions(base, Methods[*catalogActions]{Index: (*catalogActions).show, Show: (*catalogActions).show})
 	handler, index := actions.Show, actions.Index
 	w := httptest.NewRecorder()
-	index(w, httptest.NewRequest("GET", "/", nil))
+	index(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 	if w.Code != 200 || w.Body.String() != "/" {
 		t.Fatal(w)
 	}
 	w = httptest.NewRecorder()
-	handler(w, httptest.NewRequest("GET", "/", nil))
+	handler(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 	if w.Code != 302 || w.Header().Get("Location") != "/login" {
 		t.Fatal(w)
 	}
@@ -77,7 +77,7 @@ func TestFilterInheritance(t *testing.T) {
 		wg.Go(func() {
 			id := string(rune('A' + member))
 			w := httptest.NewRecorder()
-			r := httptest.NewRequest("GET", "/", nil)
+			r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 			r.Header.Set("Member", id)
 			r.SetPathValue("id", id)
 			handler(w, r)
@@ -139,7 +139,7 @@ func TestFilterParentAlias(t *testing.T) {
 			return func(w http.ResponseWriter) error { w.WriteHeader(204); return nil }, nil
 		},
 	})
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	r.Header.Set("Member", "Ada")
 	w := httptest.NewRecorder()
 	actions.Show(w, r)
@@ -165,7 +165,7 @@ func (*sharedSession) ViewSnapshot() *ViewSnapshot { return nil }
 func TestFilterBypass(t *testing.T) {
 	t.Run("dispatch", func(t *testing.T) {
 		w := httptest.NewRecorder()
-		err := Dispatch(w, httptest.NewRequest("GET", "/", nil), shadowedSession{}, func(*shadowedSession, context.Context) (Response, error) {
+		err := Dispatch(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil), shadowedSession{}, func(*shadowedSession, context.Context) (Response, error) {
 			t.Fatal("unfiltered execution")
 			return nil, nil
 		})
@@ -239,7 +239,7 @@ func TestCustomCollectionFilters(t *testing.T) {
 		{"DELETE", "/searches/clear", "Ada", 200, "Ada/"},
 		{"DELETE", "/searches/1", "Ada", 404, ""},
 	} {
-		r := httptest.NewRequest(tc.method, tc.path, nil)
+		r := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)
 		r.Header.Set("Member", tc.member)
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)

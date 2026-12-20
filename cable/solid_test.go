@@ -60,12 +60,12 @@ func TestSolidCableDrain(t *testing.T) {
 	store := &gatedBatch{Postgres: cable.Postgres{DB: db}, entered: make(chan struct{}), release: make(chan struct{})}
 	l := (cable.Stream{Source: store.Postgres, BatchSize: 2}).Shared()
 	for _, topic := range []string{"room", "other"} {
-		_, err := store.Broadcast(ctx, topic, []byte("old"))
-		check(t, err)
+		_, broadcastErr := store.Broadcast(ctx, topic, []byte("old"))
+		check(t, broadcastErr)
 	}
 	subscribe := func(topic string) *cable.Subscription {
-		sub, err := l.Subscribe(ctx, topic)
-		check(t, err)
+		sub, subscribeErr := l.Subscribe(ctx, topic)
+		check(t, subscribeErr)
 		t.Cleanup(sub.Close)
 		return sub
 	}
@@ -87,8 +87,8 @@ func TestSolidCableDrain(t *testing.T) {
 	read := func(sub *cable.Subscription, n int) []string {
 		var values []string
 		for range n {
-			msg, err := sub.Next(ctx)
-			check(t, err)
+			msg, nextErr := sub.Next(ctx)
+			check(t, nextErr)
 			values = append(values, string(msg.Payload))
 		}
 		return values
@@ -106,8 +106,8 @@ func TestSolidCableDrain(t *testing.T) {
 	// Check exact committed counts before reading. A missing tail must
 	// fail immediately, and extra rows cannot hide beyond the expected reads.
 	for topic, wantHead := range map[string]int64{"room": 5, "other": 2} {
-		head, err := store.Head(ctx, topic)
-		check(t, err)
+		head, headErr := store.Head(ctx, topic)
+		check(t, headErr)
 		if head != wantHead {
 			t.Fatalf("%s head %d, want %d", topic, head, wantHead)
 		}

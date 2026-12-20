@@ -193,9 +193,9 @@ func exerciseReplay(t *testing.T, db testLog) {
 	defer sub.Close()
 	check := func(s *Subscription, i int) int64 {
 		t.Helper()
-		m, err := s.Next(ctx)
-		if err != nil || m.Position != historyStart+int64(i) || string(m.Payload) != fmt.Sprint(i) {
-			t.Fatalf("message %d: got %v, %v", i, m, err)
+		m, nextErr := s.Next(ctx)
+		if nextErr != nil || m.Position != historyStart+int64(i) || string(m.Payload) != fmt.Sprint(i) {
+			t.Fatalf("message %d: got %v, %v", i, m, nextErr)
 		}
 		return m.Position
 	}
@@ -248,8 +248,8 @@ func exerciseShared(t *testing.T, db testLog) {
 		t.Fatal(err)
 	}
 	defer sub.Close()
-	if err := db.BroadcastBatch(ctx, []Broadcast{{name, []byte("1")}, {"other", []byte("x")}, {name, []byte("2")}, {name, []byte("3")}}); err != nil {
-		t.Fatal(err)
+	if broadcastBatchErr := db.BroadcastBatch(ctx, []Broadcast{{name, []byte("1")}, {"other", []byte("x")}, {name, []byte("2")}, {name, []byte("3")}}); broadcastBatchErr != nil {
+		t.Fatal(broadcastBatchErr)
 	}
 	cursors := []cursor{{name, 0}, {"idle", 0}, {"trim", 0}, {name, 2}, {"other", 0}, {name, math.MaxInt64}, {"trim", 1}}
 	got, err := db.readMany(ctx, cursors, 2)
@@ -257,9 +257,9 @@ func exerciseShared(t *testing.T, db testLog) {
 		t.Fatal(err)
 	}
 	for i, c := range cursors {
-		want, err := db.Read(ctx, c.topic, c.after, 2)
-		if !errors.Is(got[i].err, err) || fmt.Sprint(got[i].messages) != fmt.Sprint(want) {
-			t.Fatalf("%v got %v %v want %v %v", c, got[i].messages, got[i].err, want, err)
+		want, readErr := db.Read(ctx, c.topic, c.after, 2)
+		if !errors.Is(got[i].err, readErr) || fmt.Sprint(got[i].messages) != fmt.Sprint(want) {
+			t.Fatalf("%v got %v %v want %v %v", c, got[i].messages, got[i].err, want, readErr)
 		}
 	}
 	// A late join starts at the committed head. A slow reader keeps its

@@ -166,22 +166,22 @@ func TestSQLiteWorkerRegistration(t *testing.T) {
 	defer db.Close()
 	p := job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { t.Error("worker started"); return false, nil }}}.Process("printer")
 	s := job.Supervisor{}
-	if err := s.RunSQLite(ctx, db, p); err == nil {
+	if runSQLiteErr := s.RunSQLite(ctx, db, p); runSQLiteErr == nil {
 		t.Fatal("missing schema")
 	}
 	mustOK(t, m.Migrate(ctx))
 	for _, group := range [][]job.Process{{p, p}, {job.Scheduler{}.Process("clock")}, {job.Dispatcher{}.Process("dispatch")}, {}} {
-		if err := s.RunSQLite(ctx, db, group...); err == nil {
+		if runSQLiteErr := s.RunSQLite(ctx, db, group...); runSQLiteErr == nil {
 			t.Fatal("invalid group")
 		}
 	}
 	_, err = db.ExecContext(ctx, "CREATE TRIGGER refuse BEFORE INSERT ON grail_jobs_processes WHEN new.name='other' BEGIN SELECT RAISE(ABORT,'refused'); END")
 	mustOK(t, err)
-	if err := s.RunSQLite(ctx, db, p, job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { return false, nil }}}.Process("other")); err == nil {
+	if runSQLiteErr := s.RunSQLite(ctx, db, p, job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { return false, nil }}}.Process("other")); runSQLiteErr == nil {
 		t.Fatal("registration should fail")
 	}
-	if rows, err := job.SQLiteProcesses(ctx, db); err != nil || len(rows) != 0 {
-		t.Fatal(rows, err)
+	if rows, sqLiteProcessesErr := job.SQLiteProcesses(ctx, db); sqLiteProcessesErr != nil || len(rows) != 0 {
+		t.Fatal(rows, sqLiteProcessesErr)
 	}
 	_, err = db.ExecContext(ctx, "INSERT INTO grail_jobs_processes(supervisor,name,kind,hostname,pid,concurrency,started_at,heartbeat_at,expires_at) VALUES('s','a','worker','h',1,1,1,1,2),('s','b','worker','h',2,1,1,1,3)")
 	mustOK(t, err)
@@ -282,8 +282,8 @@ func TestSQLiteScheduledServices(t *testing.T) {
 	const q Queue[int] = "reports"
 	_, err = StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "audit"}}, func(tx *sqlite.Tx, id job.BatchID) error { return q.EnqueueWith(ctx, tx, 1, Options{Batch: id}) })
 	mustOK(t, err)
-	if n, err := q.ClearReady(ctx, db); n != 1 || err != nil {
-		t.Fatal(n, err)
+	if n, clearReadyErr := q.ClearReady(ctx, db); n != 1 || clearReadyErr != nil {
+		t.Fatal(n, clearReadyErr)
 	}
 	_, err = db.ExecContext(ctx, "UPDATE grail_jobs_recurring_tasks SET task_key='edited'; UPDATE grail_jobs_processes SET expires_at=0")
 	mustOK(t, err)
@@ -399,14 +399,14 @@ func TestSQLiteServiceContention(t *testing.T) {
 	go func() { done <- (job.Supervisor{}).RunSQLite(parent, db, d.Process("dispatch")) }()
 	select {
 	case <-start:
-	case err := <-done:
-		t.Fatal(err)
+	case doneErr := <-done:
+		t.Fatal(doneErr)
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
 	select {
-	case err := <-pruned:
-		mustOK(t, err)
+	case prunedErr := <-pruned:
+		mustOK(t, prunedErr)
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
@@ -415,17 +415,17 @@ func TestSQLiteServiceContention(t *testing.T) {
 	defer tx.Rollback()
 	close(release)
 	select {
-	case err := <-busy:
-		if !strings.Contains(err.Error(), "SQLITE_BUSY") {
-			t.Fatal(err)
+	case busyErr := <-busy:
+		if !strings.Contains(busyErr.Error(), "SQLITE_BUSY") {
+			t.Fatal(busyErr)
 		}
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
 	stop()
 	select {
-	case err := <-done:
-		mustOK(t, err)
+	case doneErr := <-done:
+		mustOK(t, doneErr)
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}

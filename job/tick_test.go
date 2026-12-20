@@ -72,9 +72,9 @@ func TestSchedulerPages(t *testing.T) {
 		keys = append(keys, e.TaskKey)
 		if len(keys) == 1 {
 			// A task created during a tick waits for the next pass, even if due.
-			_, err := db.Exec(ctx, `INSERT INTO grail_jobs.recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority,discard_on_conflict)
+			_, execErr := db.Exec(ctx, `INSERT INTO grail_jobs.recurring_tasks(task_key,dynamic,schedule,next_at,queue,payload,priority,discard_on_conflict)
  VALUES('late',true,'@daily','2025-01-01 00:00:00+00','reports','0',0,false)`)
-			check(t, err)
+			check(t, execErr)
 		}
 	})
 	n, err := s.Tick(observed, counted)
@@ -244,10 +244,10 @@ func TestSchedulerStalePage(t *testing.T) {
 		}
 		got = append(got, e)
 		if len(got) == 1 {
-			_, err := db.Exec(ctx, `UPDATE grail_jobs.recurring_tasks SET queue='changed' WHERE task_key='2';
+			_, execErr := db.Exec(ctx, `UPDATE grail_jobs.recurring_tasks SET queue='changed' WHERE task_key='2';
  UPDATE grail_jobs.recurring_tasks SET schedule='@hourly' WHERE task_key='3';
  UPDATE grail_jobs.recurring_tasks SET payload='4' WHERE task_key='4'`)
-			check(t, err)
+			check(t, execErr)
 		}
 	})
 	n, err := (Scheduler{CatchUp: true}).Tick(observed, db)
@@ -360,14 +360,14 @@ func TestSchedulerSparsePages(t *testing.T) {
 
 	page := func(cutoff time.Time, after, end int64) []int64 {
 		t.Helper()
-		rows, err := tx.Query(ctx, nextTaskPage, cutoff, false, after, end, 2)
-		check(t, err)
-		ids, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (int64, error) {
+		rows, queryErr := tx.Query(ctx, nextTaskPage, cutoff, false, after, end, 2)
+		check(t, queryErr)
+		ids, queryErr := pgx.CollectRows(rows, func(row pgx.CollectableRow) (int64, error) {
 			var id int64
-			err := row.Scan(&id, nil, nil, nil, nil)
-			return id, err
+			scanErr := row.Scan(&id, nil, nil, nil, nil)
+			return id, scanErr
 		})
-		check(t, err)
+		check(t, queryErr)
 		return ids
 	}
 	// Simulate an earlier statement seeing a later clock. Include the

@@ -63,7 +63,7 @@ func TestCanceledWriter(t *testing.T) {
 				t.Fatal(err)
 			}
 			path := testdb.SQLitePath(t, db)
-			lock, err := other.Begin()
+			lock, err := other.BeginTx(t.Context(), nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -76,8 +76,8 @@ func TestCanceledWriter(t *testing.T) {
 				} else {
 					cancel(nil)
 				}
-				if err := lock.Rollback(); err != nil {
-					t.Fatal(err)
+				if rollbackErr := lock.Rollback(); rollbackErr != nil {
+					t.Fatal(rollbackErr)
 				}
 			}})
 			defer waiting.Close()

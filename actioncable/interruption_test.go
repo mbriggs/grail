@@ -319,7 +319,7 @@ func TestShutdownBlockedSocket(t *testing.T) {
 		server, peer := net.Pipe()
 		defer peer.Close()
 		conn := &blockedSocket{server, make(chan struct{}), make(chan struct{}), make(chan struct{})}
-		req := upgradeRequest()
+		req := upgradeRequest(t)
 		s := &actioncable.Server{Connect: func(*http.Request) (actioncable.Connection, error) { return actioncable.Connection{}, nil }}
 		go s.ServeHTTP(pipeUpgrade{httptest.NewRecorder(), conn}, req)
 		<-conn.reading
@@ -340,8 +340,8 @@ func TestShutdownBlockedSocket(t *testing.T) {
 	})
 }
 
-func upgradeRequest() *http.Request {
-	req := httptest.NewRequest("GET", "http://example.org/cable", nil)
+func upgradeRequest(t testing.TB) *http.Request {
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "http://example.org/cable", nil)
 	req.Header.Set("Origin", "http://example.org")
 	req.Header.Set("Upgrade", "websocket")
 	req.Header.Set("Connection", "Upgrade")
@@ -358,7 +358,7 @@ func TestRejectedUpgradeShutdown(t *testing.T) {
 				t.Error("authenticated without a transport")
 				return actioncable.Connection{}, nil
 			}}
-			req := upgradeRequest()
+			req := upgradeRequest(t)
 			if name == "extended CONNECT" {
 				req.Method = http.MethodConnect
 				req.Proto, req.ProtoMajor, req.ProtoMinor = "HTTP/2.0", 2, 0
@@ -376,7 +376,7 @@ func TestRejectedUpgradeShutdown(t *testing.T) {
 				t.Fatal(err)
 			}
 			w = httptest.NewRecorder()
-			s.ServeHTTP(w, upgradeRequest())
+			s.ServeHTTP(w, upgradeRequest(t))
 			if w.Code != http.StatusServiceUnavailable {
 				t.Fatal(w.Code)
 			}

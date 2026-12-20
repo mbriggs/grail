@@ -132,8 +132,8 @@ func TestJobRetryAndDiscardEvents(t *testing.T) {
 		return cause
 	}))
 	check(t, err)
-	if worked, err := poll(ctx); !worked || !errors.Is(err, cause) {
-		t.Fatal(worked, err)
+	if worked, pollErr := poll(ctx); !worked || !errors.Is(pollErr, cause) {
+		t.Fatal(worked, pollErr)
 	}
 	checkKinds(t, *events, Enqueue, Claim, Started, RetryScheduled)
 	retryEvent := (*events)[3]
@@ -177,8 +177,8 @@ func TestJobInterruptedEvents(t *testing.T) {
 	})
 	check(t, err)
 	worked, err := q.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
-		_, err := tx.Exec(ctx, "INSERT INTO child VALUES(1)")
-		return err
+		_, execErr := tx.Exec(ctx, "INSERT INTO child VALUES(1)")
+		return execErr
 	})
 	if worked || err == nil {
 		t.Fatal(worked, err)
@@ -188,8 +188,8 @@ func TestJobInterruptedEvents(t *testing.T) {
 		t.Fatal(*events)
 	}
 	worked, err = q.PerformOne(ctx, db, func(ctx context.Context, id int64, v int) error {
-		_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET claim_token='different' WHERE id=$1", id)
-		return err
+		_, execErr := db.Exec(ctx, "UPDATE grail_jobs.pending SET claim_token='different' WHERE id=$1", id)
+		return execErr
 	})
 	if !worked || !errors.Is(err, ErrClaimLost) {
 		t.Fatal(worked, err)
@@ -263,15 +263,15 @@ func TestNestedJobEvents(t *testing.T) {
 	check(t, err)
 	defer tx.Rollback(context.Background())
 	worked, err := q.WorkOneTx(ctx, tx, func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
-		nested, err := q.WorkOneTx(ctx, tx, func(inner context.Context, _ pgx.Tx, child int64, _ int) error {
+		nested, workOneTxErr := q.WorkOneTx(ctx, tx, func(inner context.Context, _ pgx.Tx, child int64, _ int) error {
 			current, ok := Current(inner)
 			if !ok || current.JobID != child || child == id {
 				t.Fatal(current)
 			}
 			return nil
 		})
-		if !nested || err != nil {
-			t.Fatal(nested, err)
+		if !nested || workOneTxErr != nil {
+			t.Fatal(nested, workOneTxErr)
 		}
 		if e, _ := Current(ctx); e.JobID != id {
 			t.Fatal(e)
@@ -313,14 +313,14 @@ func TestClaimStorageFailure(t *testing.T) {
 	check(t, err)
 	for _, run := range []Poll{poll, func(ctx context.Context) (bool, error) { return q.PerformOne(ctx, db, handler) }} {
 		*events = nil
-		worked, err := run(ctx)
-		if worked || err == nil {
-			t.Fatal(worked, err)
+		worked, runErr := run(ctx)
+		if worked || runErr == nil {
+			t.Fatal(worked, runErr)
 		}
 		checkKinds(t, *events, Claim)
 		e := (*events)[0]
-		if e.Queue != "primary" || e.Count != 0 || e.JobID != 0 || e.Attempt != 0 || e.Duration <= 0 || !errors.Is(e.Err, err) {
-			t.Fatal(e, err)
+		if e.Queue != "primary" || e.Count != 0 || e.JobID != 0 || e.Attempt != 0 || e.Duration <= 0 || !errors.Is(e.Err, runErr) {
+			t.Fatal(e, runErr)
 		}
 	}
 	*events = nil

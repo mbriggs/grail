@@ -37,22 +37,22 @@ func TestRailsAttachments(t *testing.T) {
 		t.Fatal(err, string(out))
 	}
 	var rails struct{ Trix, Canonical, Text, Missing, Other string }
-	if err := json.Unmarshal(out, &rails); err != nil || !strings.Contains(rails.Trix, "data-trix-attachment") {
-		t.Fatal(err, string(out))
+	if decodeErr := json.Unmarshal(out, &rails); decodeErr != nil || !strings.Contains(rails.Trix, "data-trix-attachment") {
+		t.Fatal(decodeErr, string(out))
 	}
 	labels := map[string]string{ada: "@Ada <&>", wave: ":wave:"}
 	for format, source := range map[string]string{"Trix": rails.Trix, "Action Text": rails.Canonical} {
-		doc, err := Scan(source, v.Verify)
-		if err != nil || !slices.Equal(doc.References(), []string{ada, wave, ada}) {
-			t.Fatalf("%s references: got %q, want person, emoji, person: %v", format, doc.References(), err)
+		doc, scanErr := Scan(source, v.Verify)
+		if scanErr != nil || !slices.Equal(doc.References(), []string{ada, wave, ada}) {
+			t.Fatalf("%s references: got %q, want person, emoji, person: %v", format, doc.References(), scanErr)
 		}
-		stored, _, err := doc.Stored(labels, "?", "#")
-		if err != nil || stored != rails.Canonical {
-			t.Fatalf("%s did not reproduce canonical Action Text markup: %v", format, err)
+		stored, _, scanErr := doc.Stored(labels, "?", "#")
+		if scanErr != nil || stored != rails.Canonical {
+			t.Fatalf("%s did not reproduce canonical Action Text markup: %v", format, scanErr)
 		}
-		editor, err := doc.Editor(labels, "?")
-		if err != nil || editor.Text != rails.Text {
-			t.Fatalf("%s plain text: got %q, want %q: %v", format, editor.Text, rails.Text, err)
+		editor, scanErr := doc.Editor(labels, "?")
+		if scanErr != nil || editor.Text != rails.Text {
+			t.Fatalf("%s plain text: got %q, want %q: %v", format, editor.Text, rails.Text, scanErr)
 		}
 	}
 	slot := func(token string) string {

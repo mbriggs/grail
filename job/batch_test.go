@@ -27,8 +27,8 @@ func TestBatchLifecycle(t *testing.T) {
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueWith(ctx, tx, 4, Options{Batch: id}) }))
 	status := func(pending int64, progress float64) {
 		t.Helper()
-		b, err := id.Status(ctx, db)
-		check(t, err)
+		b, statusErr := id.Status(ctx, db)
+		check(t, statusErr)
 		if b.Pending != pending || b.Total != 3 || b.Completed != 3-pending || b.Progress() != progress || b.Failed != 0 || (b.FinishedAt == nil) != (pending != 0) {
 			t.Fatal(b)
 		}
@@ -81,12 +81,12 @@ func TestBatchFailedAndManualRetry(t *testing.T) {
 	cause := errors.New("lost")
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "retry", Match: func(err error) bool { return true }, Attempts: 2, Wait: Fixed(0, 0)}}}
 	for i := range 2 {
-		worked, err := r.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { return cause })
-		if !worked || !errors.Is(err, cause) {
-			t.Fatal(worked, err)
+		worked, workOneTxErr := r.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { return cause })
+		if !worked || !errors.Is(workOneTxErr, cause) {
+			t.Fatal(worked, workOneTxErr)
 		}
-		b, err := id.Status(ctx, db)
-		check(t, err)
+		b, workOneTxErr := id.Status(ctx, db)
+		check(t, workOneTxErr)
 		if b.Total != 2 || b.Failed != int64(i) || b.Pending != int64(2-i) || b.Completed != 0 || b.FinishedAt != nil {
 			t.Fatal(b)
 		}
@@ -154,8 +154,8 @@ func TestBatchRollbackAndSweep(t *testing.T) {
 	_, err = db.Exec(ctx, "ALTER TABLE grail_jobs.pending DROP CONSTRAINT no_finish")
 	check(t, err)
 	for _, want := range []int64{1, 0} {
-		n, err := SweepBatches(ctx, db, 1)
-		check(t, err)
+		n, sweepBatchesErr := SweepBatches(ctx, db, 1)
+		check(t, sweepBatchesErr)
 		if n != want {
 			t.Fatal(n, want)
 		}
@@ -205,9 +205,9 @@ func TestBatchConcurrentWriters(t *testing.T) {
 	for range 8 {
 		go func() {
 			for {
-				worked, err := q.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { return nil })
-				if err != nil || !worked {
-					results <- err
+				worked, workOneTxErr := q.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { return nil })
+				if workOneTxErr != nil || !worked {
+					results <- workOneTxErr
 					return
 				}
 			}
@@ -366,16 +366,16 @@ func TestBatchFinalClaimRacesAddition(t *testing.T) {
 	started := make(chan struct{})
 	done := make(chan error, 1)
 	go func() {
-		_, err := q.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error {
+		_, workOneTxErr := q.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error {
 			close(started)
 			return nil
 		})
-		done <- err
+		done <- workOneTxErr
 	}()
 	select {
 	case <-started:
-	case err := <-done:
-		t.Fatal("worker failed to claim first member", err)
+	case doneErr := <-done:
+		t.Fatal("worker failed to claim first member", doneErr)
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}

@@ -72,27 +72,27 @@ func TestFragmentReload(t *testing.T) {
 	store := &countedStore{Memory: cache.NewMemory[template.HTML](4096)}
 	check := func(s *view.Snapshot, f view.Fragment[sharedHelper, string], want template.HTML, writes int) {
 		t.Helper()
-		got, err := f.Cached(s, store, "key", "<&")
-		if err != nil || got != want || store.writes != writes {
-			t.Fatalf("%q, %d writes, %v", got, store.writes, err)
+		got, cachedErr := f.Cached(s, store, "key", "<&")
+		if cachedErr != nil || got != want || store.writes != writes {
+			t.Fatalf("%q, %d writes, %v", got, store.writes, cachedErr)
 		}
 	}
 	old := set.Snapshot()
 	check(old, label, "<b>&lt;&amp;</b>", 1)
 	files["items/unrelated.html.grail"].Data = []byte("ignored")
-	if err := set.Reload(files); err != nil {
-		t.Fatal(err)
+	if reloadErr := set.Reload(files); reloadErr != nil {
+		t.Fatal(reloadErr)
 	}
 	check(set.Snapshot(), label, "<b>&lt;&amp;</b>", 1)
 	files["items/_text.html.grail"].Data = []byte(`<i>{{ data }}</i>`)
-	if err := set.Reload(files); err != nil {
-		t.Fatal(err)
+	if reloadErr := set.Reload(files); reloadErr != nil {
+		t.Fatal(reloadErr)
 	}
 	check(set.Snapshot(), label, "<i>&lt;&amp;</i>", 2)
 	check(old, label, "<b>&lt;&amp;</b>", 2)
 	newer := label
 	newer.Revision = "label/v2"
-	if _, err := newer.Cached(set.Snapshot(), store, "key", "<&"); err == nil {
+	if _, cachedErr := newer.Cached(set.Snapshot(), store, "key", "<&"); cachedErr == nil {
 		t.Fatal("used undeclared helper revision")
 	}
 	next, err := view.Load(files, newer)
@@ -326,22 +326,22 @@ func TestFragmentCollection(t *testing.T) {
 	}
 	render := func(items []string, want template.HTML, writes int) {
 		t.Helper()
-		got, err := label.Collection(s, store, items, key)
-		if err != nil || want != got || store.writes != writes {
-			t.Fatalf("got %q, %v, %d writes", got, err, store.writes)
+		got, collectionErr := label.Collection(s, store, items, key)
+		if collectionErr != nil || want != got || store.writes != writes {
+			t.Fatalf("got %q, %v, %d writes", got, collectionErr, store.writes)
 		}
 	}
 	render(nil, "", 0)
 	render([]string{"<A>", "private 1", "<A>"}, "<b>&lt;A&gt;</b><b>private 1</b><b>&lt;A&gt;</b>", 1)
 	render([]string{"B", "<A>", "private 2"}, "<b>B</b><b>&lt;A&gt;</b><b>private 2</b>", 2)
 	for _, k := range []func(string) string{key, func(string) string { return "" }, nil} {
-		if got, err := label.Collection(s, store, []string{"B", ""}, k); err == nil || got != "" || store.writes != 2 {
-			t.Fatal(got, err, store.writes)
+		if got, collectionErr := label.Collection(s, store, []string{"B", ""}, k); collectionErr == nil || got != "" || store.writes != 2 {
+			t.Fatal(got, collectionErr, store.writes)
 		}
 	}
 	files["items/_text.html.grail"].Data = []byte(`<i>{{ data }}</i>`)
-	if err := set.Reload(files); err != nil {
-		t.Fatal(err)
+	if reloadErr := set.Reload(files); reloadErr != nil {
+		t.Fatal(reloadErr)
 	}
 	render([]string{"B"}, "<b>B</b>", 2)
 	got, err := label.Collection(set.Snapshot(), store, []string{"B"}, key)

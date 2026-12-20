@@ -149,8 +149,8 @@ func FuzzDisplayMarkup(f *testing.F) {
 				if tag == "pre" && a.Key == "data-language" {
 					continue
 				}
-				u, err := url.Parse(a.Val)
-				if tag != "a" || a.Key != "href" || err != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
+				u, parseErr := url.Parse(a.Val)
+				if tag != "a" || a.Key != "href" || parseErr != nil || u.Hostname() == "" || u.User != nil || (u.Scheme != "https" && u.Scheme != "http") {
 					t.Fatal(tag, a)
 				}
 			}

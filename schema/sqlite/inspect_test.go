@@ -22,15 +22,15 @@ func TestInspectManagedSavepoint(t *testing.T) {
 	ctx := t.Context()
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 		var closed *sqlite.Tx
-		_, err := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
+		_, transactionErr := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
 			closed = sp
-			_, err := sp.ExecContext(ctx, "CREATE TABLE assets(region TEXT,digest BLOB,PRIMARY KEY(region,digest)) WITHOUT ROWID")
-			if err != nil {
-				return 0, err
+			_, execErr := sp.ExecContext(ctx, "CREATE TABLE assets(region TEXT,digest BLOB,PRIMARY KEY(region,digest)) WITHOUT ROWID")
+			if execErr != nil {
+				return 0, execErr
 			}
-			tables, err := catalog.Inspect(ctx, sp)
-			if err != nil {
-				return 0, err
+			tables, execErr := catalog.Inspect(ctx, sp)
+			if execErr != nil {
+				return 0, execErr
 			}
 			if len(tables) != 1 || !tables[0].WithoutRowID || len(tables[0].Columns) != 2 {
 				t.Fatal(tables)
@@ -42,11 +42,11 @@ func TestInspectManagedSavepoint(t *testing.T) {
 			}
 			return 0, nil
 		})
-		if err != nil {
-			return 0, err
+		if transactionErr != nil {
+			return 0, transactionErr
 		}
-		if _, err := catalog.Inspect(ctx, closed); !errors.Is(err, sql.ErrTxDone) {
-			t.Fatal("closed scope", err)
+		if _, inspectErr := catalog.Inspect(ctx, closed); !errors.Is(inspectErr, sql.ErrTxDone) {
+			t.Fatal("closed scope", inspectErr)
 		}
 		return 0, nil
 	})

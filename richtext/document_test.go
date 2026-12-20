@@ -153,8 +153,8 @@ func TestInlineContext(t *testing.T) {
 		seen = append(seen, ref)
 		return "", nil
 	}
-	if _, err := doc.DisplayWith(nil, "?", render); err != nil || len(seen) != 0 {
-		t.Fatal(seen, err)
+	if _, displayWithErr := doc.DisplayWith(nil, "?", render); displayWithErr != nil || len(seen) != 0 {
+		t.Fatal(seen, displayWithErr)
 	}
 	out, err := doc.DisplayWith(map[string]string{"x": "<file>"}, "?", render)
 	want := []Inline{

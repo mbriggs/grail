@@ -34,7 +34,7 @@ func TestMultipartForms(t *testing.T) {
 		w.WriteHeader(204)
 	}), 2048)
 	first := httptest.NewRecorder()
-	handler.ServeHTTP(first, httptest.NewRequest("GET", "/", nil))
+	handler.ServeHTTP(first, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 	cookie := first.Result().Cookies()[0]
 	for _, tc := range []struct {
 		token, extra string
@@ -66,7 +66,7 @@ func TestMultipartForms(t *testing.T) {
 		}
 		file.Write(make([]byte, tc.size))
 		parts.Close()
-		r := httptest.NewRequest("POST", "/?name=ignored&_method=DELETE", &data)
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/?name=ignored&_method=DELETE", &data)
 		r.Header.Set("Content-Type", parts.FormDataContentType())
 		r.AddCookie(cookie)
 		w := httptest.NewRecorder()
@@ -154,7 +154,7 @@ func TestMultipartEdit(t *testing.T) {
 		if err := parts.Close(); err != nil {
 			t.Fatal(err)
 		}
-		r := httptest.NewRequest("POST", "/?item[active]=0", &body)
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/?item[active]=0", &body)
 		r.Header.Set("Content-Type", parts.FormDataContentType())
 		if err := r.ParseMultipartForm(1024); err != nil {
 			t.Fatal(err)
@@ -198,7 +198,7 @@ func TestUploadSlots(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	seed := httptest.NewRecorder()
-	handler.ServeHTTP(seed, httptest.NewRequest("GET", "/", nil))
+	handler.ServeHTTP(seed, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 	cookie := seed.Result().Cookies()[0]
 	send := func(path string, upload bool) int {
 		var files []webtest.File
@@ -271,7 +271,7 @@ func TestFormIDs(t *testing.T) {
 		{[]string{"9223372036854775808"}, "", nil, false},
 		{[]string{"2", "secret", "3"}, "", nil, false},
 	} {
-		r := httptest.NewRequest("POST", "/?user_ids%5B%5D=42", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/?user_ids%5B%5D=42", nil)
 		r.PostForm = url.Values{key: tc.values}
 		r.Form = url.Values{key: {"42"}}
 		if tc.file != "" {
@@ -300,7 +300,7 @@ func TestFormText(t *testing.T) {
 		{[]string{"a"}, "name", "", false},
 		{[]string{"a"}, "other", "", false},
 	} {
-		r := httptest.NewRequest("POST", "/?name=query", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/?name=query", nil)
 		r.PostForm = url.Values{"name": tc.values}
 		if tc.file != "" {
 			r.MultipartForm = &multipart.Form{File: map[string][]*multipart.FileHeader{tc.file: {{Filename: "photo"}}}}
@@ -399,7 +399,7 @@ func TestMultipartLimit(t *testing.T) {
 		w.WriteHeader(204)
 	}))
 	first := httptest.NewRecorder()
-	h.ServeHTTP(first, httptest.NewRequest("GET", "/", nil))
+	h.ServeHTTP(first, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 	check := func(r *http.Request, want int) {
 		t.Helper()
 		r.AddCookie(first.Result().Cookies()[0])
@@ -433,7 +433,7 @@ func TestMultipartLimit(t *testing.T) {
 			}
 			check(r, want)
 		}
-		r := httptest.NewRequest("POST", "/", bytes.NewReader(make([]byte, 512)))
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/", bytes.NewReader(make([]byte, 512)))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		if unknown {
 			r.ContentLength = -1
@@ -490,7 +490,7 @@ func TestMultipartAdmission(t *testing.T) {
 	if release, halt := slots.Multipart(request(), 1, nil); release != nil || halt == nil || halt(w) != nil || w.Code != 413 {
 		t.Fatal("missing default rejection for large requests")
 	}
-	reject(httptest.NewRequest("POST", "/", nil), 1024, 400)
+	reject(httptest.NewRequestWithContext(t.Context(), "POST", "/", nil), 1024, 400)
 	if release, busy := slots.Try(); busy != nil {
 		t.Fatal("rejection leaked a slot")
 	} else {
@@ -530,7 +530,7 @@ func TestSharedUploadLimit(t *testing.T) {
 }
 
 func TestJSONOrForm(t *testing.T) {
-	unprotected := httptest.NewRequest("POST", "/", strings.NewReader("{}"))
+	unprotected := httptest.NewRequestWithContext(t.Context(), "POST", "/", strings.NewReader("{}"))
 	unprotected.Header.Set("Content-Type", web.JSON)
 	if _, err := web.JSONOrForm(unprotected, ""); err == nil {
 		t.Fatal("unbounded JSON body accepted")
@@ -569,7 +569,7 @@ func TestJSONOrForm(t *testing.T) {
 		{web.JSON, `{"item":{"name":"tea"}}{}`, 400},
 		{web.JSON, strings.Repeat(" ", 2048) + "{}", 413},
 	} {
-		r := httptest.NewRequest("POST", "/?name=ignored", strings.NewReader(tc.body))
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/?name=ignored", strings.NewReader(tc.body))
 		r.ContentLength = -1
 		r.Header.Set("Content-Type", tc.media)
 		r.Header.Set("X-CSRF-Token", token)
@@ -631,7 +631,7 @@ func TestJSONOrFormEdit(t *testing.T) {
 		{"application/x-www-form-urlencoded", "item[name]=tea&version=0&item[admin]=1", 204},
 		{"application/x-www-form-urlencoded", "item[name]=tea&version=0&item[count]=bad", 422},
 	} {
-		r := httptest.NewRequest("POST", "/?version=2&item[count]=99", strings.NewReader(tc.body))
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/?version=2&item[count]=99", strings.NewReader(tc.body))
 		r.Header.Set("Content-Type", tc.media)
 		r.Header.Set("X-CSRF-Token", token)
 		client.Do(r, tc.status)
@@ -645,7 +645,7 @@ func TestJSONOrFormEdit(t *testing.T) {
 }
 
 func TestParamInt64(t *testing.T) {
-	r := httptest.NewRequest("POST", "/?version=5", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "POST", "/?version=5", nil)
 	for _, values := range [][]string{nil, {"0", "1"}, {" 0"}, {"private"}, {"9223372036854775808"}} {
 		r.PostForm = url.Values{"version": values}
 		if n, err := web.ParamInt64(r, "version"); err == nil || n != 0 || strings.Contains(err.Error(), "private") {
@@ -705,7 +705,7 @@ func TestStreamLimits(t *testing.T) {
 		{"POST", path, stream + "; charset=utf-8", 5, 413},
 	} {
 		for _, unknown := range []bool{false, true} {
-			r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(strings.Repeat("a", tc.size)))
+			r := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, strings.NewReader(strings.Repeat("a", tc.size)))
 			r.Header.Set("Content-Type", tc.media)
 			r.Header.Set("X-CSRF-Token", token)
 			if unknown {

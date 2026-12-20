@@ -58,8 +58,8 @@ func TestDiskPublication(t *testing.T) {
 		if err != nil || string(data) != "abc" {
 			t.Fatal(string(data), err)
 		}
-		if _, err := d.Root.Stat(key + "/original"); !errors.Is(err, fs.ErrNotExist) {
-			t.Fatal("visible before validation", err)
+		if _, statErr := d.Root.Stat(key + "/original"); !errors.Is(statErr, fs.ErrNotExist) {
+			t.Fatal("visible before validation", statErr)
 		}
 		ok, err := d.Publish(key, "original", strings.NewReader("xyz"), 3, nil)
 		if err != nil || !ok {

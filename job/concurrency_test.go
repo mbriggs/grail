@@ -134,7 +134,7 @@ func TestConcurrencyWorkers(t *testing.T) {
 	release := make(chan struct{})
 	for range 3 {
 		group.Go(func() {
-			worked, err := q.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ int) error {
+			worked, performOneErr := q.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ int) error {
 				arrived <- struct{}{}
 				select {
 				case <-release:
@@ -143,17 +143,17 @@ func TestConcurrencyWorkers(t *testing.T) {
 					return ctx.Err()
 				}
 			})
-			if !worked && err == nil {
-				err = errors.New("missing claim")
+			if !worked && performOneErr == nil {
+				performOneErr = errors.New("missing claim")
 			}
-			results <- err
+			results <- performOneErr
 		})
 	}
 	for range 3 {
 		select {
 		case <-arrived:
-		case err := <-results:
-			t.Fatal(err)
+		case resultsErr := <-results:
+			t.Fatal(resultsErr)
 		case <-ctx.Done():
 			t.Fatal(ctx.Err())
 		}
@@ -163,8 +163,8 @@ func TestConcurrencyWorkers(t *testing.T) {
 	if stats.Claimed != 3 || stats.Blocked != 13 {
 		t.Fatal(stats)
 	}
-	if worked, err := q.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { t.Fatal("over limit"); return nil }); worked || err != nil {
-		t.Fatal(worked, err)
+	if worked, workOneTxErr := q.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { t.Fatal("over limit"); return nil }); worked || workOneTxErr != nil {
+		t.Fatal(worked, workOneTxErr)
 	}
 	close(release)
 	group.Wait()
@@ -200,8 +200,8 @@ func TestConcurrencyExpiry(t *testing.T) {
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET reserved_until=now() WHERE slot IS NOT NULL")
 	check(t, err)
 	check(t, a.Admin().Resume(ctx, db))
-	if _, err := take(ctx, db, string(a), 0); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatal("stole live lease", err)
+	if _, takeErr := take(ctx, db, string(a), 0); !errors.Is(takeErr, pgx.ErrNoRows) {
+		t.Fatal("stole live lease", takeErr)
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now() WHERE id=$1", first.id)
 	check(t, err)
@@ -210,11 +210,11 @@ func TestConcurrencyExpiry(t *testing.T) {
 	if string(second.payload) != "1" {
 		t.Fatal(second)
 	}
-	if err := first.apply(ctx, db, resolution{}); !errors.Is(err, ErrClaimLost) {
-		t.Fatal("stale owner completed", err)
+	if applyErr := first.apply(ctx, db, resolution{}); !errors.Is(applyErr, ErrClaimLost) {
+		t.Fatal("stale owner completed", applyErr)
 	}
-	if err := first.renew(ctx, db); !errors.Is(err, ErrClaimLost) {
-		t.Fatal("stale owner renewed", err)
+	if renewErr := first.renew(ctx, db); !errors.Is(renewErr, ErrClaimLost) {
+		t.Fatal("stale owner renewed", renewErr)
 	}
 	stats, err := b.Admin().Stats(ctx, db)
 	check(t, err)
@@ -334,8 +334,8 @@ func TestConcurrencySchedulesAndRollback(t *testing.T) {
 	check(t, err)
 	var got []int
 	for range 2 {
-		_, err := q.PerformOne(ctx, db, func(_ context.Context, _ int64, i int) error { got = append(got, i); return nil })
-		check(t, err)
+		_, performOneErr := q.PerformOne(ctx, db, func(_ context.Context, _ int64, i int) error { got = append(got, i); return nil })
+		check(t, performOneErr)
 	}
 	if !slices.Equal(got, []int{3}) {
 		t.Fatal(got)

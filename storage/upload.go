@@ -48,9 +48,9 @@ func SpoolUpload(src io.Reader, filename, declaredType string, maxBytes int64) (
 		return nil, err
 	}
 	// Unlink before copying so cancellation and process exit leave no data.
-	if err := os.Remove(f.Name()); err != nil {
+	if removeErr := os.Remove(f.Name()); removeErr != nil {
 		f.Close()
-		return nil, err
+		return nil, removeErr
 	}
 	if maxBytes < math.MaxInt64 {
 		src = io.LimitReader(src, maxBytes+1)

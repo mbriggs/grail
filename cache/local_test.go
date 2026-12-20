@@ -74,8 +74,8 @@ func exerciseLocal(t *testing.T, scope, other func() cache.Local) {
 		t.Fatal(ok, err)
 	}
 	expect(local, "k", "winner")
-	if n, err := local.Increment(ctx, "k", time.Hour); n != 1 || err != nil {
-		t.Fatal(n, err)
+	if n, incrementErr := local.Increment(ctx, "k", time.Hour); n != 1 || incrementErr != nil {
+		t.Fatal(n, incrementErr)
 	}
 	expect(local, "k", "winner")
 
@@ -97,8 +97,8 @@ func exerciseLocal(t *testing.T, scope, other func() cache.Local) {
 	expect(local, "binary", "next")
 
 	check(t, local.SetMulti(ctx, map[string][]byte{"a": nil, "b": []byte("b")}, 0))
-	if n, err := other().DeleteMulti(ctx, "a", "b"); err != nil || n != 2 {
-		t.Fatal(n, err)
+	if n, deleteMultiErr := other().DeleteMulti(ctx, "a", "b"); deleteMultiErr != nil || n != 2 {
+		t.Fatal(n, deleteMultiErr)
 	}
 	values, err = local.GetMulti(ctx, "a", "b", "unknown")
 	if err != nil || len(values) != 2 || values["a"] == nil || string(values["b"]) != "b" {
@@ -128,8 +128,8 @@ func exerciseLocal(t *testing.T, scope, other func() cache.Local) {
 		t.Fatal(values, err, calls)
 	}
 	values["first"][0] = '!'
-	if _, err := other().Delete(ctx, "first"); err != nil {
-		t.Fatal(err)
+	if _, deleteErr := other().Delete(ctx, "first"); deleteErr != nil {
+		t.Fatal(deleteErr)
 	}
 	expect(local, "first", "first")
 	values, err = local.FetchVersions(ctx, map[string]string{"late": "forced"}, cache.FetchOptions{Force: true}, load)
@@ -145,20 +145,20 @@ func exerciseLocal(t *testing.T, scope, other func() cache.Local) {
 		// Replace one backend value and delete the other. Both local
 		// copies must stay visible until their own deadlines.
 		const ttl = time.Hour
-		ctx := t.Context()
+		clockCtx := t.Context()
 		view, writer := scope(), other()
 		want := func(key, value string, hit bool) {
 			t.Helper()
-			v, ok, err := view.Get(ctx, key)
+			v, ok, err := view.Get(clockCtx, key)
 			if err != nil || ok != hit || string(v) != value {
 				t.Fatalf("%s: %q hit=%v err=%v", key, v, ok, err)
 			}
 		}
-		check(t, writer.Set(ctx, "loaded", []byte("old"), ttl))
+		check(t, writer.Set(clockCtx, "loaded", []byte("old"), ttl))
 		want("loaded", "old", true)
-		check(t, view.Set(ctx, "written", nil, ttl))
-		check(t, writer.Set(ctx, "loaded", []byte("new"), 0))
-		if deleted, err := writer.Delete(ctx, "written"); err != nil || !deleted {
+		check(t, view.Set(clockCtx, "written", nil, ttl))
+		check(t, writer.Set(clockCtx, "loaded", []byte("new"), 0))
+		if deleted, err := writer.Delete(clockCtx, "written"); err != nil || !deleted {
 			t.Fatal(deleted, err)
 		}
 		time.Sleep(ttl / 2)
@@ -250,8 +250,8 @@ func TestLocalRoundTrips(t *testing.T) {
 		t.Fatal("expected two batch reads", db.calls)
 	}
 	for range 3 {
-		if ok, err := local.Exists(ctx, "absent"); err != nil || ok {
-			t.Fatal(ok, err)
+		if ok, existsErr := local.Exists(ctx, "absent"); existsErr != nil || ok {
+			t.Fatal(ok, existsErr)
 		}
 	}
 	if db.calls != 3 {

@@ -16,9 +16,9 @@ import (
 	"github.com/mbriggs/grail/storage"
 )
 
-func download(ranges ...string) *httptest.ResponseRecorder {
+func download(t testing.TB, ranges ...string) *httptest.ResponseRecorder {
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	for _, span := range ranges {
 		r.Header.Add("Range", span)
 	}
@@ -28,7 +28,7 @@ func download(ranges ...string) *httptest.ResponseRecorder {
 
 func TestDownload(t *testing.T) {
 	t.Parallel()
-	w := download("bytes=5-9")
+	w := download(t, "bytes=5-9")
 	h := w.Header()
 	disposition, params, err := mime.ParseMediaType(h.Get("Content-Disposition"))
 	if err != nil || disposition != "attachment" || params["filename"] != "é---file.html" || h.Get("Content-Type") != "application/octet-stream" ||
@@ -39,7 +39,7 @@ func TestDownload(t *testing.T) {
 		t.Fatal(w.Code, h, w.Body)
 	}
 	for _, spans := range [][]string{{"bytes=0-1", "bytes=2-3"}, {"bytes=-0"}, {"bytes="}, {"bytes=0-1,2-3"}} {
-		if w := download(spans...); w.Code != 416 || w.Body.Len() != 0 || w.Header().Get("Content-Range") != "bytes */10" {
+		if w := download(t, spans...); w.Code != 416 || w.Body.Len() != 0 || w.Header().Get("Content-Range") != "bytes */10" {
 			t.Fatal(spans, w)
 		}
 	}
@@ -62,7 +62,7 @@ func (f brokenFile) Seek(offset int64, whence int) (int64, error) {
 func TestInterruptedDownload(t *testing.T) {
 	t.Parallel()
 	w := httptest.NewRecorder()
-	r := httptest.NewRequest("GET", "/", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	r.Header.Set("Range", "bytes=5-9")
 	storage.ServeDownload(w, r, "file", brokenFile{strings.NewReader("abc")})
 	if w.Code != 416 || strings.Contains(w.Body.String(), "private") {
@@ -107,7 +107,7 @@ puts JSON.generate(ARGV.map { |span| Probe.new.run(span) })`
 	spans := []string{"bytes=5-9", "bytes=-2", "bytes=4-", "bytes=7-12", "bytes=10-", "bytes=1-2,4-5", "bytes=*/10", "bytes=", "bytes=-0"}
 	var want [][]any
 	for _, span := range spans {
-		w := download(span)
+		w := download(t, span)
 		body := ""
 		if w.Code == 206 {
 			body = w.Body.String()

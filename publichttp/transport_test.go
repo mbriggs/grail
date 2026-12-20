@@ -46,7 +46,11 @@ func TestPinnedRedirect(t *testing.T) {
 		return (&net.Dialer{}).DialContext(ctx, network, server.Listener.Addr().String())
 	}
 	client := http.Client{Timeout: 5 * time.Second, Transport: roundTrip(func(r *http.Request) (*http.Response, error) { return tr.roundTrip(r, dial) })}
-	res, err := client.Get("http://news.example:8080/article")
+	req, requestErr := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://news.example:8080/article", nil)
+	if requestErr != nil {
+		t.Fatal(requestErr)
+	}
+	res, err := client.Do(req)
 	if res != nil {
 		res.Body.Close()
 	}
@@ -142,18 +146,18 @@ func TestTricklingResponse(t *testing.T) {
 				go func() {
 					defer close(done)
 					defer b.Close()
-					req, err := http.ReadRequest(bufio.NewReader(b))
-					if err != nil {
-						t.Error(err)
+					req, readRequestErr := http.ReadRequest(bufio.NewReader(b))
+					if readRequestErr != nil {
+						t.Error(readRequestErr)
 						return
 					}
 					req.Body.Close()
-					if _, err := io.WriteString(b, prefix); err != nil {
+					if _, writeErr := io.WriteString(b, prefix); writeErr != nil {
 						return
 					}
 					for range 100 {
 						time.Sleep(100 * time.Millisecond)
-						if _, err := io.WriteString(b, "x"); err != nil {
+						if _, writeErr := io.WriteString(b, "x"); writeErr != nil {
 							return
 						}
 					}

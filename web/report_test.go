@@ -113,7 +113,7 @@ func TestFailureBoundaries(t *testing.T) {
 }
 
 func TestRouteID(t *testing.T) {
-	r := httptest.NewRequest("GET", "/?room=77", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/?room=77", nil)
 	r.SetPathValue("room", "42")
 	if room, err := PathID(r, "room"); room != 42 || err != nil {
 		t.Fatal(room, err)
@@ -310,7 +310,7 @@ func TestDirectReport(t *testing.T) {
 	handler := ReportErrors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		report.Send(r.Context(), errors.New("private failure"), report.Options{Source: "app.download", Fields: report.Fields{"route": r.URL.String()}})
 	}))
-	r := httptest.NewRequest("GET", "/private?token=private", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/private?token=private", nil)
 	w := httptest.NewRecorder()
 	RequestIDs(handler).ServeHTTP(w, r)
 	id := w.Header().Get("X-Request-ID")

@@ -202,10 +202,10 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	const queue Queue[int] = "labels"
 	mustOK(t, queue.Enqueue(ctx, db, 42))
 	page := Runner[int]{Queue: queue, Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
-	if worked, err := page.Poll(db, func(ctx context.Context, _ int64, _ int) error {
+	if worked, pollErr := page.Poll(db, func(ctx context.Context, _ int64, _ int) error {
 		return job.RunCursor(ctx, job.Step{Name: "page"}, 0, func(c *job.Cursor[int]) error { return c.Pause(1) })
-	})(ctx); !worked || err != nil {
-		t.Fatal(worked, err)
+	})(ctx); !worked || pollErr != nil {
+		t.Fatal(worked, pollErr)
 	}
 	mustOK(t, migrations.To(ctx, 9))
 	mustOK(t, migrations.Migrate(ctx))
@@ -214,114 +214,114 @@ func TestWorkerPolicyAndMigration(t *testing.T) {
 	if !unknown {
 		t.Fatal("upgrade invented submission times")
 	}
-	if err := migrations.To(ctx, 8); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
-		t.Fatal("rollback dropped cursor", err)
+	if toErr := migrations.To(ctx, 8); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
+		t.Fatal("rollback dropped cursor", toErr)
 	}
-	if n, err := queue.ClearReady(ctx, db); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, clearReadyErr := queue.ClearReady(ctx, db); clearReadyErr != nil || n != 1 {
+		t.Fatal(n, clearReadyErr)
 	}
 	mustOK(t, migrations.Migrate(ctx))
 	_, err = StartBatch(ctx, db, BatchOptions{}, nil)
 	mustOK(t, err)
-	if err := migrations.To(ctx, 7); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
-		t.Fatal("rollback dropped batch", err)
+	if toErr := migrations.To(ctx, 7); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
+		t.Fatal("rollback dropped batch", toErr)
 	}
-	if n, err := ClearBatches(ctx, db, time.Now().Add(time.Hour), 1); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, clearBatchesErr := ClearBatches(ctx, db, time.Now().Add(time.Hour), 1); clearBatchesErr != nil || n != 1 {
+		t.Fatal(n, clearBatchesErr)
 	}
 	mustOK(t, migrations.Migrate(ctx))
 	daily := Scheduler{Static: []Task{scheduleTask(t, "daily", "@daily", 9, Options{})}}
 	mustOK(t, daily.Sync(ctx, db))
-	if err := migrations.To(ctx, 6); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
-		t.Fatal("rollback dropped task", err)
+	if toErr := migrations.To(ctx, 6); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
+		t.Fatal("rollback dropped task", toErr)
 	}
 	mustOK(t, migrations.Migrate(ctx))
 	setDue(t, db, time.Unix(0, 0))
 	tick(t, daily, db, 1)
 	mustOK(t, (Scheduler{Static: []Task{}}).Sync(ctx, db))
-	if err := migrations.To(ctx, 6); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
-		t.Fatal("rollback dropped marker", err)
+	if toErr := migrations.To(ctx, 6); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
+		t.Fatal("rollback dropped marker", toErr)
 	}
-	if n, err := Queue[int]("reports").ClearReady(ctx, db); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, clearReadyErr := Queue[int]("reports").ClearReady(ctx, db); clearReadyErr != nil || n != 1 {
+		t.Fatal(n, clearReadyErr)
 	}
-	if n, err := ClearRecurring(ctx, db, time.Now(), 1); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, clearRecurringErr := ClearRecurring(ctx, db, time.Now(), 1); clearRecurringErr != nil || n != 1 {
+		t.Fatal(n, clearRecurringErr)
 	}
 	mustOK(t, migrations.Migrate(ctx))
-	if err := queue.Enqueue(ctx, db, 1); err != nil {
-		t.Fatal(err)
+	if enqueueErr := queue.Enqueue(ctx, db, 1); enqueueErr != nil {
+		t.Fatal(enqueueErr)
 	}
 	failure := errors.New("label offline")
 	handle := func(context.Context, *sqlite.Tx, int64, int) error { return failure }
 	runner := Runner[int]{Queue: queue, Attempts: 2, Wait: time.Hour}
 	poll := runner.PollTx(db, handle)
 	for attempt := 1; attempt <= 2; attempt++ {
-		if worked, err := poll(ctx); !worked || !errors.Is(err, failure) {
-			t.Fatal(worked, err)
+		if worked, pollErr := poll(ctx); !worked || !errors.Is(pollErr, failure) {
+			t.Fatal(worked, pollErr)
 		}
 		if attempt == 1 {
 			var wait int64
-			if err := db.QueryRowContext(ctx, "SELECT available_at-CAST(unixepoch('subsec')*1000 AS INTEGER) FROM grail_jobs_pending").Scan(&wait); err != nil || wait <= 0 || wait > 3600000 {
-				t.Fatal(wait, err)
+			if scanErr := db.QueryRowContext(ctx, "SELECT available_at-CAST(unixepoch('subsec')*1000 AS INTEGER) FROM grail_jobs_pending").Scan(&wait); scanErr != nil || wait <= 0 || wait > 3600000 {
+				t.Fatal(wait, scanErr)
 			}
 			expire(t, db)
 		}
 	}
 	mustOK(t, queue.Enqueue(ctx, db, 18))
 	named := Runner[int]{Queue: queue, Rules: []Rule[int]{{Name: "printer", Match: func(err error) bool { return errors.Is(err, failure) }, Wait: job.Fixed(0, 0)}}}
-	if worked, err := named.PollTx(db, handle)(ctx); !worked || !errors.Is(err, failure) {
-		t.Fatal(worked, err)
+	if worked, pollTxErr := named.PollTx(db, handle)(ctx); !worked || !errors.Is(pollTxErr, failure) {
+		t.Fatal(worked, pollTxErr)
 	}
-	if err := migrations.To(ctx, 5); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
-		t.Fatal("rollback dropped retry counters", err)
+	if toErr := migrations.To(ctx, 5); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
+		t.Fatal("rollback dropped retry counters", toErr)
 	}
 	mustOK(t, migrations.Migrate(ctx))
-	if n, err := queue.ClearReady(ctx, db); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, clearReadyErr := queue.ClearReady(ctx, db); clearReadyErr != nil || n != 1 {
+		t.Fatal(n, clearReadyErr)
 	}
-	if err := queue.EnqueueWith(ctx, db, 19, Options{Concurrency: job.Concurrency{Key: "sku"}}); err != nil {
-		t.Fatal(err)
+	if enqueueWithErr := queue.EnqueueWith(ctx, db, 19, Options{Concurrency: job.Concurrency{Key: "sku"}}); enqueueWithErr != nil {
+		t.Fatal(enqueueWithErr)
 	}
-	if err := migrations.To(ctx, 4); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
-		t.Fatal("rollback dropped concurrency", err)
+	if toErr := migrations.To(ctx, 4); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
+		t.Fatal("rollback dropped concurrency", toErr)
 	}
-	if err := migrations.Migrate(ctx); err != nil {
-		t.Fatal(err)
+	if migrateErr := migrations.Migrate(ctx); migrateErr != nil {
+		t.Fatal(migrateErr)
 	}
-	if n, err := queue.ClearReady(ctx, db); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, clearReadyErr := queue.ClearReady(ctx, db); clearReadyErr != nil || n != 1 {
+		t.Fatal(n, clearReadyErr)
 	}
-	if err := queue.EnqueueWith(ctx, db, 20, Options{Priority: -1}); err != nil {
-		t.Fatal(err)
+	if enqueueWithErr := queue.EnqueueWith(ctx, db, 20, Options{Priority: -1}); enqueueWithErr != nil {
+		t.Fatal(enqueueWithErr)
 	}
-	if err := migrations.To(ctx, 3); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
-		t.Fatal("rollback dropped priority", err)
+	if toErr := migrations.To(ctx, 3); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
+		t.Fatal("rollback dropped priority", toErr)
 	}
 	var priority int
-	if err := db.QueryRowContext(ctx, "SELECT priority FROM grail_jobs_pending WHERE failed_at IS NULL").Scan(&priority); err != nil || priority != -1 {
-		t.Fatal(priority, err)
+	if scanErr := db.QueryRowContext(ctx, "SELECT priority FROM grail_jobs_pending WHERE failed_at IS NULL").Scan(&priority); scanErr != nil || priority != -1 {
+		t.Fatal(priority, scanErr)
 	}
-	if err := migrations.Migrate(ctx); err != nil {
-		t.Fatal(err)
+	if migrateErr := migrations.Migrate(ctx); migrateErr != nil {
+		t.Fatal(migrateErr)
 	}
-	if n, err := queue.ClearReady(ctx, db); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, clearReadyErr := queue.ClearReady(ctx, db); clearReadyErr != nil || n != 1 {
+		t.Fatal(n, clearReadyErr)
 	}
-	if err := queue.Pause(ctx, db); err != nil {
-		t.Fatal(err)
+	if pauseErr := queue.Pause(ctx, db); pauseErr != nil {
+		t.Fatal(pauseErr)
 	}
-	if err := migrations.To(ctx, 1); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
-		t.Fatal("rollback resumed queue", err)
+	if toErr := migrations.To(ctx, 1); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
+		t.Fatal("rollback resumed queue", toErr)
 	}
-	if err := queue.Resume(ctx, db); err != nil {
-		t.Fatal(err)
+	if resumeErr := queue.Resume(ctx, db); resumeErr != nil {
+		t.Fatal(resumeErr)
 	}
-	if err := migrations.To(ctx, 0); err == nil || !strings.Contains(err.Error(), "CHECK constraint failed") {
-		t.Fatal("rollback must protect the parked job", err)
+	if toErr := migrations.To(ctx, 0); toErr == nil || !strings.Contains(toErr.Error(), "CHECK constraint failed") {
+		t.Fatal("rollback must protect the parked job", toErr)
 	}
-	if err := migrations.Migrate(ctx); err != nil {
-		t.Fatal(err)
+	if migrateErr := migrations.Migrate(ctx); migrateErr != nil {
+		t.Fatal(migrateErr)
 	}
 	failures, err := queue.Failures(ctx, db, 0, 1)
 	if err != nil || len(failures) != 1 || failures[0].Attempts != 2 {

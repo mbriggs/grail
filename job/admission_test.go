@@ -202,13 +202,13 @@ func TestDispatchSkipsLockedCapacity(t *testing.T) {
 	_, err = holder.Exec(ctx, "SELECT FROM grail_jobs.key_limits WHERE digest=$1 FOR UPDATE", key.digest(string(q)))
 	check(t, err)
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		n, err := q.Admin().DispatchNext(ctx, tx, 2)
-		if err != nil || n != 2 {
-			t.Fatal(n, err)
+		n, dispatchNextErr := q.Admin().DispatchNext(ctx, tx, 2)
+		if dispatchNextErr != nil || n != 2 {
+			t.Fatal(n, dispatchNextErr)
 		}
-		n, err = (Dispatcher{}).DispatchNext(ctx, tx)
-		if err != nil || n != 0 || advisoryCount(t, ctx, tx) != 0 {
-			t.Fatal(n, err)
+		n, dispatchNextErr = (Dispatcher{}).DispatchNext(ctx, tx)
+		if dispatchNextErr != nil || n != 0 || advisoryCount(t, ctx, tx) != 0 {
+			t.Fatal(n, dispatchNextErr)
 		}
 		return nil
 	}))

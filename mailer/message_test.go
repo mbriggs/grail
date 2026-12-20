@@ -139,20 +139,21 @@ func readPart(t *testing.T, contentType, encoding string, r io.Reader) decoded {
 	if strings.HasPrefix(kind, "multipart/") {
 		parts := multipart.NewReader(r, params["boundary"])
 		for {
-			p, err := parts.NextRawPart()
-			if err == io.EOF {
+			p, nextRawPartErr := parts.NextRawPart()
+			if nextRawPartErr == io.EOF {
 				break
 			}
-			if err != nil {
-				t.Fatal(err)
+			if nextRawPartErr != nil {
+				t.Fatal(nextRawPartErr)
 			}
 			child := readPart(t, p.Header.Get("Content-Type"), p.Header.Get("Content-Transfer-Encoding"), p)
 			child.filename = p.FileName()
 			child.id = p.Header.Get("Content-ID")
 			if raw := p.Header.Get("Content-Disposition"); raw != "" {
-				child.disposition, _, err = mime.ParseMediaType(raw)
-				if err != nil {
-					t.Fatal(err)
+				var parseErr error
+				child.disposition, _, parseErr = mime.ParseMediaType(raw)
+				if parseErr != nil {
+					t.Fatal(parseErr)
 				}
 			}
 			result.parts = append(result.parts, child)
@@ -163,9 +164,9 @@ func readPart(t *testing.T, contentType, encoding string, r io.Reader) decoded {
 	case "quoted-printable":
 		r = quotedprintable.NewReader(r)
 	case "base64":
-		raw, err := io.ReadAll(r)
-		if err != nil {
-			t.Fatal(err)
+		raw, readAllErr := io.ReadAll(r)
+		if readAllErr != nil {
+			t.Fatal(readAllErr)
 		}
 		for _, line := range bytes.Split(raw, []byte("\r\n")) {
 			if len(line) > 76 {

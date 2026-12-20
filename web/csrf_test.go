@@ -44,13 +44,13 @@ func TestMaskedSessionToken(t *testing.T) {
 		}
 		return w
 	}
-	first := send(httptest.NewRequest("GET", "/", nil), nil, "a", 200)
+	first := send(httptest.NewRequestWithContext(t.Context(), "GET", "/", nil), nil, "a", 200)
 	cookie := first.Result().Cookies()[0]
 	if cookie.SameSite != http.SameSiteLaxMode {
 		t.Fatal("external navigation would replace the form secret")
 	}
 	token := first.Body.String()
-	second := send(httptest.NewRequest("GET", "/", nil), cookie, "a", 200)
+	second := send(httptest.NewRequestWithContext(t.Context(), "GET", "/", nil), cookie, "a", 200)
 	if token == "" || token == cookie.Value || second.Body.String() == token || len(second.Result().Cookies()) != 0 {
 		t.Fatal("expected new mask over stable cookie")
 	}
@@ -62,7 +62,7 @@ func TestMaskedSessionToken(t *testing.T) {
 		{token, "b", "", 403}, {token, "", "", 403}, {cookie.Value, "a", "", 403},
 		{token, "a", "cross-site", 403}, {"", "a", "same-origin", 403},
 	} {
-		r := httptest.NewRequest("POST", "/", strings.NewReader(`{"_method":"DELETE"}`))
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/", strings.NewReader(`{"_method":"DELETE"}`))
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("X-CSRF-Token", test.value)
 		r.Header.Set("Sec-Fetch-Site", test.site)
@@ -71,25 +71,25 @@ func TestMaskedSessionToken(t *testing.T) {
 			t.Fatal("JSON interpreted as method override")
 		}
 	}
-	r := httptest.NewRequest("POST", "/?authenticity_token="+token, nil)
+	r := httptest.NewRequestWithContext(t.Context(), "POST", "/?authenticity_token="+token, nil)
 	send(r, cookie, "a", 403)
-	r = httptest.NewRequest("POST", "/", nil)
+	r = httptest.NewRequestWithContext(t.Context(), "POST", "/", nil)
 	r.Header.Set("Origin", "https://different.example")
 	r.Header.Set("X-CSRF-Token", token)
 	send(r, cookie, "a", 403)
-	preflight := send(httptest.NewRequest("OPTIONS", "/", nil), nil, "", 204)
+	preflight := send(httptest.NewRequestWithContext(t.Context(), "OPTIONS", "/", nil), nil, "", 204)
 	if len(preflight.Result().Cookies()) > 0 {
 		t.Fatal("preflight received cookie")
 	}
 	for _, values := range [][]string{{"DELETE", "PATCH"}, {"PUT", "PUT"}, {"", "DELETE"}} {
 		form := url.Values{"_method": values, "authenticity_token": {token}}
-		r := httptest.NewRequest("POST", "/", strings.NewReader(form.Encode()))
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/", strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		send(r, cookie, "a", 400)
 	}
 	for _, method := range []string{"PUT", "PATCH", "DELETE", "GET", "OPTIONS"} {
 		form := url.Values{"_method": {method}, "authenticity_token": {token}}
-		r := httptest.NewRequest("POST", "/", strings.NewReader(form.Encode()))
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/", strings.NewReader(form.Encode()))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		if method == "GET" || method == "OPTIONS" {
 			send(r, cookie, "a", 400)
@@ -113,8 +113,8 @@ func TestDeleteForm(t *testing.T) {
 		w.WriteHeader(204)
 	}))
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
-	r := httptest.NewRequest("DELETE", "/", strings.NewReader("reason=done&authenticity_token="+w.Body.String()))
+	h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
+	r := httptest.NewRequestWithContext(t.Context(), "DELETE", "/", strings.NewReader("reason=done&authenticity_token="+w.Body.String()))
 	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	r.AddCookie(w.Result().Cookies()[0])
 	w = httptest.NewRecorder()
@@ -139,7 +139,7 @@ func FuzzFormProtection(f *testing.F) {
 		if len(header)+len(body) > 8192 {
 			return
 		}
-		r := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(body))
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.Header.Set("X-CSRF-Token", header)
 		r.AddCookie(&http.Cookie{Name: "grail_csrf", Value: base64.RawURLEncoding.EncodeToString(secret)})
@@ -151,8 +151,8 @@ func FuzzFormProtection(f *testing.F) {
 		}), 1024).ServeHTTP(w, r)
 		form, err := url.ParseQuery(body)
 		valid := func(s string) bool {
-			b, err := base64.RawURLEncoding.DecodeString(s)
-			if err != nil || len(b) != 64 || base64.RawURLEncoding.EncodeToString(b) != s {
+			b, decodeStringErr := base64.RawURLEncoding.DecodeString(s)
+			if decodeStringErr != nil || len(b) != 64 || base64.RawURLEncoding.EncodeToString(b) != s {
 				return false
 			}
 			for i := range 32 {
@@ -185,7 +185,7 @@ func TestSessionCookie(t *testing.T) {
 		if secure {
 			origin, prefix = "https://shop.test", "__Host-"
 		}
-		r := httptest.NewRequest("GET", origin, nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", origin, nil)
 		if secure {
 			r.AddCookie(&http.Cookie{Name: "login", Value: "untrusted"})
 		}

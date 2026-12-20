@@ -104,7 +104,7 @@ func TestDevelopmentViews(t *testing.T) {
 	c.wait = func() {}
 	render := func() string {
 		w := httptest.NewRecorder()
-		web.Action(c, show.Run).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+		web.Action(c, show.Run).ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 		return w.Body.String()
 	}
 	first := views.Snapshot()
@@ -167,7 +167,7 @@ func TestDevelopmentSnapshot(t *testing.T) {
 	done := make(chan string, 1)
 	go func() {
 		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+		handler.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 		done <- w.Body.String()
 	}()
 	select {
@@ -184,7 +184,7 @@ func TestDevelopmentSnapshot(t *testing.T) {
 			w := httptest.NewRecorder()
 			next := c
 			next.wait = func() {}
-			web.Action(next, show.Run).ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+			web.Action(next, show.Run).ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 			if got := w.Body.String(); got != "b<main>b"+strings.Repeat("b<b>A&amp;B</b>", 2)+"</main>" {
 				t.Error(got)
 			}

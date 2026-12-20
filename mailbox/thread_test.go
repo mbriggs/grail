@@ -51,23 +51,23 @@ func TestTicketThread(t *testing.T) {
 			t.Fatal("missing receipt")
 		}
 		desk := ticketsMailbox{applicationMailbox{Mail: in, Tx: tx}}
-		if err := desk.storeParts(ctx, 74); err != nil {
-			return err
+		if storePartsErr := desk.storeParts(ctx, 74); storePartsErr != nil {
+			return storePartsErr
 		}
-		if _, err := tx.Exec(ctx, "INSERT INTO archive VALUES($1,$2)", receipt.ID, receipt.Source()); err != nil {
-			return err
+		if _, execErr := tx.Exec(ctx, "INSERT INTO archive VALUES($1,$2)", receipt.ID, receipt.Source()); execErr != nil {
+			return execErr
 		}
-		m, err := (mailer.Message{}).WithParent(in.Header)
-		if err != nil {
+		m, withParentErr := (mailer.Message{}).WithParent(in.Header)
+		if withParentErr != nil {
 			return ErrBounce
 		}
-		if err := replies.Enqueue(ctx, tx, response{74, m.InReplyTo, m.References}); err != nil {
-			return err
+		if enqueueErr := replies.Enqueue(ctx, tx, response{74, m.InReplyTo, m.References}); enqueueErr != nil {
+			return enqueueErr
 		}
 		return fail
 	}
-	if worked, err := router.ProcessOne(ctx, db, handle); !worked || !errors.Is(err, interrupt) {
-		t.Fatal(worked, err)
+	if worked, processOneErr := router.ProcessOne(ctx, db, handle); !worked || !errors.Is(processOneErr, interrupt) {
+		t.Fatal(worked, processOneErr)
 	}
 	var n int
 	check(db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending WHERE queue=$1", string(replies)).Scan(&n))
@@ -79,8 +79,8 @@ func TestTicketThread(t *testing.T) {
 		t.Fatal("archive survived rollback")
 	}
 	fail = nil
-	if worked, err := router.ProcessOne(ctx, db, handle); err != nil || !worked {
-		t.Fatal(worked, err)
+	if worked, processOneErr := router.ProcessOne(ctx, db, handle); processOneErr != nil || !worked {
+		t.Fatal(worked, processOneErr)
 	}
 	check(db.QueryRow(ctx, "SELECT count(*) FROM ticket_parts WHERE ticket=74 AND data='Please help'").Scan(&n))
 	if n != 1 {
@@ -95,17 +95,17 @@ func TestTicketThread(t *testing.T) {
 	send := func(ctx context.Context, tx pgx.Tx, id int64, r response) error {
 		msg := mailer.Message{From: mail.Address{Address: "desk@example.org"}, ID: "answer@example.org", Subject: "Ticket update", Body: "Fixed", InReplyTo: r.Parent, References: r.Ancestors}
 		var owner string
-		if err := tx.QueryRow(ctx, "SELECT owner FROM tickets WHERE id=$1 FOR SHARE", r.Ticket).Scan(&owner); err != nil {
-			return err
+		if scanErr := tx.QueryRow(ctx, "SELECT owner FROM tickets WHERE id=$1 FOR SHARE", r.Ticket).Scan(&owner); scanErr != nil {
+			return scanErr
 		}
 		msg.To = []mail.Address{{Address: owner}}
 		return deliveries.Capture(ctx, tx, id, msg)
 	}
-	if worked, err := replies.WorkOneTx(ctx, db, send); err != nil || !worked {
-		t.Fatal(worked, err)
+	if worked, workOneTxErr := replies.WorkOneTx(ctx, db, send); workOneTxErr != nil || !worked {
+		t.Fatal(worked, workOneTxErr)
 	}
-	if worked, err := replies.WorkOneTx(ctx, db, send); err != nil || worked {
-		t.Fatal("extra reply", worked, err)
+	if worked, workOneTxErr := replies.WorkOneTx(ctx, db, send); workOneTxErr != nil || worked {
+		t.Fatal("extra reply", worked, workOneTxErr)
 	}
 	got, err := deliveries.All(ctx, db)
 	check(err)

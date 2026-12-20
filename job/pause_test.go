@@ -33,9 +33,9 @@ func TestPauseBoundaries(t *testing.T) {
 			check(t, q.Enqueue(ctx, tx, 1))
 			runner := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{Wait: Fixed(0, 0)}}
 			worked, err := runner.WorkOneTx(ctx, tx, func(ctx context.Context, work pgx.Tx, _ int64, _ int) error {
-				err := RunCursor(ctx, Step{Name: "copy"}, 1, func(c *Cursor[int]) error {
-					if _, err := work.Exec(ctx, "INSERT INTO pages VALUES(1)"); err != nil {
-						return err
+				runCursorErr := RunCursor(ctx, Step{Name: "copy"}, 1, func(c *Cursor[int]) error {
+					if _, execErr := work.Exec(ctx, "INSERT INTO pages VALUES(1)"); execErr != nil {
+						return execErr
 					}
 					pause := c.Pause(2)
 					if mask&1 != 0 {
@@ -47,15 +47,15 @@ func TestPauseBoundaries(t *testing.T) {
 					return pause
 				})
 				if mask&2 != 0 {
-					err = fmt.Errorf("handler: %w", err)
+					runCursorErr = fmt.Errorf("handler: %w", runCursorErr)
 				}
 				if mask&16 != 0 {
-					err = errors.Join(nil, err)
+					runCursorErr = errors.Join(nil, runCursorErr)
 				}
 				if mask&4 != 0 {
-					return errors.Join(err, failure)
+					return errors.Join(runCursorErr, failure)
 				}
-				return err
+				return runCursorErr
 			})
 			var rows int
 			var progress bool

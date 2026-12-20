@@ -21,9 +21,9 @@ func (q Queue[T]) ClearReady(ctx context.Context, db sqlite.Execer) (n int64, er
 		return 0, errors.New("sqlitejob: expected a queue")
 	}
 	work := func(db sqlite.Execer) (int64, error) {
-		result, err := db.ExecContext(ctx, "DELETE"+ready+engine.NowSQL, string(q))
-		if err != nil {
-			return 0, err
+		result, execErr := db.ExecContext(ctx, "DELETE"+ready+engine.NowSQL, string(q))
+		if execErr != nil {
+			return 0, execErr
 		}
 		return result.RowsAffected()
 	}

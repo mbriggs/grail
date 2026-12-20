@@ -393,11 +393,11 @@ func TestHeartbeatLockExpiry(t *testing.T) {
 	_, err = lock.Exec(ctx, "SELECT pg_sleep_until($1)", deadline)
 	check(t, err)
 	// During the wait neither recovery path should block or take the row.
-	if n, err := PruneProcesses(ctx, db, 1); err != nil || n != 0 {
-		t.Fatalf("pruned a locked process: %d, %v", n, err)
+	if n, pruneProcessesErr := PruneProcesses(ctx, db, 1); pruneProcessesErr != nil || n != 0 {
+		t.Fatalf("pruned a locked process: %d, %v", n, pruneProcessesErr)
 	}
-	if _, err := take(ctx, db, string(q), 1); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatalf("locked job poll returned %v", err)
+	if _, takeErr := take(ctx, db, string(q), 1); !errors.Is(takeErr, pgx.ErrNoRows) {
+		t.Fatalf("locked job poll returned %v", takeErr)
 	}
 	check(t, lock.Commit(ctx))
 	wg.Wait()

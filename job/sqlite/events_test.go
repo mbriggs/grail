@@ -46,7 +46,7 @@ func TestAttemptEvents(t *testing.T) {
 				setup = "PRAGMA foreign_keys=ON; CREATE TABLE parent(id INTEGER PRIMARY KEY); CREATE TABLE child(id REFERENCES parent DEFERRABLE INITIALLY DEFERRED)"
 			}
 			if setup != "" {
-				_, err := db.Exec(setup)
+				_, err := db.ExecContext(t.Context(), setup)
 				mustOK(t, err)
 			}
 			cause := errors.New("printer")
@@ -96,7 +96,7 @@ func TestAttemptEvents(t *testing.T) {
 				t.Fatal(last)
 			}
 			var pending, failed int
-			mustOK(t, other.QueryRow("SELECT count(*),count(failed_at) FROM grail_jobs_pending").Scan(&pending, &failed))
+			mustOK(t, other.QueryRowContext(t.Context(), "SELECT count(*),count(failed_at) FROM grail_jobs_pending").Scan(&pending, &failed))
 			if (pending == 0) != (tc.want == job.Completed || tc.want == job.Discarded) || (failed == 1) != (tc.want == job.Failed) {
 				t.Fatal(pending, failed)
 			}

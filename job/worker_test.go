@@ -117,8 +117,8 @@ func TestWorkerContinuesAfterRecordedFailures(t *testing.T) {
 	}
 	var failures []error
 	w := job.Worker{Queues: []job.Poll{poll}, Interval: time.Hour, OnError: func(err error) { failures = append(failures, err) }}
-	if err := w.Run(ctx); err != nil {
-		t.Fatal(err)
+	if runErr := w.Run(ctx); runErr != nil {
+		t.Fatal(runErr)
 	}
 	if !slices.Equal(calls, []int{1, 2, 3}) || len(failures) != 2 || !errors.Is(failures[0], retry) || !errors.Is(failures[1], park) {
 		t.Fatal(calls, failures)

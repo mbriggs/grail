@@ -54,13 +54,13 @@ func ForCallbacks[T job.CallbackPayload](q Queue[T], hook Hook[Entry[T]]) Callba
 				return err
 			}
 			if !plain {
-				data, err := encode()
-				if err != nil {
-					return err
+				data, encodeErr := encode()
+				if encodeErr != nil {
+					return encodeErr
 				}
 				var changed struct{ Arguments jsontext.Value }
-				if err := json.Unmarshal(data, &changed, wirejson.Stored()); err != nil {
-					return err
+				if decodeErr := json.Unmarshal(data, &changed, wirejson.Stored()); decodeErr != nil {
+					return decodeErr
 				}
 				updated.Arguments = changed.Arguments
 			}

@@ -148,7 +148,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer reader.Wait()
 	defer ws.CloseNow()
 	if ws.Subprotocol() != Protocol {
-		if err := up.conn.SetDeadline(time.Now().Add(closeGrace)); err == nil {
+		if setDeadlineErr := up.conn.SetDeadline(time.Now().Add(closeGrace)); setDeadlineErr == nil {
 			ws.Close(websocket.StatusProtocolError, "expected "+Protocol)
 		}
 		return
@@ -163,7 +163,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// coder/websocket's write context then closes the entire socket. Bound
 	// the in-flight write on the transport so a final disconnect can follow.
 	stop := context.AfterFunc(ctx, func() {
-		if err := up.conn.SetWriteDeadline(time.Now().Add(closeGrace)); err != nil {
+		if setWriteDeadlineErr := up.conn.SetWriteDeadline(time.Now().Add(closeGrace)); setWriteDeadlineErr != nil {
 			up.conn.Close()
 		}
 	})

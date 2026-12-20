@@ -139,25 +139,25 @@ func TestPinnedEntryTree(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		s := set.Snapshot()
 		p := &products{snapshot: s, wait: func() { close(entered); <-resume }}
-		body, err := rejection.Render(s, p, r.FormValue("name"))
-		if err == nil {
-			_, err = w.Write([]byte(body))
+		body, renderErr := rejection.Render(s, p, r.FormValue("name"))
+		if renderErr == nil {
+			_, renderErr = w.Write([]byte(body))
 		}
-		done <- err
+		done <- renderErr
 	})
-	go handler.ServeHTTP(response, httptest.NewRequest("GET", "/edit?name=%3CA%3E", nil))
+	go handler.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), "GET", "/edit?name=%3CA%3E", nil))
 	select {
 	case <-entered:
-	case err := <-done:
-		t.Fatal("missed helper", err)
+	case doneErr := <-done:
+		t.Fatal("missed helper", doneErr)
 	}
 	err = set.Reload(tree("new"))
 	close(resume)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := <-done; err != nil || response.Body.String() != "old [old old <b>&lt;A&gt;</b> old &lt;A&gt;]" {
-		t.Fatal(response.Body, err)
+	if doneErr := <-done; doneErr != nil || response.Body.String() != "old [old old <b>&lt;A&gt;</b> old &lt;A&gt;]" {
+		t.Fatal(response.Body, doneErr)
 	}
 	next := set.Snapshot()
 	got, err := rejection.Render(next, &products{snapshot: next, wait: func() {}}, "<A>")

@@ -163,8 +163,8 @@ func TestSQLiteAtomicityAndLocking(t *testing.T) {
 	defer conn.Close()
 	_, err = conn.ExecContext(ctx, "BEGIN IMMEDIATE")
 	must(t, err)
-	if err := r.Migrate(ctx); !errors.Is(err, migrate.ErrLocked) {
-		t.Fatalf("lock: %v", err)
+	if migrateErr := r.Migrate(ctx); !errors.Is(migrateErr, migrate.ErrLocked) {
+		t.Fatalf("lock: %v", migrateErr)
 	}
 	_, err = conn.ExecContext(ctx, "ROLLBACK")
 	must(t, err)
@@ -260,7 +260,7 @@ func TestCopiedSQLiteRebuild(t *testing.T) {
 	files, err := r.Status(ctx)
 	must(t, err)
 	v := files[1].Version
-	if _, err := migrate.Revert(dir, 1, v); err == nil {
+	if _, revertErr := migrate.Revert(dir, 1, v); revertErr == nil {
 		t.Fatal("combined a rebuild with unrelated SQL")
 	}
 	_, err = migrate.Revert(dir, v)
@@ -347,12 +347,12 @@ func TestSQLiteReadOnlyPlanning(t *testing.T) {
 		must(t, r.Migrate(ctx))
 		other := r
 		other.Environment = "other"
-		if err := other.Migrate(ctx); err == nil || !strings.Contains(err.Error(), "environment") {
-			t.Fatalf("empty plan missed environment mismatch: %v", err)
+		if migrateErr := other.Migrate(ctx); migrateErr == nil || !strings.Contains(migrateErr.Error(), "environment") {
+			t.Fatalf("empty plan missed environment mismatch: %v", migrateErr)
 		}
 		files["2_pending.sql"] = sql("ALTER TABLE items ADD COLUMN label TEXT")
-		if err := r.Migrate(ctx); !errors.Is(err, migrate.ErrLocked) {
-			t.Fatalf("pending migration with concurrent writer: %v", err)
+		if migrateErr := r.Migrate(ctx); !errors.Is(migrateErr, migrate.ErrLocked) {
+			t.Fatalf("pending migration with concurrent writer: %v", migrateErr)
 		}
 		delete(files, "2_pending.sql")
 		_, err = conn.ExecContext(ctx, "ROLLBACK")

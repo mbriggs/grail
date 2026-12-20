@@ -92,7 +92,7 @@ func TestDispatchEmbedding(t *testing.T) {
 	type app struct{ web.Controller }
 	type products struct{ *app }
 	type nested struct{ products }
-	r := httptest.NewRequest(http.MethodGet, "/products", nil)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/products", nil)
 	t.Run("shared parent", func(t *testing.T) {
 		base := nested{products{new(app)}}
 		called := false
@@ -259,7 +259,7 @@ func TestPartialFromPageHelperAndAction(t *testing.T) {
 	}
 	set := Must(view.Load(files, view.Entry[*inbox, string]("messages.html.grail"), badge))
 	for _, path := range []string{"/badge", "/messages"} {
-		r := httptest.NewRequest("GET", "https://shop.test"+path, nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "https://shop.test"+path, nil)
 		w := httptest.NewRecorder()
 		err := web.Dispatch(w, r, inbox{views: set.Snapshot()}, (*inbox).Open)
 		want := "<b>shop.test &lt;new&gt;</b>"

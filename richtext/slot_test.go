@@ -78,8 +78,8 @@ func TestTrixFigure(t *testing.T) {
 		if ids := doc.References(); err != nil || len(ids) != 1 || ids[0] != tc.id {
 			t.Fatalf("%s: %q %v", tc.payload, ids, err)
 		}
-		if plain, err := Parse(input); err != nil || plain != (Content{}) {
-			t.Fatal(plain, err)
+		if plain, parseErr := Parse(input); parseErr != nil || plain != (Content{}) {
+			t.Fatal(plain, parseErr)
 		}
 		want := "missing"
 		if tc.id != "" {

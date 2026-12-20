@@ -127,16 +127,16 @@ func start(ctx context.Context, tx *sqlite.Tx, opts BatchOptions, add func(*sqli
 		return 0, err
 	}
 	var id job.BatchID
-	if err := tx.QueryRowContext(ctx, "INSERT INTO grail_jobs_batches(description,metadata,callbacks,environment) VALUES(?,?,?,?) RETURNING id", opts.Description, meta, data, env).Scan(&id); err != nil {
-		return 0, err
+	if scanErr := tx.QueryRowContext(ctx, "INSERT INTO grail_jobs_batches(description,metadata,callbacks,environment) VALUES(?,?,?,?) RETURNING id", opts.Description, meta, data, env).Scan(&id); scanErr != nil {
+		return 0, scanErr
 	}
 	if add != nil {
-		if err := add(tx, id); err != nil {
-			return 0, err
+		if addErr := add(tx, id); addErr != nil {
+			return 0, addErr
 		}
 	}
-	if _, err := tx.ExecContext(ctx, "UPDATE grail_jobs_batches SET started_at="+engine.NowSQL+",retry_at="+engine.NowSQL+" WHERE id=?", id); err != nil {
-		return 0, err
+	if _, execErr := tx.ExecContext(ctx, "UPDATE grail_jobs_batches SET started_at="+engine.NowSQL+",retry_at="+engine.NowSQL+" WHERE id=?", id); execErr != nil {
+		return 0, execErr
 	}
 	_, err = finish(ctx, tx, id)
 	return id, err
@@ -307,8 +307,8 @@ func BatchStatus(ctx context.Context, db sqlite.DB, id job.BatchID) (job.BatchSt
 	}
 	defer rows.Close()
 	if !rows.Next() {
-		if err := rows.Err(); err != nil {
-			return b, err
+		if rowsErr := rows.Err(); rowsErr != nil {
+			return b, rowsErr
 		}
 		return b, sql.ErrNoRows
 	}

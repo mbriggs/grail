@@ -51,7 +51,10 @@ func TestRecurringClaims(t *testing.T) {
 	s := Scheduler{CatchUp: true, Static: []Task{task}}
 	check(t, s.Sync(ctx, db))
 	at := time.Date(2025, 1, 1, 9, 0, 0, 0, time.UTC)
-	reset := func() { _, err := db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=$1", at); check(t, err) }
+	reset := func() {
+		_, execErr := db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=$1", at)
+		check(t, execErr)
+	}
 	reset()
 	check(t, s.Sync(ctx, db))
 	tx, err := db.Begin(ctx)

@@ -80,14 +80,14 @@ func TestCaptureUpgrade(t *testing.T) {
 	check(capture(3, empty))
 	check(r.To(ctx, 2))
 	check(r.Migrate(ctx))
-	if err := capture(1, mailer.Message{To: plain.To, Attachments: []mailer.Attachment{{Name: "bad\xff"}}}); err == nil {
+	if captureErr := capture(1, mailer.Message{To: plain.To, Attachments: []mailer.Attachment{{Name: "bad\xff"}}}); captureErr == nil {
 		t.Fatal("lossy attachment name")
 	}
 	check(capture(1, rich))
 	check(capture(1, plain))
 	check(r.To(ctx, 2))
-	if err := r.Rollback(ctx, 1); err == nil || !strings.Contains(err.Error(), "rich deliveries") {
-		t.Fatal(err)
+	if rollbackErr := r.Rollback(ctx, 1); rollbackErr == nil || !strings.Contains(rollbackErr.Error(), "rich deliveries") {
+		t.Fatal(rollbackErr)
 	}
 	check(r.Migrate(ctx))
 	got, err := deliveries.All(ctx, db)

@@ -85,9 +85,9 @@ func ticketDesk(db record.DB, agent int64) http.HandlerFunc {
 			return
 		}
 		if id := r.PathValue("id"); id != "" {
-			data, err := ticketImage(r.Context(), db, agent, ticket, "cid:"+id)
-			if err != nil {
-				ticketFailure(w, r, err)
+			data, ticketImageErr := ticketImage(r.Context(), db, agent, ticket, "cid:"+id)
+			if ticketImageErr != nil {
+				ticketFailure(w, r, ticketImageErr)
 				return
 			}
 			preview := storage.Thumbnail(data, 640, 480)

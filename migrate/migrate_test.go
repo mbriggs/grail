@@ -153,8 +153,8 @@ func TestLock(t *testing.T) {
 	_, err := conn.Exec(ctx, "SELECT pg_advisory_lock(715230441995)")
 	must(t, err)
 	r := migrate.Runner{URL: raw, Sources: []fs.FS{fstest.MapFS{"1_a.sql": sql("CREATE TABLE a(id int)")}}}
-	if err := r.Migrate(ctx); !errors.Is(err, migrate.ErrLocked) {
-		t.Fatalf("lock: %v", err)
+	if migrateErr := r.Migrate(ctx); !errors.Is(migrateErr, migrate.ErrLocked) {
+		t.Fatalf("lock: %v", migrateErr)
 	}
 	_, err = conn.Exec(ctx, "SELECT pg_advisory_unlock_all()")
 	must(t, err)

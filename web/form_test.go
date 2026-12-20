@@ -307,14 +307,14 @@ func TestControllerSubmissions(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if got, err := c.FormFor(f); err != nil || got != submission {
-				t.Fatal("bound form target changed", got, err)
+			if got, formForErr := c.FormFor(f); formForErr != nil || got != submission {
+				t.Fatal("bound form target changed", got, formForErr)
 			}
 			type editor struct{ web.FormTarget }
 			edit := editor{web.Paths("/items").Form(id)}
 			edit.Action += "?locale=fr-CA"
-			if got, err := c.FormFor(edit); err != nil || got.Action != submission.Action+"?locale=fr-CA" || got.Hidden != submission.Hidden {
-				t.Fatal("custom editor lost its target or method", got, err)
+			if got, formForErr := c.FormFor(edit); formForErr != nil || got.Action != submission.Action+"?locale=fr-CA" || got.Hidden != submission.Hidden {
+				t.Fatal("custom editor lost its target or method", got, formForErr)
 			}
 			upload, err := submission.WithFiles()
 			if err != nil || !upload.Multipart || submission.Multipart || upload.Action != submission.Action || upload.Hidden != submission.Hidden || upload.Method != submission.Method {
@@ -335,7 +335,7 @@ func TestControllerSubmissions(t *testing.T) {
 		w.WriteHeader(http.StatusNoContent)
 	}))
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest("GET", "/items", nil))
+	h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", "/items", nil))
 	if w.Code != http.StatusNoContent {
 		t.Fatal(w.Code)
 	}
@@ -553,7 +553,7 @@ end)
 		t.Fatal(err, string(out))
 	}
 	for i, body := range bodies {
-		r := httptest.NewRequest("POST", "/?user_ids%5B%5D=42", strings.NewReader(body))
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/?user_ids%5B%5D=42", strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		if err := r.ParseForm(); err != nil {
 			t.Fatal(err)
@@ -578,7 +578,7 @@ func TestBoundEmptySubmission(t *testing.T) {
 	}
 	const title = model.Field[item, string]("title")
 	const count = model.Field[item, int32]("count")
-	r := httptest.NewRequest("POST", "/items?item[title]=query&item[count]=3", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "POST", "/items?item[title]=query&item[count]=3", nil)
 	r.Form = r.URL.Query()
 	f := web.Bind(params.Permit(title, count).Must(), "/items", 0, r)
 	if got := web.Text(&f, title, "Title", "old"); got != "" {

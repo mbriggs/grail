@@ -82,7 +82,7 @@ func TestRecurringClaims(t *testing.T) {
 		}
 	}
 	var stored int64
-	mustOK(t, db.QueryRow("SELECT job_id FROM grail_jobs_recurring_executions").Scan(&stored))
+	mustOK(t, db.QueryRowContext(t.Context(), "SELECT job_id FROM grail_jobs_recurring_executions").Scan(&stored))
 	if stored != id {
 		t.Fatal(stored, id)
 	}
@@ -92,8 +92,8 @@ func TestRecurringClaims(t *testing.T) {
 		t.Fatal(tasks)
 	}
 	cutoff := at.Add(time.Millisecond)
-	if n, err := ClearRecurring(ctx, db, cutoff, 1); n != 0 || err != nil {
-		t.Fatal(n, err)
+	if n, clearRecurringErr := ClearRecurring(ctx, db, cutoff, 1); n != 0 || clearRecurringErr != nil {
+		t.Fatal(n, clearRecurringErr)
 	}
 	c, err := Queue[int]("reports").ClearReady(ctx, db)
 	if c != 1 || err != nil {

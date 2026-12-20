@@ -130,8 +130,8 @@ func TestConcurrencyExpiry(t *testing.T) {
 	}
 	expireHolder()
 	mustOK(t, a.Resume(ctx, db))
-	if _, err := engine.Take(ctx, db, string(a)); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatal("stole live lease", err)
+	if _, takeErr := engine.Take(ctx, db, string(a)); !errors.Is(takeErr, sql.ErrNoRows) {
+		t.Fatal("stole live lease", takeErr)
 	}
 	_, err = db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=1 WHERE id=?", first.ID)
 	mustOK(t, err)

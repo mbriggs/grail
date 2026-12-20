@@ -16,7 +16,7 @@ func TestScriptPolicy(t *testing.T) {
 	const base = "object-src 'none'; base-uri 'self'; script-src "
 	const blocked = base + "'none'; worker-src 'none'"
 	for _, host := range []string{"app.example", "app.example:8443", "localhost:3000", "127.0.0.1:8080", "app.example"} {
-		r := httptest.NewRequest("GET", "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 		r.Host = host
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)
@@ -26,7 +26,7 @@ func TestScriptPolicy(t *testing.T) {
 		}
 	}
 	for _, host := range []string{"", "*", "a:*", "a;b", "a b", "a,b", "a/b", "a:1\r\nX: a", "a@b", "https:", "[::1]"} {
-		r := httptest.NewRequest("GET", "/", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 		r.Host = host
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)

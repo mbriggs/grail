@@ -85,7 +85,7 @@ func TestButtonTo(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			}))
 			w := httptest.NewRecorder()
-			handler.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+			handler.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
 			f := parseButton(t, w.Body.String())
 			if f.action != action || f.label != label {
 				t.Fatal(f)
@@ -103,7 +103,7 @@ func TestButtonTo(t *testing.T) {
 					t.Fatal(f)
 				}
 			}
-			r := httptest.NewRequest(f.method, f.action, strings.NewReader(f.values.Encode()))
+			r := httptest.NewRequestWithContext(t.Context(), f.method, f.action, strings.NewReader(f.values.Encode()))
 			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			r.AddCookie(w.Result().Cookies()[0])
 			w = httptest.NewRecorder()

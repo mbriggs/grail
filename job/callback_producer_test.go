@@ -46,16 +46,16 @@ func TestCallbackProducerPair(t *testing.T) {
 			t.Fatal(e)
 		}
 		check(t, record.AfterCommit(tx, func() { commits++ }))
-		_, err := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", e.Value.ID)
-		if err != nil {
-			return err
+		_, execErr := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", e.Value.ID)
+		if execErr != nil {
+			return execErr
 		}
 		e.Value.Arguments = "updated"
 		e.Value.ID = 999
 		e.Options.Priority = -3
 		e.Options.At = at
-		if err := next(ctx); err != nil {
-			return err
+		if nextErr := next(ctx); nextErr != nil {
+			return nextErr
 		}
 		if fail {
 			return cause
@@ -118,8 +118,8 @@ func TestCallbackProducerVeto(t *testing.T) {
 		if e.Value.ID != id || e.Value.Completed != 1 {
 			t.Fatal(e)
 		}
-		_, err := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", id)
-		return err
+		_, execErr := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", id)
+		return execErr
 	}}))
 	worked, err := poll(ctx)
 	check(t, err)
@@ -171,8 +171,8 @@ func TestCallbackProducerUpgrade(t *testing.T) {
 	_, err := StartBatch(ctx, db, opts, nil)
 	check(t, err)
 	refuseUninstall(t, db)
-	if worked, err := BatchCallbacks(db)(ctx); !worked || err == nil {
-		t.Fatal(worked, err)
+	if worked, batchCallbacksErr := BatchCallbacks(db)(ctx); !worked || batchCallbacksErr == nil {
+		t.Fatal(worked, batchCallbacksErr)
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.batches SET callback_attempt=NULL")
 	check(t, err)
@@ -189,8 +189,8 @@ func TestCallbackProducerRollbackAndPanic(t *testing.T) {
 	check(t, err)
 	panicNow := false
 	p := ForCallbacks(Producer[BatchResult]{Queue: "finish", AroundEnqueue: func(ctx context.Context, _ pgx.Tx, _ *Entry[BatchResult], next Next) error {
-		if err := next(ctx); err != nil {
-			return err
+		if nextErr := next(ctx); nextErr != nil {
+			return nextErr
 		}
 		if panicNow {
 			panic("application data")
@@ -295,16 +295,16 @@ func TestCallbackSerialization(t *testing.T) {
 	check(t, err)
 	conflict := true
 	p := Producer[BatchResult]{Queue: "finish", AroundEnqueue: func(ctx context.Context, tx pgx.Tx, _ *Entry[BatchResult], next Next) error {
-		if err := next(ctx); err != nil {
-			return err
+		if nextErr := next(ctx); nextErr != nil {
+			return nextErr
 		}
 		if conflict {
-			if _, err := db.Exec(ctx, "UPDATE totals SET n=n+1"); err != nil {
-				return err
+			if _, execErr := db.Exec(ctx, "UPDATE totals SET n=n+1"); execErr != nil {
+				return execErr
 			}
 		}
-		_, err := tx.Exec(ctx, "UPDATE totals SET n=n+1")
-		return err
+		_, opErr := tx.Exec(ctx, "UPDATE totals SET n=n+1")
+		return opErr
 	}}
 	poll := BatchCallbacks(conn, ForCallbacks(p))
 	worked, err := poll(ctx)

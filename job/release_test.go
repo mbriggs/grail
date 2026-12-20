@@ -28,9 +28,9 @@ func TestReleaseBlocked(t *testing.T) {
 	check(t, err)
 	observed, events := captureEvents(t)
 	for _, want := range []bool{true, false} {
-		got, err := a.Admin().ReleaseBlocked(observed, db, key)
-		if err != nil || got != want {
-			t.Fatal(got, err)
+		got, releaseBlockedErr := a.Admin().ReleaseBlocked(observed, db, key)
+		if releaseBlockedErr != nil || got != want {
+			t.Fatal(got, releaseBlockedErr)
 		}
 	}
 	checkKinds(t, *events, ReleaseBlocked, ReleaseBlocked)
@@ -43,7 +43,7 @@ func TestReleaseBlocked(t *testing.T) {
 	if strings.Contains(buf.String(), key.Key) || strings.Contains(buf.String(), promoted.ConcurrencyDigest) || !strings.Contains(buf.String(), `"released":true`) {
 		t.Fatal(buf.String())
 	}
-	claim, err := take(ctx, db, string(b), 0)
+	leased, err := take(ctx, db, string(b), 0)
 	check(t, err)
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET reserved_until=now() WHERE slot IS NOT NULL")
 	check(t, err)
@@ -53,7 +53,7 @@ func TestReleaseBlocked(t *testing.T) {
 	if ok, err := a.Admin().ReleaseBlocked(observed, db, key); ok || err != nil {
 		t.Fatal("stole live lease", ok, err)
 	}
-	check(t, claim.apply(ctx, db, resolution{}))
+	check(t, leased.apply(ctx, db, resolution{}))
 }
 
 func TestReleaseMissedPromotion(t *testing.T) {
@@ -70,11 +70,11 @@ func TestReleaseMissedPromotion(t *testing.T) {
 	defer holder.Rollback(context.Background())
 	_, err = holder.Exec(ctx, "SELECT id FROM grail_jobs.pending WHERE blocked FOR UPDATE")
 	check(t, err)
-	if n, err := q.Admin().ClearReady(ctx, db); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, clearReadyErr := q.Admin().ClearReady(ctx, db); clearReadyErr != nil || n != 1 {
+		t.Fatal(n, clearReadyErr)
 	}
-	if n, err := SweepBlocked(ctx, db, 1); err != nil || n != 0 {
-		t.Fatal(n, err)
+	if n, sweepBlockedErr := SweepBlocked(ctx, db, 1); sweepBlockedErr != nil || n != 0 {
+		t.Fatal(n, sweepBlockedErr)
 	}
 	check(t, holder.Rollback(ctx))
 	stats, err := q.Admin().Stats(ctx, db)
@@ -86,8 +86,8 @@ func TestReleaseMissedPromotion(t *testing.T) {
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer tx.Rollback(context.Background())
-	if n, err := SweepBlocked(observed, tx, 5); n != 1 || err != nil {
-		t.Fatal(n, err)
+	if n, sweepBlockedErr := SweepBlocked(observed, tx, 5); n != 1 || sweepBlockedErr != nil {
+		t.Fatal(n, sweepBlockedErr)
 	}
 	check(t, tx.Rollback(ctx))
 	checkKinds(t, *events, ReleaseBlocked, ReleaseManyBlocked)
@@ -168,7 +168,7 @@ func TestReleaseUpgrade(t *testing.T) {
 	defer tx.Rollback(ctx)
 	_, err = tx.Exec(ctx, "DROP FUNCTION grail_jobs.try_release(bytea)")
 	check(t, err)
-	if _, err := SweepBlocked(ctx, tx, 1); err == nil {
+	if _, sweepBlockedErr := SweepBlocked(ctx, tx, 1); sweepBlockedErr == nil {
 		t.Fatal("missing migration")
 	}
 	checkKinds(t, *events, ReleaseManyBlocked)
@@ -181,8 +181,8 @@ func TestReleaseUpgrade(t *testing.T) {
 		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, Options{Concurrency: Concurrency{Key: "q"}})
 	}))
 	upgradeCycle(t, db, nil)
-	if n, err := q.Admin().ClearReady(ctx, db); n != 1 || err != nil {
-		t.Fatal(n, err)
+	if n, clearReadyErr := q.Admin().ClearReady(ctx, db); n != 1 || clearReadyErr != nil {
+		t.Fatal(n, clearReadyErr)
 	}
 	stats, err := q.Admin().Stats(ctx, db)
 	if err != nil || stats.Ready != 1 || stats.Blocked != 0 {

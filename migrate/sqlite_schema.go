@@ -47,15 +47,15 @@ func (r Runner) sqliteDump(ctx context.Context, path string, onlyInitialized boo
 		var out bytes.Buffer
 		for rows.Next() {
 			var ddl string
-			if err := rows.Scan(&ddl); err != nil {
-				return err
+			if scanErr := rows.Scan(&ddl); scanErr != nil {
+				return scanErr
 			}
 			// Keep the terminator clear of a trailing line comment. SQLite
 			// can retain that separating newline in sqlite_schema on load.
 			fmt.Fprintf(&out, "%s\n;\n", strings.TrimRight(ddl, "\r\n"))
 		}
-		if err := rows.Err(); err != nil {
-			return err
+		if rowsErr := rows.Err(); rowsErr != nil {
+			return rowsErr
 		}
 		versions, err := sqliteVersions(ctx, c)
 		if err != nil {

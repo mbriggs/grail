@@ -143,9 +143,9 @@ func TestLayoutReload(t *testing.T) {
 	result := make(chan string, 1)
 	go func() {
 		c := &storiesController{wait: func() { close(entered); <-resume }}
-		body, err := story.Render(set.Snapshot(), c, nil)
-		if err != nil {
-			result <- err.Error()
+		body, renderErr := story.Render(set.Snapshot(), c, nil)
+		if renderErr != nil {
+			result <- renderErr.Error()
 			return
 		}
 		result <- string(body)
@@ -161,11 +161,11 @@ func TestLayoutReload(t *testing.T) {
 	files[path] = &fstest.MapFile{Data: []byte(`{{ view.Section("head") }}:{{ data }}`)}
 	// A failed read during replacement must leave the whole tree intact.
 	old := set.Snapshot()
-	if err := set.Reload(faultyLayout{files}); !errors.Is(err, fs.ErrPermission) || set.Snapshot() != old {
-		t.Fatalf("failed layout read published a replacement or lost the cause: %v", err)
+	if reloadErr := set.Reload(faultyLayout{files}); !errors.Is(reloadErr, fs.ErrPermission) || set.Snapshot() != old {
+		t.Fatalf("failed layout read published a replacement or lost the cause: %v", reloadErr)
 	}
-	if err := set.Reload(files); err != nil {
-		t.Fatal(err)
+	if reloadErr := set.Reload(files); reloadErr != nil {
+		t.Fatal(reloadErr)
 	}
 	// Complete a new request while the old request still owns its head slot.
 	body, err := story.Render(set.Snapshot(), &storiesController{}, nil)
@@ -179,7 +179,7 @@ func TestLayoutReload(t *testing.T) {
 	last := set.Snapshot()
 	for _, broken := range []string{`{{ view.Missing }}`, `{% if %}`, `<a href="`} {
 		files[path].Data = []byte(broken)
-		if err := set.Reload(files); err == nil || set.Snapshot() != last {
+		if reloadErr := set.Reload(files); reloadErr == nil || set.Snapshot() != last {
 			t.Fatalf("accepted %q", broken)
 		}
 	}
@@ -188,8 +188,8 @@ func TestLayoutReload(t *testing.T) {
 		t.Fatal(body, err)
 	}
 	delete(files, path)
-	if err := set.Reload(files); err != nil {
-		t.Fatal(err)
+	if reloadErr := set.Reload(files); reloadErr != nil {
+		t.Fatal(reloadErr)
 	}
 	body, err = story.Render(set.Snapshot(), &storiesController{}, nil)
 	if err != nil || body != "<title>App</title>newnew" {
@@ -223,7 +223,7 @@ func TestLayoutFailure(t *testing.T) {
 		t.Run(fmt.Sprintf("direct=%t", direct), func(t *testing.T) {
 			for _, fail := range []bool{true, false} {
 				w := httptest.NewRecorder()
-				req := httptest.NewRequest("GET", "/", nil)
+				req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 				err := web.Dispatch(w, req, storiesController{}, func(c *storiesController, _ context.Context) (web.Response, error) {
 					var input []contribution
 					if fail {

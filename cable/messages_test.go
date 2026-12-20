@@ -48,7 +48,7 @@ func exercise(t *testing.T, db logStore) {
 	check(t, err)
 	defer sub.Close()
 	data := bytes.Repeat([]byte{0, 1, 255}, 10000)
-	if err := db.BroadcastBatch(ctx, []cable.Broadcast{{Topic: topic}, {Topic: ""}}); err == nil {
+	if broadcastBatchErr := db.BroadcastBatch(ctx, []cable.Broadcast{{Topic: topic}, {Topic: ""}}); broadcastBatchErr == nil {
 		t.Fatal("accepted invalid batch")
 	}
 	check(t, db.BroadcastBatch(ctx, []cable.Broadcast{
@@ -56,13 +56,13 @@ func exercise(t *testing.T, db logStore) {
 		{Topic: "other", Payload: []byte("no")},
 		{Topic: topic}, {Topic: topic, Payload: data},
 	}))
-	if n, err := db.Head(ctx, "other"); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, headErr := db.Head(ctx, "other"); headErr != nil || n != 1 {
+		t.Fatal(n, headErr)
 	}
 	for i, want := range [][]byte{data, nil, data} {
-		msg, err := sub.Next(ctx)
-		if err != nil || msg.Position != int64(i+2) || !bytes.Equal(msg.Payload, want) {
-			t.Fatal(msg.Position, len(msg.Payload), err)
+		msg, nextErr := sub.Next(ctx)
+		if nextErr != nil || msg.Position != int64(i+2) || !bytes.Equal(msg.Payload, want) {
+			t.Fatal(msg.Position, len(msg.Payload), nextErr)
 		}
 	}
 	resume, err := stream.Resume(topic, 2)
@@ -106,7 +106,7 @@ func TestSQLiteLog(t *testing.T) {
 	db, err := sql.Open("sqlite", path)
 	check(t, err)
 	defer db.Close()
-	tx, err := db.Begin()
+	tx, err := db.BeginTx(t.Context(), nil)
 	check(t, err)
 	_, err = (cable.SQLite{DB: tx}).Broadcast(t.Context(), "café '🍵", nil)
 	check(t, err)
@@ -144,12 +144,12 @@ func TestPostgresCommitOrdering(t *testing.T) {
 	defer tx.Rollback(ctx)
 	_, err = (cable.Postgres{DB: tx}).Broadcast(ctx, "room", []byte("first"))
 	check(t, err)
-	if n, err := log.Head(ctx, "room"); err != nil || n != 0 {
-		t.Fatal(n, err)
+	if n, headErr := log.Head(ctx, "room"); headErr != nil || n != 0 {
+		t.Fatal(n, headErr)
 	}
 	// A different topic must remain writable even while the first is locked.
-	if n, err := log.Broadcast(ctx, "another", nil); n != 1 || err != nil {
-		t.Fatal(n, err)
+	if n, broadcastErr := log.Broadcast(ctx, "another", nil); n != 1 || broadcastErr != nil {
+		t.Fatal(n, broadcastErr)
 	}
 	contender, err := db.Begin(ctx)
 	check(t, err)
@@ -280,11 +280,11 @@ func TestSharedPostgresNotification(t *testing.T) {
 	defer sub.Close()
 	done := make(chan error, 1)
 	go func() {
-		m, err := sub.Next(ctx)
-		if err == nil && (m.Position != 1 || string(m.Payload) != "hello") {
-			err = errors.New("unexpected delivery")
+		m, nextErr := sub.Next(ctx)
+		if nextErr == nil && (m.Position != 1 || string(m.Payload) != "hello") {
+			nextErr = errors.New("unexpected delivery")
 		}
-		done <- err
+		done <- nextErr
 	}()
 	select {
 	case <-p.empty:
@@ -365,12 +365,12 @@ func TestSQLiteLargeBroadcast(t *testing.T) {
 	_, err = db.ExecContext(ctx, `CREATE TRIGGER reject_last BEFORE INSERT ON grail_cable_messages
  WHEN NEW.topic='last' BEGIN SELECT RAISE(ABORT,'last insert rejected'); END`)
 	check(t, err)
-	if err := log.BroadcastBatch(ctx, batch); err == nil || !strings.Contains(err.Error(), "last insert rejected") {
-		t.Fatalf("expected failure on last insert, got %v", err)
+	if broadcastBatchErr := log.BroadcastBatch(ctx, batch); broadcastBatchErr == nil || !strings.Contains(broadcastBatchErr.Error(), "last insert rejected") {
+		t.Fatalf("expected failure on last insert, got %v", broadcastBatchErr)
 	}
 	for key, n := range map[string]int64{topic: 1, "other": 0, "last": 0} {
-		if got, err := log.Head(ctx, key); err != nil || got != n {
-			t.Fatalf("head %q = %d, want %d: %v", key, got, n, err)
+		if got, headErr := log.Head(ctx, key); headErr != nil || got != n {
+			t.Fatalf("head %q = %d, want %d: %v", key, got, n, headErr)
 		}
 	}
 	_, err = db.ExecContext(ctx, "DROP TRIGGER reject_last")
@@ -582,13 +582,13 @@ func TestSQLiteTrimBoundary(t *testing.T) {
 	log := cable.SQLite{DB: db}
 	check(t, log.BroadcastBatch(ctx, expiryBatch))
 	t.Run("idle with active writer", func(t *testing.T) {
-		tx, err := db.BeginTx(ctx, nil)
-		check(t, err)
+		tx, beginTxErr := db.BeginTx(ctx, nil)
+		check(t, beginTxErr)
 		defer tx.Rollback()
-		_, err = (cable.SQLite{DB: tx}).Broadcast(ctx, "fresh", nil)
-		check(t, err)
-		if n, err := log.TrimOlderThan(ctx, 24*time.Hour, 500); err != nil || n != 0 {
-			t.Fatalf("idle sweep removed %d rows: %v", n, err)
+		_, broadcastErr := (cable.SQLite{DB: tx}).Broadcast(ctx, "fresh", nil)
+		check(t, broadcastErr)
+		if n, trimOlderThanErr := log.TrimOlderThan(ctx, 24*time.Hour, 500); trimOlderThanErr != nil || n != 0 {
+			t.Fatalf("idle sweep removed %d rows: %v", n, trimOlderThanErr)
 		}
 	})
 	var ms int64
@@ -625,16 +625,16 @@ func trimAge(t *testing.T, store interface {
 	check(t, err)
 	log := store.Encrypted(e)
 	for range 4 {
-		_, err := log.Broadcast(ctx, "retained", nil)
-		check(t, err)
+		_, broadcastErr := log.Broadcast(ctx, "retained", nil)
+		check(t, broadcastErr)
 	}
 	check(t, expire())
-	if _, err := log.TrimOlderThan(ctx, 0, 2); err == nil {
+	if _, trimOlderThanErr := log.TrimOlderThan(ctx, 0, 2); trimOlderThanErr == nil {
 		t.Fatal("accepted zero retention")
 	}
 	const age = 24 * time.Hour
-	if n, err := log.TrimOlderThan(ctx, age, 2); err != nil || n != 2 {
-		t.Fatal("first trim page", n, err)
+	if n, trimOlderThanErr := log.TrimOlderThan(ctx, age, 2); trimOlderThanErr != nil || n != 2 {
+		t.Fatal("first trim page", n, trimOlderThanErr)
 	}
 	remaining, err := log.Read(ctx, "retained", 2, 2)
 	if err != nil || len(remaining) != 2 {
@@ -644,11 +644,11 @@ func trimAge(t *testing.T, store interface {
 	check(t, err)
 	check(t, w.Enqueue("retained", []byte("fresh")))
 	check(t, w.Close(ctx))
-	if n, err := log.TrimOlderThan(ctx, age, 2); err != nil || n != 0 {
-		t.Fatal("writer left expired rows", n, err)
+	if n, trimOlderThanErr := log.TrimOlderThan(ctx, age, 2); trimOlderThanErr != nil || n != 0 {
+		t.Fatal("writer left expired rows", n, trimOlderThanErr)
 	}
-	if _, err := log.Read(ctx, "retained", 3, 2); !errors.Is(err, cable.ErrGap) {
-		t.Fatal("expected gap at position 4", err)
+	if _, readErr := log.Read(ctx, "retained", 3, 2); !errors.Is(readErr, cable.ErrGap) {
+		t.Fatal("expected gap at position 4", readErr)
 	}
 	rows, err := log.Read(ctx, "retained", 4, 2)
 	if err != nil || len(rows) != 1 || rows[0].Position != 5 || string(rows[0].Payload) != "fresh" {

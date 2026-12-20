@@ -19,9 +19,9 @@ func TestImportAttachments(t *testing.T) {
 		t.Fatal(doc.References(), err)
 	}
 	for _, bad := range []string{`<figure data-trix-attachment='{"sgid":"x","sgid":"y"}'></figure>`, `<figure data-trix-attachment='{}' data-trix-attributes='no'></figure>`, `<figure data-trix-attachment=''></figure>`} {
-		converted, err := Import(bad, func(Attachment) (string, error) { t.Fatal("imported invalid JSON"); return "", nil })
-		if err != nil || converted != `<action-text-attachment sgid=""></action-text-attachment>` {
-			t.Fatal(converted, err)
+		converted, importErr := Import(bad, func(Attachment) (string, error) { t.Fatal("imported invalid JSON"); return "", nil })
+		if importErr != nil || converted != `<action-text-attachment sgid=""></action-text-attachment>` {
+			t.Fatal(converted, importErr)
 		}
 	}
 	fail := errors.New("unavailable")

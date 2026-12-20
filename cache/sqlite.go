@@ -99,8 +99,8 @@ func (p SQLite) SetIfAbsent(ctx context.Context, key string, value []byte, ttl t
 		return false, err
 	}
 	defer tx.Rollback()
-	if _, err := tx.ExecContext(ctx, sqliteReserveWriter); err != nil {
-		return false, err
+	if _, execErr := tx.ExecContext(ctx, sqliteReserveWriter); execErr != nil {
+		return false, execErr
 	}
 	result, err := tx.ExecContext(ctx, sqliteSet+" WHERE expires_at<=excluded.created_at", sqliteNow{}, ttl.Microseconds(), p.Namespace, entryKey(key), value, p.revision())
 	if err != nil {
@@ -134,8 +134,8 @@ func (p SQLite) batch(ctx context.Context, opts *sql.TxOptions, query string, ru
 	}
 	defer tx.Rollback()
 	if query == sqliteSet {
-		if _, err := tx.ExecContext(ctx, sqliteReserveWriter); err != nil {
-			return err
+		if _, execErr := tx.ExecContext(ctx, sqliteReserveWriter); execErr != nil {
+			return execErr
 		}
 	}
 	stmt, err := tx.PrepareContext(ctx, query)

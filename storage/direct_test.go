@@ -46,14 +46,14 @@ func FuzzDirectUpload(f *testing.F) {
 			t.Fatal("display filename must stay outside the PUT grant", u, string(grant), err)
 		}
 		w := httptest.NewRecorder()
-		if err := u.Respond(w, "attach", "/put"); err != nil {
-			t.Fatal(err)
+		if respondErr := u.Respond(w, "attach", "/put"); respondErr != nil {
+			t.Fatal(respondErr)
 		}
 		var reply struct {
 			Direct struct{ Headers map[string]string } `json:"direct_upload"`
 		}
-		if err := json.Unmarshal(w.Body.Bytes(), &reply); err != nil {
-			t.Fatal(err)
+		if decodeErr := json.Unmarshal(w.Body.Bytes(), &reply); decodeErr != nil {
+			t.Fatal(decodeErr)
 		}
 		value := reply.Direct.Headers["Content-Type"]
 		for _, c := range value {
@@ -61,14 +61,14 @@ func FuzzDirectUpload(f *testing.F) {
 				t.Fatal("XMLHttpRequest cannot encode header", value)
 			}
 		}
-		r, err := http.NewRequest("PUT", "https://shop.test/put", strings.NewReader(body))
+		r, err := http.NewRequestWithContext(t.Context(), "PUT", "https://shop.test/put", strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
 		}
 		r.Header.Set("Content-Type", value)
 		var wire bytes.Buffer
-		if err := r.Write(&wire); err != nil {
-			t.Fatal(err)
+		if writeErr := r.Write(&wire); writeErr != nil {
+			t.Fatal(writeErr)
 		}
 		put, err := http.ReadRequest(bufio.NewReader(&wire))
 		if err != nil {

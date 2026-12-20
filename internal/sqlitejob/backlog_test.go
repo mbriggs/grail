@@ -170,8 +170,8 @@ func BenchmarkClaimWriterWait(b *testing.B) {
 					rival, err := other.BeginTx(ctx, nil)
 					if err == nil {
 						total += time.Since(start)
-						if err := rival.Rollback(); err != nil {
-							b.Fatal(err)
+						if rollbackErr := rival.Rollback(); rollbackErr != nil {
+							b.Fatal(rollbackErr)
 						}
 						break
 					}

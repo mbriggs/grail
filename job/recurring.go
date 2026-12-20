@@ -20,8 +20,8 @@ func nextRun(spec string, after time.Time) (time.Time, error) {
 	}
 	if strings.Contains(spec, "@every") {
 		_, d, _ := strings.Cut(spec, "@every ")
-		duration, err := time.ParseDuration(d)
-		if err != nil || duration < time.Second || duration%time.Second != 0 {
+		duration, parseDurationErr := time.ParseDuration(d)
+		if parseDurationErr != nil || duration < time.Second || duration%time.Second != 0 {
 			return time.Time{}, errors.New("job: @every requires a positive whole number of seconds")
 		}
 	}
