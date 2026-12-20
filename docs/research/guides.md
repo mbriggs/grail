@@ -290,15 +290,15 @@ All 21 measured Guides functions had coverage. The highest CRAP score
 was 14.7 against a ceiling of 15 with no exemptions. Adding a cookie
 only on revalidation of `syntax.js` failed TestPublishedPages.
 
-Chromium, WebKit and Firefox checked 49 pages, including themes with
+Chromium, WebKit and Firefox checked 50 pages, including themes with
 scripts disabled. Chromium ran axe-core in light desktop and dark mobile
 layouts. At 125% text size, a 761-pixel window exposed a navigation
 overflow. The regression checks the header bounds. Font metrics vary
-by platform. Keyboard copies matched all 188 original code blocks.
+by platform. Keyboard copies matched all 198 original code blocks.
 
 Chromium's accessibility tree repeated 199 section titles because each
 heading contained a second label for its link. Like Rails Guides, Grail
-now links the title itself. All 214 current article headings had the
+now links the title itself. All 219 current article headings had the
 expected accessible name and fragment. Bookmarks work without JavaScript. Manual
 screen reader and hosted checks remain open.
 
@@ -369,6 +369,16 @@ form token. The reader reproduced the skip, ran the test and changed
 one UUID digit. The second quote succeeded, failing the 422 assertion.
 
 ## Application layout and routing
+
+Rails' model generator writes `app/models` and a migration. Its querying
+guide separates record selection from calculations. The
+[compact depot](../../examples/guides/web/content/compact-records.md)
+uses a collection to list the empty shelves and one checked SQL query to
+count products and units. Go reused the build ID for `domain` when a
+validation edit changed `domain/inputs`. On PostgreSQL and SQLite,
+removing the zero for an empty sum, excluding empty shelves from the
+total or changing the filter each failed the stocktake. The ordinary
+shop keeps its generated preloads. See the [build comparison](ergonomics.md).
 
 Rails’ Getting Started explains the directory tree. Its Routing guide
 pairs each HTTP method and path with an action and a named helper.

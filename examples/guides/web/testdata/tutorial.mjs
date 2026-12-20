@@ -31,7 +31,7 @@ const shops = process.env.GRAIL_TEST_URL ? [shop,pgshop] : [shop]
 const sellerPassword = "shop test passphrase"
 
 function shopEnv(app) {
-  if (app===shop) return process.env
+  if (app!==pgshop) return process.env
   return {...process.env,DATABASE_URL:process.env.GUIDE_DEV_URL,GRAIL_APP_TEST_URL:process.env.GUIDE_TEST_URL}
 }
 
@@ -323,8 +323,53 @@ async function tutorial(page) {
     run(app,runReport)
   }
   checkCapacity(single,assertions,rule,all)
+  checkCompactRecords()
   await checkRecovery(page,serve,password)
   await checkStockChannel(page,serve,password)
+}
+
+function checkCompactRecords() {
+  const [setup,sql,generate,test,command,negative,rule,postgres,open,verify]=chapter("compact-records",10)
+  const depot=join(workspace,"depot")
+  run(root,setup.replaceAll(" ../depot",' "$DEPOT"'),{...process.env,DEPOT:depot})
+  const config=JSON.parse(readFileSync(join(depot,"grail.json"),"utf8"))
+  assert.ok(config.records.some(r=>r.package==="domain" && r.compact===true))
+  writeFileSync(join(depot,"domain/queries.sql"),sql)
+  run(depot,generate)
+  const generated=readFileSync(join(depot,"domain/records.gen.go"),"utf8")
+  assert.ok(generated.includes("type StockTotalsRow struct"))
+  const path="domain/stock_test.go"
+  const extend=source=>source.replace(/\n}\s*$/,"\n"+negative+"}\n")
+  checkTestEdit(depot,path,[test,command],extend,/accepted a negative count/)
+  writeFileSync(join(depot,path),extend(test))
+  function addRule(app) {
+    const input=join(app,"domain/inputs/product.go")
+    const original=readFileSync(input,"utf8")
+    writeFileSync(input,original.replace("return errs",rule+"return errs"))
+  }
+  const buildIDs=()=>execFileSync("go",["list","-export","-f","{{.BuildID}}","./domain","./domain/inputs"],
+    {cwd:depot,encoding:"utf8"}).trim().split("\n")
+  const [records,inputs]=buildIDs()
+  addRule(depot)
+  run(depot,command)
+  const [same,changed]=buildIDs()
+  assert.ok(records && same===records,"editing an input rebuilt the records")
+  assert.notEqual(changed,inputs)
+
+  if (!process.env.GRAIL_TEST_URL) return
+  const pgdepot=join(workspace,"pgdepot")
+  const env={...process.env,PGDEPOT:pgdepot,GRAIL_APP_TEST_URL:process.env.GUIDE_DEPOT_URL}
+  assert.ok(env.GRAIL_APP_TEST_URL)
+  const script=postgres.replaceAll(" ../pgdepot",' "$PGDEPOT"')
+    .replace("postgres:///depot_test",'"$GUIDE_DEPOT_URL"')
+  assert.ok(!script.includes("postgres:///"))
+  run(root,script,env)
+  addRule(pgdepot)
+  const file=join(pgdepot,path)
+  const source=readFileSync(file,"utf8").replace('database "example.com/depot/db"','"os"')
+    .replace('_ "modernc.org/sqlite"',"").replace("db := testdb.SQLite(t, database.Migrations)",open.trim())
+  writeFileSync(file,source)
+  run(pgdepot,verify,env)
 }
 
 function checkRateClients(app,clients,command) {

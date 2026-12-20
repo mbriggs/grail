@@ -55,3 +55,9 @@ Grail replaces `domain/records.gen.go` when you regenerate records. To add a col
 Start with `domain`. A second screen for the same products can call the same Go functions. A second package makes sense when another part of the business needs its own rules.
 
 For example, packing staff need to see which products they can ship. They don't need to edit stock. A [SQL view](/guides/stock-view) can give the packing package just the rows and columns it needs. Keep foreign keys in the database. Grail generates associations between records in the same package.
+
+If changing a validation rule makes Go recompile a large set of records,
+try [compact records](/guides/compact-records) in a separate project.
+That scaffold puts the editable inputs in their own package. Keep the
+shop’s current layout for the [reviews exercise](/guides/reviews),
+which uses generated associations.
