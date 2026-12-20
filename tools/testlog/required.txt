@@ -2372,3 +2372,4 @@ github.com/mbriggs/grail/web.TestRailsOptionalFile
 github.com/mbriggs/grail/web.TestRailsPrivateRendering
 github.com/mbriggs/grail/web.TestRailsTextArea
 github.com/mbriggs/grail/internal/view.TestRailsFragmentDependencies
+github.com/mbriggs/grail/actioncable.TestProducerWriteFailure

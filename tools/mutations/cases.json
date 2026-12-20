@@ -1,5 +1,6 @@
 [
   ["actioncable/channel.go", "actioncable.TestStreamSchedule", "case <-e.source.Done():", "case <-context.WithoutCancel(e.source).Done():", "reached writer"],
+  ["actioncable/report.go", "actioncable.TestProducerWriteFailure", "Unwrap() error { return w.error }", "Unwrap() error { return nil }", "producer lost socket error"],
   ["actioncable/server.go", "actioncable.TestOriginAndProtocol", "http.Error(w, \"Forbidden\", http.StatusForbidden)", "http.Error(w, \"Forbidden\", http.StatusBadRequest)", "400 Bad Request"],
   ["arel/persistence.go", "arel.TestStatementTrees", "return q.core.buildExistsFor(d)", "q.core.offset = nil\n\treturn q.core.buildExistsFor(d)", "expected rows"],
   ["cache/memory/memory.go", "cache/memory.TestPrivateConnections", "db.SetMaxOpenConns(1)", "db.SetMaxOpenConns(2)", "memory store must use one connection"],
