@@ -117,7 +117,7 @@ func checkInventoryReviews(t *testing.T, spec string, runs []string) {
 	for i, stock := range []int32{1, 3, 2} {
 		_, err := p.Create(ctx, db, p.Name.Set(runs[i]), p.InventoryCount.Set(stock))
 		check(t, err)
-		n, err := (job.Scheduler{}).Tick(ctx, db)
+		n, err := (job.Scheduler{CatchUp: true}).Tick(ctx, db)
 		check(t, err)
 		tasks, err := job.RecurringTasks(ctx, db)
 		check(t, err)

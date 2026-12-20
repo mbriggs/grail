@@ -247,7 +247,7 @@ func TestPromotionCommit(t *testing.T) {
 	ctx := job.WithObserver(t.Context(), func(ctx context.Context, e job.Event) { events = append(events, e); log(ctx, e) })
 	task, err := Recurring("daily", "@daily", q, value, Options{Concurrency: job.Concurrency{Key: key}})
 	mustOK(t, err)
-	s := Scheduler{Static: []Task{task}}
+	s := Scheduler{CatchUp: true, Static: []Task{task}}
 	mustOK(t, s.Sync(ctx, db))
 	setDue(t, db, time.Unix(0, 0))
 	for range 2 {

@@ -35,7 +35,7 @@ func tick(t *testing.T, s Scheduler, db *sql.DB, want int) {
 func TestRecurringClaims(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
-	s := Scheduler{Static: []Task{scheduleTask(t, "daily", "0 9 * * *", 1, Options{Priority: -3})}}
+	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "daily", "0 9 * * *", 1, Options{Priority: -3})}}
 	mustOK(t, s.Sync(ctx, db))
 	at := time.Date(2025, 1, 1, 9, 0, 0, 0, time.UTC)
 	setDue(t, db, at)
@@ -115,7 +115,7 @@ func TestRecurringClockRestart(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
 	task := scheduleTask(t, "daily", "30 1 * * *", 1, Options{})
-	s := Scheduler{TimeZone: "Eastern Time (US & Canada)", Static: []Task{task}}
+	s := Scheduler{CatchUp: true, TimeZone: "Eastern Time (US & Canada)", Static: []Task{task}}
 	mustOK(t, s.Sync(ctx, db))
 	first := time.Date(2025, 11, 2, 5, 30, 0, 0, time.UTC)
 	setDue(t, db, first)
@@ -149,7 +149,7 @@ func TestDynamicSchedule(t *testing.T) {
 	if create() == nil {
 		t.Fatal("duplicate succeeded")
 	}
-	s := Scheduler{Static: []Task{scheduleTask(t, "first", "@hourly", 1, Options{}), dynamic}}
+	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "first", "@hourly", 1, Options{}), dynamic}}
 	// A static check cannot see the dynamic task already stored.
 	mustOK(t, s.Check())
 	if s.Sync(ctx, db) == nil {
@@ -176,7 +176,7 @@ func TestDynamicSchedule(t *testing.T) {
 func TestRecurringFailureIsolation(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
-	s := Scheduler{BatchSize: 1}
+	s := Scheduler{CatchUp: true, BatchSize: 1}
 	for i, key := range []string{"bad", "good", "later"} {
 		s.Static = append(s.Static, scheduleTask(t, key, "@daily", i, Options{}))
 	}
@@ -219,7 +219,7 @@ func TestRecurringConflict(t *testing.T) {
 	db, _ := openQueue(t)
 	opts := Options{Concurrency: job.Concurrency{Group: "keys", Key: "one", DiscardOnConflict: true}}
 	mustOK(t, Queue[int]("other").EnqueueWith(ctx, db, 7, opts))
-	s := Scheduler{Static: []Task{scheduleTask(t, "daily", "@daily", 1, opts)}}
+	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "daily", "@daily", 1, opts)}}
 	mustOK(t, s.Sync(ctx, db))
 	setDue(t, db, time.Unix(0, 0))
 	tick(t, s, db, 0)
@@ -235,7 +235,7 @@ func TestRecurringRun(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	db, other := openQueue(t)
-	s := Scheduler{Static: []Task{scheduleTask(t, "daily", "@daily", 1, Options{})}, Interval: time.Millisecond}
+	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "daily", "@daily", 1, Options{})}, Interval: time.Millisecond}
 	mustOK(t, s.Sync(ctx, db))
 	setDue(t, db, time.Unix(0, 0))
 	_, err := db.ExecContext(ctx, `CREATE TRIGGER reject BEFORE INSERT ON grail_jobs_pending
@@ -254,7 +254,7 @@ func TestConcurrentSchedulers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db, other := openQueue(t)
-	s := Scheduler{Static: []Task{scheduleTask(t, "reports", "@daily", 1, Options{})}}
+	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "reports", "@daily", 1, Options{})}}
 	mustOK(t, s.Sync(ctx, db))
 	setDue(t, db, time.Unix(0, 0))
 	// Both readers finish their page before either writer can advance it.
@@ -339,9 +339,9 @@ func TestRecurringValidation(t *testing.T) {
 			t.Fatalf("check %v, sync %v", problem, err)
 		}
 	}
-	s := Scheduler{Static: []Task{task}}
+	s := Scheduler{CatchUp: true, Static: []Task{task}}
 	mustOK(t, s.Sync(ctx, db))
-	mustOK(t, (Scheduler{}).Sync(ctx, db))
+	mustOK(t, (Scheduler{CatchUp: true}).Sync(ctx, db))
 	tasks, err := RecurringTasks(ctx, db)
 	mustOK(t, err)
 	if len(tasks) != 1 {

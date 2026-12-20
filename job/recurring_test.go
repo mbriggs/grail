@@ -48,7 +48,7 @@ func TestRecurringClaims(t *testing.T) {
 	const q Queue[string] = "reports"
 	task, err := Recurring("daily", "0 9 * * *", q, "hello", Options{Priority: -3})
 	check(t, err)
-	s := Scheduler{Static: []Task{task}}
+	s := Scheduler{CatchUp: true, Static: []Task{task}}
 	check(t, s.Sync(ctx, db))
 	at := time.Date(2025, 1, 1, 9, 0, 0, 0, time.UTC)
 	reset := func() { _, err := db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=$1", at); check(t, err) }
@@ -133,7 +133,7 @@ func TestDynamicSchedule(t *testing.T) {
 	if create() == nil {
 		t.Fatal("duplicate succeeded")
 	}
-	s := Scheduler{Static: []Task{task}}
+	s := Scheduler{CatchUp: true, Static: []Task{task}}
 	if s.Sync(ctx, db) == nil {
 		t.Fatal("static overwrote dynamic")
 	}
@@ -181,7 +181,10 @@ func TestRecurringFailureIsolation(t *testing.T) {
 	check(t, err)
 	normal, err := Recurring("ok", "@daily", q, 4, Options{})
 	check(t, err)
-	s := Scheduler{Static: []Task{discard, broken, normal}}
+	_, err = db.Exec(ctx, `CREATE FUNCTION reject_broken() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.payload='3'::jsonb THEN RAISE EXCEPTION 'broken task'; END IF; RETURN NEW; END $$;
+ CREATE TRIGGER reject_broken BEFORE INSERT ON grail_jobs.pending FOR EACH ROW EXECUTE FUNCTION reject_broken()`)
+	check(t, err)
+	s := Scheduler{CatchUp: true, Static: []Task{discard, broken, normal}}
 	check(t, s.Sync(ctx, db))
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=now()")
 	check(t, err)
@@ -211,7 +214,7 @@ func TestRecurringRun(t *testing.T) {
 	defer cancel()
 	task, err := Recurring("seconds", "* * * * * *", Queue[int]("seconds"), 1, Options{})
 	check(t, err)
-	scheduler := Scheduler{Static: []Task{task}, Interval: 20 * time.Millisecond}
+	scheduler := Scheduler{CatchUp: true, Static: []Task{task}, Interval: 20 * time.Millisecond}
 	check(t, scheduler.Sync(ctx, db))
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at=now()-interval '2 seconds' WHERE task_key='seconds'")
 	check(t, err)
@@ -259,7 +262,7 @@ func TestRecurringShortMonth(t *testing.T) {
       WHEN '29th' THEN timestamptz '2024-01-29 12:00 UTC'
       ELSE timestamptz '2024-01-31 12:00 UTC' END`)
 	check(t, err)
-	n, err := (Scheduler{}).Tick(ctx, db)
+	n, err := (Scheduler{CatchUp: true}).Tick(ctx, db)
 	check(t, err)
 	if n != 4 {
 		t.Fatal(n)

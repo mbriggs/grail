@@ -202,3 +202,14 @@ Treat callback effects as part of terminal handling.
 Select the same database and environment as the application. Inspect
 failures before retrying, clearing or discarding work. See the
 [operations guide](../examples/guides/web/content/recovery.md).
+
+Recurring schedules coalesce missed runs after downtime. Each tick submits at
+most one occurrence per task and schedules the next occurrence after the current
+time. Historical occurrences are not replayed individually. Set `Scheduler.CatchUp` to
+replay one missed occurrence per task per tick instead.
+
+When a deployment changes a shared concurrency key's limit, the latest enqueue
+updates its capacity. Existing running jobs keep their reservations. A decrease
+prevents further admission until enough reservations finish. Deployments should
+use consistent limits while they overlap. A single PostgreSQL bulk enqueue must
+still use one limit for each shared key.

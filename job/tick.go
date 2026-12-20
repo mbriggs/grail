@@ -53,6 +53,7 @@ func (s Scheduler) validateRunner(db record.DB) (map[string]ScheduledProducer, e
 }
 
 type occurrence struct {
+	cutoff           time.Time
 	id               int64
 	at               time.Time
 	key, queue, spec string
@@ -116,6 +117,11 @@ func (s Scheduler) Tick(ctx context.Context, db record.DB) (int, error) {
 		}
 		if len(tasks) == 0 {
 			break
+		}
+		if !s.CatchUp {
+			for i := range tasks {
+				tasks[i].cutoff = cutoff
+			}
 		}
 		n, err := s.runPage(ctx, db, tasks, producers)
 		count += n
@@ -182,7 +188,11 @@ func (t occurrence) enqueue(ctx context.Context, db record.DB, producer Schedule
 		observer(ctx).emit(ctx, event)
 		threadError(ctx, "schedule_enqueue", event)
 	}()
-	next, err := nextRun(t.spec, t.at)
+	after := t.at
+	if t.cutoff.After(after) {
+		after = t.cutoff
+	}
+	next, err := nextRun(t.spec, after)
 	if err != nil {
 		return 0, err
 	}

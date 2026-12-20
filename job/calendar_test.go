@@ -72,7 +72,7 @@ func TestRecurringZone(t *testing.T) {
 	task, err := Recurring("morning", "0 9 * * *", Queue[int]("a"), 1, Options{})
 	check(t, err)
 	for _, zone := range []string{"Eastern Time (US & Canada)", "America/New_York"} {
-		s := Scheduler{TimeZone: zone}
+		s := Scheduler{CatchUp: true, TimeZone: zone}
 		resolved, err := s.Resolve(task)
 		check(t, err)
 		if task.Expression() != "0 9 * * *" || resolved.Expression() != "CRON_TZ=America/New_York 0 9 * * *" {
@@ -86,7 +86,7 @@ func TestRecurringZone(t *testing.T) {
 		}
 	}
 	for _, zone := range []string{"Local", "Invalid/Zone"} {
-		if _, err := (Scheduler{TimeZone: zone}).Resolve(task); err == nil {
+		if _, err := (Scheduler{CatchUp: true, TimeZone: zone}).Resolve(task); err == nil {
 			t.Fatal(zone)
 		}
 	}
@@ -109,7 +109,7 @@ func TestRecurringFixedOffsets(t *testing.T) {
 			zone := fmt.Sprintf("%s%02d:%02d", prefix, minutes/60, minutes%60)
 			compact := strings.ReplaceAll(zone, ":", "")
 			midnight := day.Add(-time.Duration(sign*minutes) * time.Minute)
-			resolved, err := (Scheduler{TimeZone: zone}).Resolve(base)
+			resolved, err := (Scheduler{CatchUp: true, TimeZone: zone}).Resolve(base)
 			check(t, err)
 			for _, spec := range []string{"0 0 * * * " + compact, "TZ=" + zone + " @daily", resolved.Expression()} {
 				task, err := Recurring("daily", spec, queue, 1, Options{})
@@ -168,7 +168,7 @@ func TestRecurringPersistedZone(t *testing.T) {
 	offsets := makeTask("offsets", "0,15,45 */2 * * * UTC")
 	business := makeTask("business", "*/15 9-16 * * MON-FRI")
 	seconds := makeTask("seconds", "10,40 * * * * SUN")
-	s := Scheduler{TimeZone: "Eastern Time (US & Canada)", Static: []Task{morning, madrid, offsets, japan, business, seconds}}
+	s := Scheduler{CatchUp: true, TimeZone: "Eastern Time (US & Canada)", Static: []Task{morning, madrid, offsets, japan, business, seconds}}
 	check(t, s.Sync(ctx, db))
 	dynamic, err := s.Resolve(makeTask("dynamic", "0 9 * * *"))
 	check(t, err)
@@ -182,7 +182,7 @@ func TestRecurringPersistedZone(t *testing.T) {
 	s.Static[0] = makeTask("morning", "0 9 * * *")
 	s.Static[1] = makeTask("explicit", "0 9 * * * Europe/Madrid")
 	check(t, s.Sync(ctx, db))
-	n, err := (Scheduler{Dynamic: true}).Tick(ctx, db)
+	n, err := (Scheduler{CatchUp: true, Dynamic: true}).Tick(ctx, db)
 	check(t, err)
 	if n != 7 {
 		t.Fatal(n)
@@ -300,7 +300,7 @@ func TestRecurringRepeatedHour(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	task, err := Recurring("repeat", "30 1 * * SAT-SUN America/Toronto", Queue[int]("q"), 1, Options{})
 	check(t, err)
-	s := Scheduler{Static: []Task{task}}
+	s := Scheduler{CatchUp: true, Static: []Task{task}}
 	check(t, s.Sync(ctx, db))
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.recurring_tasks SET next_at='2024-11-03 05:30Z'")
 	check(t, err)

@@ -14,6 +14,7 @@ import (
 )
 
 type occurrence struct {
+	cutoff           int64
 	id, at           int64
 	key, spec, queue string
 }
@@ -51,6 +52,9 @@ func (s Scheduler) tick(ctx context.Context, db sqlite.DB, commit transaction) (
 		for _, o := range page.tasks {
 			if err := ctx.Err(); err != nil {
 				return count, errors.Join(append(failures, err)...)
+			}
+			if !s.CatchUp {
+				o.cutoff = cutoff
 			}
 			id, err := o.enqueue(ctx, db, commit, s.producerFor(o.queue))
 			if err != nil {
@@ -118,7 +122,8 @@ func (o occurrence) enqueue(ctx context.Context, db sqlite.DB, commit transactio
 	if err != nil {
 		return 0, err
 	}
-	next, err := schedule.Next(time.UnixMilli(o.at))
+	after := max(o.at, o.cutoff)
+	next, err := schedule.Next(time.UnixMilli(after))
 	if err != nil {
 		return 0, err
 	}
