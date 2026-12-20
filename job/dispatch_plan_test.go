@@ -2,6 +2,7 @@ package job
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 
@@ -17,8 +18,16 @@ import (
 func dispatchBacklog(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	db := testdb.Postgres(t, Migrations())
+	plain := 20000
+	if os.Getenv("GRAIL_PLANNER_SCALE") == "large" {
+		plain = 100000
+	}
 	_, err := db.Exec(t.Context(), `
- INSERT INTO grail_jobs.pending(queue,payload) SELECT 'plain','1' FROM generate_series(1,20000);
+ INSERT INTO grail_jobs.pending(queue,payload) SELECT 'plain','1' FROM generate_series(1,$1::int)`, plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(t.Context(), `
  INSERT INTO grail_jobs.pending(queue,payload,concurrency_key,concurrency_limit,reservation_duration,available_at)
  SELECT 'q'||(n%10),'1',sha256(n::text::bytea),1,interval '1 day',now()+interval '1 day' FROM generate_series(1,2000) n;
  UPDATE grail_jobs.pending SET available_at=now() WHERE concurrency_key IS NOT NULL;

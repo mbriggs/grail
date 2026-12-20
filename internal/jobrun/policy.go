@@ -31,7 +31,7 @@ func ValidateRules[R any](rules []R, policy func(R) Rule) error {
 			return fmt.Errorf("job: rule %d requires Match", i)
 		}
 		if r.Discard {
-			if r.Name != "" || r.Attempts != 0 || r.Wait != nil || r.Queue != "" || r.Priority != nil {
+			if r.hasRetryOptions() {
 				return fmt.Errorf("job: discard rule %d has retry options", i)
 			}
 			continue
@@ -113,4 +113,8 @@ func Decide[R any](rules []R, policy func(R) Rule, counts map[string]int, cause 
 		return d, true
 	}
 	return d, false
+}
+
+func (r Rule) hasRetryOptions() bool {
+	return r.Name != "" || r.Attempts != 0 || r.Wait != nil || r.Queue != "" || r.Priority != nil
 }

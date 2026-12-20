@@ -106,6 +106,9 @@ func (s *Supervisor) configure(lite bool, children []Process) (scheduleConfig, e
 		return nil, errors.New("job: invalid supervisor configuration")
 	}
 	s.OnError = errorHandler("supervisor", s.OnError)
+	return processSchedule(lite, children)
+}
+func processSchedule(lite bool, children []Process) (scheduleConfig, error) {
 	names := map[string]bool{}
 	var scheduler scheduleConfig
 	var scheduled bool

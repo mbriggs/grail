@@ -72,15 +72,15 @@ const (
 )
 
 type resolution struct {
-	progress      []byte
-	reportHandled bool
-	action        outcome
-	cause         error
-	rule          string
-	wait          time.Duration
-	queue         string
 	priority      *int32
 	handle        func(context.Context, pgx.Tx, Stop) error
+	cause         error
+	rule          string
+	queue         string
+	progress      []byte
+	wait          time.Duration
+	action        outcome
+	reportHandled bool
 }
 
 // Named failures consume only their own budget. Claims that crashed before
@@ -99,7 +99,7 @@ func (r Runner[T]) resolve(c claim, value *T, err error) (result resolution) {
 		}
 	}()
 	result = resolution{action: park, cause: err}
-	if err == errHookSkipped {
+	if hookSkipped(err) {
 		return resolution{action: discard, cause: ErrAborted}
 	}
 	if errors.Is(err, errClaimExpired) {

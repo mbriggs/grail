@@ -73,14 +73,14 @@ func (p ScheduledProducer) enqueue(ctx context.Context, db record.DB, t occurren
 		}
 
 		if _, nested := db.(pgx.Tx); !nested {
-			if err := record.AfterCommit(tx, func() { committed = task.inserted }); err != nil && !errors.Is(err, record.ErrUnmanagedTransaction) {
-				return 0, err
+			if hookErr := record.AfterCommit(tx, func() { committed = task.inserted }); hookErr != nil && !errors.Is(hookErr, record.ErrUnmanagedTransaction) {
+				return 0, hookErr
 			}
 		}
 		err = record.TransactionFunc(ctx, tx, func(work pgx.Tx) error {
 			return p.run(ctx, work, &task)
 		})
-		if err == errHookSkipped {
+		if hookSkipped(err) {
 			return 0, nil
 		}
 		return task.inserted, err
@@ -109,6 +109,9 @@ func (t occurrence) insert(ctx context.Context, tx pgx.Tx, payload []byte, opts 
 	if err != nil {
 		return 0, err
 	}
+	return t.recordExecution(ctx, tx, id)
+}
+func (t occurrence) recordExecution(ctx context.Context, tx pgx.Tx, id int64) (int64, error) {
 	// An AFTER INSERT admission trigger may already have discarded the job.
 	tag, err := tx.Exec(ctx, `INSERT INTO grail_jobs.recurring_executions(task_key,run_at,job_id)
  SELECT $1,$2,id FROM grail_jobs.pending WHERE id=$3`, t.key, t.at, id)
@@ -237,6 +240,9 @@ func (s Scheduler) Run(ctx context.Context, db record.DB) error {
 		threadError(startup, "schedule_sync", Event{Err: err})
 		return err
 	}
+	return s.runTicks(ctx, db)
+}
+func (s Scheduler) runTicks(ctx context.Context, db record.DB) error {
 	life := s.Lifecycle.start(ctx, ProcessInfo{Kind: "scheduler", Concurrency: s.Concurrency}, s.OnError)
 	defer life.exit(ctx)
 	defer life.stop(ctx)

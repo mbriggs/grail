@@ -143,16 +143,9 @@ func (p page) apply(ctx context.Context, db *sql.DB) (int, int64, error) {
 			return 0, 0, err
 		}
 	}
-	var released int64
-	if len(p.holders) > 0 {
-		result, err := tx.ExecContext(ctx, releasePage, p.queue, string(ids))
-		if err != nil {
-			return 0, 0, err
-		}
-		released, err = result.RowsAffected()
-		if err != nil {
-			return 0, 0, err
-		}
+	released, err := p.releaseHolders(ctx, tx, ids)
+	if err != nil {
+		return 0, 0, err
 	}
 	n, err := p.admit(ctx, tx)
 	if err != nil {
@@ -246,4 +239,19 @@ func ReadPromotions(ctx context.Context, tx interface {
 	}
 	_, err = tx.ExecContext(ctx, "DROP TRIGGER temp.grail_job_promoted; DROP TABLE temp.grail_job_promotions")
 	return out, err
+}
+
+func (p page) releaseHolders(ctx context.Context, tx *sql.Tx, ids []byte) (int64, error) {
+	var released int64
+	if len(p.holders) > 0 {
+		result, err := tx.ExecContext(ctx, releasePage, p.queue, string(ids))
+		if err != nil {
+			return 0, err
+		}
+		released, err = result.RowsAffected()
+		if err != nil {
+			return 0, err
+		}
+	}
+	return released, nil
 }

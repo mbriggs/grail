@@ -118,23 +118,18 @@ func (r Runner[T]) perform(attempt *attemptResult, tx pgx.Tx, c claim, handle fu
 	if attempt.environmentErr != nil {
 		return nil, attempt.environmentErr
 	}
-	var steps *continuation
-	if r.Resume != nil {
-		steps, err = loadContinuation(c.progress)
-		if err != nil {
-			return nil, err
-		}
-	} else if len(c.progress) > 0 && string(c.progress) != "{}" {
-		return nil, fmt.Errorf("%w: job has saved progress but handler has no resume policy", ErrInvalidStep)
+	steps, err := r.claimProgress(c)
+	if err != nil {
+		return nil, err
 	}
 	var value T
-	if err := unmarshalPayload(c.payload, &value); err != nil {
-		return nil, err
+	if decodeErr := unmarshalPayload(c.payload, &value); decodeErr != nil {
+		return nil, decodeErr
 	}
 	decoded = &value
 	if r.Resolve != nil {
-		if err := r.Resolve(ctx, tx, &value); err != nil {
-			return decoded, fmt.Errorf("%w: %w", ErrDeserialization, err)
+		if resolveErr := r.Resolve(ctx, tx, &value); resolveErr != nil {
+			return decoded, fmt.Errorf("%w: %w", ErrDeserialization, resolveErr)
 		}
 	}
 	run := func(inner context.Context) error {
@@ -146,16 +141,16 @@ func (r Runner[T]) perform(attempt *attemptResult, tx pgx.Tx, c claim, handle fu
 			inner = context.WithValue(inner, continuationKey{}, steps)
 			defer func() { steps.Closed = true }()
 		}
-		err := handle(inner, value)
+		handleErr := handle(inner, value)
 		// The continuation retains the pause. Hooks should see successful
 		// page work, while a pause joined with a real failure still fails.
-		if steps != nil && wrappedOnly(err, errYield) && wrappedOnly(steps.Stopped, errYield) {
+		if steps != nil && wrappedOnly(handleErr, errYield) && wrappedOnly(steps.Stopped, errYield) {
 			return nil
 		}
-		return err
+		return handleErr
 	}
 	err = r.AroundPerform.run(ctx, tx, &value, run)
-	if steps != nil && err != errHookSkipped {
+	if steps != nil && !hookSkipped(err) {
 		if graceInterrupted(ctx, err) {
 			if !steps.Transactional && steps.Advanced {
 				raw, encodeErr := marshalPayload(steps.Progress)
@@ -247,6 +242,7 @@ func workSavepoint(ctx context.Context, tx pgx.Tx, run func(pgx.Tx) error) (fail
 	})
 	// Match only the direct return. TransactionFunc joins any cleanup
 	// error to it, and the application error itself may already be a join.
+	//nolint:errorlint // Only a direct work failure can be retried. A wrapper may also carry a storage failure.
 	if failed, ok := err.(*workFailure); ok {
 		return failed.error, nil
 	}
@@ -518,11 +514,11 @@ func observeClaim(ctx context.Context) func(string, claim, bool, error) {
 // attemptResult travels across the transaction boundary so a failed commit
 // can never be reported as a completed job or a scheduled retry.
 type attemptResult struct {
+	progress       *Event
 	environmentErr error
 	ctx            context.Context
 	start          time.Time
 	result         resolution
-	progress       *Event
 	nested         bool
 	committed      bool
 	finished       bool
@@ -552,9 +548,9 @@ func (a *attemptResult) unwind() {
 		return
 	}
 	if a.committed {
-		a.finish(nil)
+		_ = a.finish(nil)
 	} else {
-		a.finish(errors.New("job: attempt exited before acknowledgement"))
+		_ = a.finish(errors.New("job: attempt exited before acknowledgement"))
 	}
 }
 
@@ -562,6 +558,7 @@ func (a *attemptResult) finish(storage error) error {
 	if a.ctx == nil {
 		return storage
 	}
+	//nolint:errorlint // Only the exact interruption sentinel may clear a storage error.
 	if storage == errGraceExpired {
 		a.result = resolution{action: interrupted}
 		storage = nil
@@ -573,26 +570,7 @@ func (a *attemptResult) finish(storage error) error {
 	r := a.result
 	execution, _ := Current(a.ctx)
 	e := Event{Execution: execution, Duration: time.Since(a.start), Rule: r.rule, InTransaction: a.nested, Cause: r.cause, Err: storage}
-	switch {
-	case storage != nil || r.action == interrupted:
-		e.Kind = Interrupted
-	case r.action == discard:
-		e.Kind = Discarded
-	case r.action == park:
-		e.Kind = Failed
-	case r.action == reschedule:
-		e.Kind = RetryScheduled
-		if r.progress != nil {
-			e.Kind = ResumeScheduled
-		}
-		e.Wait = r.wait
-		e.RetryQueue = r.queue
-		if e.RetryQueue == "" {
-			e.RetryQueue = e.Queue
-		}
-	default:
-		e.Kind = Completed
-	}
+	e.setOutcome(r, storage)
 	ctx := context.WithoutCancel(a.ctx)
 	var err error
 	if e.Kind != Discarded && e.Kind != ResumeScheduled {
@@ -620,4 +598,38 @@ func (p *ResumePolicy[T]) finish(a *attemptResult, c *continuation, tx bool, err
 		a.result = resolution{action: reschedule, progress: d.Progress, cause: d.Cause, wait: d.Wait, priority: d.Priority, queue: d.Queue}
 	}
 	return err
+}
+
+func (r Runner[T]) claimProgress(c claim) (*continuation, error) {
+	if r.Resume != nil {
+		return loadContinuation(c.progress)
+	}
+	if len(c.progress) > 0 && string(c.progress) != "{}" {
+		return nil, fmt.Errorf("%w: job has saved progress but handler has no resume policy", ErrInvalidStep)
+	}
+	return nil, nil
+}
+
+func (e *Event) setOutcome(r resolution, storage error) {
+	switch {
+	case storage != nil || r.action == interrupted:
+		e.Kind = Interrupted
+	case r.action == discard:
+		e.Kind = Discarded
+	case r.action == park:
+		e.Kind = Failed
+	case r.action == reschedule:
+		e.Kind = RetryScheduled
+		if r.progress != nil {
+			e.Kind = ResumeScheduled
+		}
+		e.Wait = r.wait
+		e.RetryQueue = r.queue
+		if e.RetryQueue == "" {
+			e.RetryQueue = e.Queue
+		}
+	default:
+		e.Kind = Completed
+	}
+
 }

@@ -40,8 +40,13 @@ func DecodeRailsString(data []byte, limit int) (ImportEntry, error) {
 		}
 		entry.ExpiresAt = deadline
 	}
-	size := int(int32(binary.LittleEndian.Uint32(data[11:])))
-	data = data[15:]
+	return entry.decodeBody(data[11:], kind, limit)
+}
+
+func (entry ImportEntry) decodeBody(data []byte, kind byte, limit int) (ImportEntry, error) {
+	//nolint:gosec // The wire field is a signed little-endian int32, including the -1 sentinel.
+	size := int(int32(binary.LittleEndian.Uint32(data)))
+	data = data[4:]
 	if size < -1 || size > len(data) {
 		return ImportEntry{}, ErrCorrupt
 	}
@@ -113,7 +118,11 @@ func packedRailsString(data []byte, limit int) (ImportEntry, error) {
 	if count < 1 || count > 3 {
 		return ImportEntry{}, ErrUnknownFormat
 	}
-	r := marshalRecord{data: raw[4:]}
+	return unpackRailsString(raw[4:], count, limit)
+}
+
+func unpackRailsString(data []byte, count, limit int) (ImportEntry, error) {
+	r := marshalRecord{data: data}
 	value, err := r.literal(limit)
 	if err != nil {
 		return ImportEntry{}, err

@@ -130,6 +130,9 @@ func (e Encryption) open(topic string, m Message) ([]byte, error) {
 	if raw[len(signature)] == 0 {
 		return plain, nil
 	}
+	return e.decompress(plain)
+}
+func (e Encryption) decompress(plain []byte) ([]byte, error) {
 	source := bytes.NewReader(plain)
 	r, err := zlib.NewReader(source)
 	if err != nil {

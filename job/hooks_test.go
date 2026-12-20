@@ -44,6 +44,13 @@ func TestHookContinuation(t *testing.T) {
 	}
 }
 
+func TestDuplicateCallbackProducer(t *testing.T) {
+	p := ForCallbacks(Producer[BatchResult]{Queue: "notify"})
+	if worked, err := BatchCallbacks(nil, p, p)(t.Context()); worked || err == nil || err.Error() != "job: invalid or duplicate callback producer" {
+		t.Fatal(worked, err)
+	}
+}
+
 func TestProducerLifecycle(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
@@ -74,7 +81,13 @@ func TestProducerLifecycle(t *testing.T) {
 	}}
 	check(t, record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
 		for i, want := range []error{ErrAborted, after, nil} {
-			if err := p.Enqueue(ctx, tx, i); err != want {
+			var err error
+			if i == 2 {
+				err = p.EnqueueAt(ctx, tx, i, at)
+			} else {
+				err = p.Enqueue(ctx, tx, i)
+			}
+			if !errors.Is(err, want) {
 				t.Fatalf("%d: %v", i, err)
 			}
 		}

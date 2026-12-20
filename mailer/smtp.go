@@ -38,6 +38,9 @@ func (m Message) SendSMTP(c *smtp.Client, at time.Time) error {
 			return errors.New("mailer: SMTP greeting failed or SMTPUTF8 unavailable")
 		}
 	}
+	return m.sendEnvelope(c, to, wire)
+}
+func (m Message) sendEnvelope(c *smtp.Client, to []string, wire []byte) error {
 	sender := m.From.Address
 	if m.AutoReply {
 		sender = ""

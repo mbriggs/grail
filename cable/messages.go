@@ -238,18 +238,7 @@ func (s *Subscription) Next(ctx context.Context) (Message, error) {
 		default:
 		}
 		if len(s.pending) > 0 {
-			msg := s.pending[0]
-			if s.listener != nil {
-				msg.Payload = bytes.Clone(msg.Payload)
-			} else {
-				s.pending[0] = Message{}
-			}
-			s.pending = s.pending[1:]
-			if len(s.pending) == 0 {
-				s.pending = nil
-			}
-			s.after = msg.Position
-			return msg, nil
+			return s.takePending(), nil
 		}
 		read, cancel := context.WithCancel(ctx)
 		stop := context.AfterFunc(s.lifetime, cancel)
@@ -281,4 +270,19 @@ func (s *Subscription) Next(ctx context.Context) (Message, error) {
 		case <-time.After(s.stream.PollInterval):
 		}
 	}
+}
+
+func (s *Subscription) takePending() Message {
+	msg := s.pending[0]
+	if s.listener != nil {
+		msg.Payload = bytes.Clone(msg.Payload)
+	} else {
+		s.pending[0] = Message{}
+	}
+	s.pending = s.pending[1:]
+	if len(s.pending) == 0 {
+		s.pending = nil
+	}
+	s.after = msg.Position
+	return msg
 }

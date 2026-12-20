@@ -105,6 +105,11 @@ func exerciseShards(t *testing.T, s cache.Sharded, physical func(string) cache.L
 		entries[k] = cache.VersionedValue{Version: v, Value: []byte("v" + k)}
 	}
 	check(t, s.SetVersions(ctx, entries, time.Minute))
+	direct, err := s.GetVersions(ctx, versions)
+	check(t, err)
+	if len(direct) != 3 || string(direct["5"]) != "v5" {
+		t.Fatal(direct)
+	}
 	values, err := s.Local().GetVersions(ctx, versions)
 	check(t, err)
 	for _, key := range keys {
@@ -165,8 +170,11 @@ func exerciseShards(t *testing.T, s cache.Sharded, physical func(string) cache.L
 	if n, err := node.Decrement(ctx, key, time.Hour); err != nil || n != fetchers-1 {
 		t.Fatal(n, err)
 	}
-	if ok, err := s.Delete(ctx, key); err != nil || !ok {
+	if ok, err := typed.Delete(ctx, key); err != nil || !ok {
 		t.Fatal(ok, err)
+	}
+	if ok, err := s.Delete(ctx, key); err != nil || ok {
+		t.Fatal("deleted key still present", ok, err)
 	}
 	if n, found, err := s.ReadCounter(ctx, key); err != nil || !found || n != fetchers-1 {
 		t.Fatal(n, err)
@@ -184,7 +192,7 @@ func TestShardFailure(t *testing.T) {
 	failed := func(err error) {
 		t.Helper()
 		var failure *cache.ShardError
-		if !errors.As(err, &failure) || failure.Name != "node1" {
+		if !errors.As(err, &failure) || failure.Name != "node1" || !strings.Contains(err.Error(), "node1") || failure.Err == nil || !errors.Is(err, failure.Err) {
 			t.Fatal(err)
 		}
 	}

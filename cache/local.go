@@ -90,7 +90,6 @@ func (l Local) lookup(ctx context.Context, keys []string, versions map[string]st
 		return nil, err
 	}
 	hits := make(map[string][]byte)
-	var pending []string
 	requested := func(k string) version {
 		if versions != nil {
 			return version{versions[k], true}
@@ -98,30 +97,8 @@ func (l Local) lookup(ctx context.Context, keys []string, versions map[string]st
 		return l.version
 	}
 	s := l.state
-	s.mu.Lock()
-	epoch := s.generation
-	now := time.Now()
-	for _, k := range keys {
-		e, ok := s.entries[k]
-		switch {
-		case ok && e.missing && single:
-			continue
-		case !ok || e.missing || !e.matches(requested(k), now):
-			pending = append(pending, k)
-		default:
-			hits[k] = []byte(e.data)
-		}
-	}
-	s.mu.Unlock()
-	if op, _ := ctx.Value(observerKey{}).(*operation); op != nil {
-		op.LocalHits = len(hits)
-		if len(hits) > 0 && len(pending) > 0 {
-			op.localKeys = make([]string, 0, len(hits))
-			for k := range hits {
-				op.localKeys = append(op.localKeys, k)
-			}
-		}
-	}
+	pending, epoch := s.localHits(keys, requested, single, hits)
+	observeLocalHits(ctx, hits, pending)
 	if len(pending) == 0 {
 		return hits, nil
 	}
@@ -131,7 +108,7 @@ func (l Local) lookup(ctx context.Context, keys []string, versions map[string]st
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now = time.Now()
+	now := time.Now()
 	for _, k := range pending {
 		e, ok := rows[k]
 		if !ok {
@@ -310,4 +287,38 @@ func (l Local) inspect(ctx context.Context, key string, options FetchOptions) (r
 		l.state.forget(key)
 	}
 	return entry, err
+}
+
+func (s *localState) localHits(keys []string, requested func(string) version, single bool, hits map[string][]byte) ([]string, uint64) {
+	var pending []string
+	s.mu.Lock()
+	epoch := s.generation
+	now := time.Now()
+	for _, k := range keys {
+		e, ok := s.entries[k]
+		switch {
+		case ok && e.missing && single:
+			continue
+		case !ok || e.missing || !e.matches(requested(k), now):
+			pending = append(pending, k)
+		default:
+			hits[k] = []byte(e.data)
+		}
+	}
+	s.mu.Unlock()
+	return pending, epoch
+
+}
+
+func observeLocalHits(ctx context.Context, hits map[string][]byte, pending []string) {
+	if op, _ := ctx.Value(observerKey{}).(*operation); op != nil {
+		op.LocalHits = len(hits)
+		if len(hits) > 0 && len(pending) > 0 {
+			op.localKeys = make([]string, 0, len(hits))
+			for k := range hits {
+				op.localKeys = append(op.localKeys, k)
+			}
+		}
+	}
+
 }

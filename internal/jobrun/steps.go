@@ -77,6 +77,11 @@ func (p Resume) Resolve(c *Steps, resumptions int, err error) (Decision, error) 
 	} else if c.Transactional || p.DisableResumeOnError || !c.Advanced || errors.Is(err, ErrInvalidStep) || errors.Is(err, ErrInvalidPayload) || errors.Is(err, ErrSerialization) {
 		return d, err
 	}
+	return p.schedule(c, resumptions, err)
+}
+
+func (p Resume) schedule(c *Steps, resumptions int, err error) (Decision, error) {
+	var d Decision
 	if p.MaxResumptions > 0 && resumptions >= p.MaxResumptions {
 		if err == nil {
 			return d, ErrResumeLimit

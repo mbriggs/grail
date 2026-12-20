@@ -41,6 +41,9 @@ func serveRelay(w http.ResponseWriter, r *http.Request, configured bool, secret 
 		w.WriteHeader(http.StatusUnsupportedMediaType)
 		return
 	}
+	receiveRelay(w, r, maxBytes, receive)
+}
+func receiveRelay(w http.ResponseWriter, r *http.Request, maxBytes int64, receive func(context.Context, []byte) (bool, error)) {
 	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBytes))
 	var large *http.MaxBytesError
 	switch {

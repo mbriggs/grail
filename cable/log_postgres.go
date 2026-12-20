@@ -180,6 +180,7 @@ func (h *Hub) Listen(ctx context.Context, config *pgx.ConnConfig) {
 		if time.Since(started) >= time.Minute {
 			delay = initial
 		}
+		//nolint:gosec // Jitter spreads reconnect attempts.
 		wait := delay/2 + rand.N(delay/2)
 		logger.WarnContext(ctx, "cable listener disconnected", "retry_in", wait, "error", err)
 		select {
@@ -209,7 +210,7 @@ func (h *Hub) listen(ctx context.Context, config *pgx.ConnConfig) error {
 	defer func() {
 		closeCtx, stop := context.WithTimeout(ctx, time.Second)
 		defer stop()
-		conn.Close(closeCtx)
+		_ = conn.Close(closeCtx)
 	}()
 	if _, err := conn.Exec(setup, "LISTEN "+Channel); err != nil {
 		return err

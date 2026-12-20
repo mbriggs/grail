@@ -195,6 +195,9 @@ func (s ExecSupervisor) launch(ctx context.Context, quit <-chan struct{}, path, 
 	}
 	control.Close()
 	ready.Close()
+	return s.monitorChild(ctx, quit, cmd, reader, writer, name)
+}
+func (s ExecSupervisor) monitorChild(ctx context.Context, quit <-chan struct{}, cmd *exec.Cmd, reader, writer *os.File, name string) (int, error) {
 	pid := cmd.Process.Pid
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()

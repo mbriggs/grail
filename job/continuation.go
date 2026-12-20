@@ -79,6 +79,10 @@ func (s Step) run(ctx context.Context, fn func(*continuation, bool) error) (err 
 		emitStep(c, ctx, StepSkipped, ContinuationEvent{Step: name}, 0, nil)
 		return nil
 	}
+	return s.execute(ctx, c, fn)
+}
+func (s Step) execute(ctx context.Context, c *continuation, fn func(*continuation, bool) error) (err error) {
+	name := s.Name
 	resumed := c.Current != ""
 	if resumed && c.Current != name {
 		return fmt.Errorf("%w: expected %q, got %q", ErrInvalidStep, c.Current, name)

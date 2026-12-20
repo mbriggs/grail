@@ -59,20 +59,8 @@ func (m Maintenance) Run(ctx context.Context, prune func(context.Context, Limits
 		return errors.New("cache: invalid maintenance configuration")
 	}
 	for {
-		for range max(1, m.MaxBatches) {
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			n, err := prune(ctx, m.Limits, m.Batch)
-			if err != nil {
-				if ctx.Err() != nil || m.Retry == nil || !m.Retry(err) {
-					return err
-				}
-				break
-			}
-			if n < int64(m.Batch) {
-				break
-			}
+		if err := m.pruneBatches(ctx, prune); err != nil {
+			return err
 		}
 		select {
 		case <-ctx.Done():
@@ -80,4 +68,23 @@ func (m Maintenance) Run(ctx context.Context, prune func(context.Context, Limits
 		case <-time.After(m.Interval):
 		}
 	}
+}
+
+func (m Maintenance) pruneBatches(ctx context.Context, prune func(context.Context, Limits, int) (int64, error)) error {
+	for range max(1, m.MaxBatches) {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		n, err := prune(ctx, m.Limits, m.Batch)
+		if err != nil {
+			if ctx.Err() != nil || m.Retry == nil || !m.Retry(err) {
+				return err
+			}
+			break
+		}
+		if n < int64(m.Batch) {
+			break
+		}
+	}
+	return nil
 }

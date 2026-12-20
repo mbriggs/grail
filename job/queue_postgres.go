@@ -249,7 +249,10 @@ func (h Hook[T]) run(ctx context.Context, tx pgx.Tx, value *T, run Next) error {
 	return jobrun.Around(func(next Next) error { return h(ctx, tx, value, next) }, run)
 }
 
-var errHookSkipped = jobrun.ErrHookSkipped
+func hookSkipped(err error) bool {
+	//nolint:errorlint // Only a bare hook sentinel indicates a skip. Never suppress another failure.
+	return err == jobrun.ErrHookSkipped
+}
 
 // Producer wraps individual submissions in a transaction or savepoint.
 // Use Queue directly for bulk inserts, which skip per-job hooks.
@@ -274,15 +277,15 @@ func (p Producer[T]) EnqueueWith(ctx context.Context, db record.DB, value T, opt
 	return ObservePromotions(ctx, db, func(tx pgx.Tx) error {
 		// Report a committed enqueue even if an application callback panics.
 		if !nested && observer(ctx) != nil {
-			if err := record.AfterCommit(tx, func() { report(&opts, &err) }); err != nil && !errors.Is(err, record.ErrUnmanagedTransaction) {
-				return err
+			if hookErr := record.AfterCommit(tx, func() { report(&opts, &err) }); hookErr != nil && !errors.Is(hookErr, record.ErrUnmanagedTransaction) {
+				return hookErr
 			}
 		}
 		err := p.AroundEnqueue.run(ctx, tx, &entry, func(inner context.Context) error {
 			opts = entry.Options
 			return p.Queue.enqueue(inner, tx, entry.Value, opts)
 		})
-		if err == errHookSkipped {
+		if hookSkipped(err) {
 			return ErrAborted
 		}
 		return err

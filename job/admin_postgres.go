@@ -54,8 +54,8 @@ func (q Admin) ClearReady(ctx context.Context, db record.Execer) (affected int64
  ) s WHERE p.id=s.id AND p.ctid=s.ctid`
 	observed := clearObserver(ctx, db)
 	if observed != nil {
-		result, err := q.observedClear(ctx, observed, remove, string(q))
-		return result.count, err
+		result, clearErr := q.observedClear(ctx, observed, remove, string(q))
+		return result.count, clearErr
 	}
 	tag, err := db.Exec(ctx, remove, string(q))
 	return tag.RowsAffected(), err

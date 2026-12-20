@@ -50,6 +50,9 @@ func normalizeSchedule(spec string) (string, error) {
 	if !changed {
 		return original, nil
 	}
+	return zonedSchedule(zone, spec)
+}
+func zonedSchedule(zone, spec string) (string, error) {
 	if zone != "" {
 		if spec == "" || hasZone(spec) {
 			return "", errors.New("job: expected a single zoned schedule")
@@ -286,8 +289,11 @@ func (b cronBounds) expand(part string) string {
 			return expandMonthEnd(part, match[1], offset, step)
 		}
 	}
-	first, ok := b.endpoint(match[1])
-	last, valid := b.endpoint(match[2])
+	return b.expandRange(part, match[1], match[2], step)
+}
+func (b cronBounds) expandRange(part, start, end string, step int) string {
+	first, ok := b.endpoint(start)
+	last, valid := b.endpoint(end)
 	if !ok || !valid || first <= last && last <= b.max {
 		return part
 	}
@@ -314,6 +320,9 @@ func compactMonths(fields []string) error {
 	if first <= 29 || first > 31 {
 		return nil
 	}
+	return retainMonths(days, wall, first)
+}
+func retainMonths(days []string, wall *cron.SpecSchedule, first int) error {
 	var keep []string
 	removed := false
 	for month := time.January; month <= time.December; month++ {
@@ -559,22 +568,7 @@ func parseCron(spec string) (cron.Schedule, *monthRules, error) {
 		return nil, nil, err
 	}
 	wall := s.(*cron.SpecSchedule)
-	if fields[dom] == "*" || wildcard {
-		wall.Dom = 0
-	}
-	if wildcard {
-		m.offsets = nil
-	}
-	if fields[dow] == "*" {
-		wall.Dow = 0
-	}
-	wall.Dow &= (1 << 7) - 1
-	dates := wall.Dom != 0 || len(m.offsets) > 0
-	weekdays := wall.Dow != 0 || len(m.weekdays) > 0
-	if !dates && !weekdays {
-		wall.Dom = allDates
-	}
-	m.both = m.both && dates && weekdays
+	m.applyDays(wall, fields[dom], fields[dow], wildcard)
 	return wall, &m, nil
 }
 
@@ -630,4 +624,24 @@ func (m *monthRules) nextWall(wall cron.SpecSchedule, cursor time.Time) time.Tim
 		start = next
 	}
 	return time.Time{}
+}
+
+func (m *monthRules) applyDays(wall *cron.SpecSchedule, dom, dow string, wildcard bool) {
+	if dom == "*" || wildcard {
+		wall.Dom = 0
+	}
+	if wildcard {
+		m.offsets = nil
+	}
+	if dow == "*" {
+		wall.Dow = 0
+	}
+	wall.Dow &= (1 << 7) - 1
+	dates := wall.Dom != 0 || len(m.offsets) > 0
+	weekdays := wall.Dow != 0 || len(m.weekdays) > 0
+	if !dates && !weekdays {
+		wall.Dom = allDates
+	}
+	m.both = m.both && dates && weekdays
+
 }

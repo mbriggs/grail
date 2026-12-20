@@ -183,8 +183,8 @@ func TestSupervisorExpiredRegistration(t *testing.T) {
 	last := r.last
 	var errorsSeen int
 	s.OnError = func(error) { errorsSeen++ }
-	if err := s.monitor(ctx, postgresProcesses{db}, r); !errors.Is(err, ErrRegistrationLost) || errorsSeen == 0 || r.last != last {
-		t.Fatal(err, errorsSeen, r.last)
+	if monitorErr := s.monitor(ctx, postgresProcesses{db}, r); !errors.Is(monitorErr, ErrRegistrationLost) || errorsSeen == 0 || r.last != last {
+		t.Fatal(monitorErr, errorsSeen, r.last)
 	}
 	_, err = db.Exec(ctx, "DROP TRIGGER reject ON grail_jobs.processes; UPDATE grail_jobs.processes SET expires_at=now()-interval '1 second'")
 	check(t, err)

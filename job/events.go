@@ -209,28 +209,7 @@ func LogEvents(logger *slog.Logger) Observer {
 		if e.InTransaction {
 			attrs = append(attrs, slog.Bool("in_transaction", true))
 		}
-		if e.Skipped && e.TaskKey == "" {
-			attrs = append(attrs, slog.Bool("skipped", true))
-		}
-		if e.TaskKey != "" {
-			attrs = append(attrs, slog.String("task", e.TaskKey), slog.Bool("skipped", e.Skipped))
-		}
-		if e.BatchID != 0 {
-			attrs = append(attrs, slog.Int64("batch_id", int64(e.BatchID)))
-		}
-		switch e.Kind {
-		case BatchProgress, FinishBatch, BatchProgressError:
-			if e.Affected > 0 {
-				attrs = append(attrs, slog.Int64("affected", e.Affected))
-			}
-			if e.Err == nil {
-				attrs = append(attrs, slog.Int64("total_jobs", e.TotalJobs), slog.Int64("pending_jobs", e.PendingJobs),
-					slog.Int64("completed_jobs", e.CompletedJobs), slog.Int64("failed_jobs", e.FailedJobs))
-			}
-			if e.CallbackError != "" {
-				attrs = append(attrs, slog.String("callback_error", e.CallbackError))
-			}
-		}
+		attrs = e.appendBatchAttrs(attrs)
 		attrs = e.appendJobAttrs(attrs)
 		logger.LogAttrs(ctx, level, "job", attrs...)
 	}
@@ -339,6 +318,9 @@ func (e Event) appendJobAttrs(attrs []slog.Attr) []slog.Attr {
 			attrs = append(attrs, slog.String("interrupt_reason", string(info.Reason)))
 		}
 	}
+	return e.appendAttemptAttrs(attrs)
+}
+func (e Event) appendAttemptAttrs(attrs []slog.Attr) []slog.Attr {
 	if e.Resumptions > 0 {
 		attrs = append(attrs, slog.Int("resumptions", e.Resumptions))
 	}
@@ -362,6 +344,31 @@ func (e Event) appendJobAttrs(attrs []slog.Attr) []slog.Attr {
 	}
 	if e.Err != nil {
 		attrs = append(attrs, slog.String("error_type", fmt.Sprintf("%T", e.Err)))
+	}
+	return attrs
+}
+
+func (e Event) appendBatchAttrs(attrs []slog.Attr) []slog.Attr {
+	if e.Skipped && e.TaskKey == "" {
+		attrs = append(attrs, slog.Bool("skipped", true))
+	}
+	if e.TaskKey != "" {
+		attrs = append(attrs, slog.String("task", e.TaskKey), slog.Bool("skipped", e.Skipped))
+	}
+	if e.BatchID != 0 {
+		attrs = append(attrs, slog.Int64("batch_id", int64(e.BatchID)))
+	}
+	if e.Kind == BatchProgress || e.Kind == FinishBatch || e.Kind == BatchProgressError {
+		if e.Affected > 0 {
+			attrs = append(attrs, slog.Int64("affected", e.Affected))
+		}
+		if e.Err == nil {
+			attrs = append(attrs, slog.Int64("total_jobs", e.TotalJobs), slog.Int64("pending_jobs", e.PendingJobs),
+				slog.Int64("completed_jobs", e.CompletedJobs), slog.Int64("failed_jobs", e.FailedJobs))
+		}
+		if e.CallbackError != "" {
+			attrs = append(attrs, slog.String("callback_error", e.CallbackError))
+		}
 	}
 	return attrs
 }

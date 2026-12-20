@@ -103,14 +103,11 @@ func waitForLease(ctx context.Context, during EventKind, p refreshStore, key, to
 		}
 		if !options.Force && entry.Value != nil {
 			data := *entry.Value
-			ok := accept == nil
-			if !ok && (invalid == nil || !bytes.Equal(data, invalid)) {
-				ok, err = accept(data)
-				if err != nil {
-					return nil, false, err
-				}
-				invalid = data
+			ok, updated, acceptErr := acceptPublished(data, invalid, accept)
+			if acceptErr != nil {
+				return nil, false, acceptErr
 			}
+			invalid = updated
 			if ok {
 				if op != nil {
 					op.Hits = 1
@@ -234,4 +231,16 @@ func fetchMany[S interface {
 		hits[key] = value
 	}
 	return hits, nil
+}
+
+// Avoid decoding the same rejected value on every lease poll.
+func acceptPublished(data, invalid []byte, accept func([]byte) (bool, error)) (bool, []byte, error) {
+	if accept == nil {
+		return true, invalid, nil
+	}
+	if invalid != nil && bytes.Equal(data, invalid) {
+		return false, invalid, nil
+	}
+	ok, err := accept(data)
+	return ok, data, err
 }

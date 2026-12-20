@@ -112,9 +112,9 @@ func StartBatch(ctx context.Context, db record.DB, opts BatchOptions, add func(p
 			}
 			args = append(args, nil)
 		} else {
-			spec, err := cb.spec()
-			if err != nil {
-				return 0, err
+			spec, specErr := cb.spec()
+			if specErr != nil {
+				return 0, specErr
 			}
 			spec.Environment = CurrentEnvironment(ctx)
 			args = append(args, spec)
@@ -123,22 +123,22 @@ func StartBatch(ctx context.Context, db record.DB, opts BatchOptions, add func(p
 	var progress *Event
 	id, err := promotionTransaction(ctx, db, func(tx pgx.Tx) (BatchID, error) {
 		var id BatchID
-		if err := tx.QueryRow(ctx, `INSERT INTO grail_jobs.batches(description,metadata,on_success,on_failure,on_finish)
- VALUES($1,$2,$3,$4,$5) RETURNING id`, args...).Scan(&id); err != nil {
-			return 0, err
+		if insertErr := tx.QueryRow(ctx, `INSERT INTO grail_jobs.batches(description,metadata,on_success,on_failure,on_finish)
+ VALUES($1,$2,$3,$4,$5) RETURNING id`, args...).Scan(&id); insertErr != nil {
+			return 0, insertErr
 		}
 		if add != nil {
-			if err := add(tx, id); err != nil {
-				return 0, err
+			if addErr := add(tx, id); addErr != nil {
+				return 0, addErr
 			}
 		}
 		var empty bool
-		if err := tx.QueryRow(ctx, "UPDATE grail_jobs.batches SET started_at=clock_timestamp() WHERE id=$1 RETURNING pending=0", id).Scan(&empty); err != nil {
-			return 0, err
+		if startErr := tx.QueryRow(ctx, "UPDATE grail_jobs.batches SET started_at=clock_timestamp() WHERE id=$1 RETURNING pending=0", id).Scan(&empty); startErr != nil {
+			return 0, startErr
 		}
 		if empty {
-			if _, err := tx.Exec(ctx, "SELECT grail_jobs.finish_batch($1)", id); err != nil {
-				return 0, err
+			if _, finishErr := tx.Exec(ctx, "SELECT grail_jobs.finish_batch($1)", id); finishErr != nil {
+				return 0, finishErr
 			}
 			if observer(ctx) != nil {
 				progress = batchProgress(ctx, tx, id)
@@ -330,8 +330,8 @@ func BatchMaintenance(db queryRow) Poll {
 
 // CallbackProducer handles a callback explicitly marked RequireProducer.
 type CallbackProducer struct {
-	queue string
 	run   func(context.Context, pgx.Tx, callbackSpec, BatchResult) error
+	queue string
 }
 
 // ForCallbacks registers a producer for plain or argument-bearing batch results.
@@ -408,9 +408,9 @@ func BatchCallbacks(db record.DB, producers ...CallbackProducer) Poll {
 				return err
 			}
 			if o != nil && !nested {
-				err := record.AfterCommit(tx, func() { o.emit(ctx, *event); event = nil })
-				if err != nil && !errors.Is(err, record.ErrUnmanagedTransaction) {
-					return err
+				hookErr := record.AfterCommit(tx, func() { o.emit(ctx, *event); event = nil })
+				if hookErr != nil && !errors.Is(hookErr, record.ErrUnmanagedTransaction) {
+					return hookErr
 				}
 			}
 			failure, err = workSavepoint(ctx, tx, func(work pgx.Tx) error {
@@ -478,7 +478,7 @@ func finishWithProducers(ctx context.Context, tx pgx.Tx, id BatchID, registered 
 				return fmt.Errorf("job: missing batch callback producer for %q", spec.Queue)
 			}
 			err = record.TransactionFunc(ctx, tx, func(work pgx.Tx) error { return p.run(ctx, work, *spec, result) })
-			if err == errHookSkipped {
+			if hookSkipped(err) {
 				continue
 			}
 		}

@@ -13,13 +13,8 @@ import (
 func SelectQueues(patterns, names []string) (ordered []string, global bool, err error) {
 	global = len(patterns) == 0
 	slices.Sort(names)
-	for i, name := range names {
-		if name == "" || strings.TrimSpace(name) != name || strings.ContainsAny(name, "*\x00") || !utf8.ValidString(name) {
-			return nil, false, fmt.Errorf("job: invalid handler for %q", name)
-		}
-		if i > 0 && names[i-1] == name {
-			return nil, false, fmt.Errorf("job: duplicate handler for %q", name)
-		}
+	if err := validateHandlers(names); err != nil {
+		return nil, false, err
 	}
 	seen := make(map[string]bool)
 	for _, raw := range patterns {
@@ -55,4 +50,16 @@ func SelectQueues(patterns, names []string) (ordered []string, global bool, err 
 		return nil, false, errors.New("job: no registered queues")
 	}
 	return ordered, global, nil
+}
+
+func validateHandlers(names []string) error {
+	for i, name := range names {
+		if name == "" || strings.TrimSpace(name) != name || strings.ContainsAny(name, "*\x00") || !utf8.ValidString(name) {
+			return fmt.Errorf("job: invalid handler for %q", name)
+		}
+		if i > 0 && names[i-1] == name {
+			return fmt.Errorf("job: duplicate handler for %q", name)
+		}
+	}
+	return nil
 }

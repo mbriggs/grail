@@ -67,6 +67,13 @@ func (v Values[T]) FetchBatch(ctx context.Context, keys []string, options FetchO
 	if err != nil {
 		return nil, err
 	}
+	if err = v.publishBatch(ctx, missing, loaded, frames, claims, hits, options); err != nil {
+		return nil, err
+	}
+	return hits, nil
+}
+
+func (v Values[T]) publishBatch(ctx context.Context, missing []string, loaded map[string]T, frames map[string][]byte, claims map[string]string, hits map[string]T, options FetchOptions) error {
 	_, revision := v.store.binding()
 	write := WriteOptions{ttl: options.TTL, revision: revision}
 	for _, key := range missing {
@@ -79,11 +86,11 @@ func (v Values[T]) FetchBatch(ctx context.Context, keys []string, options FetchO
 		stored, err := v.store.publish(inner, key, claims[key], data, write)
 		op.changed(&stored, &err)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		delete(claims, key)
 	}
-	return hits, nil
+	return nil
 }
 
 func (v Values[T]) claimBatchKey(ctx context.Context, key, token string, options FetchOptions, invalid []byte, hits map[string]T) (bool, error) {
