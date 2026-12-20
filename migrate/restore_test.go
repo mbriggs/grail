@@ -1,3 +1,5 @@
+//go:build !grail_sqlite
+
 package migrate_test
 
 import (
@@ -126,28 +128,6 @@ func TestRestoreBookkeeping(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestSQLiteRestoreBookkeeping(t *testing.T) {
-	t.Parallel()
-	r := sqliteRunner(t, nil)
-	path := t.TempDir() + "/schema.sql"
-	for _, script := range []string{
-		"CREATE TABLE grail_metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL); INSERT INTO grail_metadata VALUES('environment','production')",
-		"CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY); INSERT INTO schema_migrations VALUES(0)",
-		"CREATE TABLE grail_metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL); CREATE TRIGGER stop BEFORE INSERT ON grail_metadata BEGIN SELECT RAISE(ABORT,'interrupted'); END;",
-	} {
-		must(t, os.WriteFile(path, []byte("CREATE TABLE loaded(id int);"+script), 0600))
-		if err := r.Load(t.Context(), path); err == nil {
-			t.Fatalf("accepted %s", script)
-		}
-		if n := sqliteInt(t, r, "SELECT count(*) FROM sqlite_schema WHERE name IN ('loaded','grail_metadata','schema_migrations')"); n != 0 {
-			t.Fatal("partial restore", n)
-		}
-	}
-	must(t, os.WriteFile(path, []byte("-- awaiting first migration\n"), 0600))
-	must(t, r.Load(t.Context(), path))
-	must(t, r.Check(t.Context()))
 }
 
 func TestRestoreLocation(t *testing.T) {

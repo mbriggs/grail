@@ -1,9 +1,10 @@
+//go:build !grail_sqlite
+
 package migrate_test
 
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io/fs"
 	"os"
 	"strings"
@@ -15,13 +16,6 @@ import (
 	"github.com/mbriggs/grail/migrate"
 )
 
-func must(t *testing.T, err error) {
-	t.Helper()
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 // The opt-in URL identifies a maintenance database. Each test owns its database.
 func database(t *testing.T) (string, *pgx.Conn) {
 	t.Helper()
@@ -32,10 +26,6 @@ func database(t *testing.T) (string, *pgx.Conn) {
 	t.Cleanup(func() { conn.Close(context.Background()) })
 	return dbURL, conn
 }
-func sql(body string) *fstest.MapFile { return &fstest.MapFile{Data: []byte(body)} }
-
-const split = "\n---- create above / drop below ----\n"
-
 func TestCheckPostgres(t *testing.T) {
 	raw, conn := database(t)
 	t.Chdir(t.TempDir())
@@ -176,21 +166,6 @@ func TestLock(t *testing.T) {
 	}
 }
 
-func FuzzVersion(f *testing.F) {
-	f.Add("2026_12_10")
-	f.Add("001_test.sql")
-	f.Fuzz(func(t *testing.T, s string) {
-		v, err := migrate.ParseVersion(s)
-		if err != nil {
-			return
-		}
-		again, err := migrate.ParseVersion(fmt.Sprint(v))
-		if err != nil || again != v || v < 0 {
-			t.Errorf("invalid version %q -> %d", s, v)
-		}
-	})
-}
-
 func TestSnapshot(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
@@ -222,31 +197,6 @@ func TestSnapshot(t *testing.T) {
 	must(t, restored.QueryRow(ctx, "SELECT to_regclass('pending') IS NOT NULL").Scan(&ok))
 	if !ok {
 		t.Fatal("skipped interleaved migration")
-	}
-}
-
-func TestDiscovery(t *testing.T) {
-	t.Parallel()
-	dir := t.TempDir()
-	_, err := migrate.Create(dir, "posts", "SELECT 1", "SELECT 2")
-	must(t, err)
-	src := fstest.MapFS{"nested/01_people.sql": sql("SELECT 3" + split + "SELECT 4")}
-	paths, err := migrate.Copy(dir, "blog", src)
-	must(t, err)
-	if len(paths) != 1 || !strings.HasSuffix(paths[0], "_people.blog.sql") {
-		t.Fatalf("copy: %q", paths)
-	}
-	again, err := migrate.Copy(dir, "blog", src)
-	must(t, err)
-	if len(again) != 0 {
-		t.Fatalf("recopied %v", again)
-	}
-	for _, name := range []string{"01_other.sql", "2_people.sql", "2_Invalid.sql", "99991231000000_future.sql", "10000000000001_invalid.sql"} {
-		src[name] = sql("SELECT 1")
-		if _, err := migrate.Copy(t.TempDir(), "other", src); err == nil {
-			t.Errorf("accepted %s", name)
-		}
-		delete(src, name)
 	}
 }
 

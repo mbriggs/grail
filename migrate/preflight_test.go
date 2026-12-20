@@ -1,3 +1,5 @@
+//go:build !grail_sqlite
+
 package migrate_test
 
 import (
@@ -80,35 +82,8 @@ func TestInvalidRecordedVersions(t *testing.T) {
 	}
 }
 
-// A downward run stops before the target even when that version has
-// never run. A subsequent upward run fills all older gaps.
-func TestTargetGap(t *testing.T) {
+func TestPostgresTargetGap(t *testing.T) {
 	t.Parallel()
-	ctx := t.Context()
-	files := fstest.MapFS{
-		"1_first.sql":  sql("CREATE TABLE first_item(id int)" + split + "DROP TABLE first_item"),
-		"4_middle.sql": sql("CREATE TABLE middle_item(id int)" + split + "DROP TABLE middle_item"),
-		"9_last.sql":   sql("CREATE TABLE last_item(id int)" + split + "DROP TABLE last_item"),
-	}
-	exercise := func(t *testing.T, r migrate.Runner) {
-		must(t, r.Up(ctx, 9))
-		for _, want := range [][]bool{{false, false, false}, {true, true, false}} {
-			must(t, r.To(ctx, 4))
-			got, err := r.Status(ctx)
-			must(t, err)
-			if len(got) != len(want) {
-				t.Fatal(got)
-			}
-			for i, f := range got {
-				if f.Applied != want[i] {
-					t.Fatalf("after To(4) got %+v, want applied %v", got, want)
-				}
-			}
-		}
-	}
-	t.Run("sqlite", func(t *testing.T) { exercise(t, sqliteRunner(t, files)) })
-	t.Run("postgres", func(t *testing.T) {
-		url, _ := database(t)
-		exercise(t, migrate.Runner{URL: url, Sources: []fs.FS{files}})
-	})
+	url, _ := database(t)
+	checkTargetGap(t, migrate.Runner{URL: url})
 }
