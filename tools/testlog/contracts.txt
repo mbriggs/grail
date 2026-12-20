@@ -1,5 +1,5 @@
 actioncable transport=TestHTTP2RequiresUpgrade fault=TestBlockedStreamShutdown model=TestStreamSchedule formal=Socket,Switch fuzz leak
-arel pg=TestOperatorResults sqlite=TestForeignKeyAffinity fuzz
+arel pg=TestOperatorResults,TestStatementTrees sqlite=TestForeignKeyAffinity,TestStatementTrees model=TestStatementTrees fuzz
 cable pg=TestPostgresLog sqlite=TestSQLiteLog fault=TestCloseDuringRead model=TestCursorSchedule formal=Retention fuzz leak
 cache pg=TestPostgresShards sqlite=TestSQLiteShards fault=TestConditionalWriteReply model=TestVersionSchedule formal=Refresh fuzz leak
 cache/memory sqlite=TestPrivateConnections fault=TestCanceledOpen

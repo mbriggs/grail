@@ -1,5 +1,6 @@
 actioncable/testdata/fuzz/FuzzCommand/boundary
 arel/testdata/fuzz/FuzzSQLiteLikeLiteral/boundary
+arel/testdata/fuzz/FuzzStatementTrees/nested
 cable/testdata/fuzz/FuzzEncryptedMessage/boundary
 cache/testdata/fuzz/FuzzDecode/boundary
 cache/testdata/fuzz/FuzzEncryptedValues/boundary

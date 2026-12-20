@@ -7,7 +7,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | Package | Tests | Live | PG | SQLite | Fault | Crash | Transport | Binary | Fuzz | Leak | Model | Formal | Controls | Zero |
 |---|---:|---:|---|---|---|---|---|---|---:|---|---|---|---:|---:|
 | `actioncable` | 48 | 9 | — | — | ✓ | — | ✓ | — | 1 | ✓ | ✓ | ✓ | 2 | 0 |
-| `arel` | 87 | 0 | ✓ | ✓ | — | — | — | — | 1 | — | — | — | 0 | 0 |
+| `arel` | 88 | 0 | ✓ | ✓ | — | — | — | — | 2 | — | ✓ | — | 1 | 0 |
 | `cable` | 35 | 1 | ✓ | ✓ | ✓ | — | — | — | 1 | ✓ | ✓ | ✓ | 0 | 0 |
 | `cache` | 106 | 7 | ✓ | ✓ | ✓ | — | — | — | 3 | ✓ | ✓ | ✓ | 1 | 0 |
 | `cache/memory` | 2 | 0 | — | ✓ | ✓ | — | — | — | 0 | — | — | — | 1 | 0 |

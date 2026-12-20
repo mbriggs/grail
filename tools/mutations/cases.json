@@ -1,6 +1,7 @@
 [
   ["actioncable/channel.go", "actioncable.TestStreamSchedule", "case <-e.source.Done():", "case <-context.WithoutCancel(e.source).Done():", "reached writer"],
   ["actioncable/server.go", "actioncable.TestOriginAndProtocol", "http.Error(w, \"Forbidden\", http.StatusForbidden)", "http.Error(w, \"Forbidden\", http.StatusBadRequest)", "400 Bad Request"],
+  ["arel/persistence.go", "arel.TestStatementTrees", "return q.core.buildExistsFor(d)", "q.core.offset = nil\n\treturn q.core.buildExistsFor(d)", "expected rows"],
   ["cache/memory/memory.go", "cache/memory.TestPrivateConnections", "db.SetMaxOpenConns(1)", "db.SetMaxOpenConns(2)", "memory store must use one connection"],
   ["cache/sqlite.go", "cache.TestSQLiteBatchCleanup", "errtree.Append(&failure, stmt.Close())", "errtree.Append(new(error), stmt.Close())", "statement cleanup was lost"],
   ["cmd/grail/new.go", "cmd/grail.TestCompactSkeleton", "\"compact\": true", "\"compact\": false", "unexpected compact records"],
