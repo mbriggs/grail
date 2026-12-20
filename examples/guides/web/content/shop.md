@@ -4,7 +4,7 @@ Record deliveries and warn the person packing orders when stock runs low. This s
 
 ## What you need {#requirements}
 
-Use Go 1.27 or later, Git and a terminal on macOS or Linux. You’ll need a network connection for Go modules. SQLite runs inside the application, so you can leave database servers out of this first project.
+Use Go 1.27.5 or later, Git and a terminal on macOS or Linux. You’ll need a network connection for Go modules. SQLite runs inside the application.
 
 Grail is in development. Start in a directory where you can create two sibling folders, `grail` for the framework and `shop` for your app. If you already have a checkout, start inside it and skip this block.
 
@@ -45,7 +45,7 @@ Preparation applies the SQL to `db/development.sqlite3` and reads the resulting 
 
 ## Enter your first delivery {#first-delivery}
 
-Start the development server from the shop directory.
+Start the development server from the shop directory. If the blog is still running on port 3000, stop it first or add `--port 3001` to the command and open `http://127.0.0.1:3001/products` instead.
 
 ```bash
 bin/grail server

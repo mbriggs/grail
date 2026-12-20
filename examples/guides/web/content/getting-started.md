@@ -4,7 +4,7 @@ Build a local blog where anyone can read a post and only signed-in authors can e
 
 ## What you need {#requirements}
 
-You need Git, Go 1.27 or later and a terminal on macOS or Linux. You’ll download Go modules during setup. SQLite runs inside the blog.
+You need Git, Go 1.27.5 or later and a terminal on macOS or Linux. You’ll download Go modules during setup. SQLite runs inside the blog.
 
 If you can read a Go function, you know enough to start. You’ll see how a browser request becomes a call to a Go method, and how the value that method returns ends up on the page.
 
@@ -60,6 +60,8 @@ bin/grail server
 ```
 
 Open [the list of posts](http://127.0.0.1:3000/posts). If you see the welcome page, check that the address ends in `/posts`. Keep the server on your own machine for now. Anyone who can reach it can edit the blog.
+
+If port 3000 is busy, run `bin/grail server --port 3001` and use `http://127.0.0.1:3001/posts`. Keep using the same port when you restart the server.
 
 Choose **New Post**. Leave the title blank, type **The herons are back.** in the body and choose **Save Post**. The form should keep your sentence and ask for a title. In `domain/post.go`, find the line in `PostInput.Validate` that supplies the message.
 

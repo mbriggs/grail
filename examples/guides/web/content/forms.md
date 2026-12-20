@@ -29,7 +29,11 @@ The controller checks the input to redisplay the submitted form. The save method
 
 ## Follow a field through the form {#binding}
 
-Look for `productFields` in `web/controllers/products_controller.go`. It lists the columns the browser may change. The root `product` gives the count its HTML name, `product[inventory_count]`. The controller gets the row ID from the route. A submitted ID cannot select another product through this form.
+In `domain/product.go`, find `InventoryCount` on `ProductInput`. The tag `form:"inventory_count"` names the field. The tag `label:"Inventory count"` supplies the text the seller sees.
+
+Look for `productFields` in `web/controllers/products_controller.go`. [RecordForm](https://pkg.go.dev/github.com/mbriggs/grail/web#RecordForm) matches each tagged input field to a product column at startup. The root `product` gives the count its HTML name, `product[inventory_count]`. The controller gets the row ID from the route. A submitted ID cannot select another product through this form.
+
+Try changing just the label to **Units on hand**. Restart the server. Both New and Edit now use that label. Inspect the field in your browser. Its name is still `product[inventory_count]`. Restore the label and restart before continuing.
 
 Open the edit form again. Clear the name, type **five** in the count field and save. You should see **Name is required.** and **Enter a whole number.** The form keeps the word you typed. Try **-1** in its place and watch just the second message change.
 
@@ -45,7 +49,9 @@ In `web/views/shared/_fields.html.grail`, each control has a label and a place f
 
 ## Choose a different input shape {#input}
 
-For a form that edits generated columns, keep the scaffold’s typed column list. For a request with its own Go struct, use [params.Tagged](https://pkg.go.dev/github.com/mbriggs/grail/params#Tagged) to select explicitly tagged fields and [web.TaggedForm](https://pkg.go.dev/github.com/mbriggs/grail/web#TaggedForm) for labelled controls. Leave server-owned values such as the current user untagged. Set those after authorizing the request.
+For a complete edit form, keep the scaffold’s `ProductInput`. The same tags supply the controls on New and Edit and select what the server reads on save. Adding a [shelf column](/guides/migrations#column) to the database leaves it out of both forms.
+
+For a request with its own fields, such as a search form, use [params.Tagged](https://pkg.go.dev/github.com/mbriggs/grail/params#Tagged) to select explicitly tagged fields and [web.TaggedForm](https://pkg.go.dev/github.com/mbriggs/grail/web#TaggedForm) for labelled controls. Leave server-owned values such as the current user untagged. Set those after authorizing the request.
 
 ## Translate one error {#translate}
 

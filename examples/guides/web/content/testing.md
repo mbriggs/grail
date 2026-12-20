@@ -1,22 +1,53 @@
 # Test a change
 
-Check the whole product request, including the redirect and what a reader sees after saving.
+The warehouse has room for 500 mugs. Teach the shop to reject 501 and show that the failed edit leaves 500 on the shelf.
 
 ## Exercise the handler {#handler}
 
-Open `web/products_test.go`. The generated test gets the token from the new form, submits the fields and follows the returned location. Run the test in isolation while changing the page.
+Start with the [shop](/guides/shop) and its [stock validation](/guides/forms). Run the generated request test from the shop directory. On PostgreSQL, [set up the test database](/guides/migrations#postgresql) first.
 
 ```bash
 go test -count=1 -v ./web -run '^TestProducts$'
 ```
 
-To test the low-stock warning, change the submitted count to 3, check the response body after the redirect, then edit it to 5 and check that the warning disappears. Keep the large-integer case as a separate assertion on SQLite.
+Look for `--- PASS: TestProducts`. Open `web/products_test.go` and follow the requests in that test.
 
-## When a new rule breaks the test {#limits}
+1. The client opens the new product form. It keeps the cookies, and the test reads the form’s authenticity token.
+2. [ExampleValues](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#ExampleValues) fills the visible fields. The test can override any value before submitting the form.
+3. The server responds with a 303 redirect. The client makes a separate GET request to the address in `Location`.
+4. The test changes the product name to `42`, checks the saved page and deletes the product.
 
-Suppose the warehouse can hold only 500 mugs. After adding the limit, the SQLite request test may report 422 where it expected a redirect. Look at the submitted value. The scaffold uses `4294967296` to catch accidental narrowing of a 64-bit integer. The new rule correctly rejects that count.
+## See the test fail {#limits}
 
-Use 500 for the successful save. Submit 501 and the original large value separately. Check for 422, the capacity message and an unchanged stored count in both cases. Checking the message matters here. An integer conversion failure could also produce 422 without ever reaching your rule.
+In the SQLite shop, insert the following after the `webtest.AssertText` call that checks for `"42"`. The form already has `_method` set to `PATCH`. On PostgreSQL use just `"501"` in the slice. The generated PostgreSQL integer column has a smaller range.
+
+```go
+const count = "product[inventory_count]"
+values.Set(count, "500")
+post(path, values, 303)
+webtest.AssertText(t, client.Get(path, 200), "500")
+
+for _, tooMany := range []string{"501", "4294967296"} {
+	values.Set(count, tooMany)
+	form := post(path, values, 422)
+	webtest.AssertText(t, form, "Shelf capacity is 500 units.")
+	webtest.AssertText(t, client.Get(path, 200), "500")
+}
+```
+
+Run the same test again. Expect `PATCH returned 303, want 422`. The form submits a POST, and Grail applies the `_method` override before the request reaches the controller. The shop still accepts 501 units. The test leaves your development inventory alone.
+
+## Make the rule pass {#capacity}
+
+In `domain/product.go`, add this check just before `return errs` in `ProductInput.Validate`.
+
+```go
+if in.InventoryCount > 500 {
+	errs.AddCode(Products.InventoryCount, "over_capacity", "Shelf capacity is 500 units.")
+}
+```
+
+Rerun `TestProducts`. Both the error text and the saved count matter. SQLite accepts a 64-bit count, so `4294967296` should reach the capacity rule. An accidental conversion to a 32-bit field could also give you a 422, but the form would show a conversion error. The final GET checks what another reader sees after each rejection.
 
 ## Use an isolated database {#isolation}
 

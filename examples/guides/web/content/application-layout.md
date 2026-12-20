@@ -6,17 +6,17 @@ Follow an edit through the shop and learn which files you can change. If you bui
 
 Suppose a seller wants to change how a product looks. Open a product in the [shop](/guides/shop) and choose **Edit Product**. If the address ends in `/products/3/edit`, you have two clues. The collection is `products` and the action is `Edit`. The number identifies one row.
 
-Start in `web/routes.go`. Search for `pathProducts`. The call to `Resources` connects that address to `controllers.Products`. Follow the function into `web/controllers/products_controller.go`. The function pairs the edit action with the template named `products/edit`.
+Start in `web/routes.go`. Search for `pathProducts`. The call to `Resources` connects that address to `controllers.Products`. Follow the function into `web/controllers/products_controller.go`. Look for `productForms.Edit`. The call to `web.FormPages` uses `Show` to load the product and pairs it with the `products/edit` template.
 
 Where you go next depends on what the seller wants to change.
 
-| Change | File inside web/ |
+| Change | File in the shop |
 | --- | --- |
-| Rename the save button on the edit page | `views/products/edit.html.grail` |
-| Change how both forms show errors | `views/shared/_fields.html.grail` |
-| Change which product fields appear in both forms | `controllers/products_controller.go` |
-| Change the heading link on every page that uses the layout | `views/layouts/application.html.grail` |
-| Check what happens after a save | `products_test.go` |
+| Rename the save button on the edit page | `web/views/products/edit.html.grail` |
+| Change how both forms show errors | `web/views/shared/_fields.html.grail` |
+| Change a field label on both forms | `ProductInput` in `domain/product.go` |
+| Change the heading link on every page that uses the layout | `web/views/layouts/application.html.grail` |
+| Check what happens after a save | `web/products_test.go` |
 
 Try changing **Save Product** to **Save changes** in the edit template while `bin/grail server` is running. Reload the edit page, then open **New Product** from the list. Only the edit page should have the new label. Restore the button text before continuing.
 

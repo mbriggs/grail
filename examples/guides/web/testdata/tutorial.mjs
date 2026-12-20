@@ -252,10 +252,31 @@ async function tutorial(page) {
     writeFileSync(join(app,"web/reporting_test.go"),report)
     run(app,runReport)
   }
-  const [single,all]=chapter("testing",2)
-  run(shop,single+all)
+  checkCapacity()
   await checkRecovery(page,serve,password)
   await checkStockChannel(page,serve,password)
+}
+
+function checkCapacity() {
+  const [single,assertions,rule,all]=chapter("testing",4)
+  for (const app of shops) {
+    const env=shopEnv(app)
+    run(app,single,env)
+    const test=join(app,"web/products_test.go")
+    const source=readFileSync(test,"utf8")
+    const anchor='webtest.AssertText(t, client.Get(path, 200), "42")'
+    assert.ok(source.includes(anchor))
+    const extra=app===shop?assertions:assertions.replace(', "4294967296"',"")
+    writeFileSync(test,source.replace(anchor,anchor+"\n"+extra))
+    const before=spawnSync("sh",["-ec",single],{cwd:app,env,encoding:"utf8"})
+    assert.equal(before.status,1,before.stderr)
+    assert.match(before.stdout,/PATCH returned 303, want 422/)
+    const model=join(app,"domain/product.go")
+    const product=readFileSync(model,"utf8")
+    assert.ok(product.includes("return errs"))
+    writeFileSync(model,product.replace("return errs",rule+"return errs"))
+    run(app,single+all,env)
+  }
 }
 
 try {
@@ -427,6 +448,16 @@ async function checkValidation(page,serve) {
   const [validate,model,translate]=chapter("forms",3)
   const file=join(shop,"domain/product.go")
   const source=readFileSync(file,"utf8")
+  const relabelled=source.replace('label:"Inventory count"','label:"Units on hand"')
+  assert.notEqual(relabelled,source)
+  writeFileSync(file,relabelled)
+  await withShop(serve,async products=>{
+    for (const path of ["/new","/1/edit"]) {
+      await page.goto(products+path)
+      const count=page.getByLabel("Units on hand")
+      assert.equal(await count.getAttribute("name"),"product[inventory_count]")
+    }
+  })
   const updated=source.replace(/func \(in ProductInput\) Validate[^]*?\n}/,validate)
   assert.notEqual(updated,source)
   writeFileSync(file,updated)
