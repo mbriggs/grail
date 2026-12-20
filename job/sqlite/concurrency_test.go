@@ -22,7 +22,12 @@ func mustOK(t testing.TB, err error) {
 
 func checkCounts[T any](t *testing.T, db *sql.DB, q Queue[T], want job.Stats) {
 	t.Helper()
-	got, err := q.Stats(t.Context(), db)
+	checkCountsContext(t, t.Context(), db, q, want)
+}
+
+func checkCountsContext[T any](t *testing.T, ctx context.Context, db *sql.DB, q Queue[T], want job.Stats) {
+	t.Helper()
+	got, err := q.Stats(ctx, db)
 	mustOK(t, err)
 	got.Latency = 0
 	if got != want {

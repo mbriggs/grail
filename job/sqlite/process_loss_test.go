@@ -24,8 +24,10 @@ type printer struct {
 	stats                      func() (job.Stats, error)
 }
 
-func newPrinter(t *testing.T, ctx context.Context, engine string) printer {
+func newPrinter(t *testing.T, engine string) (context.Context, printer) {
 	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	t.Cleanup(cancel)
 	s := job.Supervisor{}
 	opts := job.Options{Concurrency: job.Concurrency{Key: "single", Limit: 1}}
 	if engine == "SQLite" {
@@ -35,7 +37,7 @@ func newPrinter(t *testing.T, ctx context.Context, engine string) printer {
 			mustOK(t, q.SubmitWith(ctx, db, i, opts))
 		}
 		mustOK(t, other.PingContext(ctx))
-		return printer{
+		return ctx, printer{
 			run: func(ctx context.Context, p job.Process) error { return s.RunSQLite(ctx, db, p) },
 			poll: func(ctx context.Context, h labelHandler) (bool, error) {
 				poll, err := q.Handle(h).Poll(db)
@@ -67,7 +69,7 @@ func newPrinter(t *testing.T, ctx context.Context, engine string) printer {
 		}
 		return nil
 	}))
-	return printer{
+	return ctx, printer{
 		run:       func(ctx context.Context, p job.Process) error { return s.Run(ctx, db, p) },
 		poll:      func(ctx context.Context, h labelHandler) (bool, error) { return q.PerformOne(ctx, db, h) },
 		processes: func() ([]job.ProcessStatus, error) { return job.Processes(ctx, db) },
@@ -89,9 +91,7 @@ func TestPruneDuringClaim(t *testing.T) {
 		for _, mode := range []string{"live", "transferred"} {
 			t.Run(engine+"/"+mode, func(t *testing.T) {
 				t.Parallel()
-				ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
-				defer cancel()
-				p := newPrinter(t, ctx, engine)
+				ctx, p := newPrinter(t, engine)
 				checkStats := func(want job.Stats) {
 					t.Helper()
 					got, err := p.stats()
@@ -125,8 +125,8 @@ func TestPruneDuringClaim(t *testing.T) {
 						select {
 						case <-release:
 							return nil
-						case <-ctx.Done():
-							return ctx.Err()
+						case <-parent.Done():
+							return parent.Err()
 						}
 					})
 					result = err
@@ -134,7 +134,12 @@ func TestPruneDuringClaim(t *testing.T) {
 				}
 				w := job.Worker{Queues: []job.Poll{poll}, OnError: func(error) {}}
 				go func() { done <- p.run(parent, w.Process("printer")); close(done) }()
-				defer func() { stop(); cancel(); <-done }()
+				defer func() {
+					stop()
+					if err, ok := <-done; ok && err != nil && !errors.Is(err, context.Canceled) {
+						t.Errorf("printer shutdown: %v", err)
+					}
+				}()
 				var id int64
 				select {
 				case id = <-entered:

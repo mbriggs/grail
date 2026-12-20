@@ -48,7 +48,7 @@ func TestRecurringClaims(t *testing.T) {
 		if n != 1 || err != nil {
 			t.Fatal(n, err)
 		}
-		checkCounts(t, other, Queue[int]("reports"), job.Stats{})
+		checkCountsContext(t, ctx, other, Queue[int]("reports"), job.Stats{})
 		return n, rollback
 	})
 	if !errors.Is(err, rollback) {

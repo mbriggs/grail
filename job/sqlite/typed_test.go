@@ -120,7 +120,7 @@ func TestTypedFailureBudget(t *testing.T) {
 				if attempts != attempt || parked != (attempt == budget) || last != err.Error() || (!parked && len(events) != 0) {
 					t.Fatal(attempts, parked, last, err, len(events))
 				}
-				expire(t, other)
+				expireContext(t, ctx, other)
 			}
 			if worked, err := poll(ctx); worked || err != nil || calls != wantCalls || len(events) != 1 {
 				t.Fatal(worked, err, calls, len(events))
@@ -150,7 +150,12 @@ func openQueue(t testing.TB) (*sql.DB, *sql.DB) {
 
 func expire(t *testing.T, db *sql.DB) {
 	t.Helper()
-	if _, err := db.ExecContext(t.Context(), "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
+	expireContext(t, t.Context(), db)
+}
+
+func expireContext(t *testing.T, ctx context.Context, db *sql.DB) {
+	t.Helper()
+	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -256,7 +261,7 @@ func TestFailureGeneration(t *testing.T) {
 			if err := other.QueryRowContext(ctx, "SELECT last_error FROM grail_jobs_pending WHERE queue='labels' ORDER BY id DESC LIMIT 1").Scan(&last); err != nil || last != want {
 				t.Fatal(err, len(last))
 			}
-			expire(t, other)
+			expireContext(t, ctx, other)
 		}
 	}
 	for i := range 2 {

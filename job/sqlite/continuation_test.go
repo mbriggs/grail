@@ -265,7 +265,7 @@ func TestCheckpointFencing(t *testing.T) {
 	}
 	_, err = other.ExecContext(ctx, "DROP TRIGGER reject_checkpoint")
 	mustOK(t, err)
-	expire(t, other)
+	expireContext(t, ctx, other)
 	// Another owner saves page 2 before the expired owner tries to save page 1.
 	page := func(next int) func(context.Context, int64, int) error {
 		return func(ctx context.Context, _ int64, _ int) error {
@@ -284,7 +284,7 @@ func TestCheckpointFencing(t *testing.T) {
 		}
 	}
 	ok, err = r.Handle(func(ctx context.Context, id int64, v int) error {
-		expire(t, other)
+		expireContext(t, ctx, other)
 		if ran, pollErr := r.Handle(page(2)).mustPoll(t, other)(ctx); pollErr != nil {
 			return fmt.Errorf("replacement claim: %w", pollErr)
 		} else if !ran {
