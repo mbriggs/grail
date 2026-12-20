@@ -313,8 +313,19 @@ func checkShopBinaries(t *testing.T, backend string, run func(...string) string)
 func installGuide(t *testing.T, dir, backend string) []string {
 	t.Helper()
 	const guide = "../../testdb/README.md"
-	engine := map[string]string{"postgres": "PostgreSQL", "sqlite": "SQLite"}[backend]
-	installExample(t, guide, engine, filepath.Join(dir, "web", "database_test.go"))
+	if backend == "postgres" {
+		// Follow the guide's separate-role setup. The request URL will be empty.
+		root := sourceRoot(t, dir)
+		const file = "internal/testapp/database.go"
+		src, err := root.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		edited := strings.ReplaceAll(string(src), "GRAIL_APP_TEST_URL", "SHOP_TEST_ADMIN_URL")
+		if err := root.WriteFile(file, []byte(edited), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	installExample(t, guide, "Delivery and sign-in", filepath.Join(dir, "web", "reset_delivery_test.go"))
 	tests := []string{"TestResetDelivery"}
 	if backend == "sqlite" {

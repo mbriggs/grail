@@ -202,9 +202,12 @@ Use [webtest](../../web/webtest/README.md) to keep cookies across requests,
 submit the rendered form token and check redirects with the same handler
 as the server. The generated resource and authentication tests use it.
 
-When a worker needs committed rows, use [testdb](../../testdb/README.md) for
-a database per test. The guide exercises the generated reset job,
-captures the email and signs in with the new password on either engine.
+When a worker needs committed rows, call `testapp.Database(t)` from
+the generated `internal/testapp` package. Each call applies the app’s
+embedded migrations to a private database. On PostgreSQL, the role in
+`GRAIL_APP_TEST_URL` needs `CREATEDB` for this helper. The
+[mail delivery test](../../testdb/README.md) shows how to use a
+separate role and check delivery on either engine.
 
 ## Generate session authentication
 

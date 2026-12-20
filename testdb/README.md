@@ -22,37 +22,25 @@ In development, `db:prepare` refreshes generated records. If you run
 these commands with `GRAIL_ENV=test`, run `bin/grail db:generate` after
 `db:prepare` so the domain package includes `Users` and `Sessions`.
 
-Choose the helper for your database, then add the delivery test. The
-generated `db` package embeds the shop's SQL files in `database.Migrations`.
-You can use the same value from any test package, even if the test changes
-its working directory.
+The generated shop includes `internal/testapp/database.go`. In a test,
+call `testapp.Database(t)` to get a new database with the shop's embedded
+migrations applied. You can call it from any test package in the app.
+Changing the working directory has no effect on which migrations run.
 
 ## PostgreSQL
 
-Save as `web/database_test.go`. Set `SHOP_TEST_ADMIN_URL` to a direct
-PostgreSQL URL such as `postgres:///postgres` on a dedicated test server.
-Use a role with CREATEDB and permission to apply your migrations.
-The helper creates a randomly named database, closes its pool and drops
-that database at cleanup. It never uses `DATABASE_URL` as a fallback.
-An interrupted test process can leave a database behind.
+Set `GRAIL_APP_TEST_URL` to a direct URL on a dedicated test server.
+For this test, the role needs `CREATEDB` and permission to apply your
+migrations. The generated helper calls `testdb.Postgres` with that URL
+and `database.Migrations`. It returns a `*pgxpool.Pool`. Cleanup closes
+the pool and drops the private database. An interrupted test process
+can leave a database behind.
 
-```go
-package web_test
-
-import (
-    "os"
-    "testing"
-
-    "example.com/shop/db"
-    "github.com/jackc/pgx/v5/pgxpool"
-    "github.com/mbriggs/grail/testdb"
-)
-
-func privateDB(t *testing.T) *pgxpool.Pool {
-    t.Helper()
-    return testdb.Postgres(t, os.Getenv("SHOP_TEST_ADMIN_URL"), database.Migrations)
-}
-```
+If only some tests can create databases, give them a separate role.
+In `internal/testapp/database.go`, replace both occurrences of
+`GRAIL_APP_TEST_URL` with `SHOP_TEST_ADMIN_URL`. Set that variable only
+when running those tests. Leave the request tests on their original
+role. Neither helper falls back to `DATABASE_URL`.
 
 ### Roll back a request test
 
@@ -69,28 +57,11 @@ another connection needs the private database from the mail example.
 
 ## SQLite
 
-Save as `web/database_test.go`. The helper uses a temporary file with
-foreign keys, WAL, a five-second busy timeout and immediate transactions.
-It opens one connection at a time by default. Finish the request before
-polling for its jobs. The application registers the SQLite driver.
-
-```go
-package web_test
-
-import (
-    "database/sql"
-    "testing"
-
-    "example.com/shop/db"
-    "github.com/mbriggs/grail/testdb"
-    _ "modernc.org/sqlite"
-)
-
-func privateDB(t *testing.T) *sql.DB {
-    t.Helper()
-    return testdb.SQLite(t, database.Migrations)
-}
-```
+The generated helper registers the SQLite driver and calls
+`testdb.SQLite(t, database.Migrations)`. It returns a `*sql.DB` backed
+by a temporary file with foreign keys, WAL, a five-second busy timeout
+and immediate transactions. It opens one connection at a time by
+default. Finish the request before polling for its jobs.
 
 To start a worker on the same test data, pass
 `testdb.SQLitePath(t, db)` as the child's `GRAIL_SQLITE_PATH`. The
@@ -116,6 +87,7 @@ import (
     "testing"
 
     "example.com/shop/domain"
+    "example.com/shop/internal/testapp"
     "example.com/shop/web"
 
     "github.com/mbriggs/grail/mailer"
@@ -124,7 +96,7 @@ import (
 )
 
 func TestResetDelivery(t *testing.T) {
-    db := privateDB(t)
+    db := testapp.Database(t)
     ctx := t.Context()
     const email = "ada@example.org"
     hash, err := bcrypt.GenerateFromPassword([]byte("old password"), bcrypt.MinCost)
@@ -231,11 +203,12 @@ import (
     "testing"
 
     "example.com/shop/domain"
+    "example.com/shop/internal/testapp"
     "github.com/mbriggs/grail/testdb"
 )
 
 func TestUserCount(t *testing.T) {
-    setup := privateDB(t)
+    setup := testapp.Database(t)
     db, takeCount := testdb.SQLiteQueries(t, setup)
     if _, err := domain.Users.Count(t.Context(), db); err != nil {
         t.Fatal(err)
@@ -281,13 +254,12 @@ import (
     "strings"
     "testing"
 
-    "example.com/shop/db"
+    "example.com/shop/internal/testapp"
     "github.com/mbriggs/grail/testdb"
-    _ "modernc.org/sqlite"
 )
 
 func TestProductPagePlan(t *testing.T) {
-    db := testdb.SQLite(t, database.Migrations)
+    db := testapp.Database(t)
     plan := testdb.SQLitePlan(t, db,
         "SELECT name FROM products WHERE id > ? ORDER BY id LIMIT ?", 20, 10)
     if !strings.Contains(plan, "SEARCH products USING INTEGER PRIMARY KEY") ||
