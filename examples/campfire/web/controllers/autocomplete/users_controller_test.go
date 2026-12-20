@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/autocomplete"
 	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
 	"github.com/mbriggs/grail/web"
@@ -24,7 +25,7 @@ func TestPickerFormats(t *testing.T) {
 	client := webtest.New(t, mux, "http://campfire.example")
 	const path = "/autocompletable/users"
 	client.Get(path+".json", 302)
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: token, Path: "/"})
+	client.SetSession(controllers.SessionCookie, token)
 
 	query := "?filter=ada&query=ignored"
 	if body := client.Get(path+query, 200).Body.String(); !strings.HasPrefix(strings.TrimSpace(body), "<lexxy-prompt-item ") {
@@ -32,7 +33,7 @@ func TestPickerFormats(t *testing.T) {
 	}
 	get := func(url, accept string) string {
 		t.Helper()
-		r := httptest.NewRequest(http.MethodGet, url, nil)
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
 		r.Header.Set("Accept", accept)
 		w := client.Do(r, 200)
 		if w.Header().Get("X-Total-Count") != "1" || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {

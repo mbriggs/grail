@@ -3,7 +3,6 @@ package web
 import (
 	"context"
 	"errors"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -61,11 +60,11 @@ func TestProfileStaging(t *testing.T) {
 	}})
 	forms := web.FormProtection{SessionCookie: controllers.SessionCookie}
 	client := webtest.New(t, forms.Handler(actions.Show), "http://campfire.example")
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: token, Path: "/"})
+	client.SetSession(controllers.SessionCookie, token)
 	// Establish the middleware's CSRF cookie before staging a rotation.
 	client.Get(paths.ProfilePath, 200)
 	seed := httptest.NewRecorder()
-	if err := alerts.Redirect(httptest.NewRequest("GET", paths.ProfilePath, nil), paths.ProfilePath, 302, controllers.Feedback{Notice: "Saved profile"})(seed); err != nil {
+	if err := alerts.Redirect(httptest.NewRequestWithContext(t.Context(), "GET", paths.ProfilePath, nil), paths.ProfilePath, 302, controllers.Feedback{Notice: "Saved profile"})(seed); err != nil {
 		t.Fatal(err)
 	}
 	for _, cookie := range seed.Result().Cookies() {

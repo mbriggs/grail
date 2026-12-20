@@ -10,6 +10,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -25,14 +26,14 @@ func TestBoostFrames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Time to','a',1)`); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Time to','a',1)`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	const origin = "http://campfire.example"
 	const path = "/messages/1/boosts"
 	guest := webtest.New(t, app, origin)
 	guest.Get(path, 302)
-	guest.SetCookie(signInForTest(t, db))
+	guest.SetSession(controllers.SessionCookie, signInForTest(t, db))
 	guest.Get(path, 404)
 	guest.Get(path+"/new", 404)
 	client := signedIn(t, app, token)

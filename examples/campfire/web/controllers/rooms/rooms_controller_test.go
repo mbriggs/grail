@@ -29,7 +29,7 @@ func TestRoomTimelineInheritsSession(t *testing.T) {
 	forms := web.FormProtection{SessionCookie: controllers.SessionCookie}
 	client := webtest.New(t, forms.Handler(mux), "http://campfire.example")
 	client.Get("/rooms/1", 302)
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: token, Path: "/"})
+	client.SetSession(controllers.SessionCookie, token)
 	page := client.Get("/rooms/1", 200).Body.String()
 	for _, want := range []string{"All Talk", "/rooms/1/messages", "/searches"} {
 		if !strings.Contains(page, want) {

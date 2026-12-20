@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -37,19 +38,19 @@ func TestInvolvement(t *testing.T) {
 	for _, path := range roomRequests {
 		s.Get(path, 302)
 	}
-	s.SetCookie(signInForTest(t, db))
+	s.SetSession(controllers.SessionCookie, signInForTest(t, db))
 	const path = "/rooms/1/involvement"
 	exec := func(sql string) {
 		t.Helper()
-		if _, err := db.ExecContext(ctx, sql); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(ctx, sql); execErr != nil {
+			t.Fatal(execErr)
 		}
 	}
 	head := func(id int64) int64 {
 		t.Helper()
-		n, err := (cable.SQLite{DB: db}).Head(ctx, chat.DirectoryTopic(id))
-		if err != nil {
-			t.Fatal(err)
+		n, headErr := (cable.SQLite{DB: db}).Head(ctx, chat.DirectoryTopic(id))
+		if headErr != nil {
+			t.Fatal(headErr)
 		}
 		return n
 	}
@@ -146,12 +147,12 @@ func TestInvolvementRace(t *testing.T) {
 	}
 	close(start)
 	for range 2 {
-		if err := <-results; err != nil {
-			t.Error(err)
+		if resultsErr := <-results; resultsErr != nil {
+			t.Error(resultsErr)
 		}
 	}
-	if after, err := log.Head(ctx, topic); err != nil || after != before+1 {
-		t.Fatal(before, after, err)
+	if after, headErr := log.Head(ctx, topic); headErr != nil || after != before+1 {
+		t.Fatal(before, after, headErr)
 	}
 	// A settings page may still be open after access was revoked.
 	settings, err := chat.RoomInvolvement(ctx, db, 1, 1)

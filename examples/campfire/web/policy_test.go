@@ -1,10 +1,10 @@
 package web_test
 
 import (
-	"net/http"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -31,7 +31,7 @@ func TestPagePolicy(t *testing.T) {
 				}
 			}
 			check("/session/new")
-			client.SetCookie(&http.Cookie{Name: "__Host-session_token", Value: token})
+			client.SetSession(controllers.SessionCookie, token)
 			check("/rooms/1")
 		}
 	}

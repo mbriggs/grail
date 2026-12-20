@@ -2,7 +2,6 @@ package web_test
 
 import (
 	"context"
-	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"net/url"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -26,12 +26,12 @@ func TestPushSubscriptions(t *testing.T) {
 	const path = "/users/me/push_subscriptions"
 	client := webtest.New(t, app, "http://campfire.example")
 	client.Get(path, 302)
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	client.SetSession(controllers.SessionCookie, token)
 	csrf := client.GetToken("/users/me/profile")
-	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+	if _, execErr := db.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES (1,'https://example.org/mine','key','secret','<script>bad</script>',1,1),
- (2,'https://example.org/other','key','secret','other',1,1)`); err != nil {
-		t.Fatal(err)
+ (2,'https://example.org/other','key','secret','other',1,1)`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	body := client.Get(path, 200).Body.String()
 	if !strings.Contains(body, "example.org/mine") || strings.Contains(body, "example.org/other") || strings.Contains(body, "secret") || strings.Contains(body, "<script>bad") {
@@ -40,23 +40,23 @@ func TestPushSubscriptions(t *testing.T) {
 	if !strings.Contains(body, "Unknown browser") {
 		t.Fatal("missing fallback label")
 	}
-	if _, err := db.Exec("UPDATE push_subscriptions SET user_agent=? WHERE user_id=1", "Mozilla/5.0 (iPhone; private comment) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE push_subscriptions SET user_agent=? WHERE user_id=1", "Mozilla/5.0 (iPhone; private comment) AppleWebKit/605.1.15 Version/18.0 Mobile/15E148 Safari/604.1"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	body = client.Get(path, 200).Body.String()
 	if !strings.Contains(body, "Safari 18.0 on iPhone") || strings.Contains(body, "private comment") {
 		t.Fatal("expected the saved device label without user-agent comments")
 	}
 	const opera = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/137.0 Safari/537.36 OPR/117.0"
-	if _, err := db.Exec("UPDATE push_subscriptions SET user_agent=? WHERE user_id=1", opera); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE push_subscriptions SET user_agent=? WHERE user_id=1", opera); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if body := client.Get(path, 200).Body.String(); !strings.Contains(body, "Opera 117.0 on Linux") {
+	if page := client.Get(path, 200).Body.String(); !strings.Contains(page, "Opera 117.0 on Linux") {
 		t.Error("missing saved Opera version and system")
 	}
 	send := func(body string, status int) {
 		t.Helper()
-		req := httptest.NewRequest("POST", path, strings.NewReader(body))
+		req := httptest.NewRequestWithContext(t.Context(), "POST", path, strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json; charset=utf-8")
 		req.Header.Set("X-CSRF-Token", csrf)
 		client.Do(req, status)
@@ -66,8 +66,8 @@ func TestPushSubscriptions(t *testing.T) {
 	send(`{"other":{}}`, 400)
 	send(`{"push_subscription":null}`, 400)
 	send(`{"push_subscription":{"endpoint":"https://example.org/new","p256dh_key":"key","auth_key":"secret"}}`, 422)
-	if row, err := accounts.PushSubscriptions.Find(t.Context(), db, 1); err != nil || row.UpdatedAt != 1 {
-		t.Fatal("invalid endpoint was refreshed", err)
+	if row, findErr := accounts.PushSubscriptions.Find(t.Context(), db, 1); findErr != nil || row.UpdatedAt != 1 {
+		t.Fatal("invalid endpoint was refreshed", findErr)
 	}
 	client.Post(path, url.Values{"authenticity_token": {csrf}, "push_subscription[endpoint]": {"https://example.org/mine"}, "push_subscription[p256dh_key]": {"key"}, "push_subscription[auth_key]": {"secret"}}, 422)
 	if !strings.Contains(body, path+"/1/test_notifications") {
@@ -124,13 +124,13 @@ func registerPush(t *testing.T, existing bool) {
 	var refreshed int64
 	if existing {
 		submit("first", 200)
-		if _, err := db.Exec("UPDATE push_subscriptions SET updated_at=1"); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(t.Context(), "UPDATE push_subscriptions SET updated_at=1"); execErr != nil {
+			t.Fatal(execErr)
 		}
 		submit("second", 200)
-		device, err := accounts.PushSubscriptions.Sole(t.Context(), db)
-		if err != nil || device.UserID != 1 || device.Endpoint != endpoint || device.AuthKey != "456" || device.P256dhKey != "123" || device.UserAgent != "first" || device.UpdatedAt <= 1 {
-			t.Fatal("registration or refresh lost device fields", err)
+		device, soleErr := accounts.PushSubscriptions.Sole(t.Context(), db)
+		if soleErr != nil || device.UserID != 1 || device.Endpoint != endpoint || device.AuthKey != "456" || device.P256dhKey != "123" || device.UserAgent != "first" || device.UpdatedAt <= 1 {
+			t.Fatal("registration or refresh lost device fields", soleErr)
 		}
 		refreshed = device.UpdatedAt
 	}

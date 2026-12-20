@@ -20,6 +20,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/testdata"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -37,7 +38,7 @@ func TestImportAdministration(t *testing.T) {
 	client.Get(importsPath+"/new", 302)
 	const invalid = importsPath + "/bad"
 	client.Get(invalid, 302)
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
+	client.SetSession(controllers.SessionCookie, admin)
 	csrf := client.GetToken(importsPath + "/new")
 	fields := url.Values{"authenticity_token": {csrf}}
 	bad := webtest.File{Field: "import[export]", Name: "bad.json", Data: []byte("bad")}
@@ -64,8 +65,8 @@ func TestImportAdministration(t *testing.T) {
 		t.Fatal(p.Body.String())
 	}
 	poll := chat.ImportJobs(db, 1024)
-	if worked, err := poll(ctx); !worked || err != nil {
-		t.Fatal(worked, err)
+	if worked, pollErr := poll(ctx); !worked || pollErr != nil {
+		t.Fatal(worked, pollErr)
 	}
 	p := client.Get(show, 200)
 	if !strings.Contains(html.UnescapeString(p.Body.String()), "This isn't a Slack or Discord export") || p.Header().Get("Refresh") != "" {
@@ -81,23 +82,23 @@ func TestImportAdministration(t *testing.T) {
 		t.Fatal("retry did not requeue the original import", run, err)
 	}
 	var n int
-	if err := db.QueryRow("SELECT count(*) FROM grail_jobs_pending WHERE queue='campfire.import'").Scan(&n); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if scanErr := db.QueryRowContext(t.Context(), "SELECT count(*) FROM grail_jobs_pending WHERE queue='campfire.import'").Scan(&n); scanErr != nil || n != 1 {
+		t.Fatal(n, scanErr)
 	}
-	if _, err := db.Exec("UPDATE import_runs SET updated_at=0"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE import_runs SET updated_at=0"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	if !strings.Contains(client.Get(show, 200).Body.String(), "stopped making progress") {
 		t.Fatal("missing stalled retry")
 	}
-	if worked, err := poll(ctx); !worked || err != nil {
-		t.Fatal(worked, err)
+	if worked, pollErr := poll(ctx); !worked || pollErr != nil {
+		t.Fatal(worked, pollErr)
 	}
 	run, err = chat.ImportRuns.Find(ctx, db, run.ID)
 	if err != nil || run.Status != "failed" || run.Failure != "unreadable" || run.Attempt != 2 {
 		t.Fatal("retry did not process the same archive", run, err)
 	}
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
+	client.SetSession(controllers.SessionCookie, member)
 	fields.Set("authenticity_token", client.GetToken("/users/me/profile"))
 	client.Get(show, 403)
 	client.Get(invalid, 403)
@@ -114,7 +115,7 @@ func TestImportProgress(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := signedIn(t, app, admin)
-	if _, err := db.Exec("INSERT INTO import_runs(id,creator_id,byte_size,status,updated_at) VALUES(1,1,42,'processing',?)", time.Now().UnixMicro()); err != nil {
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO import_runs(id,creator_id,byte_size,status,updated_at) VALUES(1,1,42,'processing',?)", time.Now().UnixMicro()); err != nil {
 		t.Fatal(err)
 	}
 	for _, step := range []struct {
@@ -125,7 +126,7 @@ func TestImportProgress(t *testing.T) {
 		{0, 1, "0 of 1 room done"},
 		{1, 2, "1 of 2 rooms done"},
 	} {
-		if _, err := db.Exec("UPDATE import_runs SET rooms_imported=?,rooms_total=? WHERE id=1", step.done, step.total); err != nil {
+		if _, err := db.ExecContext(t.Context(), "UPDATE import_runs SET rooms_imported=?,rooms_total=? WHERE id=1", step.done, step.total); err != nil {
 			t.Fatal(err)
 		}
 		page := client.Get(importsPath+"/1", 200)
@@ -147,7 +148,7 @@ func TestImportUpload(t *testing.T) {
 	submit := func(path, csrf string, code int, read bool) {
 		t.Helper()
 		b := strings.NewReader(archive)
-		r := httptest.NewRequest("POST", path, b)
+		r := httptest.NewRequestWithContext(t.Context(), "POST", path, b)
 		r.Header.Set("Content-Type", "application/octet-stream")
 		r.Header.Set("X-CSRF-Token", csrf)
 		client.Do(r, code)
@@ -155,9 +156,9 @@ func TestImportUpload(t *testing.T) {
 			t.Fatal("remaining bytes", b.Len())
 		}
 	}
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
+	client.SetSession(controllers.SessionCookie, member)
 	submit(importsPath, client.GetToken("/users/me/profile"), 403, false)
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
+	client.SetSession(controllers.SessionCookie, admin)
 	csrf := client.GetToken(importsPath + "/new")
 	submit(importsPath, "", 403, false)
 	submit("/rooms/1/messages", csrf, 413, false)
@@ -178,11 +179,11 @@ func TestImportUpload(t *testing.T) {
 		}
 	}
 	destination("/rooms/1")
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	destination("/rooms/2")
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	destination("/")
@@ -210,11 +211,11 @@ func TestOverlappingImports(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := webtest.New(t, app, "http://once.test")
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
+	client.SetSession(controllers.SessionCookie, admin)
 	csrf := client.GetToken(importsPath + "/new")
 	submit := func(body io.Reader, code int) http.Header {
 		t.Helper()
-		r := httptest.NewRequest("POST", importsPath, body)
+		r := httptest.NewRequestWithContext(t.Context(), "POST", importsPath, body)
 		r.Header.Set("Content-Type", "application/octet-stream")
 		r.Header.Set("X-CSRF-Token", csrf)
 		return client.Do(r, code).Header()
@@ -224,8 +225,8 @@ func TestOverlappingImports(t *testing.T) {
 	}
 	role := func(actor, user int64, role string) {
 		t.Helper()
-		if err := accounts.ChangeRole(t.Context(), db, actor, user, role); err != nil {
-			t.Fatal(err)
+		if changeRoleErr := accounts.ChangeRole(t.Context(), db, actor, user, role); changeRoleErr != nil {
+			t.Fatal(changeRoleErr)
 		}
 	}
 	role(1, 2, "administrator")
@@ -259,7 +260,7 @@ func TestOverlappingImports(t *testing.T) {
 	}
 	var runs, jobs int
 	var archive string
-	err = db.QueryRow(`SELECT (SELECT count(*) FROM import_runs), group_concat(data, ''),
+	err = db.QueryRowContext(t.Context(), `SELECT (SELECT count(*) FROM import_runs), group_concat(data, ''),
  (SELECT count(*) FROM grail_jobs_pending WHERE queue='campfire.import') FROM import_parts`).Scan(&runs, &archive, &jobs)
 	if err != nil || runs != 1 || archive != "a faster upload" || jobs != 1 {
 		t.Fatal(runs, archive, jobs, err)
@@ -287,7 +288,7 @@ func TestBrowserImports(t *testing.T) {
 		t.Fatal(run, err)
 	}
 	var retained string
-	if err := db.QueryRow("SELECT group_concat(import_run_id) FROM import_parts").Scan(&retained); err != nil || retained != "1" {
+	if err := db.QueryRowContext(t.Context(), "SELECT group_concat(import_run_id) FROM import_parts").Scan(&retained); err != nil || retained != "1" {
 		t.Fatalf("expected only failed archive 1 to remain, got %q (%v)", retained, err)
 	}
 }
@@ -303,15 +304,15 @@ func TestImportSubscription(t *testing.T) {
 	subscribe := func(token string) (actioncable.Channel, error) {
 		req := httptest.NewRequestWithContext(ctx, "GET", "/cable", nil)
 		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
-		conn, err := app.Sockets.Connect(req)
-		if err != nil {
-			t.Fatal(err)
+		conn, connectErr := app.Sockets.Connect(req)
+		if connectErr != nil {
+			t.Fatal(connectErr)
 		}
 		t.Cleanup(conn.Remote.Close)
 		return conn.Channels["ImportsChannel"](ctx, nil)
 	}
-	if _, err := subscribe(member); !errors.Is(err, actioncable.ErrReject) {
-		t.Fatal(err)
+	if _, subscribeErr := subscribe(member); !errors.Is(subscribeErr, actioncable.ErrReject) {
+		t.Fatal(subscribeErr)
 	}
 	ch, err := subscribe(admin)
 	if err != nil {
@@ -319,12 +320,12 @@ func TestImportSubscription(t *testing.T) {
 	}
 	defer ch.Close()
 	log := cable.SQLite{DB: db}
-	if _, err := log.Broadcast(ctx, chat.ImportTopic, []byte("refresh")); err != nil {
-		t.Fatal(err)
+	if _, broadcastErr := log.Broadcast(ctx, chat.ImportTopic, []byte("refresh")); broadcastErr != nil {
+		t.Fatal(broadcastErr)
 	}
 	// Revoke after a committed notification but before it reaches the socket.
-	if _, err := db.Exec("UPDATE users SET role='member' WHERE id=1"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE users SET role='member' WHERE id=1"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	err = ch.Stream(ctx, func(context.Context, any) error {
 		t.Fatal("demoted administrator received a refresh")

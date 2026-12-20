@@ -20,9 +20,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-func init() { resourceSession = signInForTest }
-
-func signInForTest(t *testing.T, db *sql.DB) *http.Cookie {
+func signInForTest(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	ctx := t.Context()
 	const email = "customer@example.org"
@@ -37,7 +35,7 @@ func signInForTest(t *testing.T, db *sql.DB) *http.Cookie {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &http.Cookie{Name: "session_token", Value: token}
+	return token
 }
 
 func responseCookie(t *testing.T, w *httptest.ResponseRecorder, name string) *http.Cookie {
@@ -120,8 +118,8 @@ func TestSessions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := accounts.SignOut(ctx, db, token, ""); err != nil {
-		t.Fatal(err)
+	if signOutErr := accounts.SignOut(ctx, db, token, ""); signOutErr != nil {
+		t.Fatal(signOutErr)
 	}
 
 	handler, err := web.Routes(db)
@@ -148,10 +146,10 @@ func TestSessions(t *testing.T) {
 	if err != nil || started.IPAddress != "192.0.2.1" || started.UserAgent != "first device" || started.LastActiveAt <= 0 {
 		t.Fatal("missing initial device", started.IPAddress, started.UserAgent, err)
 	}
-	if _, err := db.Exec("UPDATE sessions SET last_active_at=0"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE sessions SET last_active_at=0"); execErr != nil {
+		t.Fatal(execErr)
 	}
-	next := httptest.NewRequest("GET", "/users/me/profile", nil)
+	next := httptest.NewRequestWithContext(t.Context(), "GET", "/users/me/profile", nil)
 	next.RemoteAddr = "10.1.2.3:4321"
 	next.Header.Set("User-Agent", "new device")
 	client.Do(next, 200)
@@ -188,7 +186,7 @@ func TestSessions(t *testing.T) {
 	client.Get("/users/me/profile", 302)
 	client.SetCookie(current)
 	// A failed remote disconnect must not restore access to this session.
-	if _, err := db.Exec("CREATE TRIGGER offline BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "CREATE TRIGGER offline BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END"); err != nil {
 		t.Fatal(err)
 	}
 	logout.Set("authenticity_token", csrf())
@@ -225,14 +223,14 @@ func TestSessions(t *testing.T) {
 
 func checkLinkFailure(t *testing.T, db *sql.DB, client *webtest.Session, path, route string, fields url.Values, secrets ...string) {
 	t.Helper()
-	if _, err := db.Exec("CREATE TRIGGER fail_session BEFORE INSERT ON sessions BEGIN SELECT raise(ABORT,'unavailable'); END"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "CREATE TRIGGER fail_session BEFORE INSERT ON sessions BEGIN SELECT raise(ABORT,'unavailable'); END"); err != nil {
 		t.Fatal(err)
 	}
 	var events []report.Event
 	ctx := report.WithSubscriber(t.Context(), "capture", func(_ context.Context, e report.Event) { events = append(events, e) })
 	req := webtest.Form(t, "POST", path, fields).WithContext(ctx)
 	w := client.Do(req, 500)
-	if _, err := db.Exec("DROP TRIGGER fail_session"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER fail_session"); err != nil {
 		t.Fatal(err)
 	}
 	if len(events) != 1 || !strings.Contains(events[0].Fields["route"], route) || w.Header().Get("Referrer-Policy") != "no-referrer" {
@@ -253,7 +251,7 @@ func TestFormMetadata(t *testing.T) {
 	}
 	for _, origin := range []string{"http://campfire.example", "https://campfire.example"} {
 		guest := webtest.New(t, app, origin)
-		read := httptest.NewRequest("GET", "/session/new", nil)
+		read := httptest.NewRequestWithContext(t.Context(), "GET", "/session/new", nil)
 		read.Header.Set("Sec-Fetch-Site", "cross-site")
 		csrf := webtest.Token(t, guest.Do(read, 200))
 		for _, tc := range []struct{ site, origin, token string }{

@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -32,15 +33,15 @@ func TestModeration(t *testing.T) {
 	member := signInForTest(t, db)
 	exec := func(s string) {
 		t.Helper()
-		if _, err := db.Exec(s); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(t.Context(), s); execErr != nil {
+			t.Fatal(execErr)
 		}
 	}
 	count := func(table string, want int) {
 		t.Helper()
 		var n int
-		if err := db.QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil || n != want {
-			t.Fatalf("%s got %d want %d: %v", table, n, want, err)
+		if scanErr := db.QueryRowContext(t.Context(), "SELECT count(*) FROM "+table).Scan(&n); scanErr != nil || n != want {
+			t.Fatalf("%s got %d want %d: %v", table, n, want, scanErr)
 		}
 	}
 	exec("INSERT INTO memberships(room_id,user_id) VALUES (1,2)")
@@ -67,15 +68,15 @@ func TestModeration(t *testing.T) {
 	}
 	actor := signedIn(t, app, admin)
 	victim := webtest.New(t, app, origin)
-	victim.SetCookie(member)
+	victim.SetSession(controllers.SessionCookie, member)
 	csrf := victim.GetToken("/rooms/1")
 	victim.Post("/users/1/ban", url.Values{"authenticity_token": {csrf}}, 403)
 	victim.Post("/users/1/ban", url.Values{"_method": {"DELETE"}, "authenticity_token": {csrf}}, 403)
-	if err := accounts.SetBan(ctx, db, 1, 1, true); !errors.Is(err, accounts.ErrForbidden) {
-		t.Fatal("self-ban", err)
+	if setBanErr := accounts.SetBan(ctx, db, 1, 1, true); !errors.Is(setBanErr, accounts.ErrForbidden) {
+		t.Fatal("self-ban", setBanErr)
 	}
 	exec("CREATE TRIGGER offline BEFORE INSERT ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'offline'); END")
-	if err := accounts.SetBan(ctx, db, 1, 2, true); err == nil {
+	if setBanErr := accounts.SetBan(ctx, db, 1, 2, true); setBanErr == nil {
 		t.Fatal("accepted failed enqueue")
 	}
 	count("bans", 0)
@@ -113,13 +114,13 @@ func TestModeration(t *testing.T) {
 	exec("INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT id,1,'Hi',1 FROM messages WHERE body='after'")
 	exec("INSERT INTO message_files(message_id,filename,byte_size) SELECT id,'file',1 FROM messages")
 	exec("INSERT INTO message_file_parts SELECT id,0,x'01' FROM messages")
-	if err := chat.ReindexMessages(ctx, db); err != nil {
-		t.Fatal(err)
+	if reindexMessagesErr := chat.ReindexMessages(ctx, db); reindexMessagesErr != nil {
+		t.Fatal(reindexMessagesErr)
 	}
 	poll := chat.BannedContent(db, web.LoadMessageStreams().Remove)
 	exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END")
-	if ok, err := poll(ctx); !ok || err == nil {
-		t.Fatal("missing worker failure", ok, err)
+	if ok, pollErr := poll(ctx); !ok || pollErr == nil {
+		t.Fatal("missing worker failure", ok, pollErr)
 	}
 	count("messages", 53)
 	count("boosts", 53)
@@ -129,8 +130,8 @@ func TestModeration(t *testing.T) {
 	exec("DROP TRIGGER fail")
 	exec("UPDATE grail_jobs_pending SET available_at=0")
 	for _, want := range []int{3, 2} {
-		if ok, err := poll(ctx); !ok || err != nil {
-			t.Fatal(ok, err)
+		if ok, pollErr := poll(ctx); !ok || pollErr != nil {
+			t.Fatal(ok, pollErr)
 		}
 		count("messages", want)
 		count("boosts", want)
@@ -161,8 +162,8 @@ func TestPeopleVisibility(t *testing.T) {
 	const origin = "http://campfire.example"
 	admin := signedIn(t, handler, token)
 	member := webtest.New(t, handler, origin)
-	member.SetCookie(signInForTest(t, db))
-	_, err = db.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<500)
+	member.SetSession(controllers.SessionCookie, signInForTest(t, db))
+	_, err = db.ExecContext(t.Context(), `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<500)
  INSERT INTO users(name,email_address,password_digest,status)
  SELECT 'Zed',n||'@example.org','private',CASE n WHEN 499 THEN 'banned' ELSE 'active' END FROM seq;
  INSERT INTO users(name,email_address,password_digest,status,bio)
@@ -193,7 +194,7 @@ func TestPeopleVisibility(t *testing.T) {
 		}
 	}
 	for _, frame := range []string{"people_2", "people_1", ""} {
-		r := httptest.NewRequest("GET", "/account/users?page=2", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/account/users?page=2", nil)
 		if frame != "" {
 			r.Header.Set("Turbo-Frame", frame)
 		}
@@ -223,7 +224,7 @@ func TestPeopleVisibility(t *testing.T) {
 	if html := member.Get("/users/1", 200).Body.String(); strings.Contains(html, "@example.org") || strings.Contains(html, "/ban") {
 		t.Fatal("leaked administrator controls or address")
 	}
-	if _, err := db.Exec("UPDATE users SET email_address='ada?subject=test@example.org' WHERE id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE users SET email_address='ada?subject=test@example.org' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
 	if body := admin.Get("/users/1", 200).Body.String(); !strings.Contains(body, `href="mailto:ada%3Fsubject=test@example.org"`) {
@@ -262,15 +263,15 @@ func TestAccountMembers(t *testing.T) {
 	const origin = "http://campfire.example"
 	admin := signedIn(t, app, token)
 	member := webtest.New(t, app, origin)
-	member.SetCookie(signInForTest(t, db))
-	if _, err := db.Exec(`UPDATE users SET name='Bea' WHERE id=2;
+	member.SetSession(controllers.SessionCookie, signInForTest(t, db))
+	if _, execErr := db.ExecContext(t.Context(), `UPDATE users SET name='Bea' WHERE id=2;
  INSERT INTO searches(user_id,query) VALUES(2,'recent');
  INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(2,'https://push.example.org','key','auth','agent',1,1);
  INSERT INTO rooms(name,type,creator_id) VALUES('Private',?,1);
  INSERT INTO memberships(room_id,user_id) VALUES (1,2),(2,1),(2,2);
- INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(2,2,'Keep me','m',1)`, chat.Direct); err != nil {
-		t.Fatal(err)
+ INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(2,2,'Keep me','m',1)`, chat.Direct); execErr != nil {
+		t.Fatal(execErr)
 	}
 
 	const self, other = "/account/users/1", "/account/users/2"
@@ -309,9 +310,9 @@ func TestAccountMembers(t *testing.T) {
 	}
 	check := func(restricted, voice bool) {
 		t.Helper()
-		a, err := (accounts.Viewer{UserID: 1, Administrator: true}).AccountSettings(ctx, db)
-		if err != nil || a.RestrictRoomCreation != restricted || a.VoiceNotesEnabled != voice {
-			t.Fatalf("room restriction %t, voice notes %t: %v", a.RestrictRoomCreation, a.VoiceNotesEnabled, err)
+		a, accountSettingsErr := (accounts.Viewer{UserID: 1, Administrator: true}).AccountSettings(ctx, db)
+		if accountSettingsErr != nil || a.RestrictRoomCreation != restricted || a.VoiceNotesEnabled != voice {
+			t.Fatalf("room restriction %t, voice notes %t: %v", a.RestrictRoomCreation, a.VoiceNotesEnabled, accountSettingsErr)
 		}
 		room := member.Get("/rooms/1", 200).Body.String()
 		if strings.Contains(room, `id="record"`) != voice || strings.Contains(room, `id="recording"`) != voice {
@@ -339,7 +340,7 @@ func TestAccountMembers(t *testing.T) {
 	admin.Post("/users/2/ban", fields(csrf, "DELETE", ""), 404)
 	admin.Post(other, fields(csrf, "PATCH", "administrator"), 404)
 	var rooms, messages, sessions int
-	err = db.QueryRow(`SELECT (SELECT group_concat(room_id) FROM memberships WHERE user_id=2),
+	err = db.QueryRowContext(t.Context(), `SELECT (SELECT group_concat(room_id) FROM memberships WHERE user_id=2),
  (SELECT count(*) FROM messages WHERE creator_id=2),(SELECT count(*) FROM sessions WHERE user_id=2)`).Scan(&rooms, &messages, &sessions)
 	if err != nil || rooms != 2 || messages != 1 || sessions != 0 {
 		t.Fatalf("rooms %d messages %d sessions %d: %v", rooms, messages, sessions, err)
@@ -390,7 +391,7 @@ func TestAccountSelfRemoval(t *testing.T) {
 
 func TestBannedAddress(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	if _, err := db.Exec("INSERT INTO bans(user_id,ip_address) VALUES(2,'203.0.113.1')"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO bans(user_id,ip_address) VALUES(2,'203.0.113.1')"); err != nil {
 		t.Fatal(err)
 	}
 	app, err := web.Routes(db)
@@ -411,7 +412,7 @@ func TestBannedAddress(t *testing.T) {
 	post(banned, 429)
 	actor.Get(path, 204)
 	post("203.0.113.99:20", 200)
-	read := httptest.NewRequest("GET", path, nil)
+	read := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 	read.RemoteAddr = banned
 	actor.Do(read, 200)
 }

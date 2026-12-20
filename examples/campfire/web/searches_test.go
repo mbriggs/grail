@@ -18,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -126,8 +127,8 @@ func messagePageFixture(b *testing.B, db *sql.DB, rich bool, connections, count 
 		if rich {
 			draft.Body = richPost(draft.Body)
 		}
-		if _, err := draft.Publish(ctx, db, room.ID, 1, streams.Append); err != nil {
-			b.Fatal(err)
+		if _, publishErr := draft.Publish(ctx, db, room.ID, 1, streams.Append); publishErr != nil {
+			b.Fatal(publishErr)
 		}
 	}
 	app, err := web.Routes(db)
@@ -202,8 +203,8 @@ func BenchmarkMixedMessagePages(b *testing.B) {
 			for b.Loop() {
 				round++
 				var requests [4]*http.Request
-				requests[0] = httptest.NewRequest("GET", origin+room, nil)
-				requests[1] = httptest.NewRequest("GET", origin+"/searches?q=Grailrender", nil)
+				requests[0] = httptest.NewRequestWithContext(b.Context(), "GET", origin+room, nil)
+				requests[1] = httptest.NewRequestWithContext(b.Context(), "GET", origin+"/searches?q=Grailrender", nil)
 				for i := 2; i < 4; i++ {
 					id := fmt.Sprintf("mixed-%d-%d", round, i)
 					fields := url.Values{"authenticity_token": {csrf[i]}, "message[body]": {richPost(id)}, "message[client_message_id]": {id}}
@@ -275,7 +276,7 @@ func TestRichMessageText(t *testing.T) {
 			t.Fatalf("search %q: %+v, %v", query, posts, err)
 		}
 		var indexed string
-		if err := db.QueryRow("SELECT body FROM message_search_index WHERE rowid=1").Scan(&indexed); err != nil || indexed != text {
+		if err := db.QueryRowContext(t.Context(), "SELECT body FROM message_search_index WHERE rowid=1").Scan(&indexed); err != nil || indexed != text {
 			t.Fatalf("indexed %q, want %q: %v", indexed, text, err)
 		}
 	}
@@ -297,8 +298,8 @@ func TestDirectSearchCards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, "UPDATE users SET bio='Tools & support' WHERE id=1"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, "UPDATE users SET bio='Tools & support' WHERE id=1"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	live, err := (chat.Draft{Body: "Shared agenda"}).Publish(ctx, db, room.ID, 1, web.LoadMessageStreams().Append)
 	if err != nil {
@@ -348,7 +349,7 @@ func TestSearches(t *testing.T) {
 	}
 	reader := webtest.New(t, app, "http://campfire.example")
 	reader.Get("/searches", 302)
-	reader.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	reader.SetSession(controllers.SessionCookie, token)
 	for _, query := range []string{"%00", "hello%00world", "%FF", "%ZZ", "hello&extra=%FF"} {
 		reader.Get("/searches?q="+query, 400)
 	}
@@ -408,11 +409,11 @@ func TestSearches(t *testing.T) {
 	if save.Header().Get("Location") != query {
 		t.Fatal(save.Header())
 	}
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=2 AND room_id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=2 AND room_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	staleRoom(t, reader, "/rooms/1")
-	req := httptest.NewRequest("GET", query, nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", query, nil)
 	req.Header.Set("If-None-Match", "*")
 	fresh := reader.Do(req, 200)
 	if strings.Contains(fresh.Body.String(), "Salt and pepper") || !strings.Contains(fresh.Body.String(), "Clear recent searches") {
@@ -540,8 +541,8 @@ func TestBlankSearchHistory(t *testing.T) {
 	reader := signedIn(t, app, token)
 	csrf := reader.GetToken("/searches")
 	// No blank term should need the full-text index.
-	if _, err := db.Exec("ALTER TABLE message_search_index RENAME TO hidden_index"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "ALTER TABLE message_search_index RENAME TO hidden_index"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	for _, raw := range []string{"!!!", " ", "", "。。。"} {
 		query := strings.Repeat(" ", len([]rune(raw)))

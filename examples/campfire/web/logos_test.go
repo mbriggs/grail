@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -49,11 +50,11 @@ func TestAccountLogo(t *testing.T) {
 		if h.Get("Set-Cookie") != "" || h.Get("Cache-Control") != "public, max-age=300, stale-while-revalidate=604800" || h.Get("Content-Type") != "image/png" || h.Get("ETag") == "" {
 			t.Fatal(h)
 		}
-		cfg, err := png.DecodeConfig(w.Body)
-		if err != nil || cfg.Width != size || cfg.Height != size {
-			t.Fatal(cfg, err)
+		cfg, decodeConfigErr := png.DecodeConfig(w.Body)
+		if decodeConfigErr != nil || cfg.Width != size || cfg.Height != size {
+			t.Fatal(cfg, decodeConfigErr)
 		}
-		req := httptest.NewRequest("GET", path+suffix, nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", path+suffix, nil)
 		req.Header.Set("If-None-Match", h.Get("ETag"))
 		if guest.Do(req, 304).Body.Len() != 0 {
 			t.Fatal("304 body")
@@ -69,8 +70,8 @@ func TestAccountLogo(t *testing.T) {
 			Shortcuts            []struct{ URL string }
 			Screenshots          []struct{ Src string }
 		}
-		if err := json.Unmarshal(w.Body.Bytes(), &m); err != nil {
-			t.Fatal(err)
+		if decodeErr := json.Unmarshal(w.Body.Bytes(), &m); decodeErr != nil {
+			t.Fatal(decodeErr)
 		}
 		if w.Header().Get("Set-Cookie") != "" || m.Name != name || m.Display != "standalone" || m.Scope != "/" ||
 			len(m.Icons) != 3 || m.Icons[0].Src != path+"?size=small&v="+version || m.Icons[0].Sizes != "192x192" ||
@@ -79,9 +80,9 @@ func TestAccountLogo(t *testing.T) {
 			t.Fatal(m, w.Header())
 		}
 		for _, shot := range m.Screenshots {
-			cfg, err := png.DecodeConfig(guest.Get(shot.Src, 200).Body)
-			if err != nil || cfg.Width != 1080 || cfg.Height != 2400 {
-				t.Fatal(shot.Src, cfg, err)
+			cfg, decodeConfigErr := png.DecodeConfig(guest.Get(shot.Src, 200).Body)
+			if decodeConfigErr != nil || cfg.Width != 1080 || cfg.Height != 2400 {
+				t.Fatal(shot.Src, cfg, decodeConfigErr)
 			}
 		}
 	}
@@ -93,7 +94,7 @@ func TestAccountLogo(t *testing.T) {
 	}
 	admin := signedIn(t, app, token)
 	member := webtest.New(t, app, origin)
-	member.SetCookie(signInForTest(t, db))
+	member.SetSession(controllers.SessionCookie, signInForTest(t, db))
 	fields := func(client *webtest.Session, method string) url.Values {
 		return url.Values{"authenticity_token": {client.GetToken("/users/me/profile")}, "_method": {method}}
 	}
@@ -133,8 +134,8 @@ func TestAccountLogo(t *testing.T) {
 	for i := range original.Pix {
 		original.Pix[i] = byte((i % 640) * 19)
 	}
-	if err := jpeg.Encode(&jpg, original, nil); err != nil {
-		t.Fatal(err)
+	if encodeErr := jpeg.Encode(&jpg, original, nil); encodeErr != nil {
+		t.Fatal(encodeErr)
 	}
 	photo := webtest.File{Field: "account[logo]", Name: "logo.jpg", Data: jpg.Bytes()}
 	member.Do(webtest.Multipart(t, "/account", fields(member, "PATCH"), photo), 403)
@@ -156,8 +157,8 @@ func TestAccountLogo(t *testing.T) {
 	}
 	roomLogo(brand.LogoVersion)
 	const name = `Ada's "Chats" & Co`
-	if _, err := db.Exec("UPDATE accounts SET name=?", name); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE accounts SET name=?", name); execErr != nil {
+		t.Fatal(execErr)
 	}
 	manifest(name, brand.LogoVersion)
 	login := guest.Get("/session/new", 200).Body.String()
@@ -172,8 +173,8 @@ func TestAccountLogo(t *testing.T) {
 	}
 	// Every representation must keep a version token in a single query value.
 	const version = "brand+1&size=other"
-	if _, err := db.Exec("UPDATE logos SET version=?", version); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE logos SET version=?", version); execErr != nil {
+		t.Fatal(execErr)
 	}
 	manifest(name, url.QueryEscape(version))
 	roomLogo(url.QueryEscape(version))
@@ -189,7 +190,7 @@ func TestAccountLogo(t *testing.T) {
 			t.Fatal("invalid replacement")
 		}
 	}
-	if _, err := db.Exec("UPDATE logos SET small=x'00'"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE logos SET small=x'00'"); err != nil {
 		t.Fatal(err)
 	}
 	if logo("?size=small", 192) != small || logo("", 512) != custom {

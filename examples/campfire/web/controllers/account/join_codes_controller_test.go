@@ -23,9 +23,9 @@ func TestJoinCodeRotation(t *testing.T) {
 	}
 	code := func() string {
 		t.Helper()
-		invite, err := accounts.Invitations.Find(ctx, base.DB, 1)
-		if err != nil {
-			t.Fatal(err)
+		invite, findErr := accounts.Invitations.Find(ctx, base.DB, 1)
+		if findErr != nil {
+			t.Fatal(findErr)
 		}
 		return invite.Code
 	}
@@ -45,7 +45,7 @@ func TestJoinCodeRotation(t *testing.T) {
 	}
 	rotate := func(token, form string, status int) {
 		t.Helper()
-		client.SetCookie(&http.Cookie{Name: "__Host-session_token", Value: token, Path: "/", Secure: true})
+		client.SetSession(controllers.SessionCookie, token)
 		fields := url.Values{"authenticity_token": {client.GetToken(form)}}
 		client.Post("/"+paths.JoinCode, fields, status)
 	}

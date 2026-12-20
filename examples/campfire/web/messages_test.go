@@ -79,8 +79,8 @@ func TestMessageDelivery(t *testing.T) {
 	conn := socketFor(t, app, token)
 	subscribe := conn.Channels["RoomMessagesChannel"]
 	for _, raw := range []string{`{}`, `{"signed_stream_name":1}`, string(streamID(chat.Topic(1))), string(streamID(name + "x"))} {
-		if _, err := subscribe(t.Context(), json.RawMessage(raw)); !errors.Is(err, actioncable.ErrReject) {
-			t.Fatalf("invalid stream: %v", err)
+		if _, subscribeErr := subscribe(t.Context(), json.RawMessage(raw)); !errors.Is(subscribeErr, actioncable.ErrReject) {
+			t.Fatalf("invalid stream: %v", subscribeErr)
 		}
 	}
 	channel, err := subscribe(t.Context(), ident)
@@ -113,15 +113,15 @@ func TestMessageDelivery(t *testing.T) {
 		r.Header.Set("Accept", "text/vnd.turbo-stream.html")
 		return client.Do(r, status)
 	}
-	if _, err := db.Exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'broadcast failure'); END"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'broadcast failure'); END"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	post(500)
-	if ok, err := chat.Messages.Exists(t.Context(), db); ok || err != nil {
-		t.Fatalf("message survived: %v, %v", ok, err)
+	if ok, existsErr := chat.Messages.Exists(t.Context(), db); ok || existsErr != nil {
+		t.Fatalf("message survived: %v, %v", ok, existsErr)
 	}
-	if _, err := db.Exec("DROP TRIGGER fail"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "DROP TRIGGER fail"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	reply := post(200)
 	saved, err := chat.Messages.Sole(t.Context(), db)
@@ -146,8 +146,8 @@ func TestMessageDelivery(t *testing.T) {
 	}
 	// The channel is already open and the event committed. Revoke before
 	// the producer reads the event. Neither replay nor resubscribe may leak it.
-	if _, err := db.Exec("DELETE FROM memberships"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "DELETE FROM memberships"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
@@ -160,7 +160,7 @@ func TestMessageDelivery(t *testing.T) {
 	}
 	staleRoom(t, client, "/rooms/1")
 	post(404)
-	if _, err := db.Exec("INSERT INTO memberships(user_id,room_id,involvement) VALUES(1,1,'mentions')"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO memberships(user_id,room_id,involvement) VALUES(1,1,'mentions')"); err != nil {
 		t.Fatal(err)
 	}
 	if err := accounts.SignOut(ctx, db, token, ""); err != nil {
@@ -274,8 +274,8 @@ func TestMessageAdministration(t *testing.T) {
 	write(author, "PATCH", path, "  ", 422)
 	exec := func(q string) {
 		t.Helper()
-		if _, err := db.Exec(q); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(t.Context(), q); execErr != nil {
+			t.Fatal(execErr)
 		}
 	}
 	exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'broadcast failure'); END")
@@ -284,9 +284,9 @@ func TestMessageAdministration(t *testing.T) {
 	exec("DROP TRIGGER fail")
 	check := func(want string) {
 		t.Helper()
-		post, err := chat.Messages.Find(ctx, db, 1)
-		if err != nil || post.Body != want {
-			t.Fatalf("message = %q, %v", post.Body, err)
+		post, findErr := chat.Messages.Find(ctx, db, 1)
+		if findErr != nil || post.Body != want {
+			t.Fatalf("message = %q, %v", post.Body, findErr)
 		}
 	}
 	check("original")
@@ -401,11 +401,11 @@ func TestSidebarIdentity(t *testing.T) {
 	}
 	defer sub.Close()
 	log := cable.SQLite{DB: db}
-	if err := log.BroadcastBatch(ctx, []cable.Broadcast{
+	if broadcastBatchErr := log.BroadcastBatch(ctx, []cable.Broadcast{
 		{Topic: chat.DirectoryTopic(2), Payload: []byte("another user")},
 		{Topic: chat.DirectoryTopic(1), Payload: []byte("own")},
-	}); err != nil {
-		t.Fatal(err)
+	}); broadcastBatchErr != nil {
+		t.Fatal(broadcastBatchErr)
 	}
 	stop := errors.New("first delivery")
 	err = sub.Stream(ctx, func(_ context.Context, data any) error {
@@ -471,7 +471,7 @@ func TestMentionPicker(t *testing.T) {
 	if !strings.Contains(shown, `<span class="mention" data-mention="1"><a href="/users/1" title="&lt;em&gt;Давид&lt;/em&gt;" aria-label="Profile of &lt;em&gt;Давид&lt;/em&gt;"><img src="`+avatar[1]+`" alt="" width="18" height="18"></a>&lt;em&gt;Давид&lt;/em&gt;</span>`) || strings.Contains(shown, match[1]) || strings.Contains(shown, "forged") {
 		t.Fatal(shown)
 	}
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	restarted.Get(path, 404)
@@ -520,8 +520,8 @@ func TestTypingIdentity(t *testing.T) {
 	conn := socketFor(t, app, token)
 	subscribe := conn.Channels["TypingNotificationsChannel"]
 	for _, v := range []string{`{}`, `{"room_id":0}`, `{"room_id":2}`} {
-		if _, err := subscribe(ctx, json.RawMessage(v)); !errors.Is(err, actioncable.ErrReject) {
-			t.Fatalf("accepted %s: %v", v, err)
+		if _, subscribeErr := subscribe(ctx, json.RawMessage(v)); !errors.Is(subscribeErr, actioncable.ErrReject) {
+			t.Fatalf("accepted %s: %v", v, subscribeErr)
 		}
 	}
 	ch, err := subscribe(ctx, json.RawMessage(`{"room_id":1}`))
@@ -535,8 +535,8 @@ func TestTypingIdentity(t *testing.T) {
 	}
 	defer reader.Close()
 	forged := json.RawMessage(`{"user":{"id":2,"name":"Pat"},"room_id":2,"action":"stop"}`)
-	if _, err := ch.Actions["start"](ctx, forged); err != nil {
-		t.Fatal(err)
+	if _, actionsErr := ch.Actions["start"](ctx, forged); actionsErr != nil {
+		t.Fatal(actionsErr)
 	}
 	stop := errors.New("received typing event")
 	err = reader.Stream(ctx, func(_ context.Context, data any) error {
@@ -549,11 +549,11 @@ func TestTypingIdentity(t *testing.T) {
 	if !errors.Is(err, stop) {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1"); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if _, err := ch.Actions["stop"](ctx, nil); !errors.Is(err, actioncable.ErrReject) {
-		t.Fatalf("revoked sender: %v", err)
+	if _, actionsErr := ch.Actions["stop"](ctx, nil); !errors.Is(actionsErr, actioncable.ErrReject) {
+		t.Fatalf("revoked sender: %v", actionsErr)
 	}
 	err = ch.Stream(ctx, func(context.Context, any) error { return errors.New("delivered after revocation") })
 	if !errors.Is(err, actioncable.ErrReject) {
@@ -584,8 +584,8 @@ func TestPresenceIdentity(t *testing.T) {
 	conn := socketFor(t, app, token)
 	subscribe := conn.Channels["PresenceChannel"]
 	for _, raw := range []string{`{}`, `{"room_id":"1"}`, `{"room_id":3}`} {
-		if _, err := subscribe(ctx, json.RawMessage(raw)); !errors.Is(err, actioncable.ErrReject) {
-			t.Fatalf("subscription %s: %v", raw, err)
+		if _, subscribeErr := subscribe(ctx, json.RawMessage(raw)); !errors.Is(subscribeErr, actioncable.ErrReject) {
+			t.Fatalf("subscription %s: %v", raw, subscribeErr)
 		}
 	}
 	ident := json.RawMessage(`{"room_id":1,"user_id":2}`)
@@ -597,19 +597,19 @@ func TestPresenceIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tab.Actions["absent"](ctx, json.RawMessage(`{"room_id":2,"visit_id":2}`)); err != nil {
-		t.Fatal(err)
+	if _, actionsErr := tab.Actions["absent"](ctx, json.RawMessage(`{"room_id":2,"visit_id":2}`)); actionsErr != nil {
+		t.Fatal(actionsErr)
 	}
 	var id, user, room int64
-	if err := db.QueryRow("SELECT id,user_id,room_id FROM visits WHERE present_until IS NOT NULL").Scan(&id, &user, &room); err != nil || id != 2 || user != 1 || room != 1 {
-		t.Fatalf("remaining visit %d user %d room %d: %v", id, user, room, err)
+	if scanErr := db.QueryRowContext(t.Context(), "SELECT id,user_id,room_id FROM visits WHERE present_until IS NOT NULL").Scan(&id, &user, &room); scanErr != nil || id != 2 || user != 1 || room != 1 {
+		t.Fatalf("remaining visit %d user %d room %d: %v", id, user, room, scanErr)
 	}
 	// A heartbeat renews this tab without acknowledging a new unread post.
-	if _, err := db.Exec("UPDATE visits SET present_until=0 WHERE present_until IS NOT NULL; UPDATE memberships SET unread_at=1 WHERE user_id=1 AND room_id=1"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE visits SET present_until=0 WHERE present_until IS NOT NULL; UPDATE memberships SET unread_at=1 WHERE user_id=1 AND room_id=1"); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if _, err := other.Actions["refresh"](ctx, nil); err != nil {
-		t.Fatal(err)
+	if _, actionsErr := other.Actions["refresh"](ctx, nil); actionsErr != nil {
+		t.Fatal(actionsErr)
 	}
 	visit, err := chat.Visits.Find(ctx, db, id)
 	if err != nil || visit.PresentUntil == nil || *visit.PresentUntil <= time.Now().UnixMicro() {
@@ -623,7 +623,7 @@ func TestPresenceIdentity(t *testing.T) {
 	if n, err := chat.Visits.Count(ctx, db); err != nil || n != 1 {
 		t.Fatalf("visits after closing absent tab: %d, %v", n, err)
 	}
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	for _, action := range []string{"present", "refresh"} {
@@ -671,14 +671,14 @@ func TestSocketSession(t *testing.T) {
 			t.Fatal("generic stream subscription bypasses room authorization")
 		}
 		// Bypass remote disconnects to simulate a missed notification.
-		if _, err := db.Exec(change); err != nil {
+		if _, err := db.ExecContext(t.Context(), change); err != nil {
 			t.Fatal(err)
 		}
 		if err := conn.Check(ctx); !errors.Is(err, actioncable.ErrUnauthorized) {
 			t.Fatalf("%s: %v", change, err)
 		}
 		reject(token)
-		if _, err := db.Exec("UPDATE users SET status='active' WHERE id=1"); err != nil {
+		if _, err := db.ExecContext(t.Context(), "UPDATE users SET status='active' WHERE id=1"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -687,22 +687,21 @@ func TestSocketSession(t *testing.T) {
 func TestPrivateRoomStreams(t *testing.T) {
 	db, member, outsider := twoReaders(t)
 	ctx := t.Context()
-	if _, err := db.Exec("INSERT INTO users(name,email_address,password_digest) VALUES('Grace','g@example.org','g')"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO users(name,email_address,password_digest) VALUES('Grace','g@example.org','g')"); err != nil {
 		t.Fatal(err)
 	}
 	room, err := (chat.RoomChange{Type: chat.Direct, Users: []int64{3}}).Save(ctx, db, 1, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := chat.Member(ctx, db, 2, room.ID); err != nil || ok {
-		t.Fatalf("expected an outsider, member=%t err=%v", ok, err)
+	if ok, memberErr := chat.Member(ctx, db, 2, room.ID); memberErr != nil || ok {
+		t.Fatalf("expected an outsider, member=%t err=%v", ok, memberErr)
 	}
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := webtest.New(t, app, "http://campfire.example")
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
+	client := signedIn(t, app, member)
 	page := client.Get(fmt.Sprintf("/rooms/%d", room.ID), 200)
 	conn := socketFor(t, app, outsider)
 	if _, err := conn.Channels["PresenceChannel"](ctx, json.RawMessage(fmt.Sprintf(`{"room_id":%d}`, room.ID))); !errors.Is(err, actioncable.ErrReject) {
@@ -743,8 +742,7 @@ func TestMessageLinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := webtest.New(t, app, "http://campfire.example")
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	client := signedIn(t, app, token)
 	const body = "See https://example.org, or write to me@example.org."
 	const path = "/rooms/1/messages/1"
 	client.Post("/rooms/1/messages", url.Values{"authenticity_token": {client.GetToken("/rooms/1")}, "message[body]": {body}}, 303)
@@ -776,7 +774,7 @@ func TestMissingComposerRoom(t *testing.T) {
 	}
 	client := signedIn(t, app, token)
 	csrf := client.GetToken("/rooms/1")
-	if _, err := db.Exec("DELETE FROM rooms WHERE id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM rooms WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
 	// A deleted room takes precedence over a file validation error.
@@ -811,15 +809,14 @@ func TestUnverifiedMentions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := webtest.New(t, app, "http://campfire.example")
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: token})
+	client := signedIn(t, app, token)
 	csrf := client.GetToken("/rooms/1")
 	// Once's rails7_sgid_for fixture with gid://campfire/User/1.
 	const rails7 = "eyJfcmFpbHMiOnsibWVzc2FnZSI6IkJBaEpJaHBuYVdRNkx5OWpZVzF3Wm1seVpTOVZjMlZ5THpFR09nWkZWQT09IiwiZXhwIjpudWxsLCJwdXIiOiJhdHRhY2hhYmxlIn19--invalidsignature"
 	for i, sgid := range []string{rails7, "invalid"} {
 		body := `Archived <action-text-attachment sgid="` + sgid + `" content="impersonation"></action-text-attachment>`
 		client.Post("/rooms/1/messages", url.Values{"authenticity_token": {csrf}, "message[body]": {body}}, 422)
-		if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,?,?,?)", body, fmt.Sprintf("old-%d", i), time.Now().UnixMicro()); err != nil {
+		if _, err := db.ExecContext(t.Context(), "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,?,?,?)", body, fmt.Sprintf("old-%d", i), time.Now().UnixMicro()); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -853,7 +850,7 @@ func TestMessageEditFrame(t *testing.T) {
 
 	// An unreadable imported caption must not block the file controls.
 	reader := signedIn(t, app, readerToken)
-	if _, err := db.Exec("UPDATE messages SET body=? WHERE id=1", strings.Repeat("<div>", 110)+"broken"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE messages SET body=? WHERE id=1", strings.Repeat("<div>", 110)+"broken"); err != nil {
 		t.Fatal(err)
 	}
 	reader.Get(path+"/edit", 403)
@@ -900,7 +897,7 @@ func checkMessageEditor(t *testing.T, author *webtest.Session, path string, atta
 			}
 			return body
 		}
-		body := check(httptest.NewRequest("GET", path+"/edit", nil), 200)
+		body := check(httptest.NewRequestWithContext(t.Context(), "GET", path+"/edit", nil), 200)
 		if attachment {
 			checkAttachmentEditor(t, body, frame)
 			req := webtest.Multipart(t, path, url.Values{"authenticity_token": {csrf}},
@@ -950,8 +947,8 @@ func TestUnreadableMessage(t *testing.T) {
 		writer.Post("/rooms/1/messages", url.Values{"authenticity_token": {csrf}, "message[body]": {"Batchtest " + item}}, 303)
 	}
 	bad := strings.Repeat("<div>", 110) + "private caption"
-	if _, err := db.Exec("UPDATE messages SET body=? WHERE id=2", bad); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE messages SET body=? WHERE id=2", bad); execErr != nil {
+		t.Fatal(execErr)
 	}
 	for _, url := range []string{"/rooms/1/messages", "/rooms/1", "/searches?q=Batchtest", path} {
 		page := reader.Get(url, 200).Body.String()

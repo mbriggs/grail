@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -29,7 +30,7 @@ func TestBotAdministration(t *testing.T) {
 	const origin = "http://campfire.example"
 	client := webtest.New(t, app, origin)
 	client.Get(path, 302)
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
+	client.SetSession(controllers.SessionCookie, admin)
 	csrf := client.GetToken(path + "/new")
 	fields := url.Values{"authenticity_token": {csrf}, "user[name]": {"Bender"}, "user[role]": {"administrator"}}
 	client.Post(path, url.Values{"user[name]": {"Bender"}}, 403)
@@ -43,9 +44,9 @@ func TestBotAdministration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Direct',1);
- INSERT INTO memberships(room_id,user_id) VALUES(last_insert_rowid(),3)`); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), `INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Direct',1);
+ INSERT INTO memberships(room_id,user_id) VALUES(last_insert_rowid(),3)`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	page := client.Get(path, 200)
 	text := html.UnescapeString(page.Body.String())
@@ -67,7 +68,7 @@ func TestBotAdministration(t *testing.T) {
 	if !strings.Contains(client.Get(path+"/3/edit", 200).Body.String(), "Avatar is too large") {
 		t.Fatal("missing edit alert")
 	}
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
+	client.SetSession(controllers.SessionCookie, member)
 	checkProfile := func(active bool) {
 		t.Helper()
 		body := client.Get("/users/3", 200).Body.String()
@@ -95,8 +96,8 @@ func TestBotAdministration(t *testing.T) {
 	client.Post(path+"/3", fields, 403)
 	fields.Del("_method")
 	client.Post(path, fields, 403)
-	if _, err := accounts.AuthenticateBot(ctx, db, key.Key()); err != nil {
-		t.Fatal(err)
+	if _, authenticateBotErr := accounts.AuthenticateBot(ctx, db, key.Key()); authenticateBotErr != nil {
+		t.Fatal(authenticateBotErr)
 	}
 
 	manager := signedIn(t, app, admin)
@@ -187,8 +188,8 @@ func TestBotPartialEdit(t *testing.T) {
 	if got := upload(bot, "assets/campfire-icon.png", url.Values{"user[name]": {""}}, 302); got != bot+"/edit" {
 		t.Fatalf("blank name should reject the whole edit, got %q", got)
 	}
-	if saved, err := accounts.BotForEdit(t.Context(), db, 1, 3); err != nil || saved != after {
-		t.Fatal("rejected rename changed the bot, webhook or avatar", err)
+	if saved, botForEditErr := accounts.BotForEdit(t.Context(), db, 1, 3); botForEditErr != nil || saved != after {
+		t.Fatal("rejected rename changed the bot, webhook or avatar", botForEditErr)
 	}
 	fields.Del("user[webhook_url]")
 	fields.Set("user[name]", "Bender's Friend")

@@ -34,7 +34,7 @@ func TestProfileInheritsSession(t *testing.T) {
 	if got := client.Get(paths.ProfilePath, 302).Header().Get("Location"); got != paths.SignIn+"?return_to=%2Fusers%2Fme%2Fprofile" {
 		t.Fatal(got)
 	}
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: token, Path: "/"})
+	client.SetSession(controllers.SessionCookie, token)
 	page := client.Get(paths.ProfilePath, 200).Body.String()
 	for _, want := range []string{"<!doctype html>", "Ada Lovelace", "/session/transfers/", "user[avatar]"} {
 		if !strings.Contains(page, want) {

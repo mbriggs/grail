@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 )
 
 func TestPersonalPages(t *testing.T) {
@@ -14,7 +15,7 @@ func TestPersonalPages(t *testing.T) {
 	client.Get(sidebar, http.StatusFound)
 	client.Get(paths.SubscriptionsPath, http.StatusFound)
 
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: token, Path: "/"})
+	client.SetSession(controllers.SessionCookie, token)
 	fragment := client.Get(sidebar, http.StatusOK).Body.String()
 	if !strings.Contains(fragment, `id="shared-rooms"`) || strings.Contains(fragment, "<!doctype html>") {
 		t.Fatal("expected the room list without the page layout")

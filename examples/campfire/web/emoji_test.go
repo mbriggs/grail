@@ -8,7 +8,6 @@ import (
 	"image/color"
 	"image/gif"
 	"image/png"
-	"net/http"
 	"net/url"
 	"os"
 	"strconv"
@@ -19,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -37,9 +37,9 @@ func TestCustomEmoji(t *testing.T) {
 	const origin = "https://campfire.example"
 	const path = "/account/custom_emojis"
 	admin := webtest.New(t, app, origin)
-	admin.SetCookie(&http.Cookie{Name: "__Host-session_token", Value: token})
+	admin.SetSession(controllers.SessionCookie, token)
 	member := webtest.New(t, app, "http://campfire.example")
-	member.SetCookie(signInForTest(t, db))
+	member.SetSession(controllers.SessionCookie, signInForTest(t, db))
 	csrf := func(client *webtest.Session) string { return client.GetToken("/users/me/profile") }
 	upload := func(client *webtest.Session, name string, data []byte, accept string, status int) string {
 		t.Helper()
@@ -115,13 +115,13 @@ func TestCustomEmoji(t *testing.T) {
 	policy := url.Values{"authenticity_token": {csrf(admin)}, "_method": {"PATCH"}, "account[restrict_custom_emoji_to_administrators]": {"0", "1"}}
 	admin.Post("/account", policy, 302)
 	upload(member, "new", icon, html, 403)
-	if err := chat.AddEmoji(ctx, db, 2, "spoof", icon); !errors.Is(err, accounts.ErrForbidden) {
-		t.Fatal(err)
+	if addEmojiErr := chat.AddEmoji(ctx, db, 2, "spoof", icon); !errors.Is(addEmojiErr, accounts.ErrForbidden) {
+		t.Fatal(addEmojiErr)
 	}
 	frame := image.NewPaletted(image.Rect(0, 0, 2, 2), color.Palette{color.Black, color.White})
 	var data bytes.Buffer
-	if err := gif.EncodeAll(&data, &gif.GIF{Image: []*image.Paletted{frame, frame}, Delay: []int{1, 2}}); err != nil {
-		t.Fatal(err)
+	if encodeAllErr := gif.EncodeAll(&data, &gif.GIF{Image: []*image.Paletted{frame, frame}, Delay: []int{1, 2}}); encodeAllErr != nil {
+		t.Fatal(encodeAllErr)
 	}
 	upload(admin, "12345678901234", data.Bytes(), html, 302)
 	entries, err := chat.Emojis(ctx, db, 2)
@@ -147,7 +147,7 @@ func TestCustomEmoji(t *testing.T) {
 
 func TestEmojiPicker(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	if _, err := db.Exec(`INSERT INTO custom_emojis(name,image,content_type) VALUES
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO custom_emojis(name,image,content_type) VALUES
  ('basecamp',x'01','image/png'),('campfire',x'02','image/png');
  WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<20)
  INSERT INTO custom_emojis(name,image,content_type) SELECT 'wave'||i,x'03','image/png' FROM n`); err != nil {
@@ -202,7 +202,7 @@ func TestEmojiNameRace(t *testing.T) {
 	if winners != 1 {
 		t.Fatalf("%d successful inserts", winners)
 	}
-	if _, err := db.Exec(`CREATE TRIGGER audit BEFORE INSERT ON custom_emojis BEGIN SELECT RAISE(ABORT,'audit failed'); END`); err != nil {
+	if _, err := db.ExecContext(t.Context(), `CREATE TRIGGER audit BEFORE INSERT ON custom_emojis BEGIN SELECT RAISE(ABORT,'audit failed'); END`); err != nil {
 		t.Fatal(err)
 	}
 	if err := chat.AddEmoji(ctx, db, 1, "other", icon); err == nil || errors.Is(err, chat.ErrEmojiTaken) {

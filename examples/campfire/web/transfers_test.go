@@ -2,7 +2,6 @@ package web_test
 
 import (
 	"encoding/base64"
-	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -27,7 +27,7 @@ func TestSessionTransfer(t *testing.T) {
 			t.Fatal("member saw a recovery link")
 		}
 	}
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: admin})
+	client.SetSession(controllers.SessionCookie, admin)
 	page := client.Get("/users/2", 200)
 	if !strings.Contains(page.Body.String(), origin+"/session/transfers/") || page.Header().Get("Cache-Control") != "no-store" {
 		t.Fatal("missing protected administrator recovery link")
@@ -58,7 +58,7 @@ func TestSessionTransfer(t *testing.T) {
 		{"GET", "empty", ""},
 		{"HEAD", "", ""},
 	} {
-		r := httptest.NewRequest(request.method, "/rooms/1", nil)
+		r := httptest.NewRequestWithContext(t.Context(), request.method, "/rooms/1", nil)
 		r.Header.Set("Sec-Fetch-Dest", request.dest)
 		r.Header.Set("Turbo-Frame", request.frame)
 		for _, cookie := range visitor.Do(r, 302).Result().Cookies() {

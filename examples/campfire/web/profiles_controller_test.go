@@ -18,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -66,7 +67,7 @@ func TestProfileBackPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := webtest.New(t, app, "https://campfire.example")
-	client.SetCookie(&http.Cookie{Name: "__Host-session_token", Value: member})
+	client.SetSession(controllers.SessionCookie, member)
 	for _, tc := range []struct{ from, want string }{
 		{"https://campfire.example/users/2", "/users/2"},
 		{"https://campfire.example/account/users?page=2", "/account/users?page=2"},
@@ -76,7 +77,7 @@ func TestProfileBackPath(t *testing.T) {
 		{"https://campfire.example//other", "/"},
 		{"", "/"},
 	} {
-		req := httptest.NewRequest("GET", "/users/me/profile", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "/users/me/profile", nil)
 		req.Header.Set("Referer", tc.from)
 		body := client.Do(req, 200).Body.String()
 		if !strings.Contains(body, `href="`+tc.want+`"><img src="/assets/arrow-left.svg" alt="Back"`) {
@@ -111,8 +112,8 @@ func TestProfileCredentials(t *testing.T) {
 		t.Fatal(err)
 	}
 	var avatar bytes.Buffer
-	if err := png.Encode(&avatar, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
-		t.Fatal(err)
+	if encodeErr := png.Encode(&avatar, image.NewRGBA(image.Rect(0, 0, 2, 2))); encodeErr != nil {
+		t.Fatal(encodeErr)
 	}
 	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse", Avatar: avatar.Bytes()})
 	if err != nil {
@@ -125,7 +126,7 @@ func TestProfileCredentials(t *testing.T) {
 	cookie := &http.Cookie{Name: "session_token", Value: token}
 	client := webtest.New(t, app, "http://campfire.example")
 	client.SetCookie(cookie)
-	req := httptest.NewRequest("GET", "/cable", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/cable", nil)
 	req.AddCookie(cookie)
 	conn, err := app.Sockets.Connect(req)
 	if err != nil {
@@ -167,7 +168,7 @@ func TestProfileCredentials(t *testing.T) {
 	if strings.Contains(client.Get("/account/edit", 200).Body.String(), "It may take up to 30 minutes") {
 		t.Fatal("account settings consumed the profile notice")
 	}
-	client.Do(httptest.NewRequest(http.MethodHead, path, nil), 200)
+	client.Do(httptest.NewRequestWithContext(t.Context(), http.MethodHead, path, nil), 200)
 	page = client.Get(path, 200).Body.String()
 	if !strings.Contains(page, "Hello &lt;world&gt;") || !strings.Contains(page, "It may take up to 30 minutes") || strings.Contains(client.Get(path, 200).Body.String(), "It may take up to 30 minutes") {
 		t.Fatal("expected unchanged bio and one avatar notice")
@@ -184,12 +185,12 @@ func TestProfileCredentials(t *testing.T) {
 	if err != nil || u.Name != "Ada" || u.Email() != "ada@example.org" || u.Role != "administrator" {
 		t.Fatal("unauthorized change", err)
 	}
-	if _, err := accounts.Resume(ctx, db, other); err != nil {
-		t.Fatal(err)
+	if _, resumeErr := accounts.Resume(ctx, db, other); resumeErr != nil {
+		t.Fatal(resumeErr)
 	}
 	change := url.Values{"user[password]": {"second password"}, "user[password_challenge]": {"correct horse"}, "user[email_address]": {"NEW@example.org"}}
-	if _, err := db.Exec("CREATE TRIGGER fail_session BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'failure'); END"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "CREATE TRIGGER fail_session BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'failure'); END"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	update(change, 500)
 	previous := profileAvatar(t, client)
@@ -197,11 +198,11 @@ func TestProfileCredentials(t *testing.T) {
 	if profileAvatar(t, client) != previous {
 		t.Fatal("failed session creation committed the replacement avatar")
 	}
-	if _, err := accounts.Resume(ctx, db, other); err != nil {
-		t.Fatal(err)
+	if _, resumeErr := accounts.Resume(ctx, db, other); resumeErr != nil {
+		t.Fatal(resumeErr)
 	}
-	if _, err := db.Exec("DROP TRIGGER fail_session"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "DROP TRIGGER fail_session"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	client.Post("/users/me/avatar", url.Values{"_method": {"DELETE"}, "authenticity_token": {client.GetToken(path)}}, 302)
 	expectInitials(t, client, photo)
@@ -215,12 +216,12 @@ func TestProfileCredentials(t *testing.T) {
 		t.Fatal("missing updated address")
 	}
 	client.Post(path, url.Values{"_method": {"PATCH"}, "authenticity_token": {stale}, "user[name]": {"Stale edit"}}, 403)
-	if user, err := accounts.Users.Find(ctx, db, 1); err != nil || user.Name != "Ada" {
-		t.Fatal("old form changed the profile", err)
+	if user, findErr := accounts.Users.Find(ctx, db, 1); findErr != nil || user.Name != "Ada" {
+		t.Fatal("old form changed the profile", findErr)
 	}
 	for _, old := range []string{token, other} {
-		if _, err := accounts.Resume(ctx, db, old); !errors.Is(err, accounts.ErrUnauthorized) {
-			t.Fatal("old session survived", err)
+		if _, resumeErr := accounts.Resume(ctx, db, old); !errors.Is(resumeErr, accounts.ErrUnauthorized) {
+			t.Fatal("old session survived", resumeErr)
 		}
 	}
 	wait, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -270,9 +271,9 @@ func TestProfileEmailConflict(t *testing.T) {
 	}
 	// A different constraint failure must reach the error handler even if
 	// it comes from the same index as a duplicate submitted address.
-	if _, err := db.Exec(`CREATE TRIGGER conflict AFTER UPDATE OF name ON users
- BEGIN UPDATE users SET email_address='pat@example.org' WHERE id=NEW.id; END`); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), `CREATE TRIGGER conflict AFTER UPDATE OF name ON users
+ BEGIN UPDATE users SET email_address='pat@example.org' WHERE id=NEW.id; END`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	form.Set("user[email_address]", " ADA@example.org ")
 	form.Del("user[password]")
@@ -353,7 +354,7 @@ func TestProfileParameterShapes(t *testing.T) {
 	client.Do(webtest.Multipart(t, path, form, webtest.File{Field: "user[avatar][]", Name: "avatar.png"}), 400)
 	for _, value := range []string{"false", "[]", "{}", "0"} {
 		body := `{"user":{"name":"Changed","password":"new secret","password_challenge":` + value + `}}`
-		r := httptest.NewRequest("PATCH", path, strings.NewReader(body))
+		r := httptest.NewRequestWithContext(t.Context(), "PATCH", path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
 		r.Header.Set("X-CSRF-Token", csrf)
 		client.Do(r, 400)

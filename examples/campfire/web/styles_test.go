@@ -1,7 +1,6 @@
 package web_test
 
 import (
-	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -9,6 +8,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -44,7 +44,7 @@ func TestCustomStyles(t *testing.T) {
 	if w.Body.String() != css || h.Get("Content-Type") != "text/css; charset=utf-8" || h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Cache-Control") != "public, max-age=300, stale-while-revalidate=604800" || h.Get("Set-Cookie") != "" || h.Get("ETag") == "" {
 		t.Fatal(h, w.Body)
 	}
-	r := httptest.NewRequest("GET", path, nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 	r.Header.Set("If-None-Match", h.Get("ETag"))
 	if got := guest.Do(r, 304); got.Body.Len() != 0 || got.Header().Get("Set-Cookie") != "" {
 		t.Fatal(got.Header())
@@ -54,7 +54,7 @@ func TestCustomStyles(t *testing.T) {
 			t.Fatal("missing stylesheet link or unescaped markup")
 		}
 	}
-	client.SetCookie(&http.Cookie{Name: "session_token", Value: member})
+	client.SetSession(controllers.SessionCookie, member)
 	client.Get(edit, 403)
 	fields.Set("authenticity_token", client.GetToken("/users/me/profile"))
 	fields.Set("account[custom_styles]", "bad")
