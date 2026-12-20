@@ -1,9 +1,11 @@
 <%$model := .Model%>
+<%$input := printf "%sInput" .Model%>
 <%$table := .Relation%>
 <%if .Compact%>
 <%$model = printf "domain.%s" .Model%>
 <%$table = printf "domain.%s" .Relation%>
-package inputs
+<%$input = "Input"%>
+package <%.InputPackage%>
 <%else%>package <%.Package%><%end%>
 
 import (
@@ -18,12 +20,12 @@ import (
  <%if .Compact%><%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"<%end%>
 )
 
-type <%.Model%>Input struct {
+type <%$input%> struct {
  <%range .Fields%><%.Name%> <%.Type%> `form:"<%.Column%>" label:"<%.Label%>"<%if .Control%> control:"<%.Control%>"<%end%>`
  <%end%>
 }
 
-func (in <%if and .SQLite .Formatted%>*<%end%><%.Model%>Input) Validate() model.Errors[<%$model%>] {
+func (in <%if and .SQLite .Formatted%>*<%end%><%$input%>) Validate() model.Errors[<%$model%>] {
  var errs model.Errors[<%$model%>]
  <%range .Fields%><%if or (eq .Control "decimal") (eq .Control "uuid")%>
  <%if $.SQLite%>if value,ok:=model.<%if eq .Control "decimal"%>Decimal<%else%>UUID<%end%>(in.<%.Name%>);ok {
@@ -39,14 +41,14 @@ func (in <%if and .SQLite .Formatted%>*<%end%><%.Model%>Input) Validate() model.
  <%end%><%end%>return errs
 }
 
-func (in <%.Model%>Input) Save(ctx context.Context,db <%if .SQLite%>sqlite<%else%>record<%end%>.DB,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
+func (in <%$input%>) Save(ctx context.Context,db <%if .SQLite%>sqlite<%else%>record<%end%>.DB,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
  <%if or .References .Unique%>return <%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,db,func(tx <%template "inputTx" .%>)(<%$model%>,error){
  return in.SaveTx(ctx,tx,id<%if .LockType%>,version<%end%>)
  })
 }
 
 // SaveTx keeps the caller's checks and the write in one transaction.
-func (in <%.Model%>Input) SaveTx(ctx context.Context,tx <%template "inputTx" .%>,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
+func (in <%$input%>) SaveTx(ctx context.Context,tx <%template "inputTx" .%>,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
  <%end%>if err:=in.Validate().Err();err!=nil{
  return <%$model%>{},err}
  if id==0{

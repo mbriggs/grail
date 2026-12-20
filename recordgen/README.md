@@ -170,9 +170,9 @@ on SQLite. Keep the generated package separate from the code you edit
 most often so Go can reuse its archive.
 
 `grail new --compact shop` sets this option for `domain`. When scaffolding
-a compact package Grail places the input model in an `inputs` subpackage.
-For the configuration above, `ProductInput` goes in
-`inventory/inputs/product.go`. Changing the option leaves existing inputs
+a compact package Grail gives each input model its own package.
+For the configuration above, `product.Input` goes in
+`inventory/product/input.go`. Changing the option leaves existing inputs
 where you put them. Move any you want to compile separately and update
 their imports and record references.
 

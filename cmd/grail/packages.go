@@ -56,22 +56,6 @@ func (c cli) readPackages() (packages, error) {
 	return p, nil
 }
 
-// Keep edits to compact input models out of the generated package so the
-// Go build cache can reuse records and checked queries.
-func (p packages) inputDirectory(target recordPackage) (string, error) {
-	dir := filepath.Dir(target.Output)
-	if !target.Compact {
-		return dir, nil
-	}
-	dir = filepath.Join(dir, "inputs")
-	for _, other := range p.Records {
-		if filepath.Dir(other.Output) == dir {
-			return "", fmt.Errorf("compact scaffold needs %s for inputs, but it contains %s", dir, other.Output)
-		}
-	}
-	return dir, nil
-}
-
 func (r recordPackage) claimTables(owners map[string]int, i int) error {
 	if r.Compact && (r.Associations != nil && *r.Associations || len(r.Through) != 0) {
 		return fmt.Errorf("compact package %s cannot generate associations or through paths", r.Package)

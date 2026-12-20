@@ -9,6 +9,7 @@ import (
 	"go/format"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"maps"
 	"os"
 	"path/filepath"
@@ -106,6 +107,45 @@ func parseModulePath(data []byte) string {
 	return ""
 }
 
+// Keep each compact resource in its own packages. A change to one
+// validator should leave the other inputs and controllers in Go's cache.
+func (r resource) sources(cfg packages) (string, string, error) {
+	filename := naming.Snake(r.Controller+"Controller") + ".go"
+	if !r.Compact {
+		return filepath.Join(r.Domain, r.Scope+".go"), filepath.Join("web/controllers", filename), nil
+	}
+	input := filepath.Join(filepath.FromSlash(r.Domain), r.InputPackage())
+	controller := filepath.Join("web/controllers", r.ControllerPackage())
+	for _, other := range cfg.Records {
+		if dir := filepath.Dir(other.Output); dir == input || dir == controller {
+			return "", "", fmt.Errorf("compact scaffold needs %s, but it contains %s", dir, other.Output)
+		}
+	}
+	return filepath.Join(input, "input.go"), filepath.Join(controller, filename), nil
+}
+
+func (r resource) InputPackage() string { return resourcePackage(r.Model, "input") }
+func (r resource) ControllerPackage() string {
+	if !r.Compact {
+		return "controllers"
+	}
+	return resourcePackage(r.Controller, "actions")
+}
+
+// Avoid special Go directories, keywords and existing scaffold imports.
+func resourcePackage(name, suffix string) string {
+	pkg := strings.ToLower(name)
+	switch pkg {
+	case "main", "init", "internal", "vendor", "testdata", "web", "controllers", "context", "http", "domain", "sqlite", "record", "model", "pgx":
+		return pkg + suffix
+	}
+	_, parentErr := strconv.Atoi(strings.TrimPrefix(pkg, "parent"))
+	if !token.IsIdentifier(pkg) || types.Universe.Lookup(pkg) != nil || parentErr == nil {
+		return pkg + suffix
+	}
+	return pkg
+}
+
 func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 	scope := naming.Snake(name)
 	table := inflection.Plural(scope)
@@ -124,14 +164,14 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 	}
 	target := cfg.Records[i]
 	domain := filepath.Dir(target.Output)
-	inputDir, err := cfg.inputDirectory(target)
-	if err != nil {
-		return err
-	}
 	r := resource{SQLite: sqlite, Compact: target.Compact,
 		Package: target.Package, Domain: filepath.ToSlash(domain),
 		Scope: scope, Table: table, Model: recordgen.GoName(scope),
 		Controller: recordgen.GoName(table), Relation: recordgen.RelationName(table),
+	}
+	input, controller, err := r.sources(cfg)
+	if err != nil {
+		return err
 	}
 	if bindFieldsErr := r.bindFields(args, cfg); bindFieldsErr != nil {
 		return bindFieldsErr
@@ -154,9 +194,9 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 		return err
 	}
 	plans := map[string]string{
-		filepath.Join(inputDir, scope+".go"):                                 "model",
-		"web/controllers/" + naming.Snake(r.Controller+"Controller") + ".go": "controller",
-		"web/" + table + "_test.go":                                          "test",
+		input:                       "model",
+		controller:                  "controller",
+		"web/" + table + "_test.go": "test",
 	}
 	if _, err := os.Lstat(c.path("web/views/shared/_fields.html.grail")); os.IsNotExist(err) {
 		plans["web/views/shared/_fields.html.grail"] = "fields.html"
@@ -230,8 +270,12 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 }
 
 func (r resource) addRoute(src []byte) ([]byte, error) {
+	action := r.Controller
+	if r.Compact {
+		action = "Actions"
+	}
 	line := fmt.Sprintf(`const path%[1]s = %[2]q
-	web.NewRoutes(mux).Resources(path%[1]s,"id",controllers.%[1]s(application(db),path%[1]s))`, r.Controller, r.Table)
+	web.NewRoutes(mux).Resources(path%[1]s,"id",controllers.%[3]s(application(db),path%[1]s))`, r.Controller, r.Table, action)
 	return r.insertRoutes(src, line)
 }
 
@@ -279,27 +323,72 @@ func (r resource) insertRoutes(src []byte, registration string) ([]byte, error) 
 const frameworkWeb = "github.com/mbriggs/grail/web"
 
 func (r resource) registerRoutes(files *token.FileSet, file *ast.File, src []byte, offset int, line string) ([]byte, error) {
-	var imports strings.Builder
-	var aliases []string
-	for _, path := range []string{frameworkWeb, r.Module + "/web/controllers"} {
-		base := filepath.Base(path)
-		if !strings.Contains(line, base+".") {
+	resourcePath := r.Module + "/web/controllers"
+	if r.Compact {
+		resourcePath += "/" + r.ControllerPackage()
+	}
+	var imports, aliases []string
+	for _, item := range []struct{ qualifier, path string }{{"web", frameworkWeb}, {"controllers", resourcePath}} {
+		if !strings.Contains(line, item.qualifier+".") {
 			continue
 		}
-		name, err := namedImport(file, path)
+		name, err := namedImport(file, item.path)
 		if err != nil {
 			return nil, err
 		}
 		if name == "" {
-			fmt.Fprintf(&imports, "\nimport %q\n", path)
-		} else {
-			aliases = append(aliases, base+".", name+".")
+			name = filepath.Base(item.path)
+			spec := strconv.Quote(item.path)
+			if r.Compact && item.path == resourcePath {
+				if alias := availableName(file, name); alias != name {
+					name, spec = alias, alias+" "+spec
+				}
+			}
+			imports = append(imports, spec)
 		}
+		aliases = append(aliases, item.qualifier+".", name+".")
 	}
 	line = strings.NewReplacer(aliases...).Replace(line)
 	src = slices.Insert(src, offset, []byte(line)...)
+	if len(imports) > 0 {
+		src = insertRouteImports(files, file, src, strings.Join(imports, "\n"))
+	}
+	return format.Source(src)
+}
+
+// A resource like Order may need the same qualifier as an existing package
+// or a local variable in Routes. Keep the application's spelling intact.
+func availableName(file *ast.File, name string) string {
+	used := map[string]bool{}
+	for node := range ast.Preorder(file) {
+		switch n := node.(type) {
+		case *ast.Ident:
+			used[n.Name] = true
+		case *ast.ImportSpec:
+			if n.Name == nil {
+				path, _ := strconv.Unquote(n.Path.Value)
+				used[filepath.Base(path)] = true
+			}
+		}
+	}
+	for used[name] {
+		name += "actions"
+	}
+	return name
+}
+
+func insertRouteImports(files *token.FileSet, file *ast.File, src []byte, imports string) []byte {
+	for _, decl := range file.Decls {
+		if g, ok := decl.(*ast.GenDecl); ok && g.Tok == token.IMPORT && g.Rparen.IsValid() {
+			offset := files.PositionFor(g.Rparen, false).Offset
+			if src[offset-1] != '\n' {
+				imports = "\n" + imports
+			}
+			return slices.Insert(src, offset, []byte(imports+"\n")...)
+		}
+	}
 	afterPackage := files.PositionFor(file.Name.End(), false).Offset
-	return format.Source(slices.Insert(src, afterPackage, []byte(imports.String())...))
+	return slices.Insert(src, afterPackage, []byte("\nimport (\n"+imports+"\n)\n")...)
 }
 
 func namedImport(file *ast.File, want string) (string, error) {

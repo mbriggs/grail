@@ -1,4 +1,13 @@
-package controllers
+<%$controller := printf "%sController" .Controller%>
+<%$base := "ApplicationController"%>
+<%$action := .Controller%>
+<%$input := printf "domain.%sInput" .Model%>
+<%if .Compact%>
+<%$base = "controllers.ApplicationController"%>
+<%$action = "Actions"%>
+<%$input = printf "%s.Input" .InputPackage%>
+<%end%>
+package <%.ControllerPackage%>
 
 import (
  "context"
@@ -6,7 +15,8 @@ import (
  <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/mbriggs/grail/record"<%end%><%end%>
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
- <%if .Compact%>"<%.Module%>/<%.Domain%>/inputs"<%end%>
+ <%if .Compact%>"<%.Module%>/<%.Domain%>/<%.InputPackage%>"
+ "<%.Module%>/web/controllers"<%end%>
  <%range $alias,$dir:=.Parents%><%$alias%> "<%$.Module%>/<%$dir%>"
  <%end%>
  "github.com/mbriggs/grail/web"
@@ -15,40 +25,37 @@ import (
  "github.com/mbriggs/grail/record"<%end%><%end%>
 )
 
-type <%.Controller%>Controller struct { ApplicationController }
+type <%$controller%> struct { <%$base%> }
 
-var <%.Scope%>Fields=web.RecordForm[domain.<%.Model%>,<%if .Compact%>inputs<%else%>domain<%end%>.<%.Model%>Input]("<%.Scope%>")
-var <%.Scope%>Forms = web.FormPages("<%.Table%>", (*<%.Controller%>Controller).Show, <%.Scope%>Fields)<%if .LockType%>.WithConflict(<%if .SQLite%>sqlite<%else%>record<%end%>.ErrStale)<%end%>
+var <%.Scope%>Fields=web.RecordForm[domain.<%.Model%>,<%$input%>]("<%.Scope%>")
+var <%.Scope%>Forms = web.FormPages("<%.Table%>", (*<%$controller%>).Show, <%.Scope%>Fields)<%if .LockType%>.WithConflict(<%if .SQLite%>sqlite<%else%>record<%end%>.ErrStale)<%end%>
 
-func <%.Controller%>(app ApplicationController, collection string) web.Actions {
- c:=<%.Controller%>Controller{ApplicationController:app}
+func <%$action%>(app <%$base%>, collection string) web.Actions {
+ c:=<%$controller%>{ApplicationController:app}
  c.Paths=web.Paths("/"+collection)
  c.Heading="<%.Controller%>"
- index:=web.Page("<%.Table%>/index",(*<%.Controller%>Controller).Index)
- show:=web.Page("<%.Table%>/show",web.WithID((*<%.Controller%>Controller).Show))
- c.LoadViews(index,show,<%.Scope%>Forms.New,<%.Scope%>Forms.Edit)
- return web.BindActions(c,web.Methods[*<%.Controller%>Controller]{
-  Index:index.Run, Show:show.Run,
-  New:<%.Scope%>Forms.New.Run, Edit:<%.Scope%>Forms.Edit.Run,
-  Create:(*<%.Controller%>Controller).Create,
-  Update:web.<%if .LockType%>WithVersion<%else%>WithID<%end%>((*<%.Controller%>Controller).save),
-  Destroy:web.<%if .LockType%>WithVersion<%else%>WithID<%end%>((*<%.Controller%>Controller).Destroy),
+ index:=web.Page("<%.Table%>/index",(*<%$controller%>).Index)
+ show:=web.Page("<%.Table%>/show",web.WithID((*<%$controller%>).Show))
+ return web.BindPages(c,index,show,<%.Scope%>Forms,web.Methods[*<%$controller%>]{
+  Create:(*<%$controller%>).Create,
+  Update:web.<%if .LockType%>WithVersion<%else%>WithID<%end%>((*<%$controller%>).save),
+  Destroy:web.<%if .LockType%>WithVersion<%else%>WithID<%end%>((*<%$controller%>).Destroy),
  },web.HTMLOnly)
 }
 
-func(c *<%.Controller%>Controller) Index(ctx context.Context)([]domain.<%.Model%>,error){
+func(c *<%$controller%>) Index(ctx context.Context)([]domain.<%.Model%>,error){
  return domain.<%.Relation%>.Order(domain.<%.Relation%>.ID.Asc()).All(ctx,c.DB)
 }
 
-func(c *<%.Controller%>Controller) Show(ctx context.Context,id int64)(domain.<%.Model%>,error){
+func(c *<%$controller%>) Show(ctx context.Context,id int64)(domain.<%.Model%>,error){
  return domain.<%.Relation%>.Find(ctx,c.DB,id)
 }
 
-func(c *<%.Controller%>Controller) Create(ctx context.Context)(web.Response,error){
+func(c *<%$controller%>) Create(ctx context.Context)(web.Response,error){
  return c.save(ctx,0<%if .LockType%>,0<%end%>)
 }
 
-func(c *<%.Controller%>Controller) save(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
+func(c *<%$controller%>) save(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
  f,in:=<%.Scope%>Fields(c.Form(id),domain.<%.Model%>{<%if .LockType%>LockVersion:version<%end%>},c.Request)
  if !f.Valid(in.Validate()){
   return <%.Scope%>Forms.Invalid(c,ctx,f)
@@ -64,7 +71,7 @@ func(c *<%.Controller%>Controller) save(ctx context.Context,id int64<%if .LockTy
  <%end%>return <%.Scope%>Forms.AfterSave(c,ctx,f,c.Redirect(c.Paths.Show(row.ID)),err)
 }
 
-func(c *<%.Controller%>Controller) Destroy(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
+func(c *<%$controller%>) Destroy(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
  _,err:=domain.<%.Relation%>.Destroy(ctx,c.DB,id<%if .LockType%>,version<%end%>)
  return <%.Scope%>Forms.AfterWrite(c.Redirect(string(c.Paths)),err)
 }

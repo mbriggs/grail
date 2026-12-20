@@ -20,10 +20,11 @@ The command writes a `grail.json` that selects
 Choose the default layout when you need generated associations or preloads.
 
 In a compact shop, `bin/grail g scaffold Product name:string` writes
-`ProductInput` in `domain/inputs/product.go`. It imports `domain` to use
-`domain.Product` and `domain.Products`. Edit validations and write rules
-there. Go can reuse the compiled records during these edits. Keep
-`queries.sql` alongside `domain/records.gen.go`.
+`product.Input` in `domain/product/input.go` and `ProductsController` in
+`web/controllers/products/products_controller.go`. Each resource gets its
+own packages. Edit a product validation and Go can reuse the compiled
+records, queries and other resources. Keep `queries.sql` alongside
+`domain/records.gen.go`.
 
 ## Format templates
 
@@ -122,7 +123,7 @@ data. Keep the default when sharing logs. The option requires development.
 
 The listener defaults to `127.0.0.1:3000`. Use `bin/grail server -b 127.0.0.1 -p 4000` to change it. Setting `GRAIL_ADDR=:3000` listens on all interfaces. Interrupt or SIGTERM allows up to ten seconds for active requests to finish. The [health endpoint](http://127.0.0.1:3000/up) and `/up.json` report process liveness without querying the database.
 
-Visit [products](http://127.0.0.1:3000/products). The scaffold generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Edit `domain/product.go` (or `domain/inputs/product.go` in a compact shop) to add rules in `ProductInput.Validate`. Scaffold fields are required. Use `:string` (the default) for a single line, `:text` for a textarea, `:integer` or `:bigint` for whole numbers, `:float` for approximate measurements, `:date` for a calendar day and `:boolean` for a checkbox.
+Visit [products](http://127.0.0.1:3000/products). The scaffold generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Add rules to `ProductInput.Validate` in `domain/product.go`. In a compact shop, edit `Input.Validate` in `domain/product/input.go`. Scaffold fields are required. Use `:string` (the default) for a single line, `:text` for a textarea, `:integer` or `:bigint` for whole numbers, `:float` for approximate measurements, `:date` for a calendar day and `:boolean` for a checkbox.
 
 Add `:index` for a lookup or `:uniq` for a unique index. For example, run
 `bin/grail g scaffold Offer sku:string:uniq quantity:bigint:index rate:float lock_version:integer`
@@ -165,9 +166,12 @@ submitted version so a retry cannot overwrite someone else's edit.
 
 To associate reviews with products, run `bin/grail g scaffold Review product:references body:text` and `bin/grail db:migrate`. The scaffold adds a required, indexed `product_id` pointing to `products.id` and an integer input labeled Product ID. `:belongs_to` is an alias. Use a parent with a generated 64-bit ID. The controller checks existence and calls `in.SaveTx(ctx, tx, id)` in one transaction. PostgreSQL holds a key-share lock on the product. SQLite uses the generated app's immediate write transaction. Scope that lookup to the current user's permitted products when adding authorization. The generated request test rejects malformed IDs. To test a successful submission, create a product in the test and submit its returned ID as `review[product_id]`.
 
-Start with `web/controllers/products_controller.go`. The `Products` function
-binds actions on `ProductsController` and registers their views. Look in
-`web/routes.go` for the resource URL. Run `go test ./web -run '^TestProducts$'`
+Start with `web/controllers/products_controller.go`. The `Products`
+function uses `web.BindPages` to register the four read pages and bind the
+three writes. Compact shops use `products.Actions` in
+`web/controllers/products/products_controller.go`. Both use the same
+`ProductsController` and look for a product layout before the application
+layout. See `web/routes.go` for the URL. Run `go test ./web -run '^TestProducts$'`
 to exercise the resource through the router.
 
 Edit `web/views/products/show.html.grail` to change the product page. Shared helpers live in `web/controllers/application_controller.go` and the layout in `web/views/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes. A failed edit leaves the previous page available and prints the diagnostic in the server terminal. The development server watches application Go files and `queries.sql`. It

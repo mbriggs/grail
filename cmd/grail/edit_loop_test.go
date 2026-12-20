@@ -37,9 +37,11 @@ func exerciseShopLoop(t *testing.T, engine string, compact bool) {
 	app := cli{dir: filepath.Join(t.TempDir(), "shop"), env: map[string]string{"GOWORK": "off", "GRAIL_ROOT": root, "GRAIL_ENV": "development", "DATABASE_URL": "", "GRAIL_SQLITE_PATH": ""}}
 	args := []string{"new", "--source", root, "--module", "example.org/shop"}
 	input, products := "domain/product.go", "Products"
+	kind, controller := "ProductInput", "web/controllers/products_controller.go"
 	if compact {
 		args = append(args, "--compact")
-		input, products = "domain/inputs/product.go", "domain.Products"
+		input, products = "domain/product/input.go", "domain.Products"
+		kind, controller = "Input", "web/controllers/products/products_controller.go"
 	}
 	number := "int32"
 	if engine == "sqlite" {
@@ -99,7 +101,7 @@ func exerciseShopLoop(t *testing.T, engine string, compact bool) {
 			t.Fatal(err)
 		}
 	}
-	edit(input, "type ProductInput struct {", "type ProductInput struct {\n Stock "+number+" `form:\"stock\" label:\"Stock\"`",
+	edit(input, "type "+kind+" struct {", "type "+kind+" struct {\n Stock "+number+" `form:\"stock\" label:\"Stock\"`",
 		products+".Name.Set(in.Name)", products+".Stock.Set(in.Stock), "+products+".Name.Set(in.Name)",
 		"row.Name = in.Name", "row.Stock = in.Stock\n row.Name = in.Name")
 	edit("web/views/products/show.html.grail", "</dl>", "<dt>Stock</dt><dd>{{ data.Stock }}</dd></dl>")
@@ -110,7 +112,10 @@ func exerciseShopLoop(t *testing.T, engine string, compact bool) {
 		t.Fatalf("extended resource: %v\n%s", err, out)
 	}
 	t.Logf("extended and tested in %s", time.Since(start))
-	exerciseLiveShop(t, ctx, app, files)
+	if err := files.WriteFile("web/views/layouts/products.html.grail", []byte("<main>Product layout {{ data }}</main>"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	exerciseLiveShop(t, ctx, app, files, controller)
 	t.Logf("completed edit and recovery in %s", time.Since(start))
 	if compact {
 		runShop("g", "scaffold", "Review", "product:references", "body:text", "lock_version:integer")
@@ -118,6 +123,7 @@ func exerciseShopLoop(t *testing.T, engine string, compact bool) {
 		runShop("g", "authentication")
 		runShop("db:prepare")
 		runShop("db:generate", "--check")
+		runShop("lint")
 		for _, cmd := range []*exec.Cmd{testcases.GoCommand(ctx, "mod", "tidy", "-diff"), testcases.GoCommand(ctx, "test", "-count=1", "./...")} {
 			cmd.Dir, cmd.Env = app.dir, app.environ()
 			if out, err := cmd.CombinedOutput(); err != nil {
@@ -128,7 +134,7 @@ func exerciseShopLoop(t *testing.T, engine string, compact bool) {
 	}
 }
 
-func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root) {
+func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root, file string) {
 	listener, err := new(net.ListenConfig).Listen(ctx, "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -198,6 +204,7 @@ func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root
 		t.Fatalf("missing %q / %q, response %s\n%s", marker, diagnostic, last, output)
 	}
 	expect("No records yet", "")
+	expect("Product layout", "")
 	const view = "web/views/products/index.html.grail"
 	write(view, "<p>live template</p>")
 	expect("live template", "")
@@ -212,7 +219,6 @@ func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root
 	write(query, sql("missing_stock_field"))
 	expect("Products", "missing_stock_field")
 	write(query, sql("coalesce(max(name), 'Checked stock')"))
-	const file = "web/controllers/products_controller.go"
 	src, err := files.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)

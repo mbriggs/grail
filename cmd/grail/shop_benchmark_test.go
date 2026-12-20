@@ -111,7 +111,7 @@ func editShop(b *testing.B, engine string) cli {
 	return app
 }
 
-const editInput = "domain/inputs/product.go"
+const editInput = "domain/product/input.go"
 
 func editShopTest(b *testing.B, files *os.Root) []byte {
 	b.Helper()
