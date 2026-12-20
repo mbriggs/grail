@@ -562,6 +562,28 @@ Combining those steps for a single read would leave a second convention
 for the sibling profile’s frame and update. The [typed binding trial](builds.md#typed-action-selection-after-the-controller-split)
 saved two lines there and required regeneration. Keep one binding model.
 
+### A private profile setting
+
+A reader traced a checkbox from the profile to the viewer. ONCE permits
+names and Rails takes the types from the model. Campfire's upload helper
+assumed text. A `*bool` in a test overlay failed at startup. Using typed
+fields in [profiles](../../examples/campfire/web/controllers/users/profiles_controller.go),
+registration and bots costs 15 lines across four files. The shared helper
+adds the avatar at startup. There is no new API, generated code, build
+step, request-time allocation or query. Omitted, off and on worked.
+Blank, lone, reversed and duplicated values failed.
+
+Inferring types from database tags also parsed those edits. In a fresh
+shop it lost the key for `Products.InventoryCount` when rendering. Keep
+the typed field for both jobs. Permitting an email on verified signup or
+accepting a blank checkbox broke `TestVerifiedSignup` or
+`TestNullableCheckbox` respectively.
+
+The reader also found relative fixture paths. From an empty directory
+`TestViewerProfile`, `TestRoomReplayAfterRevocation` and `TestRepairCounts`
+failed before setup. All passed with the migrations embedded at boot.
+Both generated shops ran the [same pattern](../../testdb/README.md).
+
 ## Verification across revisions
 
 At `8c926efc` the [inventory](../../examples/campfire/testdata/inventory.rb)

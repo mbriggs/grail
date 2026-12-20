@@ -9,6 +9,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
+	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -87,7 +88,9 @@ type botInput struct {
 	controllers.AvatarUpload
 }
 
-var botFields = controllers.UserFields[botInput]("name", "webhook_url")
+type botText = model.Field[botInput, string]
+
+var botFields = controllers.UserFieldsWithAvatar(botText("name"), botText("webhook_url"))
 
 func (c *BotsController) Create(ctx context.Context) (web.Response, error) {
 	return c.save(ctx, 0)

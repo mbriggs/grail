@@ -48,7 +48,9 @@ Look at `f.Valid(in.Validate())` in the controller. The form combines conversion
 
 What if the seller clears a field? The count needs a number. For an optional field, `RecordForm` turns a blank control into a nil pointer. The [shelf exercise](/guides/migrations#clear) tests the difference between clearing a control and leaving it out of the request.
 
-For a partial edit, [Selection.Apply](https://pkg.go.dev/github.com/mbriggs/grail/params#Selection.Apply) keeps the old value of any omitted field. A blank number, date or boolean clears its pointer. A blank string supplies a pointer to `""`. A [JSON update](/guides/partial-updates) can send `null` to clear a pointer explicitly.
+For a partial edit, [Selection.Apply](https://pkg.go.dev/github.com/mbriggs/grail/params#Selection.Apply) keeps the old value of any omitted field. By default, a blank number, date or boolean clears its pointer. A blank string supplies a pointer to `""`. A [JSON update](/guides/partial-updates) can send `null` to clear a pointer explicitly.
+
+How do you tell an unchecked box from a setting the seller never saw? Put a hidden input with value `0` before the checkbox. Give both the same name and set the checkbox value to `1`. Call [WithCheckboxes](https://pkg.go.dev/github.com/mbriggs/grail/params#Selection.WithCheckboxes) on the selection. Grail reads `0` as off and the pair `0`, `1` as on. A blank value is invalid. Leave both controls out to keep the setting unchanged.
 
 In `web/views/shared/_fields.html.grail`, each control has a label and a place for its error. For a rule that applies to the whole product, use `errs.AddBase(code, message)`. The template shows it in the summary above the fields.
 
@@ -56,7 +58,9 @@ In `web/views/shared/_fields.html.grail`, each control has a label and a place f
 
 For a complete edit form, keep the scaffold’s `ProductInput`. The same tags supply the controls on New and Edit and select what the server reads on save. Adding a [shelf column](/guides/migrations#column) to the database leaves it out of both forms.
 
-For a request with its own fields, such as a search form, use [params.Tagged](https://pkg.go.dev/github.com/mbriggs/grail/params#Tagged) to select explicitly tagged fields and [web.TaggedForm](https://pkg.go.dev/github.com/mbriggs/grail/web#TaggedForm) for labelled controls. Leave server-owned values such as the current user untagged. Set those after authorizing the request.
+For a request with its own fields, such as a search form, put `form` tags on the input struct. [params.Tagged](https://pkg.go.dev/github.com/mbriggs/grail/params#Tagged) reads only fields declared directly on that struct. It ignores fields promoted from an embedded struct. Use [web.TaggedForm](https://pkg.go.dev/github.com/mbriggs/grail/web#TaggedForm) for labelled controls. Leave server-owned values such as the current user untagged. Set those after authorizing the request.
+
+If two actions share a struct but allow different edits, give each action its own [params.Permit](https://pkg.go.dev/github.com/mbriggs/grail/params#Permit) selection. [Campfire registration](https://github.com/mbriggs/grail/blob/main/examples/campfire/web/controllers/authentication/registration_controller.go) accepts an email address on ordinary sign-up. Once the visitor has verified an address, the server supplies it and the form can change only the name, password and photo.
 
 ## Edit several rows together {#children}
 

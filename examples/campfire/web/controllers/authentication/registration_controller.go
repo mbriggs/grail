@@ -2,9 +2,11 @@ package authentication
 
 import (
 	"errors"
+
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -19,8 +21,12 @@ type registrationInput struct {
 	controllers.AvatarUpload
 }
 
-var registrationFields = controllers.UserFields[registrationInput]("name", "email_address", "password")
-var verifiedFields = controllers.UserFields[registrationInput]("name", "password")
+type registrationText = model.Field[registrationInput, string]
+
+var registrationFields = controllers.UserFieldsWithAvatar(
+	registrationText("name"), registrationText("email_address"), registrationText("password"),
+)
+var verifiedFields = controllers.UserFieldsWithAvatar(registrationText("name"), registrationText("password"))
 
 func (c *RegistrationController) FormPath() string {
 	if c.token != "" {

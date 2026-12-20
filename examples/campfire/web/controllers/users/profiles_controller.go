@@ -9,6 +9,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
+	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -68,7 +69,12 @@ type profileInput struct {
 	controllers.AvatarUpload
 }
 
-var profileFields = controllers.UserFields[profileInput]("name", "email_address", "bio", "password", "password_challenge")
+type profileText = model.Field[profileInput, string]
+
+var profileFields = controllers.UserFieldsWithAvatar(
+	profileText("name"), profileText("email_address"), profileText("bio"),
+	profileText("password"), profileText("password_challenge"),
+)
 
 func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 	input, err := web.Permitted(c.Request, profileFields)

@@ -305,6 +305,23 @@ func TestNullableCheckbox(t *testing.T) {
 	if err != nil || cleared.Enabled != nil || !*checked.Enabled {
 		t.Fatal(cleared, err)
 	}
+
+	// A blank text control can clear a nullable bool. A submitted
+	// checkbox must include the hidden 0, even when unchecked.
+	blank := url.Values{"settings[label]": {"new"}, "settings[enabled]": {""}}
+	text, err := edit.Apply(checked, blank)
+	if err != nil || text.Enabled != nil || text.Label != "new" {
+		t.Fatal(text, err)
+	}
+	boxes := edit.WithCheckboxes()
+	rejected, err := boxes.Apply(checked, blank)
+	if err == nil || rejected != checked || boxes.Supplied(blank, enabled) {
+		t.Fatal(rejected, err)
+	}
+	off, err := boxes.Apply(checked, url.Values{"settings[enabled]": {"0"}})
+	if err != nil || off.Enabled == nil || *off.Enabled || !*checked.Enabled {
+		t.Fatal(off, err)
+	}
 }
 
 func TestJSONObject(t *testing.T) {
