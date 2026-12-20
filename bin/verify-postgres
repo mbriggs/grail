@@ -105,4 +105,6 @@ go list -f '{{.ImportPath}}' "$@" >"$tmp/packages"
 inventory=$(awk 'NR==FNR { pkg[$0]=1; next } { p=$0; sub(/\.Test.*/, "", p); if (p in pkg) print }' \
     "$tmp/packages" tools/testlog/required.txt)
 test -n "$inventory"
-checked "$inventory" go test -json -race -shuffle=on -count=1 -parallel=4 -p 3 "$@"
+# Each nightly shard replays 250 schedules against durable storage. Allow
+# a single package to use part of the 45-minute job after a cold build.
+checked "$inventory" go test -json -race -shuffle=on -count=1 -timeout=20m -parallel=4 -p 3 "$@"
