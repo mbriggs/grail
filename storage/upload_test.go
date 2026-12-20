@@ -3,6 +3,7 @@ package storage
 import (
 	"bytes"
 	"errors"
+	"github.com/mbriggs/grail/internal/testcases"
 	"io"
 	"math"
 	"mime/multipart"
@@ -41,7 +42,7 @@ func TestOpenUpload(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer u.Close()
+		defer testcases.Close(t, u)
 		if u.Filename != "song.mp3" || u.Size != int64(len(data)) || u.DeclaredType != "application/octet-stream" {
 			t.Fatal(u)
 		}

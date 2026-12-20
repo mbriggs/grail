@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/mbriggs/grail/internal/testcases"
 	"io"
 	"os"
 	"path/filepath"
@@ -80,7 +81,7 @@ func TestPrepare(t *testing.T) {
 	if err != nil || copy.Warning != nil || copy.MP4 == nil {
 		t.Fatal(copy, err)
 	}
-	defer copy.MP4.Close()
+	defer testcases.Close(t, copy.MP4)
 	if b, readAllErr := io.ReadAll(copy.MP4); readAllErr != nil || string(b) != "playable" {
 		t.Fatal(string(b), readAllErr)
 	}
@@ -94,7 +95,7 @@ func TestPrepare(t *testing.T) {
 		t.Errorf("failed poster lost playback or retained partial data: %+v, %v", clip, err)
 	}
 	if clip.MP4 != nil {
-		clip.MP4.Close()
+		testcases.Close(t, clip.MP4)
 	}
 	tool("ffmpeg", `for last do :; done
  case "$last" in

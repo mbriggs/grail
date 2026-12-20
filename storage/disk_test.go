@@ -10,6 +10,7 @@ import (
 	"testing/iotest"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/storage"
 )
 
@@ -19,7 +20,7 @@ func newDisk(t *testing.T) (storage.Disk, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { root.Close() })
+	t.Cleanup(func() { testcases.Close(t, root) })
 	disk := storage.Disk{Root: root, Prefix: "photo-"}
 	key, err := disk.Reserve()
 	if err != nil {

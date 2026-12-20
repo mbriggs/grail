@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/storage"
 )
 
@@ -74,7 +75,7 @@ func FuzzDirectUpload(f *testing.F) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer put.Body.Close()
+		defer testcases.Close(t, put.Body)
 		if put.Header.Get("Content-Type") != media || u.Accepts(put) != (size == int64(len(body))) {
 			t.Fatalf("media %q changed on wire: %v", media, put.Header)
 		}
