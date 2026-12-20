@@ -453,3 +453,14 @@ func TestNullableEmptyForm(t *testing.T) {
 		t.Fatalf("got %#v, %v", got, err)
 	}
 }
+
+func TestNullableBlankStringIsAnEdit(t *testing.T) {
+	type edit struct {
+		Name *string `db:"name"`
+	}
+	field := model.Field[edit, string]("name")
+	got, err := Permit(field).Apply(edit{}, url.Values{"edit[name]": {""}})
+	if err != nil || got.Name == nil || *got.Name != "" {
+		t.Fatal(got, err)
+	}
+}

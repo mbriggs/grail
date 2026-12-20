@@ -352,12 +352,14 @@ type scalar interface {
 }
 
 func setNullable[V scalar](dst **V, v value) error {
+	// An explicitly blank string differs from an omitted edit.
+	var next V
+	_, text := any(next).(string)
 	if (v.json && bytes.Equal(bytes.TrimSpace(v.raw), []byte("null"))) ||
-		(!v.json && len(v.files) == 0 && len(v.form) == 1 && v.form[0] == "") {
+		(!text && !v.json && len(v.files) == 0 && len(v.form) == 1 && v.form[0] == "") {
 		*dst = nil
 		return nil
 	}
-	var next V
 	if err := set(&next, v); err != nil {
 		return err
 	}

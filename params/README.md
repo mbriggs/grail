@@ -129,7 +129,9 @@ generic types need an explicit prefix.
 
 Supported types are string, bool, int, int16, int32, int64, finite float64, a calendar date
 (`time.Time` in YYYY-MM-DD form) and pointers to those types. Only a
-boolean accepts the ordered hidden and checked pair.
+boolean accepts the ordered hidden and checked pair. An empty form field
+clears a nullable number, date or boolean. For a nullable string it supplies
+a pointer to the empty string. Omit the field to preserve its old value.
 
 Use `Edit.WithCheckboxes()` when all boolean inputs in a partial form
 use a hidden `0` followed by a checkbox marked `1`. A submitted field
