@@ -28,8 +28,6 @@ type layout struct {
 	Assets               *web.Assets
 }
 
-func (l *layout) Asset(name string) (string, error) { return l.Assets.Path(name) }
-
 func Routes() (http.Handler, error) {
 	if os.Getenv("GRAIL_RELOAD_VIEWS") != "1" {
 		return build(source, published)

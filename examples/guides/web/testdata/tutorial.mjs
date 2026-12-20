@@ -51,9 +51,9 @@ function run(cwd,script,env=process.env) {
 }
 
 async function checkAssets(page) {
-  const [embed,load,mount,helper,tag,inspect]=chapter("assets",6)
+  const [embed,load,mount,tag,inspect]=chapter("assets",5)
   const source=readFileSync("routes.go","utf8").replaceAll("\n\t","\n")
-  for (const snippet of [embed,load,mount,helper]) {
+  for (const snippet of [embed,load,mount]) {
     assert.ok(source.includes(snippet.trim()),snippet)
   }
   assert.ok(readFileSync("views/layouts/site.html.grail","utf8").includes(tag.trim()))

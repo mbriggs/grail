@@ -1,6 +1,8 @@
 # Ship a stylesheet with the server
 
-Change a stylesheet without asking readers to clear their browser cache. Follow the CSS that styles this page from a file in the checkout to the response in your browser.
+Change one color in the Guides stylesheet. How does a browser that cached the old file for a year know to fetch the new one?
+
+The HTML points to a different URL after the edit. Follow the stylesheet for this page from the Go binary to your browser to see how Grail builds that URL.
 
 ## Find the file {#source}
 
@@ -28,19 +30,20 @@ mux.Handle("GET /assets/{name}", assets)
 
 ## Link the stylesheet {#layout}
 
-The site gives each layout the same asset snapshot. This method turns a logical filename into a URL containing a hash of the file contents. A typo returns an error during rendering.
-
-```go
-func (l *layout) Asset(name string) (string, error) { return l.Assets.Path(name) }
-```
+The site passes the snapshot to the layout in its `Assets` field. The template can call `Path` on that field directly. An unknown filename returns an error when the template renders.
 
 Open `views/layouts/site.html.grail` and find the stylesheet in the head.
 
 ```html
-<link rel="stylesheet" href="{{ view.Asset("site.css") }}">
+<link rel="stylesheet" href="{{ view.Assets.Path("site.css") }}">
 ```
 
-The browser requests a path like `/assets/site-….css`. Identical bytes keep the same URL. You can cache that response for a year. The logical path `/assets/site.css` is also available, but the browser must revalidate it before reuse.
+Grail inserts the SHA-256 digest of the file before the extension. Each URL has a different job.
+
+| URL | When to use it | What the browser can do |
+| --- | --- | --- |
+| `/assets/site-….css` with the digest | Link from a template you render | Reuse the file for a year without checking for changes. |
+| `/assets/site.css` | Refer to a stable name from another static file | Keep a copy and check with the server before reusing it. |
 
 ## Verify the response {#inspect}
 
@@ -54,7 +57,9 @@ for (const url of [sheet.href, "/assets/site.css"]) {
 }
 ```
 
-To see a revision change, run the [Guides application](/examples) locally with `GRAIL_RELOAD_VIEWS=1 go run .` from `examples/guides`. Change a color in the CSS, reload this page and compare the link. Restore your edit afterward. A production binary needs a rebuild.
+Look for `immutable` on the first response and `no-cache` on the second. The browser learns about a new stylesheet when it fetches fresh HTML. If you cache the whole page, [include the asset revision in its ETag](/guides/cards#sharing).
+
+To see a revision change, run the [Guides application](/examples) locally with `GRAIL_RELOAD_VIEWS=1 go run .` from `examples/guides`. Open `http://127.0.0.1:4000/guides/assets` and copy the stylesheet URL from the console exercise above. Change a color in `web/assets/site.css`, reload the local page and run the exercise again. The digest should change. Restore your edit afterward. A production binary needs a rebuild.
 
 ## Plan a deployment {#deploy}
 
