@@ -115,6 +115,26 @@ CREATE TABLE memberships(id INTEGER PRIMARY KEY,
 	if err := app.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "through") {
 		t.Fatalf("expected through conflict, got %v", err)
 	}
+	config(`,"compact":true`)
+	if err := app.run(t.Context(), args); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.run(t.Context(), append(args, "--check")); err != nil {
+		t.Fatal(err)
+	}
+	compact := read("people")
+	if !bytes.Contains(compact, []byte("sqlite.Collection[Membership]")) || bytes.Contains(compact, []byte("sqlite.Relation[")) || !bytes.Equal(read("rooms"), rooms) {
+		t.Fatal("compact must be local to a package")
+	}
+	for _, extra := range []string{`,"associations":true`, `,"through":[{"owner":"users","via":"Memberships","source":"Room"}]`, `,"tables":[]`} {
+		config(`,"compact":true` + extra)
+		if err := app.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "compact") {
+			t.Fatalf("invalid compact package %s: %v", extra, err)
+		}
+		if !bytes.Equal(read("people"), compact) {
+			t.Fatal("overwrote valid records after configuration error")
+		}
+	}
 	config("")
 	if err := app.run(t.Context(), args); err != nil {
 		t.Fatal(err)

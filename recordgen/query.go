@@ -102,7 +102,7 @@ var sums = map[string][2]string{
 
 func reserved(field string) bool {
 	switch field {
-	case "WithSnapshot", "Key", "Diff", "Changes", "Original", "New", "Save", "Create", "Find", "Update", "Destroy",
+	case "Collection", "WithSnapshot", "Key", "Diff", "Changes", "Original", "New", "Save", "Create", "Find", "Update", "Destroy",
 		"Touch", "TouchWhere", "UpdateCounters", "UpdateCountersWhere",
 		"BuildInsert", "BuildUpsert", "InsertAll", "UpsertAll", "FindOrCreate", "CreateOrFind":
 		return true
@@ -154,6 +154,9 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 		}
 		fmt.Fprintf(&fields, "%s %s\n", a.name, a.fieldType(model, g.backend.runtime()))
 		fmt.Fprintf(&values, "%s:%s,\n", a.name, literal)
+	}
+	if g.compact {
+		return g.collection(t, model, name, fields.String(), values.String())
 	}
 	g.batchSchema(t, model)
 	g.backend.relation(g, t, model, name, fields.String(), values.String())
@@ -455,7 +458,10 @@ func (b postgresBackend) relation(g *generator, t schema.Table, model, name, fie
 // Diff and Save must agree on what a column stores. DATE and timestamp
 // columns share a Go type, including inside PostgreSQL arrays.
 func (g *generator) comparisonField(relation string, c schema.Column) string {
-	field := "&" + relation + "." + QueryField(c.Name)
+	field := relation + "." + QueryField(c.Name)
+	if !g.compact {
+		field = "&" + field
+	}
 	if g.backend.column(c).date {
 		return "record.DateField(" + field + ")"
 	}
@@ -482,6 +488,9 @@ func (g *generator) diff(t schema.Table, model, relation string) {
 }
 
 func (g *generator) queryColumn(c schema.Column, tag, typ string) (string, string) {
+	if g.compact {
+		return g.collectionColumn(c, tag, typ)
+	}
 	column := fmt.Sprintf("arel.Column[%s,%s]", tag, typ)
 	literal := fmt.Sprintf("%q", c.Name)
 	native := g.backend.column(c)

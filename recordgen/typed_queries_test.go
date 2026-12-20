@@ -14,7 +14,14 @@ import (
 	"github.com/mbriggs/grail/schema/sqlite"
 )
 
-const querySchema = "CREATE TABLE items(id BIGINT PRIMARY KEY NOT NULL, label TEXT NOT NULL)"
+const querySchema = `CREATE TABLE items(id BIGINT PRIMARY KEY NOT NULL, label TEXT NOT NULL);
+CREATE TABLE entries(
+  site_id BIGINT NOT NULL, id BIGINT NOT NULL, label TEXT NOT NULL DEFAULT 'entry',
+  note TEXT, day DATE NOT NULL, lock_version BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY(site_id,id)
+);
+CREATE UNIQUE INDEX entries_by_day ON entries(site_id,day);
+CREATE VIEW entry_reports AS SELECT site_id,label FROM entries;`
 const queryFile = `-- name: InsertItem :one
 -- params: id int64, label string
 -- result: id int64
@@ -106,15 +113,12 @@ func TestPostgresTypedQueries(t *testing.T) {
 
 func runTypedQueries(t *testing.T, dir string, target recordgen.Target, tables []schema.Table, file recordgen.QueryFile, setup, imports, url string) {
 	t.Helper()
-	src, err := target.SourceWithQueries("models", tables, file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "records.gen.go"), src, 0600); err != nil {
-		t.Fatal(err)
+	adapter := "github.com/mbriggs/grail/record"
+	if target == recordgen.SQLite {
+		adapter += "/sqlite"
 	}
 	test := `package models
-import ("testing"; "errors"; ` + imports + `)
+import ("testing"; "errors"; "time"; adapter "` + adapter + `"; ` + imports + `)
 func TestQueries(t *testing.T){
  ctx:=t.Context()
  ` + setup + `
@@ -139,6 +143,30 @@ func TestQueries(t *testing.T){
  if original,ok:=Items.Original(all[1]);!ok||original.Label!="second"{t.Fatal("lost revision",original)}
  rows,err:=ReadItems(ctx,tx)
  if err!=nil||len(rows)!=2||rows[0].ID!=1||rows[0].Label==nil||*rows[0].Label!="second"||rows[1].Label!=nil{t.Fatal(rows,err)}
+ saved,err:=Items.Save(ctx,tx,item)
+ if err!=nil||saved.Label!="edited"||Items.Changes(saved).Any(){t.Fatal(saved,err)}
+ if check,err:=Items.Where(Items.ID.Eq(1)).Sole(ctx,tx);err!=nil||check.Label!="edited"{t.Fatal(check,err)}
+ draft:=Entries.New()
+ if draft.Label!="entry"{t.Fatal(draft)}
+ draft.SiteID=2;draft.ID=5;draft.Day=time.Date(2026,12,20,0,0,0,0,time.UTC)
+ text:="hello"
+ draft.Note=&text
+ initial,err:=Entries.Save(ctx,tx,draft)
+ if err!=nil||initial.Note==nil||*initial.Note!="hello"{t.Fatal(initial,err)}
+ *initial.Note="new"
+ if !Entries.Changes(initial).Changed(Entries.Note){t.Fatal("missed nullable change")}
+ initial.Note=nil
+ updated,err:=Entries.Save(ctx,tx,initial)
+ if err!=nil||updated.Note!=nil||updated.LockVersion!=1{t.Fatal(updated,err)}
+ if _,err:=Entries.Save(ctx,tx,initial);!errors.Is(err,adapter.ErrStale){t.Fatal(err)}
+ var count int
+ err=Entries.FindEach(ctx,tx,adapter.BatchOptions[Entry]{Size:1,Start:&updated},func(row *Entry)error{count++;return nil})
+ if err!=nil||count!=1{t.Fatal(count,err)}
+ fields:=adapter.BulkRow[Entry]{Entries.SiteID.Set(2), Entries.ID.Set(8),Entries.Day.Set(draft.Day),Entries.Label.Set("updated")}
+ changes,err:=Entries.UpsertAll(ctx,tx,[]adapter.BulkRow[Entry]{fields},adapter.UpsertOptions[Entry]{UniqueIndex:"entries_by_day"})
+ if err!=nil||len(changes)!=1||changes[0].ID!=5||changes[0].Label!="updated"{t.Fatal(changes,err)}
+ if report,err:=EntryReports.Where(EntryReports.SiteID.Eq(2)).Take(ctx,tx);err!=nil||report.Label==nil||*report.Label!="updated"{t.Fatal(report,err)}
+ if _,err:=Entries.Destroy(ctx,tx,int64(2),int64(5),changes[0].LockVersion);err!=nil{t.Fatal(err)}
  if n,err:=RemoveItems(ctx,tx,1);err!=nil||n!=1{t.Fatal(n,err)}
  if err:=rollback();err!=nil{t.Fatal(err)}
  if _,err:=FirstLabel(ctx,db);!errors.Is(err,noRows){t.Fatalf("rollback: %v",err)}
@@ -149,5 +177,20 @@ func TestQueries(t *testing.T){
 	if err := os.WriteFile(filepath.Join(dir, "query_test.go"), []byte(test), 0600); err != nil {
 		t.Fatal(err)
 	}
-	runGeneratedTest(t, "example.com/querytest", dir, "QUERY_TEST_URL="+url)
+	for _, compact := range []bool{false, true} {
+		name := "relations"
+		if compact {
+			name = "collections"
+		}
+		t.Run(name, func(t *testing.T) {
+			src, err := target.Generate("models", tables, recordgen.Options{Queries: file, Compact: compact})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "records.gen.go"), src, 0600); err != nil {
+				t.Fatal(err)
+			}
+			runGeneratedTest(t, "example.com/querytest", dir, "QUERY_TEST_URL="+url)
+		})
+	}
 }

@@ -452,13 +452,20 @@ func TestQueryTypeErrors(t *testing.T) {
 		schema.Column{Name: "period", TypeSchema: "pg_catalog", Type: "int4range"},
 		schema.Column{Name: "periods", TypeSchema: "pg_catalog", Type: "int4multirange"})
 	tables[0].ForeignKeys = []schema.ForeignKey{{Name: "author_fk", Columns: []string{"author_id"}, ReferencedSchema: "public", ReferencedTable: "users", ReferencedColumns: []string{"id"}}}
-	data, err := recordgen.Source("models", tables)
-	if err != nil {
-		t.Fatal(err)
+	for _, compact := range []bool{false, true} {
+		data, err := recordgen.PostgreSQL.Generate("models", tables, recordgen.Options{Compact: compact})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), "pgtype.LtreeCodec{}") || strings.Contains(string(data), "conn.LoadTypes(") {
+			t.Fatal("a scalar extension needs only its base codec lookup")
+		}
+		rejectInvalidCalls(t, data)
 	}
-	if !strings.Contains(string(data), "pgtype.LtreeCodec{}") || strings.Contains(string(data), "conn.LoadTypes(") {
-		t.Fatal("a scalar extension needs only its base codec lookup")
-	}
+}
+
+func rejectInvalidCalls(t *testing.T, data []byte) {
+	t.Helper()
 	dir := t.TempDir()
 	source := filepath.Join(dir, "records.gen.go")
 	calls := filepath.Join(dir, "calls.go")
@@ -516,6 +523,9 @@ var _ = Users.Posts.Excluding(User{})
 	out, err := exec.CommandContext(t.Context(), "go", "test", "-gcflags=-e", source, calls).CombinedOutput()
 	if err == nil {
 		t.Fatal("invalid queries compiled")
+	}
+	if strings.Contains(string(out), "records.gen.go:") {
+		t.Fatalf("generator introduced errors:\n%s", out)
 	}
 	for i, call := range strings.Split(invalid, "\n") {
 		if !strings.HasPrefix(call, "var ") {

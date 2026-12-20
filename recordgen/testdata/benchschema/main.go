@@ -20,8 +20,10 @@ func main() {
 	associations := flag.Bool("associations", true, "generate foreign-key associations")
 	probe := flag.Bool("query-core", false, "probe shared read-only query compilation without persistence")
 	crud := flag.Bool("crud-core", false, "probe direct scans and writes on temporary PostgreSQL tables")
+	compact := flag.Bool("compact", false, "use production compact records with temporary tables")
+	sqlite := flag.Bool("sqlite", false, "use SQLite instead of PostgreSQL")
 	flag.Parse()
-	if *crud && *probe || *count < 1 || *count > 128 || flag.NArg() != 0 {
+	if *crud && *probe || (*crud || *probe) && (*compact || *sqlite) || *count < 1 || *count > 128 || flag.NArg() != 0 {
 		flag.Usage()
 		os.Exit(2)
 	}
@@ -31,7 +33,14 @@ func main() {
 	tables := make([]schema.Table, *count)
 	for i := range tables {
 		t := &tables[i]
-		t.Schema = "public"
+		switch {
+		case *sqlite:
+			t.Schema = ""
+		case *compact:
+			t.Schema = "pg_temp"
+		default:
+			t.Schema = "public"
+		}
 		t.Name = fmt.Sprintf("set_%03d_items", i)
 		t.PrimaryKey = []string{"id"}
 		t.Columns = []schema.Column{column("id", "int8"), column("name", "text"), column("updated_at", "timestamptz")}
@@ -49,8 +58,18 @@ func main() {
 				ReferencedSchema: t.Schema, ReferencedTable: tables[i-1].Name, ReferencedColumns: []string{"id"},
 			}}
 		}
+		if *sqlite {
+			declared := map[string]string{"int8": "INTEGER", "text": "TEXT", "timestamptz": "DATETIME"}
+			for i, c := range t.Columns {
+				t.Columns[i] = schema.Column{Name: c.Name, Type: declared[c.Type]}
+			}
+		}
 	}
-	src, err := recordgen.PostgreSQL.Generate("main", tables, recordgen.Options{SkipAssociations: !*associations})
+	engine := recordgen.PostgreSQL
+	if *sqlite {
+		engine = recordgen.SQLite
+	}
+	src, err := engine.Generate("main", tables, recordgen.Options{SkipAssociations: !*associations, Compact: *compact})
 	if err != nil {
 		panic(err)
 	}

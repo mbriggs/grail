@@ -12,6 +12,7 @@ import (
 )
 
 type recordPackage struct {
+	Compact      bool                `json:"compact,omitempty"`
 	Associations *bool               `json:"associations"`
 	Through      []recordgen.Through `json:"through"`
 	Package      string              `json:"package"`
@@ -56,13 +57,16 @@ func (c cli) readPackages() (packages, error) {
 }
 
 func (r recordPackage) claimTables(owners map[string]int, i int) error {
+	if r.Compact && (r.Associations != nil && *r.Associations || len(r.Through) != 0) {
+		return fmt.Errorf("compact package %s cannot generate associations or through paths", r.Package)
+	}
 	if r.Tables == nil {
 		if _, ok := owners[""]; ok {
 			return fmt.Errorf("only one records package may omit tables")
 		}
 		owners[""] = i
-	} else if len(r.Tables) == 0 && (len(r.Through) != 0 || r.Associations != nil) {
-		return fmt.Errorf("query-only package %s cannot declare associations", r.Package)
+	} else if len(r.Tables) == 0 && (r.Compact || len(r.Through) != 0 || r.Associations != nil) {
+		return fmt.Errorf("query-only package %s cannot declare associations or compact records", r.Package)
 	}
 	for _, table := range r.Tables {
 		if _, ok := owners[table]; ok || table == "" {

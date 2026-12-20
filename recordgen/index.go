@@ -14,7 +14,11 @@ func (g *generator) uniqueIndexes(t schema.Table) {
 			continue
 		}
 		if !started {
-			g.body.WriteString(".WithUniqueIndexes(\n")
+			if g.compact {
+				g.body.WriteString("Indexes:[]record.UniqueIndex{\n")
+			} else {
+				g.body.WriteString(".WithUniqueIndexes(\n")
+			}
 			started = true
 		}
 		fmt.Fprintf(&g.body, "record.UniqueIndex{Name:%q, Columns:%#v,", idx.Name, idx.Columns)
@@ -31,6 +35,10 @@ func (g *generator) uniqueIndexes(t schema.Table) {
 		g.body.WriteString("},\n")
 	}
 	if started {
-		g.body.WriteString(")")
+		if g.compact {
+			g.body.WriteString("},\n")
+		} else {
+			g.body.WriteString(")")
+		}
 	}
 }

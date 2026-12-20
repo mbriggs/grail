@@ -121,13 +121,53 @@ This entry requires a sibling `queries.sql` and takes no associations.
 The other packages still own every table. Omit `tables` only for the
 package that should receive all unassigned tables.
 
-Set `"associations": false` on a records package if it only uses explicit
-queries and scopes. This skips generated association fields and helpers
-while keeping foreign keys in the database. Remove any `through` paths
-from that package. [Campfire](../examples/campfire/grail.json) uses this
-option for both domains.
+### Choose the records API
 
-Within a package, foreign keys generate typed direct associations and inverse loading. Across packages, the database still enforces the foreign key and Grail generates the ID column. A caller importing both packages can use `identity.People.Find(ctx, tx, product.PersonID)` for a non-null key. Pass the same transaction to both operations. Keep tables together when bidirectional traversal matters. For an uncountable table such as `fish`, the type is `Fish` and the relation is `FishTable`.
+When you compose collections of records, use typed scopes. When you need
+one database operation with its own result shape, use
+[checked SQL](#generate-typed-sql-queries). A package that follows this
+pattern can select a smaller generated API.
+
+```json
+{
+  "records": [
+    {"package": "inventory", "output": "inventory/records.gen.go", "compact": true}
+  ]
+}
+```
+
+Run `bin/grail db:generate` and compile callers. A compact package uses
+`record.Collection[Product]` on PostgreSQL and `sqlite.Collection[Product]`
+on SQLite. Keep the generated package separate from the code you edit
+most often so Go can reuse its archive.
+
+```go
+func lowStock(limit int32) record.Collection[Product] {
+    return Products.Where(Products.InventoryCount.Lt(limit)).Order(Products.Name.Asc())
+}
+
+rows, err := lowStock(5).Limit(20).All(ctx, tx)
+```
+
+Compact records keep typed filters, joins, ordering, pagination, locking,
+keyset batches, revision tracking, keyed writes, `InsertAll` and `UpsertAll`.
+The adapters scan in schema order. Use `arel.Query(scope)` for the wider
+select builder and `arel.ColumnOf(Products.ID)` for a bare column.
+Write reports, custom return shapes and calls to set-returning functions
+in `queries.sql`. Views stay read-only.
+
+Leave `compact` unset for generated associations, preloads, counter and
+touch helpers, function wrappers or advanced relation methods. Set
+`"associations": false` to skip just the association helpers. Neither
+option changes database foreign keys. Remove any `through` paths when
+disabling associations.
+
+By default, foreign keys within a package generate typed direct associations
+and inverse loading. Across packages, Grail generates the ID column. A caller
+importing both packages can use `identity.People.Find(ctx, tx, product.PersonID)`
+for a non-null key. Pass the same transaction to both operations. Keep
+tables together when bidirectional traversal matters. For an uncountable table
+such as `fish`, the type is `Fish` and the relation is `FishTable`.
 
 For a list spanning domains, [batch the lookup](../docs/archive/record.md#connected-package-comparison)
 or use a [typed join](../docs/archive/record.md#collated-keys-across-packages).

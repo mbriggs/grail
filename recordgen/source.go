@@ -100,6 +100,7 @@ const (
 )
 
 type generator struct {
+	compact      bool
 	models       map[string]queryModel
 	helpers      map[string]string
 	backend      backend
@@ -234,18 +235,21 @@ type Options struct {
 	Queries          QueryFile
 	Through          []Through
 	SkipAssociations bool
+	// Compact generates typed collections, keyed writes, batches and checked SQL.
+	// Associations and set-returning function wrappers belong to the full API.
+	Compact bool
 }
 
 // Generate renders one records package and its SQL functions.
 func (target Target) Generate(pkg string, tables []schema.Table, opts Options) ([]byte, error) {
 	file, paths := opts.Queries, opts.Through
-	if opts.SkipAssociations && len(paths) > 0 {
+	if (opts.SkipAssociations || opts.Compact) && len(paths) > 0 {
 		return nil, fmt.Errorf("through requires generated associations")
 	}
 	if !token.IsIdentifier(pkg) || pkg == "_" {
 		return nil, fmt.Errorf("invalid package name %q", pkg)
 	}
-	g := generator{models: map[string]queryModel{}, helpers: map[string]string{}, names: map[string]string{}, enums: map[string]bool{}, imports: map[string]bool{}}
+	g := generator{compact: opts.Compact, models: map[string]queryModel{}, helpers: map[string]string{}, names: map[string]string{}, enums: map[string]bool{}, imports: map[string]bool{}}
 	switch target {
 	case PostgreSQL:
 		g.backend = postgresBackend{}
@@ -258,7 +262,11 @@ func (target Target) Generate(pkg string, tables []schema.Table, opts Options) (
 	if err != nil {
 		return nil, err
 	}
-	if !opts.SkipAssociations {
+	if opts.Compact {
+		for i := range tables {
+			tables[i].Functions = nil
+		}
+	} else if !opts.SkipAssociations {
 		g.associations = associations(tables)
 	}
 	if err := g.writeTables(tables, paths); err != nil {

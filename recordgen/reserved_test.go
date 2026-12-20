@@ -13,7 +13,7 @@ import (
 // A generated field must never hide a promoted relation method. Check both
 // adapters without making the generator depend on either runtime.
 func TestReservedRelationMethods(t *testing.T) {
-	for _, typ := range []reflect.Type{reflect.TypeFor[*record.Relation[struct{}]](), reflect.TypeFor[*sqlite.Relation[struct{}]]()} {
+	for _, typ := range []reflect.Type{reflect.TypeFor[*record.Relation[struct{}]](), reflect.TypeFor[*sqlite.Relation[struct{}]](), reflect.TypeFor[record.Collection[struct{}]](), reflect.TypeFor[sqlite.Collection[struct{}]]()} {
 		for i := 0; i < typ.NumMethod(); i++ {
 			name := typ.Method(i).Name
 			if !reserved(name) {
