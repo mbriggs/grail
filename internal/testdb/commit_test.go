@@ -5,10 +5,11 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestCommitParity(t *testing.T) {
-	t.Run("Postgres", func(t *testing.T) {
+	testcases.RunEngines(t, func(t *testing.T) {
 		db := Postgres(t)
 		worker := LostPostgresCommit(t, db)
 		ctx := t.Context()
@@ -27,8 +28,7 @@ func TestCommitParity(t *testing.T) {
 			return tx.Commit(ctx)
 		}
 		checkCommitRetry(t, next, func(n *int) error { return db.QueryRow(ctx, "SELECT count(*) FROM receipts").Scan(n) })
-	})
-	t.Run("SQLite", func(t *testing.T) {
+	}, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "receipts ?#.sqlite")
 		db, err := sqlitefile.Open(path, false)
 		if err != nil {

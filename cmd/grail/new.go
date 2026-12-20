@@ -141,8 +141,11 @@ func (c cli) tidyModule(ctx context.Context, dir string) error {
 	cmd := exec.CommandContext(ctx, "go", "mod", "tidy")
 	cmd.Dir = dir
 	cmd.Env = append(c.environ(), "GOWORK=off")
-	if output, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("go mod tidy: %w\n%s", err, output)
+	if _, err := cmd.Output(); err != nil {
+		if exit, ok := errors.AsType[*exec.ExitError](err); ok {
+			return fmt.Errorf("go mod tidy: %w\n%s", err, exit.Stderr)
+		}
+		return fmt.Errorf("go mod tidy: %w", err)
 	}
 	return nil
 }
@@ -206,6 +209,21 @@ func writeSkeleton(stage *os.Root, r resource) error {
 		return err
 	}
 	if err := stage.WriteFile("db/migrate/.keep", nil, 0644); err != nil {
+		return err
+	}
+	const lintConfig = `version: "2"
+linters:
+  enable:
+    - bidichk
+    - bodyclose
+    - durationcheck
+    - errorlint
+    - makezero
+    - nilerr
+    - noctx
+    - sqlclosecheck
+`
+	if err := stage.WriteFile(".golangci.yml", []byte(lintConfig), 0644); err != nil {
 		return err
 	}
 	if err := stage.WriteFile(".gitignore", []byte("/db/*.sqlite3*\n.env\n"), 0644); err != nil {

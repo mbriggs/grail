@@ -67,7 +67,7 @@ func TestSQLiteBatchCleanup(t *testing.T) {
 // A failed acknowledgement does not mean that the insert failed. A
 // conditional retry from another request must preserve the original value.
 func TestConditionalWriteReply(t *testing.T) {
-	t.Run("Postgres", func(t *testing.T) {
+	testcases.RunEngines(t, func(t *testing.T) {
 		db := testdb.Postgres(t, cache.Migrations())
 		cfg := db.Config().ConnConfig
 		cfg.DefaultQueryExecMode = pgx.QueryExecModeExec
@@ -80,8 +80,7 @@ func TestConditionalWriteReply(t *testing.T) {
 		if drop.Load() || !conn.IsClosed() {
 			t.Fatal("missing connection loss")
 		}
-	})
-	t.Run("SQLite", func(t *testing.T) {
+	}, func(t *testing.T) {
 		db := appdb.SQLite(t, cache.SQLiteMigrations())
 		path := appdb.SQLitePath(t, db)
 		lost := false

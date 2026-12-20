@@ -134,7 +134,7 @@ func Select(pool *pgxpool.Pool, patterns []string, handlers ...Handler) (Poll, e
 				h = s.handlers[name]
 				if h.tx != nil {
 					report(name, c, true, nil)
-					work, attempt = beginAttempt(ctx, name, c)
+					work, attempt = beginAttempt(ctx, name, c) //nolint:fatcontext // Each attempt derives from the original caller context.
 					return h.tx(work, &attempt, tx, c)
 				}
 				if h.external == nil {

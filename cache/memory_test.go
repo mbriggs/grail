@@ -98,7 +98,7 @@ func TestMemoryPrune(t *testing.T) {
 				if !c.Set("e", "e", time.Hour) {
 					t.Fatal("new entry rejected")
 				}
-				want := append(live[max(0, len(live)-2):], "e")
+				want := append(live[max(0, len(live)-2):], "e") //nolint:gocritic // The test builds a separate variant of the input.
 				for _, k := range []string{"a", "b", "c", "d", "e"} {
 					v, hit := c.Get(k)
 					if hit != slices.Contains(want, k) || hit && v != k {

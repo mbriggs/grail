@@ -21,6 +21,10 @@ func AwaitKill(ctx context.Context) error {
 	if _, err := fmt.Fprintln(os.Stdout, checkpoint); err != nil {
 		return err
 	}
+	// A re-executed test has no test timeout. Keep a timer live so Go
+	// cannot declare deadlock while the parent schedules the kill.
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
 	<-ctx.Done()
 	return ctx.Err()
 }
@@ -59,6 +63,9 @@ func KillChild(ctx context.Context, test string, env ...string) error {
 	if !reached {
 		detail := fmt.Errorf("%s exited before checkpoint\n%s%s", test, output.String(), diagnostics.String())
 		return errors.Join(detail, scanner.Err(), stopErr)
+	}
+	if stopErr != nil && diagnostics.Len() > 0 {
+		return fmt.Errorf("%w: %s", stopErr, diagnostics.String())
 	}
 	return stopErr
 }

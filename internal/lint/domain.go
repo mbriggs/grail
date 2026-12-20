@@ -2,7 +2,6 @@ package lint
 
 import (
 	"go/ast"
-	"path"
 	"strconv"
 	"strings"
 )
@@ -19,7 +18,10 @@ func (c *checker) domain() {
 				http = imp.Name.Name
 			}
 		}
-		if p != "html/template" && p != "text/template" && (webRole(path.Base(p)) || strings.Contains(p, "/web/")) {
+		if c.ignored(imp.Pos(), "domain-dependency") {
+			continue
+		}
+		if p == "github.com/mbriggs/grail/web" || p == "github.com/mbriggs/grail/actioncable" || strings.Contains(p, "/web/") {
 			c.report(imp.Pos(), "[domain-dependency] move presentation import "+p+" out of the domain")
 		}
 	}

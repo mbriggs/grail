@@ -1,0 +1,1 @@
+mailbox/testdata/mua/*.eml -text whitespace=cr-at-eol

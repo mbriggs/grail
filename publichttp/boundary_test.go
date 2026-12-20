@@ -3,6 +3,8 @@ package publichttp
 import (
 	"net/netip"
 	"testing"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func FuzzAddressRoundTrip(f *testing.F) {
@@ -26,7 +28,8 @@ func FuzzAddressRoundTrip(f *testing.F) {
 			}
 		}
 		canonical, err := netip.ParseAddr(ip.String())
-		if err != nil || public(ip) != public(canonical) {
+		testcases.RoundTrip(t, ip, canonical, err)
+		if public(ip) != public(canonical) {
 			t.Fatal(ip, err)
 		}
 	})

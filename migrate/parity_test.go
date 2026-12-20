@@ -14,7 +14,7 @@ import (
 )
 
 func TestMigrationParity(t *testing.T) {
-	t.Run("Postgres", func(t *testing.T) {
+	testcases.RunEngines(t, func(t *testing.T) {
 		url, conn := database(t)
 		lock := func(acquire bool) {
 			stmt := "SELECT pg_advisory_unlock_all()"
@@ -27,8 +27,7 @@ func TestMigrationParity(t *testing.T) {
 		migrationParity(t, migrate.Runner{URL: url, Environment: "test"}, lock, func(dst ...any) error {
 			return conn.QueryRow(t.Context(), restartState).Scan(dst...)
 		})
-	})
-	t.Run("SQLite", func(t *testing.T) {
+	}, func(t *testing.T) {
 		r := sqliteRunner(t, nil)
 		db, err := sqlitefile.Open(r.SQLitePath, false)
 		must(t, err)

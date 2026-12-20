@@ -1,6 +1,5 @@
 //go:build !grail_sqlite
 
-// Package cache provides shared expiring values and counters for Grail applications.
 package cache
 
 import (
@@ -450,3 +449,32 @@ func (p Postgres) binding() (string, version) { return p.Namespace, p.version }
 func (p Postgres) shard() (string, version, bool) { return p.Namespace, p.version, isNil(p.DB) }
 
 func (p Postgres) versioned(key string) Store { return p.WithVersion(key) }
+
+const lockAgeVictims = `AND namespace=$1
+ AND (expires_at<=statement_timestamp() OR created_at<=statement_timestamp()-$3::interval)
+ AND (refresh_until IS NULL OR refresh_until<=statement_timestamp())
+ ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED`
+
+// Probe both deadline indexes before locking. Only a complete set can be
+// sorted by ID safely. On overflow walk FIFO directly, since an older ID
+// can have a later deadline. ANY keeps both lookups on the primary key
+// even when a generic plan overestimates the number of victims.
+const pruneAge = `WITH due AS MATERIALIZED (
+ (SELECT id FROM grail_cache.entries WHERE namespace=$1 AND expires_at<=statement_timestamp() ORDER BY expires_at)
+ UNION ALL
+ (SELECT id FROM grail_cache.entries WHERE namespace=$1 AND created_at<=statement_timestamp()-$3::interval ORDER BY created_at)
+ LIMIT 1025
+), sparse AS (
+ SELECT id FROM grail_cache.entries WHERE (SELECT count(*) FROM due)<=1024
+ AND id=ANY(ARRAY(SELECT id FROM due)) ` + lockAgeVictims + `
+), dense AS (
+ SELECT id FROM grail_cache.entries WHERE (SELECT count(*) FROM due)>1024 ` + lockAgeVictims + `
+)
+ DELETE FROM grail_cache.entries WHERE id=ANY(ARRAY(SELECT id FROM sparse UNION ALL SELECT id FROM dense))`
+
+func (v version) bytes() []byte {
+	if !v.present {
+		return nil
+	}
+	return []byte(v.value)
+}

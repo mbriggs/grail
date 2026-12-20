@@ -378,9 +378,7 @@ rg 'report\.(Single|IsOnly)\(' examples/*/web/controllers cmd/grail/scaffold/{co
 rg -c '^-- name:' examples/campfire -g queries.sql
 rg -ni '\b(select |insert into |delete from |update .+ set )' examples/campfire -g '*.go' -g '!*.gen.go' -g '!*_test.go'
 go test -p 1 ./record ./recordgen -run 'Test(CompactTable|CollectionColumns|QueryTypeErrors)$'
-GOMAXPROCS=2 bin/bench-edit --layout split --tables 40 --runs 5 --check
-GOMAXPROCS=2 bin/bench-edit --sqlite --layout split --tables 40 --runs 5 --check
-GOMAXPROCS=2 GRAIL_BENCH_RUNS=3 bin/bench-compile chat
+bin/verify bench
 ```
 
 The controller search should return no matches. The SQL search locates

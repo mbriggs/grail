@@ -9,7 +9,7 @@ for prefix in itertools.product("12", repeat=3):
     for suffix in ("PPP", "FRPPP"):
         schedules.add("".join(prefix) + suffix)
 
-samples = {"TestCapacitySchedule/postgres": {}, "TestCapacitySchedule/sqlite": {}}
+samples = {"TestCapacitySchedule/Postgres": {}, "TestCapacitySchedule/SQLite": {}}
 for line in sys.stdin:
     event = json.loads(line)
     if event["Action"] != "attr" or event.get("Key") != "grail.admission":

@@ -1,4 +1,4 @@
-package main
+package crap
 
 import (
 	"bytes"
@@ -183,7 +183,7 @@ exclude = ["vendor"]
 		t.Run(tc.name, func(t *testing.T) {
 			write(".crap.toml", base+tc.extra)
 			var out bytes.Buffer
-			err := run(append([]string{"-coverprofile", "profile"}, tc.args...), &out)
+			err := Run(t.Context(), append([]string{"-coverprofile", "profile"}, tc.args...), &out)
 			var status exitCodeError
 			if (err != nil) != tc.fail || (tc.fail && (!errors.As(err, &status) || status.code != 1 || err.Error() != "exit 1")) ||
 				!strings.Contains(out.String(), tc.contains) || strings.Contains(out.String(), tc.absent) {
@@ -267,7 +267,7 @@ func TestGeneratedProfile(t *testing.T) {
 		}
 	}
 	var out bytes.Buffer
-	if err := run([]string{"-test-flags=-count=1", "-zero-cov"}, &out); err != nil {
+	if err := Run(t.Context(), []string{"-test-flags=-count=1", "-zero-cov"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "(Item).Unused") || strings.Contains(out.String(), "(*Item).Name") || !strings.Contains(out.String(), "1 at 0% cov") {

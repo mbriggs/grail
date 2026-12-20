@@ -39,7 +39,7 @@ func TestSQLiteGeneration(t *testing.T) {
 	if err := app.run(t.Context(), args); err != nil {
 		t.Fatal(err)
 	}
-	check := append(args, "--check")
+	check := append(args, "--check") //nolint:gocritic // The test builds a separate variant of the input.
 	if err := app.run(t.Context(), check); err != nil {
 		t.Fatal(err)
 	}

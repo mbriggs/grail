@@ -2,8 +2,8 @@
 
 ## Nightly checks
 
-Run `bin/verify-formal /path/to/tla2tools.jar` with the pinned nightly jar
-below. The [runner](../bin/verify-formal) reads the same [package
+Run `GRAIL_TLC=/path/to/tla2tools.jar bin/verify formal` with the pinned nightly jar
+below. The [runner](../tools/verify/formal.go) reads the same [package
 contracts](../tools/testlog/contracts.txt) as the verification matrix.
 It requires an exhausted state space, then changes individual assumptions.
 Each negative control must exit 12 on its named invariant. A syntax error
@@ -48,7 +48,7 @@ completion. One subscriber suffices, with no broker failure.
 
 Use [TLA+ tools v1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0)
 (`tla2tools.jar` SHA-256 `23fd7a13617b05a86f2ed3de0d86776968fa1f4096bbff2f5db98190728d091d`,
-TLC revision 5e4bb0c) for the historical calibration. The [nightly workflow](../.github/workflows/maturity.yml)
+TLC revision 5e4bb0c) for the historical calibration. The [local runner](../tools/verify/formal.go)
 pins the release asset for revision 7c00e6c, SHA-256
 `b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7`.
 From Grail with sibling checkouts, set `jar` to the

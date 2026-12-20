@@ -48,7 +48,7 @@ func (p Plan) Download(ctx context.Context, channel string, file File, limit int
 
 // A damaged entry skips one attachment. A local spool failure stops the job.
 type assetReader struct {
-	ctx context.Context
+	ctx context.Context //nolint:containedctx // This object owns the lifetime of one operation.
 	src io.Reader
 }
 

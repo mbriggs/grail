@@ -1,5 +1,5 @@
-actioncable.TestBrowserCableOrigins GRAIL_PLAYWRIGHT GRAIL_RAILS_ROOT
-actioncable.TestBrowserStreamRevocation GRAIL_PLAYWRIGHT GRAIL_RAILS_ROOT
+actioncable.TestBrowserCableOrigins GRAIL_PLAYWRIGHT GRAIL_RAILS_ROOT cross
+actioncable.TestBrowserStreamRevocation GRAIL_PLAYWRIGHT GRAIL_RAILS_ROOT cross
 actioncable.TestRailsActionReplies GRAIL_RAILS_ROOT
 actioncable.TestRailsClient GRAIL_RAILS_ROOT
 actioncable.TestRailsOrigins GRAIL_RAILS_ROOT
@@ -44,7 +44,7 @@ examples/campfire/web.TestBrowserCampfire GRAIL_PLAYWRIGHT
 examples/campfire/web.TestBrowserCatchUp GRAIL_PLAYWRIGHT
 examples/campfire/web.TestBrowserComposer GRAIL_PLAYWRIGHT
 examples/campfire/web.TestBrowserCustomStyles GRAIL_PLAYWRIGHT
-examples/campfire/web.TestBrowserDelivery GRAIL_PLAYWRIGHT
+examples/campfire/web.TestBrowserDelivery GRAIL_PLAYWRIGHT cross
 examples/campfire/web.TestBrowserEmojiPolicy GRAIL_PLAYWRIGHT
 examples/campfire/web.TestBrowserGroupPing GRAIL_PLAYWRIGHT
 examples/campfire/web.TestBrowserHistoryMerge GRAIL_PLAYWRIGHT
@@ -53,13 +53,13 @@ examples/campfire/web.TestBrowserInlineEditor GRAIL_PLAYWRIGHT
 examples/campfire/web.TestBrowserInvitationRenewal GRAIL_PLAYWRIGHT
 examples/campfire/web.TestBrowserLastRoom GRAIL_PLAYWRIGHT
 examples/campfire/web.TestBrowserLinkPreview GRAIL_PLAYWRIGHT
-examples/campfire/web.TestBrowserLogin GRAIL_PLAYWRIGHT
+examples/campfire/web.TestBrowserLogin GRAIL_PLAYWRIGHT cross
 examples/campfire/web.TestBrowserLoginTabs GRAIL_PLAYWRIGHT
 examples/campfire/web.TestBrowserLogoRetry GRAIL_PLAYWRIGHT
-examples/campfire/web.TestBrowserMessageCode GRAIL_PLAYWRIGHT
-examples/campfire/web.TestBrowserMessageFiles GRAIL_PLAYWRIGHT
+examples/campfire/web.TestBrowserMessageCode GRAIL_PLAYWRIGHT cross
+examples/campfire/web.TestBrowserMessageFiles GRAIL_PLAYWRIGHT cross
 examples/campfire/web.TestBrowserMessageIdentity GRAIL_PLAYWRIGHT
-examples/campfire/web.TestBrowserMessageMedia GRAIL_PLAYWRIGHT
+examples/campfire/web.TestBrowserMessageMedia GRAIL_PLAYWRIGHT cross
 examples/campfire/web.TestBrowserMessageSounds GRAIL_PLAYWRIGHT
 examples/campfire/web.TestBrowserMissedMessages GRAIL_PLAYWRIGHT
 examples/campfire/web.TestBrowserModeration GRAIL_PLAYWRIGHT
@@ -80,16 +80,16 @@ examples/campfire/web.TestBrowserRoomResubscription GRAIL_PLAYWRIGHT GRAIL_RAILS
 examples/campfire/web.TestBrowserRoomSelfRemoval GRAIL_PLAYWRIGHT
 examples/campfire/web.TestBrowserScriptPolicy GRAIL_PLAYWRIGHT
 examples/campfire/web.TestBrowserSearch GRAIL_PLAYWRIGHT
-examples/campfire/web.TestBrowserSetupRetry GRAIL_PLAYWRIGHT
+examples/campfire/web.TestBrowserSetupRetry GRAIL_PLAYWRIGHT cross
 examples/campfire/web.TestBrowserStartup GRAIL_PLAYWRIGHT
 examples/campfire/web.TestBrowserTransfers GRAIL_PLAYWRIGHT
 examples/campfire/web.TestBrowserVerificationRetry GRAIL_PLAYWRIGHT
-examples/campfire/web.TestBrowserVoiceNotes GRAIL_PLAYWRIGHT
+examples/campfire/web.TestBrowserVoiceNotes GRAIL_PLAYWRIGHT cross
 examples/campfire/web.TestRailsAppearance GRAIL_RAILS_ROOT
 examples/campfire/web.TestRailsAttachmentOrientation GRAIL_RAILS_ROOT
 examples/campfire/web.TestRailsMailLimits GRAIL_RAILS_ROOT
 examples/campfire/web.TestRailsRoomCaptures GRAIL_RAILS_ROOT
-examples/guides/web.TestBrowserReading GRAIL_PLAYWRIGHT
+examples/guides/web.TestBrowserReading GRAIL_PLAYWRIGHT cross
 examples/guides/web.TestBrowserTutorial GRAIL_PLAYWRIGHT
 examples/sqlite.TestBrowserDirectPhoto GRAIL_PLAYWRIGHT GRAIL_RAILS_ROOT
 examples/sqlite.TestBrowserGalleryForm GRAIL_PLAYWRIGHT GRAIL_RAILS_ROOT
@@ -203,7 +203,7 @@ record.TestRailsSponsor GRAIL_RAILS_ROOT
 record.TestRailsTouch GRAIL_RAILS_ROOT
 record.TestRailsValueOrder GRAIL_RAILS_ROOT
 report.TestRailsReporter GRAIL_RAILS_ROOT
-richtext.TestBrowserTreeRepair GRAIL_PLAYWRIGHT
+richtext.TestBrowserTreeRepair GRAIL_PLAYWRIGHT cross
 richtext.TestRailsAttachments GRAIL_RAILS_ROOT
 richtext.TestRailsPlainText GRAIL_RAILS_ROOT
 signed.TestLiveRailsDigestRotation GRAIL_ACTIVE_SUPPORT_LIB
@@ -211,13 +211,13 @@ signed.TestRailsReadsGoEncryption GRAIL_ACTIVE_SUPPORT_LIB
 signed.TestRailsVerifierKeyLength GRAIL_ACTIVE_SUPPORT_LIB
 signed.TestRailsVerifierRotation GRAIL_ACTIVE_SUPPORT_LIB
 storage.TestRailsDownloadRanges GRAIL_RAILS_ROOT
-web.TestBrowserBoostButton GRAIL_PLAYWRIGHT
-web.TestBrowserDevelopmentViews GRAIL_PLAYWRIGHT
-web.TestBrowserDocumentMetadata GRAIL_PLAYWRIGHT
-web.TestBrowserFormAcrossTabs GRAIL_PLAYWRIGHT
-web.TestBrowserRedirect GRAIL_PLAYWRIGHT
-web.TestBrowserTaggedEdit GRAIL_PLAYWRIGHT
-web.TestBrowserTextArea GRAIL_PLAYWRIGHT
+web.TestBrowserBoostButton GRAIL_PLAYWRIGHT cross
+web.TestBrowserDevelopmentViews GRAIL_PLAYWRIGHT cross
+web.TestBrowserDocumentMetadata GRAIL_PLAYWRIGHT cross
+web.TestBrowserFormAcrossTabs GRAIL_PLAYWRIGHT cross
+web.TestBrowserRedirect GRAIL_PLAYWRIGHT cross
+web.TestBrowserTaggedEdit GRAIL_PLAYWRIGHT cross
+web.TestBrowserTextArea GRAIL_PLAYWRIGHT cross
 web.TestRailsBrowserVersions GRAIL_RAILS_ROOT
 web.TestRailsButtonTo GRAIL_RAILS_ROOT
 web.TestRailsCheckbox GRAIL_RAILS_ROOT

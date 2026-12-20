@@ -12,6 +12,7 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/internal/sim"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -352,16 +353,9 @@ func TestConcurrentVisits(t *testing.T) {
 	}
 	together := func(fn func(i int) error) {
 		t.Helper()
-		start := make(chan struct{})
-		results := make(chan error, 2)
-		for i := range 2 {
-			go func() { <-start; results <- fn(i) }()
-		}
-		close(start)
-		for range 2 {
-			if err := <-results; err != nil {
-				t.Error(err)
-			}
+		actors := sim.Actors{Do: func(_ context.Context, step sim.Step) error { return fn(step.Actor) }}
+		if err := actors.Replay(ctx, 2, 1); err != nil {
+			t.Fatal(err)
 		}
 	}
 	var tabs [2]Visit

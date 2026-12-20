@@ -658,7 +658,7 @@ not measured for these application fixes.
 ## Public module path
 
 D57 changes the module name from `grail` to `github.com/mbriggs/grail`.
-The [compile benchmark](../../bin/bench-compile) used Go 1.27.3 on darwin/arm64
+The [compile benchmark](../../tools/verify/bench.go) used Go 1.27.3 on darwin/arm64
 with six compiler workers, before and after changing imports at `aaf3bfd`.
 
 | Workload | Archive bytes before → after | Symbol lines on both | Compile seconds before → after |
@@ -681,7 +681,7 @@ Runtime allocations were unmeasured.
 ## Cost of shrinking the surface
 
 Two independent experiments compiled the production Campfire chat package
-with Go 1.27.3, GOMAXPROCS=3 and the [compile benchmark](../../bin/bench-compile)
+with Go 1.27.3, GOMAXPROCS=3 and the [compile benchmark](../../tools/verify/bench.go)
 procedure. Resolve dependencies first, then time only go tool compile with
 three compiler workers. Each pair ran baseline, variant, variant, baseline.
 Counts include all go tool nm output lines. Each experiment used a temporary
@@ -738,7 +738,7 @@ generator added 141 net lines. Regeneration added 201 lines to Campfire,
 insert, keyed update or unchanged refresh statement, with no owner lookup
 round trip. SQLite compares through the parent inside the statement.
 
-On Go 1.27.3 darwin/arm64, [Campfire compilation](../../bin/bench-compile)
+On Go 1.27.3 darwin/arm64, [Campfire compilation](../../tools/verify/bench.go)
 grew from 245,404,462 to 263,133,632 archive bytes and from 484,772 to
 515,305 symbols. Three-run medians were 6.65 and 7.18 seconds, respectively.
 The latter ranged from 7.06 to 8.77 seconds after verification finished.
@@ -750,8 +750,8 @@ construction only.
 
 ### Fixed compile workloads
 
-Run `bin/bench-compile` for [Campfire chat](../../examples/campfire/chat) or
-`bin/bench-compile scale` for [100 generated tables](../../recordgen/testdata/benchschema/main.go).
+Run `bin/verify bench` for [Campfire chat](../../examples/campfire/chat) or
+`bin/verify compile-100` for [100 generated tables](../../recordgen/testdata/benchschema/main.go).
 Chat now targets SQLite with accounts built as a dependency. The historical
 PostgreSQL measurements used the prototype at `3e6a95e3` or earlier.
 Use the [cutover comparison](../research/builds.md#campfire-cutover) when
@@ -759,7 +759,7 @@ comparing the two applications.
 Each run invokes the Go compiler directly with dependencies already built.
 That excludes generation, dependency compilation, vet, linking and test
 execution. Use the same toolchain, flags and worker count for both sides.
-The default is five runs with six workers. The larger package can require
+The historical baseline used five runs with six workers. The larger package can require
 over 11 GB of compiler memory and a gigabyte of temporary disk space.
 
 The synthetic package uses PostgreSQL types. Each table has a bigint key,
@@ -785,7 +785,7 @@ across models using pointer tags. Use the pointer rows below for future
 [D23](../archive/DECISIONS.md#d23-use-build-costs-to-guide-review) comparisons.
 The value rows use the code at `0e2716b`. The fixed workloads above ran
 with Go 1.27.3 on Apple M5 Pro, darwin/arm64, six workers and
-`GRAIL_BENCH_RUNS=3`. Archive and entry counts use `bin/bench-compile`.
+three compiler runs.
 Executable sizes use a separate ordinary unstripped `go build`.
 
 | Workload | Tag | Archive bytes | nm entries | Executable bytes | Compile seconds, median (range) |
@@ -843,7 +843,7 @@ schema first. Pass contiguous slices to recordgen.Source with package
 names group0, group10 and so on. Preserve the original query indices
 and emit the query loop as exported Run in each package. Use a separate
 main calling Run in order for both variants. This changes package names
-and export data relative to bin/bench-compile.
+and export data relative to the original benchmark.
 
 Compile one package at a time with warm imports, GOMAXPROCS=6 and
 `go tool compile -pack -c 6`. Sum wall time, archive bytes and nm entries
@@ -1016,7 +1016,7 @@ it to 38,178,370 bytes. Both builds reused the same 263,128,640-byte
 chat archive. [go-size-analyzer](https://github.com/Zxilly/go-size-analyzer)
 v1.15.0 reads the executable and rejects the archive. Use
 `gsa campfire -f json -o sizes.json` for binary sections and
-`bin/bench-compile` for compiler costs. Package estimates can overlap.
+`bin/verify bench` for compiler costs. Package estimates can overlap.
 
 In both builds the Go runtime's `__gopclntab` occupied 16,842,397 bytes,
 larger than the 14,715,012 bytes of machine code in `__text`. The runtime
@@ -1516,7 +1516,7 @@ It does little to reduce total bytes.
 | Campfire chat | 4.841 (4.771–4.951) | 192,822,466 | 384,314 |
 | 100 tables | 30.408 (30.090–31.241) | 1,079,919,104 | 2,288,849 |
 
-Run `bin/bench-compile chat` then `bin/bench-compile scale` with five
+The chat and scale measurements used five
 runs each on Go 1.27.3 darwin/arm64, six workers, 18 cores. Initial
 loads were 3.41 and 4.88. The compiler reads warm dependencies and
 rebuilds the target each time without linking. Both archives grew about
@@ -1718,7 +1718,7 @@ on the strength of a smaller archive.
 
 Can we shrink the method sets without moving public calls? Compile all
 production Campfire chat files at `b83393e` with Go 1.27.3 on darwin/arm64,
-six workers and warm dependencies as in [bench-compile](../../bin/bench-compile).
+six workers and warm dependencies as in [bench-compile](../../tools/verify/bench.go).
 Use overlays when resolving imports for each variant. Count all entries
 from `go tool nm` on the resulting application archive.
 

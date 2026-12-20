@@ -2,19 +2,20 @@ package cable_test
 
 import (
 	"context"
-	"database/sql"
+
 	"errors"
 	"fmt"
-	"io/fs"
+
 	"math/rand/v2"
-	"path/filepath"
+
 	"testing"
 	"time"
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/sim"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/migrate"
+	appdb "github.com/mbriggs/grail/testdb"
 )
 
 type logOp struct{ actor, topic, command int }
@@ -37,20 +38,10 @@ func TestCursorSchedule(t *testing.T) {
 			}
 		}
 	}
-	t.Run("Postgres", func(t *testing.T) {
+	testcases.RunEngines(t, func(t *testing.T) {
 		run(t, cable.Postgres{DB: testdb.Postgres(t, cable.Migrations())})
-	})
-	t.Run("SQLite", func(t *testing.T) {
-		path := filepath.Join(t.TempDir(), "log.db")
-		r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{cable.SQLiteMigrations()}}
-		check(t, r.Migrate(t.Context()))
-		db, err := sql.Open("sqlite", path)
-		check(t, err)
-		defer func() {
-			if closeErr := db.Close(); closeErr != nil {
-				t.Error(closeErr)
-			}
-		}()
+	}, func(t *testing.T) {
+		db := appdb.SQLite(t, cable.SQLiteMigrations())
 		run(t, cable.SQLite{DB: db})
 	})
 }

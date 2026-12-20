@@ -158,7 +158,7 @@ func (b *webhookBody) spool(kind string, maxBytes int64) (*storage.Upload, error
 	if !strings.Contains(kind, "/") {
 		// No media type. Once still reports an oversized reply.
 		if maxBytes == math.MaxInt64 {
-			return nil, nil
+			return nil, nil //nolint:nilnil // An empty media type has no body to decode.
 		}
 		n, err := io.Copy(io.Discard, io.LimitReader(b, maxBytes+1))
 		if err == nil && n > maxBytes {

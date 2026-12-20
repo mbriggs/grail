@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/testcases"
+
 	"github.com/mbriggs/grail/internal/errtree"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -137,9 +139,7 @@ func FuzzDisplayMarkup(f *testing.F) {
 			t.Fatalf("text round trip: %q became %q", doc.HTML, got)
 		}
 		again, err := Parse(string(doc.HTML))
-		if err != nil || again != doc {
-			t.Fatalf("changed on edit: %q then %q: %v", doc, again, err)
-		}
+		testcases.RoundTrip(t, doc, again, err)
 		check := func(tag string, attrs []html.Attribute) {
 			if !slices.Contains(allowed, tag) || len(attrs) > 1 {
 				t.Fatal(tag, attrs)

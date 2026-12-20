@@ -1,7 +1,7 @@
-actioncable transport=TestHTTP2RequiresUpgrade fault=TestBlockedStreamShutdown,TestProducerWriteFailure model=TestStreamSchedule formal=Socket,Switch fuzz leak
+actioncable transport=TestHTTP2RequiresUpgrade fault=TestBlockedStreamShutdown,TestProducerWriteFailure model=TestStreamSchedule,TestPongChurn formal=Socket,Switch fuzz leak
 arel pg=TestOperatorResults,TestStatementTrees sqlite=TestForeignKeyAffinity,TestStatementTrees model=TestStatementTrees fuzz
 cable pg=TestPostgresLog sqlite=TestSQLiteLog parity=TestCursorSchedule fault=TestCloseDuringRead model=TestCursorSchedule formal=Retention fuzz leak
-cache pg=TestPostgresShards sqlite=TestSQLiteShards parity=TestConditionalWriteReply fault=TestConditionalWriteReply model=TestVersionSchedule formal=Refresh fuzz leak
+cache pg=TestPostgresShards sqlite=TestSQLiteShards parity=TestConditionalWriteReply,TestFetchBatchEngines fault=TestConditionalWriteReply model=TestVersionSchedule formal=Refresh fuzz leak
 cache/memory sqlite=TestPrivateConnections fault=TestCanceledOpen
 calendar fuzz
 cmd/grail pg=TestSchemaOutput fuzz leak
@@ -60,7 +60,7 @@ internal/mailid fuzz
 internal/naming
 internal/querydescribe sqlite=TestDescribeWithoutExecuting
 internal/requestid
-internal/sim model=TestReplayAndShrink
+internal/sim model=TestReplayAndShrink,TestActors leak
 internal/sourcefile fault=TestInterruptedPublish crash=TestInterruptedPublish
 internal/sqlitefile
 internal/sqlitejob sqlite=TestBusyAcknowledgement fault=TestLostFailure formal=Lease
@@ -69,7 +69,7 @@ internal/testcases
 internal/testdb pg=TestEphemeralPoolIsolation sqlite=TestSQLiteReplyDriver parity=TestCommitParity fault=TestAdvisoryCleanup
 internal/view fuzz
 internal/wirejson
-job pg=TestTransactionalPerformHook sqlite=job/sqlite.TestTransactionalPerformHook parity=TestWorkerCrashRecovery,TestCapacitySchedule fault=TestJobCommitReply crash=TestWorkerCrashRecovery model=TestLeaseSchedule formal=Admission,Replay fuzz leak
+job pg=TestTransactionalPerformHook sqlite=job/sqlite.TestTransactionalPerformHook parity=TestWorkerCrashRecovery,TestCapacitySchedule,TestCapacityActors fault=TestJobCommitReply crash=TestWorkerCrashRecovery model=TestLeaseSchedule formal=Admission,Replay fuzz leak
 job/sqlite sqlite=TestTransactionalDelivery fault=job.TestWorkerCrashRecovery model=job.TestCapacitySchedule
 mailbox pg=TestReceiptLifecycle sqlite=TestSQLiteReceiptLifecycle parity=TestReceiptParity,TestRelayProtocols fault=TestRelayCommitReply,TestRelayProtocols transport=TestRelayHeaderMultiplicity,TestRelayProtocols fuzz leak
 mailer transport=TestRelaySubmission fault=TestRelayHandshakeCancellation fuzz leak
@@ -79,7 +79,7 @@ migrate pg=TestRestoreBookkeeping sqlite=TestSQLiteRestoreBookkeeping binary=Tes
 model
 params fuzz
 publichttp transport=TestPinnedRedirect,TestPinnedProtocols fault=TestStalledResponse,TestRequestHandshakeCancellation fuzz leak
-record pg=TestPostgresHistories sqlite=TestSQLiteHistories parity=TestEditorSchedule fault=TestTransactionReply,TestInterruptedCommit,TestServerTimeoutRecovery model=TestEditorSchedule leak
+record pg=TestPostgresHistories sqlite=TestSQLiteHistories parity=TestEditorSchedule,TestConcurrentFindOrCreate fault=TestTransactionContention,TestCheckpointContention,TestTransactionReply,TestInterruptedCommit,TestServerTimeoutRecovery model=TestEditorSchedule leak
 record/core fault=TestLookupFailures
 record/internal/assoc
 record/internal/batch
@@ -100,7 +100,10 @@ storage/media binary=TestVideoTools
 examples/campfire/internal/webp
 testdb pg=TestPostgresFixture sqlite=TestSQLiteFixture
 tools/crap
-tools/testlog
+tools/graillint
+tools/grailvet
+tools/testlog model=TestVerificationContracts
+tools/verify leak
 web transport=TestServePublicListener,TestHeadRequest fault=TestShutdownDrainsActiveRequest,TestStalledRequestBody fuzz leak
 web/webtest
 webpush transport=TestDeliveryProtocols fault=TestProviderHandshakeCancellation fuzz leak

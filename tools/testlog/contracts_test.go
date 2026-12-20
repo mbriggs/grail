@@ -1,8 +1,8 @@
-package main
+package testlog
 
 import (
 	"encoding/json/v2"
-	"fmt"
+
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -83,11 +83,11 @@ func TestVerificationContracts(t *testing.T) {
 			}
 		}
 	}
-	required, err := parseRequirements(readContract(t, "required.txt"), 1)
+	required, err := parseRequirements(standalone(), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var packages, targets, corpus []string
+	var packages []string
 	tests := map[string]bool{}
 	for name, pkg := range standard.list(t) {
 		layers, ok := manifest[name]
@@ -95,7 +95,7 @@ func TestVerificationContracts(t *testing.T) {
 			t.Fatalf("declare %s in contracts.txt", name)
 		}
 		packages = append(packages, name)
-		checkPackageContracts(t, pkg, layers, tests, &targets, &corpus)
+		checkPackageContracts(t, pkg, layers, tests)
 	}
 	if len(packages) != len(manifest) {
 		t.Fatal("contracts.txt contains packages outside go list github.com/mbriggs/grail/...")
@@ -131,19 +131,11 @@ func TestVerificationContracts(t *testing.T) {
 			}
 		}
 	}
-	slices.Sort(targets)
-	if got := strings.Join(targets, "\n") + "\n"; got != readContract(t, "fuzz.txt") {
-		t.Error("fuzz.txt differs from the package targets")
-	}
-	slices.Sort(corpus)
-	if got := strings.Join(corpus, "\n") + "\n"; got != readContract(t, "seeds.txt") {
-		t.Error("seed corpus differs from seeds.txt, review new or removed inputs and update the manifest")
-	}
-	slices.Sort(packages)
-	checkMatrix(t, packages, manifest, targets, required)
+	checkMutations(t, manifest, tests)
+	checkEntrypoints(t, manifest)
 }
 
-func checkPackageContracts(t *testing.T, pkg listedPackage, layers suite, tests map[string]bool, targets, corpus *[]string) {
+func checkPackageContracts(t *testing.T, pkg listedPackage, layers suite, tests map[string]bool) {
 	t.Helper()
 	name := strings.TrimPrefix(pkg.ImportPath, modulePrefix)
 	var spawns, leak, fuzz bool
@@ -178,8 +170,8 @@ func checkPackageContracts(t *testing.T, pkg listedPackage, layers suite, tests 
 			}
 			if strings.HasPrefix(id, "Fuzz") {
 				fuzz = true
-				*targets = append(*targets, pkg.ImportPath+"\t"+id)
-				*corpus = append(*corpus, seedPaths(t, pkg, id)...)
+				seedPaths(t, pkg, id)
+
 			}
 		}
 	}
@@ -293,7 +285,7 @@ func TestMain(m *testing.M) {` + tc.body + `}`
 
 // Check the overlay inputs on every pull request. The nightly job also
 // runs each test before and after the substitution and checks its message.
-func mutationCounts(t *testing.T, manifest map[string]suite, required requirements) map[string]int {
+func checkMutations(t *testing.T, manifest map[string]suite, tests map[string]bool) {
 	t.Helper()
 	var cases [][5]string
 	if err := json.Unmarshal([]byte(readContract(t, "../mutations/cases.json")), &cases); err != nil {
@@ -302,7 +294,7 @@ func mutationCounts(t *testing.T, manifest map[string]suite, required requiremen
 	if len(cases) == 0 {
 		t.Fatal("empty mutation inventory")
 	}
-	counts := map[string]int{}
+
 	seen := map[[3]string]bool{}
 	for _, row := range cases {
 		file, label, before, after, message := row[0], row[1], row[2], row[3], row[4]
@@ -311,8 +303,8 @@ func mutationCounts(t *testing.T, manifest map[string]suite, required requiremen
 			t.Errorf("invalid mutation source %q", file)
 			continue
 		}
-		owner, name, _ := strings.Cut(label, ".")
-		if !required.required[testKey{modulePrefix + owner, name}] {
+
+		if !tests[label] {
 			t.Errorf("mutation of %s needs a required standalone test, got %q", file, label)
 		}
 		key := [3]string{file, before, after}
@@ -323,26 +315,11 @@ func mutationCounts(t *testing.T, manifest map[string]suite, required requiremen
 		if n := strings.Count(readContract(t, filepath.Join("../..", file)), before); n != 1 {
 			t.Errorf("%s: %s mutation matched %d times, want exactly one occurrence of %q", file, label, n, before)
 		}
-		counts[pkg]++
 	}
-	return counts
 }
 
-func checkMatrix(t *testing.T, packages []string, manifest map[string]suite, targets []string, required requirements) {
+func checkEntrypoints(t *testing.T, manifest map[string]suite) {
 	t.Helper()
-	controls := mutationCounts(t, manifest, required)
-	direct, live, fuzz, zero := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
-	for key := range required.required {
-		direct[strings.TrimPrefix(key.Package, modulePrefix)]++
-	}
-	for line := range strings.Lines(references) {
-		pkg, _, _ := strings.Cut(line, ".")
-		live[pkg]++
-	}
-	for _, target := range targets {
-		pkg, _, _ := strings.Cut(target, "\t")
-		fuzz[strings.TrimPrefix(pkg, modulePrefix)]++
-	}
 	var last string
 	for _, key := range strings.Fields(readContract(t, "../crap/zero.txt")) {
 		if key <= last {
@@ -354,66 +331,6 @@ func checkMatrix(t *testing.T, packages []string, manifest map[string]suite, tar
 		if fn != "main" || manifest[pkg] == nil || !hasEntrypoint(t, path) {
 			t.Errorf("only existing main entrypoints may remain uncovered: %s", key)
 		}
-		zero[pkg]++
-	}
-	var b strings.Builder
-	b.WriteString("# Verification matrix\n\n")
-	fmt.Fprintf(&b, "All %d packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Parity requires a shared suite whose PostgreSQL and SQLite subtests both pass on each run. Crash marks a required test that restarts after abrupt process exit. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). The Controls column counts [negative controls](tools/mutations/cases.json) by the package changed. Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.\n\n", len(packages))
-	b.WriteString("See [verification commands](CORRECTNESS.md) and the [evidence and limitations](docs/archive/COVERAGE-HISTORY.md). Refresh with `GRAIL_UPDATE_MATRIX=1 go test ./tools/testlog -run '^TestVerificationContracts$' -count=1`.\n\n")
-	// The delimiter row must have exactly as many columns as the header.
-	// Use the same list for every row, including the folded packages.
-	layers := []struct{ key, title string }{
-		{"pg", "PG"}, {"sqlite", "SQLite"}, {"parity", "Parity"}, {"fault", "Fault"}, {"crash", "Crash"},
-		{"transport", "Transport"}, {"binary", "Binary"}, {"fuzz", "Fuzz"},
-		{"leak", "Leak"}, {"model", "Model"}, {"formal", "Formal"},
-	}
-	for _, library := range []bool{true, false} {
-		if !library {
-			b.WriteString("\n<details>\n<summary>Commands, examples, internal packages and tools</summary>\n\n")
-		}
-		b.WriteString("| Package | Tests | Live |")
-		for _, layer := range layers {
-			fmt.Fprintf(&b, " %s |", layer.title)
-		}
-		b.WriteString(" Controls | Zero |\n|---|---:|---:|")
-		for _, layer := range layers {
-			if layer.key == "fuzz" {
-				b.WriteString("---:|")
-			} else {
-				b.WriteString("---|")
-			}
-		}
-		b.WriteString("---:|---:|\n")
-		for _, pkg := range packages {
-			top, _, _ := strings.Cut(pkg, "/")
-			public := top != "cmd" && top != "examples" && top != "tools" && top != "internal" && !strings.Contains(pkg, "/internal/")
-			if public != library {
-				continue
-			}
-			fmt.Fprintf(&b, "| `%s` | %d | %d |", pkg, direct[pkg], live[pkg])
-			for _, layer := range layers {
-				key := layer.key
-				mark := "—"
-				if manifest[pkg][key] != "" {
-					mark = "✓"
-				}
-				if key == "fuzz" {
-					mark = fmt.Sprint(fuzz[pkg])
-				}
-				fmt.Fprintf(&b, " %s |", mark)
-			}
-			fmt.Fprintf(&b, " %d | %d |\n", controls[pkg], zero[pkg])
-		}
-	}
-	b.WriteString("\n</details>\n")
-	const path = "../../VERIFICATION_MATRIX.md"
-	if os.Getenv("GRAIL_UPDATE_MATRIX") == "1" && !t.Failed() {
-		if err := os.WriteFile(path, []byte(b.String()), 0600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if b.String() != readContract(t, path) {
-		t.Error("VERIFICATION_MATRIX.md is stale, regenerate with GRAIL_UPDATE_MATRIX=1")
 	}
 }
 

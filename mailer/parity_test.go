@@ -3,6 +3,7 @@ package mailer_test
 import (
 	"context"
 	"errors"
+	"github.com/mbriggs/grail/internal/testcases"
 	"reflect"
 	"testing"
 
@@ -20,7 +21,7 @@ import (
 // Use the same job key through a rollback, an unknown outcome and a retry
 // with a different payload. Only the first durable message should survive.
 func TestCaptureParity(t *testing.T) {
-	t.Run("Postgres", func(t *testing.T) {
+	testcases.RunEngines(t, func(t *testing.T) {
 		db := testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
 		worker := testdb.LostPostgresCommit(t, db)
 		captureParity(t, func(ctx context.Context, m mailer.Message, outcome error) error {
@@ -31,8 +32,7 @@ func TestCaptureParity(t *testing.T) {
 				return outcome
 			})
 		}, func() ([]mailer.Message, error) { return deliveries.All(t.Context(), db) })
-	})
-	t.Run("SQLite", func(t *testing.T) {
+	}, func(t *testing.T) {
 		db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
 		worker := testdb.LostSQLiteCommit(t, db, appdb.SQLitePath(t, db))
 		captureParity(t, func(ctx context.Context, m mailer.Message, outcome error) error {

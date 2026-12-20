@@ -139,17 +139,15 @@ func checkPlacementLinks(t *testing.T, root string) {
 		invalid(PlacementIDs{token, fresh.Product})
 	}
 	var relay struct {
-		Trace  json.RawMessage
-		Tokens []PlacementIDs
+		IDs   PlacementIDs
+		Trace json.RawMessage
 	}
 	if root != "" {
 		out := runActiveRecord(t, root, testdb.Postgres(t).Config().ConnString(), "signed_ids.rb", []PlacementIDs{fresh, old, expired})
-		if err := json.Unmarshal(out, &relay); err != nil || len(relay.Tokens) != 2 || relay.Tokens[0] == relay.Tokens[1] {
+		if err := json.Unmarshal(out, &relay); err != nil {
 			t.Fatal(string(out), err)
 		}
-		for _, pair := range relay.Tokens {
-			allowed(pair, false)
-		}
+		allowed(relay.IDs, false)
 	}
 	if _, err := db.ExecContext(ctx, "DELETE FROM products WHERE id=1"); err != nil {
 		t.Fatal(err)

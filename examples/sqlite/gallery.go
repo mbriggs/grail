@@ -43,7 +43,7 @@ func (g Gallery) Figure(photo inventory.ProductPhoto, caption string) (string, e
 // Load the visible sources in a single snapshot.
 func (g Gallery) sources(ctx context.Context, db sqlite.DB, keys []string) (map[string]inventory.GallerySourcesRow, error) {
 	if len(keys) == 0 || g.Visible == nil {
-		return nil, nil
+		return nil, nil //nolint:nilnil // No source rows to load.
 	}
 	byKey := make(map[string]inventory.GallerySourcesRow, len(keys))
 	err := inventory.GallerySources(ctx, db, keys, func(photo inventory.GallerySourcesRow) error {

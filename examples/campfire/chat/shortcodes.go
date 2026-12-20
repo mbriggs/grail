@@ -67,7 +67,7 @@ func shortcodeImages(ctx context.Context, db sqlite.DB, bodies []*Body) (map[str
 		}
 	}
 	if len(names) == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil // No shortcode names need resolving.
 	}
 	images := map[string]template.HTML{}
 	err := emojiCodes(ctx, db, names, func(row emojiCodesRow) error {

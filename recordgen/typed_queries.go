@@ -372,19 +372,10 @@ func (g *generator) bindParams(target Target, q *namedQuery, fields []SQLField) 
 func (g *generator) queryType(target Target, f SQLField, decl string, result, importType bool) (string, error) {
 	inferred := ""
 	if target == PostgreSQL {
-		name, array := strings.CutPrefix(f.Type, "_")
-		inferred = goTypes[name]
-		if g.enums[name] {
-			_, typ, _ := strings.Cut(name, ".")
-			inferred = GoName(typ)
-		} else if rangeTypes[rangeName(name)].wrapper != "" {
-			inferred = scalar(schema.Column{TypeSchema: "pg_catalog", Type: name})
-		}
-		if inferred == "" {
-			return "", fmt.Errorf("%s: unsupported PostgreSQL type %q", f.Name, f.Type)
-		}
-		if array {
-			inferred = "[]" + inferred
+		var err error
+		inferred, err = g.postgresQueryType(f)
+		if err != nil {
+			return "", err
 		}
 	}
 	if target == SQLite {
@@ -446,4 +437,22 @@ func validateParameter(p SQLField, seen map[string]bool) error {
 		return fmt.Errorf("invalid or duplicate parameter %q", p.Name)
 	}
 	return nil
+}
+
+func (g *generator) postgresQueryType(f SQLField) (string, error) {
+	name, array := strings.CutPrefix(f.Type, "_")
+	inferred := goTypes[name]
+	if g.enums[name] {
+		_, typ, _ := strings.Cut(name, ".")
+		inferred = GoName(typ)
+	} else if rangeTypes[rangeName(name)].wrapper != "" {
+		inferred = scalar(schema.Column{TypeSchema: "pg_catalog", Type: name})
+	}
+	if inferred == "" {
+		return "", fmt.Errorf("%s: unsupported PostgreSQL type %q", f.Name, f.Type)
+	}
+	if array {
+		inferred = "[]" + inferred
+	}
+	return inferred, nil
 }

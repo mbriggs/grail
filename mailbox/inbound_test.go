@@ -322,9 +322,9 @@ func TestRedeliveryDuringPurge(t *testing.T) {
 	for _, outcome := range []string{"commit", "rollback"} {
 		t.Run(outcome, func(t *testing.T) {
 			t.Parallel()
+			db := database(t)
 			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 			defer cancel()
-			db := database(t)
 			raw := []byte("Message-ID: <same@example.org>\r\n\r\nhello")
 			if fresh, err := Receive(ctx, db, raw); err != nil || !fresh {
 				t.Fatal(fresh, err)

@@ -29,9 +29,9 @@ func TestShopEditLoop(t *testing.T) {
 }
 
 func exerciseShopLoop(t *testing.T, engine string) {
-	root, err := filepath.Abs("../..")
-	if err != nil {
-		t.Fatal(err)
+	root, rootErr := filepath.Abs("../..")
+	if rootErr != nil {
+		t.Fatal(rootErr)
 	}
 	app := cli{dir: filepath.Join(t.TempDir(), "shop"), env: map[string]string{"GOWORK": "off", "GRAIL_ROOT": root, "GRAIL_ENV": "development", "DATABASE_URL": "", "GRAIL_SQLITE_PATH": ""}}
 	args := []string{"new", "--source", root, "--module", "example.org/shop"}
@@ -55,7 +55,7 @@ func exerciseShopLoop(t *testing.T, engine string) {
 	}
 	runShop := func(args ...string) {
 		t.Helper()
-		cmd := exec.CommandContext(ctx, "./bin/grail", args...)
+		cmd := exec.CommandContext(ctx, "./bin/grail", args...) //nolint:gosec // All shop commands are literal test cases.
 		cmd.Dir, cmd.Env = app.dir, app.environ()
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("%v: %v\n%s", args, err, out)
@@ -167,8 +167,8 @@ func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root
 	}()
 	write := func(file, src string) {
 		t.Helper()
-		if err := files.WriteFile(file, []byte(src), 0600); err != nil {
-			t.Fatal(err)
+		if writeErr := files.WriteFile(file, []byte(src), 0600); writeErr != nil {
+			t.Fatal(writeErr)
 		}
 	}
 	client := http.Client{Timeout: time.Second}
@@ -178,11 +178,11 @@ func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root
 		deadline := time.Now().Add(time.Minute)
 		var last string
 		for ctx.Err() == nil && time.Now().Before(deadline) {
-			req, err := http.NewRequestWithContext(ctx, "GET", "http://"+addr+"/products", nil)
-			if err != nil {
-				t.Fatal(err)
+			req, requestErr := http.NewRequestWithContext(ctx, "GET", "http://"+addr+"/products", nil)
+			if requestErr != nil {
+				t.Fatal(requestErr)
 			}
-			if resp, err := client.Do(req); err == nil {
+			if resp, responseErr := client.Do(req); responseErr == nil {
 				data, readErr := io.ReadAll(resp.Body)
 				if closeErr := resp.Body.Close(); closeErr != nil {
 					t.Error(closeErr)

@@ -200,8 +200,7 @@ changes and link to it from the other relevant documents.
   Show public imports, a runnable example, expected results and recovery.
   A reader should be able to finish without opening a study or test file.
 - **Verification** belongs beside the implementation in executable tests.
-  Declare required suites in `tools/testlog/contracts.txt` and regenerate
-  `VERIFICATION_MATRIX.md`. Use `CORRECTNESS.md` for reusable verification techniques.
+  Declare required suites in `tools/testlog/contracts.txt`. Use `CORRECTNESS.md` for reusable verification techniques.
 - **Research** goes in `docs/research/<topic>.md` when measurements,
   fault experiments or rejected designs need a longer explanation. Link
   the result from the existing study or decision. Preserve existing anchors

@@ -248,7 +248,7 @@ func TestSQLiteFixture(t *testing.T) {
 	t.Run("unseeded", checkSQLiteTemplate)
 	t.Run("failed setup", checkSQLiteRetry)
 	var calls atomic.Int32
-	fixture := testdb.SQLiteFixture(func(t testing.TB, db *sql.DB) int {
+	fixture := testdb.SQLiteFixture(t, func(t testing.TB, db *sql.DB) int {
 		calls.Add(1)
 		if _, err := db.ExecContext(t.Context(), "INSERT INTO items VALUES (41)"); err != nil {
 			t.Fatal(err)
@@ -260,6 +260,9 @@ func TestSQLiteFixture(t *testing.T) {
 		return 41
 	}, migrations)
 
+	if calls.Load() != 1 {
+		t.Fatal("parent did not seed before cloning")
+	}
 	check := func(t *testing.T) {
 		db, id := fixture(t)
 		if id != 41 {
@@ -283,7 +286,7 @@ func TestSQLiteFixture(t *testing.T) {
 			})
 		}
 	})
-	// The test that built the fixture and its temporary directory are gone.
+	// A later clone must still see the original rows.
 	t.Run("later", check)
 	if calls.Load() != 1 {
 		t.Fatal("seed calls", calls.Load())
@@ -292,7 +295,7 @@ func TestSQLiteFixture(t *testing.T) {
 
 func checkSQLiteTemplate(t *testing.T) {
 	files := fstest.MapFS{"001_items.sql": migrations["001_items.sql"]}
-	open := testdb.SQLiteTemplate(files)
+	open := testdb.LazySQLiteTemplate(files)
 	// A template takes its snapshot on first use, even when declared at init.
 	files["002_orders.sql"] = migrations["002_orders.sql"]
 	var path string
@@ -323,7 +326,7 @@ func checkSQLiteTemplate(t *testing.T) {
 		}
 	}
 	check(t, open(t), 1)
-	check(t, testdb.SQLiteTemplate(files)(t), 2)
+	check(t, testdb.SQLiteTemplate(t, files)(t), 2)
 	check(t, testdb.SQLite(t, files), 2)
 }
 
@@ -331,7 +334,7 @@ func checkSQLiteRetry(t *testing.T) {
 	var failed *sql.DB
 	var path string
 	const stop = "seed interrupted"
-	open := testdb.SQLiteFixture(func(t testing.TB, db *sql.DB) int {
+	open := testdb.LazySQLiteFixture(func(t testing.TB, db *sql.DB) int {
 		if failed == nil {
 			failed, path = db, testdb.SQLitePath(t, db)
 			panic(stop)
@@ -355,5 +358,19 @@ func checkSQLiteRetry(t *testing.T) {
 	db, value := open(t)
 	if err := db.PingContext(t.Context()); err != nil || value != 42 {
 		t.Fatalf("retry returned %d, error %v", value, err)
+	}
+}
+
+func TestSQLiteTx(t *testing.T) {
+	db := testdb.SQLite(t, migrations)
+	t.Run("write", func(t *testing.T) {
+		tx := testdb.SQLiteTx(t, db)
+		if _, err := tx.ExecContext(t.Context(), "INSERT INTO items VALUES (42)"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	var n int
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM items").Scan(&n); err != nil || n != 0 {
+		t.Fatal(n, err)
 	}
 }

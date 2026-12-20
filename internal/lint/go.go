@@ -21,17 +21,21 @@ type Source struct {
 	MisplacedController bool
 }
 
+// Diagnostic keeps analysis drivers out of the runtime view compiler.
+type Diagnostic struct {
+	Message     string
+	Pos, NilEnd token.Pos
+}
+
 type checker struct {
-	file     *ast.File
-	info     *types.Info
-	files    *token.FileSet
-	path     string
-	problems []error
+	file  *ast.File
+	info  *types.Info
+	files *token.FileSet
+	emit  func(Diagnostic)
 }
 
 func (c *checker) report(pos token.Pos, message string) {
-	p := c.files.PositionFor(pos, false)
-	c.problems = append(c.problems, fmt.Errorf("%s:%d:%d: %s", c.path, p.Line, p.Column, message))
+	c.emit(Diagnostic{Pos: pos, Message: message})
 }
 
 // Check keeps syntax diagnostics available for test files, incomplete editor
@@ -39,6 +43,21 @@ func (c *checker) report(pos token.Pos, message string) {
 func (src Source) Check(domain bool) error {
 	if src.File == nil || src.Info == nil {
 		src.Files = token.NewFileSet()
+	}
+	var problems []error
+	err := src.Analyze(domain, func(d Diagnostic) {
+		p := src.Files.PositionFor(d.Pos, false)
+		problems = append(problems, fmt.Errorf("%s:%d:%d: %s", src.Path, p.Line, p.Column, d.Message))
+	})
+	return errors.Join(append(problems, err)...)
+}
+
+// Analyze reports at token positions for editor and vet integrations.
+func (src Source) Analyze(domain bool, emit func(Diagnostic)) error {
+	if src.File == nil || src.Info == nil {
+		if src.Files == nil {
+			src.Files = token.NewFileSet()
+		}
 		file, err := parser.ParseFile(src.Files, src.Path, src.Data, parser.SkipObjectResolution|parser.ParseComments)
 		if err != nil {
 			return err
@@ -48,13 +67,14 @@ func (src Source) Check(domain bool) error {
 	if strings.HasSuffix(src.Path, "_test.go") {
 		return nil
 	}
-	c := checker{file: src.File, files: src.Files, info: src.Info, path: src.Path}
+	c := checker{file: src.File, files: src.Files, info: src.Info, emit: emit}
 	pkg := src.File.Name.Name
+	src.Filename = filepath.ToSlash(strings.ReplaceAll(src.Filename, `\`, "/"))
 	c.controllers(src.Filename, src.MisplacedController)
 	c.channels(src.Filename)
 	// Editors may send just "query.go" from inside web/controllers/rooms.
 	rolePath := src.Path
-	if i := strings.LastIndex(filepath.ToSlash(src.Filename), "/web/"); i >= 0 {
+	if i := strings.LastIndex(src.Filename, "/web/"); i >= 0 {
 		rolePath = src.Filename[i+1:]
 	}
 	if matchesRole(rolePath, pkg, webRole) {
@@ -64,5 +84,11 @@ func (src Source) Check(domain bool) error {
 		c.domain()
 	}
 	c.calls(matchesRole(rolePath, pkg, viewRole))
-	return errors.Join(c.problems...)
+	if c.info != nil {
+		c.generated(src.Filename)
+		c.validation()
+		c.filters()
+		c.pathComparisons()
+	}
+	return nil
 }

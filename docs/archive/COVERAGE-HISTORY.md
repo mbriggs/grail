@@ -608,7 +608,7 @@ includes retention and cache costs under sustained load.
 
 ### Earlier platform checks
 
-The [build matrix](../../.github/workflows/verify.yml) was exercised locally on
+The [build matrix](../../tools/verify/tiers.go) was exercised locally on
 macOS. Go 1.27.0 passed the race suite including the SQLite example. Grail and freshly generated
 PostgreSQL and SQLite apps rejected a forced Go 1.26.11 toolchain.
 Grail and its examples cross-built for Windows amd64 and passed golangci-lint
@@ -2579,7 +2579,7 @@ and package-local revision functions. The benchmark (`PG/chat/reads_test.go`)
 resumes a fresh session through a local PostgreSQL pool. Across three
 2,000-iteration runs on Go 1.27.3 darwin/arm64, median time went from
 41.8 to 19.3 µs, bytes per lookup from 9,168 to 4,311 and allocations
-from 110 to 36. Three `bin/bench-compile chat` runs each gave medians of
+from 110 to 36. Three chat compilation runs each gave medians of
 4.648 and 4.637 seconds with overlapping ranges. The archive grew from
 206,984,884 to 207,665,718 bytes (0.33%). These measurements exclude
 activity refresh, remote latency and cache hits in the upstream app.
@@ -4162,7 +4162,7 @@ would transfer to the next sibling. An empty profile exposed one removed
 Campfire connection callback independently of which tests ran.
 
 
-[The inventory](../../tools/testlog/required.txt) includes the Go replays of
+[The inventory](../../tools/testlog/contracts.txt) includes the Go replays of
 the [formal studies](../formal.md), the fresh application test on both
 engines, the verification tools and database isolation. The
 [package check](../../tools/testlog/inventory_test.go) also rejects
@@ -5686,7 +5686,7 @@ orders the next acceptance tests.
 
 Run the root suite with GRAIL_TEST_URL pointing to a disposable PostgreSQL cluster. The root suite includes the SQLite example. Include vet, race checks, regenerated-source checks and adversarial integration cases for changed boundaries.
 
-[Reference CI](../../.github/workflows/reference.yml) uses a [frozen bundle](../../tools/reference/Gemfile)
+[Reference CI](../../tools/testlog/references.txt) uses a [frozen bundle](../../tools/reference/Gemfile)
 with Active Support loaded from the sibling checkout. The [continuation
 comparison](../../job/continuation_test.go) also loads Active Model from that checkout.
 To reproduce the bundle locally with the same sibling layout, run

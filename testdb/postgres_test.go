@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/testdb"
 )
 
@@ -102,6 +103,25 @@ func TestPostgresFixture(t *testing.T) {
 	raw := os.Getenv("GRAIL_TEST_URL")
 	if raw == "" {
 		t.Skip("set GRAIL_TEST_URL for PostgreSQL integration tests")
+	}
+	open := testdb.PostgresTemplate(t, raw, migrations)
+	clone := open(t)
+	for _, single := range []bool{false, true} {
+		plan := testdb.PostgresReadPlan(t, clone, func(db record.DB) error {
+			const q = "SELECT id FROM items WHERE id=$1"
+			if single {
+				var id int
+				return db.QueryRow(t.Context(), q, 1).Scan(&id)
+			}
+			rows, err := db.Query(t.Context(), q, 1)
+			if rows != nil {
+				rows.Close()
+			}
+			return err
+		})
+		if !strings.Contains(plan, "items") {
+			t.Fatal(plan)
+		}
 	}
 	seeds := 0
 	fixture := testdb.PostgresFixture(t, raw, func(t testing.TB, db *pgxpool.Pool) int {

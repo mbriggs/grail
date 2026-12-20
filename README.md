@@ -5,7 +5,7 @@ generates typed records from SQL, checks templates at startup and lets
 you enqueue work in the same transaction as a record change.
 
 Grail is pre-release. Use Go 1.27.5 or newer on macOS or Linux.
-CI tests that baseline. Grail uses `encoding/json/v2` with strict input
+The local Linux verifier tests that baseline. Grail uses `encoding/json/v2` with strict input
 decoding and [compatibility options](DECISIONS.md#json) for stored values.
 
 The checkout uses `go.work` for four independent example modules. Run
@@ -62,6 +62,6 @@ Try [Stockroom](examples/store/README.md) for subscriptions and restock mail,
 [Campfire](examples/campfire/README.md) for SQLite chat or
 [SQLite inventory](examples/sqlite/README.md) for embedded workflows.
 
-Run `bin/verify` for the required simulations or `bin/verify full` for
-the local verification suite. See [correctness](CORRECTNESS.md),
+Verify locally with `bin/verify` while editing and `bin/verify full` before committing.
+Run `bin/verify deep` for stress and compatibility checks and `bin/verify release` from a clean checkout. See [correctness](CORRECTNESS.md),
 [design](DESIGN.md), [coverage](VERIFICATION_MATRIX.md) and the [roadmap](docs/roadmap.md).

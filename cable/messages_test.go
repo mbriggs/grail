@@ -362,7 +362,7 @@ func TestSQLiteLargeBroadcast(t *testing.T) {
 		batch[i] = cable.Broadcast{Topic: key, Payload: payload}
 		want[key] = append(want[key], payload)
 	}
-	batch = append(batch, cable.Broadcast{Topic: "last"})
+	batch = append(batch, cable.Broadcast{Topic: "last"}) //nolint:makezero // Fill every entry before appending the rejected broadcast.
 	_, err = db.ExecContext(ctx, `CREATE TRIGGER reject_last BEFORE INSERT ON grail_cable_messages
  WHEN NEW.topic='last' BEGIN SELECT RAISE(ABORT,'last insert rejected'); END`)
 	check(t, err)

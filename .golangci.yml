@@ -5,6 +5,12 @@ linters:
     - depguard
     - errcheck
     - errorlint
+    - nilnil
+    - containedctx
+    - fatcontext
+    - makezero
+    - bidichk
+    - gocritic
     - nilerr
     - rowserrcheck
     - sqlclosecheck
@@ -20,6 +26,12 @@ linters:
     - bodyclose
     - durationcheck
   settings:
+    gocritic:
+      disable-all: true
+      settings:
+        rangeValCopy:
+          sizeThreshold: 512
+      enabled-checks: [appendAssign, dupBranchBody, dupSubExpr, badCond, evalOrder, rangeValCopy]
     depguard:
       rules:
         jobs:
@@ -47,6 +59,12 @@ linters:
     forbidigo:
       analyze-types: true
       forbid:
+        - pattern: '(^|\.)CombinedOutput$'
+          pkg: '^os/exec$'
+          msg: Keep command diagnostics separate from machine-readable stdout
+        - pattern: '^http\.(Get|Post|DefaultClient)$'
+          pkg: '^net/http$'
+          msg: Use a configured client with a request context
         - pattern: '^pgx\.RowTo(AddrOf)?StructByPos$'
           pkg: '^github\.com/jackc/pgx/v5$'
           msg: Use explicit Scan destinations or column names so field alignment cannot change query results
@@ -56,6 +74,16 @@ linters:
       checks: ["SA*", "S*", "ST*"]
   exclusions:
     rules:
+      - linters: [forbidigo]
+        path: '_test\.go$'
+        text: 'configured client|machine-readable stdout'
+      # Filters return nil to continue. Tests also exercise optional callbacks.
+      - linters: [nilnil]
+        path: '(_test\.go$|^examples/campfire/web/controllers/)'
+      # Test teardown must close the process-wide HTTP transport.
+      - linters: [forbidigo]
+        path: '^internal/testcases/leaks\.go$'
+        source: 'http.DefaultClient.CloseIdleConnections'
       # The account ID is the public channel revocation identifier.
       - linters: [depguard]
         path: '^examples/campfire/accounts/authentication\.go$'

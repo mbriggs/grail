@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -289,7 +290,7 @@ func FuzzArguments(f *testing.F) {
 			return
 		}
 		_, err := marshalPayload(raw)
-		if errors.Is(err, ErrSerialization) != strings.ContainsRune(raw, 0) {
+		if errors.Is(err, ErrSerialization) != (!utf8.ValidString(raw) || strings.ContainsRune(raw, 0)) {
 			t.Fatalf("JSONB string %q: %v", raw, err)
 		}
 		var ref personRef

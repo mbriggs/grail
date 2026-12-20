@@ -6,13 +6,6 @@ type version struct {
 	present bool
 }
 
-func (v version) bytes() []byte {
-	if !v.present {
-		return nil
-	}
-	return []byte(v.value)
-}
-
 // Versioned associates a revision with a single value in a bulk write.
 type Versioned[T any] struct {
 	Value   T

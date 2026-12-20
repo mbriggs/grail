@@ -1,4 +1,4 @@
-package main
+package testlog
 
 import (
 	_ "embed"
@@ -8,14 +8,44 @@ import (
 	"strings"
 )
 
-// Keep the whole-suite requirement list out of argv and the environment.
-// The full inventory can exceed a process's single-argument limit.
-//
-//go:embed required.txt
-var standaloneTests string
+// Suites derives the runtime obligations from the reviewed contracts.
+func Suites() map[string][]string {
+	result := map[string][]string{}
+	seen := map[testKey]bool{}
+	for line := range strings.Lines(contracts) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		for _, field := range fields[1:] {
+			role, names, ok := strings.Cut(field, "=")
+			if !ok || role == "formal" {
+				continue
+			}
+			for entry := range strings.SplitSeq(names, ",") {
+				k := contractTest(fields[0], entry)
+				if !seen[k] {
+					result[k.Package] = append(result[k.Package], k.Test)
+					seen[k] = true
+				}
+			}
+		}
+	}
+	return result
+}
+
+func standalone() string {
+	var names []string
+	for pkg, tests := range Suites() {
+		for _, test := range tests {
+			names = append(names, pkg+"."+test)
+		}
+	}
+	return strings.Join(names, " ")
+}
 
 // Reference counts alone cannot tell whether a specific Campfire workflow
-// ran. Require each mapped counterpart, including tests outside required.txt.
+// ran. Require each mapped counterpart, including tests outside the contract suites.
 //
 //go:embed testdata/campfire-reference.txt
 var campfireReferences string
@@ -47,17 +77,24 @@ func browserTest(name string) bool {
 //go:embed references.txt
 var references string
 
-// Cross-engine runs use the same reference requirements as Chromium, including
+// Browsers lists cross-engine tests. They use the same reference requirements as Chromium, including
 // the live Rails client on the two WebSocket tests.
-//
-//go:embed browsers.txt
-var browserTargets string
+func Browsers() []string {
+	var names []string
+	for line := range strings.Lines(references) {
+		fields := strings.Fields(line)
+		if len(fields) > 0 && slices.Contains(fields, "cross") {
+			names = append(names, fields[0])
+		}
+	}
+	return names
+}
 
 func (req *requirements) requireBrowsers() {
 	all := requirements{required: make(map[testKey]bool)}
 	all.requireReferences(true)
 	req.references = make(map[referenceUse]bool)
-	for target := range strings.FieldsSeq(browserTargets) {
+	for _, target := range Browsers() {
 		pkg, name, _ := strings.Cut(target, ".")
 		key := testKey{"github.com/mbriggs/grail/" + pkg, name}
 		req.required[key] = true
@@ -94,6 +131,9 @@ func (req *requirements) requireReferences(browser bool) {
 		}
 		key := testKey{"github.com/mbriggs/grail/" + pkg, name}
 		for _, variable := range fields[1:] {
+			if variable == "cross" {
+				continue
+			}
 			// TestNewApp always runs, with browser subtests when configured.
 			if !browser && variable == "GRAIL_PLAYWRIGHT" {
 				continue

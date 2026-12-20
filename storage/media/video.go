@@ -109,8 +109,8 @@ func prepareVideo(ctx context.Context, path, dir, media string) (Result, error) 
 }
 
 func convert(ctx context.Context, path, output string, plan []string) (*os.File, error) {
-	args := append(plan, "-threads", "2", "-movflags", "+faststart", "-fs", strconv.Itoa(maxBytes), output)
-	if err := run(ctx, "ffmpeg", path, nil, 0, args...); err != nil {
+	plan = append(plan, "-threads", "2", "-movflags", "+faststart", "-fs", strconv.Itoa(maxBytes), output)
+	if err := run(ctx, "ffmpeg", path, nil, 0, plan...); err != nil {
 		return nil, err
 	}
 	info, err := os.Stat(output)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"github.com/mbriggs/grail/internal/testcases"
 	"testing"
 
 	"github.com/mbriggs/grail/schema"
@@ -12,7 +13,7 @@ import (
 )
 
 func TestInspectCancellation(t *testing.T) {
-	t.Run("SQLite", func(t *testing.T) {
+	testcases.RunEngines(t, postgresInspection, func(t *testing.T) {
 		db, err := sql.Open("sqlite", ":memory:")
 		if err != nil {
 			t.Fatal(err)

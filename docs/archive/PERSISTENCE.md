@@ -463,7 +463,7 @@ path. Never inspect rendered SQL to infer a predicate or discard scope
 to simplify a write.
 
 Baseline on Go 1.27.3 darwin/arm64, Apple M5 Pro, GOMAXPROCS=3, after
-b56778a. One [Campfire compile](../../bin/bench-compile) took 7.49 s and produced
+b56778a. One [Campfire compile](../../tools/verify/bench.go) took 7.49 s and produced
 230,197,534 archive bytes and 447,415 symbols. Three 300 ms runs of
 [BenchmarkQuery](../../arel/benchmark_test.go) took 283–291 ns and 664 B in 22
 allocations to compose, 722–728 ns and 1,568 B in 34 allocations including
@@ -626,7 +626,7 @@ handling time. The experiment excluded the generator implementation.
 | Campfire chat | 177 | 192,520,360 → 195,692,906 | 4,656 → 4,642 ms |
 
 Five alternating warm dependency compiles per variant with Go 1.27.3,
-six Go processors and the bin/bench-compile flags on M5 Pro. These
+six Go processors and the original compiler flags on M5 Pro. These
 measure the application packages. Timing ranges overlap. No production
 caller changed. The tests exercised these paths separately.
 
@@ -872,7 +872,7 @@ return page.Message.Load(ctx, tx, Messages.Find)
 ```
 
 The following runs used Go 1.27.3 on an Apple M5 Pro and three processors.
-The baseline is de69130. Timings use three runs of `bin/bench-compile`.
+The baseline is de69130. Timings use three compiler runs.
 They overlap, so treat the difference as noise.
 
 | Campfire chat | Before | After |

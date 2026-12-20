@@ -3,6 +3,7 @@ package record_test
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/stdlib"
@@ -18,8 +19,11 @@ func TestLookupScopeValidation(t *testing.T) {
 	title := arel.TextColumn[*book]("title")
 	id := arel.Column[*book, int]("id")
 	byID := q.Where(id.Eq(1))
+	if statement, _, err := record.From[book]("", "books").ForShare().SQL(); err != nil || !strings.HasSuffix(statement, " FOR SHARE") {
+		t.Fatalf("missing read lock: %q %v", statement, err)
+	}
 	for _, match := range []arel.Scope[*book]{
-		nil, q, q.CreateWith(title.Set("title")), byID.Limit(1), byID.Offset(2), byID.ForUpdate(), byID.Distinct(), byID.Where(id.Eq(2)),
+		nil, q, q.CreateWith(title.Set("title")), byID.Limit(1), byID.Offset(2), byID.ForUpdate(), byID.ForShare(), byID.Distinct(), byID.Where(id.Eq(2)),
 		q.Where(id.Eq(1).And(title.Like("x%"))), q.Where(title.Like("x%").And(id.Eq(1))), q.Where(id.Eq(1).Or(id.Eq(2))),
 		q.Where(title.Eq("x").Not()), q.Where(title.Lower().Eq("x")), q.Where(id.Eq(1).And(id.Eq(2))),
 		byID.Join(arel.Cross[*book](q)), arel.From[*book]("", "other").Where(id.Eq(1)),

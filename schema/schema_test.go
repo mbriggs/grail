@@ -152,7 +152,7 @@ func TestExpressionCollationMetadata(t *testing.T) {
 	t.Fatal("missing table")
 }
 
-func TestPostgresInspectCancellation(t *testing.T) {
+func postgresInspection(t *testing.T) {
 
 	db := testdb.Postgres(t)
 	if _, err := db.Exec(t.Context(), "CREATE TABLE widgets(id INTEGER PRIMARY KEY)"); err != nil {

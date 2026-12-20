@@ -134,7 +134,7 @@ func (v Values[T]) encode(value T) ([]byte, error) {
 			payload = compressed
 		}
 	}
-	return append(header, payload...), nil
+	return append(header, payload...), nil //nolint:makezero // Reserve the fixed wire header before appending the payload.
 }
 
 func compressor(c Compressor) Compressor {

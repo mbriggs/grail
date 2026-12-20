@@ -203,13 +203,7 @@ func recordBinding(source, field reflect.StructField, name, label, kind string, 
 			return bindField(f, col, label, "decimal", strconv.FormatFloat(v, 'g', -1, 64), v)
 		})
 	case reflect.TypeFor[string]():
-		text := Text[any]
-		if kind == "textarea" {
-			text = TextArea[any]
-		} else if kind == "email" {
-			text = Email[any]
-		}
-		return recordControl(name, label, kind, source.Index[0], i, nullable, text)
+		return recordText(name, label, kind, source.Index[0], i, nullable)
 	case reflect.TypeFor[int32]():
 		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[any, int32])
 	case reflect.TypeFor[int64]():
@@ -302,4 +296,14 @@ func optionalControl[V recordScalar](name, label, kind string, src, dst int) (mo
 		}
 		*target = &value
 	}
+}
+
+func recordText(name, label, kind string, src, i int, nullable bool) (model.Attribute[any], func(*Form[any], reflect.Value, reflect.Value)) {
+	text := Text[any]
+	if kind == "textarea" {
+		text = TextArea[any]
+	} else if kind == "email" {
+		text = Email[any]
+	}
+	return recordControl(name, label, kind, src, i, nullable, text)
 }

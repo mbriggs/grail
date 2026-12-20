@@ -271,8 +271,8 @@ and binary sizes above describe the original measurement at `2bd8d0a0`.
 
 Count tracked Go lines outside tests and testdata, including separate
 commands. The root executable excludes the port’s standalone worker.
-Use Go 1.27.5 on darwin/arm64 with `GOMAXPROCS=3`. Run
-`GRAIL_BENCH_RUNS=3 bin/bench-compile chat` for each chat package. For the
+Use Go 1.27.5 on darwin/arm64 with `GOMAXPROCS=3`. Compile each
+chat package three times. For the
 prototype, pass the compiler an `-embedcfg` built from the invitation
 templates in `go list -json`. The compiler reads warm
 dependencies, including the port’s separate accounts archive.

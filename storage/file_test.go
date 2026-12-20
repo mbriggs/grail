@@ -9,6 +9,8 @@ import (
 	"image/png"
 	"os"
 	"testing"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestPreview(t *testing.T) {
@@ -201,4 +203,16 @@ func TestAnimatedWebPAlpha(t *testing.T) {
 	if a>>8 != 128 || r <= g || r <= b {
 		t.Fatal(r, g, b, a)
 	}
+}
+
+func TestOddAnimation(t *testing.T) {
+	testcases.Corpus(t, "testdata/odd.webp", 1024, func(t *testing.T, data []byte) {
+		img, err := DecodeImage(data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if img.Bounds() != image.Rect(0, 0, 17, 9) {
+			t.Fatal(img.Bounds())
+		}
+	})
 }

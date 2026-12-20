@@ -27,6 +27,24 @@ call `testapp.Database(t)` to get a new database with the shop's embedded
 migrations applied. You can call it from any test package in the app.
 Changing the working directory has no effect on which migrations run.
 
+## Choose an engine
+
+| Operation | PostgreSQL | SQLite |
+| --- | --- | --- |
+| Fresh database | `Postgres(t, url, migrations)` | `SQLite(t, migrations)` |
+| Clone a schema | `PostgresTemplate(t, url, migrations)` | `SQLiteTemplate(t, migrations)` |
+| Clone seeded data | `PostgresFixture(t, url, seed, migrations)` | `SQLiteFixture(t, seed, migrations)` |
+| Roll back at cleanup | `PostgresTx(t, url)` | `SQLiteTx(t, db)` |
+| Measure statements | `PostgresQueries(t, db)` | `SQLiteQueries(t, db)` |
+| Read SQL text | `PostgresStatements(t, db)` | `SQLiteStatements(t, db)` |
+| Explain a read | `PostgresReadPlan(t, db, read)` | `SQLiteReadPlan(t, db, read)` |
+
+Both query helpers return a pool and a counter. Call `count()` to drain
+the count as an `int64` or `count(3)` to enforce a three-statement limit.
+Create templates and fixtures in the parent test. Package-level SQLite
+initializers can use `LazySQLiteTemplate` and `LazySQLiteFixture` to defer
+setup until the first test.
+
 ## PostgreSQL
 
 Set `GRAIL_APP_TEST_URL` to a direct URL on a dedicated test server.
@@ -58,7 +76,7 @@ another connection needs the private database from the mail example.
 ## SQLite
 
 The generated helper registers the SQLite driver and creates a
-`testdb.SQLiteTemplate(database.Migrations)`. The first call in each
+`testdb.LazySQLiteTemplate(database.Migrations)`. The first call in each
 test process runs the migrations. Each call, including the first, returns
 a `*sql.DB` backed by its own temporary copy. Changes in one copy
 never reach the others.
@@ -285,7 +303,7 @@ Each call opens a private database. The test can commit changes, open
 another connection or run a worker without changing the next test's data.
 
 ```go
-var catalog = testdb.SQLiteFixture(func(t testing.TB, db *sql.DB) string {
+var catalog = testdb.LazySQLiteFixture(func(t testing.TB, db *sql.DB) string {
     if _, err := db.Exec("CREATE TABLE products(name TEXT PRIMARY KEY); INSERT INTO products VALUES ('Hat')"); err != nil {
         t.Fatal(err)
     }

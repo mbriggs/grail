@@ -9,9 +9,11 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/mbriggs/grail/internal/sim"
+	"github.com/mbriggs/grail/internal/testcases"
 	fixtures "github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	queues "github.com/mbriggs/grail/job/sqlite"
@@ -187,31 +189,60 @@ func TestCapacitySchedule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, open := range map[string]func(*testing.T) capacityStore{"postgres": postgresCapacity, "sqlite": sqliteCapacity} {
-		t.Run(name, func(t *testing.T) {
-			store := open(t)
-			for _, prefix := range []string{"111", "112", "121", "122", "211", "212", "221", "222"} {
-				store.trace(t, prefix+"PPP")
-				store.trace(t, prefix+"FRPPP")
+	run := func(t *testing.T, store capacityStore) {
+		for _, prefix := range []string{"111", "112", "121", "122", "211", "212", "221", "222"} {
+			store.trace(t, prefix+"PPP")
+			store.trace(t, prefix+"FRPPP")
+		}
+		store.trace(t, "1F2RPP")
+		store.trace(t, "221FPRPP")
+		for _, trace := range []string{"3332P", "1113"} {
+			if err := store.replay(t.Context(), []byte(trace)); err != nil {
+				t.Error(err)
 			}
-			store.trace(t, "1F2RPP")
-			store.trace(t, "221FPRPP")
-			for _, trace := range []string{"3332P", "1113"} {
-				if err := store.replay(t.Context(), []byte(trace)); err != nil {
-					t.Error(err)
-				}
+		}
+		for _, seed := range seeds {
+			ops := sim.Schedule(seed, 50, func(r *rand.Rand) byte { return "123PPFR"[r.IntN(7)] })
+			if replayErr := store.replay(t.Context(), ops); replayErr != nil {
+				kind, _, _ := strings.Cut(replayErr.Error(), ":")
+				short := sim.Shrink(ops, func(candidate []byte) bool {
+					err := store.replay(t.Context(), candidate)
+					return err != nil && strings.HasPrefix(err.Error(), kind+":")
+				})
+				t.Fatalf("GRAIL_SIM_SEED=%d minimal=%q: %v", seed, short, replayErr)
 			}
-			for _, seed := range seeds {
-				ops := sim.Schedule(seed, 50, func(r *rand.Rand) byte { return "123PPFR"[r.IntN(7)] })
-				if replayErr := store.replay(t.Context(), ops); replayErr != nil {
-					kind, _, _ := strings.Cut(replayErr.Error(), ":")
-					short := sim.Shrink(ops, func(candidate []byte) bool {
-						err := store.replay(t.Context(), candidate)
-						return err != nil && strings.HasPrefix(err.Error(), kind+":")
-					})
-					t.Fatalf("GRAIL_SIM_SEED=%d minimal=%q: %v", seed, short, replayErr)
-				}
-			}
-		})
+		}
 	}
+	testcases.RunEngines(t, func(t *testing.T) { run(t, postgresCapacity(t)) }, func(t *testing.T) { run(t, sqliteCapacity(t)) })
+}
+
+func TestCapacityActors(t *testing.T) {
+	run := func(t *testing.T, q capacityStore) {
+		var seen [6]atomic.Int32
+		perform := func(ctx context.Context, _ int64, n int) error {
+			if n < 0 || n >= len(seen) || seen[n].Add(1) != 1 {
+				return fmt.Errorf("duplicate or invalid delivery %d", n)
+			}
+			return nil
+		}
+		actors := sim.Actors{Do: func(ctx context.Context, s sim.Step) error {
+			if s.Round == 0 {
+				return q.enqueue(ctx, s.Actor, job.Options{Concurrency: job.Concurrency{Key: "shared", Limit: int32(1 + s.Actor%3)}})
+			}
+			_, err := q.run(ctx, perform)
+			return err
+		}}
+		if err := actors.Replay(t.Context(), len(seen), 7); err != nil {
+			t.Fatal(err)
+		}
+		for i := range seen {
+			if seen[i].Load() != 1 {
+				t.Fatal("missing delivery", i)
+			}
+		}
+		if stats, err := q.stats(t.Context()); err != nil || stats != (job.Stats{}) {
+			t.Fatal(stats, err)
+		}
+	}
+	testcases.RunEngines(t, func(t *testing.T) { run(t, postgresCapacity(t)) }, func(t *testing.T) { run(t, sqliteCapacity(t)) })
 }

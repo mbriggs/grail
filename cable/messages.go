@@ -159,7 +159,7 @@ type Stream struct {
 
 // Subscription has a single consumer. Close may run concurrently with Next.
 type Subscription struct {
-	lifetime context.Context
+	lifetime context.Context //nolint:containedctx // This object owns the lifetime of one operation.
 	listener *Listener
 	signals  <-chan struct{}
 	stop     func()

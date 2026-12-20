@@ -1,6 +1,10 @@
 package view
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/mbriggs/grail/internal/testcases"
+)
 
 func TestFormat(t *testing.T) {
 	for _, tt := range []struct{ name, src, want string }{
@@ -65,8 +69,6 @@ func FuzzFormat(f *testing.F) {
 			return
 		}
 		again, err := Format("test.grail", got)
-		if err != nil || again != got {
-			t.Fatalf("second pass: %v\n%q => %q", err, got, again)
-		}
+		testcases.RoundTrip(t, got, again, err)
 	})
 }

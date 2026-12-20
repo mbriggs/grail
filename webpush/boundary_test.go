@@ -2,6 +2,8 @@ package webpush
 
 import (
 	"testing"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func FuzzEndpointRoundTrip(f *testing.F) {
@@ -16,8 +18,9 @@ func FuzzEndpointRoundTrip(f *testing.F) {
 			t.Fatal("invalid endpoint accepted")
 		}
 		v, err := parseEndpoint(u.String())
-		if err != nil || u.Host != v.Host || u.RequestURI() != v.RequestURI() {
-			t.Fatal("endpoint changed on serialization")
+		if err != nil {
+			t.Fatal(err)
 		}
+		testcases.RoundTrip(t, [2]string{u.Host, u.RequestURI()}, [2]string{v.Host, v.RequestURI()}, err)
 	})
 }

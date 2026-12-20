@@ -50,7 +50,7 @@ func restartSources(barrier string) []fs.FS {
 	}}
 }
 
-type migrationProgress struct{ ctx context.Context }
+type migrationProgress struct{ ctx context.Context } //nolint:containedctx // This object owns the lifetime of one operation.
 
 func (p migrationProgress) Write(b []byte) (int, error) {
 	if bytes.Contains(b, []byte("2_change.sql")) {

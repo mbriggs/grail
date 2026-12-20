@@ -1,4 +1,4 @@
-package main
+package testlog
 
 import (
 	"bytes"
@@ -282,7 +282,7 @@ func TestFuzzDiscovery(t *testing.T) {
 			}
 		}
 		var out bytes.Buffer
-		if code := run([]string{"-fuzz-count"}, strings.NewReader(warmup+calls+more), &out, io.Discard); code != 0 || out.String() != "13\n" {
+		if code := Run([]string{"-fuzz-count"}, strings.NewReader(warmup+calls+more), &out, io.Discard); code != 0 || out.String() != "13\n" {
 			t.Fatalf("expected 13 mutations, got %q, exit status %d", out.String(), code)
 		}
 	})
@@ -311,10 +311,10 @@ func TestCommandModes(t *testing.T) {
 	if err := closed.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if code := run(nil, strings.NewReader(`{"Action":"output","Package":"p","Output":"PASS output"}`+"\n"+ok), io.Discard, closed); code != 1 {
+	if code := Run(nil, strings.NewReader(`{"Action":"output","Package":"p","Output":"PASS output"}`+"\n"+ok), io.Discard, closed); code != 1 {
 		t.Fatalf("wrote to a closed diagnostic stream, exit status %d", code)
 	}
-	if code := run([]string{"-list-fuzz"}, strings.NewReader(targets), closed, io.Discard); code != 1 {
+	if code := Run([]string{"-list-fuzz"}, strings.NewReader(targets), closed, io.Discard); code != 1 {
 		t.Fatalf("wrote to a closed target list, exit status %d", code)
 	}
 	for _, tc := range []struct {
@@ -334,7 +334,7 @@ func TestCommandModes(t *testing.T) {
 		{"-unknown", ok, "flag provided", 2},
 	} {
 		var out, log bytes.Buffer
-		code := run(strings.Fields(tc.args), strings.NewReader(tc.input), &out, &log)
+		code := Run(strings.Fields(tc.args), strings.NewReader(tc.input), &out, &log)
 		if code != tc.code || !strings.Contains(out.String()+log.String(), tc.want) {
 			t.Errorf("%q: %d %s %s", tc.args, code, out.String(), log.String())
 		}
@@ -344,8 +344,8 @@ func TestCommandModes(t *testing.T) {
 func checkBrowserReferences(t *testing.T) {
 	cross := requirements{repeat: 1, required: map[testKey]bool{}}
 	cross.requireBrowsers()
-	if len(cross.required) < 18 || len(cross.required) != len(strings.Fields(browserTargets)) {
-		t.Fatalf("browsers.txt needs at least 18 distinct tests, got %d", len(cross.required))
+	if len(cross.required) < 18 || len(cross.required) != len(Browsers()) {
+		t.Fatalf("references.txt needs at least 18 distinct tests, got %d", len(cross.required))
 	}
 	for _, browser := range []bool{false, true} {
 		req := requirements{repeat: 1, required: make(map[testKey]bool)}
@@ -400,5 +400,41 @@ func checkBrowserReferences(t *testing.T) {
 				c.comparisons[use] = 1
 			}
 		}
+	}
+}
+
+func TestQuiet(t *testing.T) {
+	const events = `{"Package":"p","Test":"TestOne","Action":"pass"}
+{"Package":"p","Action":"output","Output":"ok  p 0.12s\n"}
+{"Package":"p","Action":"pass"}
+`
+	var out bytes.Buffer
+	if Run([]string{"-quiet", "-require", "p.TestOne"}, strings.NewReader(events), &out, &out) != 0 || out.String() != "1 required tests passed per run, 1 run(s)\n" {
+		t.Fatal(out.String())
+	}
+	out.Reset()
+	failed := events + `{"Action":"output","Package":"q","Output":"-test.shuffle 73\n"}
+{"Package":"q","Test":"TestTwo","Action":"run"}
+{"Package":"q","Action":"build-output","Output":"bad import\n"}
+{"Package":"q","Test":"TestSkip","Action":"skip"}
+{"Package":"q","Test":"TestTwo","Action":"fail"}
+{"Package":"q","Action":"fail"}`
+	if Run([]string{"-quiet"}, strings.NewReader(failed), &out, &out) == 0 {
+		t.Fatal("accepted failure")
+	}
+	for _, want := range []string{"bad import", "UNEXPECTED SKIP", "FAIL q.TestTwo", "shuffle=73"} {
+		if !strings.Contains(out.String(), want) {
+			t.Error(out.String())
+		}
+	}
+}
+
+func TestTruncatedCrash(t *testing.T) {
+	var out bytes.Buffer
+	crash := "panic: broken stream\n" + strings.Repeat("trace\n", 2000) + "SIGKILL"
+	input := `{"Package":"p","Test":"TestOne","Action":"run"}
+{"Action":"output","Output":"` + crash
+	if Run([]string{"-quiet"}, strings.NewReader(input), &out, &out) == 0 || !strings.Contains(out.String(), crash) || !strings.Contains(out.String(), "INCOMPLETE p.TestOne") {
+		t.Fatalf("lost crash: %.200s", out.String())
 	}
 }

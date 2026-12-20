@@ -202,8 +202,9 @@ func partBytes(src io.Reader, charset string, remaining int) ([]byte, error) {
 }
 
 func (b *mimeBody) disposition(h mail.Header, related bool, p *Part) error {
+	text := p.Kind == "text/plain" || p.Kind == "text/html"
 	if len(h["Content-Disposition"]) == 0 {
-		if p.Kind != "text/plain" && p.Kind != "text/html" {
+		if !text {
 			return ErrBounce
 		}
 		return nil
@@ -211,7 +212,7 @@ func (b *mimeBody) disposition(h mail.Header, related bool, p *Part) error {
 	mode, params, err := mime.ParseMediaType(h.Get("Content-Disposition"))
 	name, named := params["filename"]
 	p.Name = name
-	if err == nil && mode == "inline" && !named && (p.Kind == "text/plain" || p.Kind == "text/html") {
+	if err == nil && mode == "inline" && !named && text {
 		return nil
 	}
 	// PostgreSQL text rejects NUL and malformed UTF-8. Retry cannot help.

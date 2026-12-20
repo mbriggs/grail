@@ -1,0 +1,18 @@
+From: example@example.org
+To: inbox@example.org
+Subject: =?UTF-8?Q?Tea?=
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=Apple-Mail-01
+
+--Apple-Mail-01
+Content-Type: text/plain; charset=utf-8
+
+Tea
+--Apple-Mail-01
+Content-Type: application/octet-stream
+Content-Disposition: attachment;
+ filename*=utf-8''tea%20menu.bin
+Content-Transfer-Encoding: base64
+
+AQID
+--Apple-Mail-01--

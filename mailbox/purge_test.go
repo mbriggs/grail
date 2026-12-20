@@ -12,9 +12,9 @@ import (
 
 func TestPurgeBatchContention(t *testing.T) {
 	t.Parallel()
+	db := database(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	db := database(t)
 	cutoff := time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)
 	// An operator is retrying the oldest receipt. Keep that transaction open
 	// while two cleanup sessions take disjoint pages from the same backlog.
@@ -107,9 +107,9 @@ func TestPurgeBatchPlan(t *testing.T) {
 
 func TestSweepResume(t *testing.T) {
 	t.Parallel()
+	db := database(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	db := database(t)
 	cutoff := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 	exec := func(sql string, args ...any) {
 		t.Helper()

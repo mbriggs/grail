@@ -1,4 +1,4 @@
-package main
+package testlog
 
 import (
 	"go/ast"
@@ -11,64 +11,32 @@ import (
 	"testing"
 )
 
-// Check the independent inventory against packages included by Go. In
-// particular, adding a finite model must make it into whole-suite replays.
 func TestVerificationInventory(t *testing.T) {
-	data, err := os.ReadFile("required.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	req, err := parseRequirements(string(data), 1)
-	if err != nil {
-		t.Fatal(err)
-	}
-	covered := make(map[string]bool)
-	required := make(map[string]bool)
-	for key := range req.required {
-		// bin/verify external excludes these prefixes without Playwright.
-		if browserTest(key.Test) {
-			t.Errorf("%s is required but excluded from standalone verification", localName(key))
-		}
-		covered[key.Package] = true
-		required[localName(key)] = true
-	}
-	checkCampfireCutover(t, "campfire.txt", 68, required)
-	declared := make(map[string]bool)
-	live := requirements{required: make(map[testKey]bool)}
+	declared := map[string]bool{}
+	live := requirements{required: map[testKey]bool{}}
 	live.requireReferences(true)
-
 	for _, pkg := range standard.list(t) {
 		checkExampleImports(t, pkg)
-		checkRecordedComparisons(t, pkg, req, live)
-		if pkg.ImportPath == "github.com/mbriggs/grail/mailer" {
+		if pkg.ImportPath == modulePrefix+"mailer" {
 			checkMailImports(t, pkg.Deps)
 		}
 		files := slices.Concat(pkg.TestGoFiles, pkg.XTestGoFiles)
 		if len(files) == 0 {
 			t.Errorf("%s needs a direct test file", pkg.ImportPath)
 		}
-		if !covered[pkg.ImportPath] {
-			t.Errorf("%s has tests but no required regression", pkg.ImportPath)
-		}
 		for _, file := range files {
-			checkHistories(t, req, pkg.ImportPath, filepath.Join(pkg.Dir, file), declared)
+			checkHistories(t, pkg.ImportPath, filepath.Join(pkg.Dir, file), declared)
 		}
+		checkRecordedComparisons(t, pkg, declared, live)
 	}
+	checkCampfireCutover(t, "campfire.txt", 68, declared)
 	checkCampfireCutover(t, "campfire-reference.txt", 137, declared)
 	checkReferenceInventory(t, declared)
-	for line := range strings.Lines(references) {
-		delete(declared, strings.Fields(line)[0])
-	}
-	for name := range declared {
-		if !required[name] {
-			t.Errorf("unregistered test %s%s", modulePrefix, name)
-		}
-	}
 }
 
 // Each recorded Rails result backs a mandatory Go test and a live
 // comparison. Losing either could leave an old recording unchallenged.
-func checkRecordedComparisons(t *testing.T, pkg listedPackage, standalone, live requirements) {
+func checkRecordedComparisons(t *testing.T, pkg listedPackage, declared map[string]bool, live requirements) {
 	t.Helper()
 	dir := filepath.Join(pkg.Dir, "testdata", "rails")
 	entries, err := os.ReadDir(dir)
@@ -87,8 +55,8 @@ func checkRecordedComparisons(t *testing.T, pkg listedPackage, standalone, live 
 			continue
 		}
 		key := testKey{pkg.ImportPath, test}
-		if !standalone.required[key] || !live.references[referenceUse{key, "GRAIL_RAILS_ROOT"}] {
-			t.Errorf("%s has a recording but is missing from required.txt or references.txt", localName(key))
+		if !declared[localName(key)] || !live.references[referenceUse{key, "GRAIL_RAILS_ROOT"}] {
+			t.Errorf("%s has a recording but is missing from test source or references.txt", localName(key))
 		}
 	}
 }
@@ -104,6 +72,9 @@ func checkReferenceInventory(t *testing.T, tests map[string]bool) {
 		}
 		last = fields[0]
 		for i, name := range fields[1:] {
+			if name == "cross" && i == len(fields)-2 && slices.Contains(fields, "GRAIL_PLAYWRIGHT") {
+				continue
+			}
 			if referenceMinimum[name] == 0 || i > 0 && name <= fields[i] {
 				t.Fatalf("references.txt: invalid or unsorted dependencies for %s: %v", last, fields[1:])
 			}
@@ -154,7 +125,7 @@ func checkCampfireCutover(t *testing.T, file string, cases int, tests map[string
 	}
 }
 
-func checkHistories(t *testing.T, req requirements, pkg, path string, declared map[string]bool) {
+func checkHistories(t *testing.T, pkg, path string, declared map[string]bool) {
 	t.Helper()
 	file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
 	if err != nil {
@@ -168,17 +139,6 @@ func checkHistories(t *testing.T, req requirements, pkg, path string, declared m
 		key := testKey{pkg, fn.Name.Name}
 		if fn.Recv == nil && key.Test != "TestMain" {
 			declared[localName(key)] = true
-		}
-		if req.required[key] {
-			continue
-		}
-		for node := range ast.Preorder(fn) {
-			if sel, ok := node.(*ast.SelectorExpr); ok && sel.Sel.Name == "Expect" {
-				if ident, ok := sel.X.(*ast.Ident); ok && ident.Name == "testcases" {
-					t.Errorf("%s.%s uses testcases.Expect but is missing from required.txt", pkg, fn.Name.Name)
-					break
-				}
-			}
 		}
 	}
 }

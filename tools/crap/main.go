@@ -1,14 +1,8 @@
-// go-crap computes per-function CRAP (Change Risk Anti-Patterns) scores for a Go module
+// Package crap computes per-function CRAP (Change Risk Anti-Patterns) scores for a Go module
 // using only the Go standard library (go/ast + go test -coverprofile).
 //
 // CRAP(f) = CC(f)^2 * (1 - cov(f))^3 + CC(f)
-//
-// Usage:
-//
-//	go run ./tools/crap [--config .crap.toml] [--coverprofile cover.out] [--threshold 15.0]
-//	                  [--fail-above] [--uncovered-hints] [--top N] [--strict-allow]
-//	                  [--include-nested] [--zero-cov]
-package main
+package crap
 
 import (
 	"bufio"
@@ -77,17 +71,6 @@ type funcScore struct {
 	allowed        bool
 }
 
-func main() {
-	if err := run(os.Args[1:], os.Stdout); err != nil {
-		var exitErr exitCodeError
-		if errors.As(err, &exitErr) {
-			os.Exit(exitErr.code)
-		}
-		fmt.Fprintf(os.Stderr, "go-crap: %v\n", err)
-		os.Exit(2)
-	}
-}
-
 type exitCodeError struct{ code int }
 
 func (e exitCodeError) Error() string { return fmt.Sprintf("exit %d", e.code) }
@@ -98,7 +81,7 @@ type reportOptions struct {
 	failAbove, strictAllow, zeroOnly bool
 }
 
-func run(args []string, out io.Writer) error {
+func Run(ctx context.Context, args []string, out io.Writer) error {
 	var opts reportOptions
 	fsFlags := flag.NewFlagSet("go-crap", flag.ContinueOnError)
 	cfgPath := fsFlags.String("config", ".crap.toml", "path to CRAP config file (optional)")
@@ -147,7 +130,7 @@ func run(args []string, out io.Writer) error {
 			return err
 		}
 
-		if err := generateCoverage(root, profileFile, *testFlags); err != nil {
+		if err := generateCoverage(ctx, root, profileFile, *testFlags); err != nil {
 			return err
 		}
 	}
@@ -378,11 +361,11 @@ func findModuleRoot() (string, string, error) {
 	}
 }
 
-func generateCoverage(root, profileFile, extraFlags string) error {
+func generateCoverage(ctx context.Context, root, profileFile, extraFlags string) error {
 	args := []string{"test"}
 	args = append(args, strings.Fields(extraFlags)...)
 	args = append(args, "-covermode=atomic", "-coverpkg=./...", "-coverprofile="+profileFile, "./...")
-	cmd := exec.CommandContext(context.Background(), "go", args...)
+	cmd := exec.CommandContext(ctx, "go", args...)
 	cmd.Dir = root
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

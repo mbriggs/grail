@@ -4,6 +4,7 @@ go 1.27.5
 
 require (
 	github.com/coder/websocket v1.8.15
+	github.com/golangci/plugin-module-register v0.1.2
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/jinzhu/inflection v1.0.0
 	github.com/robfig/cron/v3 v3.0.1

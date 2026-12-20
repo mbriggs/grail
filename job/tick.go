@@ -30,7 +30,7 @@ func (s Scheduler) validate() (map[string]ScheduledProducer, error) {
 		return nil, errors.New("job: invalid scheduler interval, batch size or concurrency")
 	}
 	if len(s.Producers) == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil // An empty scheduler has no work.
 	}
 	byQueue := make(map[string]ScheduledProducer, len(s.Producers))
 	for _, producer := range s.Producers {

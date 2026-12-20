@@ -114,7 +114,7 @@ type Channel struct {
 
 type subscription struct {
 	channel Channel
-	ctx     context.Context
+	ctx     context.Context //nolint:containedctx // This object owns the lifetime of one operation.
 	cancel  context.CancelFunc
 	sources map[string]producer
 	id      string
@@ -126,7 +126,7 @@ type producer struct {
 }
 
 type event struct {
-	source  context.Context
+	source  context.Context //nolint:containedctx // This object owns the lifetime of one operation.
 	err     error
 	sub     *subscription
 	written chan error

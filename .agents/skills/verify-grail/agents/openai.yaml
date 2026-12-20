@@ -1,0 +1,6 @@
+interface:
+  display_name: "Verify Grail"
+  short_description: "Run and triage local deep and release checks"
+  default_prompt: "Use $verify-grail to run and triage Grail verification."
+policy:
+  allow_implicit_invocation: false

@@ -1,10 +1,11 @@
-// Command testlog reduces a go test -json stream to package results and
+// Package testlog reduces a go test -json stream to package results and
 // explicit skips. Keep dependencies optional only when they are absent.
-package main
+package testlog
 
 import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -13,10 +14,10 @@ import (
 )
 
 type requirements struct {
-	required   map[testKey]bool
-	references map[referenceUse]bool
-	repeat     int
-	noSkips    bool
+	required       map[testKey]bool
+	references     map[referenceUse]bool
+	repeat         int
+	noSkips, quiet bool
 }
 
 type testKey struct{ Package, Test string }
@@ -46,22 +47,19 @@ type checker struct {
 	unexpected int
 }
 
-func main() {
-	os.Exit(run(os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
-}
-
 type verifyOptions struct {
-	required                    string
-	repeat                      int
-	noSkips, external, browsers bool
+	required                           string
+	repeat                             int
+	noSkips, external, browsers, quiet bool
 }
 
-func run(args []string, in io.Reader, out, diagnostics io.Writer) int {
+func Run(args []string, in io.Reader, out, diagnostics io.Writer) int {
 	flags := flag.NewFlagSet("testlog", flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
 	var opts verifyOptions
-	var fuzz, progress, standalone bool
-	flags.BoolVar(&standalone, "standalone", false, "require every check in the standalone inventory")
+	var fuzz, progress, all bool
+	flags.BoolVar(&opts.quiet, "quiet", false, "omit passing package output")
+	flags.BoolVar(&all, "standalone", false, "require every check in the standalone inventory")
 	flags.StringVar(&opts.required, "require", "", "space-separated package.TestName requirements")
 	flags.IntVar(&opts.repeat, "repeat", 1, "expected passing runs per required test")
 	flags.BoolVar(&opts.noSkips, "no-skips", false, "treat every skipped test as unexpected")
@@ -88,8 +86,8 @@ func run(args []string, in io.Reader, out, diagnostics io.Writer) int {
 		return 0
 	}
 
-	if standalone {
-		opts.required += "\n" + standaloneTests
+	if all {
+		opts.required += "\n" + standalone()
 	}
 	return opts.verify(in, diagnostics)
 }
@@ -100,6 +98,7 @@ func (opts verifyOptions) verify(in io.Reader, diagnostics io.Writer) int {
 		_, _ = fmt.Fprintln(diagnostics, err)
 		return 2
 	}
+	req.quiet = opts.quiet
 	req.noSkips = opts.noSkips || opts.external || opts.browsers
 	if opts.browsers {
 		req.requireBrowsers()
@@ -154,17 +153,8 @@ func checkWith(in io.Reader, out io.Writer, getenv func(string) string, req requ
 		seen:        map[testKey]int{},
 		pairs:       pairedSuites(req.required),
 	}
-	dec := jsontext.NewDecoder(in)
-	for {
-		var e testEvent
-		err := json.UnmarshalDecode(dec, &e)
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return err
-		}
-		c.handle(e)
+	if err := c.decode(in); err != nil {
+		return err
 	}
 	for key := range c.running {
 		c.incomplete(key)
@@ -259,9 +249,15 @@ func (c *checker) handlePackageOutput(pkg, output string) {
 	trimmed := strings.TrimSpace(output)
 	if strings.HasPrefix(trimmed, "?") && strings.HasSuffix(trimmed, "[no test files]") {
 		c.noFiles[pkg] = true
+		if c.req.quiet {
+			return
+		}
 	}
 	if seed, ok := strings.CutPrefix(trimmed, "-test.shuffle "); ok {
 		c.seeds[pkg] = strings.TrimSpace(seed)
+		return
+	}
+	if c.req.quiet && (strings.HasPrefix(trimmed, "ok ") || strings.HasPrefix(trimmed, "ok\t")) {
 		return
 	}
 	if trimmed == "PASS" || trimmed == "FAIL" || strings.HasPrefix(trimmed, "coverage:") {
@@ -330,9 +326,32 @@ func (c *checker) verifyRequirements() error {
 	if failed {
 		return fmt.Errorf("testlog: required verification checks failed")
 	}
-	if len(c.pairs) > 0 {
+	if len(c.pairs) > 0 && !req.quiet {
 		c.report("%d paired suites passed on PostgreSQL and SQLite per run\n", len(c.pairs))
 	}
 	c.report("%d required tests passed per run, %d run(s)\n", len(req.required), req.repeat)
 	return c.writeErr
+}
+
+func (c *checker) decode(in io.Reader) error {
+	dec := jsontext.NewDecoder(in)
+	for {
+		var e testEvent
+		err := json.UnmarshalDecode(dec, &e)
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			for key := range c.running {
+				c.incomplete(key)
+			}
+			// The decoder can read ahead past a partial event. Preserve both that
+			// buffer and bytes still in the pipe, including non-JSON panic output.
+			c.report("%s", dec.UnreadBuffer())
+			_, copyErr := io.Copy(c.out, in)
+			return errors.Join(err, copyErr)
+		}
+		c.handle(e)
+	}
+	return nil
 }

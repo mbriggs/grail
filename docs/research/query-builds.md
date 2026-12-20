@@ -35,7 +35,7 @@ than two seconds.
 | PostgreSQL | 9.724 s | 1.683, 1.675, 1.945, 1.919, 2.215 | 1.919 s | 420 MB |
 | SQLite | 10.478 s | 1.501, 1.456, 1.580, 1.685, 1.515 | 1.515 s | 404 MB |
 
-The [Campfire chat compilation](../../bin/bench-compile) took 2.726,
+The [Campfire chat compilation](../../tools/verify/bench.go) took 2.726,
 2.704 and 2.712 seconds. Peak RSS was 941 MB. The archive contained
 137,464 symbols in 65.4 MB. That measurement recompiles the entire
 package, including its generated records, without linking or running tests.
@@ -116,8 +116,7 @@ separate records package stayed cached while the test changed a bound
 ID, rebuilt the caller and checked all 40 tables.
 
 ```sh
-GOMAXPROCS=2 bin/bench-edit --layout split --tables 40 --runs 5 --check
-GOMAXPROCS=2 bin/bench-edit --layout split --tables 40 --runs 5 --check --sqlite
+bin/verify bench
 ```
 
 | Database test | Warm-up | Warm edits in seconds | Median | Peak warm RSS |
@@ -141,7 +140,7 @@ listed by `go list -deps -export -test ./web` included 220 MB for the
 40 controllers, 198 MB for records and 91 MB for inputs. Archive sizes
 on disk do not measure how many pages the linker reads.
 
-On this revision `GOMAXPROCS=2 GRAIL_BENCH_RUNS=3 bin/bench-compile chat`
+On this revision three chat compiles at `GOMAXPROCS=2`
 took 2.838, 2.806 and 2.694 seconds and peaked at 961.8 MB. Compiling
 the whole Campfire chat package produced 137,800 symbols in 65.5 MB.
 
@@ -194,8 +193,7 @@ timed runs. Memory is measured by `wait4`. It excludes the separate
 database server and does not sum overlapping processes.
 
 ```sh
-GOMAXPROCS=2 bin/bench-edit --layout split --tables 40 --runs 5 --check
-GOMAXPROCS=2 bin/bench-edit --sqlite --layout split --tables 40 --runs 5 --check
+bin/verify bench
 ```
 
 **Package layout matters.** The application imports the generated
@@ -279,7 +277,7 @@ It excludes linking and test execution. The four views still have SQL
 callers.
 
 ```sh
-GOMAXPROCS=2 GRAIL_BENCH_RUNS=3 bin/bench-compile chat
+bin/verify bench
 ```
 
 ### Earlier association experiment
@@ -306,11 +304,8 @@ excluded.
 
 ## Which layer to investigate next
 
-Run `GRAIL_BENCH_RUNS=3 bin/bench-compile scale --tables 40` and repeat
-with `--associations=false` to isolate association generation. The
-benchmark also reports the largest generic families by the sum of their
-symbol sizes. Symbol bytes exclude compiler export data. They cannot
-attribute compile time.
+Use `bin/verify bench` to check current compile budgets. Symbol sizes
+exclude compiler export data and cannot attribute compile time.
 
 In an exploratory chat archive before the record import change,
 `arel.Expr` accounted for 53,421 named symbols (3.39 MB),

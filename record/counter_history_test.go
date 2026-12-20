@@ -29,10 +29,10 @@ func TestCounterHistories(t *testing.T) {
 type tallyHistory[D any] func(*testing.T, record.StoreFor[tally, D], D, func(D, func(D) error) error)
 
 func withTallies(t *testing.T, postgres tallyHistory[record.DB], embedded tallyHistory[sqlite.DB]) {
-	runCase := testcases.Expect(t, 2)
+
 	const setup = "CREATE TABLE tallies(id INTEGER PRIMARY KEY, hits INTEGER, lock_version INTEGER, updated_at %s); INSERT INTO tallies VALUES(1,0,1,NULL)"
 	key, writable, stamps := []string{"id"}, []string{"id", "hits", "updated_at"}, []string{"updated_at"}
-	runCase("postgres", func(t *testing.T) {
+	testcases.RunEngines(t, func(t *testing.T) {
 		ctx := t.Context()
 		db := testdb.Postgres(t)
 		if _, err := db.Exec(ctx, fmt.Sprintf(setup, "timestamptz")); err != nil {
@@ -42,8 +42,7 @@ func withTallies(t *testing.T, postgres tallyHistory[record.DB], embedded tallyH
 		postgres(t, store, db, func(parent record.DB, fn func(record.DB) error) error {
 			return record.TransactionFunc(ctx, parent, func(tx pgx.Tx) error { return fn(tx) })
 		})
-	})
-	runCase("sqlite", func(t *testing.T) {
+	}, func(t *testing.T) {
 		ctx := t.Context()
 		db, err := sql.Open("sqlite", ":memory:")
 		if err != nil {

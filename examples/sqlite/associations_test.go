@@ -33,7 +33,7 @@ func (db *countedDB) QueryContext(ctx context.Context, query string, args ...any
 }
 
 // Migrate the empty schema once. Each catalog and photo test gets its own file.
-var shopDatabase = testdb.SQLiteTemplate(migrations)
+var shopDatabase = testdb.LazySQLiteTemplate(migrations)
 
 func catalog(t testing.TB) (context.Context, *countedDB) {
 	t.Helper()
@@ -183,13 +183,13 @@ func TestSQLitePreload(t *testing.T) {
 func TestSQLiteBatchBoundaries(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
-	owners := make([]inv.Warehouse, 451)
+	owners := make([]inv.Warehouse, 452)
 	for i := range owners {
 		owners[i] = inv.Warehouse{Region: "unmatched", Code: string(rune(i + 100))}
 	}
 	owners[0] = inv.Warehouse{Region: "CA", Code: "A"}
 	owners[450] = inv.Warehouse{Region: "US", Code: "B"}
-	owners = append(owners, owners[0])
+	owners[451] = owners[0]
 	if err := orm.Preload(ctx, db, owners, inv.Warehouses.Placements); err != nil {
 		t.Fatal(err)
 	}

@@ -28,7 +28,7 @@ func recentImports() sqlite.Collection[ImportRun] {
 func RunningImport(ctx context.Context, db sqlite.DB) (*ImportRun, error) {
 	r, err := recentImports().Where(ImportRuns.Status.In("pending", "processing")).Last(ctx, db)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, nil
+		return nil, nil //nolint:nilnil // No running import is a normal result.
 	}
 	return r, err
 }
@@ -81,7 +81,7 @@ func queueImport(ctx context.Context, db *sql.DB, actor int64, prepare func(*sql
 }
 
 func StartImport(ctx context.Context, db *sql.DB, actor int64, upload *storage.Upload) (int64, error) {
-	if upload == nil || upload.File == nil || upload.Size < 0 || upload.Size > MaxImportBytes {
+	if !validImportUpload(upload) {
 		return 0, ErrBody
 	}
 	var created bool
@@ -170,4 +170,8 @@ func claimImport(ctx context.Context, db *sql.DB, id, jobID int64) (ImportRun, e
 			ImportRuns.JobID.Set(jobID), ImportRuns.Attempt.Set(r.Attempt+1),
 			ImportRuns.RoomsImported.Set(0), ImportRuns.RoomsTotal.Set(0), ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()))
 	})
+}
+
+func validImportUpload(upload *storage.Upload) bool {
+	return upload != nil && upload.File != nil && upload.Size >= 0 && upload.Size <= MaxImportBytes
 }

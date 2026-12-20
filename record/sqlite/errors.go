@@ -42,22 +42,26 @@ func constraint(err error, code uint16, diagnostic string) bool {
 		if typ.Name() != "Error" {
 			return false
 		}
-		switch typ.PkgPath() {
-		case "github.com/ncruces/go-sqlite3":
-			if e.Error() != "sqlite3: constraint failed: "+diagnostic {
-				return false
-			}
-			// ExtendedCode returns a driver-defined uint16, so a structural
-			// interface cannot match the method without importing the driver.
-			method := reflect.ValueOf(e).MethodByName("ExtendedCode")
-			if !method.IsValid() || method.Type().NumIn() != 0 || method.Type().NumOut() != 1 || method.Type().Out(0).Kind() != reflect.Uint16 {
-				return false
-			}
-			return method.Call(nil)[0].Uint() == uint64(code)
-		case "github.com/mattn/go-sqlite3":
-			field := reflect.Indirect(reflect.ValueOf(e)).FieldByName("ExtendedCode")
-			return field.Kind() == reflect.Int && field.Int() == int64(code) && e.Error() == diagnostic
-		}
-		return false
+		return driverConstraint(typ.PkgPath(), e, code, diagnostic)
 	})
+}
+
+func driverConstraint(pkg string, e error, code uint16, diagnostic string) bool {
+	switch pkg {
+	case "github.com/ncruces/go-sqlite3":
+		if e.Error() != "sqlite3: constraint failed: "+diagnostic {
+			return false
+		}
+		// ExtendedCode returns a driver-defined uint16, so a structural
+		// interface cannot match the method without importing the driver.
+		method := reflect.ValueOf(e).MethodByName("ExtendedCode")
+		if !method.IsValid() || method.Type().NumIn() != 0 || method.Type().NumOut() != 1 || method.Type().Out(0).Kind() != reflect.Uint16 {
+			return false
+		}
+		return method.Call(nil)[0].Uint() == uint64(code)
+	case "github.com/mattn/go-sqlite3":
+		field := reflect.Indirect(reflect.ValueOf(e)).FieldByName("ExtendedCode")
+		return field.Kind() == reflect.Int && field.Int() == int64(code) && e.Error() == diagnostic
+	}
+	return false
 }

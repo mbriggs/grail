@@ -307,7 +307,7 @@ func (*ApplicationController) Filters() %[1]s.Filters[*ApplicationController] {
 	updated := append(bytes.Clone(src), method...)
 	if fresh {
 		files[path] = updated
-		return nil, nil
+		return nil, nil //nolint:nilnil // Fresh files need no edit to an existing file.
 	}
 	return &sourceEdit{path, src, updated}, nil
 }

@@ -2,6 +2,7 @@ package lint
 
 import (
 	"go/ast"
+	"go/token"
 	"go/types"
 	"slices"
 	"strings"
@@ -55,6 +56,10 @@ func (c *checker) calls(view bool) {
 		if _, discarded := stack[len(stack)-1].(*ast.ExprStmt); discarded && c.relation(call, sel) {
 			c.report(sel.Sel.Pos(), "[discarded-relation] "+name+" returns a new relation; assign or chain the result")
 		}
+		if c.info != nil {
+			c.recordForm(sel)
+			c.untrackedSave(call, sel)
+		}
 		if !c.operation(call, sel) {
 			return true
 		}
@@ -99,13 +104,17 @@ func helperReceiver(n *ast.FuncDecl) bool {
 
 // A deliberate per-key read needs a reason directly above the call.
 func (c *checker) perKeyRead(sel *ast.SelectorExpr) bool {
-	line := c.files.PositionFor(sel.Sel.Pos(), false).Line
+	return c.ignored(sel.Sel.Pos(), "query-in-loop")
+}
+
+func (c *checker) ignored(pos token.Pos, rule string) bool {
+	line := c.files.PositionFor(pos, false).Line
 	for _, group := range c.file.Comments {
 		if c.files.PositionFor(group.End(), false).Line != line-1 {
 			continue
 		}
 		last := group.List[len(group.List)-1]
-		reason, ok := strings.CutPrefix(last.Text, "//grail:ignore query-in-loop ")
+		reason, ok := strings.CutPrefix(last.Text, "//grail:ignore "+rule+" ")
 		return ok && strings.TrimSpace(reason) != ""
 	}
 	return false
@@ -173,15 +182,25 @@ func (c *checker) transaction(call *ast.CallExpr) {
 	if len(fn.Type.Params.List) > 0 && len(fn.Type.Params.List[0].Names) > 0 {
 		tx = fn.Type.Params.List[0].Names[0]
 	}
+	hooks := map[*ast.FuncLit]bool{}
 	ast.Inspect(fn.Body, func(node ast.Node) bool {
-		if _, nested := node.(*ast.FuncLit); nested {
-			return false
+		if lit, ok := node.(*ast.FuncLit); ok {
+			return !hooks[lit]
 		}
 		use, ok := node.(*ast.CallExpr)
 		if !ok {
 			return true
 		}
-		if sel := selector(use.Fun); sel != nil && c.sameHandle(sel.X, db) {
+		sel := selector(use.Fun)
+		if c.transactionHook(sel, use) {
+			if hook, ok := use.Args[len(use.Args)-1].(*ast.FuncLit); ok {
+				hooks[hook] = true
+			}
+		}
+		if sel != nil && outbound(owner(c.info, sel.Sel), sel.Sel.Name) {
+			c.report(sel.Pos(), "[network-in-transaction] schedule external work after commit")
+		}
+		if sel != nil && c.sameHandle(sel.X, db) {
 			c.report(sel.Sel.Pos(), "[transaction-escape] use the transaction instead of the outer database handle")
 		}
 		// A helper may take both handles for work scheduled after commit.
@@ -197,6 +216,10 @@ func (c *checker) transaction(call *ast.CallExpr) {
 		}
 		return true
 	})
+}
+
+func (c *checker) transactionHook(sel *ast.SelectorExpr, use *ast.CallExpr) bool {
+	return sel != nil && (sel.Sel.Name == "AfterCommit" || sel.Sel.Name == "AfterRollback") && len(use.Args) > 0 && recordPackage(owner(c.info, sel.Sel))
 }
 
 func (c *checker) sameHandle(a, b ast.Expr) bool {

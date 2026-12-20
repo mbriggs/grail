@@ -20,7 +20,7 @@ import (
 
 type client struct {
 	t   *testing.T
-	ctx context.Context
+	ctx context.Context //nolint:containedctx // This object owns the lifetime of one operation.
 	ws  *websocket.Conn
 }
 

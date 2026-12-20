@@ -1,3 +1,5 @@
+//go:build !grail_sqlite
+
 package testdb
 
 import (

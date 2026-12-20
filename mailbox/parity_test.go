@@ -3,6 +3,7 @@ package mailbox
 import (
 	"context"
 	"errors"
+	"github.com/mbriggs/grail/internal/testcases"
 	"testing"
 
 	"github.com/mbriggs/grail/internal/testdb"
@@ -12,7 +13,7 @@ import (
 type receiveCall func(context.Context, []byte) (bool, error)
 
 func TestReceiptParity(t *testing.T) {
-	t.Run("Postgres", func(t *testing.T) {
+	testcases.RunEngines(t, func(t *testing.T) {
 		db := database(t)
 		worker := testdb.LostPostgresCommit(t, db)
 		receiptParity(t, func(ctx context.Context, raw []byte) (bool, error) { return Receive(ctx, worker, raw) },
@@ -21,8 +22,7 @@ func TestReceiptParity(t *testing.T) {
 				return db.QueryRow(t.Context(), `SELECT count(DISTINCT r.id),count(j.id),count(DISTINCT r.id) FILTER(WHERE r.id IS NOT NULL AND j.queue=$1)
                 FROM grail_mailbox.inbound_emails r FULL JOIN grail_jobs.pending j ON j.payload=to_jsonb(r.id)`, string(route)).Scan(receipts, jobs, linked)
 			})
-	})
-	t.Run("SQLite", func(t *testing.T) {
+	}, func(t *testing.T) {
 		db := sqliteMailbox(t)
 		worker := testdb.LostSQLiteCommit(t, db, appdb.SQLitePath(t, db))
 		receiptParity(t, func(ctx context.Context, raw []byte) (bool, error) { return ReceiveSQLite(ctx, worker, raw) },

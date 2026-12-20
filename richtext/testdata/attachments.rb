@@ -1,9 +1,11 @@
 require "active_record"
+require "active_support/message_verifier"
 require "pg"
 require "globalid"
 require "action_text"
 require "action_text/editor/trix_editor"
 
+ActiveSupport::Messages::Metadata.use_message_serializer_for_metadata = true
 GlobalID.app = "notes"
 SignedGlobalID.verifier = ActiveSupport::MessageVerifier.new(
   "0123456789abcdef0123456789abcdef", digest: "SHA256", serializer: :json, url_safe: true)

@@ -15,7 +15,7 @@ import (
 // immediately. Only the polling cadence depends on the worker clock.
 func replyMaintenance(db record.DB, days string, now func() time.Time) (job.Poll, error) {
 	if days == "" {
-		return nil, nil
+		return nil, nil //nolint:nilnil // Unset retention disables the poller.
 	}
 	n, err := strconv.ParseUint(days, 10, 16)
 	if err != nil || n == 0 {

@@ -35,7 +35,8 @@ func (m Message) WithParent(h mail.Header) (Message, error) {
 		}
 	}
 	m.InReplyTo = parent[0]
-	m.References = append(refs, parent[0])
+	refs = append(refs, parent[0])
+	m.References = refs
 	return m, nil
 }
 

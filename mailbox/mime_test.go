@@ -523,3 +523,41 @@ func TestTicketImages(t *testing.T) {
 		}
 	}
 }
+
+// These synthetic messages isolate common serialization conventions. They
+// contain no personal mail or identifying routing headers.
+func TestMailClientFormats(t *testing.T) {
+	testcases.Corpus(t, "testdata/mua/*.eml", 64<<10, func(t *testing.T, wire []byte) {
+		msg, err := mail.ReadMessage(bytes.NewReader(wire))
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts, err := (MIME{MaxBytes: 1024}).Decode(msg)
+		if err != nil || len(parts) == 0 {
+			t.Fatal(parts, err)
+		}
+		want := "Tea"
+		if strings.HasSuffix(t.Name(), "/outlook.eml") {
+			want = "Tea – coffee"
+		}
+		if strings.TrimSpace(string(parts[0].Data)) != want {
+			t.Errorf("body %q", parts[0].Data)
+		}
+		if strings.HasSuffix(t.Name(), "/apple.eml") && (len(parts) != 2 || parts[1].Name != "tea menu.bin" || !bytes.Equal(parts[1].Data, []byte{1, 2, 3})) {
+			t.Errorf("attachment: %+v", parts)
+		}
+		if strings.HasSuffix(t.Name(), "/gmail.eml") && (len(parts) != 2 || string(parts[1].Data) != "<p>Tea</p>") {
+			t.Errorf("alternative: %+v", parts)
+		}
+	})
+}
+
+func TestUnnamedBinaryPart(t *testing.T) {
+	msg, err := mail.ReadMessage(strings.NewReader("Content-Type: application/octet-stream\r\n\r\nbytes"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = (MIME{}).Decode(msg); !errors.Is(err, ErrBounce) {
+		t.Fatalf("expected bounce for unnamed attachment: %v", err)
+	}
+}

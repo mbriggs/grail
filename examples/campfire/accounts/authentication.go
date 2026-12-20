@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	//grail:ignore domain-dependency RemoteID publishes session revocation in the account transaction.
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/cable"

@@ -4,7 +4,7 @@ package migrate
 
 import "context"
 
-// SQLite-only builds dispatch directly to the file-backed runner.
+// Status reports file-backed migration state in SQLite-only builds.
 func (r Runner) Status(ctx context.Context) ([]Status, error) {
 	return r.sqliteStatus(ctx)
 }

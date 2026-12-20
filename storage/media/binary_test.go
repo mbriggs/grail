@@ -5,8 +5,12 @@ import (
 	"context"
 	"image/png"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestVideoTools(t *testing.T) {
@@ -36,7 +40,7 @@ func TestVideoTools(t *testing.T) {
 	}
 	probe := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height", "-of", "csv=p=0", "pipe:0")
 	probe.Stdin = result.MP4
-	output, err := probe.CombinedOutput()
+	output, err := probe.Output()
 	if err != nil || string(bytes.TrimSpace(output)) != "h264,64,32" {
 		t.Fatalf("playback: %s %v", output, err)
 	}
@@ -68,4 +72,45 @@ func TestThinVideoPlayback(t *testing.T) {
 			t.Errorf("%s: %v %s", size, err, out)
 		}
 	}
+}
+
+func TestMediaCorpus(t *testing.T) {
+	testcases.Corpus(t, "testdata/*/*", 256<<10, func(t *testing.T, data []byte) {
+		kind := map[string]string{".avif": "image/avif", ".heic": "image/heic", ".mp4": "video/mp4", ".mov": "video/quicktime"}[filepath.Ext(t.Name())]
+		ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+		defer cancel()
+		result, err := Prepare(ctx, bytes.NewReader(data), kind)
+		if result.MP4 != nil {
+			defer testcases.Close(t, result.MP4)
+		}
+		if err != nil || result.Warning != nil {
+			t.Fatal(err, result.Warning)
+		}
+		testcases.Bound(t, int64(len(result.Poster)), 1<<20)
+		config, err := png.DecodeConfig(bytes.NewReader(result.Poster))
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, h := 128, 128
+		if kind == "video/mp4" {
+			w, h = 96, 64
+		}
+		if kind == "video/quicktime" {
+			w, h = 64, 96
+		}
+		if config.Width != w || config.Height != h {
+			t.Fatalf("poster %dx%d, want %dx%d", config.Width, config.Height, w, h)
+		}
+		if strings.HasPrefix(kind, "video/") {
+			if result.MP4 == nil {
+				t.Fatal("missing playback")
+			}
+			probe := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-show_entries", "format_tags=location,location-eng", "-of", "default=nw=1", "pipe:0")
+			probe.Stdin = result.MP4
+			tags, err := probe.Output()
+			if err != nil || len(tags) != 0 {
+				t.Fatalf("location metadata %q: %v", tags, err)
+			}
+		}
+	})
 }

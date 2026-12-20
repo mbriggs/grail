@@ -12,7 +12,8 @@ import (
 // An explicit Channel suffix distinguishes subscription handlers from
 // factories and adapters that also return an Action Cable channel.
 func (c *checker) channels(filename string) {
-	path := "/" + filepath.ToSlash(filepath.Clean(filename))
+	filename = filepath.ToSlash(filepath.Clean(strings.ReplaceAll(filename, `\`, "/")))
+	path := "/" + filename
 	i := strings.LastIndex(path, "/web/")
 	if i < 0 || c.info == nil {
 		return

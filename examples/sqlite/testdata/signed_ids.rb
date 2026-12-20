@@ -33,11 +33,9 @@ trace << resolve(Warehouse.where(region: "US"), Product, fresh)
 trace << resolve(Warehouse, Product.where(id: 2), fresh)
 raise if Product.find_signed(fresh.fetch("Product"), purpose: :restock)
 raise if Warehouse.find_signed(fresh.fetch("Product"), purpose: :placement)
-tokens = [true, false].map do |modern|
-  ActiveSupport::Messages::Metadata.use_message_serializer_for_metadata = modern
-  opts = { purpose: :placement, expires_at: Time.utc(2099) }
-  { Warehouse: warehouse.signed_id(**opts), Product: product.signed_id(**opts) }
-end
+ActiveSupport::Messages::Metadata.use_message_serializer_for_metadata = true
+opts = { purpose: :placement, expires_at: Time.utc(2099) }
+ids = { Warehouse: warehouse.signed_id(**opts), Product: product.signed_id(**opts) }
 product.destroy!
 trace << resolve(Warehouse, Product, fresh)
-puts JSON.generate(trace: trace, tokens: tokens)
+puts JSON.generate(trace: trace, ids: ids)

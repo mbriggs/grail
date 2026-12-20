@@ -14,26 +14,13 @@ try {
   page.on("pageerror", error => errors.push(error))
   await page.goto(url+"/rooms/1")
   await page.locator("#composer [contenteditable=true]").waitFor()
-  const clip = await page.evaluate(async () => {
-    const canvas = document.createElement("canvas")
-    canvas.width = canvas.height = 64
-    const drawing = canvas.getContext("2d")
-    const stream = canvas.captureStream(10)
-    const recorder = new MediaRecorder(stream, {mimeType:"video/webm;codecs=vp8"})
-    const output = new Promise(resolve => recorder.ondataavailable = e => resolve(e.data))
-    recorder.start()
-    for (const color of ["red","blue","yellow"]) {
-      drawing.fillStyle = color
-      drawing.fillRect(0,0,64,64)
-      await new Promise(resolve => setTimeout(resolve, 120))
-    }
-    recorder.stop()
-    stream.getTracks().forEach(track => track.stop())
-    return Array.from(new Uint8Array(await (await output).arrayBuffer()))
-  })
+  // Use a complete VP8 clip even when a busy compositor misses a canvas
+  // frame. Playback, upload, range requests and transcoding still run live.
+  const clip = execFileSync("ffmpeg", ["-v","error","-f","lavfi","-i",
+    "testsrc2=size=64x64:rate=10:duration=1","-c:v","libvpx","-threads","1","-f","webm","pipe:1"])
   await page.locator("#files").setInputFiles([
     {name:"tone.wav", mimeType:"audio/wav", buffer:wave()},
-    {name:"clip.webm", mimeType:"video/webm", buffer:Buffer.from(clip)},
+    {name:"clip.webm", mimeType:"video/webm", buffer:clip},
     {name:"fake.mp4", mimeType:"video/mp4", buffer:Buffer.from("<script>bad()</script>")}
   ])
   await page.getByRole("button",{name:"Send",exact:true}).click()
@@ -53,7 +40,7 @@ try {
   assert.equal(await video.evaluate(node => node.videoWidth),64)
   const raw = await video.getAttribute("src")
   const source = await context.request.get(url+raw)
-  assert.deepEqual(await source.body(),Buffer.from(clip))
+  assert.deepEqual(await source.body(),clip)
   const preview = new URL(raw, url)
   preview.searchParams.set("preview","")
   assert.equal((await context.request.get(preview.href)).status(),404)
@@ -80,7 +67,7 @@ try {
     await page.waitForFunction(() => document.querySelector("video").currentTime > 0)
     assert.equal(await video.evaluate(node => node.videoWidth),64)
   }
-  assert.deepEqual(await (await context.request.get(url+raw)).body(),Buffer.from(clip))
+  assert.deepEqual(await (await context.request.get(url+raw)).body(),clip)
   assert.ok(await paused.evaluate(node => node.isConnected))
   // The worker replaced only the presentation. A later reconnect
   // with the same playable copy must leave its player mounted.

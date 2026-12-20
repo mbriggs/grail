@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"path/filepath"
+
 	"reflect"
 	"strings"
 	"sync"
@@ -14,7 +14,6 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/internal/errtree"
-	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func checkRecord(t *testing.T, ctx context.Context, err error) {
@@ -157,48 +156,14 @@ func TestSafeLogging(t *testing.T) {
 	}
 }
 
-func TestRailsReporter(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	ctx := t.Context()
-	out, err := testcases.Ruby(ctx, "-I"+filepath.Join(root, "activesupport/lib"), "-e", `
-require "active_support"
-require "active_support/error_reporter"
-class Capture
-  def report(error, handled:, severity:, source:, context:)
-    puts [handled, severity, source, context[:request]].join(" ")
-  end
-end
-reporter = ActiveSupport::ErrorReporter.new(Capture.new)
-reporter.set_context(request: "parent")
-cause = RuntimeError.new("original")
-begin
-  raise "wrapper", cause: cause
-rescue => error
-  reporter.report(error, source: "application.active_job", context: {request: "child"})
-  reporter.report(error)
-  reporter.report(cause)
-end
-begin
-  reporter.record { raise "failure" }
-rescue RuntimeError
-end
-`).CombinedOutput()
-	if err != nil {
-		t.Fatal(err, string(out))
-	}
-	if got := reporterHistory(t); string(out) != got {
-		t.Fatalf("Rails %q, Grail %q", out, got)
-	}
-}
-
 func TestReporterHistory(t *testing.T) {
 	const want = "true warning application.active_job child\nfalse error application parent\n"
-	if got := reporterHistory(t); got != want {
+	if got := ReporterHistory(t); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 }
 
-func reporterHistory(t *testing.T) string {
+func ReporterHistory(t *testing.T) string {
 	t.Helper()
 	var got strings.Builder
 	ctx := WithFields(t.Context(), Fields{"request": "parent"})

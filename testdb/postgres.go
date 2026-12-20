@@ -4,6 +4,7 @@ package testdb
 
 import (
 	"context"
+	"errors"
 	"io/fs"
 	"strings"
 	"sync"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
@@ -94,7 +96,14 @@ func PostgresPlan(t testing.TB, db record.DB, query string, args ...any) string 
 // maximum number of calls since the last check and resets the count. It
 // prints SQL without bound arguments on failure. Counts Query, QueryRow,
 // Exec, transaction commands and individual batch results, excluding COPY.
-func PostgresQueries(t testing.TB, db *pgxpool.Pool) (*pgxpool.Pool, func(maxQueries int) int) {
+func PostgresQueries(t testing.TB, db *pgxpool.Pool) (*pgxpool.Pool, QueryCount) {
+	t.Helper()
+	pool, take := PostgresStatements(t, db)
+	return pool, queryCount(t, take)
+}
+
+// PostgresStatements records SQL without bound values and drains on each call.
+func PostgresStatements(t testing.TB, db *pgxpool.Pool) (*pgxpool.Pool, func() []string) {
 	t.Helper()
 	log := new(statementLog)
 	config := db.Config()
@@ -104,15 +113,41 @@ func PostgresQueries(t testing.TB, db *pgxpool.Pool) (*pgxpool.Pool, func(maxQue
 		t.Fatal(err)
 	}
 	t.Cleanup(pool.Close)
-	return pool, func(maxQueries int) int {
-		t.Helper()
-		queries := log.take()
-		if len(queries) > maxQueries {
-			t.Errorf("testdb: %d queries exceed budget of %d\n%s", len(queries), maxQueries, strings.Join(queries, "\n"))
-		}
-		return len(queries)
-	}
+	return pool, log.take
 }
+
+// PostgresTemplate creates a migrated parent database and clones it for each test.
+func PostgresTemplate(parent testing.TB, adminURL string, sources ...fs.FS) func(testing.TB) *pgxpool.Pool {
+	parent.Helper()
+	clone := PostgresFixture(parent, adminURL, func(testing.TB, *pgxpool.Pool) struct{} { return struct{}{} }, sources...)
+	return func(t testing.TB) *pgxpool.Pool { t.Helper(); db, _ := clone(t); return db }
+}
+
+// PostgresReadPlan captures one typed Query or QueryRow and explains it.
+func PostgresReadPlan(t testing.TB, db record.DB, read func(record.DB) error) string {
+	t.Helper()
+	probe := &postgresProbe{planProbe: planProbe{stop: errors.New("captured query")}}
+	if err := read(probe); !errors.Is(err, probe.stop) || probe.calls != 1 {
+		t.Fatalf("expected a single read, got %d calls and error %v", probe.calls, err)
+	}
+	return PostgresPlan(t, db, probe.query, probe.args...)
+}
+
+type postgresProbe struct {
+	planProbe
+}
+
+func (p *postgresProbe) Query(ctx context.Context, q string, args ...any) (pgx.Rows, error) {
+	p.calls++
+	p.query, p.args = q, args
+	return nil, p.stop
+}
+func (p *postgresProbe) QueryRow(ctx context.Context, q string, args ...any) pgx.Row {
+	p.calls++
+	p.query, p.args = q, args
+	return p
+}
+func (p *postgresProbe) Scan(...any) error { return p.stop }
 
 func (log *statementLog) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
 	log.add(data.SQL)
@@ -130,3 +165,13 @@ func (log *statementLog) TraceBatchQuery(_ context.Context, _ *pgx.Conn, data pg
 }
 
 func (*statementLog) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}
+
+func (p *postgresProbe) Exec(context.Context, string, ...any) (pgconn.CommandTag, error) {
+	p.calls++
+	return pgconn.CommandTag{}, errors.New("testdb: read plan cannot execute a write")
+}
+
+func (p *postgresProbe) Begin(context.Context) (pgx.Tx, error) {
+	p.calls++
+	return nil, errors.New("testdb: read plan cannot start a transaction")
+}

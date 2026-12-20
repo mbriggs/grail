@@ -222,7 +222,7 @@ func TestRailsRevisionLengths(t *testing.T) {
 		if size > 512 {
 			return cache.ImportEntry{}, errors.New("revision exceeds the fixture's decode budget")
 		}
-		data := append(frame[:15:15], revision...)
+		data := append(frame[:15:15], revision...) //nolint:gocritic // The test builds a separate variant of the input.
 		binary.LittleEndian.PutUint32(data[11:], uint32(size))
 		return cache.DecodeRailsString(data, 512)
 	}

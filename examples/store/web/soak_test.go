@@ -5,9 +5,15 @@ package web
 import (
 	"context"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"os"
+	"regexp"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -94,6 +100,7 @@ func TestSoak(t *testing.T) {
 		return err
 	}
 	testcases.Soak(t, Routes(db), []string{"/products", path, path + "/edit"}, nil,
+		testcases.SoakTask{Name: "edit product", Run: productEdits(path, int64(product.LockVersion))},
 		testcases.SoakTask{Name: "cache worker", Run: refresh})
 	t.Logf("%d jobs, %d worker kills", sequence, crashes)
 	var entries, pending, keys int
@@ -101,5 +108,53 @@ func TestSoak(t *testing.T) {
 	    (SELECT count(*) FROM grail_jobs.key_limits) FROM grail_cache.entries`).Scan(&entries, &pending, &keys)
 	if err != nil || entries > 32 || pending != 0 || keys > 1 {
 		t.Fatal("retained entries, jobs, limits", entries, pending, keys, err)
+	}
+}
+
+// productEdits exercises the same version check and CSRF session as the edit form.
+func productEdits(path string, version int64) func(context.Context, string) error {
+	client := &http.Client{Timeout: 4 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	token := regexp.MustCompile(`name="authenticity_token" value="([^"]+)"`)
+	return func(ctx context.Context, base string) error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path+"/edit", nil)
+		if err != nil {
+			return err
+		}
+		page, err := client.Do(req)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = page.Body.Close() }()
+		body, err := io.ReadAll(io.LimitReader(page.Body, 1<<20))
+		if err != nil {
+			return err
+		}
+		match := token.FindSubmatch(body)
+		if match == nil {
+			return fmt.Errorf("missing edit token (HTTP %d)", page.StatusCode)
+		}
+		values := url.Values{"_method": {"PATCH"}, "version": {strconv.FormatInt(version, 10)}, "product[name]": {fmt.Sprintf("Tea %d", version)}, "product[inventory_count]": {"1"}}
+		post, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, strings.NewReader(values.Encode()))
+		if err != nil {
+			return err
+		}
+		post.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		post.Header.Set("X-CSRF-Token", string(match[1]))
+		for _, cookie := range page.Cookies() {
+			post.AddCookie(cookie)
+		}
+		resp, err := client.Do(post)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = resp.Body.Close() }()
+		if _, err = io.Copy(io.Discard, resp.Body); err != nil {
+			return err
+		}
+		if resp.StatusCode != http.StatusSeeOther {
+			return fmt.Errorf("product version %d: HTTP %d", version, resp.StatusCode)
+		}
+		version++
+		return nil
 	}
 }

@@ -12,18 +12,37 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/cache/memory"
+	"github.com/mbriggs/grail/internal/sim"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 )
 
-func TestFetchBatchSQLite(t *testing.T) {
-	a, _ := sqliteStores(t)
-	exerciseBatch(t, a)
-}
-func TestFetchBatchPostgres(t *testing.T) {
-	exerciseBatch(t, cache.Postgres{DB: testdb.Postgres(t, cache.Migrations())})
+func TestFetchBatchEngines(t *testing.T) {
+	testcases.RunEngines(t, func(t *testing.T) { exerciseBatch(t, cache.Postgres{DB: testdb.Postgres(t, cache.Migrations())}) }, func(t *testing.T) { a, _ := sqliteStores(t); exerciseBatch(t, a) })
+	t.Run("Memory", checkMemoryBatch)
 }
 
 func exerciseBatch(t *testing.T, store cache.Store) {
+	t.Run("concurrent prune", func(t *testing.T) {
+		values := cache.Typed(store, cache.Text[string]{})
+		actors := sim.Actors{Do: func(ctx context.Context, s sim.Step) error {
+			if s.Actor == 0 {
+				_, err := store.Local().Prune(ctx, cache.Limits{}, 10)
+				return err
+			}
+			got, err := values.FetchBatch(ctx, []string{"contended"}, cache.FetchOptions{TTL: time.Minute, Lease: time.Second}, func(context.Context, []string) (map[string]string, error) {
+				return map[string]string{"contended": "result"}, nil
+			})
+			if err != nil {
+				return err
+			}
+			if got["contended"] != "result" {
+				return errors.New("lost batch result")
+			}
+			return nil
+		}}
+		check(t, actors.Replay(t.Context(), 4, 2))
+	})
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	values := cache.Typed(store, cache.Text[string]{}).WithVersion("1")
@@ -100,7 +119,7 @@ func exerciseBatch(t *testing.T, store cache.Store) {
 	}
 }
 
-func TestFetchBatchMemory(t *testing.T) {
+func checkMemoryBatch(t *testing.T) {
 	store, err := memory.Open(t.Context())
 	check(t, err)
 	defer func() { check(t, store.DB.Close()) }()

@@ -111,7 +111,7 @@ destruction and encryption trials establish no automatic lifecycle API.
 
 The sibling checkouts were clean. Rails `72fd525d9c01`, Solid Queue
 `b9c646a8486e`, Solid Cache `da70ef4f8f9c` and Solid Cable `bba76c2f4377`
-match [reference CI](../.github/workflows/reference.yml). Ecto
+match [local references](../tools/testlog/references.txt). Ecto
 `fdf5a7cc3aa7` and Ecto SQL `e131b2c3de02` inform the source comparison only.
 Campfire `8a58768a38d3` supplies [application scenarios](../examples/campfire/testdata/inventory.rb).
 A recorded trace only compares the fields it records. Running the Go

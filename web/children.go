@@ -144,6 +144,11 @@ func childControls(row *params.IndexedRow, checkboxes []string) (int64, bool, bo
 			return 0, false, false, params.ErrIndexed
 		}
 	}
+	blank, err := blankChild(row, checkboxes)
+	return id, remove, blank, err
+}
+
+func blankChild(row *params.IndexedRow, checkboxes []string) (bool, error) {
 	blank := len(row.Children) == 0
 	for name, raw := range row.Values {
 		if name == "id" || name == "_destroy" {
@@ -153,7 +158,7 @@ func childControls(row *params.IndexedRow, checkboxes []string) (int64, bool, bo
 			// Preserve the hidden fallback and checked value together.
 			// Scalar controls still reject this pair during binding.
 			if _, err := params.Checkbox(raw); err != nil {
-				return 0, false, false, params.ErrIndexed
+				return false, params.ErrIndexed
 			}
 		}
 		if len(raw) == 1 && raw[0] == "0" && slices.Contains(checkboxes, name) {
@@ -163,7 +168,7 @@ func childControls(row *params.IndexedRow, checkboxes []string) (int64, bool, bo
 			blank = false
 		}
 	}
-	return id, remove, blank, nil
+	return blank, nil
 }
 
 func (r *Child[T]) prepare(prefix string, i int, old []T, m childMatch, parentRemoved bool) {

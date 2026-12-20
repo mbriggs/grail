@@ -28,6 +28,8 @@ func TestPinnedProtocols(t *testing.T) {
 				}
 				if r.URL.Path == "/stream" {
 					defer close(interrupted)
+					// A canceled stream cannot terminate as a complete chunked response.
+					w.Header().Set("Content-Length", "2")
 					testcases.WriteString(t, w, "a")
 					if err := http.NewResponseController(w).Flush(); err != nil {
 						t.Error(err)

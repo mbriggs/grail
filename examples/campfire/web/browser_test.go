@@ -112,7 +112,7 @@ func TestBrowserModeration(t *testing.T) {
 	runRoomBrowser(t, db, "moderation", token, second, jobs.URL)
 }
 
-var readers = testdb.SQLiteFixture(func(t testing.TB, db *sql.DB) [2]string {
+var readers = testdb.LazySQLiteFixture(func(t testing.TB, db *sql.DB) [2]string {
 	token, second := addMembers(t, db, "<em>Kevin</em>")
 	if _, err := (chat.RoomChange{Type: chat.Open, Name: "HQ"}).Save(t.Context(), db, 1, 0); err != nil {
 		t.Fatal(err)

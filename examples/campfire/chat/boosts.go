@@ -82,9 +82,9 @@ func loadBoostsAndEmoji(ctx context.Context, db sqlite.DB, viewer int64, posts [
 	}
 	ids := make([]int64, len(posts))
 	byID := make(map[int64]*Post, len(posts))
-	bodies := make([]*Body, len(posts))
+	bodies := make([]*Body, 0, len(posts))
 	for i, p := range posts {
-		bodies[i] = &posts[i].Body
+		bodies = append(bodies, &posts[i].Body)
 		ids[i] = p.ID
 		byID[p.ID] = &posts[i]
 	}

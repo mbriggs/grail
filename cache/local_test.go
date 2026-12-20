@@ -293,9 +293,9 @@ func TestLocalRoundTrips(t *testing.T) {
 // inspects it. Once Fetch observes the publication, Get must see it too.
 func TestLocalLeaseHandoff(t *testing.T) {
 	t.Parallel()
+	pool := testdb.Postgres(t, cache.Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	pool := testdb.Postgres(t, cache.Migrations())
 	remote := cache.Postgres{DB: pool}
 	db := &observedQueries{DB: pool}
 	local := (cache.Postgres{DB: db}).Local()

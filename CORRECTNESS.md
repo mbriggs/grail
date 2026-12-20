@@ -162,104 +162,38 @@ for checks still to implement.
 
 ## Running the checks
 
-Run [bin/verify](bin/verify) from a checkout. The [inventory](tools/testlog/required.txt)
-supplies the package names and tests. Fast mode runs the first section
-under the race detector with shuffled test order. Full and external
-runs require both sections. [An inventory test](tools/testlog/inventory_test.go)
-requires every top-level test in the active build to appear in the standalone
-inventory, the [live comparisons](tools/testlog/references.txt), or both.
-The full list is embedded in testlog so it can outgrow command-line limits.
-Add a new standalone test at the end of the inventory and refresh the
-[verification matrix](VERIFICATION_MATRIX.md).
+Verification runs locally. Install the Go version in go.mod and put PostgreSQL
+client and server tools on PATH. The runner starts a disposable socket-only
+cluster unless you set `GRAIL_TEST_URL`. Use a dedicated test database.
 
-For a shared PostgreSQL and SQLite contract, add `parity=TestName` in
-[contracts.txt](tools/testlog/contracts.txt). Run both adapters in direct
-`Postgres` and `SQLite` subtests of that parent. [Testlog](tools/testlog/parity.go)
-requires one pass from each engine every time the parent runs. A second
-PostgreSQL pass cannot make up for a missing SQLite run. The
-[delivery](mailer/parity_test.go) and [mailbox](mailbox/parity_test.go)
-suites drop a real commit acknowledgement on each engine and verify the
-durable result before retrying.
+| Command | Scope |
+| --- | --- |
+| `bin/verify` or `bin/verify fast` | Run the [contract suites](tools/testlog/contracts.txt) while editing. |
+| `bin/verify full` | Before committing, run shuffled race tests across the workspace, coverage, static checks, SQLite builds, cross-builds, benchmark smoke and short fuzz runs. |
+| `bin/verify deep` | Exercise the Linux database matrix, soak, longer fuzz runs, controls, upgrade, drivers, models, browser comparisons and compile budgets in parallel. |
+| `bin/verify release` | Start from a clean checkout. Check a cold Linux module cache, two-hour soak, PostgreSQL matrix and 100-table compile. Read the dated JSON result in the repository root. |
 
-Full mode expands the required set and runs `go vet`, the repository-wide
-race suite and the CRAP gate. All three modes check package-qualified test names through [testlog](tools/testlog/main.go),
-attaching each package's `shuffle=SEED` directly to its summary and failure lines.
-A required skip, a missing required test or a smaller history set fails the run.
-[Stream regressions](tools/testlog/main_test.go) require a terminal result
-for every started package and test. A package failure prints diagnostics
-from unfinished tests. A stream alone cannot identify packages that never
-started.
+Use `bin/verify postgres`, `upgrade`, `formal`, `browsers`, `drivers`,
+`controls`, `bench`, `soak` or `fuzz` to isolate a slice. Progress and failure tails go to stderr.
+Stdout contains one JSON object with elapsed time, slice results and replay
+commands. On failure, `log_dir` contains the retained logs and available
+coverage, server or trace artifacts.
 
-[Case bounds](internal/testcases/cases.go) live beside each finite model.
-Count distinct scenario names per invocation, before Go filters individual
-traces for replay. Nested models check each dimension separately, so an
-extra case under one owner cannot replace a missing case under another.
-[Subprocess tests](internal/testcases/cases_test.go) remove and duplicate a
-case and check filtered replay. These checks establish the size of the
-declared set. The model assertions still have to establish its meaning.
-
-With `initdb` and `pg_ctl` on PATH, the command starts a private PostgreSQL
-cluster on a Unix socket and removes it on exit. Run as a non-root user.
-The test harness requires PostgreSQL 15 or newer for FILE_COPY. The
-private cluster disables fsync, synchronous commit, full-page writes and
-autovacuum. Its results do not establish crash durability or behavior
-under concurrent background maintenance. [Reuse checks](internal/testdb/postgres_test.go)
-cover ordinary rows, sequence state, materialized views and selected
-catalog changes. The fingerprint is a fast rejection check for known
-fixtures. It cannot establish isolation for arbitrary database or
-cluster configuration changes.
-To reuse an existing disposable server instead, set `GRAIL_TEST_URL` to
-a PostgreSQL URL with permission to create test databases.
-
-[Stockroom's lag test](examples/store/replica_test.go) always starts its
-own primary and physical standby on private Unix sockets, even with a
-supplied URL. Full and external checks require matching `initdb`, `pg_ctl`
-and `pg_basebackup` on PATH. Run as a non-root user. Only the private
-standby pauses replay. The test waits for a WAL position on receipt
-and replay separately. Elapsed time cannot establish that a reader
-has caught up.
+Each invocation appends one JSON line to `~/.local/state/grail/verify.jsonl`
+or `$XDG_STATE_HOME/grail/verify.jsonl`. Set `GRAIL_VERIFY_HISTORY` to choose
+a different file. Each line records the UTC start time, platform, Go version,
+build revision when available, dirty state, and total and per-slice milliseconds.
+Use `GRAIL_VERIFY_LINUX=1 bin/verify soak` to repeat the Linux soak locally.
+Compare successful runs on the same platform before changing a budget.
 
 ```sh
-bin/verify
-GRAIL_REPEAT=10 bin/verify
-bin/verify full
-bin/verify minimum
-bin/verify fuzz
-bin/verify external
-bin/verify report --zero-cov
+jq -r 'select(.tier=="full" and .passed) | [.started_at,.revision,.elapsed_ms,.slice_ms.static] | @tsv' "${XDG_STATE_HOME:-$HOME/.local/state}/grail/verify.jsonl"
 ```
 
-[CI](.github/workflows/verify.yml) runs `bin/verify minimum` and `bin/verify fuzz`
-on pushes and pull requests. Minimum mode runs the full check
-with the exact Go version in [go.mod](go.mod). Use `bin/verify full`
-to run the same checks with your current Go toolchain. CI cross-builds all
-packages for Linux 386 and Windows amd64. It also compiles Windows test
-binaries. A separate Windows runner uses the latest Go 1.27 patch for
-SQLite schema, record and job tests and checks the supervisor's Unix
-requirement. These checks do not imply [Windows support](docs/archive/DECISIONS.md#d101-is-windows-a-supported-platform).
-Linux runs every benchmark once with `bin/verify bench`
-to catch broken setup and result assertions. Timings have no pass threshold.
+The [verification
+matrix](VERIFICATION_MATRIX.md) explains the evidence for each gate.
 
-The generated shop exercise uses a disposable PostgreSQL server and SQLite.
-With `GRAIL_TEST_URL` set, run
-`go test -tags=editloop -count=1 -timeout=12m -run '^TestShopEditLoop$' ./cmd/grail`.
-It edits an existing scaffold, migrates the database and checks live reload
-after query and compilation failures.
-
-The [nightly workflow](.github/workflows/maturity.yml) runs PostgreSQL
-15 through 18, transaction pooling, longer fuzz runs, [TLC models and trace replay](docs/formal.md)
-with negative controls and [browser scenarios](tools/testlog/browsers.txt)
-in Chromium, Firefox and WebKit. The
-[database check](bin/verify-postgres) verifies the server major, TLS,
-durability settings, time zone and collation before starting PgBouncer.
-It runs the named pool tests and every required test in the selected
-packages. The workflow’s compile checks use two workers and the median of three warm runs.
-Nightly runs measure chat and a 32-table package. Tags also exercise
-100 tables. The workflow sets ceilings for compile time, compiler RSS,
-archive size and the Campfire executable. Every pull request checks that
-each [negative control](tools/mutations/cases.json) names a required test
-and matches exactly one source location. Run `bin/verify controls` to
-execute them locally. Each control checks the original test,
+`bin/verify controls` checks the original test,
 then substitutes one source change with `go test -overlay` and requires
 the expected failure message. Replay schedules by setting
 `GRAIL_SIM_SEED` to the value printed by a failing test and `GRAIL_SIM_RUNS=1`.
@@ -267,7 +201,7 @@ The record, cache, cable, Action Cable, migration, Campfire and job capacity mod
 replay shorter schedules to isolate the same failure. The lease test prints
 its full trace.
 
-The nightly database matrix splits 1,000 seeds for each model across the four
+The local database matrix splits 1,000 seeds for each model across the four
 server versions. Set `GRAIL_SIM_RUNS` to advance through consecutive seeds.
 Record, cable, cache and migrations exercise SQLite and PostgreSQL. The
 [migration model](migrate/schedule_test.go) checks the version set, SQL effects
@@ -301,8 +235,8 @@ the round fails and reports any earlier task errors. Both builds limit
 live heap growth to 32 MiB and Go runtime memory growth to 256 MiB after
 warmup. Linux measures resident memory in both builds and enforces the
 256 MiB growth limit on the ordinary binary. This keeps the race
-detector’s shadow memory out of the application budget. Nightly runs last
-15 minutes and version tags run both builds for two hours.
+detector’s shadow memory out of the application budget. Deep runs last
+15 minutes and releases run both builds for two hours.
 
 [Worker recovery](job/crash_test.go) runs on every full check against both
 databases. A [child process](internal/testcases/crash.go) reports when it
@@ -321,23 +255,11 @@ first write. The parent verifies the incomplete bytes exist only in a
 staging file, retries publication under the same key and checks that the
 sweeper removes the abandoned file only once it reaches the cutoff.
 
-Run `bin/verify-upgrade ../previous` with a clean checkout of
-`42190d22ec60ffbf2933fad32e89fe8b04b11fcf` at that path. The two
-binaries share SQLite files and a disposable PostgreSQL cluster during the handover. Each version reads
-the other's rows, signed tokens, encrypted cookies, cache entries, retained cable messages and uploaded originals.
-The candidate raises the shared job limit from one to two and the old
-binary lowers it again. Both engines must honor the outstanding
-reservations, hold the next waiter until there is room, then drain in
-order. Each upgrade phase must report a passing test to `tools/testlog`.
-The PgBouncer suite runs application operations and migration history reads
-through the pool. Migrations take session locks on a direct connection.
-Nightly and release checks pass a second checkout at
-`f77fbe824621e128f32f4d1d5ddad9c4cfc54263` as the final argument.
-That binary writes the initial state. Both later versions must read it,
-and the candidate must drain its pending job exactly once. A parked failure
-and a future job must survive every handover without being claimed. The
-final worker retries the failure, checks the saved deadline, advances the
-job to the present and verifies that both payloads run once.
+Run `bin/verify upgrade` with clean sibling worktrees at
+`../grail-upgrade-prior` (N-2) and `../grail-upgrade-n1` (N-1).
+The [runner](tools/verify/upgrade.go) checks the pinned revisions and verifies
+ancestor writes, overlapping readers and writers, and final cutover on both engines.
+
 The [driver test](record/sqlite/testdata/drivers) has its own module so
 the alternative SQLite driver stays out of application dependencies.
 Run `bin/verify drivers` to require both drivers under the race detector.
@@ -353,7 +275,7 @@ literals and serialized formats. The verification contract checks their
 field order. Only the field alignment suggestion is disabled for those
 declarations.
 
-Full and external verification run `go mod tidy -diff` to check the module
+Full verification runs `go mod tidy -diff` to check the module
 and populate the download cache. [TestReleasedShop](cmd/grail/release_test.go)
 requires a Git checkout and PostgreSQL. It packages tracked files and non-ignored untracked files selected by
 `git ls-files`. Child Go commands use
@@ -362,26 +284,14 @@ and cached dependencies. Checksum database lookup is disabled only in those
 offline children. With `GRAIL_TEST_URL` set, replay with
 `go test ./cmd/grail -run '^TestReleasedShop$'`. See [limits](docs/archive/COVERAGE-HISTORY.md#public-imports).
 
-`bin/verify fuzz` [lists compiled targets](tools/testlog/fuzz.go)
-using `go test -json -list '^Fuzz'` and fuzzes each for five seconds by
-default. It checks [the target manifest](tools/testlog/fuzz.txt) and the
-[seed inventory](tools/testlog/seeds.txt). The runner subtracts Go’s
-warmup corpus size from the execution count and requires a positive
-remainder. An unmatched name or a run that only gathers
-baseline coverage fails even when Go exits successfully. Increase
-`GRAIL_FUZZTIME` if the existing corpus takes longer. Mutation runs use Go's text log
-without the race detector. Full mode runs seeds under the race detector.
-Full mode lists skipped tests and fails on unexpected skips. Only missing external
-reference dependencies are optional, and the required histories always fail on skips.
-All modes using testlog reject package skips except Go’s no-test-files
-diagnostic. Use [testcases.Reference](internal/testcases/reference.go)
-to get a live checkout or browser path. The helper emits a test attribute
-when a dependency is missing. The verifier checks the exact variable
-against its environment. An earlier log message, cleanup output or a
-configured checkout with a broken runtime cannot excuse a skip.
+`bin/verify fuzz` [lists compiled targets](tools/testlog/fuzz.go).
+Each target needs a nonempty Go corpus in `testdata/fuzz/<Name>` and
+at least one execution after warmup. Use `GRAIL_FUZZ_JOBS` for concurrent
+targets and `GRAIL_FUZZ_PARALLEL` for workers per target.
 
-[Reference CI](.github/workflows/reference.yml) runs `bin/verify external` on
-pull requests that change more than Markdown, nightly and on manual dispatch. It runs all packages with the race
+Ordinary runs reject unexpected skips. Optional reference checks must
+identify an absent dependency through the test event stream.
+`bin/verify external` runs all packages with the race
 detector and rejects skipped tests and skipped packages. Go also emits a
 package skip for directories with no test files. The checker distinguishes
 these by Go's `[no test files]` diagnostic. The [live comparison inventory](tools/testlog/references.txt)
@@ -392,14 +302,6 @@ names against the Go sources and enforces [independent minimum counts](tools/tes
 The external run also requires each named target in the [Campfire
 comparison list](tools/testlog/testdata/campfire-reference.txt) to pass on
 every run. Without Playwright it excludes only the browser targets.
-
-Set `GRAIL_CAMPFIRE_ROOT` to a pinned Once checkout to [check the Rails
-case maps](examples/campfire/README.md#repeat-the-rails-comparison) against
-the same Go run. This requires Playwright and the Once test bundle. The
-inventory loads test definitions without running the Rails suite. It starts
-Bundler with the Once Gemfile even under Grail's `bundle exec`. For a
-separate gem installation, set `GRAIL_CAMPFIRE_BUNDLE_PATH` to its absolute
-Bundler installation directory.
 
 Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
 package directory to include Chrome. Install the Trix version pinned in
@@ -416,7 +318,7 @@ for the WebSocket client. The suite exercises real HTTPS cookies, form
 submission, rich text, socket revocation, Campfire login and media, and
 the Guides accessibility scan. Skips and missing live dependencies fail.
 
-The [Campfire media test](examples/campfire/web/testdata/media.mjs) also needs
+Use FFmpeg with tile grid support for HEIC and AVIF. The [Campfire media test](examples/campfire/web/testdata/media.mjs) also needs
 `ffmpeg` with libx264 and `ffprobe` on PATH.
 The [gallery form](examples/sqlite/testdata/gallery_form.mjs) uses Trix from
 that directory's sibling package. Without `GRAIL_PLAYWRIGHT`, the command excludes
@@ -425,10 +327,11 @@ Rails and a browser must report both dependencies. [TestNewApp](cmd/grail/new_te
 also runs a browser subtest inside each generated shop when Playwright
 is configured, checks its pass line and rejects skips in both the initial
 and edited shop's child test output.
-CI sets `GRAIL_VERIFY_ALL_EXTERNAL=1`
-to require that dependency. CI uses the [locked gems](tools/reference/Gemfile.lock)
-and sets `GRAIL_BROWSER_CHANNEL=chromium` for Playwright’s matching Chrome
-for Testing. The default local channel uses installed Chrome. The command auto-discovers sibling `../rails`, `../solid_queue`,
+Use the [locked gems](tools/reference/Gemfile.lock). Run
+`BUNDLE_GEMFILE="$PWD/tools/reference/Gemfile" bundle check` and install missing
+gems with the same Gemfile. For the live suite run
+`BUNDLE_GEMFILE="$PWD/tools/reference/Gemfile" bundle exec bin/verify external`.
+The default local channel uses installed Chrome. The command auto-discovers sibling `../rails`, `../solid_queue`,
 `../solid_cache` and `../solid_cable` checkouts when the corresponding environment variables are unset. `bin/verify report` and
 `bin/verify report --zero-cov` use the same PostgreSQL setup and skip checks when
 collecting profiles. See [coverage](VERIFICATION_MATRIX.md) for reference checkouts.
@@ -446,7 +349,7 @@ go test -race ./job -run '^TestLeaseHistories$/^PYR$' -count=1 -v
 go test ./migrate -run '^$' -fuzz '^FuzzSQLiteRebuildHeader$' -fuzztime 30s
 ```
 
-The [gate](bin/crap) runs `go test -race` with one atomic coverage profile
+The [gate](tools/verify/tiers.go) runs `go test -race` with one atomic coverage profile
 for all packages. A function scoring above 15 fails the check.
 The scorer checks itself under the same threshold. The [policy test](tools/crap/main_test.go)
 rejects a higher ceiling, optimistic treatment of missing code, allowlists and exclusions.
@@ -459,7 +362,7 @@ body counts toward the callback. Generated files and test files are excluded.
 Full runs flag newly uncovered functions against the [reviewed inventory](tools/crap/zero.txt).
 Use `bin/verify report --zero-cov` to inspect all zero-coverage functions.
 A new gap fails full verification even if another gap disappears. The checker distinguishes entries missing from this build
-from functions covered in this run. Neither fails CI. Check platform
+from functions covered in this run. Neither fails verification. Check platform
 differences and repeat the run before removing intermittent entries. Entries
 never exempt code from the CRAP gate. Only main entrypoints may appear in
 the inventory. Cover other gaps with tests. Keys include the
@@ -468,6 +371,24 @@ closure can take a deleted sibling's position. Reformatting one can therefore
 prompt review. Closure allowlist entries require the same hash so an
 ordinal alone cannot transfer an exemption. A matching name cannot
 establish behavioral coverage.
+
+### Typed application checks
+
+Run `bin/grail lint .` in a generated app. To check each compiled package
+through the Go build cache, build the vet driver in Grail and pass its
+absolute path to the application’s vet command.
+
+```sh
+go build -o /tmp/grail-vet ./tools/grailvet
+go vet -vettool=/tmp/grail-vet github.com/mbriggs/grail/...
+```
+
+The [module plugin](tools/graillint/plugin.go) registers as `grail` from
+`github.com/mbriggs/grail/tools/graillint`. It uses the same analyzer as
+the vet driver. The empty validation error diagnostic offers a fix when
+the return signature is exactly `error`. Filter diagnostics use literal
+method lists in the same file. Embedded controllers may inherit additional
+filter names.
 
 ### CRAP ceiling
 
@@ -486,20 +407,12 @@ the uncovered paths and test the behavior a mistake would change.
 Run these from the same checkout with a consistent Go version and CPU budget.
 
 ```sh
-bin/bench-compile
-bin/bench-compile scale
+bin/verify bench
 go test ./arel -run '^$' -bench '^BenchmarkQuery$' -benchmem -count=5
 ```
 
-The compile check resolves dependencies first, then invokes the Go compiler
-on Campfire chat or 100 synthetic tables five times (`GRAIL_BENCH_RUNS`) with six compiler
-workers by default. It prints the host core count and load average, per-run
-timings, median and range, archive bytes and symbol count for that package alone.
-The archive includes compiler metadata. The linked server has a different size.
-
-Compare median and range before and after edits. The runtime benchmark isolates
-query construction and SQL generation from database latency. Recheck both
-when upgrading Go or changing the inlining boundaries in Arel.
+The [compile check](tools/verify/bench.go) warms imports, compiles chat and a
+32-table schema from source and measures peak RSS. Release uses 100 tables.
 
 Use the [fixed baselines](docs/archive/record.md#pointer-tag-baseline) and
 [D23](docs/archive/DECISIONS.md#d23-use-build-costs-to-guide-review). Investigate

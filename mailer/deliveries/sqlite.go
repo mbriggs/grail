@@ -86,7 +86,7 @@ type jsonList[T any] []T
 
 func (list jsonList[T]) Value() (driver.Value, error) {
 	if len(list) == 0 {
-		return nil, nil
+		return nil, nil //nolint:nilnil // driver.Value(nil) encodes SQL NULL.
 	}
 	data, err := json.Marshal(list, wirejson.Stored())
 	return string(data), err

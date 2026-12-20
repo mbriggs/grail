@@ -7,7 +7,6 @@ import (
 	"errors"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
@@ -24,11 +23,28 @@ import (
 // Preparation, connection setup and trigger bodies are excluded. The count
 // includes failed calls and all goroutines using the returned pool.
 // Requires the modernc.org/sqlite driver registered by the application.
-func SQLiteQueries(t testing.TB, db *sql.DB) (*sql.DB, func() int64) {
+func SQLiteQueries(t testing.TB, db *sql.DB) (*sql.DB, QueryCount) {
 	t.Helper()
-	var count atomic.Int64
-	pool := sqliteObserver(t, db, func(string) { count.Add(1) })
-	return pool, func() int64 { return count.Swap(0) }
+	pool, take := SQLiteStatements(t, db)
+	return pool, queryCount(t, take)
+}
+
+// QueryCount drains the statement log. Supply one optional maximum to
+// enforce a budget and print the statements when it is exceeded.
+type QueryCount func(maxQueries ...int) int64
+
+func queryCount(t testing.TB, take func() []string) QueryCount {
+	return func(maxQueries ...int) int64 {
+		t.Helper()
+		if len(maxQueries) > 1 {
+			t.Fatal("testdb: expected at most one query budget")
+		}
+		queries := take()
+		if len(maxQueries) == 1 && len(queries) > maxQueries[0] {
+			t.Errorf("testdb: %d queries exceed budget of %d\n%s", len(queries), maxQueries[0], strings.Join(queries, "\n"))
+		}
+		return int64(len(queries))
+	}
 }
 
 // SQLiteStatements measures the same calls as SQLiteQueries. The returned

@@ -1,3 +1,4 @@
+// Package cache provides shared expiring values and counters for Grail applications.
 package cache
 
 import (
@@ -17,28 +18,6 @@ type Limits struct {
 func (l Limits) valid(batch int) bool {
 	return batch >= 1 && l.MaxEntries >= 0 && l.MaxBytes >= 0 && validateTTL(l.MaxAge) == nil
 }
-
-const lockAgeVictims = `AND namespace=$1
- AND (expires_at<=statement_timestamp() OR created_at<=statement_timestamp()-$3::interval)
- AND (refresh_until IS NULL OR refresh_until<=statement_timestamp())
- ORDER BY id LIMIT $2 FOR UPDATE SKIP LOCKED`
-
-// Probe both deadline indexes before locking. Only a complete set can be
-// sorted by ID safely. On overflow walk FIFO directly, since an older ID
-// can have a later deadline. ANY keeps both lookups on the primary key
-// even when a generic plan overestimates the number of victims.
-const pruneAge = `WITH due AS MATERIALIZED (
- (SELECT id FROM grail_cache.entries WHERE namespace=$1 AND expires_at<=statement_timestamp() ORDER BY expires_at)
- UNION ALL
- (SELECT id FROM grail_cache.entries WHERE namespace=$1 AND created_at<=statement_timestamp()-$3::interval ORDER BY created_at)
- LIMIT 1025
-), sparse AS (
- SELECT id FROM grail_cache.entries WHERE (SELECT count(*) FROM due)<=1024
- AND id=ANY(ARRAY(SELECT id FROM due)) ` + lockAgeVictims + `
-), dense AS (
- SELECT id FROM grail_cache.entries WHERE (SELECT count(*) FROM due)>1024 ` + lockAgeVictims + `
-)
- DELETE FROM grail_cache.entries WHERE id=ANY(ARRAY(SELECT id FROM sparse UNION ALL SELECT id FROM dense))`
 
 // Maintenance schedules bounded runs of Prune. Each run starts immediately
 // after the previous interval of rest, even when the cache is still full.

@@ -35,7 +35,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		cmd := exec.CommandContext(ctx, filepath.Join(dir, name))
 		cmd.WaitDelay = 10 * time.Second
 		cmd.Dir = app
-		cmd.Env = append(env, override...)
+		cmd.Env = append(env, override...) //nolint:gocritic // The test builds a separate variant of the input.
 		return cmd
 	}
 	for _, name := range []string{"shop", "passwords"} {
@@ -106,7 +106,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		bootFailure(t, missing, "production.sqlite3")
 		prepare := testcases.GrailCommand(ctx, "db:prepare")
 		prepare.Dir = app
-		prepare.Env = append(env, production)
+		prepare.Env = append(env, production) //nolint:gocritic // The test builds a separate variant of the input.
 		if out, err := prepare.CombinedOutput(); err != nil {
 			t.Fatal(err, string(out))
 		}

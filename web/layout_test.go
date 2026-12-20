@@ -23,23 +23,20 @@ type APIItemsController struct {
 }
 type settingsController struct{ web.Controller }
 
-func layoutName(t *testing.T, mask int, controller, override string) string {
+func layoutName(t *testing.T, mask int, override string) string {
 	t.Helper()
 	files := fstest.MapFS{"item.html.grail": {Data: []byte("body")}}
-	for i, name := range []string{"application", "catalog", "api_items", "compact", "print"} {
+	for i, name := range []string{"application", "catalog", "api_items", "print"} {
 		if i >= 3 || mask&(1<<i) != 0 {
 			files["layouts/"+name+".html.grail"] = &fstest.MapFile{Data: []byte(name + ":{{ data }}")}
 		}
 	}
 	page := web.Page("item", func(*APIItemsController, context.Context) (string, error) { return "", nil })
-	for _, choice := range []string{controller, override} {
-		switch choice {
-		case "":
-		case "-":
-			page = page.WithoutLayout()
-		default:
-			page = page.WithLayout("layouts/" + choice)
-		}
+	switch override {
+	case "-":
+		page = page.WithoutLayout()
+	case "print":
+		page = page.WithLayout("layouts/print")
 	}
 	var c APIItemsController
 	views, err := web.LoadViews(files, page)
@@ -56,26 +53,14 @@ func layoutName(t *testing.T, mask int, controller, override string) string {
 }
 
 func TestLayoutPriority(t *testing.T) {
-	run := testcases.Expect(t, 8*3*3)
+	run := testcases.Expect(t, 8*3)
 	for mask, convention := range []string{"", "application", "catalog", "catalog", "api_items", "api_items", "api_items", "api_items"} {
-		for _, controller := range []string{"", "compact", "-"} {
-			for _, override := range []string{"", "print", "-"} {
-				run(fmt.Sprintf("%d/controller=%s/response=%s", mask, controller, override), func(t *testing.T) {
-					want := convention
-					for _, choice := range []string{controller, override} {
-						switch choice {
-						case "":
-						case "-":
-							want = ""
-						default:
-							want = choice
-						}
-					}
-					if got := layoutName(t, mask, controller, override); got != want {
-						t.Errorf("got %q, want %q", got, want)
-					}
-				})
-			}
+		for override, want := range map[string]string{"": convention, "print": "print", "-": ""} {
+			run(fmt.Sprintf("%d/response=%s", mask, override), func(t *testing.T) {
+				if got := layoutName(t, mask, override); got != want {
+					t.Errorf("got %q, want %q", got, want)
+				}
+			})
 		}
 	}
 }
@@ -125,29 +110,24 @@ class ApplicationController < ActionController::Base; end
 class CatalogController < ApplicationController; end
 class APIItemsController < CatalogController; end
 8.times do |mask|
-  paths = { "item.html.erb" => "body", "layouts/print.html.erb" => "print:<%= yield %>", "layouts/compact.html.erb" => "compact:<%= yield %>" }
+  paths = { "item.html.erb" => "body", "layouts/print.html.erb" => "print:<%= yield %>" }
   %w[application catalog api_items].each_with_index do |name,i|
     paths["layouts/#{name}.html.erb"] = "#{name}:<%= yield %>" if mask[i] == 1
   end
   APIItemsController.view_paths = [ActionView::FixtureResolver.new(paths)]
-  [nil,"compact",false].each do |choice|
-    APIItemsController.layout choice
     [{}, {layout: "print"}, {layout: false}].each do |option|
       puts APIItemsController.render(template: "item", **option)
     end
-  end
 end
 `
 	out := testcases.RailsFixture(t, []string{"actionpack", "actionview", "activesupport"}, nil, "-e", ruby)
 	var want strings.Builder
 	for mask := range 8 {
-		for _, controller := range []string{"", "compact", "-"} {
-			for _, override := range []string{"", "print", "-"} {
-				if name := layoutName(t, mask, controller, override); name != "" {
-					want.WriteString(name + ":")
-				}
-				want.WriteString("body\n")
+		for _, override := range []string{"", "print", "-"} {
+			if name := layoutName(t, mask, override); name != "" {
+				want.WriteString(name + ":")
 			}
+			want.WriteString("body\n")
 		}
 	}
 	if string(out) != want.String() {

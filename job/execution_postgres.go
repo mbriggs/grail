@@ -343,7 +343,7 @@ func (r Runner[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(cont
 				return false, nil
 			}
 			report(string(r.Queue), c, true, nil)
-			work, attempt = beginAttempt(ctx, string(r.Queue), c)
+			work, attempt = beginAttempt(ctx, string(r.Queue), c) //nolint:fatcontext // Each attempt derives from the original caller context.
 			attempt.nested = nested
 			return true, r.executeTx(work, &attempt, tx, c, handle)
 		})
@@ -604,7 +604,7 @@ func (r Runner[T]) claimProgress(c claim) (*continuation, error) {
 	if len(c.progress) > 0 && string(c.progress) != "{}" {
 		return nil, fmt.Errorf("%w: job has saved progress but handler has no resume policy", ErrInvalidStep)
 	}
-	return nil, nil
+	return nil, nil //nolint:nilnil // An ordinary job has no continuation.
 }
 
 func (e *Event) setOutcome(r resolution, storage error) {

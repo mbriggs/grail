@@ -1,0 +1,15 @@
+From: example@example.org
+To: inbox@example.org
+Subject: =?UTF-8?Q?Tea?=
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary=m
+
+--m
+Content-Type: multipart/alternative; boundary=a
+
+--a
+Content-Type: text/plain
+
+Tea
+--a--
+--m--
