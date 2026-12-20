@@ -80,36 +80,13 @@ func Permit[T any](columns ...model.Attribute[T]) Selection[T] {
 
 type setter func(any, value) error
 
-// Only traverse exported value embeddings. A pointer would let a failed
-// edit mutate the caller's original through the shallow copy in cast.
-func valuePath(t reflect.Type, path []int) bool {
-	for _, i := range path {
-		f := t.Field(i)
-		if !f.IsExported() || f.Type.Kind() != reflect.Struct {
-			return false
-		}
-		t = f.Type
-	}
-	return true
-}
-
 func resolve[T any](t reflect.Type, fields []reflect.StructField, column model.Attribute[T], name string) ([]int, setter) {
-	var index []int
-	var typ reflect.Type
-	for _, f := range fields {
-		if !f.IsExported() || f.Tag.Get("db") != name {
-			continue
-		}
-		if name == "-" || index != nil || !valuePath(t, f.Index[:len(f.Index)-1]) {
-			return nil, nil
-		}
-		index, typ = f.Index, f.Type
-	}
-	if index == nil {
+	f, ok := formvalue.DatabaseField(t, fields, name)
+	if !ok {
 		return nil, nil
 	}
-	_, assign := binding(column, name, typ)
-	return index, assign
+	_, assign := binding(column, name, f.Type)
+	return f.Index, assign
 }
 
 // A record selection supplies its typed column. A tagged request derives

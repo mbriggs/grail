@@ -31,7 +31,7 @@ type ChildRecord[T, I any] struct {
 type ChildRecords[T, I any] struct {
 	validate func(*I) model.Errors[T]
 	remove   string
-	fields   recordFields[T]
+	fields   recordFields
 	forms    ChildForms[T]
 }
 
@@ -50,7 +50,7 @@ func ChildRecordForm[T, I any, P interface {
 	if !ok || len(id.Index) != 1 || id.Tag.Get("db") != "id" || id.Type.Kind() < reflect.Int || id.Type.Kind() > reflect.Int64 {
 		panic("web: child forms require an integer ID column")
 	}
-	fields := recordControls[T, I](options.Name)
+	fields := recordControls(options.Name, reflect.TypeFor[T](), reflect.TypeFor[I]())
 	rows := params.Indexed{IssueName: options.Name, Limit: options.Limit, Nested: options.Nested, Fields: []string{"id"}}
 	if options.Remove != "" {
 		rows.Fields = append(rows.Fields, "_destroy")
@@ -118,7 +118,7 @@ func (c ChildRecords[T, I]) Bind(prefix string, old []T, rows []params.IndexedRo
 			controls++
 		}
 		row.Form.Fields = make([]Field, 0, controls)
-		c.fields.bind(&row.Form, src, dst)
+		bindRecord(c.fields, &row.Form, src, dst, nil)
 		if c.remove != "" {
 			row.Removal(c.remove)
 		}
@@ -136,10 +136,10 @@ func (c ChildRecords[T, I]) Bind(prefix string, old []T, rows []params.IndexedRo
 	return out, nil
 }
 
-func (fields recordFields[T]) changed(src, dst reflect.Value) bool {
+func (fields recordFields) changed(src, dst reflect.Value) bool {
 	for _, field := range fields {
 		a, b := src.Field(field.src), dst.Field(field.dst)
-		if _, ok := field.column.(formvalue.Column[T]); ok {
+		if _, ok := field.column.(formvalue.Column[any]); ok {
 			if formvalue.Text(a) != formvalue.Text(b) {
 				return true
 			}

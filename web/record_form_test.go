@@ -8,7 +8,9 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"time"
 
+	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -37,6 +39,16 @@ func TestRecordForm(t *testing.T) {
 	if !f.OK() || in != (input{Name: "Tea", Count: 3}) {
 		t.Fatal(f, in)
 	}
+	if got := web.Text(&f, model.Field[row, string]("name"), "Repeat", ""); got != "Tea" || !f.OK() {
+		t.Fatal("permitted field could not be rebound", got, f.Issues)
+	}
+	for _, name := range []string{"admin", "count"} {
+		submitted, _ := bind(target, old, r)
+		web.Text(&submitted, model.Field[row, string](name), "Other", "")
+		if submitted.OK() || len(submitted.Issues) != 1 || submitted.Issues[0].Code != "unpermitted" {
+			t.Fatal("accepted extra field or incorrect binding type", name, submitted.Issues)
+		}
+	}
 	for _, raw := range [][]string{nil, {"3", "4"}, {"bad"}} {
 		r.PostForm["item[count]"] = raw
 		f, _ = bind(target, old, r)
@@ -57,14 +69,50 @@ func TestRecordFormMismatch(t *testing.T) {
 		Count int32 `db:"count"`
 	}
 	type input struct {
+		Count int32 `form:"count" label:"Count"`
+	}
+	type ambiguous struct {
+		Count  int32 `db:"count"`
+		Backup int32 `db:"count"`
+	}
+	type repeated struct {
+		Count  int32 `form:"count" label:"Count"`
+		Backup int32 `form:"count" label:"Backup"`
+	}
+	type invalid struct {
+		Count int32 `form:"count" label:"Count" control:"uuid"`
+	}
+	type badTime struct {
+		Count int32 `form:"count" label:"Count" control:"timestamp"`
+	}
+	type mismatch struct {
 		Count string `form:"count" label:"Count"`
 	}
-	defer func() {
-		if recover() == nil {
-			t.Fatal("expected startup validation")
-		}
-	}()
-	web.RecordForm[row, input]("item")
+	type blank struct {
+		Count int32 `form:"" label:"Count"`
+	}
+	type undeclared struct {
+		Count int32
+	}
+	for name, register := range map[string]func(){
+		"mismatched type":   func() { web.RecordForm[row, mismatch]("item") },
+		"ambiguous column":  func() { web.RecordForm[ambiguous, input]("item") },
+		"repeated field":    func() { web.RecordForm[ambiguous, repeated]("item") },
+		"invalid format":    func() { web.RecordForm[row, invalid]("item") },
+		"invalid timestamp": func() { web.RecordForm[row, badTime]("item") },
+		"invalid scope":     func() { web.RecordForm[row, input]("item[]") },
+		"blank name":        func() { web.RecordForm[row, blank]("item") },
+		"no fields":         func() { web.RecordForm[row, undeclared]("item") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Fatal("expected startup validation")
+				}
+			}()
+			register()
+		})
+	}
 }
 
 type editController struct {
@@ -78,5 +126,38 @@ func TestFormPagesJoinedConflict(t *testing.T) {
 	failure := errors.Join(stale, errors.New("storage unavailable"))
 	if response, err := pages.AfterWrite(web.Head(204), failure); !errors.Is(err, failure) || response != nil {
 		t.Fatal("conflict masked another error", err)
+	}
+}
+
+func BenchmarkRecordForm(b *testing.B) {
+	type product struct {
+		Notes      *string   `db:"notes"`
+		DeliveryOn time.Time `db:"delivery_on"`
+		Name       string    `db:"name"`
+		SKU        string    `db:"sku"`
+		Count      int64     `db:"count"`
+		Available  bool      `db:"available"`
+	}
+	type input struct {
+		Notes      *string   `form:"notes" label:"Notes" control:"textarea"`
+		DeliveryOn time.Time `form:"delivery_on" label:"Delivery on"`
+		Name       string    `form:"name" label:"Name"`
+		SKU        string    `form:"sku" label:"SKU"`
+		Count      int64     `form:"count" label:"Count"`
+		Available  bool      `form:"available" label:"Available"`
+	}
+	fields := web.RecordForm[product, input]("product")
+	target := web.Paths("/products").Form(7)
+	old := product{Name: "Jug", Count: 8, Notes: new("Old")}
+	r := &http.Request{PostForm: url.Values{
+		"product[name]": {"Pot"}, "product[count]": {"12"}, "product[sku]": {"P-2"},
+		"product[available]": {"0", "1"}, "product[delivery_on]": {"2026-02-20"}, "product[notes]": {""},
+	}}
+	b.ReportAllocs()
+	for b.Loop() {
+		f, in := fields(target, old, r)
+		if !f.OK() || in.Name != "Pot" || in.Count != 12 || !in.Available || in.Notes != nil || in.DeliveryOn.Day() != 20 {
+			b.Fatal(in, f.Issues)
+		}
 	}
 }

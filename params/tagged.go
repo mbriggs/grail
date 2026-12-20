@@ -2,13 +2,10 @@ package params
 
 import (
 	"reflect"
-	"regexp"
 	"time"
 
 	"github.com/mbriggs/grail/internal/formvalue"
 )
-
-var formName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z_0-9-]*$`)
 
 // Tagged selects the directly declared fields of a request struct with
 // explicit form:"name" tags. Untagged fields, promoted fields and form:"-"
@@ -16,7 +13,7 @@ var formName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z_0-9-]*$`)
 func Tagged[T any](root string) Selection[T] {
 	s := Selection[T]{root: root}
 	t := reflect.TypeFor[T]()
-	if t.Kind() != reflect.Struct || !formName.MatchString(root) {
+	if t.Kind() != reflect.Struct || !formvalue.ValidName(root) {
 		s.policy.AddBase("unsupported", "Invalid form definition.")
 		return s
 	}
@@ -40,7 +37,7 @@ func Tagged[T any](root string) Selection[T] {
 			}
 			assign = setTimestamp
 		}
-		if !f.IsExported() || f.Anonymous || !formName.MatchString(name) || assign == nil {
+		if !f.IsExported() || f.Anonymous || !formvalue.ValidName(name) || assign == nil {
 			s.policy.AddBase("unsupported", "Invalid form field "+f.Name+".")
 			continue
 		}

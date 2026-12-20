@@ -8,7 +8,6 @@ import (
 
 	"github.com/mbriggs/grail/internal/formvalue"
 	"github.com/mbriggs/grail/model"
-	"github.com/mbriggs/grail/params"
 )
 
 // RecordForm binds complete forms for a record T and its separate input I.
@@ -22,90 +21,164 @@ import (
 // or a SQL value such as pgtype.Numeric or pgtype.UUID. For partial edits
 // use TaggedForm.
 func RecordForm[T, I any](scope string) func(FormTarget, T, *http.Request) (Form[T], I) {
-	fields := recordControls[T, I](scope)
-	columns := make([]model.Attribute[T], len(fields))
-	for i, field := range fields {
-		columns[i] = field.column
-	}
-	selection := params.Permit(columns...).WithRoot(scope).Must()
+	fields := recordControls(scope, reflect.TypeFor[T](), reflect.TypeFor[I]())
+	key := recordKeys[T](scope, fields)
+	controls := recordKeys[any](scope, fields)
 	lock, versioned := reflect.TypeFor[T]().FieldByName("LockVersion")
 	versioned = versioned && len(lock.Index) == 1 && lock.Tag.Get("db") == "lock_version" && (lock.Type.Kind() == reflect.Int32 || lock.Type.Kind() == reflect.Int64)
 	return func(target FormTarget, record T, r *http.Request) (Form[T], I) {
-		f := bindTarget(selection, target, r)
+		f := Form[T]{FormTarget: target, scope: scope, key: key, submitted: formValues(r)}
+		if r != nil && r.MultipartForm != nil {
+			f.files = r.MultipartForm.File
+		}
 		var in I
 		src := reflect.ValueOf(record)
 		if versioned {
 			f.Version = src.Field(lock.Index[0]).Int()
 		}
-		fields.bind(&f, src, reflect.ValueOf(&in).Elem())
+		bindRecord(fields, &f, src, reflect.ValueOf(&in).Elem(), controls)
 		return f, in
 	}
 }
 
-type recordFields[T any] []recordField[T]
+// A manual control added after binding must still match the declared
+// column and its value type. Precompute wire keys for both the shared
+// controls and the typed form returned to the caller.
+func recordKeys[T any](scope string, fields recordFields) func(model.Attribute[T]) (string, bool) {
+	type entry struct {
+		column model.Attribute[T]
+		key    string
+	}
+	entries := make([]entry, len(fields))
+	for i, field := range fields {
+		entries[i] = entry{recordColumn[T](field), scope + "[" + field.name + "]"}
+	}
+	return func(column model.Attribute[T]) (string, bool) {
+		for _, item := range entries {
+			if item.column == column {
+				return item.key, true
+			}
+		}
+		return "", false
+	}
+}
 
-type recordField[T any] struct {
-	column   model.Attribute[T]
-	bind     func(*Form[T], reflect.Value, reflect.Value)
+func recordColumn[T any](field recordField) model.Attribute[T] {
+	switch col := field.column.(type) {
+	case formvalue.Column[any]:
+		return formvalue.Column[T](col)
+	case model.Field[any, int]:
+		return model.Field[T, int](col)
+	case model.Field[any, int16]:
+		return model.Field[T, int16](col)
+	case model.Field[any, int32]:
+		return model.Field[T, int32](col)
+	case model.Field[any, int64]:
+		return model.Field[T, int64](col)
+	case model.Field[any, float64]:
+		return model.Field[T, float64](col)
+	case model.Field[any, string]:
+		return model.Field[T, string](col)
+	case model.Field[any, bool]:
+		return model.Field[T, bool](col)
+	case model.Field[any, time.Time]:
+		return model.Field[T, time.Time](col)
+	}
+	panic("web: unsupported record field " + field.name)
+}
+
+type recordFields []recordField
+
+type recordField struct {
+	column   model.Attribute[any]
+	bind     func(*Form[any], reflect.Value, reflect.Value)
 	name     string
 	src, dst int
 }
 
-func recordControls[T, I any](scope string) recordFields[T] {
-	params.Tagged[I](scope).Must()
-	row, input := reflect.TypeFor[T](), reflect.TypeFor[I]()
-	fields := make(recordFields[T], 0, input.NumField())
+func recordControls(scope string, row, input reflect.Type) recordFields {
+	if row.Kind() != reflect.Struct || input.Kind() != reflect.Struct || !formvalue.ValidName(scope) {
+		panic("web: invalid record form")
+	}
+	columns := reflect.VisibleFields(row)
+	seen := make(map[string]bool)
+	fields := make(recordFields, 0, input.NumField())
 	for i := range input.NumField() {
 		field := input.Field(i)
-		name, label := field.Tag.Get("form"), field.Tag.Get("label")
-		if name == "" || name == "-" {
+		name, ok := field.Tag.Lookup("form")
+		if !ok || name == "-" {
 			continue
 		}
-		source, kind := recordSource(row, field, name, label)
-		column, bind := recordBinding[T](source, field, name, label, kind, i)
-		fields = append(fields, recordField[T]{column, bind, name, source.Index[0], i})
+		if !field.IsExported() || field.Anonymous || !formvalue.ValidName(name) {
+			panic("web: invalid record field " + field.Name)
+		}
+		if seen[name] {
+			panic("web: duplicate record field " + name)
+		}
+		seen[name] = true
+		label := field.Tag.Get("label")
+		source, kind := recordSource(row, columns, field, name, label)
+		column, bind := recordBinding(source, field, name, label, kind, i)
+		fields = append(fields, recordField{column, bind, name, source.Index[0], i})
+	}
+	if len(fields) == 0 {
+		panic("web: no record fields")
 	}
 	return fields
 }
 
-func (fields recordFields[T]) bind(form *Form[T], src, dst reflect.Value) {
-	for _, field := range fields {
-		field.bind(form, src, dst)
+// The startup checks resolve every source, destination and conversion.
+// Only the fields are shared across record types. Keep errors, version,
+// file parts and the application-facing permission check on the typed form.
+func bindRecord[T any](fields recordFields, form *Form[T], src, dst reflect.Value, key func(model.Attribute[any]) (string, bool)) {
+	controls := Form[any]{key: key, Fields: form.Fields, scope: form.scope, partial: form.partial, submitted: form.submitted}
+	if controls.Fields == nil {
+		controls.Fields = make([]Field, 0, len(fields))
 	}
+	for _, field := range fields {
+		field.bind(&controls, src, dst)
+	}
+	form.Fields = controls.Fields
 }
 
 type recordScalar interface {
 	int | int16 | int32 | int64 | float64 | string | time.Time | bool
 }
 
-func recordControl[T any, V recordScalar](name, label, kind string, src, dst int, nullable bool, bind func(*Form[T], model.TypedField[T, V], string, V) V) (model.Attribute[T], func(*Form[T], reflect.Value, reflect.Value)) {
+func recordControl[V recordScalar](name, label, kind string, src, dst int, nullable bool, bind func(*Form[any], model.TypedField[any, V], string, V) V) (model.Attribute[any], func(*Form[any], reflect.Value, reflect.Value)) {
 	if nullable {
-		return optionalControl[T, V](name, label, kind, src, dst)
+		return optionalControl[V](name, label, kind, src, dst)
 	}
-	col := model.Field[T, V](name)
-	return col, func(f *Form[T], row, in reflect.Value) {
+	col := model.Field[any, V](name)
+	return col, func(f *Form[any], row, in reflect.Value) {
 		*in.Field(dst).Addr().Interface().(*V) = bind(f, col, label, row.Field(src).Interface().(V))
 	}
 }
 
-func recordSource(row reflect.Type, field reflect.StructField, name, label string) (reflect.StructField, string) {
+func recordSource(row reflect.Type, columns []reflect.StructField, field reflect.StructField, name, label string) (reflect.StructField, string) {
 	if label == "" {
 		panic("web: missing label for " + name)
 	}
-	source, ok := row.FieldByName(field.Name)
-	if !ok || len(source.Index) != 1 || source.Tag.Get("db") != name || source.Type != field.Type {
+	source, ok := formvalue.DatabaseField(row, columns, name)
+	if !ok || len(source.Index) != 1 || source.Name != field.Name || source.Type != field.Type {
 		panic("web: record field mismatch for " + name)
 	}
 	kind := field.Tag.Get("control")
+	if kind == "timestamp" && field.Type != reflect.TypeFor[time.Time]() && field.Type != reflect.TypeFor[*time.Time]() {
+		panic("web: expected time.Time")
+	}
 	if kind != "" && kind != "timestamp" && kind != "decimal" && kind != "uuid" && (kind != "textarea" || field.Type != reflect.TypeFor[string]() && field.Type != reflect.TypeFor[*string]()) {
 		panic("web: invalid control for " + name)
 	}
 	return source, kind
 }
 
-func recordBinding[T any](source, field reflect.StructField, name, label, kind string, i int) (model.Attribute[T], func(*Form[T], reflect.Value, reflect.Value)) {
+func recordBinding(source, field reflect.StructField, name, label, kind string, i int) (model.Attribute[any], func(*Form[any], reflect.Value, reflect.Value)) {
 	if formvalue.Formatted(kind, field.Type) {
-		return formattedControl[T](name, label, kind, source.Index[0], i)
+		if !formvalue.Accepts(kind, field.Type) {
+			panic("web: invalid format " + kind)
+		}
+		return formattedControl(name, label, kind, source.Index[0], i)
 	}
 	typ := field.Type
 	nullable := typ.Kind() == reflect.Pointer
@@ -114,38 +187,38 @@ func recordBinding[T any](source, field reflect.StructField, name, label, kind s
 	}
 	switch typ {
 	case reflect.TypeFor[int]():
-		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[T, int])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[any, int])
 	case reflect.TypeFor[int16]():
-		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[T, int16])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[any, int16])
 	case reflect.TypeFor[float64]():
-		return recordControl(name, label, kind, source.Index[0], i, nullable, func(f *Form[T], col model.TypedField[T, float64], label string, v float64) float64 {
+		return recordControl(name, label, kind, source.Index[0], i, nullable, func(f *Form[any], col model.TypedField[any, float64], label string, v float64) float64 {
 			return bindField(f, col, label, "decimal", strconv.FormatFloat(v, 'g', -1, 64), v)
 		})
 	case reflect.TypeFor[string]():
-		text := Text[T]
+		text := Text[any]
 		if kind == "textarea" {
-			text = TextArea[T]
+			text = TextArea[any]
 		}
 		return recordControl(name, label, kind, source.Index[0], i, nullable, text)
 	case reflect.TypeFor[int32]():
-		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[T, int32])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[any, int32])
 	case reflect.TypeFor[int64]():
-		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[T, int64])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[any, int64])
 	case reflect.TypeFor[bool]():
-		return recordControl(name, label, kind, source.Index[0], i, nullable, Checkbox[T])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, Checkbox[any])
 	case reflect.TypeFor[time.Time]():
 		if kind == "timestamp" {
-			return recordControl(name, label, kind, source.Index[0], i, nullable, Timestamp[T])
+			return recordControl(name, label, kind, source.Index[0], i, nullable, Timestamp[any])
 		}
-		return recordControl(name, label, kind, source.Index[0], i, nullable, Date[T])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, Date[any])
 	default:
 		panic("web: unsupported record control for " + name)
 	}
 }
 
-func formattedControl[T any](name, label, kind string, src, dst int) (model.Attribute[T], func(*Form[T], reflect.Value, reflect.Value)) {
-	col := formvalue.Column[T]{Name: name, Kind: kind}
-	return col, func(f *Form[T], row, in reflect.Value) {
+func formattedControl(name, label, kind string, src, dst int) (model.Attribute[any], func(*Form[any], reflect.Value, reflect.Value)) {
+	col := formvalue.Column[any]{Name: name, Kind: kind}
+	return col, func(f *Form[any], row, in reflect.Value) {
 		old := row.Field(src)
 		field := f.field(col, label, kind, formvalue.Text(old))
 		if field == nil {
@@ -179,9 +252,9 @@ func formattedControl[T any](name, label, kind string, src, dst int) (model.Attr
 
 // A blank control clears a nullable value. Omitting it from a complete
 // submission is an error. A checkbox cannot represent all three bool states.
-func optionalControl[T any, V recordScalar](name, label, kind string, src, dst int) (model.Attribute[T], func(*Form[T], reflect.Value, reflect.Value)) {
-	col := model.Field[T, V](name)
-	return col, func(f *Form[T], row, in reflect.Value) {
+func optionalControl[V recordScalar](name, label, kind string, src, dst int) (model.Attribute[any], func(*Form[any], reflect.Value, reflect.Value)) {
+	col := model.Field[any, V](name)
+	return col, func(f *Form[any], row, in reflect.Value) {
 		field := f.field(col, label, kind, "")
 		if field == nil {
 			return
