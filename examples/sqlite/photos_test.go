@@ -37,7 +37,7 @@ func photoShop(t testing.TB) (Photos, Photos) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { root.Close() })
+	t.Cleanup(func() { testcases.Close(t, root) })
 	links, err := signed.New[string]("catalog.photo", make([]byte, 32))
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +47,7 @@ func photoShop(t testing.TB) (Photos, Photos) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { db.Close() })
+		t.Cleanup(func() { testcases.Close(t, db) })
 		return Photos{DB: db, Files: root, Links: links}
 	}
 	a, b := open(), open()
@@ -253,10 +253,10 @@ func TestPhotoStagingRecovery(t *testing.T) {
 	// that observed the old directory timestamp before the retry began.
 	data := samplePNG(t, 512)
 	reader, writer := io.Pipe()
-	defer writer.Close()
+	defer testcases.Close(t, writer)
 	done := make(chan error, 1)
 	go func() {
-		defer reader.Close()
+		defer testcases.Close(t, reader)
 		done <- a.publish(t.Context(), reader, photoUpload{photo.key, storage.DirectUpload{Digest: sha256.Sum256(data)}})
 	}()
 	if _, writeErr := writer.Write(data); writeErr != nil {
@@ -268,7 +268,7 @@ func TestPhotoStagingRecovery(t *testing.T) {
 	if sweepErr := b.Sweep(ctx, before); sweepErr != nil {
 		t.Fatal(sweepErr)
 	}
-	writer.Close()
+	testcases.Close(t, writer)
 	if doneErr := <-done; doneErr != nil {
 		t.Fatal(doneErr)
 	}

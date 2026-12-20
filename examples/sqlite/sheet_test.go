@@ -15,6 +15,7 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/report"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -33,12 +34,12 @@ func exerciseSheet(t *testing.T, sharded bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer shop.Close()
+	defer testcases.Close(t, shop)
 	labels, err := OpenLabels(ctx, filepath.Join(dir, "labels.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer labels.DB.Close()
+	defer testcases.Close(t, labels.DB)
 	var backend cache.Store = labels
 	var east cache.SQLite
 	if sharded {
@@ -46,7 +47,7 @@ func exerciseSheet(t *testing.T, sharded bool) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer east.DB.Close()
+		defer testcases.Close(t, east.DB)
 		backend, err = cache.NewSharded(map[string]cache.SQLite{"west": labels, "east": east})
 		if err != nil {
 			t.Fatal(err)
@@ -67,7 +68,7 @@ func exerciseSheet(t *testing.T, sharded bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reader.Close()
+	defer testcases.Close(t, reader)
 	p := inventory.Products
 	item, err := p.Find(ctx, reader, tea.ID)
 	if err != nil {
@@ -137,7 +138,7 @@ func exerciseSheet(t *testing.T, sharded bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer sweep.Rollback()
+	defer testcases.Rollback(t, sweep)
 	if _, err := sweep.ExecContext(ctx, "DELETE FROM grail_cache_entries"); err != nil {
 		t.Fatal(err)
 	}
@@ -170,12 +171,12 @@ func TestEncryptedLabelRotation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer shop.Close()
+	defer testcases.Close(t, shop)
 	labels, err := OpenLabels(ctx, filepath.Join(dir, "private.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer labels.DB.Close()
+	defer testcases.Close(t, labels.DB)
 	labels.Namespace = "private-labels:v1"
 	input := inventory.ProductInput{Name: "Private inventory", InventoryCount: 2}
 	product, err := input.Create(ctx, shop)
@@ -247,7 +248,7 @@ func TestBusyLabelSheet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer shop.Close()
+	defer testcases.Close(t, shop)
 	for _, name := range []string{"Tea & biscuits", "Coffee"} {
 		if _, createErr := (inventory.ProductInput{Name: name}).Create(ctx, shop); createErr != nil {
 			t.Fatal(createErr)
@@ -258,12 +259,12 @@ func TestBusyLabelSheet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer labels.DB.Close()
+	defer testcases.Close(t, labels.DB)
 	writer, err := OpenLabels(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer writer.DB.Close()
+	defer testcases.Close(t, writer.DB)
 	if _, execErr := labels.DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); execErr != nil {
 		t.Fatal(execErr)
 	}
@@ -271,7 +272,7 @@ func TestBusyLabelSheet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	var warnings, reads int
 	ctx = report.WithSubscriber(ctx, "labels", func(_ context.Context, e report.Event) {
 		if e.Source != "inventory.labels" || !e.Handled {

@@ -9,6 +9,7 @@ import (
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/cable"
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -19,7 +20,7 @@ func TestAdjustStock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	p := inv.Products
 	first, err := (inv.ProductInput{Name: "Tea", InventoryCount: 4}).Create(ctx, db)
 	if err != nil {

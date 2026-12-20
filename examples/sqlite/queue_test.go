@@ -77,7 +77,7 @@ func TestStockJobCrash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	if _, execErr := db.ExecContext(ctx, "CREATE TABLE printed(revision INTEGER NOT NULL)"); execErr != nil {
 		t.Fatal(execErr)
 	}
@@ -151,7 +151,7 @@ func TestStockJobs(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { db.Close() })
+		t.Cleanup(func() { testcases.Close(t, db) })
 		return db
 	}
 	db := open()
@@ -298,7 +298,7 @@ func TestLabelWorkerShutdown(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer db.Close()
+			defer testcases.Close(t, db)
 
 			change := StockChange{ProductID: 7, Count: 9, Revision: 2}
 			if err := Labels.Enqueue(ctx, db, change); err != nil {
@@ -368,7 +368,7 @@ func TestLabelWorkerFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 
 	var invalidID int64
 	if scanErr := db.QueryRowContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload) VALUES(?,?) RETURNING id", string(Labels), []byte(`{"product_id":`)).Scan(&invalidID); scanErr != nil {
@@ -428,7 +428,7 @@ func BenchmarkLabelTransaction(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			defer db.Close()
+			defer testcases.Close(b, db)
 			if _, execErr := db.ExecContext(ctx, "CREATE TABLE printed(revision INTEGER NOT NULL)"); execErr != nil {
 				b.Fatal(execErr)
 			}
@@ -490,7 +490,7 @@ func TestLabelEnqueueRejection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	item, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, db)
 	if err != nil {
 		t.Fatal(err)
@@ -525,7 +525,7 @@ func TestStockJobEvents(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	item, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(t.Context(), db)
 	if err != nil {
 		t.Fatal(err)

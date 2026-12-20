@@ -181,8 +181,8 @@ func checkThroughTypeErrors(t *testing.T, target recordgen.Target) {
 	}
 	dir := t.TempDir()
 	src, calls := filepath.Join(dir, "records.gen.go"), filepath.Join(dir, "calls.go")
-	if err := os.WriteFile(src, data, 0600); err != nil {
-		t.Fatal(err)
+	if writeFileErr := os.WriteFile(src, data, 0600); writeFileErr != nil {
+		t.Fatal(writeFileErr)
 	}
 	invalid := `package models
 import ("github.com/mbriggs/grail/record"; "github.com/mbriggs/grail/arel")
@@ -211,8 +211,8 @@ var _ = record.Targets[Post]{People.ID}
 var _, _ = Posts.UpsertAll(nil,nil,[]record.Row[Comment]{},record.UpsertOptions[Post]{})
 func wrongProjection(){ stmt,_:=Posts.BuildInsert(nil,record.InsertOptions[Post]{}); _=stmt.Returning(Comments.ID) }
 `
-	if err := os.WriteFile(calls, []byte(invalid), 0600); err != nil {
-		t.Fatal(err)
+	if writeFileErr := os.WriteFile(calls, []byte(invalid), 0600); writeFileErr != nil {
+		t.Fatal(writeFileErr)
 	}
 	out, err := exec.CommandContext(t.Context(), "go", "test", "-gcflags=-e", src, calls).CombinedOutput()
 	if err == nil {

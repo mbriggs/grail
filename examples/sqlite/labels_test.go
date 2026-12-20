@@ -13,6 +13,7 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/report"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -26,7 +27,7 @@ func TestProductLabels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer shop.Close()
+	defer testcases.Close(t, shop)
 	input := inventory.ProductInput{Name: "Tea & Biscuits", InventoryCount: 3}
 	product, err := input.Create(ctx, shop)
 	if err != nil {
@@ -48,7 +49,7 @@ func TestProductLabels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer labels.DB.Close()
+	defer testcases.Close(t, labels.DB)
 	typed := cache.Typed(labels, cache.Text[string]{})
 	if cached, hit, getErr := typed.WithVersion("0").Get(ctx, "1"); getErr != nil || !hit || cached != string(first) {
 		t.Fatal(cached, hit, getErr)
@@ -93,7 +94,7 @@ func TestLabelFormatUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer original.DB.Close()
+	defer testcases.Close(t, original.DB)
 	product := inventory.Product{ID: 7, Name: "A & B", InventoryCount: 2}
 	first, err := ProductLabel(ctx, original, product)
 	if err != nil {
@@ -106,7 +107,7 @@ func TestLabelFormatUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer second.DB.Close()
+	defer testcases.Close(t, second.DB)
 	current, err := cache.Typed[string](second.Local(), nil).WithFormats(1, cache.Format[string]{ID: 0, Codec: cache.Text[string]{}})
 	if err != nil {
 		t.Fatal(err)
@@ -146,7 +147,7 @@ func TestConcurrentProductLabel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer labels.DB.Close()
+	defer testcases.Close(t, labels.DB)
 	product := inventory.Product{ID: 7, Name: "Coffee"}
 	var events []cache.Event
 	var first []byte
@@ -186,12 +187,12 @@ func checkImportedLabel(t *testing.T, encoded string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer shop.Close()
+	defer testcases.Close(t, shop)
 	labels, err := OpenLabels(ctx, filepath.Join(dir, "labels.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer labels.DB.Close()
+	defer testcases.Close(t, labels.DB)
 	input := inventory.ProductInput{Name: "Tea", InventoryCount: 3}
 	product, err := input.Create(ctx, shop)
 	if err != nil {
@@ -241,12 +242,12 @@ func TestBusyProductLabel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer labels.DB.Close()
+	defer testcases.Close(t, labels.DB)
 	writer, err := OpenLabels(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer writer.DB.Close()
+	defer testcases.Close(t, writer.DB)
 	if _, execErr := labels.DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); execErr != nil {
 		t.Fatal(execErr)
 	}
@@ -258,7 +259,7 @@ func TestBusyProductLabel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	product := old
 	product.LockVersion++
 	product.Name = "Tea & biscuits"
@@ -303,14 +304,14 @@ func TestConcurrentBusyLabels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer writer.DB.Close()
+	defer testcases.Close(t, writer.DB)
 	var stores [3]cache.SQLite
 	for i := range stores {
 		stores[i], err = OpenLabels(ctx, path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer stores[i].DB.Close()
+		defer testcases.Close(t, stores[i].DB)
 		if _, execErr := stores[i].DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); execErr != nil {
 			t.Fatal(execErr)
 		}
@@ -319,7 +320,7 @@ func TestConcurrentBusyLabels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	product := inventory.Product{ID: 7, Name: "Tea & biscuits", InventoryCount: 2}
 	var misses, requests sync.WaitGroup
 	misses.Add(len(stores))

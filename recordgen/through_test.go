@@ -32,21 +32,21 @@ func TestThroughPolicy(t *testing.T) {
 	if err != nil || !strings.Contains(string(data), "RoomsThroughMessages") || strings.Contains(string(data), "record.Links[") {
 		t.Fatalf("read-only path: %v", err)
 	}
-	if _, err := recordgen.Source("chat", tables, path, path); err == nil {
+	if _, sourceErr := recordgen.Source("chat", tables, path, path); sourceErr == nil {
 		t.Fatal("accepted duplicate path")
 	}
 	bad := path
 	bad.Source = "Typo"
-	if _, err := recordgen.Source("chat", tables, bad); err == nil {
+	if _, sourceErr := recordgen.Source("chat", tables, bad); sourceErr == nil {
 		t.Fatal("accepted unknown source")
 	}
 	bad.Source = "User"
-	if _, err := recordgen.Source("chat", tables, bad); err == nil || !strings.Contains(err.Error(), "User reverses Messages") {
-		t.Fatalf("accepted a path directly back to its owner: %v", err)
+	if _, sourceErr := recordgen.Source("chat", tables, bad); sourceErr == nil || !strings.Contains(sourceErr.Error(), "User reverses Messages") {
+		t.Fatalf("accepted a path directly back to its owner: %v", sourceErr)
 	}
 	shared := recordgen.Through{Owner: "messages", Via: "User", Source: "Messages", Writable: true}
-	if _, err := recordgen.Source("chat", tables, shared); err == nil || !strings.Contains(err.Error(), "writes require") {
-		t.Fatalf("allowed writes through a shared parent: %v", err)
+	if _, sourceErr := recordgen.Source("chat", tables, shared); sourceErr == nil || !strings.Contains(sourceErr.Error(), "writes require") {
+		t.Fatalf("allowed writes through a shared parent: %v", sourceErr)
 	}
 	path.Writable = true
 	for _, idx := range []schema.Index{
@@ -57,7 +57,7 @@ func TestThroughPolicy(t *testing.T) {
 		{Unique: true, Columns: []string{"room_id", "user_id"}},
 	} {
 		tables[2].Indexes = []schema.Index{idx}
-		if _, err := recordgen.Source("chat", tables, path); err == nil {
+		if _, sourceErr := recordgen.Source("chat", tables, path); sourceErr == nil {
 			t.Fatalf("unsafe writes enabled: %+v", idx)
 		}
 	}
@@ -77,7 +77,7 @@ func TestThroughPolicy(t *testing.T) {
 		{Unique: true, Valid: true, Columns: []string{"user_id"}, NonstandardEquality: true},
 	} {
 		tables[2].Indexes = []schema.Index{idx}
-		if _, err := recordgen.Source("chat", tables, single); err == nil {
+		if _, sourceErr := recordgen.Source("chat", tables, single); sourceErr == nil {
 			t.Fatalf("ambiguous singular path: %+v", idx)
 		}
 	}

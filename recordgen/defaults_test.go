@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
-
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/schema"
 )
@@ -93,7 +93,7 @@ func TestSQLiteBooleanDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	for _, literal := range []string{
 		"0", "1", "TRUE", "false", "'1'", "'F'", "'t'", "'True'", "'FALSE'", "'TrUe'",
 		"1e0", "' 0.0 '", "'01'", "2", "0.5", "'off'", "'yes'", "X'31'", "X'00'", "NULL",
@@ -122,7 +122,7 @@ func TestSQLiteHexMasks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	for bit := range 64 {
 		mask := uint64(1) << bit
 		for _, bits := range []uint64{mask, ^mask} {

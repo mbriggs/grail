@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
 	record "github.com/mbriggs/grail/record/core"
 )
 
@@ -17,7 +18,7 @@ func TestProductEditIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	input := inventory.ProductInput{Name: "Tea", InventoryCount: 2}
 	tea, err := input.Create(ctx, db)
 	if err != nil {
@@ -69,7 +70,7 @@ func TestProductFile(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { db.Close() })
+		t.Cleanup(func() { testcases.Close(t, db) })
 		var limit int
 		if err := db.QueryRowContext(ctx, "PRAGMA journal_size_limit").Scan(&limit); err != nil || limit != 64<<20 {
 			t.Fatalf("retained journal limit = %d, %v", limit, err)
@@ -109,7 +110,7 @@ func TestProductFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	if _, err := inventory.Products.Destroy(ctx, tx, edited.ID, edited.LockVersion); err != nil {
 		t.Fatal(err)
 	}
@@ -144,12 +145,12 @@ func BenchmarkProductSave(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(b, db)
 	tx, err := db.BeginTx(b.Context(), nil)
 	if err != nil {
 		b.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer testcases.Rollback(b, tx)
 	p := inventory.Products
 	for _, mode := range []string{"assign", "save"} {
 		b.Run(mode, func(b *testing.B) {
@@ -183,7 +184,7 @@ func TestSaveAfterRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	p := inventory.Products
 	draft := p.New()
 	draft.Name = "Tea"
@@ -195,7 +196,7 @@ func TestSaveAfterRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	proposal := original
 	proposal.InventoryCount = 3
 	transient, err := p.Save(ctx, tx, proposal)

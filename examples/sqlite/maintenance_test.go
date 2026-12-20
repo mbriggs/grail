@@ -11,6 +11,7 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -23,7 +24,7 @@ func TestLabelMaintenance(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Cleanup(func() { s.DB.Close() })
+			t.Cleanup(func() { testcases.Close(t, s.DB) })
 			return s
 		}
 		store, writer := open(), open()
@@ -46,7 +47,7 @@ func TestLabelMaintenance(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer tx.Rollback()
+		defer testcases.Rollback(t, tx)
 		var warnings []report.Event
 		var pages []int64
 		ctx := report.WithSubscriber(t.Context(), "maintenance", func(_ context.Context, e report.Event) { warnings = append(warnings, e) })

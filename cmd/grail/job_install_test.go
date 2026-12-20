@@ -156,7 +156,7 @@ func checkLockedUpgrade(t *testing.T, db *pgxpool.Pool, app cli, check func(erro
 	before := versions()
 	tx, err := db.Begin(ctx)
 	check(err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	_, err = tx.Exec(ctx, "SELECT id FROM grail_jobs.pending FOR UPDATE")
 	check(err)
 	u, err := url.Parse(app.env["DATABASE_URL"])

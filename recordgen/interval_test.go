@@ -18,7 +18,7 @@ func TestIntervalModifiers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer testdb.Rollback(t, tx)
 	if _, err = tx.Exec(ctx, "SET LOCAL IntervalStyle = postgres"); err != nil {
 		t.Fatal(err)
 	}

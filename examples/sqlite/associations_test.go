@@ -11,6 +11,7 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
 	record "github.com/mbriggs/grail/record/core"
 	orm "github.com/mbriggs/grail/record/sqlite"
 )
@@ -39,7 +40,7 @@ func catalog(t testing.TB) (context.Context, *countedDB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { testcases.Close(t, db) })
 	_, err = db.ExecContext(ctx, `
  INSERT INTO categories VALUES (1,NULL,'Food'),(2,1,'Tea'),(3,NULL,'Books');
  INSERT INTO products(name, inventory_count, created_at, updated_at, category_id)
@@ -271,7 +272,7 @@ func TestSQLiteThrough(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	link, err := path.CreateLink(ctx, tx, rows[2], all[1], l.Aisle.Set("7"))
 	if err != nil || link.ProductID != 3 || link.Region != "CA" || link.WarehouseCode != "B" {
 		t.Fatal(link, err)

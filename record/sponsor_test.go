@@ -134,11 +134,11 @@ func TestSponsor(t *testing.T) {
 			if destroyErr != nil {
 				return destroyErr
 			}
-			if _, err := tx.Exec(ctx, "INSERT INTO removals(sponsor_id) VALUES ($1)", row.ID); err != nil {
-				return err
+			if _, opErr := tx.Exec(ctx, "INSERT INTO removals(sponsor_id) VALUES ($1)", row.ID); opErr != nil {
+				return opErr
 			}
-			if n, err := members.Where(arel.Column[*member, int32]("id").Eq(1)).DeleteAll(ctx, tx); err != nil || n != 1 {
-				t.Fatal(n, err)
+			if n, deleteAllErr := members.Where(arel.Column[*member, int32]("id").Eq(1)).DeleteAll(ctx, tx); deleteAllErr != nil || n != 1 {
+				t.Fatal(n, deleteAllErr)
 			}
 			if rollback {
 				return cancel

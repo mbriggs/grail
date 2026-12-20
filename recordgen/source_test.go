@@ -183,31 +183,31 @@ second', enabled boolean NOT NULL DEFAULT true,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := conn.Exec(ctx, `SET extra_float_digits = -5;
+	if _, execErr := conn.Exec(ctx, `SET extra_float_digits = -5;
  SET bytea_output = 'escape';
  SET standard_conforming_strings = off;
  SET DateStyle = 'German, DMY';
  SET IntervalStyle = 'iso_8601';
- SET TIME ZONE 'Asia/Kathmandu'`); err != nil {
-		t.Fatal(err)
+ SET TIME ZONE 'Asia/Kathmandu'`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	tables, err := schema.Inspect(ctx, conn.Conn(), ns)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var restored bool
-	if err := conn.QueryRow(ctx, `SELECT current_setting('extra_float_digits')='-5'
+	if scanErr := conn.QueryRow(ctx, `SELECT current_setting('extra_float_digits')='-5'
  AND current_setting('bytea_output')='escape'
  AND current_setting('standard_conforming_strings')='off'
  AND current_setting('DateStyle')='German, DMY'
  AND current_setting('IntervalStyle')='iso_8601'
- AND current_setting('TimeZone')='Asia/Kathmandu'`).Scan(&restored); err != nil || !restored {
-		t.Fatal("inspection changed session settings", err)
+ AND current_setting('TimeZone')='Asia/Kathmandu'`).Scan(&restored); scanErr != nil || !restored {
+		t.Fatal("inspection changed session settings", scanErr)
 	}
 	if len(tables) != 21 || tables[3].Name != "products" || tables[3].Columns[0].Sequence == "" {
 		t.Fatalf("serial sequence missing: %+v", tables)
 	}
-	if _, err := recordgen.SQLite.Source("models", tables); err == nil {
+	if _, sourceErr := recordgen.SQLite.Source("models", tables); sourceErr == nil {
 		t.Fatal("accepted PostgreSQL catalog as SQLite")
 	}
 	data, err := recordgen.Source("models", tables, recordgen.Through{Owner: "tallies", Via: "TallyEvents", Source: "Parent"})

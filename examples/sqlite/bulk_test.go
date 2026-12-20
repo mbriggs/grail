@@ -6,6 +6,7 @@ import (
 	"time"
 
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
 	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -274,7 +275,7 @@ func TestTouchCatalogBatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	stamp := time.Date(2020, 5, 1, 12, 0, 0, 0, time.FixedZone("catalog", 3600))
 	rows, err := inv.Products.TouchWhere(ctx, tx, p.Where(p.ID.In(1, 3)), record.TouchOptions[inv.Product]{Time: &stamp})
 	if err != nil || len(rows) != 2 {
@@ -306,7 +307,7 @@ func TestPlacementTransfer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer other.Close()
+	defer testcases.Close(t, other)
 	p := inv.Placements
 	scope := inv.Warehouses.Placements.For(&inv.Warehouse{Region: "CA", Code: "A"}).Where(p.ID.Eq(1))
 	initial, err := scope.Sole(ctx, db)
@@ -340,7 +341,7 @@ func TestPlacementImportAfterTransfer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer other.Close()
+	defer testcases.Close(t, other)
 	p := inv.Placements
 	wh := inv.Warehouse{Region: "ca", Code: "A"}
 	opts := record.UpsertOptions[inv.Placement]{

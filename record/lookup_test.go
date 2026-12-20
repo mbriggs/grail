@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 )
@@ -41,7 +42,7 @@ func TestLookupScopeValidation(t *testing.T) {
 func TestLookupReturning(t *testing.T) {
 	t.Run("postgres", func(t *testing.T) {
 		db := stdlib.OpenDBFromPool(testdb.Postgres(t))
-		defer db.Close()
+		defer testcases.Close(t, db)
 		checkLookupReturning(t, db, arel.PostgreSQL)
 	})
 	t.Run("sqlite", func(t *testing.T) {
@@ -49,7 +50,7 @@ func TestLookupReturning(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		defer testcases.Close(t, db)
 		db.SetMaxOpenConns(1)
 		checkLookupReturning(t, db, arel.SQLite)
 	})

@@ -201,7 +201,7 @@ func TestSQLiteContendedConstraint(t *testing.T) {
 			t.Fatal(err)
 		}
 		go func(conn *sql.Conn) {
-			defer conn.Close()
+			defer testcases.Close(t, conn)
 			select {
 			case <-start:
 			case <-ctx.Done():

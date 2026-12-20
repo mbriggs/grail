@@ -94,9 +94,9 @@ func checkEncryptedLink[D any](t *testing.T, db D, base record.StoreFor[shortLin
 		}
 		var value *destination
 		if loaded.Target != nil {
-			decoded, err := keys.Decrypt(*loaded.Target)
-			if err != nil || strings.Contains(*loaded.Target, "example.org") {
-				t.Fatal(decoded, err)
+			decoded, decryptErr := keys.Decrypt(*loaded.Target)
+			if decryptErr != nil || strings.Contains(*loaded.Target, "example.org") {
+				t.Fatal(decoded, decryptErr)
 			}
 			value = &decoded
 			if i == 0 {

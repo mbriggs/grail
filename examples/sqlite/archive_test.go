@@ -168,7 +168,7 @@ func archiveFile(t *testing.T, data []byte) *os.File {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { f.Close() })
+	t.Cleanup(func() { testcases.Close(t, f) })
 	return f
 }
 
@@ -224,7 +224,7 @@ func TestArchiveSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer testcases.Close(t, f)
 	b := &archiveBucket{}
 	archives := archiveServer(t, b)
 	sum, err := archives.Save(ctx, f)
@@ -245,7 +245,7 @@ func TestArchiveSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	var n int
 	if err := db.QueryRowContext(t.Context(), "SELECT length(body) FROM documents").Scan(&n); err != nil || n != 6000000 {
 		t.Fatal(n, err)

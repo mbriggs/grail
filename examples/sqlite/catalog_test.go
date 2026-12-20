@@ -25,7 +25,7 @@ func TestNativeCatalog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	db.SetMaxOpenConns(1)
 	_, err = db.ExecContext(ctx, `
  CREATE TABLE parents(a TEXT,b INTEGER,PRIMARY KEY(b,a)) WITHOUT ROWID,STRICT;
@@ -83,7 +83,7 @@ func TestGeneratedProduct(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	// Exercise the same package selection and framework table exclusions as db:generate.
 	cmd := testcases.GoCommand(ctx, "run", "../../cmd/grail", "db:generate", "--check", "--sqlite", path)
 	if out, combinedOutputErr := cmd.CombinedOutput(); combinedOutputErr != nil {
@@ -130,7 +130,7 @@ func TestSQLiteSchemaSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer migratedDB.Close()
+	defer testcases.Close(t, migratedDB)
 
 	dumpedPath := filepath.Join(dir, "dumped.sql")
 	if dumpErr := (migrate.Runner{SQLitePath: migratedPath}).Dump(ctx, dumpedPath); dumpErr != nil {
@@ -166,7 +166,7 @@ func TestSQLiteSchemaSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer restoredDB.Close()
+	defer testcases.Close(t, restoredDB)
 	migratedTables, err := sqlite.Inspect(ctx, migratedDB)
 	if err != nil {
 		t.Fatal(err)

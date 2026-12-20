@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
 	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -23,12 +24,12 @@ func TestStockSnapshotLag(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer writer.Close()
+	defer testcases.Close(t, writer)
 	exporter, err := sql.Open("sqlite", path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer exporter.Close()
+	defer testcases.Close(t, exporter)
 	snapshot := func() *sql.DB {
 		t.Helper()
 		file := filepath.Join(t.TempDir(), "printer.db")

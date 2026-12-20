@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/testcases"
 	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -27,12 +28,12 @@ func TestStockDisplays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	display, err := Open(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer display.Close()
+	defer testcases.Close(t, display)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	p, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, db)
@@ -130,7 +131,7 @@ func TestEncryptedStockReplay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer shop.Close()
+	defer testcases.Close(t, shop)
 	product, err := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, shop)
 	if err != nil {
 		t.Fatal(err)
@@ -208,7 +209,7 @@ func TestTwoStoreRefresh(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { db.Close() })
+		t.Cleanup(func() { testcases.Close(t, db) })
 		p, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 1}).Create(ctx, db)
 		if err != nil {
 			t.Fatal(err)
@@ -267,7 +268,7 @@ func TestStockIgnoresNameOnlyEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	p := inventory.Products
 	old, err := inventory.Products.Create(ctx, db, p.Name.Set(" Tea "), p.InventoryCount.Set(3))
 	if err != nil {
@@ -311,7 +312,7 @@ func TestEncryptedStockBatch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer shop.Close()
+	defer testcases.Close(t, shop)
 	key := make([]byte, 32)
 	rand.Read(key)
 	enc, err := cable.NewEncryption(key)
@@ -368,7 +369,7 @@ func TestDeferredPrinter(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer printer.Close()
+	defer testcases.Close(t, printer)
 	old, err := inventory.Products.Find(ctx, shop, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -430,7 +431,7 @@ func TestStockChannel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	tea, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, db)
 	if err != nil {
 		t.Fatal(err)

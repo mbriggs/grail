@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
 	record "github.com/mbriggs/grail/record/core"
 )
 
@@ -19,7 +20,7 @@ func TestPlacementLookup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	created, ok, err := inv.Placements.CreateOrFind(ctx, tx, lookup)
 	if err != nil || !ok || created.Region != "ca" || created.WarehouseCode != "A" || created.ProductID != 3 || created.Aisle != "8" {
 		t.Fatal(created, ok, err)
@@ -49,12 +50,12 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer a.Close()
+	defer testcases.Close(t, a)
 	b, err := db.Conn(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer b.Close()
+	defer testcases.Close(t, b)
 	c := inv.Categories
 	type result struct {
 		row     inv.Category

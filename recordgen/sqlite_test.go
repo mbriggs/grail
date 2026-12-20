@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/recordgen"
 	"github.com/mbriggs/grail/schema"
 	"github.com/mbriggs/grail/schema/sqlite"
@@ -48,7 +49,7 @@ func TestSQLiteAssociations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	_, err = db.ExecContext(t.Context(), `
  PRAGMA foreign_keys=ON;
  CREATE TABLE preferences(id bigint PRIMARY KEY NOT NULL, label text NOT NULL DEFAULT 'O''Connor',
@@ -134,15 +135,15 @@ second', enabled boolean NOT NULL DEFAULT '1',
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := recordgen.PostgreSQL.Source("models", tables); err == nil {
+	if _, sourceErr := recordgen.PostgreSQL.Source("models", tables); sourceErr == nil {
 		t.Fatal("accepted SQLite catalog as PostgreSQL")
 	}
 	pathConfig := recordgen.Through{Owner: "users", Via: "Memberships", Source: "Room", Writable: true}
-	if _, err := recordgen.SQLite.Source("models", tables, pathConfig); err == nil {
+	if _, sourceErr := recordgen.SQLite.Source("models", tables, pathConfig); sourceErr == nil {
 		t.Fatal("BINARY room key permits multiple spellings of the same NOCASE room")
 	}
-	if _, err := db.ExecContext(t.Context(), "CREATE UNIQUE INDEX endpoints ON memberships(room_id COLLATE NOCASE,user_id COLLATE BINARY)"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "CREATE UNIQUE INDEX endpoints ON memberships(room_id COLLATE NOCASE,user_id COLLATE BINARY)"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	tables, err = sqlite.Inspect(t.Context(), db)
 	if err != nil {
@@ -153,8 +154,8 @@ second', enabled boolean NOT NULL DEFAULT '1',
 		t.Fatal(err)
 	}
 	src, test := filepath.Join(dir, "records.gen.go"), filepath.Join(dir, "association_test.go")
-	if err := os.WriteFile(src, source, 0600); err != nil {
-		t.Fatal(err)
+	if writeFileErr := os.WriteFile(src, source, 0600); writeFileErr != nil {
+		t.Fatal(writeFileErr)
 	}
 	cases, err := os.ReadFile("testdata/sqlite_test.go")
 	if err != nil {
