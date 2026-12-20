@@ -58,7 +58,7 @@ func TestAdmissionHistories(t *testing.T) {
 						tx, err := db.Begin(ctx)
 						check(t, err)
 						defer testdb.RollbackContext(ctx, t, tx)
-						checkDispatchPage(t, tx, backlog, mask, global, size)
+						checkDispatchPage(t, ctx, tx, backlog, mask, global, size)
 					})
 				}
 			}
@@ -103,8 +103,7 @@ func TestCallbackUsesReleasedSlot(t *testing.T) {
 	}
 }
 
-func checkDispatchPage(t *testing.T, tx pgx.Tx, backlog []int, mask int, global bool, size int) {
-	ctx := t.Context()
+func checkDispatchPage(t *testing.T, ctx context.Context, tx pgx.Tx, backlog []int, mask int, global bool, size int) {
 	var err error
 	var want []int
 	for i, k := range backlog {

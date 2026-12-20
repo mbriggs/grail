@@ -46,6 +46,7 @@ func jittered(base time.Duration, jitter float64, offset time.Duration) time.Dur
 	if jitter == 0 {
 		return base + offset
 	}
+	// #nosec G404 -- Retry jitter spreads work across time and carries no secret.
 	extra := rand.Float64() * float64(base) * jitter
 	if extra >= float64(math.MaxInt64-base-offset) {
 		return math.MaxInt64

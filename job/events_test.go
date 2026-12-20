@@ -18,8 +18,13 @@ import (
 
 func captureEvents(t *testing.T) (context.Context, *[]Event) {
 	t.Helper()
+	return observeEvents(t, t.Context())
+}
+
+func observeEvents(t *testing.T, parent context.Context) (context.Context, *[]Event) {
+	t.Helper()
 	var events []Event
-	ctx := WithObserver(t.Context(), func(ctx context.Context, e Event) {
+	ctx := WithObserver(parent, func(ctx context.Context, e Event) {
 		if e.Attempt > 0 {
 			if current, ok := Current(ctx); !ok || current != e.Execution {
 				t.Errorf("current=%v, event=%v", current, e)

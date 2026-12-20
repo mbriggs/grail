@@ -102,15 +102,14 @@ func TestLeaseHistories(t *testing.T) {
 					tx, err := db.Begin(ctx)
 					check(t, err)
 					defer testdb.RollbackContext(ctx, t, tx)
-					checkLeaseHistory(t, tx, trace)
+					checkLeaseHistory(t, ctx, tx, trace)
 				})
 			}
 		}
 	}
 }
 
-func checkLeaseHistory(t *testing.T, tx pgx.Tx, trace string) {
-	ctx := t.Context()
+func checkLeaseHistory(t *testing.T, ctx context.Context, tx pgx.Tx, trace string) {
 	const queue = "history"
 	check(t, Queue[int](queue).Enqueue(ctx, tx, 7))
 	current, err := takeTx(ctx, tx, queue, 0)

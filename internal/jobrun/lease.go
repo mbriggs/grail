@@ -69,8 +69,12 @@ func Heartbeat(ctx context.Context, polled time.Time, cancelWork context.CancelF
 		if errors.Is(err, ErrClaimLost) {
 			return err
 		}
-		if ctx.Err() != nil {
+		// Handler completion stops the in-flight renewal. A confirmed loss
+		// above takes precedence over an ordinary stop.
+		select {
+		case <-ctx.Done():
 			return nil
+		default:
 		}
 		if err != nil {
 			last = err

@@ -43,12 +43,12 @@ func TestExpiryContention(t *testing.T) {
 			}
 			for _, mode := range []string{"global", "queue", "maintenance"} {
 				t.Run(mode, func(t *testing.T) {
-					observed, events := captureEvents(t)
+					observed, events := observeEvents(t, ctx)
 					ctx, cancel := context.WithTimeout(observed, 3*time.Second)
 					defer cancel()
 					tx, err := db.Begin(ctx)
 					check(t, err)
-					defer testdb.Rollback(t, tx)
+					defer testdb.RollbackContext(ctx, t, tx)
 					switch mode {
 					case "maintenance":
 						n, sweepBlockedErr := SweepBlocked(ctx, tx, 1)
@@ -79,7 +79,7 @@ func TestExpiryContention(t *testing.T) {
 					// A skipped transfer must not pin its capacity or the next page.
 					probe, err := locker.Begin(ctx)
 					check(t, err)
-					defer testdb.Rollback(t, probe)
+					defer testdb.RollbackContext(ctx, t, probe)
 					for _, k := range [][]byte{keys[0], keys[2]} {
 						_, err = probe.Exec(ctx, "SELECT FROM grail_jobs.key_limits WHERE digest=$1 FOR UPDATE NOWAIT", k)
 						check(t, err)

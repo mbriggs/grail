@@ -26,10 +26,10 @@ func TestPauseBoundaries(t *testing.T) {
 	failure := errors.New("page failed")
 	for mask := 0; mask < 32; mask++ {
 		runCase(fmt.Sprintf("%05b", mask), func(t *testing.T) {
+			ctx, events := captureEvents(t)
 			tx, err := db.Begin(ctx)
 			check(t, err)
 			defer testdb.RollbackContext(ctx, t, tx)
-			ctx, events := captureEvents(t)
 			const q Queue[int] = "pages"
 			check(t, q.Enqueue(ctx, tx, 1))
 			runner := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{Wait: Fixed(0, 0)}}

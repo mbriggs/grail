@@ -59,7 +59,7 @@ func TestLostFailure(t *testing.T) {
 				failure = jobrun.ErrInvalidPayload
 			}
 			worked, err := r.Handle(func(ctx context.Context, _ int64, _ []byte) error {
-				expire(t, other)
+				expire(t, ctx, other)
 				var err error
 				replacement, err = Take(ctx, other, "q")
 				if err != nil {
@@ -83,9 +83,9 @@ func TestLostFailure(t *testing.T) {
 	}
 }
 
-func expire(t *testing.T, db *sql.DB) {
+func expire(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
-	if _, err := db.ExecContext(t.Context(), "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
+	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -100,10 +100,12 @@ func TestBusyAcknowledgement(t *testing.T) {
 	r := Runner{Queue: "q", Attempts: 1}
 	var lock *sql.Tx
 	calls := 0
-	handle := func(ctx context.Context, _ int64, _ []byte) error {
+	// The second connection must hold its lock past the handler's return
+	// until the test has observed both busy acknowledgements.
+	handle := func(context.Context, int64, []byte) error {
 		calls++
 		var err error
-		lock, err = other.BeginTx(t.Context(), nil)
+		lock, err = other.BeginTx(ctx, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -118,7 +120,7 @@ func TestBusyAcknowledgement(t *testing.T) {
 	if err := lock.Rollback(); err != nil {
 		t.Fatal(err)
 	}
-	expire(t, other)
+	expire(t, ctx, other)
 	worked, err := r.Handle(handle).PerformOne(ctx, db)
 	if !worked || !errors.Is(err, errExpired) || calls != 1 {
 		t.Fatal(worked, err, calls)
@@ -140,7 +142,7 @@ func TestRenewalCancelsStaleHandler(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expire(t, other)
+	expire(t, ctx, other)
 	next, err := Take(ctx, other, "q")
 	if err != nil {
 		t.Fatal(err)
@@ -197,7 +199,7 @@ func TestTransactionRechecksClaim(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expire(t, other)
+	expire(t, ctx, other)
 	next, err := Take(ctx, other, "labels")
 	if err != nil {
 		t.Fatal(err)

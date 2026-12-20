@@ -82,7 +82,8 @@ func TestAttemptEvents(t *testing.T) {
 							t.Fatal("lost panic")
 						}
 					}()
-					poll(ctx)
+					worked, err := poll(ctx)
+					t.Errorf("callback did not panic: worked=%t, err=%v", worked, err)
 				}()
 			} else if worked, err := poll(ctx); !worked || (err == nil) != (tc.want == job.Discarded) {
 				t.Fatal(worked, err)

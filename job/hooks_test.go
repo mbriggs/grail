@@ -32,7 +32,11 @@ func TestHookContinuation(t *testing.T) {
 		t.Fatal(n, err)
 	}
 	swallow := Hook[int](func(ctx context.Context, _ pgx.Tx, _ *int, next Next) error {
-		defer func() { recover() }()
+		defer func() {
+			if v := recover(); v != nil && v != "oops" {
+				t.Errorf("unexpected hook panic: %v", v)
+			}
+		}()
 		_ = next(ctx)
 		return nil
 	})
