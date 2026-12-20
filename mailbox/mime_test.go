@@ -301,11 +301,11 @@ func TestTicketDelivery(t *testing.T) {
 	post(wire)
 	checkParts := func(q record.DB) {
 		t.Helper()
-		rows, queryErr := q.Query(ctx, "SELECT kind,filename,cid,data FROM ticket_parts ORDER BY position")
+		rows, queryErr := q.Query(ctx, "SELECT kind,filename AS name,cid,data FROM ticket_parts ORDER BY position")
 		if queryErr != nil {
 			t.Fatal(queryErr)
 		}
-		got, queryErr := pgx.CollectRows(rows, pgx.RowToStructByPos[Part])
+		got, queryErr := pgx.CollectRows(rows, pgx.RowToStructByName[Part])
 		if queryErr != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("ticket parts: %v %v", got, queryErr)
 		}

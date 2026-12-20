@@ -11,6 +11,7 @@ linters:
     - contextcheck
     - noctx
     - exhaustive
+    - forbidigo
     - gosec
     - ineffassign
     - unused
@@ -43,6 +44,12 @@ linters:
           deny:
             - pkg: encoding/json$
               desc: Use encoding/json/v2 and wirejson.Stored for persisted data
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^pgx\.RowTo(AddrOf)?StructByPos$'
+          pkg: '^github\.com/jackc/pgx/v5$'
+          msg: Use explicit Scan destinations or column names so field alignment cannot change query results
     govet:
       enable-all: true
     staticcheck:
