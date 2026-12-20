@@ -16,7 +16,7 @@ import (
 // database/sql driver registered as "sqlite", such as modernc.org/sqlite. Sources are walked recursively.
 // Scope limits changes to files named VERSION_name.scope.sql.
 type Runner struct {
-	// Logger records each committed migration. Defaults to slog.Default().
+	// Logger records committed migrations at debug level. Defaults to slog.Default().
 	Logger *slog.Logger
 	// Progress selects plain command output in place of structured logging.
 	// A failed write stops the run and identifies the step already committed.
@@ -145,7 +145,7 @@ func (r Runner) logChange(ctx context.Context, direction, path string, start tim
 		if logger == nil {
 			logger = slog.Default()
 		}
-		logger.InfoContext(ctx, "migration committed", "direction", direction, "path", path, "elapsed", elapsed)
+		logger.DebugContext(ctx, "migration committed", "direction", direction, "path", path, "elapsed", elapsed)
 		return nil
 	}
 	line := fmt.Sprintf("%s %s (%s)\n", direction, path, elapsed)

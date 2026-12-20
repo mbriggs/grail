@@ -67,15 +67,15 @@ r := migrate.Runner{
     URL:         os.Getenv("DATABASE_URL"),
     Sources:     []fs.FS{os.DirFS("db/migrate")},
     Environment: "development",
-    Logger:      slog.Default(),
+    Logger:      slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelDebug})),
 }
 if err := r.Migrate(ctx); err != nil {
     return err
 }
 ```
 
-The default logger is `slog.Default()`. Each commit records the migration
-path, direction and elapsed time. Set `Progress: os.Stdout` to print the
+The default logger is `slog.Default()`. At debug level each commit records
+the migration path, direction and elapsed time. Set `Progress: os.Stdout` to print the
 same plain progress lines as `grail db:migrate`. If a write fails, the
 returned error names the migration that committed before output failed.
 The next run resumes with the pending migrations. `Progress: io.Discard`

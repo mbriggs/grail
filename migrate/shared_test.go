@@ -124,7 +124,7 @@ func checkMigrationProgress(t *testing.T, r migrate.Runner) {
 		"2_sales.sql": sql("CREATE TABLE sales(id INTEGER PRIMARY KEY)" + split + "DROP TABLE sales"),
 	}}
 	var log strings.Builder
-	r.Logger = slog.New(slog.NewTextHandler(&log, nil))
+	r.Logger = slog.New(slog.NewTextHandler(&log, &slog.HandlerOptions{Level: slog.LevelDebug}))
 	r.Progress = brokenProgress{err: io.ErrClosedPipe}
 	err := r.Migrate(ctx)
 	if !errors.Is(err, io.ErrClosedPipe) || !strings.Contains(err.Error(), "up 1_items.sql committed") {
@@ -154,7 +154,7 @@ func checkMigrationProgress(t *testing.T, r migrate.Runner) {
 	r.Progress = nil
 	must(t, r.Rollback(ctx, 1))
 	check(false, false)
-	for _, field := range []string{"migration committed", "direction=down", "path=1_items.sql", "elapsed="} {
+	for _, field := range []string{"level=DEBUG", "migration committed", "direction=down", "path=1_items.sql", "elapsed="} {
 		if !strings.Contains(log.String(), field) {
 			t.Fatalf("missing %q in log %s", field, log.String())
 		}

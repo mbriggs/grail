@@ -12,7 +12,7 @@ as open. A passing generator test alone cannot establish developer productivity.
 | Nested location form under 60 lines | The dynamic pack and barcode form takes 59 nonblank Go lines including validation and parent wiring. Both database adapters enforce owner and version on Sync. | Browser edits and three Rails comparisons passed. The fixed warehouse slots have separate concurrency rules. |
 | No unchecked application SQL in Campfire | 119 checked statements across accounts (40), chat (68), demo (7) and database maintenance (4). All four views have SQL callers. Startup repair replays the embedded trigger migration. Settings use a named struct plus a separate user ID. | The race suite passed for compact records. Browser tests for the subsequent settings change passed in Chromium. Keep checking for new inline SQL. |
 | No defensive controller guards | The 12 checks at `e784e78a` are now zero. [Client error handling](../../web/README.md#client-errors) covers Stockroom JSON, Campfire bot access, profile edits and permission checks. A message card can display an unreadable-text placeholder without suppressing an error. | Keep checking wrapped validation text, joined failures and failed rollbacks. `TestErrorStatus` compares classification with the actual response from `web.Failure`. |
-| Consistent adapters, transactions, logging and JSON | Both transaction adapters expose the same rollback error. SQLite scaffolds use sqlite.ErrStale. No handwritten production Go files in Campfire or the SQLite example import record/core. Generated apps and Stockroom use web.App for browser requests. JSON v2 adoption landed in `0e674a8e`. The development server can show database codes with `--debug-errors` (`053e5598`). | Verify driver isolation and serialization, logging and transaction contracts across packages. |
+| Consistent adapters, transactions, logging and JSON | [Both job adapters](#job-registration) now check handlers and callbacks at registration. [Driver checks and logging](#drivers-and-logging) cover SQLite application imports, migration progress and command failures. Both transaction adapters expose the same rollback error. | Adapter names still vary in mailbox and delivery capture. Stored JSON intentionally preserves existing bytes. |
 | Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises [mail previews](#mail-previews) and inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. Both password workers submit and register jobs with the same two calls. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. [Photo storage](#photo-storage) fell from 831 to 600 lines of Go. The [gallery editor](#gallery-editor) fell from 684 to 422 lines of Go. See [job registration](#job-registration). |
 | First working extension in under five minutes | [Cold application caches](#first-application) took 53.33–84.10 s on SQLite and 46.15–87.33 s on PostgreSQL, including an extension and error recovery. The Guides ranking report in `967b1441` bound a struct and scalar on both engines and caught a deliberately changed count. | The scripted exercise excludes human typing, public internet downloads and database provisioning. |
 | Independent review at least 9/10 | The external reviewer rated the working tree 7.5–8/10 before nullable fields and adapter changes. | Reassess after production build speed and application wiring improve. |
@@ -186,7 +186,10 @@ At `e784e78a` the Stockroom preview test opened the unsubscribe header,
 broke the plain-text template, observed a diagnostic and read the repaired
 message from the same process. Campfire rendered all three account
 messages. Chromium checked that the header view excluded the Bcc address,
-attachment filename and HTML body. Run the following with the database
+attachment filename and HTML body. The two Guide shops exercise header
+links and live template repairs in `5f6dfd3d`. The example commands also
+encode all four messages from disk in process as of `9cf0b8f9`.
+Run the following with the database
 and browser fixtures used by the verification suite.
 
 ```sh
@@ -226,6 +229,14 @@ as PostgreSQL requires a `pgx.Tx`. Both engines accept `Submit` and
 pin the type of `Enqueue` and verify that an outer rollback removes both
 the directly enqueued job and the job submitted through a savepoint.
 
+Stockroom and the SQLite inventory use `queue.WithEnqueueHook(hook)`
+for typed producers (`b3ed9ad0`). Register a recurring job with
+`producer.Scheduled()` or a batch notification with
+`ForCallbacks(producer)`. At `d928e1d0`, `BatchCallbacks` began returning
+`(Poll, error)` on both engines. A missing database, invalid queue or
+duplicate producer fails at registration. A callback discovered later
+in stored data can still fail at poll time and be retried.
+
 The SQLite label benchmark covers a standalone insert, a claim and a
 transactional handler. Three half-second samples on the same shared
 darwin/arm64 host measured 0.727 ms median and 177 allocations per job
@@ -235,6 +246,40 @@ transaction for a standalone submission costs 30 extra allocations here.
 
 ```sh
 GOMAXPROCS=2 go test -p 1 -count=3 -run '^$' -benchtime=500ms -benchmem -bench '^BenchmarkLabelTransaction$/^typed$' ./examples/sqlite
+```
+
+## Drivers and logging
+
+At `3234dc84` the import checks passed for ordinary builds and
+`-tags=grail_sqlite`. The tagged Campfire and SQLite applications built
+without pgx. Both engines use JSON v2. Cache entries, queued arguments
+and signed values use a single stored format. `TestStoredJSON` checks
+byte-for-byte compatibility with existing data, including duration,
+nil slice and map values. Public HTTP and WebSocket JSON use v2 defaults.
+
+Campfire, Stockroom and the Guides use `slog` for command failures.
+`grail server --debug-errors` includes error messages and database codes
+in private development. A migration runner logs each commit at debug level with
+`slog.Default()` or its own logger. The CLI selects a plain progress
+stream so it can report a write failure after a commit. On both engines
+`db:migrate --quiet` from `web/` produced no output and `db:rollback`
+printed a single line. At `6a96ca88`, all 57 migration tests passed
+under the race detector and all five deliberate regressions were caught.
+
+A layout change exposed PostgreSQL row decoders that relied on the order
+of Go struct fields. `TestRecurringClaims` and
+`TestBatchIndependentAcknowledgements` failed on the old scans and
+passed after `18e3b549` bound fields explicitly. The same fix restored
+Stockroom's inventory schedule and schema round trip. Lint checks for
+this pattern in `555e2a38`. A Campfire startup failure also runs under
+the leak check. Omitting cleanup on the error path left a SQLite
+checkpointer running and failed `TestServerLifecycle`.
+
+```sh
+go test -p 1 -count=1 ./tools/testlog ./internal/wirejson
+go test -p 1 -race -parallel 1 -count=1 ./migrate ./job ./job/sqlite ./examples/store ./examples/campfire -run '^Test(.*Migration.*|QueueRegistration|.*Callback.*|RecurringClaims|BatchIndependentAcknowledgements|RecurringInventory|SchemaSnapshotRoundTrip|ServerLifecycle)$'
+go test -p 1 -tags=grail_sqlite -count=1 ./migrate
+go build -p 1 -tags=grail_sqlite ./cache ./job/sqlite ./cable ./examples/campfire/... ./examples/sqlite
 ```
 
 ## Outbound requests
