@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 // Result contains audio duration in seconds, a PNG still in Poster, or the completed video outputs.
@@ -22,7 +24,7 @@ type Result struct {
 	Duration float64
 	Poster   []byte
 	MP4      *os.File
-	Warning  error // One video output failed while the other succeeded.
+	Warning  error // A second output or cleanup failed after producing a usable result.
 }
 
 // ErrMedia indicates an unsupported, unreadable or over-budget file.
@@ -34,9 +36,10 @@ const maxBytes = 256 << 20
 // Prepare reads a local upload of at most 256 MiB. It runs ffprobe and
 // ffmpeg from PATH with a shared 15 minute deadline. Use a background
 // worker with its own CPU, memory and temporary disk limits. A codec failure
-// that leaves a usable output sets Result.Warning and returns a nil error.
-func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
-	if err := ctx.Err(); err != nil {
+// or cleanup failure that leaves a usable output sets Result.Warning and
+// returns a nil error.
+func Prepare(ctx context.Context, src io.Reader, media string) (result Result, err error) {
+	if err = ctx.Err(); err != nil {
 		return Result{}, err
 	}
 	if src == nil || !supportedMedia(media) {
@@ -48,7 +51,7 @@ func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
-	defer os.RemoveAll(dir)
+	defer func() { result.finish(&err, os.RemoveAll(dir)) }()
 	path := filepath.Join(dir, "original")
 	if err := stage(path, src); err != nil {
 		return Result{}, err
@@ -60,6 +63,15 @@ func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
 		return still(ctx, path, media)
 	}
 	return prepareVideo(ctx, path, dir, media)
+}
+
+// The caller must still receive and close a successfully opened MP4.
+func (r *Result) finish(err *error, cleanup error) {
+	if *err != nil {
+		errtree.Append(err, cleanup)
+		return
+	}
+	errtree.Append(&r.Warning, cleanup)
 }
 
 func supportedMedia(kind string) bool {
@@ -109,6 +121,7 @@ func convert(ctx context.Context, path, output string, plan []string) (*os.File,
 		return nil, ErrMedia
 	}
 	// Unix keeps the descriptor readable after removing the temporary directory.
+	// #nosec G304 -- convert opens only playable.mp4 inside Prepare's private temporary directory.
 	return os.Open(output)
 }
 
@@ -128,7 +141,7 @@ func frame(parent, ctx context.Context, path string, input []string, args ...str
 	if parent.Err() != nil {
 		return nil, parent.Err()
 	}
-	if err == context.DeadlineExceeded || err == nil && poster.Len() == 0 {
+	if errors.Is(err, context.DeadlineExceeded) || err == nil && poster.Len() == 0 {
 		return nil, ErrMedia
 	}
 	if err != nil {
@@ -138,19 +151,17 @@ func frame(parent, ctx context.Context, path string, input []string, args ...str
 }
 
 func stage(path string, src io.Reader) error {
-	f, err := os.Create(path)
+	// #nosec G304 -- Prepare stages only the fixed name original in its private temporary directory.
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
 	n, err := io.Copy(f, io.LimitReader(src, maxBytes+1))
-	closeErr := f.Close()
-	if err != nil {
-		return err
+	if err == nil && (n == 0 || n > maxBytes) {
+		err = ErrMedia
 	}
-	if n == 0 || n > maxBytes {
-		return ErrMedia
-	}
-	return closeErr
+	errtree.Append(&err, f.Close())
+	return err
 }
 
 func fit(w, h int) string {
@@ -237,6 +248,10 @@ func run(ctx context.Context, tool, path string, out *bytes.Buffer, max int, arg
 func runWith(ctx context.Context, tool, path string, out *bytes.Buffer, max int, formats []string, args ...string) error {
 	input := append([]string{"-v", "error", "-protocol_whitelist", "file"}, formats...)
 	input = append(input, "-max_pixels", "16000000", "-threads", "2", "-i", path)
+	if tool != "ffmpeg" && tool != "ffprobe" {
+		return fmt.Errorf("media: unknown tool %q", tool)
+	}
+	// #nosec G204 -- Only the two codecs above run. Arguments are generated options and paths in our temporary directory.
 	cmd := exec.CommandContext(ctx, tool, append(input, args...)...)
 	// The codec processes have no use for application credentials.
 	cmd.Env = []string{"LC_ALL=C"}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"fmt"
 	"time"
 
@@ -40,7 +41,7 @@ func still(parent context.Context, path, kind string) (Result, error) {
 	args := []string{"-map", "0:v:0", "-frames:v", "1", "-vf", scale(1200, 800)}
 	if kind != "image/tiff" {
 		size, err := gridSize(ctx, path, input)
-		if err == context.DeadlineExceeded && parent.Err() == nil {
+		if errors.Is(err, context.DeadlineExceeded) && parent.Err() == nil {
 			return Result{}, ErrMedia
 		}
 		if err != nil {

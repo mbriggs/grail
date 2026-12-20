@@ -4,14 +4,40 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/mbriggs/grail/internal/testcases"
 	"io"
 	"os"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
+
+func TestMediaCleanup(t *testing.T) {
+	var err error
+	output := Result{Poster: []byte("preview"), Warning: ErrMedia}
+	output.finish(&err, os.ErrPermission)
+	if err != nil || !errors.Is(output.Warning, os.ErrPermission) || !errors.Is(output.Warning, ErrMedia) || string(output.Poster) != "preview" {
+		t.Fatal("usable output", output, err)
+	}
+	err = io.ErrUnexpectedEOF
+	var failed Result
+	failed.finish(&err, os.ErrPermission)
+	if !errors.Is(err, io.ErrUnexpectedEOF) || !errors.Is(err, os.ErrPermission) || failed.Warning != nil {
+		t.Fatal("failed output", failed, err)
+	}
+	path := t.TempDir() + "/original"
+	if err = stage(path, strings.NewReader("first")); err != nil {
+		t.Fatal(err)
+	}
+	if err = stage(path, strings.NewReader("replacement")); !errors.Is(err, os.ErrExist) {
+		t.Fatal("replaced existing input", err)
+	}
+	if err = run(t.Context(), "other", path, nil, 0); err == nil || !strings.Contains(err.Error(), "unknown tool") {
+		t.Fatal("unexpected tool", err)
+	}
+}
 
 func TestPlayback(t *testing.T) {
 	h264 := stream{Kind: "video", Codec: "h264", Pixels: "yuv420p"}
