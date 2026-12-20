@@ -2,17 +2,47 @@
 
 Run the shop and its first background worker together. Capture a real message on disk and use it to change the seller’s password.
 
-## Preview both versions {#preview}
+## Preview a reset email {#preview}
 
-Finish [sign-in](/guides/authentication#seller) first. From either shop directory, run the preview command.
+Finish [sign-in](/guides/authentication#seller) first. You can check what a
+seller will receive before you start a worker. Run this from either shop.
 
 ```bash
 go run ./cmd/mailers
 ```
 
-Open the local address it prints. Under **Password reset**, compare **HTML** and **Plain text**. Both should show the same time limit. The link ends in `/passwords/preview/edit`. It cannot reset an account.
+Open the local address the command prints. Under **Password reset**, try
+each link. Use your browser’s Back button to return to the list.
 
-The command renders the worker's templates with sample data. It opens no database and sends no mail. To change the wording, edit both files under `domain/password_mailer/` and restart the preview. To show another message, add a named example to [preview.Serve](https://pkg.go.dev/github.com/mbriggs/grail/mailer/preview#Serve) in `cmd/mailers/main.go`. Use synthetic examples throughout.
+| Link | What to check |
+| --- | --- |
+| HTML | **Reset your password** points to a URL ending in `/passwords/preview/edit`. |
+| Plain text | The same URL appears on its own line. Both versions give the seller 15 minutes. |
+| Headers | The subject is **Reset your password**. Look for Shop in `From` and `reader@example.org` in `To`. |
+
+The preview uses sample data. It opens no database, sends no mail and
+cannot reset an account. The `Message-ID` header identifies the sample
+as `<preview@example.org>`.
+
+## Change the wording {#wording}
+
+Open **Plain text**. In `domain/password_mailer/reset.text.grail`,
+change “ignore this message” to “you can ignore this email”. Save and
+refresh. Open **HTML**. Why does it still show the old wording?
+
+Each version has its own file. Make the same edit in
+`domain/password_mailer/reset.html.grail`. Refresh **HTML** to confirm
+that the two versions agree.
+
+Try misspelling `data.Lifetime` in the HTML file. Refresh to see
+**Preview unavailable**. The terminal identifies the file and the
+unknown field. Fix the spelling and refresh again. Restore the original
+wording in both files.
+
+To preview a second message, add a named function to
+[`preview.Catalog`](https://pkg.go.dev/github.com/mbriggs/grail/mailer/preview#Catalog)
+in `cmd/mailers/main.go`. Keep the examples fictional. Restart the
+command after editing Go code.
 
 Stop the preview with Ctrl+C. Continue in the SQLite shop to check a real delivery.
 

@@ -138,11 +138,13 @@ func TestDockAlert(t *testing.T) {
 	}
 
 	const team = "stock@example.org"
+	category := mailer.Header{Name: "X-Shop-Notice", Value: "delivery"}
 	capture := func(ctx context.Context, tx *sqlite.Tx, jobID, receiptID int64) error {
 		alert := mailer.Message{
 			To:      []mail.Address{{Address: team}},
 			Subject: "Check the loading dock",
 			Body:    fmt.Sprintf("Delivery notice %d arrived.", receiptID),
+			Headers: []mailer.Header{category},
 		}
 		return deliveries.CaptureSQLite(ctx, tx, jobID, alert)
 	}
@@ -158,6 +160,9 @@ func TestDockAlert(t *testing.T) {
 	messages, err := deliveries.AllSQLite(ctx, db)
 	if err != nil || len(messages) != 1 || len(messages[0].To) != 1 || messages[0].To[0].Address != team {
 		t.Fatalf("expected one internal alert, error %v", err)
+	}
+	if got := messages[0].Headers; len(got) != 1 || got[0] != category {
+		t.Fatalf("missing delivery category in %v", got)
 	}
 
 	cutoff := time.Now().Add(time.Hour)
@@ -181,6 +186,12 @@ Three requests get a 204. Two reach the router. Only one generates an alert.
 | Notice | The worker captured one message to the stock team. It ignored the supplier's Reply-To address. |
 | Identical retry | The retained receipt matched every byte, so the shop queued no new work. |
 | Invoice | The bytes changed. The router saw a second receipt and rejected the invoice address. |
+
+The team can file mail by `X-Shop-Notice: delivery` even if the subject
+changes. The worker chooses this [additional header](https://pkg.go.dev/github.com/mbriggs/grail/mailer#Header)
+itself. Try removing the `Headers` line from the message. The recipient
+check still passes, but the captured email has lost its category.
+Restore the line and run the test again.
 
 Try a fourth case. Add `Cc: receiving@example.org` to the invoice. The current rule alerts the team because [Recipients](https://pkg.go.dev/github.com/mbriggs/grail/mailbox#Recipients) includes Cc. If invoices must always go to the billing desk, reject the invoice address first. Then add `north-dock@example.org` as a second address for receiving. Test both changes together.
 

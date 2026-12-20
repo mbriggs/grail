@@ -133,21 +133,18 @@ required PRAGMA check keeps the regression independent of scheduling.
 
 ## Mail preview
 
-Rails loads named preview classes in development. Stockroom and
-Campfire use a separate loopback command. Generated authentication
-now supplies the same command. To check the reset wording, replace
-worker configuration, two processes and a reset request with
-`go run ./cmd/mailers`. The delivery exercise still tests all three.
+Rails’ [Action Mailer guide](https://guides.rubyonrails.org/action_mailer_basics.html#previewing-emails)
+teaches previewing edits on refresh. Campfire’s `PasswordsMailerPreview`
+uses the first human account. Grail’s `go run ./cmd/mailers` uses a
+fictional seller. The preview reads the files on each request. The
+worker embeds them at build time. Both use the same loader and lifetime.
 
-The standalone command keeps the preview server out of the worker.
-One generator mapping and 34 net template lines add 38 generated Go
-lines (976 bytes) to a SQLite shop. Matched Go 1.27.5 `-trimpath`
-worker builds were 24,924,738 and 24,924,786 bytes. No library API,
-application glue or database query is needed. Build time and allocation
-changes are unmeasured. Chromium read both parts in fresh SQLite and
-PostgreSQL applications with invalid database settings and no key.
-Preview and delivery share the template loader, path and lifetime.
-Template edits require restarting the preview.
+With invalid database settings and no reset key, Chromium checked the
+headers, link and expiry in both generated shops. Editing one part left
+the other unchanged. An unknown field returned 500, named the file and
+field in the terminal and recovered on refresh. The delivery exercise
+still requires a real reset. Removing the worker’s custom header failed
+the separate SQLite receiving test after the recipient check passed.
 
 ## Standalone migration checks
 

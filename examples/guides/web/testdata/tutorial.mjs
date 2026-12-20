@@ -298,8 +298,8 @@ async function tutorial(page) {
   writeFileSync(routes,source.replace("import (",'import (\n"os"\n"github.com/mbriggs/grail/mailbox"')
     .replace(proxy,relay.trim()))
   writeFileSync(join(shop,"domain/receiving.go"),routeNotice)
-  writeFileSync(join(shop,"web/receiving_test.go"),dockTest)
-  run(shop,runDock)
+  checkTestEdit(shop,"web/receiving_test.go",[dockTest,runDock],
+    code=>code.replace(/\s+Headers: \[\]mailer.Header\{category\},/,""),/missing delivery category/)
   const [notes,runNotes]=chapter("notes",2)
   const gallery=chapter("photo-gallery",2)
   const [countTest,runCount]=chapter("partial-updates",2)
@@ -649,7 +649,7 @@ async function withServer(script,visit,cwd,env,{detached=false,firstError}={}) {
       }
       assert.fail(pkg || "Server closed before reporting a listening address")
     }
-    await visit(await nextBuild(),nextBuild)
+    await visit(await nextBuild(),nextBuild,lines)
   } finally {
     if (server.exitCode===null) {
       const done=once(server,"close")
@@ -980,24 +980,63 @@ async function checkDeployment(page) {
   }
 }
 
-async function checkPasswordMail(page) {
-  const [preview,settings,server]=chapter("password-reset",3)
+async function checkMailPreview(page,preview) {
   const env={...process.env,RESET_KEY:"",DATABASE_URL:"invalid",GRAIL_SQLITE_PATH:"/missing/shop.sqlite3"}
   for (const app of shops) {
-    await withServer("exec "+preview,async address=>{
-      await page.goto(address)
-      await page.getByText("Password reset").waitFor()
-      await page.getByRole("link",{name:"HTML"}).click()
+    await withServer("exec "+preview,async (address,_,log)=>{
+      const open=async name=>{
+        await page.goto(address)
+        await page.getByText("Password reset").waitFor()
+        await page.getByRole("link",{name,exact:true}).click()
+        return page.locator("body").innerText()
+      }
       const sample="https://shop.example.org/passwords/preview/edit"
+      const headers=await open("Headers")
+      assert.match(headers,/^From: "?Shop"? <shop@example\.org>$/m)
+      assert.match(headers,/^To: reader@example\.org$/m)
+      assert.match(headers,/^Subject: Reset your password$/m)
+      assert.match(headers,/^Message-ID: <preview@example\.org>$/m)
+      assert.ok(!headers.includes(sample))
+      const html=await open("HTML")
+      assert.match(html,/15 minutes/)
       assert.equal(await page.locator("a").getAttribute("href"),sample)
-      assert.match(await page.locator("body").innerText(),/15 minutes/)
-      await page.goto(address)
-      await page.getByRole("link",{name:"Plain text"}).click()
-      const plain=await page.locator("body").innerText()
-      assert.ok(plain.includes(sample))
+      const plain=await open("Plain text")
+      assert.ok(plain.split(/\r?\n/).includes(sample))
       assert.match(plain,/15 minutes/)
+      const body=page.locator("body")
+      const file=kind=>join(app,"domain/password_mailer/reset."+kind+".grail")
+      const original=kind=>readFileSync(file(kind),"utf8")
+      const text=original("text"), markup=original("html")
+      const change=src=>src.replace("ignore this message","you can ignore this email")
+      try {
+        writeFileSync(file("text"),change(text))
+        await page.reload()
+        assert.equal(await body.innerText(),change(plain))
+        assert.notEqual(change(plain),plain)
+        assert.equal(await open("HTML"),html)
+        writeFileSync(file("html"),change(markup))
+        await page.reload()
+        assert.equal(await body.innerText(),change(html))
+        assert.notEqual(change(html),html)
+        writeFileSync(file("html"),markup.replace("data.Lifetime","data.Lifetme"))
+        const diagnostic=once(log,"line",{signal:AbortSignal.timeout(10000)})
+        assert.equal((await page.reload()).status(),500)
+        assert.match(await body.innerText(),/Preview unavailable.*server log/)
+        assert.doesNotMatch(await body.innerText(),/Lifetme/)
+        assert.match((await diagnostic)[0],/reset\.html\.grail.*Lifetme/)
+      } finally {
+        writeFileSync(file("text"),text)
+        writeFileSync(file("html"),markup)
+      }
+      assert.equal((await page.reload()).status(),200)
+      assert.equal(await body.innerText(),html)
     },app,env,{detached:true})
   }
+}
+
+async function checkPasswordMail(page) {
+  const [preview,settings,server]=chapter("password-reset",3)
+  await checkMailPreview(page,preview)
   const updated="updated shop passphrase"
   const outbox=join(workspace,"mail")
   mkdirSync(outbox,{mode:0o700})
