@@ -17,6 +17,23 @@ async function checkInitialTheme(browser, origin) {
   }
 }
 
+async function checkWithoutScripts(browser, origin) {
+  const page = await browser.newPage({javaScriptEnabled:false,colorScheme:"dark"})
+  try {
+    await page.goto(origin+"/guides/shop")
+    const link = page.locator("#low-stock").getByRole("link",{name:"Flag low stock",exact:true})
+    assert.equal(await link.getAttribute("href"),"#low-stock")
+    for (const [theme,background] of [["dark","rgb(9, 59, 45)"],["light","rgb(252, 249, 237)"]]) {
+      await page.emulateMedia({colorScheme:theme})
+      assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),background,theme+" without scripts")
+      const logo = page.locator(".brand img:visible")
+      assert.ok((await logo.getAttribute("src")).startsWith("/assets/display-"+theme+"-"))
+    }
+  } finally {
+    await page.close()
+  }
+}
+
 async function checkAccessibility(page, path, theme) {
   if (!await page.evaluate(()=>Boolean(window.axe))) await page.addScriptTag({path:process.env.GRAIL_AXE})
   const issues=await page.evaluate(async()=>{
@@ -64,6 +81,7 @@ async function checkCode(page, path, response) {
 // Visit every page the site claims is ready to read.
 export async function readSite(browser, origin) {
   await checkInitialTheme(browser, origin)
+  await checkWithoutScripts(browser, origin)
   if (process.env.GRAIL_VERIFY_ALL_EXTERNAL==="1") assert.ok(process.env.GRAIL_AXE,"Set GRAIL_AXE to axe.min.js")
   const page = await browser.newPage({colorScheme:"dark"})
   page.setDefaultTimeout(6000)

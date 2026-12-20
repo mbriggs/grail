@@ -1,14 +1,12 @@
 /* Grail Modern uses installed fonts and outlined artwork. */
 :root {
- color-scheme:light; --bg:#fcf9ed; --ink:#093b2d; --muted:#436154; --rule:#d6d9c8;
- --accent:#093b2d; --tint:#e9eedf; --warm:#895c12; --gold:#b58222;
+ color-scheme:light dark;
+ --bg:light-dark(#fcf9ed,#093b2d); --ink:light-dark(#093b2d,#fcf9ed); --accent:var(--ink);
+ --muted:light-dark(#436154,#c4d7c9); --rule:light-dark(#d6d9c8,#426456);
+ --tint:light-dark(#e9eedf,#154c3b); --warm:light-dark(#895c12,#f1c25d); --gold:light-dark(#b58222,#f1c25d);
  --heading:Optima,"Optima Nova",Candara,"Segoe UI",system-ui,sans-serif;
  --mono:Menlo,ui-monospace,"Cascadia Mono",monospace;
  font:100%/1.55 "Helvetica Neue",system-ui,sans-serif;
-}
-:root[data-theme=dark]{
- color-scheme:dark; --bg:#093b2d; --ink:#fcf9ed; --muted:#c4d7c9; --rule:#426456;
- --accent:#fcf9ed; --tint:#154c3b; --warm:#f1c25d; --gold:#f1c25d;
 }
 ::selection{color:var(--bg);background:var(--ink)}
 input{caret-color:var(--warm)}
@@ -25,6 +23,10 @@ header{border-bottom:1px solid var(--rule)}
 .bar{min-height:82px;gap:1rem}.brand{flex:none}.brand img{width:clamp(8.25rem,16vw,10.3125rem);height:auto}
 .on-dark,[data-theme=dark] .on-light{display:none}
 [data-theme=dark] .on-dark{display:block}
+@media(prefers-color-scheme:dark){
+ :root:not([data-theme]) .on-light{display:none}
+ :root:not([data-theme]) .on-dark{display:block}
+}
 .bar a,footer a,.chapters a,aside a,details a,.row,.packages a,dialog a,.button{text-decoration:none;color:inherit}
 .bar nav{flex-wrap:wrap;margin:0 auto 0 2.4rem;gap:2rem;font-size:.9375rem;font-weight:550}
 .bar nav a:hover,.chapters a:hover,aside a:hover,details a:hover,.packages a:hover{color:var(--accent);text-decoration:underline}
