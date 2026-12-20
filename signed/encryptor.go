@@ -60,7 +60,7 @@ func (e *Encryptor[T]) encrypt(value T, expiresAt time.Time, enc *base64.Encodin
 		return "", ErrTooLarge
 	}
 	_, key := e.keys.Active()
-	// NewGCMWithRandomNonce prepends the IV. Rails puts it after the ciphertext.
+	// #nosec G407 -- NewGCMWithRandomNonce prepends the IV. Rails puts it after the ciphertext.
 	sealed := key.Seal(nil, nil, data, nil)
 	end := len(sealed) - tagSize
 	return enc.EncodeToString(sealed[ivSize:end]) + "--" + enc.EncodeToString(sealed[:ivSize]) + "--" + enc.EncodeToString(sealed[end:]), nil

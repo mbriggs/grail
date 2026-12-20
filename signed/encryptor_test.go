@@ -160,6 +160,7 @@ func FuzzDecrypt(f *testing.F) {
 	f.Add(`{"_rails":{"data":"expired","exp":"2000-01-01T00:00:00Z"}}`)
 	sealRaw := func(payload []byte) string {
 		_, aead := rawEnc.keys.Active()
+		// #nosec G407 -- The keyring uses NewGCMWithRandomNonce, which requires a nil nonce.
 		sealed := aead.Seal(nil, nil, payload, nil)
 		end := len(sealed) - tagSize
 		enc := base64.RawURLEncoding
