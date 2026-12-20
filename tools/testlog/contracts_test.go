@@ -63,7 +63,7 @@ func TestVerificationContracts(t *testing.T) {
 	// Required roles are independent of the evidence names. Deleting the
 	// last suite and regenerating the matrix must not silently drop a gate.
 	for role, members := range map[string]string{
-		"pg sqlite fault": "record job cache cable migrate schema mailbox mailer/deliveries",
+		"pg sqlite fault": "record job cache cable migrate schema mailbox mailer/deliveries internal/testdb",
 		"sqlite fault":    "internal/sqlrow internal/sqlitejob",
 		"transport leak":  "web actioncable publichttp webpush mailer mailbox",
 		"binary":          "storage/media migrate",

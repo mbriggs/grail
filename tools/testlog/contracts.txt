@@ -64,7 +64,7 @@ internal/sqlitefile
 internal/sqlitejob sqlite=TestBusyAcknowledgement fault=TestLostFailure formal=Lease
 internal/sqlrow sqlite=TestManagedScanRejectsRawBytes fault=TestRollbackReply
 internal/testcases
-internal/testdb pg=TestEphemeralPoolIsolation sqlite=TestSQLiteReplyDriver
+internal/testdb pg=TestEphemeralPoolIsolation sqlite=TestSQLiteReplyDriver fault=TestAdvisoryCleanup
 internal/view fuzz
 internal/wirejson
 job pg=TestTransactionalPerformHook sqlite=job/sqlite.TestTransactionalPerformHook fault=TestJobCommitReply model=TestLeaseSchedule formal=Admission fuzz leak

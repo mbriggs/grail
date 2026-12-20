@@ -9,10 +9,10 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `actioncable` | 35 | 9 | — | — | ✓ | ✓ | — | 1 | ✓ | — | ✓ | 0 |
 | `arel` | 35 | 0 | ✓ | ✓ | — | — | — | 1 | — | — | — | 0 |
 | `cable` | 11 | 1 | ✓ | ✓ | ✓ | — | — | 1 | ✓ | ✓ | ✓ | 0 |
-| `cache` | 27 | 7 | ✓ | ✓ | ✓ | — | — | 3 | ✓ | ✓ | ✓ | 0 |
+| `cache` | 28 | 7 | ✓ | ✓ | ✓ | — | — | 3 | ✓ | ✓ | ✓ | 0 |
 | `cache/memory` | 2 | 0 | — | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `calendar` | 9 | 8 | — | — | — | — | — | 5 | — | — | — | 0 |
-| `job` | 66 | 15 | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | ✓ | 0 |
+| `job` | 67 | 15 | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | ✓ | 0 |
 | `job/sqlite` | 90 | 6 | — | ✓ | ✓ | — | — | 0 | — | ✓ | — | 0 |
 | `mailbox` | 30 | 5 | ✓ | ✓ | ✓ | ✓ | — | 3 | ✓ | — | — | 0 |
 | `mailer` | 31 | 6 | — | — | — | ✓ | — | 2 | ✓ | — | — | 0 |
@@ -20,11 +20,11 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `mailer/preview` | 3 | 2 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `migrate` | 20 | 0 | ✓ | ✓ | ✓ | — | ✓ | 4 | — | — | — | 0 |
 | `model` | 6 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `params` | 16 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `params` | 17 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `publichttp` | 10 | 0 | — | — | ✓ | ✓ | — | 1 | ✓ | — | — | 0 |
 | `record` | 55 | 43 | ✓ | ✓ | ✓ | — | — | 0 | — | ✓ | — | 0 |
 | `record/core` | 1 | 0 | — | — | ✓ | — | — | 0 | — | — | — | 0 |
-| `record/sqlite` | 19 | 0 | — | ✓ | ✓ | — | — | 1 | ✓ | — | — | 0 |
+| `record/sqlite` | 20 | 0 | — | ✓ | ✓ | — | — | 1 | ✓ | — | — | 0 |
 | `recordgen` | 14 | 0 | ✓ | ✓ | — | — | — | 2 | — | — | — | 0 |
 | `report` | 3 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `richtext` | 22 | 3 | — | — | — | — | — | 3 | — | — | — | 0 |
@@ -104,7 +104,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `internal/sqlitejob` | 9 | 0 | — | ✓ | ✓ | — | — | 0 | — | — | ✓ | 0 |
 | `internal/sqlrow` | 3 | 0 | — | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `internal/testcases` | 6 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `internal/testdb` | 8 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
+| `internal/testdb` | 10 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `internal/view` | 14 | 5 | — | — | — | — | — | 4 | — | — | — | 0 |
 | `internal/wirejson` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `record/internal/assoc` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
