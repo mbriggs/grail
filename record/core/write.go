@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 // StoreFor shares key, timestamp, optimistic locking and assignment policy.
@@ -99,7 +100,14 @@ func (s StoreFor[T, D]) writeKey(keys []any) ([]Predicate[T], error) {
 }
 
 func (s StoreFor[T, D]) result(row T, err error) (T, error) {
-	if s.versioned && errors.Is(err, sql.ErrNoRows) {
+	if s.versioned {
+		return staleIfMissing(row, err)
+	}
+	return row, err
+}
+
+func staleIfMissing[T any](row T, err error) (T, error) {
+	if err != nil && errtree.Single(err, nil) && errors.Is(err, sql.ErrNoRows) {
 		return row, ErrStale
 	}
 	return row, err

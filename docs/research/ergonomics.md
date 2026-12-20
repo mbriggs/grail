@@ -9,13 +9,32 @@ as open. A passing generator test alone cannot establish developer productivity.
 | 40-table warm edit and test below 2 s and 500 MB | [Warm edit samples](query-builds.md) took 20.21 s and 4.26 GB with generated records in a separate package. The limited PostgreSQL CRUD probe reached 2.33 s and 350 MB with two workers, or 1.87 s and 289 MB with four workers and fixture inlining disabled. | The shipped generator still misses the target. Measure equivalent lifecycle coverage and both adapters. |
 | Automatic reload | Go rebuilds, query refresh and development view snapshots retain the last good app on invalid edits. | Both fresh shops served the last good page during broken template, SQL and Go edits. HTTP checks then saw all three repairs, including a SQL-only save. Startup failures are separate. Windows cross-compiles, but process termination and restart need a Windows runtime test. |
 | Add a column in at most three files, controller under 75 lines | Ten formatted controllers on both engines measured 56 lines for basic CRUD, 58 with locking and 72–74 with one reference. A scalar column changed only the domain input and detail page in addition to the migration. The test reads the rendered form. | Both shops reran migrations and passed request tests after adding stock. RecordForm handles nullable scalars and finite floats. Multiple references remain unmeasured. |
-| Nested location form under 60 lines | Shared indexed parsing and child binding removed over 250 net lines from the SQLite editor including the helpers retained by direct uploads. Sparse IDs, limits, file collisions, nested ownership and error positions pass the focused tests. | Still above 60 lines. Simplify the remaining binding and error aggregation. |
+| Nested location form under 60 lines | The dynamic pack and barcode form takes 59 nonblank Go lines including validation and parent wiring. Both database adapters enforce owner and version on Sync. | Browser edits and three Rails comparisons passed. The fixed warehouse slots have separate concurrency rules. |
 | No unchecked application SQL in Campfire | 119 checked statements across accounts (40), chat (68), demo (7) and database maintenance (4). All four views have SQL callers. | Retain the migration replay in `db/counts.go` and check for new inline SQL on every change. |
 | No defensive controller guards | 26 matches removed. Stockroom and Campfire fault injection still distinguish failed cleanup from a normal rejection. | Keep scanning generated controllers and applications. |
 | Consistent adapters, transactions, logging and JSON | Both transaction adapters expose the same rollback error. SQLite scaffolds use sqlite.ErrStale. No handwritten production Go files in Campfire or the SQLite example import record/core. Generated apps and Stockroom use web.App for browser requests. JSON v2 adoption landed in 0e674a8e. | Verify driver isolation and serialization, logging and transaction contracts across packages. |
 | Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. Measure remaining attachment and job glue. |
 | First working extension in under five minutes | Fresh shops on a warm checkout finished the scripted exercise in 19.27 s on SQLite and 18.26 s on PostgreSQL after introducing web.App, including an extension and error recovery. Guides ranking report also ran on both. | Measure a first-time developer with a cold module cache. The automation excludes typing and database provisioning. |
 | Independent review at least 9/10 | The external reviewer rated the working tree 7.5–8/10 before nullable fields and adapter changes. | Reassess after production build speed and application wiring improve. |
+
+## Nested form count
+
+Count the two levels of dynamic controls, labels, limits, validation,
+binding and error aggregation in [packs](../../examples/sqlite/packs.go)
+and [barcodes](../../examples/sqlite/barcodes.go). Include the page field
+and the three-line binding call in `locations.go`. Exclude package and
+import declarations, empty lines and `savePacks` (30 lines of database
+writes). The two complete files are 121 physical lines, down from 186.
+
+```sh
+awk '/^package /,/^\)/{next} /^func .*savePacks\(/,/^}/{next} NF{n++} END{print n}' examples/sqlite/{packs,barcodes}.go
+rg 'Packs +\[\]packRow|if err := page.bindPacks' examples/sqlite/locations.go -A2
+GOMAXPROCS=2 go test -p 1 ./examples/sqlite -run '^$' -bench '^BenchmarkPackBinding$' -benchmem
+```
+
+The first command gives 55 lines. The parent adds four. For 32 new packs
+with eight barcodes each, allocations fell from 796 KB to 593 KB per bind
+on darwin/arm64. Single runs took 510 µs and 550 µs on a shared host.
 
 ## Repeatable checks
 
@@ -38,7 +57,9 @@ go test -p 1 ./cmd/grail -run 'Test(NestedApplicationCommands|SQLiteFlagPosition
 go test -p 1 ./cache ./cache/memory -run 'Test(FetchBatch.*|PrivateConnections)$'
 go build -tags=grail_sqlite ./cache ./cache/memory
 go test -p 1 -parallel 1 -count=1 -timeout 15m ./cmd/grail -run 'Test(NewApp|ControllerSize|ScaffoldColumnEdits|AppSessionBinding|Authentication.*)$' -v
-go test -p 1 ./params ./web ./examples/sqlite -run 'Test(IndexedCollections|IndexedSlots|ChildForms|SparseLocations|LocationFileCollisions|LocationEdits|PackScopes|DiscardedPackLimit|PackEdits|PackLimit|BarcodeEdits|BarcodeLimit|SubmittedErrors)$|^FuzzPackScopes$'
+go test -p 1 ./params ./web ./record/core ./record ./examples/sqlite -run 'Test(Indexed.*|TextValues|Child.*|OwnedMessage|SyncMissingChild|SparseLocations|LocationFileCollisions|LocationEdits|PackScopes|DiscardedPackLimit|PackEdits|PackLimit|BarcodeEdits|BarcodeLimit|SubmittedErrors)$|^FuzzPackScopes$'
+# Set GRAIL_RAILS_ROOT and GRAIL_PLAYWRIGHT to the Rails checkout and Playwright module.
+go test -p 1 ./examples/sqlite -run 'Test(BrowserLocations|RailsLocations|RailsIndexedErrors|RailsPacks)$' -v
 go test -p 1 ./cmd/grail -run 'Test(DevelopmentReload|ServerQueryRefresh|SQLiteQueryGeneration|PostgresQueryGeneration|Scaffold)$'
 go test -p 1 ./mailbox ./mailer -run '^(Test(MIME.*|Ticket.*|SQLiteTicketThread|Inline.*)|Fuzz(IncomingMIME|Attachment))$'
 go test -p 1 ./recordgen -run 'Test(SQLite|Postgres)TypedQueries$'

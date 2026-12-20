@@ -126,6 +126,22 @@ column in either assignment list fails. A persisted Save checks the
 original key, owner and any managed version together, even on a refresh.
 Authorize the operation separately. See [TestOwnedMessage](owner_test.go) for the same owner checks on PostgreSQL and SQLite.
 
+For each changed row in a nested form, `Sync` creates a child when the
+original is nil, updates a loaded child or removes it when requested.
+An update or removal that no longer matches the owner, key and version
+returns `ErrStale`. Always check the parent and child validation errors
+first. Load and save the complete collection in one transaction.
+
+```go
+if row.Changed {
+    _, err := subscribers.Sync(ctx, tx, row.Existing(), row.Remove,
+        inventory.Subscribers.Email.Set(row.Input.Email))
+    if err != nil {
+        return err
+    }
+}
+```
+
 Only the immediate For result exposes these single-record writes.
 Where, Order and other query methods return ordinary relations. Pass
 `subscribers.Relation` when a helper expects a concrete relation.

@@ -59,34 +59,31 @@ func (page *locationPage) bindPacks(product inventory.Product, r *http.Request, 
 }
 
 func (page locationPage) savePacks(ctx context.Context, tx *sqlite.Tx, product inventory.Product) (bool, error) {
-	children := inventory.Products.Packs.For(&product)
-	p := inventory.Packs
+	packs := inventory.Products.Packs.For(&product)
+	p, b := inventory.Packs, inventory.Barcodes
 	changed := false
-	for _, r := range page.Packs {
-		pack := r.Original
-		var n int64
-		var err error
-		switch {
-		case r.ID == 0:
-			pack, err = children.Create(ctx, tx, p.Label.Set(r.Input.Label), p.Units.Set(r.Input.Units))
-		case r.Remove:
-			n, err = children.Where(p.ID.Eq(r.ID)).DeleteAll(ctx, tx)
-		case r.Changed:
-			n, err = children.Where(p.ID.Eq(r.ID)).UpdateAll(ctx, tx, p.Label.Set(r.Input.Label), p.Units.Set(r.Input.Units))
-		}
-		if err != nil {
-			return false, err
-		}
-		if r.ID != 0 && r.Changed && n != 1 {
-			return false, sqlite.ErrStale
-		}
-		changed = changed || r.Changed
-		if !r.Remove {
-			saved, err := r.saveBarcodes(ctx, tx, pack)
+	for _, row := range page.Packs {
+		pack := row.Original
+		if row.Changed {
+			var err error
+			pack, err = packs.Sync(ctx, tx, row.Existing(), row.Remove, p.Label.Set(row.Input.Label), p.Units.Set(row.Input.Units))
 			if err != nil {
 				return false, err
 			}
-			changed = changed || saved
+			changed = true
+		}
+		if row.Remove {
+			continue
+		}
+		codes := p.Barcodes.For(&pack)
+		for _, code := range row.Barcodes {
+			if !code.Changed {
+				continue
+			}
+			if _, err := codes.Sync(ctx, tx, code.Existing(), code.Remove, b.Code.Set(code.Input.Code)); err != nil {
+				return false, err
+			}
+			changed = true
 		}
 	}
 	return changed, nil

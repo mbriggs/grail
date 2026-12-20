@@ -180,6 +180,14 @@ func (r *Child[T]) prepare(prefix string, i int, old []T, m childMatch, parentRe
 	r.Form.partial = r.ID != 0
 }
 
+// Existing returns the loaded record, or nil for an addition.
+func (r *Child[T]) Existing() *T {
+	if r.ID == 0 {
+		return nil
+	}
+	return &r.Original
+}
+
 // Removal appends the checkbox after the editable controls.
 func (r *Child[T]) Removal(label string) {
 	if r.ID != 0 {

@@ -28,18 +28,64 @@ func (w ChildWrites[T, D]) Create(ctx context.Context, db D, fields ...Assignmen
 
 // Update applies explicit assignments using the loaded key and version.
 func (w ChildWrites[T, D]) Update(ctx context.Context, db D, current T, fields ...Assignment[T]) (T, error) {
-	var zero T
+	keys, err := w.persistedKeys(current)
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return w.write(ctx, db, keys, fields, false)
+}
+
+func (w ChildWrites[T, D]) persistedKeys(current T) ([]any, error) {
 	if w.plan == nil {
-		return zero, errors.New("record: missing child write policy")
+		return nil, errors.New("record: missing child write policy")
 	}
 	keys, _, err := w.plan(current, false)
 	if err != nil {
-		return zero, err
+		return nil, err
 	}
 	if keys == nil {
-		return zero, errors.New("record: association update requires a persisted record")
+		return nil, errors.New("record: association write requires a persisted record")
 	}
-	return w.write(ctx, db, keys, fields, false)
+	return keys, nil
+}
+
+// Sync applies one changed child in the caller's transaction. A nil original
+// creates a child. A loaded original is updated or, when remove is true,
+// deleted without applying fields. A missing or moved child returns ErrStale
+// even for a table without a lock version. Omit unchanged rows.
+func (w ChildWrites[T, D]) Sync(ctx context.Context, db D, original *T, remove bool, fields ...Assignment[T]) (T, error) {
+	var zero T
+	if original == nil {
+		if remove {
+			return zero, errors.New("record: cannot remove a new child")
+		}
+		return w.Create(ctx, db, fields...)
+	}
+	if !remove {
+		return staleIfMissing(w.Update(ctx, db, *original, fields...))
+	}
+	keys, err := w.persistedKeys(*original)
+	if err != nil {
+		return zero, err
+	}
+	s := w.store
+	if s == nil {
+		return zero, errors.New("record: missing association scope")
+	}
+	q := w.scope.Project()
+	if _, err := q.LookupFields(s.schema, s.table); err != nil {
+		return zero, err
+	}
+	filter, err := s.writeKey(keys)
+	if err != nil {
+		return zero, err
+	}
+	stmt, err := q.Where(filter...).FilteredDelete()
+	if err != nil {
+		return zero, err
+	}
+	return staleIfMissing(s.scan(ctx, db, stmt.Returning()))
 }
 
 // Save inserts drafts using this owner's key in place of any draft foreign
