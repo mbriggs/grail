@@ -89,7 +89,7 @@ func TestRoster(t *testing.T) {
 		}
 		{{if .Split}}
 		u := people.Users
-		links := r.Memberships.For(*room)
+		links := r.Memberships.For(room)
 		members := u.Where(u.TenantID.Eq(room.TenantID), u.ID.InQuery(m.UserID.SelectFrom(links)))
 		{{else}}
 		members := r.UsersThroughMemberships.For(room)
