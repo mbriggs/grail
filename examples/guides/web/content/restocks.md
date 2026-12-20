@@ -6,7 +6,15 @@ Sell one mug. When inventory falls from five units to four, queue a stock review
 
 Use the SQLite shop after [installing authentication](/guides/authentication#install). That step installed the job tables. The product and the queue live in the same database, so one transaction can write both.
 
-The packing page warns about any count below five. Here we want a single alert when a sale crosses that threshold. Selling the next mug should leave the existing alert alone. This example adds a domain operation for sales. Direct count edits in the product form still have their own policy.
+The packing page warns about any count below five. The warehouse wants one review when a sale crosses that threshold. Direct count edits in the product form still have their own policy.
+
+| Sale | Stock after commit or rollback | Reviews waiting |
+| --- | ---: | ---: |
+| Cancel the first sale | 5 | 0 |
+| Sell one mug | 4 | 1 |
+| Sell another mug | 3 | 1 |
+
+Why enqueue inside the transaction? Imagine the server stops just after committing a sale. If you planned to enqueue the review in an [after-commit callback](/guides/transactions#boundary), the shop could restart with four mugs and no review. Writing the job alongside the sale closes that gap.
 
 ## Write both changes {#sale}
 
@@ -104,9 +112,17 @@ func TestRestock(t *testing.T) {
 	if worked, err := poll(ctx); worked || err != nil {
 		t.Fatalf("unexpected work after cancellation: %v, %v", worked, err)
 	}
-	for range 2 {
+	for _, want := range []int64{4, 3} {
 		if err := SellOne(ctx, db, mug.ID); err != nil {
 			t.Fatal(err)
+		}
+		row, err := Products.Find(ctx, db, mug.ID)
+		if err != nil || row.InventoryCount != want {
+			t.Fatalf("want %d mugs, got %v, %v", want, row, err)
+		}
+		stats, err := Restocks.Stats(ctx, db)
+		if err != nil || stats.Ready != 1 {
+			t.Fatalf("at %d mugs, want one review, got %d, %v", want, stats.Ready, err)
 		}
 	}
 	if worked, err := poll(ctx); !worked || err != nil {
@@ -125,7 +141,9 @@ func TestRestock(t *testing.T) {
 go test -count=1 -v ./domain -run '^TestRestock$'
 ```
 
-After cancellation the mug still has five units and the queue is empty. Two committed sales then produce one review. A later delivery bringing the count back to five would allow another alert on the next sale.
+Try changing `p.InventoryCount == 4` to `p.InventoryCount < 5`. The first sale still passes. The second leaves two reviews waiting for the same product. Restore the equality check and run the test again.
+
+[Campfire’s import queue](https://github.com/mbriggs/grail/blob/main/examples/campfire/chat/imports.go) uses the same pattern. The transaction records a pending import and queues its ID. A worker can pick up that ID as soon as the transaction commits.
 
 ## Plan for retries {#retry}
 

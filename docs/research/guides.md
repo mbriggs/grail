@@ -384,3 +384,17 @@ all return 404 for different reasons.
 - Active Storage checks attachment references when purging old blobs.
   The portrait exercise separates the directory cutoff from the
   account lookup and excludes concurrent attaches during cleanup.
+
+## Jobs and scheduling
+
+Rails Campfire starts imports in `after_create_commit`. Grail’s
+`queueImport` writes the job in the import transaction. The shop checks
+both stock and queue depth after each sale. In a generated SQLite shop,
+changing the threshold to `< 5` queued a second review. Skipping batch
+maintenance left two completed reviews without a summary. Discarding
+the current failure succeeded where the older selection failed.
+
+Active Support and Grail agreed on the Toronto weekends of March 8 and
+November 1, 2025. Advancing one calendar day kept 09:00 after 23 and 25
+hours respectively. Substituting 24 hours failed the spring assertion
+at 10:00. All five restored shop tests passed.

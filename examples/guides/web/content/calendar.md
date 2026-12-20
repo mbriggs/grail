@@ -4,7 +4,14 @@ A Toronto buyer asks for a reminder tomorrow at the same local time. A supplier 
 
 ## Choose the clock {#clock}
 
-Start with the [SQLite shop](/guides/shop). Save this test in `domain/calendar_test.go`. The weekend the clocks go back, a buyer who opens the shop at 09:00 on Saturday expects the reminder at 09:00 on Sunday.
+The buyer opens the shop at 09:00 on Saturday. What time will each reminder arrive on Sunday? Compare the two weekends when Toronto changes its clocks.
+
+| Saturday | Buyer’s reminder | Time the buyer waits | Supplier’s reminder after 24 hours |
+| --- | --- | --- | --- |
+| March 8, 2025 | 09:00 Sunday | 23 hours | 10:00 Sunday |
+| November 1, 2025 | 09:00 Sunday | 25 hours | 08:00 Sunday |
+
+Start with the [SQLite shop](/guides/shop). Save this test in `domain/calendar_test.go`.
 
 ```go
 package domain
@@ -22,13 +29,20 @@ func TestReviewTime(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	open := time.Date(2025, time.November, 1, 9, 0, 0, 0, zone)
+	spring := time.Date(2025, time.March, 8, 9, 0, 0, 0, zone)
+	fall := time.Date(2025, time.November, 1, 9, 0, 0, 0, zone)
+	checkReminder(t, spring, 10, 23*time.Hour)
+	checkReminder(t, fall, 8, 25*time.Hour)
+}
+
+func checkReminder(t *testing.T, open time.Time, supplierHour int, elapsed time.Duration) {
+	t.Helper()
 	review, err := calendar.Days(1).Since(open)
 	if err != nil {
 		t.Fatal(err)
 	}
 	supplier := open.Add(24 * time.Hour)
-	if review.Hour() != 9 || supplier.Hour() != 8 || review.Sub(open) != 25*time.Hour {
+	if review.Hour() != 9 || supplier.Hour() != supplierHour || review.Sub(open) != elapsed {
 		t.Fatalf("buyer %v, supplier %v", review, supplier)
 	}
 
@@ -50,7 +64,7 @@ func TestReviewTime(t *testing.T) {
 go test -count=1 -v ./domain -run '^TestReviewTime$'
 ```
 
-The buyer waits 25 hours. The supplier's timer expires at 08:00. In spring the local day can be shorter. Use the buyer's named location even on a server configured to run in UTC. A fixed offset cannot tell you when the clocks will change.
+Use the buyer’s named location even on a server configured to run in UTC. A fixed offset cannot tell you when the clocks will change.
 
 ## Pass the time to a worker {#worker}
 
@@ -60,7 +74,7 @@ If the worker also needs to calculate the **next** local reminder, carry the zon
 
 ## Count a week's sales {#week}
 
-When the buyer asks for the previous week's figures, use local dates to choose the boundaries. Add this second test to the same file. The shop starts its trading week on Monday.
+On Monday, November 3, the buyer asks for last week’s figures. The shop starts its trading week on Monday. Pass Sunday, November 2, to `WeekBounds` to get the week that just ended. Add this second test to the same file.
 
 ```go
 func TestTradingWeek(t *testing.T) {

@@ -67,8 +67,12 @@ func TestWarehouseReview(t *testing.T) {
 		t.Fatal(stats, err)
 	}
 
-	if _, err := sqlitejob.BatchMaintenance(db)(ctx); err != nil {
-		t.Fatal(err)
+	batch, err := sqlitejob.BatchStatus(ctx, db, id)
+	if err != nil || batch.Pending != 0 || batch.Completed != 2 || batch.FinishedAt != nil {
+		t.Fatal("before maintenance", batch, err)
+	}
+	if worked, err := sqlitejob.BatchMaintenance(db)(ctx); err != nil || !worked {
+		t.Fatal("finish the batch", worked, err)
 	}
 	var summary job.BatchResult
 	notify := summaries.Poll(db, func(_ context.Context, _ int64, result job.BatchResult) error {
@@ -76,7 +80,7 @@ func TestWarehouseReview(t *testing.T) {
 		return nil
 	})
 	if worked, err := notify(ctx); !worked || err != nil {
-		t.Fatal(worked, err)
+		t.Fatal("expected a warehouse summary", worked, err)
 	}
 	if summary.ID != id || summary.Completed != 2 || summary.Total != 2 || summary.Failed != 0 {
 		t.Fatal(summary)
@@ -93,7 +97,17 @@ go test -count=1 -v ./domain -run '^TestWarehouseReview$'
 
 ## Read the timeline {#timeline}
 
-Both batch members become visible together. Within the ready queue the smaller priority number wins, so one worker sees product 8 first. With multiple workers, priority cannot guarantee the order in which they finish. Product 9 has a future time and no batch ID. The summary can arrive while that review is still scheduled.
+Why is `FinishedAt` still nil when both reviews have completed? The test runs three steps separately so you can see when the summary becomes available.
+
+| Step | What changes |
+| --- | --- |
+| Poll the review queue | Product 8 runs before 7 because priority 1 comes before 10. Both reviews finish. |
+| Run batch maintenance | Grail marks the batch finished and queues the summary in one transaction. |
+| Poll the summary queue | The warehouse receives the totals for products 8 and 7. |
+
+Try skipping the maintenance call. The summary poll finds no work even though the reviews succeeded. Restore the call before continuing.
+
+Priority determines which ready job a worker takes next. With multiple workers, it cannot guarantee which finishes first. Product 9 has a future time and no batch ID. The summary can arrive while that review is still scheduled.
 
 The test uses 24 elapsed hours. To schedule the same local time tomorrow, follow the [calendar guide](/guides/calendar). Do not wait for tomorrow in the test. The scheduled count tells you the job is still waiting.
 

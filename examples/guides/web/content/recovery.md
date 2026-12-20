@@ -81,7 +81,16 @@ func TestReviewRetry(t *testing.T) {
 go test -count=1 -v ./domain -run '^TestReviewRetry$'
 ```
 
-The two failures share a job ID. Each has a different generation. Passing the first failure to `Discard` after the second failure returns false. An operator looking at yesterday's list cannot accidentally delete today's failure.
+The job ID answers “Which warehouse request is this?” The generation answers “Which failure did I see?” Follow the job through two browser tabs.
+
+| What the operator does | What the queue does |
+| --- | --- |
+| Open the failure list in both tabs | Both tabs see the same failed attempt. |
+| Retry in the first tab | The job gets a fresh attempt budget. The warehouse is still offline, so the job fails again. |
+| Discard from the second tab | The old generation no longer matches. `Discard` returns false and leaves the new failure alone. |
+| Refresh and retry after the warehouse recovers | The handler receives the original job ID and product ID. |
+
+Try passing `second` to `Discard` in the test. This time the selection is current, so the discard succeeds and the “stale discard” assertion fails. Restore `first` to finish the recovery.
 
 ## Recover a queue {#recovery}
 
