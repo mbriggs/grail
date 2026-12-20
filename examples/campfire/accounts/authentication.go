@@ -76,7 +76,7 @@ func SignIn(ctx context.Context, db *sql.DB, email, password, previous string) (
 	if bcrypt.CompareHashAndPassword([]byte(user.PasswordDigest), []byte(password)) != nil {
 		return "", ErrUnauthorized
 	}
-	return startSession(ctx, db, user, previous)
+	return startSession(ctx, db, *user, previous)
 }
 
 // Check the same credentials again under the writer lock after bcrypt.

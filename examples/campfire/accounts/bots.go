@@ -69,7 +69,7 @@ func changeBot(ctx context.Context, db *sql.DB, actor, id int64, change func(*sq
 		if err != nil {
 			return err
 		}
-		return change(tx, bot)
+		return change(tx, *bot)
 	})
 }
 

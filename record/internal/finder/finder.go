@@ -70,14 +70,6 @@ func Pointer[T any](rows []T, err, noRows error) (*T, error) {
 	return &rows[0], nil
 }
 
-func Value[T any](row *T, err error) (T, error) {
-	if err != nil {
-		var zero T
-		return zero, err
-	}
-	return *row, nil
-}
-
 type Request struct {
 	Index, Count int
 	FromEnd      bool

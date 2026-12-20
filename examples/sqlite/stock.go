@@ -15,7 +15,7 @@ import (
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
-	"github.com/mbriggs/grail/record"
+	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 

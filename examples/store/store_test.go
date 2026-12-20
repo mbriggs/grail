@@ -323,7 +323,7 @@ func TestRestock(t *testing.T) {
 	}
 	subscribe("tea@example.org", 303)
 	subscribe("sam@example.org", 303)
-	product, err := inventory.Products.Preload(inventory.Products.Subscribers).FirstPtr(ctx, db)
+	product, err := inventory.Products.Preload(inventory.Products.Subscribers).First(ctx, db)
 	check(t, err)
 	if len(product.Subscribers) != 2 || product.Subscribers[0].Product != product {
 		t.Fatal("subscriber identity or duplicate")
@@ -972,7 +972,7 @@ func TestUnsubscribeRotation(t *testing.T) {
 				t.Fatal("token generated before insert")
 			}
 			draft.Email = "reader@example.org"
-			sub, err := inventory.Products.Subscribers.For(p).Save(ctx, db, draft)
+			sub, err := inventory.Products.Subscribers.For(&p).Save(ctx, db, draft)
 			check(t, err)
 			path := "/unsubscribe/" + sub.Token
 			b := browser{handler: web.Routes(db)}

@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
 )
 
@@ -28,7 +29,7 @@ func TestInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	expected := 0
-	for _, src := range []fs.FS{job.Migrations(), cache.Migrations()} {
+	for _, src := range []fs.FS{job.Migrations(), deliveries.Migrations(), cache.Migrations()} {
 		files, err := fs.Glob(src, "*.sql")
 		if err != nil || len(files) == 0 {
 			t.Fatal(files, err)
@@ -211,7 +212,11 @@ func TestPackageInstallTimestampLimit(t *testing.T) {
 		if err != nil || len(files) == 0 {
 			t.Fatal(files, err)
 		}
-		checkInstallLimit(t, []string{"install", "job", "cache"}, len(files))
+		capture, err := fs.Glob(deliveries.Migrations(), "*.sql")
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkInstallLimit(t, []string{"install", "job", "cache"}, len(files)+len(capture))
 	})
 }
 

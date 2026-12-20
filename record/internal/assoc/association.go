@@ -80,7 +80,7 @@ func pointers[T any](rows []T) []*T {
 	return refs
 }
 
-// Loading travels with an immutable relation. Inverse is set by ForPtr.
+// Loading travels with an immutable relation. Inverse is set by For.
 type Loading[T, D any] struct {
 	Snapshot func(*T)
 	loaders  []Preloader[T, D]
@@ -250,12 +250,8 @@ func (a Association[T, R, D, Q]) resolved() Association[T, R, D, Q] {
 }
 
 // For builds a normal relation scoped to one owner's key.
-func (a Association[T, R, D, Q]) For(owner T) Q {
-	return a.ForPtr(&owner)
-}
-
-// ForPtr preserves the caller's owner address when attaching inverses.
-func (a Association[T, R, D, Q]) ForPtr(owner *T) Q {
+// It preserves the caller's owner address when attaching inverses.
+func (a Association[T, R, D, Q]) For(owner *T) Q {
 	key := a.key(owner)
 	// A direct scope stays a filter for UPDATE and DELETE. Through scopes
 	// and batched loads still need the joined source for key matching.
@@ -266,7 +262,11 @@ func (a Association[T, R, D, Q]) ForPtr(owner *T) Q {
 	if a.parent != "" && a.source == "" && len(key) == len(a.columns) && len(key) > 0 {
 		q.Query = q.Query.Where(arel.References[*R](a.parent, a.parentKeys, a.columns, key))
 	} else {
-		q.Query = q.Query.WhereKeyFrom(a.source, a.columns, key)
+		var foreign []string
+		if a.source == "" {
+			foreign = a.columns
+		}
+		q.Query = q.Query.WhereAssociationKey(a.source, a.columns, key, foreign)
 	}
 	if a.attach != nil {
 		q.Loading.inverse = func(ctx context.Context, db D, children []*R, nested []Preloader[R, D]) error {

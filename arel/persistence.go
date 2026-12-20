@@ -107,7 +107,14 @@ func (q selectCore) batchScope() (limit int, err error) {
 
 // BatchScope separates a relation's total limit from the per-page limit.
 // Only joins to a referenced parent preserve the base row's uniqueness.
-func (q Select[T]) BatchScope() (int, error) { return q.core.batchScope() }
+func (q Select[T]) BatchScope() (base Select[T], limit, offset int, err error) {
+	limit, err = q.core.batchScope()
+	if q.core.offset != nil {
+		offset = *q.core.offset
+	}
+	q.core.offset, q.core.limit = nil, nil
+	return q, limit, offset, err
+}
 
 // BatchBound compares a non-null cursor against the batch query's order.
 // The predicate can also be applied to the unordered write target.
@@ -173,9 +180,6 @@ func boundOperator(order orderCore, before, inclusive bool) string {
 	return " > "
 }
 
-// WithoutOffset clears the initial skip when advancing a keyset cursor.
-func (q Select[T]) WithoutOffset() Select[T] { q.core.offset = nil; return q }
-
 //go:noinline
 func (q selectCore) batchTarget(ranges bool) (selectCore, error) {
 	if ranges && q.lock != "" {
@@ -192,15 +196,6 @@ func (q selectCore) batchTarget(ranges bool) (selectCore, error) {
 func (q Select[T]) BatchTarget(ranges bool) (Select[T], error) {
 	core, err := q.core.batchTarget(ranges)
 	return Select[T]{core: core}, err
-}
-
-// BatchEndpoint can probe a full page with a single key. An initial offset
-// also needs a lower bound, so that page must read the selected keys.
-func (q Select[T]) BatchEndpoint(size int) (Select[T], bool) {
-	if size < 1 || (q.core.offset != nil && *q.core.offset != 0) {
-		return q, false
-	}
-	return q.Limit(1).Offset(size - 1), true
 }
 
 func statementTimestampNode(c *compiler, _ string) {

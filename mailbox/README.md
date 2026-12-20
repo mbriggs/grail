@@ -86,7 +86,7 @@ part decoding and any stricter body validation. The [ticket handler](tickets_tes
 shows how to decode transfer encoding first, convert body text to UTF-8
 and enforce one byte limit across all parts after conversion. Attachments
 keep their original bytes after transfer decoding, even for text files.
-See the [tested character sets and limits](../COVERAGE.md#ticket-character-sets). Treat the sender and
+See the [tested character sets and limits](../docs/archive/COVERAGE-HISTORY.md#ticket-character-sets). Treat the sender and
 recipient headers as untrusted. [Stockroom](../examples/store/inventory/inbound.go)
 requires one To address and a live subscription token.
 
@@ -273,5 +273,5 @@ back an enclosing transaction, discard its cursor. Keep the cutoff fixed.
 A short page ends this pass. Start a fresh sweep periodically to catch
 late arrivals and rows skipped during cleanup or operator retry.
 A batch size limits deletions. The first page may still read many locked
-rows. [Measured contention](../COVERAGE.md#locked-receipt-backlogs) shows
+rows. [Measured contention](../docs/archive/COVERAGE-HISTORY.md#locked-receipt-backlogs) shows
 why carrying the cursor across pages matters.

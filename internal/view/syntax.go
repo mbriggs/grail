@@ -6,21 +6,21 @@ import (
 	"strings"
 )
 
-// syntaxTag holds the untyped syntax shared by fmt and lint. Offsets refer
+// syntaxTag holds the syntax shared by compilation, fmt and lint. Offsets refer
 // to the original source, even when a formatter changes the tag's width.
 type syntaxTag struct {
-	start, end  int
-	kind        string
-	source      string
-	expr        ast.Expr
-	names       []string
-	path        string
-	open, close bool
+	start, end    int
+	kind          string
+	source        string
+	expr          ast.Expr
+	names         []string
+	path, partial string
+	open, close   bool
 }
 
-func (c *compiler) walkTags(visit func(syntaxTag)) (err error) {
-	defer c.catchDiagnostic(&err)
-	var stack []syntaxTag
+// nextTag leaves the cursor just past a tag so a helper or partial can
+// consume its own nested body before the caller resumes scanning.
+func (c *compiler) nextTag() (syntaxTag, bool) {
 	for c.pos < len(c.src) {
 		i := strings.IndexByte(c.src[c.pos:], '{')
 		if i < 0 {
@@ -47,6 +47,20 @@ func (c *compiler) walkTags(visit func(syntaxTag)) (err error) {
 		case "output", "if", "else if", "for":
 			t.source = strings.TrimSpace(t.source)
 			t.expr = expression(t.source)
+		}
+		return t, true
+	}
+	c.pos = len(c.src)
+	return syntaxTag{}, false
+}
+
+func (c *compiler) walkTags(visit func(syntaxTag)) (err error) {
+	defer c.catchDiagnostic(&err)
+	var stack []syntaxTag
+	for {
+		t, ok := c.nextTag()
+		if !ok {
+			break
 		}
 		if t.close {
 			i := len(stack) - 1
@@ -104,7 +118,7 @@ func (t *syntaxTag) directive(body string) {
 		t.names = []string{name}
 		t.source = input
 	case "render":
-		t.path, _, t.source, t.open = partialArgs(rest)
+		t.path, t.partial, t.source, t.open = partialArgs(rest)
 	default:
 		t.kind = "helper"
 		t.open = true

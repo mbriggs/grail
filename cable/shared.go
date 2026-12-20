@@ -62,10 +62,8 @@ func (s Stream) Shared() *Listener {
 		l.db = db
 	case *EncryptedLog:
 		l.db = db
-	case Postgres:
-		l.db = db
-	case *Postgres:
-		l.db = db
+	default:
+		l.db = postgresReader(db)
 	case SQLite:
 		l.db = db
 	case *SQLite:
@@ -74,10 +72,16 @@ func (s Stream) Shared() *Listener {
 	return l
 }
 
+// Subscribe starts after the topic's current committed head. Use [Listener.Resume]
+// to replay messages from a saved position.
 func (l *Listener) Subscribe(ctx context.Context, topic string) (*Subscription, error) {
 	return subscribe(ctx, l.Resume, topic)
 }
 
+// Resume starts after the last position the caller successfully processed.
+// Pass zero to read from the beginning. If required history has expired or
+// the position is ahead of the stream, [Subscription.Next] returns [ErrGap].
+// Reload authoritative state before starting a new subscription.
 func (l *Listener) Resume(topic string, after int64) (*Subscription, error) {
 	sub, err := l.stream.Resume(topic, after)
 	if err != nil {

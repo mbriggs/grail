@@ -9,13 +9,13 @@ import (
 	"mime/multipart"
 	"net/url"
 	"reflect"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/mbriggs/grail/internal/formkey"
+	"github.com/mbriggs/grail/internal/naming"
 	"github.com/mbriggs/grail/model"
 )
 
@@ -34,15 +34,12 @@ type field[T any] struct {
 	assign    setter
 }
 
-var word = regexp.MustCompile(`([a-z0-9])([A-Z])`)
-var acronym = regexp.MustCompile(`([A-Z]+)([A-Z][a-z])`)
-
 // Permit resolves only explicitly selected, exported fields with matching db
 // tags and scalar or *multipart.FileHeader types. Call Must at setup for
 // fixed selections or check Err before handling input for a dynamic definition.
 func Permit[T any](columns ...model.Attribute[T]) Selection[T] {
 	t := reflect.TypeFor[T]()
-	root := strings.ToLower(word.ReplaceAllString(acronym.ReplaceAllString(t.Name(), "${1}_$2"), "${1}_$2"))
+	root := naming.Snake(t.Name())
 	// Anonymous and instantiated generic names need an explicit form root.
 	if strings.Contains(root, "[") {
 		root = ""

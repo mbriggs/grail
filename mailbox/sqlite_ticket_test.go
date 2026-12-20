@@ -28,7 +28,7 @@ func TestSQLiteTicketThread(t *testing.T) {
 	if _, err := migrate.Copy(dir, "mailbox", mailbox.SQLiteMigrations()); err != nil {
 		t.Fatal(err)
 	}
-	db := testdb.SQLite(t, sqlitejob.Migrations(), os.DirFS(dir))
+	db := testdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations(), os.DirFS(dir))
 	if _, err := db.ExecContext(ctx, `CREATE TABLE tickets(id INTEGER PRIMARY KEY, owner TEXT);
  INSERT INTO tickets VALUES(74,'old@example.org'),(99,'other@example.org');
  CREATE TABLE comments(ticket INTEGER REFERENCES tickets,body BLOB, receipt INTEGER UNIQUE, source BLOB)`); err != nil {

@@ -1,6 +1,6 @@
 # Fetching public links
 
-Use `publichttp.Transport` for requests to links submitted by users.
+Use `publichttp.NewClient` for requests to links submitted by users.
 The transport checks each destination and dials one public IP directly.
 It prefers IPv4 when both families are available and preserves the
 original HTTP host and TLS server name. For the well-known NAT64 prefix,
@@ -15,14 +15,13 @@ package main
 
 import (
     "fmt"
-    "net/http"
     "time"
 
     "github.com/mbriggs/grail/publichttp"
 )
 
 func main() {
-    client := http.Client{Transport: publichttp.Transport{}, Timeout: 10 * time.Second}
+    client := publichttp.NewClient(10 * time.Second)
     res, err := client.Get("http://127.0.0.1/")
     if err != nil {
         fmt.Println("preview unavailable")
@@ -33,7 +32,9 @@ func main() {
 }
 ```
 
-Set an overall deadline. DNS uses that deadline when present. Other
+The client timeout covers redirects and body reads. A nonpositive value
+selects seven seconds. For a custom `Transport`, set an overall deadline.
+DNS uses that deadline when present. Other
 operations and lookups without a deadline default to seven seconds.
 Set `Transport.Timeout` to cap each operation, including DNS. A custom
 resolver must honor its context.

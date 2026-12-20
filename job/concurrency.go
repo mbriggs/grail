@@ -25,11 +25,3 @@ func (c Concurrency) normalized() (Concurrency, error) {
 func (c Concurrency) digest(queue string) []byte {
 	return jobrun.Concurrency(c).Digest(queue)
 }
-
-func (c Concurrency) columns(queue string) ([]any, error) {
-	c, err := c.normalized()
-	if err != nil || c.Key == "" {
-		return nil, err
-	}
-	return []any{c.digest(queue), c.Limit, waitInterval(c.Duration), c.DiscardOnConflict}, nil
-}

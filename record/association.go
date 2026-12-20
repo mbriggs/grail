@@ -33,7 +33,7 @@ func NewAssociation[T, R any](name string, target Relation[R], columns []string,
 }
 
 func fetchBatch[R any](ctx context.Context, db DB, q arel.Select[*R], source string, columns []string, batch [][]arel.Argument, emit func(int, R)) error {
-	text, args, err := q.MatchKeysFrom(source, columns, batch)
+	text, args, err := q.MatchKeysFor(arel.PostgreSQL, source, columns, batch)
 	if err != nil {
 		return err
 	}

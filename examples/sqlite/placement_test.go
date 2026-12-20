@@ -47,7 +47,7 @@ func placementTrace(t *testing.T) []any {
 	}
 	first, a := open("7", "7", true, 3)
 	second, b := open("8", "8", true, 3)
-	slots := inv.Warehouses.Placements.For(owner)
+	slots := inv.Warehouses.Placements.For(&owner)
 	first.Aisle = "9"
 	saved, err := slots.Save(ctx, db, first)
 	if err != nil {

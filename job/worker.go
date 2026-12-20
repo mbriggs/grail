@@ -171,3 +171,6 @@ func MaintenancePoll(sweep func(context.Context) (count int64, more bool, err er
 		return n > 0 || paging, err
 	}
 }
+
+// ErrClaimLost means another worker may now own the job.
+var ErrClaimLost = jobrun.ErrClaimLost

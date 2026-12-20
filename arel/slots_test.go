@@ -43,7 +43,7 @@ func TestGroupedParameterIdentity(t *testing.T) {
 
 func TestGroupedWriteSlots(t *testing.T) {
 	owner := arel.Arg("pg_catalog", "int4", int32(10))
-	q := arel.From[item]("", "items").WhereKey([]string{"team"}, []arel.Argument{owner}).GroupBy(id)
+	q := arel.From[item]("", "items").WhereAssociationKey("", []string{"team"}, []arel.Argument{owner}, []string{"team"}).GroupBy(id)
 	scope, err := q.GroupedWriteScope([]string{"id"}, nil)
 	must(t, err)
 	stmt, err := scope.FilteredUpdate(score.Set(10))

@@ -166,8 +166,7 @@ type EncryptedLog struct {
 	encryption Encryption
 }
 
-func (p Postgres) Encrypted(e Encryption) EncryptedLog { return EncryptedLog{p, e} }
-func (p SQLite) Encrypted(e Encryption) EncryptedLog   { return EncryptedLog{p, e} }
+func (p SQLite) Encrypted(e Encryption) EncryptedLog { return EncryptedLog{p, e} }
 
 func (l EncryptedLog) validateSize(n int) error {
 	return l.encryption.validateSize(n)

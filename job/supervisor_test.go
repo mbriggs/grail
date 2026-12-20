@@ -183,13 +183,13 @@ func TestSupervisorExpiredRegistration(t *testing.T) {
 	last := r.last
 	var errorsSeen int
 	s.OnError = func(error) { errorsSeen++ }
-	if err := s.monitor(ctx, processStore{pg: db}, r); !errors.Is(err, ErrRegistrationLost) || errorsSeen == 0 || r.last != last {
+	if err := s.monitor(ctx, postgresProcesses{db}, r); !errors.Is(err, ErrRegistrationLost) || errorsSeen == 0 || r.last != last {
 		t.Fatal(err, errorsSeen, r.last)
 	}
 	_, err = db.Exec(ctx, "DROP TRIGGER reject ON grail_jobs.processes; UPDATE grail_jobs.processes SET expires_at=now()-interval '1 second'")
 	check(t, err)
 	r.last = time.Now()
-	if err := s.monitor(ctx, processStore{pg: db}, r); !errors.Is(err, ErrRegistrationLost) {
+	if err := s.monitor(ctx, postgresProcesses{db}, r); !errors.Is(err, ErrRegistrationLost) {
 		t.Fatal("revived expired process", err)
 	}
 }
@@ -374,14 +374,14 @@ func TestSupervisorParentCancellation(t *testing.T) {
 		ctx, cancel := context.WithCancelCause(t.Context())
 		s := Supervisor{Heartbeat: time.Second, Timeout: time.Minute}
 		p := Scheduler{}.Process("scheduler")
-		p.serve = func(ctx context.Context, _ *pgxpool.Pool) error {
+		p.serve = func(ctx context.Context, _ processStore) error {
 			// The caller's cause belongs to the parent registration.
 			cancel(ErrRegistrationLost)
 			return errors.Join(ctx.Err(), failure)
 		}
 		r, err := s.register(ctx, db, p, "test", "local")
 		check(t, err)
-		got := s.runOnce(ctx, processStore{pg: db}, p, r)
+		got := s.runOnce(ctx, postgresProcesses{db}, p, r)
 		cancel(nil)
 		if !errors.Is(got, failure) || errors.Is(got, ErrRegistrationLost) {
 			t.Errorf("parent cancellation with %v returned %v", failure, got)

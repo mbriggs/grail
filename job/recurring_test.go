@@ -242,11 +242,11 @@ func TestRecurringShortMonth(t *testing.T) {
 	const q Queue[int] = "reports"
 	var s Scheduler
 	for _, date := range []string{"29th", "31st"} {
-		task, err := Recurring(date, "every "+date+" of the month at noon", q, 1, Options{})
+		task, err := Recurring(date, "0 12 "+date[:2]+" * *", q, 1, Options{})
 		check(t, err)
 		s.Static = append(s.Static, task)
 	}
-	window, err := Recurring("window", "every day from the 30th to the 2nd at noon", q, 1, Options{})
+	window, err := Recurring("window", "0 12 30-2 * *", q, 1, Options{})
 	check(t, err)
 	s.Static = append(s.Static, window)
 	filtered, err := Recurring("filtered", "0 12 31 APR,MAY MON", q, 1, Options{})

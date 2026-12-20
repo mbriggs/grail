@@ -1,149 +1,40 @@
 package record
 
 import (
-	"cmp"
 	"reflect"
 	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
-
-	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record/internal/identity"
 )
 
-// Writable ties the value, row and writable column together.
-type Writable[T, V any] interface {
-	arel.Target[*T]
-	Set(V) arel.Assignment[*T]
-}
+type Writable[T, V any] = identity.Writable[T, V]
+type Nullable[T, V any] = identity.Nullable[T, V]
+type Diff[T any] = identity.Diff[T]
 
-type Nullable[T, V any] interface {
-	Writable[T, V]
-	Null() arel.Assignment[*T]
-}
-
-// Diff describes differences between two row values. It includes
-// database-owned columns and cannot be submitted as an update.
-// Only the changed names are retained, in schema order.
-type Diff[T any] struct {
-	fields []string
-}
-
-func (d Diff[T]) Any() bool { return len(d.fields) > 0 }
-
-// Names returns an independent list in schema order, including an empty list for an unchanged row.
-func (d Diff[T]) Names() []string { return append([]string{}, d.fields...) }
-
-func (d Diff[T]) Changed(column arel.Target[*T]) bool {
-	return slices.Contains(d.fields, arel.Name(column))
-}
-
-type timeField[T, V any] struct {
-	Nullable[T, V]
-	equal func(time.Time, time.Time) bool
-}
-
-func (f timeField[T, V]) timeComparison() func(time.Time, time.Time) bool { return f.equal }
-
-func timeComparison(field any) func(time.Time, time.Time) bool {
-	if f, ok := field.(interface {
-		timeComparison() func(time.Time, time.Time) bool
-	}); ok {
-		return f.timeComparison()
-	}
-	return time.Time.Equal
-}
-
-// DateField marks a generated DATE or DATE[] comparison. Only the calendar
-// day in each value's own location participates in equality.
 func DateField[T any, V time.Time | []time.Time](field Nullable[T, V]) Nullable[T, V] {
-	return timeField[T, V]{field, sameDay}
+	return identity.DateField(field)
 }
 
-// WallTimeField marks generated PostgreSQL timestamp without time zone
-// comparisons. Like pgx, compare the displayed date and clock in each location.
 func WallTimeField[T any, V time.Time | []time.Time](field Nullable[T, V]) Nullable[T, V] {
-	return timeField[T, V]{field, sameWallTime}
+	return identity.WallTimeField(field)
 }
 
-func sameWallTime(a, b time.Time) bool {
-	ah, am, as := a.Clock()
-	bh, bm, bs := b.Clock()
-	return sameDay(a, b) && ah == bh && am == bm && as == bs && a.Nanosecond() == b.Nanosecond()
-}
-
-func sameDay(a, b time.Time) bool {
-	y, m, d := a.Date()
-	yy, mm, dd := b.Date()
-	return y == yy && m == mm && d == dd
-}
-
-// Compare adds a single non-nullable column to a generated comparison.
-// Compare each column once, in schema order.
 func Compare[T, V any](d *Diff[T], field Writable[T, V], before, after V) {
-	if !sameValue(field, before, after) {
-		d.fields = append(d.fields, arel.Name(field))
-	}
+	identity.Compare(sameNative, d, field, before, after)
 }
 
-// CompareNullable compares the values behind nullable column pointers.
 func CompareNullable[T, V any](d *Diff[T], field Nullable[T, V], before, after *V) {
-	if !sameNullable(field, before, after) {
-		d.fields = append(d.fields, arel.Name(field))
-	}
+	identity.CompareNullable(sameNative, d, field, before, after)
 }
 
-func sameNullable[V any](field any, a, b *V) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return sameValue(field, *a, *b)
-}
-
-// AppendChange adds a generated assignment when the value differs or the
-// column requires an explicit value on insert, even for a Go zero value.
 func AppendChange[T, V any](fields *Row[T], field Writable[T, V], before, after V, required bool) {
-	if required || !sameValue(field, before, after) {
-		*fields = append(*fields, field.Set(after))
-	}
+	identity.AppendChange(sameNative, fields, field, before, after, required)
 }
 
-// AppendNullableChange preserves SQL NULL independently of the Go zero value.
 func AppendNullableChange[T, V any](fields *Row[T], field Nullable[T, V], before, after *V) {
-	if sameNullable(field, before, after) {
-		return
-	}
-	if after == nil {
-		*fields = append(*fields, field.Null())
-		return
-	}
-	*fields = append(*fields, field.Set(*after))
-}
-
-// Compare instants unless the column stores a date or a local clock.
-// SQL equality can still differ (for example, a NOCASE collation).
-func sameValue[V any](field any, a, b V) bool {
-	switch x := any(a).(type) {
-	case string, bool, int, int16, int32, int64, uint32:
-		return any(a) == any(b)
-	case time.Time:
-		other, ok := any(b).(time.Time)
-		return ok && timeComparison(field)(x, other)
-	case float32:
-		y, ok := any(b).(float32)
-		return ok && sameFloat(x, y)
-	case float64:
-		y, ok := any(b).(float64)
-		return ok && sameFloat(x, y)
-	case []time.Time:
-		return sameSlice(x, b, timeComparison(field))
-	case []float32:
-		return sameSlice(x, b, sameFloat[float32])
-	case []float64:
-		return sameSlice(x, b, sameFloat[float64])
-	default:
-		return sameNative(a, b)
-	}
+	identity.AppendNullableChange(sameNative, fields, field, before, after)
 }
 
 func sameNative(a, b any) bool {
@@ -157,10 +48,10 @@ func sameNative(a, b any) bool {
 		return sameRangeColumn(a, b, sameDecimal)
 	case pgtype.Range[pgtype.Date], []pgtype.Range[pgtype.Date],
 		multiRange[pgtype.Date], []multiRange[pgtype.Date]:
-		return sameRangeColumn(a, b, temporalBound[pgtype.Date](sameDay))
+		return sameRangeColumn(a, b, temporalBound[pgtype.Date](identity.SameDay))
 	case pgtype.Range[pgtype.Timestamp], []pgtype.Range[pgtype.Timestamp],
 		multiRange[pgtype.Timestamp], []multiRange[pgtype.Timestamp]:
-		return sameRangeColumn(a, b, temporalBound[pgtype.Timestamp](sameWallTime))
+		return sameRangeColumn(a, b, temporalBound[pgtype.Timestamp](identity.SameWallTime))
 	case pgtype.Range[pgtype.Timestamptz], []pgtype.Range[pgtype.Timestamptz],
 		multiRange[pgtype.Timestamptz], []multiRange[pgtype.Timestamptz]:
 		return sameRangeColumn(a, b, temporalBound[pgtype.Timestamptz](time.Time.Equal))
@@ -176,11 +67,11 @@ func sameNative(a, b any) bool {
 		})
 	case pgtype.Line, []pgtype.Line:
 		return sameColumn(a, b, func(x, y pgtype.Line) bool {
-			return x.Valid == y.Valid && (!x.Valid || sameFloat(x.A, y.A) && sameFloat(x.B, y.B) && sameFloat(x.C, y.C))
+			return x.Valid == y.Valid && (!x.Valid || identity.SameFloat(x.A, y.A) && identity.SameFloat(x.B, y.B) && identity.SameFloat(x.C, y.C))
 		})
 	case pgtype.Circle, []pgtype.Circle:
 		return sameColumn(a, b, func(x, y pgtype.Circle) bool {
-			return x.Valid == y.Valid && (!x.Valid || sameVector(x.P, y.P) && sameFloat(x.R, y.R))
+			return x.Valid == y.Valid && (!x.Valid || sameVector(x.P, y.P) && identity.SameFloat(x.R, y.R))
 		})
 	case pgtype.Box, []pgtype.Box:
 		return sameColumn(a, b, func(x, y pgtype.Box) bool {
@@ -192,11 +83,11 @@ func sameNative(a, b any) bool {
 		})
 	case pgtype.Path, []pgtype.Path:
 		return sameColumn(a, b, func(x, y pgtype.Path) bool {
-			return x.Valid == y.Valid && (!x.Valid || x.Closed == y.Closed && sameSlice(x.P, y.P, sameVector))
+			return x.Valid == y.Valid && (!x.Valid || x.Closed == y.Closed && identity.SameSlice(x.P, y.P, sameVector))
 		})
 	case pgtype.Polygon, []pgtype.Polygon:
 		return sameColumn(a, b, func(x, y pgtype.Polygon) bool {
-			return x.Valid == y.Valid && (!x.Valid || sameSlice(x.P, y.P, sameVector))
+			return x.Valid == y.Valid && (!x.Valid || identity.SameSlice(x.P, y.P, sameVector))
 		})
 	default:
 		return reflect.DeepEqual(a, b)
@@ -222,22 +113,15 @@ func sameBits(a, b pgtype.Bits) bool {
 }
 
 func sameVector(x, y pgtype.Vec2) bool {
-	return sameFloat(x.X, y.X) && sameFloat(x.Y, y.Y)
+	return identity.SameFloat(x.X, y.X) && identity.SameFloat(x.Y, y.Y)
 }
-
-func sameFloat[F float32 | float64](a, b F) bool { return cmp.Compare(a, b) == 0 }
 
 // A dynamic column can change representation between reads.
 func sameColumn[E any](a, b any, equal func(E, E) bool) bool {
 	if x, ok := a.([]E); ok {
-		return sameSlice(x, b, equal)
+		return identity.SameSlice(x, b, equal)
 	}
 	x, ok := a.(E)
 	y, other := b.(E)
 	return ok && other && equal(x, y)
-}
-
-func sameSlice[E any](a []E, other any, equal func(E, E) bool) bool {
-	b, ok := other.([]E)
-	return ok && (a == nil) == (b == nil) && slices.EqualFunc(a, b, equal)
 }

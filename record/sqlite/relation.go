@@ -10,7 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/sqlrow"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/internal/assoc"
 	"github.com/mbriggs/grail/record/internal/batch"
 	"github.com/mbriggs/grail/record/internal/finder"
@@ -225,8 +225,8 @@ func (q Relation[T]) Many(ctx context.Context, db DB) (bool, error) {
 	return err == nil && n > 1, err
 }
 
-func NewStore[T any](schema, table string, keys, writable, timestamps []string, q Relation[T]) record.StoreFor[T, DB] {
-	store := record.NewStoreFor(schema, table, keys, writable, timestamps, q.one, arel.CurrentTimestamp[*T, time.Time]())
+func NewStore[T any](schema, table string, keys, writable, timestamps []string, q Relation[T]) core.StoreFor[T, DB] {
+	store := core.NewStoreFor(schema, table, keys, writable, timestamps, q.one, arel.CurrentTimestamp[*T, time.Time]())
 	return store.WithDialect(arel.SQLite).WithBatchSchema(q.batches).WithBulkScanner(func(ctx context.Context, db DB, m arel.Mutation[*T]) ([]T, error) {
 		return q.collect(ctx, db, m.Returning(q.columns...), nil)
 	})
@@ -236,7 +236,7 @@ func (q Relation[T]) Join(j arel.Join[*T]) Relation[T] { q.query = q.query.Join(
 func (q Relation[T]) As(name string) Relation[T]       { q.query = q.query.As(name); return q }
 
 // UpdateAll applies only the supplied assignments to a filtered table.
-func (q Relation[T]) UpdateAll(ctx context.Context, db Execer, fields ...record.Assignment[T]) (int64, error) {
+func (q Relation[T]) UpdateAll(ctx context.Context, db Execer, fields ...core.Assignment[T]) (int64, error) {
 	if q.query.IsNone() {
 		return 0, finder.EmptyUpdate(q.query, arel.SQLite, fields)
 	}

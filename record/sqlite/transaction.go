@@ -7,7 +7,7 @@ import (
 	"strconv"
 
 	"github.com/mbriggs/grail/internal/errtree"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/internal/txhooks"
 )
 
@@ -68,7 +68,7 @@ func (tx *Tx) QueryRowContext(ctx context.Context, query string, args ...any) Ro
 }
 
 // TransactionCallbacks exposes this managed scope to shared record writes.
-func (tx *Tx) TransactionCallbacks() record.TransactionCallbacks { return Callbacks(tx) }
+func (tx *Tx) TransactionCallbacks() core.TransactionCallbacks { return Callbacks(tx) }
 
 // AfterCommit runs f after outer commit, or immediately for a pool.
 func AfterCommit(db DB, f func()) error { return Callbacks(db).AfterCommit(f) }
@@ -77,27 +77,27 @@ func AfterCommit(db DB, f func()) error { return Callbacks(db).AfterCommit(f) }
 func AfterRollback(db DB, f func()) error { return Callbacks(db).AfterRollback(f) }
 
 // Callbacks selects a SQLite handle for record.AfterAllTransactionsCommit.
-func Callbacks(db DB) record.TransactionCallbacks {
+func Callbacks(db DB) core.TransactionCallbacks {
 	var hooks *txhooks.Hooks
 	switch db := db.(type) {
 	case *Tx:
 		if db == nil || db.transactionState == nil {
-			return record.TransactionCallbacks{}
+			return core.TransactionCallbacks{}
 		}
 		hooks = &db.hooks
 	case *sql.DB:
 		if db == nil {
-			return record.TransactionCallbacks{}
+			return core.TransactionCallbacks{}
 		}
 	default:
-		return record.TransactionCallbacks{}
+		return core.TransactionCallbacks{}
 	}
 	return txhooks.New(hooks, sql.ErrTxDone)
 }
 
 // Transaction opens a transaction on *sql.DB or a savepoint on *Tx.
 // Success in a nested scope remains subject to the outer commit.
-// Other handles, including *sql.Tx, return record.ErrUnmanagedTransaction.
+// Other handles, including *sql.Tx, return core.ErrUnmanagedTransaction.
 func Transaction[T any](ctx context.Context, db DB, run func(*Tx) (T, error)) (T, error) {
 	switch db := db.(type) {
 	case *sql.DB:
@@ -106,7 +106,7 @@ func Transaction[T any](ctx context.Context, db DB, run func(*Tx) (T, error)) (T
 		return savepoint(ctx, db, run)
 	default:
 		var zero T
-		return zero, record.ErrUnmanagedTransaction
+		return zero, core.ErrUnmanagedTransaction
 	}
 }
 
@@ -161,12 +161,6 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 	}
 	if tx.rollbackOnly != nil {
 		return zero, tx.rollbackOnly
-	}
-	if err := ctx.Err(); err != nil {
-		return zero, err
-	}
-	if err := tx.hooks.Flush(ctx, tx); err != nil {
-		return zero, err
 	}
 	if err := ctx.Err(); err != nil {
 		return zero, err

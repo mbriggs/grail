@@ -27,8 +27,8 @@ import (
 
 func TestSQLiteCapture(t *testing.T) {
 	ctx := t.Context()
-	db := appdb.SQLite(t, sqlitejob.Migrations())
-	pg := testdb.Postgres(t, job.Migrations())
+	db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
+	pg := testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
 	rich := ticketReply()
 	rich.From.Name, rich.ReplyTo.Address, rich.ReplyTo.Name = "Desk", "reply@example.org", "Help"
 	rich.HTML, rich.AutoReply = "<b>private markup</b>", true
@@ -86,7 +86,7 @@ func TestSQLiteCapture(t *testing.T) {
 
 func TestSQLiteDeliveryAck(t *testing.T) {
 	ctx := t.Context()
-	db := appdb.SQLite(t, sqlitejob.Migrations())
+	db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
 	const q sqlitejob.Queue[string] = "desk"
 	if err := q.Enqueue(ctx, db, "first"); err != nil {
 		t.Fatal(err)
@@ -135,7 +135,7 @@ func TestSQLiteDeliveryAck(t *testing.T) {
 
 func TestSQLiteDeliveryMigration(t *testing.T) {
 	ctx := t.Context()
-	r := migrate.Runner{SQLitePath: filepath.Join(t.TempDir(), "mail.db"), Sources: []fs.FS{sqlitejob.Migrations()}}
+	r := migrate.Runner{SQLitePath: filepath.Join(t.TempDir(), "mail.db"), Sources: []fs.FS{sqlitejob.Migrations(), deliveries.SQLiteMigrations()}}
 	if err := r.To(ctx, 13); err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ puts JSON.generate(emails.map { |m| [m.to.first,m.subject,m.body.to_s] })
 	if err := json.Unmarshal(out, &want); err != nil {
 		t.Fatal(err, string(out))
 	}
-	db := appdb.SQLite(t, sqlitejob.Migrations())
+	db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
 	const q sqlitejob.Queue[string] = "desk"
 	poll := q.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, item string) error {
 		return deliveries.CaptureSQLite(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "staff@example.org"}}, Subject: item, Body: "Ready"})

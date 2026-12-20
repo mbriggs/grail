@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/job/sqlite"
+	sqlitejob "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 )
@@ -68,7 +68,7 @@ func BounceWithSQLite[T any](queue sqlitejob.Queue[T], value T) error {
 	if queue == "" || string(queue) == string(route) {
 		return errors.New("mailbox: invalid notification queue")
 	}
-	return &bounceReply{enqueueSQLite: func(ctx context.Context, tx *sqlite.Tx) error { return queue.Enqueue(ctx, tx, value) }}
+	return &bounceReply[*sqlite.Tx]{enqueue: func(ctx context.Context, tx *sqlite.Tx) error { return queue.Enqueue(ctx, tx, value) }}
 }
 
 func finishSQLite(ctx context.Context, tx *sqlite.Tx, id int64, from, to string) error {
@@ -86,11 +86,15 @@ func terminalSQLite(status string) func(context.Context, *sqlite.Tx, *int64, job
 			return err
 		}
 		if status == "bounced" {
-			if reply, ok := errors.AsType[*bounceReply](stop.Cause); ok {
-				if reply.enqueueSQLite == nil {
+			if notification, ok := errors.AsType[interface {
+				error
+				notification()
+			}](stop.Cause); ok {
+				reply, ok := notification.(*bounceReply[*sqlite.Tx])
+				if !ok {
 					return errReplyEngine
 				}
-				return reply.enqueueSQLite(ctx, tx)
+				return reply.enqueue(ctx, tx)
 			}
 			return nil
 		}

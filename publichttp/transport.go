@@ -7,6 +7,13 @@ import (
 	"time"
 )
 
+// NewClient checks each destination and limits the whole request, including
+// redirects and body reads. A nonpositive timeout uses seven seconds.
+func NewClient(timeout time.Duration) *http.Client {
+	tr := Transport{Timeout: timeout}
+	return &http.Client{Transport: tr, Timeout: tr.timeout()}
+}
+
 // RoundTrip checks each request, including redirects followed by http.Client.
 // It bypasses environment proxies and keeps the original host for TLS and HTTP.
 // Give the request a deadline covering DNS, redirects and reading the body.

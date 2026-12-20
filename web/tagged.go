@@ -3,7 +3,6 @@ package web
 import (
 	"mime/multipart"
 	"net/http"
-	"net/url"
 	"reflect"
 	"strconv"
 	"time"
@@ -12,7 +11,7 @@ import (
 	"github.com/mbriggs/grail/params"
 )
 
-// TaggedForm prepares a partial HTML edit at startup. A form tag permits
+// TaggedForm prepares Bind with a tagged selection at startup. A form tag permits
 // assignment. A label tag on that field also opts into redisplay. Leave
 // secrets unlabelled and render upload controls separately.
 //
@@ -38,15 +37,10 @@ func TaggedForm[T any](root string) func(*http.Request, Paths, int64, T) (Form[T
 		}})
 	}
 	return func(r *http.Request, paths Paths, id int64, old T) (Form[T], T) {
-		form := NewForm[T](root, paths, id, nil)
+		form := Bind(selection, paths, id, r)
 		form.Fields = make([]Field, 0, len(controls))
-		var values url.Values
 		next := old
 		if r != nil {
-			values = r.PostForm
-			if r.MultipartForm != nil {
-				values = r.MultipartForm.Value
-			}
 			var err error
 			next, err = Edit(r, selection)(old)
 			if err != nil {
@@ -57,7 +51,7 @@ func TaggedForm[T any](root string) func(*http.Request, Paths, int64, T) (Form[T
 		for _, control := range controls {
 			field := control.field
 			field.setInitial(row.Field(control.index))
-			if raw := values[field.Name]; len(raw) > 0 {
+			if raw := form.submitted[field.Name]; len(raw) > 0 {
 				field.redisplay(raw)
 				if field.Kind == "date" && form.input.First(field.column) != "" {
 					field.Kind = "text"

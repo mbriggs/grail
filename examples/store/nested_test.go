@@ -23,7 +23,7 @@ func TestNestedRestock(t *testing.T) {
 			p, s := inventory.Products, inventory.Subscribers
 			product, err := (inventory.ProductInput{Name: "Tea"}).Save(ctx, db, 0)
 			check(t, err)
-			children := p.Subscribers.For(product)
+			children := p.Subscribers.For(&product)
 			first, err := children.Create(ctx, db, s.Email.Set("first@example.org"))
 			check(t, err)
 			omitted, err := children.Create(ctx, db, s.Email.Set("keep@example.org"))

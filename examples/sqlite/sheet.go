@@ -9,7 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
-	"github.com/mbriggs/grail/record"
+	record "github.com/mbriggs/grail/record/core"
 )
 
 // LabelSheet prints labels in the requested order. Repeat a product ID for

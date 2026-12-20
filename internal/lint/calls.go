@@ -10,7 +10,7 @@ import (
 const recordPath = "github.com/mbriggs/grail/record"
 
 func recordPackage(p string) bool {
-	return p == recordPath || p == recordPath+"/sqlite"
+	return p == recordPath || p == recordPath+"/core" || p == recordPath+"/sqlite"
 }
 
 func owner(info *types.Info, id *ast.Ident) string {
@@ -112,7 +112,7 @@ func (c *checker) relation(call *ast.CallExpr, sel *ast.SelectorExpr) bool {
 
 func readOperation(name string) bool {
 	switch name {
-	case "All", "Count", "Exists", "Take", "TakePtr", "First", "FirstPtr", "FirstN", "Last", "LastPtr", "LastN",
+	case "All", "Count", "Exists", "Take", "First", "FirstN", "Last", "LastN",
 		"Find", "FindMany", "FindEach", "FindInBatches", "One", "Many", "Pick", "Pluck", "Scan",
 		"Query", "QueryContext", "QueryRow", "QueryRowContext", "Get", "Select":
 		return true

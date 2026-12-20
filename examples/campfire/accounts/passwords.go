@@ -42,15 +42,18 @@ func RequestReset(ctx context.Context, db *sql.DB, email string) error {
 	if err != nil {
 		return err
 	}
-	return resets.Enqueue(ctx, db, resetDelivery{resetFor(user), rand.Text()})
+	return resets.Enqueue(ctx, db, resetDelivery{resetFor(*user), rand.Text()})
 }
 
 func (req resetRequest) owner(ctx context.Context, db *sql.DB) (User, error) {
 	user, err := activePeople().Where(Users.ID.Eq(req.UserID)).First(ctx, db)
-	if report.IsOnly(err, sql.ErrNoRows) || err == nil && (user.Email() == "" || req != resetFor(user)) {
+	if report.IsOnly(err, sql.ErrNoRows) || err == nil && (user.Email() == "" || req != resetFor(*user)) {
 		return User{}, signed.ErrInvalid
 	}
-	return user, err
+	if err != nil {
+		return User{}, err
+	}
+	return *user, nil
 }
 
 func (p MailLinks) owner(ctx context.Context, db *sql.DB, token string) (User, error) {
@@ -108,7 +111,7 @@ func AdminResetPassword(ctx context.Context, db *sql.DB, email, password string)
 		return err
 	}
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		return changePassword(ctx, db, tx, user, string(hash))
+		return changePassword(ctx, db, tx, *user, string(hash))
 	})
 }
 

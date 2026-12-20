@@ -4,7 +4,7 @@ import (
  "context"
  "net/http"
  <%if .LockType%>"github.com/mbriggs/grail/report"
- <%if or .SQLite (not .References)%>"github.com/mbriggs/grail/record"<%end%><%end%>
+ <%if .SQLite%>record "github.com/mbriggs/grail/record/core"<%else if not .References%>"github.com/mbriggs/grail/record"<%end%><%end%>
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
  <%range $alias,$dir:=.Parents%><%$alias%> "<%$.Module%>/<%$dir%>"

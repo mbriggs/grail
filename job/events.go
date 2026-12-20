@@ -9,7 +9,6 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/report"
 )
@@ -265,18 +264,6 @@ func observeEnqueue(ctx context.Context, queue string, count int, kind EventKind
 	}
 }
 
-func observeChange(ctx context.Context, db any, queue Admin, kind EventKind, count int) func(*int64, *error) {
-	o := observer(ctx)
-	if o == nil {
-		return func(*int64, *error) {}
-	}
-	_, nested := db.(pgx.Tx)
-	start := time.Now()
-	return func(n *int64, err *error) {
-		o.emit(ctx, Event{Kind: kind, Execution: Execution{Queue: string(queue)}, Count: count, Affected: *n, Err: *err, Duration: time.Since(start), InTransaction: nested})
-	}
-}
-
 // runPoll covers the whole worker call, including any handler execution.
 // Preserve the worker's panic policy and keep panic values out of event data.
 func runPoll(ctx context.Context, poll Poll) (worked bool, err error) {
@@ -306,121 +293,6 @@ func runPoll(ctx context.Context, poll Poll) (worked bool, err error) {
 		}
 	}()
 	return poll(ctx)
-}
-
-// observeClaim times a poll across any admission-only pages. Idle polls are
-// silent. A failed transaction after execution starts belongs to Interrupted.
-func observeClaim(ctx context.Context) func(string, claim, bool, error) {
-	o := observer(ctx)
-	if o == nil {
-		return func(string, claim, bool, error) {}
-	}
-	start := time.Now()
-	return func(queue string, c claim, provisional bool, err error) {
-		e := Event{Kind: Claim, Execution: Execution{Queue: queue}, Duration: time.Since(start), InTransaction: provisional, Err: err}
-		eventCtx := ctx
-		if err == nil {
-			e.Execution, e.Count = c.execution(queue), 1
-			eventCtx = context.WithValue(ctx, executionKey{}, e.Execution)
-		}
-		o.emit(eventCtx, e)
-	}
-}
-
-// attemptResult travels across the transaction boundary so a failed commit
-// can never be reported as a completed job or a scheduled retry.
-type attemptResult struct {
-	environmentErr error
-	ctx            context.Context
-	start          time.Time
-	result         resolution
-	progress       *Event
-	nested         bool
-	committed      bool
-	finished       bool
-}
-
-func beginAttempt(ctx context.Context, queue string, c claim) attemptResult {
-	ctx, err := restoreEnvironment(ctx, c.environment)
-	// Nested queue polls must never operate on the outer handler's steps.
-	if ctx.Value(continuationKey{}) != nil {
-		ctx = context.WithValue(ctx, continuationKey{}, (*continuation)(nil))
-	}
-	if r, _ := ctx.Value(registrationKey{}).(*registration); r != nil {
-		r.active.Add(1)
-	}
-	execution := c.execution(queue)
-	ctx = context.WithValue(ctx, executionKey{}, execution)
-	ctx = jobrun.AttemptContext(ctx, queue, c.id, c.attempt, CurrentEnvironment(ctx).RequestID)
-	observer(ctx).emit(ctx, Event{Kind: Started, Execution: execution})
-	return attemptResult{ctx: ctx, environmentErr: err, start: time.Now()}
-}
-
-// A transaction callback may panic after the database has already committed.
-// Preserve that panic while still recording exactly one outcome and freeing
-// the supervised worker slot.
-func (a *attemptResult) unwind() {
-	if a.ctx == nil || a.finished {
-		return
-	}
-	if a.committed {
-		a.finish(nil)
-	} else {
-		a.finish(errors.New("job: attempt exited before acknowledgement"))
-	}
-}
-
-func (a *attemptResult) finish(storage error) error {
-	if a.ctx == nil {
-		return storage
-	}
-	if storage == errGraceExpired {
-		a.result = resolution{action: interrupted}
-		storage = nil
-	}
-	a.finished = true
-	if r, _ := a.ctx.Value(registrationKey{}).(*registration); r != nil {
-		r.active.Add(-1)
-	}
-	r := a.result
-	execution, _ := Current(a.ctx)
-	e := Event{Execution: execution, Duration: time.Since(a.start), Rule: r.rule, InTransaction: a.nested, Cause: r.cause, Err: storage}
-	switch {
-	case storage != nil || r.action == interrupted:
-		e.Kind = Interrupted
-	case r.action == discard:
-		e.Kind = Discarded
-	case r.action == park:
-		e.Kind = Failed
-	case r.action == reschedule:
-		e.Kind = RetryScheduled
-		if r.progress != nil {
-			e.Kind = ResumeScheduled
-		}
-		e.Wait = r.wait
-		e.RetryQueue = r.queue
-		if e.RetryQueue == "" {
-			e.RetryQueue = e.Queue
-		}
-	default:
-		e.Kind = Completed
-	}
-	ctx := context.WithoutCancel(a.ctx)
-	var err error
-	if e.Kind != Discarded && e.Kind != ResumeScheduled {
-		err = jobrun.Finish(ctx, r.cause, storage, e.Kind == Failed)
-	}
-	o := observer(ctx)
-	if storage == nil && a.progress != nil {
-		e.BatchID = a.progress.BatchID
-	}
-	o.emit(ctx, e)
-	if e.BatchID != 0 {
-		progress := *a.progress
-		progress.Execution, progress.InTransaction = execution, a.nested
-		o.emit(ctx, progress)
-	}
-	return err
 }
 
 func (e Event) logLevel() slog.Level {

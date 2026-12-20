@@ -1,0 +1,623 @@
+//go:build !grail_sqlite
+
+package job
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
+)
+
+const maxAttempts = jobrun.DefaultAttempts
+const lease = jobrun.Lease
+
+type claim struct {
+	polled  time.Time
+	id      int64
+	token   string
+	attempt int
+	payload []byte
+	more    bool
+	counts  map[string]int
+
+	environment         []byte
+	progress            []byte
+	priority            int32
+	enqueued, scheduled pgtype.Timestamptz
+}
+
+type queryRow interface {
+	QueryRow(context.Context, string, ...any) pgx.Row
+}
+
+func (c claim) execution(queue string) Execution {
+	return Execution{Queue: queue, JobID: c.id, Attempt: c.attempt, Resumptions: c.counts[""], Priority: c.priority,
+		EnqueuedAt: c.enqueued.Time.UTC(), ScheduledAt: c.scheduled.Time.UTC()}
+}
+
+func (c *claim) poll(ctx context.Context, tx pgx.Tx, source string, args []any, dest ...any) error {
+	query := "SELECT * FROM " + source
+	var id *int64
+	dest = append(dest, &id, &c.attempt, &c.payload, &c.counts)
+	c.polled = time.Now()
+	if err := tx.QueryRow(ctx, query, args...).Scan(dest...); err != nil {
+		return err
+	}
+	if id == nil {
+		c.more = true
+		return nil
+	}
+	c.id = *id
+	// A volatile poll can see a retry newer than the calling statement's
+	// snapshot. Read our own locked row in a second statement. A manual
+	// retry can reset attempts, so only the lease token proves ownership.
+	query = `SELECT coalesce(environment,'{}'::jsonb),continuation,priority,enqueued_at,scheduled_at
+ FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2`
+	err := tx.QueryRow(ctx, query, c.id, c.token).Scan(&c.environment, &c.progress, &c.priority, &c.enqueued, &c.scheduled)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrClaimLost
+	}
+	return err
+}
+
+// Commit even an idle poll: dispatch may have promoted another queue.
+func take(ctx context.Context, pool *pgxpool.Pool, queue string, batchSize int) (claim, error) {
+	var c claim
+	var pollErr error
+	err := ObservePromotions(ctx, pool, func(tx pgx.Tx) error {
+		c, pollErr = takeTx(ctx, tx, queue, batchSize)
+		if errors.Is(pollErr, pgx.ErrNoRows) {
+			return nil
+		}
+		return pollErr
+	})
+	if err != nil {
+		return claim{}, err
+	}
+	return c, pollErr
+}
+
+// available_at is the next eligible time, including after a worker crash.
+// The token fences late completions even if an operator retries the same ID.
+func takeTx(ctx context.Context, db pgx.Tx, queue string, batchSize int) (claim, error) {
+	if batchSize == 0 {
+		batchSize = DefaultBatchSize
+	}
+	c := claim{token: rand.Text()}
+	err := c.poll(ctx, db, "grail_jobs.poll($1,$2,$3,$4)", []any{queue, c.token, lease, batchSize})
+	if err != nil {
+		return claim{}, err
+	}
+	return c, nil
+}
+
+var errClaimExpired = errors.New("job: final claim expired")
+
+// Both execution modes enter hooks after decoding and inside panic recovery.
+func (r Runner[T]) perform(attempt *attemptResult, tx pgx.Tx, c claim, handle func(context.Context, T) error) (decoded *T, err error) {
+	defer func() {
+		if v := recover(); v != nil {
+			err = fmt.Errorf("job panic: %v\n%s", v, debug.Stack())
+		}
+	}()
+	if c.defaultAttempt() > maxAttempts {
+		return nil, errClaimExpired
+	}
+	ctx := attempt.ctx
+	if attempt.environmentErr != nil {
+		return nil, attempt.environmentErr
+	}
+	var steps *continuation
+	if r.Resume != nil {
+		steps, err = loadContinuation(c.progress)
+		if err != nil {
+			return nil, err
+		}
+	} else if len(c.progress) > 0 && string(c.progress) != "{}" {
+		return nil, fmt.Errorf("%w: job has saved progress but handler has no resume policy", ErrInvalidStep)
+	}
+	var value T
+	if err := unmarshalPayload(c.payload, &value); err != nil {
+		return nil, err
+	}
+	decoded = &value
+	if r.Resolve != nil {
+		if err := r.Resolve(ctx, tx, &value); err != nil {
+			return decoded, fmt.Errorf("%w: %w", ErrDeserialization, err)
+		}
+	}
+	run := func(inner context.Context) error {
+		if steps != nil {
+			steps.Transactional = tx != nil
+			if steps.Current != "" || len(steps.Completed) > 0 {
+				emitStep(steps, inner, ContinuationResumed, ContinuationEvent{Step: steps.Current}, 0, nil)
+			}
+			inner = context.WithValue(inner, continuationKey{}, steps)
+			defer func() { steps.Closed = true }()
+		}
+		err := handle(inner, value)
+		// The continuation retains the pause. Hooks should see successful
+		// page work, while a pause joined with a real failure still fails.
+		if steps != nil && wrappedOnly(err, errYield) && wrappedOnly(steps.Stopped, errYield) {
+			return nil
+		}
+		return err
+	}
+	err = r.AroundPerform.run(ctx, tx, &value, run)
+	if steps != nil && err != errHookSkipped {
+		if graceInterrupted(ctx, err) {
+			if !steps.Transactional && steps.Advanced {
+				raw, encodeErr := marshalPayload(steps.Progress)
+				if encodeErr != nil {
+					return decoded, encodeErr
+				}
+				attempt.result.progress = raw
+			}
+			return decoded, err
+		}
+		return decoded, r.Resume.finish(attempt, steps, tx != nil, err)
+	}
+	return decoded, err
+}
+
+// transition fences every transition, including discard and retry routing, on the
+// original lease. A later owner must never inherit the previous owner's writes.
+func (c claim) transition(result resolution) (string, []any) {
+	query := "DELETE FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2"
+	args := []any{c.id, c.token}
+	if result.progress != nil {
+		// The empty key cannot be a rule name. It keeps successful resumptions
+		// out of the crash budget and resets with the other counters on replay.
+		return `UPDATE grail_jobs.pending SET claim_token=NULL,last_error=NULL,failed_at=NULL,
+ available_at=clock_timestamp()+$3::interval,continuation=$4,
+ retry_counts=retry_counts || jsonb_build_object('',coalesce((retry_counts->>'')::integer,0)+1),
+ queue=coalesce(nullif($5::text,''),queue),priority=coalesce($6::integer,priority)
+ WHERE id=$1 AND claim_token=$2`, append(args, waitInterval(result.wait), result.progress, result.queue, result.priority)
+	}
+	if result.action == park || result.action == reschedule {
+		message := strings.ToValidUTF8(strings.ReplaceAll(fmt.Sprint(result.cause), "\x00", ""), "?")
+		query = `UPDATE grail_jobs.pending SET claim_token=NULL,last_error=left($3,8192),
+ failed_at=CASE WHEN $4 THEN clock_timestamp() END,
+ available_at=CASE WHEN $4 THEN 'infinity'::timestamptz ELSE clock_timestamp()+$5::interval END,
+ retry_counts=CASE WHEN $6::text='' THEN retry_counts ELSE
+ retry_counts || jsonb_build_object($6::text,coalesce((retry_counts->>$6::text)::integer,0)+1) END,
+ queue=coalesce(nullif($7::text,''),queue),priority=coalesce($8::integer,priority)
+ WHERE id=$1 AND claim_token=$2`
+		args = append(args, message, result.action == park, waitInterval(result.wait), result.rule, result.queue, result.priority)
+	}
+	return query, args
+}
+
+func (c claim) apply(ctx context.Context, db record.Execer, result resolution) error {
+	query, args := c.transition(result)
+	tag, err := db.Exec(ctx, query, args...)
+	if err == nil && tag.RowsAffected() != 1 {
+		return ErrClaimLost
+	}
+	return err
+}
+
+// Capture the trigger outcome before another worker can finish the batch.
+// Only observed acknowledgements need this transaction boundary.
+func (a *attemptResult) acknowledge(ctx context.Context, db record.DB, c claim) error {
+	if observer(ctx) == nil {
+		return c.apply(ctx, db, a.result)
+	}
+	apply := func(tx pgx.Tx) error {
+		if a.result.action == reschedule {
+			return c.apply(ctx, tx, a.result)
+		}
+		query, args := c.transition(a.result)
+		var id BatchID
+		err := tx.QueryRow(ctx, query+" RETURNING coalesce(batch_id,0)", args...).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrClaimLost
+		}
+		if err == nil && id != 0 {
+			a.progress = batchProgress(ctx, tx, id)
+		}
+		return err
+	}
+	if tx, ok := db.(pgx.Tx); ok {
+		return apply(tx)
+	}
+	return ObservePromotions(ctx, db, apply)
+}
+
+// Only a clean savepoint rollback lets the caller record an application
+// failure and commit the surrounding transaction. A failed RELEASE or
+// ROLLBACK TO can leave PostgreSQL ready to commit the work we meant to undo.
+func workSavepoint(ctx context.Context, tx pgx.Tx, run func(pgx.Tx) error) (failure, storage error) {
+	err := record.TransactionFunc(ctx, tx, func(work pgx.Tx) error {
+		if err := run(work); err != nil {
+			return &workFailure{err}
+		}
+		return nil
+	})
+	// Match only the direct return. TransactionFunc joins any cleanup
+	// error to it, and the application error itself may already be a join.
+	if failed, ok := err.(*workFailure); ok {
+		return failed.error, nil
+	}
+	return nil, err
+}
+
+type workFailure struct{ error }
+
+func (e *workFailure) Unwrap() error { return e.error }
+
+func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, value *T, failure error, attempt *attemptResult) error {
+	if failure != nil || attempt.result.progress == nil {
+		attempt.result = r.resolve(c, value, failure)
+	}
+	result := &attempt.result
+	if result.reportHandled {
+		report.Send(ctx, result.cause, report.Options{Source: "application.active_job"})
+	}
+	if (r.OnStop == nil && result.handle == nil) || (result.action != park && result.action != discard) {
+		return attempt.acknowledge(ctx, db, c)
+	}
+	// Lock and verify ownership before running application code. If the
+	// callback fails, roll back its writes and preserve the job for inspection.
+	return ObservePromotions(ctx, db, func(tx pgx.Tx) error {
+		// External handlers finalize in their own transaction. A transactional
+		// handler already tracks the enclosing acknowledgement transaction.
+		if _, nested := db.(pgx.Tx); !nested {
+			if err := record.AfterCommit(tx, attempt.markCommitted); err != nil {
+				return err
+			}
+		}
+		var id int64
+		err := tx.QueryRow(ctx, "SELECT id FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2 FOR UPDATE", c.id, c.token).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrClaimLost
+		}
+		if err != nil {
+			return err
+		}
+		event := Stop{JobID: c.id, Attempts: c.attempt, Rule: result.rule, Cause: result.cause, Discarded: result.action == discard}
+		callbackErr, storage := workSavepoint(ctx, tx, func(work pgx.Tx) (err error) {
+			defer func() {
+				if v := recover(); v != nil {
+					err = fmt.Errorf("job stop callback panic: %v\n%s", v, debug.Stack())
+				}
+			}()
+			if result.handle != nil {
+				if err := result.handle(ctx, work, event); err != nil {
+					return err
+				}
+			}
+			if r.OnStop != nil {
+				return r.OnStop(ctx, work, event)
+			}
+			return nil
+		})
+		if storage != nil {
+			return storage
+		}
+		if callbackErr != nil {
+			result.action = park
+			result.cause = errors.Join(result.cause, callbackErr)
+		}
+		return attempt.acknowledge(ctx, tx, c)
+	})
+}
+
+// WorkOneTx is for short, database-only work. Handler writes commit with the
+// acknowledgement. Failures roll back to a savepoint before recording retry.
+func (q Queue[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(context.Context, pgx.Tx, int64, T) error) (bool, error) {
+	return Runner[T]{Queue: q}.WorkOneTx(ctx, db, handle)
+}
+
+// WorkOneTx applies the runner's rules after a failed handler rolls back.
+func (r Runner[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(context.Context, pgx.Tx, int64, T) error) (bool, error) {
+	if err := r.validate(); err != nil {
+		return false, err
+	}
+	if handle == nil {
+		return false, errors.New("job: missing transactional handler")
+	}
+	report := observeClaim(ctx)
+	var attempt attemptResult
+	defer attempt.unwind()
+	_, nested := db.(pgx.Tx)
+	for {
+		more := false
+		worked, err := promotionTransaction(ctx, db, func(tx pgx.Tx) (bool, error) {
+			c, err := takeTx(ctx, tx, string(r.Queue), r.DispatchBatchSize)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return false, nil
+			}
+			if err != nil {
+				return false, err
+			}
+			if c.more {
+				more = true
+				return false, nil
+			}
+			report(string(r.Queue), c, true, nil)
+			attempt = beginAttempt(ctx, string(r.Queue), c)
+			attempt.nested = nested
+			return true, r.executeTx(&attempt, tx, c, handle)
+		})
+		if !more || err != nil {
+			if err != nil && attempt.ctx == nil {
+				report(string(r.Queue), claim{}, nested, err)
+			}
+			return worked, attempt.finish(err)
+		}
+	}
+}
+
+// Register before the handler's savepoint transfers any application callbacks.
+func (a *attemptResult) markCommitted() { a.committed = true }
+
+func (r Runner[T]) executeTx(attempt *attemptResult, tx pgx.Tx, c claim, handle func(context.Context, pgx.Tx, int64, T) error) error {
+	if !attempt.nested {
+		if err := record.AfterCommit(tx, attempt.markCommitted); err != nil && !errors.Is(err, record.ErrUnmanagedTransaction) {
+			return err
+		}
+	}
+	ctx := attempt.ctx
+	var decoded *T
+	// The transaction helper rolls back with its own bounded cleanup
+	// context, even when grace expired inside the handler.
+	failure, storage := workSavepoint(ctx, tx, func(work pgx.Tx) error {
+		var err error
+		decoded, err = r.perform(attempt, work, c, func(ctx context.Context, value T) error { return handle(ctx, work, c.id, value) })
+		return err
+	})
+	if graceInterrupted(ctx, failure) || graceInterrupted(ctx, storage) {
+		// Abort the entire claim, including its attempt increment.
+		return errGraceExpired
+	}
+	if storage != nil {
+		return storage
+	}
+	return r.finalize(ctx, tx, c, decoded, failure, attempt)
+}
+
+// PerformOne executes outside a transaction. Delivery is at least once.
+// Pass the stable job ID to external services as an idempotency key.
+func (q Queue[T]) PerformOne(ctx context.Context, pool *pgxpool.Pool, handle func(context.Context, int64, T) error) (bool, error) {
+	return Runner[T]{Queue: q}.PerformOne(ctx, pool, handle)
+}
+
+// PerformOne runs the external handler without holding a database connection.
+func (r Runner[T]) PerformOne(ctx context.Context, pool *pgxpool.Pool, handle func(context.Context, int64, T) error) (bool, error) {
+	if err := r.validate(); err != nil {
+		return false, err
+	}
+	if handle == nil {
+		return false, errors.New("job: missing external handler")
+	}
+	report := observeClaim(ctx)
+	var c claim
+	var err error
+	for {
+		c, err = take(ctx, pool, string(r.Queue), r.DispatchBatchSize)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return false, nil
+		}
+		if err != nil || !c.more {
+			break
+		}
+	}
+	report(string(r.Queue), c, false, err)
+	if err != nil {
+		return false, err
+	}
+	return true, r.execute(ctx, pool, c, handle)
+}
+
+func (r Runner[T]) execute(ctx context.Context, pool *pgxpool.Pool, c claim, handle func(context.Context, int64, T) error) error {
+	attempt := beginAttempt(ctx, string(r.Queue), c)
+	defer attempt.unwind()
+	var decoded *T
+	var failure error
+	err := c.guard(attempt.ctx, pool, func(work context.Context) {
+		attempt.ctx = work
+		decoded, failure = r.perform(&attempt, nil, c, func(ctx context.Context, value T) error { return handle(ctx, c.id, value) })
+	})
+	if err != nil {
+		attempt.result.cause = failure
+		return attempt.finish(err)
+	}
+	finish, stop := context.WithTimeout(context.WithoutCancel(attempt.ctx), 5*time.Second)
+	defer stop()
+	if graceInterrupted(ctx, failure) {
+		attempt.result.action = interrupted
+		err := c.releaseInterrupted(finish, pool, attempt.result.progress)
+		return attempt.finish(err)
+	}
+	err = r.finalize(finish, pool, c, decoded, failure, &attempt)
+	return attempt.finish(err)
+}
+
+// Keep the original slot for its configured reservation window.
+func (c claim) releaseInterrupted(ctx context.Context, pool *pgxpool.Pool, progress []byte) error {
+	query := `UPDATE grail_jobs.pending SET claim_token=NULL, attempts=attempts-1,
+ available_at=clock_timestamp(), reserved_until=CASE WHEN slot IS NOT NULL
+ THEN clock_timestamp()+reservation_duration END`
+	args := []any{c.id, c.token}
+	if progress != nil {
+		query += ", continuation=$3"
+		args = append(args, progress)
+	}
+	tag, err := promotionExec(ctx, pool, query+" WHERE id=$1 AND claim_token=$2", args...)
+	if err == nil && tag.RowsAffected() != 1 {
+		return ErrClaimLost
+	}
+	return err
+}
+
+func graceInterrupted(ctx context.Context, err error) bool {
+	return jobrun.Interrupted(ctx, err)
+}
+
+func (c claim) guard(ctx context.Context, db record.Execer, run func(context.Context)) error {
+	return jobrun.Guard(ctx, c.polled, func(tick context.Context) error { return c.renew(tick, db) }, run)
+}
+
+func (c claim) renew(ctx context.Context, db record.Execer) error {
+	// A lock-only wait does not force PostgreSQL to recheck a WHERE
+	// predicate. Read the deadline under lock before consulting the clock.
+	tag, err := db.Exec(ctx, `WITH locked AS MATERIALIZED (
+ SELECT available_at FROM grail_jobs.pending WHERE id=$1 AND claim_token=$2 FOR NO KEY UPDATE
+)
+UPDATE grail_jobs.pending SET available_at=clock_timestamp()+$3::interval
+ WHERE id=$1 AND (SELECT available_at>clock_timestamp() FROM locked)`, c.id, c.token, lease)
+	if err == nil && tag.RowsAffected() != 1 {
+		return ErrClaimLost
+	}
+	return err
+}
+
+func observeChange(ctx context.Context, db any, queue Admin, kind EventKind, count int) func(*int64, *error) {
+	o := observer(ctx)
+	if o == nil {
+		return func(*int64, *error) {}
+	}
+	_, nested := db.(pgx.Tx)
+	start := time.Now()
+	return func(n *int64, err *error) {
+		o.emit(ctx, Event{Kind: kind, Execution: Execution{Queue: string(queue)}, Count: count, Affected: *n, Err: *err, Duration: time.Since(start), InTransaction: nested})
+	}
+}
+
+// observeClaim times a poll across any admission-only pages. Idle polls are
+// silent. A failed transaction after execution starts belongs to Interrupted.
+func observeClaim(ctx context.Context) func(string, claim, bool, error) {
+	o := observer(ctx)
+	if o == nil {
+		return func(string, claim, bool, error) {}
+	}
+	start := time.Now()
+	return func(queue string, c claim, provisional bool, err error) {
+		e := Event{Kind: Claim, Execution: Execution{Queue: queue}, Duration: time.Since(start), InTransaction: provisional, Err: err}
+		eventCtx := ctx
+		if err == nil {
+			e.Execution, e.Count = c.execution(queue), 1
+			eventCtx = context.WithValue(ctx, executionKey{}, e.Execution)
+		}
+		o.emit(eventCtx, e)
+	}
+}
+
+// attemptResult travels across the transaction boundary so a failed commit
+// can never be reported as a completed job or a scheduled retry.
+type attemptResult struct {
+	environmentErr error
+	ctx            context.Context
+	start          time.Time
+	result         resolution
+	progress       *Event
+	nested         bool
+	committed      bool
+	finished       bool
+}
+
+func beginAttempt(ctx context.Context, queue string, c claim) attemptResult {
+	ctx, err := restoreEnvironment(ctx, c.environment)
+	// Nested queue polls must never operate on the outer handler's steps.
+	if ctx.Value(continuationKey{}) != nil {
+		ctx = context.WithValue(ctx, continuationKey{}, (*continuation)(nil))
+	}
+	if r, _ := ctx.Value(registrationKey{}).(*registration); r != nil {
+		r.active.Add(1)
+	}
+	execution := c.execution(queue)
+	ctx = context.WithValue(ctx, executionKey{}, execution)
+	ctx = jobrun.AttemptContext(ctx, queue, c.id, c.attempt, CurrentEnvironment(ctx).RequestID)
+	observer(ctx).emit(ctx, Event{Kind: Started, Execution: execution})
+	return attemptResult{ctx: ctx, environmentErr: err, start: time.Now()}
+}
+
+// A transaction callback may panic after the database has already committed.
+// Preserve that panic while still recording exactly one outcome and freeing
+// the supervised worker slot.
+func (a *attemptResult) unwind() {
+	if a.ctx == nil || a.finished {
+		return
+	}
+	if a.committed {
+		a.finish(nil)
+	} else {
+		a.finish(errors.New("job: attempt exited before acknowledgement"))
+	}
+}
+
+func (a *attemptResult) finish(storage error) error {
+	if a.ctx == nil {
+		return storage
+	}
+	if storage == errGraceExpired {
+		a.result = resolution{action: interrupted}
+		storage = nil
+	}
+	a.finished = true
+	if r, _ := a.ctx.Value(registrationKey{}).(*registration); r != nil {
+		r.active.Add(-1)
+	}
+	r := a.result
+	execution, _ := Current(a.ctx)
+	e := Event{Execution: execution, Duration: time.Since(a.start), Rule: r.rule, InTransaction: a.nested, Cause: r.cause, Err: storage}
+	switch {
+	case storage != nil || r.action == interrupted:
+		e.Kind = Interrupted
+	case r.action == discard:
+		e.Kind = Discarded
+	case r.action == park:
+		e.Kind = Failed
+	case r.action == reschedule:
+		e.Kind = RetryScheduled
+		if r.progress != nil {
+			e.Kind = ResumeScheduled
+		}
+		e.Wait = r.wait
+		e.RetryQueue = r.queue
+		if e.RetryQueue == "" {
+			e.RetryQueue = e.Queue
+		}
+	default:
+		e.Kind = Completed
+	}
+	ctx := context.WithoutCancel(a.ctx)
+	var err error
+	if e.Kind != Discarded && e.Kind != ResumeScheduled {
+		err = jobrun.Finish(ctx, r.cause, storage, e.Kind == Failed)
+	}
+	o := observer(ctx)
+	if storage == nil && a.progress != nil {
+		e.BatchID = a.progress.BatchID
+	}
+	o.emit(ctx, e)
+	if e.BatchID != 0 {
+		progress := *a.progress
+		progress.Execution, progress.InTransaction = execution, a.nested
+		o.emit(ctx, progress)
+	}
+	return err
+}
+
+func (p *ResumePolicy[T]) finish(a *attemptResult, c *continuation, tx bool, err error) error {
+	execution, _ := Current(a.ctx)
+	c.Transactional = tx
+	policy := jobrun.Resume{MaxResumptions: p.MaxResumptions, DisableResumeOnError: p.DisableResumeOnError, Wait: p.Wait, Queue: string(p.Queue), Priority: p.Priority}
+	d, err := policy.Resolve(c, execution.Resumptions, err)
+	if d.Progress != nil {
+		a.result = resolution{action: reschedule, progress: d.Progress, cause: d.Cause, wait: d.Wait, priority: d.Priority, queue: d.Queue}
+	}
+	return err
+}

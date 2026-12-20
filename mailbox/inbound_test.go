@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/web"
@@ -27,7 +28,7 @@ func database(t *testing.T) *pgxpool.Pool {
 	if _, err := migrate.Copy(dir, "mailbox", Migrations()); err != nil {
 		t.Fatal(err)
 	}
-	return testdb.Postgres(t, job.Migrations(), os.DirFS(dir))
+	return testdb.Postgres(t, job.Migrations(), deliveries.Migrations(), os.DirFS(dir))
 }
 
 func TestRelay(t *testing.T) {

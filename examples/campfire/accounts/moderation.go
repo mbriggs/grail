@@ -138,7 +138,7 @@ func Deactivate(ctx context.Context, db *sql.DB, actor, user int64) error {
 		if err != nil {
 			return err
 		}
-		return deactivate(ctx, tx, person)
+		return deactivate(ctx, tx, *person)
 	})
 }
 

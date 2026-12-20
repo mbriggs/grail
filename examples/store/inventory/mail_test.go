@@ -42,14 +42,14 @@ func enqueueRestockMail(t *testing.T, db *pgxpool.Pool, name, recipient string) 
 	if err := Subscribe(ctx, db, p.ID, recipient); err != nil {
 		t.Fatal(err)
 	}
-	sub, err := Products.Subscribers.For(p).First(ctx, db)
+	sub, err := Products.Subscribers.For(&p).First(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := (ProductInput{Name: name, InventoryCount: 1}).Save(ctx, db, p.ID); err != nil {
 		t.Fatal(err)
 	}
-	return sub
+	return *sub
 }
 
 // A local provider accepts message/rfc822 over HTTPS. The

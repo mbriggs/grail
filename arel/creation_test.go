@@ -53,7 +53,7 @@ func TestCreationScope(t *testing.T) {
 	for _, invalid := range []arel.Select[item]{
 		arel.From[item]("other", "items"), arel.From[item]("public", "other"),
 		arel.Function[item]("public", "items"), arel.Derived[item](base, "items"),
-		base.Join(arel.Cross[item](base)), base.WhereKey([]string{"id"}, nil), base.Where(arel.Predicate[item]{}),
+		base.Join(arel.Cross[item](base)), base.WhereAssociationKey("", []string{"id"}, nil, []string{"id"}), base.Where(arel.Predicate[item]{}),
 	} {
 		if _, err := invalid.ScopeForCreate("public", "items"); err == nil {
 			t.Fatal("accepted invalid scope")

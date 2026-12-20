@@ -194,7 +194,7 @@ func testCitext(t *testing.T, conn *pgx.Conn) {
 	}
 	found.LockVersion = Int4Active
 	found.Aliases[0] = "AdA"
-	edited, err := p.Save(ctx, tx, found)
+	edited, err := p.Save(ctx, tx, *found)
 	if err != nil || edited.Aliases[0] != "AdA" || edited.LockVersion != Int4Active {
 		t.Fatal(edited, err)
 	}
@@ -603,11 +603,11 @@ func testHstore(t *testing.T, conn *pgx.Conn) {
 	}
 	*(*found.Tags)["other"] = "changed"
 	original := *found.revision.Tags
-	if *original["other"] != value || original["other"] == original[key] || *(*found.Tags)[key] != value || !p.Diff(found.revision, &found).Any() {
+	if *original["other"] != value || original["other"] == original[key] || *(*found.Tags)[key] != value || !p.Diff(found.revision, found).Any() {
 		t.Fatal("aliased map values", found.Tags, original)
 	}
 	found.Tags = &pgtype.Hstore{}
-	saved, err = p.Save(ctx, tx, found)
+	saved, err = p.Save(ctx, tx, *found)
 	if err != nil || saved.Tags == nil || *saved.Tags == nil || len(*saved.Tags) != 0 {
 		t.Fatal(saved, err)
 	}
@@ -663,12 +663,12 @@ func testNetworks(t *testing.T, conn *pgx.Conn) {
 		t.Fatal(err)
 	}
 	found, err := p.Where(p.Host.Eq(*row.Host), p.Hardware.Eq(*row.Hardware), p.Peers.Contains(row.Peers[0])).Sole(ctx, tx)
-	if err != nil || p.Diff(&row, &found).Any() {
+	if err != nil || p.Diff(&row, found).Any() {
 		t.Fatal(found, err)
 	}
 	found.Hardware = nil
 	found.Host = nil
-	saved, err := p.Save(ctx, tx, found)
+	saved, err := p.Save(ctx, tx, *found)
 	if err != nil || saved.Host != nil || saved.Hardware != nil {
 		t.Fatal(saved, err)
 	}
@@ -722,7 +722,7 @@ func testLtree(t *testing.T, conn *pgx.Conn) {
 	berry.Previous = &rows[1].Path
 	berry.Path = "Top.Blue.Berry"
 	berry.Aliases[0] = "Top.Berry"
-	saved, err := p.Save(ctx, tx, berry)
+	saved, err := p.Save(ctx, tx, *berry)
 	if err != nil || saved.Previous == nil || *saved.Previous != "Top.Red.Berry" || saved.Aliases[0] != "Top.Berry" {
 		t.Fatal(saved, err)
 	}
@@ -791,7 +791,7 @@ func testBits(t *testing.T, conn *pgx.Conn) {
 		t.Fatal(err)
 	}
 	got, err := p.Where(p.Flags.Eq(*row.Octet)).Sole(ctx, tx)
-	if err != nil || p.Diff(&row, &got).Any() {
+	if err != nil || p.Diff(&row, got).Any() {
 		t.Fatal(got, err)
 	}
 	if _, err = p.Save(ctx, tx, p.New()); err != nil {

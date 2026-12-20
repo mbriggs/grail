@@ -21,7 +21,7 @@ import (
 )
 
 func TestCapture(t *testing.T) {
-	db := testdb.Postgres(t, job.Migrations())
+	db := testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
 	ctx := t.Context()
 	letter := mailer.Message{To: []mail.Address{{Address: "reader@example.org"}}, Subject: "Tea", Body: "Ready"}
 	capture := func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, 42, letter) }
@@ -56,7 +56,7 @@ func TestCapture(t *testing.T) {
 func TestCaptureUpgrade(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.Postgres(t)
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations()}}
+	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
 	check := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -98,7 +98,7 @@ func TestCaptureUpgrade(t *testing.T) {
 }
 
 func TestInlineCapture(t *testing.T) {
-	db := testdb.Postgres(t, job.Migrations())
+	db := testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
 	ctx := t.Context()
 	image := mailer.Inline("badge.png", "image/png", []byte{0, 255})
 	file := mailer.Attachment{Name: "badge.png", Type: "application/octet-stream", Data: []byte("original")}
@@ -132,7 +132,7 @@ func TestInlineCapture(t *testing.T) {
 
 func TestSingleFormatCapture(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.Postgres(t, job.Migrations())
+	db := testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
 	var want []mailer.Message
 	for i, name := range []string{"user_mailer/welcome.text.grail", "user_mailer/welcome.html.grail"} {
 		v, err := mailer.LoadViews[greeting, string](greetingFiles(""), name)
@@ -179,7 +179,7 @@ func TestSingleFormatCapture(t *testing.T) {
 // back, one watcher loses access, then a duplicate acknowledgement arrives.
 func TestTicketReply(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.Postgres(t, job.Migrations())
+	db := testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
 	const q job.Queue[int64] = "tickets.reply"
 	check := func(err error) {
 		t.Helper()
@@ -234,8 +234,8 @@ func TestTicketReply(t *testing.T) {
 
 func TestRecipientMigration(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.Postgres(t, job.Migrations())
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations()}}
+	db := testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
+	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
 	store := func(id int64, m mailer.Message) error {
 		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, id, m) })
 	}
@@ -272,8 +272,8 @@ func TestRecipientMigration(t *testing.T) {
 }
 
 func TestThreadMigration(t *testing.T) {
-	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations())
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations()}}
+	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
+	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
 	store := func(id int64, m mailer.Message) error {
 		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, id, m) })
 	}
@@ -314,8 +314,8 @@ func TestThreadMigration(t *testing.T) {
 }
 
 func TestAutoReplyMigration(t *testing.T) {
-	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations())
-	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations()}}
+	ctx, db := t.Context(), testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
+	r := migrate.Runner{URL: db.Config().ConnString(), Environment: "test", Sources: []fs.FS{job.Migrations(), deliveries.Migrations()}}
 	if err := r.To(ctx, 4); err != nil {
 		t.Fatal(err)
 	}

@@ -99,7 +99,7 @@ func (tx *transaction) Commit(ctx context.Context) error {
 		return pgx.ErrTxCommitRollback
 	}
 
-	if err := tx.hooks.Flush(ctx, tx); err != nil {
+	if err := tx.hooks.CommitError(); err != nil {
 		return err
 	}
 	err := tx.Tx.Commit(ctx)

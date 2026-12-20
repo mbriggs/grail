@@ -11,7 +11,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/imports"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/record"
+	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 )
@@ -140,7 +140,7 @@ func (r ImportRun) recordOutcome(ctx context.Context, db *sql.DB, reason string)
 				return err
 			}
 		}
-		next, err := ImportRuns.Where(ImportRuns.Status.Eq("pending")).FirstPtr(ctx, tx)
+		next, err := ImportRuns.Where(ImportRuns.Status.Eq("pending")).First(ctx, tx)
 		if report.IsOnly(err, sql.ErrNoRows) {
 			return nil
 		}

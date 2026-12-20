@@ -118,18 +118,14 @@ func (s scope) declare(name string, v value) {
 	s[name] = v
 }
 
-func (s scope) loop(tag string, pos int) (scope, string) {
-	name, src, ok := strings.Cut(tag, " in ")
-	if !ok {
-		reject("expected for name in collection")
-	}
-	v := s.expr(expression(src))
+func (s scope) loop(tag syntaxTag, pos int) (scope, string) {
+	v := s.expr(tag.expr)
 	if v.typ.Kind() != reflect.Slice && v.typ.Kind() != reflect.Array {
 		reject("loop requires slice or array, got %v", v.typ)
 	}
 	inner := maps.Clone(s)
 	local := fmt.Sprintf("$local%d", pos)
-	inner.declare(strings.TrimSpace(name), value{local, v.typ.Elem()})
+	inner.declare(tag.names[0], value{local, v.typ.Elem()})
 	return inner, "{{range " + local + " := " + v.code + "}}"
 }
 
@@ -183,74 +179,45 @@ func (c *compiler) emit(out *program, s scope, depth int, nested bool) (err erro
 	defer c.catchDiagnostic(&err)
 	var branches []branch
 	for c.pos < len(c.src) {
-		c.start = c.pos
-		switch {
-		case strings.HasPrefix(c.src[c.pos:], "{{"):
-			out.mark(c)
-			v := s.expr(expression(c.tag("}}")))
-			out.WriteString("{{" + v.code + "}}")
-		case strings.HasPrefix(c.src[c.pos:], "{%"):
-			out.mark(c)
-			tag := c.tag("%}")
-			switch {
-			case strings.HasPrefix(tag, "if "):
-				branches = append(branches, branch{outer: s})
-				out.WriteString("{{if " + s.condition(expression(tag[3:])) + "}}")
-			case strings.HasPrefix(tag, "else if "):
-				if len(branches) == 0 || branches[len(branches)-1].otherwise || branches[len(branches)-1].loop {
-					reject("unexpected else if")
-				}
-				out.WriteString("{{else if " + s.condition(expression(tag[8:])) + "}}")
-			case strings.HasPrefix(tag, "for "):
-				branches = append(branches, branch{outer: s, loop: true})
-				var code string
-				s, code = s.loop(tag[4:], out.Len())
-				out.WriteString(code)
-			case tag == "else":
-				if len(branches) == 0 || branches[len(branches)-1].otherwise {
-					reject("unexpected else")
-				}
-				s = branches[len(branches)-1].outer
-				branches[len(branches)-1].otherwise = true
-				out.WriteString("{{else}}")
-			case tag == "end":
-				if len(branches) == 0 {
-					if !nested {
-						reject("unexpected end")
-					}
-					return nil
-				}
-				s = branches[len(branches)-1].outer
-				branches = branches[:len(branches)-1]
-				out.WriteString("{{end}}")
-			case strings.HasPrefix(tag, "render "):
-				if err := c.partial(out, s, depth, tag[7:]); err != nil {
-					return err
-				}
-			case tag == "yield":
-				if c.yield == nil {
-					reject("unexpected yield")
-				}
-				yield := c.yield
-				c.yield = nil
-				if err := yield(out); err != nil {
-					return err
-				}
-			default:
-				if c.plain {
-					reject("HTML block helpers cannot render plain text")
-				}
-				id := fmt.Sprintf("block%d", out.Len())
-				out.blocks[id] = c.location()
-				code, err := c.block(s, depth, tag, id, out.funcs)
-				if err != nil {
-					return err
-				}
-				out.WriteString(code)
+		start := c.pos
+		tag, ok := c.nextTag()
+		if !ok {
+			out.WriteString(c.src[start:])
+			break
+		}
+		out.WriteString(c.src[start:tag.start])
+		out.mark(c)
+		switch tag.kind {
+		case "if":
+			branches = append(branches, branch{outer: s})
+			out.WriteString("{{if " + s.condition(tag.expr) + "}}")
+		case "else if":
+			if !canElseIf(branches) {
+				reject("unexpected else if")
 			}
+			out.WriteString("{{else if " + s.condition(tag.expr) + "}}")
+		case "for":
+			branches = append(branches, branch{outer: s, loop: true})
+			var code string
+			s, code = s.loop(tag, out.Len())
+			out.WriteString(code)
+		case "else":
+			s = enterElse(branches)
+			out.WriteString("{{else}}")
+		case "end":
+			if len(branches) == 0 {
+				if !nested {
+					reject("unexpected end")
+				}
+				return nil
+			}
+			s = branches[len(branches)-1].outer
+			branches = branches[:len(branches)-1]
+			out.WriteString("{{end}}")
 		default:
-			out.WriteByte(c.src[c.pos])
-			c.pos++
+			if err := c.emitContent(out, s, depth, tag); err != nil {
+				return err
+			}
 		}
 	}
 	if nested || len(branches) > 0 {
@@ -303,8 +270,8 @@ func blockCall(tag string) (string, *ast.CallExpr, []string) {
 	return src, call, names
 }
 
-func (c *compiler) block(s scope, depth int, tag, id string, funcs template.FuncMap) (string, error) {
-	_, call, names := blockCall(tag)
+func (c *compiler) block(s scope, depth int, tag syntaxTag, id string, funcs template.FuncMap) (string, error) {
+	call, names := tag.expr.(*ast.CallExpr), tag.names
 	m, r, args := s.method(call, true)
 	sig := m.Type.In(m.Type.NumIn() - 1)
 	if !returnsHTML(m.Type) || sig.Kind() != reflect.Func || sig.IsVariadic() || !returnsHTML(sig) {
@@ -324,4 +291,54 @@ func (c *compiler) block(s scope, depth int, tag, id string, funcs template.Func
 	}
 	funcs[id] = bind(body, m, len(locals))
 	return "{{" + id + " $ " + r.code + " " + strings.Join(locals, " ") + args + "}}", nil
+}
+
+func (c *compiler) emitContent(out *program, s scope, depth int, tag syntaxTag) error {
+	switch tag.kind {
+	case "output":
+		v := s.expr(tag.expr)
+		out.WriteString("{{" + v.code + "}}")
+	case "render":
+		if err := c.partial(out, s, depth, tag); err != nil {
+			return err
+		}
+	case "yield":
+		if c.yield == nil {
+			reject("unexpected yield")
+		}
+		yield := c.yield
+		c.yield = nil
+		if err := yield(out); err != nil {
+			return err
+		}
+	case "helper":
+		if c.plain {
+			reject("HTML block helpers cannot render plain text")
+		}
+		id := fmt.Sprintf("block%d", out.Len())
+		out.blocks[id] = c.location()
+		code, err := c.block(s, depth, tag, id, out.funcs)
+		if err != nil {
+			return err
+		}
+		out.WriteString(code)
+	}
+	return nil
+}
+
+func canElseIf(branches []branch) bool {
+	if len(branches) == 0 {
+		return false
+	}
+	top := branches[len(branches)-1]
+	return !top.otherwise && !top.loop
+}
+
+func enterElse(branches []branch) scope {
+	if len(branches) == 0 || branches[len(branches)-1].otherwise {
+		reject("unexpected else")
+	}
+	top := &branches[len(branches)-1]
+	top.otherwise = true
+	return top.outer
 }

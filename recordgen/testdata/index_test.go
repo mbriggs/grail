@@ -392,12 +392,12 @@ func testRevisions(t *testing.T, db indexDB, stored Preference) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	check(first)
+	check(*first)
 	last, err := p.Last(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	check(last)
+	check(*last)
 	found, err := p.FindMany(ctx, db, p.Key(stored.ID))
 	if err != nil || len(found) != 1 {
 		t.Fatal(found, err)

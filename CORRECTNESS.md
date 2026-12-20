@@ -1,6 +1,6 @@
 # Correctness in Grail
 
-This guide explains how to verify the [design principles](DESIGN.md#correctness) in practice. Record demonstrated behavior and remaining gaps in [coverage](COVERAGE.md).
+This guide explains how to verify the [design principles](DESIGN.md#correctness) in practice. Record demonstrated behavior and remaining gaps in [coverage](VERIFICATION_MATRIX.md).
 
 For each critical operation, state what must remain true when it succeeds,
 fails, retries or stops halfway through. Put the check as close as possible
@@ -100,7 +100,7 @@ tail latency and retained memory separately from Go loop timings.
 ## Examples and limits
 
 These examples illustrate verification techniques. Consult the
-[coverage ledger](COVERAGE.md) for evidence by capability and the
+[coverage ledger](VERIFICATION_MATRIX.md) for evidence by capability and the
 [view plan](docs/roadmap.md#evidence-required-for-the-view-layer)
 for checks still to implement.
 
@@ -109,18 +109,18 @@ for checks still to implement.
 | A peer that ignores WebSocket close cannot hold up server drain | [Socket checks](actioncable/server_test.go) exercise a non-reading peer, normal close codes and literal origin checks | Application cleanup hooks must still return |
 | Stopping a session suppresses late replies and revoking a stream interrupts waiting producers | [Socket interruptions](actioncable/interruption_test.go) exercise four callback boundaries, failed cleanup and cancellation after the peer sees welcome but before the server write returns. [Virtual time](actioncable/disconnect_test.go) checks cancellation while the writer is unavailable. | Frames already handed to the socket, network failure during disconnect |
 | SQLite compound queries preserve operand scope and pagination | [SQLite execution](arel/sqlite_execution_test.go) checks result rows, recursion, literal patterns, insert conflicts and rejected syntax | Arbitrary nested projections and recursive query shapes |
-| SQLite timestamp equality and range boundaries agree with writes | [Arel](arel/sqlite_execution_test.go) walks seven instants one row at a time from a native default. [SQLite inventory](examples/sqlite/touch_later_test.go) checks a generated predicate after a deferred touch with the shared SQLite driver. | Mixed legacy encodings |
+| SQLite timestamp equality and range boundaries agree with writes | [Arel](arel/sqlite_execution_test.go) walks seven instants one row at a time from a native default. [SQLite inventory](examples/sqlite/timestamp_boundary_test.go) checks a generated predicate after an explicit touch with the shared SQLite driver. | Mixed legacy encodings |
 | SQLite DATE columns preserve the caller’s day across UTC midnight | [Arel](arel/sqlite_execution_test.go) checks direct and expression predicates, aggregates, windows and priority ordering in two zones. [Generated models](recordgen/testdata/sqlite_test.go) check raw stored values, date primary keys and equality after a touch. | Untyped SQL, arbitrary function results and legacy timestamps stored in DATE columns |
 | Composite cursor bounds select the expected rows in both directions | [512 database checks](arel/batch_bound_test.go) compare PostgreSQL and SQLite results to a three-bit rank model for every direction, pivot and inclusive or exclusive endpoint. | Non-null integers. The planner still chooses the access path. |
 | Batch walks check all page shapes before calling user code | [1,512 compiler comparisons](record/internal/batch/batch_test.go) and boundary cases in [Stockroom](examples/store/batches_test.go) and [SQLite](examples/sqlite/batches_test.go) | Assumes native driver limits. The visitor owns any additional filters and assignments. |
-| SQLite rejects closed scopes, failed savepoint cleanup and invalid cursor boundaries | [Savepoint checks](record/sqlite/transaction_test.go) verify the surviving parent row and prevent autocommit writes on nested and outer handles after an SQLite conflict rollback. [Key checks](record/sqlite/key_test.go) cover NULL cursors and mutable BLOBs across deferred touches, explicit touches and deletes. | Custom key types and concurrent handle use |
+| SQLite rejects closed scopes, failed savepoint cleanup and invalid cursor boundaries | [Savepoint checks](record/sqlite/transaction_test.go) verify the surviving parent row and prevent autocommit writes on nested and outer handles after an SQLite conflict rollback. [Key checks](record/sqlite/key_test.go) cover NULL cursors and mutable BLOBs across explicit touches and deletes. | Custom key types and concurrent handle use |
 | Callback failures respect transaction boundaries | [Two PostgreSQL sessions](job/callback_producer_test.go) force a repeatable-read conflict after both inserts, then retry immediately. [Member resolution](job/batch_progress_test.go) injects a callback deadlock after completion, failure or deletion and checks the next holder. | The deadlock test injects the SQLSTATE. It does not model the lock graph. |
 | Duplicate owners reach the same nested graph through the first owner | [PostgreSQL](recordgen/testdata/association_test.go) and [SQLite](examples/sqlite/associations_test.go) check inverse addresses, nested results and bind counts. | Shared graph identity depends on keeping the loaded slice in place. |
 | Direct association updates and deletes respect ownership | [Both engines and Rails](record/association_writes_test.go) retain the declared filter, caller predicate and owner. [PostgreSQL](examples/store/lookup_test.go) waits for a blocked writer before committing or rolling back a transfer, including grouped pages with and without joins. It covers allowed and disallowed destinations with an ID subquery as a negative control. [Mixed predicates](arel/persistence_test.go) compare grouped page selection with the write filter, including NULLs and joined operands on either side of a comparison. [SQLite](examples/sqlite/bulk_test.go) transfers between statements. [Generated keys](recordgen/testdata/sqlite_test.go) exercise affinity, collation and mutable binary keys. | Group aggregates, joins and permissions outside direct row comparisons still depend on the snapshot. |
 | A unique child index must establish uniqueness under the association comparison | [SQLite generated code](recordgen/sqlite_test.go) loads both numeric and case variants and rejects link writes until an index matches both parents. [PostgreSQL](recordgen/association_test.go) distinguishes deterministic reordering from a custom operator class. | Conservative inference can leave a safe association plural. Custom operator equivalence is not inferred. |
 | A link delete never removes multiple matches | [SQLite inventory](examples/sqlite/associations_test.go) drops the pair index and exercises the pool, native and managed transaction paths. [PostgreSQL links](recordgen/testdata/association_test.go) assert SQLSTATE 21000. | Other writers changing the schema or bypassing the generated API |
-| Keyed updates and counter deltas preserve deferred optimistic checks | [128 histories](record/counter_history_test.go) cross four initial version offsets (one behind through two ahead), both write orders and repeated writes, savepoint rollback and outer abort on both engines. They check the final count, timestamp and version. [Stockroom](examples/store/touch_later_test.go) checks scoped writes across savepoints and [SQLite](examples/sqlite/touch_later_test.go) covers overlapping sets and a preserved version. | Raw SQL |
-| Upserts preserve the gap between a queued version and the persisted row | [48 histories](record/counter_history_test.go) check mixed inserts and conflict updates, filtered conflicts, explicit assignments, unchanged values, savepoint release and rollback with three starting offsets on both engines. [Stockroom](examples/store/bulk_test.go) conflicts on a partial index without supplying the primary key. [SQLite](examples/sqlite/bulk_test.go) updates one row twice. [Rails](record/touch_later_test.go) checks the data and the distinct version policies. | Pending touches for missing keys, key reuse and direct execution of built statements |
+| Keyed updates and counter deltas respect optimistic locking | [Counter histories](record/counter_history_test.go) vary write order, version offsets, savepoint rollback and outer abort on both engines. A stale final touch must roll back prior writes. | Raw SQL |
+| An explicit touch checks the version after an upsert | [Upsert histories](record/counter_history_test.go) exercise conflict updates, filtered conflicts and savepoints on both engines. [Stockroom](examples/store/bulk_test.go) conflicts on a partial index without supplying the primary key. [SQLite](examples/sqlite/bulk_test.go) updates one row twice. | Key reuse and direct execution of built statements |
 | Large SQLite broadcasts commit all topic positions together | [A trigger aborts the last of 16,386 inserts](cable/messages_test.go), then a retry checks every binary payload and position. [Encrypted stock replay](examples/sqlite/stock_test.go) covers outer rollback and commit. | The packed input requires SQLite JSON support and space for a contiguous payload buffer. |
 | Oversized encrypted messages leave valid neighbors intact | [Writer tests](cable/encryption_test.go) enqueue three messages and read the two accepted messages in order from both engines. | Storage failures after enqueue |
 | Writes and hooks follow the enclosing transaction outcome | [Transaction histories](record/history_test.go) compare stored rows and ordered callbacks to an ancestry model across all 16 rejection masks for a four-scope tree. PostgreSQL also runs 16 server-error cases. [Dropped replies](record/commit_reply_test.go) suppress callbacks after either server outcome. | Partial writes, mid-command cancellation and arbitrary nesting |
@@ -218,8 +218,8 @@ to run the same checks with your current Go toolchain. CI cross-builds all
 packages for Linux 386 and Windows amd64. It also compiles Windows test
 binaries. A separate Windows runner uses the latest Go 1.27 patch for
 SQLite schema, record and job tests and checks the supervisor's Unix
-requirement. These checks do not imply [Windows support](DECISIONS.md#d101-is-windows-a-supported-platform).
-Linux runs selected in-memory benchmarks for one iteration
+requirement. These checks do not imply [Windows support](docs/archive/DECISIONS.md#d101-is-windows-a-supported-platform).
+Linux runs every benchmark once with `bin/verify bench`
 to catch broken setup and result assertions. Timings have no pass threshold.
 CI runs
 [golangci-lint](.golangci.yml) for staticcheck SA diagnostics,
@@ -232,7 +232,7 @@ requires a Git checkout and PostgreSQL. It packages working files selected by
 `-trimpath`, a private module cache and file proxies for synthetic releases
 and cached dependencies. Checksum database lookup is disabled only in those
 offline children. With `GRAIL_TEST_URL` set, replay with
-`go test ./cmd/grail -run '^TestReleasedShop$'`. See [limits](COVERAGE.md#public-imports).
+`go test ./cmd/grail -run '^TestReleasedShop$'`. See [limits](docs/archive/COVERAGE-HISTORY.md#public-imports).
 
 `bin/verify fuzz` [lists compiled targets](tools/testlog/fuzz.go)
 using `go test -json -list '^Fuzz'` and fuzzes each for five seconds by
@@ -291,7 +291,7 @@ and sets `GRAIL_BROWSER_CHANNEL=chromium` for Playwright’s matching Chrome
 for Testing. The default local channel uses installed Chrome. The command auto-discovers sibling `../rails`, `../solid_queue`,
 `../solid_cache` and `../solid_cable` checkouts when the corresponding environment variables are unset. `bin/verify report` and
 `bin/verify report --zero-cov` use the same PostgreSQL setup and skip checks when
-collecting profiles. See [coverage](COVERAGE.md) for reference checkouts.
+collecting profiles. See [coverage](VERIFICATION_MATRIX.md) for reference checkouts.
 
 ### Reproducing a failure
 
@@ -367,8 +367,8 @@ Compare median and range before and after edits. The runtime benchmark isolates
 query construction and SQL generation from database latency. Recheck both
 when upgrading Go or changing the inlining boundaries in Arel.
 
-Use the [fixed baselines](docs/record.md#pointer-tag-baseline) and
-[D23](DECISIONS.md#d23-use-build-costs-to-guide-review). Investigate
+Use the [fixed baselines](docs/archive/record.md#pointer-tag-baseline) and
+[D23](docs/archive/DECISIONS.md#d23-use-build-costs-to-guide-review). Investigate
 roughly 5% growth in archive size or repeatable edit-to-test time,
 including cumulative growth. Record machine load, schema and toolchain
 changes before attributing a timing difference to the implementation.

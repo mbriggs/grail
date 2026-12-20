@@ -103,10 +103,10 @@ var sums = map[string][2]string{
 func reserved(field string) bool {
 	switch field {
 	case "WithSnapshot", "Key", "Diff", "Changes", "Original", "New", "Save", "Create", "Find", "Update", "Destroy",
-		"Touch", "TouchLater", "TouchWhere", "UpdateCounters", "UpdateCountersWhere",
+		"Touch", "TouchWhere", "UpdateCounters", "UpdateCountersWhere",
 		"BuildInsert", "BuildUpsert", "InsertAll", "UpsertAll", "FindOrCreate", "CreateOrFind":
 		return true
-	case "GroupBy", "Having", "Sole", "SolePtr", "Take", "TakePtr", "FirstN", "LastN", "Last", "LastPtr", "Nth", "NthPtr", "CreateWith", "InBatches", "FindInBatches", "FindEach", "WithBatchSchema", "FindMany", "Excluding", "ExcludingQuery", "InOrderOf", "None", "Contains", "Empty", "One", "Many", "Exists", "Reorder", "UpdateAll", "DeleteAll", "FirstPtr", "ForKeyShare", "ForNoKeyUpdate", "Preload", "Distinct", "DistinctOn", "ForUpdate", "ForShare", "LockOf", "NoWait", "SkipLocked", "Relation", "Query", "Scope", "Join", "As", "Order", "Where", "Limit", "Offset", "First", "All", "Count", "SQL":
+	case "GroupBy", "Having", "Sole", "Take", "FirstN", "LastN", "Last", "Nth", "CreateWith", "InBatches", "FindInBatches", "FindEach", "WithBatchSchema", "FindMany", "Excluding", "ExcludingQuery", "InOrderOf", "None", "Contains", "Empty", "One", "Many", "Exists", "Reorder", "UpdateAll", "DeleteAll", "ForKeyShare", "ForNoKeyUpdate", "Preload", "Distinct", "DistinctOn", "ForUpdate", "ForShare", "LockOf", "NoWait", "SkipLocked", "Relation", "Query", "Scope", "Join", "As", "Order", "Where", "Limit", "Offset", "First", "All", "Count", "SQL":
 		return true
 	}
 	return false
@@ -382,13 +382,6 @@ func (g *generator) writes(t schema.Table, model string) error {
 	}
 	if policy.versionType != "" {
 		g.body.WriteString(".WithLockVersion()")
-		if len(policy.touchable) > 0 {
-			read, err := g.keyReader(t, t.PrimaryKey, "any", g.canonicalKey)
-			if err != nil {
-				return err
-			}
-			fmt.Fprintf(&g.body, ".WithTouchKey(%s)", read)
-		}
 	}
 	if len(policy.updateOnly) > 0 {
 		fmt.Fprintf(&g.body, ".WithUpdateTimestamps(%#v...)", policy.updateOnly)
@@ -476,7 +469,6 @@ func (g *generator) rowWrites(model string, params, keys []string, policy writeP
 		if op == "Touch" {
 			signature += ", opts ...record.TouchOptions[" + model + "]"
 			call += ", opts..."
-			fmt.Fprintf(&g.body, "func (ops%s) TouchLater(%s) error {%sreturn %s.TouchLater(%s)}\n\n", model, signature, snapshot, store, call)
 			op = "TouchFields"
 		}
 		if op == "Create" || op == "Update" {

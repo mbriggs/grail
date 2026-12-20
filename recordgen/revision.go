@@ -64,7 +64,7 @@ func (g *generator) snapshotKey(c schema.Column, field string) string {
 	if c.Array {
 		typ = "[]" + typ
 	} else if typ == "[]byte" || typ == "any" {
-		// Arg, TouchLater and batch.snapshot already copy binary values.
+		// Arg and batch.snapshot already copy binary values.
 		return ""
 	}
 	var out strings.Builder

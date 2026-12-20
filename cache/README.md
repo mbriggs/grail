@@ -294,7 +294,7 @@ Each attempt selects victims afresh. A failed sharded call can have
 already committed deletions on other shards. Cancel the context and wait
 for Run to return before closing the database.
 
-Limits are maintenance targets. The TTL-only path uses an expiration index. Capacity checks count eligible entries and, when needed, sum stored key, version and payload lengths. If the cache is within limits and nothing has expired, neither engine needs running totals. When over capacity, Grail evicts the oldest eligible entries until both limits fit or the batch fills. A large new value can displace several older ones. See [measurements under writes](../COVERAGE.md#exact-capacity-under-writes). Both stores skip active refreshes. PostgreSQL also skips locked rows. SQLite holds its writer lock for the sweep. Limits exclude counters, database overhead and indexes. Payloads default to plaintext. Use the encrypted typed view to protect stored values.
+Limits are maintenance targets. The TTL-only path uses an expiration index. Capacity checks count eligible entries and, when needed, sum stored key, version and payload lengths. If the cache is within limits and nothing has expired, neither engine needs running totals. When over capacity, Grail evicts the oldest eligible entries until both limits fit or the batch fills. A large new value can displace several older ones. See [measurements under writes](../docs/archive/COVERAGE-HISTORY.md#exact-capacity-under-writes). Both stores skip active refreshes. PostgreSQL also skips locked rows. SQLite holds its writer lock for the sweep. Limits exclude counters, database overhead and indexes. Payloads default to plaintext. Use the encrypted typed view to protect stored values.
 
 ### Capacity and sampling
 

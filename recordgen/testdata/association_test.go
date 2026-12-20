@@ -49,9 +49,9 @@ func TestNumericKey(t *testing.T) {
 	}
 	amount := price()
 	key := Prices.Key(amount)
-	scope := Prices.Quotes.For(Price{Amount: amount})
+	scope := Prices.Quotes.For(&Price{Amount: amount})
 	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		if err := Prices.TouchLater(ctx, tx, amount); err != nil {
+		if _, err := Prices.Touch(ctx, tx, amount); err != nil {
 			return err
 		}
 		amount.Int.SetInt64(225)
@@ -94,9 +94,9 @@ func TestRetainedArrayKeys(t *testing.T) {
 	path := []int32{1, 2}
 	key := Routes.Key(path)
 	otherRoutes := Routes.Excluding(Route{Path: path})
-	stops := Routes.Stops.For(Route{Path: path})
+	stops := Routes.Stops.For(&Route{Path: path})
 	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		if err := Routes.TouchLater(ctx, tx, path); err != nil {
+		if _, err := Routes.Touch(ctx, tx, path); err != nil {
 			return err
 		}
 		path[0] = 3
@@ -115,7 +115,7 @@ func TestRetainedArrayKeys(t *testing.T) {
 	}
 	touched, err := Routes.Where(Routes.UpdatedAt.IsNotNull()).All(ctx, conn)
 	if err != nil || len(touched) != 1 || touched[0].Contains != "north" {
-		t.Errorf("deferred touch: %v, %v", touched, err)
+		t.Errorf("touch: %v, %v", touched, err)
 	}
 
 	tx, err := conn.Begin(ctx)
@@ -225,7 +225,7 @@ func TestLoad(t *testing.T) {
 	if err != nil || len(edited.PostsByEditor) != 1 || edited.PostsByEditor[0].ID != 11 {
 		t.Fatal("inverse role", err)
 	}
-	if n, err := Posts.Person.For(posts[3]).Count(ctx, db); err != nil || n != 0 {
+	if n, err := Posts.Person.For(&posts[3]).Count(ctx, db); err != nil || n != 0 {
 		t.Fatal("null owner", n, err)
 	}
 	db.n = 0
@@ -276,10 +276,10 @@ func TestThrough(t *testing.T) {
 		t.Fatalf("distinct per owner: %+v (%d)", owners, db.n)
 	}
 	ranked := path.OrderThrough(Memberships.Active.Asc()).Order(Teams.ID.Desc())
-	if n, err := ranked.Distinct().For(a).Offset(1).Limit(2).Count(ctx, db); err != nil || n != 1 {
+	if n, err := ranked.Distinct().For(&a).Offset(1).Limit(2).Count(ctx, db); err != nil || n != 1 {
 		t.Fatal("distinct teams after first", n, err)
 	}
-	ordered, err := ranked.For(a).All(ctx, db)
+	ordered, err := ranked.For(&a).All(ctx, db)
 	if err != nil || len(ordered) != 3 || ordered[0].ID != 1 || ordered[1].ID != 2 || ordered[2].ID != 1 {
 		t.Fatal("through order", err, ordered)
 	}
@@ -291,10 +291,10 @@ func TestThrough(t *testing.T) {
 	if n, err := People.Join(path.Distinct().Join("unique_teams")).Count(ctx, db); err != nil || n != 3 {
 		t.Fatal("distinct join", err, n)
 	}
-	if n, err := scoped.For(a).Count(ctx, db); err != nil || n != 1 {
+	if n, err := scoped.For(&a).Count(ctx, db); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if n, err := path.For(a).Count(ctx, db); err != nil || n != 3 {
+	if n, err := path.For(&a).Count(ctx, db); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
 	if err := record.Preload(ctx, db, owners, scoped); err != nil || len(owners[0].TeamsThroughMemberships) != 1 || owners[0].TeamsThroughMemberships[0].ID != 1 {
@@ -304,15 +304,15 @@ func TestThrough(t *testing.T) {
 	if err != nil || len(teams[0].PeopleThroughMemberships) != 3 || len(teams[1].PeopleThroughMemberships) != 1 || len(teams[2].PeopleThroughMemberships) != 0 {
 		t.Fatal("reverse composite", err, teams)
 	}
-	photos, err := People.PhotosThroughProfile.For(a).Count(ctx, db)
+	photos, err := People.PhotosThroughProfile.For(&a).Count(ctx, db)
 	if err != nil || photos != 2 {
 		t.Fatal("has one intermediate", photos, err)
 	}
-	comments, err := People.CommentsThroughPosts.For(a).Order(Comments.ID.Desc()).Limit(2).All(ctx, db)
+	comments, err := People.CommentsThroughPosts.For(&a).Order(Comments.ID.Desc()).Limit(2).All(ctx, db)
 	if err != nil || len(comments) != 2 || comments[0].ID != 23 || comments[1].ID != 22 {
 		t.Fatal("collection source", err, comments)
 	}
-	editors, err := People.EditorsThroughPosts.For(a).Order(People.ID.Asc()).All(ctx, db)
+	editors, err := People.EditorsThroughPosts.For(&a).Order(People.ID.Asc()).All(ctx, db)
 	if err != nil || len(editors) != 2 || editors[0].ID != 2 || editors[1].ID != 3 {
 		t.Fatal("self join", err, editors)
 	}
@@ -375,10 +375,10 @@ func TestLinkWrites(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if count, err := p.For(owner).Count(ctx, tx); err != nil || count != 2 {
+	if count, err := p.For(&owner).Count(ctx, tx); err != nil || count != 2 {
 		t.Fatal(count, err)
 	}
-	if count, err := Teams.PeopleThroughEnrollments.For(original).Count(ctx, tx); err != nil || count != 1 {
+	if count, err := Teams.PeopleThroughEnrollments.For(&original).Count(ctx, tx); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
 	if count, err := Teams.Count(ctx, tx); err != nil || count != 3 {
@@ -432,7 +432,7 @@ func TestCompositeJoinKey(t *testing.T) {
 	if _, err := Registrations.Find(ctx, tx, target.ID, owner.ID); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := path.For(owner).Count(ctx, tx); err != nil || n != 1 {
+	if n, err := path.For(&owner).Count(ctx, tx); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 	if n, err := Teams.PeopleThroughRegistrations.DeleteLinks(ctx, tx, target, owner); err != nil || n != 1 {
@@ -482,11 +482,11 @@ func TestInverse(t *testing.T) {
 	if err != nil || scoped[0].Posts[0].Person != nil {
 		t.Fatal("ignored explicit inverse scope", err)
 	}
-	owner, err := People.Preload(People.Posts.Preload(Posts.Person.Preload(People.Profile))).Order(People.ID.Asc()).FirstPtr(ctx, db)
+	owner, err := People.Preload(People.Posts.Preload(Posts.Person.Preload(People.Profile))).Order(People.ID.Asc()).First(ctx, db)
 	if err != nil || owner.Posts[0].Person != owner || owner.Profile == nil {
 		t.Fatal("single owner identity", err)
 	}
-	direct, err := People.Posts.ForPtr(owner).All(ctx, db)
+	direct, err := People.Posts.For(owner).All(ctx, db)
 	if err != nil || direct[0].Person != owner {
 		t.Fatal("direct owner identity", err)
 	}
@@ -534,7 +534,7 @@ func TestInverse(t *testing.T) {
 		}
 	}
 	for _, outer := range []record.Association[Person, Post]{People.Posts.Where(Posts.ID.Eq(11)), People.Posts.Order(Posts.ID.Desc())} {
-		want, err := outer.For(owners[0]).All(ctx, tx)
+		want, err := outer.For(&owners[0]).All(ctx, tx)
 		if err != nil || len(want) == 0 {
 			t.Fatal(want, err)
 		}
@@ -640,10 +640,8 @@ func TestTemporalKeys(t *testing.T) {
 		}
 	}
 	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		if err := a.TouchLater(ctx, tx, at, at, at, []time.Time{at}, 0); err != nil {
-			return err
-		}
-		return a.TouchLater(ctx, tx, clock, clock, instant, slots, 0)
+		_, err := a.Touch(ctx, tx, clock, clock, instant, slots, 0)
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -728,16 +726,18 @@ func TestFloatKeyTouch(t *testing.T) {
 	xs, ys := []float32{float32(nan), 0}, []float64{1, nan}
 	at := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		if err := s.TouchLater(ctx, tx, float32(nan), nan, xs, ys, 0, record.TouchOptions[Sample]{Time: &at}); err != nil {
-			return err
-		}
-		return record.TransactionFunc(ctx, tx, func(child pgx.Tx) error {
+		err := record.TransactionFunc(ctx, tx, func(child pgx.Tx) error {
 			rows, err := s.TouchWhere(ctx, child, s.Where(s.LockVersion.Eq(0)))
 			if err == nil && len(rows) != 2 {
 				t.Fatal(rows)
 			}
 			return err
 		})
+		if err != nil {
+			return err
+		}
+		_, err = s.Touch(ctx, tx, float32(nan), nan, xs, ys, 1, record.TouchOptions[Sample]{Time: &at})
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -770,9 +770,6 @@ func TestNumericTouch(t *testing.T) {
 		t.Fatal("expected different stored scale", stored, err)
 	}
 	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		if err := r.TouchLater(ctx, tx, n, 0); err != nil {
-			return err
-		}
 		rows, err := r.TouchWhere(ctx, tx, r.Where(r.Amount.Eq(n)))
 		if err != nil {
 			return err
@@ -780,10 +777,10 @@ func TestNumericTouch(t *testing.T) {
 		if len(rows) != 1 || rows[0].LockVersion != 1 {
 			t.Fatal(rows)
 		}
-		if err := r.TouchLater(ctx, tx, stored.Amount, 1); err != nil {
+		if _, err := r.Touch(ctx, tx, stored.Amount, 1); err != nil {
 			return err
 		}
-		if err := r.TouchLater(ctx, tx, n, 0); !errors.Is(err, record.ErrStale) {
+		if _, err := r.Touch(ctx, tx, n, 0); !errors.Is(err, record.ErrStale) {
 			t.Fatal("stale version accepted", err)
 		}
 		return nil
@@ -1015,16 +1012,18 @@ func TestIntervalKeyTouch(t *testing.T) {
 	days := pgtype.Interval{Days: 30, Valid: true}
 	breaks := []pgtype.Interval{{Days: -1, Microseconds: 86400000000 - 1, Valid: true}}
 	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		if err := Terms.TouchLater(ctx, tx, days, breaks, 0); err != nil {
-			return err
-		}
-		return record.TransactionFunc(ctx, tx, func(child pgx.Tx) error {
+		err := record.TransactionFunc(ctx, tx, func(child pgx.Tx) error {
 			rows, err := Terms.TouchWhere(ctx, child, Terms.Where(Terms.Duration.Eq(days)))
 			if err == nil && len(rows) != 1 {
 				t.Fatal(rows)
 			}
 			return err
 		})
+		if err != nil {
+			return err
+		}
+		_, err = Terms.Touch(ctx, tx, days, breaks, 1)
+		return err
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -1074,13 +1073,13 @@ func TestPhotoOriginal(t *testing.T) {
 		t.Fatal("expected a photo with profile and preview", err)
 	}
 	photo.Original[0] = 'L'
-	before, ok := Photos.Original(photo)
+	before, ok := Photos.Original(*photo)
 	if !ok || before.Profile != nil || before.revision != nil || string(before.Original) != "large" || before.Preview == nil || string(*before.Preview) != "small" {
 		t.Fatal("expected an independent baseline without preloads")
 	}
 	before.Original[0] = 'L'
 	(*before.Preview)[0] = 'S'
-	diff := Photos.Changes(photo)
+	diff := Photos.Changes(*photo)
 	if !diff.Changed(Photos.OriginalColumn) || diff.Changed(Photos.Preview) || string(*photo.Preview) != "small" {
 		t.Fatal("mutating the returned original changed the row or its revision", diff.Names())
 	}

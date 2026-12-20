@@ -24,7 +24,7 @@ func Relations[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s 
 	if opts.UseRanges {
 		kind = ranges
 	}
-	return walk(ctx, q, d, s, opts, kind, func(page arel.Select[*T], parts []part[T], n int) (int, []any, error) {
+	return walk(ctx, q, d, s, opts, kind, func(page arel.Select[*T], parts []part[T], n, offset int) (int, []any, error) {
 		terms := make([]arel.Term[*T], len(parts))
 		fields := make([]arel.Expr[*T, any], len(parts))
 		for i, p := range parts {
@@ -35,8 +35,8 @@ func Relations[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s 
 		count := 0
 		// A full range needs only the last key. Fall back to a bounded
 		// projection for a partial page or to preserve an initial offset.
-		probe, canProbe := selection.BatchEndpoint(n)
-		if opts.UseRanges && canProbe && n > 1 {
+		if opts.UseRanges && offset == 0 && n > 1 {
+			probe := selection.Limit(1).Offset(n - 1)
 			rows, err := read(probe, len(parts))
 			if err != nil {
 				return 0, nil, err
@@ -69,7 +69,7 @@ func Relations[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s 
 				return 0, nil, err
 			}
 			result = scope
-			if !canProbe {
+			if offset != 0 {
 				result = result.Where(page.BatchBound(keys[0], false, true))
 			}
 			result = result.Where(page.BatchBound(last, true, true))

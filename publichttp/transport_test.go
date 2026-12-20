@@ -173,3 +173,18 @@ func TestTricklingResponse(t *testing.T) {
 		})
 	}
 }
+
+func TestClientRejectsLocalDestination(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	client := NewClient(time.Second)
+	resp, err := client.Get(server.URL)
+	if resp != nil {
+		resp.Body.Close()
+	}
+	if !errors.Is(err, errDestination) {
+		t.Fatalf("expected local destination rejection, got %v", err)
+	}
+}

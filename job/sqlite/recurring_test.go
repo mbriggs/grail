@@ -35,7 +35,7 @@ func tick(t *testing.T, s Scheduler, db *sql.DB, want int) {
 func TestRecurringClaims(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
-	s := Scheduler{Static: []Task{scheduleTask(t, "daily", "every day at 9am", 1, Options{Priority: -3})}}
+	s := Scheduler{Static: []Task{scheduleTask(t, "daily", "0 9 * * *", 1, Options{Priority: -3})}}
 	mustOK(t, s.Sync(ctx, db))
 	at := time.Date(2025, 1, 1, 9, 0, 0, 0, time.UTC)
 	setDue(t, db, at)
@@ -114,7 +114,7 @@ func TestRecurringClaims(t *testing.T) {
 func TestRecurringClockRestart(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
-	task := scheduleTask(t, "daily", "every day at 1:30am", 1, Options{})
+	task := scheduleTask(t, "daily", "30 1 * * *", 1, Options{})
 	s := Scheduler{TimeZone: "Eastern Time (US & Canada)", Static: []Task{task}}
 	mustOK(t, s.Sync(ctx, db))
 	first := time.Date(2025, 11, 2, 5, 30, 0, 0, time.UTC)

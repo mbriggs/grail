@@ -1303,7 +1303,7 @@ log containing the mapped tests and their package results. Choose a suite
 such as `models` or `controllers`, or use `all` for the union. This direct
 check rejects every failure and skip, including packages without tests.
 
-For the corresponding [room and search measurements](../../COVERAGE.md#campfire-message-page-costs),
+For the corresponding [room and search measurements](../../docs/archive/COVERAGE-HISTORY.md#campfire-message-page-costs),
 run `go test ./examples/campfire/web -run '^$' -bench '^BenchmarkMessagePages$' -benchtime=30x -count=5 -benchmem`
 from Grail's root. Adjust the Ruby script path if the checkouts are not siblings.
 Use `-bench '^BenchmarkFullSearch$'` for a warm page of 100 search hits.
@@ -1341,5 +1341,5 @@ the Grail root and check for skips.
 
 The system tests need Chrome and a matching ChromeDriver. These runs
 establish upstream behavior, including workflows still awaiting a port.
-See [the comparison and limits](../../COVERAGE.md#fresh-campfire) for
+See [the comparison and limits](../../docs/archive/COVERAGE-HISTORY.md#fresh-campfire) for
 the corresponding Go checks.

@@ -119,10 +119,12 @@ func TestInvalidCast(t *testing.T) {
 		r := span
 		r.Subtype = name
 		for path, build := range map[string]func() (string, []any, error){
-			"bind":   q.Project(bad).Build,
-			"range":  q.Where(r.Contains(2)).Build,
-			"key":    q.WhereKey([]string{"id"}, []arel.Argument{arg}).Build,
-			"batch":  func() (string, []any, error) { return q.MatchKeys([]string{"id"}, [][]arel.Argument{{arg}}) },
+			"bind":  q.Project(bad).Build,
+			"range": q.Where(r.Contains(2)).Build,
+			"key":   q.WhereAssociationKey("", []string{"id"}, []arel.Argument{arg}, []string{"id"}).Build,
+			"batch": func() (string, []any, error) {
+				return q.MatchKeysFor(arel.PostgreSQL, "", []string{"id"}, [][]arel.Argument{{arg}})
+			},
 			"column": arel.Delete[item]("", "items").Where(arel.Column[item, int32](name).NotIn()).Build,
 			"delete": arel.Delete[item]("", "items").Where(bad.NotIn()).Build,
 		} {

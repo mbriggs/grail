@@ -71,7 +71,7 @@ func TestSubscriberInverseScopeOrder(t *testing.T) {
 		{"clear", s.Product.Preload(p.Subscribers.Preload(s.Product, s.Product.None())), false},
 	} {
 		probe.calls = 0
-		owner, err := p.Preload(p.Subscribers.Preload(tc.path)).FirstPtr(ctx, probe)
+		owner, err := p.Preload(p.Subscribers.Preload(tc.path)).First(ctx, probe)
 		check(t, err)
 		if probe.calls != 2 || len(owner.Subscribers) != 1 {
 			t.Fatal(tc.name, probe.calls, owner)

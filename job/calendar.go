@@ -32,33 +32,14 @@ func normalizeSchedule(spec string) (string, error) {
 		}
 		fields = fields[1:]
 	}
-	phrase := strings.EqualFold(fields[0], "every") || strings.EqualFold(fields[0], "at")
-	fields, explicit := extractZone(fields, phrase)
-	if explicit != "" {
-		changed = true
+	if last := len(fields) - 1; last > 0 && zoneToken(fields[last]) {
 		if zone != "" {
 			return "", errors.New("job: multiple schedule time zones")
 		}
-		zone = explicit
-	}
-	if phrase {
-		for i, word := range fields {
-			if strings.EqualFold(word, "every") {
-				expandInterval(fields[i+1:])
-			}
-		}
+		zone, fields, changed = fields[last], fields[:last], true
 	}
 	spec = strings.Join(fields, " ")
-	if spec == "@noon" {
-		spec, changed = "0 12 * * *", true
-	} else if phrase {
-		cron, err := naturalCron(strings.ToLower(spec))
-		if err != nil {
-			return "", err
-		}
-		spec = cron
-		changed = true
-	} else if len(fields) == 5 || len(fields) == 6 {
+	if len(fields) == 5 || len(fields) == 6 {
 		if err := normalizeCronFields(fields); err != nil {
 			return "", fmt.Errorf("job: invalid schedule: %w", err)
 		}
@@ -76,29 +57,6 @@ func normalizeSchedule(spec string) (string, error) {
 		spec = "CRON_TZ=" + zone + " " + spec
 	}
 	return spec, nil
-}
-
-// A Fugit phrase can name a zone after either clause. Keep its spelling
-// intact before lowercasing the rest of the phrase. Cron accepts a suffix only.
-func extractZone(fields []string, phrase bool) ([]string, string) {
-	for i := len(fields) - 1; i > 0; i-- {
-		if i+1 < len(fields) && !(strings.EqualFold(fields[i+1], "at") || strings.EqualFold(fields[i+1], "every")) {
-			continue
-		}
-		if !zoneToken(fields[i]) {
-			if !phrase {
-				break
-			}
-			continue
-		}
-		zone := fields[i]
-		start := i
-		if phrase && (strings.EqualFold(fields[i-1], "in") || strings.EqualFold(fields[i-1], "on")) {
-			start--
-		}
-		return slices.Delete(fields, start, i+1), zone
-	}
-	return fields, ""
 }
 
 func zoneToken(s string) bool {
@@ -146,22 +104,7 @@ func scheduleZone(spec string) (string, *time.Location, error) {
 	return rest, time.FixedZone(zone, seconds), nil
 }
 
-// Resolve returns a task with the scheduler's default time zone applied.
-// Sync does this for static tasks. Resolve before Next or Schedule to use
-// the same default for previews and dynamic registrations.
-func (s Scheduler) Resolve(t Task) (Task, error) {
-	if t.spec == "" {
-		return Task{}, errors.New("job: empty task")
-	}
-	zone, err := s.defaultZone()
-	if err != nil {
-		return Task{}, err
-	}
-	return t.withZone(zone), nil
-}
-
-func (s Scheduler) defaultZone() (string, error) {
-	zone := s.TimeZone
+func defaultZone(zone string) (string, error) {
 	if zone == "" || zone == "UTC" {
 		return "", nil
 	}
@@ -189,111 +132,10 @@ var (
 	fixedZone      = regexp.MustCompile(`^[+-](?:(?:0[0-9]|1[0-3]):?(?:00|15|30|45)|14:?00)$`)
 	zoneName       = regexp.MustCompile(`^[A-Z][A-Za-z0-9+-]+$`)
 	zoneSuffix     = regexp.MustCompile(`^[A-Za-z_]+/[A-Za-z_]`)
-	intervalPhrase = regexp.MustCompile(`^(?:([1-9][0-9]*) ?)?(second|minute|hour|day|week|month|year)s?(?: from (second|minute|hour|day|month)s? ([0-9]+))?$`)
-	wallClock      = regexp.MustCompile(`^([0-9]{1,2})(?::([0-9]{2}))?$`)
-	monthlyPhrase  = regexp.MustCompile(`^(?:([1-9][0-9]*) ?)?months? on (days?|the) (.+)$`)
-	windowPhrase   = regexp.MustCompile(`^(.+?) from (.+?) to (.+)$`)
 	fullMonthRange = regexp.MustCompile(`(?i)^(?:\*|(?:0?1|jan)-(?:12|dec)(?:/0?1)?|(?:0?1|jan|\*)/0?1)$`)
 	fullDateRange  = regexp.MustCompile(`^(?:\*|0?1-31(?:/0?1)?|(?:0?1|\*)/0?1)$`)
 	cronRange      = regexp.MustCompile(`(?i)^([a-z]{3}|l(?:ast)?|-?[0-9]{1,2})(?:-([a-z]{3}|l(?:ast)?|-?[0-9]{1,2}))?(?:/([0-9]{1,2}))?$`)
-	weekdayRange   = regexp.MustCompile(`^([a-z]+)(?: *- *| to | through )([a-z]+)$`)
-	calendarSep    = regexp.MustCompile(` *, *(?:(?:and|or) )?| (?:and|or) `)
 )
-
-// Expand only the interval after "every", before folding case. Fugit
-// distinguishes minutes (m) from months (M), even in "at 9am every 3M".
-func expandInterval(fields []string) {
-	if len(fields) == 0 {
-		return
-	}
-	i := 0
-	suffix := strings.TrimLeft(fields[i], "0123456789")
-	if suffix == "" && i+1 < len(fields) {
-		i++
-		suffix = fields[i]
-	}
-	units := map[string]string{"s": "second", "sec": "second", "m": "minute", "min": "minute", "h": "hour", "d": "day", "M": "month"}
-	if unit := units[suffix]; unit != "" {
-		fields[i] = strings.TrimSuffix(fields[i], suffix) + unit
-	}
-}
-
-// Two "every" clauses can restrict a clock interval to selected weekdays.
-// Validate both clauses before compiling either. In particular, adding a
-// day-of-month field would change cron's weekday filter to an OR.
-func weekdayInterval(spec string) (clock, days string) {
-	body, ok := strings.CutPrefix(spec, "every ")
-	left, right, pair := strings.Cut(body, " every ")
-	if !ok || !pair {
-		return spec, "*"
-	}
-	days = cronWeekdays(left)
-	if days == "" {
-		days, right = cronWeekdays(right), left
-	}
-	base, _, _ := strings.Cut(right, " at ")
-	base, _, _ = strings.Cut(base, " from ")
-	if !clockInterval(intervalPhrase.FindStringSubmatch(base)) {
-		return "", ""
-	}
-	return "every " + right, days
-}
-
-func clockInterval(match []string) bool {
-	return match != nil && (match[2] == "minute" || match[2] == "hour")
-}
-
-func naturalCron(spec string) (string, error) {
-	invalid := fmt.Errorf("job: unsupported recurring schedule %q", spec)
-	// Protect the offset clause from the clock-time split below.
-	spec = strings.Replace(spec, " starting at ", " from ", 1)
-	spec, days := weekdayInterval(spec)
-	if days == "" {
-		return "", invalid
-	}
-	var period, at string
-	if when, ok := strings.CutPrefix(spec, "at "); ok {
-		at, period, _ = strings.Cut(when, " every ")
-	} else {
-		if strings.HasSuffix(spec, " at") {
-			return "", invalid
-		}
-		period, at, _ = strings.Cut(strings.TrimPrefix(spec, "every "), " at ")
-	}
-	if match := intervalPhrase.FindStringSubmatch(period); match != nil {
-		return intervalCron(match, at, days, invalid)
-	}
-	fields := []string{"0", "0", "*", "*", "*"}
-	if match := windowPhrase.FindStringSubmatch(period); match != nil {
-		return windowCron(match[1], match[2], match[3], at, days, invalid)
-	}
-	if ordinal, ok := strings.CutSuffix(period, " of the month"); ok {
-		// Fugit can silently drop later dates in this shorthand. Accept a
-		// single ordinal here and require "month on the ..." for lists.
-		fields[2] = ordinalDay(ordinal)
-		if fields[2] == "" {
-			return "", invalid
-		}
-		return applyCronTimes(fields, at, invalid)
-	}
-	if match := monthlyPhrase.FindStringSubmatch(period); match != nil {
-		step, err := cronStep(match[1], "month", "", invalid)
-		if err != nil {
-			return "", err
-		}
-		fields[3] = step
-		fields[2] = monthDays(match[3], match[2])
-		if fields[2] == "" || strings.HasPrefix(match[3], "the ") {
-			return "", invalid
-		}
-		return applyCronTimes(fields, at, invalid)
-	}
-	fields[4] = cronWeekdays(strings.TrimPrefix(period, "week on "))
-	if fields[4] == "" {
-		return "", invalid
-	}
-	return applyCronTimes(fields, at, invalid)
-}
 
 func numberedDay(s string) int {
 	if len(s) > 2 || strings.HasPrefix(s, "+") {
@@ -306,54 +148,6 @@ func numberedDay(s string) int {
 	return n
 }
 
-var ordinalWords = strings.Fields(`first second third fourth fifth sixth seventh eighth ninth tenth
-eleventh twelfth thirteenth fourteenth fifteenth sixteenth seventeenth eighteenth nineteenth twentieth
-twenty-first twenty-second twenty-third twenty-fourth twenty-fifth twenty-sixth twenty-seventh
-twenty-eighth twenty-ninth thirtieth thirty-first`)
-
-var ordinalNumbers = strings.Fields(`1st 2nd 3rd 4th 5th 6th 7th 8th 9th 10th
-11th 12th 13th 14th 15th 16th 17th 18th 19th 20th
-21st 22nd 23rd 24th 25th 26th 27th 28th 29th 30th 31st`)
-
-func monthDays(s, form string) string {
-	if form != "the" {
-		return calendarList(s, numberedDay)
-	}
-	days := calendarSep.Split(s, -1)
-	for i, part := range days {
-		days[i] = ordinalDay(part)
-		if days[i] == "" {
-			return ""
-		}
-	}
-	return strings.Join(days, ",")
-}
-
-func ordinalDay(s string) string {
-	s = strings.TrimPrefix(s, "the ")
-	if s == "last" {
-		return "-1"
-	}
-	for _, names := range [][]string{ordinalWords, ordinalNumbers} {
-		if i := slices.Index(names, s); i >= 0 {
-			return strconv.Itoa(i + 1)
-		}
-	}
-	return ""
-}
-
-func calendarList(s string, parse func(string) int) string {
-	var values []string
-	for _, name := range calendarSep.Split(s, -1) {
-		n := parse(name)
-		if n < 0 {
-			return ""
-		}
-		values = append(values, strconv.Itoa(n))
-	}
-	return strings.Join(values, ",")
-}
-
 func weekdayNumber(name string) int {
 	for i, day := range []string{"sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"} {
 		if name == day || name == day[:3] {
@@ -361,91 +155,6 @@ func weekdayNumber(name string) int {
 		}
 	}
 	return -1
-}
-
-func windowCron(period, start, end, at, days string, invalid error) (string, error) {
-	fields := []string{"0", "0", "*", "*", days}
-	match := intervalPhrase.FindStringSubmatch(period)
-	if first, last := weekdayNumber(start), weekdayNumber(end); first >= 0 && last >= 0 {
-		if days != "*" {
-			return "", invalid
-		}
-		fields[4] = weekdays.span(first, last, 1)
-		if match != nil && match[2] == "day" && (match[1] == "" || match[1] == "1") && match[3] == "" {
-			return applyCronTimes(fields, at, invalid)
-		}
-		// Stepped dates would be ORed with the weekdays in cron.
-		if !clockInterval(match) {
-			return "", invalid
-		}
-		return intervalCron(match, at, fields[4], invalid)
-	}
-	if period == "month" || period == "day" && ordinalDay(start) != "" {
-		first, last := ordinalDay(start), ordinalDay(end)
-		if first == "" || last == "" || first == "-1" && last != "-1" {
-			return "", invalid
-		}
-		fields[2] = monthDates.expand(first + "-" + last)
-		return applyCronTimes(fields, at, invalid)
-	}
-
-	first, startOK := windowHour(start)
-	last, endOK := windowHour(end)
-	if !startOK || !endOK || at != "" {
-		return "", invalid
-	}
-	if match != nil {
-		switch match[2] {
-		case "minute":
-			// Fugit excludes the closing hour for minutes and rejects
-			// a zero endpoint. Keep 24:00 distinct until after subtraction.
-			if last == 0 {
-				return "", invalid
-			}
-			last--
-			step, err := cronStep(match[1], "minute", "", invalid)
-			if err != nil {
-				return "", err
-			}
-			fields[0] = step
-		case "day", "hour":
-			if match[1] != "" && match[1] != "1" {
-				return "", invalid
-			}
-		default:
-			return "", invalid
-		}
-	} else {
-		fields[4] = cronWeekdays(period)
-		if fields[4] == "" {
-			return "", invalid
-		}
-	}
-	fields[1] = clockHours.expand(strconv.Itoa(first) + "-" + strconv.Itoa(last))
-	return strings.Join(fields, " "), nil
-}
-
-func windowHour(s string) (int, bool) {
-	if s == "24" || s == "24:00" {
-		return 24, true
-	}
-	h, m, ok := parseClock(s)
-	return h, ok && m == 0
-}
-
-func cronWeekdays(period string) string {
-	if period == "weekday" || period == "weekdays" {
-		return "1-5"
-	}
-	bounds := weekdayRange.FindStringSubmatch(period)
-	if bounds == nil {
-		return calendarList(period, weekdayNumber)
-	}
-	first, last := weekdayNumber(bounds[1]), weekdayNumber(bounds[2])
-	if first < 0 || last < 0 {
-		return ""
-	}
-	return weekdays.span(first, last, 1)
 }
 
 type cronBounds struct{ min, max int }
@@ -652,188 +361,6 @@ func normalizeCronFields(fields []string) error {
 		}
 	}
 	return compactMonths(fields)
-}
-
-func minuteOrSecond(s string) int {
-	n, err := strconv.ParseUint(s, 10, 8)
-	if err != nil || n > 59 {
-		return -1
-	}
-	return int(n)
-}
-
-func intervalCron(match []string, at, days string, invalid error) (string, error) {
-	if match[3] != "" && match[3] != match[2] {
-		return "", invalid
-	}
-	step, err := cronStep(match[1], match[2], match[4], invalid)
-	if err != nil {
-		return "", err
-	}
-	fields := []string{"0", "0", "*", "*", days}
-	switch match[2] {
-	case "second":
-		if at != "" {
-			return "", invalid
-		}
-		return step + " * * * * *", nil
-	case "minute", "hour":
-		// Both intervals can select positions in the next smaller unit.
-		// Only emit the sixth cron field when seconds are specified.
-		unit := "minute"
-		if match[2] == "minute" {
-			if at == "" {
-				return step + " * * * " + days, nil
-			}
-			unit = "second"
-			fields = []string{"0", "0", "*", "*", "*", days}
-		}
-		fields[1] = step
-		if at != "" {
-			name, values, _ := strings.Cut(at, " ")
-			name = strings.TrimSuffix(name, "s")
-			if name != unit && name != unit[:3] {
-				return "", invalid
-			}
-			fields[0] = calendarList(values, minuteOrSecond)
-			if fields[0] == "" {
-				return "", invalid
-			}
-		}
-		return strings.Join(fields, " "), nil
-	case "day":
-		fields[2] = step
-	case "week":
-		if step != "*" {
-			return "", invalid
-		}
-		fields[4] = "0"
-	case "month":
-		fields[2], fields[3] = "1", step
-	case "year":
-		if step != "*" {
-			return "", invalid
-		}
-		fields[2], fields[3] = "1", "1"
-	}
-	return applyCronTimes(fields, at, invalid)
-}
-
-func cronStep(n, unit, offset string, invalid error) (string, error) {
-	if n == "" {
-		n = "1"
-	}
-	if n == "1" && offset == "" {
-		return "*", nil
-	}
-	// Cron steps restart at each field boundary. Larger steps silently
-	// collapse to a single occurrence per cycle.
-	bounds := map[string]cronBounds{"second": {0, 59}, "minute": {0, 59}, "hour": clockHours, "day": monthDates, "month": months}
-	b, ok := bounds[unit]
-	step, err := strconv.Atoi(n)
-	if !ok || err != nil || step > b.max-b.min+1 {
-		return "", invalid
-	}
-	if offset == "" {
-		return "*/" + n, nil
-	}
-	first, err := strconv.Atoi(offset)
-	if err != nil || first < b.min || first > b.max {
-		return "", invalid
-	}
-	return b.span(first, b.max, step), nil
-}
-
-func applyCronTimes(fields []string, at string, invalid error) (string, error) {
-	if at == "" {
-		return strings.Join(fields, " "), nil
-	}
-	var err error
-	fields[0], fields[1], err = cronTimes(at, invalid)
-	if err != nil {
-		return "", err
-	}
-	return strings.Join(fields, " "), nil
-}
-
-func cronTimes(at string, invalid error) (string, string, error) {
-	var hours, minutes []string
-	seen := map[[2]int]bool{}
-	for _, value := range calendarSep.Split(at, -1) {
-		h, m, ok := parseClock(value)
-		if !ok {
-			return "", "", invalid
-		}
-		seen[[2]int{h, m}] = true
-		if hour := strconv.Itoa(h); !slices.Contains(hours, hour) {
-			hours = append(hours, hour)
-		}
-		if minute := strconv.Itoa(m); !slices.Contains(minutes, minute) {
-			minutes = append(minutes, minute)
-		}
-	}
-	// Cron combines every hour with every minute. Reject any combination
-	// that would enqueue extra occurrences.
-	if len(seen) != len(hours)*len(minutes) {
-		return "", "", errors.New("job: expression generates multiple cron schedules, use separate recurring tasks")
-	}
-	return strings.Join(minutes, ","), strings.Join(hours, ","), nil
-}
-
-var clockWords = strings.Fields(`zero one two three four five six seven eight nine
-ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen
-twenty twenty-one twenty-two twenty-three twenty-four twenty-five twenty-six twenty-seven twenty-eight twenty-nine
-thirty thirty-one thirty-two thirty-three thirty-four thirty-five thirty-six thirty-seven thirty-eight thirty-nine
-forty forty-one forty-two forty-three forty-four forty-five forty-six forty-seven forty-eight forty-nine
-fifty fifty-one fifty-two fifty-three fifty-four fifty-five fifty-six fifty-seven fifty-eight fifty-nine`)
-
-func clockReading(s string) (int, int, bool) {
-	if parts := wallClock.FindStringSubmatch(s); parts != nil {
-		h, _ := strconv.Atoi(parts[1])
-		m, _ := strconv.Atoi(parts[2])
-		return h, m, h <= 24 && m < 60
-	}
-	hour, minute, _ := strings.Cut(s, " ")
-	h := slices.Index(clockWords[:13], hour)
-	switch hour {
-	case "oh":
-		h = 0
-		minute = strings.TrimPrefix(minute, "dark ")
-	case "midnight":
-		h = 0
-	case "noon":
-		h = 12
-	}
-	m := slices.Index(clockWords, minute)
-	if minute == "" || minute == "o'clock" || minute == "hundred" {
-		m = 0
-	}
-	return h, m, h >= 0 && m >= 0
-}
-
-func parseClock(s string) (int, int, bool) {
-	for _, suffix := range []string{"am", "pm", " noon", " midday", " midnight"} {
-		reading, ok := strings.CutSuffix(s, suffix)
-		if !ok {
-			continue
-		}
-		h, m, valid := clockReading(strings.TrimSpace(reading))
-		if !valid || h < 1 || h > 12 || strings.HasPrefix(reading, "noon") {
-			return 0, 0, false
-		}
-		switch suffix {
-		case "am":
-			return h % 12, m, true
-		case "pm":
-			return h%12 + 12, m, true
-		case " midnight":
-			return 0, m, h == 12
-		default:
-			return 12, m, h == 12
-		}
-	}
-	h, m, ok := clockReading(s)
-	return h % 24, m, ok
 }
 
 // Evaluate wall time within one constant-offset interval at a time. Stepping

@@ -25,7 +25,10 @@ type distribution struct {
 
 // NewSharded copies the configuration. Each database needs its own cache
 // migrations. Apply revisions to the resulting view.
-func NewSharded[S Postgres | SQLite](stores map[string]S) (Sharded, error) {
+func NewSharded[S interface {
+	backendStore
+	shard() (string, version, bool)
+}](stores map[string]S) (Sharded, error) {
 	if len(stores) == 0 || len(stores) > tableSize {
 		return Sharded{}, fmt.Errorf("cache: expected 1 to %d shards", tableSize)
 	}
@@ -35,16 +38,8 @@ func NewSharded[S Postgres | SQLite](stores map[string]S) (Sharded, error) {
 		if name == "" {
 			return Sharded{}, errors.New("cache: empty shard name")
 		}
-		var store backendStore
-		var ns string
-		var revision version
-		var missing bool
-		switch p := any(stores[name]).(type) {
-		case Postgres:
-			store, ns, revision, missing = p, p.Namespace, p.version, isNil(p.DB)
-		case SQLite:
-			store, ns, revision, missing = p, p.Namespace, p.version, p.DB == nil
-		}
+		store := stores[name]
+		ns, revision, missing := store.shard()
 		if missing {
 			return Sharded{}, fmt.Errorf("cache: missing database for shard %q", name)
 		}
@@ -208,3 +203,5 @@ func (s Sharded) publish(ctx context.Context, key, token string, data []byte, wr
 	published, err := s.backend(i).publish(ctx, key, token, data, write)
 	return published, s.wrap(i, err)
 }
+
+func (p SQLite) shard() (string, version, bool) { return p.Namespace, p.version, p.DB == nil }

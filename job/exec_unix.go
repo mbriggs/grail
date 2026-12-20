@@ -17,32 +17,23 @@ import (
 	"sync"
 	"syscall"
 	"time"
-
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 const childEnv = "GRAIL_JOB_CHILD"
 
-// Run owns INT, TERM and QUIT in a standalone worker command. Cancellation,
-// INT and TERM drain the children. QUIT immediately kills them. A child that
-// exits while the supervisor is running is reaped before its replacement starts.
-func (s ExecSupervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...Process) error {
-	return s.runExec(ctx, processStore{pg: db}, children)
-}
-
 // RunSQLite re-executes one child per service. Each invocation must open
 // the same SQLite file. The parent synchronizes static tasks before launch.
 func (s ExecSupervisor) RunSQLite(ctx context.Context, db *sql.DB, children ...Process) error {
-	return s.runExec(ctx, processStore{lite: db}, children)
+	return s.runExec(ctx, sqliteProcesses{db}, children)
 }
 
 func (s ExecSupervisor) runExec(ctx context.Context, db processStore, children []Process) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if db.pg == nil && db.lite == nil {
+	if db.missing() {
 		return errors.New("job: missing supervisor database")
 	}
-	scheduler, err := s.settings(db.lite != nil, children)
+	scheduler, err := s.settings(db.sqlite(), children)
 	if err != nil {
 		return err
 	}
@@ -76,43 +67,6 @@ func (s ExecSupervisor) runExec(ctx context.Context, db processStore, children [
 	life.stop(ctx)
 	wg.Wait()
 	return nil
-}
-
-func (db processStore) prepareChildren(ctx context.Context, children []Process, scheduler *Scheduler) error {
-	if db.pg != nil {
-		if _, err := db.pg.Exec(ctx, "SELECT 1 FROM grail_jobs.processes LIMIT 0"); err != nil {
-			return err
-		}
-		if scheduler != nil {
-			return scheduler.Sync(ctx, db.pg)
-		}
-		return nil
-	}
-	var path string
-	if err := db.lite.QueryRowContext(ctx, "SELECT file FROM pragma_database_list WHERE name='main'").Scan(&path); err != nil {
-		return err
-	}
-	if path == "" {
-		return errors.New("job: SQLite child processes require a file-backed database")
-	}
-	if _, err := db.lite.ExecContext(ctx, "SELECT 1 FROM grail_jobs_processes LIMIT 0"); err != nil {
-		return err
-	}
-	for _, p := range children {
-		if p.sqlite != nil && p.sqlite.Sync != nil {
-			return p.sqlite.sync(ctx, db.lite)
-		}
-	}
-	return nil
-}
-
-func (db processStore) reap(ctx context.Context, group, name string, pid int) error {
-	if db.lite != nil {
-		_, err := db.lite.ExecContext(ctx, "DELETE FROM grail_jobs_processes WHERE supervisor=? AND name=? AND pid=?", group, name, pid)
-		return err
-	}
-	_, err := db.pg.Exec(ctx, "DELETE FROM grail_jobs.processes WHERE supervisor=$1 AND name=$2 AND pid=$3", group, name, pid)
-	return err
 }
 
 func (s ExecSupervisor) runChild(ctx context.Context, db processStore, children []Process, marker string) error {
@@ -303,7 +257,7 @@ func (s ExecSupervisor) CheckSQLite(children ...Process) error {
 	return err
 }
 
-func (s *ExecSupervisor) settings(lite bool, children []Process) (*Scheduler, error) {
+func (s *ExecSupervisor) settings(lite bool, children []Process) (scheduleConfig, error) {
 	if s.BootTimeout == 0 {
 		s.BootTimeout = 5 * time.Minute
 	}

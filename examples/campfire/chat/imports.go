@@ -21,7 +21,7 @@ func recentImports() sqlite.Relation[ImportRun] {
 
 // RunningImport returns the administrator's redirect destination, or nil.
 func RunningImport(ctx context.Context, db sqlite.DB) (*ImportRun, error) {
-	r, err := recentImports().Where(ImportRuns.Status.In("pending", "processing")).LastPtr(ctx, db)
+	r, err := recentImports().Where(ImportRuns.Status.In("pending", "processing")).Last(ctx, db)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}

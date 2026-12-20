@@ -26,7 +26,11 @@ const restocks job.Queue[restock] = "stockroom.restock"
 
 func (e *restock) resolve(ctx context.Context, db record.DB) error {
 	return e.Subscriber.Load(ctx, db, func(ctx context.Context, db record.DB, id int64) (Subscriber, error) {
-		return Subscribers.Where(Subscribers.ID.Eq(id), Subscribers.ProductID.Eq(e.ProductID)).ForShare().First(ctx, db)
+		sub, err := Subscribers.Where(Subscribers.ID.Eq(id), Subscribers.ProductID.Eq(e.ProductID)).ForShare().First(ctx, db)
+		if err != nil {
+			return Subscriber{}, err
+		}
+		return *sub, nil
 	})
 }
 
@@ -93,7 +97,7 @@ func failureNotice(ctx context.Context, b job.BatchNotification[restockFailure])
 }
 
 func (p Product) enqueueRestocks(ctx context.Context, tx pgx.Tx) error {
-	subscribers := Products.Subscribers.For(p)
+	subscribers := Products.Subscribers.For(&p)
 	anySubscribers, err := subscribers.Exists(ctx, tx)
 	if err != nil || !anySubscribers {
 		return err

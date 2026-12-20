@@ -25,8 +25,8 @@ if [ "$#" -eq 0 ]; then
     go build -o "$tmp/crap" ./tools/crap
 
     failed=0
-    go test -json -shuffle=on -race -count=1 -parallel=6 -covermode=atomic -coverpkg=./... \
-        -coverprofile="$tmp/main.out" ./... >"$tmp/events" || failed=1
+    go test -json -shuffle=on -race -count=1 -parallel=6 -covermode=atomic -coverpkg=github.com/mbriggs/grail/... \
+        -coverprofile="$tmp/main.out" github.com/mbriggs/grail/... >"$tmp/events" || failed=1
 
     set --
     if [ -n "${GRAIL_VERIFY_REQUIRED:-}" ]; then
@@ -39,10 +39,10 @@ if [ "$#" -eq 0 ]; then
     if [ "$failed" -ne 0 ]; then
         exit 1
     fi
-    "$tmp/crap" $mode --zero-baseline tools/crap/zero.txt --coverprofile "$tmp/main.out"
+    "$tmp/crap" $mode --include-nested --zero-baseline tools/crap/zero.txt --coverprofile "$tmp/main.out"
     exit 0
 elif [ "$#" -ne 2 ] || [ "$1" != --coverprofile ]; then
     echo 'usage: bin/crap [--report|--zero-cov] [--coverprofile PROFILE]' >&2
     exit 2
 fi
-go run ./tools/crap $mode --zero-baseline tools/crap/zero.txt "$@"
+go run ./tools/crap $mode --include-nested --zero-baseline tools/crap/zero.txt "$@"

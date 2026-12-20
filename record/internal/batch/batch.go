@@ -167,7 +167,7 @@ func Run[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s *Schem
 	if visit == nil || opts.UseRanges {
 		return errors.New("record: loaded batches require a visitor and do not accept UseRanges")
 	}
-	return walk(ctx, q, d, s, opts, loaded, func(page arel.Select[*T], parts []part[T], _ int) (int, []any, error) {
+	return walk(ctx, q, d, s, opts, loaded, func(page arel.Select[*T], parts []part[T], _, _ int) (int, []any, error) {
 		cursor := make([]arel.Term[*T], len(parts))
 		for i, p := range parts {
 			cursor[i] = p.expr
@@ -194,14 +194,14 @@ func Run[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s *Schem
 
 // walk owns the bounds, ordering, total limit and first-page offset for
 // both loaded records and relation-valued batches.
-func walk[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s *Schema[T], opts Options[T], kind pageKind, step func(arel.Select[*T], []part[T], int) (int, []any, error)) error {
+func walk[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s *Schema[T], opts Options[T], kind pageKind, step func(arel.Select[*T], []part[T], int, int) (int, []any, error)) error {
 	if opts.Size < 0 {
 		return errors.New("record: negative batch size")
 	}
 	if opts.Size == 0 {
 		opts.Size = defaultSize
 	}
-	remaining, err := q.BatchScope()
+	q, remaining, offset, err := q.BatchScope()
 	if err != nil {
 		return err
 	}
@@ -241,16 +241,14 @@ func walk[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s *Sche
 	if err != nil {
 		return err
 	}
-	_, noOffset := q.BatchEndpoint(1)
-	if noOffset {
-		q = q.WithoutOffset()
-	}
-	opts.Size, err = kind.pageSize(opts.Size, len(parts), ParameterLimit(d)-len(args), remaining, endpoints, !noOffset)
+	opts.Size, err = kind.pageSize(opts.Size, len(parts), ParameterLimit(d)-len(args), remaining, endpoints, offset != 0)
 	if err != nil {
 		return err
 	}
 	page := q
-	base := q.WithoutOffset()
+	if offset != 0 {
+		page = page.Offset(offset)
+	}
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -259,7 +257,7 @@ func walk[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s *Sche
 		if remaining > 0 {
 			n = min(n, remaining)
 		}
-		count, last, err := step(page.Limit(n), parts, n)
+		count, last, err := step(page.Limit(n), parts, n, offset)
 		if err != nil {
 			return err
 		}
@@ -269,7 +267,8 @@ func walk[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s *Sche
 		if remaining > 0 {
 			remaining -= count
 		}
-		page = base.Where(base.BatchBound(last, false, false))
+		offset = 0
+		page = q.Where(q.BatchBound(last, false, false))
 	}
 	return nil
 }

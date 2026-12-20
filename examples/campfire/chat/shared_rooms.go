@@ -220,7 +220,7 @@ func directory(ctx context.Context, db sqlite.DB, user int64, order string) ([]D
 }
 
 func SharedRoom(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
-	return accessibleRoom(user, id).Where(Rooms.Type.In(Open, Closed)).Take(ctx, db)
+	return loadRoom(ctx, db, accessibleRoom(user, id).Where(Rooms.Type.In(Open, Closed)))
 }
 
 type RoomChange struct {
@@ -273,7 +273,7 @@ func (change RoomChange) directFor(ctx context.Context, db sqlite.DB, user int64
  GROUP BY r.id HAVING count(*)=(SELECT count(*) FROM wanted)
  AND count(*) FILTER (WHERE m.user_id IN (SELECT id FROM eligible))=count(*) ORDER BY r.id LIMIT 1`,
 	}, sqlite.JSON(change.Users), user)
-	return Rooms.Where(Rooms.ID.Expr().EqExpr(id)).Take(ctx, db)
+	return loadRoom(ctx, db, Rooms.Where(Rooms.ID.Expr().EqExpr(id)))
 }
 
 func (change RoomChange) write(ctx context.Context, tx *sqlite.Tx, user, id int64) (Room, error) {

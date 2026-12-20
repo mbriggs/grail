@@ -4,7 +4,7 @@ import (
  "context"
  <%if .Dates%>"time"<%end%>
 
- <%if .SQLite%><%if .LockType%>"github.com/mbriggs/grail/record"<%end%>
+ <%if .SQLite%><%if .LockType%>record "github.com/mbriggs/grail/record/core"<%end%>
  "github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
  "github.com/mbriggs/grail/record"<%end%>
  "github.com/mbriggs/grail/model"
@@ -41,8 +41,8 @@ func (in <%.Model%>Input) SaveTx(ctx context.Context,tx <%template "inputTx" .%>
  if err!=nil{return <%.Model%>{},err}
  <%if .LockType%>if row.LockVersion!=version{return <%.Model%>{},record.ErrStale}
  <%end%><%range .Fields%>row.<%.Name%>=in.<%.Name%>
- <%end%>if !<%.Relation%>.Changes(row).Any(){return row,nil}
- return <%.Relation%>.Save(ctx,tx,row)
+ <%end%>if !<%.Relation%>.Changes(*row).Any(){return *row,nil}
+ return <%.Relation%>.Save(ctx,tx,*row)
  <%if not .References%>})<%end%>
 }
 

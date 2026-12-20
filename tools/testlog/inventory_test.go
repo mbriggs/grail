@@ -42,7 +42,7 @@ func TestVerificationInventory(t *testing.T) {
 	checkCampfireCutover(t, "campfire.txt", 68, required)
 	references := make(map[string]bool)
 
-	list := exec.CommandContext(t.Context(), "go", "list", "-json=Dir,ImportPath,Imports,Deps,TestGoFiles,XTestGoFiles", "./...")
+	list := exec.CommandContext(t.Context(), "go", "list", "-json=Dir,ImportPath,Imports,Deps,TestGoFiles,XTestGoFiles", "github.com/mbriggs/grail/...")
 	list.Dir = "../.."
 	list.Stderr = os.Stderr
 	out, err := list.Output()

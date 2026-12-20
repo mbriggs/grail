@@ -5,34 +5,17 @@ import (
 	"errors"
 	"net/mail"
 	"strings"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/record/sqlite"
 )
-
-// BounceWith rejects a message and requests one transactional notification.
-// Return this error from a Router handler. Pass durable identifiers so the
-// worker can authorize its recipient independently of the incoming headers.
-// Automatic messages and delivery reports bounce without a notification.
-func BounceWith[T any](queue job.Queue[T], value T) error {
-	if queue == "" || string(queue) == string(route) {
-		return errors.New("mailbox: invalid notification queue")
-	}
-	return &bounceReply{enqueue: func(ctx context.Context, tx pgx.Tx) error {
-		return queue.Enqueue(ctx, tx, value)
-	}}
-}
 
 var errReplyEngine = errors.New("mailbox: notification queue uses a different database engine")
 
-type bounceReply struct {
-	enqueueSQLite func(context.Context, *sqlite.Tx) error
-	enqueue       func(context.Context, pgx.Tx) error
+type bounceReply[Tx any] struct {
+	enqueue func(context.Context, Tx) error
 }
 
-func (*bounceReply) Error() string { return ErrBounce.Error() }
-func (*bounceReply) Unwrap() error { return ErrBounce }
+func (*bounceReply[Tx]) notification() {}
+func (*bounceReply[Tx]) Error() string { return ErrBounce.Error() }
+func (*bounceReply[Tx]) Unwrap() error { return ErrBounce }
 
 // Check the original headers before the handler can edit them. Ambiguous
 // auto-response markers suppress replies. They never grant permission.

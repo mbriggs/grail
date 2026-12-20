@@ -140,9 +140,9 @@ func connectedPackages(t *testing.T, sqlite bool) {
 		if out, err := run(); err != nil || !bytes.Contains(out, []byte("--- PASS: TestRoster ")) || bytes.Contains(out, []byte("--- SKIP:")) {
 			t.Fatalf("split=%t: %v\n%s", split, err, out)
 		}
-		write("roster_test.go", append(src, []byte("\nvar _ = rooms.Rooms.Memberships.For("+owner+".User{})\n")...))
+		write("roster_test.go", append(src, []byte("\nvar _ = rooms.Rooms.Memberships.For(&"+owner+".User{})\n")...))
 		out, err := run()
-		if err == nil || !bytes.Contains(out, []byte("cannot use "+owner+".User{}")) || !bytes.Contains(out, []byte("as rooms.Room value")) {
+		if err == nil || !bytes.Contains(out, []byte("cannot use &"+owner+".User{}")) || !bytes.Contains(out, []byte("as *rooms.Room value")) {
 			t.Fatalf("wrong owner: %v\n%s", err, out)
 		}
 		write("roster_test.go", src)

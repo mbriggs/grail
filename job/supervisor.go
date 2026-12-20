@@ -3,7 +3,6 @@ package job
 import (
 	"context"
 	"crypto/rand"
-	"database/sql"
 	"errors"
 	"fmt"
 	"os"
@@ -12,10 +11,6 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
-
-	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/mbriggs/grail/record"
 )
 
 // ErrRegistrationLost marks an expired heartbeat or a missing registration.
@@ -27,23 +22,15 @@ type Process struct {
 	name, kind  string
 	concurrency int
 	validate    func() error
-	serve       func(context.Context, *pgxpool.Pool) error
-	scheduler   *Scheduler // Static tasks are synchronized with group registration.
+	serve       func(context.Context, processStore) error
+	schedule    scheduleConfig
 	dispatcher  *DispatcherStatus
 	sqlite      *SQLiteService
 }
 
 func (w Worker) Process(name string) Process {
 	return Process{name: name, kind: "worker", concurrency: max(1, w.Concurrency), validate: w.Check,
-		serve: func(ctx context.Context, _ *pgxpool.Pool) error { return w.Run(ctx) }}
-}
-
-func (s Scheduler) Process(name string) Process {
-	config := s
-	s.Static = nil
-	return Process{name: name, kind: "scheduler", concurrency: max(1, s.Concurrency), scheduler: &config,
-		validate: config.Check,
-		serve:    func(ctx context.Context, db *pgxpool.Pool) error { return s.Run(ctx, db) }}
+		serve: func(ctx context.Context, _ processStore) error { return w.Run(ctx) }}
 }
 
 // Supervisor runs processes in goroutines. OnError may run concurrently.
@@ -64,31 +51,6 @@ type ProcessStatus struct {
 	Dispatcher                        *DispatcherStatus `json:",omitempty"`
 }
 
-// Processes returns a database-time snapshot. Active counts attempts in progress
-// at the last heartbeat. Expired registrations remain visible until pruned.
-func Processes(ctx context.Context, db record.DB) ([]ProcessStatus, error) {
-	rows, err := db.Query(ctx, `SELECT id,supervisor,name,kind,hostname,pid,concurrency,active,
- started_at,heartbeat_at,expires_at,expires_at<=statement_timestamp(),to_jsonb(p)->'dispatcher' FROM grail_jobs.processes p ORDER BY id`)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowToStructByPos[ProcessStatus])
-}
-
-// PruneProcesses removes one page of stale registrations. Claims are fenced
-// separately by their own tokens and deadlines.
-func PruneProcesses(ctx context.Context, db record.Execer, size int) (int64, error) {
-	if size <= 0 {
-		return 0, errors.New("job: expected a positive prune size")
-	}
-	tag, err := db.Exec(ctx, `DELETE FROM grail_jobs.processes WHERE id IN (
- SELECT id FROM grail_jobs.processes WHERE expires_at<=statement_timestamp()
- ORDER BY expires_at,id LIMIT $1 FOR UPDATE SKIP LOCKED)`, size)
-	n := tag.RowsAffected()
-	observer(ctx).emit(ctx, Event{Kind: ProcessesPruned, Affected: n, Err: err})
-	return n, err
-}
-
 type registration struct {
 	name   string
 	group  string
@@ -99,24 +61,17 @@ type registration struct {
 }
 type registrationKey struct{}
 
-func (s Supervisor) register(ctx context.Context, db queryRow, p Process, group, host string) (*registration, error) {
-	r := &registration{name: p.name, last: time.Now()}
-	// Worker-only installations can migrate independently of dispatcher rollout.
-	const insert = `INSERT INTO grail_jobs.processes(supervisor,name,kind,hostname,pid,concurrency,expires_at`
-	const values = `) VALUES($1,$2,$3,$4,$5,$6,statement_timestamp()+$7::interval`
-	args := []any{group, p.name, p.kind, host, os.Getpid(), p.concurrency, s.Timeout}
-	query := insert + values + ") RETURNING id"
-	if p.dispatcher != nil {
-		query = insert + ",dispatcher" + values + ",$8) RETURNING id"
-		args = append(args, p.dispatcher)
-	}
-	err := db.QueryRow(ctx, query, args...).Scan(&r.id)
-	return r, err
-}
-
-type processStore struct {
-	pg   *pgxpool.Pool
-	lite *sql.DB
+type scheduleConfig interface{ Check() error }
+type processStore interface {
+	sqlite() bool
+	missing() bool
+	registerGroup(context.Context, Supervisor, []Process, scheduleConfig, string, string, []*registration) error
+	registerOne(context.Context, Supervisor, Process, string, string) (*registration, error)
+	prune(context.Context, int) (int64, error)
+	remove(context.Context, *registration) error
+	renew(context.Context, *registration, time.Duration) error
+	prepareChildren(context.Context, []Process, scheduleConfig) error
+	reap(context.Context, string, string, int) error
 }
 
 // Check validates a PostgreSQL process group without opening a database,
@@ -134,7 +89,7 @@ func (s Supervisor) CheckSQLite(children ...Process) error {
 	return err
 }
 
-func (s *Supervisor) configure(lite bool, children []Process) (*Scheduler, error) {
+func (s *Supervisor) configure(lite bool, children []Process) (scheduleConfig, error) {
 	if s.Heartbeat == 0 {
 		s.Heartbeat = time.Minute
 	}
@@ -152,7 +107,7 @@ func (s *Supervisor) configure(lite bool, children []Process) (*Scheduler, error
 	}
 	s.OnError = errorHandler("supervisor", s.OnError)
 	names := map[string]bool{}
-	var scheduler *Scheduler
+	var scheduler scheduleConfig
 	var scheduled bool
 	for _, p := range children {
 		if strings.TrimSpace(p.name) == "" || !validText(p.name) || names[p.name] {
@@ -170,23 +125,17 @@ func (s *Supervisor) configure(lite bool, children []Process) (*Scheduler, error
 				return nil, errors.New("job: expected at most one scheduler")
 			}
 			scheduled = true
-			scheduler = p.scheduler
+			scheduler = p.schedule
 		}
 	}
 	return scheduler, nil
 }
 
-// Run validates and registers the entire group before launching any child.
-// Cancellation stops new work and waits for all children to drain.
-func (s Supervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...Process) error {
-	return s.run(ctx, processStore{pg: db}, children)
-}
-
 func (s Supervisor) run(ctx context.Context, db processStore, children []Process) error {
-	if db.pg == nil && db.lite == nil {
+	if db.missing() {
 		return errors.New("job: missing supervisor database")
 	}
-	scheduler, err := s.configure(db.lite != nil, children)
+	scheduler, err := s.configure(db.sqlite(), children)
 	if err != nil {
 		return err
 	}
@@ -197,25 +146,7 @@ func (s Supervisor) run(ctx context.Context, db processStore, children []Process
 	group := rand.Text()
 	registrations := make([]*registration, len(children))
 	startup := operationContext(ctx)
-	if db.lite != nil {
-		err = s.registerSQLiteGroup(startup, db.lite, children, group, host, registrations)
-	} else {
-		err = pgx.BeginFunc(startup, db.pg, func(tx pgx.Tx) error {
-			if scheduler != nil {
-				if err := scheduler.Sync(startup, tx); err != nil {
-					return err
-				}
-			}
-			for i, p := range children {
-				r, err := s.register(startup, tx, p, group, host)
-				if err != nil {
-					return err
-				}
-				registrations[i] = r
-			}
-			return nil
-		})
-	}
+	err = db.registerGroup(startup, s, children, scheduler, group, host, registrations)
 	if err != nil {
 		threadError(startup, "startup", Event{Err: err})
 		return err
@@ -237,13 +168,7 @@ func (s Supervisor) maintain(ctx context.Context, db processStore) {
 	defer ticker.Stop()
 	for ctx.Err() == nil {
 		prune, cancel := context.WithTimeout(ctx, min(s.Heartbeat, 5*time.Second))
-		var n int64
-		var err error
-		if db.lite != nil {
-			n, err = PruneSQLiteProcesses(prune, db.lite, 50)
-		} else {
-			n, err = PruneProcesses(prune, db.pg, 50)
-		}
+		n, err := db.prune(prune, 50)
 		cancel()
 		if err != nil && ctx.Err() == nil {
 			threadError(operationContext(ctx), "prune", Event{Err: err})
@@ -260,10 +185,7 @@ func (s Supervisor) maintain(ctx context.Context, db processStore) {
 }
 
 func (s Supervisor) registerOne(ctx context.Context, db processStore, p Process, group, host string) (*registration, error) {
-	if db.lite != nil {
-		return s.registerSQLite(ctx, db.lite, p, group, host)
-	}
-	return s.register(ctx, db.pg, p, group, host)
+	return db.registerOne(ctx, s, p, group, host)
 }
 
 func (s Supervisor) supervise(ctx context.Context, db processStore, p Process, group, host string, r *registration) {
@@ -324,12 +246,7 @@ func (s Supervisor) runOnce(ctx context.Context, db processStore, p Process, r *
 	}
 	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), min(5*time.Second, s.Timeout))
 	defer cancel()
-	var removeErr error
-	if db.lite != nil {
-		_, removeErr = db.lite.ExecContext(cleanup, "DELETE FROM grail_jobs_processes WHERE id=? AND supervisor=?", r.id, r.group)
-	} else {
-		_, removeErr = db.pg.Exec(cleanup, "DELETE FROM grail_jobs.processes WHERE id=$1", r.id)
-	}
+	removeErr := db.remove(cleanup, r)
 	if removeErr != nil {
 		threadError(operationContext(context.WithoutCancel(ctx)), "deregister", Event{ProcessName: p.name, Err: removeErr})
 		s.OnError(removeErr)
@@ -348,10 +265,7 @@ func (p Process) run(ctx context.Context, db processStore) (err error) {
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
-	if p.sqlite != nil {
-		return p.sqlite.loop(ctx, db.lite)
-	}
-	return p.serve(ctx, db.pg)
+	return p.serve(ctx, db)
 }
 
 func (s Supervisor) monitor(ctx context.Context, db processStore, r *registration) error {
@@ -371,12 +285,7 @@ func (s Supervisor) monitor(ctx context.Context, db processStore, r *registratio
 			return ErrRegistrationLost
 		}
 		beat, cancel := context.WithTimeout(ctx, min(s.Heartbeat, time.Until(deadline)))
-		var err error
-		if db.lite != nil {
-			err = r.renewSQLite(beat, db.lite, s.Timeout)
-		} else {
-			err = r.renew(beat, db.pg, s.Timeout)
-		}
+		err := db.renew(beat, r, s.Timeout)
 		cancel()
 		if errors.Is(err, ErrRegistrationLost) {
 			return err
@@ -394,18 +303,4 @@ func (s Supervisor) monitor(ctx context.Context, db processStore, r *registratio
 		}
 		r.last = started
 	}
-}
-
-func (r *registration) renew(ctx context.Context, db record.Execer, timeout time.Duration) error {
-	// As with a job lease, check expiry after any row lock wait.
-	tag, err := db.Exec(ctx, `WITH locked AS MATERIALIZED (
- SELECT expires_at FROM grail_jobs.processes WHERE id=$1 FOR NO KEY UPDATE
-)
-UPDATE grail_jobs.processes SET heartbeat_at=statement_timestamp(),
- expires_at=statement_timestamp()+$2::interval,active=$3
- WHERE id=$1 AND (SELECT expires_at>clock_timestamp() FROM locked)`, r.id, timeout, r.active.Load())
-	if err == nil && tag.RowsAffected() != 1 {
-		return ErrRegistrationLost
-	}
-	return err
 }

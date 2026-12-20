@@ -38,7 +38,7 @@ func TestOwnedMessage(t *testing.T) {
 		q := record.From[ownedMessage]("", "messages")
 		edge := record.NewAssociation("room.messages", q, fk, key, attach).WithParentKeys(keys)
 		store := record.NewStore[ownedMessage]("", "messages", keys, fields, nil).WithLockVersion()
-		exerciseOwner[record.DB](t, db, store, edge.For(roomOwner{1}), func(ctx context.Context) {
+		exerciseOwner[record.DB](t, db, store, edge.For(&roomOwner{1}), func(ctx context.Context) {
 			if _, err := db.Exec(ctx, "UPDATE messages SET room_id=2"); err != nil {
 				t.Fatal(err)
 			}
@@ -56,7 +56,7 @@ func TestOwnedMessage(t *testing.T) {
 		q := sqlite.From("", "messages", []string{"id", "room_id", "body", "lock_version"}, func(m *ownedMessage) []any { return []any{&m.ID, &m.RoomID, &m.Body, &m.LockVersion} })
 		edge := sqlite.NewAssociation("room.messages", q, fk, key, attach).WithParent("rooms", keys)
 		store := sqlite.NewStore("", "messages", keys, fields, nil, q).WithLockVersion()
-		exerciseOwner[sqlite.DB](t, db, store, edge.For(roomOwner{1}), func(ctx context.Context) {
+		exerciseOwner[sqlite.DB](t, db, store, edge.For(&roomOwner{1}), func(ctx context.Context) {
 			if _, err := db.ExecContext(ctx, "UPDATE messages SET room_id=2"); err != nil {
 				t.Fatal(err)
 			}

@@ -6,7 +6,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/mbriggs/grail/record"
+	record "github.com/mbriggs/grail/record/core"
 )
 
 // A scope is a full field prefix, never a record ID or a slice offset.

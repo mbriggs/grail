@@ -73,7 +73,7 @@ if [ "$mode" = fuzz ]; then
 
     targets="$tmp/fuzz-targets"
     go build -o "$tmp/testlog" ./tools/testlog
-    if ! go test -vet=off -json -list '^Fuzz' ./... >"$tmp/list.events"; then
+    if ! go test -vet=off -json -list '^Fuzz' github.com/mbriggs/grail/... >"$tmp/list.events"; then
         "$tmp/testlog" <"$tmp/list.events" || true
         exit 1
     fi
@@ -134,12 +134,14 @@ fi
 
 # Populate the file proxy used by the isolated shop with verified dependencies.
 if [ "$mode" != fast ]; then
-    go mod tidy -diff
+    for mod in go.mod examples/*/go.mod; do
+        (cd "$(dirname "$mod")" && GOWORK=off go mod tidy -diff && GOWORK=off go mod verify)
+    done
 fi
 
 # Start static vet checks before initializing PostgreSQL so they finish during cluster boot.
 if [ "$mode" = full ]; then
-    go vet ./... >"$tmp/vet.log" 2>&1 &
+    go vet github.com/mbriggs/grail/... >"$tmp/vet.log" 2>&1 &
     pid_vet=$!
 fi
 
@@ -220,7 +222,7 @@ if [ "$mode" = external ]; then
         echo "note: GRAIL_PLAYWRIGHT unset; excluding browser tests" >&2
         set -- -skip '^Test(Browser|LiveBrowsers)'
     fi
-    if ! go test -json -race -shuffle=on -parallel=6 -count="$repeat" "$@" ./... >"$tmp/ext.events"; then
+    if ! go test -json -race -shuffle=on -parallel=6 -count="$repeat" "$@" github.com/mbriggs/grail/... >"$tmp/ext.events"; then
         "$tmp/testlog" -external -repeat "$repeat" -require "$required" <"$tmp/ext.events" || true
         exit 1
     fi

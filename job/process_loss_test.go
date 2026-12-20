@@ -62,7 +62,7 @@ func TestSolidQueueCheck(t *testing.T) {
 	results := []bool{s.Check(w.Process("labels")) == nil, s.Check() == nil}
 	w.Concurrency = 50
 	results = append(results, s.Check(w.Process("labels")) == nil)
-	for _, spec := range []string{"every day at 9am", "not a schedule"} {
+	for _, spec := range []string{"0 9 * * *", "not a schedule"} {
 		task, err := Recurring("daily", spec, Queue[int]("labels"), 7, Options{})
 		results = append(results, err == nil && s.Check(Scheduler{Static: []Task{task}}.Process("clock")) == nil)
 	}

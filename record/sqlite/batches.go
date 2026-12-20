@@ -6,15 +6,15 @@ import (
 	"slices"
 
 	"github.com/mbriggs/grail/arel"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/internal/batch"
 )
 
 // WithBatchSchema attaches immutable cursor metadata supplied by recordgen.
-func (q Relation[T]) WithBatchSchema(s *record.BatchSchema[T]) Relation[T] { q.batches = s; return q }
+func (q Relation[T]) WithBatchSchema(s *core.BatchSchema[T]) Relation[T] { q.batches = s; return q }
 
 // FindInBatches reads one page at a time and stops on the first error.
-func (q Relation[T]) FindInBatches(ctx context.Context, db DB, opts record.BatchOptions[T], visit func([]T) error) error {
+func (q Relation[T]) FindInBatches(ctx context.Context, db DB, opts core.BatchOptions[T], visit func([]T) error) error {
 	return batch.Run(ctx, q.query, arel.SQLite, q.batches, opts, func(page arel.Select[*T], cursor []arel.Term[*T]) ([]T, []any, error) {
 		part := q
 		// Scan the cursor into interface destinations too. database/sql may
@@ -31,14 +31,14 @@ func (q Relation[T]) FindInBatches(ctx context.Context, db DB, opts record.Batch
 }
 
 // FindEach passes pointers into the loaded page, preserving preloaded inverses.
-func (q Relation[T]) FindEach(ctx context.Context, db DB, opts record.BatchOptions[T], visit func(*T) error) error {
+func (q Relation[T]) FindEach(ctx context.Context, db DB, opts core.BatchOptions[T], visit func(*T) error) error {
 	return q.FindInBatches(ctx, db, opts, batch.Each(ctx, visit))
 }
 
 // InBatches selects cursor keys and yields a filtered relation per page.
 // Keep cursor columns stable throughout the walk. UseRanges also includes
 // matching rows inserted between the selected boundaries.
-func (q Relation[T]) InBatches(ctx context.Context, db DB, opts record.BatchOptions[T], visit func(Relation[T]) error) error {
+func (q Relation[T]) InBatches(ctx context.Context, db DB, opts core.BatchOptions[T], visit func(Relation[T]) error) error {
 	if visit == nil {
 		return errors.New("record: missing batch visitor")
 	}

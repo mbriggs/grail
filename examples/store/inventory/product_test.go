@@ -64,13 +64,13 @@ func BenchmarkSubscriberScope(b *testing.B) {
 	b.Run("relation", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			_ = edge.Association.For(owner).Query()
+			_ = edge.Association.For(&owner).Query()
 		}
 	})
 	b.Run("direct", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			_ = edge.For(owner).Query()
+			_ = edge.For(&owner).Query()
 		}
 	})
 }

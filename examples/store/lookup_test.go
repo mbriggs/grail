@@ -21,7 +21,7 @@ func TestSubscriberLookup(t *testing.T) {
 	p, s := inv.Products, inv.Subscribers
 	product, err := inv.Products.Create(ctx, db, p.Name.Set("Tea"))
 	check(t, err)
-	match := p.Subscribers.For(product).Where(s.Email.Eq("a@example.org"))
+	match := p.Subscribers.For(&product).Where(s.Email.Eq("a@example.org"))
 	lookup := record.Lookup[inv.Subscriber]{Match: match.CreateWith(s.Token.Set("first"), s.Email.Set("ignored"), s.ProductID.Set(-1)), UniqueIndex: "subscribers_product_id_email_key"}
 	a, created, err := inv.Subscribers.FindOrCreate(ctx, db, lookup)
 	check(t, err)
@@ -47,7 +47,7 @@ func TestSubscriberLookup(t *testing.T) {
 	_, err = inv.Subscribers.Find(ctx, tx, a.ID)
 	check(t, err)
 	check(t, tx.Rollback(ctx))
-	lookup.Match = p.Subscribers.For(product).Where(s.Email.Eq("b@example.org")).CreateWith(s.Token.Set(a.Token))
+	lookup.Match = p.Subscribers.For(&product).Where(s.Email.Eq("b@example.org")).CreateWith(s.Token.Set(a.Token))
 	if _, _, err := inv.Subscribers.CreateOrFind(ctx, db, lookup); !record.Constraint(err, record.UniqueViolation, "subscribers_token_key") {
 		t.Fatal(err)
 	}
@@ -73,7 +73,7 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 	defer other.Close(context.Background())
 	product, err := inv.Products.Create(ctx, db, inv.Products.Name.Set("Tea"))
 	check(t, err)
-	lookup := record.Lookup[inv.Subscriber]{Match: inv.Products.Subscribers.For(product).Where(inv.Subscribers.Email.Eq("race@example.org"))}
+	lookup := record.Lookup[inv.Subscriber]{Match: inv.Products.Subscribers.For(&product).Where(inv.Subscribers.Email.Eq("race@example.org"))}
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer tx.Rollback(ctx)
@@ -176,7 +176,7 @@ func TestSubscriberTransfer(t *testing.T) {
 			after := "edited-" + before
 			sub, err := inv.Subscribers.Create(ctx, db, s.ProductID.Set(a.ID), s.Email.Set(before))
 			check(t, err)
-			scoped := p.Subscribers.For(a).Where(s.ID.Eq(sub.ID))
+			scoped := p.Subscribers.For(&a).Where(s.ID.Eq(sub.ID))
 			if tc.shape != nil {
 				scoped = tc.shape(scoped)
 			}
@@ -236,7 +236,7 @@ func TestSubscriberLookupSavepoint(t *testing.T) {
 			return err
 		}
 		lookup := func(email string) record.Lookup[inv.Subscriber] {
-			match := p.Subscribers.For(product).Where(s.Email.Eq(email)).CreateWith(s.Token.Set("taken"))
+			match := p.Subscribers.For(&product).Where(s.Email.Eq(email)).CreateWith(s.Token.Set("taken"))
 			return record.Lookup[inv.Subscriber]{Match: match, UniqueIndex: "subscribers_product_id_email_key"}
 		}
 		first, created, err := s.FindOrCreate(ctx, tx, lookup("first@example.org"))
@@ -282,7 +282,7 @@ func TestScopedSubscriberSave(t *testing.T) {
 	check(t, err)
 	b, err := p.Create(ctx, db, p.Name.Set("Coffee"))
 	check(t, err)
-	subscribers := p.Subscribers.For(a)
+	subscribers := p.Subscribers.For(&a)
 	draft := s.New()
 	draft.ProductID, draft.Email = b.ID, "draft@example.org"
 	child, err := subscribers.Save(ctx, db, draft)

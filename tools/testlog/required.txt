@@ -88,7 +88,6 @@ github.com/mbriggs/grail/actioncable.TestUnresponsiveShutdown
 github.com/mbriggs/grail/actioncable.TestProxyLiteralOrigin
 github.com/mbriggs/grail/actioncable.TestTerminalDisconnectWins
 github.com/mbriggs/grail/record/sqlite.TestSQLiteKeyBoundaries
-github.com/mbriggs/grail/record/sqlite.TestBinaryTouchCancellation
 github.com/mbriggs/grail/record/sqlite.TestGroupedKeyCollation
 github.com/mbriggs/grail/record/sqlite.TestFailedSavepointCleanup
 github.com/mbriggs/grail/record/sqlite.TestTransactionFunc
@@ -258,9 +257,7 @@ github.com/mbriggs/grail/examples/sqlite.TestRepeatedProductConflict
 github.com/mbriggs/grail/examples/sqlite.TestPlacementTransfer
 github.com/mbriggs/grail/examples/sqlite.TestAssignAisles
 github.com/mbriggs/grail/examples/sqlite.TestPlacementImportAfterTransfer
-github.com/mbriggs/grail/examples/sqlite.TestDeferredCatalogTouch
 github.com/mbriggs/grail/examples/sqlite.TestCatalogTimestampBoundary
-github.com/mbriggs/grail/examples/sqlite.TestScopedDeferredTouches
 github.com/mbriggs/grail/examples/sqlite.TestPlacementLookup
 github.com/mbriggs/grail/examples/sqlite.TestPlacementDraft
 github.com/mbriggs/grail/examples/sqlite.TestPlacementLinks
@@ -327,7 +324,6 @@ github.com/mbriggs/grail/examples/store.TestSubscriberToken
 github.com/mbriggs/grail/examples/store/inventory.TestRestockReporting
 github.com/mbriggs/grail/examples/store.TestBulkPartialIndex
 github.com/mbriggs/grail/examples/store.TestSchemaSnapshotRoundTrip
-github.com/mbriggs/grail/examples/store.TestScopedDeferredTouch
 github.com/mbriggs/grail/examples/store.TestSubscriberTransfer
 github.com/mbriggs/grail/examples/store.TestScopedSubscriberSave
 github.com/mbriggs/grail/examples/store.TestSubscriberLookup
@@ -565,7 +561,8 @@ github.com/mbriggs/grail/record/sqlite.TestCommitPanic
 github.com/mbriggs/grail/record/internal/assoc.TestKeyIdentity
 github.com/mbriggs/grail/record/internal/batch.TestCursorErrorsAndBlobSnapshot
 github.com/mbriggs/grail/record/internal/finder.TestTailKeepsOriginalScan
-github.com/mbriggs/grail/record/internal/txhooks.TestPendingOrderAndSavepoints
+github.com/mbriggs/grail/record/core.TestLookupFailures
+github.com/mbriggs/grail/record/internal/txhooks.TestSavepointCallbacks
 github.com/mbriggs/grail/recordgen.TestAssociations
 github.com/mbriggs/grail/recordgen.TestLockVersionDiagnostic
 github.com/mbriggs/grail/recordgen.TestValueDefaults
@@ -613,7 +610,7 @@ github.com/mbriggs/grail/storage.TestImageLoaders
 github.com/mbriggs/grail/storage.TestImageVariants
 github.com/mbriggs/grail/storage.TestThumbnailFit
 github.com/mbriggs/grail/storage.TestPhoneOrientation
-github.com/mbriggs/grail/storage/webp.TestThumbnail
+github.com/mbriggs/grail/examples/campfire/internal/webp.TestThumbnail
 github.com/mbriggs/grail/tools/crap.TestClosureAttribution
 github.com/mbriggs/grail/tools/testlog.TestControllerSQL
 github.com/mbriggs/grail/tools/testlog.TestFuzzDiscovery

@@ -53,18 +53,6 @@ func (v Values[T]) Import(ctx context.Context, key string, entry ImportEntry, so
 	return v.store.insertEntry(ctx, key, data, entry.ExpiresAt)
 }
 
-func (p Postgres) insertEntry(ctx context.Context, key string, data []byte, expires time.Time) (bool, error) {
-	var until *time.Time
-	if !expires.IsZero() {
-		until = &expires
-	}
-	n, err := p.affected(ctx, `INSERT INTO grail_cache.entries(namespace,key,value,version,expires_at)
- SELECT $1,$2,$3,$4,coalesce($5::timestamptz,'infinity')
- WHERE $5 IS NULL OR $5>statement_timestamp()
- ON CONFLICT(namespace,key) DO NOTHING`, p.Namespace, entryKey(key), data, p.version.bytes(), until)
-	return n == 1, err
-}
-
 func (p SQLite) insertEntry(ctx context.Context, key string, data []byte, expires time.Time) (bool, error) {
 	until := int64(math.MaxInt64)
 	if !expires.IsZero() {

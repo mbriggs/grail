@@ -30,7 +30,7 @@ func TestSubscriberImport(t *testing.T) {
 			check(t, err)
 			b, err := inv.Products.Create(ctx, db, p.Name.Set("Coffee"))
 			check(t, err)
-			scope := p.Subscribers.For(a)
+			scope := p.Subscribers.For(&a)
 			original, err := scope.Create(ctx, db, s.Email.Set("old@example.org"), s.Token.Set("moved"))
 			check(t, err)
 			batch := []record.Row[inv.Subscriber]{
@@ -141,7 +141,7 @@ func TestSubscriberToken(t *testing.T) {
 	ctx, db := t.Context(), storeDB(t)
 	p, err := inv.Products.Create(ctx, db, inv.Products.Name.Set("Tea"))
 	check(t, err)
-	subs := inv.Products.Subscribers.For(p)
+	subs := inv.Products.Subscribers.For(&p)
 	s := inv.Subscribers
 	first, err := subs.Create(ctx, db, s.Email.Set("first@example.org"), s.Token.Set("supplied"))
 	check(t, err)

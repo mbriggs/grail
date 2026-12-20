@@ -38,7 +38,7 @@ Re-reading the current row before applying an old edit loses that protection.
 
 [File tests](products_test.go) exercise two independent handles, stale writes, rollback and reopening. [Catalog tests](catalog_test.go) also exercise STRICT tables, WITHOUT ROWID, generated columns, ordered composite keys, partial expression indexes, views and schema drift.
 
-[Find or create](../../AREL.md#find-or-create) uses SQLite conflict handling. The [lookup tests](lookup_test.go) cover concurrent category creation on separate connections and placement lookups by a composite warehouse key.
+[Find or create](../../docs/archive/AREL.md#find-or-create) uses SQLite conflict handling. The [lookup tests](lookup_test.go) cover concurrent category creation on separate connections and placement lookups by a composite warehouse key.
 
 ## Edit one warehouse slot
 
@@ -127,7 +127,7 @@ unique destinations of one category, [the delivery report query](associations_te
 joins the path to the category's products and selects distinct region
 and code pairs in a single statement.
 
-For an existing slice, call `sqlite.Preload(ctx, db, products, p.Placements)` from `github.com/mbriggs/grail/record/sqlite`. Loading placements attaches each placement's Product pointer. Use `FirstPtr` and `ForPtr` to keep the same root address. Use a transaction for a consistent snapshot across queries.
+For an existing slice, call `sqlite.Preload(ctx, db, products, p.Placements)` from `github.com/mbriggs/grail/record/sqlite`. Loading placements attaches each placement's Product pointer. Use `First` and `For` to keep the same root address. Use a transaction for a consistent snapshot across queries.
 
 ```go
 link, err := p.WarehousesThroughPlacements.CreateLink(
@@ -139,7 +139,7 @@ The [association tests](associations_test.go) cover filtered and nested loading,
 
 ## Import warehouse aisles
 
-[AssignAisles](aisles.go) takes a warehouse and a map from product IDs to aisles. The [creation scope](../../AREL.md#creation-attributes-from-a-scope) `Warehouses.Placements.For(warehouse)` supplies both region and warehouse_code for every row. The generated store resolves the [named index](../../AREL.md#named-conflict-targets) `product_at_warehouse`. Existing placements keep their IDs and stored region spelling under the NOCASE key. Only the aisle changes. New placements are inserted and unlisted products keep their existing assignments. The import uses Placements.BuildUpsert and sqlite.Exec to write up to 449 products per statement (two warehouse parameters and two per product) inside one transaction without fetching the placements. Each page must affect one row per product, including unchanged assignments on replay. The [bulk tests](bulk_test.go) verify rollback across pages for a missing product or a trigger silently skipping an insert or update. If a placement moved to another warehouse, importing that product creates a separate placement here and leaves the moved one alone.
+[AssignAisles](aisles.go) takes a warehouse and a map from product IDs to aisles. The [creation scope](../../docs/archive/AREL.md#creation-attributes-from-a-scope) `Warehouses.Placements.For(warehouse)` supplies both region and warehouse_code for every row. The generated store resolves the [named index](../../docs/archive/AREL.md#named-conflict-targets) `product_at_warehouse`. Existing placements keep their IDs and stored region spelling under the NOCASE key. Only the aisle changes. New placements are inserted and unlisted products keep their existing assignments. The import uses Placements.BuildUpsert and sqlite.Exec to write up to 449 products per statement (two warehouse parameters and two per product) inside one transaction without fetching the placements. Each page must affect one row per product, including unchanged assignments on replay. The [bulk tests](bulk_test.go) verify rollback across pages for a missing product or a trigger silently skipping an insert or update. If a placement moved to another warehouse, importing that product creates a separate placement here and leaves the moved one alone.
 
 ## Live stock displays
 
@@ -147,9 +147,9 @@ The [association tests](associations_test.go) cover filtered and nested loading,
 
 For a relative change use `stock.Adjust(ctx, db, productID, delta)`. A sale supplies a negative delta and a shipment supplies a positive one. The [adjustment test](counters_test.go) checks the resulting counts, stale form rejection and rollback when broadcasting fails. The database enforces stock bounds. Zero is rejected by the application.
 
-Set `Stock.OnChange` to refresh an in-process display synchronously after commit. This [transaction callback](../../ACTIVE_RECORD.md#transaction-callbacks) can read the saved stock through the same single-connection pool. It runs once for a changed count and never on a stale edit, failed broadcast or unchanged count. Use the retained feed for recovery across restarts.
+Set `Stock.OnChange` to refresh an in-process display synchronously after commit. This [transaction callback](../../docs/archive/ACTIVE_RECORD.md#transaction-callbacks) can read the saved stock through the same single-connection pool. It runs once for a changed count and never on a stale edit, failed broadcast or unchanged count. Use the retained feed for recovery across restarts.
 
-The [two-store test](stock_test.go) uses [AfterAllTransactionsCommit](../../ACTIVE_RECORD.md#waiting-for-several-commits) to refresh one display after separate inventory files both commit. If only one succeeds, its change persists and the combined refresh is skipped.
+The [two-store test](stock_test.go) uses [AfterAllTransactionsCommit](../../docs/archive/ACTIVE_RECORD.md#waiting-for-several-commits) to refresh one display after separate inventory files both commit. If only one succeeds, its change persists and the combined refresh is skipped.
 
 Create one `StockFeed(db)` per process and call `feed.Subscribe(ctx, StockTopic)` for each display. Subscribe before loading the initial inventory and ignore revisions already rendered. Each Next returns a JSON `StockChange` and a stream position. Save the position after applying the change and pass it to `feed.Resume` to reconnect. Close subscriptions when displays disconnect. The [two-display test](stock_test.go) uses a second database handle and verifies rollback on publication failure.
 
@@ -690,7 +690,7 @@ A handler failure waits three seconds by default. Five unsuccessful
 attempts exhaust the default budget, including crashes. Failed jobs stay
 available for explicit retry with the same ID. These checks exercise
 process exit and WAL contention. Power loss and sustained fairness
-remain untested. [D52](../../DECISIONS.md#d52-how-should-a-sqlite-queue-fit-into-a-worker)
+remain untested. [D52](../../docs/archive/DECISIONS.md#d52-how-should-a-sqlite-queue-fit-into-a-worker)
 discusses the public API.
 
 ### Claiming from a backlog
@@ -789,7 +789,7 @@ Mount [LabelSheet](sheet.go) on a ServeMux with the open shop database and the l
 mux.Handle("GET /labels", sqlite.LabelSheet(shop, labels))
 ```
 
-A request for `/labels?id=1&id=2&id=1` prints two copies of the first label with the second label between them. The handler accepts up to 100 labels, uses [FindMany](../../AREL.md#finding-several-records-by-key) with generated Products.Key values to verify every product before sending HTML, and creates one [local cache](../../cache/README.md#request-local-caching) per request. [Request tests](sheet_test.go) cover ordering, HTML escaping, invalid IDs, missing products and a stock edit between requests. They also count [cache events](../../cache/README.md#events-and-statistics). The cold request generates two labels. The warm request decodes both in one batch. After a stock edit, only the changed label regenerates.
+A request for `/labels?id=1&id=2&id=1` prints two copies of the first label with the second label between them. The handler accepts up to 100 labels, uses [FindMany](../../docs/archive/AREL.md#finding-several-records-by-key) with generated Products.Key values to verify every product before sending HTML, and creates one [local cache](../../cache/README.md#request-local-caching) per request. [Request tests](sheet_test.go) cover ordering, HTML escaping, invalid IDs, missing products and a stock edit between requests. They also count [cache events](../../cache/README.md#events-and-statistics). The cold request generates two labels. The warm request decodes both in one batch. After a stock edit, only the changed label regenerates.
 
 The sheet decodes every hit before publishing any misses. An unreadable encrypted entry rejects the whole sheet, even if an earlier product needs a new label. If a fetch encounters a busy writer, the handler warns once and renders the remaining misses directly. Copies share the rendered result. The next request tries the cache again. This also skips warming healthy shards for the rest of that sheet. Errors during the initial batch read still fail the request.
 
@@ -826,13 +826,13 @@ The [rotation test](sheet_test.go) reads an existing sheet during a key change a
 
 ## Cursor batches
 
-[Warehouse tests](batches_test.go) walk a WITHOUT ROWID table with a composite key, NOCASE region, descending code and inclusive endpoints. The adapter scans cursor values separately to preserve SQLite storage classes even when two values scan into the same Go field. Pages close their rows before preloading and calling application code, so callbacks can use the same connection. See [cursor batching](../../AREL.md#cursor-batching).
+[Warehouse tests](batches_test.go) walk a WITHOUT ROWID table with a composite key, NOCASE region, descending code and inclusive endpoints. The adapter scans cursor values separately to preserve SQLite storage classes even when two values scan into the same Go field. Pages close their rows before preloading and calling application code, so callbacks can use the same connection. See [cursor batching](../../docs/archive/AREL.md#cursor-batching).
 
 ## Current scope
 
 Inspection and generation open an existing file read-only. To initialize from the [schema snapshot](db/schema.sql) and apply pending migrations, run `go run ../../cmd/grail db:prepare --sqlite "$db"` on a fresh file. See [SQLite migrations](../../MIGRATIONS.md#sqlite) for rollback and rebuild behavior. The embedded [label worker](#queue-a-label-after-a-stock-edit) runs on this file. SQLite support currently covers ordinary tables and views in main. Virtual and shadow tables are excluded.
 
-SQLite INTEGER maps to int64. Unknown numeric declarations and untyped columns use any. Nullable columns use pointers. The example driver decodes DATE, DATETIME and TIMESTAMP into time.Time. See [SQLite timestamp bindings](../../AREL.md#sqlite-timestamp-bindings) before upgrading an existing database. Other database/sql drivers may require different timestamp configuration. Existing values that violate the declared type can fail to scan.
+SQLite INTEGER maps to int64. Unknown numeric declarations and untyped columns use any. Nullable columns use pointers. The example driver decodes DATE, DATETIME and TIMESTAMP into time.Time. See [SQLite timestamp bindings](../../docs/archive/AREL.md#sqlite-timestamp-bindings) before upgrading an existing database. Other database/sql drivers may require different timestamp configuration. Existing values that violate the declared type can fail to scan.
 
 
 SQLite RETURNING reports the row before AFTER triggers run. When Grail increments lock_version, leave that column out of trigger writes. Reload inside the same transaction if a caller needs values assigned by an AFTER trigger.

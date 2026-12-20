@@ -37,7 +37,7 @@ func TestUpgrade(t *testing.T) {
 		if !ok || err != nil {
 			t.Fatal(ok, err)
 		}
-		task, err := sqlitejob.Recurring("print.daily", "every day at 9am", q, "Tea", sqlitejob.Options{Priority: -5, Concurrency: limit})
+		task, err := sqlitejob.Recurring("print.daily", "0 9 * * *", q, "Tea", sqlitejob.Options{Priority: -5, Concurrency: limit})
 		if err != nil {
 			t.Fatal(err)
 		}

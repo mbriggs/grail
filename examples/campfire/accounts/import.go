@@ -17,16 +17,22 @@ func ImportPerson(ctx context.Context, tx *sqlite.Tx, source string, p imports.P
 	if p.Bot {
 		if source == "slack" {
 			bot, err := Users.Where(Users.Role.Eq("bot"), Users.Name.Eq(p.Name)).First(ctx, tx)
+			if err == nil {
+				return *bot, nil
+			}
 			if !errors.Is(err, sql.ErrNoRows) {
-				return bot, err
+				return User{}, err
 			}
 		}
 		return (Registration{Name: p.Name}).createBot(ctx, tx, "")
 	}
 	if address != "" {
 		user, err := Users.Where(Users.EmailAddress.Eq(address)).First(ctx, tx)
+		if err == nil {
+			return *user, nil
+		}
 		if !errors.Is(err, sql.ErrNoRows) {
-			return user, err
+			return User{}, err
 		}
 	}
 	if p.Deactivated {

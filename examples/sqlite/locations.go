@@ -15,7 +15,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
-	"github.com/mbriggs/grail/record"
+	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
@@ -329,7 +329,7 @@ func (s Stock) saveLocations(ctx context.Context, tx *sqlite.Tx, product invento
 			return err
 		}
 	}
-	children := inventory.Products.Placements.For(product)
+	children := inventory.Products.Placements.For(&product)
 	p := inventory.Placements
 	changed := false
 	for _, row := range page.Rows {

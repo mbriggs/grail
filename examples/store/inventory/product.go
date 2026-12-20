@@ -97,12 +97,12 @@ func saveProductEdit(ctx context.Context, db record.DB, id int64, version *int64
 		if version != nil && *version != old.LockVersion {
 			return Product{}, ErrStale
 		}
-		proposal, err := propose(old)
+		proposal, err := propose(*old)
 		if err != nil {
 			return Product{}, err
 		}
 		if proposal.Name == old.Name && proposal.InventoryCount == old.InventoryCount {
-			return old, nil
+			return *old, nil
 		}
 		saved, err := Products.Save(ctx, tx, proposal)
 		if err != nil {

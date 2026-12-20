@@ -104,11 +104,11 @@ func TestSponsor(t *testing.T) {
 		}
 		var ids [2]*int32
 		for i, row := range rows {
-			one, err := path.For(row).Sole(ctx, conn)
+			one, err := path.For(&row).Sole(ctx, conn)
 			if len(row.clubs) == 0 && errors.Is(err, pgx.ErrNoRows) {
 				continue
 			}
-			if err != nil || len(row.clubs) != 1 || row.clubs[0] != one {
+			if err != nil || len(row.clubs) != 1 || row.clubs[0] != *one {
 				t.Fatal(row, one, err)
 			}
 			ids[i] = &one.ID

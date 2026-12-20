@@ -50,7 +50,7 @@ func TestAssociationWrites(t *testing.T) {
 		}
 		all := sqlite.From("", "notes", []string{"title"}, func(n *note) []any { return []any{&n.Title} })
 		notes := sqlite.NewAssociation("Notes", all, []string{"folder_id"}, key, nil).WithParent("folders", []string{"id"})
-		q := notes.Where(visible.Eq(true)).For(folder{1})
+		q := notes.Where(visible.Eq(true)).For(&folder{1})
 		n, err := q.Where(id.Ne(5)).UpdateAll(ctx, db, title.Set("edited"))
 		check(t, n, err)
 		n, err = q.Where(id.Ne(1)).DeleteAll(ctx, db)
@@ -71,7 +71,7 @@ func TestAssociationWrites(t *testing.T) {
 		}
 		all := record.From[note]("", "notes")
 		notes := record.NewAssociation("Notes", all, []string{"folder_id"}, key, nil)
-		q := notes.Where(visible.Eq(true)).For(folder{1})
+		q := notes.Where(visible.Eq(true)).For(&folder{1})
 		n, err := q.Where(id.Ne(5)).UpdateAll(ctx, tx, title.Set("edited"))
 		check(t, n, err)
 		n, err = q.Where(id.Ne(1)).DeleteAll(ctx, tx)

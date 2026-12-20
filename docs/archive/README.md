@@ -1,0 +1,11 @@
+# Historical records
+
+These files preserve the evidence behind earlier designs. Paths, version
+numbers and API examples reflect the checkout used for each study. Start
+with the [current package map](../../DESIGN.md#system-map),
+[active decisions](../../DECISIONS.md) or [verification matrix](../../VERIFICATION_MATRIX.md).
+
+- [Decision history](DECISIONS.md) and [verification ledger](COVERAGE-HISTORY.md)
+- [Persistence research](PERSISTENCE.md), [Active Record comparison](ACTIVE_RECORD.md) and [Arel study](AREL.md)
+- [Record API trials](record.md) and [earlier roadmap](roadmap.md)
+- [View compilation study](view-study.md)

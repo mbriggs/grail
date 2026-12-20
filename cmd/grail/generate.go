@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailbox"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
 )
 
@@ -103,11 +104,13 @@ func (c cli) generate(dir string, args []string) error {
 }
 
 func installMigrations(dir string, args []string) error {
+	capture := deliveries.Migrations()
 	packages := map[string]fs.FS{"job": job.Migrations(), "mailbox": mailbox.Migrations(), "cache": cache.Migrations(), "cable": cable.Migrations()}
 	if args[0] == "--sqlite" {
 		if len(args) < 2 {
 			return fmt.Errorf("missing SQLite package")
 		}
+		capture = deliveries.SQLiteMigrations()
 		packages = map[string]fs.FS{"job": sqlitejob.Migrations(), "mailbox": mailbox.SQLiteMigrations(), "cable": cable.SQLiteMigrations(), "cache": cache.SQLiteMigrations()}
 		args = args[1:]
 	}
@@ -117,6 +120,10 @@ func installMigrations(dir string, args []string) error {
 			return fmt.Errorf("unknown migration package %q", pkg)
 		}
 		selected = append(selected, migrate.Package{Scope: pkg, Source: packages[pkg]})
+		if pkg == "job" {
+			// Keep existing .job.sql identities when upgrading generated apps.
+			selected = append(selected, migrate.Package{Scope: pkg, Source: capture})
+		}
 	}
 	paths, err := migrate.CopyPackages(dir, selected...)
 	for _, path := range paths {

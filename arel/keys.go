@@ -64,36 +64,11 @@ func (q selectCore) whereAssociationKey(src string, columns []string, key []Argu
 	return q
 }
 
-// WhereKey matches one complete key in its original PostgreSQL types.
-func (q Select[T]) WhereKey(columns []string, key []Argument) Select[T] {
-	return q.WhereKeyFrom("", columns, key)
-}
-
-// WhereKeyFrom matches the columns of an explicitly joined source.
-func (q Select[T]) WhereKeyFrom(source string, columns []string, key []Argument) Select[T] {
-	var foreign []string
-	if source == "" {
-		foreign = columns
-	}
-	return q.WhereAssociationKey(source, columns, key, foreign)
-}
-
 // WhereAssociationKey keeps the child columns for creation when SQLite
 // needs a parent join to apply the referenced key's collation and affinity.
 func (q Select[T]) WhereAssociationKey(source string, columns []string, key []Argument, foreign []string) Select[T] {
 	q.core = q.core.whereAssociationKey(source, columns, key, foreign)
 	return q
-}
-
-// MatchKeys projects each key's zero-based position before the target record.
-// PostgreSQL compares complete tuples, including collated and non-comparable keys.
-func (q Select[T]) MatchKeys(columns []string, keys [][]Argument) (string, []any, error) {
-	return q.core.matchKeysFor(PostgreSQL, "", columns, keys)
-}
-
-// MatchKeysFrom attaches positions using key columns of a joined source.
-func (q Select[T]) MatchKeysFrom(source string, columns []string, keys [][]Argument) (string, []any, error) {
-	return q.core.matchKeysFor(PostgreSQL, source, columns, keys)
 }
 
 func (q selectCore) keyPage(size int) (query selectCore, start, count int, err error) {
@@ -132,13 +107,8 @@ func (q selectCore) groupsBy(columns []string) bool {
 }
 
 func (q selectCore) matchKeysFor(d Dialect, src string, columns []string, keys [][]Argument, collations ...string) (string, []any, error) {
-	if len(keys) == 0 || len(columns) == 0 {
-		return "", nil, fmt.Errorf("empty key batch")
-	}
-	for _, key := range keys {
-		if len(key) != len(columns) {
-			return "", nil, fmt.Errorf("expected %d key parts, got %d", len(columns), len(key))
-		}
+	if err := validateKeyBatch(columns, keys); err != nil {
+		return "", nil, err
 	}
 	alias := q.freeAlias(d, "_grail_keys", src)
 	position := "n"
@@ -197,7 +167,8 @@ func (q selectCore) matchKeysFor(d Dialect, src string, columns []string, keys [
 	return q.buildFor(d)
 }
 
-// MatchKeysFor preserves SQLite's generated projection order. SQLite names
+// MatchKeysFor projects each key's zero-based position before the record.
+// PostgreSQL compares complete tuples in their declared types. SQLite names
 // VALUES columns column1, column2, ... and disallows an alias column list.
 func (q Select[T]) MatchKeysFor(d Dialect, source string, columns []string, keys [][]Argument, collations ...string) (string, []any, error) {
 	return q.core.matchKeysFor(d, source, columns, keys, collations...)
@@ -379,4 +350,16 @@ func InKeyQuery[T any](fields []Expr[T, any], src Source[T]) Predicate[T] {
 		cols[i] = field.write
 	}
 	return Predicate[T]{core: inKeyQueryPred(cols, requiredSource(src).core)}
+}
+
+func validateKeyBatch(columns []string, keys [][]Argument) error {
+	if len(keys) == 0 || len(columns) == 0 {
+		return fmt.Errorf("empty key batch")
+	}
+	for _, key := range keys {
+		if len(key) != len(columns) {
+			return fmt.Errorf("expected %d key parts, got %d", len(columns), len(key))
+		}
+	}
+	return nil
 }

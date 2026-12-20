@@ -32,7 +32,7 @@ func TestReadOnlyCatalog(t *testing.T) {
 		item.Name = "Coffee"
 		for name, write := range map[string]func(pgx.Tx) error{
 			"save": func(child pgx.Tx) error {
-				_, err := p.Save(ctx, child, item)
+				_, err := p.Save(ctx, child, *item)
 				return err
 			},
 			"destroy": func(child pgx.Tx) error {
@@ -55,7 +55,7 @@ func TestReadOnlyCatalog(t *testing.T) {
 		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), ">Tea</a>") {
 			t.Fatal(w.Code, w.Body.String())
 		}
-		return item, nil
+		return *item, nil
 	})
 	check(t, err)
 	// The transaction owns the restriction. The returned revision still

@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/examples/campfire/internal/webp"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
-	"github.com/mbriggs/grail/storage/webp"
 )
 
 const avatarPurpose = "user/avatar"

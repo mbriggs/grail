@@ -17,7 +17,7 @@ import (
 //go:embed migrations/*.sql
 var scripts embed.FS
 
-// Migrations supplies the same schema as grail g install --sqlite job.
+// Migrations supplies the queue schema. The CLI also installs local mail capture.
 func Migrations() fs.FS {
 	files, err := fs.Sub(scripts, "migrations")
 	if err != nil {

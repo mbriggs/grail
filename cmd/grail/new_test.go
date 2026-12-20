@@ -659,7 +659,7 @@ func (c ApplicationController) StockCard(p domain.Product)(string,error){
  row,err:=domain.Products.Where(domain.Products.Name.Eq("A & <B>")).First(ctx,db)
  if err!=nil{t.Fatal(err)}
  renderer:=controllers.ApplicationController{Files:os.DirFS(".")}
- html,err:=renderer.StockCard(row)
+ html,err:=renderer.StockCard(*row)
  if err!=nil||!strings.HasPrefix(html,"<strong>A &amp; &lt;B&gt; · ")||!strings.HasSuffix(html," left</strong>")||strings.Count(body,html)!=1{t.Fatal(html,err,body)}`)
 	edit("web/products_test.go", `path := post(base, values, 303)`, `values.Set("product[name]","A & <B>")
  path := post(base, values, 303)`)

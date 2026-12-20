@@ -23,6 +23,7 @@ import (
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailbox"
+	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
 )
 
@@ -57,6 +58,9 @@ func TestQueueInstall(t *testing.T) {
 			dir := app.path("db/migrate")
 			scripts, err := fs.Glob(job.Migrations(), "*.sql")
 			check(err)
+			capture, err := fs.Glob(deliveries.Migrations(), "*.sql")
+			check(err)
+			scripts = append(scripts, capture...)
 			run("g", "install", "job")
 			const q job.Queue[string] = "welcome"
 			var first, local string

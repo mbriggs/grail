@@ -55,7 +55,7 @@ func TestSQLiteBatchScope(t *testing.T) {
 		t.Fatal(ids, err)
 	}
 	ids = nil
-	err = c.Products.For(inv.Category{ID: 2}).FindInBatches(ctx, db, record.BatchOptions[inv.Product]{Size: 1}, func(page []inv.Product) error {
+	err = c.Products.For(&inv.Category{ID: 2}).FindInBatches(ctx, db, record.BatchOptions[inv.Product]{Size: 1}, func(page []inv.Product) error {
 		ids = append(ids, page[0].ID)
 		_, err := db.ExecContext(ctx, "delete from placements where product_id=?", page[0].ID)
 		if err != nil {

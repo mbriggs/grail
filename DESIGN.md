@@ -53,11 +53,11 @@ route to its durable effects using ordinary Go tools.
 Preserve observable application behavior first. Choose the simplest working
 home for it, starting with ordinary application code or a library. Extract a
 Grail convention when it removes repeated decisions or prevents a demonstrated
-failure. If no option preserves the behavior yet, [record the gap](COVERAGE.md#work-remaining).
+failure. If no option preserves the behavior yet, [record the gap](docs/roadmap.md).
 Matching Ruby method counts, providing parallel persistence modes and
 implementing every provider or product integration are outside the goal.
 
-Choose how to deliver each [framework capability](DECISIONS.md#d20-grail-owns-conventions-and-lifecycle).
+Choose how to deliver each [framework capability](docs/archive/DECISIONS.md#d20-grail-owns-conventions-and-lifecycle).
 
 - Put stable, reusable mechanics such as cookie protection in framework packages.
 - Generate editable application code for opinionated workflows such as
@@ -76,25 +76,32 @@ Domain packages never import HTTP handlers.
 | Packages | Responsibility and boundary | Database support today |
 |---|---|---|
 | `cmd/grail`, `migrate`, `schema`, `schema/sqlite`, `recordgen` | CLI runs SQL migrations, inspects catalogs and generates application Go code | PostgreSQL and SQLite |
-| `arel`, `record`, `record/sqlite` | Compose typed SQL, execute through pgx or database/sql and manage transactions | PostgreSQL and SQLite |
+| `arel`, `record/core`, `record`, `record/sqlite` | Compose SQL, share write policies and execute through the selected adapter | PostgreSQL and SQLite |
 | `model`, `params`, `web` | Field errors, permitted input and HTTP conventions. Domain operations can run without HTTP | No database required |
 | `signed`, `report`, `richtext`, `storage`, `calendar` | Protect messages, report errors, sanitize markup, process images and calculate calendar durations | No database required |
 | `job`, `job/sqlite`, `mailer`, `mailbox` | [Mailbox](mailbox/README.md) commits receipts with routing jobs. `job` parses recurring schedules and uses `calendar` to format queue latency. [Mailer](mailer/README.md) composes MIME and captures local deliveries | PostgreSQL and SQLite for queues, receipts and capture. Encoding needs no database |
 | `cache` | Store entries independently of record persistence | Memory, PostgreSQL and SQLite |
 | `cable`, `actioncable` | Retain broadcasts and serve WebSocket clients over cable streams | PostgreSQL and SQLite for retained messages |
+| `mailer/deliveries`, `mailer/preview` | Capture mail inside a job transaction or display synthetic previews | PostgreSQL and SQLite for capture |
+| `publichttp`, `webpush` | Check public destinations and send push notifications | No database required |
+| `storage/media` | Inspect and transcode uploads with external media tools | No database required |
+| `testdb`, `web/webtest` | Isolate application databases and exercise HTTP handlers | PostgreSQL and SQLite for database tests |
 
 Shared operations must pass on both engines. Native types, locking and SQL
-extensions vary. SQLite needs no PostgreSQL server. Its record adapter
-imports `record`, so builds still include pgx dependencies. [One Go module](DECISIONS.md#d21-use-one-go-module-for-grail-and-its-examples)
-keeps verification together. Driver isolation depends on package imports.
+extensions vary. SQLite models use `record/core` and `record/sqlite`.
+Keep pgx out of their dependency graph. Higher-level packages that
+support both engines can still bring in both drivers.
+Each example owns its module and provider dependencies. The root module
+ships the CLI with the framework so generated apps can pin both to one
+release. The workspace lets CI check every module together.
 
 ### Resources and controllers
 
 Keep the [route tree](web/README.md#resource-routes) in one editable
 `web/routes.go` by default. Group routes by capability and handlers by
-shared request preparation. [Controller filters](DECISIONS.md#d56-how-should-routes-and-controller-filters-compose)
+shared request preparation. [Controller filters](docs/archive/DECISIONS.md#d56-how-should-routes-and-controller-filters-compose)
 own inherited preparation and action exceptions. Installing
-[authentication](DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)
+[authentication](docs/archive/DECISIONS.md#d55-what-should-installing-authentication-do-to-existing-routes)
 makes sign-in the controller default. Direct HTTP handlers keep their own
 access rules.
 
@@ -113,17 +120,17 @@ inside the transaction. Share preparation only where missing, forbidden
 and invalid inputs have the same handling.
 
 Keep `http.Handler` at the server and middleware boundary. Conventional
-[controllers](DECISIONS.md#d30-return-typed-view-data-from-request-scoped-controllers)
+[controllers](docs/archive/DECISIONS.md#d30-return-typed-view-data-from-request-scoped-controllers)
 embed shared request behavior and return typed data for implicit views.
 A single record can stand alone. Group several view variables in a
 purpose-specific struct. A view reads its input as
-[`data`](DECISIONS.md#d36-reserve-data-for-the-current-view-input).
+[`data`](docs/archive/DECISIONS.md#d36-reserve-data-for-the-current-view-input).
 Loops preserve that value. A partial receives its own input. The
-[request controller](DECISIONS.md#d38-expose-the-request-controller-as-view)
+[request controller](docs/archive/DECISIONS.md#d38-expose-the-request-controller-as-view)
 remains available as `view` throughout an HTTP render. Standalone renders
 can supply an ordinary Go value such as the scaffolded
-[ApplicationHelper](DECISIONS.md#d40-scaffold-applicationhelper-and-accept-ordinary-go-receivers).
-[Conditions follow Go's boolean rules](DECISIONS.md#d37-require-boolean-conditions-in-views).
+[ApplicationHelper](docs/archive/DECISIONS.md#d40-scaffold-applicationhelper-and-accept-ordinary-go-receivers).
+[Conditions follow Go's boolean rules](docs/archive/DECISIONS.md#d37-require-boolean-conditions-in-views).
 Put complex predicates in Go functions or methods.
 Keep explicit responses and plain handlers available.
 
@@ -145,7 +152,7 @@ Use predicates for shared conditions and Go functions for ordering, paging or pr
 Generate associations within a domain package. Keep cross-domain foreign
 keys in SQL. Compose explicit package calls, batch lookups or typed joins.
 A consuming package can own a SQL view for a shared read shape.
-See [D100](DECISIONS.md#d100-where-do-generated-associations-stop).
+See [D100](docs/archive/DECISIONS.md#d100-where-do-generated-associations-stop).
 
 Pass context and the execution handle separately. Compose operations in a transaction
 closure. Check ownership in the write or lock the rows that establish it.
@@ -158,7 +165,7 @@ Show the simple case and a demanding case side by side. Record the
 comparison with the change or its design note. For a new convention, have
 a fresh developer or agent build an app using only the README and public
 package docs. Measure edit-to-test time and glue code. Turn each snag
-into a regression or a guide fix. See the [cold start](COVERAGE.md#scaffold-onboarding).
+into a regression or a guide fix. See the [cold start](docs/archive/COVERAGE-HISTORY.md#scaffold-onboarding).
 
 | Measure | What to compare |
 |---|---|
@@ -174,9 +181,9 @@ into a regression or a guide fix. See the [cold start](COVERAGE.md#scaffold-onbo
 Reject a lost guarantee, an unexplained extra query per row or a new
 abstraction with no demonstrated simplification. Mark unmeasured costs.
 The [CRAP gate](.crap.toml) caps scores at 30. Before expanding generated
-APIs, [compare structural alternatives](docs/record.md#package-boundary-trial)
-against the [pointer tag baseline](docs/record.md#pointer-tag-baseline).
-Use [roughly 5% growth](DECISIONS.md#d23-use-build-costs-to-guide-review)
+APIs, [compare structural alternatives](docs/archive/record.md#package-boundary-trial)
+against the [pointer tag baseline](docs/archive/record.md#pointer-tag-baseline).
+Use [roughly 5% growth](docs/archive/DECISIONS.md#d23-use-build-costs-to-guide-review)
 in archive size or repeatable edit-to-test time as a prompt to investigate.
 Weigh the cost against simpler application code and stronger guarantees.
 
@@ -191,8 +198,8 @@ changes and link to it from the other relevant documents.
   Show public imports, a runnable example, expected results and recovery.
   A reader should be able to finish without opening a study or test file.
 - **Verification** belongs beside the implementation in executable tests.
-  Keep the claim, its limits and a link in `COVERAGE.md`. Keep test counts
-  in the runner. Use `CORRECTNESS.md` for reusable verification techniques.
+  Declare required suites in `tools/testlog/required.txt` and regenerate
+  `VERIFICATION_MATRIX.md`. Use `CORRECTNESS.md` for reusable verification techniques.
 - **Research** goes in `docs/research/<topic>.md` when measurements,
   fault experiments or rejected designs need a longer explanation. Link
   the result from the existing study or decision. Preserve existing anchors
@@ -210,9 +217,9 @@ changes and link to it from the other relevant documents.
 | [Roadmap](docs/roadmap.md) | What should we work on next, and how will we know it is done? |
 | [Decision log](DECISIONS.md) | Which consequential choices are open or settled, and why? |
 | [Correctness](CORRECTNESS.md) | How do we establish, reproduce and maintain evidence? |
-| [Coverage](COVERAGE.md) | Which behaviors have we demonstrated and which gaps remain? |
+| [Coverage](VERIFICATION_MATRIX.md) | Which behaviors have we demonstrated and which gaps remain? |
 | [Migrations](MIGRATIONS.md) | How do I change and inspect schemas? |
-| [Arel](AREL.md) | How do I compose queries? |
-| [Active Record](ACTIVE_RECORD.md) | How do Rails behaviors map to Grail? |
+| [Arel](arel/README.md) | How do I compose queries? |
+| [Records](record/README.md) | How do I work with generated models? |
 | [Record specification](docs/record.md) | What can callers rely on when composing persistence operations? |
-| [Persistence research](PERSISTENCE.md) | Which experiments informed the decisions? |
+| [Archive](docs/archive/) | Which experiments informed the decisions? |

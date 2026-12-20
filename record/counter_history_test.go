@@ -72,7 +72,7 @@ func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, be
 	ctx := t.Context()
 	add := record.Add(arel.NumericColumn[*tally, int64, int64, int64]("hits"), 1)
 	// Each scope either performs a version-checked update or increments
-	// the counter atomically. Neither can validate a bad deferred version.
+	// the counter atomically. A stale final touch must roll back both writes.
 	for _, delta := range []int64{-1, 0, 1, 2} {
 		for mask := range 16 {
 			runCase(fmt.Sprintf("delta=%+d/steps=%04b", delta, mask), func(t *testing.T) {
@@ -93,9 +93,6 @@ func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, be
 				}
 				writesDone := false
 				err = begin(db, func(tx D) error {
-					if err := s.TouchLater(ctx, tx, []any{1, version}, record.TouchOptions[tally]{Time: &at}); err != nil {
-						return err
-					}
 					err := begin(tx, func(child D) error {
 						if err := increment(child, mask&4 != 0, 0); err != nil {
 							return err
@@ -119,7 +116,8 @@ func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, be
 					if abort {
 						return abortScope
 					}
-					return nil
+					_, err = s.TouchFields(ctx, tx, []any{1, version + prior + 1}, record.TouchOptions[tally]{Time: &at})
+					return err
 				})
 				if !writesDone {
 					t.Fatalf("transaction stopped before both writes finished: %v", err)
@@ -163,7 +161,6 @@ func TestUpsertTouchHistories(t *testing.T) {
 func upsertTouchHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, begin func(D, func(D) error) error) {
 	runCase := testcases.Expect(t, 4*3*2)
 	ctx := t.Context()
-	s = s.WithTouchKey(func(row *tally) []any { return []any{row.ID} })
 	id, hits := arel.Column[*tally, int64]("id"), arel.Column[*tally, int64]("hits")
 	var nextID int64 = 1
 	for _, tc := range []struct {
@@ -188,9 +185,6 @@ func upsertTouchHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D
 					at := time.Unix(nextID, 0).UTC()
 					batch := []record.Row[tally]{{id.Set(nextID), hits.Set(9)}, {id.Set(1), hits.Set(before.Hits + tc.proposed)}}
 					err = begin(db, func(tx D) error {
-						if err := s.TouchLater(ctx, tx, []any{before.ID, before.Version + offset}, record.TouchOptions[tally]{Time: &at}); err != nil {
-							return err
-						}
 						err := begin(tx, func(child D) error {
 							rows, err := s.UpsertAll(ctx, child, batch, tc.opts)
 							if err != nil {
@@ -204,9 +198,14 @@ func upsertTouchHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D
 							}
 							return nil
 						})
-						if errors.Is(err, abortScope) {
-							return nil
+						if err != nil && !errors.Is(err, abortScope) {
+							return err
 						}
+						version := before.Version + offset
+						if !rollback && tc.returned == 2 {
+							version++
+						}
+						_, err = s.TouchFields(ctx, tx, []any{before.ID, version}, record.TouchOptions[tally]{Time: &at})
 						return err
 					})
 					var wantErr error

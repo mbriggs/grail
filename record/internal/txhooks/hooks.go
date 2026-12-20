@@ -10,11 +10,12 @@ var ErrNil = errors.New("record: nil transaction callback")
 
 type Hooks struct {
 	parent           *Hooks
-	pending          pending
 	commit, rollback []func()
 	closed           bool
 	rollbackOnly     error
 }
+
+func (h *Hooks) CommitError() error { return h.rollbackOnly }
 
 func (h *Hooks) Nested() bool { return h.parent != nil }
 
@@ -22,9 +23,6 @@ func (h *Hooks) Child() Hooks { return Hooks{parent: h} }
 
 func (h *Hooks) Commit() {
 	if h.parent != nil {
-		for _, e := range h.pending.order {
-			h.parent.pending.set(e.key, e.work)
-		}
 		h.parent.commit = append(h.parent.commit, h.commit...)
 		h.parent.rollback = append(h.parent.rollback, h.rollback...)
 		h.Close()

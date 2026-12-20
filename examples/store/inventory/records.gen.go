@@ -97,9 +97,7 @@ func defaultsProduct() Product {
 
 var storeProduct = record.NewStore[Product]("public", "products", []string{"id"}, []string{"name", "inventory_count", "created_at", "updated_at"}, []string{"created_at", "updated_at"}, columnsProduct...).WithBatchSchema(&batchesProduct).WithSnapshot(snapshotProduct).WithUniqueIndexes(
 	record.UniqueIndex{Name: "products_pkey", Columns: []string{"id"}, Constraint: "products_pkey"},
-).WithCounterColumns([]string{"inventory_count"}...).WithLockVersion().WithTouchKey(func(row *Product) []any {
-	return []any{row.ID}
-}).WithTouchColumns([]string{"created_at", "updated_at"}...)
+).WithCounterColumns([]string{"inventory_count"}...).WithLockVersion().WithTouchColumns([]string{"created_at", "updated_at"}...)
 
 func (opsProduct) BuildInsert(rows []record.Row[Product], opts record.InsertOptions[Product]) (arel.Mutation[*Product], error) {
 	return storeProduct.BuildInsert(rows, opts)
@@ -155,10 +153,6 @@ func (opsProduct) Update(ctx context.Context, db record.DB, keyID int64, expecte
 
 func (opsProduct) Destroy(ctx context.Context, db record.DB, keyID int64, expectedVersion int64) (Product, error) {
 	return storeProduct.Destroy(ctx, db, keyID, expectedVersion)
-}
-
-func (opsProduct) TouchLater(ctx context.Context, db record.DB, keyID int64, expectedVersion int64, opts ...record.TouchOptions[Product]) error {
-	return storeProduct.TouchLater(ctx, db, []any{keyID, expectedVersion}, opts...)
 }
 
 func (opsProduct) Touch(ctx context.Context, db record.DB, keyID int64, expectedVersion int64, opts ...record.TouchOptions[Product]) (Product, error) {
@@ -350,10 +344,6 @@ func (opsSubscriber) Destroy(ctx context.Context, db record.DB, keyID int64) (Su
 	return storeSubscriber.Destroy(ctx, db, keyID)
 }
 
-func (opsSubscriber) TouchLater(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Subscriber]) error {
-	return storeSubscriber.TouchLater(ctx, db, []any{keyID}, opts...)
-}
-
 func (opsSubscriber) Touch(ctx context.Context, db record.DB, keyID int64, opts ...record.TouchOptions[Subscriber]) (Subscriber, error) {
 	return storeSubscriber.TouchFields(ctx, db, []any{keyID}, opts...)
 }
@@ -420,9 +410,8 @@ type childRows[T any] struct {
 	record.ChildWrites[T, record.DB]
 }
 
-func (a childAssociation[P, T]) For(owner P) childRows[T] { return a.ForPtr(&owner) }
-func (a childAssociation[P, T]) ForPtr(owner *P) childRows[T] {
-	q := a.Association.ForPtr(owner)
+func (a childAssociation[P, T]) For(owner *P) childRows[T] {
+	q := a.Association.For(owner)
 	return childRows[T]{q, a.store.ForOwner(q.Query(), a.plan)}
 }
 

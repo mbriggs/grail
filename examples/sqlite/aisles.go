@@ -9,7 +9,7 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
-	"github.com/mbriggs/grail/record"
+	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -32,7 +32,7 @@ func AssignAisles(ctx context.Context, db *sql.DB, warehouse inventory.Warehouse
 	defer tx.Rollback()
 	p := inventory.Placements
 	opts := record.UpsertOptions[inventory.Placement]{
-		CreateFrom:  inventory.Warehouses.Placements.For(warehouse),
+		CreateFrom:  inventory.Warehouses.Placements.For(&warehouse),
 		UniqueIndex: "product_at_warehouse",
 		UpdateOnly:  record.Targets[inventory.Placement]{p.Aisle},
 	}

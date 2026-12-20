@@ -88,14 +88,11 @@ Check both results before saving. Use `source.Format` for the detected
 format and `source.Fit(width, height)` for a custom encoder. Treat the
 returned pixels as read-only because a fit can reuse the source image.
 
-For smaller previews, import `github.com/mbriggs/grail/storage/webp`.
-Generate the bytes once during upload and store them with the record.
+Generate PNG bytes once during upload and store them with the record.
+See [Campfire's encoder](../examples/campfire/internal/webp/thumbnail.go) for WebP.
 
 ```go
-data, err := webp.Thumbnail(ctx, upload, 512, 512)
-if err != nil {
-    return err
-}
+data := storage.Thumbnail(upload, 512, 512)
 if data == nil {
     return errors.New("unreadable image")
 }

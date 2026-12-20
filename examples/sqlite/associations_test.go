@@ -60,7 +60,7 @@ func BenchmarkPlacementScope(b *testing.B) {
 	owner := inv.Warehouse{Region: "CA", Code: "A"}
 	b.ReportAllocs()
 	for b.Loop() {
-		rows, err := inv.Warehouses.Placements.For(owner).All(ctx, db.DB)
+		rows, err := inv.Warehouses.Placements.For(&owner).All(ctx, db.DB)
 		if err != nil || len(rows) != 2 {
 			b.Fatal(rows, err)
 		}
@@ -114,7 +114,7 @@ func TestInverseScopeHistories(t *testing.T) {
 			owners := []inv.Category{{ID: 2}, {ID: 2}}
 			edge := c.Products.Preload(steps...)
 			if direct {
-				rows, err := edge.ForPtr(&owners[0]).All(ctx, db)
+				rows, err := edge.For(&owners[0]).All(ctx, db)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -164,18 +164,18 @@ func TestSQLitePreload(t *testing.T) {
 	if !slices.Equal(db.binds, []int{0, 3}) || cats[0].Products == nil || len(cats[0].Products) != 0 || len(cats[1].Products) != 2 || cats[1].Products[0].ID != 2 || cats[1].Products[0].Category != &cats[1] {
 		t.Fatal(cats, db.binds)
 	}
-	cat, err := c.Where(c.ID.Eq(1)).Preload(c.Categories.Preload(c.Parent)).FirstPtr(ctx, db)
+	cat, err := c.Where(c.ID.Eq(1)).Preload(c.Categories.Preload(c.Parent)).First(ctx, db)
 	if err != nil || len(cat.Categories) != 1 || cat.Categories[0].Parent != cat {
 		t.Fatal(cat, err)
 	}
-	child, err := c.Categories.ForPtr(cat).FirstPtr(ctx, db)
+	child, err := c.Categories.For(cat).First(ctx, db)
 	if err != nil || child.Parent != cat {
 		t.Fatal(child, err)
 	}
 	if err := orm.Preload(ctx, db, cats, c.Products.Preload(p.Category.Where(c.ID.Eq(3)))); err != nil || cats[1].Products[0].Category != nil {
 		t.Fatal("filtered inverse", err)
 	}
-	if ok, err := p.Category.For(rows[2]).Exists(ctx, db); err != nil || ok {
+	if ok, err := p.Category.For(&rows[2]).Exists(ctx, db); err != nil || ok {
 		t.Fatal(ok, err)
 	}
 }
@@ -259,7 +259,7 @@ func TestSQLiteThrough(t *testing.T) {
 	if err != nil || got != 2 {
 		t.Fatal(got, err)
 	}
-	targets, err := path.OrderThrough(l.Aisle.Asc()).For(rows[0]).All(ctx, db)
+	targets, err := path.OrderThrough(l.Aisle.Asc()).For(&rows[0]).All(ctx, db)
 	if err != nil || len(targets) != 2 || targets[0].Code != "B" {
 		t.Fatal(targets, err)
 	}
@@ -286,7 +286,7 @@ func TestSQLiteThrough(t *testing.T) {
 	if n, err := path.DeleteLinks(ctx, tx, rows[0], all[0]); !errors.Is(err, record.ErrTooManyRows) || n != 0 {
 		t.Fatal(n, err)
 	}
-	if n, err := path.For(rows[0]).Count(ctx, tx); err != nil || n != 3 {
+	if n, err := path.For(&rows[0]).Count(ctx, tx); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
 }
@@ -303,7 +303,7 @@ func TestSQLiteLinkCardinality(t *testing.T) {
 	if n, err := path.DeleteLinks(ctx, db, product, warehouse); !errors.Is(err, record.ErrTooManyRows) || n != 0 {
 		t.Errorf("ambiguous pair: %d, %v", n, err)
 	}
-	if n, err := path.For(product).Count(ctx, db); err != nil || n != 3 {
+	if n, err := path.For(&product).Count(ctx, db); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
 	_, err := orm.Transaction(ctx, db.DB, func(tx *orm.Tx) (int, error) {
@@ -425,7 +425,7 @@ func TestSQLiteRepeatedPreloadPath(t *testing.T) {
 	// inverse still needs to load the entire requested collection.
 	owner := inv.Category{ID: 2}
 	again := p.Category.Preload(c.Products.Preload(p.Placements))
-	one, err := c.Products.ForPtr(&owner).Where(p.ID.Eq(1)).Preload(again).All(ctx, db)
+	one, err := c.Products.For(&owner).Where(p.ID.Eq(1)).Preload(again).All(ctx, db)
 	if err != nil || len(one) != 1 || one[0].Category != &owner || len(owner.Products) != 2 || len(owner.Products[0].Placements) == 0 {
 		t.Fatal("partial direct query", err)
 	}
@@ -609,7 +609,7 @@ func TestCategoryWarehouses(t *testing.T) {
 	type destination struct{ region, code string }
 	region, code := arel.Ref[*inv.Product]("w", w.Region), arel.Ref[*inv.Product]("w", w.Code)
 	for _, category := range categories {
-		q := c.Products.For(category).Join(path.Join("w")).Distinct().Order(region.Asc(), code.Asc())
+		q := c.Products.For(&category).Join(path.Join("w")).Distinct().Order(region.Asc(), code.Asc())
 		got, err := orm.Pluck(ctx, db, arel.SelectInto(q,
 			arel.Into(region, func(d *destination) *string { return &d.region }),
 			arel.Into(code, func(d *destination) *string { return &d.code })))

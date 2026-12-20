@@ -63,7 +63,7 @@ func TestWarehouseFinders(t *testing.T) {
 	if err != nil || first.Region != "CA" || first.Code != "A" {
 		t.Fatal(first, err)
 	}
-	last, err := w.Preload(w.Placements).LastPtr(ctx, db)
+	last, err := w.Preload(w.Placements).Last(ctx, db)
 	if err != nil || last.Region != "US" || last.Code != "B" || len(last.Placements) != 1 || last.Placements[0].Warehouse != last {
 		t.Fatal(last, err)
 	}
@@ -282,7 +282,7 @@ func BenchmarkCategoryFinder(b *testing.B) {
 			}
 			b.ReportAllocs()
 			for b.Loop() {
-				cat, err := q.FirstPtr(ctx, db.DB)
+				cat, err := q.First(ctx, db.DB)
 				if err != nil || cat.ID != 2 || len(cat.Products) != tc.products {
 					b.Fatal(cat, err)
 				}
@@ -383,11 +383,11 @@ func TestNativeStockRevision(t *testing.T) {
 	if err != nil || row.InventoryCount != 4 || len(db.binds) != 2 {
 		t.Fatal(row, db.binds, err)
 	}
-	saved, err := UpdateStock(ctx, db.DB, row, 5)
+	saved, err := UpdateStock(ctx, db.DB, *row, 5)
 	if err != nil || saved.ID != row.ID || saved.InventoryCount != 5 || saved.LockVersion != 1 {
 		t.Fatal(saved, err)
 	}
-	if _, err := UpdateStock(ctx, db.DB, row, 6); !errors.Is(err, record.ErrStale) {
+	if _, err := UpdateStock(ctx, db.DB, *row, 6); !errors.Is(err, record.ErrStale) {
 		t.Fatal("stale update", err)
 	}
 	var broadcasts int

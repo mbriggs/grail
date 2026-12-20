@@ -6,7 +6,7 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/sqlrow"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/internal/assoc"
 	"github.com/mbriggs/grail/record/internal/identity"
 )
@@ -76,7 +76,7 @@ func NewThrough[T, M, R any](base Association[T, R], middle Relation[M], alias s
 	return assoc.NewThrough(base, middle.Query(), alias, owner, local, remote)
 }
 
-func NewLinks[T, M, R any](path Through[T, M, R], store record.StoreFor[M, DB], targetKey func(*R) []arel.Argument) Links[T, M, R] {
+func NewLinks[T, M, R any](path Through[T, M, R], store core.StoreFor[M, DB], targetKey func(*R) []arel.Argument) Links[T, M, R] {
 	return assoc.NewLinks(path, targetKey, store.Create, func(ctx context.Context, db LinkWriter, filters []arel.Predicate[*M]) (int64, error) {
 		matches := store.Table().Where(filters...)
 		conn, ok := db.(interface {
@@ -122,7 +122,7 @@ func deleteLink[M any](ctx context.Context, tx LinkWriter, matches arel.Select[*
 		return 0, err
 	}
 	if found > 1 {
-		return 0, record.ErrTooManyRows
+		return 0, core.ErrTooManyRows
 	}
 	return 0, nil
 }

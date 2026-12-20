@@ -14,7 +14,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/params"
-	"github.com/mbriggs/grail/record"
+	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
@@ -117,7 +117,7 @@ func (e photoEditor) form(w http.ResponseWriter, r *http.Request) {
 	photoForm.Execute(w, struct {
 		Product                        inventory.Product
 		Token, Current, Preview, Label string
-	}{product, web.Token(r), current, preview, label})
+	}{*product, web.Token(r), current, preview, label})
 }
 
 func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {

@@ -74,7 +74,7 @@ func AcceptTransfer(ctx context.Context, db *sql.DB, token, previous string) (st
 	if TokenDigest(user.PasswordDigest) != link.Revision {
 		return "", ErrUnauthorized
 	}
-	return redeem(ctx, db, links, user, token, previous)
+	return redeem(ctx, db, links, *user, token, previous)
 }
 
 func redeem(ctx context.Context, db *sql.DB, links *signed.Encryptor[transfer], user User, token, previous string) (string, error) {

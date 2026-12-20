@@ -3,8 +3,6 @@ package cache
 import (
 	"context"
 	"time"
-
-	"github.com/jackc/pgx/v5"
 )
 
 // Stats maps each responding shard to its namespace snapshot. A single
@@ -43,19 +41,6 @@ func singleStats(stats ShardStats, err error) (Stats, error) {
 		return nil, err
 	}
 	return Stats{"default": stats}, nil
-}
-
-func (p Postgres) Stats(ctx context.Context) (Stats, error) {
-	rows, err := p.DB.Query(ctx, `SELECT count(value),
- count(value) FILTER (WHERE expires_at<=statement_timestamp()),
- count(*) FILTER (WHERE refresh_until>statement_timestamp()),
- coalesce(sum(octet_length(key)::bigint+coalesce(octet_length(version),0)+coalesce(octet_length(value),0)),0)::bigint,
- (extract(epoch FROM statement_timestamp()-(min(created_at) FILTER (WHERE value IS NOT NULL)))*1000000)::bigint
- FROM grail_cache.entries WHERE namespace=$1`, p.Namespace)
-	if err != nil {
-		return nil, err
-	}
-	return singleStats(pgx.CollectExactlyOneRow(rows, func(row pgx.CollectableRow) (ShardStats, error) { return scanStats(row) }))
 }
 
 func (p SQLite) Stats(ctx context.Context) (Stats, error) {

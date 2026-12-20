@@ -39,7 +39,7 @@ func inverseTraversal(t *testing.T) [][]int64 {
 	var result [][]int64
 	for _, outer := range []orm.Association[inv.Category, inv.Product]{c.Products.Where(p.ID.Eq(1)), c.Products.Order(p.ID.Desc())} {
 		owners := []inv.Category{{ID: 2}, {ID: 2}}
-		want, err := outer.For(owners[0]).All(ctx, db.DB)
+		want, err := outer.For(&owners[0]).All(ctx, db.DB)
 		if err != nil || len(want) == 0 {
 			t.Fatal(want, err)
 		}

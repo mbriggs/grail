@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"github.com/mbriggs/grail/arel"
-	"github.com/mbriggs/grail/record"
+	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	"slices"
 	"time"
@@ -1480,9 +1480,7 @@ func defaultsProduct() Product {
 	return Product{LockVersion: 0, Gallery: ""}
 }
 
-var storeProduct = sqlite.NewStore[Product]("", "products", []string{"id"}, []string{"id", "name", "inventory_count", "created_at", "updated_at", "category_id", "gallery"}, []string(nil), relationProduct()).WithCounterColumns([]string{"inventory_count"}...).WithLockVersion().WithTouchKey(func(row *Product) []any {
-	return []any{row.ID}
-}).WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
+var storeProduct = sqlite.NewStore[Product]("", "products", []string{"id"}, []string{"id", "name", "inventory_count", "created_at", "updated_at", "category_id", "gallery"}, []string(nil), relationProduct()).WithCounterColumns([]string{"inventory_count"}...).WithLockVersion().WithUpdateTimestamps([]string{"updated_at"}...).WithTouchColumns([]string{"created_at", "updated_at"}...)
 
 func (opsProduct) BuildInsert(rows []record.Row[Product], opts record.InsertOptions[Product]) (arel.Mutation[*Product], error) {
 	return storeProduct.BuildInsert(rows, opts)
@@ -1538,10 +1536,6 @@ func (opsProduct) Update(ctx context.Context, db sqlite.DB, keyID int64, expecte
 
 func (opsProduct) Destroy(ctx context.Context, db sqlite.DB, keyID int64, expectedVersion int64) (Product, error) {
 	return storeProduct.Destroy(ctx, db, keyID, expectedVersion)
-}
-
-func (opsProduct) TouchLater(ctx context.Context, db sqlite.DB, keyID int64, expectedVersion int64, opts ...record.TouchOptions[Product]) error {
-	return storeProduct.TouchLater(ctx, db, []any{keyID, expectedVersion}, opts...)
 }
 
 func (opsProduct) Touch(ctx context.Context, db sqlite.DB, keyID int64, expectedVersion int64, opts ...record.TouchOptions[Product]) (Product, error) {
@@ -1799,8 +1793,7 @@ type childRows[T any] struct {
 	record.ChildWrites[T, sqlite.DB]
 }
 
-func (a childAssociation[P, T]) For(owner P) childRows[T] { return a.ForPtr(&owner) }
-func (a childAssociation[P, T]) ForPtr(owner *P) childRows[T] {
-	q := a.Association.ForPtr(owner)
+func (a childAssociation[P, T]) For(owner *P) childRows[T] {
+	q := a.Association.For(owner)
 	return childRows[T]{q, a.store.ForOwner(q.Query(), a.plan)}
 }

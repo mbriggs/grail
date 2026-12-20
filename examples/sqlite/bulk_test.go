@@ -20,7 +20,7 @@ func TestAssignAisles(t *testing.T) {
 	}
 	p := inv.Placements
 	check := func() {
-		rows, err := inv.Warehouses.Placements.For(wh).Order(p.ProductID.Asc()).All(ctx, db)
+		rows, err := inv.Warehouses.Placements.For(&wh).Order(p.ProductID.Asc()).All(ctx, db)
 		if err != nil || len(rows) != 3 || rows[0].ID != 1 || rows[0].Region != "ca" || rows[0].Aisle != "7" || rows[1].Aisle != "2" || rows[2].Aisle != "9" {
 			t.Fatal(rows, err)
 		}
@@ -62,7 +62,7 @@ func TestAssignAisles(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	n, err := inv.Warehouses.Placements.For(wh).Where(inv.Placements.Aisle.Eq("10")).Count(ctx, db)
+	n, err := inv.Warehouses.Placements.For(&wh).Where(inv.Placements.Aisle.Eq("10")).Count(ctx, db)
 	if err != nil || n != 450 {
 		t.Fatal(n, err)
 	}
@@ -77,10 +77,12 @@ func TestRepeatedProductConflict(t *testing.T) {
 		{p.ID.Set(3), p.Name.Set("Mug"), p.InventoryCount.Set(3)},
 	}
 	rows, err := sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) ([]inv.Product, error) {
-		if err := inv.Products.TouchLater(ctx, tx, 3, 0, record.TouchOptions[inv.Product]{Time: &at}); err != nil {
-			return nil, err
+		rows, err := inv.Products.UpsertAll(ctx, tx, batch, record.UpsertOptions[inv.Product]{})
+		if err != nil || len(rows) != 2 {
+			return rows, err
 		}
-		return inv.Products.UpsertAll(ctx, tx, batch, record.UpsertOptions[inv.Product]{})
+		_, err = p.Touch(ctx, tx, 3, rows[1].LockVersion, record.TouchOptions[inv.Product]{Time: &at})
+		return rows, err
 	})
 	if err != nil || len(rows) != 2 {
 		t.Fatal(rows, err)
@@ -193,7 +195,7 @@ func TestScopedPlacements(t *testing.T) {
 	ctx, db := catalog(t)
 	wh := inv.Warehouse{Region: "CA", Code: "A"}
 	w, p := inv.Warehouses, inv.Placements
-	scope := w.Placements.For(wh)
+	scope := w.Placements.For(&wh)
 	input := []record.Row[inv.Placement]{{p.ProductID.Set(3), p.WarehouseCode.Set("B"), p.Region.Set("US")}}
 	// Change just one component of the composite owner. The untouched
 	// region still comes from the association, even with US/B in the row.
@@ -219,11 +221,11 @@ func TestScopedPlacements(t *testing.T) {
 	if err != nil || len(got) != 1 || got[0].Region != "CA" || got[0].WarehouseCode != "A" || got[0].Aisle != "6" {
 		t.Fatal(got, err)
 	}
-	other := w.ProductsThroughPlacements.For(wh)
+	other := w.ProductsThroughPlacements.For(&wh)
 	if _, err := inv.Products.BuildInsert([]record.Row[inv.Product]{{inv.Products.Name.Set("oops")}}, record.InsertOptions[inv.Product]{CreateFrom: other}); err == nil {
 		t.Fatal("through scope accepted")
 	}
-	missing := inv.Products.Category.For(inv.Product{})
+	missing := inv.Products.Category.For(&inv.Product{})
 	if _, err := inv.Categories.BuildUpsert([]record.Row[inv.Category]{{inv.Categories.Name.Set("oops")}}, record.UpsertOptions[inv.Category]{CreateFrom: missing}); err == nil {
 		t.Fatal("incomplete key accepted")
 	}
@@ -306,7 +308,7 @@ func TestPlacementTransfer(t *testing.T) {
 	}
 	defer other.Close()
 	p := inv.Placements
-	scope := inv.Warehouses.Placements.For(inv.Warehouse{Region: "CA", Code: "A"}).Where(p.ID.Eq(1))
+	scope := inv.Warehouses.Placements.For(&inv.Warehouse{Region: "CA", Code: "A"}).Where(p.ID.Eq(1))
 	initial, err := scope.Sole(ctx, db)
 	if err != nil || initial.Region != "ca" {
 		t.Fatal(initial, err)
@@ -342,7 +344,7 @@ func TestPlacementImportAfterTransfer(t *testing.T) {
 	p := inv.Placements
 	wh := inv.Warehouse{Region: "ca", Code: "A"}
 	opts := record.UpsertOptions[inv.Placement]{
-		CreateFrom:  inv.Warehouses.Placements.For(wh),
+		CreateFrom:  inv.Warehouses.Placements.For(&wh),
 		UpdateOnly:  record.Targets[inv.Placement]{p.Aisle},
 		UpdateWhere: []record.Predicate[inv.Placement]{p.Region.Eq(wh.Region), p.WarehouseCode.Eq(wh.Code)},
 	}
@@ -388,7 +390,7 @@ func TestPlacementImportAfterTransfer(t *testing.T) {
 	if err != nil || moved.WarehouseCode != "B" || moved.Aisle != "4" {
 		t.Fatal(moved, err)
 	}
-	got, err := inv.Warehouses.Placements.For(wh).Order(p.ProductID.Asc()).All(ctx, other)
+	got, err := inv.Warehouses.Placements.For(&wh).Order(p.ProductID.Asc()).All(ctx, other)
 	if err != nil || len(got) != 2 || got[0].ID == 1 || got[0].Aisle != "new" || got[1].ID != 3 || got[1].Aisle != "changed" {
 		t.Fatal(got, err)
 	}
@@ -398,7 +400,7 @@ func TestScopedPlacementBinds(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	w, p := inv.Warehouses, inv.Placements
-	scope := w.Placements.For(inv.Warehouse{Region: "CA", Code: "A"})
+	scope := w.Placements.For(&inv.Warehouse{Region: "CA", Code: "A"})
 	rows := []record.Row[inv.Placement]{
 		{p.ProductID.Set(1), p.Aisle.Set("7")},
 		{p.Aisle.Set("9"), p.ProductID.Set(1)},

@@ -13,7 +13,7 @@ func TestPlacementLookup(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p, w := inv.Placements, inv.Warehouses
-	match := w.Placements.For(inv.Warehouse{Region: "ca", Code: "A"}).Where(p.ProductID.Eq(3))
+	match := w.Placements.For(&inv.Warehouse{Region: "ca", Code: "A"}).Where(p.ProductID.Eq(3))
 	lookup := record.Lookup[inv.Placement]{Match: match.CreateWith(p.Aisle.Set("8"), p.WarehouseCode.Set("B")), UniqueIndex: "product_at_warehouse"}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -88,7 +88,7 @@ func checkWarehouseWrites(t *testing.T, key inv.Warehouse) {
 	ctx, db := catalog(t)
 	p := inv.Placements
 	wh := inv.Warehouse{Region: "ca", Code: "A"}
-	placements := inv.Warehouses.Placements.ForPtr(&wh)
+	placements := inv.Warehouses.Placements.For(&wh)
 	wh.Code = "B"
 	draft := p.New()
 	draft.ProductID, draft.Aisle = 3, "5"
@@ -106,7 +106,7 @@ func checkWarehouseWrites(t *testing.T, key inv.Warehouse) {
 	}
 	// Parent NOCASE collation must hold for the write, including the
 	// unchanged refresh, even when the stored child spelling differs.
-	upper := inv.Warehouses.Placements.For(inv.Warehouse{Region: "CA", Code: "A"})
+	upper := inv.Warehouses.Placements.For(&inv.Warehouse{Region: "CA", Code: "A"})
 	saved.Aisle = "6"
 	updated, err := upper.Save(ctx, db, saved)
 	if err != nil || updated.Aisle != "6" || p.Changes(updated).Any() {
@@ -119,7 +119,7 @@ func checkWarehouseWrites(t *testing.T, key inv.Warehouse) {
 	if _, err := upper.Save(ctx, db, updated); err == nil {
 		t.Fatal("reassigned owner")
 	}
-	if _, err := inv.Warehouses.Placements.For(wh).Save(ctx, db, saved); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := inv.Warehouses.Placements.For(&wh).Save(ctx, db, saved); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 }

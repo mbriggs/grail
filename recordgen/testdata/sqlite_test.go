@@ -144,13 +144,11 @@ func TestTemporalTouchKeys(t *testing.T) {
 		t.Fatal(row, err)
 	}
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (Appointment, error) {
-		if err := a.TouchLater(ctx, tx, start, end, 0); err != nil {
+		updated, err := a.Update(ctx, tx, row.StartsAt, row.EndsAt, 0, a.Label.Set("second"))
+		if err != nil {
 			return Appointment{}, err
 		}
-		if err := a.TouchLater(ctx, tx, row.StartsAt, row.EndsAt, 0, record.TouchOptions[Appointment]{Time: &stamp}); err != nil {
-			return Appointment{}, err
-		}
-		return a.Update(ctx, tx, row.StartsAt, row.EndsAt, 0, a.Label.Set("second"))
+		return a.Touch(ctx, tx, start, end, updated.LockVersion, record.TouchOptions[Appointment]{Time: &stamp})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -160,9 +158,6 @@ func TestTemporalTouchKeys(t *testing.T) {
 		t.Fatal(got, err)
 	}
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (Appointment, error) {
-		if err := a.TouchLater(ctx, tx, start, end, 2); err != nil {
-			return Appointment{}, err
-		}
 		return sqlite.Transaction(ctx, tx, func(child *sqlite.Tx) (Appointment, error) {
 			return a.Destroy(ctx, child, got.StartsAt, got.EndsAt, 2)
 		})
@@ -205,7 +200,7 @@ func TestParentKeyIdentity(t *testing.T) {
 	ctx := t.Context()
 	tx := catalogTx(t)
 	owner := Asset{Region: "a", Digest: []byte{0, '1'}}
-	attached := Assets.Attachments.For(owner)
+	attached := Assets.Attachments.For(&owner)
 	if n, err := attached.Count(ctx, tx); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
@@ -219,15 +214,15 @@ func TestParentKeyIdentity(t *testing.T) {
 	}
 	// The child has integer affinity. A bare account_id = '01' would
 	// delete the invoice belonging to the distinct text key '1'.
-	if n, err := Accounts.Invoices.For(accounts[0]).DeleteAll(ctx, tx); err != nil || n != 0 {
+	if n, err := Accounts.Invoices.For(&accounts[0]).DeleteAll(ctx, tx); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	if n, err := Accounts.Invoices.For(accounts[1]).DeleteAll(ctx, tx); err != nil || n != 1 {
+	if n, err := Accounts.Invoices.For(&accounts[1]).DeleteAll(ctx, tx); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 	// The parent's NOCASE comparison must include both spellings even
 	// though the child's UNIQUE index considers them distinct.
-	if n, err := Rooms.Subscriptions.For(Room{ID: "Room"}).DeleteAll(ctx, tx); err != nil || n != 2 {
+	if n, err := Rooms.Subscriptions.For(&Room{ID: "Room"}).DeleteAll(ctx, tx); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
 	path := Users.RoomsThroughMemberships
@@ -239,14 +234,14 @@ func TestParentKeyIdentity(t *testing.T) {
 	if upper.ID != "A" || len(upper.Memberships) != 0 || len(upper.RoomsThroughMemberships) != 0 || len(lower.Memberships) != 1 || len(lower.RoomsThroughMemberships) != 1 {
 		t.Fatal(rows)
 	}
-	if n, err := Users.Memberships.For(upper).DeleteAll(ctx, tx); err != nil || n != 0 {
+	if n, err := Users.Memberships.For(&upper).DeleteAll(ctx, tx); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
 	room := lower.RoomsThroughMemberships[0]
 	if room.ID != "Room" {
 		t.Fatal(room)
 	}
-	if n, err := path.For(upper).Count(ctx, tx); err != nil || n != 0 {
+	if n, err := path.For(&upper).Count(ctx, tx); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
 	if n, err := Users.Join(path.Join("joined")).Count(ctx, tx); err != nil || n != 1 {

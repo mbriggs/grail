@@ -22,4 +22,4 @@ A single compiler visits each SELECT, including its function sources, joins and 
 For SQLite, use `arel.From[post]("", "posts")`, replace `ILike` with
 `Like` and call `BuildFor(arel.SQLite)`. Check the error before passing
 `sql, args...` to the database. SQLite rejects PostgreSQL-only expressions.
-See [query composition](../AREL.md) for joins, CTEs, window functions and writes.
+See [query composition](../docs/archive/AREL.md) for joins, CTEs, window functions and writes.

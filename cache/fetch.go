@@ -19,18 +19,6 @@ type FetchOptions struct {
 	SkipNil  bool // Return a nil loader result without caching it.
 }
 
-// Fetch coordinates misses across processes. Use a pool or an autocommit
-// connection. Loaders may run again after the lease expires. A loader whose
-// claim was replaced returns its result without overwriting the newer entry.
-func (p Postgres) Fetch(ctx context.Context, key string, options FetchOptions, load func(context.Context) ([]byte, error)) ([]byte, error) {
-	return fetch(ctx, p, key, options, load)
-}
-
-// FetchWith is like Fetch but lets the loader set the stored expiry and version.
-func (p Postgres) FetchWith(ctx context.Context, key string, options FetchOptions, load func(context.Context, *WriteOptions) ([]byte, error)) ([]byte, error) {
-	return fetchWith(ctx, p, key, options, load)
-}
-
 func fetch(ctx context.Context, p refreshStore, key string, options FetchOptions, load func(context.Context) ([]byte, error)) ([]byte, error) {
 	return fetchWith(ctx, p, key, options, fixed(load))
 }
@@ -187,18 +175,6 @@ func fill(ctx context.Context, during EventKind, p refreshStore, key string, tok
 	op.changed(&stored, &err)
 	published = err == nil
 	return value, err
-}
-
-// FetchMulti reads hits in one statement and refreshes each distinct miss in
-// input order. Each successful refresh publishes independently under its lease.
-func (p Postgres) FetchMulti(ctx context.Context, keys []string, options FetchOptions, load func(context.Context, string) ([]byte, error)) (map[string][]byte, error) {
-	return fetchMany(ctx, p, keys, nil, options, load)
-}
-
-// FetchVersions uses a separate requested revision for each key.
-func (p Postgres) FetchVersions(ctx context.Context, versions map[string]string, options FetchOptions, load func(context.Context, string) ([]byte, error)) (map[string][]byte, error) {
-	keys := versionKeys(versions)
-	return fetchMany(ctx, p, keys, versions, options, load)
 }
 
 func (p SQLite) Fetch(ctx context.Context, key string, options FetchOptions, load func(context.Context) ([]byte, error)) ([]byte, error) {

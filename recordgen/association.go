@@ -342,9 +342,8 @@ type childRows[T any] struct {
  %[1]s.Relation[T]
  record.ChildWrites[T,%[1]s.DB]
 }
-func (a childAssociation[P,T]) For(owner P) childRows[T]{return a.ForPtr(&owner)}
-func (a childAssociation[P,T]) ForPtr(owner *P) childRows[T]{
- q:=a.Association.ForPtr(owner)
+func (a childAssociation[P,T]) For(owner *P) childRows[T]{
+ q:=a.Association.For(owner)
  return childRows[T]{q,a.store.ForOwner(q.Query(),a.plan)}
 }
 `, g.backend.runtime())

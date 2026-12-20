@@ -1,0 +1,9 @@
+go 1.27.5
+
+use (
+	.
+	./examples/campfire
+	./examples/guides
+	./examples/sqlite
+	./examples/store
+)

@@ -297,6 +297,10 @@ func (target Target) SourceWithQueries(pkg string, tables []schema.Table, file Q
 	if len(g.imports) > 0 {
 		src.WriteString("import (\n")
 		for _, path := range slices.Sorted(maps.Keys(g.imports)) {
+			if target == SQLite && path == "github.com/mbriggs/grail/record" {
+				src.WriteString("record \"github.com/mbriggs/grail/record/core\"\n")
+				continue
+			}
 			fmt.Fprintf(&src, "%q\n", path)
 		}
 		src.WriteString(")\n\n")

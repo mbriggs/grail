@@ -88,12 +88,12 @@ List each public table or view in exactly one package. One package may omit `tab
 
 Within a package, foreign keys generate typed direct associations and inverse loading. Across packages, the database still enforces the foreign key and Grail generates the ID column. A caller importing both packages can use `identity.People.Find(ctx, tx, product.PersonID)` for a non-null key. Pass the same transaction to both operations. Keep tables together when bidirectional traversal matters. For an uncountable table such as `fish`, the type is `Fish` and the relation is `FishTable`.
 
-For a list spanning domains, [batch the lookup](../docs/record.md#connected-package-comparison)
-or use a [typed join](../docs/record.md#collated-keys-across-packages).
+For a list spanning domains, [batch the lookup](../docs/archive/record.md#connected-package-comparison)
+or use a [typed join](../docs/archive/record.md#collated-keys-across-packages).
 For a recurring dashboard, define a SQL view in a migration and list it
 under the package that consumes the result in `grail.json`. Include tenant
 keys in joins and restrict the rows each caller can see. See
-[package ownership](../DECISIONS.md#d100-where-do-generated-associations-stop).
+[package ownership](../docs/archive/DECISIONS.md#d100-where-do-generated-associations-stop).
 
 Add behavior in ordinary files in the same package as the generated types. See [Product.InStock](../examples/store/inventory/product.go). For objects without a table, define fields directly.
 
@@ -109,7 +109,7 @@ func (m Metadata) Validate() model.Errors[Metadata] {
 }
 ```
 
-The same field works with `web.Text`. Validation only needs `github.com/mbriggs/grail/model`. [Pending and saved changes](../ACTIVE_RECORD.md#pending-and-saved-changes) use explicit column assignments and generated row comparisons.
+The same field works with `web.Text`. Validation only needs `github.com/mbriggs/grail/model`. [Pending and saved changes](../docs/archive/ACTIVE_RECORD.md#pending-and-saved-changes) use explicit column assignments and generated row comparisons.
 
 Use `if err := m.Validate().Err(); err != nil { return err }` at a save boundary. The zero value of `model.Errors[T]` is ready for use. Its `Err()` returns nil on success. Returning the collection directly as an `error` would always produce a non-nil interface. Use `errors.As` with a `model.Errors[T]` target to recover validation failures.
 
@@ -178,12 +178,12 @@ supports strings, booleans, int16, int32, int64, calendar dates (`time.Time`) an
 
 ## PostgreSQL field types
 
-- Go fields use pgx-compatible db tags. An enum such as `state AS ENUM ('in progress', 'live')` produces a named string type State and constants StateInProgress and StateLive. Domains use their base Go types. Numeric and range types use pgtype. Arrays use Go slices, which assume one dimension, standard bounds and non-null elements. A nullable column adds a pointer except for [scalar multiranges](../DECISIONS.md#d14-nullable-postgresql-multiranges-use-nil-slices), where a nil slice represents SQL NULL.
+- Go fields use pgx-compatible db tags. An enum such as `state AS ENUM ('in progress', 'live')` produces a named string type State and constants StateInProgress and StateLive. Domains use their base Go types. Numeric and range types use pgtype. Arrays use Go slices, which assume one dimension, standard bounds and non-null elements. A nullable column adds a pointer except for [scalar multiranges](../docs/archive/DECISIONS.md#d14-nullable-postgresql-multiranges-use-nil-slices), where a nil slice represents SQL NULL.
 - When the schema uses custom PostgreSQL types, `macaddr8[]`, or arrays of multiranges such as `nummultirange[]`, the generated file includes `domain.RegisterTypes`. Call it on each new connection before reading records. For a pgx pool, assign `config.AfterConnect = domain.RegisterTypes` before opening the pool. This resolves database-specific IDs by name, including enum arrays. The generated package requires pgx v5 with LoadTypes support.
 - Regenerate models that use PostgreSQL `citext`, `hstore` or `ltree`, including domains and arrays. Inspection records the owning extension in `Column.TypeExtension` for both columns and function arguments. Refresh saved catalog metadata before generating from it. A same-named application type does not inherit an extension codec. `RegisterTypes` resolves all three base types in their inspected schemas with one catalog query per connection. It runs a second query only when derived types need registration. Include the extension schema in the application’s `search_path` for its operators. Case-insensitive `citext` strings retain their original spelling.
 - PostgreSQL `interval` uses `pgtype.Interval`. Keep calendar months, days and elapsed microseconds separate. For example, `pgtype.Interval{Months: 1, Valid: true}` can advance a date differently from 30 days. Inspection uses transaction-local PostgreSQL interval formatting. Refresh older catalog exports made under a different `IntervalStyle` before regenerating defaults.
 - PostgreSQL `time without time zone` uses `pgtype.Time`. Microseconds count from midnight through `24:00:00` inclusive. Generated drafts apply the precision of literal casts and then the column precision. PostgreSQL rounds values on write, so read the returned row for the stored time. Rails truncates Ruby time assignments before writing.
 - PostgreSQL `bit` and `bit varying` use `pgtype.Bits`. The most significant bit comes first. For example, `pgtype.Bits{Bytes: []byte{0x30}, Len: 4, Valid: true}` represents `0011`. Check text input for characters outside `0` and `1` before calling `Bits.Scan`. Generated drafts include literal defaults that already fit the declared width. PostgreSQL evaluates expressions and casts that pad or truncate a value.
 - PostgreSQL `inet` and `cidr` use `netip.Prefix`. Use `netip.ParsePrefix` for input with a mask. For a host address use `netip.PrefixFrom(addr, addr.BitLen())`. An `inet` prefix preserves host bits. A `cidr` network requires those bits to be zero. PostgreSQL `macaddr` and `macaddr8` use `net.HardwareAddr`. Use `net.ParseMAC` and check for six or eight bytes respectively. See the [generated workstation example](../recordgen/testdata/native_upsert_test.go).
-- PostgreSQL `ltree` paths use Go strings and support native ordering. To compose a hierarchy query, declare a [function returning table rows](../AREL.md) with a predicate such as `path <@ root`. The [generated topics example](../recordgen/testdata/native_upsert_test.go) calls `Subtree("Top.Red").Order(Topics.ID.Asc()).All(ctx, db)`. This includes `Top.Red.Berry` and excludes `Top.Reddish`.
+- PostgreSQL `ltree` paths use Go strings and support native ordering. To compose a hierarchy query, declare a [function returning table rows](../docs/archive/AREL.md) with a predicate such as `path <@ root`. The [generated topics example](../recordgen/testdata/native_upsert_test.go) calls `Subtree("Top.Red").Order(Topics.ID.Asc()).All(ctx, db)`. This includes `Top.Red.Berry` and excludes `Top.Reddish`.
 - A PostgreSQL `hstore` maps to `pgtype.Hstore` (`map[string]*string`). Use `value, present := profile.Settings["language"]` to distinguish a missing key from a present key with a NULL value. On a nullable column, a nil field pointer means SQL NULL. An empty map stores an empty document. [Generated models](../recordgen/testdata/native_upsert_test.go) track edits to both map entries and the strings they point to.

@@ -48,7 +48,7 @@ func TestReorderedProductProjection(t *testing.T) {
 		t.Fatalf("got key/version %d/%d, want %d/%d", row.ID, row.LockVersion, created.ID, created.LockVersion)
 	}
 	row.Name = "Coffee"
-	saved, err := p.Save(ctx, db, row)
+	saved, err := p.Save(ctx, db, *row)
 	check(t, err)
 	if saved.ID != created.ID || saved.LockVersion != created.LockVersion+1 || saved.Name != row.Name {
 		t.Fatal(saved)
@@ -93,20 +93,20 @@ func TestProductFinders(t *testing.T) {
 	if _, err := p.Where(p.Name.Eq("none")).Sole(ctx, db); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
-	only, err := p.Where(p.Name.Eq("A")).Preload(p.Subscribers).SolePtr(ctx, db)
+	only, err := p.Where(p.Name.Eq("A")).Preload(p.Subscribers).Sole(ctx, db)
 	check(t, err)
 	if len(only.Subscribers) != 1 || only.Subscribers[0].Product != only {
 		t.Fatal(only)
 	}
 	page := p.Order(p.Name.Asc(), p.ID.Desc()).Offset(1).Limit(3)
 	probe.calls = 0
-	firstPage, err := page.Preload(p.Subscribers).TakePtr(ctx, probe)
+	firstPage, err := page.Preload(p.Subscribers).Take(ctx, probe)
 	check(t, err)
 	if firstPage.ID != 4 || len(firstPage.Subscribers) != 1 || firstPage.Subscribers[0].Product != firstPage || probe.calls != 2 {
 		t.Fatal(firstPage, probe.calls)
 	}
 	probe.calls = 0
-	if _, err := page.Limit(0).Preload(p.Subscribers).FirstPtr(ctx, probe); !errors.Is(err, pgx.ErrNoRows) || probe.calls != 0 {
+	if _, err := page.Limit(0).Preload(p.Subscribers).First(ctx, probe); !errors.Is(err, pgx.ErrNoRows) || probe.calls != 0 {
 		t.Fatal(err, probe.calls)
 	}
 	// B4, B2, C5. Do not extend this page to include C1.
@@ -313,7 +313,7 @@ func BenchmarkProductFinder(b *testing.B) {
 			}
 			b.ReportAllocs()
 			for b.Loop() {
-				row, err := q.FirstPtr(ctx, db)
+				row, err := q.First(ctx, db)
 				if err != nil || row.ID != product.ID || len(row.Subscribers) != tc.subscribers {
 					b.Fatal(row, err)
 				}
@@ -457,18 +457,18 @@ func TestNativeProductRevision(t *testing.T) {
 	}
 	row, err := q.Sole(ctx, probe)
 	check(t, err)
-	original, ok := p.Original(row)
+	original, ok := p.Original(*row)
 	if !ok || original.Name != name || original.InventoryCount != 4 || probe.calls != 2 {
 		t.Fatal(original, ok, probe.calls)
 	}
 	row.InventoryCount++
-	saved, err := p.Save(ctx, probe, row)
+	saved, err := p.Save(ctx, probe, *row)
 	check(t, err)
 	if saved.ID != created.ID || saved.InventoryCount != 5 || saved.LockVersion != 1 || probe.calls != 3 {
 		t.Fatal(saved, probe.calls)
 	}
 	row.LockVersion = saved.LockVersion
-	if _, err := p.Save(ctx, probe, row); !errors.Is(err, record.ErrStale) {
+	if _, err := p.Save(ctx, probe, *row); !errors.Is(err, record.ErrStale) {
 		t.Fatal("lost original version", err)
 	}
 }

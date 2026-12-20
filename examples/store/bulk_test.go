@@ -91,10 +91,11 @@ func TestBulkPartialIndex(t *testing.T) {
 	}
 	// The batch supplies no ID. Only RETURNING identifies the existing product.
 	check(t, record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
-		if err := inv.Products.TouchLater(ctx, tx, changed.ID, changed.LockVersion, record.TouchOptions[inv.Product]{Time: &old}); err != nil {
+		rows, err := inv.Products.UpsertAll(ctx, tx, []record.Row[inv.Product]{{p.Name.Set("Tea"), p.InventoryCount.Set(8)}}, opts)
+		if err != nil {
 			return err
 		}
-		_, err := inv.Products.UpsertAll(ctx, tx, []record.Row[inv.Product]{{p.Name.Set("Tea"), p.InventoryCount.Set(8)}}, opts)
+		_, err = p.Touch(ctx, tx, rows[0].ID, rows[0].LockVersion, record.TouchOptions[inv.Product]{Time: &old})
 		return err
 	}))
 	got, err := inv.Products.Find(ctx, db, changed.ID)
@@ -167,7 +168,7 @@ func TestScopedSubscribers(t *testing.T) {
 	check(t, err)
 	b, err := inv.Products.Create(ctx, db, p.Name.Set("Coffee"))
 	check(t, err)
-	scope := p.Subscribers.For(a)
+	scope := p.Subscribers.For(&a)
 	rows := []record.Row[inv.Subscriber]{
 		{s.Email.Set("first@example.org"), s.ProductID.Set(b.ID)},
 		{s.Email.Set("second@example.org")},
@@ -286,7 +287,7 @@ func TestLargeScopedUpsertKeepsStatementBoundary(t *testing.T) {
 	}
 	rows[len(rows)-1] = rows[0]
 	_, err = s.UpsertAll(ctx, db, rows, record.UpsertOptions[inv.Subscriber]{
-		CreateFrom:  p.Subscribers.For(product),
+		CreateFrom:  p.Subscribers.For(&product),
 		UniqueIndex: "subscribers_product_id_email_key",
 		UpdateSet:   record.Row[inv.Subscriber]{s.Token.Set("changed")},
 	})

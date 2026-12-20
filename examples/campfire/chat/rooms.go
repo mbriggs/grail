@@ -20,7 +20,15 @@ func accessibleRoom(user, id int64) sqlite.Relation[Room] {
 
 // RoomFor includes direct rooms. A ban keeps the membership but revokes access.
 func RoomFor(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
-	return accessibleRoom(user, id).Take(ctx, db)
+	return loadRoom(ctx, db, accessibleRoom(user, id))
+}
+
+func loadRoom(ctx context.Context, db sqlite.DB, rooms sqlite.Relation[Room]) (Room, error) {
+	room, err := rooms.Take(ctx, db)
+	if err != nil {
+		return Room{}, err
+	}
+	return *room, nil
 }
 
 func FirstRoom(ctx context.Context, db sqlite.DB, user int64) (int64, error) {

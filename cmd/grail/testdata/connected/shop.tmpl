@@ -214,7 +214,7 @@ func TestShop(t *testing.T) {
 	if current.Note != nil || current.ID == nil || *current.ID != 7 {
 		t.Fatal(current)
 	}
-	if _, err := target.Contains(ctx, db, current); err == nil {
+	if _, err := target.Contains(ctx, db, *current); err == nil {
 		t.Fatal("invented view identity")
 	}
 	reject := func(err error) {

@@ -161,7 +161,7 @@ It uses synthetic data and needs no database or mail service.
 
 From this directory run `go run . preview > restock.eml` to inspect a
 synthetic message without a database or a transport. The default worker
-[captures](../../mailer/deliveries/capture.go) both alternatives per job in PostgreSQL.
+[captures](../../mailer/deliveries/capture_postgres.go) both alternatives per job in PostgreSQL.
 The mailbox command prints the plain part. Local capture, preview and
 delivery render the same [paired templates](inventory/restock_mailer)
 through [mailer.LoadViews](../../mailer/README.md#paired-templates).

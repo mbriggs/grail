@@ -94,6 +94,9 @@ func Bind[T any](selection params.Selection[T], paths Paths, id int64, r *http.R
 	var values url.Values
 	if r != nil {
 		values = r.PostForm
+		if r.MultipartForm != nil && r.MultipartForm.Value != nil {
+			values = r.MultipartForm.Value
+		}
 		if values == nil {
 			values = url.Values{}
 		}
@@ -228,7 +231,7 @@ func (f *Form[T]) Valid(errs model.Errors[T]) bool {
 	}
 	for i := range f.Fields {
 		field := &f.Fields[i]
-		if f.files[field.Name] {
+		if f.files[field.Name] && f.input.First(field.column) == "" {
 			field.reject("unexpected_file", "Expected a text value.")
 		}
 		if field.parseCode != "" {

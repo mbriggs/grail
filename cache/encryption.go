@@ -34,8 +34,7 @@ func (v Values[T]) Encrypted(ring Keyring) Values[T] {
 	return v
 }
 
-func (p Postgres) binding() (string, version) { return p.Namespace, p.version }
-func (p SQLite) binding() (string, version)   { return p.Namespace, p.version }
+func (p SQLite) binding() (string, version) { return p.Namespace, p.version }
 func (s Sharded) binding() (string, version) {
 	ns, _ := s.shards.stores[0].binding()
 	return ns, s.version

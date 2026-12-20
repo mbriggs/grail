@@ -206,7 +206,7 @@ RSS fell 1.5%, inside the ranges. The trial required a gain of 10%
 outside variation and no regression over 5% on any layout. The single
 100-table median time also rose 9.1%. These cutoffs apply only to this
 trial. Timing pairs alternate within layouts. Host load changed between
-layouts, so use the [earlier domain tests](../record.md#connected-roster-at-scale)
+layouts, so use the [earlier domain tests](../archive/record.md#connected-roster-at-scale)
 as a separate check. Splitting reuses unchanged archives on edits. The
 parallel cold peak remains substantial. A cohesive large domain remains
 expensive even with the smaller API.

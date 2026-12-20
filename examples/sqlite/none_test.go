@@ -86,7 +86,7 @@ func TestNoneInverseAndLinkOrder(t *testing.T) {
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
 	// No inverse reuse when the inverse itself is explicitly empty.
-	cat, err := c.Where(c.ID.Eq(2)).Preload(c.Products.Preload(p.Category.None())).FirstPtr(ctx, db)
+	cat, err := c.Where(c.ID.Eq(2)).Preload(c.Products.Preload(p.Category.None())).First(ctx, db)
 	if err != nil || len(cat.Products) != 2 || len(db.binds) != 2 {
 		t.Fatal(cat, err, db.binds)
 	}

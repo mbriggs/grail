@@ -4,7 +4,20 @@ Build a server-rendered Go application on PostgreSQL or SQLite. Grail
 generates typed records from SQL, checks templates at startup and lets
 you enqueue work in the same transaction as a record change.
 
-Grail is pre-release. Use Go 1.27 or newer on macOS or Linux.
+Grail is pre-release. Use Go 1.27.5 or newer on macOS or Linux.
+We test the 1.27.5 baseline in CI and use `encoding/json/v2` for strict
+input decoding. Existing wire formats can keep `encoding/json` semantics.
+
+The checkout uses `go.work` for four independent example modules. Run
+`go test github.com/mbriggs/grail/...` to include them or
+`go test ./...` for the framework alone.
+
+For SQLite-only deployments use `go build -tags=grail_sqlite -o bin/ . ./cmd/...`
+in the generated app. The tag excludes PostgreSQL adapters from the
+server and workers. Keep the default build for the CLI, tests and apps
+that use both engines. Go still resolves module requirements for all
+build tags. SQLite records alone are independent of pgx in either build.
+
 **Windows is unsupported.**
 
 ## Scaffold a web app
@@ -50,4 +63,4 @@ Try [Stockroom](examples/store/README.md) for subscriptions and restock mail,
 
 Run `bin/verify` for the required simulations or `bin/verify full` for
 the local verification suite. See [correctness](CORRECTNESS.md),
-[design](DESIGN.md), [coverage](COVERAGE.md) and the [roadmap](docs/roadmap.md).
+[design](DESIGN.md), [coverage](VERIFICATION_MATRIX.md) and the [roadmap](docs/roadmap.md).

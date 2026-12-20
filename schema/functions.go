@@ -1,3 +1,5 @@
+//go:build !grail_sqlite
+
 package schema
 
 import (
@@ -6,12 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 )
-
-// Function returns SETOF its owning Table. Arguments are in call order.
-type Function struct {
-	Name      string
-	Arguments []Column
-}
 
 // Match the result row type by OID, never by a naming convention. Exclude
 // extension code and variadic functions. Each overload has its own OID.

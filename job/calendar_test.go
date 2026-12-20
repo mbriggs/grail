@@ -22,7 +22,7 @@ func TestRecurringFugit(t *testing.T) {
 		Runs map[string]time.Time
 	}
 	check(t, json.Unmarshal(data, &cases))
-	if len(cases) < 252 {
+	if len(cases) < 123 {
 		t.Fatal("missing schedule fixtures")
 	}
 	for _, tc := range cases {
@@ -45,73 +45,10 @@ func TestRecurringFugit(t *testing.T) {
 	}
 }
 
-func TestRecurringHourWindows(t *testing.T) {
-	t.Parallel()
-	midnight := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	for _, period := range []string{"hour", "15 minutes"} {
-		for first := range 25 {
-			for last := range 25 {
-				spec := fmt.Sprintf("every %s from %02d:00 to %02d:00", period, first, last)
-				task, err := Recurring("daily", spec, Queue[int]("reports"), 1, Options{})
-				if period == "15 minutes" && last == 0 {
-					if err == nil {
-						t.Fatal(spec, "accepted a non-recurring Fugit phrase")
-					}
-					continue
-				}
-				check(t, err)
-				step, span := time.Hour, last-first
-				if period == "15 minutes" {
-					step = 15 * time.Minute
-					span--
-				}
-				if span < 0 {
-					span += 24
-				}
-				// Walk the UTC clock through tomorrow's first match to
-				// detect both missing and extra runs across midnight.
-				after := midnight.Add(-time.Second)
-				for want := midnight; ; want = want.Add(step) {
-					if (want.Hour()-first+24)%24 > span {
-						continue
-					}
-					got, err := task.Next(after)
-					if err != nil || !got.Equal(want) {
-						t.Fatalf("%s after %v got %v (%v), want %v", spec, after, got, err, want)
-					}
-					if want.Day() == 2 {
-						break
-					}
-					after = got
-				}
-			}
-		}
-	}
-}
-
-func TestRecurringInvalidPhrases(t *testing.T) {
+func TestRecurringInvalidSchedules(t *testing.T) {
 	t.Parallel()
 	for _, spec := range []string{
-		"@reboot", "@NOON", "@noon tomorrow", "TZ=UTC @noon America/Toronto",
-		"every minute at second 60", "every minute at seconds 5 and -1", "every minute at sec",
-		"every minute at seconds 1,,2", "every minute at minutes 5", "every hour at second 10",
-		"every weekday every 30 seconds", "every 2 days every Monday", "every 3M every Saturday",
-		"every 2 days from Mon to Fri", "every 5 seconds from Sat to Sun", "every weekday every hour from Tue to Wed",
-		"every hour from Monday to noon", "every hour from 9am to Friday",
-		"every weekday every hour every Monday", "every 15 minutes every 2 hours", "every weekday every Friday",
-		"every day from 9:15 to 17:15", "every 2 hours from 9am to 5pm", "every day from 9am to 5pm at 2pm",
-		"every second from 9am to 5pm", "every 0m", "every 13M", "every 61min", "every 90s", "every 25h", "every 32d", "every 2m from month 2", "every 2M from minute 2", "every 5ms", "every 5mins", "every 5mo", "once a year", "tomorrow", "every 0 minutes", "every day at 25", "every day at 12:60", "every day at 14pm", "every day at 0am", "every day at", "every day at 12:25 and", "at 5am", "every day at noon Local", "every hour at minute 60", "CRON_TZ=UTC every day Europe/Madrid", "TZ=Local every day", "every day at 9am Bad/Zone", "every day at 00:40 and 15:20",
-		"every day in Japan at 9am UTC", "every day in Local at 9am", "every day at 9am in Bad/Zone",
-		"every day in UnknownCity at noon", "TZ=UTC every day in Japan at noon", "0 9 * * * in GMT",
-		"every day in", "every hour at minutes", "every hour at minutes 5 and 60", "every hour at minutes 5,,10",
-		"every hour at minute 10 and minute 30", "every hour at minutes -0 or 15", "every hour at minutes 5 and +10",
-		"every Mon-Fri and Sun", "every Thu to", "every Mon or", "every Fri,,Sat", "every Mon-Tues", "every Tue thru Thu", "every Monday or Tue-Wed",
-		"every 1st and 15th of the month", "every month on day 0", "every month on day 32",
-		"every month on day +1", "every month on days 5, 15,", "every 13 months on day 1",
-		"every month on the the first", "every month on the 21th", "every month on the 2st", "every 30 of the month",
-		"every month on the 31st and 32nd", "every 0 months on day 3",
-		"every day from 1st to 32nd", "every month from last to 2nd", "every month from 3 to 5",
-		"every day from 1st to 2nd and 7th", "every 2 days from 1st to 5th",
+		"@reboot", "@noon", "every Tuesday at 4pm", "at noon every day", "0 9 * * * in GMT",
 		"0 9 31 FEB MON", "0 9 30,31 FEB MON#1", "0 9 31 APR,JUN WED%2", "0 9 -32 * *", "0 9 -0 * *", "0 9 L, * *", "0 9 ,L * *", "0 9 -31 2 *", "0 9 L/2 * *", "0 9 L bad *", "every last day of the month",
 		"0 9 * * MON#0", "0 9 * * MON#6", "0 9 * * MON#-6", "0 9 * * 8#1", "0 9 * * MON#", "0 9 * * #1", "0 9 * * MON#1,", "0 9 * * MON##1", "0 9 * * MON-FRI#2", "0 9 * * MON#1,bad", "every first Monday of the month",
 		"0 9 & * MON", "0 9 1 * &", "0 9 1 * MON&&", "0 9 1&,15 * MON", "0 9 1 * MON#2&", "0 9 1 * MON&-FRI", "0 9 1 *& MON",
@@ -119,8 +56,6 @@ func TestRecurringInvalidPhrases(t *testing.T) {
 		_, err := Recurring("x", spec, Queue[int]("a"), 0, Options{})
 		if err == nil {
 			t.Errorf("accepted %q", spec)
-		} else if strings.Contains(spec, "15:20") && !strings.Contains(err.Error(), "multiple cron schedules") {
-			t.Error(err)
 		}
 	}
 	for _, spec := range []string{"TZ=Asia/Tokyo 0 0 * * MON-FRI/2", "0  0 * * *", "@every 3s"} {
@@ -134,7 +69,7 @@ func TestRecurringInvalidPhrases(t *testing.T) {
 
 func TestRecurringZone(t *testing.T) {
 	t.Parallel()
-	task, err := Recurring("morning", "every day at 9am", Queue[int]("a"), 1, Options{})
+	task, err := Recurring("morning", "0 9 * * *", Queue[int]("a"), 1, Options{})
 	check(t, err)
 	for _, zone := range []string{"Eastern Time (US & Canada)", "America/New_York"} {
 		s := Scheduler{TimeZone: zone}
@@ -227,15 +162,15 @@ func TestRecurringPersistedZone(t *testing.T) {
 		check(t, err)
 		return task
 	}
-	morning := makeTask("morning", "every day at 9am")
-	madrid := makeTask("explicit", "every day in Europe/Madrid at 9am")
-	japan := makeTask("alias", "every day at 9am in Japan")
-	offsets := makeTask("offsets", "every 2 hours at minutes 0, 15 and 45 UTC")
-	business := makeTask("business", "every weekday every 15m from 9am to 5pm")
-	seconds := makeTask("seconds", "every Sunday every minute at seconds 10 and 40")
+	morning := makeTask("morning", "0 9 * * *")
+	madrid := makeTask("explicit", "0 9 * * * Europe/Madrid")
+	japan := makeTask("alias", "0 9 * * * Japan")
+	offsets := makeTask("offsets", "0,15,45 */2 * * * UTC")
+	business := makeTask("business", "*/15 9-16 * * MON-FRI")
+	seconds := makeTask("seconds", "10,40 * * * * SUN")
 	s := Scheduler{TimeZone: "Eastern Time (US & Canada)", Static: []Task{morning, madrid, offsets, japan, business, seconds}}
 	check(t, s.Sync(ctx, db))
-	dynamic, err := s.Resolve(makeTask("dynamic", "every day at 9am"))
+	dynamic, err := s.Resolve(makeTask("dynamic", "0 9 * * *"))
 	check(t, err)
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return dynamic.Schedule(ctx, tx) }))
 	// A replica without the registering scheduler's configuration must still
@@ -293,9 +228,9 @@ func TestRecurringPersistedZone(t *testing.T) {
 func TestRecurringClockTransitions(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ spec, after, want string }{
-		{"every 15 minutes from 1am to 4am America/Toronto", "2026-11-01T05:45:00Z", "2026-11-01T06:00:00Z"},
-		{"every 15 minutes from 1am to 4am America/Toronto", "2026-03-08T06:45:00Z", "2026-03-08T07:00:00Z"},
-		{"every Fri from 10pm to 2am", "2026-03-06T23:00:00Z", "2026-03-13T00:00:00Z"},
+		{"*/15 1-3 * * * America/Toronto", "2026-11-01T05:45:00Z", "2026-11-01T06:00:00Z"},
+		{"*/15 1-3 * * * America/Toronto", "2026-03-08T06:45:00Z", "2026-03-08T07:00:00Z"},
+		{"0 22-2 * * FRI", "2026-03-06T23:00:00Z", "2026-03-13T00:00:00Z"},
 		{"30 2 L * * Europe/Berlin", "2024-03-01T00:00:00Z", "2024-04-30T00:30:00Z"},
 		{"30 2 last * * Europe/Berlin", "2021-10-31T00:30:00Z", "2021-10-31T01:30:00Z"},
 		{"0 0 -29 2 *", "2096-03-01T00:00:00Z", "2104-02-01T00:00:00Z"},
@@ -333,7 +268,7 @@ func TestRecurringSecondsAcrossDST(t *testing.T) {
 	t.Parallel()
 	loc, err := time.LoadLocation("America/Toronto")
 	check(t, err)
-	task, err := Recurring("review", "every 5 minutes at seconds 10 and 40 every Sunday America/Toronto", Queue[int]("q"), 1, Options{})
+	task, err := Recurring("review", "10,40 */5 * * * SUN America/Toronto", Queue[int]("q"), 1, Options{})
 	check(t, err)
 	for _, date := range []time.Time{
 		time.Date(2026, 3, 8, 0, 0, 0, 0, loc),
@@ -363,7 +298,7 @@ func TestRecurringRepeatedHour(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
-	task, err := Recurring("repeat", "every Sat-Sun at 1:30am America/Toronto", Queue[int]("q"), 1, Options{})
+	task, err := Recurring("repeat", "30 1 * * SAT-SUN America/Toronto", Queue[int]("q"), 1, Options{})
 	check(t, err)
 	s := Scheduler{Static: []Task{task}}
 	check(t, s.Sync(ctx, db))
@@ -390,23 +325,11 @@ func TestRecurringRepeatedHour(t *testing.T) {
 }
 
 func FuzzRecurring(f *testing.F) {
-	for _, s := range []string{"", "30 24-2/2 * * MON", "0 22-24/2 * * *", "0 9 -5-L/2 * *", "0 9 28-last * MON", "0 9 31 APR,MAY MON#1", "0 9 31 JAN-DEC MON", "CRON_TZ=", "TZ=UTC", "every week on Tuesday", "every Fri through Mon", "every 29th of the month", "every month on the last", "0 0 1,L * SUN", "0 9 * * MON#1,FRI#L", "0 9 L * MON-FRI&", "0 9 15 * MON#3&", "0 9 * * SUN%2,TUE%3+2", "every month on days 1, 15 and 31", "every Mon, Wed, or Sat", "every day at 5:00 and 6:00", "every 3 minutes", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
+	for _, s := range []string{"", "30 24-2/2 * * MON", "0 22-24/2 * * *", "0 9 -5-L/2 * *", "0 9 28-last * MON", "0 9 31 APR,MAY MON#1", "0 9 31 JAN-DEC MON", "CRON_TZ=", "TZ=UTC", "0 0 1,L * SUN", "0 9 * * MON#1,FRI#L", "0 9 L * MON-FRI&", "0 9 15 * MON#3&", "0 9 * * SUN%2,TUE%3+2", "* * * * *", "0 3 * * * Australia/Lord_Howe", "@every 1s"} {
 		f.Add(s)
 	}
 	f.Add("0 9 * * MON%2 +05:45")
 	f.Add("TZ=-00:30 @daily")
-	f.Add("every day from the 28th to the 2nd at noon")
-	f.Add("every 3M on the last at noon")
-	f.Add("every 3m from minute 2")
-	f.Add("every 15 minutes from 22:00 to 24:00")
-	f.Add("every 2 hours from Fri to Mon at minutes 10 and 40")
-	f.Add("every weekday every 15m from 9am to 5pm")
-	f.Add("at 9am every 3M")
-	f.Add("every day at nine am, noon or five pm")
-	f.Add("every Thursday at 24:30")
-	f.Add("every day at twelve fifty-nine pm")
-	f.Add("every day in Japan at 9am")
-	f.Add("at 9am in America/Toronto every day")
 	f.Add("0 9 * * MON NZ")
 	f.Add("59-2/2 58-3/3 22-3/3 -3--1 12-2 FRI-MON")
 	f.Add("0 9 * * FRI-MON/2,7,WED#1")
@@ -424,68 +347,6 @@ func FuzzRecurring(f *testing.F) {
 			t.Fatal(s, task.Expression(), again.Expression())
 		}
 	})
-}
-
-func TestOversizedCalendarStep(t *testing.T) {
-	t.Parallel()
-	for _, spec := range []string{"every 90 minutes", "every 61 seconds", "every 25 hours", "every 32 days", "every 13 months"} {
-		if got, err := normalizeSchedule(spec); err == nil {
-			t.Errorf("%s silently changed into %q", spec, got)
-		}
-	}
-}
-
-// Check every inclusive weekday range from each starting weekday. The
-// reference scans calendar dates, independent of cron's field encoding.
-func TestRecurringWeekdayRanges(t *testing.T) {
-	t.Parallel()
-	sunday := time.Date(2026, 1, 4, 9, 0, 0, 0, time.UTC)
-	for first := time.Sunday; first <= time.Saturday; first++ {
-		for last := time.Sunday; last <= time.Saturday; last++ {
-			days := "every " + first.String() + "-" + last.String()[:3]
-			open, err := Recurring("reports", days+" at 9am", Queue[int]("reports"), 1, Options{})
-			check(t, err)
-			from := fmt.Sprintf("every day from %s to %s at 9am", first, last)
-			daily, err := Recurring("reports", from, Queue[int]("reports"), 1, Options{})
-			check(t, err)
-			if daily.Expression() != open.Expression() {
-				t.Fatal(from, daily.Expression(), open.Expression())
-			}
-			window := "every 15m from 9am to 5pm"
-			forward, err := Recurring("reports", days+" "+window, Queue[int]("reports"), 1, Options{})
-			check(t, err)
-			reverse, err := Recurring("reports", window+" "+days, Queue[int]("reports"), 1, Options{})
-			check(t, err)
-			if forward.Expression() != reverse.Expression() {
-				t.Fatal(days, forward.Expression(), reverse.Expression())
-			}
-			for i := range 7 {
-				after := sunday.AddDate(0, 0, i)
-				for step := 1; step <= 7; step++ {
-					want := after.AddDate(0, 0, step)
-					day := want.Weekday()
-					inside := first <= day && day <= last
-					if first > last {
-						inside = day >= first || day <= last
-					}
-					if !inside {
-						continue
-					}
-					got, err := open.Next(after)
-					if err != nil || !got.Equal(want) {
-						t.Fatalf("%s after %s got %v (%v), want %s", days, after, got, err, want)
-					}
-					// After 16:45 the next run is the next selected day's opening.
-					close := after.Add(7*time.Hour + 45*time.Minute)
-					got, err = forward.Next(close)
-					if err != nil || !got.Equal(want) {
-						t.Fatalf("%s after %s got %v (%v), want %s", forward.Expression(), close, got, err, want)
-					}
-					break
-				}
-			}
-		}
-	}
 }
 
 // The next matching date depends on its distance from the start of
@@ -544,20 +405,9 @@ func TestRecurringCronWeekdays(t *testing.T) {
 // window selects dates on either side of the month boundary.
 func TestRecurringDateWindows(t *testing.T) {
 	t.Parallel()
-	ordinal := func(day int) string {
-		switch day {
-		case 1, 21, 31:
-			return strconv.Itoa(day) + "st"
-		case 2, 22:
-			return strconv.Itoa(day) + "nd"
-		case 3, 23:
-			return strconv.Itoa(day) + "rd"
-		}
-		return strconv.Itoa(day) + "th"
-	}
 	for first := 1; first <= 31; first++ {
 		for last := 1; last <= 31; last++ {
-			spec := "every day from the " + ordinal(first) + " to the " + ordinal(last) + " at noon"
+			spec := fmt.Sprintf("0 12 %d-%d * *", first, last)
 			task, err := Recurring("monthly", spec, Queue[int]("reports"), 1, Options{})
 			check(t, err)
 			for _, year := range []int{2024, 2100} {
@@ -587,7 +437,7 @@ func TestRecurringDateWindows(t *testing.T) {
 func TestRecurringMonthDays(t *testing.T) {
 	t.Parallel()
 	for day := 1; day <= 31; day++ {
-		task, err := Recurring("monthly", "every month on day "+strconv.Itoa(day), Queue[int]("reports"), 1, Options{})
+		task, err := Recurring("monthly", "0 0 "+strconv.Itoa(day)+" * *", Queue[int]("reports"), 1, Options{})
 		check(t, err)
 		for _, year := range []int{2024, 2100} {
 			after := time.Date(year, 1, 1, 0, 0, 0, 0, time.UTC).Add(-1)
@@ -934,135 +784,6 @@ func TestRecurringWrappedFields(t *testing.T) {
 	for _, spec := range []string{"60-1 * * * *", "0 25-1 * * *", "0 9 31-0 * *", "0 9 -3-1 * *", "0 9 -32--1 * *", "0 9 * 13-2 *", "0 9 * DEC-FEB/0 *", "0 9 * MON-JAN *"} {
 		if _, err := Recurring("x", spec, Queue[int]("q"), 1, Options{}); err == nil {
 			t.Fatal("accepted", spec)
-		}
-	}
-}
-
-func TestRecurringMinuteOffsets(t *testing.T) {
-	t.Parallel()
-	hour := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	for start := 0; start < 60; start++ {
-		for step := 1; step <= 60; step++ {
-			spec := fmt.Sprintf("every %d minutes from minute %d", step, start)
-			task, err := Recurring("offset", spec, Queue[int]("q"), 1, Options{})
-			check(t, err)
-			// Include the rollover even when the step does not divide an hour.
-			after := hour.Add(-time.Second)
-			for minute := start; ; minute += step {
-				if minute >= 60 {
-					minute = 60 + start
-				}
-				got, err := task.Next(after)
-				check(t, err)
-				want := hour.Add(time.Duration(minute) * time.Minute)
-				if !got.Equal(want) {
-					t.Fatalf("%s after %v got %v want %v", spec, after, got, want)
-				}
-				if minute >= 60 {
-					break
-				}
-				after = got
-			}
-		}
-	}
-}
-
-func TestRecurringInvalidOffsets(t *testing.T) {
-	t.Parallel()
-	for _, spec := range []string{"every week from day 2", "every year from year 1", "every 5 minutes from second 3", "every minute from minute 60", "every hour from hour 24", "every month from month 0", "every day from day 32", "every day from day 0", "every second from second -1", "every 90 minutes starting at minute 2"} {
-		if got, err := normalizeSchedule(spec); err == nil {
-			t.Errorf("%s accepted as %q", spec, got)
-		}
-	}
-}
-
-// A single cron can express a set of clock readings exactly when swapping
-// minutes between any two readings always yields another requested reading.
-func TestRecurringClockLists(t *testing.T) {
-	t.Parallel()
-	base := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	hours := []int{0, 1, 11}
-	names := []string{"twelve", "one", "eleven"}
-	minutes := []string{"o'clock", "fifteen", "thirty"}
-	for mask := 1; mask < 1<<9; mask++ {
-		var clocks []string
-		var expected []time.Time
-		closed := true
-		for i := range 9 {
-			if mask&(1<<i) == 0 {
-				continue
-			}
-			clocks = append(clocks, names[i/3]+" "+minutes[i%3]+" am")
-			expected = append(expected, base.Add(time.Duration(hours[i/3]*60+i%3*15)*time.Minute))
-			for j := range 9 {
-				if mask&(1<<j) != 0 && mask&(1<<(i/3*3+j%3)) == 0 {
-					closed = false
-				}
-			}
-		}
-		spec := "every day at " + strings.Join(clocks, ", ")
-		task, err := Recurring("reviews", spec, Queue[int]("store"), 1, Options{})
-		if !closed {
-			if err == nil {
-				t.Fatalf("accepted extra runs for %q as %s", spec, task.Expression())
-			}
-			continue
-		}
-		check(t, err)
-		after := base.Add(-time.Second)
-		for _, want := range append(expected, expected[0].AddDate(0, 0, 1)) {
-			next, err := task.Next(after)
-			if err != nil || !next.Equal(want) {
-				t.Fatalf("%q after %v: %v, %v, want %v", spec, after, next, err, want)
-			}
-			after = next
-		}
-	}
-}
-
-func TestRecurringClockWords(t *testing.T) {
-	t.Parallel()
-	for phrase, want := range map[string]string{
-		"eleven fifty-nine pm":         "59 23 * * *",
-		"twelve fourteen am":           "14 0 * * *",
-		"one thirty-five":              "35 1 * * *",
-		"oh dark thirty":               "30 0 * * *",
-		"9am, nine am or nine o'clock": "0 9 * * *",
-		"24:30 or midnight thirty":     "30 0 * * *",
-	} {
-		got, err := normalizeSchedule("every day at " + phrase)
-		if err != nil || got != want {
-			t.Errorf("%s: %s, %v, want %s", phrase, got, err, want)
-		}
-	}
-	for _, phrase := range []string{"one,,two", "five or", "thirteen", "two sixty", "two thirty-zero", "five twenty-ten", "nine midnight", "noon pm", "oh pm", "24pm", "twelve am pm", "9:05, noon", "five and six thirty", "nine dark thirty", "ten thirty,", "five o'clock thirty"} {
-		if got, err := normalizeSchedule("every day at " + phrase); err == nil {
-			t.Errorf("accepted %q as %s", phrase, got)
-		}
-	}
-}
-
-// Walk a full day in twelve-hour notation. Keep the expected instant
-// independent of the parser's word positions and am/pm conversion.
-func TestRecurringEveryClockMinute(t *testing.T) {
-	t.Parallel()
-	midnight := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	hours := strings.Fields("twelve one two three four five six seven eight nine ten eleven")
-	minutes := strings.Fields("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen")
-	for _, tens := range []string{"twenty", "thirty", "forty", "fifty"} {
-		minutes = append(minutes, tens)
-		for _, unit := range minutes[1:10] {
-			minutes = append(minutes, tens+"-"+unit)
-		}
-	}
-	for i := range 1440 {
-		spec := "every day at " + hours[i/60%12] + " " + minutes[i%60] + " " + []string{"am", "pm"}[i/720]
-		task, err := Recurring("daily", spec, Queue[int]("reviews"), 1, Options{})
-		check(t, err)
-		got, err := task.Next(midnight.Add(-time.Second))
-		want := midnight.Add(time.Duration(i) * time.Minute)
-		if err != nil || !got.Equal(want) {
-			t.Fatalf("%q: got %v, %v, want %v", spec, got, err, want)
 		}
 	}
 }

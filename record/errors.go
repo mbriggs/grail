@@ -4,13 +4,13 @@ import (
 	"errors"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/mbriggs/grail/record/internal/finder"
+	"github.com/mbriggs/grail/record/core"
 )
 
 // ErrTooManyRows indicates a second row in Sole or an ambiguous SQLite link deletion.
-var ErrTooManyRows = finder.ErrTooManyRows
+var ErrTooManyRows = core.ErrTooManyRows
 
-var ErrStale = errors.New("record was changed or deleted")
+var ErrStale = core.ErrStale
 
 // Constraint matches a specific PostgreSQL integrity violation through wrapped errors.
 // It checks only SQLSTATE and catalog name. A trigger or deferred check can

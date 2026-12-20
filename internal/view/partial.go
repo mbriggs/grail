@@ -31,9 +31,8 @@ func partialPath(caller, name string, plain bool) string {
 	return path.Join(dir, "_"+file+suffix(plain))
 }
 
-func (c *compiler) partial(out *program, caller scope, depth int, tag string) error {
-	_, name, input, wrap := partialArgs(tag)
-	name = partialPath(c.name, name, c.plain)
+func (c *compiler) partial(out *program, caller scope, depth int, tag syntaxTag) error {
+	name := partialPath(c.name, tag.partial, c.plain)
 	if c.read == nil {
 		reject("render requires a view set")
 	}
@@ -49,8 +48,8 @@ func (c *compiler) partial(out *program, caller scope, depth int, tag string) er
 	child := compiler{name: name, src: src, read: c.read, parent: c, plain: c.plain}
 	// Only explicit input binds data. Caller locals stay in the yielded block.
 	inner := scope{}
-	if input != "" {
-		v := caller.expr(expression(input))
+	if tag.expr != nil {
+		v := caller.expr(tag.expr)
 		local := fmt.Sprintf("$local%d", out.Len())
 		out.WriteString("{{" + local + " := " + v.code + "}}")
 		inner["data"] = value{local, v.typ}
@@ -58,7 +57,7 @@ func (c *compiler) partial(out *program, caller scope, depth int, tag string) er
 	if receiver, ok := caller["view"]; ok {
 		inner["view"] = receiver
 	}
-	if wrap {
+	if tag.open {
 		child.yield = func(target *program) error {
 			if target != out {
 				reject("yield cannot cross a helper block")

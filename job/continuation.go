@@ -221,14 +221,3 @@ func RunCursor[V any](ctx context.Context, s Step, start V, fn func(*Cursor[V]) 
 func wrappedOnly(err, target error) bool {
 	return errtree.Single(err, func(e error) bool { return e == target })
 }
-
-func (p *ResumePolicy[T]) finish(a *attemptResult, c *continuation, tx bool, err error) error {
-	execution, _ := Current(a.ctx)
-	c.Transactional = tx
-	policy := jobrun.Resume{MaxResumptions: p.MaxResumptions, DisableResumeOnError: p.DisableResumeOnError, Wait: p.Wait, Queue: string(p.Queue), Priority: p.Priority}
-	d, err := policy.Resolve(c, execution.Resumptions, err)
-	if d.Progress != nil {
-		a.result = resolution{action: reschedule, progress: d.Progress, cause: d.Cause, wait: d.Wait, priority: d.Priority, queue: d.Queue}
-	}
-	return err
-}

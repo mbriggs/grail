@@ -141,7 +141,7 @@ func writeGoMod(stage, module, source string) error {
 		version = "v0.0.0"
 		replace = fmt.Sprintf("\nreplace %s => %q\n", frameworkModule, root)
 	}
-	body := fmt.Sprintf("module %s\n\ngo 1.27.0\n\nrequire %s %s\n%s\ntool %s/cmd/grail\n", module, frameworkModule, version, replace, frameworkModule)
+	body := fmt.Sprintf("module %s\n\ngo 1.27.5\n\nrequire %s %s\n%s\ntool %s/cmd/grail\n", module, frameworkModule, version, replace, frameworkModule)
 	return os.WriteFile(filepath.Join(stage, "go.mod"), []byte(body), 0644)
 }
 

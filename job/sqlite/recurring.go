@@ -13,6 +13,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
+	"github.com/mbriggs/grail/internal/sqlrow"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -78,7 +79,7 @@ func (s Scheduler) Resolve(t Task) (Task, error) {
 	return t, nil
 }
 
-func (t Task) save(ctx context.Context, tx *sqlite.Tx, dynamic bool, now time.Time) error {
+func (t Task) save(ctx context.Context, tx sqlite.Execer, dynamic bool, now time.Time) error {
 	next, err := t.Next(now)
 	if err != nil {
 		return err
@@ -105,9 +106,9 @@ func (t Task) save(ctx context.Context, tx *sqlite.Tx, dynamic bool, now time.Ti
 	return err
 }
 
-func clock(ctx context.Context, tx *sqlite.Tx) (time.Time, error) {
+func clock(ctx context.Context, tx sqlite.DB) (time.Time, error) {
 	var ms int64
-	err := tx.QueryRowContext(ctx, "SELECT "+engine.NowSQL).Scan(&ms)
+	err := sqlrow.Scan(ctx, tx, "SELECT "+engine.NowSQL, nil, &ms)
 	return time.UnixMilli(ms).UTC(), err
 }
 
@@ -154,11 +155,10 @@ func (s Scheduler) Sync(ctx context.Context, db *sql.DB) error {
 	if err != nil || apply == nil {
 		return err
 	}
-	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) { return struct{}{}, apply(ctx, tx) })
-	return err
+	return jobrun.SQLiteStartup(ctx, db, apply)
 }
 
-func syncTasks(ctx context.Context, tx *sqlite.Tx, names string, tasks []Task) error {
+func syncTasks(ctx context.Context, tx *sql.Tx, names string, tasks []Task) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM grail_jobs_recurring_tasks WHERE NOT dynamic AND task_key NOT IN (SELECT key FROM json_each(?))", names); err != nil {
 		return err
 	}
@@ -225,12 +225,12 @@ func (s Scheduler) Check() error {
 
 // Resolve schedules before taking the SQLite writer lock. Only a nil
 // configuration skips synchronization. An empty list clears static tasks.
-func (s Scheduler) prepare() (func(context.Context, *sqlite.Tx) error, error) {
+func (s Scheduler) prepare() (func(context.Context, *sql.Tx) error, error) {
 	if err := s.validate(); err != nil {
 		return nil, err
 	}
 	if len(s.Static) == 0 {
-		if err := (job.Scheduler{TimeZone: s.TimeZone}).Check(); err != nil || s.Static == nil {
+		if _, err := job.ParseSchedule("@daily", s.TimeZone); err != nil || s.Static == nil {
 			return nil, err
 		}
 	}
@@ -251,7 +251,7 @@ func (s Scheduler) prepare() (func(context.Context, *sqlite.Tx) error, error) {
 	if err != nil {
 		return nil, err
 	}
-	return func(ctx context.Context, tx *sqlite.Tx) error {
+	return func(ctx context.Context, tx *sql.Tx) error {
 		return syncTasks(ctx, tx, string(names), tasks)
 	}, nil
 }

@@ -6,7 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"github.com/mbriggs/grail/arel"
-	"github.com/mbriggs/grail/record"
+	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	"slices"
 )
@@ -2820,9 +2820,8 @@ type childRows[T any] struct {
 	record.ChildWrites[T, sqlite.DB]
 }
 
-func (a childAssociation[P, T]) For(owner P) childRows[T] { return a.ForPtr(&owner) }
-func (a childAssociation[P, T]) ForPtr(owner *P) childRows[T] {
-	q := a.Association.ForPtr(owner)
+func (a childAssociation[P, T]) For(owner *P) childRows[T] {
+	q := a.Association.For(owner)
 	return childRows[T]{q, a.store.ForOwner(q.Query(), a.plan)}
 }
 

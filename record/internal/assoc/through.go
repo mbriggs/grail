@@ -130,7 +130,7 @@ func (p Through[T, M, R, D, Q]) Join(alias string) arel.Join[*T] {
 	return arel.JoinOnAs(q.Project(terms...), alias, on...)
 }
 
-func (p Through[T, M, R, D, Q]) For(owner T) Q { return p.joined().For(owner) }
+func (p Through[T, M, R, D, Q]) For(owner *T) Q { return p.joined().For(owner) }
 func (p Through[T, M, R, D, Q]) load(ctx context.Context, db D, owners []*T) error {
 	return p.joined().load(ctx, db, owners)
 }

@@ -47,10 +47,8 @@ func newLocal(store backendStore, v version) Local {
 	return Local{store, &localState{entries: make(map[string]localEntry)}, v}
 }
 
-func (p Postgres) Local() Local                    { return newLocal(p, p.version) }
-func (p SQLite) Local() Local                      { return newLocal(p, p.version) }
-func (p Postgres) atVersion(v string) backendStore { return p.WithVersion(v) }
-func (p SQLite) atVersion(v string) backendStore   { return p.WithVersion(v) }
+func (p SQLite) Local() Local                    { return newLocal(p, p.version) }
+func (p SQLite) atVersion(v string) backendStore { return p.WithVersion(v) }
 
 func (l Local) WithVersion(v string) Local {
 	l.version = version{v, true}

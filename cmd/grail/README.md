@@ -201,12 +201,12 @@ Use `domain.NormalizeEmail` for edits and lookups too. Sign-in and password
 resets already use it. It rejects malformed UTF-8 and NUL, trims whitespace
 and lowercases the address. Check address syntax separately. The unique
 index compares stored values. Before importing older accounts, resolve any
-[collisions after normalization](../../COVERAGE.md#email-normalization).
+[collisions after normalization](../../docs/archive/COVERAGE-HISTORY.md#email-normalization).
 
 Sessions expire after 24 hours on the server. The cookie lasts for the
 browser session. The example limits sign-in to ten attempts per IP per
 three minutes in one process. Use a shared counter for multiple replicas.
-See the [session checks](../../COVERAGE.md#editable-session-handlers) for coverage.
+See the [session checks](../../docs/archive/COVERAGE-HISTORY.md#editable-session-handlers) for coverage.
 
 ### Enable password resets
 
@@ -287,7 +287,7 @@ review changes to generated records separately from editable scaffolds.
 
 ## Use a module proxy
 
-Once your Go proxy serves Grail, you can create a shop without a checkout. Set `VERSION` to an available module version and leave `GRAIL_ROOT` unset. The generated shop pins both the library and `go tool grail` to that version. We have [tested this with a local proxy](../../COVERAGE.md#public-imports). A public release is still pending.
+Once your Go proxy serves Grail, you can create a shop without a checkout. Set `VERSION` to an available module version and leave `GRAIL_ROOT` unset. The generated shop pins both the library and `go tool grail` to that version. We have [tested this with a local proxy](../../docs/archive/COVERAGE-HISTORY.md#public-imports). A public release is still pending.
 
 ```sh
 go run github.com/mbriggs/grail/cmd/grail@"$VERSION" new --module example.com/shop shop

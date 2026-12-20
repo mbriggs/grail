@@ -66,7 +66,7 @@ func TestSavepointCallbacks(t *testing.T) {
 			t.Fatal("unexpected closed row error", row.Err())
 		}
 		items := sqlite.From("", "items", []string{"id"}, func(v *int) []any { return []any{v} })
-		if _, err := items.TakePtr(ctx, closed); !errors.Is(err, sql.ErrTxDone) {
+		if _, err := items.Take(ctx, closed); !errors.Is(err, sql.ErrTxDone) {
 			t.Fatal(err)
 		}
 		must(t, tx.QueryRowContext(ctx, "SELECT id FROM items").Scan(&val))
