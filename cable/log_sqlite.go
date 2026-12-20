@@ -234,6 +234,56 @@ func packedInput(batch []Broadcast, size int64) (string, []any, error) {
  FROM json_each(?1)`, []any{string(meta), data}, nil
 }
 
+// Only the native reader and a valid encrypted log can skip an idle read.
+// An invalid encryption configuration must still fail on an empty topic.
+func sqliteReader(reader batchReader) (SQLite, bool) {
+	switch db := reader.(type) {
+	case SQLite:
+		return db, true
+	case *SQLite:
+		return *db, true
+	case EncryptedLog:
+		return db.sqliteReader()
+	case *EncryptedLog:
+		return db.sqliteReader()
+	}
+	return SQLite{}, false
+}
+
+func (l EncryptedLog) sqliteReader() (SQLite, bool) {
+	db, ok := l.store.(SQLite)
+	return db, ok && l.validateSize(0) == nil
+}
+
+// The ordinal comes from the bound JSON array. Two subscribers can have
+// different positions on the same topic. Keep both in the result.
+func (p SQLite) heads(ctx context.Context, cursors []cursor) (_ []int64, failure error) {
+	topics := make([]string, len(cursors))
+	for i, c := range cursors {
+		topics[i] = c.topic
+	}
+	data, err := json.Marshal(topics)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := p.DB.QueryContext(ctx, `SELECT i.key, coalesce(t.position, 0)
+ FROM json_each(?) i LEFT JOIN grail_cable_topics t ON t.topic = i.value`, string(data))
+	if err != nil {
+		return nil, err
+	}
+	defer func() { errtree.Append(&failure, rows.Close()) }()
+	heads := make([]int64, len(cursors))
+	var i int
+	var position int64
+	for rows.Next() {
+		if err := rows.Scan(&i, &position); err != nil {
+			return nil, err
+		}
+		heads[i] = position
+	}
+	return heads, rows.Err()
+}
+
 // A bounded primary-key range per cursor avoids ranking the entire backlog.
 // Any missing position within the range is a retention gap.
 func (p SQLite) readMany(ctx context.Context, cursors []cursor, limit int) (_ []readResult, failure error) {

@@ -303,6 +303,8 @@ func (p batchProbe) readMany(_ context.Context, cursors []cursor, _ int) ([]read
 }
 
 func TestSharedIdleQueries(t *testing.T) {
+	t.Run("SQLite", checkIdleSQLite)
+	t.Run("concurrent SQL wakeup", checkSQLiteWakeDuringSweep)
 	synctest.Test(t, func(t *testing.T) {
 		probe := make(batchProbe, 200)
 		db := &pollReader{read: func(context.Context, int) ([]Message, error) { probe <- 1; return nil, nil }}

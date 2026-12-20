@@ -169,7 +169,19 @@ Pass zero to read from the beginning. `Next` checks the history and can
 return `ErrGap` even if `Resume` succeeded. For a stock display,
 [read the head before reloading the list](../examples/guides/web/content/live-stock.md).
 
-Only callers currently waiting in Next participate in polling. The first waiter starts the poller. It stops after the last waiter leaves. Each waiting topic and cursor pair shares one read, even when several callers join an in-flight query. PostgreSQL and SQLite combine up to 64 due pairs per statement with an independent BatchSize per pair. Custom readers and wrappers use their own Read method once per pair.
+Only callers waiting in `Next` participate in polling. The first waiter
+starts the poller. It stops when the last waiter leaves. Each topic and
+cursor pair shares a read, even when callers join an in-flight query.
+PostgreSQL and SQLite read messages for up to 64 pairs per statement
+with an independent `BatchSize` per pair. Custom readers and wrappers
+use their own `Read` method once per pair.
+
+For groups larger than 64 pairs, SQLite first checks up to 1,024
+positions in one `json_each` query. A thousand idle topics therefore
+cost one statement per poll. A cursor behind or ahead of the current
+position still takes the normal read path, including gap detection
+and decryption. A local wakeup arriving during the check schedules
+another read even if the snapshot still shows no change.
 
 An optional Hub wakes affected cursors on commit. PostgreSQL also wakes all cursors on reconnect. One poller serves the listener. Each waiting cursor registers directly with the Hub without a watcher goroutine. The Hub snapshots registrations under its lock and releases it before scheduling reads. The listener ignores late notifications for retired registrations, even when a new caller resumes at the same position.
 

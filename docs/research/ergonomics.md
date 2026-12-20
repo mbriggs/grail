@@ -298,8 +298,29 @@ GOMAXPROCS=2 go test -p 1 -run '^TestSQLite(Hub|LocalDelivery)$' -bench '^Benchm
 On the Apple M5 Pro the three runs took 101.99, 101.79 and 101.60 ms per
 iteration with polling. With the hub they took 0.220, 0.178 and 0.187 ms.
 This measures a local subscriber, including its first read and the write.
-It excludes the WebSocket and browser. Wakeups alone leave the idle
-polling rate unchanged.
+It excludes the WebSocket and browser. Campfire's browser checks for
+room resubscription and presence also passed under the race detector.
+
+The [idle sweep benchmark](../../cable/sqlite_sweep_test.go) starts
+1,000 distinct topics at their committed positions. It compares
+reading pages of 64 cursors with checking topic positions first.
+
+```sh
+GOMAXPROCS=2 go test -p 1 -count=3 -run '^TestSharedIdleQueries$' -bench '^BenchmarkSQLiteSweep$' -benchmem -benchtime=400ms ./cable
+```
+
+| Idle sweep | Statements | Median | Allocations |
+| --- | ---: | ---: | ---: |
+| Read payload pages | 16 | 2.364 ms | 5,797 |
+| Check positions first | 1 | 0.387 ms | 41 |
+
+With 1,000 concurrent `Next` calls and the default 100 ms interval,
+three 3-second samples on `f5d884ab` each counted 448 statements.
+The same samples with position checks each counted 29. The reader
+used a separate `testdb.SQLiteQueries` pool. Clear its counter after
+the first reads settle, then read the count once at the end. The
+counter resets on each call. A busy sweep with 65 changed topics now
+takes one position check and two payload reads.
 
 ## Outbound requests
 

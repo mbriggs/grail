@@ -2,6 +2,7 @@ package cable
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 )
@@ -181,14 +182,7 @@ func (l *Listener) run() {
 			due = append(due, p)
 		}
 		l.mu.Unlock()
-		for len(due) > 0 {
-			n := 1
-			if l.db != nil {
-				n = min(len(due), 64)
-			}
-			l.query(due[:n])
-			due = due[n:]
-		}
+		l.sweep(due)
 		// Rest after a full sweep, even when queries outlast the interval.
 		// Targeted wakeups must not postpone polling the other topics.
 		if fallback == nil {
@@ -211,15 +205,56 @@ type batchReader interface {
 	readMany(context.Context, []cursor, int) ([]readResult, error)
 }
 
-func (l *Listener) query(due []*poll) {
-	// Each batch outlives individual callers. Cancel it when the last
-	// interested reader leaves, including during a blocked database call.
+// Bound payloads to the usual 64 cursors per read. A larger group of
+// SQLite cursors can first check just the heads, with no message data.
+func (l *Listener) sweep(due []*poll) {
+	const page = 64
+	size := 1
+	if l.db != nil {
+		size = page
+	}
+	for group := range slices.Chunk(due, 1024) {
+		if len(group) > page {
+			if db, ok := sqliteReader(l.db); ok {
+				group = l.changed(db, group)
+			}
+		}
+		for rows := range slices.Chunk(group, size) {
+			l.query(rows)
+		}
+	}
+}
+
+func (l *Listener) changed(db SQLite, due []*poll) []*poll {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	active, cursors := l.begin(due, cancel)
+	if len(active) == 0 {
+		return nil
+	}
+	heads, err := db.heads(ctx, cursors)
+	l.finish(active, nil, err)
+	if err != nil {
+		return nil
+	}
+	changed := active[:0]
+	for i, head := range heads {
+		// A cursor ahead of the log also needs a read to report ErrGap.
+		if head != cursors[i].after {
+			changed = append(changed, active[i])
+		}
+	}
+	return changed
+}
+
+// Each batch outlives individual callers. Cancel it when the last
+// interested reader leaves, including during a blocked database call.
+func (l *Listener) begin(due []*poll, cancel context.CancelFunc) ([]*poll, []cursor) {
 	batch := &readBatch{cancel: cancel}
 	l.mu.Lock()
+	defer l.mu.Unlock()
 	active := due[:0]
-	var cursors []cursor
+	cursors := make([]cursor, 0, len(due))
 	for _, p := range due {
 		if l.waiting[p.cursor] != p {
 			continue
@@ -230,7 +265,13 @@ func (l *Listener) query(due []*poll) {
 		cursors = append(cursors, p.cursor)
 	}
 	batch.active = len(active)
-	l.mu.Unlock()
+	return active, cursors
+}
+
+func (l *Listener) query(due []*poll) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	active, cursors := l.begin(due, cancel)
 	if len(active) == 0 {
 		return
 	}
@@ -244,6 +285,10 @@ func (l *Listener) query(due []*poll) {
 		messages, readErr := l.stream.Source.Read(ctx, c.topic, c.after, l.stream.BatchSize)
 		results = []readResult{{messages: messages, err: readErr}}
 	}
+	l.finish(active, results, err)
+}
+
+func (l *Listener) finish(active []*poll, results []readResult, err error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for i, p := range active {
@@ -253,7 +298,7 @@ func (l *Listener) query(due []*poll) {
 		p.batch = nil
 		if err != nil {
 			p.result.err = err
-		} else {
+		} else if results != nil {
 			p.result = results[i]
 		}
 		if p.result.err != nil || len(p.result.messages) > 0 {
