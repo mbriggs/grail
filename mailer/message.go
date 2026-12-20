@@ -143,9 +143,6 @@ func (m Message) encode(at time.Time, headers string) ([]byte, error) {
 	if !validID(m.ID) {
 		return nil, errors.New("invalid message ID")
 	}
-	if err := m.checkThread(); err != nil {
-		return nil, err
-	}
 	if err := m.checkHeaders(); err != nil {
 		return nil, err
 	}
@@ -167,22 +164,26 @@ func (m Message) encode(at time.Time, headers string) ([]byte, error) {
 	subject := encodeSubject(m.Subject)
 	var out bytes.Buffer
 	fmt.Fprintf(&out, "From: %s\r\n%s%sSubject: %s\r\nDate: %s\r\nMessage-ID: <%s>\r\nMIME-Version: 1.0\r\n", from, headers, reply, subject, at.Format(time.RFC1123Z), m.ID)
-	if m.AutoReply {
-		out.WriteString("Auto-Submitted: auto-replied\r\n")
-	}
-	if m.InReplyTo != "" {
-		fmt.Fprintf(&out, "In-Reply-To: <%s>\r\n", m.InReplyTo)
-	}
-	if len(m.References) > 0 {
-		fmt.Fprintf(&out, "References: <%s>\r\n", strings.Join(m.References, ">\r\n <"))
-	}
-	for _, field := range m.Headers {
-		fmt.Fprintf(&out, "%s: %s\r\n", field.Name, field.Value)
-	}
+	m.writeOptionalHeaders(&out)
 	if err := m.writeParts(&out); err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil
+}
+
+func (m Message) writeOptionalHeaders(out *bytes.Buffer) {
+	if m.AutoReply {
+		out.WriteString("Auto-Submitted: auto-replied\r\n")
+	}
+	if m.InReplyTo != "" {
+		fmt.Fprintf(out, "In-Reply-To: <%s>\r\n", m.InReplyTo)
+	}
+	if len(m.References) > 0 {
+		fmt.Fprintf(out, "References: <%s>\r\n", strings.Join(m.References, ">\r\n <"))
+	}
+	for _, field := range m.Headers {
+		fmt.Fprintf(out, "%s: %s\r\n", field.Name, field.Value)
+	}
 }
 
 // Downloads wrap the related body and inline files. Each group retains
@@ -411,9 +412,6 @@ func nonASCII(s string) bool {
 // such as the sender and message ID.
 func (m Message) CheckCapture() error {
 	if _, err := m.Destinations(); err != nil {
-		return err
-	}
-	if err := m.checkThread(); err != nil {
 		return err
 	}
 	if err := m.checkHeaders(); err != nil {

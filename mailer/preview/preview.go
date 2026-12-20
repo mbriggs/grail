@@ -33,6 +33,36 @@ func build(m mailer.Message) (*body, error) {
 	if !utf8.ValidString(m.Body) || !utf8.ValidString(string(m.HTML)) {
 		return nil, errors.New("preview: invalid UTF-8")
 	}
+	images, err := inlineImages(m)
+	if err != nil {
+		return nil, err
+	}
+	var doc *html.Node
+	if m.HTML != "" {
+		doc, err = html.Parse(strings.NewReader(string(m.HTML)))
+		if err != nil {
+			return nil, err
+		}
+		replaceImages(doc, images)
+	}
+	b := &body{doc: doc, text: m.Body}
+	if m.ID != "" && m.From.Address != "" {
+		wire, err := m.Encode(time.Now())
+		if err != nil {
+			return nil, err
+		}
+		// Use the delivery encoder for the exact field order, folding and
+		// MIME type. Retain only the first header block.
+		headers, _, ok := bytes.Cut(wire, []byte("\r\n\r\n"))
+		if !ok {
+			return nil, errors.New("preview: missing mail headers")
+		}
+		b.headers = string(headers) + "\r\n"
+	}
+	return b, nil
+}
+
+func inlineImages(m mailer.Message) (map[string]string, error) {
 	images := make(map[string]string)
 	for _, file := range m.Attachments {
 		if file.ContentID == "" {
@@ -57,30 +87,7 @@ func build(m mailer.Message) (*body, error) {
 			images[file.ContentID] = "data:" + kind + ";base64," + base64.StdEncoding.EncodeToString(file.Data)
 		}
 	}
-	var doc *html.Node
-	if m.HTML != "" {
-		var err error
-		doc, err = html.Parse(strings.NewReader(string(m.HTML)))
-		if err != nil {
-			return nil, err
-		}
-		replaceImages(doc, images)
-	}
-	b := &body{doc: doc, text: m.Body}
-	if m.ID != "" && m.From.Address != "" {
-		wire, err := m.Encode(time.Now())
-		if err != nil {
-			return nil, err
-		}
-		// Use the delivery encoder for the exact field order, folding and
-		// MIME type. Retain only the first header block.
-		headers, _, ok := bytes.Cut(wire, []byte("\r\n\r\n"))
-		if !ok {
-			return nil, errors.New("preview: missing mail headers")
-		}
-		b.headers = string(headers) + "\r\n"
-	}
-	return b, nil
+	return images, nil
 }
 
 func replaceImages(doc *html.Node, images map[string]string) {

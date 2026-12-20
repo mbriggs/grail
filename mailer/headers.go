@@ -6,6 +6,9 @@ import (
 )
 
 func (m Message) checkHeaders() error {
+	if err := m.checkThread(); err != nil {
+		return err
+	}
 	seen := make(map[string]bool, len(m.Headers))
 	for i, h := range m.Headers {
 		// RFC 5322 limits each line to 998 bytes before CRLF. Never put
