@@ -43,7 +43,7 @@ func (q Queue[T]) bulk(ctx context.Context, tx *sqlite.Tx, n int, opts Options, 
 		return nil
 	}
 	defer observeEnqueue(ctx, string(q), tx, n)(&opts, &err)
-	if q == "" {
+	if !jobrun.ValidQueue(string(q)) {
 		return engine.ErrSchedule
 	}
 	env, err := environment(ctx)

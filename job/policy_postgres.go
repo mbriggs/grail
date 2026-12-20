@@ -47,10 +47,13 @@ type Runner[T any] struct {
 }
 
 func (r Runner[T]) validate() error {
+	if err := validateQueueName(string(r.Queue)); err != nil {
+		return err
+	}
 	if r.DispatchBatchSize < 0 || r.DispatchBatchSize > math.MaxInt32 {
 		return errors.New("job: invalid dispatch batch size")
 	}
-	if p := r.Resume; p != nil && (p.MaxResumptions < 0 || !validText(string(p.Queue))) {
+	if p := r.Resume; p != nil && (p.MaxResumptions < 0 || !jobrun.ValidOverride(string(p.Queue))) {
 		return errors.New("job: invalid resume policy")
 	}
 	return jobrun.ValidateRules(r.Rules, Rule[T].policy)

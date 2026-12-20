@@ -88,7 +88,7 @@ func (c callback) override(opts Options) (callback, error) {
 func BatchCallbacks(db *sql.DB, producers ...CallbackProducer) job.Poll {
 	registered := make(map[string]CallbackProducer, len(producers))
 	for _, p := range producers {
-		if p.queue == "" || p.run == nil || registered[p.queue].run != nil {
+		if !jobrun.ValidQueue(p.queue) || p.run == nil || registered[p.queue].run != nil {
 			return func(context.Context) (bool, error) {
 				return false, errors.New("sqlitejob: invalid or duplicate callback producer")
 			}

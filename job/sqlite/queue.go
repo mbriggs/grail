@@ -63,7 +63,7 @@ func (q Queue[T]) EnqueueWith(ctx context.Context, tx *sqlite.Tx, value T, opts 
 }
 
 func (q Queue[T]) enqueue(ctx context.Context, tx *sqlite.Tx, value T, opts Options) error {
-	if q == "" {
+	if !jobrun.ValidQueue(string(q)) {
 		return engine.ErrSchedule
 	}
 	payload, err := jobrun.Encode(value)

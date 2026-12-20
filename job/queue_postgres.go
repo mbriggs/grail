@@ -5,9 +5,7 @@ package job
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -343,7 +341,7 @@ func (c Concurrency) columns(queue string) ([]any, error) {
 }
 
 func validateQueueName(name string) error {
-	if name == "" || strings.TrimSpace(name) != name || strings.ContainsAny(name, "*\x00") || !utf8.ValidString(name) {
+	if !jobrun.ValidQueue(name) {
 		return errors.New("job: invalid queue name")
 	}
 	return nil

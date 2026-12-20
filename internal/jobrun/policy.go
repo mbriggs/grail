@@ -36,7 +36,7 @@ func ValidateRules[R any](rules []R, policy func(R) Rule) error {
 			}
 			continue
 		}
-		if !valid(r.Queue) {
+		if !ValidOverride(r.Queue) {
 			return fmt.Errorf("job: invalid retry queue for rule %d", i)
 		}
 		if r.Name == "" || !valid(r.Name) || r.Attempts < Unlimited {

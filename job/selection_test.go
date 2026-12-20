@@ -328,6 +328,8 @@ func TestQueueRegistration(t *testing.T) {
 	for _, h := range []Handler{
 		{}, notify.Handle(nil), inventory.HandleTx(nil), Queue[string]("").Handle(send), Queue[string]("bad*").Handle(send),
 		Runner[string]{Queue: notify, Rules: []Rule[string]{{}}}.Handle(send),
+		Runner[string]{Queue: notify, Rules: []Rule[string]{{Name: "offline", Match: func(error) bool { return true }, Queue: "retry*"}}}.Handle(send),
+		Runner[string]{Queue: notify, Resume: &ResumePolicy[string]{Queue: " invalid"}}.Handle(send),
 		Runner[string]{Queue: notify, Resume: &ResumePolicy[string]{MaxResumptions: -1}}.Handle(send),
 		Runner[string]{Queue: notify, DispatchBatchSize: -1}.Handle(send),
 	} {

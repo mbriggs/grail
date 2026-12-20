@@ -8,6 +8,16 @@ import (
 	"unicode/utf8"
 )
 
+// ValidQueue checks a concrete destination. Only a selector may contain a star.
+func ValidQueue(name string) bool {
+	return name != "" && strings.TrimSpace(name) == name && !strings.ContainsAny(name, "*\x00") && utf8.ValidString(name)
+}
+
+// ValidOverride also accepts the empty retry destination, which keeps the current queue.
+func ValidOverride(name string) bool {
+	return name == "" || ValidQueue(name)
+}
+
 // SelectQueues sorts the supplied names in place. Prefixes expand in
 // lexical order, with the first occurrence of each queue winning.
 func SelectQueues(patterns, names []string) (ordered []string, global bool, err error) {
@@ -54,7 +64,7 @@ func SelectQueues(patterns, names []string) (ordered []string, global bool, err 
 
 func validateHandlers(names []string) error {
 	for i, name := range names {
-		if name == "" || strings.TrimSpace(name) != name || strings.ContainsAny(name, "*\x00") || !utf8.ValidString(name) {
+		if !ValidQueue(name) {
 			return fmt.Errorf("job: invalid handler for %q", name)
 		}
 		if i > 0 && names[i-1] == name {

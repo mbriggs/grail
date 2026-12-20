@@ -129,7 +129,7 @@ func Recurring[T any](key, spec string, q Queue[T], value T, opts Options) (Task
 	if err != nil {
 		return Task{}, err
 	}
-	if !validText(key) || !validText(string(q)) || strings.TrimSpace(key) == "" || strings.TrimSpace(string(q)) == "" || opts.Batch != 0 || !opts.At.IsZero() {
+	if !validText(key) || !jobrun.ValidQueue(string(q)) || strings.TrimSpace(key) == "" || opts.Batch != 0 || !opts.At.IsZero() {
 		return Task{}, errors.New("job: recurring tasks require a key, queue and no explicit At or Batch")
 	}
 	spec = schedule.Expression()

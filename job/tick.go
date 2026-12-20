@@ -7,13 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 )
@@ -34,7 +34,7 @@ func (s Scheduler) validate() (map[string]ScheduledProducer, error) {
 	}
 	byQueue := make(map[string]ScheduledProducer, len(s.Producers))
 	for _, producer := range s.Producers {
-		if strings.TrimSpace(producer.queue) == "" || producer.run == nil {
+		if !jobrun.ValidQueue(producer.queue) || producer.run == nil {
 			return nil, errors.New("job: invalid scheduled producer")
 		}
 		if _, ok := byQueue[producer.queue]; ok {

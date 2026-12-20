@@ -33,7 +33,7 @@ func Recurring[T any](key, spec string, q Queue[T], value T, opts Options) (Task
 	valid := func(s string) bool {
 		return strings.TrimSpace(s) != "" && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
 	}
-	if !valid(key) || !valid(string(q)) || !opts.At.IsZero() || opts.Batch != 0 {
+	if !valid(key) || !jobrun.ValidQueue(string(q)) || !opts.At.IsZero() || opts.Batch != 0 {
 		return Task{}, engine.ErrSchedule
 	}
 	schedule, err := job.ParseSchedule(spec, "")
@@ -143,7 +143,7 @@ func (s Scheduler) validate() error {
 	}
 	seen := make(map[string]bool, len(s.Producers))
 	for _, p := range s.Producers {
-		if p.queue == "" || p.run == nil || seen[p.queue] {
+		if !jobrun.ValidQueue(p.queue) || p.run == nil || seen[p.queue] {
 			return fmt.Errorf("sqlitejob: invalid or duplicate scheduled producer for %q", p.queue)
 		}
 		seen[p.queue] = true

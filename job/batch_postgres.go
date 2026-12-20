@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/record"
 )
@@ -41,7 +42,7 @@ func Callback[T any](q Queue[BatchNotification[T]], args T, opts Options) (Batch
 	if q == "" || opts.Batch != 0 {
 		return BatchCallback{}, errors.New("job: callback requires a queue and no batch membership")
 	}
-	if !validText(string(q)) {
+	if !jobrun.ValidQueue(string(q)) {
 		return BatchCallback{}, fmt.Errorf("%w: invalid batch callback queue", ErrSerialization)
 	}
 	c, err := opts.Concurrency.normalized()
@@ -71,7 +72,7 @@ type callbackSpec struct {
 
 func (cb BatchCallback) spec() (callbackSpec, error) {
 	s := callbackSpec{RequireProducer: cb.RequireProducer, Queue: string(cb.Queue), Priority: cb.Priority, At: scheduledAt(cb.At)}
-	if !validText(s.Queue) {
+	if !jobrun.ValidQueue(s.Queue) {
 		return s, fmt.Errorf("%w: invalid batch callback queue", ErrSerialization)
 	}
 	if cb.arguments != nil {
@@ -386,7 +387,7 @@ const producerPage = `SELECT id` + drainedBatches + ` AND ` + needsProducer + `
 func BatchCallbacks(db record.DB, producers ...CallbackProducer) Poll {
 	registered := make(map[string]CallbackProducer, len(producers))
 	for _, p := range producers {
-		if p.queue == "" || p.run == nil || registered[p.queue].run != nil {
+		if !jobrun.ValidQueue(p.queue) || p.run == nil || registered[p.queue].run != nil {
 			return func(context.Context) (bool, error) {
 				return false, errors.New("job: invalid or duplicate callback producer")
 			}

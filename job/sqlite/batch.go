@@ -31,7 +31,7 @@ type BatchCallback struct {
 
 // Callback snapshots additional arguments for a typed notification.
 func Callback[T any](q Queue[job.BatchNotification[T]], args T, opts Options) (BatchCallback, error) {
-	if q == "" || opts.Batch != 0 {
+	if !jobrun.ValidQueue(string(q)) || opts.Batch != 0 {
 		return BatchCallback{}, engine.ErrSchedule
 	}
 	raw, err := jobrun.Encode(args)
@@ -67,7 +67,7 @@ func (cb BatchCallback) spec() (callback, error) {
 		return c, nil
 	}
 	c.Queue = string(cb.Queue)
-	if !utf8.ValidString(c.Queue) || strings.TrimSpace(c.Queue) == "" || strings.ContainsRune(c.Queue, 0) || cb.At.Year() < 1 || cb.At.Year() > 9999 {
+	if !jobrun.ValidQueue(c.Queue) || cb.At.Year() < 1 || cb.At.Year() > 9999 {
 		return c, engine.ErrSchedule
 	}
 	c.RequireProducer = cb.RequireProducer

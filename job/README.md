@@ -94,7 +94,12 @@ database, enqueue on the active transaction.
 
 ## Job arguments and record references
 
-A queue name identifies one Go payload type. Keep JSON compatible with
+A queue name identifies one Go payload type. Use a nonempty UTF-8 name
+without leading or trailing whitespace, NUL or `*`. Stars are reserved
+for worker selection patterns. An empty retry or resume destination
+keeps the current queue.
+
+Keep JSON compatible with
 pending, paused and failed jobs. Resolve record references on each
 attempt and choose a policy for a missing record.
 
