@@ -1,9 +1,9 @@
 import {deleteFrom, nextPost} from "./actions.mjs"
 import assert from "node:assert/strict"
-import {launch, request as api} from "../../testdata/browser.mjs"
+import {launchMedia, request as api} from "../../testdata/browser.mjs"
 
 const [url,token,privateRoom] = process.argv.slice(2)
-const browser = await launch()
+const browser = await launchMedia()
 try {
   const context = await browser.newContext()
   await context.addCookies([{url,name:"session_token",value:token}])
@@ -51,7 +51,7 @@ try {
     ["offline.png",route => route.abort()],
     ["stale-form.png",route => route.fulfill({status:403})],
     ["gone.png",route => route.fulfill({status:404})],
-    ["expired.png",route => route.fulfill({status:302,headers:{Location:url+"/session/new"}})],
+    ["expired.png",route => route.continue({url:url+"/expired-upload"})],
     ["empty.png",route => route.fulfill({status:204})],
     ["blank-stream.png",stream("")],
     ["stale-stream.png",stream(`<turbo-stream action="append" target="messages_room_1"><template>${previous}</template></turbo-stream>`)]

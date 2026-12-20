@@ -471,7 +471,26 @@ func uploadFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runRoomBrowser(t, db, "upload-failures", token, fmt.Sprint(room.ID))
+	app, err := web.Routes(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// WebKit cannot synthesize a redirect through Playwright route.fulfill.
+	// Send a real login redirect from the same origin on every engine.
+	var expired atomic.Bool
+	next := app.Handler
+	app.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/expired-upload" {
+			expired.Store(true)
+			http.Redirect(w, r, "/session/new", http.StatusFound)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+	runBrowser(t, app, "upload-failures", token, fmt.Sprint(room.ID))
+	if !expired.Load() {
+		t.Fatal("upload never reached the login redirect")
+	}
 	for user, want := range map[int64]bool{1: false, 2: true} {
 		if member, err := chat.Member(ctx, db, user, room.ID); err != nil || member != want {
 			t.Fatalf("user %d after revocation: membership %v, want %v, %v", user, member, want, err)

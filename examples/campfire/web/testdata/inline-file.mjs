@@ -1,10 +1,10 @@
 import {deleteFrom, messageAction} from "./actions.mjs"
 import {openEditor} from "./editor.mjs"
 import assert from "node:assert/strict"
-import {launch} from "../../testdata/browser.mjs"
+import {launchMedia} from "../../testdata/browser.mjs"
 
 const [url,token] = process.argv.slice(2)
-const browser = await launch()
+const browser = await launchMedia()
 try {
   const {tab,context,room} = await openEditor(browser,url,token)
   await room(1)
@@ -20,7 +20,8 @@ try {
   await messageAction(message, "Edit message")
   const edit = message.locator("lexxy-editor [contenteditable=true]")
   await edit.locator("blockquote").filter({hasText:"moon.jpg"}).waitFor()
-  assert.equal(await edit.locator("img").count(),0)
+  // Lexical represents a trailing line break in WebKit with a source-less image.
+  assert.equal(await edit.locator('img:not([data-lexical-linebreak="true"]), img[src], img[srcset]').count(),0)
   await edit.press("Control+End")
   await edit.pressSequentially("Still here")
   await edit.press("Control+Enter")
