@@ -58,8 +58,8 @@ func TestCallbackProducerPair(t *testing.T) {
 		}
 		return nil
 	}))
-	poll := BatchCallbacks(db, p)
-	for i, try := range []job.Poll{BatchCallbacks(other), poll} {
+	poll := mustBatchCallbacks(t, db, p)
+	for i, try := range []job.Poll{mustBatchCallbacks(t, other), poll} {
 		worked, tryErr := try(t.Context())
 		if !worked || tryErr == nil || i == 0 && !strings.Contains(tryErr.Error(), "missing") || i == 1 && !errors.Is(tryErr, cause) {
 			t.Fatal(worked, tryErr)
@@ -107,7 +107,7 @@ func TestCallbackProducerVeto(t *testing.T) {
 		_, execErr := tx.ExecContext(ctx, "INSERT INTO audit VALUES(?)", e.Value.ID)
 		return execErr
 	}))
-	if ok, batchCallbacksErr := BatchCallbacks(db, p)(ctx); !ok || batchCallbacksErr != nil {
+	if ok, batchCallbacksErr := mustBatchCallbacks(t, db, p)(ctx); !ok || batchCallbacksErr != nil {
 		t.Fatal(ok, batchCallbacksErr)
 	}
 	var n int
@@ -140,7 +140,7 @@ func TestCallbackProducerRecovery(t *testing.T) {
 		}
 		return next(ctx)
 	}))
-	if ok, batchCallbacksErr := BatchCallbacks(db, p)(ctx); !ok || batchCallbacksErr == nil {
+	if ok, batchCallbacksErr := mustBatchCallbacks(t, db, p)(ctx); !ok || batchCallbacksErr == nil {
 		t.Fatal(ok, batchCallbacksErr)
 	}
 	_, err = db.ExecContext(t.Context(), "UPDATE grail_jobs_batches SET retry_at=0")
@@ -149,8 +149,9 @@ func TestCallbackProducerRecovery(t *testing.T) {
 	for _, pool := range []*sql.DB{db, other} {
 		_, execErr := pool.ExecContext(ctx, "PRAGMA busy_timeout=5000")
 		mustOK(t, execErr)
+		poll := mustBatchCallbacks(t, pool, p)
 		go func() {
-			worked, opErr := BatchCallbacks(pool, p)(ctx)
+			worked, opErr := poll(ctx)
 			if opErr != nil {
 				t.Error(opErr)
 			}
@@ -181,7 +182,7 @@ func TestCallbackProducerArguments(t *testing.T) {
 		t.Fatal("mismatched producer ran")
 		return nil
 	}))
-	if ok, batchCallbacksErr := BatchCallbacks(db, wrong)(ctx); !ok || batchCallbacksErr == nil {
+	if ok, batchCallbacksErr := mustBatchCallbacks(t, db, wrong)(ctx); !ok || batchCallbacksErr == nil {
 		t.Fatal(ok, batchCallbacksErr)
 	}
 	p := ForCallbacks(q.WithEnqueueHook(func(ctx context.Context, tx *sqlite.Tx, e *Entry[job.BatchNotification[*int]], next job.Next) error {
@@ -192,13 +193,13 @@ func TestCallbackProducerArguments(t *testing.T) {
 		return next(ctx)
 	}))
 	for _, ps := range [][]CallbackProducer{{p, p}, {{}}, {ForCallbacks(q.WithEnqueueHook(nil))}} {
-		if ok, batchCallbacksErr := BatchCallbacks(db, ps...)(ctx); ok || batchCallbacksErr == nil {
-			t.Fatal(ok, batchCallbacksErr)
+		if poll, batchCallbacksErr := BatchCallbacks(db, ps...); poll != nil || batchCallbacksErr == nil {
+			t.Fatal("accepted invalid callback producer", batchCallbacksErr)
 		}
 	}
 	_, err = db.ExecContext(t.Context(), "UPDATE grail_jobs_batches SET retry_at=0")
 	mustOK(t, err)
-	if ok, err := BatchCallbacks(db, p)(ctx); !ok || err != nil {
+	if ok, err := mustBatchCallbacks(t, db, p)(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	var n int
@@ -206,4 +207,13 @@ func TestCallbackProducerArguments(t *testing.T) {
 	if n != 1 {
 		t.Fatal(n)
 	}
+}
+
+func mustBatchCallbacks(t testing.TB, db *sql.DB, producers ...CallbackProducer) job.Poll {
+	t.Helper()
+	poll, err := BatchCallbacks(db, producers...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return poll
 }

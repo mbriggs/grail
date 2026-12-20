@@ -62,7 +62,7 @@ func TestCallbackProducerPair(t *testing.T) {
 		}
 		return nil
 	}}
-	poll := BatchCallbacks(db, ForCallbacks(p))
+	poll := mustBatchCallbacks(t, db, ForCallbacks(p))
 	worked, err := poll(ctx)
 	if !worked || !errors.Is(err, cause) || commits != 0 {
 		t.Fatal(worked, err, commits)
@@ -114,7 +114,7 @@ func TestCallbackProducerVeto(t *testing.T) {
 	if n != 1 {
 		t.Fatal(n)
 	}
-	poll := BatchCallbacks(db, ForCallbacks(Producer[BatchResult]{Queue: "maybe", AroundEnqueue: func(ctx context.Context, tx pgx.Tx, e *Entry[BatchResult], next Next) error {
+	poll := mustBatchCallbacks(t, db, ForCallbacks(Producer[BatchResult]{Queue: "maybe", AroundEnqueue: func(ctx context.Context, tx pgx.Tx, e *Entry[BatchResult], next Next) error {
 		if e.Value.ID != id || e.Value.Completed != 1 {
 			t.Fatal(e)
 		}
@@ -140,7 +140,7 @@ func TestCallbackProducerConcurrency(t *testing.T) {
 	_, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}, nil)
 	check(t, err)
 	var calls atomic.Int32
-	poll := BatchCallbacks(db, ForCallbacks(Producer[BatchResult]{Queue: "finish", AroundEnqueue: func(ctx context.Context, _ pgx.Tx, _ *Entry[BatchResult], next Next) error {
+	poll := mustBatchCallbacks(t, db, ForCallbacks(Producer[BatchResult]{Queue: "finish", AroundEnqueue: func(ctx context.Context, _ pgx.Tx, _ *Entry[BatchResult], next Next) error {
 		calls.Add(1)
 		return next(ctx)
 	}}))
@@ -171,12 +171,12 @@ func TestCallbackProducerUpgrade(t *testing.T) {
 	_, err := StartBatch(ctx, db, opts, nil)
 	check(t, err)
 	refuseUninstall(t, db)
-	if worked, batchCallbacksErr := BatchCallbacks(db)(ctx); !worked || batchCallbacksErr == nil {
+	if worked, batchCallbacksErr := mustBatchCallbacks(t, db)(ctx); !worked || batchCallbacksErr == nil {
 		t.Fatal(worked, batchCallbacksErr)
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.batches SET callback_attempt=NULL")
 	check(t, err)
-	_, err = BatchCallbacks(db, ForCallbacks(Producer[BatchResult]{Queue: "finish"}))(ctx)
+	_, err = mustBatchCallbacks(t, db, ForCallbacks(Producer[BatchResult]{Queue: "finish"}))(ctx)
 	check(t, err)
 	upgradeCycle(t, db, nil)
 }
@@ -200,7 +200,7 @@ func TestCallbackProducerRollbackAndPanic(t *testing.T) {
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	worked, err := BatchCallbacks(tx, p)(ctx)
+	worked, err := mustBatchCallbacks(t, tx, p)(ctx)
 	check(t, err)
 	if !worked {
 		t.Fatal("not claimed")
@@ -209,7 +209,7 @@ func TestCallbackProducerRollbackAndPanic(t *testing.T) {
 	if !(*events)[1].InTransaction {
 		t.Fatal(*events)
 	}
-	poll := BatchCallbacks(db, p)
+	poll := mustBatchCallbacks(t, db, p)
 	if worked, err = poll(ctx); err != nil || worked {
 		t.Fatal(worked, err)
 	}
@@ -246,7 +246,7 @@ func TestCallbackProducerAdmission(t *testing.T) {
 	cb.RequireProducer = true
 	id, err := StartBatch(ctx, db, BatchOptions{OnFinish: cb}, nil)
 	check(t, err)
-	poll := BatchCallbacks(db, ForCallbacks(Producer[BatchNotification[*int]]{Queue: "finish", AroundEnqueue: func(ctx context.Context, _ pgx.Tx, entry *Entry[BatchNotification[*int]], next Next) error {
+	poll := mustBatchCallbacks(t, db, ForCallbacks(Producer[BatchNotification[*int]]{Queue: "finish", AroundEnqueue: func(ctx context.Context, _ pgx.Tx, entry *Entry[BatchNotification[*int]], next Next) error {
 		if entry.Value.Arguments != nil {
 			t.Fatal(entry)
 		}
@@ -306,7 +306,7 @@ func TestCallbackSerialization(t *testing.T) {
 		_, opErr := tx.Exec(ctx, "UPDATE totals SET n=n+1")
 		return opErr
 	}}
-	poll := BatchCallbacks(conn, ForCallbacks(p))
+	poll := mustBatchCallbacks(t, conn, ForCallbacks(p))
 	worked, err := poll(ctx)
 	var pg *pgconn.PgError
 	if !errors.As(err, &pg) || pg.Code != "40001" {
@@ -330,4 +330,13 @@ func TestCallbackSerialization(t *testing.T) {
 	if n != 2 || success != 1 || finish != 1 {
 		t.Fatalf("total=%d success=%d finish=%d", n, success, finish)
 	}
+}
+
+func mustBatchCallbacks(t testing.TB, db record.DB, producers ...CallbackProducer) Poll {
+	t.Helper()
+	poll, err := BatchCallbacks(db, producers...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return poll
 }

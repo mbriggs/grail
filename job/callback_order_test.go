@@ -47,7 +47,7 @@ func TestCallbackRecoveryOrder(t *testing.T) {
 			defer testdb.Rollback(t, lock)
 			_, err = lock.Exec(ctx, "SELECT id FROM grail_jobs.batches WHERE id=$1 FOR UPDATE", ids[1])
 			check(t, err)
-			poll := BatchCallbacks(db, ForCallbacks(Producer[BatchResult]{Queue: q}))
+			poll := mustBatchCallbacks(t, db, ForCallbacks(Producer[BatchResult]{Queue: q}))
 			for i := range len(ids) + 1 {
 				if i == 1 {
 					check(t, lock.Rollback(ctx))

@@ -9,6 +9,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"reflect"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -388,15 +389,18 @@ const producerPage = `SELECT id` + drainedBatches + ` AND ` + needsProducer + `
 
 // BatchCallbacks polls one drained batch requiring application producers.
 // Register every required queue on each worker running this poller.
-func BatchCallbacks(db record.DB, producers ...CallbackProducer) Poll {
+// Check registration before starting the worker. A missing database or
+// an invalid or duplicate producer returns an error and no poller.
+func BatchCallbacks(db record.DB, producers ...CallbackProducer) (Poll, error) {
 	registered := make(map[string]CallbackProducer, len(producers))
 	for _, p := range producers {
 		if !jobrun.ValidQueue(p.queue) || p.run == nil || registered[p.queue].run != nil {
-			return func(context.Context) (bool, error) {
-				return false, errors.New("job: invalid or duplicate callback producer")
-			}
+			return nil, errors.New("job: invalid or duplicate callback producer")
 		}
 		registered[p.queue] = p
+	}
+	if v := reflect.ValueOf(db); !v.IsValid() || (v.Kind() == reflect.Pointer && v.IsNil()) {
+		return nil, errors.New("job: missing batch callback database")
 	}
 	return func(ctx context.Context) (bool, error) {
 		var id BatchID
@@ -452,7 +456,7 @@ func BatchCallbacks(db record.DB, producers ...CallbackProducer) Poll {
 			o.emit(ctx, *event)
 		}
 		return id != 0, failure
-	}
+	}, nil
 }
 
 func finishWithProducers(ctx context.Context, tx pgx.Tx, id BatchID, registered map[string]CallbackProducer) (err error) {

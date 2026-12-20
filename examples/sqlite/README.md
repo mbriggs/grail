@@ -454,7 +454,10 @@ report delivery handler.
 opts := sqlitejob.BatchOptions{
     OnFinish: sqlitejob.BatchCallback{Queue: LabelReports, RequireProducer: true},
 }
-poll := sqlitejob.BatchCallbacks(db, LabelReportProducer())
+poll, err := sqlitejob.BatchCallbacks(db, LabelReportProducer())
+if err != nil {
+    return err
+}
 ```
 
 Run `CaptureLabelReports(db, staff)` to archive the resulting notices

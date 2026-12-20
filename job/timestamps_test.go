@@ -275,7 +275,7 @@ func TestSubmissionPrecision(t *testing.T) {
 				e.Options = opts
 				return next(ctx)
 			}}
-			worked, err := BatchCallbacks(tx, ForCallbacks(producer))(ctx)
+			worked, err := mustBatchCallbacks(t, tx, ForCallbacks(producer))(ctx)
 			if err != nil || !worked {
 				t.Fatal(worked, err)
 			}

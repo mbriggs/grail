@@ -131,7 +131,10 @@ func TestLabelReport(t *testing.T) {
 	ctx, shop := catalog(t)
 	db := shop.DB
 	finish := sqlitejob.BatchCallback{Queue: LabelReports, RequireProducer: true}
-	callbacks := sqlitejob.BatchCallbacks(db, LabelReportProducer())
+	callbacks, callbackErr := sqlitejob.BatchCallbacks(db, LabelReportProducer())
+	if callbackErr != nil {
+		t.Fatal(callbackErr)
+	}
 	offline := errors.New("printer offline")
 	printLabel, registerErr := sqlitejob.Runner[StockChange]{Queue: Labels, Attempts: 1}.Handle(func(_ context.Context, _ int64, v StockChange) error {
 		if v.ProductID == 2 {

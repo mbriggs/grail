@@ -82,15 +82,18 @@ func (c callback) override(opts Options) (callback, error) {
 // BatchCallbacks polls one drained batch needing application hooks. Register
 // every required producer on each replica. An enqueue error rolls back both
 // deliveries and is returned after recording the retry.
-func BatchCallbacks(db *sql.DB, producers ...CallbackProducer) job.Poll {
+// Check registration before starting the worker. A missing database or
+// an invalid or duplicate producer returns an error and no poller.
+func BatchCallbacks(db *sql.DB, producers ...CallbackProducer) (job.Poll, error) {
 	registered := make(map[string]CallbackProducer, len(producers))
 	for _, p := range producers {
 		if !jobrun.ValidQueue(p.queue) || p.run == nil || registered[p.queue].run != nil {
-			return func(context.Context) (bool, error) {
-				return false, errors.New("sqlitejob: invalid or duplicate callback producer")
-			}
+			return nil, errors.New("sqlitejob: invalid or duplicate callback producer")
 		}
 		registered[p.queue] = p
+	}
+	if db == nil {
+		return nil, errors.New("sqlitejob: missing batch callback database")
 	}
 	return func(ctx context.Context) (bool, error) {
 		var id job.BatchID
@@ -108,7 +111,7 @@ func BatchCallbacks(db *sql.DB, producers ...CallbackProducer) job.Poll {
 			return false, err
 		}
 		return result.finished || result.failure != nil, result.failure
-	}
+	}, nil
 }
 
 func enqueuePair(ctx context.Context, tx *sqlite.Tx, b job.BatchResult, env []byte, producers map[string]CallbackProducer, pair ...callback) (err error) {

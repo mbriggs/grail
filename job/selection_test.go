@@ -331,8 +331,8 @@ func TestQueueRegistration(t *testing.T) {
 		if scheduleErr := (Scheduler{Producers: []ScheduledProducer{missing.Scheduled()}}).Check(); scheduleErr == nil {
 			t.Fatal("explicit nil hook accepted for a recurring job")
 		}
-		if worked, pollErr := BatchCallbacks(db, ForCallbacks(missing))(ctx); worked || pollErr == nil {
-			t.Fatal("explicit nil hook accepted for a batch callback", worked, pollErr)
+		if poll, pollErr := BatchCallbacks(db, ForCallbacks(missing)); poll != nil || pollErr == nil {
+			t.Fatal("explicit nil hook accepted for a batch callback", pollErr)
 		}
 
 		// A producer with only a queue deliberately passes the payload through.
@@ -340,7 +340,16 @@ func TestQueueRegistration(t *testing.T) {
 		check(t, (Scheduler{Producers: []ScheduledProducer{producer.Scheduled()}}).Check())
 		id, startErr := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: notices, RequireProducer: true}}, nil)
 		check(t, startErr)
-		if worked, pollErr := BatchCallbacks(db, ForCallbacks(producer))(ctx); !worked || pollErr != nil {
+		if poll, dbErr := BatchCallbacks(nil, ForCallbacks(producer)); poll != nil || dbErr == nil {
+			t.Fatal("missing database", dbErr)
+		}
+		var emptyPool *pgxpool.Pool
+		if poll, dbErr := BatchCallbacks(emptyPool, ForCallbacks(producer)); poll != nil || dbErr == nil {
+			t.Fatal("typed nil pool", dbErr)
+		}
+		callbacks, callbackErr := BatchCallbacks(db, ForCallbacks(producer))
+		check(t, callbackErr)
+		if worked, pollErr := callbacks(ctx); !worked || pollErr != nil {
 			t.Fatal("callback missing", worked, pollErr)
 		}
 		var result BatchResult

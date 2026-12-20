@@ -60,7 +60,7 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 			f.SkipFirst = true
 			return write(tx)
 		}}
-		_, err = BatchCallbacks(worker, ForCallbacks(p))(ctx)
+		_, err = mustBatchCallbacks(t, worker, ForCallbacks(p))(ctx)
 		status, readErr := id.Status(ctx, db)
 		check(t, readErr)
 		if !status.AwaitingProducer || status.FinishedAt != nil || status.CallbackError != "" {

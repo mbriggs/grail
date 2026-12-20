@@ -108,7 +108,9 @@ func TestRegionalEditor(t *testing.T) {
 	if attempts != 2 {
 		t.Fatal(attempts)
 	}
-	worked, err := inventory.RestockCallbacks(db)(worker)
+	callbacks, callbackErr := inventory.RestockCallbacks(db)
+	check(t, callbackErr)
+	worked, err := callbacks(worker)
 	if !worked || err != nil {
 		t.Fatal(worked, err)
 	}
@@ -182,7 +184,8 @@ func TestConcurrentEditors(t *testing.T) {
 			t.Fatal(worked, deliverOneErr)
 		}
 	}
-	poll := inventory.RestockCallbacks(db)
+	poll, callbackErr := inventory.RestockCallbacks(db)
+	check(t, callbackErr)
 	for range 2 {
 		if ok, pollErr := poll(worker); !ok || pollErr != nil {
 			t.Fatal(ok, pollErr)

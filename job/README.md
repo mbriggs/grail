@@ -119,7 +119,8 @@ Register the same policies on every replica.
 
 For recurring jobs register `producer.Scheduled()` on the scheduler.
 For batch notifications pass `job.ForCallbacks(producer)` to
-`job.BatchCallbacks`. Both engines reject `queue.WithEnqueueHook(nil)`.
+`job.BatchCallbacks`. Check its error before adding the poller to a
+worker. Both engines reject `queue.WithEnqueueHook(nil)`.
 When a callback marked `RequireProducer` should pass through unchanged,
 register a producer with just its queue, such as `job.Producer[job.BatchResult]{Queue: notices}`.
 

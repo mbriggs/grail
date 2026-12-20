@@ -51,8 +51,8 @@ func TestHookContinuation(t *testing.T) {
 
 func TestDuplicateCallbackProducer(t *testing.T) {
 	p := ForCallbacks(Producer[BatchResult]{Queue: "notify"})
-	if worked, err := BatchCallbacks(nil, p, p)(t.Context()); worked || err == nil || err.Error() != "job: invalid or duplicate callback producer" {
-		t.Fatal(worked, err)
+	if poll, err := BatchCallbacks(nil, p, p); poll != nil || err == nil || err.Error() != "job: invalid or duplicate callback producer" {
+		t.Fatal("duplicate producer registration", err)
 	}
 }
 

@@ -120,6 +120,10 @@ func runWorker(ctx context.Context, db *pgxpool.Pool, command string, transport 
 	if err != nil {
 		return err
 	}
+	callbacks, err := inventory.RestockCallbacks(db)
+	if err != nil {
+		return err
+	}
 	delivery := []job.Poll{
 		func(ctx context.Context) (bool, error) { return m.ProcessReply(ctx, db) },
 		func(ctx context.Context) (bool, error) {
@@ -128,7 +132,7 @@ func runWorker(ctx context.Context, db *pgxpool.Pool, command string, transport 
 			}
 			return m.DeliverOne(ctx, db)
 		},
-		inventory.RestockCallbacks(db),
+		callbacks,
 		func(ctx context.Context) (bool, error) { return inventory.DeliverRestockFailure(ctx, db) },
 	}
 	maintenance := []job.Poll{job.BatchMaintenance(db), job.ConcurrencyMaintenance(db)}

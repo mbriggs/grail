@@ -66,7 +66,7 @@ type restockFailure struct {
 const failures job.Queue[job.BatchNotification[restockFailure]] = "stockroom.restock_failed"
 
 // RestockCallbacks gives a full delivery outage priority over partial failures.
-func RestockCallbacks(db record.DB) job.Poll {
+func RestockCallbacks(db record.DB) (job.Poll, error) {
 	producer := failures.WithEnqueueHook(func(ctx context.Context, _ pgx.Tx, e *job.Entry[job.BatchNotification[restockFailure]], next job.Next) error {
 		if e.Value.Failed == e.Value.Total {
 			e.Options.Priority = -5

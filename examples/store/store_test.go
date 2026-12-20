@@ -768,7 +768,9 @@ func TestRestockRetryPolicy(t *testing.T) {
 	_, err = db.Exec(ctx, `UPDATE grail_jobs.batches SET started_at=now()-interval '5 minutes',
         callback_attempt=CASE WHEN id=$1 THEN now()-interval '2 minutes' END WHERE id IN ($1,$2)`, other, progress.BatchID)
 	check(t, err)
-	worked, err = inventory.RestockCallbacks(db)(ctx)
+	callbacks, callbackErr := inventory.RestockCallbacks(db)
+	check(t, callbackErr)
+	worked, err = callbacks(ctx)
 	check(t, err)
 	if !worked || len(events) != len(want)+1 {
 		t.Fatal(worked, events)

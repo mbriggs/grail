@@ -187,7 +187,7 @@ func TestEnvironmentBatchAndSchedule(t *testing.T) {
 				}
 				return next(ctx)
 			}}
-			_, err = BatchCallbacks(db, ForCallbacks(p))(ctx)
+			_, err = mustBatchCallbacks(t, db, ForCallbacks(p))(ctx)
 			check(t, err)
 		}
 		worked, performOneErr := cb.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ BatchResult) error {
@@ -268,7 +268,7 @@ func TestEnvironmentCallbackPair(t *testing.T) {
 		}
 		return next(inner)
 	}}
-	_, err = BatchCallbacks(db, ForCallbacks(p))(ctx)
+	_, err = mustBatchCallbacks(t, db, ForCallbacks(p))(ctx)
 	check(t, err)
 	for q, want := range map[Queue[BatchResult]]Environment{success: override, finish: eastern} {
 		worked, err := q.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ BatchResult) error {
