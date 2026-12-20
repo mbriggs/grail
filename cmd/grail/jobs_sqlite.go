@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 const sqliteJobsUsage = `SQLite jobs (GRAIL_SQLITE_PATH)
@@ -35,7 +36,7 @@ func sqliteJobDB(path, op string) (*sql.DB, error) {
 	}
 }
 
-func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) error {
+func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) (result error) {
 	for _, arg := range args[1:] {
 		if arg == "--help" || arg == "-h" {
 			_, err := fmt.Fprintln(out, sqliteJobsUsage)
@@ -47,7 +48,7 @@ func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) 
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer closeResource(db, &result)
 	enc := jsontext.NewEncoder(out, wirejson.Stored())
 	switch op {
 	case "jobs:prune-processes", "jobs:batches", "jobs:sweep-batches", "jobs:dispatch", "jobs:dispatch-all", "jobs:release-blocked":
@@ -146,22 +147,20 @@ func resolveSQLiteFailures(ctx context.Context, db *sql.DB, q sqlitejob.Queue[an
 	if op == "jobs:discard" {
 		act = q.Discard
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	n, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
+		count := 0
+		for _, id := range ids {
+			changed, err := act(ctx, tx, id)
+			if err != nil {
+				return 0, err
+			}
+			if changed {
+				count++
+			}
+		}
+		return count, nil
+	})
 	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	n := 0
-	for _, id := range ids {
-		changed, err := act(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if changed {
-			n++
-		}
-	}
-	if err := tx.Commit(); err != nil {
 		return err
 	}
 	return json.MarshalEncode(enc, n)

@@ -12,7 +12,7 @@ import (
 	"github.com/mbriggs/grail/migrate"
 )
 
-func (c cli) database(ctx context.Context, r migrate.Runner, op string) error {
+func (c cli) database(ctx context.Context, r migrate.Runner, op string) (result error) {
 	cfg, err := parseDatabaseConfig(r.URL)
 	if err != nil {
 		return err
@@ -26,7 +26,7 @@ func (c cli) database(ctx context.Context, r migrate.Runner, op string) error {
 	if err != nil {
 		return err
 	}
-	defer admin.Close(context.Background())
+	defer closePostgres(ctx, admin, &result)
 	if op == "db:drop" || op == "db:reset" {
 		if r.Environment == "production" || c.getenv("GRAIL_CONFIRM_DROP") != name {
 			return fmt.Errorf("drop blocked for %q (requires non-production and GRAIL_CONFIRM_DROP matching database name)", name)
@@ -72,7 +72,7 @@ func dropDatabase(ctx context.Context, admin *pgx.Conn, name string, r migrate.R
 	}
 }
 
-func checkDrop(ctx context.Context, r migrate.Runner) error {
+func checkDrop(ctx context.Context, r migrate.Runner) (result error) {
 	conn, err := connectDatabase(ctx, r.URL)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "3D000" {
@@ -81,7 +81,7 @@ func checkDrop(ctx context.Context, r migrate.Runner) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close(context.Background())
+	defer closePostgres(ctx, conn, &result)
 	return checkDropEnvironment(ctx, conn, r.Environment)
 }
 
@@ -115,7 +115,7 @@ func checkDropEnvironment(ctx context.Context, conn *pgx.Conn, environment strin
 	return nil
 }
 
-func (c cli) needsInitialization(ctx context.Context, r migrate.Runner) (bool, error) {
+func (c cli) needsInitialization(ctx context.Context, r migrate.Runner) (fresh bool, result error) {
 	conn, err := connectDatabase(ctx, r.URL)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "3D000" {
@@ -127,8 +127,7 @@ func (c cli) needsInitialization(ctx context.Context, r migrate.Runner) (bool, e
 	if err != nil {
 		return false, err
 	}
-	defer conn.Close(context.Background())
-	var fresh bool
+	defer closePostgres(ctx, conn, &result)
 	if err := conn.QueryRow(ctx, "SELECT to_regclass('public.schema_migrations') IS NULL").Scan(&fresh); err != nil {
 		return false, err
 	}
@@ -200,4 +199,13 @@ func connectDatabase(ctx context.Context, raw string) (*pgx.Conn, error) {
 		return nil, err
 	}
 	return pgx.ConnectConfig(ctx, cfg)
+}
+
+// Give the connection a bounded chance to shut down even after SIGINT.
+func closePostgres(ctx context.Context, conn *pgx.Conn, result *error) {
+	closeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	if err := conn.Close(closeCtx); err != nil {
+		*result = errors.Join(*result, err)
+	}
 }

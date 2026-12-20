@@ -20,12 +20,12 @@ import (
 	"github.com/mbriggs/grail/schema/sqlite"
 )
 
-func inspect(ctx context.Context, raw, namespace string) ([]schema.Table, error) {
+func inspect(ctx context.Context, raw, namespace string) (tables []schema.Table, result error) {
 	conn, err := connectDatabase(ctx, raw)
 	if err != nil {
 		return nil, err
 	}
-	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	defer closePostgres(ctx, conn, &result)
 	return schema.Inspect(ctx, conn, namespace)
 }
 
@@ -42,12 +42,12 @@ func outputSchema(tables []schema.Table) error {
 	return json.MarshalEncode(enc, tables)
 }
 
-func (c cli) records(ctx context.Context, raw string, check bool) error {
+func (c cli) records(ctx context.Context, raw string, check bool) (result error) {
 	conn, err := connectDatabase(ctx, raw)
 	if err != nil {
 		return err
 	}
-	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
+	defer closePostgres(ctx, conn, &result)
 	tables, err := schema.Inspect(ctx, conn, "public")
 	if err != nil {
 		return err

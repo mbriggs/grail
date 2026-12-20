@@ -35,7 +35,7 @@ func failureID(s string) (job.FailureID, error) {
 	return job.FailureID(n), nil
 }
 
-func jobs(ctx context.Context, raw string, args []string, out io.Writer) error {
+func jobs(ctx context.Context, raw string, args []string, out io.Writer) (result error) {
 	op := args[0]
 	for _, arg := range args[1:] {
 		if arg == "--help" || arg == "-h" {
@@ -54,7 +54,7 @@ func jobs(ctx context.Context, raw string, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close(context.Background())
+	defer closePostgres(ctx, db, &result)
 	enc := jsontext.NewEncoder(out, wirejson.Stored())
 	if opts.queue == "" {
 		return opts.global(ctx, db, enc, op)

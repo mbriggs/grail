@@ -5,6 +5,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"maps"
 	"os"
 	"os/signal"
@@ -467,4 +468,10 @@ func (o dbOptions) migrateOne(ctx context.Context, v migrate.Version) error {
 	}
 	return o.r.Down(ctx, v)
 
+}
+
+func closeResource(c io.Closer, result *error) {
+	if err := c.Close(); err != nil {
+		*result = errors.Join(*result, err)
+	}
 }

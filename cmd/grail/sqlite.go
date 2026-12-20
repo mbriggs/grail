@@ -16,7 +16,7 @@ func (c cli) prepareSQLite(ctx context.Context, r migrate.Runner, snapshot strin
 	}
 	var fresh bool
 	err = db.QueryRowContext(ctx, "SELECT NOT EXISTS(SELECT 1 FROM main.sqlite_schema WHERE name='schema_migrations')").Scan(&fresh)
-	db.Close()
+	closeResource(db, &err)
 	if err != nil {
 		return err
 	}
@@ -41,7 +41,7 @@ func (c cli) prepareSQLite(ctx context.Context, r migrate.Runner, snapshot strin
 	return c.seed(ctx, r)
 }
 
-func (o dbOptions) backupSQLite(ctx context.Context, args []string) error {
+func (o dbOptions) backupSQLite(ctx context.Context, args []string) (result error) {
 	if o.sqliteFile == "" || len(args) != 1 || args[0] == "" {
 		return errors.New("usage: grail db:backup [--sqlite FILE] NEW_FILE (requires SQLite)")
 	}
@@ -49,6 +49,6 @@ func (o dbOptions) backupSQLite(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer closeResource(db, &result)
 	return sqlite.Backup(ctx, db, o.path(args[0]))
 }
