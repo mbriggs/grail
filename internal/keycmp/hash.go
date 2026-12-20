@@ -3,11 +3,14 @@ package keycmp
 
 import (
 	"cmp"
+	"encoding/binary"
 	"hash/maphash"
 	"math"
 	"math/big"
 	"reflect"
-	"slices"
+	"strconv"
+	"strings"
+	"time"
 )
 
 var seed = maphash.MakeSeed()
@@ -15,25 +18,96 @@ var seed = maphash.MakeSeed()
 // Equal compares one key component. PostgreSQL treats all floating NaNs
 // as equal, including inside arrays. Keep SQL NULL distinct from empty.
 func Equal(a, b any) bool {
-	switch x := a.(type) {
-	case float32:
-		y, ok := b.(float32)
-		return ok && cmp.Compare(x, y) == 0
-	case float64:
-		y, ok := b.(float64)
-		return ok && cmp.Compare(x, y) == 0
-	case []float32:
-		return equalFloats(x, b)
-	case []float64:
-		return equalFloats(x, b)
-	default:
-		return reflect.DeepEqual(a, b)
-	}
+	return equalValue(reflect.ValueOf(a), reflect.ValueOf(b), 0)
 }
 
-func equalFloats[F float32 | float64](a []F, other any) bool {
-	b, ok := other.([]F)
-	return ok && (a == nil) == (b == nil) && slices.Compare(a, b) == 0
+func numeric(v reflect.Value) (string, bool) {
+	if !v.IsValid() || v.Type().PkgPath() != "github.com/jackc/pgx/v5/pgtype" || v.Type().Name() != "Numeric" {
+		return "", false
+	}
+	if !v.FieldByName("Valid").Bool() {
+		return "null", true
+	}
+	if v.FieldByName("NaN").Bool() {
+		return "nan", true
+	}
+	if n := v.FieldByName("InfinityModifier").Int(); n != 0 {
+		if n < 0 {
+			return "-inf", true
+		}
+		return "inf", true
+	}
+	coefficient, _ := v.FieldByName("Int").Interface().(*big.Int)
+	if coefficient == nil {
+		return "0", true
+	}
+	if coefficient.Sign() == 0 {
+		return "0", true
+	}
+	digits := coefficient.String()
+	trimmed := strings.TrimRight(digits, "0")
+	exp := v.FieldByName("Exp").Int() + int64(len(digits)-len(trimmed))
+	return trimmed + "e" + strconv.FormatInt(exp, 10), true
+}
+
+func equalValue(a, b reflect.Value, depth int) bool {
+	if !a.IsValid() || !b.IsValid() {
+		return a.IsValid() == b.IsValid()
+	}
+	if a.Type() != b.Type() {
+		return false
+	}
+	if a.CanInterface() && b.CanInterface() {
+		if x, ok := a.Interface().(time.Time); ok {
+			return x.Round(0).Equal(b.Interface().(time.Time).Round(0))
+		}
+		if x, ok := numeric(a); ok {
+			y, _ := numeric(b)
+			return x == y
+		}
+	}
+	switch a.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return a.Int() == b.Int()
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return a.Uint() == b.Uint()
+	case reflect.String:
+		return a.String() == b.String()
+	case reflect.Bool:
+		return a.Bool() == b.Bool()
+	case reflect.Float32, reflect.Float64:
+		return cmp.Compare(a.Float(), b.Float()) == 0
+	case reflect.Interface:
+		return equalValue(a.Elem(), b.Elem(), depth+1)
+	case reflect.Array, reflect.Slice:
+		if a.Kind() == reflect.Slice && a.IsNil() != b.IsNil() {
+			return false
+		}
+		if a.Len() != b.Len() {
+			return false
+		}
+		if depth >= 64 && a.CanInterface() && b.CanInterface() {
+			return reflect.DeepEqual(a.Interface(), b.Interface())
+		}
+		for i := 0; i < a.Len(); i++ {
+			if !equalValue(a.Index(i), b.Index(i), depth+1) {
+				return false
+			}
+		}
+		return true
+	case reflect.Struct:
+		for i := 0; i < a.NumField(); i++ {
+			if !equalValue(a.Field(i), b.Field(i), depth+1) {
+				return false
+			}
+		}
+		return true
+	default:
+		if a.CanInterface() && b.CanInterface() {
+			return reflect.DeepEqual(a.Interface(), b.Interface())
+		}
+		return reflect.DeepEqual(a, b)
+	}
 }
 
 // Hash selects candidates for Equal. Native numeric keys contain
@@ -56,6 +130,18 @@ func hashValue(h *maphash.Hash, v reflect.Value, depth int) {
 	if depth >= 12 {
 		return
 	}
+	if v.IsValid() && v.CanInterface() {
+		if t, ok := v.Interface().(time.Time); ok {
+			maphash.WriteComparable(h, t.Unix())
+			maphash.WriteComparable(h, t.Nanosecond())
+			return
+		}
+		if n, ok := numeric(v); ok {
+			writeLength(h, len(n))
+			h.WriteString(n)
+			return
+		}
+	}
 	switch v.Kind() {
 	case reflect.Pointer:
 		if v.Type() == reflect.TypeFor[*big.Int]() {
@@ -70,6 +156,7 @@ func hashValue(h *maphash.Hash, v reflect.Value, depth int) {
 	case reflect.Slice, reflect.Array:
 		hashSequence(h, v, depth)
 	case reflect.String:
+		writeLength(h, len(v.String()))
 		h.WriteString(v.String())
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		maphash.WriteComparable(h, v.Int())
@@ -87,7 +174,13 @@ func hashValue(h *maphash.Hash, v reflect.Value, depth int) {
 	}
 }
 
+func writeLength(h *maphash.Hash, n int) {
+	var b [8]byte
+	binary.LittleEndian.PutUint64(b[:], uint64(n))
+	h.Write(b[:])
+}
 func hashSequence(h *maphash.Hash, v reflect.Value, depth int) {
+	writeLength(h, v.Len())
 	if v.Type().Elem().Kind() == reflect.Interface {
 		// A custom []any can contain itself multiple times.
 		maphash.WriteComparable(h, v.Len())
