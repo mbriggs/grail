@@ -56,7 +56,7 @@ func TestBenchmarkMessageWindow(t *testing.T) {
 		t.Helper()
 		page := httptest.NewRecorder()
 		page.Header().Set("Content-Type", "text/html; charset=utf-8")
-		page.WriteString(input)
+		testcases.WriteString(t, page, input)
 		if messageWindow(page, 2, 1, 3) != want {
 			t.Errorf("unexpected window in %q", input)
 		}
@@ -190,7 +190,7 @@ func BenchmarkMixedMessagePages(b *testing.B) {
 			var cookies [4][]*http.Cookie
 			var csrf [4]string
 			for i, token := range []string{first, second, first, second} {
-				session := &http.Cookie{Name: "session_token", Value: token}
+				session := requestCookie(string(controllers.SessionCookie), token)
 				client := webtest.New(b, app, origin)
 				client.SetCookie(session)
 				page, formToken := warmMessagePage(b, client, room, 40)

@@ -48,7 +48,11 @@ func TestBrowserPushDelivery(t *testing.T) {
 	check(err)
 	server := httptest.NewServer(app)
 	defer server.Close()
-	defer app.Sockets.Shutdown(ctx)
+	defer func() {
+		if err := app.Sockets.Shutdown(ctx); err != nil {
+			t.Error(err)
+		}
+	}()
 	const endpoint = "https://web.push.apple.com/browser"
 	captured := make(chan []byte, 1)
 	push.providers.Resolver.LookupNetIP = func(context.Context, string, string) ([]netip.Addr, error) {

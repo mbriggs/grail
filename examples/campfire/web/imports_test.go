@@ -178,7 +178,7 @@ func TestImportUpload(t *testing.T) {
 	if worked, err := poll(t.Context()); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
-	client.SetCookie(&http.Cookie{Name: "last_room", Value: "2"})
+	client.SetCookie(requestCookie("last_room", "2"))
 	destination := func(want string) {
 		t.Helper()
 		if loc := client.Get(importsPath+"/1", 302).Header().Get("Location"); loc != want {
@@ -313,7 +313,7 @@ func TestImportSubscription(t *testing.T) {
 	defer cancel()
 	subscribe := func(token string) (actioncable.Channel, error) {
 		req := httptest.NewRequestWithContext(ctx, "GET", "/cable", nil)
-		req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+		req.AddCookie(requestCookie(string(controllers.SessionCookie), token))
 		conn, connectErr := app.Sockets.Connect(req)
 		if connectErr != nil {
 			t.Fatal(connectErr)

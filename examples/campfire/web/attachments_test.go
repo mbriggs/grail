@@ -424,7 +424,7 @@ func TestLargeMessageFile(t *testing.T) {
 			if change.name == "purge" {
 				viewer = ada
 			}
-			req.AddCookie(&http.Cookie{Name: "session_token", Value: viewer})
+			req.AddCookie(requestCookie("session_token", viewer))
 			dst := &firstWrite{ResponseRecorder: httptest.NewRecorder(), run: func() {
 				ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 				defer cancel()
@@ -484,7 +484,7 @@ func TestStalledTransfers(t *testing.T) {
 		}
 	})
 	reader := httptest.NewRequestWithContext(t.Context(), "GET", "/rooms/1/messages/1/attachment", nil)
-	reader.AddCookie(&http.Cookie{Name: "session_token", Value: pat})
+	reader.AddCookie(requestCookie("session_token", pat))
 	dst := &firstWrite{ResponseRecorder: httptest.NewRecorder()}
 	dst.run = func() {
 		if dst.Body.Len() >= len(data) {
@@ -634,7 +634,12 @@ func TestAttachmentAccess(t *testing.T) {
 
 func TestRailsAttachmentOrientation(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	raw, err := os.ReadFile(root + "/activestorage/test/fixtures/files/racecar_rotated.jpg")
+	fixtures, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer testcases.Close(t, fixtures)
+	raw, err := fixtures.ReadFile("activestorage/test/fixtures/files/racecar_rotated.jpg")
 	if err != nil {
 		t.Fatal(err)
 	}

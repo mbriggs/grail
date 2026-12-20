@@ -42,6 +42,7 @@ func TestRoomReplayAfterRevocation(t *testing.T) {
 	subscribe := func() error {
 		t.Helper()
 		req := httptest.NewRequestWithContext(ctx, "GET", "/cable", nil)
+		// #nosec G124 -- Only the name and value are sent in a request.
 		req.AddCookie(&http.Cookie{Name: "chat_session", Value: token})
 		conn, err := server.Connect(req)
 		if err != nil {

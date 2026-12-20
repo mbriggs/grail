@@ -4,15 +4,27 @@ package testdata
 import (
 	"archive/zip"
 	"bytes"
-	_ "embed"
+	"embed"
 	"image"
 	"image/png"
 	"io/fs"
 	"testing"
 )
 
-//go:embed discord_export.zip
-var discord []byte
+// Original exports from Once Campfire 8a58768a38d3, test/fixtures/files.
+// See ../MIT-LICENSE.
+//
+//go:embed discord_export.zip slack_export.zip
+var exports embed.FS
+
+func Export(t *testing.T, source string) []byte {
+	t.Helper()
+	data, err := exports.ReadFile(source + "_export.zip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
 
 func AvatarPNG(t *testing.T) []byte {
 	t.Helper()
@@ -27,6 +39,7 @@ func AvatarPNG(t *testing.T) []byte {
 // making live requests to the Discord CDN.
 func BundledDiscord(t *testing.T) []byte {
 	t.Helper()
+	discord := Export(t, "discord")
 	archive, err := zip.NewReader(bytes.NewReader(discord), int64(len(discord)))
 	if err != nil {
 		t.Fatal(err)

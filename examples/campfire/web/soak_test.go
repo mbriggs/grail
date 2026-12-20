@@ -64,7 +64,7 @@ func TestSoak(t *testing.T) {
 			t.Error(err)
 		}
 	}()
-	cookie := &http.Cookie{Name: "session_token", Value: token}
+	cookie := requestCookie("session_token", token)
 	connections := 0
 	reconnect := func(ctx context.Context, base string) error {
 		ws, _, err := websocket.Dial(ctx, base+"/cable", &websocket.DialOptions{

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -22,7 +21,7 @@ import (
 
 func backup(t *testing.T, target string, want error) {
 	t.Helper()
-	out, err := exec.CommandContext(t.Context(), "bin/grail", "db:backup", target).CombinedOutput()
+	out, err := testcases.GrailCommand(t.Context(), "db:backup", target).CombinedOutput()
 	if want == nil {
 		if err != nil {
 			t.Fatalf("db:backup: %v\n%s", err, out)

@@ -7,7 +7,6 @@ import (
 	"errors"
 	"image"
 	"image/png"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -32,11 +31,7 @@ func exportHistory(t *testing.T, source string) history {
 	if source == "discord" {
 		b = testdata.BundledDiscord(t)
 	} else {
-		data, err := os.ReadFile("../testdata/" + source + "_export.zip")
-		if err != nil {
-			t.Fatal(err)
-		}
-		b = data
+		b = testdata.Export(t, source)
 	}
 	plan, err := imports.Inspect(bytes.NewReader(b), int64(len(b)))
 	if err != nil {

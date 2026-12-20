@@ -157,7 +157,7 @@ func TestCountRepairTransaction(t *testing.T) {
 
 func TestSQLiteEnvironmentAtBoot(t *testing.T) {
 	t.Chdir(t.TempDir())
-	if err := os.Mkdir("db", 0755); err != nil {
+	if err := os.Mkdir("db", 0700); err != nil {
 		t.Fatal(err)
 	}
 	for _, env := range []string{"development", "test", "production"} {

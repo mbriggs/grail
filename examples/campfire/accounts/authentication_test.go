@@ -81,21 +81,21 @@ func (db activityRace) ExecContext(ctx context.Context, query string, args ...an
 
 func TestSessionActivity(t *testing.T) {
 	db, token := presenceDB(t)
-	ctx := WithDevice(t.Context(), "1.1.1.1", "first")
-	session, err := Sessions.Sole(ctx, db)
+	first := WithDevice(t.Context(), "1.1.1.1", "first")
+	session, err := Sessions.Sole(first, db)
 	if err != nil {
 		t.Fatal(err)
 	}
 	boundary := time.UnixMicro(session.LastActiveAt).Add(time.Hour)
 	readOnly := activityRace{db, func() { t.Fatal("unexpected refresh") }}
-	if _, err := currentViewer(ctx, readOnly, token, boundary); err != nil {
+	if _, err := currentViewer(first, readOnly, token, boundary); err != nil {
 		t.Fatal(err)
 	}
 	now := boundary.Add(time.Microsecond)
 	if _, err := currentViewer(t.Context(), readOnly, token, now); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Resume(ctx, readOnly, token); err != nil {
+	if _, err := Resume(first, readOnly, token); err != nil {
 		t.Fatal(err)
 	}
 
@@ -108,6 +108,7 @@ func TestSessionActivity(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, token := presenceDB(t)
+			ctx := WithDevice(t.Context(), "1.1.1.1", "first")
 			start, err := Sessions.Sole(ctx, db)
 			if err != nil {
 				t.Fatal(err)

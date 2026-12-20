@@ -22,12 +22,11 @@ import (
 
 func roomSubscriber(t testing.TB, app *web.Application, token string) func(string) actioncable.Channel {
 	t.Helper()
-	ctx := t.Context()
 	page := signedIn(t, app, token).Get("/rooms/1", 200)
 	ident := streamID(signedRoom(t, page.Body.String()))
 	return func(token string) actioncable.Channel {
 		t.Helper()
-		ch, err := socketFor(t, app, token).Channels["RoomMessagesChannel"](ctx, ident)
+		ch, err := socketFor(t, app, token).Channels["RoomMessagesChannel"](t.Context(), ident)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -83,6 +84,12 @@ func TestWelcome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	secure := webtest.New(t, app, "https://campfire.example")
+	secure.SetSession(controllers.SessionCookie, member)
+	remembered := responseCookie(t, secure.Get("/rooms/1", 200), "last_room")
+	if !remembered.Secure || !remembered.HttpOnly || remembered.SameSite != http.SameSiteLaxMode {
+		t.Fatal(remembered)
+	}
 	client := signedIn(t, app, member)
 	backLinks := func(want string) {
 		t.Helper()
@@ -108,7 +115,7 @@ func TestWelcome(t *testing.T) {
 		t.Fatalf("room index followed the visit cookie to %q", got)
 	}
 	for _, value := range []string{"bad", "999"} {
-		client.SetCookie(&http.Cookie{Name: "last_room", Value: value})
+		client.SetCookie(requestCookie("last_room", value))
 		welcome("/rooms/1")
 	}
 	earliest := time.Now().UTC().AddDate(20, 0, 0).Truncate(time.Second)
@@ -133,7 +140,7 @@ func TestWelcome(t *testing.T) {
 	}
 	for _, cookie := range visit.Result().Cookies() {
 		if cookie.Name == "last_room" {
-			if cookie.Value != "2" || cookie.Path != "/" || !cookie.HttpOnly || cookie.Expires.Before(earliest) || cookie.Expires.After(latest) {
+			if cookie.Value != "2" || cookie.Path != "/" || !cookie.HttpOnly || cookie.Secure || cookie.SameSite != http.SameSiteLaxMode || cookie.Expires.Before(earliest) || cookie.Expires.After(latest) {
 				t.Fatal(cookie)
 			}
 			return

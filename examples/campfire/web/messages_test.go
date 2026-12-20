@@ -23,6 +23,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
 	grail "github.com/mbriggs/grail/web"
@@ -32,7 +33,7 @@ import (
 func socketFor(t testing.TB, app *web.Application, token string) actioncable.Connection {
 	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), "GET", "http://campfire.example/cable", nil)
-	req.AddCookie(&http.Cookie{Name: "session_token", Value: token})
+	req.AddCookie(requestCookie(string(controllers.SessionCookie), token))
 	conn, err := app.Sockets.Connect(req)
 	if err != nil {
 		t.Fatal(err)
@@ -442,8 +443,7 @@ func TestMentionPicker(t *testing.T) {
 	const path = "/autocompletable/users?room_id=1"
 	guest := open()
 	guest.Get(path, 302)
-	cookie := &http.Cookie{Name: "session_token", Value: token}
-	guest.SetCookie(cookie)
+	guest.SetSession(controllers.SessionCookie, token)
 	guest.Get("/autocompletable/users?room_id=bad", 404)
 	guest.Get("/autocompletable/users?room_id=2", 404)
 	if body := guest.Get(path+"&filter=absent", 200).Body.String(); strings.TrimSpace(body) != "" {
@@ -459,7 +459,7 @@ func TestMentionPicker(t *testing.T) {
 	}
 	// Rebooting rotates stream and flash secrets. Mention identities must survive.
 	restarted := open()
-	restarted.SetCookie(cookie)
+	restarted.SetSession(controllers.SessionCookie, token)
 	page := restarted.Get("/rooms/1", 200)
 	fields := url.Values{"authenticity_token": {webtest.Token(t, page)}, "message[body]": {`<action-text-attachment sgid="` + match[1] + `" content="forged"></action-text-attachment>`}}
 	restarted.Post("/rooms/1/messages", fields, 303)
@@ -654,7 +654,7 @@ func TestSocketSession(t *testing.T) {
 		t.Helper()
 		req := httptest.NewRequestWithContext(ctx, "GET", "/cable", nil)
 		if value != "" {
-			req.AddCookie(&http.Cookie{Name: "session_token", Value: value})
+			req.AddCookie(requestCookie(string(controllers.SessionCookie), value))
 		}
 		if c, err := app.Sockets.Connect(req); !errors.Is(err, actioncable.ErrUnauthorized) || c.Check != nil || c.Remote != nil {
 			t.Fatalf("rejected socket retained state or wrong error: %v", err)

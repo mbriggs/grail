@@ -3,8 +3,10 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -175,7 +177,11 @@ func subscribeForShutdown(t *testing.T, ctx context.Context, path, origin string
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { socket.CloseNow() })
+	t.Cleanup(func() {
+		if err := socket.CloseNow(); err != nil && !errors.Is(err, net.ErrClosed) {
+			t.Error(err)
+		}
+	})
 	readFrame(t, ctx, socket, "welcome")
 	for _, id := range []string{`{"channel":"SidebarChannel"}`, `{"channel":"PresenceChannel","room_id":1}`} {
 		if err := wsjson.Write(ctx, socket, map[string]string{"command": "subscribe", "identifier": id}); err != nil {

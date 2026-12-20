@@ -1,7 +1,6 @@
 package web_test
 
 import (
-	"net/http"
 	"slices"
 	"strings"
 	"testing"
@@ -65,7 +64,7 @@ end
 	}
 	client := signedIn(t, app, token)
 	for i, choice := range []string{"auto", "dark", "light"} {
-		client.SetCookie(&http.Cookie{Name: "color_scheme", Value: choice, Path: "/"})
+		client.SetCookie(requestCookie("color_scheme", choice))
 		page := client.Get("/users/me/profile", 200)
 		got, want := appearanceOptions(t, page.Body.String()), appearanceOptions(t, controls[i])
 		if len(want) != 3 || !slices.Equal(got, want) {

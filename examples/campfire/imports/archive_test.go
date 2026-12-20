@@ -6,22 +6,17 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"os"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/examples/campfire/testdata"
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
-// Original exports from Once Campfire 8a58768a38d3, test/fixtures/files.
-// See ../MIT-LICENSE.
 func fixture(t *testing.T, source string) Plan {
 	t.Helper()
-	b, err := os.ReadFile("../testdata/" + source + "_export.zip")
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := testdata.Export(t, source)
 	p, err := Inspect(bytes.NewReader(b), int64(len(b)))
 	if err != nil || p.Source != source {
 		t.Fatalf("%s: %v %v", source, p, err)
@@ -70,12 +65,17 @@ func bundle(t *testing.T, pairs ...string) []byte {
 	t.Helper()
 	var b bytes.Buffer
 	z := zip.NewWriter(&b)
-	for i := 0; i < len(pairs); i += 2 {
-		w, err := z.CreateHeader(&zip.FileHeader{Name: pairs[i], Method: zip.Store})
+	if len(pairs)%2 != 0 {
+		t.Fatal("missing ZIP entry body")
+	}
+	for len(pairs) >= 2 {
+		name, body := pairs[0], pairs[1]
+		pairs = pairs[2:]
+		w, err := z.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err = io.WriteString(w, pairs[i+1]); err != nil {
+		if _, err = io.WriteString(w, body); err != nil {
 			t.Fatal(err)
 		}
 	}

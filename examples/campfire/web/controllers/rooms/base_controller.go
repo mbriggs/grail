@@ -38,6 +38,7 @@ func (c *BaseController) roomResult(page web.Response, err error) (web.Response,
 }
 
 func (c *BaseController) rememberRoom(id int64) {
+	// #nosec G124 -- TestWelcome checks Secure against the request scheme on HTTP and HTTPS.
 	cookie := http.Cookie{Name: "last_room", Path: "/", Value: strconv.FormatInt(id, 10), HttpOnly: true, Secure: web.IsHTTPS(c.Request), SameSite: http.SameSiteLaxMode, Expires: time.Now().UTC().AddDate(20, 0, 0)}
 	c.Header().Add("Set-Cookie", cookie.String())
 }
