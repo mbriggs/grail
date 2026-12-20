@@ -220,6 +220,7 @@ func (d ddl) tableChanges(table string, fields []string, required, create, join,
 	return strings.Join(up, "\n"), strings.Join(down, "\n"), nil
 }
 
+// Migrations and scaffolds use the same physical column and index policy.
 func splitColumn(field string) (string, string, string, error) {
 	col, spec, typed := strings.Cut(field, ":")
 	if !typed && col != "" {
@@ -228,6 +229,12 @@ func splitColumn(field string) (string, string, string, error) {
 	kind, idx, indexed := strings.Cut(spec, ":")
 	if col == "" || kind == "" || indexed && idx != "index" && idx != "uniq" {
 		return "", "", "", fmt.Errorf("invalid field %q, expected name:type[:index|uniq]", field)
+	}
+	if kind == "references" || kind == "belongs_to" {
+		if idx == "" {
+			idx = "index"
+		}
+		return col + "_id", "references", idx, nil
 	}
 	return col, kind, idx, nil
 }
@@ -238,14 +245,10 @@ func (d ddl) columnType(field string, required bool) (string, string, string, er
 		return "", "", "", err
 	}
 	typ := d.types[kind]
-	if kind == "references" || kind == "belongs_to" {
-		typ = d.reference + " NOT NULL REFERENCES " + quote(inflection.Plural(col)) + " (id)"
-		col += "_id"
-		if idx == "" {
-			idx = "index"
-		}
-	}
-	if typ != "" && required && kind != "references" && kind != "belongs_to" {
+	if kind == "references" {
+		parent := strings.TrimSuffix(col, "_id")
+		typ = d.reference + " NOT NULL REFERENCES " + quote(inflection.Plural(parent)) + " (id)"
+	} else if typ != "" && required {
 		typ += " NOT NULL"
 		if field == "lock_version:integer" {
 			typ += " DEFAULT 0"

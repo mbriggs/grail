@@ -377,23 +377,24 @@ func writeScaffold(root *os.Root, migration string, files map[string][]byte, rou
 	return nil
 }
 
+func (r *resource) integerType() string {
+	if r.SQLite {
+		return "int64"
+	}
+	return "int32"
+}
+
 func (r *resource) bindFields(args []string, cfg packages) error {
 	fields := map[string]bool{"Save": true, "Validate": true, "ID": true, "CreatedAt": true, "UpdatedAt": true, "LockVersion": true}
 	queries := map[string]bool{}
 	for _, arg := range args {
 		if arg == "lock_version:integer" && r.LockType == "" {
-			r.LockType = "int32"
-			if r.SQLite {
-				r.LockType = "int64"
-			}
+			r.LockType = r.integerType()
 			continue
 		}
 		col, kind, index, err := splitColumn(arg)
 		if err != nil {
 			return err
-		}
-		if kind == "references" || kind == "belongs_to" {
-			col += "_id"
 		}
 		f := resourceField{Column: col, Name: recordgen.GoName(col), Query: recordgen.QueryField(col), Label: strings.ToUpper(col[:1]) + strings.ReplaceAll(col[1:], "_", " ")}
 		if col[0] == '_' || fields[f.Name] || queries[f.Query] {
@@ -449,7 +450,7 @@ func scaffoldMigration(scope, table string, args []string, sqlite bool) (string,
 func (r *resource) addField(f resourceField, kind, arg string, cfg packages) error {
 	f.EditValue, f.EditedText = "42", "42"
 	switch kind {
-	case "references", "belongs_to":
+	case "references":
 		parent := strings.TrimSuffix(f.Column, "_id")
 		relation, err := r.parentRelation(cfg, inflection.Plural(parent))
 		if err != nil {
@@ -480,10 +481,7 @@ func (r *resource) addField(f resourceField, kind, arg string, cfg packages) err
 	case "float":
 		f.Type = "float64"
 	case "integer":
-		f.Type = "int32"
-		if r.SQLite {
-			f.Type = "int64"
-		}
+		f.Type = r.integerType()
 	default:
 		return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, bigint, float, date, datetime, timestamp, boolean or references", arg)
 	}

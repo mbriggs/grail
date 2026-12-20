@@ -81,6 +81,21 @@ func TestScaffoldReferenceFields(t *testing.T) {
 		}
 	}
 	cfg := packages{owners: map[string]int{"": 0}, Records: []recordPackage{{Output: "domain/records.gen.go"}}}
+	for _, field := range []string{"product:references:uniq", "product:belongs_to:uniq"} {
+		var r resource
+		if err := r.bindFields([]string{field}, cfg); err != nil {
+			t.Fatal(err)
+		}
+		if len(r.Unique) != 1 || len(r.References) != 1 || r.Unique[0] != r.References[0] || r.Unique[0].Column != "product_id" {
+			t.Fatalf("%s: unique and reference fields disagree: %+v", field, r)
+		}
+		for _, dialect := range []ddl{postgresDDL, sqliteDDL} {
+			col, _, index, err := dialect.columnType(field, true)
+			if err != nil || col != r.Unique[0].Column || index != "uniq" {
+				t.Fatal(field, col, index, err)
+			}
+		}
+	}
 	for _, args := range [][]string{{"save_tx", "product:references"}, {"product:belongs_to", "save_tx"}} {
 		var r resource
 		if err := r.bindFields(args, cfg); err == nil || !strings.Contains(err.Error(), "save_tx") {
