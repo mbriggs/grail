@@ -14,9 +14,9 @@ func EqAny[T, V any](col Field[T, V], values []V) Predicate[T] {
 func ArrayFrom[T, V any](p Projection[V]) Expr[T, []V] {
 	return Expr[T, []V]{write: func(c *compiler, _ string) {
 		c.postgresOnly("ARRAY subquery")
-		c.WriteString("ARRAY(")
+		c.writeString("ARRAY(")
 		p.write(c)
-		c.WriteByte(')')
+		c.writeByte(')')
 	}}
 }
 
@@ -82,15 +82,15 @@ func textSearchPred(col, config, query string) predCore {
 	cfg, search := value(config), value(query)
 	return predCore{local: true, write: func(c *compiler, s string) {
 		c.postgresOnly("text search")
-		c.WriteString("to_tsvector(")
+		c.writeString("to_tsvector(")
 		cfg(c, "")
-		c.WriteString("::text::regconfig, ")
+		c.writeString("::text::regconfig, ")
 		c.qualified(s, col)
-		c.WriteString(") @@ websearch_to_tsquery(")
+		c.writeString(") @@ websearch_to_tsquery(")
 		cfg(c, "")
-		c.WriteString("::text::regconfig, ")
+		c.writeString("::text::regconfig, ")
 		search(c, "")
-		c.WriteByte(')')
+		c.writeByte(')')
 	}}
 }
 
@@ -113,15 +113,15 @@ func (t TSVector[T, V]) PlainSearch(config, query string) Predicate[T] {
 func tsvectorMatchPred(col, function, config, query string) predCore {
 	cfg, search := value(config), value(query)
 	return predCore{local: true, write: comparison(columnNode(col), " @@ ", func(c *compiler, _ string) {
-		c.WriteString(function + "(")
+		c.writeString(function + "(")
 		cfg(c, "")
-		c.WriteString("::text::regconfig, ")
+		c.writeString("::text::regconfig, ")
 		search(c, "")
-		c.WriteByte(')')
+		c.writeByte(')')
 	})}
 }
 
-func currentTimestampNode(c *compiler, _ string) { c.WriteString("CURRENT_TIMESTAMP") }
+func currentTimestampNode(c *compiler, _ string) { c.writeString("CURRENT_TIMESTAMP") }
 
 func CurrentTimestamp[T, V any]() Expr[T, V] { return Expr[T, V]{write: currentTimestampNode} }
 
@@ -129,7 +129,7 @@ func CurrentTimestamp[T, V any]() Expr[T, V] { return Expr[T, V]{write: currentT
 // interval-by-interval multiplication and division implied by Number.
 type Interval[T, V any] struct{ Ordered[T, V] }
 
-func intervalZero(c *compiler, _ string)         { c.WriteString("INTERVAL '0'") }
+func intervalZero(c *compiler, _ string)         { c.writeString("INTERVAL '0'") }
 func (n Interval[T, V]) sumZero() (node, string) { return intervalZero, "00:00:00" }
 
 //go:noinline

@@ -69,7 +69,7 @@ func (q selectCore) qualifier() string {
 	return q.from.name
 }
 
-func falseNode(c *compiler, _ string) { c.WriteString("FALSE") }
+func falseNode(c *compiler, _ string) { c.writeString("FALSE") }
 
 //go:noinline
 func (q selectCore) markNone() selectCore {
@@ -135,9 +135,9 @@ func (q Select[T]) BuildCountFor(d Dialect) (string, []any, error) {
 }
 
 func (q selectCore) appendCount(c *compiler) {
-	c.WriteString("SELECT count(*) FROM (")
+	c.writeString("SELECT count(*) FROM (")
 	q.appendCardinalityRows(c)
-	c.WriteString(") AS counted")
+	c.writeString(") AS counted")
 }
 
 func (q selectCore) grouped() bool { return len(q.group) > 0 || len(q.having) > 0 }
@@ -183,23 +183,23 @@ func (q selectCore) appendSQL(c *compiler) {
 	q.appendConditions(c, s)
 	q.appendOrder(c, s)
 	if q.none {
-		c.WriteString(" LIMIT 0")
+		c.writeString(" LIMIT 0")
 	} else if q.limit != nil {
-		c.WriteString(" LIMIT ")
+		c.writeString(" LIMIT ")
 		c.bind(*q.limit)
 	}
 	if q.offset != nil {
 		if c.dialect == SQLite && q.limit == nil && !q.none {
-			c.WriteString(" LIMIT -1")
+			c.writeString(" LIMIT -1")
 		}
-		c.WriteString(" OFFSET ")
+		c.writeString(" OFFSET ")
 		c.bind(*q.offset)
 	}
 	if q.lock != "" {
 		c.postgresOnly("row locks")
-		c.WriteString(q.lock)
+		c.writeString(q.lock)
 		q.appendLockTargets(c, s)
-		c.WriteString(q.wait)
+		c.writeString(q.wait)
 	}
 }
 
@@ -210,9 +210,9 @@ func conditions(c *compiler, s, prefix string, parts []predCore) {
 			return
 		}
 		if i == 0 {
-			c.WriteString(prefix)
+			c.writeString(prefix)
 		} else {
-			c.WriteString(" AND ")
+			c.writeString(" AND ")
 		}
 		p.write(c, s)
 	}
@@ -229,18 +229,18 @@ func (q selectCore) appendOrder(c *compiler, s string) {
 		c.err = probe.err
 		return
 	}
-	c.WriteString(" ORDER BY ")
+	c.writeString(" ORDER BY ")
 	orders(c, s, q.order)
 }
 
 func orders(c *compiler, s string, items []orderCore) {
 	for i, o := range items {
 		if i > 0 {
-			c.WriteString(", ")
+			c.writeString(", ")
 		}
 		o.write.render(c, s)
-		c.WriteString(o.dir)
-		c.WriteString(o.nulls)
+		c.writeString(o.dir)
+		c.writeString(o.nulls)
 	}
 }
 
@@ -315,9 +315,9 @@ func (q selectCore) appendLockTargets(c *compiler, base string) {
 			return
 		}
 		if i == 0 {
-			c.WriteString(" OF ")
+			c.writeString(" OF ")
 		} else {
-			c.WriteString(", ")
+			c.writeString(", ")
 		}
 		c.ident(name)
 	}
@@ -336,36 +336,36 @@ func (q selectCore) waitForLock(wait string) selectCore {
 }
 
 func (q selectCore) appendSource(c *compiler, s string) {
-	c.WriteString("SELECT ")
+	c.writeString("SELECT ")
 	if q.distinct {
-		c.WriteString("DISTINCT ")
+		c.writeString("DISTINCT ")
 	}
 	if len(q.distinctOn) > 0 {
 		c.postgresOnly("DISTINCT ON")
-		c.WriteString("DISTINCT ON (")
+		c.writeString("DISTINCT ON (")
 		c.list(s, q.distinctOn, ", ")
-		c.WriteString(") ")
+		c.writeString(") ")
 	}
 	if len(q.projects) > 0 {
 		c.list(s, q.projects, ", ")
 	} else {
 		if len(q.joins) > 0 {
 			c.ident(s)
-			c.WriteByte('.')
+			c.writeByte('.')
 		}
-		c.WriteByte('*')
+		c.writeByte('*')
 	}
-	c.WriteString(" FROM ")
+	c.writeString(" FROM ")
 	if q.derived != nil {
-		c.WriteByte('(')
+		c.writeByte('(')
 		q.derived(c)
-		c.WriteString(") AS ")
+		c.writeString(") AS ")
 		c.ident(s)
 	} else {
 		q.from.appendSQL(c)
 	}
 	if q.alias != "" && q.derived == nil {
-		c.WriteString(" AS ")
+		c.writeString(" AS ")
 		c.ident(q.alias)
 	}
 	for _, j := range q.joins {
@@ -375,10 +375,10 @@ func (q selectCore) appendSource(c *compiler, s string) {
 func (q selectCore) appendConditions(c *compiler, s string) {
 	conditions(c, s, " WHERE ", q.filters)
 	if len(q.group) > 0 {
-		c.WriteString(" GROUP BY ")
+		c.writeString(" GROUP BY ")
 		for i, term := range q.group {
 			if i > 0 {
-				c.WriteString(", ")
+				c.writeString(", ")
 			}
 			term.write.render(c, s)
 		}

@@ -24,7 +24,7 @@ func (c *compiler) result() (string, []any, error) {
 	if c.dialect != PostgreSQL && c.dialect != SQLite {
 		return "", nil, fmt.Errorf("arel: unknown dialect %d", c.dialect)
 	}
-	return c.String(), c.args, nil
+	return c.sql.String(), c.args, nil
 }
 
 func (c *compiler) postgresOnly(feature string) {
@@ -41,22 +41,26 @@ func (c *compiler) sqliteOnly(feature string) {
 
 func (c *compiler) slot(n int) {
 	if c.dialect == SQLite {
-		c.WriteByte('?')
+		c.writeByte('?')
 	} else {
-		c.WriteByte('$')
+		c.writeByte('$')
 	}
-	c.WriteString(strconv.Itoa(n))
+	c.writeString(strconv.Itoa(n))
 }
 
 // Every node in a statement writes to the same compiler. Only the final
 // traversal decides the parameter numbers, including inside subqueries.
 type compiler struct {
-	strings.Builder
-	dialect Dialect
-	err     error
-	args    []any
 	slots   map[*any]int
+	err     error
+	sql     strings.Builder
+	args    []any
+	dialect Dialect
 }
+
+// strings.Builder only writes to memory. Its write methods always succeed.
+func (c *compiler) writeString(s string) { _, _ = c.sql.WriteString(s) }
+func (c *compiler) writeByte(b byte)     { _ = c.sql.WriteByte(b) }
 
 func (c *compiler) bind(value any) {
 	if c.dialect == SQLite {
@@ -73,9 +77,9 @@ func (c *compiler) ident(name string) {
 		c.err = fmt.Errorf("arel: invalid SQL identifier %q", name)
 		return
 	}
-	c.WriteByte('"')
-	c.WriteString(strings.ReplaceAll(name, `"`, `""`))
-	c.WriteByte('"')
+	c.writeByte('"')
+	c.writeString(strings.ReplaceAll(name, `"`, `""`))
+	c.writeByte('"')
 }
 
 func (c *compiler) qualified(source, name string) {
@@ -85,7 +89,7 @@ func (c *compiler) qualified(source, name string) {
 
 func (c *compiler) allColumns(source string) {
 	c.qualifier(source)
-	c.WriteByte('*')
+	c.writeByte('*')
 }
 
 // Quoted PostgreSQL names are case sensitive. SQLite folds ASCII even
@@ -112,14 +116,14 @@ func asciiLower(b byte) byte {
 func (c *compiler) qualifier(source string) {
 	if source != "" {
 		c.ident(source)
-		c.WriteByte('.')
+		c.writeByte('.')
 	}
 }
 
 // Argument is a bound value cast to a schema-qualified PostgreSQL type.
 type Argument struct {
-	schema, name string
 	value        any
+	schema, name string
 }
 
 // Arg snapshots binary keys so reusing a row buffer cannot retarget a scope.
@@ -127,13 +131,13 @@ func Arg(schema, name string, value any) Argument {
 	if key, ok := value.([]byte); ok {
 		value = bytes.Clone(key)
 	}
-	return Argument{schema, name, value}
+	return Argument{schema: schema, name: name, value: value}
 }
 
 type source struct {
 	schema, name                      string
-	function, explicitEmpty, readOnly bool
 	arguments                         []Argument
+	function, explicitEmpty, readOnly bool
 }
 
 func tableSource(schema, name string) source {
@@ -150,14 +154,14 @@ func (s source) appendSQL(c *compiler) {
 	if !s.function {
 		return
 	}
-	c.WriteByte('(')
+	c.writeByte('(')
 	for i, arg := range s.arguments {
 		if i > 0 {
-			c.WriteString(", ")
+			c.writeString(", ")
 		}
 		arg.appendSQL(c)
 	}
-	c.WriteByte(')')
+	c.writeByte(')')
 }
 
 // PostgreSQL compares GROUP BY expressions structurally. Rendering a reused

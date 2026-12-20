@@ -38,11 +38,11 @@ func (p predCore) combine(op string, right predCore) predCore {
 //go:noinline
 func combineNode(left node, op string, right node) node {
 	return func(c *compiler, s string) {
-		c.WriteByte('(')
+		c.writeByte('(')
 		left.render(c, s)
-		c.WriteString(op)
+		c.writeString(op)
 		right.render(c, s)
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
 }
 
@@ -79,9 +79,9 @@ func (p predCore) not() predCore {
 //go:noinline
 func notNode(inner node) node {
 	return func(c *compiler, s string) {
-		c.WriteString("NOT (")
+		c.writeString("NOT (")
 		inner.render(c, s)
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
 }
 
@@ -173,9 +173,9 @@ func inParamsPred(left node, negated bool, params []node) predCore {
 //go:noinline
 func listNode(params []node) node {
 	return func(c *compiler, s string) {
-		c.WriteByte('(')
+		c.writeByte('(')
 		c.list(s, params, ", ")
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
 }
 
@@ -183,7 +183,7 @@ func listNode(params []node) node {
 func inQueryPred(left node, p projectedQuery) predCore {
 	return predCore{write: comparison(left, " IN (", func(c *compiler, _ string) {
 		p.write(c)
-		c.WriteByte(')')
+		c.writeByte(')')
 	})}
 }
 
@@ -219,7 +219,7 @@ func (col Expr[T, V]) Between(low, high V) Predicate[T] {
 func betweenPred(left, a, b node) predCore {
 	return predCore{write: comparison(left, " BETWEEN ", func(c *compiler, s string) {
 		a(c, s)
-		c.WriteString(" AND ")
+		c.writeString(" AND ")
 		b(c, s)
 	})}
 }
@@ -240,9 +240,9 @@ func anyPred(left, right node) predCore {
 	return predCore{write: func(c *compiler, s string) {
 		c.postgresOnly("ANY")
 		left.render(c, s)
-		c.WriteString(" = ANY (")
+		c.writeString(" = ANY (")
 		right.render(c, s)
-		c.WriteByte(')')
+		c.writeByte(')')
 	}}
 }
 
@@ -317,9 +317,9 @@ func emptyMembership(left node, negated bool) node {
 			return
 		}
 		if negated {
-			c.WriteString("TRUE")
+			c.writeString("TRUE")
 		} else {
-			c.WriteString("FALSE")
+			c.writeString("FALSE")
 		}
 	}
 }
@@ -387,7 +387,7 @@ func missingAssignNode(c *compiler, _ string) {
 
 func defaultAssignNode(c *compiler, _ string) {
 	c.postgresOnly("per-column DEFAULT")
-	c.WriteString("DEFAULT")
+	c.writeString("DEFAULT")
 }
 
 type rawTarget[T any] string

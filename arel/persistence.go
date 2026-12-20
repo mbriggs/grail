@@ -13,7 +13,7 @@ func EscapeLike(value string) string { return likeEscapes.Replace(value) }
 
 func clockTimestampNode(c *compiler, _ string) {
 	c.postgresOnly("clock_timestamp()")
-	c.WriteString("clock_timestamp()")
+	c.writeString("clock_timestamp()")
 }
 
 // ClockTimestamp reads wall time, including inside long-running transactions.
@@ -21,7 +21,7 @@ func ClockTimestamp[T any]() Expr[T, time.Time] { return Expr[T, time.Time]{writ
 
 func (q selectCore) buildExistsFor(d Dialect) (string, []any, error) {
 	c := compiler{dialect: d}
-	c.WriteString("SELECT ")
+	c.writeString("SELECT ")
 	q.appendExists(&c)
 	return c.result()
 }
@@ -147,7 +147,7 @@ func batchBound(order []orderCore, values []any, before, inclusive bool) predCor
 		return predCore{write: func(c *compiler, s string) {
 			row(c, s)
 			if c.dialect == SQLite {
-				c.WriteString(" AND ")
+				c.writeString(" AND ")
 				prefix(c, s)
 			}
 		}}
@@ -200,9 +200,9 @@ func (q Select[T]) BatchTarget(ranges bool) (Select[T], error) {
 
 func statementTimestampNode(c *compiler, _ string) {
 	if c.dialect == SQLite {
-		c.WriteString("CURRENT_TIMESTAMP")
+		c.writeString("CURRENT_TIMESTAMP")
 	} else {
-		c.WriteString("statement_timestamp()")
+		c.writeString("statement_timestamp()")
 	}
 }
 
@@ -215,13 +215,13 @@ func StatementTimestamp[T any]() Expr[T, time.Time] {
 func calendarDateNode(v node) node {
 	return func(c *compiler, s string) {
 		if c.dialect == SQLite {
-			c.WriteString("date(")
+			c.writeString("date(")
 			v.render(c, s)
-			c.WriteByte(')')
+			c.writeByte(')')
 		} else {
-			c.WriteString("CAST(")
+			c.writeString("CAST(")
 			v.render(c, s)
-			c.WriteString(" AS date)")
+			c.writeString(" AS date)")
 		}
 	}
 }

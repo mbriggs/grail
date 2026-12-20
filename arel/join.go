@@ -42,17 +42,17 @@ func (j joinCore) write(c *compiler, s string) {
 	if j.kind == " CROSS JOIN " && len(j.conditions) > 0 && c.dialect == PostgreSQL {
 		j.kind = " JOIN "
 	}
-	c.WriteString(j.kind)
+	c.writeString(j.kind)
 	if j.lateral {
 		c.postgresOnly("LATERAL")
-		c.WriteString("LATERAL ")
+		c.writeString("LATERAL ")
 	}
 	j.source.render(c, j.alias)
 	if j.kind == " CROSS JOIN " && len(j.conditions) == 0 {
 		return
 	}
 	if len(j.conditions) == 0 {
-		c.WriteString(" ON TRUE")
+		c.writeString(" ON TRUE")
 		return
 	}
 	conditions(c, s, " ON ", j.conditions)
@@ -91,13 +91,13 @@ func joinOnCore(q selectCore, alias string, ps []predCore) joinCore {
 	return joinCore{kind: " JOIN ", conditions: ps, alias: alias, source: func(c *compiler, alias string) {
 		if c.dialect == SQLite && q.bareTable() {
 			q.from.appendSQL(c)
-			c.WriteString(" AS ")
+			c.writeString(" AS ")
 			c.ident(alias)
 			return
 		}
-		c.WriteByte('(')
+		c.writeByte('(')
 		q.appendSQL(c)
-		c.WriteString(") AS ")
+		c.writeString(") AS ")
 		c.ident(alias)
 	}}
 }

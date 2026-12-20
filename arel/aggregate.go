@@ -40,30 +40,36 @@ func aggregateNode(name string, arg node) node {
 		return nil
 	}
 	return func(c *compiler, s string) {
-		c.WriteString(name)
-		c.WriteByte('(')
+		c.writeString(name)
+		c.writeByte('(')
 		arg(c, s)
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
 }
 
-func countStarNode(c *compiler, _ string) { c.WriteString("COUNT(*)") }
+func countStarNode(c *compiler, _ string) { c.writeString("COUNT(*)") }
 
-func Count[T any]() Expr[T, int64]         { return Expr[T, int64]{write: countStarNode} }
-func (e Expr[T, V]) Count() Expr[T, int64] { return Expr[T, int64]{write: aggregateNode("COUNT", e.write)} }
+func Count[T any]() Expr[T, int64] { return Expr[T, int64]{write: countStarNode} }
+func (e Expr[T, V]) Count() Expr[T, int64] {
+	return Expr[T, int64]{write: aggregateNode("COUNT", e.write)}
+}
 
 //go:noinline
 func distinctArg(n node) node {
 	if n == nil {
 		return nil
 	}
-	return func(c *compiler, s string) { c.WriteString("DISTINCT "); n(c, s) }
+	return func(c *compiler, s string) { c.writeString("DISTINCT "); n(c, s) }
 }
 func (e Expr[T, V]) CountDistinct() Expr[T, int64] {
 	return Expr[T, int64]{write: aggregateNode("COUNT", distinctArg(e.write))}
 }
-func (e Expr[T, V]) Min() Expr[T, V] { return e.inherit(Expr[T, V]{write: aggregateNode("MIN", e.write)}) }
-func (e Expr[T, V]) Max() Expr[T, V] { return e.inherit(Expr[T, V]{write: aggregateNode("MAX", e.write)}) }
+func (e Expr[T, V]) Min() Expr[T, V] {
+	return e.inherit(Expr[T, V]{write: aggregateNode("MIN", e.write)})
+}
+func (e Expr[T, V]) Max() Expr[T, V] {
+	return e.inherit(Expr[T, V]{write: aggregateNode("MAX", e.write)})
+}
 func (col Column[T, V]) Count() Expr[T, int64] {
 	return Expr[T, int64]{write: aggregateNode("COUNT", columnNode(string(col)))}
 }
@@ -93,9 +99,9 @@ func (n Number[T, V, S, A]) AvgDistinct() Expr[T, A] {
 func filterNode(expr, pred node) node {
 	return func(c *compiler, s string) {
 		expr.render(c, s)
-		c.WriteString(" FILTER (WHERE ")
+		c.writeString(" FILTER (WHERE ")
 		pred.render(c, s)
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
 }
 
@@ -130,23 +136,23 @@ func (w Window[T]) Entire() Window[T] {
 func overNode(expr node, w windowCore) node {
 	return func(c *compiler, s string) {
 		expr.render(c, s)
-		c.WriteString(" OVER (")
+		c.writeString(" OVER (")
 		sep := ""
 		if len(w.partition) > 0 {
-			c.WriteString("PARTITION BY ")
+			c.writeString("PARTITION BY ")
 			c.list(s, w.partition, ", ")
 			sep = " "
 		}
 		if len(w.order) > 0 {
-			c.WriteString(sep + "ORDER BY ")
+			c.writeString(sep + "ORDER BY ")
 			orders(c, s, w.order)
 			sep = " "
 		}
 		if w.frame.unit != "" {
-			c.WriteString(sep)
+			c.writeString(sep)
 			w.frame.appendSQL(c, len(w.order))
 		}
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
 }
 
@@ -171,19 +177,23 @@ func groupTermsNode(keyword string, items []node) node {
 		} else {
 			c.postgresOnly(keyword)
 		}
-		c.WriteString(keyword)
-		c.WriteByte('(')
+		c.writeString(keyword)
+		c.writeByte('(')
 		c.list(s, items, ", ")
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
 }
 
 // Dimension groups several columns into one unit. With no columns it denotes
 // the grand total in GROUPING SETS.
-func Dimension[T any](terms ...Term[T]) Term[T]    { return rawTerm[T]{groupTermsNode("", nodes(terms))} }
-func Rollup[T any](terms ...Term[T]) Term[T]       { return rawTerm[T]{groupTermsNode("ROLLUP", nodes(terms))} }
-func Cube[T any](terms ...Term[T]) Term[T]         { return rawTerm[T]{groupTermsNode("CUBE", nodes(terms))} }
-func GroupingSets[T any](terms ...Term[T]) Term[T] { return rawTerm[T]{groupTermsNode("GROUPING SETS", nodes(terms))} }
+func Dimension[T any](terms ...Term[T]) Term[T] { return rawTerm[T]{groupTermsNode("", nodes(terms))} }
+func Rollup[T any](terms ...Term[T]) Term[T] {
+	return rawTerm[T]{groupTermsNode("ROLLUP", nodes(terms))}
+}
+func Cube[T any](terms ...Term[T]) Term[T] { return rawTerm[T]{groupTermsNode("CUBE", nodes(terms))} }
+func GroupingSets[T any](terms ...Term[T]) Term[T] {
+	return rawTerm[T]{groupTermsNode("GROUPING SETS", nodes(terms))}
+}
 
 // SetCount leaves assignment conversion and overflow checks to the database.
 func (n Number[T, V, S, A]) SetCount(count Expr[T, int64]) Assignment[T] {

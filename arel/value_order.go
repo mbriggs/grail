@@ -110,7 +110,7 @@ func matchPriorityGroup(expr node, group priorityGroup) predCore {
 
 func rankLiteral(rank int) node {
 	text := strconv.Itoa(rank)
-	return func(c *compiler, _ string) { c.WriteString(text) }
+	return func(c *compiler, _ string) { c.writeString(text) }
 }
 
 func priorityClauses(expr node, groups []priorityGroup, keep, local bool) ([]predCore, []orderCore) {

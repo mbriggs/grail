@@ -143,7 +143,7 @@ func failedProjected(err error) projectedQuery {
 	}}
 }
 
-func zeroNode(c *compiler, _ string) { c.WriteByte('0') }
+func zeroNode(c *compiler, _ string) { c.writeByte('0') }
 
 // An ungrouped aggregate produces one row unless pagination or HAVING
 // removes it. A scalar subquery converts that missing row to SQL NULL
@@ -168,7 +168,7 @@ func calculationCore(q selectCore, expr, zero node) projectedQuery {
 		return selectColumnFrom(q, expr)
 	}
 	return projectedQuery{emptyInput: q.emptyPage(), render: func(c *compiler, _ bool) {
-		c.WriteString("SELECT ")
+		c.writeString("SELECT ")
 		expr(c, "")
 	}}
 }

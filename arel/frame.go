@@ -67,9 +67,9 @@ func (f windowFrame) appendSQL(c *compiler, orders int) {
 	case f.unit == "GROUPS" && orders == 0:
 		c.err = errors.New("arel: GROUPS requires an order")
 	default:
-		c.WriteString(f.unit + " BETWEEN ")
+		c.writeString(f.unit + " BETWEEN ")
 		a.appendSQL(c)
-		c.WriteString(" AND ")
+		c.writeString(" AND ")
 		b.appendSQL(c)
 	}
 }
@@ -77,17 +77,17 @@ func (f windowFrame) appendSQL(c *compiler, orders int) {
 func (b FrameBound) appendSQL(c *compiler) {
 	switch b.kind {
 	case firstRow:
-		c.WriteString("UNBOUNDED PRECEDING")
+		c.writeString("UNBOUNDED PRECEDING")
 	case lastRow:
-		c.WriteString("UNBOUNDED FOLLOWING")
+		c.writeString("UNBOUNDED FOLLOWING")
 	case currentRow:
-		c.WriteString("CURRENT ROW")
+		c.writeString("CURRENT ROW")
 	case preceding:
 		c.bind(b.offset)
-		c.WriteString(" PRECEDING")
+		c.writeString(" PRECEDING")
 	case following:
 		c.bind(b.offset)
-		c.WriteString(" FOLLOWING")
+		c.writeString(" FOLLOWING")
 	}
 }
 

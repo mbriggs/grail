@@ -16,12 +16,12 @@ import (
 )
 
 type compiler struct {
-	name, src  string
-	plain      bool
-	pos, start int
 	read       readView
 	parent     *compiler
 	yield      func(*program) error
+	name, src  string
+	pos, start int
+	plain      bool
 }
 
 // Compile checks a view against concrete types without calling any helpers.
@@ -140,12 +140,12 @@ type program struct {
 // Contextual escaping sees one expanded template. Keep tag offsets only
 // during compilation so errors can follow a partial or yield back to its file.
 type sourceTag struct {
-	generated, original int
 	file                *compiler
+	generated, original int
 }
 
 func (p *program) mark(c *compiler) {
-	p.tags = append(p.tags, sourceTag{p.Len(), c.start, c})
+	p.tags = append(p.tags, sourceTag{file: c, generated: p.Len(), original: c.start})
 }
 
 func (c *compiler) body(name string, s scope, depth int, nested bool) (*template.Template, error) {
@@ -190,20 +190,20 @@ func (c *compiler) emit(out *program, s scope, depth int, nested bool) (err erro
 		switch tag.kind {
 		case "if":
 			branches = append(branches, branch{outer: s})
-			out.WriteString("{{if " + s.condition(tag.expr) + "}}")
+			out.writeString("{{if " + s.condition(tag.expr) + "}}")
 		case "else if":
 			if !canElseIf(branches) {
 				reject("unexpected else if")
 			}
-			out.WriteString("{{else if " + s.condition(tag.expr) + "}}")
+			out.writeString("{{else if " + s.condition(tag.expr) + "}}")
 		case "for":
 			branches = append(branches, branch{outer: s, loop: true})
 			var code string
 			s, code = s.loop(tag, out.Len())
-			out.WriteString(code)
+			out.writeString(code)
 		case "else":
 			s = enterElse(branches)
-			out.WriteString("{{else}}")
+			out.writeString("{{else}}")
 		case "end":
 			if len(branches) == 0 {
 				if !nested {
@@ -213,7 +213,7 @@ func (c *compiler) emit(out *program, s scope, depth int, nested bool) (err erro
 			}
 			s = branches[len(branches)-1].outer
 			branches = branches[:len(branches)-1]
-			out.WriteString("{{end}}")
+			out.writeString("{{end}}")
 		default:
 			if err := c.emitContent(out, s, depth, tag); err != nil {
 				return err
@@ -297,7 +297,7 @@ func (c *compiler) emitContent(out *program, s scope, depth int, tag syntaxTag) 
 	switch tag.kind {
 	case "output":
 		v := s.expr(tag.expr)
-		out.WriteString("{{" + v.code + "}}")
+		out.writeString("{{" + v.code + "}}")
 	case "render":
 		if err := c.partial(out, s, depth, tag); err != nil {
 			return err
@@ -321,7 +321,7 @@ func (c *compiler) emitContent(out *program, s scope, depth int, tag syntaxTag) 
 		if err != nil {
 			return err
 		}
-		out.WriteString(code)
+		out.writeString(code)
 	}
 	return nil
 }
@@ -343,10 +343,13 @@ func enterElse(branches []branch) scope {
 	return top.outer
 }
 
+// The embedded strings.Builder has no failing writes.
+func (p *program) writeString(s string) { _, _ = p.Builder.WriteString(s) }
+
 // literal rejects action delimiters synthesized across expanded source boundaries.
 func (p *program) literal(s string) {
 	if strings.HasSuffix(p.String(), "{") && strings.HasPrefix(s, "{") {
 		reject("template action delimiter crosses a source boundary")
 	}
-	_, _ = p.WriteString(s)
+	p.writeString(s)
 }

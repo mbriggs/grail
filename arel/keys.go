@@ -28,7 +28,7 @@ func (a Argument) cast(c *compiler) {
 	if c.dialect == SQLite {
 		return
 	}
-	c.WriteString("::")
+	c.writeString("::")
 	c.qualified(a.schema, a.name)
 }
 
@@ -128,29 +128,29 @@ func (q selectCore) matchKeysFor(d Dialect, src string, columns []string, keys [
 		q.group = append(slices.Clip(q.group), groupTerm{write: slot})
 	}
 	j := joinCore{kind: " JOIN ", alias: alias, source: func(c *compiler, alias string) {
-		c.WriteString("(VALUES ")
+		c.writeString("(VALUES ")
 		for i, key := range keys {
 			if i > 0 {
-				c.WriteString(", ")
+				c.writeString(", ")
 			}
-			c.WriteByte('(')
-			c.WriteString(strconv.Itoa(i))
+			c.writeByte('(')
+			c.writeString(strconv.Itoa(i))
 			for _, arg := range key {
-				c.WriteString(", ")
+				c.writeString(", ")
 				arg.appendSQL(c)
 			}
-			c.WriteByte(')')
+			c.writeByte(')')
 		}
-		c.WriteString(") AS ")
+		c.writeString(") AS ")
 		c.ident(alias)
 		if d == SQLite {
 			return
 		}
-		c.WriteString("(n")
+		c.writeString("(n")
 		for i := range columns {
-			c.WriteString(", k" + strconv.Itoa(i))
+			c.writeString(", k" + strconv.Itoa(i))
 		}
-		c.WriteByte(')')
+		c.writeByte(')')
 	}}
 	for i, col := range columns {
 		left := keyNode(src, col)
@@ -211,31 +211,31 @@ func inTuplesPred(fields []node, keys [][]any) predCore {
 		return inParamsPred(fields[0], false, pnodes)
 	}
 	return predCore{write: func(c *compiler, s string) {
-		c.WriteByte('(')
+		c.writeByte('(')
 		for i, field := range fields {
 			if i > 0 {
-				c.WriteString(", ")
+				c.writeString(", ")
 			}
 			field(c, s)
 		}
-		c.WriteString(") IN (")
+		c.writeString(") IN (")
 		if c.dialect == SQLite {
-			c.WriteString("VALUES ")
+			c.writeString("VALUES ")
 		}
 		for i := 0; i < len(params); i += len(fields) {
 			if i != 0 {
-				c.WriteString(", ")
+				c.writeString(", ")
 			}
-			c.WriteByte('(')
+			c.writeByte('(')
 			for j := range fields {
 				if j != 0 {
-					c.WriteString(", ")
+					c.writeString(", ")
 				}
 				c.bind(params[i+j])
 			}
-			c.WriteByte(')')
+			c.writeByte(')')
 		}
-		c.WriteByte(')')
+		c.writeByte(')')
 	}}
 }
 
@@ -280,9 +280,9 @@ func assocCountNode(q selectCore, src string, owner, related []string, forward b
 			filters = append(filters, fkEqualPred(parent, referencing))
 		}
 		child.filters = filters
-		c.WriteByte('(')
+		c.writeByte('(')
 		child.appendCount(c)
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
 }
 
@@ -317,11 +317,11 @@ func InvalidPredicate[T any](err error) Predicate[T] {
 //go:noinline
 func keyMembershipPred(columns []node, inner selectCore) predCore {
 	return predCore{write: func(c *compiler, s string) {
-		c.WriteByte('(')
+		c.writeByte('(')
 		c.list(s, columns, ", ")
-		c.WriteString(") IN (")
+		c.writeString(") IN (")
 		inner.appendSQL(c)
-		c.WriteByte(')')
+		c.writeByte(')')
 	}}
 }
 

@@ -28,15 +28,6 @@ linters:
       - linters: [bodyclose]
         path: '_test\.go$'
         source: 'websocket\.Dial\('
-      # These receivers embed strings.Builder. Its write methods always return nil.
-      - linters: [gosec]
-        path: '^arel/(select|mutation)\.go$'
-        text: 'G104:'
-        source: '^\s*c\.Write(String|Byte)\('
-      - linters: [gosec]
-        path: '^internal/view/compile\.go$'
-        text: 'G104:'
-        source: '^\s*out\.WriteString\('
       # pgx.NamedArgs.RewriteQuery only lexes the supplied string, with no connection.
       - linters: [contextcheck]
         path: '^(cmd/grail/records|examples/store/store_test)\.go$'

@@ -59,27 +59,27 @@ func (fields assignList) set(c *compiler, s string) error {
 	if _, err := fields.names(); err != nil {
 		return err
 	}
-	c.WriteString(" SET ")
+	c.writeString(" SET ")
 	for i, f := range fields {
 		if i > 0 {
-			c.WriteString(", ")
+			c.writeString(", ")
 		}
 		c.ident(f.name)
-		c.WriteString(" = ")
+		c.writeString(" = ")
 		f.appendSQL(c, s)
 	}
 	return nil
 }
 
 func (c *compiler) names(names []string) {
-	c.WriteString(" (")
+	c.writeString(" (")
 	for i, name := range names {
 		if i > 0 {
-			c.WriteString(", ")
+			c.writeString(", ")
 		}
 		c.ident(name)
 	}
-	c.WriteByte(')')
+	c.writeByte(')')
 }
 
 type mutationCore struct {
@@ -238,7 +238,7 @@ func (m mutationCore) insert(c *compiler) error {
 		if m.conflict && c.dialect == SQLite {
 			return errors.New("SQLite does not support ON CONFLICT after DEFAULT VALUES")
 		}
-		c.WriteString(" DEFAULT VALUES")
+		c.writeString(" DEFAULT VALUES")
 	case m.source != nil:
 		if err := m.insertSelect(c); err != nil {
 			return err
@@ -270,13 +270,13 @@ func (m mutationCore) appendConflict(c *compiler) error {
 		if len(m.filters) != 0 {
 			return errors.New("DO NOTHING cannot have a WHERE clause")
 		}
-		c.WriteString(" DO NOTHING")
+		c.writeString(" DO NOTHING")
 		return nil
 	}
 	if len(m.keys) == 0 && m.constraint == nil && m.indexSQL == nil {
 		return errors.New("ON CONFLICT DO UPDATE needs a conflict target")
 	}
-	c.WriteString(" DO UPDATE")
+	c.writeString(" DO UPDATE")
 	return m.assignments.set(c, m.table.name)
 }
 
@@ -310,13 +310,13 @@ func (m mutationCore) appendWriteSource(c *compiler) error {
 		return errors.New("expected a named FROM source")
 	}
 	if m.kind == "UPDATE" {
-		c.WriteString(" FROM (")
+		c.writeString(" FROM (")
 	} else {
 		c.postgresOnly("DELETE USING")
-		c.WriteString(" USING (")
+		c.writeString(" USING (")
 	}
 	m.source.write(c)
-	c.WriteString(") AS ")
+	c.writeString(") AS ")
 	c.ident(m.source.name)
 	return nil
 }
@@ -332,8 +332,8 @@ func (m mutationCore) buildFor(d Dialect) (string, []any, error) {
 
 func (m mutationCore) appendMutation(c *compiler) {
 	c.with(m.ctes, m.recursive)
-	c.WriteString(m.kind)
-	c.WriteByte(' ')
+	c.writeString(m.kind)
+	c.writeByte(' ')
 	c.qualified(m.table.schema, m.table.name)
 	var err error
 	switch m.kind {
@@ -352,7 +352,7 @@ func (m mutationCore) appendMutation(c *compiler) {
 	if !m.returning {
 		return
 	}
-	c.WriteString(" RETURNING ")
+	c.writeString(" RETURNING ")
 	source := m.table.name
 	if c.dialect == SQLite {
 		source = ""
@@ -389,12 +389,12 @@ func (m mutationCore) insertSelect(c *compiler) error {
 		seen[col] = true
 	}
 	c.names(m.columns)
-	c.WriteByte(' ')
+	c.writeByte(' ')
 	if m.conflict && c.dialect == SQLite {
 		// Disambiguate ON CONFLICT from JOIN ... ON for arbitrary SELECTs.
-		c.WriteString("SELECT * FROM (")
+		c.writeString("SELECT * FROM (")
 		m.source.write(c)
-		c.WriteString(") WHERE 1")
+		c.writeString(") WHERE 1")
 	} else {
 		m.source.write(c)
 	}
@@ -414,34 +414,34 @@ func (m mutationCore) insertValues(c *compiler) error {
 		if i == 0 {
 			names = cols
 			c.names(names)
-			c.WriteString(" VALUES ")
+			c.writeString(" VALUES ")
 		} else {
 			if !slices.Equal(names, cols) {
 				return errors.New("INSERT rows must have the same columns in the same order")
 			}
-			c.WriteString(", ")
+			c.writeString(", ")
 		}
-		c.WriteByte('(')
+		c.writeByte('(')
 		for j, v := range row {
 			if j != 0 {
-				c.WriteString(", ")
+				c.writeString(", ")
 			}
 			v.appendSQL(c, m.table.name)
 		}
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
 	return nil
 }
 
 func (m mutationCore) conflictTarget(c *compiler) error {
-	c.WriteString(" ON CONFLICT")
+	c.writeString(" ON CONFLICT")
 	switch {
 	case m.constraint != nil:
 		if *m.constraint == "" {
 			return errors.New("empty conflict constraint")
 		}
 		c.postgresOnly("ON CONSTRAINT")
-		c.WriteString(" ON CONSTRAINT ")
+		c.writeString(" ON CONSTRAINT ")
 		c.ident(*m.constraint)
 	case m.indexSQL != nil:
 		if m.indexDialect != c.dialect {
@@ -450,8 +450,8 @@ func (m mutationCore) conflictTarget(c *compiler) error {
 		if len(*m.indexSQL) < 3 || (*m.indexSQL)[0] != '(' {
 			return errors.New("expected a catalog conflict target")
 		}
-		c.WriteByte(' ')
-		c.WriteString(*m.indexSQL)
+		c.writeByte(' ')
+		c.writeString(*m.indexSQL)
 	case len(m.keys) > 0:
 		for i, key := range m.keys {
 			if key == "" || slices.Contains(m.keys[:i], key) {

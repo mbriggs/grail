@@ -124,7 +124,7 @@ func bindNode(v any) node {
 	return func(c *compiler, s string) {
 		param(c, s)
 		if c.dialect == PostgreSQL {
-			c.WriteString(cast)
+			c.writeString(cast)
 		}
 	}
 }
@@ -139,7 +139,7 @@ func bindAsNode(schema, typ string, v any) node {
 	return func(c *compiler, s string) {
 		c.postgresOnly("BindAs")
 		param(c, s)
-		c.WriteString("::")
+		c.writeString("::")
 		c.qualified(schema, typ)
 	}
 }
@@ -159,13 +159,13 @@ func rawNode(parts []string, args []any) node {
 		params[i] = value(v)
 	}
 	return func(c *compiler, _ string) {
-		c.WriteByte('(')
-		c.WriteString(parts[0])
+		c.writeByte('(')
+		c.writeString(parts[0])
 		for i, param := range params {
 			param(c, "")
-			c.WriteString(parts[i+1])
+			c.writeString(parts[i+1])
 		}
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
 }
 
@@ -187,7 +187,7 @@ func nodes[T any](ts []Term[T]) []node {
 func (c *compiler) list(s string, items []node, sep string) {
 	for i, n := range items {
 		if i != 0 {
-			c.WriteString(sep)
+			c.writeString(sep)
 		}
 		n.render(c, s)
 	}
@@ -197,9 +197,9 @@ func (c *compiler) list(s string, items []node, sep string) {
 func callNode(schema, name string, items []node) node {
 	return func(c *compiler, s string) {
 		c.qualified(schema, name)
-		c.WriteByte('(')
+		c.writeByte('(')
 		c.list(s, items, ", ")
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
 }
 
@@ -213,7 +213,7 @@ func CallIn[T, V any](schema, name string, args ...Term[T]) Expr[T, V] {
 func aliasNode(inner node, name string) node {
 	return func(c *compiler, s string) {
 		inner.render(c, s)
-		c.WriteString(" AS ")
+		c.writeString(" AS ")
 		c.ident(name)
 	}
 }
@@ -248,12 +248,12 @@ func comparison(left node, op string, rhs node) node {
 			c.postgresOnly(strings.TrimSpace(op))
 		}
 		left.render(c, s)
-		c.WriteString(op)
+		c.writeString(op)
 		if rhs != nil {
 			rhs(c, s)
 		}
 		if op == " LIKE " && c.dialect == SQLite {
-			c.WriteString(` ESCAPE '\'`)
+			c.writeString(` ESCAPE '\'`)
 		}
 	}
 }
@@ -288,11 +288,11 @@ func binaryExpression(left node, op string, v node) node {
 		if op == " #> " || op == " #>> " {
 			c.postgresOnly("JSONB path")
 		}
-		c.WriteByte('(')
+		c.writeByte('(')
 		left.render(c, s)
-		c.WriteString(op)
+		c.writeString(op)
 		v(c, s)
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
 }
 func (e Expr[T, V]) Add(v V) Expr[T, V]               { return e.binary(" + ", value(v)) }
@@ -307,11 +307,11 @@ func (e Expr[T, V]) DivExpr(v Value[T, V]) Expr[T, V] { return e.binary(" / ", o
 //go:noinline
 func coalesceNode(left, right node) node {
 	return func(c *compiler, s string) {
-		c.WriteString("COALESCE(")
+		c.writeString("COALESCE(")
 		left.render(c, s)
-		c.WriteString(", ")
+		c.writeString(", ")
 		right.render(c, s)
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
 }
 
@@ -362,9 +362,9 @@ func (b Cases[T, V]) WhenExpr(p Predicate[T], v Value[T, V]) Cases[T, V] {
 //go:noinline
 func caseWhen(condition, result node) node {
 	return func(c *compiler, s string) {
-		c.WriteString(" WHEN ")
+		c.writeString(" WHEN ")
 		condition.render(c, s)
-		c.WriteString(" THEN ")
+		c.writeString(" THEN ")
 		result(c, s)
 	}
 }
@@ -383,13 +383,13 @@ func caseFinishNode(branches []node, other node) node {
 		return missingOperand
 	}
 	return func(c *compiler, s string) {
-		c.WriteString("CASE")
+		c.writeString("CASE")
 		c.list(s, branches, "")
 		if other != nil {
-			c.WriteString(" ELSE ")
+			c.writeString(" ELSE ")
 			other(c, s)
 		}
-		c.WriteString(" END")
+		c.writeString(" END")
 	}
 }
 

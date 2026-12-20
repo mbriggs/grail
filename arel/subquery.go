@@ -49,14 +49,14 @@ func (c *compiler) with(items []CTE, recursive bool) {
 	if len(items) == 0 {
 		return
 	}
-	top := c.Len() == 0
-	c.WriteString("WITH ")
+	top := c.sql.Len() == 0
+	c.writeString("WITH ")
 	if recursive {
-		c.WriteString("RECURSIVE ")
+		c.writeString("RECURSIVE ")
 	}
 	for i, item := range items {
 		if i > 0 {
-			c.WriteString(", ")
+			c.writeString(", ")
 		}
 		if item.write == nil {
 			missingSource(c)
@@ -70,13 +70,13 @@ func (c *compiler) with(items []CTE, recursive bool) {
 			}
 		}
 		c.ident(item.name)
-		c.WriteString(" AS ")
-		c.WriteString(item.hint)
-		c.WriteByte('(')
+		c.writeString(" AS ")
+		c.writeString(item.hint)
+		c.writeByte('(')
 		item.write(c)
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
-	c.WriteByte(' ')
+	c.writeByte(' ')
 }
 
 func Derived[T any](src Source[T], alias string) Select[T] {
@@ -91,11 +91,11 @@ func (q selectCore) operand(c *compiler) {
 			q.appendSQL(c)
 			return
 		}
-		c.WriteString("SELECT * FROM ")
+		c.writeString("SELECT * FROM ")
 	}
-	c.WriteByte('(')
+	c.writeByte('(')
 	q.appendSQL(c)
-	c.WriteByte(')')
+	c.writeByte(')')
 }
 
 //go:noinline
@@ -105,7 +105,7 @@ func setSelectCore(left selectCore, op string, right selectCore) selectCore {
 			c.postgresOnly(op)
 		}
 		left.operand(c)
-		c.WriteString(" " + op + " ")
+		c.writeString(" " + op + " ")
 		right.operand(c)
 	}}
 }
@@ -127,9 +127,9 @@ func existsPred(q selectCore) predCore {
 }
 
 func (q selectCore) appendExists(c *compiler) {
-	c.WriteString("EXISTS (")
+	c.writeString("EXISTS (")
 	q.appendCardinalityRows(c)
-	c.WriteByte(')')
+	c.writeByte(')')
 }
 
 func Exists[T, R any](src Source[R]) Predicate[T] {
@@ -139,7 +139,7 @@ func NotExists[T, R any](src Source[R]) Predicate[T] { return Exists[T](src).Not
 
 //go:noinline
 func scalarNode(p projectedQuery) node {
-	return func(c *compiler, _ string) { c.WriteByte('('); p.write(c); c.WriteByte(')') }
+	return func(c *compiler, _ string) { c.writeByte('('); p.write(c); c.writeByte(')') }
 }
 
 func Scalar[T, V any](p Projection[V]) Expr[T, V] {
@@ -151,7 +151,7 @@ func (col Column[T, V]) NotInQuery(p Projection[V]) Predicate[T] { return col.In
 func recursiveCTE(name string, a, b selectCore) CTE {
 	return CTE{name: name, write: func(c *compiler) {
 		a.operand(c)
-		c.WriteString(" UNION ALL ")
+		c.writeString(" UNION ALL ")
 		if c.dialect == SQLite {
 			// SQLite requires the recursive reference directly in FROM.
 			if len(b.ctes) > 0 || len(b.order) > 0 || b.limit != nil || b.offset != nil {

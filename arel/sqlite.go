@@ -61,9 +61,9 @@ func fkEqualPred(parent, child node) predCore {
 }
 
 func (c *compiler) foreignKeyOperator() {
-	c.WriteString(" = ")
+	c.writeString(" = ")
 	if c.dialect == SQLite {
-		c.WriteByte('+')
+		c.writeByte('+')
 	}
 }
 
@@ -121,24 +121,24 @@ func parentReference(table string, keys, foreign []string, args []Argument) node
 		if c.dialect.sameAlias(alias, outer) {
 			alias += "_"
 		}
-		c.WriteString("EXISTS (SELECT 1 FROM ")
+		c.writeString("EXISTS (SELECT 1 FROM ")
 		c.ident(table)
-		c.WriteString(" AS ")
+		c.writeString(" AS ")
 		c.ident(alias)
-		c.WriteString(" WHERE ")
+		c.writeString(" WHERE ")
 		for i, col := range keys {
 			if i > 0 {
-				c.WriteString(" AND ")
+				c.writeString(" AND ")
 			}
 			c.qualified(alias, col)
-			c.WriteString(" = ")
+			c.writeString(" = ")
 			args[i].bindOnce(c)
-			c.WriteString(" AND ")
+			c.writeString(" AND ")
 			c.qualified(alias, col)
 			c.foreignKeyOperator()
 			c.qualified(outer, foreign[i])
 		}
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
 }
 
@@ -153,11 +153,11 @@ func References[T any](table string, keys, foreign []string, args []Argument) Pr
 func sqliteCollateNode(expr node, name string) node {
 	return func(c *compiler, s string) {
 		c.sqliteOnly("SQLite COLLATE")
-		c.WriteByte('(')
+		c.writeByte('(')
 		expr.render(c, s)
-		c.WriteString(" COLLATE ")
+		c.writeString(" COLLATE ")
 		c.ident(name)
-		c.WriteByte(')')
+		c.writeByte(')')
 	}
 }
 
