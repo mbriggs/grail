@@ -41,7 +41,7 @@ func TestStaleRoomLinks(t *testing.T) {
 	}
 	client := signedIn(t, app, member)
 	client.Get("/rooms/1", 200)
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=2 AND room_id=2"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=2 AND room_id=2"); err != nil {
 		t.Fatal(err)
 	}
 	const alert = "Room not found or inaccessible"
@@ -62,7 +62,7 @@ func TestStaleRoomLinks(t *testing.T) {
 			staleRoom(t, client, "/rooms/"+kind+"/"+id+"/edit")
 		}
 	}
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=2"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=2"); err != nil {
 		t.Fatal(err)
 	}
 	staleRoom(t, client, "/rooms/1")
@@ -115,14 +115,14 @@ func TestWelcome(t *testing.T) {
 	visit := client.Get("/rooms/2", 200)
 	latest := time.Now().UTC().AddDate(20, 0, 0)
 	welcome("/rooms/2")
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=2 AND room_id=2"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=2 AND room_id=2"); err != nil {
 		t.Fatal(err)
 	}
 	welcome("/rooms/1")
 	if got := client.Get("/rooms", 302).Header().Get("Location"); got != "/rooms/1" {
 		t.Fatalf("index exposed revoked room %q", got)
 	}
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=2"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=2"); err != nil {
 		t.Fatal(err)
 	}
 	client.Get("/", 200)
@@ -340,7 +340,7 @@ func TestRoomManagement(t *testing.T) {
 	const path = "/users/me/sidebar"
 	frame := func(tag string, want int) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest("GET", path, nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 		r.Header.Set("Turbo-Frame", "user_sidebar")
 		if tag != "" {
 			r.Header.Set("If-None-Match", tag)
@@ -457,14 +457,14 @@ func TestRoomManagement(t *testing.T) {
 	}
 	staleRoom(t, creator, "/rooms/3")
 
-	if _, err := db.Exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END"); err != nil {
 		t.Fatal(err)
 	}
 	post(admin, "PATCH", open+"/2", 500)
 	staleRoom(t, guest, "/rooms/2")
 	post(admin, "DELETE", "/rooms/2", 500)
 	creator.Get("/rooms/2", 200)
-	if _, err := db.Exec("DROP TRIGGER fail"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER fail"); err != nil {
 		t.Fatal(err)
 	}
 	post(creator, "DELETE", "/rooms/2", 302)

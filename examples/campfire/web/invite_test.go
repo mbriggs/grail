@@ -27,17 +27,17 @@ func TestInvitation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Closed',1),('General','Rooms::Open',1),('Direct','Rooms::Direct',1)"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Closed',1),('General','Rooms::Open',1),('Direct','Rooms::Direct',1)"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	const origin = "http://campfire.example"
 	admin := signedIn(t, app, token)
 	code := regexp.MustCompile(`^[a-zA-Z0-9]{4}(-[a-zA-Z0-9]{4}){2}$`)
 	link := func() string {
 		t.Helper()
-		invite, err := accounts.Invitations.Find(ctx, db, 1)
-		if err != nil {
-			t.Fatal(err)
+		invite, findErr := accounts.Invitations.Find(ctx, db, 1)
+		if findErr != nil {
+			t.Fatal(findErr)
 		}
 		if !code.MatchString(invite.Code) {
 			t.Fatal("unexpected join code format")
@@ -63,15 +63,15 @@ func TestInvitation(t *testing.T) {
 	guest.Post(path, fields, 404)
 	guest.Get(path, 404)
 	// A verification requirement must not lock everyone out when mail is disabled.
-	if _, err := db.Exec("UPDATE accounts SET verify_email_addresses=1"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE accounts SET verify_email_addresses=1"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	path = link()
 	fields.Set("authenticity_token", guest.GetToken(path))
 	webtest.AssertRedirect(t, guest.Post(path, fields, 302), "/")
 	webtest.AssertRedirect(t, guest.Get(path, 302), "/")
-	if user, err := accounts.Users.Find(ctx, db, 2); err != nil || user.Role != "member" {
-		t.Fatal(user.Role, err)
+	if user, findErr := accounts.Users.Find(ctx, db, 2); findErr != nil || user.Role != "member" {
+		t.Fatal(user.Role, findErr)
 	}
 	memberships, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(2)).Order(chat.Memberships.RoomID.Asc()).All(ctx, db)
 	if err != nil || len(memberships) != 2 {

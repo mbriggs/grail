@@ -41,7 +41,7 @@ func TestBotMessages(t *testing.T) {
 	path := "/rooms/1/" + bot.Key() + "/messages"
 	post := func(path, auth, body string, code int) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest("POST", path, strings.NewReader(body))
+		r := httptest.NewRequestWithContext(t.Context(), "POST", path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		if auth != "" {
 			r.Header.Set("Authorization", auth)
@@ -104,14 +104,14 @@ func TestBotMessages(t *testing.T) {
 		api:     "GET, HEAD, POST",
 		overlap: "DELETE, GET, HEAD, PATCH, POST, PUT",
 	} {
-		if got := client.Do(httptest.NewRequest("OPTIONS", target, nil), 405).Header().Get("Allow"); got != want {
+		if got := client.Do(httptest.NewRequestWithContext(t.Context(), "OPTIONS", target, nil), 405).Header().Get("Allow"); got != want {
 			t.Errorf("OPTIONS %s allowed %q, want %q", target, got, want)
 		}
 	}
 	post(overlap, "Bearer "+bot.Key(), "From a bot", 201)
 	client.Get(overlap, 404)
-	client.Do(httptest.NewRequest("HEAD", overlap, nil), 404)
-	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=3"); err != nil {
+	client.Do(httptest.NewRequestWithContext(t.Context(), "HEAD", overlap, nil), 404)
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE room_id=1 AND user_id=3"); err != nil {
 		t.Fatal(err)
 	}
 	post(api, "Bearer "+bot.Key(), "revoked", 404)
@@ -163,7 +163,7 @@ func TestBotRotationDuringPost(t *testing.T) {
 			t.Fatal(err)
 		}
 	}}
-	req := httptest.NewRequest("POST", "/rooms/1/bot/messages", body)
+	req := httptest.NewRequestWithContext(t.Context(), "POST", "/rooms/1/bot/messages", body)
 	req.Header.Set("Authorization", "Bearer "+bot.Key())
 	webtest.New(t, app, "http://campfire.example").Do(req, 403)
 	if body.before != nil {
@@ -184,11 +184,11 @@ func TestBotEditPresentation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+	if _, execErr := db.ExecContext(t.Context(), `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
  VALUES(1,3,'original','private-client-id',1234567);
  INSERT INTO custom_emojis(name,image,content_type) VALUES('wave',X'01','image/png');
- INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,':wave:',1)`); err != nil {
-		t.Fatal(err)
+ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,':wave:',1)`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	pool, calls := testdb.SQLiteQueries(t, db)
 	app, err := web.Routes(pool)
@@ -199,7 +199,7 @@ func TestBotEditPresentation(t *testing.T) {
 	client := webtest.New(t, app, "http://campfire.example")
 	send := func(method, path, text string) []byte {
 		t.Helper()
-		r := httptest.NewRequest(method, path, strings.NewReader(text))
+		r := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(text))
 		r.Header.Set("Authorization", "Bearer "+bot.Key())
 		return client.Do(r, 200).Body.Bytes()
 	}
@@ -211,23 +211,23 @@ func TestBotEditPresentation(t *testing.T) {
 			t.Errorf("edit used %d statements, want %d", got, want)
 		}
 		var posts []json.RawMessage
-		if err := json.Unmarshal(send("GET", api, ""), &posts); err != nil || len(posts) != 1 || !bytes.Equal(posts[0], bytes.TrimSpace(reply)) {
-			t.Fatalf("edit reply differs from persisted history: %s, %s (%v)", reply, posts, err)
+		if decodeErr := json.Unmarshal(send("GET", api, ""), &posts); decodeErr != nil || len(posts) != 1 || !bytes.Equal(posts[0], bytes.TrimSpace(reply)) {
+			t.Fatalf("edit reply differs from persisted history: %s, %s (%v)", reply, posts, decodeErr)
 		}
 		return reply
 	}
 	check("<strong>Done</strong> :wave:", 11)
 	// Replacing an imported body must not depend on rendering its old markup.
 	old := strings.Repeat("<div>", 110) + "broken" + strings.Repeat("</div>", 110)
-	if _, err := db.Exec("UPDATE messages SET body=? WHERE id=1", old); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE messages SET body=? WHERE id=1", old); execErr != nil {
+		t.Fatal(execErr)
 	}
 	if reply := check("Repaired", 10); !bytes.Contains(reply, []byte(`"plain_text":"Repaired"`)) {
 		t.Fatal(string(reply))
 	}
 	var boosts int
-	if err := db.QueryRow("SELECT count(*) FROM boosts WHERE message_id=1").Scan(&boosts); err != nil || boosts != 1 {
-		t.Fatal(boosts, err)
+	if scanErr := db.QueryRowContext(t.Context(), "SELECT count(*) FROM boosts WHERE message_id=1").Scan(&boosts); scanErr != nil || boosts != 1 {
+		t.Fatal(boosts, scanErr)
 	}
 	const href = "https://news.example/story"
 	card, err := chat.PreviewLink(ctx, db, "other.example", opengraph.Preview{
@@ -264,19 +264,19 @@ func TestBotEdits(t *testing.T) {
 	path := "/rooms/1/" + bot.Key() + "/messages"
 	send := func(method, path, text string, code int) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest(method, path, strings.NewReader(text))
+		r := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(text))
 		r.Header.Set("Authorization", "Bearer "+bot.Key())
 		return client.Do(r, code)
 	}
 	send("POST", api, "Deploying", 201)
-	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'unchanged','owner',1)"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'unchanged','owner',1)"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	rejectUnread := func(target string, status int) {
 		t.Helper()
 		calls()
 		body := &onRead{strings.NewReader("replacement"), func() { t.Errorf("read unauthorized edit at %s", target) }}
-		req := httptest.NewRequest("PATCH", api+target, body)
+		req := httptest.NewRequestWithContext(t.Context(), "PATCH", api+target, body)
 		req.Header.Set("Authorization", "Bearer "+bot.Key())
 		client.Do(req, status)
 		if n := calls(); n != 2 {
@@ -290,9 +290,9 @@ func TestBotEdits(t *testing.T) {
 		send(method, "/rooms/2/bot/messages/1", "wrong room", 404)
 		send(method, api+"/999", "missing", 404)
 	}
-	client.Do(httptest.NewRequest("PATCH", "/rooms/1/1-/messages/2", strings.NewReader("human")), 303)
-	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=2 AND user_id=3"); err != nil {
-		t.Fatal(err)
+	client.Do(httptest.NewRequestWithContext(t.Context(), "PATCH", "/rooms/1/1-/messages/2", strings.NewReader("human")), 303)
+	if _, execErr := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE room_id=2 AND user_id=3"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	send("PATCH", "/rooms/2/bot/messages/1", "revoked", 404)
 	send("PATCH", api+"/1", "   ", 422)
@@ -307,8 +307,8 @@ func TestBotEdits(t *testing.T) {
 			}
 			URL string
 		}
-		if err := json.Unmarshal(w.Body.Bytes(), &post); err != nil || post.ID != 1 || post.Creator.ID != 3 || post.Body.Text != text || post.URL != origin+"/rooms/1/messages/1" {
-			t.Fatal(post, err)
+		if decodeErr := json.Unmarshal(w.Body.Bytes(), &post); decodeErr != nil || post.ID != 1 || post.Creator.ID != 3 || post.Body.Text != text || post.URL != origin+"/rooms/1/messages/1" {
+			t.Fatal(post, decodeErr)
 		}
 	}
 	check(send("PATCH", api+"/1", "Deployed 🚀!", 200), "Deployed 🚀!")
@@ -330,29 +330,29 @@ func TestBotEdits(t *testing.T) {
 	if err != nil || name != "new.txt" {
 		t.Fatal(name, err)
 	}
-	if b, err := io.ReadAll(r); err != nil || string(b) != "new.txt" {
-		t.Fatal(string(b), err)
+	if b, readAllErr := io.ReadAll(r); readAllErr != nil || string(b) != "new.txt" {
+		t.Fatal(string(b), readAllErr)
 	}
-	if rows, err := chat.SearchMessages(ctx, db, 1, "Deployed", ""); err != nil || len(rows) != 1 || rows[0].ID != 1 {
-		t.Fatal(rows, err)
+	if rows, searchMessagesErr := chat.SearchMessages(ctx, db, 1, "Deployed", ""); searchMessagesErr != nil || len(rows) != 1 || rows[0].ID != 1 {
+		t.Fatal(rows, searchMessagesErr)
 	}
-	if _, err := db.Exec("CREATE TRIGGER offline BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'offline'); END"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "CREATE TRIGGER offline BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'offline'); END"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	send("PATCH", api+"/1", "should roll back", 500)
 	send("DELETE", api+"/1", "", 500)
-	if _, err := db.Exec("DROP TRIGGER offline"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "DROP TRIGGER offline"); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if p, err := ref.Find(ctx, db); err != nil || p.Post.Body.Text != "Deployed 🚀!" || p.Post.Filename != "new.txt" {
-		t.Fatal("failed broadcast committed", err)
+	if p, findErr := ref.Find(ctx, db); findErr != nil || p.Post.Body.Text != "Deployed 🚀!" || p.Post.Filename != "new.txt" {
+		t.Fatal("failed broadcast committed", findErr)
 	}
 	body := &onRead{strings.NewReader("stale"), func() {
-		if err := accounts.ResetBotKey(ctx, db, 1, 3); err != nil {
-			t.Fatal(err)
+		if resetBotKeyErr := accounts.ResetBotKey(ctx, db, 1, 3); resetBotKeyErr != nil {
+			t.Fatal(resetBotKeyErr)
 		}
 	}}
-	req := httptest.NewRequest("PATCH", api+"/1", body)
+	req := httptest.NewRequestWithContext(t.Context(), "PATCH", api+"/1", body)
 	req.Header.Set("Authorization", "Bearer "+bot.Key())
 	client.Do(req, 403)
 	if body.before != nil {
@@ -363,10 +363,10 @@ func TestBotEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	path = "/rooms/1/" + bot.Key() + "/messages"
-	client.Do(httptest.NewRequest("DELETE", path+"/1", nil), 204)
+	client.Do(httptest.NewRequestWithContext(t.Context(), "DELETE", path+"/1", nil), 204)
 	send("DELETE", api+"/1", "", 404)
-	if posts, err := (chat.History{Room: 1, Viewer: 1}).Page(ctx, db); err != nil || len(posts) != 1 || posts[0].Body.Text != "unchanged" {
-		t.Fatal(posts, err)
+	if posts, pageErr := (chat.History{Room: 1, Viewer: 1}).Page(ctx, db); pageErr != nil || len(posts) != 1 || posts[0].Body.Text != "unchanged" {
+		t.Fatal(posts, pageErr)
 	}
 	events, err := (cable.SQLite{DB: db}).Read(ctx, chat.Topic(1), 0, 10)
 	if err != nil || len(events) != 5 || !bytes.Contains(events[1].Payload, []byte("Deployed")) || !bytes.Contains(events[3].Payload, []byte("new.txt")) || !bytes.Contains(events[4].Payload, []byte(`action="remove"`)) {

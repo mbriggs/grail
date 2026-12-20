@@ -41,7 +41,7 @@ func TestRoomPrecedence(t *testing.T) {
 		"/rooms/1/messages":          "GET /rooms/{room}/messages",
 	} {
 		for _, method := range []string{"GET", "HEAD"} {
-			r := httptest.NewRequest(method, path, nil)
+			r := httptest.NewRequestWithContext(t.Context(), method, path, nil)
 			client.Do(r, 302)
 			if path == "/rooms/opens/messages/edit" && (r.PathValue("room") != "opens" || r.PathValue("id") != "edit") {
 				t.Fatal("lost path captures")
@@ -57,7 +57,7 @@ func TestRoomPrecedence(t *testing.T) {
 	client.Get("/nowhere", 404)
 	client.Get("/rooms/1/@", 404)
 	client.Get("/rooms/1/not%2F@43", 404)
-	r := httptest.NewRequest("OPTIONS", "/rooms/opens/messages", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "OPTIONS", "/rooms/opens/messages", nil)
 	if got := client.Do(r, 405).Header().Get("Allow"); got != "DELETE, GET, HEAD, PATCH, POST, PUT" {
 		t.Fatal(got)
 	}
@@ -90,7 +90,7 @@ func checkRoomRoutes(t *testing.T, data []byte, rails [][4]string) {
 		}
 		method, path, want := fields[0], fields[1], fields[3]
 		run(method+" "+path, func(t *testing.T) {
-			req := httptest.NewRequest(method, path, nil)
+			req := httptest.NewRequestWithContext(t.Context(), method, path, nil)
 			w := httptest.NewRecorder()
 			app.ServeHTTP(w, req)
 			status := 303
@@ -138,7 +138,7 @@ func TestRoomMethods(t *testing.T) {
 		{"OPTIONS", "/rooms/1/@43", "GET, HEAD"},
 		{"OPTIONS", "/rooms/opens/@43", "DELETE, GET, HEAD, PATCH, PUT"},
 	} {
-		req := httptest.NewRequest(tc.method, tc.path, nil)
+		req := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)
 		if got := client.Do(req, 405).Header().Get("Allow"); got != tc.allow {
 			t.Errorf("%s %s allowed %q, want %q", tc.method, tc.path, got, tc.allow)
 		}

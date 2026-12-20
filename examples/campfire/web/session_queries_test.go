@@ -44,7 +44,7 @@ func TestSessionQueries(t *testing.T) {
 	check("authenticated room index", 2)
 	client.Get("/users/me/profile", 200)
 	check("session, profile, memberships and transfer link", 4)
-	r := httptest.NewRequest("GET", "/users/me/profile", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/users/me/profile", nil)
 	r.Header.Set("Turbo-Frame", "profile-avatar")
 	frame := client.Do(r, 200)
 	check("session and avatar", 2)

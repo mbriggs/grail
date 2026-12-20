@@ -110,8 +110,8 @@ func TestVerifiedSignup(t *testing.T) {
 	drain := func(expected bool) {
 		t.Helper()
 		message = mailer.Message{}
-		if ok, err := poll(ctx); err != nil || ok != expected {
-			t.Fatal(ok, err)
+		if ok, pollErr := poll(ctx); pollErr != nil || ok != expected {
+			t.Fatal(ok, pollErr)
 		}
 	}
 	requestAddress.Add("email_address", "other@example.org")
@@ -265,8 +265,8 @@ reset 192.0.2.2 ada@example.org`
 
 	t.Setenv("RESET_KEY", strings.Repeat("ab", 32))
 	db, _, _ := twoReaders(t)
-	if err := accounts.UpdateSettings(t.Context(), db, 1, accounts.Settings{VerifyEmailAddresses: new(true)}); err != nil {
-		t.Fatal(err)
+	if updateSettingsErr := accounts.UpdateSettings(t.Context(), db, 1, accounts.Settings{VerifyEmailAddresses: new(true)}); updateSettingsErr != nil {
+		t.Fatal(updateSettingsErr)
 	}
 	invite, err := accounts.Invitations.Find(t.Context(), db, 1)
 	if err != nil {

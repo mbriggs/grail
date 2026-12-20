@@ -27,9 +27,9 @@ func TestBotBoosts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Hi','a',1),(2,1,'Hi','b',2);
-INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'original',3)`); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Hi','a',1),(2,1,'Hi','b',2);
+INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'original',3)`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	pool, calls := testdb.SQLiteQueries(t, db)
 	app, err := web.Routes(pool)
@@ -42,13 +42,13 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 	path := "/rooms/1/" + bot.Key() + "/messages/1/boosts"
 	send := func(method, target, text string, code int) *httptest.ResponseRecorder {
 		t.Helper()
-		req := httptest.NewRequest(method, target, strings.NewReader(text))
+		req := httptest.NewRequestWithContext(t.Context(), method, target, strings.NewReader(text))
 		req.Header.Set("Authorization", "Bearer "+bot.Key())
 		return client.Do(req, code)
 	}
-	client.Do(httptest.NewRequest("POST", api, nil), 303)
-	client.Do(httptest.NewRequest("DELETE", api+"/1", nil), 303)
-	client.Do(httptest.NewRequest("POST", "/rooms/1/1-/messages/1/boosts", strings.NewReader("human")), 303)
+	client.Do(httptest.NewRequestWithContext(t.Context(), "POST", api, nil), 303)
+	client.Do(httptest.NewRequestWithContext(t.Context(), "DELETE", api+"/1", nil), 303)
+	client.Do(httptest.NewRequestWithContext(t.Context(), "POST", "/rooms/1/1-/messages/1/boosts", strings.NewReader("human")), 303)
 	send("POST", api, strings.Repeat("x", 17), 422)
 	send("POST", api, "", 422)
 	send("POST", api, "  ", 422)
@@ -56,7 +56,7 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 	for _, target := range []string{"/rooms/1/bot/messages/2/boosts", "/rooms/1/bot/messages/999/boosts"} {
 		calls()
 		body := &onRead{strings.NewReader("bad\xff"), func() { t.Error("read a boost before finding the room's message") }}
-		req := httptest.NewRequest("POST", target, body)
+		req := httptest.NewRequestWithContext(t.Context(), "POST", target, body)
 		req.Header.Set("Authorization", "Bearer "+bot.Key())
 		client.Do(req, 404)
 		if n := calls(); n != 2 {
@@ -66,11 +66,11 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 	}
 	send("POST", "/rooms/1/bot/messages/2/boosts", "wrong room", 404)
 	send("DELETE", api+"/1", "", 404)
-	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=2 AND user_id=3"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE room_id=2 AND user_id=3"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	send("POST", "/rooms/2/bot/messages/2/boosts", "revoked", 404)
-	result := client.Do(httptest.NewRequest("POST", path, strings.NewReader("👀")), 201)
+	result := client.Do(httptest.NewRequestWithContext(t.Context(), "POST", path, strings.NewReader("👀")), 201)
 	var boost struct {
 		ID        int64
 		Content   string
@@ -85,18 +85,18 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 			URL string
 		}
 	}
-	if err := json.Unmarshal(result.Body.Bytes(), &boost); err != nil || boost.ID != 2 || boost.CreatedAt.IsZero() || boost.Content != "👀" || boost.Booster.ID != 3 || boost.Booster.Name != "Bender" || boost.Booster.Role != "bot" || boost.Message.ID != 1 || boost.Message.URL != origin+"/rooms/1/messages/1" {
-		t.Fatal(boost, err)
+	if decodeErr := json.Unmarshal(result.Body.Bytes(), &boost); decodeErr != nil || boost.ID != 2 || boost.CreatedAt.IsZero() || boost.Content != "👀" || boost.Booster.ID != 3 || boost.Booster.Name != "Bender" || boost.Booster.Role != "bot" || boost.Message.ID != 1 || boost.Message.URL != origin+"/rooms/1/messages/1" {
+		t.Fatal(boost, decodeErr)
 	}
 	if !strings.HasPrefix(boost.Booster.Avatar, origin+"/users/") || !strings.Contains(boost.Booster.Avatar, "/avatar?v=i") {
 		t.Fatalf("unexpected booster avatar %q", boost.Booster.Avatar)
 	}
 	checkStored := func() {
 		t.Helper()
-		saved, err := chat.Boosts.Find(ctx, db, boost.ID)
-		if err != nil || saved.Content != boost.Content || saved.MessageID != 1 || saved.BoosterID != 3 ||
+		saved, findErr := chat.Boosts.Find(ctx, db, boost.ID)
+		if findErr != nil || saved.Content != boost.Content || saved.MessageID != 1 || saved.BoosterID != 3 ||
 			!boost.CreatedAt.Equal(time.UnixMicro(saved.CreatedAt).Truncate(time.Millisecond)) {
-			t.Fatalf("boost reply %+v differs from stored row %+v: %v", boost, saved, err)
+			t.Fatalf("boost reply %+v differs from stored row %+v: %v", boost, saved, findErr)
 		}
 	}
 	checkStored()
@@ -104,17 +104,17 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 	send("DELETE", api+"/2", "", 204)
 	send("DELETE", api+"/2", "", 404)
 	text := send("POST", api, "Looks good", 201)
-	if err := json.Unmarshal(text.Body.Bytes(), &boost); err != nil || boost.Content != "Looks good" {
-		t.Fatal(boost, err)
+	if decodeErr := json.Unmarshal(text.Body.Bytes(), &boost); decodeErr != nil || boost.Content != "Looks good" {
+		t.Fatal(boost, decodeErr)
 	}
 	checkStored()
 	send("DELETE", fmt.Sprintf("%s/%d", api, boost.ID), "", 204)
 	body := &onRead{strings.NewReader("stale"), func() {
-		if err := accounts.ResetBotKey(ctx, db, 1, 3); err != nil {
-			t.Fatal(err)
+		if resetBotKeyErr := accounts.ResetBotKey(ctx, db, 1, 3); resetBotKeyErr != nil {
+			t.Fatal(resetBotKeyErr)
 		}
 	}}
-	client.Do(httptest.NewRequest("POST", path, body), 403)
+	client.Do(httptest.NewRequestWithContext(t.Context(), "POST", path, body), 403)
 	if body.before != nil {
 		t.Fatal("did not race key rotation")
 	}

@@ -13,7 +13,7 @@ import (
 
 func TestRoomCleanupDependentFailure(t *testing.T) {
 	db, admin, _, _ := roomActors(t)
-	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
  VALUES(1,1,'first','first',1),(1,1,'second','second',2);
  INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT id,1,'yes',1 FROM messages;
  CREATE TABLE retained_boosts(boost_id INTEGER REFERENCES boosts(id));
@@ -40,7 +40,7 @@ func TestRoomCleanupDependentFailure(t *testing.T) {
 	check := func(want int) {
 		t.Helper()
 		var rooms, messages, boosts, jobs, members int
-		if err := db.QueryRow(`SELECT (SELECT count(*) FROM rooms WHERE id=1 AND type='Rooms::Closed'),
+		if err := db.QueryRowContext(t.Context(), `SELECT (SELECT count(*) FROM rooms WHERE id=1 AND type='Rooms::Closed'),
  (SELECT count(*) FROM messages),(SELECT count(*) FROM boosts),
  (SELECT count(*) FROM grail_jobs_pending WHERE queue='rooms.destroy'),
  (SELECT count(*) FROM memberships WHERE room_id=1)`).Scan(&rooms, &messages, &boosts, &jobs, &members); err != nil {
@@ -51,7 +51,7 @@ func TestRoomCleanupDependentFailure(t *testing.T) {
 		}
 	}
 	check(1)
-	result, err := db.Exec(`DELETE FROM retained_boosts;
+	result, err := db.ExecContext(t.Context(), `DELETE FROM retained_boosts;
  UPDATE grail_jobs_pending SET available_at=0 WHERE queue='rooms.destroy' AND attempts=1 AND token IS NULL AND failed_at IS NULL AND last_error IS NOT NULL`)
 	if err != nil {
 		t.Fatal(err)

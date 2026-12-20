@@ -16,7 +16,7 @@ func TestHealth(t *testing.T) {
 	}
 	client := webtest.New(t, handler, "http://shop.example")
 	for path, want := range map[string]int{"/up": http.StatusOK, "/up.json": http.StatusOK, "/": http.StatusBadRequest} {
-		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
 		req.RemoteAddr = "192.0.2.10:443"
 		client.Do(req, want)
 	}
@@ -38,7 +38,7 @@ func TestRequestIDs(t *testing.T) {
 		{"GET", "/rooms/1", 302},
 		{"POST", "/rooms/1/bot/messages", 303},
 	} {
-		r := httptest.NewRequest(tc.method, tc.path, nil)
+		r := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)
 		r.Header.Set("X-Request-ID", "caller")
 		id := client.Do(r, tc.status).Header().Get("X-Request-ID")
 		if seen[id] {

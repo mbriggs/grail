@@ -3,39 +3,38 @@ package web_test
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
 
 // Stop the same cleanup on either side of its first page commit. The child
-// exits inside the synchronous observer without running any deferred cleanup.
+// blocks inside the synchronous observer until the parent kills it.
 func TestModerationRecovery(t *testing.T) {
 	ctx := t.Context()
-	const stopped = 73
 	if path := os.Getenv("GRAIL_CAMPFIRE_REMOVAL_CHILD"); path != "" {
 		db, err := sqlite.Open(ctx, path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		defer testcases.Close(t, db)
 		stop := job.EventKind(os.Getenv("GRAIL_CAMPFIRE_STOP_AT"))
-		ctx = job.WithObserver(ctx, func(_ context.Context, e job.Event) {
+		ctx = job.WithObserver(ctx, func(eventCtx context.Context, e job.Event) {
 			if e.Queue == string(accounts.Removals) && e.Kind == stop && e.Err == nil {
-				os.Exit(stopped)
+				if stopErr := testcases.AwaitKill(eventCtx); stopErr != nil {
+					t.Error(stopErr)
+				}
 			}
 		})
 		ok, err := chat.BannedContent(db, web.LoadMessageStreams().Remove)(ctx)
@@ -44,7 +43,7 @@ func TestModerationRecovery(t *testing.T) {
 
 	db, _, _ := twoReaders(t)
 	path := testdb.SQLitePath(t, db)
-	if _, err := db.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<51)
+	if _, err := db.ExecContext(t.Context(), `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<51)
  INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
  SELECT n,1+n%2,2,'spam',n,n FROM seq`); err != nil {
 		t.Fatal(err)
@@ -54,20 +53,14 @@ func TestModerationRecovery(t *testing.T) {
 	}
 	crash := func(at job.EventKind) {
 		t.Helper()
-		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestModerationRecovery$")
-		cmd.Env = append(os.Environ(), "GRAIL_CAMPFIRE_REMOVAL_CHILD="+path, "GRAIL_CAMPFIRE_STOP_AT="+string(at))
-		out, err := cmd.CombinedOutput()
-		var exit *exec.ExitError
-		if !errors.As(err, &exit) || exit.ExitCode() != stopped {
-			t.Fatalf("stopping at %s: %v %s", at, err, out)
+		if err := testcases.KillChild(ctx, t.Name(), "GRAIL_CAMPFIRE_REMOVAL_CHILD="+path, "GRAIL_CAMPFIRE_STOP_AT="+string(at)); err != nil {
+			t.Fatalf("stopping at %s: %v", at, err)
 		}
 	}
 	check := func(removed, jobs, leased int) {
 		t.Helper()
 		var rows, pending, claimed int
-		if err := db.QueryRow(`SELECT (SELECT count(*) FROM messages),count(*),count(token)
+		if err := db.QueryRowContext(t.Context(), `SELECT (SELECT count(*) FROM messages),count(*),count(token)
  FROM grail_jobs_pending WHERE queue=?`, accounts.Removals).Scan(&rows, &pending, &claimed); err != nil {
 			t.Fatal(err)
 		}
@@ -80,7 +73,7 @@ func TestModerationRecovery(t *testing.T) {
 	crash(job.Enqueue)
 	check(0, 1, 1)
 	// Expire the abandoned claim without clearing its token or sleeping.
-	if _, err := db.Exec("UPDATE grail_jobs_pending SET available_at=0 WHERE queue=?", accounts.Removals); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE grail_jobs_pending SET available_at=0 WHERE queue=?", accounts.Removals); err != nil {
 		t.Fatal(err)
 	}
 	crash(job.Completed)

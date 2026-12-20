@@ -42,13 +42,13 @@ func TestAvatarVariants(t *testing.T) {
 	for _, invalid := range [][]byte{bitmap(t), oversized} {
 		upload(invalid)
 		expectInitials(t, client, photo)
-		if n, err := accounts.Avatars.Count(t.Context(), db); err != nil || n != 0 {
-			t.Fatal(n, err)
+		if n, countErr := accounts.Avatars.Count(t.Context(), db); countErr != nil || n != 0 {
+			t.Fatal(n, countErr)
 		}
 	}
 	var source bytes.Buffer
-	if err := png.Encode(&source, image.NewGray(image.Rect(0, 0, 1024, 512))); err != nil {
-		t.Fatal(err)
+	if encodeErr := png.Encode(&source, image.NewGray(image.Rect(0, 0, 1024, 512))); encodeErr != nil {
+		t.Fatal(encodeErr)
 	}
 	upload(source.Bytes())
 	current := profileAvatar(t, client)
@@ -66,8 +66,8 @@ func TestAvatarVariants(t *testing.T) {
 	}
 
 	// Only replacement uploads should be validated during an unrelated edit.
-	if _, err := db.Exec("UPDATE avatars SET data=? WHERE user_id=1", oversized); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE avatars SET data=? WHERE user_id=1", oversized); execErr != nil {
+		t.Fatal(execErr)
 	}
 	edit := fields()
 	edit.Set("user[name]", "Ada Lovelace")

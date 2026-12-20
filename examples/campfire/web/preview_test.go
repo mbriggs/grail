@@ -32,8 +32,8 @@ func TestBrowserLinkPreview(t *testing.T) {
 		} else {
 			body = standalone + body
 		}
-		if _, err := db.ExecContext(t.Context(), "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(2,1,?,?,?)", body, editor, time.Now().UnixMicro()); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(t.Context(), "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(2,1,?,?,?)", body, editor, time.Now().UnixMicro()); execErr != nil {
+			t.Fatal(execErr)
 		}
 	}
 	card, err := chat.PreviewLink(t.Context(), db, "chat.example", opengraph.Preview{

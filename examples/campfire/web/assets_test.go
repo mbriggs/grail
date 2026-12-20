@@ -3,6 +3,7 @@ package web_test
 import (
 	"crypto/sha256"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -28,19 +29,24 @@ func TestBrowserRoomDeployment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer first.Sockets.Shutdown(t.Context())
+	defer shutdownSockets(t, first)
 
 	// Only an indirect import changes. Keep the entry point and URLs stable.
 	dir := t.TempDir()
-	if err := os.CopyFS(dir, os.DirFS("assets")); err != nil {
-		t.Fatal(err)
+	if copyFSErr := os.CopyFS(dir, os.DirFS("assets")); copyFSErr != nil {
+		t.Fatal(copyFSErr)
 	}
-	body, err := os.ReadFile(dir + "/audio.js")
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(dir+"/audio.js", append(body, "\nwindow.newPlayer = true"...), 0644); err != nil {
+	defer testcases.Close(t, root)
+	body, err := root.ReadFile("audio.js")
+	if err != nil {
 		t.Fatal(err)
+	}
+	if writeFileErr := root.WriteFile("audio.js", append(body, "\nwindow.newPlayer = true"...), 0600); writeFileErr != nil {
+		t.Fatal(writeFileErr)
 	}
 	revised, err := web.LoadAssets(os.DirFS(dir), ".")
 	if err != nil {
@@ -86,7 +92,7 @@ func TestRegistrationAssets(t *testing.T) {
 		if tag == "" || file.Header().Get("Cache-Control") != "public, no-cache" {
 			t.Fatal(path, file.Header())
 		}
-		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
 		req.Header.Set("If-None-Match", tag)
 		if hit := client.Do(req, 304); hit.Body.Len() != 0 || hit.Header().Get("ETag") != tag {
 			t.Fatal(path, hit.Header())
@@ -103,7 +109,7 @@ func TestBrowserAssetDeployment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer first.Sockets.Shutdown(t.Context())
+	defer shutdownSockets(t, first)
 	next, err := campfire.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -113,9 +119,9 @@ func TestBrowserAssetDeployment(t *testing.T) {
 		"assets/avatar-preview.js": "\ndocument.documentElement.dataset.preview='next'",
 		"assets/signup.css":        "\n:root { --revision: next }",
 	} {
-		body, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
+		body, readFileErr := fs.ReadFile(os.DirFS("."), path)
+		if readFileErr != nil {
+			t.Fatal(readFileErr)
 		}
 		changed[path] = &fstest.MapFile{Data: append(body, marker...)}
 	}

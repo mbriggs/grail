@@ -52,7 +52,7 @@ func TestAccountSettingsFrame(t *testing.T) {
 	check := func(token string, partial bool, frames ...string) {
 		t.Helper()
 		client := signedIn(t, app, token)
-		r := httptest.NewRequest("GET", "/account/edit", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/account/edit", nil)
 		for _, id := range frames {
 			r.Header.Add("Turbo-Frame", id)
 		}

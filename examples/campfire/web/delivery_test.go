@@ -43,7 +43,7 @@ func subscribeReaders(t testing.TB, db *sql.DB, subscribe func(string) actioncab
 	for id := 3; id < 3+count; id++ {
 		key := fmt.Sprintf("reader-%d", id)
 		digest := fmt.Sprintf("%x", sha256.Sum256([]byte(key)))
-		if _, err := db.Exec(`INSERT INTO users(id,name,email_address,password_digest) VALUES(?1,'Reader',?2,'unused');
+		if _, err := db.ExecContext(t.Context(), `INSERT INTO users(id,name,email_address,password_digest) VALUES(?1,'Reader',?2,'unused');
  INSERT INTO memberships(room_id,user_id) VALUES(1,?1);
  INSERT INTO sessions(user_id,token_digest,expires_at) VALUES(?1,?3,unixepoch()+3600)`, id, key+"@example.org", digest); err != nil {
 			t.Fatal(err)
@@ -150,7 +150,7 @@ func TestConcurrentMessageDelivery(t *testing.T) {
 		return string(payload)
 	}
 	first := post("before reconnect")
-	if _, err := db.Exec(`DELETE FROM sessions WHERE user_id>2 AND user_id%2=0;
+	if _, err := db.ExecContext(t.Context(), `DELETE FROM sessions WHERE user_id>2 AND user_id%2=0;
  DELETE FROM memberships WHERE user_id>2 AND user_id%4=1 AND room_id=1`); err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestQueuedMessageEdits(t *testing.T) {
 	check := func(ch actioncable.Channel, want ...[]byte) {
 		t.Helper()
 		n := 0
-		err := ch.Stream(ctx, func(_ context.Context, value any) error {
+		streamErr := ch.Stream(ctx, func(_ context.Context, value any) error {
 			if value != string(want[n]) {
 				t.Fatalf("unexpected event at position %d: %v", n, value)
 			}
@@ -236,8 +236,8 @@ func TestQueuedMessageEdits(t *testing.T) {
 			}
 			return nil
 		})
-		if !errors.Is(err, stop) {
-			t.Fatalf("received %d of %d events: %v", n, len(want), err)
+		if !errors.Is(streamErr, stop) {
+			t.Fatalf("received %d of %d events: %v", n, len(want), streamErr)
 		}
 	}
 	check(live, created, edited, removed)
@@ -250,8 +250,8 @@ func TestQueuedMessageEdits(t *testing.T) {
 		if sent != 1 || value != string(created) {
 			t.Fatalf("unexpected delivery %d: %v", sent, value)
 		}
-		_, err := db.ExecContext(ctx, "DELETE FROM memberships WHERE room_id=1 AND user_id=2")
-		return err
+		_, execErr := db.ExecContext(ctx, "DELETE FROM memberships WHERE room_id=1 AND user_id=2")
+		return execErr
 	})
 	if sent != 1 || !errors.Is(err, actioncable.ErrReject) {
 		t.Fatalf("sent %d events, stream ended with %v", sent, err)
@@ -283,7 +283,7 @@ func TestVisitCannotSurviveRejoin(t *testing.T) {
 	old := subscribe("PresenceChannel", room)
 	typing := subscribe("TypingNotificationsChannel", room)
 	messages := subscribe("RoomMessagesChannel", stream)
-	if _, err := db.Exec(`DELETE FROM memberships WHERE room_id=1 AND user_id=1;
+	if _, err := db.ExecContext(t.Context(), `DELETE FROM memberships WHERE room_id=1 AND user_id=1;
  INSERT INTO memberships(room_id,user_id) VALUES(1,1)`); err != nil {
 		t.Fatal(err)
 	}

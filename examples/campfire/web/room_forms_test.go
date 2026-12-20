@@ -59,8 +59,8 @@ func TestRoomFormSubmissions(t *testing.T) {
 	if err != nil || room.Type != chat.Open || room.Name == name {
 		t.Fatal(room, err)
 	}
-	if n, err := chat.Memberships.Where(chat.Memberships.RoomID.Eq(1)).Count(ctx, db); err != nil || n != 3 {
-		t.Fatal(n, err)
+	if n, countErr := chat.Memberships.Where(chat.Memberships.RoomID.Eq(1)).Count(ctx, db); countErr != nil || n != 3 {
+		t.Fatal(n, countErr)
 	}
 	fields.Set("authenticity_token", webtest.Token(t, response))
 	fields["user_ids[]"] = []string{"1", "2"}

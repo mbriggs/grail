@@ -47,7 +47,7 @@ func TestFirstRun(t *testing.T) {
 		t.Fatal(got)
 	}
 	var count int
-	err = db.QueryRow(`SELECT count(*) FROM accounts,users u JOIN rooms r ON r.creator_id=u.id
+	err = db.QueryRowContext(t.Context(), `SELECT count(*) FROM accounts,users u JOIN rooms r ON r.creator_id=u.id
  JOIN memberships m ON m.room_id=r.id AND m.user_id=u.id JOIN sessions s ON s.user_id=u.id
  WHERE accounts.name='Campfire' AND u.role='administrator' AND u.name='Ada' AND u.email_address='ada@example.org'
  AND r.type='Rooms::Open' AND r.name='All Talk' AND m.involvement='mentions'`).Scan(&count)
@@ -144,14 +144,14 @@ func TestFirstRunRetry(t *testing.T) {
 		file := webtest.File{Field: "user[avatar]", Name: "avatar.png", Data: picture}
 		return s.Do(webtest.Multipart(t, "/first_run", fields, file), status)
 	}
-	if _, err := db.Exec("CREATE TRIGGER fail_setup BEFORE INSERT ON memberships BEGIN SELECT RAISE(ABORT,'grant failed'); END"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "CREATE TRIGGER fail_setup BEFORE INSERT ON memberships BEGIN SELECT RAISE(ABORT,'grant failed'); END"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	if setupSession(t, submit(500)) {
 		t.Fatal("failed setup sent a session cookie")
 	}
-	if _, err := db.Exec("DROP TRIGGER fail_setup"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "DROP TRIGGER fail_setup"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	webtest.AssertRedirect(t, submit(302), "/")
 	avatar, err := webp.DecodeConfig(s.Get(profileAvatar(t, s), 200).Body)

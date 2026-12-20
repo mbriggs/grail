@@ -82,7 +82,7 @@ func TestProfileSections(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := signedIn(t, app, token)
-	if _, err := db.Exec("UPDATE users SET bio=? WHERE id=1", "\nFirst"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE users SET bio=? WHERE id=1", "\nFirst"); err != nil {
 		t.Fatal(err)
 	}
 	check := func(shared, direct bool) {
@@ -106,11 +106,11 @@ func TestProfileSections(t *testing.T) {
 		t.Fatal(err)
 	}
 	check(true, true)
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	check(false, true)
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	check(false, false)

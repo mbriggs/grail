@@ -325,13 +325,23 @@ func runRoomBrowser(t *testing.T, db *sql.DB, script string, args ...string) {
 	runBrowser(t, app, script, args...)
 }
 
+func shutdownSockets(t *testing.T, app *web.Application) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
+	defer cancel()
+	if err := app.Sockets.Shutdown(ctx); err != nil {
+		t.Error(err)
+	}
+}
+
 func runBrowser(t *testing.T, app *web.Application, script string, args ...string) {
 	t.Helper()
 	server := httptest.NewServer(app)
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	defer app.Sockets.Shutdown(ctx)
+	defer shutdownSockets(t, app)
+	// #nosec G204 -- Fixed Node fixtures with a local test server URL.
 	cmd := exec.CommandContext(ctx, "node", append([]string{"testdata/" + script + ".mjs", server.URL}, args...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
@@ -341,7 +351,7 @@ func runBrowser(t *testing.T, app *web.Application, script string, args ...strin
 func TestBrowserPushRegistration(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)
-	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(2,'https://web.push.apple.com/abc','abc','xyz','test',1,1)`); err != nil {
 		t.Fatal(err)
 	}
@@ -430,9 +440,9 @@ func inlineFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'','file',1);
- INSERT INTO message_files(message_id,filename,byte_size,media_type,preview) VALUES(1,'moon.jpg',12800,'image/jpeg',?)`, icon); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'','file',1);
+ INSERT INTO message_files(message_id,filename,byte_size,media_type,preview) VALUES(1,'moon.jpg',12800,'image/jpeg',?)`, icon); execErr != nil {
+		t.Fatal(execErr)
 	}
 	key, err := accounts.SigningSecret(ctx, db)
 	if err != nil {
@@ -447,7 +457,7 @@ func inlineFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := `<blockquote><action-text-attachment sgid="file.` + token + `"></action-text-attachment></blockquote>`
-	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,?,'quote',2)", body); err != nil {
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,?,'quote',2)", body); err != nil {
 		t.Fatal(err)
 	}
 	runRoomBrowser(t, db, "inline-file", session)
@@ -624,7 +634,7 @@ func TestBrowserInlineEditor(t *testing.T) {
 func TestBrowserRepairMessages(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, reader := twoReaders(t)
-	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
  VALUES(1,1,?1,'repair',1),(1,1,?1,'remove',2)`, strings.Repeat("<div>", 110)+"private import"); err != nil {
 		t.Fatal(err)
 	}

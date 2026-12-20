@@ -58,7 +58,7 @@ func TestServerRestart(t *testing.T) {
 	if _, err := rotated(t.Context(), stream); !errors.Is(err, actioncable.ErrReject) {
 		t.Error("accepted stream after key change", err)
 	}
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := subscribe(t.Context(), stream); !errors.Is(err, actioncable.ErrReject) {

@@ -53,14 +53,14 @@ func TestRoomQueries(t *testing.T) {
 		// Alternate creators and boosters. Each pair uses a different
 		// shortcode so caching a single emoji cannot hide extra reads.
 		code := fmt.Sprintf("item%d", n)
-		if _, err := db.Exec("INSERT INTO custom_emojis(name,image,content_type) VALUES(?,X'01','image/png')", code); err != nil {
+		if _, err := db.ExecContext(t.Context(), "INSERT INTO custom_emojis(name,image,content_type) VALUES(?,X'01','image/png')", code); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Exec("INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at) VALUES(?,1,?,?,?,?)",
+		if _, err := db.ExecContext(t.Context(), "INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at) VALUES(?,1,?,?,?,?)",
 			n, 1+n%2, "Hello :"+code+":", code, n); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Exec("INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(?,?,?,?)", n, 2-n%2, ":"+code+":", n); err != nil {
+		if _, err := db.ExecContext(t.Context(), "INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(?,?,?,?)", n, 2-n%2, ":"+code+":", n); err != nil {
 			t.Fatal(err)
 		}
 		switch n {
@@ -69,7 +69,7 @@ func TestRoomQueries(t *testing.T) {
 		}
 	}
 	check("/rooms/1/@42", 2, 82, 7)
-	if _, err := db.Exec("DELETE FROM messages WHERE id=42"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM messages WHERE id=42"); err != nil {
 		t.Fatal(err)
 	}
 	check("/rooms/1/@42", 44, 83, 8)
@@ -88,7 +88,7 @@ func TestTimelineAccess(t *testing.T) {
 	// page checks membership instead of loading boosts and rolls back.
 	get := func(target, tag string, status int, calls int64) *httptest.ResponseRecorder {
 		t.Helper()
-		req := httptest.NewRequest("GET", target, nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", target, nil)
 		if tag != "" {
 			req.Header.Set("If-None-Match", tag)
 		}
@@ -115,11 +115,11 @@ func TestTimelineAccess(t *testing.T) {
 		get(path+"/1/edit", "", 200, 4)
 		return tag
 	}
-	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'private message','first',1)"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'private message','first',1)"); err != nil {
 		t.Fatal(err)
 	}
 	check(1, 0)
-	if _, err := db.Exec(`WITH RECURSIVE n(i) AS (VALUES(2) UNION ALL SELECT i+1 FROM n WHERE i<40)
+	if _, err := db.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (VALUES(2) UNION ALL SELECT i+1 FROM n WHERE i<40)
  INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
  SELECT i,1,1,'private message','post-'||i,i FROM n;
  INSERT INTO boosts(message_id,booster_id,content,created_at) SELECT id,2,'Nice',1 FROM messages`); err != nil {
@@ -127,7 +127,7 @@ func TestTimelineAccess(t *testing.T) {
 	}
 	tag := check(40, 40)
 	get(path+"?around=101,100,3", "", 200, 5)
-	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE room_id=1 AND user_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	denied := get(path, tag, 404, 5)
@@ -153,7 +153,7 @@ func TestMessageHistory(t *testing.T) {
 	client.Get(path, 204)
 	exec := func(q string) {
 		t.Helper()
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.ExecContext(t.Context(), q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -227,7 +227,7 @@ func TestMessageHistory(t *testing.T) {
 	}
 	conditional := func(want int) string {
 		t.Helper()
-		r := httptest.NewRequest("GET", path, nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 		r.Header.Set("If-None-Match", tag)
 		return client.Do(r, want).Body.String()
 	}
@@ -257,7 +257,7 @@ func TestCachedShortcode(t *testing.T) {
 	}
 	client := signedIn(t, app, token)
 	const literal = "campfire-csrf-literal authenticity_token csrf-token"
-	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
 		VALUES(1,1,?,'wave',1)`, literal+" :wave:"); err != nil {
 		t.Fatal(err)
 	}
@@ -269,7 +269,7 @@ func TestCachedShortcode(t *testing.T) {
 	}
 	revalidate := func(status int) string {
 		t.Helper()
-		req := httptest.NewRequest("GET", path, nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 		req.Header.Set("If-None-Match", tag)
 		req.Header.Set("Accept-Encoding", "gzip")
 		page := client.Do(req, status)
@@ -279,13 +279,13 @@ func TestCachedShortcode(t *testing.T) {
 		return page.Body.String()
 	}
 	revalidate(304)
-	if _, err := db.Exec(`INSERT INTO custom_emojis(name,image,content_type) VALUES('wave',x'01','image/png')`); err != nil {
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO custom_emojis(name,image,content_type) VALUES('wave',x'01','image/png')`); err != nil {
 		t.Fatal(err)
 	}
 	if body := revalidate(200); !strings.Contains(body, literal) || !strings.Contains(body, `alt=":wave:"`) {
 		t.Fatal(body)
 	}
-	if _, err := db.Exec("DELETE FROM custom_emojis"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM custom_emojis"); err != nil {
 		t.Fatal(err)
 	}
 	revalidate(304)
@@ -300,7 +300,7 @@ func TestMessageCards(t *testing.T) {
 	author, reader := signedIn(t, app, first), signedIn(t, app, second)
 	exec := func(q string) {
 		t.Helper()
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.ExecContext(t.Context(), q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -340,7 +340,7 @@ func TestMessageCards(t *testing.T) {
 	}
 	conditional := func(status int) *httptest.ResponseRecorder {
 		t.Helper()
-		req := httptest.NewRequest("GET", path, nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 		req.Header.Set("If-None-Match", tag)
 		return reader.Do(req, status)
 	}
@@ -391,24 +391,24 @@ func TestMessageSnapshot(t *testing.T) {
 	}
 	client := signedIn(t, app, token)
 	const posted = 1797539900123456
-	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Earlier','a',?)", posted); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Earlier','a',?)", posted); execErr != nil {
+		t.Fatal(execErr)
 	}
 	const path = "/rooms/1/messages"
 	if page := client.Get(path, 200).Body.String(); !strings.Contains(page, "Earlier") {
 		t.Fatal("missing original card")
 	}
 	old, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (chat.Message, error) {
-		first, err := chat.Messages.Find(ctx, reader, 1)
-		if err != nil {
-			return chat.Message{}, err
+		first, findErr := chat.Messages.Find(ctx, reader, 1)
+		if findErr != nil {
+			return chat.Message{}, findErr
 		}
 		first.Body = "Request-local"
 		if original, ok := chat.Messages.Original(first); !ok || original.Body != "Earlier" || !chat.Messages.Diff(&original, &first).Any() {
 			t.Fatal("local edit changed the persisted revision")
 		}
-		if _, err := db.ExecContext(ctx, "UPDATE messages SET body='Later' WHERE id=1"); err != nil {
-			return chat.Message{}, err
+		if _, opErr := db.ExecContext(ctx, "UPDATE messages SET body='Later' WHERE id=1"); opErr != nil {
+			return chat.Message{}, opErr
 		}
 		return chat.Messages.Find(ctx, reader, first.ID)
 	})
@@ -433,7 +433,7 @@ func TestMessageSnapshot(t *testing.T) {
 // A failed render must publish neither the cookie nor the private article.
 func TestRoomPublication(t *testing.T) {
 	db, token, _ := twoReaders(t)
-	if _, err := db.Exec("UPDATE rooms SET name=? WHERE id=1", "R&D </title><em>Planning</em>"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE rooms SET name=? WHERE id=1", "R&D </title><em>Planning</em>"); err != nil {
 		t.Fatal(err)
 	}
 	pool, take := testdb.SQLiteQueries(t, db)
@@ -441,14 +441,14 @@ func TestRoomPublication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
  VALUES(1,1,'private article','a',1)`); err != nil {
 		t.Fatal(err)
 	}
 	check := func(status int, want bool, accept string) {
 		t.Helper()
 		take()
-		req := httptest.NewRequest("GET", "/rooms/1", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "/rooms/1", nil)
 		if accept != "" {
 			req.Header.Set("Accept", accept)
 		}
@@ -474,7 +474,7 @@ func TestRoomPublication(t *testing.T) {
 		}
 	}
 	check(200, true, "")
-	if _, err := db.Exec("ALTER TABLE boosts RENAME TO offline_boosts"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "ALTER TABLE boosts RENAME TO offline_boosts"); err != nil {
 		t.Fatal(err)
 	}
 	check(500, false, "")

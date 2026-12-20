@@ -35,7 +35,7 @@ func TestUpgradePage(t *testing.T) {
 		{"/assets/chrome.svg", old, 200, false},
 		{"/session/new", "", 302, false},
 	} {
-		r := httptest.NewRequest("GET", tc.path, nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", tc.path, nil)
 		r.Header.Set("User-Agent", tc.agent)
 		w := httptest.NewRecorder()
 		app.ServeHTTP(w, r)
@@ -68,7 +68,7 @@ func TestUpgradePreview(t *testing.T) {
 		"facebookexternalhit/1.1":                  "Unsupported browser",
 		"(facebookexternalhit/1.1 Twitterbot/1.0)": "Sign in",
 	} {
-		r := httptest.NewRequest("GET", "/session/new", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/session/new", nil)
 		r.Header.Set("User-Agent", old+suffix)
 		w := httptest.NewRecorder()
 		app.ServeHTTP(w, r)
@@ -103,7 +103,7 @@ func TestInstallHelp(t *testing.T) {
 		{"Firefox/130", ""},
 		{"Chrome/130 Safari/537.36", ""},
 	} {
-		req := httptest.NewRequest("GET", "/users/me/profile", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "/users/me/profile", nil)
 		req.Header.Set("User-Agent", tc.agent)
 		body := client.Do(req, 200).Body.String()
 		if !strings.Contains(body, tc.want) || strings.Contains(body, "pwa__instructions") != (tc.want != "") {
@@ -133,7 +133,7 @@ func TestNotificationHelp(t *testing.T) {
 		{"iPhone AppleWebKit/605 Version/18 Safari/605", "Add to Home Screen", "iPhone"},
 		{"iPhone AppleWebKit/605 CriOS/140 Mobile Safari/605", "Add to Home Screen", "iPhone"},
 	} {
-		req := httptest.NewRequest("GET", "/rooms/1", nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", "/rooms/1", nil)
 		req.Header.Set("User-Agent", tc.agent)
 		_, help, found := strings.Cut(client.Do(req, 200).Body.String(), `id="notification-help"`)
 		help, _, _ = strings.Cut(help, "</dialog>")

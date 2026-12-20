@@ -53,7 +53,7 @@ func TestOptionalAttachment(t *testing.T) {
 func messageFileID(t *testing.T, db *sql.DB, message int64) string {
 	t.Helper()
 	var file string
-	if err := db.QueryRow("SELECT file_id FROM message_files WHERE message_id=?", message).Scan(&file); err != nil {
+	if err := db.QueryRowContext(t.Context(), "SELECT file_id FROM message_files WHERE message_id=?", message).Scan(&file); err != nil {
 		t.Fatal(err)
 	}
 	return file
@@ -75,8 +75,8 @@ func TestMessageFiles(t *testing.T) {
 	}
 	exec := func(q string) {
 		t.Helper()
-		if _, err := db.Exec(q); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(t.Context(), q); execErr != nil {
+			t.Fatal(execErr)
 		}
 	}
 	photo, err := os.ReadFile("assets/campfire-icon.png")
@@ -94,7 +94,7 @@ func TestMessageFiles(t *testing.T) {
 	exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END")
 	post(500, part)
 	var count int
-	if err := db.QueryRow("SELECT count(*) FROM message_files").Scan(&count); err != nil || count != 0 {
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM message_files").Scan(&count); err != nil || count != 0 {
 		t.Fatal(count, err)
 	}
 	exec("DROP TRIGGER fail")
@@ -126,7 +126,7 @@ func TestMessageFiles(t *testing.T) {
 	if _, err := png.DecodeConfig(reader.Get(preview, 200).Body); err != nil {
 		t.Fatal(err)
 	}
-	req := httptest.NewRequest("GET", path, nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 	req.Header.Set("Range", "bytes=0-5")
 	if got := reader.Do(req, 206); !bytes.Equal(got.Body.Bytes(), photo[:6]) || !strings.Contains(got.Header().Get("Content-Disposition"), "attachment") {
 		t.Fatal(got.Header())
@@ -206,7 +206,7 @@ func TestAttachmentCaptionSearch(t *testing.T) {
 	author.Get(path+"/attachment", 404)
 	check("moon", false)
 	var remaining int
-	if err := db.QueryRow(`SELECT (SELECT count(*) FROM message_files) +
+	if err := db.QueryRowContext(t.Context(), `SELECT (SELECT count(*) FROM message_files) +
  (SELECT count(*) FROM message_file_parts) + (SELECT count(*) FROM message_search_index)`).Scan(&remaining); err != nil || remaining != 0 {
 		t.Fatalf("rows left after deleting the message: %d, %v", remaining, err)
 	}
@@ -254,7 +254,7 @@ func TestReplaceMessageFile(t *testing.T) {
 	edit(author, "first.txt", 302)
 	check("first.txt", "Keep me")
 	first := file + "?file=" + messageFileID(t, db, 1)
-	if _, err := db.Exec("CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END"); err != nil {
 		t.Fatal(err)
 	}
 	detach := func(status int, body ...string) {
@@ -272,13 +272,13 @@ func TestReplaceMessageFile(t *testing.T) {
 	if got := reader.Get(first, 200).Body.String(); got != "first.txt" {
 		t.Fatal("rollback changed the download", got)
 	}
-	if _, err := db.Exec("DROP TRIGGER fail"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER fail"); err != nil {
 		t.Fatal(err)
 	}
 	edit(author, "second.txt", 302, "Changed")
 	check("second.txt", "Changed")
 	reader.Get(first, 404)
-	stale := httptest.NewRequest("GET", first, nil)
+	stale := httptest.NewRequestWithContext(t.Context(), "GET", first, nil)
 	stale.Header.Set("Range", "bytes=0-2")
 	reader.Do(stale, 404)
 	edit(author, "third.txt", 302, "")
@@ -334,7 +334,7 @@ func TestVideoPlayback(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Model the worker's committed copy with a distinct second part.
-	if _, err := db.Exec(`
+	if _, err := db.ExecContext(t.Context(), `
 		INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'','clip',1);
 		INSERT INTO message_files(message_id,filename,media_type,playable_size) VALUES(1,'clip.mov','video/quicktime',1048580);
 		INSERT INTO message_video_parts VALUES(1,0,zeroblob(1048576)),(1,1,x'7461696c')`); err != nil {
@@ -354,7 +354,7 @@ func TestVideoPlayback(t *testing.T) {
 		reader.Get(original+"&preview", 404)
 		get := func(span string, status int) *httptest.ResponseRecorder {
 			t.Helper()
-			req := httptest.NewRequest("GET", path, nil)
+			req := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 			req.Header.Set("Range", span)
 			return reader.Do(req, status)
 		}
@@ -368,7 +368,7 @@ func TestVideoPlayback(t *testing.T) {
 		if last.Header().Get("Content-Range") != "bytes 1048576-1048579/1048580" || last.Body.String() != "tail" {
 			t.Fatal(last.Header(), last.Body.Len())
 		}
-		if _, err := db.Exec("DELETE FROM memberships WHERE user_id=2 AND room_id=1"); err != nil {
+		if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=2 AND room_id=1"); err != nil {
 			t.Fatal(err)
 		}
 		get("bytes=1048576-", 404)
@@ -401,7 +401,7 @@ func TestLargeMessageFile(t *testing.T) {
 	if got := post(append(data, 1), "", 422); got != "Attachment is larger than 2.5 MB" {
 		t.Fatal(got)
 	}
-	req := httptest.NewRequest("GET", "/rooms/1/messages/1/attachment", nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", "/rooms/1/messages/1/attachment", nil)
 	req.Header.Set("Range", "bytes=1048572-1048581")
 	got := s.Do(req, 206)
 	if !bytes.Equal(got.Body.Bytes(), data[1048572:1048582]) || got.Header().Get("Content-Range") != "bytes 1048572-1048581/2621440" {
@@ -418,7 +418,7 @@ func TestLargeMessageFile(t *testing.T) {
 		{"purge", "DELETE FROM messages WHERE id=1"},
 	} {
 		t.Run(change.name, func(t *testing.T) {
-			req := httptest.NewRequest("GET", "/rooms/1/messages/1/attachment", nil)
+			req := httptest.NewRequestWithContext(t.Context(), "GET", "/rooms/1/messages/1/attachment", nil)
 			viewer := pat
 			if change.name == "purge" {
 				viewer = ada
@@ -473,15 +473,15 @@ func TestStalledTransfers(t *testing.T) {
 		if held := db.Stats().InUse; held != 0 {
 			t.Fatalf("stalled transfers hold %d connections", held)
 		}
-		start := time.Now()
+		postStart := time.Now()
 		author.Post("/rooms/1/messages", url.Values{"authenticity_token": {token}, "message[body]": {"while stalled"}}, 303)
-		t.Log("post", time.Since(start))
+		t.Log("post", time.Since(postStart))
 		var busy, log, copied int
 		if err := db.QueryRowContext(t.Context(), "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &log, &copied); err != nil || busy != 0 || log != 0 {
 			t.Fatalf("checkpoint: busy=%d log=%d copied=%d err=%v", busy, log, copied, err)
 		}
 	})
-	reader := httptest.NewRequest("GET", "/rooms/1/messages/1/attachment", nil)
+	reader := httptest.NewRequestWithContext(t.Context(), "GET", "/rooms/1/messages/1/attachment", nil)
 	reader.AddCookie(&http.Cookie{Name: "session_token", Value: pat})
 	dst := &firstWrite{ResponseRecorder: httptest.NewRecorder()}
 	dst.run = func() {
@@ -546,7 +546,7 @@ func TestUploadTypes(t *testing.T) {
 		author.Do(post, 200)
 		path := fmt.Sprintf("/rooms/1/messages/%d/attachment", id)
 		for _, method := range []string{"GET", "HEAD"} {
-			res := reader.Do(httptest.NewRequest(method, path, nil), 200)
+			res := reader.Do(httptest.NewRequestWithContext(t.Context(), method, path, nil), 200)
 			h := res.Header()
 			if h.Get("Content-Security-Policy") != "default-src 'none'; sandbox" || h.Get("Content-Type") != "application/octet-stream" || h.Get("X-Content-Type-Options") != "nosniff" || !strings.HasPrefix(h.Get("Content-Disposition"), "attachment") {
 				t.Fatalf("%s %s served as %v", method, media, h)
@@ -592,7 +592,7 @@ func TestAttachmentAccess(t *testing.T) {
 	upload(author, "/rooms/1", 303)
 	guest.Get(path, 302)
 	for _, method := range []string{"GET", "HEAD"} {
-		req := httptest.NewRequest(method, path, nil)
+		req := httptest.NewRequestWithContext(t.Context(), method, path, nil)
 		req.Header.Set("Range", "bytes=2-5")
 		res := author.Do(req, 206)
 		want := "2345"
@@ -605,7 +605,7 @@ func TestAttachmentAccess(t *testing.T) {
 	}
 	get := func(span string, status int) *httptest.ResponseRecorder {
 		t.Helper()
-		req := httptest.NewRequest("GET", path, nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 		req.Header.Set("Range", span)
 		return author.Do(req, status)
 	}
@@ -624,7 +624,7 @@ func TestAttachmentAccess(t *testing.T) {
 	for _, span := range []string{"bytes=", "bytes=-0", "bytes=-000", "bytes=999999-", "bytes=0-1,4-5"} {
 		get(span, 416)
 	}
-	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE room_id=1 AND user_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	get("bytes=2-5", 404)
@@ -651,7 +651,7 @@ func TestRailsAttachmentOrientation(t *testing.T) {
 		if method == "POST" {
 			author.Do(webtest.Multipart(t, messages, fields, photo), 303)
 		} else {
-			if _, err := db.Exec("UPDATE message_files SET preview=x'00', preview_width=1200, preview_height=800 WHERE message_id=1"); err != nil {
+			if _, err := db.ExecContext(t.Context(), "UPDATE message_files SET preview=x'00', preview_width=1200, preview_height=800 WHERE message_id=1"); err != nil {
 				t.Fatal(err)
 			}
 			req := webtest.Multipart(t, messages+"/1", fields, photo)
@@ -691,7 +691,7 @@ func TestMessageParameterShapes(t *testing.T) {
 	snapshot := func() [5]int {
 		t.Helper()
 		var s [5]int
-		err := db.QueryRow(`SELECT (SELECT count(*) FROM messages),
+		err := db.QueryRowContext(t.Context(), `SELECT (SELECT count(*) FROM messages),
  (SELECT count(*) FROM messages m JOIN message_files f ON f.message_id=m.id
   WHERE m.body='original' AND f.filename='note.txt'),
  (SELECT count(*) FROM message_file_parts WHERE data=cast('old' AS blob)),

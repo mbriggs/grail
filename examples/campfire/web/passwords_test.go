@@ -163,11 +163,11 @@ func checkResetRejection(t *testing.T, client *webtest.Session, db *sql.DB, path
 	t.Helper()
 	const prefix = "/session/password_resets/"
 	client.Get(prefix+"invalid", 302)
-	if _, err := db.Exec("UPDATE users SET status='deactivated'"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE users SET status='deactivated'"); err != nil {
 		t.Fatal(err)
 	}
 	client.Get(path, 302)
-	if _, err := db.Exec("UPDATE users SET status='active'"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE users SET status='active'"); err != nil {
 		t.Fatal(err)
 	}
 	csrf := client.GetToken(path)
@@ -208,11 +208,15 @@ func TestResetAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, change := range []string{"status='banned'", "status='deactivated'", "status='active',role='bot'"} {
+	for _, change := range []string{
+		"UPDATE users SET status='banned'",
+		"UPDATE users SET status='deactivated'",
+		"UPDATE users SET status='active',role='bot'",
+	} {
 		const sidebar = "/users/me/sidebar"
 		browser := signedIn(t, app, token)
 		browser.Get(sidebar, 200)
-		if _, err := db.Exec("UPDATE users SET " + change); err != nil {
+		if _, err := db.ExecContext(ctx, change); err != nil {
 			t.Fatal(err)
 		}
 		if got := browser.Get(sidebar, 302).Header().Get("Location"); got != "/session/new?return_to="+url.QueryEscape(sidebar) {
@@ -224,12 +228,12 @@ func TestResetAccess(t *testing.T) {
 		if err := accounts.RequestReset(ctx, db, "ada@example.org"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Exec("UPDATE users SET status='active',role='member'"); err != nil {
+		if _, err := db.ExecContext(t.Context(), "UPDATE users SET status='active',role='member'"); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var count int
-	if err := db.QueryRow("SELECT count(*) FROM grail_jobs_pending").Scan(&count); err != nil || count != 0 {
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM grail_jobs_pending").Scan(&count); err != nil || count != 0 {
 		t.Fatal(count, err)
 	}
 	for i, address := range []string{"ada@example.org", " ADA@example.org ", "ada@example.org", "Ada@example.org"} {
@@ -240,7 +244,7 @@ func TestResetAccess(t *testing.T) {
 			t.Fatal(notice)
 		}
 	}
-	if err := db.QueryRow("SELECT count(*) FROM grail_jobs_pending").Scan(&count); err != nil || count != 3 {
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM grail_jobs_pending").Scan(&count); err != nil || count != 3 {
 		t.Fatal(count, err)
 	}
 	// The four requests above and password submissions share an IP limit.

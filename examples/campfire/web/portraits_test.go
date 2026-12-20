@@ -3,6 +3,7 @@ package web_test
 import (
 	"bytes"
 	"html"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -32,9 +33,9 @@ func TestPortrait(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Hi','a',1);
- INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'Bravo',1)`); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Hi','a',1);
+ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'Bravo',1)`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	app, err := web.Routes(db)
 	if err != nil {
@@ -84,7 +85,7 @@ func TestPortrait(t *testing.T) {
 			t.Fatal(res.Header())
 		}
 		request := func() *http.Request {
-			req := httptest.NewRequest("GET", path, nil)
+			req := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 			req.Header.Set("If-None-Match", tag)
 			return req
 		}
@@ -105,14 +106,14 @@ func TestPortrait(t *testing.T) {
 	}
 	revalidate := func(status int) []byte {
 		t.Helper()
-		req := httptest.NewRequest("GET", old, nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", old, nil)
 		req.Header.Set("If-None-Match", h.Get("ETag"))
 		return client.Do(req, status).Body.Bytes()
 	}
 	update := func(edit accounts.ProfileEdit) {
 		t.Helper()
-		if _, err := accounts.UpdateProfile(ctx, db, 1, token, edit); err != nil {
-			t.Fatal(err)
+		if _, updateProfileErr := accounts.UpdateProfile(ctx, db, 1, token, edit); updateProfileErr != nil {
+			t.Fatal(updateProfileErr)
 		}
 	}
 	name := "Éda <Grace> O'Neil"
@@ -122,9 +123,9 @@ func TestPortrait(t *testing.T) {
 	}
 	var previous string
 	for _, file := range []string{"assets/campfire-icon.png", "assets/app-icon-192.png"} {
-		data, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
+		data, readFileErr := fs.ReadFile(os.DirFS("."), file)
+		if readFileErr != nil {
+			t.Fatal(readFileErr)
 		}
 		update(accounts.ProfileEdit{Avatar: data})
 		current := link()
@@ -143,9 +144,9 @@ func TestPortrait(t *testing.T) {
 		t.Fatal("missing fallback")
 	}
 
-	if _, err := db.ExecContext(ctx, `INSERT INTO users(name,email_address,password_digest,role) VALUES('Bot','bot@example.org','x','bot');
- UPDATE boosts SET booster_id=2`); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, `INSERT INTO users(name,email_address,password_digest,role) VALUES('Bot','bot@example.org','x','bot');
+ UPDATE boosts SET booster_id=2`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	bot, err := os.ReadFile("assets/default-bot-avatar.svg")
 	if err != nil || !bytes.Equal(checkPrivate(link()).Body.Bytes(), bot) {

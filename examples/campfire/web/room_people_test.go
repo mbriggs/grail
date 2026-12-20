@@ -31,7 +31,7 @@ func TestBrowserRestartPing(t *testing.T) {
 		t.Fatal(worked, err)
 	}
 	var old, members, messages int
-	err := db.QueryRow(`SELECT (SELECT count(*) FROM rooms WHERE id=2),
+	err := db.QueryRowContext(t.Context(), `SELECT (SELECT count(*) FROM rooms WHERE id=2),
  (SELECT count(*) FROM memberships WHERE room_id=3),
  (SELECT count(*) FROM messages WHERE room_id=3)`).Scan(&old, &members, &messages)
 	if err != nil || old != 0 || members != 2 || messages != 1 {
@@ -107,7 +107,7 @@ func TestRoomSuggestionPages(t *testing.T) {
 		addPerson(t, db, "Straße", i)
 	}
 	// Include one banned member and leave the last person outside the room.
-	if _, err := db.Exec(`INSERT INTO memberships(room_id,user_id) SELECT 1,id FROM users WHERE id BETWEEN 3 AND 25;
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO memberships(room_id,user_id) SELECT 1,id FROM users WHERE id BETWEEN 3 AND 25;
  UPDATE users SET status='banned' WHERE id=25`); err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestRoomSuggestionPages(t *testing.T) {
 	const next = "/autocompletable/users.json?filter=STRASSE&page=2&query=ignored&room_id=1"
 	id := int64(3)
 	for _, url := range []string{path, next} {
-		req := httptest.NewRequest("GET", url, nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", url, nil)
 		req.Header.Set("Accept", "text/html")
 		res := client.Do(req, 200)
 		if strings.Contains(strings.Join(res.Header().Values("Vary"), ","), "Accept") {
@@ -146,7 +146,7 @@ func TestRoomSuggestionPages(t *testing.T) {
 			id++
 		}
 	}
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	client.Get(next, 404)
@@ -171,7 +171,7 @@ func TestPingSuggestions(t *testing.T) {
 	}
 	getJSON := func(query string, status int) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest("GET", path+"?"+query, nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", path+"?"+query, nil)
 		r.Header.Set("Accept", "application/json")
 		return s.Do(r, status)
 	}
@@ -185,7 +185,7 @@ func TestPingSuggestions(t *testing.T) {
 	if strings.Count(second.Body.String(), "<lexxy-prompt-item ") != 1 || second.Header().Get("X-Total-Count") != "" {
 		t.Fatal(second.Header(), second.Body)
 	}
-	refuse := httptest.NewRequest("GET", path, nil)
+	refuse := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 	refuse.Header.Set("Accept", "image/png")
 	s.Do(refuse, 406)
 	getJSON("room_id=%ZZ", 400)
@@ -236,7 +236,7 @@ func TestPingSuggestions(t *testing.T) {
 			}
 		}
 	}
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	getJSON("room_id=1", 404)
@@ -251,7 +251,7 @@ func TestSidebarPings(t *testing.T) {
 	for i := range 24 {
 		addPerson(t, db, fmt.Sprintf("Visitor %d", i), i)
 	}
-	if _, err := db.Exec("UPDATE users SET role='bot' WHERE id=3; UPDATE users SET status='banned' WHERE id=4; UPDATE users SET status='deactivated' WHERE id=5"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE users SET role='bot' WHERE id=3; UPDATE users SET status='banned' WHERE id=4; UPDATE users SET status='deactivated' WHERE id=5"); err != nil {
 		t.Fatal(err)
 	}
 	app, err := web.Routes(db)
@@ -317,12 +317,12 @@ func TestSidebarRevalidation(t *testing.T) {
 	post(pair)
 	post(1)
 	// Give the self conversation a newer timestamp without relying on sleeps.
-	if _, err := db.Exec("UPDATE rooms SET updated_at=id"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE rooms SET updated_at=id"); err != nil {
 		t.Fatal(err)
 	}
 	check := func(tag string, ids ...int64) string {
 		t.Helper()
-		r := httptest.NewRequest("GET", "/users/me/sidebar", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/users/me/sidebar", nil)
 		r.Header.Set("If-None-Match", tag)
 		page := client.Do(r, 200)
 		body := page.Body.String()

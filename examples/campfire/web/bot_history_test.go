@@ -34,7 +34,7 @@ func TestBotHistory(t *testing.T) {
 	path := "/rooms/1/" + bot.Key() + "/messages"
 	get := func(path string, header bool, code int) *httptest.ResponseRecorder {
 		t.Helper()
-		req := httptest.NewRequest("GET", path, nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 		if header {
 			req.Header.Set("Authorization", "Bearer "+bot.Key())
 		}
@@ -55,7 +55,7 @@ func TestBotHistory(t *testing.T) {
 	if empty.Body.String() != "[]\n" || empty.Header().Get("X-Total-Count") != "0" || empty.Header().Get("Link") != "" {
 		t.Fatal(empty.Body.String(), empty.Header())
 	}
-	_, err = db.Exec(`WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<82)
+	_, err = db.ExecContext(t.Context(), `WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n WHERE x<82)
  INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) SELECT 1,3,'<strong>Hi</strong>','private-'||x,1234567 FROM n;
  INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(2,1,'other room','other',100);`)
 	if err != nil {
@@ -86,8 +86,8 @@ func TestBotHistory(t *testing.T) {
 			Room struct{ ID int64 }
 			URL  string
 		}
-		if err := json.Unmarshal(w.Body.Bytes(), &posts); err != nil || len(posts) != last-first+1 {
-			t.Fatal(len(posts), err)
+		if decodeErr := json.Unmarshal(w.Body.Bytes(), &posts); decodeErr != nil || len(posts) != last-first+1 {
+			t.Fatal(len(posts), decodeErr)
 		}
 		if strings.Contains(w.Body.String(), "private-") || strings.Contains(w.Body.String(), bot.Token) {
 			t.Fatal("private fields in response")
@@ -117,13 +117,13 @@ func TestBotHistory(t *testing.T) {
 		t.Fatal("malformed bot credential reached the login redirect")
 	}
 	// Edits by other writers need not touch the message timestamp.
-	if _, err := db.Exec(`UPDATE messages SET body='Edited by another writer' WHERE id=82;
- UPDATE users SET name='New bot name' WHERE id=3`); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), `UPDATE messages SET body='Edited by another writer' WHERE id=82;
+ UPDATE users SET name='New bot name' WHERE id=3`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	for _, host := range []string{origin, "https://another.example:8443", origin} {
 		session := webtest.New(t, app, host)
-		req := httptest.NewRequest("GET", api, nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", api, nil)
 		req.Header.Set("Authorization", "Bearer "+bot.Key())
 		w := session.Do(req, 200)
 		var rows []struct {
@@ -134,8 +134,8 @@ func TestBotHistory(t *testing.T) {
 				Avatar string `json:"avatar_url"`
 			}
 		}
-		if err := json.Unmarshal(w.Body.Bytes(), &rows); err != nil || len(rows) != 40 {
-			t.Fatal(len(rows), err)
+		if decodeErr := json.Unmarshal(w.Body.Bytes(), &rows); decodeErr != nil || len(rows) != 40 {
+			t.Fatal(len(rows), decodeErr)
 		}
 		last := rows[len(rows)-1]
 		if last.Body.HTML != "Edited by another writer" || last.Creator.Name != "New bot name" || last.URL != host+"/rooms/1/messages/82" || !strings.HasPrefix(last.Creator.Avatar, host+"/") {
@@ -147,16 +147,16 @@ func TestBotHistory(t *testing.T) {
 	}
 	// Follow the advertised cursor after a newer post and a backdated
 	// import arrive. IDs alone cannot order these messages.
-	if _, err := db.Exec(`INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
- VALUES(84,1,3,'import','import',100),(85,1,3,'live','live',2000000)`); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), `INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
+ VALUES(84,1,3,'import','import',100),(85,1,3,'live','live',2000000)`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	checkPage := func(query string, want ...int) {
 		t.Helper()
 		w := get(api+query, true, 200)
 		var rows []struct{ ID int }
-		if err := json.Unmarshal(w.Body.Bytes(), &rows); err != nil || len(rows) != len(want) || w.Header().Get("X-Total-Count") != "84" {
-			t.Fatal(rows, w.Header().Get("X-Total-Count"), err)
+		if decodeErr := json.Unmarshal(w.Body.Bytes(), &rows); decodeErr != nil || len(rows) != len(want) || w.Header().Get("X-Total-Count") != "84" {
+			t.Fatal(rows, w.Header().Get("X-Total-Count"), decodeErr)
 		}
 		for i, id := range want {
 			if rows[i].ID != id {
@@ -166,13 +166,13 @@ func TestBotHistory(t *testing.T) {
 	}
 	checkPage("?before=3", 84, 1, 2)
 	checkPage("?after=81", 82, 85)
-	if _, err := db.Exec("DELETE FROM messages WHERE id=43"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "DELETE FROM messages WHERE id=43"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	get(api+"?before=43", true, 404)
 	get(api+"?after=43", true, 404)
-	if err := accounts.ResetBotKey(ctx, db, 1, 3); err != nil {
-		t.Fatal(err)
+	if resetBotKeyErr := accounts.ResetBotKey(ctx, db, 1, 3); resetBotKeyErr != nil {
+		t.Fatal(resetBotKeyErr)
 	}
 	get(api, true, 302)
 	get(path, false, 302)
@@ -181,7 +181,7 @@ func TestBotHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	get(api, true, 200)
-	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=3"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE room_id=1 AND user_id=3"); err != nil {
 		t.Fatal(err)
 	}
 	get(api, true, 404)
