@@ -40,7 +40,7 @@ func TestVerifierDigestRotation(t *testing.T) {
 	for _, token := range []string{legacy, next} {
 		value, rotated, err := v.VerifyWithRotation(token)
 		if value != "rooms" || rotated != (token == legacy) || err != nil {
-			t.Fatal(value, rotated, err)
+			t.Fatalf("signed rotation: legacy=%t, rotated=%t, err=%v", token == legacy, rotated, err)
 		}
 	}
 	for _, bad := range []string{legacy + "x", legacy + "--", next[:54], next[:len(next)-1], strings.ToUpper(legacy), "--" + legacy} {

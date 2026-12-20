@@ -65,7 +65,7 @@ func TestEncryption(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got, rotated, err := both.DecryptWithRotation(first); err != nil || !rotated || got != text {
-		t.Fatal(got, err)
+		t.Fatalf("previous encryption key: rotated=%t, value matched=%t, err=%v", rotated, got == text, err)
 	}
 	if _, err := next.Decrypt(first); !errtree.Exact(err, ErrInvalid) {
 		t.Fatal(err)
