@@ -38,7 +38,8 @@ func (e photoEditor) reserveRemote(w http.ResponseWriter, r *http.Request, edit 
 		return
 	}
 	req.ContentLength = upload.Size
-	headers := map[string]string{"Content-Type": upload.Media, "If-None-Match": "*", "x-amz-checksum-sha256": base64.StdEncoding.EncodeToString(upload.Digest[:])}
+	req.Header.Set("Content-Type", upload.Media)
+	headers := map[string]string{"If-None-Match": "*", "X-Amz-Checksum-Sha256": base64.StdEncoding.EncodeToString(upload.Digest[:])}
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
@@ -53,13 +54,7 @@ func (e photoEditor) reserveRemote(w http.ResponseWriter, r *http.Request, edit 
 		web.Failure(w, r, err)
 		return
 	}
-	w.Header().Set("Cache-Control", "no-store")
-	response := web.RenderJSON(map[string]any{
-		"signed_id":     token,
-		"verify":        true,
-		"direct_upload": map[string]any{"url": url, "headers": headers},
-	}, http.StatusOK)
-	if err := response(w); err != nil {
+	if err := upload.Respond(w, token, url, storage.UploadOptions{Headers: headers, Verify: true}); err != nil {
 		report.Send(ctx, err, report.Options{Source: "photo.reservation", Unhandled: true})
 	}
 }

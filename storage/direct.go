@@ -9,6 +9,8 @@ import (
 	"mime"
 	"net/http"
 	"strings"
+
+	"golang.org/x/net/http/httpguts"
 )
 
 // DirectUpload describes the exact bytes a signed PUT may publish.
@@ -47,10 +49,8 @@ func ParseDirectUpload(data []byte, limit int64) (DirectUpload, error) {
 	if b.Size < 1 || b.Size > limit || strings.TrimSpace(b.Media) != b.Media {
 		return DirectUpload{}, ErrInvalidUpload
 	}
-	for _, c := range b.Media {
-		if c < ' ' || c > '~' {
-			return DirectUpload{}, ErrInvalidUpload
-		}
+	if !visibleASCII(b.Media) {
+		return DirectUpload{}, ErrInvalidUpload
 	}
 	if media, _, err := mime.ParseMediaType(b.Media); err != nil || !strings.Contains(media, "/") {
 		return DirectUpload{}, ErrInvalidUpload
@@ -62,15 +62,68 @@ func ParseDirectUpload(data []byte, limit int64) (DirectUpload, error) {
 	return DirectUpload{Filename: Filename(b.Filename), Media: b.Media, Size: b.Size, Digest: [sha256.Size]byte(digest)}, nil
 }
 
+// UploadOptions describes a browser PUT to a signed URL. Headers must be
+// safe to disclose to the browser. Verify tells a cooperating client to
+// request independent server verification after the PUT.
+type UploadOptions struct {
+	Headers map[string]string
+	Verify  bool
+}
+
 // Respond returns the upload URL and a separate signed attachment ID
 // to activestorage.js. Both values must be issued by the application.
-func (u DirectUpload) Respond(w http.ResponseWriter, signedID, putURL string) error {
+// It accepts at most one set of additional PUT headers and verification options.
+func (u DirectUpload) Respond(w http.ResponseWriter, signedID, putURL string, options ...UploadOptions) error {
+	var opts UploadOptions
+	switch len(options) {
+	case 0:
+	case 1:
+		opts = options[0]
+	default:
+		return ErrInvalidUpload
+	}
+	headers, err := u.putHeaders(opts.Headers)
+	if err != nil {
+		return err
+	}
+	body := map[string]any{
+		"signed_id":     signedID,
+		"direct_upload": map[string]any{"url": putURL, "headers": headers},
+	}
+	if opts.Verify {
+		body["verify"] = true
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
-	return json.MarshalEncode(jsontext.NewEncoder(w, jsontext.EscapeForHTML(true)), map[string]any{
-		"signed_id":     signedID,
-		"direct_upload": map[string]any{"url": putURL, "headers": map[string]string{"Content-Type": u.Media}},
-	})
+	return json.MarshalEncode(jsontext.NewEncoder(w, jsontext.EscapeForHTML(true)), body)
+}
+
+func (u DirectUpload) putHeaders(extra map[string]string) (map[string]string, error) {
+	headers := map[string]string{"Content-Type": u.Media}
+	for name, value := range extra {
+		if !httpguts.ValidHeaderFieldName(name) || value != strings.TrimSpace(value) || !visibleASCII(value) {
+			return nil, ErrInvalidUpload
+		}
+		key := http.CanonicalHeaderKey(name)
+		switch key {
+		case "Authorization", "Cookie", "Proxy-Authorization", "Host", "Content-Length", "Transfer-Encoding":
+			return nil, ErrInvalidUpload
+		}
+		if _, duplicate := headers[key]; duplicate {
+			return nil, ErrInvalidUpload
+		}
+		headers[key] = value
+	}
+	return headers, nil
+}
+
+func visibleASCII(value string) bool {
+	for _, c := range value {
+		if c < ' ' || c > '~' {
+			return false
+		}
+	}
+	return true
 }
 
 // Accepts checks PUT headers after signature verification. Bound the body

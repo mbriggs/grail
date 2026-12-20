@@ -188,7 +188,13 @@ separate attachment grant and escape it when rendering HTML.
    `storage.DirectUpload` together for a short-lived PUT. Separately sign
    the key, editor identity, target record and expected version for
    attachment. Return `upload.Respond(w, signedID, putURL)` to the browser.
-   A write error here can leave an unused reservation for cleanup.
+   For a presigned PUT, include the same browser-safe headers that the
+   signer used. Grail supplies `Content-Type` from the upload. The
+   [gallery](../examples/sqlite/gallery_bucket.go) passes
+   `storage.UploadOptions{Headers: headers, Verify: true}` as the final
+   argument. Its browser code requests server verification before attaching
+   the result. Pass only headers intended for the browser. A response
+   failure can leave an unused reservation for cleanup.
 3. On PUT, verify the signature, expiry and key first. Reject a request
    unless `upload.Accepts(r)` matches the method, length and single media
    type. Stage at most `upload.Size+1` bytes. Check the actual size,
@@ -202,5 +208,5 @@ separate attachment grant and escape it when rendering HTML.
 
 [Local publication and sweep](../examples/sqlite/photos.go) use a rooted
 directory, hard links and SQLite's writer lock. Campfire stores the
-bytes in PostgreSQL and rolls them back with the message. Neither
+bytes in SQLite and rolls them back with the message. Neither
 workflow requires a global blob table.
