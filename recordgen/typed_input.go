@@ -13,8 +13,8 @@ import (
 // declaration order, even when several bindings refer to the same struct.
 type queryBinding struct {
 	name  string
-	index int
 	field SQLField
+	index int
 }
 
 func (b queryBinding) argument(q *namedQuery) SQLField {
