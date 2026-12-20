@@ -34,6 +34,7 @@ machine and require sign-in for edits. The blog uses port 3000.
 
 The tutorial uses [SQLite](examples/guides/web/content/getting-started.md).
 Tests create temporary databases.
+The generated server opens an existing file with [sqlite.Open](record/sqlite/README.md).
 
 [PostgreSQL](examples/guides/web/content/migrations.md) uses separate
 development and test databases. Install matching client tools and use
