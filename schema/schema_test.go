@@ -101,14 +101,15 @@ func TestInspect(t *testing.T) {
 		pgx.QueryExecModeDescribeExec, pgx.QueryExecModeExec, pgx.QueryExecModeSimpleProtocol,
 	} {
 		t.Run(mode.String(), func(t *testing.T) {
+			modeCtx := t.Context()
 			cfg := conn.Config()
 			cfg.DefaultQueryExecMode = mode
-			c, err := pgx.ConnectConfig(ctx, cfg)
+			c, err := pgx.ConnectConfig(modeCtx, cfg)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer testcases.CloseContext(t, c)
-			got, err := schema.Inspect(ctx, c, ns)
+			got, err := schema.Inspect(modeCtx, c, ns)
 			if err != nil {
 				t.Fatal(err)
 			}

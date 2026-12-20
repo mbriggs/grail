@@ -253,7 +253,7 @@ func TestSubmissionPrecision(t *testing.T) {
 		t.Run(delta.String(), func(t *testing.T) {
 			tx, err := db.Begin(ctx)
 			check(t, err)
-			defer testdb.Rollback(t, tx)
+			defer testdb.RollbackContext(ctx, t, tx)
 			at := base.Add(delta).In(time.FixedZone("local", 3661))
 			key := Concurrency{Key: "shared", Duration: delta}
 			opts := Options{At: at, Concurrency: key}

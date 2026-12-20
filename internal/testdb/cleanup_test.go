@@ -24,8 +24,11 @@ func (r *cleanupResult) Errorf(format string, args ...any) {
 
 type cleanupTx struct {
 	pgx.Tx
-	err error
+	err   error
+	trace string
 }
+
+type cleanupTrace struct{}
 
 func (tx cleanupTx) Rollback(ctx context.Context) error {
 	return tx.Close(ctx)
@@ -34,6 +37,9 @@ func (tx cleanupTx) Rollback(ctx context.Context) error {
 func (tx cleanupTx) Close(ctx context.Context) error {
 	if _, bounded := ctx.Deadline(); !bounded || ctx.Err() != nil {
 		return errors.New("expected a live, bounded cleanup context")
+	}
+	if tx.trace != "" && ctx.Value(cleanupTrace{}) != tx.trace {
+		return errors.New("lost operation trace during rollback")
 	}
 	return tx.err
 }
@@ -54,6 +60,10 @@ func TestCleanupErrors(t *testing.T) {
 	}
 	testcases.Close(result, failedClose{problem})
 	check(true)
+	operation, cancel := context.WithCancel(context.WithValue(t.Context(), cleanupTrace{}, "request"))
+	cancel()
+	RollbackContext(operation, result, cleanupTx{trace: "request"})
+	check(false)
 	for _, fail := range []bool{false, true} {
 		var lost error
 		if fail {

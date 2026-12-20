@@ -27,7 +27,7 @@ func TestPauseBoundaries(t *testing.T) {
 		runCase(fmt.Sprintf("%05b", mask), func(t *testing.T) {
 			tx, err := db.Begin(ctx)
 			check(t, err)
-			defer testdb.Rollback(t, tx)
+			defer testdb.RollbackContext(ctx, t, tx)
 			ctx, events := captureEvents(t)
 			const q Queue[int] = "pages"
 			check(t, q.Enqueue(ctx, tx, 1))

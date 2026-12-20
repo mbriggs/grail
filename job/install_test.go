@@ -26,12 +26,12 @@ func TestPollDueUpgrade(t *testing.T) {
 	upgradeCycle(t, db, func() {
 		lock, err := db.Begin(ctx)
 		check(t, err)
-		defer testdb.Rollback(t, lock)
+		defer testdb.RollbackContext(ctx, t, lock)
 		_, err = lock.Exec(ctx, "SELECT id FROM grail_jobs.pending WHERE priority=-2 FOR UPDATE")
 		check(t, err)
 		tx, err := db.Begin(ctx)
 		check(t, err)
-		defer testdb.Rollback(t, tx)
+		defer testdb.RollbackContext(ctx, t, tx)
 		_, err = tx.Exec(ctx, "SET LOCAL statement_timeout='3s'")
 		check(t, err)
 		for _, want := range []int{2, 1} {

@@ -35,7 +35,7 @@ func TestExpiryContention(t *testing.T) {
 		t.Run(lock.name, func(t *testing.T) {
 			locker, err := db.Begin(ctx)
 			check(t, err)
-			defer testdb.Rollback(t, locker)
+			defer testdb.RollbackContext(ctx, t, locker)
 			tag, err := locker.Exec(ctx, lock.query+" FOR UPDATE", keys[0])
 			check(t, err)
 			if tag.RowsAffected() != 1 {

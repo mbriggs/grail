@@ -16,7 +16,14 @@ import (
 // Rollback unwinds a PostgreSQL transaction unless it already ended.
 func Rollback(t testing.TB, tx pgx.Tx) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
+	RollbackContext(t.Context(), t, tx)
+}
+
+// RollbackContext retains the caller's tracing values and gives cleanup
+// its own deadline even if the operation timed out.
+func RollbackContext(ctx context.Context, t testing.TB, tx pgx.Tx) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	if err := tx.Rollback(ctx); err != nil && !(errtree.Single(err, nil) && errors.Is(err, pgx.ErrTxClosed)) {
 		t.Errorf("rollback: %v", err)

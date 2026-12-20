@@ -315,7 +315,7 @@ func failureLockHandoff(t *testing.T, ctx context.Context, db *pgxpool.Pool, adm
 	}
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer testdb.Rollback(t, tx)
+	defer testdb.RollbackContext(ctx, t, tx)
 	n, err := first(ctx, tx, ids...)
 	check(t, err)
 	if n != int64(len(ids)) {
