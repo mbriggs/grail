@@ -7,6 +7,8 @@ import (
 	"slices"
 
 	"github.com/mbriggs/grail/arel"
+
+	"github.com/mbriggs/grail/internal/catalogsql"
 )
 
 // Row holds assignments for one input row. The column order may vary across rows.
@@ -70,7 +72,7 @@ func (s StoreFor[T, D]) conflict(m arel.Mutation[*T], name string, target Target
 			if idx.Constraint != "" {
 				return m.OnConstraint(idx.Constraint), idx.Columns, nil
 			}
-			return m.OnConflictSQL(idx.Dialect, idx.TargetSQL), idx.Columns, nil
+			return m.OnConflictSQL(idx.Dialect, catalogsql.Trusted(idx.TargetSQL)), idx.Columns, nil
 		}
 		return m, nil, fmt.Errorf("%s: no usable unique index named %q", s.table, name)
 	}

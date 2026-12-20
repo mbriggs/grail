@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+
+	"github.com/mbriggs/grail/internal/catalogsql"
 )
 
 // Target identifies a column in an INSERT list or conflict target.
@@ -189,9 +191,10 @@ func (m Mutation[T]) OnConflict(cols ...Target[T]) Mutation[T] {
 // OnConflictSQL uses the native inference clause of a trusted catalog index,
 // including the key list in parentheses and any WHERE predicate. Never pass
 // application input or a bare index name here.
-func (m Mutation[T]) OnConflictSQL(dialect Dialect, target string) Mutation[T] {
+func (m Mutation[T]) OnConflictSQL(dialect Dialect, target catalogsql.Target) Mutation[T] {
 	m.core = m.core.onConflict(nil)
-	m.core.indexSQL = &target
+	sql := target.SQL()
+	m.core.indexSQL = &sql
 	m.core.indexDialect = dialect
 	return m
 }

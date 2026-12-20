@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
+
+	"github.com/mbriggs/grail/internal/catalogsql"
 )
 
 func TestWriteBounds(t *testing.T) {
@@ -137,7 +139,7 @@ func TestTupleBounds(t *testing.T) {
 
 func TestNativeConflictTarget(t *testing.T) {
 	base := arel.Insert[item]("", "items").Values(title.Set("A"), score.Set(3))
-	target := base.OnConflictSQL(arel.SQLite, "(lower(title)) WHERE score > 0").Set(score.SetExpr(score.Excluded()))
+	target := base.OnConflictSQL(arel.SQLite, catalogsql.Trusted("(lower(title)) WHERE score > 0")).Set(score.SetExpr(score.Excluded()))
 	sql, args, err := target.BuildFor(arel.SQLite)
 	if err != nil || len(args) != 2 || !strings.Contains(sql, "ON CONFLICT (lower(title)) WHERE score > 0 DO UPDATE SET") {
 		t.Fatal(sql, args, err)
@@ -148,7 +150,7 @@ func TestNativeConflictTarget(t *testing.T) {
 	if _, _, err := target.ConflictWhere(score.Gt(2)).BuildFor(arel.SQLite); err == nil {
 		t.Fatal("extra predicate")
 	}
-	if _, _, err := base.OnConflictSQL(arel.PostgreSQL, "").Build(); err == nil {
+	if _, _, err := base.OnConflictSQL(arel.PostgreSQL, catalogsql.Trusted("")).Build(); err == nil {
 		t.Fatal("empty index")
 	}
 	for _, m := range []arel.Mutation[item]{target.OnConstraint("items_unique"), target.OnConflict(title)} {
