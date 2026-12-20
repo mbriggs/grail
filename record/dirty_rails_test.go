@@ -8,14 +8,12 @@ import (
 	"net"
 	"net/netip"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record"
@@ -98,8 +96,7 @@ func TestRailsDirty(t *testing.T) {
 	}
 	if os.Getenv("GRAIL_RAILS_ROOT") != "" {
 		root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-		//nolint:gosec // The reference checkout supplies load paths for a fixed Ruby script.
-		cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-ractive_model", "-rjson", "-e", `
+		cmd := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-ractive_model", "-rjson", "-e", `
 class Item
   include ActiveModel::Dirty
   define_attribute_methods :stock, :name

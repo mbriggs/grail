@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
-	"os/exec"
 	"testing"
 	"time"
 
@@ -96,7 +95,7 @@ func TestBrowserPushDelivery(t *testing.T) {
 	})
 	provider := httptest.NewServer(mux)
 	defer provider.Close()
-	cmd := exec.CommandContext(ctx, "node", "testdata/delivery.mjs", server.URL, provider.URL, ada, pat)
+	cmd := testcases.Node(ctx, "testdata/delivery.mjs", server.URL, provider.URL, ada, pat)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}

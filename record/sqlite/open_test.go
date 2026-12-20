@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"os"
-	osexec "os/exec"
 	"path/filepath"
 	"testing"
 	"testing/synctest"
@@ -239,7 +238,7 @@ func TestCheckpointProcess(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
-	cmd := osexec.CommandContext(ctx, os.Args[0], "-test.run=^TestCheckpointProcess$")
+	cmd := testcases.Reexec(ctx, "-test.run=^TestCheckpointProcess$")
 	cmd.Env = append(os.Environ(), key+"="+path)
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, output)

@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -301,7 +300,7 @@ func TestRailsArchive(t *testing.T) {
 		t.Fatal(err)
 	}
 	args := []string{"-I" + root + "/activesupport/lib", "-I" + root + "/actionpack/lib", "-I" + root + "/activestorage/lib", script, server.URL}
-	cmd := exec.CommandContext(t.Context(), "ruby", append(args, keys...)...)
+	cmd := testcases.Ruby(t.Context(), append(args, keys...)...)
 	cmd.Dir = dir
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))

@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"net/mail"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -67,7 +66,7 @@ func TestRailsRelay(t *testing.T) {
 		post("secret", mime, source)
 		post("secret", mime, source)
 	}
-	cmd := exec.CommandContext(ctx, "ruby", append(railsMailboxArgs(root), "testdata/relay.rb")...)
+	cmd := testcases.Ruby(ctx, append(railsMailboxArgs(root), "testdata/relay.rb")...)
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
 	data, err := json.Marshal(input)
 	if err != nil {

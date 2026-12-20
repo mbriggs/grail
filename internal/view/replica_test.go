@@ -5,7 +5,6 @@ import (
 	"errors"
 	"html/template"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -78,7 +77,7 @@ func TestFragmentReplicas(t *testing.T) {
 	if store.writes != 2 {
 		t.Fatal(store.writes)
 	}
-	cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.v", "-test.run=^TestFragmentReplicas$")
+	cmd := testcases.Reexec(t.Context(), "-test.v", "-test.run=^TestFragmentReplicas$")
 	cmd.Env = append(os.Environ(), env+"="+path)
 	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "--- PASS: TestFragmentReplicas ") {
 		t.Fatalf("%v: %s", err, out)

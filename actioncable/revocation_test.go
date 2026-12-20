@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"testing"
 	"time"
 
@@ -85,7 +84,7 @@ func TestBrowserStreamRevocation(t *testing.T) {
 	if _, err := lock.Exec(ctx, "LOCK TABLE captions IN ACCESS EXCLUSIVE MODE"); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, "node", "testdata/revocation.mjs", site.URL)
+	cmd := testcases.Node(ctx, "testdata/revocation.mjs", site.URL)
 	output := make(chan error, 1)
 	go func() {
 		result, err := cmd.CombinedOutput()

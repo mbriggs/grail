@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -264,7 +263,7 @@ Dir.mktmpdir do |root|
   end
 end`
 	data := samplePNG(t, 32)
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-I"+root+"/activestorage/lib", "-e", ruby)
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-I"+root+"/activestorage/lib", "-e", ruby)
 	cmd.Stdin = bytes.NewReader(data)
 	out, err := cmd.CombinedOutput()
 	var parts [][]byte

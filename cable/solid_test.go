@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -43,8 +42,7 @@ func TestSolidCableDrain(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	db := testdb.Postgres(t, cable.Migrations())
-	cmd := exec.CommandContext(ctx, "ruby",
-		"-I"+filepath.Join(solid, "lib"), "-I"+filepath.Join(solid, "app/models"),
+	cmd := testcases.Ruby(ctx, "-I"+filepath.Join(solid, "lib"), "-I"+filepath.Join(solid, "app/models"),
 		"-I"+filepath.Join(rails, "activesupport/lib"), "-I"+filepath.Join(rails, "activemodel/lib"),
 		"-I"+filepath.Join(rails, "activerecord/lib"), "-I"+filepath.Join(rails, "actioncable/lib"),
 		"testdata/solid_cable.rb")

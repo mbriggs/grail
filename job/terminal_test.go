@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -97,7 +96,7 @@ func TestRailsRuleHandlers(t *testing.T) {
 	t.Parallel()
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	trace := runRuleHandlers(t)
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
+	cmd := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
 require "active_job"
 require "globalid"
 require "active_support/error_reporter"

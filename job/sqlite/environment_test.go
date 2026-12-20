@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -217,7 +216,7 @@ func TestEnvironmentUpgrade(t *testing.T) {
 
 func TestRailsEnvironment(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
+	cmd := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
 require "active_job"
 require "globalid"
 ActiveJob::Base.logger = nil

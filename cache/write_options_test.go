@@ -2,7 +2,6 @@ package cache_test
 
 import (
 	"context"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +14,7 @@ import (
 func TestLiveRailsWriteOptions(t *testing.T) {
 	t.Parallel()
 	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
-	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+lib, "-e", `
+	out, err := testcases.Ruby(t.Context(), "-I"+lib, "-e", `
 require "active_support"
 require "active_support/cache"
 require "active_support/cache/memory_store"

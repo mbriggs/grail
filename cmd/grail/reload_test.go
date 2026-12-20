@@ -7,11 +7,12 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestDevelopmentReload(t *testing.T) {
@@ -35,8 +36,7 @@ func TestDevelopmentReload(t *testing.T) {
 	write("jobs/main.go", serverFixture)
 	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
 	defer cancel()
-	//nolint:gosec // Relaunch this test binary with a fixed test selector.
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestDevelopmentReload$")
+	cmd := testcases.Reexec(ctx, "-test.run=^TestDevelopmentReload$")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GRAIL_RELOAD_FIXTURE=1", "GRAIL_ENV=development", "GOWORK=off", "GRAIL_ADDR=")
 	out, err := cmd.StdoutPipe()

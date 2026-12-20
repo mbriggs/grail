@@ -89,7 +89,7 @@ func releaseProxy(t *testing.T, root string, versions ...string) string {
 		must(z.Close())
 		must(f.Close())
 	}
-	cache, err := exec.CommandContext(t.Context(), "go", "env", "GOMODCACHE").Output()
+	cache, err := testcases.GoCommand(t.Context(), "env", "GOMODCACHE").Output()
 	must(err)
 	fileURL := func(path string) string { return (&url.URL{Scheme: "file", Path: filepath.ToSlash(path)}).String() }
 	return fileURL(filepath.Join(root, "proxy")) + "," + fileURL(filepath.Join(strings.TrimSpace(string(cache)), "cache/download"))

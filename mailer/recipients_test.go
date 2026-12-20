@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/mail"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -115,7 +114,7 @@ func railsMailerArgs(t *testing.T) []string {
 }
 
 func TestRailsRecipients(t *testing.T) {
-	cmd := exec.CommandContext(t.Context(), "ruby", append(railsMailerArgs(t), "-e", `
+	cmd := testcases.Ruby(t.Context(), append(railsMailerArgs(t), "-e", `
 require "action_mailer"
 require "json"
 class DeskMailer < ActionMailer::Base
@@ -184,7 +183,7 @@ func TestRailsFoldedSubject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", append(railsMailerArgs(t), "-e", `
+	cmd := testcases.Ruby(t.Context(), append(railsMailerArgs(t), "-e", `
 require "action_mailer"
 require "mail"
 print Mail.read_from_string(STDIN.read).subject

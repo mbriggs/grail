@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -312,7 +311,7 @@ end)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "actionpack/lib"), "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "actionview/lib"), "-e", ruby)
+	cmd := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "actionpack/lib"), "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "actionview/lib"), "-e", ruby)
 	cmd.Stdin = bytes.NewReader(data)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr

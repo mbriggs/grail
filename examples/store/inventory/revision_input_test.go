@@ -6,7 +6,6 @@ import (
 	"errors"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -100,8 +99,7 @@ func TestRailsRevisionInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby",
-		"-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"),
+	cmd := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"),
 		"-I"+filepath.Join(root, "actionpack/lib"), "-ractive_support", "-raction_controller", "-rjson", "-e", `
 puts JSON.generate(JSON.parse(STDIN.read).map do |attrs|
   p = ActionController::Parameters.new(product: attrs).expect(product: [:name, :inventory_count])

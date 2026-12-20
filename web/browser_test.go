@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"testing"
 	"time"
 
@@ -103,7 +102,7 @@ func runFormBrowser(t *testing.T, script, url string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, "node", "testdata/"+script+".mjs", url).CombinedOutput(); err != nil {
+	if out, err := testcases.Node(ctx, "testdata/"+script+".mjs", url).CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 }

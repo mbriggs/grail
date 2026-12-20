@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -138,7 +137,7 @@ func solidQueueAdapter(t *testing.T, script string) string {
 	rails := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	ctx := t.Context()
 	ref := testdb.Postgres(t)
-	cmd := exec.CommandContext(ctx, "ruby", "-I"+queue+"/lib", "-I"+rails+"/activesupport/lib", "-I"+rails+"/activemodel/lib", "-I"+rails+"/activerecord/lib", "-I"+rails+"/activejob/lib", "-I"+rails+"/railties/lib", "../testdata/"+script)
+	cmd := testcases.Ruby(ctx, "-I"+queue+"/lib", "-I"+rails+"/activesupport/lib", "-I"+rails+"/activemodel/lib", "-I"+rails+"/activerecord/lib", "-I"+rails+"/activejob/lib", "-I"+rails+"/railties/lib", "../testdata/"+script)
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+ref.Config().ConnString())
 	out, err := cmd.CombinedOutput()
 	if err != nil {

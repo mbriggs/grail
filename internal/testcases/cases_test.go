@@ -1,6 +1,7 @@
 package testcases
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"slices"
@@ -20,7 +21,7 @@ func TestCaseBounds(t *testing.T) {
 		return
 	}
 	for mode, want := range map[string]string{"omit": "registered 1 distinct cases", "one": "duplicate case", "two": ""} {
-		cmd := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestCaseBounds$/one")
+		cmd := Reexec(t.Context(), "-test.run=^TestCaseBounds$/one")
 		cmd.Env = append(os.Environ(), "GRAIL_CASE_FIXTURE="+mode)
 		out, err := cmd.CombinedOutput()
 		if (err == nil) != (want == "") || !strings.Contains(string(out), want) {
@@ -30,9 +31,17 @@ func TestCaseBounds(t *testing.T) {
 }
 
 func TestReferenceCommand(t *testing.T) {
-	cmd := Ruby(t.Context(), "-Ipath with spaces", "fixture.rb", "one argument")
-	if cmd.WaitDelay <= 0 || !slices.Equal(cmd.Args, []string{"ruby", "-Ipath with spaces", "fixture.rb", "one argument"}) {
-		t.Fatal(cmd.WaitDelay, cmd.Args)
+	current, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, run := range map[string]func(context.Context, ...string) *exec.Cmd{
+		"ruby": Ruby, "node": Node, "go": GoCommand, current: Reexec,
+	} {
+		cmd := run(t.Context(), "path with spaces", "one argument")
+		if cmd.WaitDelay <= 0 || !slices.Equal(cmd.Args, []string{name, "path with spaces", "one argument"}) {
+			t.Errorf("%s: delay %s, arguments %q", name, cmd.WaitDelay, cmd.Args)
+		}
 	}
 }
 

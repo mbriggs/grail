@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -42,7 +41,7 @@ func TestServerLifecycle(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestServerLifecycle$")
+	cmd := testcases.Reexec(ctx, "-test.run=^TestServerLifecycle$")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GRAIL_CAMPFIRE_SERVER_CHILD=1", "GRAIL_SQLITE_PATH="+db, "GRAIL_ADDR=127.0.0.1:0", "GRAIL_TRUSTED_PROXIES=", "GRAIL_RELOAD_VIEWS=1", "RESET_KEY=")
 	stderr, err := cmd.StderrPipe()

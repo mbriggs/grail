@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -142,7 +141,7 @@ func TestRailsContinuationSequence(t *testing.T) {
 			}
 		}
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activejob/lib"), "testdata/continuation.rb")
+	cmd := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activejob/lib"), "testdata/continuation.rb")
 	data, err := cmd.CombinedOutput()
 	if err != nil || string(data) != out.String() {
 		t.Fatalf("Rails %s\nGrail %s\n%v", data, out.String(), err)

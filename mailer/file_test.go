@@ -7,7 +7,6 @@ import (
 	"io/fs"
 	"net/mail"
 	"os"
-	"os/exec"
 	"runtime"
 	"strings"
 	"sync"
@@ -134,7 +133,7 @@ func TestConcurrentFileDelivery(t *testing.T) {
 
 func TestRailsFileDelivery(t *testing.T) {
 	t.Parallel()
-	cmd := exec.CommandContext(t.Context(), "ruby", append(railsMailerArgs(t), "-e", `
+	cmd := testcases.Ruby(t.Context(), append(railsMailerArgs(t), "-e", `
 require "action_mailer"
 class DeskMailer < ActionMailer::Base
   def ticket

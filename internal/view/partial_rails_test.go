@@ -2,7 +2,6 @@ package view
 
 import (
 	"errors"
-	"os/exec"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -14,7 +13,7 @@ import (
 func actionView(t *testing.T, ruby string) string {
 	t.Helper()
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("Action View: %v: %s", err, out)

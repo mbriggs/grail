@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
@@ -251,7 +250,7 @@ func TestBrowserLocations(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, "node", "testdata/locations.mjs", server.URL+locationPath).CombinedOutput(); err != nil {
+	if out, err := testcases.Node(ctx, "testdata/locations.mjs", server.URL+locationPath).CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	var n int
@@ -280,7 +279,7 @@ func TestRailsLocations(t *testing.T) {
 	movePlacement(v, 1, 73)
 	v.Add(placementKey(2, "_destroy"), "1")
 	movePlacement(v, 2, 11)
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionview/lib", "-I"+root+"/actionpack/lib", "testdata/locations.rb")
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionview/lib", "-I"+root+"/actionpack/lib", "testdata/locations.rb")
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+pg.Config().ConnString())
 	cmd.Stdin = strings.NewReader(v.Encode())
 	out, err := cmd.CombinedOutput()

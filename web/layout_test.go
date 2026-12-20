@@ -3,7 +3,6 @@ package web_test
 import (
 	"fmt"
 	"io/fs"
-	"os/exec"
 	"strings"
 	"testing"
 
@@ -122,7 +121,7 @@ class APIItemsController < CatalogController; end
   end
 end
 `
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionpack/lib", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-e", ruby)
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionpack/lib", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-e", ruby)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)

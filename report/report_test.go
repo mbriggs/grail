@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -108,7 +107,7 @@ func TestSafeLogging(t *testing.T) {
 func TestRailsReporter(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	ctx := t.Context()
-	out, err := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-e", `
+	out, err := testcases.Ruby(ctx, "-I"+filepath.Join(root, "activesupport/lib"), "-e", `
 require "active_support"
 require "active_support/error_reporter"
 class Capture

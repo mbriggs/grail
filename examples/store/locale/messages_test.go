@@ -3,7 +3,6 @@ package locale_test
 import (
 	"bytes"
 	"encoding/json"
-	"os/exec"
 	"sync"
 	"testing"
 	"time"
@@ -33,7 +32,7 @@ func trace(code string, failures int64) [6]string {
 
 func TestRailsStaffMessages(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activesupport/lib", "-I"+root+"/activemodel/lib", "-I"+root+"/activejob/lib", "testdata/messages.rb")
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activesupport/lib", "-I"+root+"/activemodel/lib", "-I"+root+"/activejob/lib", "testdata/messages.rb")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)

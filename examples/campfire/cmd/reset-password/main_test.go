@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -98,7 +97,7 @@ func TestAdminReset(t *testing.T) {
 		t.Fatal("lost password on rollback", signInErr)
 	}
 	password := strings.Repeat("茶", 24)
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestAdminReset$")
+	cmd := testcases.Reexec(ctx, "-test.run=^TestAdminReset$")
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_RESET_CHILD=1")
 	cmd.Stdin = strings.NewReader(password + "\r\n")
 	output, err := cmd.Output()

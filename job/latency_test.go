@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
-	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -23,7 +22,7 @@ func TestSolidQueueHumanLatency(t *testing.T) {
 	}
 	data, err := json.Marshal(seconds)
 	check(t, err)
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+support, "-e", `
+	cmd := testcases.Ruby(t.Context(), "-I"+support, "-e", `
 require "active_support"
 require "active_support/time"
 require "json"

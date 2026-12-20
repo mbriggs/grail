@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -140,8 +139,7 @@ func railsComparison(t *testing.T, script string, env ...string) (*pgx.Conn, []b
 	if os.Getenv("GRAIL_RAILS_ROOT") != "" || readErr != nil {
 		root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 		connURL := pool.Config().ConnString()
-		//nolint:gosec // Only repository-owned comparison scripts are passed to Ruby.
-		cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activerecord/lib"), "-e", `
+		cmd := testcases.Ruby(ctx, "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activerecord/lib"), "-e", `
 require "active_record"
 require "json"
 require "pg"

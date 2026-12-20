@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
 )
 
@@ -141,8 +142,7 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		if name == "passwords" {
 			packagePath = "./cmd/passwords"
 		}
-		//nolint:gosec // Both package paths and output names are fixed above.
-		build := exec.CommandContext(ctx, "go", "build", "-o", filepath.Join(dir, name), packagePath)
+		build := testcases.GoCommand(ctx, "build", "-o", filepath.Join(dir, name), packagePath)
 		build.Dir, build.Env = app, env
 		if out, err := build.CombinedOutput(); err != nil {
 			t.Fatal(err, string(out))

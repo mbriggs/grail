@@ -4,7 +4,6 @@ import (
 	"context"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"testing"
 	"time"
 
@@ -20,7 +19,7 @@ func TestBrowserStockroom(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "testdata/products.mjs", server.URL)
+	cmd := testcases.Node(ctx, "testdata/products.mjs", server.URL)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("Stockroom: %v\n%s", err, out)
 	}

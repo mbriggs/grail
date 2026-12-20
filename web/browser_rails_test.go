@@ -3,7 +3,6 @@ package web
 import (
 	"bytes"
 	"encoding/json"
-	"os/exec"
 	"testing"
 
 	"github.com/mbriggs/grail/internal/testcases"
@@ -60,7 +59,7 @@ STDIN.each_line do |line|
   end
 end
 `
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionpack/lib", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-e", ruby)
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionpack/lib", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-e", ruby)
 	cmd.Stdin = &input
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))

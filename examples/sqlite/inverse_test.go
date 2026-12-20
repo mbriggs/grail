@@ -3,7 +3,6 @@ package sqlite
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
@@ -17,7 +16,7 @@ import (
 func TestRailsInverseTraversal(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	pg := testdb.Postgres(t)
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/inverse.rb")
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/inverse.rb")
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+pg.Config().ConnString())
 	out, err := cmd.CombinedOutput()
 	if err != nil {

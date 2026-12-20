@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -43,7 +42,7 @@ func TestBrowserDirectPhoto(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	browser := exec.CommandContext(ctx, "node", "testdata/photo.mjs")
+	browser := testcases.Node(ctx, "testdata/photo.mjs")
 	browser.Env = append(browser.Environ(), "GRAIL_SHOP_URL="+server.URL)
 	browser.Stdin = bytes.NewReader(samplePNG(t, 512))
 	if out, browserErr := browser.CombinedOutput(); browserErr != nil {
@@ -362,7 +361,7 @@ func TestRailsPhotoCaptions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activesupport/lib", "-I"+root+"/actiontext/lib", "testdata/photo_caption.rb")
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activesupport/lib", "-I"+root+"/actiontext/lib", "testdata/photo_caption.rb")
 	cmd.Stdin = bytes.NewReader(in)
 	out, err := cmd.CombinedOutput()
 	var want []string

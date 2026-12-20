@@ -3,7 +3,6 @@ package model_test
 import (
 	"bytes"
 	"encoding/json"
-	"os/exec"
 	"reflect"
 	"testing"
 
@@ -44,7 +43,7 @@ func TestRailsErrors(t *testing.T) {
 		}
 		states = append(states, [2]any{e, checks})
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activesupport/lib", "testdata/errors.rb")
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activemodel/lib", "-I"+root+"/activesupport/lib", "testdata/errors.rb")
 	data, err := json.Marshal(input)
 	if err != nil {
 		t.Fatal(err)

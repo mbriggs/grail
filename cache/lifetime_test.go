@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -150,7 +149,7 @@ func TestSolidCacheAgeExpiry(t *testing.T) {
  SELECT 'labels',n::text::bytea,'v',CASE WHEN n IN (1,2,7) THEN now()-interval '2 hours' ELSE now() END,'infinity'
  FROM generate_series(1,7)n ORDER BY n`)
 	check(t, err)
-	cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(solid, "app/models"), "-I"+filepath.Join(solid, "lib"),
+	cmd := testcases.Ruby(ctx, "-I"+filepath.Join(solid, "app/models"), "-I"+filepath.Join(solid, "lib"),
 		"-I"+filepath.Join(rails, "activesupport/lib"), "-I"+filepath.Join(rails, "activemodel/lib"),
 		"-I"+filepath.Join(rails, "activerecord/lib"), "testdata/expiry.rb")
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())

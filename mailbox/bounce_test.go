@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"net/mail"
 	"os"
-	"os/exec"
 	"reflect"
 	"testing"
 	"time"
@@ -112,7 +111,7 @@ func TestBounceReply(t *testing.T) {
 
 func TestRailsBounce(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	cmd := exec.CommandContext(t.Context(), "ruby", append(railsMailboxArgs(root), "testdata/bounce.rb")...)
+	cmd := testcases.Ruby(t.Context(), append(railsMailboxArgs(root), "testdata/bounce.rb")...)
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+database(t).Config().ConnString())
 	cmd.Stdin = bytes.NewBufferString(question)
 	out, err := cmd.CombinedOutput()

@@ -6,13 +6,13 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/recordgen"
 	"github.com/mbriggs/grail/schema/sqlite"
@@ -85,7 +85,7 @@ func TestGeneratedProduct(t *testing.T) {
 	}
 	defer db.Close()
 	// Exercise the same package selection and framework table exclusions as db:generate.
-	cmd := exec.CommandContext(ctx, "go", "run", "../../cmd/grail", "db:generate", "--check", "--sqlite", path)
+	cmd := testcases.GoCommand(ctx, "run", "../../cmd/grail", "db:generate", "--check", "--sqlite", path)
 	if out, combinedOutputErr := cmd.CombinedOutput(); combinedOutputErr != nil {
 		t.Fatalf("%v: %s", combinedOutputErr, out)
 	}

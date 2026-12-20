@@ -10,7 +10,6 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -201,7 +200,7 @@ func TestBrowserTicketImages(t *testing.T) {
 	defer server.Close()
 	timeout, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(timeout, "node", "testdata/tickets.mjs", server.URL, fmt.Sprint("/tickets/", ids[0]), fmt.Sprint("/tickets/", ids[1]))
+	cmd := testcases.Node(timeout, "testdata/tickets.mjs", server.URL, fmt.Sprint("/tickets/", ids[0]), fmt.Sprint("/tickets/", ids[1]))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}

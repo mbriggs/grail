@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
 )
@@ -97,7 +98,7 @@ func exerciseShopLoop(t *testing.T, engine string) {
 		"row.Name = in.Name", "row.Stock = in.Stock\n row.Name = in.Name")
 	edit("web/views/products/show.html.grail", "</dl>", "<dt>Stock</dt><dd>{{ data.Stock }}</dd></dl>")
 	runShop("db:prepare")
-	test := exec.CommandContext(ctx, "go", "test", "-count=1", "./web")
+	test := testcases.GoCommand(ctx, "test", "-count=1", "./web")
 	test.Dir, test.Env = app.dir, app.environ()
 	if out, err := test.CombinedOutput(); err != nil {
 		t.Fatalf("extended resource: %v\n%s", err, out)

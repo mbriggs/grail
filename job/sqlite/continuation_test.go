@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -89,7 +88,7 @@ func TestRailsContinuationSequence(t *testing.T) {
 		t.Fatal(resumes, completed)
 	}
 
-	cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activejob/lib"), "../testdata/continuation.rb")
+	cmd := testcases.Ruby(ctx, "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activejob/lib"), "../testdata/continuation.rb")
 	data, err := cmd.CombinedOutput()
 	if err != nil || string(data) != output.String()+trace.String() {
 		t.Fatalf("Rails %s\nSQLite %s%s\n%v", data, output.String(), trace.String(), err)

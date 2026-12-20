@@ -5,7 +5,6 @@ import (
 	"crypto"
 	"encoding/hex"
 	"fmt"
-	"os/exec"
 	"strings"
 	"sync"
 	"testing"
@@ -114,7 +113,7 @@ func TestLiveRailsDigestRotation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+lib, "-ractive_support", "-ractive_support/key_generator", "-ractive_support/message_encryptor", "-e", `
+	cmd := testcases.Ruby(t.Context(), "-I"+lib, "-ractive_support", "-ractive_support/key_generator", "-ractive_support/message_encryptor", "-e", `
 def encryptor(digest)
   generator = ActiveSupport::KeyGenerator.new("x"*64, iterations: 1000, hash_digest_class: digest)
   ActiveSupport::MessageEncryptor.new(generator.generate_key("notices", 32), cipher: "aes-256-gcm", serializer: JSON)
@@ -165,7 +164,7 @@ func TestAdditionalDigests(t *testing.T) {
 // the explicit length used by the AES-256-GCM encryptor.
 func TestRailsVerifierKeyLength(t *testing.T) {
 	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+lib, "-ractive_support", "-ractive_support/key_generator", "-ractive_support/message_verifiers", "-rjson", "-e", `
+	cmd := testcases.Ruby(t.Context(), "-I"+lib, "-ractive_support", "-ractive_support/key_generator", "-ractive_support/message_verifiers", "-rjson", "-e", `
 generator = ActiveSupport::KeyGenerator.new("x"*64, iterations: 1000, hash_digest_class: OpenSSL::Digest::SHA256)
 verifiers = ActiveSupport::MessageVerifiers.new { |salt| generator.generate_key(salt) }.rotate(serializer: JSON)
 puts verifiers["notices"].generate("from Rails", purpose: "notice")

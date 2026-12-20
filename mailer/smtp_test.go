@@ -11,7 +11,6 @@ import (
 	"net/mail"
 	"net/smtp"
 	"net/textproto"
-	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -232,8 +231,7 @@ func TestRailsSMTP(t *testing.T) {
 			observeSMTP(t, fault, func(port int) {
 				ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 				defer cancel()
-				// #nosec G204 -- Local reference script and the fixture's listening port.
-				cmd := exec.CommandContext(ctx, "ruby", append(args, "testdata/smtp.rb", strconv.Itoa(port))...)
+				cmd := testcases.Ruby(ctx, append(args, "testdata/smtp.rb", strconv.Itoa(port))...)
 				out, err := cmd.CombinedOutput()
 				if err != nil {
 					t.Fatalf("%v: %s", err, out)

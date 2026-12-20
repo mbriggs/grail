@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -61,7 +60,7 @@ func TestRailsIndividualHooks(t *testing.T) {
 			t.Fatal(i, ok, err)
 		}
 	}
-	cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activejob/lib"), "../testdata/individual_hooks.rb")
+	cmd := testcases.Ruby(ctx, "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activejob/lib"), "../testdata/individual_hooks.rb")
 	data, err := cmd.CombinedOutput()
 	if err != nil || string(data) != trace.String() {
 		t.Fatalf("Rails %s\nSQLite %s\n%v", data, trace.String(), err)

@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"strings"
 	"sync"
 	"testing"
@@ -271,7 +270,7 @@ Dir.mktmpdir do |root|
   STDOUT.binmode.write(disk.download("original"))
 end`
 	data := samplePNG(t, 32)
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-I"+root+"/activestorage/lib", "-e", ruby)
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-I"+root+"/activestorage/lib", "-e", ruby)
 	cmd.Stdin = bytes.NewReader(data)
 	want, err := cmd.CombinedOutput()
 	if err != nil {

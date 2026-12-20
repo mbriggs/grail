@@ -7,7 +7,6 @@ import (
 	"errors"
 	"io"
 	"net/mail"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -151,7 +150,7 @@ func TestMailboxHandlers(t *testing.T) {
 
 func TestRailsMailboxRoutes(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "actionmailbox/lib"), "-I"+filepath.Join(root, "activesupport/lib"), "testdata/routes.rb")
+	cmd := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "actionmailbox/lib"), "-I"+filepath.Join(root, "activesupport/lib"), "testdata/routes.rb")
 	var headers []string
 	for _, tc := range routeCases {
 		headers = append(headers, tc.header)

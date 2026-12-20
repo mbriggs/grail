@@ -7,10 +7,11 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestProfileUnion(t *testing.T) {
@@ -96,7 +97,7 @@ func TestNestedModuleScanning(t *testing.T) {
 func TestClosureAttribution(t *testing.T) {
 	const dir = "testdata/closures"
 	profile := filepath.Join(t.TempDir(), "cover.out")
-	cmd := exec.CommandContext(t.Context(), "go", "test", "-coverprofile="+profile, "./"+dir)
+	cmd := testcases.GoCommand(t.Context(), "test", "-coverprofile="+profile, "./"+dir)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}

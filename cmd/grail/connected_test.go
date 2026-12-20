@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"go/format"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -52,7 +51,7 @@ func runRailsConnected(t *testing.T, sql, script string) {
 	if _, err := db.Exec(t.Context(), sql); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/connected/"+script)
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/connected/"+script)
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
@@ -133,7 +132,7 @@ func connectedPackages(t *testing.T, sqlite bool) {
 			if raceEnabled {
 				args = append(args, "-race")
 			}
-			cmd := exec.CommandContext(ctx, "go", append(args, ".")...)
+			cmd := testcases.GoCommand(ctx, append(args, ".")...)
 			cmd.Dir, cmd.Env = app.dir, app.environ()
 			return cmd.CombinedOutput()
 		}

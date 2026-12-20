@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -28,7 +27,7 @@ func TestPermittedLabelRetry(t *testing.T) {
 func TestRailsLabelParameters(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	query, labels := labelAttempts(t)
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-I"+root+"/actionview/lib", "-I"+root+"/activejob/lib", "testdata/label_parameters.rb")
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activemodel/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-I"+root+"/actionview/lib", "-I"+root+"/activejob/lib", "testdata/label_parameters.rb")
 	cmd.Stdin = strings.NewReader(query)
 	out, err := cmd.CombinedOutput()
 	var rails []StockChange

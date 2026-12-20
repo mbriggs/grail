@@ -4,17 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/url"
-	"os/exec"
 	"strings"
 	"testing"
-
-	"golang.org/x/net/html"
-	"golang.org/x/net/html/atom"
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 type note struct {
@@ -90,7 +88,7 @@ require "json"
 view=ActionView::Base.empty
 puts JSON.generate(JSON.parse(STDIN.read).map { |v| view.text_area(:note, :body, value: v) })
 `
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
 	raw, err := json.Marshal(noteCases)
 	if err != nil {
 		t.Fatal(err)

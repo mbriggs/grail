@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -201,7 +200,7 @@ func TestCounterEvents(t *testing.T) {
 func TestLiveRailsCounters(t *testing.T) {
 	t.Parallel()
 	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
-	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+lib, "-e", `
+	out, err := testcases.Ruby(t.Context(), "-I"+lib, "-e", `
 require "active_support"
 require "active_support/cache"
 require "active_support/cache/memory_store"
@@ -252,7 +251,7 @@ puts JSON.generate(results)
 func TestSolidCacheCounterExpiry(t *testing.T) {
 	t.Parallel()
 	root, lib := testcases.Reference(t, "GRAIL_SOLID_CACHE_ROOT"), testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
-	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+lib, "-I"+filepath.Join(root, "lib"), "-e", `
+	out, err := testcases.Ruby(t.Context(), "-I"+lib, "-I"+filepath.Join(root, "lib"), "-e", `
 require "active_support"
 require "active_support/cache"
 require "solid_cache/store/api"

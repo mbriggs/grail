@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os/exec"
 	"reflect"
 	"strings"
 	"testing"
@@ -151,7 +150,7 @@ label, action, *methods = ARGV
 print methods.map { |method| view.button_to(label, action, method: method) }.join("\0")
 `
 	args := []string{"-I" + root + "/actionview/lib", "-I" + root + "/activesupport/lib", "-I" + root + "/actionpack/lib", "-e", ruby, label, action}
-	out, err := exec.CommandContext(t.Context(), "ruby", append(args, verbs...)...).CombinedOutput()
+	out, err := testcases.Ruby(t.Context(), append(args, verbs...)...).CombinedOutput()
 	if err != nil {
 		t.Fatal(err, string(out))
 	}

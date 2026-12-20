@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -75,7 +74,7 @@ func TestRailsOrigins(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionview/lib", "-I"+root+"/actioncable/lib", "testdata/origins.rb")
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionview/lib", "-I"+root+"/actioncable/lib", "testdata/origins.rb")
 	cmd.Stdin = bytes.NewReader(data)
 	out, err := cmd.CombinedOutput()
 	var allowed []bool
@@ -187,7 +186,7 @@ func TestBrowserCableOrigins(t *testing.T) {
 	defer socket.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "testdata/origins.mjs", shop.URL, other.URL, "ws"+strings.TrimPrefix(socket.URL, "http"))
+	cmd := testcases.Node(ctx, "testdata/origins.mjs", shop.URL, other.URL, "ws"+strings.TrimPrefix(socket.URL, "http"))
 	if out, err := cmd.CombinedOutput(); err != nil || calls.Load() != 3 {
 		t.Fatalf("browser: %v (%d authentications) %s", err, calls.Load(), out)
 	}

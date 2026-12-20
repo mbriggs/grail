@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -341,8 +340,7 @@ func runBrowser(t *testing.T, app *web.Application, script string, args ...strin
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	defer shutdownSockets(t, app)
-	// #nosec G204 -- Fixed Node fixtures with a local test server URL.
-	cmd := exec.CommandContext(ctx, "node", append([]string{"testdata/" + script + ".mjs", server.URL}, args...)...)
+	cmd := testcases.Node(ctx, append([]string{"testdata/" + script + ".mjs", server.URL}, args...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}

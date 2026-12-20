@@ -25,7 +25,7 @@ func TestSolidQueueProcessLoss(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
 	run := func(mode string) ([]byte, error) {
-		cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(queue, "lib"),
+		cmd := testcases.Ruby(ctx, "-I"+filepath.Join(queue, "lib"),
 			"-I"+filepath.Join(rails, "activesupport/lib"), "-I"+filepath.Join(rails, "activemodel/lib"),
 			"-I"+filepath.Join(rails, "activerecord/lib"), "-I"+filepath.Join(rails, "activejob/lib"), "testdata/process_loss.rb", mode)
 		cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
@@ -49,7 +49,7 @@ func TestSolidQueueCheck(t *testing.T) {
 	db := testdb.Postgres(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(queue, "lib"),
+	cmd := testcases.Ruby(ctx, "-I"+filepath.Join(queue, "lib"),
 		"-I"+filepath.Join(rails, "activesupport/lib"), "-I"+filepath.Join(rails, "activemodel/lib"),
 		"-I"+filepath.Join(rails, "activerecord/lib"), "-I"+filepath.Join(rails, "activejob/lib"), "testdata/configuration.rb")
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())

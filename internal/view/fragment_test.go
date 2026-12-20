@@ -3,7 +3,6 @@ package view_test
 import (
 	"errors"
 	"html/template"
-	"os/exec"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -164,7 +163,7 @@ end
 base = digest(nil)
 ARGV.each { |file| print digest(file) == base ? "hit " : "miss " }
 `
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
 	store := &countedStore{Memory: cache.NewMemory[template.HTML](8192)}
 	var want strings.Builder
 	for _, name := range []string{"", "items/show", "items/_row", "items/_text", "items/unrelated"} {

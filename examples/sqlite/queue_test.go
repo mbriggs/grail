@@ -18,6 +18,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/sqlitejob"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	queues "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -123,7 +124,7 @@ func crashStockWorker(t *testing.T, path, point string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestStockJobCrash$")
+	cmd := testcases.Reexec(ctx, "-test.run=^TestStockJobCrash$")
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_CRASH_SHOP="+path, "GRAIL_TEST_CRASH_POINT="+point)
 	out, err := cmd.CombinedOutput()
 	var exit *exec.ExitError

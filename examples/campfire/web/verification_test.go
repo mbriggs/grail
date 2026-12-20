@@ -4,7 +4,6 @@ import (
 	"context"
 	"html"
 	"net/url"
-	"os/exec"
 	"strings"
 	"testing"
 
@@ -251,7 +250,7 @@ reset 192.0.2.1 ada@example.org
 reset 192.0.2.2 Ada@example.org
 reset 192.0.2.1 ada@example.org
 reset 192.0.2.2 ada@example.org`
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionview/lib", "testdata/mail_limits.rb")
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionview/lib", "testdata/mail_limits.rb")
 	cmd.Stdin = strings.NewReader(trace)
 	out, err := cmd.CombinedOutput()
 	if err != nil {

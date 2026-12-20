@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -48,7 +47,7 @@ func TestDelays(t *testing.T) {
 func TestRailsPolynomialDelays(t *testing.T) {
 	t.Parallel()
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
+	out, err := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
 require "active_job"
 require "globalid"
 require "json"
@@ -377,7 +376,7 @@ func TestExplicitPayloadDiscard(t *testing.T) {
 func TestRailsRetryBudgets(t *testing.T) {
 	t.Parallel()
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
+	out, err := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
 require "active_job"
 require "globalid"
 require "json"

@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/mail"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -161,7 +160,7 @@ func TestRailsInlinePreview(t *testing.T) {
 	for _, pkg := range []string{"actionmailer", "activesupport", "actionview", "actionpack", "activejob", "activemodel"} {
 		args = append(args, "-I"+filepath.Join(root, pkg, "lib"))
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", append(args, "testdata/inline.rb")...)
+	cmd := testcases.Ruby(t.Context(), append(args, "testdata/inline.rb")...)
 	m := ticket(t)
 	input, err := json.Marshal([]string{string(m.HTML), pixel})
 	if err != nil {
@@ -207,7 +206,7 @@ func TestBrowserInlinePreview(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "testdata/preview.mjs", server.URL)
+	cmd := testcases.Node(ctx, "testdata/preview.mjs", server.URL)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}

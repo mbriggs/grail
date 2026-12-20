@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -24,7 +23,7 @@ func railsBundle(t *testing.T) string {
 	if _, err := os.Stat(bundle); err != nil {
 		t.Fatalf("Rails client bundle missing at %s: %v", bundle, err)
 	}
-	if err := exec.CommandContext(t.Context(), "node", "-e", "process.exit(typeof WebSocket === 'function' ? 0 : 1)").Run(); err != nil {
+	if err := testcases.Node(t.Context(), "-e", "process.exit(typeof WebSocket === 'function' ? 0 : 1)").Run(); err != nil {
 		t.Fatalf("Rails client requires Node with WebSocket: %v", err)
 	}
 	return bundle
@@ -57,7 +56,7 @@ func TestRailsClient(t *testing.T) {
 		}}, nil
 	}})
 	defer server.Close()
-	cmd := exec.CommandContext(ctx, "node", "testdata/client.mjs", bundle, "ws"+strings.TrimPrefix(server.URL, "http"))
+	cmd := testcases.Node(ctx, "testdata/client.mjs", bundle, "ws"+strings.TrimPrefix(server.URL, "http"))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
@@ -99,7 +98,7 @@ func TestRailsSharedIdentifier(t *testing.T) {
 		}, nil
 	}})
 	defer server.Close()
-	node := exec.CommandContext(ctx, "node", "testdata/shared.mjs", bundle, "ws"+strings.TrimPrefix(server.URL, "http"))
+	node := testcases.Node(ctx, "testdata/shared.mjs", bundle, "ws"+strings.TrimPrefix(server.URL, "http"))
 	var stderr bytes.Buffer
 	node.Stderr = &stderr
 	trace, err := node.Output()
@@ -115,7 +114,7 @@ func TestRailsSharedIdentifier(t *testing.T) {
 		t.Fatalf("opened %d, closed %d", started, stopped)
 	}
 	root := os.Getenv("GRAIL_RAILS_ROOT")
-	ruby := exec.CommandContext(ctx, "ruby", "-I"+root+"/actioncable/lib", "-I"+root+"/activesupport/lib", "testdata/shared.rb")
+	ruby := testcases.Ruby(ctx, "-I"+root+"/actioncable/lib", "-I"+root+"/activesupport/lib", "testdata/shared.rb")
 	ruby.Stdin = bytes.NewReader(trace)
 	if out, err := ruby.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s\n%s", err, out, trace)

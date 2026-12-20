@@ -13,7 +13,6 @@ import (
 	"net/http/httptest"
 	"net/mail"
 	"os"
-	"os/exec"
 	"reflect"
 	"slices"
 	"strings"
@@ -404,7 +403,7 @@ func TestRailsTicketParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionmailbox/lib", "-I"+root+"/activesupport/lib", "testdata/tickets.rb")
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionmailbox/lib", "-I"+root+"/activesupport/lib", "testdata/tickets.rb")
 	cmd.Stdin = bytes.NewReader(in)
 	out, err := cmd.CombinedOutput()
 	var got [][]Part

@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os/exec"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -770,7 +769,7 @@ STDIN.each_line do |line|
   abort user.inspect unless user[:name] == name && !user.key?(:role) && actual == expected
 end
 `
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionpack/lib", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-e", ruby)
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionpack/lib", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-e", ruby)
 	cmd.Stdin = &cases
 	if output, err := cmd.CombinedOutput(); err != nil {
 		t.Fatal(err, string(output))

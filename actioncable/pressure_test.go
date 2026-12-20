@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"os/exec"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -190,7 +189,7 @@ func TestRailsWriteRecovery(t *testing.T) {
 		s.ServeHTTP(w, r)
 	}))
 	defer server.Close()
-	cmd := exec.CommandContext(ctx, "node", "testdata/recovery.mjs", bundle, "ws"+strings.TrimPrefix(server.URL, "http"))
+	cmd := testcases.Node(ctx, "testdata/recovery.mjs", bundle, "ws"+strings.TrimPrefix(server.URL, "http"))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %.1200s", err, out)
 	}

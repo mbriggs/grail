@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -65,7 +64,7 @@ func railsShop(t *testing.T, script string) []byte {
 	t.Helper()
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	db := testdb.Postgres(t)
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/"+script)
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/"+script)
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+db.Config().ConnString())
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -205,7 +204,7 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 	ctx := t.Context()
 	goCmd := func(args ...string) {
 		t.Helper()
-		cmd := exec.CommandContext(ctx, "go", args...)
+		cmd := testcases.GoCommand(ctx, args...)
 		cmd.Dir = appDir
 		cmd.Env = app.environ()
 		if out, err := cmd.CombinedOutput(); err != nil {

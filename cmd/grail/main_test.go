@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -38,7 +37,7 @@ func TestStore(t *testing.T) {
 	}
 	goCmd := func(args ...string) {
 		t.Helper()
-		cmd := exec.CommandContext(ctx, "go", args...)
+		cmd := testcases.GoCommand(ctx, args...)
 		cmd.Dir = appDir
 		cmd.Env = app.environ()
 		if out, combinedOutputErr := cmd.CombinedOutput(); combinedOutputErr != nil {

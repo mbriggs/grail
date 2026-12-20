@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"sync/atomic"
@@ -220,7 +219,7 @@ func TestDispatcherDowngrade(t *testing.T) {
 func TestSolidQueueDispatcherDefaults(t *testing.T) {
 	t.Parallel()
 	rails, queue := testcases.Reference(t, "GRAIL_RAILS_ROOT"), testcases.Reference(t, "GRAIL_SOLID_QUEUE_ROOT")
-	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(rails, "activesupport/lib"), "-I"+filepath.Join(rails, "activemodel/lib"), "-I"+filepath.Join(queue, "lib"), "-e", `
+	out, err := testcases.Ruby(t.Context(), "-I"+filepath.Join(rails, "activesupport/lib"), "-I"+filepath.Join(rails, "activemodel/lib"), "-I"+filepath.Join(queue, "lib"), "-e", `
 require "active_model"
 require "solid_queue/configuration"
 puts SolidQueue::Configuration::DISPATCHER_DEFAULTS.values_at(:batch_size, :polling_interval,

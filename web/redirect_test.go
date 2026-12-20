@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -135,7 +134,7 @@ func TestBrowserRedirect(t *testing.T) {
 	for _, s := range rejected {
 		targets = append(targets, url.QueryEscape(s))
 	}
-	if out, err := exec.CommandContext(ctx, "node", "testdata/redirect.mjs", server.URL, strings.Join(targets, "&")).CombinedOutput(); err != nil {
+	if out, err := testcases.Node(ctx, "testdata/redirect.mjs", server.URL, strings.Join(targets, "&")).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 }

@@ -5,13 +5,13 @@ import (
 	"context"
 	"maps"
 	"os"
-	"os/exec"
 	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -29,7 +29,7 @@ func TestWorkerReport(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestWorkerReport$")
+	cmd := testcases.Reexec(ctx, "-test.run=^TestWorkerReport$")
 	cmd.Env = append(os.Environ(), "GRAIL_CAMPFIRE_WORKER_CHILD=1", "GRAIL_SQLITE_PATH="+path, "JOB_CONCURRENCY=3", "VAPID_PUBLIC_KEY=", "VAPID_PRIVATE_KEY=", "RESET_KEY=", "MAX_ATTACHMENT_SIZE=")
 	stderr, err := cmd.StderrPipe()
 	if err != nil {

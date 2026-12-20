@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"io/fs"
 	"net/mail"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -174,7 +173,7 @@ func TestSQLiteDeliveryMigration(t *testing.T) {
 
 func TestRailsCaptureWindow(t *testing.T) {
 	ctx := t.Context()
-	out, err := exec.CommandContext(ctx, "ruby", append(railsMailerArgs(t), "-e", `
+	out, err := testcases.Ruby(ctx, append(railsMailerArgs(t), "-e", `
 require "action_mailer"
 require "action_mailer/test_helper"
 require "json"

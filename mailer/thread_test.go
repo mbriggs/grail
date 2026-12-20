@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/mail"
-	"os/exec"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/mailer"
 )
 
@@ -105,7 +105,7 @@ func TestRailsThread(t *testing.T) {
 	for _, tc := range threadCases {
 		input = append(input, tc.headers+"From: sender@example.org\r\nTo: desk@example.org\r\n\r\nquestion")
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", append(railsMailerArgs(t), "testdata/thread.rb")...)
+	cmd := testcases.Ruby(t.Context(), append(railsMailerArgs(t), "testdata/thread.rb")...)
 	var buf bytes.Buffer
 	if err := json.NewEncoder(&buf).Encode(input); err != nil {
 		t.Fatal(err)

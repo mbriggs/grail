@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os/exec"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -132,7 +131,7 @@ func TestBrowserBoostButton(t *testing.T) {
 	for _, target := range rejected {
 		args = append(args, url.QueryEscape(target))
 	}
-	if out, err := exec.CommandContext(ctx, "node", args...).CombinedOutput(); err != nil {
+	if out, err := testcases.Node(ctx, args...).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 }

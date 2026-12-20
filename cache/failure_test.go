@@ -3,7 +3,6 @@ package cache_test
 import (
 	"context"
 	"errors"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -19,7 +18,7 @@ import (
 func TestSolidCacheFailsafe(t *testing.T) {
 	t.Parallel()
 	solid, rails := testcases.Reference(t, "GRAIL_SOLID_CACHE_ROOT"), testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(solid, "lib"), "-I"+filepath.Join(rails, "activesupport/lib"), "-I"+filepath.Join(rails, "activemodel/lib"), "-I"+filepath.Join(rails, "activerecord/lib"), "testdata/failsafe.rb").CombinedOutput()
+	out, err := testcases.Ruby(t.Context(), "-I"+filepath.Join(solid, "lib"), "-I"+filepath.Join(rails, "activesupport/lib"), "-I"+filepath.Join(rails, "activemodel/lib"), "-I"+filepath.Join(rails, "activerecord/lib"), "testdata/failsafe.rb").CombinedOutput()
 	if err != nil || strings.TrimSpace(string(out)) != "checked 9 calls across 6 failures" {
 		t.Fatalf("Solid Cache: %v %s", err, out)
 	}

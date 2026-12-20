@@ -13,7 +13,6 @@ import (
 	"net/http/httptest"
 	"net/mail"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -540,7 +539,7 @@ func TestRailsRestockPreview(t *testing.T) {
 	for _, pkg := range []string{"actionmailer", "activesupport", "actionview", "actionpack", "activejob", "activemodel"} {
 		args = append(args, "-I"+filepath.Join(root, pkg, "lib"))
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", append(args, "testdata/preview.rb")...)
+	cmd := testcases.Ruby(t.Context(), append(args, "testdata/preview.rb")...)
 	cmd.Stdin = &input
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)

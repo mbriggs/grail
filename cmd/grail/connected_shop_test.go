@@ -5,12 +5,12 @@ import (
 	"go/format"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 	"text/template"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
 )
@@ -105,7 +105,7 @@ func connectedShop(t *testing.T, lite bool) {
 		if raceEnabled {
 			args = append(args, "-race")
 		}
-		cmd := exec.CommandContext(ctx, "go", append(args, ".")...)
+		cmd := testcases.GoCommand(ctx, append(args, ".")...)
 		cmd.Dir, cmd.Env = app.dir, app.environ()
 		return cmd.CombinedOutput()
 	}

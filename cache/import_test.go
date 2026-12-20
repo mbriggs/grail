@@ -322,7 +322,7 @@ func TestRailsRevisionLengths(t *testing.T) {
 func TestLiveRailsStrings(t *testing.T) {
 	t.Parallel()
 	lib := testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
-	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+lib, "-ractive_support", "-ractive_support/cache/coder", "-ractive_support/cache/serializer_with_fallback", "-e", `
+	out, err := testcases.Ruby(t.Context(), "-I"+lib, "-ractive_support", "-ractive_support/cache/coder", "-ractive_support/cache/serializer_with_fallback", "-e", `
 	coder=ActiveSupport::Cache::Coder.new(Marshal,Zlib)
 	["茶"*100,"\xff".b,"".encode("US-ASCII")].each do |value|
 		puts coder.dump_compressed(ActiveSupport::Cache::Entry.new(value, version: "v1"),16).unpack1("H*")

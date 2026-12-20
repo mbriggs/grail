@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"testing"
 	"time"
@@ -20,7 +19,7 @@ func railsArguments(t *testing.T, input []byte, script string) []byte {
 	t.Helper()
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	ctx := t.Context()
-	cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
+	cmd := testcases.Ruby(ctx, "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
 require "active_job"
 require "active_job/arguments"
 require "globalid"

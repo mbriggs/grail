@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -138,7 +137,7 @@ func TestValidationSummary(t *testing.T) {
 
 func TestRailsFormErrors(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activesupport/lib", "-I"+root+"/activemodel/lib", "testdata/form_errors.rb")
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activesupport/lib", "-I"+root+"/activemodel/lib", "testdata/form_errors.rb")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatal(err, string(out))
@@ -434,7 +433,7 @@ end
 		}
 		cases = append(cases, [3]any{initial, b.String(), *next.Active})
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
 	var input bytes.Buffer
 	if err := json.NewEncoder(&input).Encode(cases); err != nil {
 		t.Fatal(err)
@@ -492,7 +491,7 @@ view = ActionView::Base.empty
   view.assign("delivery" => Struct.new(:day).new(day))
   puts view.date_field("delivery", "day")
 end`
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionview/lib", "-e", ruby)
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionview/lib", "-e", ruby)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatal(err, string(out))
@@ -542,7 +541,7 @@ end)
 		}
 		bodies = append(bodies, form.Encode())
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-e", ruby)
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-e", ruby)
 	cmd.Stdin = strings.NewReader(strings.Join(bodies, "\n"))
 	out, err := cmd.CombinedOutput()
 	if err != nil {

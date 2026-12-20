@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -63,7 +62,7 @@ func TestWorkerReports(t *testing.T) {
 func TestSolidQueueThreadError(t *testing.T) {
 	t.Parallel()
 	root := testcases.Reference(t, "GRAIL_SOLID_QUEUE_ROOT")
-	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "lib"), "-e", `
+	out, err := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "lib"), "-e", `
 require "solid_queue/app_executor"
 module SolidQueue
  def self.instrument(name, error:)

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,7 +19,7 @@ import (
 func TestSolidQueueLifecycle(t *testing.T) {
 	t.Parallel()
 	root, support := testcases.Reference(t, "GRAIL_SOLID_QUEUE_ROOT"), testcases.Reference(t, "GRAIL_ACTIVE_SUPPORT_LIB")
-	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+support, "-I"+filepath.Join(root, "lib"), "-e", `
+	out, err := testcases.Ruby(t.Context(), "-I"+support, "-I"+filepath.Join(root, "lib"), "-e", `
 require "active_support"
 require "active_support/core_ext/module/attribute_accessors"
 require "solid_queue/lifecycle_hooks"

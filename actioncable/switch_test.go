@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os/exec"
 	"reflect"
 	"sync/atomic"
 	"testing"
@@ -137,7 +136,7 @@ func switchTrace(t *testing.T, root string, log retainedLog) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actioncable/lib", "-I"+root+"/activesupport/lib", "testdata/switch.rb")
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actioncable/lib", "-I"+root+"/activesupport/lib", "testdata/switch.rb")
 	cmd.Stdin = bytes.NewReader(input)
 	out, err := cmd.CombinedOutput()
 	var want [][2]string

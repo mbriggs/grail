@@ -30,8 +30,7 @@ func AwaitKill(ctx context.Context) error {
 func KillChild(ctx context.Context, test string, env ...string) error {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
-	//nolint:gosec // Only the current Go test binary can be relaunched.
-	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^"+regexp.QuoteMeta(test)+"$")
+	cmd := Reexec(ctx, "-test.run=^"+regexp.QuoteMeta(test)+"$")
 	cmd.Env = append(os.Environ(), env...)
 	var diagnostics bytes.Buffer
 	cmd.Stderr = &diagnostics

@@ -6,7 +6,6 @@ import (
 	"mime/multipart"
 	"net/url"
 	"os"
-	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
@@ -93,7 +92,7 @@ func runActiveRecord(t *testing.T, root, dsn, script string, queries any) []byte
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/"+script)
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/"+script)
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+dsn)
 	cmd.Stdin = bytes.NewReader(input)
 	out, err := cmd.CombinedOutput()

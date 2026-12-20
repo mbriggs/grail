@@ -4,10 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
-
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -105,7 +103,7 @@ puts JSON.generate((0...8).map do |mask|
   [v.csrf_meta_tags, v.csp_meta_tag].join
 end)
 `
-	out, err := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby).CombinedOutput()
+	out, err := testcases.Ruby(t.Context(), "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby).CombinedOutput()
 	if err != nil {
 		t.Fatal(err, string(out))
 	}
@@ -144,7 +142,7 @@ func TestBrowserDocumentMetadata(t *testing.T) {
 	defer app.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, "node", "testdata/metadata.mjs", app.URL).CombinedOutput(); err != nil {
+	if out, err := testcases.Node(ctx, "testdata/metadata.mjs", app.URL).CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
 }

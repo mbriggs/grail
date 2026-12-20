@@ -8,11 +8,35 @@ import (
 	"time"
 )
 
-// Ruby runs a reference fixture without a shell. Bound the wait for output
-// pipes in case a Ruby subprocess inherits them and outlives the comparison.
+// Ruby runs a reference fixture without a shell.
 func Ruby(ctx context.Context, args ...string) *exec.Cmd {
-	// #nosec G204 -- The interpreter is fixed. Test code supplies its load paths and script.
-	cmd := exec.CommandContext(ctx, "ruby", args...)
+	return command(ctx, "ruby", args)
+}
+
+// Node runs a browser or protocol fixture.
+func Node(ctx context.Context, args ...string) *exec.Cmd {
+	return command(ctx, "node", args)
+}
+
+// GoCommand runs the Go tool in a fixture or generated application.
+func GoCommand(ctx context.Context, args ...string) *exec.Cmd {
+	return command(ctx, "go", args)
+}
+
+// Reexec runs the current test binary as a child process.
+func Reexec(ctx context.Context, args ...string) *exec.Cmd {
+	path, err := os.Executable()
+	cmd := command(ctx, path, args)
+	if err != nil {
+		cmd.Err = err
+	}
+	return cmd
+}
+
+// Bound the wait when a child inherits output pipes and outlives the fixture.
+func command(ctx context.Context, program string, args []string) *exec.Cmd {
+	// #nosec G204 -- Only the fixed test runners above select the executable.
+	cmd := exec.CommandContext(ctx, program, args...)
 	cmd.WaitDelay = 5 * time.Second
 	return cmd
 }

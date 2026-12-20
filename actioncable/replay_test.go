@@ -7,13 +7,13 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 )
 
@@ -81,7 +81,7 @@ func replay(t *testing.T, bundle string, log retainedLog) {
 		return actioncable.Connection{Channels: map[string]actioncable.Subscribe{"Replay": subscribe}}, nil
 	}})
 	defer server.Close()
-	cmd := exec.CommandContext(ctx, "node", "testdata/replay.mjs", bundle, "ws"+strings.TrimPrefix(server.URL, "http"))
+	cmd := testcases.Node(ctx, "testdata/replay.mjs", bundle, "ws"+strings.TrimPrefix(server.URL, "http"))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}

@@ -3,7 +3,6 @@ package chat
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"slices"
 	"testing"
 
@@ -97,7 +96,7 @@ CREATE TABLE boosts(id integer PRIMARY KEY, message_id integer, booster_id integ
 `+permalinkRows); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(ctx, "ruby", "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/permalink.rb")
+	cmd := testcases.Ruby(ctx, "-I"+root+"/activemodel/lib", "-I"+root+"/activerecord/lib", "-I"+root+"/activesupport/lib", "testdata/permalink.rb")
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+pg.Config().ConnString())
 	out, err := cmd.CombinedOutput()
 	if err != nil {

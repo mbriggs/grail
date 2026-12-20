@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"os/exec"
 	"reflect"
 	"testing"
 	"time"
@@ -66,7 +65,7 @@ func TestActionReplies(t *testing.T) {
 
 func TestRailsActionReplies(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actioncable/lib", "-I"+root+"/activesupport/lib", "testdata/replies.rb")
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actioncable/lib", "-I"+root+"/activesupport/lib", "testdata/replies.rb")
 	var input bytes.Buffer
 	c := open(t, replyServer(map[string]actioncable.Action{"history": history}))
 	c.expect("welcome", "")
