@@ -74,12 +74,11 @@ func TestUpgrade(t *testing.T) {
 		rec := httptest.NewRecorder()
 		check(cookie.Set(rec, req, id, time.Time{}))
 		res := rec.Result()
-		defer res.Body.Close()
+		defer func() { check(res.Body.Close()) }()
 		req.AddCookie(res.Cookies()[0])
 		token, err := verifier.Sign(id, time.Time{})
 		check(err)
 		check(values.Set(ctx, id, id, 0))
-		check(queue.EnqueueWith(ctx, db, id, orderOptions(id)))
 		key, err := disk.Reserve()
 		check(err)
 		published, err := disk.Publish(key, "original", strings.NewReader(id), 1024, nil)
@@ -89,8 +88,12 @@ func TestUpgrade(t *testing.T) {
 		}
 		pos, err := log.Broadcast(ctx, "orders", []byte(id))
 		check(err)
-		_, err = db.ExecContext(ctx, "INSERT INTO orders VALUES(?,?,?,?,?)", id, token, req.Header.Get("Cookie"), key, pos)
-		check(err)
+		check(sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+			if _, insertErr := tx.ExecContext(ctx, "INSERT INTO orders VALUES(?,?,?,?,?)", id, token, req.Header.Get("Cookie"), key, pos); insertErr != nil {
+				return insertErr
+			}
+			return queue.EnqueueWith(ctx, tx, id, orderOptions(id))
+		}))
 	}
 	read := func(id string) {
 		t.Helper()
@@ -157,12 +160,15 @@ func TestUpgrade(t *testing.T) {
 			stats, err := queue.Stats(ctx, db)
 			check(err)
 			checkReservations(t, stats, want, i)
-			ran, err := queue.Poll(db, func(_ context.Context, _ int64, got string) error {
+			handler := queues.Runner[string]{Queue: queue}.Handle(func(_ context.Context, _ int64, got string) error {
 				if got != id {
 					return fmt.Errorf("got %q want %q", got, id)
 				}
 				return nil
-			})(ctx)
+			})
+			poll, err := queues.Select(db, nil, handler)
+			check(err)
+			ran, err := poll(ctx)
 			check(err)
 			if !ran {
 				t.Fatal("lost job", id)
