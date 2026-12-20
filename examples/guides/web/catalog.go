@@ -156,6 +156,7 @@ var packageGuides = map[string]string{
 	"arel":              "review-report",
 	"cable":             "live-stock",
 	"cache":             "cache",
+	"cache/memory":      "cache",
 	"calendar":          "calendar",
 	"job":               "restocks",
 	"job/sqlite":        "recovery",

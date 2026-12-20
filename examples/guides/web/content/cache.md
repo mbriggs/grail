@@ -79,6 +79,61 @@ Try changing the last row to `{"1", 800, 1050}`. The test now reports a quote of
 
 In a shop that stores a revision on the shipment, update it in the same transaction as the weight. The carrier can also change its rates without any edit to the shipment. That’s why the price still needs a lifetime.
 
+## Keep one price on the page {#local}
+
+The packing page shows the same quote beside the shipment and in the order total. The carrier updates its rates between those two reads. Should the page show two different prices?
+
+Create `domain/quote_page_test.go` in the SQLite shop. [memory.Open](https://pkg.go.dev/github.com/mbriggs/grail/cache/memory#Open) gives this test a private SQLite cache that lives until you close its connection. `quotes.Local()` has a different job. It remembers the first read for one request, even if another request changes the shared price.
+
+```go
+package domain
+
+import (
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/cache/memory"
+)
+
+func TestQuotePage(t *testing.T) {
+	ctx := t.Context()
+	store, err := memory.Open(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.DB.Close()
+	quotes := cache.Typed(store, cache.JSON[int64]{})
+	const key = "shipment-42"
+	price := func(view cache.Values[int64], want int64) {
+		t.Helper()
+		got, found, err := view.Get(ctx, key)
+		if err != nil || !found || got != want {
+			t.Fatalf("got %d, found %v, error %v, want %d", got, found, err, want)
+		}
+	}
+
+	if err := quotes.Set(ctx, key, 750, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	page := quotes.Local()
+	price(page, 750)
+	if err := quotes.Set(ctx, key, 800, time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	price(page, 750)
+	price(quotes.Local(), 800)
+}
+```
+
+```bash
+go test -count=1 -v ./domain -run '^TestQuotePage$'
+```
+
+Change `page := quotes.Local()` to `page := quotes` and rerun the test. The order total sees 800 while the shipment still shows 750. Restore the local view. Create it once per request and pass it to both readers. Sharing that view across requests could keep showing an old price.
+
+The same call works with a file-backed or PostgreSQL cache. A local view also remembers misses. If this request needs to see its own write immediately, write through the same view.
+
 ## Use PostgreSQL {#postgresql}
 
 To try the same contract in the [PostgreSQL shop](/guides/migrations#postgresql), copy `quotes_test.go` there. Remove the SQLite driver import, add `"os"` to the imports and replace only `TestQuotes` with this version.
