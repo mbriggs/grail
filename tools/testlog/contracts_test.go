@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -25,6 +26,7 @@ func readContract(t *testing.T, name string) string {
 type suite map[string]string
 
 func TestVerificationContracts(t *testing.T) {
+	t.Run("leak check exit status", checkLeakExit)
 	manifest := map[string]suite{}
 	for line := range strings.Lines(readContract(t, "contracts.txt")) {
 		fields := strings.Fields(line)
@@ -80,7 +82,7 @@ func TestVerificationContracts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var packages, targets []string
+	var packages, targets, corpus []string
 	tests := map[string]bool{}
 	for name, pkg := range standard.list(t) {
 		layers, ok := manifest[name]
@@ -88,7 +90,7 @@ func TestVerificationContracts(t *testing.T) {
 			t.Fatalf("declare %s in contracts.txt", name)
 		}
 		packages = append(packages, name)
-		checkPackageContracts(t, pkg, layers, tests, &targets)
+		checkPackageContracts(t, pkg, layers, tests, &targets, &corpus)
 	}
 	if len(packages) != len(manifest) {
 		t.Fatal("contracts.txt contains packages outside go list github.com/mbriggs/grail/...")
@@ -119,11 +121,15 @@ func TestVerificationContracts(t *testing.T) {
 	if got := strings.Join(targets, "\n") + "\n"; got != readContract(t, "fuzz.txt") {
 		t.Error("fuzz.txt differs from the package targets")
 	}
+	slices.Sort(corpus)
+	if got := strings.Join(corpus, "\n") + "\n"; got != readContract(t, "seeds.txt") {
+		t.Error("seed corpus differs from seeds.txt, review new or removed inputs and update the manifest")
+	}
 	slices.Sort(packages)
-	checkMatrix(t, packages, manifest, targets)
+	checkMatrix(t, packages, manifest, targets, required)
 }
 
-func checkPackageContracts(t *testing.T, pkg listedPackage, layers suite, tests map[string]bool, targets *[]string) {
+func checkPackageContracts(t *testing.T, pkg listedPackage, layers suite, tests map[string]bool, targets, corpus *[]string) {
 	t.Helper()
 	name := strings.TrimPrefix(pkg.ImportPath, modulePrefix)
 	var spawns, leak, fuzz bool
@@ -154,24 +160,12 @@ func checkPackageContracts(t *testing.T, pkg listedPackage, layers suite, tests 
 			id := fn.Name.Name
 			tests[name+"."+id] = true
 			if id == "TestMain" {
-				for node := range ast.Preorder(fn.Body) {
-					if call, ok := node.(*ast.CallExpr); ok {
-						if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Run" {
-							if ident, ok := sel.X.(*ast.Ident); ok && ident.Name == "testcases" {
-								leak = true
-							}
-						}
-					}
-				}
+				leak = exitsWithLeakStatus(file, fn)
 			}
 			if strings.HasPrefix(id, "Fuzz") {
 				fuzz = true
 				*targets = append(*targets, pkg.ImportPath+"\t"+id)
-				dir := filepath.Join(pkg.Dir, "testdata", "fuzz", id)
-				seeds, err := os.ReadDir(dir)
-				if err != nil || !slices.ContainsFunc(seeds, func(e os.DirEntry) bool { return e.Type().IsRegular() && !strings.HasPrefix(e.Name(), ".") }) {
-					t.Errorf("%s.%s needs a committed corpus in %s", name, id, dir)
-				}
+				*corpus = append(*corpus, seedPaths(t, pkg, id)...)
 			}
 		}
 	}
@@ -183,42 +177,158 @@ func checkPackageContracts(t *testing.T, pkg listedPackage, layers suite, tests 
 	}
 }
 
-func checkMatrix(t *testing.T, packages []string, manifest map[string]suite, targets []string) {
-	counts := map[string]int{}
-	for _, target := range targets {
-		counts[strings.TrimPrefix(strings.Split(target, "\t")[0], modulePrefix)]++
+func seedPaths(t *testing.T, pkg listedPackage, id string) []string {
+	t.Helper()
+	dir := filepath.Join(pkg.Dir, "testdata", "fuzz", id)
+	seeds, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
 	}
-	zeros := map[string]int{}
+	var paths []string
+	for _, seed := range seeds {
+		if strings.HasPrefix(seed.Name(), ".") {
+			continue
+		}
+		if !seed.Type().IsRegular() || !strings.HasPrefix(readContract(t, filepath.Join(dir, seed.Name())), "go test fuzz v1\n") {
+			t.Errorf("%s/%s is not a Go fuzz seed", dir, seed.Name())
+			continue
+		}
+		paths = append(paths, strings.TrimPrefix(pkg.ImportPath, modulePrefix)+"/testdata/fuzz/"+id+"/"+seed.Name())
+	}
+	if len(paths) == 0 {
+		t.Errorf("%s.%s needs a committed corpus in %s", pkg.ImportPath, id, dir)
+	}
+	return paths
+}
+
+// Detect the terminal os.Exit(testcases.Run(m, ...)). Merely calling Run
+// and dropping its result makes a leak look like a successful test process.
+func exitsWithLeakStatus(file *ast.File, fn *ast.FuncDecl) bool {
+	if fn.Body == nil || len(fn.Body.List) == 0 || len(fn.Type.Params.List) != 1 || len(fn.Type.Params.List[0].Names) != 1 {
+		return false
+	}
+	last, ok := fn.Body.List[len(fn.Body.List)-1].(*ast.ExprStmt)
+	if !ok {
+		return false
+	}
+	exit := importedCall(file, last.X, "os", "Exit")
+	if exit == nil || len(exit.Args) != 1 {
+		return false
+	}
+	run := importedCall(file, exit.Args[0], modulePrefix+"internal/testcases", "Run")
+	if run == nil || len(run.Args) != 2 {
+		return false
+	}
+	m, ok := run.Args[0].(*ast.Ident)
+	return ok && m.Name == fn.Type.Params.List[0].Names[0].Name
+}
+
+func importedCall(file *ast.File, expr ast.Expr, pkg, name string) *ast.CallExpr {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return nil
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || sel.Sel.Name != name {
+		return nil
+	}
+	id, ok := sel.X.(*ast.Ident)
+	if !ok {
+		return nil
+	}
+	for _, imp := range file.Imports {
+		path, err := strconv.Unquote(imp.Path.Value)
+		if err != nil || path != pkg {
+			continue
+		}
+		alias := filepath.Base(path)
+		if imp.Name != nil {
+			alias = imp.Name.Name
+		}
+		if alias == id.Name {
+			return call
+		}
+	}
+	return nil
+}
+
+func checkLeakExit(t *testing.T) {
+	for _, tc := range []struct {
+		body string
+		ok   bool
+	}{
+		{"os.Exit(check.Run(m, nil))", true},
+		{"check.Run(m, nil)", false},
+		{"if false { os.Exit(check.Run(m, nil)) }", false},
+		{"os.Exit(testcases.Run(m, nil))", false},
+		{"os.Exit(check.Run(other, nil))", false},
+		{"os.Exit(m.Run())", false},
+	} {
+		src := `package fixture
+import ("os"; check "github.com/mbriggs/grail/internal/testcases"; "example.com/testcases")
+func TestMain(m *testing.M) {` + tc.body + `}`
+		file, err := parser.ParseFile(token.NewFileSet(), "leaks_test.go", src, parser.SkipObjectResolution)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if exitsWithLeakStatus(file, file.Decls[1].(*ast.FuncDecl)) != tc.ok {
+			t.Errorf("wrong leak check result for %s", tc.body)
+		}
+	}
+}
+
+func checkMatrix(t *testing.T, packages []string, manifest map[string]suite, targets []string, required requirements) {
+	t.Helper()
+	direct, live, fuzz, zero := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
+	for key := range required.required {
+		direct[strings.TrimPrefix(key.Package, modulePrefix)]++
+	}
+	for line := range strings.Lines(references) {
+		pkg, _, _ := strings.Cut(line, ".")
+		live[pkg]++
+	}
+	for _, target := range targets {
+		pkg, _, _ := strings.Cut(target, "\t")
+		fuzz[strings.TrimPrefix(pkg, modulePrefix)]++
+	}
 	for _, key := range strings.Fields(readContract(t, "../crap/zero.txt")) {
 		path, fn, _ := strings.Cut(key, ":")
-		if fn != "main" {
-			t.Errorf("only entrypoints may remain uncovered: %s", key)
+		pkg := filepath.ToSlash(filepath.Dir(path))
+		if fn != "main" || manifest[pkg] == nil || !hasEntrypoint(t, path) {
+			t.Errorf("only existing main entrypoints may remain uncovered: %s", key)
 		}
-		zeros[filepath.ToSlash(filepath.Dir(path))]++
+		zero[pkg]++
 	}
 	var b strings.Builder
 	b.WriteString("# Verification matrix\n\n")
-	b.WriteString("This table covers public library packages. Full verification also checks CLI, internal, tool and example packages. A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Fuzz counts [targets](tools/testlog/fuzz.txt) with committed seeds. Zero counts reviewed [baseline entries](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.\n\n")
+	fmt.Fprintf(&b, "All %d packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.\n\n", len(packages))
 	b.WriteString("See [verification commands](CORRECTNESS.md) and the [evidence and limitations](docs/archive/COVERAGE-HISTORY.md). Refresh with `GRAIL_UPDATE_MATRIX=1 go test ./tools/testlog -run '^TestVerificationContracts$' -count=1`.\n\n")
-	b.WriteString("| Package | PG | SQLite | Fault | Transport | Binary | Fuzz | Leak | Model | Formal | Zero |\n|---|---|---|---|---|---|---:|---|---|---|---:|\n")
-	for _, pkg := range packages {
-		top, _, _ := strings.Cut(pkg, "/")
-		if top == "cmd" || top == "examples" || top == "tools" || top == "internal" || strings.Contains(pkg, "/internal/") {
-			continue
+	for _, library := range []bool{true, false} {
+		if !library {
+			b.WriteString("\n<details>\n<summary>Commands, examples, internal packages and tools</summary>\n\n")
 		}
-		fmt.Fprintf(&b, "| `%s` |", pkg)
-		for _, key := range []string{"pg", "sqlite", "fault", "transport", "binary", "fuzz", "leak", "model", "formal"} {
-			mark := "—"
-			if manifest[pkg][key] != "" {
-				mark = "✓"
+		b.WriteString("| Package | Tests | Live | PG | SQLite | Fault | Transport | Binary | Fuzz | Leak | Model | Formal | Zero |\n|---|---:|---:|---|---|---|---|---|---:|---|---|---|---:|\n")
+		for _, pkg := range packages {
+			top, _, _ := strings.Cut(pkg, "/")
+			public := top != "cmd" && top != "examples" && top != "tools" && top != "internal" && !strings.Contains(pkg, "/internal/")
+			if public != library {
+				continue
 			}
-			if key == "fuzz" {
-				mark = fmt.Sprint(counts[pkg])
+			fmt.Fprintf(&b, "| `%s` | %d | %d |", pkg, direct[pkg], live[pkg])
+			for _, key := range []string{"pg", "sqlite", "fault", "transport", "binary", "fuzz", "leak", "model", "formal"} {
+				mark := "—"
+				if manifest[pkg][key] != "" {
+					mark = "✓"
+				}
+				if key == "fuzz" {
+					mark = fmt.Sprint(fuzz[pkg])
+				}
+				fmt.Fprintf(&b, " %s |", mark)
 			}
-			fmt.Fprintf(&b, " %s |", mark)
+			fmt.Fprintf(&b, " %d |\n", zero[pkg])
 		}
-		fmt.Fprintf(&b, " %d |\n", zeros[pkg])
 	}
+	b.WriteString("\n</details>\n")
 	const path = "../../VERIFICATION_MATRIX.md"
 	if os.Getenv("GRAIL_UPDATE_MATRIX") == "1" && !t.Failed() {
 		if err := os.WriteFile(path, []byte(b.String()), 0600); err != nil {
@@ -228,4 +338,18 @@ func checkMatrix(t *testing.T, packages []string, manifest map[string]suite, tar
 	if b.String() != readContract(t, path) {
 		t.Error("VERIFICATION_MATRIX.md is stale, regenerate with GRAIL_UPDATE_MATRIX=1")
 	}
+}
+
+func hasEntrypoint(t *testing.T, path string) bool {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), filepath.Join("../..", path), nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, decl := range file.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "main" && file.Name.Name == "main" {
+			return true
+		}
+	}
+	return false
 }

@@ -1,4 +1,3 @@
-cmd/grail/main.go:main
 examples/campfire/cmd/demo/main.go:main
 examples/campfire/cmd/generate-secrets/main.go:main
 examples/campfire/cmd/mailers/main.go:main

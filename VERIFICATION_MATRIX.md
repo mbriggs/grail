@@ -1,39 +1,118 @@
 # Verification matrix
 
-This table covers public library packages. Full verification also checks CLI, internal, tool and example packages. A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Fuzz counts [targets](tools/testlog/fuzz.txt) with committed seeds. Zero counts reviewed [baseline entries](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.
+All 102 packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.
 
 See [verification commands](CORRECTNESS.md) and the [evidence and limitations](docs/archive/COVERAGE-HISTORY.md). Refresh with `GRAIL_UPDATE_MATRIX=1 go test ./tools/testlog -run '^TestVerificationContracts$' -count=1`.
 
-| Package | PG | SQLite | Fault | Transport | Binary | Fuzz | Leak | Model | Formal | Zero |
-|---|---|---|---|---|---|---:|---|---|---|---:|
-| `actioncable` | — | — | ✓ | ✓ | — | 1 | ✓ | — | ✓ | 0 |
-| `arel` | ✓ | ✓ | — | — | — | 1 | — | — | — | 0 |
-| `cable` | ✓ | ✓ | ✓ | — | — | 1 | ✓ | ✓ | — | 0 |
-| `cache` | ✓ | ✓ | ✓ | — | — | 3 | ✓ | ✓ | — | 0 |
-| `cache/memory` | — | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
-| `calendar` | — | — | — | — | — | 5 | — | — | — | 0 |
-| `job` | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | — | 0 |
-| `job/sqlite` | — | ✓ | — | — | — | 0 | — | — | — | 0 |
-| `mailbox` | ✓ | ✓ | ✓ | ✓ | — | 3 | ✓ | — | — | 0 |
-| `mailer` | — | — | — | ✓ | — | 2 | ✓ | — | — | 0 |
-| `mailer/deliveries` | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
-| `mailer/preview` | — | — | — | — | — | 0 | — | — | — | 0 |
-| `migrate` | ✓ | ✓ | ✓ | — | ✓ | 4 | — | — | — | 0 |
-| `model` | — | — | — | — | — | 0 | — | — | — | 0 |
-| `params` | — | — | — | — | — | 1 | — | — | — | 0 |
-| `publichttp` | — | — | ✓ | ✓ | — | 1 | ✓ | — | — | 0 |
-| `record` | ✓ | ✓ | ✓ | — | — | 0 | — | ✓ | — | 0 |
-| `record/core` | — | — | ✓ | — | — | 0 | — | — | — | 0 |
-| `record/sqlite` | — | ✓ | ✓ | — | — | 1 | ✓ | — | — | 0 |
-| `recordgen` | ✓ | ✓ | — | — | — | 2 | — | — | — | 0 |
-| `report` | — | — | — | — | — | 0 | — | — | — | 0 |
-| `richtext` | — | — | — | — | — | 3 | — | — | — | 0 |
-| `schema` | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
-| `schema/sqlite` | — | ✓ | — | — | — | 1 | — | — | — | 0 |
-| `signed` | — | — | — | — | — | 3 | — | — | — | 0 |
-| `storage` | — | — | — | — | — | 2 | — | — | — | 0 |
-| `storage/media` | — | — | — | — | ✓ | 0 | — | — | — | 0 |
-| `testdb` | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
-| `web` | — | — | — | ✓ | — | 8 | ✓ | — | — | 0 |
-| `web/webtest` | — | — | — | — | — | 0 | — | — | — | 0 |
-| `webpush` | — | — | — | ✓ | — | 1 | ✓ | — | — | 0 |
+| Package | Tests | Live | PG | SQLite | Fault | Transport | Binary | Fuzz | Leak | Model | Formal | Zero |
+|---|---:|---:|---|---|---|---|---|---:|---|---|---|---:|
+| `actioncable` | 35 | 9 | — | — | ✓ | ✓ | — | 1 | ✓ | — | ✓ | 0 |
+| `arel` | 32 | 0 | ✓ | ✓ | — | — | — | 1 | — | — | — | 0 |
+| `cable` | 11 | 1 | ✓ | ✓ | ✓ | — | — | 1 | ✓ | ✓ | — | 0 |
+| `cache` | 25 | 7 | ✓ | ✓ | ✓ | — | — | 3 | ✓ | ✓ | — | 0 |
+| `cache/memory` | 2 | 0 | — | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
+| `calendar` | 9 | 8 | — | — | — | — | — | 5 | — | — | — | 0 |
+| `job` | 60 | 15 | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | — | 0 |
+| `job/sqlite` | 88 | 6 | — | ✓ | — | — | — | 0 | — | — | — | 0 |
+| `mailbox` | 29 | 5 | ✓ | ✓ | ✓ | ✓ | — | 3 | ✓ | — | — | 0 |
+| `mailer` | 31 | 6 | — | — | — | ✓ | — | 2 | ✓ | — | — | 0 |
+| `mailer/deliveries` | 1 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
+| `mailer/preview` | 3 | 2 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `migrate` | 17 | 0 | ✓ | ✓ | ✓ | — | ✓ | 4 | — | — | — | 0 |
+| `model` | 5 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `params` | 12 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `publichttp` | 6 | 0 | — | — | ✓ | ✓ | — | 1 | ✓ | — | — | 0 |
+| `record` | 54 | 43 | ✓ | ✓ | ✓ | — | — | 0 | — | ✓ | — | 0 |
+| `record/core` | 1 | 0 | — | — | ✓ | — | — | 0 | — | — | — | 0 |
+| `record/sqlite` | 19 | 0 | — | ✓ | ✓ | — | — | 1 | ✓ | — | — | 0 |
+| `recordgen` | 13 | 0 | ✓ | ✓ | — | — | — | 2 | — | — | — | 0 |
+| `report` | 3 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `richtext` | 20 | 3 | — | — | — | — | — | 3 | — | — | — | 0 |
+| `schema` | 2 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
+| `schema/sqlite` | 4 | 0 | — | ✓ | — | — | — | 1 | — | — | — | 0 |
+| `signed` | 1 | 4 | — | — | — | — | — | 3 | — | — | — | 0 |
+| `storage` | 15 | 1 | — | — | — | — | — | 2 | — | — | — | 0 |
+| `storage/media` | 8 | 0 | — | — | — | — | ✓ | 0 | — | — | — | 0 |
+| `testdb` | 7 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
+| `web` | 100 | 25 | — | — | — | ✓ | — | 8 | ✓ | — | — | 0 |
+| `web/webtest` | 4 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `webpush` | 14 | 0 | — | — | — | ✓ | — | 1 | ✓ | — | — | 0 |
+
+<details>
+<summary>Commands, examples, internal packages and tools</summary>
+
+| Package | Tests | Live | PG | SQLite | Fault | Transport | Binary | Fuzz | Leak | Model | Formal | Zero |
+|---|---:|---:|---|---|---|---|---|---:|---|---|---|---:|
+| `cmd/grail` | 42 | 9 | ✓ | — | — | — | — | 1 | ✓ | — | — | 0 |
+| `examples/campfire` | 5 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |
+| `examples/campfire/accounts` | 34 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/chat` | 120 | 1 | — | — | — | — | — | 0 | ✓ | — | — | 0 |
+| `examples/campfire/cmd/demo` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |
+| `examples/campfire/cmd/generate-secrets` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |
+| `examples/campfire/cmd/mailers` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |
+| `examples/campfire/cmd/reindex` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/cmd/repair-previews` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/cmd/reset-password` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/cmd/worker` | 8 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/db` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/imports` | 11 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `examples/campfire/internal/boot` | 4 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/internal/paths` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/internal/rendercache` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/internal/settings` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/internal/webp` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/opengraph` | 9 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `examples/campfire/web` | 121 | 55 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/web/channels` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/web/controllers` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/web/controllers/account` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/web/controllers/authentication` | 2 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/web/controllers/autocomplete` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/web/controllers/bots` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/web/controllers/messages` | 5 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/web/controllers/rooms` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/web/controllers/users` | 3 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/web/helpers` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/campfire/web/internal/controllertest` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/guides` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/guides/web` | 3 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/sqlite` | 70 | 21 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `examples/sqlite/inventory` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/store` | 30 | 3 | — | — | — | — | — | 0 | — | — | — | 1 |
+| `examples/store/cmd/mailers` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |
+| `examples/store/inventory` | 6 | 2 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/store/locale` | 1 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/store/web` | 2 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/store/web/controllers` | 5 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `internal/catalogsql` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `internal/errtree` | 1 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `internal/formkey` | 1 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `internal/forwarded` | 1 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `internal/jobrun` | 1 | 0 | — | — | — | — | — | 0 | ✓ | — | — | 0 |
+| `internal/keycmp` | 1 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `internal/keyring` | 1 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `internal/lint` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `internal/localpath` | 1 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `internal/mailid` | 1 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `internal/naming` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `internal/querydescribe` | 1 | 0 | — | ✓ | — | — | — | 0 | — | — | — | 0 |
+| `internal/requestid` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `internal/sim` | 1 | 0 | — | — | — | — | — | 0 | — | ✓ | — | 0 |
+| `internal/sqlitefile` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `internal/sqlitejob` | 9 | 0 | — | ✓ | ✓ | — | — | 0 | — | — | ✓ | 0 |
+| `internal/sqlrow` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `internal/testcases` | 2 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `internal/testdb` | 7 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
+| `internal/view` | 13 | 5 | — | — | — | — | — | 4 | — | — | — | 0 |
+| `internal/wirejson` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `record/internal/assoc` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `record/internal/batch` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `record/internal/collection` | 1 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
+| `record/internal/finder` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `record/internal/identity` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `record/internal/txhooks` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `storage/internal/dimensions` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `tools/crap` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |
+| `tools/testlog` | 12 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |
+
+</details>
