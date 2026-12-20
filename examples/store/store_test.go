@@ -894,7 +894,9 @@ func TestUnsubscribeErrorReporting(t *testing.T) {
 		t.Fatal(w.Code, len(events))
 	}
 	e := events[0]
-	if e.Handled || !errors.Is(e.Err, pgx.ErrTxClosed) || e.Fields["route"] != "GET /unsubscribe/{token}" || len(e.Fields) != 1 {
+	id := w.Header().Get("X-Request-ID")
+	if e.Handled || !errors.Is(e.Err, pgx.ErrTxClosed) || e.Fields["route"] != "GET /unsubscribe/{token}" ||
+		id == "" || e.Fields["request_id"] != id || len(e.Fields) != 2 {
 		t.Fatal(e.Fields, e.Err)
 	}
 }

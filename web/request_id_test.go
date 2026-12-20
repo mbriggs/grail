@@ -68,3 +68,22 @@ end`
 		t.Fatal(err, string(out))
 	}
 }
+
+func TestNestedRequestIDs(t *testing.T) {
+	var outer, inner string
+	app, err := (App{}).Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		inner = RequestID(r.Context())
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := RequestIDs(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		outer = RequestID(r.Context())
+		app.ServeHTTP(w, r)
+	}))
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
+	if outer == "" || outer != inner || outer != w.Header().Get("X-Request-ID") {
+		t.Fatal(outer, inner, w.Header())
+	}
+}
