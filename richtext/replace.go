@@ -33,7 +33,7 @@ func replaceOutside(markup template.HTML, pattern *regexp.Regexp, render func(st
 			if slices.Contains(excluded, string(name)) {
 				if kind == html.StartTagToken {
 					depth++
-				} else {
+				} else if depth > 0 {
 					depth--
 				}
 			}
