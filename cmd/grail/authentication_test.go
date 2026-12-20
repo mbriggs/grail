@@ -66,12 +66,12 @@ func TestAuthenticationPreflight(t *testing.T) {
 	reject("--sqlite")
 	reject("unknown")
 	legacy := strings.Replace(string(original), "(http.Handler, error)", "http.Handler", 1)
-	legacy = strings.Replace(legacy, "web.Forms(web.RequestIDs(web.ReportErrors(mux))), nil", "web.Forms(web.RequestIDs(web.ReportErrors(mux)))", 1)
+	legacy = strings.Replace(legacy, "web.App{}.Handler(mux)", "web.Forms(mux)", 1)
 	if err := os.WriteFile(path, []byte(legacy), 0644); err != nil {
 		t.Fatal(err)
 	}
 	reject()
-	edited := strings.Replace(string(original), "return web.Forms(", "// return web.Forms(mux)\n return customForms(", 1)
+	edited := strings.Replace(string(original), "return web.App{}.Handler(", "// return web.Forms(mux)\n return customForms(", 1)
 	if err := os.WriteFile(path, []byte(edited), 0644); err != nil {
 		t.Fatal(err)
 	}
@@ -199,5 +199,22 @@ func TestAuthenticationPublication(t *testing.T) {
 		if err != nil || len(files) != 1 {
 			t.Fatal(files, err)
 		}
+	}
+}
+
+func TestAppSessionBinding(t *testing.T) {
+	const src = `package web
+ import w "github.com/mbriggs/grail/web"
+ import c "example.org/shop/web/controllers"
+ func Routes(db DB)(Handler,error){
+ return w.App{Hosts: []string{"shop.example"}}.Handler(mux)
+ }`
+	r := resource{Module: "example.org/shop"}
+	got, err := r.bindSession([]byte(src))
+	if err != nil || !bytes.Contains(got, []byte("Forms: w.FormProtection{SessionCookie: c.SessionCookie}")) || !bytes.Contains(got, []byte("shop.example")) {
+		t.Fatal(string(got), err)
+	}
+	if _, err := r.bindSession(got); err == nil {
+		t.Fatal("overwrote existing form policy")
 	}
 }

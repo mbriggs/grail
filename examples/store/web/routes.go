@@ -47,6 +47,10 @@ func RoutesWithKeys(db record.DB, keys ...[]byte) (http.Handler, error) {
 	updates := controllers.ProductUpdatesController{DB: db}
 	mux.HandleFunc("PATCH /api/products/{id}", updates.Handler())
 	// grail:resources
-	root.Handle("/", web.Forms(web.ReportErrors(web.ScriptPolicy{}.Handler(mux))))
+	browser, err := (web.App{Scripts: &web.ScriptPolicy{}}).Handler(mux)
+	if err != nil {
+		return nil, err
+	}
+	root.Handle("/", browser)
 	return root, nil
 }

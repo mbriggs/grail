@@ -114,6 +114,11 @@ func (r resource) bindSession(src []byte) ([]byte, error) {
 		if !ok || fn.Recv != nil || fn.Name.Name != "Routes" || fn.Body == nil || len(fn.Body.List) == 0 {
 			continue
 		}
+		if pos := appFormsPosition(fn, name); pos.IsValid() {
+			at := fset.PositionFor(pos, false).Offset
+			field := "Forms:" + name + ".FormProtection{SessionCookie:" + ctrl + ".SessionCookie},"
+			return format.Source(slices.Insert(src, at, []byte(field)...))
+		}
 		selector := formsReturn(fn, name)
 		if selector == nil {
 			break
@@ -121,7 +126,45 @@ func (r resource) bindSession(src []byte) ([]byte, error) {
 		start, end := fset.PositionFor(selector.Sel.Pos(), false).Offset, fset.PositionFor(selector.Sel.End(), false).Offset
 		return format.Source(slices.Replace(src, start, end, []byte("FormProtection{SessionCookie:"+ctrl+".SessionCookie}.Handler")...))
 	}
-	return nil, errors.New("authentication needs Routes(db) (http.Handler, error) ending in return web.Forms(...), nil in web/routes.go")
+	return nil, errors.New("authentication needs Routes ending in return web.App{}.Handler(mux) without a custom Forms field or return web.Forms(...), nil in web/routes.go")
+}
+
+func appFormsPosition(fn *ast.FuncDecl, name string) token.Pos {
+	ret, ok := fn.Body.List[len(fn.Body.List)-1].(*ast.ReturnStmt)
+	if !ok || len(ret.Results) != 1 {
+		return token.NoPos
+	}
+	call, ok := ret.Results[0].(*ast.CallExpr)
+	if !ok || len(call.Args) != 1 {
+		return token.NoPos
+	}
+	method, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || method.Sel.Name != "Handler" {
+		return token.NoPos
+	}
+	app, ok := ast.Unparen(method.X).(*ast.CompositeLit)
+	if !ok {
+		return token.NoPos
+	}
+	typ, ok := app.Type.(*ast.SelectorExpr)
+	if !ok || typ.Sel.Name != "App" {
+		return token.NoPos
+	}
+	pkg, ok := typ.X.(*ast.Ident)
+	if !ok || pkg.Name != name {
+		return token.NoPos
+	}
+	for _, elem := range app.Elts {
+		field, ok := elem.(*ast.KeyValueExpr)
+		if !ok {
+			return token.NoPos
+		}
+		key, ok := field.Key.(*ast.Ident)
+		if !ok || key.Name == "Forms" {
+			return token.NoPos
+		}
+	}
+	return app.Lbrace + 1
 }
 
 func isNilResult(expr ast.Expr) bool {

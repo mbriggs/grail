@@ -7,10 +7,25 @@ Start with the [routing guide](../examples/guides/web/content/routing.md),
 
 ## Listen for requests
 
-Pass the assembled handler to `web.Serve`. An empty server address lets
-Grail use `GRAIL_ADDR`. Wrap browser routes in `FormProtection` before
-method dispatch. Mount public files separately. Check configuration
-errors before serving.
+Return `web.App{}.Handler(mux)` for browser routes. It assigns request IDs,
+sets nosniff and denies framing, checks forms before method
+dispatch and scopes error reporting to the matched route. Mount public
+files, health probes and webhooks separately.
+
+```go
+return web.App{
+    Hosts: []string{"shop.example.com"},
+    TrustedProxies: "192.0.2.0/24",
+    Scripts: &web.ScriptPolicy{},
+}.Handler(mux)
+```
+
+An empty host list leaves filtering to the front end. When configured,
+each host must match the request authority including an explicit port.
+Only configure trusted proxies once. The generated `ServerHandler` already
+calls `TrustProxies` for the deployment. Leave Scripts nil to set your own
+policy. Check the returned error before serving. Pass the assembled
+handler to `web.Serve`. An empty address lets Grail use `GRAIL_ADDR`.
 
 ## Restrict page scripts
 

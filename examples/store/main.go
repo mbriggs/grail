@@ -14,13 +14,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/examples/store/inventory"
-	"github.com/mbriggs/grail/examples/store/web"
+	appweb "github.com/mbriggs/grail/examples/store/web"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/signed"
-	platform "github.com/mbriggs/grail/web"
+	"github.com/mbriggs/grail/web"
 )
 
 func main() {
@@ -75,7 +75,7 @@ func runStore(db *pgxpool.Pool, args []string, out io.Writer) error {
 	server := http.Server{Addr: os.Getenv("STORE_ADDR"), Handler: observeRequests(handler, slog.Default())}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	return platform.Serve(ctx, &server)
+	return web.Serve(ctx, &server)
 }
 
 func storeHandler(db *pgxpool.Pool) (http.Handler, error) {
@@ -86,7 +86,7 @@ func storeHandler(db *pgxpool.Pool) (http.Handler, error) {
 	mux := http.NewServeMux()
 	mux.Handle("/inbound", mailbox.Relay{DB: db, Password: os.Getenv("STORE_RELAY_PASSWORD"), MaxBytes: 1 << 20})
 	mux.Handle("/", routes)
-	return platform.TrustProxies(mux, os.Getenv("GRAIL_TRUSTED_PROXIES"))
+	return web.TrustProxies(mux, os.Getenv("GRAIL_TRUSTED_PROXIES"))
 }
 
 func storeRoutes(db record.DB, current, fallback string) (http.Handler, error) {
@@ -94,7 +94,7 @@ func storeRoutes(db record.DB, current, fallback string) (http.Handler, error) {
 		if fallback != "" {
 			return nil, errors.New("STORE_FALLBACK_SECRET_KEY_BASE requires STORE_SECRET_KEY_BASE")
 		}
-		return web.Routes(db), nil
+		return appweb.Routes(db), nil
 	}
 	var keys [][]byte
 	for _, secret := range []string{fallback, current} {
@@ -107,7 +107,7 @@ func storeRoutes(db record.DB, current, fallback string) (http.Handler, error) {
 		}
 		keys = append(keys, key)
 	}
-	return web.RoutesWithKeys(db, keys...)
+	return appweb.RoutesWithKeys(db, keys...)
 }
 
 func runWorker(ctx context.Context, db *pgxpool.Pool, command string, transport http.RoundTripper) error {

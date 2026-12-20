@@ -16,7 +16,7 @@ func Routes(db <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>)(http.Handler,error
  })
  <%end%>
  // grail:resources
- return web.Forms(web.RequestIDs(web.ReportErrors(mux))),nil
+ return web.App{}.Handler(mux)
 }
 
 func ServerHandler(db <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>,trusted string)(http.Handler,error){

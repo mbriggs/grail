@@ -187,7 +187,9 @@ in deployment and configure trusted proxies.
 
 Use a new schema without existing users or sessions tables. Both belong
 in one records package. The generator expects the `// grail:resources`
-marker and the default `return web.Forms(...), nil` in `web/routes.go`. It
+marker and the default `return web.App{}.Handler(mux)` in `web/routes.go`.
+It preserves keyed app settings, refuses to overwrite custom `Forms`
+configuration and also recognizes older `return web.Forms(...), nil` routes. It
 binds form tokens to the session cookie and adds the sign-in filter to
 `web/controllers/application_controller.go`. Each controller that embeds
 `ApplicationController` inherits the filter. The public exceptions are in
@@ -270,8 +272,8 @@ original HTTPS link for deployed accounts.
 
 To trace a reset, match the POST response's `X-Request-ID` to
 `request_id` in the password worker log. Retries keep the same ID.
-In `web/routes.go`, keep `web.RequestIDs`
-outside `web.ReportErrors` so error reports include the ID.
+`web.App` puts `web.RequestIDs` outside `web.ReportErrors` so error reports
+include the ID.
 
 For SMTP, unset `RESET_OUTBOX`, set `SMTP_ADDRESS` to the relay host and
 [check the compiled worker](../../examples/guides/web/content/deployment.md).
