@@ -17,7 +17,7 @@ Start with the [SQLite shop](/guides/shop). Save this test in `domain/calendar_t
 package domain
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"testing"
 	"time"
 
