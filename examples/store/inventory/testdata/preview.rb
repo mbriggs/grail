@@ -137,9 +137,23 @@ notices = badges.pop(3)
   abort "Grail #{actual.inspect} Rails #{expected.inspect}" unless actual == expected
 end
 
+# Rails groups the entire alternative with inline images. Grail limits
+# the related part to HTML. Require both trees exactly, including any
+# outer download, while comparing the same decoded leaves.
+def grail_badge_tree(rails)
+  case rails
+  in ["multipart/mixed", [body, file]]
+    ["multipart/mixed", [grail_badge_tree(body), file]]
+  in ["multipart/related", [["multipart/alternative", [text, html]], image]]
+    ["multipart/alternative", [text, ["multipart/related", [html, image]]]]
+  else
+    abort "unexpected Rails badge structure: #{rails.inspect}"
+  end
+end
+
 abort "missing inline examples" unless badges.size == 2
 badges.each_with_index do |wire, index|
   actual = badge_tree(wire)
-  expected = badge_tree(StockroomMailer.badges(index == 1).encoded)
+  expected = grail_badge_tree(badge_tree(StockroomMailer.badges(index == 1).encoded))
   abort "Grail #{actual.inspect} Rails #{expected.inspect}" unless actual == expected
 end
