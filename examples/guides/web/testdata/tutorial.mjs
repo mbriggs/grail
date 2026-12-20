@@ -301,17 +301,22 @@ try {
 } finally {await browser.close()}
 
 function withShop(serve,visit,cwd=shop,env=process.env,setup="") {
-  return withServer(setup+"exec "+serve,address=>visit(address+"/products"),cwd,env)
+  return withServer(setup+"exec "+serve,(address,nextBuild)=>
+    visit(address+"/products",async()=>await nextBuild()+"/products"),cwd,env)
 }
 
 async function withServer(script,visit,cwd,env,detached=false) {
   const server=spawn("sh",["-ec",script],{cwd,env,detached,stdio:["ignore","inherit","pipe"]})
   try {
     const lines=createInterface({input:server.stderr})
-    const [line]=await once(lines,"line",{signal:AbortSignal.timeout(60000)})
-    const address=line.match(/127\.0\.0\.1:\d+/)
-    assert.ok(address,line)
-    await visit("http://"+address[0])
+    // The test binds port zero. Each successful rebuild picks a fresh port.
+    async function nextBuild() {
+      const [line]=await once(lines,"line",{signal:AbortSignal.timeout(60000)})
+      const address=line.match(/127\.0\.0\.1:\d+/)
+      assert.ok(address,line)
+      return "http://"+address[0]
+    }
+    await visit(await nextBuild(),nextBuild)
   } finally {
     if (server.exitCode===null) {
       const done=once(server,"close")
@@ -452,20 +457,28 @@ async function checkValidation(page,serve) {
   const [validate,model,translate]=chapter("forms",3)
   const file=join(shop,"domain/product.go")
   const source=readFileSync(file,"utf8")
-  const relabelled=source.replace('label:"Inventory count"','label:"Units on hand"')
-  assert.notEqual(relabelled,source)
-  writeFileSync(file,relabelled)
-  await withShop(serve,async products=>{
+  const updated=source.replace(/func \(in ProductInput\) Validate[^]*?\n}/,validate)
+  assert.notEqual(updated,source)
+  const relabelled=updated.replace('label:"Inventory count"','label:"Units on hand"')
+  assert.notEqual(relabelled,updated)
+  const controller=join(shop,"web/controllers/products_controller.go")
+  const original=readFileSync(controller,"utf8")
+  const localized=original.replace("import (","import (\n"+model)
+    .replace("if !f.Valid(in.Validate()) {",line=>line+"\n"+translate)
+  assert.ok(localized.includes(translate))
+  writeFileSync(file,updated)
+  await withShop(serve,async (products,nextBuild)=>{
+    await page.goto(products+"/new")
+    await page.getByLabel("Inventory count").waitFor()
+    writeFileSync(file,relabelled)
+    products=await nextBuild()
     for (const path of ["/new","/1/edit"]) {
       await page.goto(products+path)
       const count=page.getByLabel("Units on hand")
       assert.equal(await count.getAttribute("name"),"product[inventory_count]")
     }
-  })
-  const updated=source.replace(/func \(in ProductInput\) Validate[^]*?\n}/,validate)
-  assert.notEqual(updated,source)
-  writeFileSync(file,updated)
-  await withShop(serve,async products => {
+    writeFileSync(file,updated)
+    products=await nextBuild()
     await page.goto(products)
     await page.getByText("Enamel mug").click()
     await page.getByText("Edit Product").click()
@@ -487,14 +500,8 @@ async function checkValidation(page,serve) {
     await page.goto(products)
     await page.getByText("Enamel mug").click()
     await page.getByText("5",{exact:true}).waitFor()
-  })
-  const controller=join(shop,"web/controllers/products_controller.go")
-  const original=readFileSync(controller,"utf8")
-  const localized=original.replace("import (","import (\n"+model)
-    .replace("if !f.Valid(in.Validate()) {",line=>line+"\n"+translate)
-  assert.ok(localized.includes(translate))
-  writeFileSync(controller,localized)
-  await withShop(serve,async products=>{
+    writeFileSync(controller,localized)
+    products=await nextBuild()
     await page.goto(products)
     await page.getByText("Enamel mug").click()
     await page.getByText("Edit Product").click()
@@ -530,14 +537,13 @@ async function checkSessions(page,serve) {
       await page.getByText("New Product").waitFor()
     },pgshop,env)
   }
-  await withShop(serve,async products=>{
+  await withShop(serve,async (products,nextBuild)=>{
     await page.goto(products)
     await page.getByLabel("Email address").waitFor()
     assert.equal(new URL(page.url()).pathname,"/session/new")
-  })
-  const file=join(shop,"web/controllers/products_controller.go")
-  writeFileSync(file,readFileSync(file,"utf8")+"\n"+filters)
-  await withShop(serve,async products=>{
+    const file=join(shop,"web/controllers/products_controller.go")
+    writeFileSync(file,readFileSync(file,"utf8")+"\n"+filters)
+    products=await nextBuild()
     await page.goto(products)
     await page.getByText("Enamel mug").click()
     await page.getByText("Edit Product").click()
@@ -754,8 +760,10 @@ async function checkRoutes(page,serve) {
   const routes=readFileSync(path,"utf8")
   assert.ok(routes.replaceAll("\n\t","\n").includes(registration.trim()))
   try {
-    writeFileSync(path,routes.replace('const pathProducts = "products"','const pathProducts = "catalog"'))
-    await withServer("exec "+serve,async address=>{
+    await withServer("exec "+serve,async (address,nextBuild)=>{
+      assert.equal((await page.goto(address+"/products")).status(),200)
+      writeFileSync(path,routes.replace('const pathProducts = "products"','const pathProducts = "catalog"'))
+      address=await nextBuild()
       for (const url of ["/products","/catalog/zero/edit","/catalog/98765/edit"]) {
         assert.equal((await page.goto(address+url)).status(),404,url)
       }
@@ -767,6 +775,10 @@ async function checkRoutes(page,serve) {
       await raiseStock(page)
       assert.equal((await saved).status(),303)
       assert.equal(page.url(),product)
+      writeFileSync(path,routes)
+      address=await nextBuild()
+      assert.equal((await page.goto(address+"/products")).status(),200)
+      assert.equal((await page.goto(address+"/catalog")).status(),404)
     },shop,process.env)
   } finally {
     writeFileSync(path,routes)
@@ -933,14 +945,14 @@ async function buildBlog(guide) {
   run(blog,auth)
   const password="local blog test"
   execFileSync("sh",["-ec",user],{cwd:blog,input:password+"\n"})
-  await withServer("exec "+serve,async address=>{
+  await withServer("exec "+serve,async (address,nextBuild)=>{
     await page.goto(address+path)
     await page.getByLabel("Email address").waitFor()
-  },blog,process.env)
-  writeFileSync(controller,source+"\n"+filters)
-  assert.ok(verify.endsWith(serve))
-  run(blog,verify.slice(0,-serve.length))
-  await withServer("exec "+serve,async address=>{
+    writeFileSync(controller,source+"\n"+filters)
+    address=await nextBuild()
+    await page.goto(address+path)
+    await heading.waitFor()
+    run(blog,verify)
     await page.goto(address+"/posts")
     await page.getByText("Notes from the marsh").click()
     await edit.click()

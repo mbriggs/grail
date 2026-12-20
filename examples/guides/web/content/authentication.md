@@ -55,7 +55,7 @@ func (*ProductsController) Filters() web.Filters[*ProductsController] {
 }
 ```
 
-Restart the server. Now open `/products` and select the mug. Both pages load. Choose **Edit Product** and the browser should still ask you to sign in. New actions inherit the session requirement unless you add another exception.
+Save the controller. When `bin/grail server` prints `listening` again, open `/products` and select the mug. Both pages load. Choose **Edit Product** and the browser should still ask you to sign in. New actions inherit the session requirement unless you add another exception.
 
 Skipping the session filter also skips the current user lookup. A public action cannot assume that the user ID is set, even when the browser has a session cookie.
 

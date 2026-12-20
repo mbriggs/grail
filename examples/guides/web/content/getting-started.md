@@ -99,7 +99,7 @@ Reload the page. The layout already supplies the **Posts** heading. Your title n
 
 Try typing `<em>quiet</em>` in the body and saving. You should see the angle brackets on the page. Grail escapes the text you insert into HTML. To put real emphasis in a template, write the element around the expression.
 
-You can edit templates while the development server runs. Restart it after changing Go code.
+The development server reads the template again when you refresh the page. When you save a Go file, it builds a new copy of the blog. If the build fails, the previous copy keeps serving requests. Check the terminal for the error, fix it and save again.
 
 ## Give the author a password {#author}
 
@@ -123,7 +123,7 @@ Run `bin/grail server` again. Open the address you saved. You should see the sig
 
 ## Let readers in {#readers}
 
-Stop the server. Add this method at the end of `web/controllers/posts_controller.go`. The file already imports `web`.
+Leave the server running. Add this method at the end of `web/controllers/posts_controller.go`. The file already imports `web`.
 
 ```go
 func (*PostsController) Filters() web.Filters[*PostsController] {
@@ -135,9 +135,10 @@ func (*PostsController) Filters() web.Filters[*PostsController] {
 
 `Index` lists the posts. `Show` reads one. Those are the only actions that skip the session check. If you add another action later, it will require sign-in by default.
 
+Save the file. When the terminal prints `listening` again, open the saved post address in the signed-out window. You should see the article. Run the posts test in another terminal from the blog directory.
+
 ```bash
 go test -count=1 -v ./web -run '^TestPosts$'
-bin/grail server
 ```
 
 Open the post in a private browser window. You should see the article. Choose **Edit Post** and sign in as `author@example.org`. The browser should take you back to the edit form. Change the title and save.

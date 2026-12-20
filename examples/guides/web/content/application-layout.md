@@ -20,6 +20,16 @@ Where you go next depends on what the seller wants to change.
 
 Try changing **Save Product** to **Save changes** in the edit template while `bin/grail server` is running. Reload the edit page, then open **New Product** from the list. Only the edit page should have the new label. Restore the button text before continuing.
 
+## See a change in the browser {#reload}
+
+Now change the label on `ProductInput.InventoryCount` to **Units on hand** in `domain/product.go`. Save the file. Wait for `listening` in the terminal and refresh both forms. They share the input type, so both labels change. Restore the original label.
+
+The development server checks templates on each request. A change to Go source, `go.mod`, `go.sum` or `grail.json` triggers a build. When you edit [queries.sql](/guides/review-report#generate), Grail regenerates the query code first. You still run [migrations](/guides/migrations) yourself.
+
+If you started a worker with `--worker`, Grail builds both programs before replacing either one. A failed build leaves the last working programs running. Check the terminal for the error and save the corrected file.
+
+These updates run when `GRAIL_ENV` is unset or set to `development`. To keep one build running while you edit, start it with `bin/grail server --no-reload`.
+
 ## Keep a rule near the write {#domain}
 
 A seller enters a count of minus one. Should the shop accept it? Answer that question in `ProductInput.Validate` in `domain/product.go`. The controller can use the result to mark the field on the form. A command that imports a delivery can use the same rule without knowing anything about HTTP.

@@ -24,7 +24,7 @@ The generated column identifies the field. The code `negative_stock` can stay th
 
 ## Try a rejected edit {#edit}
 
-Restart `bin/grail server` after changing Go code. Open a saved product, choose **Edit Product** and enter a new name and a count of **-1**. Save. The form should retain both edits and show **Enter zero or more.** beside the count. The response has status 422. Return to the product list and open the original name. Its stored count has not changed.
+Start `bin/grail server` if you stopped it after the tutorial. If it’s running, [wait for the new build](/guides/application-layout#reload). Open a saved product, choose **Edit Product** and enter a new name and a count of **-1**. Save. The form should retain both edits and show **Enter zero or more.** beside the count. The response has status 422. Return to the product list and open the original name. Its stored count has not changed.
 
 The controller checks the input to redisplay the submitted form. The save method checks the rule again because a command or worker can call it without a form. Keep validation free of writes and network calls. If other applications can modify this table directly, add a database constraint too.
 
@@ -34,7 +34,7 @@ In `domain/product.go`, find `InventoryCount` on `ProductInput`. The tag `form:"
 
 Look for `productFields` in `web/controllers/products_controller.go`. [RecordForm](https://pkg.go.dev/github.com/mbriggs/grail/web#RecordForm) matches each tagged input field to a product column at startup. The root `product` gives the count its HTML name, `product[inventory_count]`. The controller gets the row ID from the route. A submitted ID cannot select another product through this form.
 
-Try changing just the label to **Units on hand**. Restart the server. Both New and Edit now use that label. Inspect the field in your browser. Its name is still `product[inventory_count]`. Restore the label and restart before continuing.
+Try changing just the label to **Units on hand**. Once the server rebuilds, refresh New and Edit. Both now use that label. Inspect the field in your browser. Its name is still `product[inventory_count]`. Restore the label before continuing.
 
 Open the edit form again. Clear the name, type **five** in the count field and save. You should see **Name is required.** and **Enter a whole number.** The form keeps the word you typed. Try **-1** in its place and watch just the second message change.
 
@@ -68,14 +68,14 @@ Find `if !f.Valid(in.Validate()) {` in `ProductsController.save`. Both Create an
 
 ```go
 f.Localize(func(issue model.Issue) string {
-	if issue.Code == "negative_stock" {
+	if issue.Matches(domain.Products.InventoryCount, "negative_stock") {
 		return "Saisissez zéro ou plus."
 	}
 	return ""
 })
 ```
 
-Restart the server and submit the invalid count again. Look for **Saisissez zéro ou plus.** Then clear the product name and resubmit. The name still gets its original English message. An empty translation falls back to the issue’s message.
+Save the controller and submit the invalid count again. Look for **Saisissez zéro ou plus.** Then clear the product name and resubmit. The name still gets its original English message. `Matches` checks both the column and the code. An empty translation falls back to the issue’s message.
 
 This exercise changes the message for everyone. You can leave it in place for the rest of the shop walkthrough. To return to English, remove the `f.Localize` call and the model import.
 

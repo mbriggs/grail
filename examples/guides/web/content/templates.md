@@ -61,7 +61,7 @@ Wrap the entire body of `web/views/products/show.html.grail` in this element. Re
 </turbo-frame>
 ```
 
-Restart the server after changing Go code. Visit the mug’s detail page. It still has the shop heading. In the browser console on that page, request the panel.
+When the server finishes rebuilding, visit the mug’s detail page. It still has the shop heading. In the browser console on that page, request the panel.
 
 ```javascript
 const panel = await fetch(location.href, {headers: {"Turbo-Frame": "product_panel"}})
