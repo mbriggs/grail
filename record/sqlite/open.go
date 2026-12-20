@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -91,7 +92,11 @@ func (c *walConnector) run() {
 // SQLite arbitrates between processes. PASSIVE can leave work for another
 // tick if a reader pins older pages or another checkpointer holds the lock.
 func (c *walConnector) checkpoint() error {
-	_, err := c.maintenance.Exec("PRAGMA main.wal_checkpoint(PASSIVE)")
+	var busy, logPages, checkpointed int
+	err := c.maintenance.QueryRow("PRAGMA main.wal_checkpoint(PASSIVE)").Scan(&busy, &logPages, &checkpointed)
+	if err == nil && busy != 0 {
+		return fmt.Errorf("sqlite: WAL checkpoint busy (%d of %d pages checkpointed)", checkpointed, logPages)
+	}
 	return err
 }
 
@@ -108,7 +113,7 @@ func checkpointLoop(stop <-chan struct{}, checkpoint func() error) {
 		}
 		if err := checkpoint(); err != nil {
 			delay = min(delay*2, 30*time.Second)
-			slog.Warn("SQLite WAL checkpoint failed", "retry_in", delay)
+			slog.Warn("SQLite WAL checkpoint failed", "retry_in", delay, "err", err)
 		} else {
 			delay = interval
 		}

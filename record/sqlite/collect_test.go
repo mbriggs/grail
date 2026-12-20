@@ -105,3 +105,47 @@ func TestForEach(t *testing.T) {
 		t.Fatal("accepted nil visitor")
 	}
 }
+
+func TestSnapshotRejectsWritesAndReleasesReadOnlyConnection(t *testing.T) {
+	db := open(t)
+	ctx := t.Context()
+	if _, err := db.ExecContext(ctx, "CREATE TABLE snapshot_write (id INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := sqlite.Snapshot(ctx, db, func(tx sqlite.DB) (int, error) {
+		_, err := tx.(*sqlite.Tx).ExecContext(ctx, "INSERT INTO snapshot_write VALUES (1)")
+		return 0, err
+	})
+	if err == nil {
+		t.Fatal("snapshot allowed write")
+	}
+	if _, err := db.ExecContext(ctx, "INSERT INTO snapshot_write VALUES (2)"); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM snapshot_write").Scan(&count); err != nil || count != 1 {
+		t.Fatal(count, err)
+	}
+}
+
+func TestSnapshotPreservesExistingReadOnlyPolicy(t *testing.T) {
+	db := open(t)
+	ctx := t.Context()
+	if _, err := db.ExecContext(ctx, "PRAGMA query_only = ON"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := sqlite.Snapshot(ctx, db, func(tx sqlite.DB) (int, error) {
+		values, err := sqlite.Collect(ctx, tx, "SELECT 42", nil, sqlite.RowTo[int])
+		if err != nil {
+			return 0, err
+		}
+		return values[0], nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var policy int
+	if err := db.QueryRowContext(ctx, "PRAGMA query_only").Scan(&policy); err != nil || policy != 1 {
+		t.Fatal(policy, err)
+	}
+}

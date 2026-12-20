@@ -3,6 +3,7 @@ package sqlite
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"strconv"
 
@@ -112,8 +113,8 @@ func Transaction[T any](ctx context.Context, db DB, run func(*Tx) (T, error)) (T
 }
 
 // Snapshot runs related reads in one transaction. The first read pins
-// the SQLite snapshot. ReadOnly requests a deferred start with modernc
-// even on an immediate writer pool. Drivers may still allow writes.
+// the SQLite snapshot. SQLite query_only enforces read-only access for the
+// reserved connection, including writes submitted through query methods.
 func Snapshot[T any](ctx context.Context, db *sql.DB, read func(DB) (T, error)) (T, error) {
 	return TransactionTx(ctx, db, &sql.TxOptions{ReadOnly: true}, func(tx *Tx) (T, error) { return read(tx) })
 }
@@ -134,13 +135,41 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 	if err != nil {
 		return zero, err
 	}
-	defer conn.Close()
-	// Keep rollback synchronous on cancellation. Release the reserved
-	// connection before callbacks, even for pools with one connection.
-	raw, err := conn.BeginTx(context.WithoutCancel(ctx), opts)
+	var originalQueryOnly int
+	readOnly := opts != nil && opts.ReadOnly
+	if readOnly {
+		if err := conn.QueryRowContext(ctx, "PRAGMA query_only").Scan(&originalQueryOnly); err != nil {
+			conn.Close()
+			return zero, err
+		}
+	}
+	released := false
+	release := func() {
+		if released {
+			return
+		}
+		released = true
+		if readOnly {
+			_, resetErr := conn.ExecContext(context.WithoutCancel(ctx), "PRAGMA query_only = "+strconv.Itoa(originalQueryOnly))
+			if resetErr != nil {
+				// Never return a connection with altered access policy to the pool.
+				_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+				err = errors.Join(err, resetErr)
+			}
+		}
+		conn.Close()
+	}
+	defer release()
+	if readOnly {
+		if _, err := conn.ExecContext(ctx, "PRAGMA query_only = ON"); err != nil {
+			return zero, err
+		}
+	}
+	raw, err := conn.BeginTx(ctx, opts)
 	if err != nil {
 		return zero, err
 	}
+
 	tx := &Tx{transactionState: &transactionState{native: raw}}
 	defer func() {
 		if tx.closed {
@@ -148,8 +177,8 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 		}
 		tx.closed = true
 		undo := raw.Rollback()
-		conn.Close()
-		if undo == nil {
+		release()
+		if undo == nil || errors.Is(undo, sql.ErrTxDone) {
 			tx.hooks.Rollback()
 		} else {
 			tx.hooks.Close()
@@ -168,7 +197,7 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 	}
 	err = raw.Commit()
 	tx.closed = true
-	conn.Close()
+	release()
 	if err != nil {
 		// A joined failure can carry a foreign-key code from an unrelated
 		// statement. Only a single rejection identifies the commit outcome.
