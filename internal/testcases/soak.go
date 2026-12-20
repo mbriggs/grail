@@ -4,6 +4,7 @@ package testcases
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -14,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mbriggs/grail/report"
 )
 
 type sample struct {
@@ -52,7 +55,16 @@ func Soak(t *testing.T, app http.Handler, paths []string, cookie *http.Cookie, b
 	if err != nil || duration < time.Second {
 		t.Fatal("set GRAIL_SOAK to at least 1s")
 	}
-	server := httptest.NewServer(app)
+	observe := func(ctx context.Context) context.Context {
+		return report.WithSubscriber(ctx, "soak", func(_ context.Context, event report.Event) {
+			if !event.Handled {
+				t.Errorf("unhandled report from %s: %v", event.Source, event.Err)
+			}
+		})
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		app.ServeHTTP(w, r.WithContext(observe(r.Context())))
+	}))
 	defer server.Close()
 	client := server.Client()
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -70,16 +82,16 @@ func Soak(t *testing.T, app http.Handler, paths []string, cookie *http.Cookie, b
 			if err != nil {
 				return err
 			}
-			defer resp.Body.Close()
-			if resp.StatusCode != 200 {
+			_, readErr := io.Copy(io.Discard, resp.Body)
+			closeErr := resp.Body.Close()
+			if resp.StatusCode != http.StatusOK {
 				return fmt.Errorf("%s: %s", path, resp.Status)
 			}
-			_, err = io.Copy(io.Discard, resp.Body)
-			return err
+			return errors.Join(readErr, closeErr)
 		})
 	}
 	round := func() {
-		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(observe(t.Context()), 5*time.Second)
 		defer cancel()
 		done := make(chan error, len(tasks))
 		for _, task := range tasks {
@@ -99,11 +111,15 @@ func Soak(t *testing.T, app http.Handler, paths []string, cookie *http.Cookie, b
 		if len(failures) > 0 {
 			t.Fatal(strings.Join(failures, "\n"))
 		}
+		if t.Failed() {
+			t.FailNow()
+		}
 	}
 	for range 10 {
 		round()
 	}
 	baseline := resources(t)
+	peak := baseline
 	start := time.Now()
 	var rounds []time.Duration
 	for time.Since(start) < duration {
@@ -113,6 +129,13 @@ func Soak(t *testing.T, app http.Handler, paths []string, cookie *http.Cookie, b
 		time.Sleep(time.Until(before.Add(100 * time.Millisecond)))
 		if len(rounds)%300 == 0 || time.Since(start) >= duration {
 			now := resources(t)
+			peak.goroutines = max(peak.goroutines, now.goroutines)
+			peak.files = max(peak.files, now.files)
+			peak.heap = max(peak.heap, now.heap)
+			peak.rss = max(peak.rss, now.rss)
+			if len(rounds)%3000 == 0 {
+				t.Logf("after %d rounds, resources %+v", len(rounds), now)
+			}
 			if now.goroutines > baseline.goroutines+5 || now.files > baseline.files+6 || now.heap > baseline.heap+32<<20 || now.rss > baseline.rss+256<<20 {
 				t.Fatalf("resource growth after %d rounds: %+v -> %+v", len(rounds), baseline, now)
 			}
@@ -120,7 +143,7 @@ func Soak(t *testing.T, app http.Handler, paths []string, cookie *http.Cookie, b
 	}
 	slices.Sort(rounds)
 	p99 := rounds[(len(rounds)*99-1)/100]
-	t.Logf("%d rounds, p99 %s, resources %+v -> %+v", len(rounds), p99, baseline, resources(t))
+	t.Logf("%d rounds, p99 %s, resources %+v -> %+v, peak %+v", len(rounds), p99, baseline, resources(t), peak)
 	if p99 > 2*time.Second {
 		t.Fatalf("round p99 %s exceeds 2s", p99)
 	}

@@ -249,10 +249,21 @@ Record, cable and cache exercise SQLite and PostgreSQL. The lease schedule exerc
 
 With `GRAIL_TEST_URL` pointing at a test server, run
 `GRAIL_SOAK=15m go test -race -tags=soak -timeout=25m -count=1 -v -run '^TestSoak$' ./examples/campfire/web ./examples/store/web`.
-Store serves product pages. Campfire handles authenticated room requests,
-socket reconnects, queue polling and cable trimming. The tests check
-round latency and sample goroutines, descriptors and live heap after
-warmup. Linux also checks resident memory. Version tags run for two hours.
+Store serves product pages while a transactional worker refreshes and
+prunes cached entries. Campfire handles authenticated reads, avatar uploads,
+socket reconnects, typing events, queue polling and cable trimming. Both
+applications kill a worker mid-transaction during warmup and every 3,000
+rounds. The surviving worker must complete the job without a partial cache
+write or duplicate broadcast. The tests reject unhandled reports and check
+p99 latency, retained rows, goroutines, descriptors and live heap. Linux
+also checks resident memory. Version tags run for two hours.
+
+[Worker recovery](job/crash_test.go) runs on every full check against both
+databases. A [child process](internal/testcases/crash.go) reports when it
+has claimed a job, written a receipt inside a transaction, or committed
+the receipt and acknowledgement. The parent kills it at that point and
+checks redelivery and the final receipt count. The tests advance abandoned
+lease deadlines explicitly. They do not simulate a database power loss.
 
 Run `bin/verify-upgrade ../previous` with a clean checkout of
 `42190d22ec60ffbf2933fad32e89fe8b04b11fcf` at that path. The two

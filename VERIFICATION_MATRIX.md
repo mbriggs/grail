@@ -12,8 +12,8 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `cache` | 25 | 7 | ✓ | ✓ | ✓ | — | — | 3 | ✓ | ✓ | — | 0 |
 | `cache/memory` | 2 | 0 | — | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `calendar` | 9 | 8 | — | — | — | — | — | 5 | — | — | — | 0 |
-| `job` | 60 | 15 | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | — | 0 |
-| `job/sqlite` | 88 | 6 | — | ✓ | — | — | — | 0 | — | — | — | 0 |
+| `job` | 61 | 15 | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | — | 0 |
+| `job/sqlite` | 88 | 6 | — | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `mailbox` | 29 | 5 | ✓ | ✓ | ✓ | ✓ | — | 3 | ✓ | — | — | 0 |
 | `mailer` | 31 | 6 | — | — | — | ✓ | — | 2 | ✓ | — | — | 0 |
 | `mailer/deliveries` | 1 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
@@ -101,7 +101,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `internal/sqlitefile` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `internal/sqlitejob` | 9 | 0 | — | ✓ | ✓ | — | — | 0 | — | — | ✓ | 0 |
 | `internal/sqlrow` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `internal/testcases` | 2 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `internal/testcases` | 3 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `internal/testdb` | 7 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
 | `internal/view` | 13 | 5 | — | — | — | — | — | 4 | — | — | — | 0 |
 | `internal/wirejson` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
