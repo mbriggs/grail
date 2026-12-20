@@ -398,6 +398,13 @@ November 1, 2025. Advancing one calendar day kept 09:00 after 23 and 25
 hours respectively. Substituting 24 hours failed the spring assertion
 at 10:00. All five restored shop tests passed.
 
+Solid Queue's `limits_concurrency` can group jobs across classes.
+The [warehouse exercise](../../examples/guides/web/content/warehouses.md)
+puts two queues on two printers. Removing the shared group freed a
+printer too soon. A fresh shop ran this and TestRestock with only the
+queue installed. Its web files were unchanged. Adding authentication
+afterward reused all 14 job migrations.
+
 ## A channel with a fixed topic
 
 Rails Campfire selects a room from subscriber input. Rails

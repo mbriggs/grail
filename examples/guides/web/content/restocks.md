@@ -2,9 +2,20 @@
 
 Sell one mug. When inventory falls from five units to four, queue a stock review. If the sale rolls back, the review should disappear too.
 
+## Install the queue {#install}
+
+Start with the [SQLite shop](/guides/shop). If you already [installed authentication](/guides/authentication#install), the job tables are ready. Otherwise stop the shop server and run these commands from the shop directory.
+
+```bash
+bin/grail generate install job
+bin/grail db:prepare
+```
+
+Installing the queue leaves the shop's sign-in rules alone. You can add authentication later. The installer recognizes the job migrations it already copied.
+
 ## Choose the boundary {#boundary}
 
-Use the SQLite shop after [installing authentication](/guides/authentication#install). That step installed the job tables. The product and the queue live in the same database, so one transaction can write both.
+The product and the queue live in the same database, so one transaction can write both.
 
 The packing page warns about any count below five. The warehouse wants one review when a sale crosses that threshold. Direct count edits in the product form still have their own policy.
 

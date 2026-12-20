@@ -103,7 +103,7 @@ On PostgreSQL, use the queue's [Admin](https://pkg.go.dev/github.com/mbriggs/gra
 
 ## Recover a PostgreSQL delivery {#postgresql}
 
-In the [PostgreSQL shop](/guides/migrations#postgresql), install [authentication and the queue](/guides/authentication#install) first. Use a dedicated test database server. This exercise captures mail in a table without contacting a relay. It fails the job immediately after writing the message. The next attempt should find no previous message.
+In the [PostgreSQL shop](/guides/migrations#postgresql), install the [queue](/guides/restocks#install) first. Both shops use the same installation commands. Use a dedicated test database server. This exercise captures mail in a table without contacting a relay. It fails the job immediately after writing the message. The next attempt should find no previous message.
 
 Save as `domain/dispatch_test.go`.
 

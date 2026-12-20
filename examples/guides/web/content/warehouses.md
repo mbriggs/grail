@@ -26,6 +26,69 @@ The [SQLite continuation](https://github.com/mbriggs/grail/blob/main/examples/sq
 
 ## Share a printer {#printers}
 
-Two workers can count different warehouses at once. They should still take turns on the same physical printer. Give every queue that uses it a common concurrency group and key the limit by printer ID. Use a limit of one. A limit on each worker separately would allow two simultaneous prints.
+The north printer has a count sheet waiting. Can a label worker print a mug label there? Can it print a tray label in the south warehouse?
+
+Give the two queues a common `Group` and use the printer ID as the `Key`. The default limit is one job per key. A job reserves its place when it becomes ready, even before a worker picks it up.
+
+After [installing the job tables](/guides/restocks#install) in the SQLite shop, save this as `domain/printer_test.go`. Each poll gives one worker a turn. The handler records what the printers would receive.
+
+```go
+package domain
+
+import (
+	"context"
+	"slices"
+	"testing"
+
+	"example.com/shop/db"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/testdb"
+	_ "modernc.org/sqlite"
+)
+
+func TestPrinterOrder(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, database.Migrations)
+	const counts sqlitejob.Queue[string] = "stock.counts"
+	const labels sqlitejob.Queue[string] = "stock.labels"
+	submit := func(q sqlitejob.Queue[string], printer, page string) {
+		t.Helper()
+		limit := job.Concurrency{Group: "printers", Key: printer}
+		if err := q.EnqueueWith(ctx, db, page, sqlitejob.Options{Concurrency: limit}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	submit(counts, "north", "Count sheet")
+	submit(labels, "north", "Mug label")
+	submit(labels, "south", "Tray label")
+
+	var printed []string
+	send := func(_ context.Context, _ int64, page string) error {
+		printed = append(printed, page)
+		return nil
+	}
+	check := func(poll job.Poll, wantWork bool) {
+		t.Helper()
+		if worked, err := poll(ctx); err != nil || worked != wantWork {
+			t.Fatalf("worked = %v, want %v, error = %v", worked, wantWork, err)
+		}
+	}
+	nextLabel := labels.Poll(db, send)
+	check(nextLabel, true)  // South can print.
+	check(nextLabel, false) // North is reserved.
+	check(counts.Poll(db, send), true)
+	check(nextLabel, true)
+	if !slices.Equal(printed, []string{"Tray label", "Count sheet", "Mug label"}) {
+		t.Fatal(printed)
+	}
+}
+```
+
+```bash
+go test -count=1 -v ./domain -run '^TestPrinterOrder$'
+```
+
+Remove `Group: "printers",` and run the test again. The second label poll now finds work. Each queue has its own limit, so both can use the north printer at once. Restore the group before continuing.
 
 [Inventory's printer policy](https://github.com/mbriggs/grail/blob/main/examples/sqlite/README.md#limit-work-per-printer) distinguishes waiting from discarding redundant work. If the printer accepted a label but the worker lost its reply, check the printer before [retrying the job](/guides/recovery). Serial execution cannot tell you whether a label came out.

@@ -4,7 +4,7 @@ Show a sales notice on a signed-in seller's account page. Leave the page open, s
 
 ## Check the session {#session}
 
-Start with the SQLite shop from [Catch up on stock changes](/guides/live-stock). If you only installed authentication, [create your first seller](/guides/authentication#seller) now. Keep the server stopped until you have edited the routes and template.
+Start with the SQLite shop from [Catch up on stock changes](/guides/live-stock). You’ll also need [authentication](/guides/authentication#install) and [a seller account](/guides/authentication#seller). Keep the server stopped until you have edited the routes and template.
 
 Every seller in this shop may see the same catalog. A shop with private catalogs would need to check membership and choose a topic for that catalog.
 

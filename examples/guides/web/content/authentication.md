@@ -4,7 +4,7 @@ Make the stock list public while keeping the create, edit and delete actions beh
 
 ## Install the session flow {#install}
 
-Stop the [shop](/guides/shop) server. Run this once from your shop directory. Start with a shop that has no users, sessions or job tables.
+Stop the [shop](/guides/shop) server. Run this once from your shop directory. Start with a shop that has no users or sessions. If you already [installed the queue](/guides/restocks#install), the second command will recognize the existing job migrations.
 
 ```bash
 bin/grail generate authentication
