@@ -17,7 +17,7 @@ import (
 
 func TestDevelopmentReload(t *testing.T) {
 	if os.Getenv("GRAIL_RELOAD_FIXTURE") == "1" {
-		os.Args = []string{"grail", "server", "--worker", "./jobs"}
+		os.Args = []string{"grail", "server", "--debug-errors", "--worker", "./jobs"}
 		main()
 		os.Exit(0)
 	}
@@ -38,7 +38,7 @@ func TestDevelopmentReload(t *testing.T) {
 	defer cancel()
 	cmd := testcases.Reexec(ctx, "-test.run=^TestDevelopmentReload$")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GRAIL_RELOAD_FIXTURE=1", "GRAIL_ENV=development", "GOWORK=off", "GRAIL_ADDR=")
+	cmd.Env = append(os.Environ(), "GRAIL_RELOAD_FIXTURE=1", "GRAIL_ENV=", "GOWORK=off", "GRAIL_ADDR=")
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

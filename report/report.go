@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"os"
 	"reflect"
 	"runtime/debug"
 	"slices"
@@ -17,9 +18,10 @@ import (
 )
 
 // Single reports whether err has one unbranched chain of at most 64 errors.
-// Check Single before errors.Is or errors.As when handling a rejection could
-// hide a second failure, such as a failed rollback. A single-child join is a
-// wrapper. Nil, cycles and deeper chains return false.
+// Use it when an application joins independent failures. A single-child
+// join is a wrapper. Nil, rollback failures, cycles and deeper chains
+// return false. Grail transactions already isolate rollback failures for
+// errors.Is and errors.As.
 func Single(err error) bool { return errtree.Single(err, nil) }
 
 // IsOnly reports whether err has a single cause chain and matches target
@@ -270,9 +272,12 @@ func Record(ctx context.Context, err error) error {
 	return err
 }
 
-// Log emits only error type, source, disposition and explicitly allowed fields.
+// Log emits the error type, source, disposition and explicitly allowed fields.
+// grail server --debug-errors enables error text and database codes locally.
+// Raw errors can contain secrets. Enable this only for private development.
 func Log(logger *slog.Logger, keys ...string) Subscriber {
 	keys = slices.Clone(keys)
+	debugErrors := os.Getenv("GRAIL_ENV") == "development" && os.Getenv("GRAIL_DEBUG_ERRORS") == "1"
 	return func(ctx context.Context, e Event) {
 		l := logger
 		if l == nil {
@@ -286,6 +291,10 @@ func Log(logger *slog.Logger, keys ...string) Subscriber {
 			level = slog.LevelInfo
 		}
 		attrs := []slog.Attr{slog.String("source", e.Source), slog.Bool("handled", e.Handled), slog.String("error_type", fmt.Sprintf("%T", e.Err))}
+		if debugErrors && e.Err != nil {
+			attrs = append(attrs, slog.String("error", e.Err.Error()))
+			attrs = appendDatabaseCode(attrs, e.Err)
+		}
 		for _, key := range keys {
 			if v, ok := e.Fields[key]; ok {
 				attrs = append(attrs, slog.String(key, v))
@@ -293,4 +302,20 @@ func Log(logger *slog.Logger, keys ...string) Subscriber {
 		}
 		l.LogAttrs(ctx, level, "application error", attrs...)
 	}
+}
+
+// PostgreSQL and SQLite both return pointer errors. Reuse the bounded
+// cause walk so a cyclic wrapper cannot hang the development server.
+func appendDatabaseCode(attrs []slog.Attr, err error) []slog.Attr {
+	causes, _ := errtree.Identities(err)
+	for _, cause := range causes {
+		//nolint:errorlint // Inspect one node of the bounded walk. errors.As would traverse cycles.
+		switch e := cause.(type) {
+		case interface{ SQLState() string }:
+			return append(attrs, slog.String("sqlstate", e.SQLState()))
+		case interface{ Code() int }:
+			return append(attrs, slog.Int("error_code", e.Code()))
+		}
+	}
+	return attrs
 }

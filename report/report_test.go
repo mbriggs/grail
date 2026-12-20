@@ -95,12 +95,48 @@ func TestScopeConcurrency(t *testing.T) {
 	}
 }
 
+type stateFailure struct{}
+
+func (*stateFailure) Error() string    { return "constraint failed" }
+func (*stateFailure) SQLState() string { return "23505" }
+
+type codeFailure struct{}
+
+func (*codeFailure) Error() string { return "database busy" }
+func (*codeFailure) Code() int     { return 5 }
+
 func TestSafeLogging(t *testing.T) {
+	t.Setenv("GRAIL_DEBUG_ERRORS", "")
 	var buf bytes.Buffer
 	ctx := WithSubscriber(t.Context(), "log", Log(slog.New(slog.NewJSONHandler(&buf, nil)), "queue"))
 	Send(ctx, errors.New("private exception"), Options{Severity: Info, Fields: Fields{"queue": "mail", "secret": "private"}})
 	if s := buf.String(); strings.Contains(s, "private") || !strings.Contains(s, `"queue":"mail"`) || !strings.Contains(s, `"level":"INFO"`) {
 		t.Fatal(s)
+	}
+	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	for _, tc := range []struct {
+		env, debug string
+		verbose    bool
+	}{
+		{"", "1", false}, {"production", "1", false}, {"test", "1", false},
+		{"development", "", false}, {"development", "true", false}, {"development", "1", true},
+	} {
+		t.Setenv("GRAIL_ENV", tc.env)
+		t.Setenv("GRAIL_DEBUG_ERRORS", tc.debug)
+		buf.Reset()
+		local := WithSubscriber(t.Context(), "log", Log(logger))
+		Send(local, fmt.Errorf("save item: %w", &stateFailure{}), Options{Unhandled: true})
+		Send(local, fmt.Errorf("retry: %w", &codeFailure{}), Options{Fields: Fields{"detail": "unselected"}})
+		Send(local, &circular{}, Options{})
+		text := buf.String()
+		for _, value := range []string{`"error":"save item: constraint failed"`, `"sqlstate":"23505"`, `"error":"retry: database busy"`, `"error_code":5`, `"error":"cycle"`} {
+			if strings.Contains(text, value) != tc.verbose {
+				t.Errorf("environment %q debug %q: unexpected diagnostics for %q: %s", tc.env, tc.debug, value, text)
+			}
+		}
+		if strings.Contains(text, "unselected") || strings.Count(text, "error_type") != 3 {
+			t.Errorf("unexpected fields: %s", text)
+		}
 	}
 }
 

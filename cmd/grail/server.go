@@ -6,6 +6,7 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"maps"
 	"net"
 	"os"
 	"os/exec"
@@ -43,6 +44,7 @@ func (c cli) server(ctx context.Context, args []string) error {
 	flags.IntVar(&port, "p", port, "listen port")
 	var worker string
 	noReload := flags.Bool("no-reload", false, "disable development reloads")
+	debugErrors := flags.Bool("debug-errors", false, "log error messages and database codes during local development")
 	flags.Func("worker", "local worker package, e.g. ./cmd/worker", func(value string) error {
 		name, ok := strings.CutPrefix(value, "./")
 		if !ok || name == "." || !fs.ValidPath(name) || strings.Contains(name, "...") {
@@ -55,10 +57,23 @@ func (c cli) server(ctx context.Context, args []string) error {
 		return err
 	}
 	if flags.NArg() != 0 || port < 0 || port > 65535 {
-		return errors.New("usage: grail server [-b HOST] [-p PORT] [--no-reload] [--worker ./cmd/worker]")
+		return errors.New("usage: grail server [-b HOST] [-p PORT] [--no-reload] [--debug-errors] [--worker ./cmd/worker]")
 	}
 	env := c.getenv("GRAIL_ENV")
-	reload := !*noReload && (env == "" || env == "development")
+	development := env == "" || env == "development"
+	if *debugErrors && !development {
+		return errors.New("grail server --debug-errors requires development")
+	}
+	// Explicitly clear inherited debug output for both child processes.
+	child := make(map[string]string, len(c.env)+2)
+	maps.Copy(child, c.env)
+	child["GRAIL_DEBUG_ERRORS"] = ""
+	if *debugErrors {
+		child["GRAIL_ENV"] = "development"
+		child["GRAIL_DEBUG_ERRORS"] = "1"
+	}
+	c.env = child
+	reload := !*noReload && development
 	return c.runServer(ctx, net.JoinHostPort(host, strconv.Itoa(port)), worker, reload)
 }
 

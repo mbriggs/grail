@@ -21,7 +21,7 @@ import (
 const usage = `grail new [--sqlite] [--module PATH] [--source CHECKOUT] DIRECTORY
 grail lint [FILE|DIRECTORY ... | -]
 grail fmt [-w | --check] [FILE|DIRECTORY ...]
-grail server [-b HOST] [-p PORT] [--no-reload] [--worker ./cmd/worker]
+grail server [-b HOST] [-p PORT] [--no-reload] [--debug-errors] [--worker ./cmd/worker]
 grail generate migration [--sqlite] NAME [field:type[:index|uniq] ...]
 grail generate authentication [--sqlite]
 grail generate scaffold [--sqlite] NAME field[:string|text|integer|boolean|date|references|belongs_to] ...

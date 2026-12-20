@@ -60,6 +60,14 @@ uses the supplied slog logger or the default logger. It includes the error
 type, source, handled flag and explicitly selected fields. Keep secrets out
 of source names and selected fields.
 
+For private local debugging run `bin/grail server --debug-errors`. This
+also logs the error message and, when available, the PostgreSQL `sqlstate`
+or SQLite `error_code`. The server enables it for the app and its worker
+only in development. Other fields still require explicit selection and the
+stack stays out of the log. Messages may include credentials or user data,
+so keep this output out of shared logs. To debug a standalone process,
+set both `GRAIL_ENV=development` and `GRAIL_DEBUG_ERRORS=1` for that run.
+
 ## Handling a rejection
 
 Grail transactions return the original operation error after a successful

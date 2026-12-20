@@ -31,6 +31,12 @@ import (
 )
 
 func main() {
+	debug := os.Getenv("GRAIL_DEBUG_ERRORS")
+	if os.Getenv("GRAIL_RELOAD_FIXTURE") == "1" {
+		if os.Getenv("GRAIL_ENV") != "development" || debug != "1" { panic("missing development diagnostics") }
+	} else if debug != "" {
+		panic("inherited debug configuration")
+	}
 	name := filepath.Base(os.Args[0])
 	signals := make(chan os.Signal, 2)
 	signal.Notify(signals, os.Interrupt, syscall.SIGTERM, syscall.SIGUSR1)
@@ -51,6 +57,10 @@ func TestServerGroup(t *testing.T) {
 		os.Args = []string{"grail", "server", "--worker", "./jobs"}
 		main()
 		os.Exit(0)
+	}
+	production := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_ENV": "production", "GRAIL_ADDR": ""}}
+	if err := production.server(t.Context(), []string{"--debug-errors"}); err == nil || !strings.Contains(err.Error(), "requires development") {
+		t.Fatal("production permitted debug errors", err)
 	}
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "jobs"), 0700); err != nil {
@@ -119,7 +129,7 @@ func checkServerGroup(t *testing.T, dir, mode string, args ...string) {
 	}
 	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "GRAIL_TEST_SERVER_GROUP=1", "GOWORK=off", "GRAIL_ADDR=127.0.0.1:0")
+	cmd.Env = append(os.Environ(), "GRAIL_TEST_SERVER_GROUP=1", "GRAIL_DEBUG_ERRORS=1", "GOWORK=off", "GRAIL_ADDR=127.0.0.1:0")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

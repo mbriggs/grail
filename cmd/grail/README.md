@@ -101,6 +101,11 @@ To [back up a running SQLite app](../../record/sqlite/README.md#back-up-a-live-d
 run `bin/grail db:backup NEW_FILE` with a fresh path in a private directory.
 The copy includes application data and queued jobs.
 
+For a private local session, `bin/grail server --debug-errors` includes
+[error messages and database codes](../../report/README.md) from the
+server and any `--worker` in the terminal. Messages may contain sensitive
+data. Keep the default when sharing logs. The option requires development.
+
 The listener defaults to `127.0.0.1:3000`. Use `bin/grail server -b 127.0.0.1 -p 4000` to change it. Setting `GRAIL_ADDR=:3000` listens on all interfaces. Interrupt or SIGTERM allows up to ten seconds for active requests to finish. The [health endpoint](http://127.0.0.1:3000/up) and `/up.json` report process liveness without querying the database.
 
 Visit [products](http://127.0.0.1:3000/products). Edit `domain/product.go` to add rules in `ProductInput.Validate`. Scaffold fields are required. Use `:text` for a multiline textarea, `:integer` for whole numbers, `:date` for a calendar day, `:boolean` for a checkbox and `:string` (the default) for a single line. It generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Stockroom adds application-specific behavior such as nonnegative inventory, stale edit detection and restock mail by hand.
