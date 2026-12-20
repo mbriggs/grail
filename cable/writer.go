@@ -36,12 +36,12 @@ type WriterOptions struct {
 // Writer batches accepted broadcasts in a background goroutine. Enqueue
 // acknowledges a memory copy. Use BroadcastBatch for durable acknowledgement.
 type Writer struct {
-	options   WriterOptions
 	trimUntil time.Time // nonzero once Close stops admission
 	store     BatchStore
 	firstErr  error
 	queue     chan Broadcast
 	done      chan struct{}
+	options   WriterOptions
 	mu        sync.Mutex
 }
 

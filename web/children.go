@@ -20,10 +20,10 @@ type ChildForms[T any] struct {
 // Child keeps the submitted position for error paths even when HTML
 // redisplay follows the original collection's order.
 type Child[T any] struct {
-	Submitted *params.IndexedRow
 	Original  T
-	Form      Form[T]
+	Submitted *params.IndexedRow
 	Scope     string
+	Form      Form[T]
 	ID        int64
 	Remove    bool
 }

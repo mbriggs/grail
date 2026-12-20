@@ -175,11 +175,11 @@ func (c cli) generateCommand(ctx context.Context, dir, sqliteDefault string, arg
 
 type dbOptions struct {
 	cli
-	r                                                 migrate.Runner
 	op, namespace, sqliteFile, paths, schema, version string
-	check, dump, quiet                                bool
+	r                                                 migrate.Runner
 	steps                                             int
 	target                                            migrate.Version
+	check, dump, quiet                                bool
 }
 
 func (c cli) databaseCommand(ctx context.Context, args []string, sqliteDefault, dir string) error {

@@ -12,8 +12,8 @@ import (
 type App struct {
 	Scripts        *ScriptPolicy
 	TrustedProxies string
-	Forms          FormProtection
 	Hosts          []string
+	Forms          FormProtection
 }
 
 // Handler validates deployment settings at startup. Request IDs are assigned

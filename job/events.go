@@ -78,7 +78,6 @@ func Current(ctx context.Context) (Execution, bool) {
 // sensitive application data. Cause is the handler or policy error. Err
 // records an enqueue, lease or acknowledgement error.
 type Event struct {
-	Execution
 	Err               error
 	Cause             error
 	Continuation      *ContinuationEvent
@@ -90,20 +89,21 @@ type Event struct {
 	TaskKey           string
 	ProcessName       string
 	Operation         string // Failing infrastructure operation for ThreadError.
-	FailedJobs        int64
-	PendingJobs       int64
-	Count             int
-	Affected          int64
-	ProcessID         int64
-	ChildPID          int // OS process ID for ExecSupervisor events.
-	BatchID           BatchID
-	TotalJobs         int64
-	Wait              time.Duration
-	CompletedJobs     int64
-	Duration          time.Duration
-	InTransaction     bool
-	Skipped           bool
-	Released          bool
+	Execution
+	FailedJobs    int64
+	PendingJobs   int64
+	Count         int
+	Affected      int64
+	ProcessID     int64
+	ChildPID      int // OS process ID for ExecSupervisor events.
+	BatchID       BatchID
+	TotalJobs     int64
+	Wait          time.Duration
+	CompletedJobs int64
+	Duration      time.Duration
+	InTransaction bool
+	Skipped       bool
+	Released      bool
 }
 
 // Observer runs synchronously. It must be quick, concurrency-safe and avoid

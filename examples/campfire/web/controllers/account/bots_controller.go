@@ -61,9 +61,9 @@ func (c *BotsController) Commands(id int64, key string) []command {
 }
 
 type botForm struct {
-	web.FormTarget
 	accounts.BotDetails
 	Alert, KeyPath string
+	web.FormTarget
 }
 
 func (c *BotsController) New(context.Context) (web.Response, error) {

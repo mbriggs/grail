@@ -25,8 +25,8 @@ type request struct {
 }
 
 type change struct {
-	file Status
 	script
+	file Status
 	down bool
 }
 

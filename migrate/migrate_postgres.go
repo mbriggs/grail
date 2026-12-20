@@ -174,8 +174,8 @@ func run(ctx context.Context, databases []Runner, req request) error {
 	}
 	var steps []step
 	type session struct {
-		runner Runner
 		conn   *pgx.Conn
+		runner Runner
 	}
 	var pending []session
 	for _, r := range databases {
@@ -193,7 +193,7 @@ func run(ctx context.Context, databases []Runner, req request) error {
 			return err
 		}
 		if len(changes) > 0 {
-			pending = append(pending, session{r, conn})
+			pending = append(pending, session{runner: r, conn: conn})
 		}
 		for _, c := range changes {
 			steps = append(steps, step{change: c, conn: conn, log: r.Log})

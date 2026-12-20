@@ -30,8 +30,8 @@ func (c *ApplicationController) takeNotice() {
 }
 
 type productDetail struct {
-	Subscription web.Form[inventory.Subscriber]
 	inventory.Product
+	Subscription web.Form[inventory.Subscriber]
 }
 
 const showProduct web.View[*ApplicationController, productDetail] = "products/show.html.grail"

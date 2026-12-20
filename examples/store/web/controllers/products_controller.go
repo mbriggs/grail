@@ -27,8 +27,8 @@ type productIndex struct {
 }
 
 type productEditor struct {
-	Form              web.Form[inventory.Product]
 	Version           string
+	Form              web.Form[inventory.Product]
 	CanSwitchLanguage bool
 }
 

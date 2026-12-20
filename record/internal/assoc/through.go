@@ -13,8 +13,8 @@ import (
 type Through[T, M, R, D, Q any] struct {
 	targetTable          string
 	owner, local, remote []string
-	base                 Association[T, R, D, Q]
 	middle               arel.Select[*M]
+	base                 Association[T, R, D, Q]
 	reverse              bool
 }
 
