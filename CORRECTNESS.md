@@ -247,7 +247,7 @@ It edits an existing scaffold, migrates the database and checks live reload
 after query and compilation failures.
 
 The [nightly workflow](.github/workflows/maturity.yml) runs PostgreSQL
-15 through 18, transaction pooling, longer fuzz runs, [six TLC models](docs/formal.md)
+15 through 18, transaction pooling, longer fuzz runs, [TLC models and trace replay](docs/formal.md)
 with negative controls and [browser scenarios](tools/testlog/browsers.txt)
 in Chromium, Firefox and WebKit. The
 [database check](bin/verify-postgres) verifies the server major, TLS,
@@ -295,7 +295,9 @@ socket reconnects, typing events, queue polling and cable trimming. Both
 applications kill a worker mid-transaction during warmup and every 3,000
 rounds. The surviving worker must complete the job without a partial cache
 write or duplicate broadcast. The tests reject unhandled reports and check
-p99 latency, retained rows, goroutines and descriptors. Both builds limit
+p99 latency, retained rows, goroutines and descriptors. At four seconds, a slow
+round logs the unfinished operations and goroutine stacks. At five seconds,
+the round fails and reports any earlier task errors. Both builds limit
 live heap growth to 32 MiB and Go runtime memory growth to 256 MiB after
 warmup. Linux measures resident memory in both builds and enforces the
 256 MiB growth limit on the ordinary binary. This keeps the race
@@ -332,7 +334,10 @@ through the pool. Migrations take session locks on a direct connection.
 Nightly and release checks pass a second checkout at
 `f77fbe824621e128f32f4d1d5ddad9c4cfc54263` as the final argument.
 That binary writes the initial state. Both later versions must read it,
-and the candidate must drain its pending job exactly once.
+and the candidate must drain its pending job exactly once. A parked failure
+and a future job must survive every handover without being claimed. The
+final worker retries the failure, checks the saved deadline, advances the
+job to the present and verifies that both payloads run once.
 The [driver test](record/sqlite/testdata/drivers) has its own module so
 the alternative SQLite driver stays out of application dependencies.
 Run `bin/verify drivers` to require both drivers under the race detector.

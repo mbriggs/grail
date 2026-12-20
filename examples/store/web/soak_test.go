@@ -93,7 +93,8 @@ func TestSoak(t *testing.T) {
 		_, err = values.Prune(ctx, cache.Limits{MaxEntries: 32}, 16)
 		return err
 	}
-	testcases.Soak(t, Routes(db), []string{"/products", path, path + "/edit"}, nil, refresh)
+	testcases.Soak(t, Routes(db), []string{"/products", path, path + "/edit"}, nil,
+		testcases.SoakTask{Name: "cache worker", Run: refresh})
 	t.Logf("%d jobs, %d worker kills", sequence, crashes)
 	var entries, pending, keys int
 	err := db.QueryRow(t.Context(), `SELECT count(*), (SELECT count(*) FROM grail_jobs.pending),

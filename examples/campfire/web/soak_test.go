@@ -151,7 +151,10 @@ func TestSoak(t *testing.T) {
 		_, err = log.TrimOlderThan(ctx, time.Second, 50)
 		return err
 	}
-	testcases.Soak(t, app, []string{"/rooms/1", "/rooms/1"}, cookie, reconnect, work, avatarUpdates(t, app, cookie))
+	testcases.Soak(t, app, []string{"/rooms/1", "/rooms/1"}, cookie,
+		testcases.SoakTask{Name: "typing socket", Run: reconnect},
+		testcases.SoakTask{Name: "broadcast worker", Run: work},
+		testcases.SoakTask{Name: "avatar upload", Run: avatarUpdates(t, app, cookie)})
 	t.Logf("%d jobs, %d connections, %d worker kills", sequence, connections, crashes)
 	var heads, messages int
 	if err := db.QueryRowContext(t.Context(), "SELECT count(*),(SELECT count(*) FROM grail_cable_messages) FROM grail_cable_topics").Scan(&heads, &messages); err != nil {

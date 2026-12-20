@@ -53,6 +53,8 @@ jobs:
             go run ./tools/testlog -no-skips -require github.com/mbriggs/grail/cmd/grail.TestShopEditLoop
       - name: Run both example applications under sustained traffic
         run: |
+          go test -json -race=${{ matrix.race }} -tags=soak -count=1 -run '^TestSoakRound$' ./internal/testcases |
+            go run ./tools/testlog -no-skips -require github.com/mbriggs/grail/internal/testcases.TestSoakRound
           go test -json -race=${{ matrix.race }} -tags=soak -p 2 -timeout=135m -count=1 -run '^TestSoak$' \
             ./examples/campfire/web ./examples/store/web |
             tee "$RUNNER_TEMP/soak.events" |

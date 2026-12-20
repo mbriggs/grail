@@ -34,7 +34,16 @@ func resources(t *testing.T) sample {
 		if _, err := fmt.Sscan(string(data), &total, &pages); err != nil {
 			t.Fatal(err)
 		}
-		s.rss = pages * uint64(os.Getpagesize())
+		pageSize := os.Getpagesize()
+		if pageSize <= 0 {
+			t.Fatalf("nonpositive page size %d", pageSize)
+			return sample{}
+		}
+		bytesPerPage := uint64(pageSize)
+		if pages > ^uint64(0)/bytesPerPage {
+			t.Fatalf("invalid resident size of %d pages at %d bytes each", pages, pageSize)
+		}
+		s.rss = pages * bytesPerPage
 		if s.files < 0 {
 			t.Fatal("cannot sample open descriptors")
 		}
@@ -42,9 +51,58 @@ func resources(t *testing.T) sample {
 	return s
 }
 
+// SoakTask identifies a concurrent operation in a load test.
+type SoakTask struct {
+	Run  func(context.Context, string) error
+	Name string
+}
+
+// Capture unfinished work before cancellation unwinds the workers' stacks.
+func soakRound(parent context.Context, base string, tasks []SoakTask, slow func(string)) error {
+	ctx, cancel := context.WithTimeout(parent, 5*time.Second)
+	defer cancel()
+	warning := time.NewTimer(4 * time.Second)
+	defer warning.Stop()
+	type outcome struct {
+		err   error
+		index int
+	}
+	done := make(chan outcome, len(tasks))
+	pending := make([]string, len(tasks))
+	for i, task := range tasks {
+		pending[i] = task.Name
+		go func() { done <- outcome{index: i, err: task.Run(ctx, base)} }()
+	}
+	waiting := func() string {
+		var names []string
+		for _, name := range pending {
+			if name != "" {
+				names = append(names, name)
+			}
+		}
+		return strings.Join(names, ", ")
+	}
+	var failures []error
+	for left := len(tasks); left > 0; {
+		select {
+		case res := <-done:
+			if res.err != nil {
+				failures = append(failures, fmt.Errorf("%s: %w", pending[res.index], res.err))
+			}
+			pending[res.index] = ""
+			left--
+		case <-warning.C:
+			slow(waiting())
+		case <-ctx.Done():
+			return errors.Join(ctx.Err(), fmt.Errorf("still waiting for %s", waiting()), errors.Join(failures...))
+		}
+	}
+	return errors.Join(ctx.Err(), errors.Join(failures...))
+}
+
 // Soak runs a bounded number of requests per second. Sample between rounds,
 // with no clients in flight. Keep warm pools open in both measurements.
-func Soak(t *testing.T, app http.Handler, paths []string, cookie *http.Cookie, background ...func(context.Context, string) error) {
+func Soak(t *testing.T, app http.Handler, paths []string, cookie *http.Cookie, background ...SoakTask) {
 	t.Helper()
 	duration, err := time.ParseDuration(os.Getenv("GRAIL_SOAK"))
 	if err != nil || duration < time.Second {
@@ -64,8 +122,8 @@ func Soak(t *testing.T, app http.Handler, paths []string, cookie *http.Cookie, b
 	client := server.Client()
 	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	tasks := slices.Clone(background)
-	for _, path := range paths {
-		tasks = append(tasks, func(ctx context.Context, base string) error {
+	for i, path := range paths {
+		tasks = append(tasks, SoakTask{Name: fmt.Sprintf("GET %s #%d", path, i+1), Run: func(ctx context.Context, base string) error {
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+path, nil)
 			if err != nil {
 				return err
@@ -83,28 +141,18 @@ func Soak(t *testing.T, app http.Handler, paths []string, cookie *http.Cookie, b
 				return fmt.Errorf("%s: %s", path, resp.Status)
 			}
 			return errors.Join(readErr, closeErr)
-		})
+		}})
 	}
+	number := 0
 	round := func() {
-		ctx, cancel := context.WithTimeout(observe(t.Context()), 5*time.Second)
-		defer cancel()
-		done := make(chan error, len(tasks))
-		for _, task := range tasks {
-			go func() { done <- task(ctx, server.URL) }()
+		number++
+		slow := func(names string) {
+			stack := make([]byte, 1<<20)
+			n := runtime.Stack(stack, true)
+			t.Logf("round %d waiting for %s after 4s\n%s", number, names, stack[:n])
 		}
-		var failures []string
-		for range tasks {
-			select {
-			case err := <-done:
-				if err != nil {
-					failures = append(failures, err.Error())
-				}
-			case <-ctx.Done():
-				t.Fatal(ctx.Err())
-			}
-		}
-		if len(failures) > 0 {
-			t.Fatal(strings.Join(failures, "\n"))
+		if err := soakRound(observe(t.Context()), server.URL, tasks, slow); err != nil {
+			t.Fatalf("round %d: %v", number, err)
 		}
 		if t.Failed() {
 			t.FailNow()
