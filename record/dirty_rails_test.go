@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"net"
 	"net/netip"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strconv"
@@ -91,8 +92,13 @@ puts JSON.generate([same, r.changed])
 }
 
 func TestRailsDirty(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-ractive_model", "-rjson", "-e", `
+	want, err := os.ReadFile("testdata/rails/TestRailsDirty.out")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("GRAIL_RAILS_ROOT") != "" {
+		root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+		cmd := exec.CommandContext(t.Context(), "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-ractive_model", "-rjson", "-e", `
 class Item
   include ActiveModel::Dirty
   define_attribute_methods :stock, :name
@@ -121,9 +127,10 @@ item.changes_applied
 puts JSON.generate(item.previous_changes)
 puts JSON.generate(item.changes)
 `)
-	want, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatal(err, string(want))
+		live, rubyErr := cmd.CombinedOutput()
+		if rubyErr != nil || !bytes.Equal(want, live) {
+			t.Fatal(rubyErr, string(live))
+		}
 	}
 	name := arel.Column[*item, string]("name")
 	stock := arel.Column[*item, int]("stock")
@@ -192,6 +199,15 @@ p.save!
 puts JSON.generate([before, changed, p.reload.changed])
 `)
 	ctx := t.Context()
+	if os.Getenv("GRAIL_RAILS_ROOT") == "" {
+		// The live comparison creates these two rows through Active Record.
+		if _, setupErr := db.Exec(ctx, `CREATE EXTENSION IF NOT EXISTS hstore;
+            CREATE TABLE profiles(id bigint PRIMARY KEY, settings hstore NOT NULL DEFAULT '',tags hstore,payload hstore[]);
+            INSERT INTO profiles(id,payload) VALUES (1,ARRAY[hstore('status','NULL')]);
+            INSERT INTO profiles VALUES (2,hstore('language','fr'), hstore(ARRAY['a,b','line'], ARRAY[NULL,E'one\ntwo']),ARRAY[hstore('status',NULL::text)]);`); setupErr != nil {
+			t.Fatal(setupErr)
+		}
+	}
 	var oid uint32
 	if err := db.QueryRow(ctx, "SELECT 'hstore'::regtype::oid").Scan(&oid); err != nil {
 		t.Fatal(err)

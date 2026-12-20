@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"os"
 	"slices"
 	"testing"
 
@@ -23,6 +24,11 @@ puts [[], [2**32, 2, 2], (2..65537).to_a].map { |ids|
   [Person.where(id: ids).order(:id).ids, Person.where.not(id: ids).order(:id).ids]
 }.to_json
 `)
+	if os.Getenv("GRAIL_RAILS_ROOT") == "" {
+		if _, err := db.Exec(t.Context(), `CREATE TABLE people(id bigint PRIMARY KEY); INSERT INTO people VALUES (1),(2),(3),(4294967296)`); err != nil {
+			t.Fatal(err)
+		}
+	}
 	large := make([]int64, 1<<16)
 	for i := range large {
 		large[i] = int64(i + 2)

@@ -2,6 +2,7 @@ package record_test
 
 import (
 	"errors"
+	"os"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -40,6 +41,11 @@ rescue ActiveRecord::StatementInvalid => error
   print error.cause.result.error_field(PG::Result::PG_DIAG_SQLSTATE)
 end
 `)
+	if os.Getenv("GRAIL_RAILS_ROOT") == "" {
+		if _, err := db.Exec(t.Context(), `CREATE TABLE products(id bigint PRIMARY KEY, name text); INSERT INTO products VALUES (1,'Coffee')`); err != nil {
+			t.Fatal(err)
+		}
+	}
 	ctx := t.Context()
 	_, err := record.TransactionTx(ctx, db, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) (int64, error) {
 		tag, err := tx.Exec(ctx, "UPDATE products SET name='Juice' WHERE id=1")

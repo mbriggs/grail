@@ -2,6 +2,7 @@ package record_test
 
 import (
 	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -30,6 +31,11 @@ puts JSON.generate(["lock_items", "peer", "lock_items, peer"].map do |targets|
   end
 end)
 `)
+	if os.Getenv("GRAIL_RAILS_ROOT") == "" {
+		if _, err := db.Exec(t.Context(), `CREATE TABLE lock_items (id integer PRIMARY KEY); INSERT INTO lock_items VALUES (1),(2),(3)`); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var want [][]int32
 	if err := json.Unmarshal(out, &want); err != nil || len(want) != 3 {
 		t.Fatal(err, string(out))

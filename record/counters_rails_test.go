@@ -127,21 +127,37 @@ func railsComparison(t *testing.T, script string, env ...string) (*pgx.Conn, []b
 	if os.Getenv("GRAIL_TEST_URL") == "" {
 		t.Skip("set GRAIL_TEST_URL for live Active Record comparison")
 	}
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	pool := testdb.Postgres(t)
-	connURL := pool.Config().ConnString()
-	cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activerecord/lib"), "-e", `
+	// Keep the Go half live on ordinary PostgreSQL runs. External runs
+	// always execute Ruby and verify the recorded result as well.
+	recorded, readErr := os.ReadFile(filepath.Join("testdata", "rails", t.Name()+".out"))
+	// These comparisons exchange randomized ciphertext with a live Ruby process.
+	liveOnly := t.Name() == "TestRailsEncryptedAttribute" || t.Name() == "TestRailsEncryptedCutover"
+	if readErr != nil && !(liveOnly && os.IsNotExist(readErr)) {
+		t.Fatal(readErr)
+	}
+	want := recorded
+	if os.Getenv("GRAIL_RAILS_ROOT") != "" || readErr != nil {
+		root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
+		connURL := pool.Config().ConnString()
+		//nolint:gosec // Only repository-owned comparison scripts are passed to Ruby.
+		cmd := exec.CommandContext(ctx, "ruby", "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activemodel/lib"), "-I"+filepath.Join(root, "activerecord/lib"), "-e", `
 require "active_record"
 require "json"
 require "pg"
 options = PG::Connection.conninfo_parse(ENV.fetch("GRAIL_TEST_URL")).to_h { |o| [o[:keyword].to_sym, o[:val]] }.compact
 ActiveRecord::Base.establish_connection(options.merge(adapter: "postgresql"))
 `+script)
-	cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+connURL)
-	cmd.Env = append(cmd.Env, env...)
-	want, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatal(err, string(want))
+		cmd.Env = append(os.Environ(), "GRAIL_TEST_URL="+connURL)
+		cmd.Env = append(cmd.Env, env...)
+		var err error
+		want, err = cmd.CombinedOutput()
+		if err != nil {
+			t.Fatal(err, string(want))
+		}
+		if readErr == nil && !bytes.Equal(want, recorded) {
+			t.Fatalf("recorded Rails output %s, live %s", recorded, want)
+		}
 	}
 	acquired, err := pool.Acquire(ctx)
 	if err != nil {
