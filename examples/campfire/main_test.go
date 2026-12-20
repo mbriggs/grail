@@ -3,6 +3,8 @@ package main
 import (
 	"bufio"
 	"context"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"io/fs"
@@ -123,8 +125,8 @@ func TestServerLifecycle(t *testing.T) {
 	if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 		t.Fatal(err)
 	}
-	disconnect := readFrame(t, ctx, socket, "disconnect")
-	if disconnect.Reason != "server_restart" || !disconnect.Reconnect {
+	disconnect := readFrame(t, ctx, socket)
+	if disconnect.Type != "disconnect" || disconnect.Reason != "server_restart" || !disconnect.Reconnect {
 		t.Fatal(disconnect)
 	}
 	if _, _, err := socket.Read(ctx); websocket.CloseStatus(err) != websocket.StatusNormalClosure {
@@ -149,11 +151,12 @@ func TestServerLifecycle(t *testing.T) {
 }
 
 type frame struct {
-	Type, Reason string
-	Reconnect    bool
+	Type, Reason, Identifier string
+	Message                  jsontext.Value
+	Reconnect                bool
 }
 
-func readFrame(t *testing.T, ctx context.Context, socket *websocket.Conn, want string) frame {
+func readFrame(t *testing.T, ctx context.Context, socket *websocket.Conn) frame {
 	t.Helper()
 	for {
 		var f frame
@@ -162,9 +165,6 @@ func readFrame(t *testing.T, ctx context.Context, socket *websocket.Conn, want s
 		}
 		if f.Type == "ping" {
 			continue
-		}
-		if f.Type != want {
-			t.Fatalf("got %q, want %q", f.Type, want)
 		}
 		return f
 	}
@@ -193,12 +193,37 @@ func subscribeForShutdown(t *testing.T, ctx context.Context, path, origin string
 			t.Error(err)
 		}
 	})
-	readFrame(t, ctx, socket, "welcome")
-	for _, id := range []string{`{"channel":"SidebarChannel"}`, `{"channel":"PresenceChannel","room_id":1}`} {
+	if f := readFrame(t, ctx, socket); f.Type != "welcome" {
+		t.Fatal(f)
+	}
+	const sidebar = `{"channel":"SidebarChannel"}`
+	const presence = `{"channel":"PresenceChannel","room_id":1}`
+	subscribe := func(id string) {
+		t.Helper()
 		if err := wsjson.Write(ctx, socket, map[string]string{"command": "subscribe", "identifier": id}); err != nil {
 			t.Fatal(err)
 		}
-		readFrame(t, ctx, socket, "confirm_subscription")
+	}
+	subscribe(sidebar)
+	if f := readFrame(t, ctx, socket); f.Type != "confirm_subscription" || f.Identifier != sidebar {
+		t.Fatal(f)
+	}
+	subscribe(presence)
+	// Enter publishes a read receipt to the existing sidebar. Its delivery
+	// can race the new subscription confirmation. Check both before SIGTERM.
+	ack, receipt := readFrame(t, ctx, socket), readFrame(t, ctx, socket)
+	if ack.Identifier == sidebar {
+		ack, receipt = receipt, ack
+	}
+	if ack.Type != "confirm_subscription" || ack.Identifier != presence {
+		t.Fatal(ack)
+	}
+	var text string
+	var read struct {
+		Room int64 `json:"room_id"`
+	}
+	if receipt.Identifier != sidebar || receipt.Type != "" || json.Unmarshal(receipt.Message, &text) != nil || json.Unmarshal([]byte(text), &read) != nil || read.Room != 1 {
+		t.Fatal(receipt)
 	}
 	// A failed Leave during shutdown must reach the default subscriber.
 	if _, err := db.ExecContext(ctx, `CREATE TRIGGER reject_leave BEFORE DELETE ON visits
