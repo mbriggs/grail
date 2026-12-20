@@ -353,7 +353,7 @@ func TestResetDeliveryChange(t *testing.T) {
 }
 
 func TestAccountMailPreviews(t *testing.T) {
-	messages, err := MailPreviews([]byte("sample icon"))
+	messages, err := MailPreviews(accountMailFiles, []byte("sample icon"))
 	if err != nil || len(messages) != 3 {
 		t.Fatal(len(messages), err)
 	}
@@ -362,7 +362,17 @@ func TestAccountMailPreviews(t *testing.T) {
 		"existing_account":   "/session/new?email_address=ada%40example.org",
 		"email_verification": "/join/demo?verification_token=preview",
 	} {
-		msg := messages[action]
+		load, ok := messages[action]
+		if !ok {
+			t.Fatalf("missing sample %s", action)
+		}
+		msg, loadErr := load()
+		if loadErr != nil || msg.Subject == "" || msg.ID != "preview-"+action+"@campfire.example" {
+			t.Fatalf("%s: incomplete preview %q: %v", action, msg.ID, loadErr)
+		}
+		if _, encodeErr := msg.Encode(time.Now()); encodeErr != nil {
+			t.Fatal(encodeErr)
+		}
 		if len(msg.Attachments) != 1 || !strings.Contains(string(msg.HTML), "cid:"+msg.Attachments[0].ContentID) {
 			t.Errorf("%s: missing inline logo", action)
 		}

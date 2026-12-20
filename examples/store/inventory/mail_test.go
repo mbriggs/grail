@@ -456,7 +456,7 @@ func TestRestockAcknowledgement(t *testing.T) {
 func TestRailsRestockPreview(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	m := RestockMailer{From: "alerts@example.org", Origin: "https://store.example.org"}
-	preview, err := m.Sample()
+	preview, err := m.Sample(templates)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -600,7 +600,7 @@ func TestRestockSubjectFallback(t *testing.T) {
 
 func TestRestockDisplaySender(t *testing.T) {
 	m := RestockMailer{Origin: "https://store.example.org", From: "Stockroom <alerts@shop.example>"}
-	msg, err := m.Sample()
+	msg, err := m.Sample(templates)
 	if err != nil || msg.From.Name != "Stockroom" || msg.ID != "preview@shop.example" || msg.ReplyTo.Address != "stop+preview@shop.example" {
 		t.Fatal(msg, err)
 	}

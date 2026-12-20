@@ -1,10 +1,12 @@
 # Mail previews
 
-Pass trusted synthetic messages to `preview.Serve` to run a loopback
-development server. It prints its URL and blocks until stopped. Nothing
-is sent or captured.
+Use [a Catalog](../README.md#browser-previews) to reload a synthetic mail
+example from disk on every refresh. `Catalog.Serve` starts a loopback
+server, prints its URL and blocks until stopped. Use `Catalog.Handler` to
+mount the same examples on a development route. Nothing is sent or captured.
 
-Use `Index` for a named collection or `New` for a single read-only
-handler on a development route. HTML is preferred when available.
-Select a body with `?part=text/plain` or `?part=text/html`. The handler
-omits headers and attachment downloads. Keep incoming mail out of previews.
+Use `Serve` or `Index` for a fixed collection or `New` for one static
+message. Select a body with `?part=text/plain` or `?part=text/html`.
+HTML is preferred. For a complete message, `?part=headers` shows the
+encoded headers as plain text. Bcc recipients and attachment downloads
+stay private. Keep incoming mail out of previews.

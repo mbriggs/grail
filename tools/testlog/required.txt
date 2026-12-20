@@ -528,6 +528,8 @@ github.com/mbriggs/grail/mailer.TestTicketReply
 github.com/mbriggs/grail/mailer/preview.TestPreview
 github.com/mbriggs/grail/mailer/preview.TestPreviewParts
 github.com/mbriggs/grail/mailer/preview.TestPreviewIndex
+github.com/mbriggs/grail/mailer/preview.TestPreviewHeaders
+github.com/mbriggs/grail/mailer/preview.TestPreviewReload
 github.com/mbriggs/grail/mailer.TestSQLiteCapture
 github.com/mbriggs/grail/mailer.TestSQLiteDeliveryAck
 github.com/mbriggs/grail/mailer.TestSQLiteDeliveryMigration

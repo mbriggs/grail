@@ -2,7 +2,8 @@
 package main
 
 import (
-	"log"
+	"log/slog"
+	"os"
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/mailer"
@@ -11,9 +12,11 @@ import (
 
 func main() {
 	m := inventory.RestockMailer{Origin: "https://store.example.org", From: "alerts@example.org"}
-	msg, err := m.Sample()
-	if err != nil {
-		log.Fatal(err)
+	examples := preview.Catalog{
+		"restock": func() (mailer.Message, error) { return m.Sample(os.DirFS("inventory")) },
 	}
-	log.Fatal(preview.Serve(map[string]mailer.Message{"restock": msg}))
+	if err := examples.Serve(); err != nil {
+		slog.Error("Mail previews stopped", "error", err)
+		os.Exit(1)
+	}
 }

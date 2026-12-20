@@ -6,6 +6,7 @@ import (
 	"embed"
 	"errors"
 	"html/template"
+	"io/fs"
 	"time"
 
 	"github.com/mbriggs/grail/calendar"
@@ -13,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/mailer/preview"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 )
@@ -50,8 +52,9 @@ func verificationMail(origin, code, token string) accountMail {
 		Lifetime: calendar.Decompose(verificationLifetime).String()}
 }
 
-// MailPreviews renders the delivery templates without a database, keys or transport.
-func MailPreviews(icon []byte) (map[string]mailer.Message, error) {
+// MailPreviews loads synthetic examples without a database, keys or transport.
+// Supply the accounts directory to pick up template edits on each request.
+func MailPreviews(files fs.FS, icon []byte) (preview.Catalog, error) {
 	const origin = "https://campfire.example"
 	logo := mailer.Inline("logo.png", "image/png", icon)
 	src, err := logo.URL()
@@ -59,26 +62,34 @@ func MailPreviews(icon []byte) (map[string]mailer.Message, error) {
 		return nil, err
 	}
 	brand := mailBrand{Name: "Campfire", Logo: src}
-	messages := make(map[string]mailer.Message)
-	for action, page := range map[string]accountMail{
-		"reset":              resetMail("Ada", origin, "preview"),
-		"existing_account":   existingMail("Ada", origin, "ada@example.org"),
-		"email_verification": verificationMail(origin, "demo", "preview"),
+	sender, err := mailer.ParseSender("Campfire <notifications@campfire.example>")
+	if err != nil {
+		return nil, err
+	}
+	examples := make(preview.Catalog)
+	for action, sample := range map[string]struct {
+		subject string
+		page    accountMail
+	}{
+		"reset":              {"Reset your password", resetMail("Ada", origin, "preview")},
+		"existing_account":   {"You already have an account on " + brand.Name, existingMail("Ada", origin, "ada@example.org")},
+		"email_verification": {"Finish joining " + brand.Name, verificationMail(origin, "demo", "preview")},
 	} {
-		views, err := accountViews(action)
-		if err != nil {
-			return nil, err
-		}
-		messages[action], err = views.Render(brand, page, mailer.Message{Attachments: []mailer.Attachment{logo}})
-		if err != nil {
-			return nil, err
+		examples[action] = func() (mailer.Message, error) {
+			views, err := accountViews(files, action)
+			if err != nil {
+				return mailer.Message{}, err
+			}
+			msg := sender.Message("preview-"+action, "ada@example.org", sample.subject)
+			msg.Attachments = []mailer.Attachment{logo}
+			return views.Render(brand, sample.page, msg)
 		}
 	}
-	return messages, nil
+	return examples, nil
 }
 
-func accountViews(action string) (*mailer.Views[mailBrand, accountMail], error) {
-	return mailer.LoadViews[mailBrand, accountMail](accountMailFiles, "account_mailer/"+action)
+func accountViews(files fs.FS, action string) (*mailer.Views[mailBrand, accountMail], error) {
+	return mailer.LoadViews[mailBrand, accountMail](files, "account_mailer/"+action)
 }
 
 func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
@@ -96,9 +107,9 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 	if !links.Enabled() {
 		return nil, errors.New("missing account mail key")
 	}
-	resetViews, resetErr := accountViews("reset")
-	join, joinErr := accountViews("email_verification")
-	existing, existingErr := accountViews("existing_account")
+	resetViews, resetErr := accountViews(accountMailFiles, "reset")
+	join, joinErr := accountViews(accountMailFiles, "email_verification")
+	existing, existingErr := accountViews(accountMailFiles, "existing_account")
 	if err := errors.Join(resetErr, joinErr, existingErr); err != nil {
 		return nil, err
 	}

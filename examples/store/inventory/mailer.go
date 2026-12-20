@@ -5,6 +5,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/mail"
 	"net/url"
 	"strings"
@@ -31,8 +32,12 @@ var ErrMailUnavailable = errors.New("provider unavailable")
 var templates embed.FS
 
 var restockViews = sync.OnceValues(func() (*mailer.Views[RestockMailer, restockPage], error) {
-	return mailer.LoadViews[RestockMailer, restockPage](templates, "restock_mailer/available")
+	return restockTemplates(templates)
 })
+
+func restockTemplates(files fs.FS) (*mailer.Views[RestockMailer, restockPage], error) {
+	return mailer.LoadViews[RestockMailer, restockPage](files, "restock_mailer/available")
+}
 
 type restockPage struct{ Product, Stop, Name string }
 
@@ -58,6 +63,10 @@ func (m RestockMailer) message(e restock, base string) (mailer.Message, error) {
 	if err != nil {
 		return mailer.Message{}, err
 	}
+	return m.render(views, e, base)
+}
+
+func (m RestockMailer) render(views *mailer.Views[RestockMailer, restockPage], e restock, base string) (mailer.Message, error) {
 	s := e.Subscriber.Record
 	page := restockPage{
 		Name:    e.Name,
@@ -86,7 +95,7 @@ func (m RestockMailer) compose(event restock) (mailer.Message, error) {
 
 // Preview uses synthetic subscription data and never calls the provider.
 func (m RestockMailer) Preview() ([]byte, error) {
-	letter, err := m.Sample()
+	letter, err := m.Sample(templates)
 	if err != nil {
 		return nil, err
 	}
@@ -94,10 +103,18 @@ func (m RestockMailer) Preview() ([]byte, error) {
 }
 
 // Sample renders the same synthetic restock for the browser and MIME previews.
-func (m RestockMailer) Sample() (mailer.Message, error) {
+func (m RestockMailer) Sample(files fs.FS) (mailer.Message, error) {
+	origin, err := mailer.HTTPSOrigin(m.Origin)
+	if err != nil {
+		return mailer.Message{}, err
+	}
+	views, err := restockTemplates(files)
+	if err != nil {
+		return mailer.Message{}, err
+	}
 	e := restock{MessageID: "preview", ProductID: 1, Name: "Tea & coffee"}
 	e.Subscriber.Record = &Subscriber{Email: "reader@example.org", Token: "preview"}
-	return m.compose(e)
+	return m.render(views, e, origin)
 }
 
 // DeliverOne rechecks the subscription on every attempt. A cancellation

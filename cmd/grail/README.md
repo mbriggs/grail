@@ -293,6 +293,8 @@ share this path. Links already sent still point to the old URL.
 
 Run `go run ./cmd/mailers` to [preview the reset email](../../examples/guides/web/content/password-reset.md)
 on loopback with a synthetic link. This command needs no database or key.
+Switch between HTML, Plain text and Headers. Edit a template in
+`domain/password_mailer` and refresh to see the change.
 
 To try local mail capture, run these
 commands from the app root. Replace the origin with your HTTPS endpoint.

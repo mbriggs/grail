@@ -230,7 +230,7 @@ func TestPreviewIndex(t *testing.T) {
 	clear(messages)
 	w := serve(t, index, "GET", "/mail")
 	body := w.Body.String()
-	if w.Code != 200 || !strings.Contains(body, "Tea &amp; &lt;coffee&gt; &#43; milk") || strings.Contains(body, "Private headers") || strings.Contains(body, "blind@") || strings.Count(body, "<a ") != 4 {
+	if w.Code != 200 || !strings.Contains(body, "Tea &amp; &lt;coffee&gt; &#43; milk") || strings.Contains(body, "Private headers") || strings.Contains(body, "blind@") || strings.Count(body, "<a ") != 5 {
 		t.Fatal(body)
 	}
 	if w.Header().Get("Cache-Control") != "private, no-store" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "sandbox") {
@@ -245,7 +245,7 @@ func TestPreviewIndex(t *testing.T) {
 			t.Error(path, got)
 		}
 	}
-	for _, path := range []string{"/mail?message=missing", "/mail?message=plain&part=text/html"} {
+	for _, path := range []string{"/mail?message=missing", "/mail?message=plain&part=text/html", "/mail?message=plain&part=headers"} {
 		if serve(t, index, "GET", path).Code != 404 {
 			t.Error(path)
 		}

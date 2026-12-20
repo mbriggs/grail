@@ -26,6 +26,12 @@ try {
   await page.goto(origin + "/mail")
   await page.getByRole("link", {name: "Plain text"}).click()
   assert.equal(await page.locator("body").textContent(), "Ticket <img src=/plain>")
+  await page.goto(origin + "/mail")
+  await page.getByRole("link", {name: "Headers"}).click()
+  const headers = await page.locator("body").textContent()
+  assert.match(headers, /Subject: Private headers/)
+  assert.match(headers, /Content-Type: multipart\/mixed/)
+  assert.doesNotMatch(headers, /blind@|download.txt|<img/)
 } finally {
   await browser.close()
 }

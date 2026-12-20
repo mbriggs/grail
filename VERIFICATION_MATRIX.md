@@ -17,7 +17,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `mailbox` | 31 | 5 | ✓ | ✓ | ✓ | ✓ | — | 3 | ✓ | — | — | 0 |
 | `mailer` | 34 | 6 | — | — | — | ✓ | — | 2 | ✓ | — | — | 0 |
 | `mailer/deliveries` | 1 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
-| `mailer/preview` | 3 | 2 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `mailer/preview` | 5 | 2 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `migrate` | 20 | 0 | ✓ | ✓ | ✓ | — | ✓ | 4 | — | — | — | 0 |
 | `model` | 7 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `params` | 17 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |

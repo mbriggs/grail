@@ -2,21 +2,27 @@
 package main
 
 import (
-	"log"
+	"log/slog"
 	"os"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/mailer/preview"
 )
 
 func main() {
+	if err := run(); err != nil {
+		slog.Error("Mail previews stopped", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
 	icon, err := os.ReadFile("web/assets/app-icon-192.png")
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	messages, err := accounts.MailPreviews(icon)
+	messages, err := accounts.MailPreviews(os.DirFS("accounts"), icon)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	log.Fatal(preview.Serve(messages))
+	return messages.Serve()
 }

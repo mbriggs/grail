@@ -3,22 +3,33 @@
 package preview
 
 import (
+	"bytes"
 	"encoding/base64"
 	"errors"
 	"io"
 	"mime"
 	"net/http"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/mbriggs/grail/mailer"
 	"golang.org/x/net/html"
 )
 
-// New prepares a read-only body preview without sending the message.
-// HTML is preferred. Use ?part=text/plain or ?part=text/html to select
-// a specific alternative. The handler omits headers and downloads.
+// New prepares a read-only preview. HTML is preferred. Select an alternative
+// with ?part=text/plain or ?part=text/html. A message with a sender and ID
+// must encode successfully and also supports ?part=headers. Bcc recipients
+// and attachment downloads stay private.
 func New(m mailer.Message) (http.Handler, error) {
+	b, err := build(m)
+	if err != nil {
+		return nil, err
+	}
+	return b, nil
+}
+
+func build(m mailer.Message) (*body, error) {
 	if !utf8.ValidString(m.Body) || !utf8.ValidString(string(m.HTML)) {
 		return nil, errors.New("preview: invalid UTF-8")
 	}
@@ -55,7 +66,21 @@ func New(m mailer.Message) (http.Handler, error) {
 		}
 		replaceImages(doc, images)
 	}
-	return body{doc, m.Body}, nil
+	b := &body{doc: doc, text: m.Body}
+	if m.ID != "" && m.From.Address != "" {
+		wire, err := m.Encode(time.Now())
+		if err != nil {
+			return nil, err
+		}
+		// Use the delivery encoder for the exact field order, folding and
+		// MIME type. Retain only the first header block.
+		headers, _, ok := bytes.Cut(wire, []byte("\r\n\r\n"))
+		if !ok {
+			return nil, errors.New("preview: missing mail headers")
+		}
+		b.headers = string(headers) + "\r\n"
+	}
+	return b, nil
 }
 
 func replaceImages(doc *html.Node, images map[string]string) {
@@ -77,8 +102,9 @@ func replaceImages(doc *html.Node, images map[string]string) {
 }
 
 type body struct {
-	doc  *html.Node
-	text string
+	doc     *html.Node
+	text    string
+	headers string
 }
 
 func prepare(w http.ResponseWriter, r *http.Request) bool {
@@ -95,13 +121,21 @@ func prepare(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-func (b body) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !prepare(w, r) {
-		return
+func (b *body) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if prepare(w, r) {
+		b.render(w, r)
 	}
+}
+
+func (b *body) render(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	part := r.URL.Query().Get("part")
 	switch {
+	case part == "headers" && b.headers != "":
+		h.Set("Content-Type", "text/plain; charset=utf-8")
+		if r.Method != http.MethodHead {
+			_, _ = io.WriteString(w, b.headers)
+		}
 	case b.doc != nil && (part == "" || part == "text/html"):
 		h.Set("Content-Type", "text/html; charset=utf-8")
 		if r.Method != http.MethodHead {

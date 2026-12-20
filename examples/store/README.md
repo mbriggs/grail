@@ -157,6 +157,8 @@ as private. The queue stores the text of errors returned by handlers.
 
 Run `go run ./cmd/mailers` here and open the printed loopback URL to
 compare the HTML and plain-text versions of the sample restock email.
+Select **Headers** to check the per-subscription unsubscribe address.
+Edit either template under `inventory/restock_mailer` and refresh.
 It uses synthetic data and needs no database or mail service.
 
 From this directory run `go run . preview > restock.eml` to inspect a

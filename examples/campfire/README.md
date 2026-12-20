@@ -615,7 +615,8 @@ password or email change cancels the reset.
 
 To inspect the reset, email verification and existing account messages,
 run `go run ./cmd/mailers` here and open the printed loopback URL. Choose
-HTML or plain text. The command uses [sample data](accounts/account_mailer.go)
+HTML, Plain text or Headers. Edit a template in `accounts/account_mailer`
+or its layout and refresh. The command uses [sample data](accounts/account_mailer.go)
 and the delivery templates. It needs no database, keys or mail service.
 The links are placeholders. Run the command from this directory so it
 can read `web/assets/app-icon-192.png` for the inline logo.

@@ -143,26 +143,42 @@ preserving order within each group. Capture keeps the original order.
 
 With generated authentication, run `go run ./cmd/mailers` from the
 application root. The [shop guide](../examples/guides/web/content/password-reset.md)
-walks through previewing both parts before testing delivery.
+walks through previewing the email before testing delivery.
 
 To inspect several messages without starting the application, put a small
 command in `cmd/mailers`. Import `github.com/mbriggs/grail/mailer/preview`
-and pass it synthetic messages rendered with the delivery templates.
+and load synthetic messages from disk. In a generated shop the command
+uses the domain's password example.
 
 ```go
-log.Fatal(preview.Serve(map[string]mailer.Message{
-    "welcome": welcome,
-    "password reset": reset,
-}))
+files := os.DirFS("domain")
+examples := preview.Catalog{
+    "Password reset": func() (mailer.Message, error) {
+        return domain.PasswordPreview(files)
+    },
+}
+if err := examples.Serve(); err != nil {
+    slog.Error("Mail previews stopped", "error", err)
+    os.Exit(1)
+}
 ```
 
 Run `go run ./cmd/mailers` and open the printed loopback URL. Each entry
-links to its available HTML and plain-text bodies. Restart the command
-after editing a template. See [Campfire](../examples/campfire/cmd/mailers/main.go)
-and [Stockroom](../examples/store/cmd/mailers/main.go).
+links to its available HTML and plain-text bodies. Select **Headers** for the
+encoded fields, including the subject, Message-ID and MIME type. This link
+requires a sender, ID and a message that can be encoded. Bcc stays out of
+the preview. Use synthetic addresses, IDs and links.
 
-For an existing development server, mount `preview.Index(messages)` on a
-single GET path, or use `preview.New` to show one message directly.
+Edit a template and refresh the open tab. If the edit fails, the terminal
+shows the error and the other examples remain available. The index loads
+all examples to list the current parts. An open tab loads only its selected
+message. Restart the command after editing Go code. See
+[Campfire](../examples/campfire/cmd/mailers/main.go) and
+[Stockroom](../examples/store/cmd/mailers/main.go).
+
+For an existing development server, mount the handler from `examples.Handler()`
+on a single GET path. For fixed examples, use `preview.Index(messages)` or
+`preview.New` to show one message directly.
 
 ```go
 handler, err := preview.New(ticketReply)
@@ -174,12 +190,12 @@ mux.Handle("GET /dev/mail/ticket", handler)
 
 The default page shows the HTML body when available. Request
 `/dev/mail/ticket?part=text/plain` for the text alternative. Missing
-parts return 404. Rebuild the handler when the example changes.
+parts return 404. Use `?part=headers` for the header block.
 
 The handler resolves HTML image sources using PNG, JPEG, GIF and WebP
 inline attachments. Missing IDs and unsupported formats stay unresolved.
 Each occurrence of a resolved image adds its Base64 data to the page.
-Duplicate attachment IDs fail at setup. The handler serves only bodies.
+Duplicate attachment IDs fail at setup. Downloads stay private.
 The delivery message keeps its original CID links.
 
 Use trusted outbound templates with synthetic data. The handler adds
