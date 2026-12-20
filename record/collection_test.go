@@ -100,13 +100,13 @@ func checkIndexedDecoder(t *testing.T, db record.DB) {
 	t.Helper()
 	ctx := t.Context()
 	type item struct {
-		Number int64
 		Title  string
+		Number int64
 	}
 	table := record.NewTable(record.Definition[item]{
-		Name: "shipments", Columns: []string{"label", "id"},
+		Name: "shipments", Columns: []string{"id", "label"},
 		Keys: []string{"id"}, Writable: []string{"id", "label"},
-		Dest:      func(r *item) []any { return []any{&r.Title, &r.Number} },
+		Dest:      func(r *item) []any { return []any{&r.Number, &r.Title} },
 		BatchKeys: []record.BatchKey{{Columns: []string{"id"}, Primary: true}},
 		Cursors:   map[string]func(*item) any{"id": func(r *item) any { return r.Number }},
 	})
