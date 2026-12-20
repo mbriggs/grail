@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/web"
+	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestEditorFailureKeepsNotice(t *testing.T) {
@@ -26,7 +27,7 @@ func TestEditorFailureKeepsNotice(t *testing.T) {
 	for _, cookie := range seed.Result().Cookies() {
 		r.AddCookie(cookie)
 	}
-	products := ProductsController{ApplicationController: New(nil, notices, "/products", files)}
+	products := ProductsController{ApplicationController: New(nil, notices, "/products", webtest.Files(t))}
 	newProduct := products.Actions().New
 
 	// Without form middleware the nested editor fails after the wrapper
@@ -53,7 +54,7 @@ func BenchmarkCreateRejected(b *testing.B) {
 		r = r.WithContext(form.Context())
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/products/new", nil))
 	r.PostForm = url.Values{"product[name]": {" "}, "product[inventory_count]": {"twelve"}}
-	products := ProductsController{ApplicationController: New(nil, nil, "/products", files)}
+	products := ProductsController{ApplicationController: New(nil, nil, "/products", webtest.Files(b))}
 	create := products.Actions().Create
 	b.ReportAllocs()
 	for b.Loop() {
@@ -66,7 +67,7 @@ func BenchmarkCreateRejected(b *testing.B) {
 }
 
 func TestVersionCannotBeAFile(t *testing.T) {
-	actions := (ProductsController{ApplicationController: New(nil, nil, "/products", files)}).Actions()
+	actions := (ProductsController{ApplicationController: New(nil, nil, "/products", webtest.Files(t))}).Actions()
 	for _, action := range []http.HandlerFunc{actions.Update, actions.Destroy} {
 		r := httptest.NewRequestWithContext(t.Context(), "POST", "/products/1", nil)
 		r.PostForm = url.Values{"version": {"0"}}

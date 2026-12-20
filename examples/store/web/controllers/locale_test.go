@@ -11,6 +11,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web"
+	"github.com/mbriggs/grail/web/webtest"
 )
 
 // Build the suffixes once from shop configuration. Within each locale,
@@ -227,7 +228,7 @@ func TestRegionalReload(t *testing.T) {
 }
 
 func BenchmarkEditorLookup(b *testing.B) {
-	files, err := fs.Sub(files, "views")
+	files, err := fs.Sub(webtest.Files(b), "views")
 	if err != nil {
 		b.Fatal(err)
 	}

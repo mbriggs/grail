@@ -3,7 +3,6 @@ package bots_test
 import (
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
@@ -31,7 +30,7 @@ func TestBotConversation(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	bots.Register(web.NewRoutes(mux), db, 0, web.NewUploadLimit(1), os.DirFS("../.."))
+	bots.Register(web.NewRoutes(mux), db, 0, web.NewUploadLimit(1), webtest.Files(t))
 	const origin = "https://campfire.example"
 	client := webtest.New(t, mux, origin)
 	client.Get("/session/new", 404)

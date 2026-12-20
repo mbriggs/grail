@@ -3,7 +3,6 @@ package controllertest
 
 import (
 	"net/http"
-	"os"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/db"
@@ -11,14 +10,15 @@ import (
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web"
+	"github.com/mbriggs/grail/web/webtest"
 	_ "modernc.org/sqlite"
 )
 
-// New runs from a feature package under web/controllers.
+// New builds the application controller for an isolated feature test.
 func New(t testing.TB) controllers.ApplicationController {
 	t.Helper()
 	db := testdb.SQLite(t, database.Migrations)
-	files := os.DirFS("../..")
+	files := webtest.Files(t)
 	static, err := web.LoadAssets(files, "assets")
 	if err != nil {
 		t.Fatal(err)

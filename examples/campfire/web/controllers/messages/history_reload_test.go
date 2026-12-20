@@ -23,10 +23,9 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web"
+	"github.com/mbriggs/grail/web/webtest"
 	_ "modernc.org/sqlite"
 )
-
-var files = os.DirFS("../..")
 
 // Rooms load the shared metadata directly. Account and registration
 // layouts reach it through shared/head. Both must use the pinned revision.
@@ -53,7 +52,7 @@ func TestDocumentHead(t *testing.T) {
 	const title = "R&D </title><em>Planning</em>"
 	controller := new(accountweb.AccountsController)
 	controller.Heading = title
-	controller.Assets, err = web.LoadAssets(files, "assets")
+	controller.Assets, err = web.LoadAssets(webtest.Files(t), "assets")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,6 +87,7 @@ func timelineDB(t *testing.T) *sql.DB {
 }
 
 func TestTurboChangeRenderFailure(t *testing.T) {
+	files := webtest.Files(t)
 	ctx := t.Context()
 	db := timelineDB(t)
 	log := cable.SQLite{DB: db}
@@ -136,7 +136,7 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 
 func editableTemplates(t *testing.T) (fs.FS, string) {
 	t.Helper()
-	source, err := fs.Sub(files, "views")
+	source, err := fs.Sub(webtest.Files(t), "views")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,6 +150,7 @@ func editableTemplates(t *testing.T) (fs.FS, string) {
 // An attachment is several partials deep and may never render during a
 // visit. A request-only field there must still prevent publishing shared HTML.
 func TestSharedMessageViews(t *testing.T) {
+	files := webtest.Files(t)
 	source, root := editableTemplates(t)
 	const path = "messages/_attachment.html.grail"
 	body, err := fs.ReadFile(source, path)
@@ -193,7 +194,7 @@ func (s *delayedCardStore) Set(key string, body template.HTML, ttl time.Duration
 func TestLateMessageCard(t *testing.T) {
 	db := timelineDB(t)
 	store := &delayedCardStore{Memory: cache.NewMemory[template.HTML](1 << 20)}
-	views := web.MustLoadApplicationViews(files, helpers.MessageCard).Snapshot()
+	views := web.MustLoadApplicationViews(webtest.Files(t), helpers.MessageCard).Snapshot()
 	render := func(want string) {
 		t.Helper()
 		posts, err := (chat.History{Room: 1, Viewer: 1}).Page(t.Context(), db)

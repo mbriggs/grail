@@ -608,6 +608,20 @@ The same profile test exposed a missing upgrade view when it sent a
 Firefox 114 request. The application and isolated controllers now share
 `NewApplicationController`. The test checks the upgrade page directly.
 
+Five features share [the browser test routes](../../examples/campfire/web/internal/controllertest/controller.go).
+Each calls its own registration function. A trial without form protection
+failed both password reset and invitation rotation. Public image routes
+belong to Campfire, so the split stays in its test package.
+
+Rails resolves `app/views` from the application root. Moving an isolated
+Campfire test up one level to `web/controllers` broke `os.DirFS("../..")`
+with `open assets: no such file or directory`. [webtest.Files](../../web/webtest/README.md#test-one-controller)
+finds `web` beside the nearest `go.mod`. Both package depths passed,
+as did Stockroom’s controller and editor tests. Six test files lost one
+line overall. The helper adds 32 lines, no dependencies, generated code
+or database calls. Looking up the directory cost 4.6–5.2 µs and 21
+allocations per setup on arm64. A fixed path took no allocations.
+
 ## Verification across revisions
 
 At `8c926efc` the [inventory](../../examples/campfire/testdata/inventory.rb)

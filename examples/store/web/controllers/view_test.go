@@ -6,24 +6,21 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web"
+	"github.com/mbriggs/grail/web/webtest"
 )
 
-var files = os.DirFS("..")
-
-func loadViews(entries ...web.ViewBinding) *web.ViewSet {
-	return web.MustLoadApplicationViews(files, entries...)
+func testViews(t testing.TB, entries ...web.ViewBinding) *web.ViewSnapshot {
+	t.Helper()
+	return web.MustLoadApplicationViews(webtest.Files(t), entries...).Snapshot()
 }
 
 const editorBody web.View[*ProductsController, *productEditor] = "products/_editor.html.grail"
-
-var editorViews = loadViews(editorBody)
 
 // The pre-migration template remains a test-only differential oracle.
 var original = template.Must(template.ParseFiles("testdata/form.html"))
@@ -35,7 +32,7 @@ func fragment(t *template.Template, name string, data any) (template.HTML, error
 }
 
 func TestEditorBlock(t *testing.T) {
-	tpl := editorViews.Snapshot()
+	tpl := testViews(t, editorBody)
 	run := testcases.Expect(t, 32)
 	for _, id := range []int64{0, 7} {
 		for _, invalid := range []bool{false, true} {
@@ -107,7 +104,7 @@ func editFixture(t testing.TB, id int64, invalid, stale bool, name string) edito
 
 func BenchmarkEditorBlock(b *testing.B) {
 	p := editFixture(b, 7, true, true, "<tea>")
-	tpl := editorViews.Snapshot()
+	tpl := testViews(b, editorBody)
 	b.Run("original", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
@@ -128,7 +125,7 @@ func BenchmarkEditorBlock(b *testing.B) {
 
 func TestStockStatusAcrossPages(t *testing.T) {
 	// The same partial receives a loop variable on Index and a record on Show.
-	snapshot := loadViews(index, showProduct).Snapshot()
+	snapshot := testViews(t, index, showProduct)
 	c := &ProductsController{ApplicationController: ApplicationController{Paths: "/products"}}
 	web.Forms(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		c.Request = r
@@ -175,7 +172,7 @@ func TestStockStatusAcrossPages(t *testing.T) {
 
 func TestSubscriptionControls(t *testing.T) {
 	const fields web.View[struct{}, web.Form[inventory.Subscriber]] = "products/_fields.html.grail"
-	snapshot := loadViews(fields).Snapshot()
+	snapshot := testViews(t, fields)
 	for _, email := range []string{"a@example.org", `"><script>alert(1)</script>`} {
 		form, _ := subscriptionForm("/products", 7, &http.Request{PostForm: url.Values{"subscriber[email]": {email}}})
 		form.Fields[0].Error = "Invalid <address> & retry"
