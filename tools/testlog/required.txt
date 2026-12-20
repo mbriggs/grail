@@ -1346,3 +1346,7 @@ github.com/mbriggs/grail/mailer.TestPartWriteFailure
 github.com/mbriggs/grail/publichttp.TestRejectedBodyClose
 github.com/mbriggs/grail/examples/campfire/opengraph.TestPreviewCloseFailure
 github.com/mbriggs/grail/storage/media.TestMediaCleanup
+github.com/mbriggs/grail/examples/sqlite.TestArchiveCloseFailures
+github.com/mbriggs/grail/examples/sqlite.TestInterruptedResponses
+github.com/mbriggs/grail/examples/sqlite.TestSQLiteThroughBindBudget
+github.com/mbriggs/grail/examples/store.TestFlashAcrossReplicas
