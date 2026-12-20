@@ -162,16 +162,14 @@ func (g *generator) record(t schema.Table, overloads map[string]int) error {
 	}
 	m := queryModel{fields: map[string]queryField{}, snapshot: tracks(t)}
 	g.models[model] = m
-	fields := map[string]string{}
 	for _, c := range t.Columns {
 		name := GoName(c.Name)
 		if !token.IsIdentifier(name) || !token.IsExported(name) || strings.ContainsAny(c.Name, ",\x60\\\"\r\n") {
 			return fmt.Errorf("invalid column name %s.%q", t.Name, c.Name)
 		}
-		if prev, ok := fields[name]; ok {
-			return fmt.Errorf("%s.%s and %s both generate %s", t.Name, c.Name, prev, name)
+		if prev, ok := m.fields[name]; ok {
+			return fmt.Errorf("%s.%s and %s both generate %s", t.Name, c.Name, prev.bind, name)
 		}
-		fields[name] = c.Name
 		field, err := g.valueType(c)
 		if err != nil {
 			return fmt.Errorf("%s: %w", t.Name, err)

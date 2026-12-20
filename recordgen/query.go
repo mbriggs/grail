@@ -45,8 +45,12 @@ func (postgresBackend) column(c schema.Column) columnType {
 	return typ
 }
 
+func writableTable(t schema.Table) bool {
+	return t.Kind == "" || t.Kind == "table"
+}
+
 func sourceConstructor(t schema.Table) string {
-	if t.Kind == "" || t.Kind == "table" {
+	if writableTable(t) {
 		return "From"
 	}
 	return "FromView"
@@ -114,10 +118,6 @@ func reserved(field string) bool {
 
 // queries emits a relation and typed fields for both writable tables and views.
 func (g *generator) queries(t schema.Table, model string, overloads map[string]int) error {
-
-	if len(t.Columns) > 0 {
-		g.imports["github.com/mbriggs/grail/arel"] = true
-	}
 	name := RelationName(t.Name)
 	if err := g.declare(name, t.Schema+"."+t.Name); err != nil {
 		return err
@@ -169,7 +169,7 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 			return err
 		}
 	}
-	if !g.compact && (t.Kind == "table" || t.Kind == "") {
+	if !g.compact && writableTable(t) {
 		return g.writes(t, model)
 	}
 	return nil
@@ -222,7 +222,7 @@ type writePolicy struct {
 // generated writes. Tables without the convention and read-only views
 // need no diagnostic. Use the engine from the inspected catalog.
 func CheckLockVersion(t schema.Table) error {
-	if t.Kind != "" && t.Kind != "table" {
+	if !writableTable(t) {
 		return nil
 	}
 	for _, c := range t.Columns {
@@ -505,6 +505,7 @@ func (g *generator) diff(t schema.Table, model, relation string) {
 }
 
 func (g *generator) queryColumn(c schema.Column, tag, typ string) (string, string) {
+	g.imports["github.com/mbriggs/grail/arel"] = true
 	if g.compact {
 		return g.collectionColumn(c, tag, typ)
 	}

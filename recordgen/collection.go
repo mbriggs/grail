@@ -49,7 +49,7 @@ func (g *generator) collection(t schema.Table, model, name, fields, values strin
 		columns = append(columns, c.Name)
 		dest = append(dest, "&r."+GoName(c.Name))
 	}
-	view := t.Kind != "" && t.Kind != "table"
+	view := !writableTable(t)
 	fmt.Fprintf(&g.body, "var store%s=%s.NewTable(%s.Definition[%s]{Schema:%q, Name:%q,Columns:%#v,\n", model, runtime, runtime, model, t.Schema, t.Name, columns)
 	fmt.Fprintf(&g.body, "Dest:func(r *%s)[]any{return []any{%s}},\n", model, strings.Join(dest, ","))
 	if tracks(t) {

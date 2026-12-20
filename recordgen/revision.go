@@ -9,7 +9,7 @@ import (
 )
 
 func tracks(t schema.Table) bool {
-	return len(t.PrimaryKey) > 0 && (t.Kind == "" || t.Kind == "table")
+	return len(t.PrimaryKey) > 0 && writableTable(t)
 }
 
 func snapshotOption(t schema.Table) string {
