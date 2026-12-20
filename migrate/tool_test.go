@@ -1,3 +1,5 @@
+//go:build !grail_sqlite
+
 package migrate
 
 import (
@@ -13,6 +15,7 @@ func TestToolURL(t *testing.T) {
 		set                 bool
 	}{
 		{base, base, "", false},
+		{base + "?statement_cache_capacity=0&default_query_exec_mode=exec&pool_max_conns=4&sslmode=require", base + "?sslmode=require", "", false},
 		{"postgresql://user:a+b%3Ac@localhost/shop", base, "a+b:c", true},
 		{base + "?password=x&" + options + "&%70assword=%20a+b%2Bc%20", base + "?" + options, " a+b+c ", true},
 		{base + "?password=", base, "", true},

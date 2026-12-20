@@ -62,7 +62,7 @@ func TestCheckPostgres(t *testing.T) {
 	pending("2_binary.sql")
 	delete(src, "migrate/2_binary.sql")
 	must(t, os.WriteFile("db/migrate/3_checkout.sql", nil, 0600))
-	pending("3_checkout.sql")
+	must(t, migrate.CheckPostgres(ctx, conn, src))
 	must(t, conn.Close(ctx))
 	if err := migrate.CheckPostgres(ctx, conn, src); err == nil || errors.Is(err, migrate.ErrPending) {
 		t.Fatalf("expected connection failure, got %v", err)

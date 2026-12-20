@@ -243,3 +243,17 @@ func TestRepeatedRevert(t *testing.T) {
 		}
 	}
 }
+
+func TestSeedCannotEscapeTransaction(t *testing.T) {
+	raw, conn := database(t)
+	r := migrate.Runner{URL: raw}
+	must(t, r.Migrate(t.Context()))
+	if err := r.Seed(t.Context(), "ROLLBACK"); err == nil || !strings.Contains(err.Error(), "seed escaped its transaction") {
+		t.Fatalf("escaped seed: %v", err)
+	}
+	var value int
+	must(t, conn.QueryRow(t.Context(), "SELECT 1").Scan(&value))
+	if value != 1 {
+		t.Fatal(value)
+	}
+}

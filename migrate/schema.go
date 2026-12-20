@@ -177,6 +177,9 @@ func toolURL(raw string) (string, string, bool, error) {
 		if err != nil {
 			return "", "", false, fmt.Errorf("invalid PostgreSQL URL option")
 		}
+		if strings.HasPrefix(key, "pool_") || key == "statement_cache_capacity" || key == "description_cache_capacity" || key == "default_query_exec_mode" {
+			continue
+		}
 		if key != "password" {
 			options = append(options, pair)
 			continue

@@ -17,6 +17,9 @@ import (
 
 // Status reports the union of files and recorded versions without writing.
 func (r Runner) Status(ctx context.Context) ([]Status, error) {
+	if r.URL == "" && r.SQLitePath == "" {
+		return nil, errors.New("missing database URL or SQLitePath")
+	}
 	if r.SQLitePath != "" {
 		return r.sqliteStatus(ctx)
 	}
@@ -48,6 +51,9 @@ func (r Runner) Seed(ctx context.Context, body string) error {
 	}
 	return pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, body)
+		if err == nil && tx.Conn().PgConn().TxStatus() != 'T' {
+			return errors.New("seed escaped its transaction")
+		}
 		return err
 	})
 }
@@ -69,8 +75,7 @@ type postgresReader interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }
 
-// CheckPostgres checks the application's embedded migrations and any
-// db/migrate files in the working directory against one migration history.
+// CheckPostgres checks the application's embedded migrations against migration history.
 // Pass a pgx connection or pool. The check never applies migrations.
 func CheckPostgres(ctx context.Context, db postgresReader, embedded fs.FS) error {
 	if embedded == nil {
@@ -102,6 +107,12 @@ const migrationLockID int64 = 715230441995
 // closing guarantees the lock is released before the caller retries, while
 // closing the dedicated session still releases it if the connection fails.
 func (r Runner) acquire(ctx context.Context) (*pgx.Conn, error) {
+	if r.URL == "" {
+		return nil, errors.New("missing database URL")
+	}
+	if r.SQLitePath != "" {
+		return nil, errors.New("choose either URL or SQLitePath")
+	}
 	conn, err := pgx.Connect(ctx, r.URL)
 	if err != nil {
 		return nil, err

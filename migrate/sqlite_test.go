@@ -65,7 +65,7 @@ func TestCheckedSQLitePath(t *testing.T) {
 	check(migrate.ErrPending, "2_binary.sql")
 	delete(src, "migrate/2_binary.sql")
 	must(t, os.WriteFile("db/migrate/3_checkout.sql", nil, 0600))
-	check(migrate.ErrPending, "3_checkout.sql")
+	check(nil, "")
 	if _, err := migrate.CheckedSQLitePath(ctx, path, nil); err == nil {
 		t.Fatal("accepted nil migration source")
 	}

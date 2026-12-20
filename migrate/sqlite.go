@@ -77,8 +77,7 @@ func (r Runner) sqliteReadIfPresent(ctx context.Context, fn func(*sql.Conn) erro
 }
 
 // CheckedSQLitePath returns the absolute path of an existing application
-// database after checking the binary's embedded migrations and any migrations
-// in db/migrate under the current directory. It never opens a writer.
+// database after checking the binary's embedded migrations. It never opens a writer.
 // An empty path selects db/<GRAIL_ENV>.sqlite3, defaulting to development.
 // Pass the result to sqlite.Open or sqlite.OpenWithBackgroundCheckpoints.
 func CheckedSQLitePath(ctx context.Context, path string, embedded fs.FS) (string, error) {

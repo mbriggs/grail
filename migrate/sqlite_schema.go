@@ -100,6 +100,9 @@ func writeSnapshot(path string, data []byte) error {
 }
 
 func (r Runner) sqliteLoad(ctx context.Context, path string) error {
+	if r.URL != "" {
+		return errors.New("choose either URL or SQLitePath")
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return err

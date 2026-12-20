@@ -7,7 +7,6 @@ import (
 	"io"
 	"io/fs"
 	"maps"
-	"os"
 	"slices"
 )
 
@@ -103,22 +102,11 @@ func (r Runner) merge(files []Status, versions map[Version]bool) []Status {
 }
 
 func checkApplication(embedded fs.FS, versions map[Version]bool) error {
-	sources := []fs.FS{embedded}
-	if _, err := os.Stat("db/migrate"); !os.IsNotExist(err) {
-		sources = append(sources, os.DirFS("db/migrate"))
+	files, err := discover([]fs.FS{embedded})
+	if err != nil {
+		return err
 	}
-	// Both sources normally contain the same versions. Check them separately
-	// so neither can hide a requirement of the other.
-	for _, source := range sources {
-		files, err := discover([]fs.FS{source})
-		if err != nil {
-			return err
-		}
-		if err := checkPending((Runner{}).merge(files, maps.Clone(versions)), nil); err != nil {
-			return err
-		}
-	}
-	return nil
+	return checkPending((Runner{}).merge(files, maps.Clone(versions)), nil)
 }
 
 // Version zero denotes an empty database. PostgreSQL stores versions as
