@@ -9,7 +9,6 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
-	record "github.com/mbriggs/grail/record/core"
 )
 
 func BenchmarkPackBinding(b *testing.B) {
@@ -100,7 +99,7 @@ func TestDiscardedPackLimit(t *testing.T) {
 		v.Set(barcodeInput(2, j, "code"), "")
 	}
 	var page locationPage
-	if err := page.bindPacks(inventory.Product{}, v, new(model.Errors[inventory.Product])); !errors.Is(err, record.ErrStale) {
+	if err := page.bindPacks(inventory.Product{}, v, new(model.Errors[inventory.Product])); !errors.Is(err, params.ErrIndexed) {
 		t.Fatalf("discarded pack bypassed submitted barcode limit: %v", err)
 	}
 }

@@ -29,7 +29,12 @@ type IndexedRow struct {
 	Position int
 }
 
+// ErrIndexed indicates malformed controls, duplicates or a row limit violation.
 var ErrIndexed = errors.New("params: invalid indexed field or row limit exceeded")
+
+// ErrRowConflict means a submitted identity is absent from the authorized
+// collection. Do not distinguish a concurrent deletion from a foreign row.
+var ErrRowConflict = errors.New("params: submitted row is outside the current collection")
 
 type indexedGroup map[string]*indexedEntry
 type indexedEntry struct {
@@ -158,8 +163,14 @@ func MatchIndexed[T any](rows []IndexedRow, key string, slots []T, identity func
 	matched := make([]*IndexedRow, len(slots))
 	for i := range rows {
 		k, err := Scalar[string](rows[i].Values[key])
+		if err != nil || k == "" {
+			return nil, ErrIndexed
+		}
 		pos, ok := positions[k]
-		if err != nil || !ok || matched[pos] != nil {
+		if !ok {
+			return nil, ErrRowConflict
+		}
+		if matched[pos] != nil {
 			return nil, ErrIndexed
 		}
 		matched[pos] = &rows[i]

@@ -79,7 +79,9 @@ the redirect or propagate a write error.
 
 The [pack editor](../examples/sqlite/packs.go) declares permitted controls
 and a row limit for each collection with `params.Indexed`. Parse the
-request body once. Reject conflicting file fields before binding text.
+request body once. Use `web.TextValues(r, "product")` to reject file parts
+under a text-only form scope. A checked box submits its hidden `0` followed
+by `1`. Both values reach `web.Checkbox`.
 An index groups fields and determines the order of submitted errors.
 Only an ID matched against the parent's authorized rows identifies a record.
 
@@ -89,7 +91,10 @@ unknown or repeated IDs and preserves omitted fields. Blank additions and
 deletions count toward submission limits. Bind descendants with `Nested`
 even when removing their parent so that ownership checks still run.
 The application validates domain values and saves changes in the same
-transaction.
+transaction. Return parsing errors to `web.Failure`. Malformed fields,
+duplicates and excess rows return 400 (`params.ErrIndexed`). An ID missing
+from the authorized collection returns 409 (`params.ErrRowConflict`),
+whether the record was removed or belongs to another parent.
 
 ## Scalar form fields
 

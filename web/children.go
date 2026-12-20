@@ -67,9 +67,11 @@ func (c ChildForms[T]) Bind(prefix string, old []T, rows []params.IndexedRow, pa
 		}
 		j, ok := owned[id]
 		if !ok {
+			return nil, params.ErrRowConflict
+		}
+		if out[j].Submitted != nil {
 			return nil, params.ErrIndexed
 		}
-		delete(owned, id)
 		out[j].Submitted = row
 		out[j].Remove = remove
 	}
@@ -105,7 +107,11 @@ func childControls(row *params.IndexedRow) (int64, bool, bool, error) {
 			continue
 		}
 		if len(raw) != 1 {
-			return 0, false, false, params.ErrIndexed
+			// Preserve the hidden fallback and checked value together.
+			// Scalar controls still reject this pair during binding.
+			if _, err := params.Checkbox(raw); err != nil {
+				return 0, false, false, params.ErrIndexed
+			}
 		}
 		if strings.TrimSpace(raw[0]) != "" {
 			blank = false

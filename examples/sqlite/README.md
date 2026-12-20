@@ -1331,7 +1331,9 @@ first barcode, the response includes
 Count from zero within each submitted collection, including blank rows
 and pending removals. Omitted rows take no position. Sort decimal group
 keys numerically first. Keys 7 and 91 occupy positions 0 and 1, even
-if 91 arrived first. A stale edit still returns 409 and requires reload.
+if 91 arrived first. A stale edit or an ID outside the current parent
+returns 409 and requires reload. Invalid indices, duplicate IDs, file
+parts in the product form and excess rows return 400.
 
 The editor renders the whole warehouse list and uses the default form
 body limit. Large catalogs need a bounded selection of warehouses. Keep

@@ -6,7 +6,9 @@ results = JSON.parse(STDIN.read).map do |query|
   params = Rack::Utils.parse_nested_query(query).fetch("product")
   status = begin
     product.update(params.slice("packs_attributes")) ? 303 : 422
-  rescue ActiveRecord::RecordNotFound, ActiveRecord::NestedAttributes::TooManyRecords
+  rescue ActiveRecord::NestedAttributes::TooManyRecords
+    400
+  rescue ActiveRecord::RecordNotFound
     409
   end
   rows = Pack.order(:product_id, :label).map do |pack|

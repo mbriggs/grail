@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -89,8 +90,12 @@ func failure(w http.ResponseWriter, r, current *http.Request, err error) {
 }
 
 func clientError(w http.ResponseWriter, r *http.Request, err error) bool {
-	if errors.Is(err, ErrInvalidJSON) {
+	if errors.Is(err, ErrInvalidJSON) || errors.Is(err, params.ErrIndexed) {
 		w.WriteHeader(http.StatusBadRequest)
+		return true
+	}
+	if errors.Is(err, params.ErrRowConflict) {
+		http.Error(w, "The collection changed. Reload before editing.", http.StatusConflict)
 		return true
 	}
 	if errors.Is(err, ErrUnsupportedMediaType) {

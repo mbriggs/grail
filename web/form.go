@@ -98,7 +98,21 @@ func Bind[T any](selection params.Selection[T], paths Paths, id int64, r *http.R
 	return bindTarget(selection, paths.Form(id), r)
 }
 
-func bindTarget[T any](selection params.Selection[T], target FormTarget, r *http.Request) Form[T] {
+// TextValues returns the parsed form body and rejects file parts at scope
+// or below it. Use this before parsing indexed fields. Other form scopes can
+// still contain uploads. Pass nil for initial display.
+func TextValues(r *http.Request, scope string) (url.Values, error) {
+	if r != nil && r.MultipartForm != nil {
+		for name := range r.MultipartForm.File {
+			if name == scope || strings.HasPrefix(name, scope+"[") {
+				return nil, params.ErrIndexed
+			}
+		}
+	}
+	return formValues(r), nil
+}
+
+func formValues(r *http.Request) url.Values {
 	var values url.Values
 	if r != nil {
 		values = r.PostForm
@@ -109,7 +123,11 @@ func bindTarget[T any](selection params.Selection[T], target FormTarget, r *http
 			values = url.Values{}
 		}
 	}
-	f := Form[T]{FormTarget: target, scope: selection.Root(), submitted: values}
+	return values
+}
+
+func bindTarget[T any](selection params.Selection[T], target FormTarget, r *http.Request) Form[T] {
+	f := Form[T]{FormTarget: target, scope: selection.Root(), submitted: formValues(r)}
 	if r != nil && r.MultipartForm != nil && len(r.MultipartForm.File) != 0 {
 		f.files = r.MultipartForm.File
 	}

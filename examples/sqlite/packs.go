@@ -54,7 +54,7 @@ func (r *packRow) bind() {
 func (page *locationPage) bindPacks(product inventory.Product, v url.Values, issues *model.Errors[inventory.Product]) error {
 	packs, err := packForms.Parse(packScope, product.Packs, v)
 	if err != nil {
-		return sqlite.ErrStale
+		return err
 	}
 	for _, child := range packs {
 		r := packRow{Child: child}
@@ -72,11 +72,8 @@ func (page locationPage) savePacks(ctx context.Context, tx *sqlite.Tx, product i
 	children := inventory.Products.Packs.For(&product)
 	p := inventory.Packs
 	changed := false
-	for i, r := range page.Packs {
-		var pack inventory.Pack
-		if r.ID != 0 {
-			pack = product.Packs[i]
-		}
+	for _, r := range page.Packs {
+		pack := r.Original
 		var n int64
 		var err error
 		switch {

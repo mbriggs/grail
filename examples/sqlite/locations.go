@@ -64,19 +64,6 @@ var renderLocations = func() func(locationPage) ([]byte, error) {
 
 var stockFields = params.Permit(inventory.Products.InventoryCount).Must()
 
-// A file-only key disappears from PostForm and could look like omission.
-func hasLocationFile(r *http.Request) bool {
-	if r.MultipartForm == nil {
-		return false
-	}
-	for key := range r.MultipartForm.File {
-		if key == "product[inventory_count]" || key == "product[lock_version]" || strings.HasPrefix(key, "product[placements_attributes]") || strings.HasPrefix(key, packScope) {
-			return true
-		}
-	}
-	return false
-}
-
 func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 	id, err := web.ID(r)
 	if err != nil {
@@ -91,10 +78,6 @@ func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 		format := web.Negotiate(r, web.HTML, web.JSON)
 		if format == "" {
 			w.WriteHeader(http.StatusNotAcceptable)
-			return
-		}
-		if hasLocationFile(r) {
-			http.Error(w, "Unexpected file in location edit.", http.StatusBadRequest)
 			return
 		}
 		err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
@@ -116,7 +99,7 @@ func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 			}
 			http.Redirect(w, r, r.URL.Path, 303)
 			return
-		case errors.Is(err, sqlite.ErrStale):
+		case errors.Is(err, sqlite.ErrStale), errors.Is(err, params.ErrRowConflict):
 			http.Error(w, "Stock, locations or packs changed. Reload before editing.", 409)
 			return
 		case errors.As(err, &issues):
@@ -184,9 +167,9 @@ func (page *locationPage) load(ctx context.Context, db sqlite.DB, id int64) (inv
 
 func (page *locationPage) bind(product inventory.Product, r *http.Request) error {
 	page.Form = web.Bind(stockFields, "/products", product.ID, r)
-	var values url.Values
-	if r != nil {
-		values = r.PostForm
+	values, err := web.TextValues(r, "product")
+	if err != nil {
+		return err
 	}
 	page.count = web.Integer(&page.Form, inventory.Products.InventoryCount, "Inventory count", product.InventoryCount)
 	var issues model.Errors[inventory.Product]
@@ -196,25 +179,30 @@ func (page *locationPage) bind(product inventory.Product, r *http.Request) error
 	page.Form.AddErrors(issues)
 	if values != nil {
 		version, err := params.Scalar[int64](values["product[lock_version]"])
-		if err != nil || version != page.Version {
+		if err != nil {
+			return params.ErrIndexed
+		}
+		if version != page.Version {
 			return sqlite.ErrStale
 		}
 	}
 	spec := params.Indexed{IssueName: "placements", Limit: len(page.Rows), Fields: []string{"original", "aisle", "id", "_destroy"}}
 	rows, err := spec.Parse("product[placements_attributes]", values)
 	if err != nil {
-		return sqlite.ErrStale
+		return err
 	}
 	slots, err := params.MatchIndexed(rows, "original", page.Rows, func(row locationRow) string { return row.Original })
 	if err != nil {
-		return sqlite.ErrStale
+		return err
 	}
 	var all model.Errors[inventory.Product]
 	all.Import("", page.Form.Issues...)
 	for i, slot := range slots {
 		row := &page.Rows[i]
-		if slot != nil && !row.matches(slot.Values) {
-			return sqlite.ErrStale
+		if slot != nil {
+			if err := row.match(slot.Values); err != nil {
+				return err
+			}
 		}
 		if !row.bind(slot.Scoped(row.Scope)) {
 			all.Import(slot.IssuePath(), row.Form.Issues...)
@@ -226,12 +214,21 @@ func (page *locationPage) bind(product inventory.Product, r *http.Request) error
 	return all.Err()
 }
 
-func (row locationRow) matches(fields url.Values) bool {
+func (row locationRow) match(fields url.Values) error {
 	if !row.Existing {
-		return !fields.Has("id") && !fields.Has("_destroy")
+		if fields.Has("id") || fields.Has("_destroy") {
+			return params.ErrRowConflict
+		}
+		return nil
 	}
 	id, err := params.Scalar[int64](fields["id"])
-	return err == nil && id == row.ID
+	if err != nil || id < 1 {
+		return params.ErrIndexed
+	}
+	if id != row.ID {
+		return params.ErrRowConflict
+	}
+	return nil
 }
 
 func (row *locationRow) bind(values url.Values) bool {

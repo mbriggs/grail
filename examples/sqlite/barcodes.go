@@ -32,7 +32,7 @@ func (r *packRow) bindBarcodes(all *model.Errors[inventory.Product]) error {
 	prefix, rows := r.Nested("barcodes_attributes")
 	codes, err := barcodeForms.Bind(prefix, r.Original.Barcodes, rows, r.Remove)
 	if err != nil {
-		return sqlite.ErrStale
+		return err
 	}
 	for _, child := range codes {
 		b := barcodeRow{Child: child}

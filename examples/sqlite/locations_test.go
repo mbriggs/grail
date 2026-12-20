@@ -91,7 +91,7 @@ func TestSparseLocations(t *testing.T) {
 				v.Del(key)
 			}
 		}
-		c.post(v, 409)
+		c.post(v, 400)
 	}
 	for _, i := range []int{0, 1} {
 		v := c.get()
@@ -100,7 +100,7 @@ func TestSparseLocations(t *testing.T) {
 		if i == 0 {
 			v.Set(placementKey(50, "id"), "1")
 		}
-		c.post(v, 409)
+		c.post(v, 400)
 	}
 	// A form issued before the JSON v2 upgrade must keep its slot identity.
 	const aisle = "<A>&\u2028\u2029"
@@ -173,7 +173,7 @@ func TestLocationEdits(t *testing.T) {
 	if v.Get(placementKey(0, "id")) != "1" || v.Get(placementKey(2, "id")) != "2" {
 		t.Fatal(v)
 	}
-	for _, key := range []string{placementKey(0, "id"), placementKey(2, "id"), placementKey(1, "id"), placementKey(51, "id")} {
+	for _, key := range []string{placementKey(0, "id"), placementKey(2, "id"), placementKey(1, "id")} {
 		bad := c.get()
 		bad.Set(count, "10")
 		bad.Set(key, "3") // belongs to product 2
@@ -184,7 +184,10 @@ func TestLocationEdits(t *testing.T) {
 	c.post(v, 409)
 	v = c.get()
 	v.Add(placementKey(0, "id"), "1")
-	c.post(v, 409)
+	c.post(v, 400)
+	v = c.get()
+	v.Set(placementKey(51, "id"), "3")
+	c.post(v, 400)
 	v = c.get()
 	v.Add(placementKey(0, "aisle"), "extra")
 	if !strings.Contains(c.post(v, 422), "Submit only one value.") {

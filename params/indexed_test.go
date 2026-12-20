@@ -49,7 +49,10 @@ func TestIndexedSlots(t *testing.T) {
 	if err != nil || got[0].Scoped("unused") != nil || got[1].Position != 2 || len(got[1].Scoped("slots[1]")["slots[1][label]"]) != 2 {
 		t.Fatal(got, err)
 	}
-	for _, rows := range [][]params.IndexedRow{{blue, blue}, {{Values: url.Values{"key": {"green"}}}}, {{Values: url.Values{"key": {"blue", "red"}}}}} {
+	if _, err := match(params.IndexedRow{Values: url.Values{"key": {"green"}}}); !errors.Is(err, params.ErrRowConflict) {
+		t.Fatal(err)
+	}
+	for _, rows := range [][]params.IndexedRow{{blue, blue}, {{}}, {{Values: url.Values{"key": {""}}}}, {{Values: url.Values{"key": {"blue", "red"}}}}} {
 		if _, err := match(rows...); !errors.Is(err, params.ErrIndexed) {
 			t.Fatal(rows, err)
 		}

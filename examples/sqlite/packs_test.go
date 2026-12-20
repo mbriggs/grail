@@ -75,7 +75,7 @@ func TestRailsPacks(t *testing.T) {
 			v[k] = raw
 		}
 		queries = append(queries, v.Encode())
-		status := []int{409, 409, 422, 303, 303, 409, 409, 409, 422, 303, 303, 303, 303}[i]
+		status := []int{409, 400, 422, 303, 303, 409, 409, 400, 422, 303, 303, 303, 303}[i]
 		c.post(v, status)
 		var rows []byte
 		if err := db.QueryRowContext(t.Context(), `SELECT json_group_array(json_array(product_id,label,units,
@@ -92,21 +92,24 @@ func TestPackEdits(t *testing.T) {
 	t.Parallel()
 	c, db := packShop(t)
 	ctx := t.Context()
-	for _, fields := range []url.Values{
-		{packInput(2, "id"): {"2"}},
-		{packInput(1, "id"): {"3"}},
-		{packInput(1, "product_id"): {"2"}},
-		{packInput(3, "units"): {"2", "3"}},
-		{packInput(0, "_destroy"): {"1", "0"}},
-		{packInput(2, "id"): {"-1"}},
-		{packScope + "[01][units]": {"4"}},
-		packCases()[1],
+	for _, tc := range []struct {
+		fields url.Values
+		status int
+	}{
+		{url.Values{packInput(2, "id"): {"2"}}, 400},
+		{url.Values{packInput(1, "id"): {"3"}}, 409},
+		{url.Values{packInput(1, "product_id"): {"2"}}, 400},
+		{url.Values{packInput(3, "units"): {"2", "3"}}, 400},
+		{url.Values{packInput(0, "_destroy"): {"1", "0"}}, 400},
+		{url.Values{packInput(2, "id"): {"-1"}}, 400},
+		{url.Values{packScope + "[01][units]": {"4"}}, 400},
+		{packCases()[1], 400},
 	} {
 		v := c.get()
-		for k, raw := range fields {
+		for k, raw := range tc.fields {
 			v[k] = raw
 		}
-		c.post(v, 409)
+		c.post(v, tc.status)
 	}
 	v := c.get()
 	v.Set("product[inventory_count]", "11")
@@ -165,7 +168,7 @@ func TestPackLimit(t *testing.T) {
 	}
 	v.Set(packInput(900, "label"), "Extra")
 	v.Set(packInput(900, "units"), "33")
-	c.post(v, 409)
+	c.post(v, 400)
 	v = c.get()
 	v.Add(packInput(31, "_destroy"), "1")
 	c.post(v, 303)
@@ -192,22 +195,25 @@ func TestBarcodeEdits(t *testing.T) {
 		}
 	}
 	const unchanged = "4/0/0/0/Pair,Tray,Other/1:001,2:002,3:003"
-	for _, fields := range []url.Values{
-		{barcodeInput(0, 0, "id"): {"2"}},
-		{barcodeInput(0, 0, "id"): {"3"}, barcodeInput(0, 0, "_destroy"): {"1"}},
-		{barcodeInput(0, 5, "id"): {"1"}},
-		{barcodeInput(0, 0, "code"): {"1", "2"}},
-		{barcodeInput(0, 0, "pack_id"): {"2"}},
-		{barcodeInput(0, 0, "_destroy"): {"1", "0"}},
-		{barcodeInput(0, 0, "code") + "[extra]": {"7"}},
-		{packInput(5, "label"): {"Box"}, packInput(5, "units"): {"2"}, barcodeInput(5, 1, "id"): {"1"}},
-		packCases()[7],
+	for _, tc := range []struct {
+		fields url.Values
+		status int
+	}{
+		{url.Values{barcodeInput(0, 0, "id"): {"2"}}, 409},
+		{url.Values{barcodeInput(0, 0, "id"): {"3"}, barcodeInput(0, 0, "_destroy"): {"1"}}, 409},
+		{url.Values{barcodeInput(0, 5, "id"): {"1"}}, 400},
+		{url.Values{barcodeInput(0, 0, "code"): {"1", "2"}}, 400},
+		{url.Values{barcodeInput(0, 0, "pack_id"): {"2"}}, 400},
+		{url.Values{barcodeInput(0, 0, "_destroy"): {"1", "0"}}, 400},
+		{url.Values{barcodeInput(0, 0, "code") + "[extra]": {"7"}}, 400},
+		{url.Values{packInput(5, "label"): {"Box"}, packInput(5, "units"): {"2"}, barcodeInput(5, 1, "id"): {"1"}}, 409},
+		{packCases()[7], 400},
 	} {
 		v := c.get()
-		for k, raw := range fields {
+		for k, raw := range tc.fields {
 			v[k] = raw
 		}
-		c.post(v, 409)
+		c.post(v, tc.status)
 	}
 	check(unchanged)
 	v := c.get()
@@ -252,7 +258,7 @@ func TestBarcodeLimit(t *testing.T) {
 		}
 	}
 	v.Set(barcodeInput(0, 91, "code"), "90")
-	c.post(v, 409)
+	c.post(v, 400)
 	// The second pack has its own capacity and may use the same index.
 	delete(v, barcodeInput(0, 91, "code"))
 	v.Set(barcodeInput(1, 91, "code"), "90")
