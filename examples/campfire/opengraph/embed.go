@@ -60,6 +60,7 @@ func (p Preview) HTML() template.HTML {
 		}
 		image = `<span class="og-embed__image"><img src="` + escape(p.Image) + `" class="image center" alt=""></span>`
 	}
+	// #nosec G203 -- Classes are constants. Title, description and validated web URLs are escaped above or at insertion.
 	return template.HTML(`<span class="` + class + `"><span class="og-embed__content"><span class="og-embed__title">` + title +
 		`</span><span class="og-embed__description">` + escape(p.Description) + `</span></span>` + image + `</span>`)
 }

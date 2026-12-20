@@ -91,12 +91,16 @@ func request(ctx context.Context, client *http.Client, method, raw string) *http
 
 const maxBody = 5 << 20
 
-func page(ctx context.Context, client *http.Client, raw string) Preview {
+func page(ctx context.Context, client *http.Client, raw string) (result Preview) {
 	res := request(ctx, client, "GET", raw)
 	if res == nil {
 		return Preview{}
 	}
-	defer res.Body.Close()
+	defer func() {
+		if res.Body.Close() != nil {
+			result = Preview{}
+		}
+	}()
 	kind, _, _ := mime.ParseMediaType(res.Header.Get("Content-Type"))
 	if res.StatusCode != 200 || kind != "text/html" {
 		return Preview{}
@@ -116,7 +120,9 @@ func image(ctx context.Context, client *http.Client, raw string) bool {
 	if res == nil {
 		return false
 	}
-	defer res.Body.Close()
+	if res.Body.Close() != nil {
+		return false
+	}
 	switch strings.ToLower(res.Header.Get("Content-Type")) {
 	case "image/jpeg", "image/png", "image/gif", "image/webp":
 		return res.StatusCode/100 == 2

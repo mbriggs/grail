@@ -36,6 +36,29 @@ const tags = `<meta name="og:title" content="first"><meta property="og:title" co
 <meta property="og:url" content="https://news.example/article">
 <meta property="og:image" content="https://img.example/photo">`
 
+type brokenBody struct{ io.Reader }
+
+func (brokenBody) Close() error { return io.ErrUnexpectedEOF }
+
+func TestPreviewCloseFailure(t *testing.T) {
+	client := &http.Client{Transport: fixture(func(r *http.Request) *http.Response {
+		kind := "text/html"
+		if r.Method == "HEAD" {
+			kind = "image/png"
+		}
+		res := response(kind, tags)
+		res.Body = brokenBody{res.Body}
+		return res
+	})}
+	const url = "https://news.example/article"
+	if got := page(t.Context(), client, url); got != (Preview{}) {
+		t.Fatal("incomplete document published", got)
+	}
+	if image(t.Context(), client, url) {
+		t.Fatal("incomplete image accepted")
+	}
+}
+
 func TestPreview(t *testing.T) {
 	for _, host := range []string{"x.com", "twitter.com", "www.x.com", "www.twitter.com", "news.example"} {
 		raw := "https://" + host + "/person/status/123"
