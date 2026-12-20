@@ -1,0 +1,19 @@
+#!/bin/sh
+# Exercise generated apps against fresh Go build and module caches.
+set -eu
+cd "$(dirname "$0")/.."
+: "${GRAIL_TEST_URL:?Set GRAIL_TEST_URL to a disposable PostgreSQL database.}"
+export GOMAXPROCS="${GOMAXPROCS:-2}"
+proxy=$(go env GOMODCACHE)/cache/download
+tmp=$(mktemp -d)
+tmp=$(cd "$tmp" && pwd)
+# Go extracts modules into read-only directories.
+trap 'chmod -R u+w "$tmp" && rm -rf "$tmp"' EXIT
+go version
+go test -p 1 -tags=editloop -c -o "$tmp/shop-edit-test" ./cmd/grail
+cd cmd/grail
+for engine in sqlite postgres; do
+    mkdir "$tmp/$engine-mod" "$tmp/$engine-build"
+    GOPROXY="file://$proxy" GOMODCACHE="$tmp/$engine-mod" GOCACHE="$tmp/$engine-build" \
+        "$tmp/shop-edit-test" -test.v -test.timeout=6m -test.run="^TestShopEditLoop$/^$engine$"
+done

@@ -14,8 +14,38 @@ as open. A passing generator test alone cannot establish developer productivity.
 | No defensive controller guards | 26 matches removed. Stockroom and Campfire fault injection still distinguish failed cleanup from a normal rejection. | Keep scanning generated controllers and applications. |
 | Consistent adapters, transactions, logging and JSON | Both transaction adapters expose the same rollback error. SQLite scaffolds use sqlite.ErrStale. No handwritten production Go files in Campfire or the SQLite example import record/core. Generated apps and Stockroom use web.App for browser requests. JSON v2 adoption landed in `0e674a8e`. The development server can show database codes with `--debug-errors` (`053e5598`). | Verify driver isolation and serialization, logging and transaction contracts across packages. |
 | Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. [Photo storage](#photo-storage) fell from 831 to 600 lines of Go. The [gallery editor](#gallery-editor) fell from 684 to 427 lines of Go. Measure job setup separately. |
-| First working extension in under five minutes | Fresh shops on a warm checkout finished the scripted exercise in 19.27 s on SQLite and 18.26 s on PostgreSQL after introducing web.App, including an extension and error recovery. The Guides ranking report in `967b1441` bound a struct and scalar on both engines and caught a deliberately changed count. | Measure a first-time developer with a cold module cache. The automation excludes typing and database provisioning. |
+| First working extension in under five minutes | [Cold application caches](#first-application) took 53.33–84.10 s on SQLite and 46.15–87.33 s on PostgreSQL, including an extension and error recovery. The Guides ranking report in `967b1441` bound a struct and scalar on both engines and caught a deliberately changed count. | The scripted exercise excludes human typing, public internet downloads and database provisioning. |
 | Independent review at least 9/10 | The external reviewer rated the working tree 7.5–8/10 before nullable fields and adapter changes. | Reassess after production build speed and application wiring improve. |
+
+## First application
+
+Run [the onboarding benchmark](../../bin/bench-onboarding) from a checkout
+with Grail's Go dependencies already downloaded. Supply a disposable
+PostgreSQL database through `GRAIL_TEST_URL`.
+
+```sh
+GOMAXPROCS=2 bin/bench-onboarding
+```
+
+At `2c522267`, Go 1.27.5 on darwin/arm64 produced the following cumulative
+times. Each application started with independent empty Go module and build
+caches. The source was the local Grail checkout. The local Go download
+cache served as the module proxy. Preparing the test runner, installing Go
+and starting PostgreSQL are outside the timed section.
+
+| Engine | Generate and migrate | Add stock and pass request tests | Serve and recover from edits |
+| --- | ---: | ---: | ---: |
+| SQLite, first run | 23.77 s | 42.81 s | 53.33 s |
+| PostgreSQL, first run | 22.86 s | 35.72 s | 46.15 s |
+| SQLite, repeat | 36.92 s | 65.43 s | 84.10 s |
+| PostgreSQL, repeat | 44.19 s | 69.23 s | 87.33 s |
+
+The [exercise](../../cmd/grail/edit_loop_test.go) creates an external shop,
+scaffolds products and extends the database, input struct and detail page.
+It starts the server, submits broken template, SQL and Go edits, checks the
+diagnostic and the last working page, and verifies each repair over HTTP.
+A previous run with warm caches took 19.27 s on SQLite and 18.26 s on
+PostgreSQL. A first-time developer's reading and typing time is unmeasured.
 
 ## Nested form count
 
