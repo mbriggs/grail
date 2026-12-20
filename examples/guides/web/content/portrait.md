@@ -206,7 +206,7 @@ Choose the slot count for the memory each image decode can use.
 
 Append this to `web/views/session/show.html.grail`.
 
-```html
+```grail
 {% render "shared/form", view.Submission("/portrait", "POST").WithFiles() do %}
 	<label>Portrait <input type="file" name="portrait" required></label>
 	<button>Upload</button>

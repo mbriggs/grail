@@ -1,0 +1,52 @@
+import highlight from "./highlight.min.js"
+
+// Keep the bundled grammars for comments, strings and language keywords.
+// Add the distinctions that matter when following calls through an example.
+const call = {scope: "title.function", match: /\b(?!func\b)\w+(?=(?:\[[\w.* ,]+\])?\()/}
+const field = {scope: "property", match: /(?<=\.)[A-Za-z_]\w*/}
+const operator = {scope: "operator", match: /:=|==|!=|<=|>=|<-|&&|\|\||%(?!\})|[-+*&!:=<>]/}
+const go = highlight.getLanguage("go")
+highlight.registerLanguage("go", h => h.inherit(go, {
+  // Treat functions and methods alike, including declarations with receivers.
+  contains: [
+    call,
+    {scope: "type", match: /\b[A-Z]\w*(?=[\[{])/},
+    field,
+    {scope: "type", match: /\b[A-Z]\w*/},
+    operator,
+    ...go.contains.filter(mode => mode.className !== "function"),
+  ],
+}))
+
+highlight.registerLanguage("grail", h => ({
+  name: "Grail",
+  // Suspend HTML even inside an attribute. A string in a Grail expression
+  // can use the same quotes as the attribute that surrounds it.
+  subLanguage: "xml",
+  contains: [{
+    variants: [
+      {begin: /\{\{/, end: /\}\}/},
+      {begin: /\{%/, end: /%\}/},
+    ],
+    beginScope: "meta", endScope: "meta",
+    keywords: {
+      keyword: "if else for in end render do yield helper",
+      variable: "data view",
+      literal: "true false nil",
+    },
+    contains: [h.QUOTE_STRING_MODE, h.NUMBER_MODE, call, field, operator],
+  }],
+}))
+
+const bash = highlight.getLanguage("bash")
+highlight.registerLanguage("bash", h => h.inherit(bash, {
+  contains: [
+    {scope: "built_in", match: /\b(?:bin\/grail|go|git|pg_dump|pg_restore)(?=\s|$)/},
+    {scope: "variable", match: /\b[A-Z][A-Z0-9_]*(?==)/},
+    {scope: "attr", match: /(?<=\s)--?[\w-]+/},
+    {scope: "type", match: /:\w+\b/},
+    ...bash.contains,
+  ],
+}))
+
+export default highlight

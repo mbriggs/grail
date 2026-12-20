@@ -94,6 +94,10 @@ async function tutorial(page) {
   assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),blocks[0])
   assert.equal(blocks[0].trim(),"git clone https://github.com/mbriggs/grail.git\ncd grail")
   const [,create,generate,prepare,serve,edit,verify]=blocks
+  const template = page.locator("#low-stock ~ .codebar").first()
+  await template.getByRole("button",{name:"Copy",exact:true}).click()
+  await template.getByRole("button",{name:"Copied"}).waitFor()
+  assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),edit)
   // Use the current checkout and isolate only the destination directory.
   run(root,create.replaceAll(" ../shop",' "$SHOP"'))
   run(shop,generate+prepare)

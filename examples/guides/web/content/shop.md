@@ -59,7 +59,7 @@ Follow that request through three files. The products controller in `web/control
 
 Leave the server running. In `web/views/products/show.html.grail`, insert this block immediately after the closing `</dl>` tag.
 
-```html
+```grail
 {% if data.InventoryCount < 5 %}
 	<p>Low stock. Order more stock.</p>
 {% end %}

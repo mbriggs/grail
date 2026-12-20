@@ -13,7 +13,8 @@ func (in ProductInput) Validate() model.Errors[Product] {
 	var errs model.Errors[Product]
 	errs.Require(Products.Name, in.Name, "Name is required.")
 	if in.InventoryCount < 0 {
-		errs.AddCode(Products.InventoryCount, "negative_stock", "Enter zero or more.")
+		errs.AddCode(Products.InventoryCount,
+			"negative_stock", "Enter zero or more.")
 	}
 	return errs
 }

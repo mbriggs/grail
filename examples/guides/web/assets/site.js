@@ -1,4 +1,4 @@
-import highlight from "./highlight.min.js"
+import highlight from "./syntax.js"
 
 const search = document.querySelector("#search")
 const dialog = document.querySelector("dialog")
@@ -97,10 +97,11 @@ const sizes = new ResizeObserver(entries => {
 })
 for (const code of document.querySelectorAll("pre code")) {
   const language = code.className.replace("language-", "")
-  if (highlight.getLanguage(language)) highlight.highlightElement(code)
+  const grammar = highlight.getLanguage(language)
+  if (grammar) highlight.highlightElement(code)
   const bar = document.createElement("div")
   bar.className = "codebar"
-  bar.textContent = language || "Text"
+  bar.textContent = language === "html" ? "HTML" : grammar?.name || language || "Text"
   const block = code.parentNode
   block.before(bar)
   sizes.observe(block)

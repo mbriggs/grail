@@ -8,7 +8,7 @@ Open a product in the [shop](/guides/shop). The page shows two names. The headin
 
 In `web/controllers/products_controller.go`, find the call to `web.Page` that pairs `"products/show"` with `Show`. The method returns a `domain.Product`. In `web/views/products/show.html.grail`, that product is called `data`.
 
-```html
+```grail
 <dt>Name</dt><dd>{{ data.Name }}</dd>
 ```
 
@@ -26,7 +26,7 @@ In the layout, `{{ data }}` marks where the rendered page goes. That explains wh
 
 The new and edit pages render the same field partial. The outer form supplies the action, method and hidden values. The block supplies the visible fields and button.
 
-```html
+```grail
 {% render "shared/form", view.FormFor(data) do %}
 	{% render "shared/fields", data %}
 	<button>Save Product</button>

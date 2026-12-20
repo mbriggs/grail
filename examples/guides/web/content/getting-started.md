@@ -88,7 +88,7 @@ The controller receives the ID from the URL. `Find` looks up the row by its prim
 
 Open `web/views/posts/show.html.grail`. Replace the list from `<dl>` through `</dl>` with the following markup. Keep the edit link and delete button below it.
 
-```html
+```grail
 <article>
 	<h2>{{ data.Title }}</h2>
 	<p style="white-space: pre-wrap">{{ data.Body }}</p>

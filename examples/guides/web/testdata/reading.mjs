@@ -26,6 +26,41 @@ async function checkAccessibility(page, path, theme) {
   assert.deepEqual(issues,[],path+" in "+theme+" mode")
 }
 
+// Check transitions between languages as well as the visible token colors.
+const samples = {
+  "/guides/forms": {go:{keyword:"func",type:"ProductInput",title:"Validate",property:"InventoryCount",number:"0"}},
+  "/guides/shop": {
+    bash:{built_in:"bin/grail",type:":integer"},
+    grail:{meta:"%}",keyword:"end",property:"InventoryCount",operator:"<",name:"p"},
+  },
+  "/guides/assets": {grail:{attr:"href",meta:"}}",title:"Path",string:'"site.css"'}},
+  "/guides/templates": {html:{name:"turbo-frame"},javascript:{keyword:"await"}},
+  "/guides/review-report": {sql:{keyword:"SELECT",built_in:"count"}},
+  "/guides/stock-view": {json:{attr:'"records"'}},
+}
+
+async function checkCode(page, path, response) {
+  const blocks = await page.locator("article pre code").allTextContents()
+  if (blocks.length) {
+    const source = await page.evaluate(html => {
+      const doc = new DOMParser().parseFromString(html,"text/html")
+      return Array.from(doc.querySelectorAll("article pre code"),code=>code.textContent)
+    },await response.text())
+    assert.deepEqual(blocks,source,"Highlighting changed the source in "+path)
+  }
+  for (const [language,tokens] of Object.entries(samples[path] || {})) {
+    const colors = await page.locator("code.language-"+language).evaluateAll((examples,tokens) =>
+      Object.entries(tokens).map(([scope,text]) => {
+        const token = examples.flatMap(code=>Array.from(code.querySelectorAll(".hljs-"+scope)))
+          .find(el=>el.textContent===text)
+        return token && getComputedStyle(token).color
+      }),tokens)
+    assert.ok(colors.every(Boolean),path+" missing "+language+" token in "+JSON.stringify(tokens))
+    assert.ok(new Set(colors).size>=Math.min(colors.length,3),path+" indistinguishable "+language+" tokens")
+  }
+  return blocks
+}
+
 // Visit every page the site claims is ready to read.
 export async function readSite(browser, origin) {
   await checkInitialTheme(browser, origin)
@@ -40,11 +75,11 @@ export async function readSite(browser, origin) {
   const pages = Array.from(xml.matchAll(/<loc>(.*?)<\/loc>/g), m=>new URL(m[1]).pathname)
   assert.ok(pages.includes("/guides/getting-started"))
   for (const path of pages) {
-    await page.goto(origin+path)
+    const response = await page.goto(origin+path)
     assert.equal(await page.locator("h1").count(),1,path)
     assert.equal(await page.locator("html").getAttribute("data-theme"),"dark",path)
     assert.equal(await page.locator("pre code:not(.hljs)").count(),0,path)
-    const blocks = await page.locator("article pre code").allTextContents()
+    const blocks = await checkCode(page,path,response)
     if (blocks.length) examples.set(path,blocks)
     for (const width of [320,360,768,1280]) {
       await page.setViewportSize({width,height:800})

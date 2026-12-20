@@ -34,7 +34,7 @@ The site passes the snapshot to the layout in its `Assets` field. The template c
 
 Open `views/layouts/site.html.grail` and find the stylesheet in the head.
 
-```html
+```grail
 <link rel="stylesheet" href="{{ view.Assets.Path("site.css") }}">
 ```
 
@@ -63,6 +63,6 @@ To see a revision change, run the [Guides application](/examples) locally with `
 
 ## Plan a deployment {#deploy}
 
-Grail leaves imports inside JavaScript and CSS as you wrote them. For example, the search and highlighting script imports `./highlight.min.js` using its logical path. Use [Assets.Version](https://pkg.go.dev/github.com/mbriggs/grail/web#Assets.Version) when a page needs a revision covering the entire snapshot.
+Grail leaves imports inside JavaScript and CSS as you wrote them. On this site, `site.js` imports `./syntax.js` by its logical path. The browser checks for changes to that file separately. Use [Assets.Version](https://pkg.go.dev/github.com/mbriggs/grail/web#Assets.Version) when a page needs a revision covering the entire snapshot.
 
 A newly built server only knows its own files. During a rolling deployment, an older page can request a fingerprint that the new server no longer has. Keep previous fingerprinted assets available through your static host for the lifetime of those pages or coordinate the rollout so readers can finish loading the old version.
