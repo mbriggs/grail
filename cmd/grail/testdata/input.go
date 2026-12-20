@@ -40,9 +40,11 @@ func TestListingEdit(t *testing.T) {
 	if err != nil || next.Name != "Tea" || !next.Featured || next.OwnerID != 12 || next.Quantity != old.Quantity {
 		t.Fatal(next, err)
 	}
+	if got, err := input.Edit.Apply(old, url.Values{"listing[quantity]": {""}}); err != nil || got.Quantity != nil {
+		t.Fatal(got, err)
+	}
 	for _, bad := range []url.Values{
 		{"listing[name]": {"a", "b"}},
-		{"listing[quantity]": {""}},
 		{"listing[owner_id]": {"1"}},
 	} {
 		if got, err := input.Edit.Apply(old, bad); err == nil || got != old {

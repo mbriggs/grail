@@ -133,6 +133,15 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"shop", "passwords"} {
+		packagePath := "."
+		if name == "passwords" {
+			packagePath = "./cmd/passwords"
+		}
+		build := exec.CommandContext(ctx, "go", "build", "-o", filepath.Join(dir, name), packagePath)
+		build.Dir, build.Env = app, env
+		if out, err := build.CombinedOutput(); err != nil {
+			t.Fatal(err, string(out))
+		}
 		bootFailure(t, command(name), "pending_at_boot.sql")
 	}
 }
