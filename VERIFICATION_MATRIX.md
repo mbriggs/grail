@@ -6,7 +6,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 
 | Package | Tests | Live | PG | SQLite | Parity | Fault | Crash | Transport | Binary | Fuzz | Leak | Model | Formal | Controls | Zero |
 |---|---:|---:|---|---|---|---|---|---|---|---:|---|---|---|---:|---:|
-| `actioncable` | 48 | 9 | — | — | — | ✓ | — | ✓ | — | 1 | ✓ | ✓ | ✓ | 2 | 0 |
+| `actioncable` | 49 | 9 | — | — | — | ✓ | — | ✓ | — | 1 | ✓ | ✓ | ✓ | 2 | 0 |
 | `arel` | 88 | 0 | ✓ | ✓ | — | — | — | — | — | 2 | — | ✓ | — | 1 | 0 |
 | `cable` | 37 | 1 | ✓ | ✓ | ✓ | ✓ | — | — | — | 1 | ✓ | ✓ | ✓ | 0 | 0 |
 | `cache` | 106 | 7 | ✓ | ✓ | ✓ | ✓ | — | — | — | 3 | ✓ | ✓ | ✓ | 1 | 0 |

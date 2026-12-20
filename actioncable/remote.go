@@ -6,8 +6,11 @@ import (
 	"encoding/hex"
 	"encoding/json/v2"
 	"errors"
+	"io"
 
 	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/report"
 )
 
 // RemoteID is an application-defined, stable identity shared by all sockets
@@ -69,19 +72,22 @@ var (
 	errStop   = errors.New("actioncable: remote disconnect without reconnect")
 )
 
-func (c *session) monitor(sub *cable.Subscription) func() {
+func (c *session) monitor(ctx context.Context, sub *cable.Subscription) func() {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
 		for {
-			msg, err := sub.Next(c.ctx)
-			if err != nil {
-				c.cancel(errRemote)
-				return
-			}
+			msg, err := sub.Next(ctx)
 			cmd := control{Reconnect: true}
-			if json.Unmarshal(msg.Payload, &cmd) != nil {
+			if err == nil {
+				err = json.Unmarshal(msg.Payload, &cmd)
+			}
+			if err != nil {
+				closed := ctx.Err() != nil && errtree.Only(err, io.EOF)
 				c.cancel(errRemote)
+				if !closed {
+					reportFailure(report.Scope(ctx), "remote", err)
+				}
 				return
 			}
 			if cmd.Type != "disconnect" {

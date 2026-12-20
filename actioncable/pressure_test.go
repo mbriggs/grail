@@ -19,6 +19,7 @@ import (
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/report"
 )
 
 // Keep the actual WebSocket handshake and frames, but remove TCP buffering.
@@ -114,6 +115,9 @@ func pipeClient(t *testing.T, srv *actioncable.Server, path, id string) client {
 func slowSubscriber(t *testing.T, mode string) {
 	var room replayRoom
 	srv := room.server(t)
+	srv.OnError = func(_ context.Context, e report.Event) {
+		t.Errorf("reported socket backpressure as %s: %v", e.Source, e.Err)
+	}
 	const id = `{"channel":"Room"}`
 	connect := func(path string) client { return pipeClient(t, srv, path, id) }
 	read := func(c client, values ...string) {

@@ -322,6 +322,12 @@ the first reads settle, then read the count once at the end. The
 counter resets on each call. A busy sweep with 65 changed topics now
 takes one position check and two payload reads.
 
+[Socket reporting](../../actioncable/README.md#reporting-failures) inherits
+Campfire's request logger. [TestSocketReports](../../actioncable/report_test.go)
+checks that a failed stream still reports when another producer revokes
+access, that repeated actions have separate scopes and that a wrapped error
+already reported during authentication reaches a subscriber once.
+
 ## Outbound requests
 
 Both [link previews](../../examples/campfire/opengraph/fetch.go) and

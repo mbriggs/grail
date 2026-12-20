@@ -18,6 +18,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/forwarded"
+	"github.com/mbriggs/grail/report"
 )
 
 const Protocol = "actioncable-v1-json"
@@ -40,7 +41,13 @@ type Server struct {
 	Connect     func(*http.Request) (Connection, error) // Browser authentication.
 	// ConnectNative opts in to requests with neither Origin nor Cookie.
 	// Authenticate these clients independently, e.g. with bearer credentials.
-	ConnectNative    func(*http.Request) (Connection, error)
+	ConnectNative func(*http.Request) (Connection, error)
+	// Logger overrides the log subscriber and writes transport diagnostics.
+	// Without it, inherit request reporting or fall back to slog.Default.
+	Logger *slog.Logger
+	// OnError adds a synchronous report subscriber for each socket.
+	// It may run concurrently and receives private errors and stacks.
+	OnError          report.Subscriber
 	drained          chan struct{}
 	clients          map[*session]struct{}
 	Origin           string        // Exact public HTTP(S) origin. Defaults to the request origin.
@@ -71,7 +78,14 @@ func (c Connection) checkSession(ctx context.Context, last *time.Time) error {
 		return nil
 	}
 	*last = time.Now()
-	return c.Check(ctx)
+	return c.check(ctx)
+}
+
+func (c Connection) check(ctx context.Context) error {
+	ctx = report.Scope(ctx)
+	err := c.Check(ctx)
+	reportFailure(ctx, "check", err)
+	return err
 }
 
 // The WebSocket library waits for a close acknowledgement even if the
@@ -121,13 +135,17 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if connect == nil {
 		return
 	}
-	ctx, cancel := context.WithCancelCause(context.WithoutCancel(r.Context()))
+	ctx, cancel := context.WithCancelCause(s.reports(context.WithoutCancel(r.Context())))
 	defer cancel(nil)
 	c := &session{
 		ctx: ctx, cancel: cancel,
 		subs:   make(map[string]*subscription),
 		events: make(chan event),
 		max:    s.MaxSubscriptions,
+		logger: s.Logger,
+	}
+	if c.logger == nil {
+		c.logger = slog.Default()
 	}
 	if c.max == 0 {
 		c.max = 64
@@ -146,10 +164,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// transport before joining it, and unregister only after it exits.
 	var reader sync.WaitGroup
 	defer reader.Wait()
-	defer func() { logClose(ctx, ws.CloseNow()) }()
+	defer func() { c.logClose(ctx, ws.CloseNow()) }()
 	if ws.Subprotocol() != Protocol {
 		if setDeadlineErr := up.conn.SetDeadline(time.Now().Add(closeGrace)); setDeadlineErr == nil {
-			logClose(ctx, ws.Close(websocket.StatusProtocolError, "expected "+Protocol))
+			c.logClose(ctx, ws.Close(websocket.StatusProtocolError, "expected "+Protocol))
 		}
 		return
 	}
@@ -164,7 +182,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// the in-flight write on the transport so a final disconnect can follow.
 	stop := context.AfterFunc(ctx, func() {
 		if setWriteDeadlineErr := up.conn.SetWriteDeadline(time.Now().Add(closeGrace)); setWriteDeadlineErr != nil {
-			logClose(ctx, up.conn.Close())
+			c.logClose(ctx, up.conn.Close())
 		}
 	})
 	defer stop()
@@ -182,14 +200,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if errDeadline := up.conn.SetDeadline(time.Now().Add(closeGrace)); errDeadline == nil {
 		c.disconnect(ctx, disconnectCause(err, context.Cause(ctx)))
-	}
-}
-
-// A peer may have closed before the final handshake or the deferred
-// transport close. Only unexpected errors need a diagnostic.
-func logClose(ctx context.Context, err error) {
-	if err != nil && !errors.Is(err, net.ErrClosed) {
-		slog.DebugContext(ctx, "actioncable: closing WebSocket", "error", err)
 	}
 }
 
@@ -265,6 +275,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 
 type session struct {
 	ctx         context.Context
+	logger      *slog.Logger
 	probe       chan struct{}
 	cancel      context.CancelCauseFunc
 	ws          *websocket.Conn
@@ -277,6 +288,7 @@ type session struct {
 func (c *session) write(v any) error {
 	data, err := json.Marshal(v)
 	if err != nil {
+		reportFailure(report.Scope(c.ctx), "encode", err)
 		return err
 	}
 	// A callback (including MarshalJSON) can outlive the session. Passing
@@ -310,10 +322,10 @@ func (c *session) disconnect(parent context.Context, err error) {
 	defer cancel()
 	data, _ := json.Marshal(map[string]any{"type": "disconnect", "reason": reason, "reconnect": reconnect})
 	if writeErr := c.ws.Write(ctx, websocket.MessageText, data); writeErr != nil {
-		logClose(ctx, writeErr)
+		c.logClose(ctx, writeErr)
 		return
 	}
-	logClose(ctx, c.ws.Close(websocket.StatusNormalClosure, ""))
+	c.logClose(ctx, c.ws.Close(websocket.StatusNormalClosure, ""))
 }
 
 func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection, error), timeout, period time.Duration, commands <-chan command) (err error) {
@@ -321,16 +333,16 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 	// policy as channel cleanup and stream callbacks.
 	defer func() {
 		if recover() != nil {
-			err = callbackPanic()
+			err = callbackPanic(c.ctx)
 			c.cancel(err)
 		}
 	}()
-	authCtx, cancel := context.WithTimeout(r.Context(), timeout)
+	authCtx, cancel := context.WithTimeout(report.Scope(r.Context()), timeout)
 	defer cancel()
 	stop := context.AfterFunc(authCtx, func() {
 		if errors.Is(authCtx.Err(), context.DeadlineExceeded) {
 			c.cancel(context.DeadlineExceeded)
-			logClose(authCtx, c.ws.CloseNow())
+			c.logClose(authCtx, c.ws.CloseNow())
 		}
 	})
 	defer stop()
@@ -339,6 +351,7 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 	if err == nil {
 		err = authCtx.Err()
 	}
+	reportFailure(authCtx, "connect", err)
 	cancel()
 	if conn.Close != nil {
 		defer conn.Close()
@@ -347,7 +360,7 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 		if err != nil {
 			conn.Remote.Close()
 		} else {
-			stop := c.monitor(conn.Remote)
+			stop := c.monitor(r.Context(), conn.Remote)
 			defer stop()
 		}
 	}
@@ -365,7 +378,7 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 	// A disconnect issued after authentication but before Remote subscribed
 	// is behind its cursor. Recheck while the monitor covers new commands.
 	if conn.Remote != nil && conn.Check != nil {
-		if err = conn.Check(r.Context()); err != nil {
+		if err = conn.check(r.Context()); err != nil {
 			return err
 		}
 	}

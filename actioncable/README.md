@@ -130,8 +130,33 @@ and `null` origins fail before either callback. Both paths require
 - Combine independent producers with `actioncable.Streams(messages, memberships)`. Each producer keeps its own ordering. A nil return ends that producer. An error or panic cancels its peers and cleanup waits for all of them. A connection-wide denial takes precedence over a subscription rejection. See [stream cancellation tests](disconnect_test.go).
 - Stop work when the subscription context is canceled. Close runs after Stream exits, including during unsubscribe and connection teardown. If Subscribe registers a source before it rejects, return a Channel with Close alongside ErrReject. Connection.Close runs after all channel cleanup.
 - Each command defaults to a 32 KiB limit. The default maximum is 64 subscriptions per connection. Writes time out after five seconds. Bound application work separately. A blocked callback can delay heartbeats, command handling and shutdown.
-- A callback panic stops the socket. Grail logs a stack without formatting the panic value and requests no reconnect if the transport still accepts a disconnect frame. Return errors for expected failures. A channel cleanup panic still lets sibling channels close.
+- A callback panic stops the socket. Grail reports the stack without formatting the panic value and requests no reconnect if the transport still accepts a disconnect frame. Return errors for expected failures. A channel cleanup panic still lets sibling channels close.
 - Call Server.Shutdown with a deadline during application shutdown. It stops upgrades, requests a reconnect with the server_restart reason and waits for channel cleanup, connection cleanup and reader exit. Cancellation gives an in-flight write up to 250 ms to finish. If it succeeds, the disconnect frame and close handshake share a separate 250 ms transport deadline. A failed write ends the connection without a disconnect frame. Application callbacks must honor cancellation. HTTP server shutdown alone does not drain hijacked sockets.
+
+### Reporting failures
+
+A server inherits [request subscribers](../report/README.md) and falls
+back to `slog.Default()`. Campfire mounts its socket inside
+`web.ReportErrors`, so its ordinary request logger also sees channel
+failures. Set `Logger` to replace the log subscriber for this server.
+Add `OnError` to receive reports from callbacks and the server itself.
+
+```go
+sockets.Logger = logger.With("component", "chat")
+sockets.OnError = func(ctx context.Context, event report.Event) {
+    failures.Add(ctx, event.Source)
+}
+```
+
+The callback runs synchronously and may run on several goroutines.
+Keep it short. Only trusted subscribers should receive the original error
+and stack. The production log omits both. Server sources begin with
+`application.action_cable.` and identify the failing operation, such as
+`connect`, `check`, `action`, `stream` or `panic`.
+
+An ordinary rejection, revoked session or canceled subscription needs no
+report. A rejection joined with a database failure still reports the
+failure. Clients see the same protocol responses in either case.
 
 ### Returning to a page from browser history
 

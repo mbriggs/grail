@@ -5,12 +5,11 @@ import (
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
-	"log/slog"
-	"runtime/debug"
 	"strings"
+	"sync"
 
 	"github.com/mbriggs/grail/internal/errtree"
-	"golang.org/x/sync/errgroup"
+	"github.com/mbriggs/grail/report"
 )
 
 // Subscribe receives the complete identifier object. Return after registering
@@ -51,42 +50,57 @@ type StopAllStreams struct {
 	Reply any
 }
 
-var errCallbackPanic = errors.New("actioncable: callback panicked")
-
-func callbackPanic() error {
-	// Panic values may contain private application data.
-	slog.Error(errCallbackPanic.Error(), "stack", string(debug.Stack()))
-	return errCallbackPanic
-}
-
 // Streams runs independent producers on one subscription. Each source keeps
 // its own order. An error cancels its siblings before channel cleanup runs.
 // Returning nil ends only that producer.
 func Streams(sources ...Stream) Stream {
 	return func(ctx context.Context, send Transmit) error {
-		group, ctx := errgroup.WithContext(ctx)
+		groupCtx, cancel := context.WithCancelCause(ctx)
+		defer cancel(nil)
+		var group sync.WaitGroup
+		var first sync.Once
+		selected := -1
 		results := make([]error, len(sources))
 		for i, source := range sources {
-			group.Go(func() (err error) {
-				defer func() {
-					if recover() != nil {
-						err = callbackPanic()
-					}
-					results[i] = err
-				}()
-				return source(ctx, send)
+			group.Go(func() {
+				err := runStream(groupCtx, source, send)
+				results[i] = err
+				if err != nil {
+					first.Do(func() {
+						selected = i
+						cancel(err)
+					})
+				}
 			})
 		}
-		first := group.Wait()
-		// The first failure stops producers, but a connection-wide denial
-		// during cleanup takes priority over a single rejected subscription.
-		for _, err := range results {
+		group.Wait()
+		// A denial during cleanup still takes precedence over a rejection.
+		// Report the other failures here. The caller handles the selected one.
+		for i, err := range results {
 			if errors.Is(err, ErrUnauthorized) || errors.Is(err, errCallbackPanic) {
-				return err
+				selected = i
+				break
 			}
 		}
-		return first
+		if selected < 0 {
+			return nil
+		}
+		for i, err := range results {
+			if i != selected && !errtree.Only(err, context.Canceled) {
+				reportFailure(ctx, "stream", err)
+			}
+		}
+		return results[selected]
 	}
+}
+
+func runStream(ctx context.Context, stream Stream, send Transmit) (err error) {
+	defer func() {
+		if recover() != nil {
+			err = callbackPanic(ctx)
+		}
+	}()
+	return stream(ctx, send)
 }
 
 // Channel belongs to one identifier. Actions execute in command order.
@@ -149,8 +163,10 @@ func (c *session) execute(conn Connection, cmd command) error {
 		if action == nil {
 			return nil
 		}
-		reply, err := action(sub.ctx, raw)
+		ctx := report.Scope(sub.ctx)
+		reply, err := action(ctx, raw)
 		if err != nil {
+			reportFailure(ctx, "action", err)
 			return c.failed(sub, err)
 		}
 		return c.respond(sub, reply)
@@ -164,7 +180,7 @@ func (s *subscription) start(name string, stream Stream, out chan<- event) {
 	if s.sources == nil {
 		s.sources = make(map[string]producer)
 	}
-	ctx, cancel := context.WithCancel(s.ctx)
+	ctx, cancel := context.WithCancel(report.Scope(s.ctx))
 	done := make(chan error, 1)
 	s.sources[name] = producer{cancel, done}
 	go func() { err := s.run(ctx, stream, out); cancel(); done <- err }()
@@ -275,7 +291,7 @@ func (c *session) remove(sub *subscription) (err error) {
 	if sub.channel.Close != nil {
 		defer func() {
 			if recover() != nil {
-				err = callbackPanic()
+				err = callbackPanic(sub.ctx)
 			}
 		}()
 		sub.channel.Close()
@@ -316,7 +332,11 @@ func (c *session) deliver(e event) error {
 	default:
 	}
 	err := c.message(e.sub, e.data)
-	e.written <- err
+	if c.writeFailed {
+		e.written <- &writeFailure{err}
+	} else {
+		e.written <- err
+	}
 	return err
 }
 
@@ -355,18 +375,15 @@ func (s *subscription) run(source context.Context, stream Stream, out chan<- eve
 			return source.Err()
 		}
 	}
-	defer func() {
-		if recover() != nil {
-			err = callbackPanic()
+	err = runStream(source, stream, send)
+	reportFailure(source, "stream", err)
+	if err != nil && source.Err() == nil {
+		select {
+		case out <- event{source: source, sub: s, err: err}:
+		case <-source.Done():
 		}
-		if err != nil && source.Err() == nil {
-			select {
-			case out <- event{source: source, sub: s, err: err}:
-			case <-source.Done():
-			}
-		}
-	}()
-	return stream(source, send)
+	}
+	return err
 }
 
 func (c *session) subscribe(conn Connection, identifier string) error {
@@ -381,12 +398,13 @@ func (c *session) subscribe(conn Connection, identifier string) error {
 	if handler == nil || len(c.subs) >= c.max {
 		return c.reject(identifier)
 	}
-	ctx, cancel := context.WithCancel(c.ctx)
+	ctx, cancel := context.WithCancel(report.Scope(c.ctx))
 	sub := &subscription{id: identifier, ctx: ctx, cancel: cancel}
 	c.subs[sub.id] = sub
 	channel, err := handler(ctx, raw)
 	sub.channel = channel
 	if err != nil {
+		reportFailure(ctx, "subscribe", err)
 		return c.failed(sub, err)
 	}
 	if err := c.write(map[string]string{"type": "confirm_subscription", "identifier": sub.id}); err != nil {
