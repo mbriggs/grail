@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"math"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -140,6 +141,48 @@ func TestDiskVariant(t *testing.T) {
 	v.Transform = func([]byte) ([]byte, error) { return []byte("late"), d.Remove(ctx, key) }
 	if _, err := d.Variant(ctx, key, v); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal("variant revived removed reservation", err)
+	}
+}
+
+func TestVariantRetry(t *testing.T) {
+	d, key := newDisk(t)
+	ctx := t.Context()
+	if _, err := d.Put(ctx, key, []byte("source")); err != nil {
+		t.Fatal(err)
+	}
+	failed := errors.New("transform failed")
+	work := semaphore.NewWeighted(1)
+	v := storage.Variant{Name: "preview.png", Limit: 8, Workers: work}
+	v.Transform = func([]byte) ([]byte, error) { return []byte("partial"), failed }
+	if data, err := d.Variant(ctx, key, v); !errors.Is(err, failed) || data != nil {
+		t.Fatal(data, err)
+	}
+	if !work.TryAcquire(1) {
+		t.Fatal("failed transform kept the worker")
+	}
+	work.Release(1)
+	request, cancel := context.WithCancel(ctx)
+	defer cancel()
+	v.Transform = func([]byte) ([]byte, error) { cancel(); return []byte("late"), nil }
+	if data, err := d.Variant(request, key, v); !errors.Is(err, context.Canceled) || data != nil {
+		t.Fatal(data, err)
+	}
+	if !work.TryAcquire(1) {
+		t.Fatal("canceled transform kept the worker")
+	}
+	work.Release(1)
+	v.Transform = func([]byte) ([]byte, error) { return []byte("retry"), nil }
+	if data, err := d.Variant(ctx, key, v); err != nil || string(data) != "retry" {
+		t.Fatal("failed attempt published a variant", data, err)
+	}
+	if _, err := d.Variant(request, key, v); !errors.Is(err, context.Canceled) {
+		t.Fatal("cache hit ignored cancellation", err)
+	}
+	for _, limit := range []int64{-1, 0, math.MaxInt64} {
+		v.Limit = limit
+		if _, err := d.Variant(ctx, key, v); !errors.Is(err, fs.ErrInvalid) {
+			t.Fatal(limit, err)
+		}
 	}
 }
 

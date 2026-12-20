@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"io/fs"
-	"math"
 
 	"golang.org/x/sync/semaphore"
 )
@@ -27,7 +26,7 @@ func (d Disk) Variant(ctx context.Context, key string, v Variant) ([]byte, error
 	if err := d.check(ctx, key); err != nil {
 		return nil, err
 	}
-	if v.Transform == nil || v.Name == "original" || !diskName.MatchString(v.Name) || v.Limit <= 0 || v.Limit == math.MaxInt64 {
+	if v.Transform == nil || v.Name == "original" || !validDiskFile(v.Name, v.Limit) {
 		return nil, fs.ErrInvalid
 	}
 	read := func() ([]byte, error) { return d.readFile(key, v.Name, v.Limit) }

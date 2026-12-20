@@ -28,6 +28,11 @@ var diskPrefix = regexp.MustCompile("^([a-z][a-z0-9_-]*-)?$")
 var diskToken = regexp.MustCompile("^[A-Z2-7]{26,}$")
 var diskName = regexp.MustCompile("^(original|[a-z0-9][a-z0-9_-]*[.][a-z0-9._-]+)$")
 
+// Reads and staged writes probe one byte beyond the limit.
+func validDiskFile(name string, limit int64) bool {
+	return limit > 0 && limit < math.MaxInt64 && diskName.MatchString(name)
+}
+
 func (d Disk) valid() bool {
 	return d.Root != nil && diskPrefix.MatchString(d.Prefix)
 }
@@ -121,7 +126,7 @@ func (d Disk) Remove(ctx context.Context, key string) error {
 // already published that name. The latter does not compare the two files.
 // Bind retries to the same checksum and key before treating them as success.
 func (d Disk) Publish(key, name string, src io.Reader, limit int64, check func(io.Reader, int64) error) (created bool, err error) {
-	if d.Root == nil || !d.Owns(key) || !diskName.MatchString(name) || src == nil || limit <= 0 || limit == math.MaxInt64 {
+	if d.Root == nil || !d.Owns(key) || src == nil || !validDiskFile(name, limit) {
 		return false, fs.ErrInvalid
 	}
 	tmp := key + "/" + rand.Text()
