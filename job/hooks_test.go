@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
@@ -36,10 +37,10 @@ func TestHookContinuation(t *testing.T) {
 		return nil
 	})
 	cause := errors.New("failed write")
-	if err := swallow.run(ctx, nil, &n, func(context.Context) error { return cause }); err != cause {
+	if err := swallow.run(ctx, nil, &n, func(context.Context) error { return cause }); !errtree.Exact(err, cause) {
 		t.Fatal(err)
 	}
-	if err := swallow.run(ctx, nil, &n, func(context.Context) error { panic("oops") }); err != jobrun.ErrIncomplete {
+	if err := swallow.run(ctx, nil, &n, func(context.Context) error { panic("oops") }); !errtree.Exact(err, jobrun.ErrIncomplete) {
 		t.Fatal(err)
 	}
 }
@@ -100,7 +101,7 @@ func TestProducerLifecycle(t *testing.T) {
 		t.Fatal(commits)
 	}
 	checkKinds(t, *events, Enqueue, EnqueueAt, EnqueueAt, EnqueueAll)
-	if !(*events)[0].Skipped || (*events)[0].Count != 0 || (*events)[1].Err != after || (*events)[2].ScheduledAt != at || !(*events)[2].InTransaction {
+	if !(*events)[0].Skipped || (*events)[0].Count != 0 || !errtree.Exact((*events)[1].Err, after) || (*events)[2].ScheduledAt != at || !(*events)[2].InTransaction {
 		t.Fatal(*events)
 	}
 	var values []int
@@ -165,7 +166,7 @@ func TestTransactionalPerformHook(t *testing.T) {
 		}
 	}
 	checkKinds(t, *events, EnqueueAll, Claim, Started, Discarded, Claim, Started, RetryScheduled, Claim, Started, Completed)
-	if (*events)[3].Cause != ErrAborted || !slices.Equal(calls, []int{12, 12}) {
+	if !errtree.Exact((*events)[3].Cause, ErrAborted) || !slices.Equal(calls, []int{12, 12}) {
 		t.Fatal(*events, calls)
 	}
 	var values []int

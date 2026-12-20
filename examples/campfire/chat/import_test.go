@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/image/webp"
-
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/imports"
 	"github.com/mbriggs/grail/examples/campfire/testdata"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/testdb"
+	"golang.org/x/image/webp"
 )
 
 func exportHistory(t *testing.T, source string) history {
@@ -357,7 +357,7 @@ func TestResumeHistory(t *testing.T) {
 	ctx := t.Context()
 	interrupted := errors.New("worker stopped")
 	h.fetch = func(context.Context, string, imports.File) (*storage.Upload, error) { return nil, interrupted }
-	if err := h.run(ctx); err != interrupted {
+	if err := h.run(ctx); !errtree.Exact(err, interrupted) {
 		t.Fatal(err)
 	}
 	checkHistory(t, h.db, map[string]int{"messages": 1, "boosts": 2, "message_files": 0})
@@ -444,7 +444,7 @@ func TestImportAvatar(t *testing.T) {
 		}
 		return fetch(ctx, path, f)
 	}
-	if err := h.run(ctx); err != interrupted {
+	if err := h.run(ctx); !errtree.Exact(err, interrupted) {
 		t.Fatal(err)
 	}
 	checkHistory(t, h.db, map[string]int{"avatars": 0, "messages": 10})

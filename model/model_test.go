@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/model"
 )
 
@@ -127,7 +128,7 @@ func TestConcurrentIssueBranches(t *testing.T) {
 			t.Parallel()
 			branch := base
 			branch.AddBase("operation", t.Name())
-			if before == branch.Err() || before != base.Err() {
+			if errtree.Exact(before, branch.Err()) || !errtree.Exact(before, base.Err()) {
 				t.Fatal("lost snapshot identity")
 			}
 			var count int

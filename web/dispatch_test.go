@@ -12,6 +12,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/view"
 	"github.com/mbriggs/grail/web"
 )
@@ -201,7 +202,7 @@ func TestDispatchFailure(t *testing.T) {
 			}
 			switch step {
 			case "panic":
-				if caught != failure {
+				if got, ok := caught.(error); !ok || !errtree.Exact(got, failure) {
 					t.Fatal(caught)
 				}
 			case "missing":

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -84,10 +85,10 @@ func TestNoneProjection(t *testing.T) {
 	if rows, err := q.All(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
-	if _, err := q.First(ctx, nil); err != pgx.ErrNoRows {
+	if _, err := q.First(ctx, nil); !errtree.Exact(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := record.Pick(ctx, nil, id.SelectFrom(q)); err != pgx.ErrNoRows {
+	if _, err := record.Pick(ctx, nil, id.SelectFrom(q)); !errtree.Exact(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
 	n, err := record.PickNull(ctx, nil, arel.Sum(q, id))
@@ -127,7 +128,7 @@ func TestNoneRejectsInvalidScope(t *testing.T) {
 		_, update := q.UpdateAll(ctx, nil, arel.Column[*item, int64]("id").Set(1))
 		_, del := q.DeleteAll(ctx, nil)
 		for method, err := range map[string]error{"All": all, "Take": take, "Last": last, "FirstN": first, "UpdateAll": update, "DeleteAll": del} {
-			if err == nil || err == pgx.ErrNoRows {
+			if err == nil || errtree.Exact(err, pgx.ErrNoRows) {
 				t.Errorf("%s hid invalid bounds: %v", method, err)
 			}
 		}

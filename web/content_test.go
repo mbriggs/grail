@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web"
 )
@@ -99,7 +100,7 @@ func TestPrivateFailure(t *testing.T) {
 		w := httptest.NewRecorder()
 		w.Header().Set("Cache-Control", "no-store")
 		err := web.Send(r.Context(), w, response)
-		if err == nil || i == 0 && err != fault || w.Body.Len() != 0 || len(w.Header()) != 1 || w.Header().Get("Cache-Control") != "no-store" {
+		if err == nil || i == 0 && !errtree.Exact(err, fault) || w.Body.Len() != 0 || len(w.Header()) != 1 || w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatal(err, w)
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record"
@@ -133,7 +134,7 @@ func (q deferredQueue[T]) check(t *testing.T, ctx context.Context, want string) 
 		mustOK(t, q.nested(tx, func(child T) error { return submit(child, entry(7)) }))
 		return abort
 	})
-	if err != abort {
+	if !errtree.Exact(err, abort) {
 		t.Fatal(err)
 	}
 	rows("rollback")
@@ -142,7 +143,7 @@ func (q deferredQueue[T]) check(t *testing.T, ctx context.Context, want string) 
 			mustOK(t, submit(child, entry(8)))
 			return abort
 		})
-		if err != abort {
+		if !errtree.Exact(err, abort) {
 			t.Fatal(err)
 		}
 		mustOK(t, q.bulk(ctx, tx, []Entry[int]{entry(1), entry(2)}))
@@ -166,7 +167,7 @@ func (q deferredQueue[T]) check(t *testing.T, ctx context.Context, want string) 
 		mustOK(t, q.bulk(ctx, tx, []Entry[int]{entry(6)}))
 		return submit(tx, entry(9))
 	}))
-	if published != offline {
+	if !errtree.Exact(published, offline) {
 		t.Fatal(published)
 	}
 	rows("failure")

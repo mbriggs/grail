@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/signed"
 	"golang.org/x/net/html"
@@ -82,7 +83,7 @@ func TestImportMentions(t *testing.T) {
 			}
 		}
 		failed := errors.New("user lookup failed")
-		if got, err := p.Markup(m, func(Person) (string, error) { return "", failed }); err != failed || got != "" {
+		if got, err := p.Markup(m, func(Person) (string, error) { return "", failed }); !errtree.Exact(err, failed) || got != "" {
 			t.Fatal(got, err)
 		}
 	}

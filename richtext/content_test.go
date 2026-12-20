@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
@@ -167,7 +168,7 @@ func FuzzDisplayMarkup(f *testing.F) {
 				t.Fatal("unexpected markup")
 			}
 		}
-		if z.Err() != io.EOF {
+		if !errtree.Exact(z.Err(), io.EOF) {
 			t.Fatal(z.Err())
 		}
 		parent := &html.Node{Type: html.ElementNode, Data: "div", DataAtom: atom.Div}

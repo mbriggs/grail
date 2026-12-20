@@ -581,7 +581,7 @@ VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
 		if worked, err := poll(ctx); !worked || err != nil {
 			t.Fatal(result, worked, err)
 		}
-		keep := result != webpush.ErrExpired
+		keep := !errors.Is(result, webpush.ErrExpired)
 		if exists, err := accounts.PushSubscriptions.Exists(ctx, db); err != nil || exists != keep {
 			t.Fatal(result, exists, err)
 		}

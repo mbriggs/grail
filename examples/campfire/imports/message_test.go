@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
@@ -96,7 +97,7 @@ func TestSlackResume(t *testing.T) {
 		}
 		return stop
 	})
-	if err != stop || n != 1 {
+	if !errtree.Exact(err, stop) || n != 1 {
 		t.Fatal(n, err)
 	}
 	err = p.Messages(p.Rooms[0], func(m Message) error { n++; return nil })

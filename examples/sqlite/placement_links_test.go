@@ -11,6 +11,7 @@ import (
 	"time"
 
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -79,7 +80,7 @@ func checkPlacementLinks(t *testing.T, root string) {
 			t.Fatal(row, got, openErr, want)
 		}
 		if want != nil {
-			if row.ID != 0 || row.Aisle != "" || want == signed.ErrInvalid && len(db.binds) != before {
+			if row.ID != 0 || row.Aisle != "" || errtree.Exact(want, signed.ErrInvalid) && len(db.binds) != before {
 				t.Fatal(row, db.binds[before:])
 			}
 			return nil

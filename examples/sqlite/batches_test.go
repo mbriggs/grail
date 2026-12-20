@@ -8,6 +8,7 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/errtree"
 	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -87,7 +88,7 @@ func TestBatchErrors(t *testing.T) {
 		t.Fatal(db.binds, err)
 	}
 	stop := errors.New("done")
-	if err := p.FindEach(ctx, db, opts, func(*inv.Product) error { return stop }); err != stop || len(db.binds) != 1 {
+	if err := p.FindEach(ctx, db, opts, func(*inv.Product) error { return stop }); !errtree.Exact(err, stop) || len(db.binds) != 1 {
 		t.Fatal(db.binds, err)
 	}
 	ctx, cancel := context.WithCancel(ctx)

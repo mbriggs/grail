@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
@@ -135,7 +136,7 @@ puts encryptor(OpenSSL::Digest::SHA1).encrypt_and_sign("from Rails", purpose: "n
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := retired.Decrypt(legacy); err != ErrInvalid {
+	if _, err := retired.Decrypt(legacy); !errtree.Exact(err, ErrInvalid) {
 		t.Fatal("accepted retired key", err)
 	}
 }
@@ -187,7 +188,7 @@ puts verifiers["notices"].generate("from Rails", purpose: "notice")
 			t.Fatal(err)
 		}
 		got, err := v.Verify(strings.TrimSpace(string(out)))
-		if size == 32 && err != ErrInvalid || size == 64 && (err != nil || got != "from Rails") {
+		if size == 32 && !errtree.Exact(err, ErrInvalid) || size == 64 && (err != nil || got != "from Rails") {
 			t.Fatal(size, got, err)
 		}
 	}

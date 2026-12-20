@@ -189,12 +189,12 @@ func TestSwitchRevocation(t *testing.T) {
 			c.send("subscribe", roomA, "")
 			c.expect("confirm_subscription", roomA)
 			c.send("message", roomA, `{}`)
-			switch tc.cause {
-			case nil:
+			switch {
+			case tc.cause == nil:
 				if c.expect("", roomA).Message != "switched" || c.expect("", roomA).Message != "new" {
 					t.Fatal("wrong replacement order")
 				}
-			case actioncable.ErrReject:
+			case errors.Is(tc.cause, actioncable.ErrReject):
 				c.expect("reject_subscription", roomA)
 			default:
 				if f := c.expect("disconnect", ""); f.Reason != tc.reason || f.Reconnect == nil || *f.Reconnect != (tc.reason == "remote") {

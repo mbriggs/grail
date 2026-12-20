@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"errors"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -59,7 +60,7 @@ func TestCustomStyles(t *testing.T) {
 	fields.Set("authenticity_token", client.GetToken("/users/me/profile"))
 	fields.Set("account[custom_styles]", "bad")
 	client.Post(path, fields, 403)
-	if err := accounts.SetStyles(t.Context(), db, 2, "bad"); err != accounts.ErrForbidden {
+	if err := accounts.SetStyles(t.Context(), db, 2, "bad"); !errors.Is(err, accounts.ErrForbidden) {
 		t.Fatal(err)
 	}
 	if got := guest.Get(path, 200).Body.String(); got != css {

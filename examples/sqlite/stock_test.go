@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/errtree"
 	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -385,7 +386,7 @@ func TestDeferredPrinter(t *testing.T) {
 		}
 		return 0, abort
 	})
-	if err != abort || len(sent) != 0 {
+	if !errtree.Exact(err, abort) || len(sent) != 0 {
 		t.Fatal(err, sent)
 	}
 	saved, err := stock.Update(ctx, shop.DB, old, 11)
@@ -469,7 +470,7 @@ func TestStockChannel(t *testing.T) {
 		connected = false
 		return nil
 	})
-	if err != actioncable.ErrReject || len(got) != 1 || got[0] != (StockChange{tea.ID, 8, saved.LockVersion}) {
+	if !errtree.Exact(err, actioncable.ErrReject) || len(got) != 1 || got[0] != (StockChange{tea.ID, 8, saved.LockVersion}) {
 		t.Fatal(got, err)
 	}
 }

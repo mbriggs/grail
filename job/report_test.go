@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/report"
@@ -23,7 +24,7 @@ func TestWorkerReports(t *testing.T) {
 	poll := func(ctx context.Context) (bool, error) { return false, sentinel }
 	w := Worker{Queues: []Poll{poll}}
 	for range 2 {
-		if err := w.Drain(ctx); err != sentinel {
+		if err := w.Drain(ctx); !errtree.Exact(err, sentinel) {
 			t.Fatal(err)
 		}
 	}
@@ -54,7 +55,7 @@ func TestWorkerReports(t *testing.T) {
 	}
 	got = nil
 	w.Queues[0] = func(context.Context) (bool, error) { panic(sentinel) }
-	if err := w.Run(ctx); err == nil || len(got) != 1 || got[0].Err != sentinel || got[0].Source != "application.solid_queue" {
+	if err := w.Run(ctx); err == nil || len(got) != 1 || !errtree.Exact(got[0].Err, sentinel) || got[0].Source != "application.solid_queue" {
 		t.Fatal(err, got)
 	}
 }
@@ -86,7 +87,7 @@ Object.new.extend(SolidQueue::AppExecutor).send(:handle_thread_error,RuntimeErro
 	ctx = report.WithSubscriber(ctx, "capture", func(_ context.Context, e report.Event) { fmt.Fprintln(&got, "report", e.Err) })
 	failure := errors.New("offline")
 	worker := Worker{Queues: []Poll{func(context.Context) (bool, error) { return false, failure }}}
-	if err := worker.Drain(ctx); err != failure || got.String() != string(out) {
+	if err := worker.Drain(ctx); !errtree.Exact(err, failure) || got.String() != string(out) {
 		t.Fatalf("err %v, Grail %q, Solid Queue %q", err, got.String(), out)
 	}
 }

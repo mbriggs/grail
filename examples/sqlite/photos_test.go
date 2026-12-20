@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
@@ -521,7 +522,7 @@ func TestPhotoPurgeDuringDetach(t *testing.T) {
 			}
 			return 0, nil
 		})
-		if step.rollback && err != abort || !step.rollback && err != nil {
+		if step.rollback && !errtree.Exact(err, abort) || !step.rollback && err != nil {
 			t.Fatal(step, err)
 		}
 		if sweepErr := b.Sweep(ctx, time.Now().Add(time.Hour)); sweepErr != nil {

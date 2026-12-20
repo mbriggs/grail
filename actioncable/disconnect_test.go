@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"testing"
 	"testing/synctest"
+
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 func TestTerminalDisconnectWins(t *testing.T) {
@@ -135,7 +137,7 @@ func TestStopAllStreams(t *testing.T) {
 				if n := max(i, j); n > 0 {
 					want = failures[n]
 				}
-				if got := s.stopAll(); got != want || len(s.sources) != 0 || s.ctx.Err() != nil {
+				if got := s.stopAll(); !errtree.Exact(got, want) || len(s.sources) != 0 || s.ctx.Err() != nil {
 					t.Fatalf("stop (%v, %v): got %v want %v, sources %d, ctx %v", a, b, got, want, len(s.sources), s.ctx.Err())
 				}
 			}

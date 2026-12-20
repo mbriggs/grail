@@ -3,6 +3,7 @@ package actioncable_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"testing"
 
@@ -71,7 +72,7 @@ func TestSubscriptionLifetimes(t *testing.T) {
 	}
 	select {
 	case err := <-late:
-		if err != context.Canceled {
+		if !errors.Is(err, context.Canceled) {
 			t.Fatalf("late send: %v", err)
 		}
 	case <-c.ctx.Done():

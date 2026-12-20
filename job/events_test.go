@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/report"
 )
@@ -137,7 +138,7 @@ func TestJobRetryAndDiscardEvents(t *testing.T) {
 	}
 	checkKinds(t, *events, Enqueue, Claim, Started, RetryScheduled)
 	retryEvent := (*events)[3]
-	if retryEvent.Rule != "busy" || retryEvent.Wait != time.Minute || retryEvent.RetryQueue != "backup" || retryEvent.Cause != cause || retryEvent.Err != nil || retryEvent.Duration <= 0 {
+	if retryEvent.Rule != "busy" || retryEvent.Wait != time.Minute || retryEvent.RetryQueue != "backup" || !errtree.Exact(retryEvent.Cause, cause) || retryEvent.Err != nil || retryEvent.Duration <= 0 {
 		t.Fatal(retryEvent)
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
@@ -156,7 +157,7 @@ func TestJobRetryAndDiscardEvents(t *testing.T) {
 		}
 	}
 	last := (*events)[6]
-	if last.JobID != retryEvent.JobID || last.Queue != "backup" || last.Cause != cause {
+	if last.JobID != retryEvent.JobID || last.Queue != "backup" || !errtree.Exact(last.Cause, cause) {
 		t.Fatal(last)
 	}
 	if _, ok := Current(ctx); ok {

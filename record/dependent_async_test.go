@@ -16,6 +16,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/sqlitefile"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
@@ -235,7 +236,7 @@ func checkDestruction(t *testing.T, r destructionRun) {
 				}
 				return nil
 			})
-			if scenario == "rollback" && err != abortScope || scenario != "rollback" && err != nil {
+			if scenario == "rollback" && !errtree.Exact(err, abortScope) || scenario != "rollback" && err != nil {
 				t.Fatal(err)
 			}
 			switch scenario {

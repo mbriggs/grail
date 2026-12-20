@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
@@ -351,7 +352,7 @@ func TestSingleFile(t *testing.T) {
 }
 
 func TestReadUpload(t *testing.T) {
-	if data, err := web.ReadUpload(nil); data != nil || err != http.ErrMissingFile {
+	if data, err := web.ReadUpload(nil); data != nil || !errtree.Exact(err, http.ErrMissingFile) {
 		t.Fatal(data, err)
 	}
 	for _, memory := range []int64{0, 1024} {

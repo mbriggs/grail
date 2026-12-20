@@ -191,10 +191,10 @@ func TestEmojiNameRace(t *testing.T) {
 	close(start)
 	var winners int
 	for range 4 {
-		switch err := <-results; err {
-		case nil:
+		switch err := <-results; {
+		case err == nil:
 			winners++
-		case chat.ErrEmojiTaken:
+		case errors.Is(err, chat.ErrEmojiTaken):
 		default:
 			t.Error(err)
 		}

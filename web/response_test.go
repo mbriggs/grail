@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -163,13 +164,13 @@ func TestBodylessResponse(t *testing.T) {
 				t.Fatal(n, err)
 			}
 			// Even a helper that ignores its write error cannot publish the cookie.
-			if n, err := io.WriteString(out, "unexpected"); n != 0 || err != http.ErrBodyNotAllowed {
+			if n, err := io.WriteString(out, "unexpected"); n != 0 || !errtree.Exact(err, http.ErrBodyNotAllowed) {
 				t.Errorf("%d write: %d %v", status, n, err)
 			}
 			return nil
 		})
 		w.WriteHeader(500)
-		if err != http.ErrBodyNotAllowed || w.Code != 500 || w.Body.Len() != 0 || len(w.Result().Cookies()) != 0 {
+		if !errtree.Exact(err, http.ErrBodyNotAllowed) || w.Code != 500 || w.Body.Len() != 0 || len(w.Result().Cookies()) != 0 {
 			t.Errorf("%d leaked response: %v %v", status, w, err)
 		}
 	}

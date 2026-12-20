@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
@@ -16,7 +17,7 @@ func TestVerifierDigestRotation(t *testing.T) {
 	secret := bytes.Repeat([]byte("x"), 32)
 	old := SigningKey{Secret: secret, Digest: crypto.SHA1}
 	current := SigningKey{Secret: secret, Digest: crypto.SHA512}
-	if _, err := NewVerifier[string]("", SigningKey{Secret: secret}, SigningKey{Secret: secret, Digest: crypto.SHA256}); err != ErrKey {
+	if _, err := NewVerifier[string]("", SigningKey{Secret: secret}, SigningKey{Secret: secret, Digest: crypto.SHA256}); !errtree.Exact(err, ErrKey) {
 		t.Fatal("duplicate implicit digest", err)
 	}
 	if _, err := NewVerifier[string]("", SigningKey{Secret: secret, Digest: crypto.MD5}); err == nil {
@@ -43,7 +44,7 @@ func TestVerifierDigestRotation(t *testing.T) {
 		}
 	}
 	for _, bad := range []string{legacy + "x", legacy + "--", next[:54], next[:len(next)-1], strings.ToUpper(legacy), "--" + legacy} {
-		if _, rotated, err := v.VerifyWithRotation(bad); err != ErrInvalid || rotated {
+		if _, rotated, err := v.VerifyWithRotation(bad); !errtree.Exact(err, ErrInvalid) || rotated {
 			t.Fatal("accepted", bad)
 		}
 	}

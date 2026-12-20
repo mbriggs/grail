@@ -9,6 +9,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
@@ -251,7 +252,7 @@ func TestSQLiteAsyncSingular(t *testing.T) {
 			_, err := r.sqlite.ExecContext(t.Context(), "INSERT INTO stories(id) VALUES(1)")
 			var busy interface{ Code() int }
 			if !errors.As(err, &busy) || busy.Code() != 5 {
-				return fmt.Errorf("expected SQLITE_BUSY, got %v", err)
+				return errors.Join(errors.New("expected SQLITE_BUSY"), err)
 			}
 			return nil
 		})
@@ -266,7 +267,7 @@ func checkCleanupFirst(t *testing.T, r destructionRun, tryRestore func() error) 
 	worked, err := r.poll(func(tx destructionTx, _ int64, b destruction) error {
 		blocked, err := tx.removeStoryTarget(b)
 		if err != nil || blocked {
-			return fmt.Errorf("cleanup blocked=%v error=%v", blocked, err)
+			return errors.Join(fmt.Errorf("cleanup blocked=%v", blocked), err)
 		}
 		return tryRestore()
 	})
@@ -329,7 +330,7 @@ func checkSingular(t *testing.T, r destructionRun) {
 				}
 				return nil
 			})
-			if name == "rollback" && err != abortScope || name != "rollback" && err != nil {
+			if name == "rollback" && !errtree.Exact(err, abortScope) || name != "rollback" && err != nil {
 				t.Fatal(err)
 			}
 			if change[1] != "" {

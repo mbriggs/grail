@@ -1,11 +1,12 @@
 package accounts
 
 import (
-	"github.com/mbriggs/grail/record/sqlite"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
 
@@ -49,7 +50,7 @@ func TestSharedRoomScope(t *testing.T) {
 func TestBotBlankWebhook(t *testing.T) {
 	db, _ := presenceDB(t)
 	ctx := t.Context()
-	if err := CreateBot(ctx, db, 1, BotEdit{}); err != ErrBot {
+	if err := CreateBot(ctx, db, 1, BotEdit{}); !errors.Is(err, ErrBot) {
 		t.Fatalf("missing name on creation: %v", err)
 	}
 	if err := CreateBot(ctx, db, 1, BotEdit{Name: new("Helper"), WebhookURL: "  "}); err != nil {

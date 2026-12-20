@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 )
@@ -79,20 +80,20 @@ func TestPromotionTransactions(t *testing.T) {
 		check(t, clear(tx))
 		return rollback
 	})
-	if err != rollback || len(releases(*events)) != 0 {
+	if !errtree.Exact(err, rollback) || len(releases(*events)) != 0 {
 		t.Fatal(err, *events)
 	}
 	err = pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		check(t, clear(tx))
 		return rollback
 	})
-	if got := releases(*events); err != rollback || len(got) != 1 || !got[0].InTransaction {
+	if got := releases(*events); !errtree.Exact(err, rollback) || len(got) != 1 || !got[0].InTransaction {
 		t.Fatal(err, *events)
 	}
 	*events = nil
 	check(t, ObservePromotions(ctx, db, func(tx pgx.Tx) error {
 		err := ObservePromotions(ctx, tx, func(sp pgx.Tx) error { check(t, clear(sp)); return rollback })
-		if err != rollback {
+		if !errtree.Exact(err, rollback) {
 			t.Fatal(err)
 		}
 		check(t, clear(tx))

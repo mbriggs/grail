@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 // Generated with ../rails/activesupport, digest SHA256, serializer JSON,
@@ -35,17 +37,17 @@ func TestRails(t *testing.T) {
 	if got, err := scoped.Sign("rooms", expiry); err != nil || got != modern {
 		t.Fatal(got, err)
 	}
-	if _, err := scoped.Verify(turbo); err != ErrInvalid {
+	if _, err := scoped.Verify(turbo); !errtree.Exact(err, ErrInvalid) {
 		t.Fatal(err)
 	}
 	for _, token := range []string{modern, legacy} {
 		if got, _, err := scoped.verify(token, expiry.Add(-time.Millisecond)); err != nil || got != "rooms" {
 			t.Fatal(got, err)
 		}
-		if _, _, err := scoped.verify(token, expiry); err != ErrInvalid {
+		if _, _, err := scoped.verify(token, expiry); !errtree.Exact(err, ErrInvalid) {
 			t.Fatal("not expired", err)
 		}
-		if _, err := plain.Verify(token); err != ErrInvalid {
+		if _, err := plain.Verify(token); !errtree.Exact(err, ErrInvalid) {
 			t.Fatal("purpose ignored", err)
 		}
 	}
@@ -54,7 +56,7 @@ func TestRails(t *testing.T) {
 func TestRotation(t *testing.T) {
 	first, second := bytes.Repeat([]byte{7}, 32), bytes.Repeat([]byte{8}, 32)
 	for _, keys := range [][][]byte{nil, {first[:31]}, {first, first}} {
-		if _, err := New[int]("test", keys...); err != ErrKey {
+		if _, err := New[int]("test", keys...); !errtree.Exact(err, ErrKey) {
 			t.Fatal(err)
 		}
 	}
@@ -79,17 +81,17 @@ func TestRotation(t *testing.T) {
 	if got, err := next.Verify(after); err != nil || got != text {
 		t.Fatal(got, err)
 	}
-	if _, err := wrong.Verify(after); err != ErrInvalid {
+	if _, err := wrong.Verify(after); !errtree.Exact(err, ErrInvalid) {
 		t.Fatal(err)
 	}
-	if _, err := next.Verify(before); err != ErrInvalid {
+	if _, err := next.Verify(before); !errtree.Exact(err, ErrInvalid) {
 		t.Fatal(err)
 	}
 	if strings.Contains(fmt.Sprintf("%#v %v", both, *both), "0x7") {
 		t.Fatal("keys disclosed")
 	}
 	for _, bad := range []string{"", "--", before[1:], after + "0", "!" + after[1:], after[:len(after)-1] + "!"} {
-		if _, err := both.Verify(bad); err != ErrInvalid {
+		if _, err := both.Verify(bad); !errtree.Exact(err, ErrInvalid) {
 			t.Fatal(bad, err)
 		}
 	}
@@ -102,7 +104,7 @@ func TestReservedMetadata(t *testing.T) {
 		t.Fatal("metadata injection")
 	}
 	var empty Verifier[string]
-	if _, err := empty.Sign("x", time.Time{}); err != ErrKey {
+	if _, err := empty.Sign("x", time.Time{}); !errtree.Exact(err, ErrKey) {
 		t.Fatal(err)
 	}
 }

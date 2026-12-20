@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
@@ -183,7 +184,7 @@ func TestPrintRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, v := range []StockChange{{ProductID: 1}, {ProductID: 3}} {
-		if err := request.Enqueue(ctx, db, v); err != job.ErrAborted {
+		if err := request.Enqueue(ctx, db, v); !errtree.Exact(err, job.ErrAborted) {
 			t.Fatal(v, err)
 		}
 	}

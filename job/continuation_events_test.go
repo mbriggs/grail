@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testdb"
 )
 
@@ -40,12 +41,12 @@ func TestContinuationObserver(t *testing.T) {
 		}
 		return failure
 	})
-	if err != failure {
+	if !errtree.Exact(err, failure) {
 		t.Fatal(err)
 	}
 	checkKinds(t, events, StepSkipped, StepStarted, StepFinished)
 	end := events[2]
-	if end.Cause != failure || !end.Continuation.Resumed || end.Continuation.Step != "publish" || end.Continuation.LastCompleted != "prepare" || end.Continuation.CompletedSteps != 1 || end.Duration <= 0 {
+	if !errtree.Exact(end.Cause, failure) || !end.Continuation.Resumed || end.Continuation.Step != "publish" || end.Continuation.LastCompleted != "prepare" || end.Continuation.CompletedSteps != 1 || end.Duration <= 0 {
 		t.Fatal(end)
 	}
 	if strings.Contains(buf.String(), "private") {

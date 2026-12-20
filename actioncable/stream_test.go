@@ -134,7 +134,7 @@ func exerciseForward(t *testing.T, log retainedLog) {
 	// A canceled context would fail on Head. Check access before opening the cursor.
 	stopped, stop := context.WithCancel(ctx)
 	stop()
-	if _, err := actioncable.Forward[string](stopped, listener, "room", denied); err != actioncable.ErrReject {
+	if _, err := actioncable.Forward[string](stopped, listener, "room", denied); !errors.Is(err, actioncable.ErrReject) {
 		t.Fatal(err)
 	}
 	var checks int
@@ -164,7 +164,7 @@ func exerciseForward(t *testing.T, log retainedLog) {
 		revoked = true
 		return nil
 	})
-	if err != actioncable.ErrUnauthorized || checks != 3 || len(got) != 1 || got[0] != "one" {
+	if !errors.Is(err, actioncable.ErrUnauthorized) || checks != 3 || len(got) != 1 || got[0] != "one" {
 		t.Fatalf("checks %d, messages %v, error %v", checks, got, err)
 	}
 }
@@ -230,10 +230,10 @@ func TestStreamReplayPostgres(t *testing.T) {
 			return stop
 		})
 		if want == "" {
-			if len(got) != 0 || err != actioncable.ErrReject {
+			if len(got) != 0 || !errors.Is(err, actioncable.ErrReject) {
 				t.Fatalf("revoked reader got %v, %v", got, err)
 			}
-		} else if len(got) != 1 || got[0] != want || err != stop {
+		} else if len(got) != 1 || got[0] != want || !errors.Is(err, stop) {
 			t.Fatalf("want %q, got %v, %v", want, got, err)
 		}
 	}

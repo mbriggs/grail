@@ -19,6 +19,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -432,7 +433,8 @@ func TestLargeMessageFile(t *testing.T) {
 				}
 			}}
 			defer func() {
-				if v := recover(); v != http.ErrAbortHandler || dst.Code != 200 || !bytes.Equal(dst.Body.Bytes(), data[:1<<20]) {
+				v := recover()
+				if cause, ok := v.(error); !ok || !errtree.Exact(cause, http.ErrAbortHandler) || dst.Code != 200 || !bytes.Equal(dst.Body.Bytes(), data[:1<<20]) {
 					t.Fatalf("interrupted download: panic %v, status %d, bytes %d", v, dst.Code, dst.Body.Len())
 				}
 			}()

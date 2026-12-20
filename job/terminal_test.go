@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/report"
@@ -31,16 +32,16 @@ func runRuleHandlers(t *testing.T) string {
 	transient := errors.New("transient")
 	invalid := errors.New("invalid")
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{
-		{Name: "remote", Report: true, Attempts: 2, Wait: Fixed(0, 0), Match: func(err error) bool { return err == transient },
+		{Name: "remote", Report: true, Attempts: 2, Wait: Fixed(0, 0), Match: func(err error) bool { return errors.Is(err, transient) },
 			Handle: func(ctx context.Context, tx pgx.Tx, value *int, s Stop) error {
-				if !s.Discarded || s.Attempts != 2 || s.Rule != "remote" || s.Cause != transient {
+				if !s.Discarded || s.Attempts != 2 || s.Rule != "remote" || !errtree.Exact(s.Cause, transient) {
 					t.Fatal(s)
 				}
 				fmt.Fprintln(&trace, "handled", *value)
 				return nil
 			}},
-		{Discard: true, Report: true, Match: func(err error) bool { return err == invalid }, Handle: func(ctx context.Context, tx pgx.Tx, value *int, s Stop) error {
-			if !s.Discarded || s.Attempts != 1 || s.Rule != "" || s.Cause != invalid {
+		{Discard: true, Report: true, Match: func(err error) bool { return errors.Is(err, invalid) }, Handle: func(ctx context.Context, tx pgx.Tx, value *int, s Stop) error {
+			if !s.Discarded || s.Attempts != 1 || s.Rule != "" || !errtree.Exact(s.Cause, invalid) {
 				t.Fatal(s)
 			}
 			fmt.Fprintln(&trace, "discard", *value)
@@ -164,7 +165,7 @@ func TestRuleHandlerAtomicity(t *testing.T) {
 		},
 	}}, OnStop: func(ctx context.Context, tx pgx.Tx, s Stop) error {
 		stops++
-		if s.Cause == cause {
+		if errtree.Exact(s.Cause, cause) {
 			return rejected
 		}
 		return nil
@@ -208,7 +209,7 @@ func TestRuleHandlerFencing(t *testing.T) {
 	var called int
 	failure := errors.New("permanent")
 	r := Runner[string]{Queue: q, Rules: []Rule[string]{{
-		Match:    func(err error) bool { return err == failure },
+		Match:    func(err error) bool { return errtree.Exact(err, failure) },
 		Name:     "export",
 		Attempts: 1,
 		Handle: func(ctx context.Context, tx pgx.Tx, value *string, s Stop) error {

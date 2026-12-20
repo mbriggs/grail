@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -34,7 +35,7 @@ func TestRailsIndividualHooks(t *testing.T) {
 	}}
 	for i := range 3 {
 		err := p.Enqueue(ctx, db, i)
-		if i == 0 && err == job.ErrAborted {
+		if i == 0 && errtree.Exact(err, job.ErrAborted) {
 			continue
 		}
 		mustOK(t, err)
@@ -101,7 +102,7 @@ func TestProducerLifecycle(t *testing.T) {
 	}}
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 		for i, want := range []error{job.ErrAborted, after, nil} {
-			if got := p.EnqueueAt(ctx, tx, i, at); got != want {
+			if got := p.EnqueueAt(ctx, tx, i, at); !errtree.Exact(got, want) {
 				t.Fatalf("%d: %v", i, got)
 			}
 		}
@@ -116,7 +117,7 @@ func TestProducerLifecycle(t *testing.T) {
 	if audit != "2" || !slices.Equal(committed, []int{2}) {
 		t.Fatal(audit, committed)
 	}
-	if len(events) != 4 || !events[0].Skipped || events[0].Count != 0 || events[0].Err != nil || events[1].Err != after || !events[2].InTransaction || events[2].Priority != -5 || events[2].ScheduledAt != at || events[3].Kind != job.EnqueueAll {
+	if len(events) != 4 || !events[0].Skipped || events[0].Count != 0 || events[0].Err != nil || !errtree.Exact(events[1].Err, after) || !events[2].InTransaction || events[2].Priority != -5 || events[2].ScheduledAt != at || events[3].Kind != job.EnqueueAll {
 		t.Fatal(events)
 	}
 	var printed []int
@@ -147,7 +148,7 @@ func TestTransactionalPerformHook(t *testing.T) {
 	mustOK(t, err)
 	after := errors.New("printer busy")
 	var stops []job.Stop
-	r := Runner[int]{Queue: "print", Rules: []Rule[int]{{Name: "busy", Attempts: 2, Wait: job.Fixed(0, 0), Match: func(err error) bool { return err == after }}},
+	r := Runner[int]{Queue: "print", Rules: []Rule[int]{{Name: "busy", Attempts: 2, Wait: job.Fixed(0, 0), Match: func(err error) bool { return errors.Is(err, after) }}},
 		OnStop: func(_ context.Context, _ *sqlite.Tx, s job.Stop) error { stops = append(stops, s); return nil },
 		AroundPerform: func(ctx context.Context, tx *sqlite.Tx, v *int, next job.Next) error {
 			if _, err := tx.ExecContext(ctx, "INSERT INTO audit VALUES (?)", *v); err != nil {
@@ -182,7 +183,7 @@ func TestTransactionalPerformHook(t *testing.T) {
 			t.Fatal(i, got)
 		}
 	}
-	if len(stops) != 1 || stops[0].Cause != job.ErrAborted || !stops[0].Discarded || !slices.Equal(outcomes, []job.EventKind{job.Discarded, job.RetryScheduled, job.Completed}) {
+	if len(stops) != 1 || !errtree.Exact(stops[0].Cause, job.ErrAborted) || !stops[0].Discarded || !slices.Equal(outcomes, []job.EventKind{job.Discarded, job.RetryScheduled, job.Completed}) {
 		t.Fatal(stops, outcomes)
 	}
 	checkCounts(t, db, r.Queue, job.Stats{})
@@ -221,7 +222,7 @@ func TestNestedEnqueueAbort(t *testing.T) {
 	db, _ := openQueue(t)
 	ctx := t.Context()
 	child := Producer[int]{Queue: "child", AroundEnqueue: func(context.Context, *sqlite.Tx, *Entry[int], job.Next) error { return nil }}
-	parent := Runner[int]{Queue: "parent", Rules: []Rule[int]{{Name: "child", Match: func(err error) bool { return err == job.ErrAborted }, Attempts: 2, Wait: job.Fixed(0, 0)}}}
+	parent := Runner[int]{Queue: "parent", Rules: []Rule[int]{{Name: "child", Match: func(err error) bool { return errors.Is(err, job.ErrAborted) }, Attempts: 2, Wait: job.Fixed(0, 0)}}}
 	mustOK(t, parent.Queue.Enqueue(ctx, db, 1))
 	poll := parent.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, v int) error {
 		if e, _ := job.Current(ctx); e.Attempt == 1 {
@@ -242,7 +243,7 @@ func TestPerformHookPause(t *testing.T) {
 	ctx := t.Context()
 	var finished int
 	r := Runner[int]{Queue: "pages", Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}, AroundPerform: func(ctx context.Context, tx *sqlite.Tx, _ *int, next job.Next) error {
-		if job.Pause(ctx) != job.ErrInvalidStep {
+		if !errors.Is(job.Pause(ctx), job.ErrInvalidStep) {
 			t.Fatal("hook owns continuation")
 		}
 		if err := next(ctx); err != nil {

@@ -13,6 +13,7 @@ import (
 	"testing/fstest"
 	"testing/synctest"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
@@ -222,7 +223,7 @@ func TestFilterPrefix(t *testing.T) {
 			default:
 				status, want = 204, "auth load +outer action -outer"
 			}
-			if err != wantErr || w.Code != status || strings.Join(trace, " ") != want {
+			if !errtree.Exact(err, wantErr) || w.Code != status || strings.Join(trace, " ") != want {
 				t.Fatal(err, w, trace)
 			}
 		})
@@ -341,7 +342,7 @@ func TestFilterFailures(t *testing.T) {
 				func() {
 					defer func() {
 						if got := recover(); got != nil {
-							if !panics || got != fault {
+							if cause, ok := got.(error); !panics || !ok || !errtree.Exact(cause, fault) {
 								t.Fatal(got)
 							}
 							caught = true
@@ -354,7 +355,7 @@ func TestFilterFailures(t *testing.T) {
 				if at == "lookup" {
 					want = []string{"+outer", "-outer"}
 				}
-				if caught != panics || err == nil || at != "status" && at != "nil" && err != fault || !slices.Equal(trace, want) || w.Body.Len() != 0 || len(w.Header()) != 1 || w.Header().Get("X-Outer") != "kept" {
+				if caught != panics || err == nil || at != "status" && at != "nil" && !errtree.Exact(err, fault) || !slices.Equal(trace, want) || w.Body.Len() != 0 || len(w.Header()) != 1 || w.Header().Get("X-Outer") != "kept" {
 					t.Fatal(err, trace, w)
 				}
 			})
@@ -366,7 +367,7 @@ func TestFilterContinuation(t *testing.T) {
 	failure := errors.New("render")
 	cleanup := errors.New("cleanup")
 	inner := func() error { return failure }
-	if err := runAround(func(next func() error) error { _ = next(); return nil }, inner); err != failure {
+	if err := runAround(func(next func() error) error { _ = next(); return nil }, inner); !errtree.Exact(err, failure) {
 		t.Fatal(err)
 	}
 	if err := runAround(func(next func() error) error { _ = next(); return cleanup }, inner); !errors.Is(err, failure) || !errors.Is(err, cleanup) {

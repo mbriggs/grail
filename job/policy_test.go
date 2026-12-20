@@ -414,9 +414,9 @@ print JSON.generate(job.trace)
 	wait := func(n int, _ error) time.Duration { return time.Duration(n) * time.Second }
 	priority := int32(-2)
 	r := Runner[int]{Rules: []Rule[int]{
-		{Discard: true, Match: func(e error) bool { return e == bad }},
-		{Name: "quota", Attempts: Unlimited, Match: func(e error) bool { return e == quota }, Wait: wait},
-		{Name: "network", Attempts: 3, Match: func(e error) bool { return e == network || e == eof }, Wait: wait, Queue: "slow", Priority: &priority, Handle: func(context.Context, pgx.Tx, *int, Stop) error { got = append(got, "exhausted"); return nil }},
+		{Discard: true, Match: func(e error) bool { return errors.Is(e, bad) }},
+		{Name: "quota", Attempts: Unlimited, Match: func(e error) bool { return errors.Is(e, quota) }, Wait: wait},
+		{Name: "network", Attempts: 3, Match: func(e error) bool { return errors.Is(e, network) || errors.Is(e, eof) }, Wait: wait, Queue: "slow", Priority: &priority, Handle: func(context.Context, pgx.Tx, *int, Stop) error { got = append(got, "exhausted"); return nil }},
 	}}
 	c := claim{counts: map[string]int{}}
 	for _, cause := range []error{network, quota, quota, eof, network, bad} {

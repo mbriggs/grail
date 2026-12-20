@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -106,7 +107,7 @@ func TestDirectRoomOwner(t *testing.T) {
 		}
 		return rollback
 	})
-	if err != rollback {
+	if !errtree.Exact(err, rollback) {
 		t.Fatal(err)
 	}
 	if _, err := other.ExecContext(ctx, "BEGIN IMMEDIATE"); err != nil {

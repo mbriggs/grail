@@ -5,6 +5,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 func TestSessionCheckInterval(t *testing.T) {
@@ -24,7 +26,7 @@ func TestSessionCheckInterval(t *testing.T) {
 			if beat == 40 {
 				want = ErrUnauthorized
 			}
-			if err := conn.checkSession(t.Context(), &last); err != want || calls != beat/20 {
+			if err := conn.checkSession(t.Context(), &last); !errtree.Exact(err, want) || calls != beat/20 {
 				t.Fatalf("beat %d: %d checks, error %v", beat, calls, err)
 			}
 		}

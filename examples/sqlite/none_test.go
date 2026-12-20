@@ -6,6 +6,7 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/errtree"
 	record "github.com/mbriggs/grail/record/core"
 	orm "github.com/mbriggs/grail/record/sqlite"
 )
@@ -24,13 +25,13 @@ func TestNoneInventory(t *testing.T) {
 	if rows, err := q.All(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
-	if _, err := q.Last(ctx, nil); err != sql.ErrNoRows {
+	if _, err := q.Last(ctx, nil); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := q.Sole(ctx, nil); err != sql.ErrNoRows {
+	if _, err := q.Sole(ctx, nil); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := q.FindMany(ctx, nil, inv.Products.Key(1)); err != sql.ErrNoRows {
+	if _, err := q.FindMany(ctx, nil, inv.Products.Key(1)); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	if ok, err := q.Contains(ctx, nil, inv.Product{ID: 1}); err != nil || ok {
@@ -42,7 +43,7 @@ func TestNoneInventory(t *testing.T) {
 	if n, err := q.DeleteAll(ctx, nil); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	if _, err := orm.Pick(ctx, nil, p.Name.SelectFrom(q)); err != sql.ErrNoRows {
+	if _, err := orm.Pick(ctx, nil, p.Name.SelectFrom(q)); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	if n, err := orm.Pick(ctx, nil, arel.Sum(q, p.InventoryCount)); err != nil || n != 0 {
@@ -128,7 +129,7 @@ func TestNoneRejectsInvalidScope(t *testing.T) {
 		_, touch := p.TouchWhere(ctx, nil, q)
 		_, counters := p.UpdateCountersWhere(ctx, nil, q, record.Add(p.InventoryCount, 1))
 		for method, err := range map[string]error{"All": all, "Take": take, "Last": last, "FirstN": first, "FindMany": many, "UpdateAll": update, "DeleteAll": del, "TouchWhere": touch, "UpdateCountersWhere": counters} {
-			if err == nil || err == sql.ErrNoRows {
+			if err == nil || errtree.Exact(err, sql.ErrNoRows) {
 				t.Errorf("%s hid invalid scope: %v", method, err)
 			}
 		}
@@ -190,16 +191,16 @@ func TestZeroInventoryPage(t *testing.T) {
 	ctx, db := catalog(t)
 	p := inv.Products
 	q := p.Preload(p.Category).Limit(0)
-	if _, err := q.Take(ctx, nil); err != sql.ErrNoRows {
+	if _, err := q.Take(ctx, nil); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := q.Last(ctx, nil); err != sql.ErrNoRows {
+	if _, err := q.Last(ctx, nil); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := q.First(ctx, nil); err != sql.ErrNoRows {
+	if _, err := q.First(ctx, nil); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := orm.Pick(ctx, nil, p.Name.SelectFrom(q)); err != sql.ErrNoRows {
+	if _, err := orm.Pick(ctx, nil, p.Name.SelectFrom(q)); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	type item struct{ ID int64 }

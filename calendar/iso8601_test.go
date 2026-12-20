@@ -6,6 +6,8 @@ import (
 	"slices"
 	"testing"
 	"time"
+
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 func TestISO8601(t *testing.T) {
@@ -156,7 +158,7 @@ func FuzzISO8601(f *testing.F) {
 		for _, p := range d.parts {
 			i := slices.Index(rank, p.unit)
 			if p.amount%scale != 0 && i < last {
-				if err != errFraction {
+				if !errtree.Exact(err, errFraction) {
 					t.Fatalf("%s reordered a fraction: %s, %v", s, v, err)
 				}
 				return

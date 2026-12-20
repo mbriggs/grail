@@ -13,6 +13,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 type client struct {
@@ -316,7 +317,7 @@ func TestStreams(t *testing.T) {
 					return actioncable.ErrReject
 				})
 			err := streams(ctx, nil)
-			if err == nil || ctx.Err() != nil || failure == "reject" && err != actioncable.ErrReject {
+			if err == nil || ctx.Err() != nil || failure == "reject" && !errtree.Exact(err, actioncable.ErrReject) {
 				t.Fatalf("stream returned %v, parent %v", err, ctx.Err())
 			}
 			select {

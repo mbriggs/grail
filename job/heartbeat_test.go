@@ -199,10 +199,10 @@ func TestLeaseHandoff(t *testing.T) {
 			return errors.New("wrong job")
 		}
 		if err := <-done; !errors.Is(err, ErrClaimLost) {
-			return fmt.Errorf("stale completion: %v", err)
+			return errors.Join(errors.New("stale completion did not report a lost claim"), err)
 		}
 		if err := old.renew(ctx, db); !errors.Is(err, ErrClaimLost) {
-			return fmt.Errorf("stale renewal: %v", err)
+			return errors.Join(errors.New("stale renewal did not report a lost claim"), err)
 		}
 		return nil
 	})

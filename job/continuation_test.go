@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 )
@@ -341,10 +342,10 @@ func TestContinuationErrorPolicy(t *testing.T) {
 			p := ResumePolicy[int]{DisableResumeOnError: tc.disable}
 			err = p.finish(&a, c, false, err)
 			if tc.resume {
-				if err != nil || a.result.wait != 5*time.Second || a.result.cause != cause || a.result.progress == nil {
+				if err != nil || a.result.wait != 5*time.Second || !errtree.Exact(a.result.cause, cause) || a.result.progress == nil {
 					t.Fatal(err, a.result)
 				}
-			} else if err != cause || a.result.progress != nil {
+			} else if !errtree.Exact(err, cause) || a.result.progress != nil {
 				t.Fatal(err, a.result)
 			}
 		})

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -54,7 +55,7 @@ func TestAutomaticPromotions(t *testing.T) {
 						}
 						return 0, end
 					})
-					if err != end || end != nil && len(events) != 1 {
+					if !errtree.Exact(err, end) || end != nil && len(events) != 1 {
 						t.Fatal(err, events)
 					}
 				}

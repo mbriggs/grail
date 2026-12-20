@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
@@ -45,7 +46,7 @@ func TestRailsEncryption(t *testing.T) {
 func TestEncryption(t *testing.T) {
 	k, k2 := bytes.Repeat([]byte{1}, 32), bytes.Repeat([]byte{2}, 32)
 	for _, keys := range [][][]byte{nil, {k[:31]}, {append(bytes.Clone(k), 0)}, {k, k}} {
-		if _, err := NewEncryptor[string]("scope", keys...); err != ErrEncryptionKey {
+		if _, err := NewEncryptor[string]("scope", keys...); !errtree.Exact(err, ErrEncryptionKey) {
 			t.Fatal(err)
 		}
 	}
@@ -66,7 +67,7 @@ func TestEncryption(t *testing.T) {
 	if got, rotated, err := both.DecryptWithRotation(first); err != nil || !rotated || got != text {
 		t.Fatal(got, err)
 	}
-	if _, err := next.Decrypt(first); err != ErrInvalid {
+	if _, err := next.Decrypt(first); !errtree.Exact(err, ErrInvalid) {
 		t.Fatal(err)
 	}
 	for _, write := range []func(string, time.Time) (string, error){both.Encrypt, both.EncryptURL, both.EncryptLegacy} {
@@ -89,14 +90,14 @@ func TestEncryption(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, bad := range []string{past, token[:len(token)-1], token + "\n", token[1:]} {
-			if _, err := both.Decrypt(bad); err != ErrInvalid {
+			if _, err := both.Decrypt(bad); !errtree.Exact(err, ErrInvalid) {
 				t.Fatal("accepted invalid token")
 			}
 		}
 		for i := range token {
 			b := []byte(token)
 			b[i] ^= 1
-			if _, err := both.Decrypt(string(b)); err != ErrInvalid {
+			if _, err := both.Decrypt(string(b)); !errtree.Exact(err, ErrInvalid) {
 				t.Fatalf("mutation at %d", i)
 			}
 		}

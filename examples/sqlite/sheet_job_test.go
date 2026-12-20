@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
@@ -138,7 +139,7 @@ func TestResolveReference(t *testing.T) {
 	temp := errors.New("lookup unavailable")
 	var calls []string
 	r := sqlitejob.Runner[ref]{Queue: q, Resume: &sqlitejob.ResumePolicy[ref]{}, Resolve: func(ctx context.Context, tx *sqlite.Tx, v *ref) error {
-		if job.Pause(ctx) != job.ErrInvalidStep {
+		if !errtree.Exact(job.Pause(ctx), job.ErrInvalidStep) {
 			t.Fatal("resolver owns continuation")
 		}
 		calls = append(calls, "resolve")

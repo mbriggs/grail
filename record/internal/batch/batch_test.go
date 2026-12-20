@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 type item struct {
@@ -81,7 +82,7 @@ func TestCursorErrorsAndBlobSnapshot(t *testing.T) {
 		return nil, nil, failure
 	}
 	err := Run(context.Background(), q, arel.PostgreSQL, &s, Options[item]{Size: 1}, read, func(rows []item) error { clear(rows[0].Body); return nil })
-	if err != failure || fetches != 2 {
+	if !errtree.Exact(err, failure) || fetches != 2 {
 		t.Fatal(fetches, err)
 	}
 }

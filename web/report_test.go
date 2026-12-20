@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -72,7 +73,7 @@ func TestReportErrors(t *testing.T) {
 		t.Fatal(len(events))
 	}
 	for _, e := range events {
-		if e.Handled || e.Err != failure || e.Source != "application.action_dispatch" || len(e.Fields) != 1 || e.Fields["route"] != "GET /invite/{token}" {
+		if e.Handled || !errtree.Exact(e.Err, failure) || e.Source != "application.action_dispatch" || len(e.Fields) != 1 || e.Fields["route"] != "GET /invite/{token}" {
 			t.Fatal(e.Fields)
 		}
 	}
@@ -168,7 +169,7 @@ func TestFailureAfterRollback(t *testing.T) {
 		} {
 			var reports []error
 			ctx := report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { reports = append(reports, e.Err) })
-			if tc.err == context.Canceled {
+			if errtree.Exact(tc.err, context.Canceled) {
 				canceled, cancel := context.WithCancel(ctx)
 				cancel()
 				ctx = canceled
@@ -178,7 +179,7 @@ func TestFailureAfterRollback(t *testing.T) {
 			err := fmt.Errorf("save: %w", joined)
 			Failure(w, r, err)
 			if errors.Is(err, cleanup) {
-				if w.Code != 500 || len(reports) != 1 || reports[0] != err || strings.Contains(w.Body.String(), "private") {
+				if w.Code != 500 || len(reports) != 1 || !errtree.Exact(reports[0], err) || strings.Contains(w.Body.String(), "private") {
 					t.Errorf("%v: status %d, reports %v, body %q", err, w.Code, reports, w.Body)
 				}
 			} else if len(reports) != 0 || tc.status == 0 && w.Body.Len() != 0 || tc.status != 0 && w.Code != tc.status {
@@ -257,7 +258,7 @@ func TestDeliveryFailure(t *testing.T) {
 			if len(w.statuses) != 1 || w.statuses[0] != status || w.body.String() != "do" || w.header.Get("Content-Type") != "text/plain" {
 				t.Errorf("statuses %v body %q headers %v", w.statuses, w.body.String(), w.header)
 			}
-			if tc.cause == context.Canceled {
+			if errtree.Exact(tc.cause, context.Canceled) {
 				if len(reports) != 0 {
 					t.Fatal(reports)
 				}
@@ -286,7 +287,7 @@ func TestWrappedDeliveryFailure(t *testing.T) {
 	}
 	joined := errors.Join(cleanup, fmt.Errorf("send: %w", err))
 	Failure(w, req, joined)
-	if len(w.statuses) != 1 || w.body.String() != "do" || len(reports) != 1 || reports[0] != joined {
+	if len(w.statuses) != 1 || w.body.String() != "do" || len(reports) != 1 || !errtree.Exact(reports[0], joined) {
 		t.Fatal(w, reports)
 	}
 	// The identical cause before commit still permits the ordinary error response.
@@ -424,7 +425,9 @@ func TestFilterReports(t *testing.T) {
 			panics := mode == "panic" || mode == "nested"
 			func() {
 				defer func() {
-					if v := recover(); (panics && v != failure) || (!panics && v != nil) {
+					v := recover()
+					got, _ := v.(error)
+					if (panics && !errtree.Exact(got, failure)) || (!panics && v != nil) {
 						t.Errorf("unexpected panic %v", v)
 					}
 				}()

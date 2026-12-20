@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
@@ -55,7 +56,7 @@ func TestEncryptedCookie(t *testing.T) {
 	check := func(codec *EncryptedCookie[string], scheme, name, value string) {
 		r := httptest.NewRequestWithContext(t.Context(), "GET", scheme+"://store/", nil)
 		r.AddCookie(&http.Cookie{Name: name, Value: value})
-		if got, rotated, err := codec.GetWithRotation(r); err != http.ErrNoCookie || rotated || got != "" {
+		if got, rotated, err := codec.GetWithRotation(r); !errtree.Exact(err, http.ErrNoCookie) || rotated || got != "" {
 			t.Fatal(got, err)
 		}
 	}
@@ -64,7 +65,7 @@ func TestEncryptedCookie(t *testing.T) {
 	check(current, "http", "notice", c.Value)
 	check(other, "https", "__Host-alert", c.Value)
 	w = httptest.NewRecorder()
-	if err := current.Set(w, req, strings.Repeat("x", 4096), time.Time{}); err != ErrCookieOverflow || len(w.Result().Cookies()) != 0 {
+	if err := current.Set(w, req, strings.Repeat("x", 4096), time.Time{}); !errtree.Exact(err, ErrCookieOverflow) || len(w.Result().Cookies()) != 0 {
 		t.Fatal(err)
 	}
 }

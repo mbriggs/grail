@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
@@ -590,7 +591,7 @@ func TestStockJobEvents(t *testing.T) {
 		t.Fatal(kinds)
 	}
 	retry := events[4]
-	if !events[0].InTransaction || !events[1].InTransaction || retry.Cause != offline || retry.Rule != "printer" || retry.RetryQueue != string(Labels) || retry.Attempt != 1 || events[7].Attempt != 2 || events[7].JobID != retry.JobID {
+	if !events[0].InTransaction || !events[1].InTransaction || !errtree.Exact(retry.Cause, offline) || retry.Rule != "printer" || retry.RetryQueue != string(Labels) || retry.Attempt != 1 || events[7].Attempt != 2 || events[7].JobID != retry.JobID {
 		t.Fatal(events)
 	}
 	for _, secret := range append(tokens, offline.Error(), `"product_id"`, `"count":937241`) {

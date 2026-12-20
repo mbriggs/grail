@@ -65,7 +65,7 @@ func replay(t *testing.T, bundle string, log retainedLog) {
 			if id.Topic == "slow" && msg.Position == 1 {
 				n, err := log.Trim(ctx, time.Now().Add(time.Hour), 10)
 				if err != nil || n != 2 {
-					return nil, fmt.Errorf("trimmed %d of 2 messages: %v", n, err)
+					return nil, errors.Join(fmt.Errorf("trimmed %d of 2 messages", n), err)
 				}
 				for _, topic := range []string{"slow", "live"} {
 					if _, err := log.Broadcast(ctx, topic, []byte("after trim")); err != nil {

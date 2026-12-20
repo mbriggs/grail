@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
@@ -71,7 +72,7 @@ func TestDownload(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := (Plan{Source: "slack"}).Download(ctx, "", File{"notes", "https://example.org"}, 7); err != context.Canceled {
+	if _, err := (Plan{Source: "slack"}).Download(ctx, "", File{"notes", "https://example.org"}, 7); !errtree.Exact(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
@@ -121,7 +122,7 @@ func TestBundledAttachment(t *testing.T) {
 			t.Fatalf("%s: %v, %v", ref, f, err)
 		}
 	}
-	if f, err := plan.Download(ctx, "channel.json", File{"notes", "cancel"}, 0); f != nil || err != context.Canceled || rest.Len() != 6 {
+	if f, err := plan.Download(ctx, "channel.json", File{"notes", "cancel"}, 0); f != nil || !errtree.Exact(err, context.Canceled) || rest.Len() != 6 {
 		t.Fatalf("canceled copy: %v, %v, %d bytes left", f, err, rest.Len())
 	}
 }

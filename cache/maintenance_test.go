@@ -151,7 +151,7 @@ func TestMaintenancePolicy(t *testing.T) {
 	if err := m.Run(t.Context(), nil); err == nil {
 		t.Fatal("missing prune accepted")
 	}
-	if err := m.Run(t.Context(), prune); err != failure || calls != 1 {
+	if err := m.Run(t.Context(), prune); !errors.Is(err, failure) || calls != 1 {
 		t.Fatal(err, calls)
 	}
 }

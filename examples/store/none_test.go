@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/arel"
 	inv "github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -15,7 +16,7 @@ func TestEmptyStockScope(t *testing.T) {
 	ctx := t.Context()
 	p := inv.Products
 	q := p.None().Where(p.InventoryCount.Eq(0)).Preload(p.Subscribers)
-	if _, err := q.FindMany(ctx, nil, inv.Products.Key(1)); err != pgx.ErrNoRows {
+	if _, err := q.FindMany(ctx, nil, inv.Products.Key(1)); !errtree.Exact(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
 	if ok, err := q.Limit(1).Contains(ctx, nil, inv.Product{ID: 1}); err != nil || ok {
@@ -94,13 +95,13 @@ func TestZeroStockPage(t *testing.T) {
 	if rows, err := q.All(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
-	if _, err := q.Last(ctx, nil); err != pgx.ErrNoRows {
+	if _, err := q.Last(ctx, nil); !errtree.Exact(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := q.Limit(1).Nth(ctx, nil, 1); err != pgx.ErrNoRows {
+	if _, err := q.Limit(1).Nth(ctx, nil, 1); !errtree.Exact(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := record.Pick(ctx, nil, p.Name.SelectFrom(q)); err != pgx.ErrNoRows {
+	if _, err := record.Pick(ctx, nil, p.Name.SelectFrom(q)); !errtree.Exact(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
 	for _, projection := range []arel.Projection[int64]{
