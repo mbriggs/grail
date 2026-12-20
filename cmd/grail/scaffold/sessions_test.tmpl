@@ -13,11 +13,12 @@ import(
  "golang.org/x/crypto/bcrypt"
  domain "<%.Module%>/<%.Domain%>"
  "<%.Module%>/web"
+ "<%.Module%>/web/controllers"
 )
 
 func init(){resourceSession=signInForTest}
 
-func signInForTest(t *testing.T,db <%template "authDB" .%>) *http.Cookie{
+func signInForTest(t *testing.T,db <%template "authDB" .%>,client *webtest.Session){
  t.Helper()
  ctx:=t.Context()
  const email="customer@example.org"
@@ -26,7 +27,7 @@ func signInForTest(t *testing.T,db <%template "authDB" .%>) *http.Cookie{
  if _,err=domain.Users.Create(ctx,db,domain.Users.EmailAddress.Set(email),domain.Users.PasswordDigest.Set(string(hash)));err!=nil{t.Fatal(err)}
  token,err:=domain.SignIn(ctx,db,email,"test password","")
  if err!=nil{t.Fatal(err)}
- return &http.Cookie{Name:"session_token",Value:token}
+ client.SetSession(controllers.SessionCookie,token)
 }
 
 func TestSessions(t *testing.T){

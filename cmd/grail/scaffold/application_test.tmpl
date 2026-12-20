@@ -1,10 +1,10 @@
 package web_test
 
 import(
- "net/http"
  "testing"
  <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record"<%end%>
+ "github.com/mbriggs/grail/web/webtest"
 )
 
 // The authentication generator supplies a real session for resource tests.
-var resourceSession func(*testing.T,<%template "authDB" .%>) *http.Cookie
+var resourceSession func(*testing.T,<%template "authDB" .%>,*webtest.Session)

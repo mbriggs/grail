@@ -36,7 +36,17 @@ customer.Do(req, 204)
 ```
 
 For other bodies, pass a request built with `httptest.NewRequestWithContext`.
-Use `SetCookie` to replay a saved cookie in a test.
+
+When a test starts with a signed-in customer, call the generated
+`signInForTest(t, db, customer)` in `web_test`. To use a particular customer,
+create a session for them in the application and pass its token to
+`customer.SetSession(controllers.SessionCookie, token)`. The helper uses the
+application’s cookie settings for the test origin and clears the old form
+secret. Fetch a fresh form before submitting it.
+
+`customer.SetSession(controllers.SessionCookie, "")` clears the browser
+cookie. The session still exists in the database. To test revocation, send
+the sign-out request and use `SetCookie` to replay the saved cookie.
 
 Use `Multipart` to send files along with the form’s hidden fields. Repeat
 a file field to check how the application handles ambiguous uploads.

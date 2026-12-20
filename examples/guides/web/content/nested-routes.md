@@ -133,13 +133,13 @@ func TestReadReview(t *testing.T) {
 	client := webtest.New(t, handler, "http://shop.example")
 	path := fmt.Sprintf("/products/%d/reviews/%d", mug.ID, row.ID)
 	client.Get(path, 302)
-	client.SetCookie(signInForTest(t, db))
+	signInForTest(t, db, client)
 	client.Get(fmt.Sprintf("/products/%d/reviews/%d?id=%d", plate.ID, row.ID, mug.ID), 404)
 	for accept, want := range map[string]string{
 		"application/json": `{"comment":"Great handle"}`,
 		"text/plain":       "Great handle",
 	} {
-		req := httptest.NewRequest("GET", path, nil)
+		req := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 		req.Header.Set("Accept", accept)
 		res := client.Do(req, 200)
 		body := res.Body.String()

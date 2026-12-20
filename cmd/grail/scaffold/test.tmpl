@@ -19,7 +19,7 @@ func Test<%.Controller%>(t *testing.T){
  client:=webtest.New(t,handler,"http://shop.example")
  if resourceSession!=nil{
  <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to sign in for resource tests")}<%end%>
- client.SetCookie(resourceSession(t,db))
+ resourceSession(t,db,client)
  }
  const base="/<%.Table%>"
  page:=client.Get(base+"/new",200)

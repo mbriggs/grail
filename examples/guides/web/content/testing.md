@@ -17,6 +17,8 @@ Look for `--- PASS: TestProducts`. Open `web/products_test.go` and follow the re
 3. The server responds with a 303 redirect. The client makes a separate GET request to the address in `Location`.
 4. The test changes the product name to `42`, checks the saved page and deletes the product.
 
+Once you add [authentication](/guides/authentication), the generated test signs in before it opens the form. In your own `web_test` tests, call `signInForTest(t, db, client)` to start with a signed-in user. The helper creates a session in the test database and calls [SetSession](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Session.SetSession) to set the client’s cookie. Open the form **after** signing in so its token belongs to the new session.
+
 ## See the test fail {#limits}
 
 In the SQLite shop, insert the following after the `webtest.AssertText` call that checks for `"42"`. The form already has `_method` set to `PATCH`. On PostgreSQL use just `"501"` in the slice. The generated PostgreSQL integer column has a smaller range.

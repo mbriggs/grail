@@ -584,6 +584,30 @@ The reader also found relative fixture paths. From an empty directory
 failed before setup. All passed with the migrations embedded at boot.
 Both generated shops ran the [same pattern](../../testdb/README.md).
 
+### Sign in for a request test
+
+ONCE’s `SessionTestHelper#sign_in` submits the form. Action Dispatch
+keeps the response cookies. Campfire still exercises that path in login
+tests. A feature test often already has a token from `accounts.SetUp`.
+At 34 test sites we replaced hand-built or copied cookies with
+`client.SetSession(controllers.SessionCookie, token)` or the shared
+`signedIn` helper. The application chooses the user. Its actual cookie
+policy handles the origin, removal and reset of the form secret.
+
+The 24 Campfire test files gained two lines in total, including imports
+and concurrent lint edits. The scaffold templates gained one. The 19
+extra lines in `webtest` add no production work, build step or query.
+Replaying the headers cost 46 allocations (3,056 bytes) per test sign-in
+on arm64, up from 5 (144 bytes) to plant a literal cookie. Importing
+`web` grew the helper’s dependency count from 202 to 257. The isolated
+profile test build already included it and stayed at 409 packages.
+`TestSessionTransition` failed when the helper ignored HTTPS and when
+it kept only the first response cookie.
+
+The same profile test exposed a missing upgrade view when it sent a
+Firefox 114 request. The application and isolated controllers now share
+`NewApplicationController`. The test checks the upgrade page directly.
+
 ## Verification across revisions
 
 At `8c926efc` the [inventory](../../examples/campfire/testdata/inventory.rb)
