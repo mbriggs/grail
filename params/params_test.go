@@ -105,7 +105,7 @@ func TestScalarHistories(t *testing.T) {
 
 func TestRepeatedAndMalformedScalars(t *testing.T) {
 	selection := Permit(name, count, active)
-	for _, body := range []string{"request[name]=x&request[name]=y", "request[count]=32768", "request[name]=%ff", "request[name]=%00", "request[active]=1&request[active]=0", "request[count]=0&request[count]=1", "request[active]=no", "request[count]=", "request[count][]=2"} {
+	for _, body := range []string{"request[name]=x&request[name]=y", "request[count]=32768", "request[name]=%ff", "request[name]=%00", "request[active]=1&request[active]=0", "request[count]=0&request[count]=1", "request[active]=no", "request[count][]=2"} {
 		values, err := url.ParseQuery(body)
 		if err != nil {
 			t.Fatal(err)
@@ -443,5 +443,13 @@ func TestCheckboxPolicy(t *testing.T) {
 	got, err := edit.ApplyJSON(old, map[string]json.RawMessage{"active": []byte("false")})
 	if err != nil || got.Active {
 		t.Fatal(got, err)
+	}
+}
+
+func TestNullableEmptyForm(t *testing.T) {
+	n := int16(3)
+	got, err := Permit(count).Apply(request{Count: &n}, url.Values{"request[count]": {""}})
+	if err != nil || got.Count != nil {
+		t.Fatalf("got %#v, %v", got, err)
 	}
 }

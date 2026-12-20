@@ -201,8 +201,12 @@ func (s Selection[T]) ApplyMultipart(old T, form *multipart.Form) (T, error) {
 	if form == nil {
 		form = &multipart.Form{}
 	}
-	bad := formkey.Alternates(s.root, form.Value, nil)
-	bad = formkey.Alternates(s.root, form.File, bad)
+	names := make([]string, len(s.fields))
+	for i, field := range s.fields {
+		names[i] = field.name
+	}
+	bad := formkey.Alternates(s.root, form.Value, nil, names...)
+	bad = formkey.Alternates(s.root, form.File, bad, names...)
 	return s.cast(old, func(f field[T]) value {
 		v := value{form: form.Value[f.key], files: form.File[f.key], malformed: bad[f.name]}
 		if !s.validCheckbox(f.column, v.form) {
@@ -348,7 +352,8 @@ type scalar interface {
 }
 
 func setNullable[V scalar](dst **V, v value) error {
-	if v.json && bytes.Equal(bytes.TrimSpace(v.raw), []byte("null")) {
+	if (v.json && bytes.Equal(bytes.TrimSpace(v.raw), []byte("null"))) ||
+		(!v.json && len(v.files) == 0 && len(v.form) == 1 && v.form[0] == "") {
 		*dst = nil
 		return nil
 	}
