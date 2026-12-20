@@ -376,18 +376,18 @@ func TestNestedRequestIDs(t *testing.T) {
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
 	ctx := WithObserver(t.Context(), LogEvents(logger))
 	ctx = report.WithSubscriber(ctx, "test", report.Log(logger, "request_id"))
-	outer := beginAttempt(ctx, "outer", claim{id: 1, attempt: 1, environment: []byte(`{"request_id":"origin"}`)})
+	outerCtx, outer := beginAttempt(ctx, "outer", claim{id: 1, attempt: 1, environment: []byte(`{"request_id":"origin"}`)})
 	logs.Reset()
 	child := claim{id: 2, attempt: 1, environment: []byte("{}")}
-	observeClaim(outer.ctx)("inner", child, true, nil)
-	inner := beginAttempt(outer.ctx, "inner", child)
-	report.Send(inner.ctx, errors.New("inner error"), report.Options{})
-	check(t, inner.finish(nil))
+	observeClaim(outerCtx)("inner", child, true, nil)
+	innerCtx, inner := beginAttempt(outerCtx, "inner", child)
+	report.Send(innerCtx, errors.New("inner error"), report.Options{})
+	check(t, inner.finish(innerCtx, nil))
 	if strings.Contains(logs.String(), "origin") {
 		t.Errorf("unrelated claim or report inherited request ID: %s", logs.String())
 	}
 	logs.Reset()
-	check(t, outer.finish(nil))
+	check(t, outer.finish(outerCtx, nil))
 	if !strings.Contains(logs.String(), `"request_id":"origin"`) {
 		t.Fatal("outer request ID was lost")
 	}

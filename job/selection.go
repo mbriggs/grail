@@ -16,7 +16,7 @@ import (
 // Handler binds one queue to its decoder, execution mode and retry rules.
 type Handler struct {
 	err      error
-	tx       func(*attemptResult, pgx.Tx, claim) error
+	tx       func(context.Context, *attemptResult, pgx.Tx, claim) error
 	external func(context.Context, *pgxpool.Pool, claim) error
 	name     string
 	batch    int
@@ -50,8 +50,8 @@ func (r Runner[T]) handler() Handler {
 func (r Runner[T]) HandleTx(fn func(context.Context, pgx.Tx, int64, T) error) Handler {
 	h := r.handler()
 	if fn != nil {
-		h.tx = func(a *attemptResult, tx pgx.Tx, c claim) error {
-			return r.executeTx(a, tx, c, fn)
+		h.tx = func(ctx context.Context, a *attemptResult, tx pgx.Tx, c claim) error {
+			return r.executeTx(ctx, a, tx, c, fn)
 		}
 	}
 	return h
@@ -112,7 +112,8 @@ func Select(pool *pgxpool.Pool, patterns []string, handlers ...Handler) (Poll, e
 	return func(ctx context.Context) (bool, error) {
 		report := observeClaim(ctx)
 		var attempt attemptResult
-		defer attempt.unwind()
+		work := ctx
+		defer func() { attempt.unwind(work) }()
 		for {
 			c := claim{token: rand.Text()}
 			var name string
@@ -133,8 +134,8 @@ func Select(pool *pgxpool.Pool, patterns []string, handlers ...Handler) (Poll, e
 				h = s.handlers[name]
 				if h.tx != nil {
 					report(name, c, true, nil)
-					attempt = beginAttempt(ctx, name, c)
-					return h.tx(&attempt, tx, c)
+					work, attempt = beginAttempt(ctx, name, c)
+					return h.tx(work, &attempt, tx, c)
 				}
 				if h.external == nil {
 					return fmt.Errorf("job: unexpected queue %q", name)
@@ -142,13 +143,13 @@ func Select(pool *pgxpool.Pool, patterns []string, handlers ...Handler) (Poll, e
 				return nil
 			})
 			if err != nil {
-				if attempt.ctx == nil {
+				if attempt.start.IsZero() {
 					if name == "" && len(s.names) == 1 {
 						name = s.names[0]
 					}
 					report(name, claim{}, false, err)
 				}
-				return false, attempt.finish(err)
+				return false, attempt.finish(work, err)
 			}
 			if c.more {
 				continue
@@ -160,7 +161,7 @@ func Select(pool *pgxpool.Pool, patterns []string, handlers ...Handler) (Poll, e
 				report(name, c, false, nil)
 				return true, h.external(ctx, pool, c)
 			}
-			return true, attempt.finish(nil)
+			return true, attempt.finish(work, nil)
 		}
 	}, nil
 }

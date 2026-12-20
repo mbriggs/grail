@@ -34,7 +34,7 @@ func TestWorkerReports(t *testing.T) {
 	got = nil
 	for i := 1; i <= 3; i++ {
 		w.Queues[0] = func(ctx context.Context) (bool, error) {
-			a := beginAttempt(ctx, "mail", claim{id: 1, attempt: i})
+			work, a := beginAttempt(ctx, "mail", claim{id: 1, attempt: i})
 			a.result.cause = sentinel
 			a.result.action = reschedule
 			var storage error
@@ -44,7 +44,7 @@ func TestWorkerReports(t *testing.T) {
 			case 3:
 				storage = errors.New("commit failed")
 			}
-			return true, fmt.Errorf("wrapped: %w", a.finish(storage))
+			return true, fmt.Errorf("wrapped: %w", a.finish(work, storage))
 		}
 		if err := w.Drain(ctx); !errors.Is(err, sentinel) {
 			t.Fatal(err)

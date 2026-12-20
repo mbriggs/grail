@@ -303,9 +303,9 @@ func TestWorkerIdleAfterPollErrors(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		failure := errors.New("handler")
 		finish := func(storage error) error {
-			a := beginAttempt(t.Context(), "test", claim{})
+			work, a := beginAttempt(t.Context(), "test", claim{})
 			a.result = resolution{action: park, cause: failure}
-			return a.finish(storage)
+			return a.finish(work, storage)
 		}
 		recorded := finish(nil)
 		for _, tc := range []struct {

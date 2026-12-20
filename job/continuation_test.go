@@ -41,8 +41,8 @@ func TestStepValidation(t *testing.T) {
 			c, err := loadContinuation([]byte(tc.state))
 			check(t, err)
 			ctx := context.WithValue(t.Context(), continuationKey{}, c)
-			a := attemptResult{ctx: ctx}
-			err = (&ResumePolicy[int]{}).finish(&a, c, false, tc.run(ctx))
+			a := attemptResult{}
+			err = (&ResumePolicy[int]{}).finish(ctx, &a, c, false, tc.run(ctx))
 			if !errors.Is(err, ErrInvalidStep) {
 				t.Fatal(err)
 			}
@@ -338,9 +338,9 @@ func TestContinuationErrorPolicy(t *testing.T) {
 				}
 				return cause
 			})
-			a := attemptResult{ctx: ctx}
+			a := attemptResult{}
 			p := ResumePolicy[int]{DisableResumeOnError: tc.disable}
-			err = p.finish(&a, c, false, err)
+			err = p.finish(ctx, &a, c, false, err)
 			if tc.resume {
 				if err != nil || a.result.wait != 5*time.Second || !errtree.Exact(a.result.cause, cause) || a.result.progress == nil {
 					t.Fatal(err, a.result)
@@ -365,9 +365,9 @@ func TestContinuationCursorlessCheckpoint(t *testing.T) {
 	check(t, err)
 	ctx = context.WithValue(ctx, continuationKey{}, c)
 	err = step.Run(ctx, func() error { return Checkpoint(ctx) })
-	a := attemptResult{ctx: ctx}
+	a := attemptResult{}
 	p := ResumePolicy[int]{}
-	check(t, p.finish(&a, c, false, err))
+	check(t, p.finish(ctx, &a, c, false, err))
 	resumed, err := loadContinuation(a.result.progress)
 	check(t, err)
 	ctx = context.WithValue(ctx, continuationKey{}, resumed)
@@ -377,8 +377,8 @@ func TestContinuationCursorlessCheckpoint(t *testing.T) {
 		t.Fatal("incomplete step was skipped")
 	}
 	// Stopping after the last step should never enqueue an empty attempt.
-	a = attemptResult{ctx: ctx}
-	check(t, p.finish(&a, resumed, false, nil))
+	a = attemptResult{}
+	check(t, p.finish(ctx, &a, resumed, false, nil))
 	if a.result.progress != nil {
 		t.Fatal(a.result)
 	}

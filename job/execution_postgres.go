@@ -105,7 +105,7 @@ func takeTx(ctx context.Context, db pgx.Tx, queue string, batchSize int) (claim,
 var errClaimExpired = errors.New("job: final claim expired")
 
 // Both execution modes enter hooks after decoding and inside panic recovery.
-func (r Runner[T]) perform(attempt *attemptResult, tx pgx.Tx, c claim, handle func(context.Context, T) error) (decoded *T, err error) {
+func (r Runner[T]) perform(ctx context.Context, attempt *attemptResult, tx pgx.Tx, c claim, handle func(context.Context, T) error) (decoded *T, err error) {
 	defer func() {
 		if v := recover(); v != nil {
 			err = fmt.Errorf("job panic: %v\n%s", v, debug.Stack())
@@ -114,7 +114,6 @@ func (r Runner[T]) perform(attempt *attemptResult, tx pgx.Tx, c claim, handle fu
 	if c.defaultAttempt() > maxAttempts {
 		return nil, errClaimExpired
 	}
-	ctx := attempt.ctx
 	if attempt.environmentErr != nil {
 		return nil, attempt.environmentErr
 	}
@@ -161,7 +160,7 @@ func (r Runner[T]) perform(attempt *attemptResult, tx pgx.Tx, c claim, handle fu
 			}
 			return decoded, err
 		}
-		return decoded, r.Resume.finish(attempt, steps, tx != nil, err)
+		return decoded, r.Resume.finish(ctx, attempt, steps, tx != nil, err)
 	}
 	return decoded, err
 }
@@ -326,7 +325,8 @@ func (r Runner[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(cont
 	}
 	report := observeClaim(ctx)
 	var attempt attemptResult
-	defer attempt.unwind()
+	work := ctx
+	defer func() { attempt.unwind(work) }()
 	_, nested := db.(pgx.Tx)
 	for {
 		more := false
@@ -343,15 +343,15 @@ func (r Runner[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(cont
 				return false, nil
 			}
 			report(string(r.Queue), c, true, nil)
-			attempt = beginAttempt(ctx, string(r.Queue), c)
+			work, attempt = beginAttempt(ctx, string(r.Queue), c)
 			attempt.nested = nested
-			return true, r.executeTx(&attempt, tx, c, handle)
+			return true, r.executeTx(work, &attempt, tx, c, handle)
 		})
 		if !more || err != nil {
-			if err != nil && attempt.ctx == nil {
+			if err != nil && attempt.start.IsZero() {
 				report(string(r.Queue), claim{}, nested, err)
 			}
-			return worked, attempt.finish(err)
+			return worked, attempt.finish(work, err)
 		}
 	}
 }
@@ -359,19 +359,18 @@ func (r Runner[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(cont
 // Register before the handler's savepoint transfers any application callbacks.
 func (a *attemptResult) markCommitted() { a.committed = true }
 
-func (r Runner[T]) executeTx(attempt *attemptResult, tx pgx.Tx, c claim, handle func(context.Context, pgx.Tx, int64, T) error) error {
+func (r Runner[T]) executeTx(ctx context.Context, attempt *attemptResult, tx pgx.Tx, c claim, handle func(context.Context, pgx.Tx, int64, T) error) error {
 	if !attempt.nested {
 		if err := record.AfterCommit(tx, attempt.markCommitted); err != nil && !errors.Is(err, record.ErrUnmanagedTransaction) {
 			return err
 		}
 	}
-	ctx := attempt.ctx
 	var decoded *T
 	// The transaction helper rolls back with its own bounded cleanup
 	// context, even when grace expired inside the handler.
 	failure, storage := workSavepoint(ctx, tx, func(work pgx.Tx) error {
 		var err error
-		decoded, err = r.perform(attempt, work, c, func(ctx context.Context, value T) error { return handle(ctx, work, c.id, value) })
+		decoded, err = r.perform(ctx, attempt, work, c, func(ctx context.Context, value T) error { return handle(ctx, work, c.id, value) })
 		return err
 	})
 	if graceInterrupted(ctx, failure) || graceInterrupted(ctx, storage) {
@@ -418,27 +417,26 @@ func (r Runner[T]) PerformOne(ctx context.Context, pool *pgxpool.Pool, handle fu
 }
 
 func (r Runner[T]) execute(ctx context.Context, pool *pgxpool.Pool, c claim, handle func(context.Context, int64, T) error) error {
-	attempt := beginAttempt(ctx, string(r.Queue), c)
-	defer attempt.unwind()
+	work, attempt := beginAttempt(ctx, string(r.Queue), c)
+	defer attempt.unwind(work)
 	var decoded *T
 	var failure error
-	err := c.guard(attempt.ctx, pool, func(work context.Context) {
-		attempt.ctx = work
-		decoded, failure = r.perform(&attempt, nil, c, func(ctx context.Context, value T) error { return handle(ctx, c.id, value) })
+	err := c.guard(work, pool, func(guarded context.Context) {
+		decoded, failure = r.perform(guarded, &attempt, nil, c, func(ctx context.Context, value T) error { return handle(ctx, c.id, value) })
 	})
 	if err != nil {
 		attempt.result.cause = failure
-		return attempt.finish(err)
+		return attempt.finish(work, err)
 	}
-	finish, stop := context.WithTimeout(context.WithoutCancel(attempt.ctx), 5*time.Second)
+	finish, stop := context.WithTimeout(context.WithoutCancel(work), 5*time.Second)
 	defer stop()
 	if graceInterrupted(ctx, failure) {
 		attempt.result.action = interrupted
-		err := c.releaseInterrupted(finish, pool, attempt.result.progress)
-		return attempt.finish(err)
+		err = c.releaseInterrupted(finish, pool, attempt.result.progress)
+		return attempt.finish(work, err)
 	}
 	err = r.finalize(finish, pool, c, decoded, failure, &attempt)
-	return attempt.finish(err)
+	return attempt.finish(work, err)
 }
 
 // Keep the original slot for its configured reservation window.
@@ -516,7 +514,6 @@ func observeClaim(ctx context.Context) func(string, claim, bool, error) {
 type attemptResult struct {
 	progress       *Event
 	environmentErr error
-	ctx            context.Context
 	start          time.Time
 	result         resolution
 	nested         bool
@@ -524,7 +521,7 @@ type attemptResult struct {
 	finished       bool
 }
 
-func beginAttempt(ctx context.Context, queue string, c claim) attemptResult {
+func beginAttempt(ctx context.Context, queue string, c claim) (context.Context, attemptResult) {
 	ctx, err := restoreEnvironment(ctx, c.environment)
 	// Nested queue polls must never operate on the outer handler's steps.
 	if ctx.Value(continuationKey{}) != nil {
@@ -537,41 +534,41 @@ func beginAttempt(ctx context.Context, queue string, c claim) attemptResult {
 	ctx = context.WithValue(ctx, executionKey{}, execution)
 	ctx = jobrun.AttemptContext(ctx, queue, c.id, c.attempt, CurrentEnvironment(ctx).RequestID)
 	observer(ctx).emit(ctx, Event{Kind: Started, Execution: execution})
-	return attemptResult{ctx: ctx, environmentErr: err, start: time.Now()}
+	return ctx, attemptResult{environmentErr: err, start: time.Now()}
 }
 
 // A transaction callback may panic after the database has already committed.
 // Preserve that panic while still recording exactly one outcome and freeing
 // the supervised worker slot.
-func (a *attemptResult) unwind() {
-	if a.ctx == nil || a.finished {
+func (a *attemptResult) unwind(ctx context.Context) {
+	if a.start.IsZero() || a.finished {
 		return
 	}
 	if a.committed {
-		_ = a.finish(nil)
+		_ = a.finish(ctx, nil)
 	} else {
-		_ = a.finish(errors.New("job: attempt exited before acknowledgement"))
+		_ = a.finish(ctx, errors.New("job: attempt exited before acknowledgement"))
 	}
 }
 
-func (a *attemptResult) finish(storage error) error {
-	if a.ctx == nil {
+func (a *attemptResult) finish(ctx context.Context, storage error) error {
+	if a.start.IsZero() {
 		return storage
 	}
-	//nolint:errorlint // Only the exact interruption sentinel may clear a storage error.
-	if storage == errGraceExpired {
+	// Only the exact interruption sentinel may clear a storage error.
+	if errtree.Exact(storage, errGraceExpired) {
 		a.result = resolution{action: interrupted}
 		storage = nil
 	}
 	a.finished = true
-	if r, _ := a.ctx.Value(registrationKey{}).(*registration); r != nil {
+	if r, _ := ctx.Value(registrationKey{}).(*registration); r != nil {
 		r.active.Add(-1)
 	}
 	r := a.result
-	execution, _ := Current(a.ctx)
+	execution, _ := Current(ctx)
 	e := Event{Execution: execution, Duration: time.Since(a.start), Rule: r.rule, InTransaction: a.nested, Cause: r.cause, Err: storage}
 	e.setOutcome(r, storage)
-	ctx := context.WithoutCancel(a.ctx)
+	ctx = context.WithoutCancel(ctx)
 	var err error
 	if e.Kind != Discarded && e.Kind != ResumeScheduled {
 		err = jobrun.Finish(ctx, r.cause, storage, e.Kind == Failed)
@@ -589,8 +586,8 @@ func (a *attemptResult) finish(storage error) error {
 	return err
 }
 
-func (p *ResumePolicy[T]) finish(a *attemptResult, c *continuation, tx bool, err error) error {
-	execution, _ := Current(a.ctx)
+func (p *ResumePolicy[T]) finish(ctx context.Context, a *attemptResult, c *continuation, tx bool, err error) error {
+	execution, _ := Current(ctx)
 	c.Transactional = tx
 	policy := jobrun.Resume{MaxResumptions: p.MaxResumptions, DisableResumeOnError: p.DisableResumeOnError, Wait: p.Wait, Queue: string(p.Queue), Priority: p.Priority}
 	d, err := policy.Resolve(c, execution.Resumptions, err)
