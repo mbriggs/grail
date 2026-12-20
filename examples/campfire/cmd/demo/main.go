@@ -9,7 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
-	"log"
+	"log/slog"
 	random "math/rand/v2"
 	"os"
 	"time"
@@ -25,7 +25,8 @@ import (
 
 func main() {
 	if err := run(context.Background(), os.Args[1:]); err != nil && !errors.Is(err, flag.ErrHelp) {
-		log.Fatal(err)
+		slog.Error("Campfire demo failed", "error", err)
+		os.Exit(1)
 	}
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"log"
 	"log/slog"
 	"net/http"
 	"os"
@@ -25,7 +24,8 @@ import (
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout); err != nil {
-		log.Fatal(err)
+		slog.Error("Stockroom stopped", "error", err)
+		os.Exit(1)
 	}
 }
 

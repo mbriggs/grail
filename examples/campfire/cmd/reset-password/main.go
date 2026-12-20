@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"os"
 	"strings"
 	"unicode/utf8"
@@ -19,7 +19,8 @@ import (
 func main() {
 	ctx := report.WithSubscriber(context.Background(), "log", report.Log(nil))
 	if err := run(ctx, os.Args[1:], os.Stdin); err != nil {
-		log.Fatal(err)
+		slog.Error("Campfire password reset failed", "error", err)
+		os.Exit(1)
 	}
 	fmt.Println("Password has been reset")
 }
