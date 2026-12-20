@@ -103,7 +103,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 		return nil, err
 	}
 	send := func(ctx context.Context, views *mailer.Views[mailBrand, accountMail], account LoginPage, page accountMail, id, to, subject string) error {
-		// The origin passed HTTPSOrigin above. SmallLogoPath escapes its version.
+		// #nosec G203 -- HTTPSOrigin validates the origin and SmallLogoPath escapes its version.
 		brand := mailBrand{Name: account.Name, Logo: template.URL(origin + account.SmallLogoPath())}
 		message, err := views.Render(brand, page, sender.Message(id, to, subject))
 		if err != nil {

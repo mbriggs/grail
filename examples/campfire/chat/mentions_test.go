@@ -8,8 +8,35 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/testdb"
 )
+
+func TestInlineLabels(t *testing.T) {
+	const label = "Kim & 'Max' <\"Lee\">"
+	const escaped = "Kim &amp; &#39;Max&#39; &lt;&#34;Lee&#34;&gt;"
+	file, err := (attachments{}).displayAttachment(richtext.Inline{ID: "file:7", Label: label})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var boost Reaction
+	boost.setText(label)
+	if boost.Body.Text != label || boost.Body.HTML != escaped {
+		t.Fatal(boost.Body)
+	}
+	for _, tc := range []struct {
+		markup string
+		copies int
+	}{
+		{string(file), 1},
+		{string(emojiAttachment("7", label)), 3},
+		{string(mention("7", label, inlineImage{src: "/avatar", title: label}, true)), 3},
+	} {
+		if strings.Count(tc.markup, escaped) != tc.copies || strings.Contains(tc.markup, label) {
+			t.Fatal(tc.markup)
+		}
+	}
+}
 
 func TestSuggestionCasefold(t *testing.T) {
 	ctx := t.Context()

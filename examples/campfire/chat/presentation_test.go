@@ -49,7 +49,7 @@ func TestPresentationReuse(t *testing.T) {
 		t.Fatal("unresolved signed attachment retained")
 	}
 	large := Body{ordinary: true}
-	large.HTML = template.HTML(strings.Repeat("x", (1<<20)+1))
+	large.HTML = escapedText(strings.Repeat("x", (1<<20)+1))
 	if large.Linked() != large.HTML {
 		t.Fatal("large body changed")
 	}

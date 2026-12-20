@@ -360,13 +360,20 @@ func missingAttachment(id string) string {
 	return "@someone"
 }
 
+// escapedText is valid in HTML text and quoted attribute values. Any
+// URL must already be an application path before it is escaped.
+func escapedText(text string) template.HTML {
+	// #nosec G203 -- Convert only the result of html/template escaping.
+	return template.HTML(template.HTMLEscapeString(text))
+}
+
 func emojiImageTag(id, label string) template.HTML {
-	alt := template.HTMLEscapeString(label)
-	return template.HTML(`<img class="custom-emoji" src="` + paths.EmojisPath + `/` + template.HTMLEscapeString(id) + `" alt="` + alt + `" title="` + alt + `" loading="lazy">`)
+	alt := escapedText(label)
+	return `<img class="custom-emoji" src="` + paths.EmojisPath + `/` + escapedText(id) + `" alt="` + alt + `" title="` + alt + `" loading="lazy">`
 }
 
 func emojiAttachment(number, label string) template.HTML {
-	return emojiImageTag(number, label) + template.HTML(`<span class="for-screen-reader" aria-hidden="true">`+template.HTMLEscapeString(label)+`</span>`)
+	return emojiImageTag(number, label) + `<span class="for-screen-reader" aria-hidden="true">` + escapedText(label) + `</span>`
 }
 
 func (s Suggestion) Attachment() template.HTML {
@@ -375,19 +382,19 @@ func (s Suggestion) Attachment() template.HTML {
 
 type inlineImage struct{ src, title string }
 
-func mention(id, label string, avatar inlineImage, link bool) template.HTML {
-	id, label = template.HTMLEscapeString(id), template.HTMLEscapeString(label)
-	image := `<img src="` + template.HTMLEscapeString(avatar.src) + `" alt="" width="18" height="18">`
+func mention(number, name string, avatar inlineImage, link bool) template.HTML {
+	id, label := escapedText(number), escapedText(name)
+	image := `<img src="` + escapedText(avatar.src) + `" alt="" width="18" height="18">`
 	if link {
-		image = `<a href="` + paths.UsersPath + "/" + id + `" title="` + template.HTMLEscapeString(avatar.title) + `" aria-label="Profile of ` + label + `">` + image + `</a>`
+		image = `<a href="` + paths.UsersPath + "/" + id + `" title="` + escapedText(avatar.title) + `" aria-label="Profile of ` + label + `">` + image + `</a>`
 	}
-	return template.HTML(`<span class="mention" data-mention="` + id + `">` + image + label + `</span>`)
+	return `<span class="mention" data-mention="` + id + `">` + image + label + `</span>`
 }
 
 func (b messageBody) editable() (richtext.Content, error) {
 	return b.doc.EditorWith(b.labels, "@someone", func(id, label string) (string, template.HTML, error) {
 		if strings.HasPrefix(id, "file:") {
-			return "application/vnd.campfire.file", template.HTML(template.HTMLEscapeString(label)), nil
+			return "application/vnd.campfire.file", escapedText(label), nil
 		}
 		if card, ok := b.cards[id]; ok {
 			return opengraph.ContentType, card.HTML(), nil
@@ -405,8 +412,8 @@ func (a attachments) displayAttachment(ref richtext.Inline) (template.HTML, erro
 	}
 	id, label := ref.ID, ref.Label
 	if strings.HasPrefix(id, "file:") {
-		return template.HTML(`<span class="attachment__name">` + template.HTMLEscapeString(label) +
-			`</span> <span class="attachment__size">` + storage.HumanSize(a.fileSizes[id]) + `</span>`), nil
+		return `<span class="attachment__name">` + escapedText(label) +
+			`</span> <span class="attachment__size">` + escapedText(storage.HumanSize(a.fileSizes[id])) + `</span>`, nil
 	}
 	if card, ok := a.previews[id]; ok {
 		if ref.InLink {

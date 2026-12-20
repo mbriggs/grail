@@ -4,7 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"html/template"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -24,7 +23,7 @@ type Reaction struct {
 
 func (r *Reaction) setText(text string) {
 	r.Body.Text = text
-	r.Body.HTML = template.HTML(template.HTMLEscapeString(text))
+	r.Body.HTML = escapedText(text)
 }
 
 // BoostTarget identifies a boost from its shallow URL. Each write transaction
