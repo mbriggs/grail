@@ -37,9 +37,9 @@ func FormPages[C, T, I any, P formController[C]](dir string, find func(P, contex
 
 // ResourceForms shares typed pages between initial display and rejected writes.
 type ResourceForms[P controller, T any] struct {
-	New, Edit PageAction[P, Form[T]]
 	find      func(P, context.Context, int64) (T, error)
 	conflict  error
+	New, Edit PageAction[P, Form[T]]
 }
 
 // Invalid redisplays submitted values. Recheck access to an existing record
