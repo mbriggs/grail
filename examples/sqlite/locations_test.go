@@ -2,6 +2,7 @@ package sqlite
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -101,7 +102,19 @@ func TestSparseLocations(t *testing.T) {
 		}
 		c.post(v, 409)
 	}
+	// A form issued before the JSON v2 upgrade must keep its slot identity.
+	const aisle = "<A>&\u2028\u2029"
+	if _, err := db.ExecContext(ctx, "UPDATE placements SET aisle=? WHERE id=1", aisle); err != nil {
+		t.Fatal(err)
+	}
+	old, err := json.Marshal([]string{"CA", "A", aisle})
+	if err != nil {
+		t.Fatal(err)
+	}
 	v := c.get()
+	if got, want := v.Get(placementKey(0, "original")), fmt.Sprintf("%x", sha256.Sum256(old)); got != want {
+		t.Fatalf("slot hash changed from %s to %s", want, got)
+	}
 	// Warehouse order can change without touching this product.
 	if _, err := db.ExecContext(ctx, "INSERT INTO warehouses VALUES ('AU','D')"); err != nil {
 		t.Fatal(err)
@@ -123,7 +136,7 @@ func TestSparseLocations(t *testing.T) {
 	c.post(v, 303)
 	c.post(v, 409)
 	var state string
-	err := db.QueryRowContext(ctx, `SELECT group_concat(region||warehouse_code||':'||aisle,',' ORDER BY id) FROM placements`).Scan(&state)
+	err = db.QueryRowContext(ctx, `SELECT group_concat(region||warehouse_code||':'||aisle,',' ORDER BY id) FROM placements`).Scan(&state)
 	if err != nil || state != "caA:new,USB:1,CAA:2" {
 		t.Fatal(state, err)
 	}

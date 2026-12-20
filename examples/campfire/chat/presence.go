@@ -3,7 +3,7 @@ package chat
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/v2"
 	"time"
 
 	"github.com/mbriggs/grail/cable"

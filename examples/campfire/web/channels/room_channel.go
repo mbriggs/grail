@@ -3,7 +3,8 @@ package channels
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -11,7 +12,7 @@ import (
 )
 
 func inRoom(subscribe func(context.Context, int64) (actioncable.Channel, error)) actioncable.Subscribe {
-	return func(ctx context.Context, raw json.RawMessage) (actioncable.Channel, error) {
+	return func(ctx context.Context, raw jsontext.Value) (actioncable.Channel, error) {
 		var params struct {
 			Room int64 `json:"room_id"`
 		}
@@ -34,7 +35,7 @@ func roomError(err error) error {
 }
 
 func (c connection) action(run func(context.Context, *sql.DB) error) actioncable.Action {
-	return func(ctx context.Context, _ json.RawMessage) (any, error) {
+	return func(ctx context.Context, _ jsontext.Value) (any, error) {
 		return nil, roomError(run(ctx, c.db))
 	}
 }

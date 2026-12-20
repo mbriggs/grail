@@ -1,7 +1,8 @@
 package imports
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"strings"
 	"time"
 )
@@ -17,7 +18,7 @@ func (u discordUser) person() Person {
 
 type discordMessage struct {
 	ID, Timestamp, Content string
-	Type                   json.RawMessage
+	Type                   jsontext.Value
 	Author                 discordUser
 	Mentions               []discordUser
 	Reference              struct{ MessageID string }

@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -55,8 +54,12 @@ func (e photoEditor) reserveRemote(w http.ResponseWriter, r *http.Request, edit 
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(map[string]any{"signed_id": token, "verify": true, "direct_upload": map[string]any{"url": url, "headers": headers}}); err != nil {
+	response := web.RenderJSON(map[string]any{
+		"signed_id":     token,
+		"verify":        true,
+		"direct_upload": map[string]any{"url": url, "headers": headers},
+	}, http.StatusOK)
+	if err := response(w); err != nil {
 		report.Send(ctx, err, report.Options{Source: "photo.reservation", Unhandled: true})
 	}
 }

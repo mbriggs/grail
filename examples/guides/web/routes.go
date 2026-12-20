@@ -2,7 +2,7 @@ package web
 
 import (
 	"embed"
-	"encoding/json"
+	"encoding/json/v2"
 	"encoding/xml"
 	"fmt"
 	"io/fs"

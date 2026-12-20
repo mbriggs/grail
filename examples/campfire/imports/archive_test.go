@@ -104,6 +104,10 @@ func TestDiscovery(t *testing.T) {
 
 func TestArchiveBounds(t *testing.T) {
 	const raw = `{"channel":{"id":"1"},"messages":[]}`
+	const duplicate = `{"channel":{"id":"1","id":"2"},"messages":[]}`
+	if _, err := inspect([]byte(duplicate)); !errors.Is(err, ErrUnreadable) {
+		t.Fatalf("ambiguous channel accepted: %v", err)
+	}
 	damaged := bundle(t, "one.json", raw)
 	damaged[bytes.Index(damaged, []byte(raw))+1] ^= 1
 	for _, b := range [][]byte{damaged, []byte("PK\x03\x04bad"), []byte("{}"), []byte(strings.Repeat(" ", headSize) + raw), bundle(t, "users.json", "[]", "channels.json", "{"), bundle(t, "one.json", raw, "one.json", raw)} {

@@ -3,7 +3,7 @@ package chat
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/v2"
 	"strconv"
 
 	"github.com/mbriggs/grail/cable"
@@ -25,7 +25,7 @@ func NotifyTyping(ctx context.Context, db *sql.DB, session *accounts.RoomSession
 		if typing {
 			action = "start"
 		}
-		payload, err := json.Marshal(map[string]any{"action": action, "user": map[string]any{"id": session.UserID, "name": name}})
+		payload, err := json.Marshal(map[string]any{"action": action, "user": map[string]any{"id": session.UserID, "name": name}}, json.Deterministic(true))
 		if err != nil {
 			return err
 		}

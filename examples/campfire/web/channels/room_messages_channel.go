@@ -2,13 +2,14 @@ package channels
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 )
 
-func (c connection) roomMessagesChannel(ctx context.Context, raw json.RawMessage) (actioncable.Channel, error) {
+func (c connection) roomMessagesChannel(ctx context.Context, raw jsontext.Value) (actioncable.Channel, error) {
 	var params struct {
 		Name string `json:"signed_stream_name"`
 	}

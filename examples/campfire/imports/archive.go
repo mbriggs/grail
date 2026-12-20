@@ -3,7 +3,7 @@ package imports
 
 import (
 	"archive/zip"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -129,7 +129,8 @@ func (a archive) decode(name string, dest any) error {
 	if err != nil {
 		return fmt.Errorf("%s: %w", name, err)
 	}
-	if json.Unmarshal(b, dest) != nil {
+	// Slack and Discord export a mix of snake_case and camelCase field names.
+	if json.Unmarshal(b, dest, json.MatchCaseInsensitiveNames(true)) != nil {
 		return fmt.Errorf("%s: %w", name, ErrUnreadable)
 	}
 	return nil

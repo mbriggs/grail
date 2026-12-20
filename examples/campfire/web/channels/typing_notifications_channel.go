@@ -3,7 +3,7 @@ package channels
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
 
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/examples/campfire/chat"
@@ -11,7 +11,7 @@ import (
 
 func (c connection) typingNotificationsChannel(ctx context.Context, room int64) (actioncable.Channel, error) {
 	session := c.roomSession(room)
-	ch, err := actioncable.Forward[json.RawMessage](ctx, c.listener, chat.TypingTopic(room), c.roomAccess(session))
+	ch, err := actioncable.Forward[jsontext.Value](ctx, c.listener, chat.TypingTopic(room), c.roomAccess(session))
 	if err != nil {
 		return actioncable.Channel{}, err
 	}

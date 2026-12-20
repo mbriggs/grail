@@ -5,7 +5,8 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"embed"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"net/http"
@@ -16,7 +17,7 @@ import (
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/record/sqlite"
-
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -120,9 +121,9 @@ func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 			return
 		case errors.As(err, &issues):
 			if format == web.JSON {
-				w.Header().Set("Content-Type", web.JSON)
-				w.WriteHeader(422)
-				json.NewEncoder(w).Encode(issues)
+				if writeErr := web.RenderJSON(issues, http.StatusUnprocessableEntity)(w); writeErr != nil {
+					report.Send(ctx, writeErr, report.Options{Source: "stock.locations", Unhandled: true})
+				}
 				return
 			}
 			status = 422
@@ -170,7 +171,11 @@ func (page *locationPage) load(ctx context.Context, db sqlite.DB, id int64) (inv
 		row.Scope = fmt.Sprintf("product[placements_attributes][%d]", len(page.Rows))
 		// Imports can move a placement without touching Product.LockVersion.
 		// Compare the displayed slot as well as its ID under the writer lock.
-		data, _ := json.Marshal([]string{row.Region, row.Code, row.Aisle})
+		// Preserve hashes on forms rendered before the JSON v2 upgrade.
+		data, encodeErr := json.Marshal([]string{row.Region, row.Code, row.Aisle}, jsontext.EscapeForHTML(true), jsontext.EscapeForJS(true))
+		if encodeErr != nil {
+			return p, encodeErr
+		}
 		row.Original = fmt.Sprintf("%x", sha256.Sum256(data))
 		page.Rows = append(page.Rows, row)
 	}

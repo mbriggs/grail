@@ -3,7 +3,8 @@ package imports
 import (
 	"bytes"
 	"cmp"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"io"
 	"path"
 	"regexp"
@@ -110,27 +111,25 @@ type channel struct{ ID, Name, Type, CategoryID string }
 // Stop at the top-level messages array. The preview can end mid-message.
 func channelHeader(head []byte) (channel, bool) {
 	var c channel
-	d := json.NewDecoder(bytes.NewReader(head))
-	if tok, _ := d.Token(); tok != json.Delim('{') {
+	d := jsontext.NewDecoder(bytes.NewReader(head))
+	if tok, err := d.ReadToken(); err != nil || tok.Kind() != '{' {
 		return c, false
 	}
-	for d.More() {
-		key, err := d.Token()
-		if err != nil {
+	for {
+		key, err := d.ReadToken()
+		if err != nil || key.Kind() != '"' {
 			return c, false
 		}
-		switch key {
+		switch key.String() {
 		case "channel":
-			err = d.Decode(&c)
+			err = json.UnmarshalDecode(d, &c, json.MatchCaseInsensitiveNames(true))
 		case "messages":
-			tok, err := d.Token()
-			return c, err == nil && tok == json.Delim('[') && c.ID != ""
+			return c, c.ID != "" && d.PeekKind() == '['
 		default:
-			err = d.Decode(new(json.RawMessage))
+			err = d.SkipValue()
 		}
 		if err != nil {
 			return c, false
 		}
 	}
-	return c, false
 }

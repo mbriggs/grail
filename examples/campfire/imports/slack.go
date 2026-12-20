@@ -3,7 +3,7 @@ package imports
 import (
 	"cmp"
 	_ "embed"
-	"encoding/json"
+	"encoding/json/v2"
 	"strconv"
 	"strings"
 	"time"
