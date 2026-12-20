@@ -22,38 +22,40 @@ type BotPage struct {
 	More  bool
 }
 
-const botHistoryFields = `SELECT m.id,m.created_at,m.body,coalesce(f.filename,''),u.id,u.name,u.role,` + accounts.AvatarFields + `
- FROM messages m JOIN users u ON u.id=m.creator_id
- LEFT JOIN message_files f ON f.message_id=m.id` + historyMembership
+type botPostRow struct {
+	Version                    *int64
+	Body, Filename, Name, Role string
+	Secret                     []byte
+	ID, CreatedAt, CreatorID   int64
+}
+
+func (h History) botWindow(ctx context.Context, db sqlite.DB) ([]botPostRow, error) {
+	const size = HistoryPageSize + 1
+	switch {
+	case h.After != 0:
+		return afterBotPosts(ctx, db, h.Viewer, h.Room, h.After, size)
+	case h.Before != 0:
+		return beforeBotPosts(ctx, db, h.Viewer, h.Room, h.Before, size)
+	default:
+		return latestBotPosts(ctx, db, h.Viewer, h.Room, size)
+	}
+}
 
 // BotPage reads posts in the same snapshot as RoomFor.
 func (h History) BotPage(ctx context.Context, db sqlite.DB) (BotPage, error) {
-	query, args := h.window(botHistoryFields, HistoryPageSize+1)
-	var page BotPage
-	var sources []string
-
-	var p BotPost
-	var stamp int64
-	var source string
-	var avatar accounts.AvatarLink
-	dest := []any{&p.ID, &stamp, &source, &p.Body.Text, &p.CreatorID, &p.Name, &p.Role, &avatar.Secret, &avatar.Version}
-	err := sqlite.ForEach(ctx, db, query, args, dest, func() error {
-		if len(page.Posts) == HistoryPageSize {
-			page.More = true
-			return nil
-		}
-		p.CreatedAt = time.UnixMicro(stamp).UTC()
-		path, err := avatar.Path(p.CreatorID, p.Name)
-		if err != nil {
-			return err
-		}
-		p.Avatar = path
-		page.Posts = append(page.Posts, p)
-		sources = append(sources, source)
-		return nil
-	})
+	rows, err := h.botWindow(ctx, db)
 	if err != nil {
 		return BotPage{}, err
+	}
+	page := BotPage{More: len(rows) > HistoryPageSize}
+	var sources []string
+	for _, row := range rows[:min(len(rows), HistoryPageSize)] {
+		path, pathErr := accounts.NewAvatarLink(row.Secret, row.Version).Path(row.CreatorID, row.Name)
+		if pathErr != nil {
+			return BotPage{}, pathErr
+		}
+		page.Posts = append(page.Posts, BotPost{ID: row.ID, CreatorID: row.CreatorID, Name: row.Name, Role: row.Role, Avatar: path, CreatedAt: time.UnixMicro(row.CreatedAt).UTC(), Body: Body{Text: row.Filename}})
+		sources = append(sources, row.Body)
 	}
 	if len(page.Posts) == 0 && (h.Before != 0 || h.After != 0) {
 		return BotPage{}, h.checkCursor(ctx, db)

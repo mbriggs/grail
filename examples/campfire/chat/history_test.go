@@ -17,7 +17,10 @@ import (
 
 func TestPermalinkPlan(t *testing.T) {
 	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
-	got := testdb.SQLitePlan(t, db, around, 1, 1, "[99999,10000]", HistoryPageSize)
+	got := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
+		_, err := aroundPosts(t.Context(), reader, 1, 1, []int64{99999, 10000}, HistoryPageSize)
+		return err
+	})
 	if !strings.Contains(got, "SEARCH m USING INTEGER PRIMARY KEY") ||
 		strings.Count(got, "messages_room (room_id=? AND created_at") != 2 {
 		t.Fatalf("want two time ranges and primary key lookups:\n%s", got)

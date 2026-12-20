@@ -48,14 +48,19 @@ type notification struct {
 	} `json:"options"`
 }
 
-type destination struct {
-	accounts.PushSubscription
-	badge int
+type pushDevice struct {
+	Endpoint, P256dhKey, AuthKey string
+	ID, UserID, UpdatedAt        int64
+	Badge                        int
+}
+
+func (d pushDevice) subscription() accounts.PushSubscription {
+	return accounts.PushSubscription{ID: d.ID, UserID: d.UserID, Endpoint: d.Endpoint, P256dhKey: d.P256dhKey, AuthKey: d.AuthKey, UpdatedAt: d.UpdatedAt}
 }
 
 type pushBatch struct {
 	notice  notification
-	devices []destination
+	devices []pushDevice
 }
 
 // Select only devices we can send to concurrently. A device waiting behind
@@ -71,17 +76,14 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after pushCurs
 		return j.test(ctx, db)
 	}
 	var batch pushBatch
-	var m Message
-	var author, room, kind, filename string
-	err := sqlite.ScanRow(ctx, db, `SELECT m.body,m.created_at,m.room_id,m.creator_id,u.name,r.name,r.type,coalesce(f.filename,'')
- FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id JOIN rooms r ON r.id=m.room_id WHERE m.id=?`, []any{j.Message},
-		&m.Body, &m.CreatedAt, &m.RoomID, &m.CreatorID, &author, &room, &kind, &filename)
+	row, err := pushMessage(ctx, db, j.Message)
 	if errors.Is(err, sql.ErrNoRows) {
 		return batch, nil
 	}
 	if err != nil {
 		return batch, err
 	}
+	m := Message{RoomID: row.RoomID, CreatorID: row.CreatorID, CreatedAt: row.CreatedAt, Body: row.Body}
 	resolved, err := resolveBody(ctx, db, m.RoomID, m.Body)
 	if err != nil {
 		return batch, err
@@ -97,12 +99,12 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after pushCurs
 	// Three fields of 200 runes fit one push record even when JSON
 	// escapes every rune as six bytes. Keep the limits independent so a
 	// long name cannot crowd out the message.
-	text = richtext.Truncate(plainTextBody(text, filename), 200, "…")
-	author = richtext.Truncate(author, 200, "…")
+	text = richtext.Truncate(plainTextBody(text, row.Filename), 200, "…")
+	author := richtext.Truncate(row.Author, 200, "…")
 	n := &batch.notice
 	n.Title, n.Options.Body = author, text
-	if kind != Direct {
-		n.Title, n.Options.Body = richtext.Truncate(room, 200, "…"), author+": "+text
+	if row.Kind != Direct {
+		n.Title, n.Options.Body = richtext.Truncate(row.Room, 200, "…"), author+": "+text
 	}
 	n.Options.Icon = paths.LogoPath
 	data := &n.Options.Data
@@ -113,29 +115,9 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after pushCurs
 
 // Seek by room membership first. Ordering by device alone would sort
 // the whole room again for every page.
-const roomDevices = ` JOIN memberships m ON m.user_id=p.user_id AND m.room_id=?
- WHERE (m.user_id,p.id)>(?,?) AND p.user_id<>?
- AND (m.involvement='everything' OR (m.involvement='mentions' AND p.user_id IN (SELECT value FROM json_each(?))))
- AND NOT EXISTS (SELECT 1 FROM room_presences v
- WHERE v.room_id=m.room_id AND v.user_id=m.user_id AND v.present_until>=? AND v.expires_at>?)
- ORDER BY m.user_id,p.id LIMIT ?`
-
-func (m Message) destinations(ctx context.Context, db sqlite.DB, after pushCursor, mentions []string) ([]destination, error) {
+func (m Message) destinations(ctx context.Context, db sqlite.DB, after pushCursor, mentions []string) ([]pushDevice, error) {
 	now := time.Now()
-	return destinations(ctx, db, roomDevices, m.RoomID, after.user, after.device, m.CreatorID, sqlite.JSON(mentions), now.UnixMicro(), now.Unix(), pushConcurrency)
-}
-
-const deviceBadges = `SELECT p.id,p.user_id,p.endpoint,p.p256dh_key,p.auth_key,p.updated_at,
- (SELECT count(*) FROM memberships WHERE user_id=p.user_id AND unread_at IS NOT NULL)
- FROM active_push_devices p
-`
-
-func destinations(ctx context.Context, db sqlite.DB, where string, args ...any) ([]destination, error) {
-	return sqlite.Collect(ctx, db, deviceBadges+where, args, func(row sqlite.Row) (destination, error) {
-		var d destination
-		err := row.Scan(&d.ID, &d.UserID, &d.Endpoint, &d.P256dhKey, &d.AuthKey, &d.UpdatedAt, &d.badge)
-		return d, err
-	})
+	return roomDevices(ctx, db, m.RoomID, after.user, after.device, m.CreatorID, mentions, now.UnixMicro(), now.Unix(), pushConcurrency)
 }
 
 type pushDelivery func(context.Context, accounts.PushSubscription, []byte) error
@@ -166,7 +148,7 @@ func PushMessages(db *sql.DB, deliver pushDelivery) job.Poll {
 // Each device runs outside the queue worker's panic handler. Report its
 // failure independently so a retry won't duplicate successful deliveries.
 // Only worker cancellation should release the job for another attempt.
-func (deliver pushDelivery) attempt(ctx context.Context, db *sql.DB, d destination, n notification) (err error) {
+func (deliver pushDelivery) attempt(ctx context.Context, db *sql.DB, d pushDevice, n notification) (err error) {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -187,15 +169,15 @@ func (deliver pushDelivery) attempt(ctx context.Context, db *sql.DB, d destinati
 	return nil
 }
 
-func (deliver pushDelivery) send(ctx context.Context, db *sql.DB, d destination, n notification) error {
-	n.Options.Data.Badge = d.badge
+func (deliver pushDelivery) send(ctx context.Context, db *sql.DB, d pushDevice, n notification) error {
+	n.Options.Data.Badge = d.Badge
 	payload, err := json.Marshal(n)
 	if err != nil {
 		return err
 	}
-	err = deliver(ctx, d.PushSubscription, payload)
+	err = deliver(ctx, d.subscription(), payload)
 	if errors.Is(err, webpush.ErrExpired) {
-		return d.Expire(ctx, db)
+		return d.subscription().Expire(ctx, db)
 	}
 	return err
 }
@@ -213,7 +195,7 @@ func TestNotification(ctx context.Context, db *sql.DB, user, device int64) error
 
 func (j pushJob) test(ctx context.Context, db sqlite.DB) (pushBatch, error) {
 	var b pushBatch
-	devices, err := destinations(ctx, db, `WHERE p.id=? AND p.user_id=?`, j.Device, j.User)
+	devices, err := testDevices(ctx, db, j.Device, j.User)
 	if err != nil {
 		return b, err
 	}

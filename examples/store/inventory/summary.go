@@ -7,9 +7,14 @@ import (
 	"github.com/mbriggs/grail/record"
 )
 
-type ProductSummary = ListProductSummariesRow
+type ProductSummary struct {
+	ID              int64
+	Name            string
+	InventoryCount  int32
+	SubscriberCount int64
+}
 
 // ProductSummaries includes products with no subscribers and treats search as literal text.
 func ProductSummaries(ctx context.Context, db record.DB, search string) ([]ProductSummary, error) {
-	return ListProductSummaries(ctx, db, "%"+arel.EscapeLike(search)+"%")
+	return listProductSummaries(ctx, db, "%"+arel.EscapeLike(search)+"%")
 }

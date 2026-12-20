@@ -26,14 +26,13 @@ func PrepareAvatar(ctx context.Context, data []byte) ([]byte, error) {
 	return webp.Thumbnail(ctx, data, 512, 512)
 }
 
-// AvatarFields projects the two AvatarLink fields for the user aliased as u.
-// Fetch only the version, even when a room shows hundreds of portraits.
-const AvatarFields = `(SELECT secret FROM mention_keys WHERE account_id=1),
- (SELECT version FROM avatars WHERE user_id=u.id)`
-
 type AvatarLink struct {
 	Secret  []byte
-	Version sql.NullInt64
+	Version *int64
+}
+
+func NewAvatarLink(secret []byte, version *int64) AvatarLink {
+	return AvatarLink{Secret: secret, Version: version}
 }
 
 func (a AvatarLink) Path(id int64, name string) (string, error) {
@@ -52,13 +51,13 @@ func NewAvatarPaths(key []byte) (AvatarPaths, error) {
 	return AvatarPaths{v}, err
 }
 
-func (p AvatarPaths) Path(id int64, name string, version sql.NullInt64) (string, error) {
+func (p AvatarPaths) Path(id int64, name string, version *int64) (string, error) {
 	token, err := p.verifier.SignURL(id, time.Time{})
 	if err != nil {
 		return "", err
 	}
-	if version.Valid {
-		return fmt.Sprintf("%s?v=p%x", paths.AvatarPath(token), version.Int64), nil
+	if version != nil {
+		return fmt.Sprintf("%s?v=p%x", paths.AvatarPath(token), *version), nil
 	}
 	return fmt.Sprintf("%s?v=i%x", paths.AvatarPath(token), crc32.ChecksumIEEE([]byte(name))), nil
 }
@@ -83,10 +82,7 @@ func PortraitFor(ctx context.Context, db sqlite.DB, token string) (Portrait, err
 	if err != nil {
 		return Portrait{}, sql.ErrNoRows
 	}
-	p := Portrait{ID: id}
-	err = sqlite.ScanRow(ctx, db, `SELECT u.name,u.role='bot',a.data FROM users u
- LEFT JOIN avatars a ON a.user_id=u.id WHERE u.id=?`, []any{id}, &p.Name, &p.Bot, &p.Data)
-	return p, err
+	return readPortrait(ctx, db, id)
 }
 
 func SigningSecret(ctx context.Context, db sqlite.DB) ([]byte, error) {

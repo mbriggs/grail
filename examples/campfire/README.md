@@ -228,7 +228,9 @@ the same ID twice. The local file outbox replaces the matching file.
 
 [Accounts](accounts) owns identities, sessions, credentials and registered
 devices. [Chat](chat) owns rooms, membership and messages. Assign each
-table to one package in [grail.json](grail.json). SQLite enforces foreign
+table or view to a records package or to `sql_only` in [grail.json](grail.json).
+The latter lets checked queries use the database object without generating a Go relation.
+SQLite enforces foreign
 keys between packages. For example, [room access](chat/rooms.go) joins
 memberships to active users in one query. Banning a user preserves the
 membership and immediately denies access.

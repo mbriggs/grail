@@ -4,8 +4,6 @@ import (
 	"context"
 	"database/sql"
 	"strings"
-
-	"github.com/mbriggs/grail/record/sqlite"
 )
 
 type Person struct {
@@ -26,13 +24,6 @@ func UserTitle(name, bio string) string {
 	return name + " – " + bio
 }
 
-// A request can lose privileges after authentication, but cannot gain them.
-const directoryFrom = `
- FROM users u JOIN (
-   SELECT id, ? AND role='administrator' AS admin FROM users WHERE id=? AND status='active'
- ) viewer ON true`
-const directoryMember = `u.role<>'bot' AND (u.status='active' OR (u.status='banned' AND viewer.admin))`
-
 type PeoplePage struct {
 	Admins, Members []Person
 	Page, Next      int64
@@ -42,28 +33,14 @@ func (v Viewer) People(ctx context.Context, db *sql.DB, page int32, includeAdmin
 	const size = 500
 	// Count only members towards the page size. Read both groups from one
 	// snapshot so a concurrent role change cannot duplicate or hide a user.
-	const query = `WITH visible AS (
- SELECT u.id,u.name,u.role,u.status='banned' AS banned,
-        viewer.admin AND viewer.id<>u.id AND u.status='active' AS manage` + directoryFrom + " WHERE " + directoryMember + `
-), members AS (
- SELECT * FROM visible WHERE role='member' ORDER BY lower(name),id LIMIT ? OFFSET ?
-)
-SELECT u.id,u.name,banned,role='administrator',manage,` + AvatarFields + ` FROM (
- SELECT * FROM visible WHERE role='administrator' AND ?
- UNION ALL SELECT * FROM members
-) u ORDER BY role,lower(name),u.id`
 	result := PeoplePage{Page: int64(page)}
-	args := []any{v.Administrator, v.UserID, size + 1, int64(page-1) * size, includeAdmins}
-
-	var person Person
-	var avatar AvatarLink
-	dest := []any{&person.ID, &person.Name, &person.Banned, &person.Admin, &person.Manage, &avatar.Secret, &avatar.Version}
-	err := sqlite.ForEach(ctx, db, query, args, dest, func() error {
+	err := directoryPage(ctx, db, v.Administrator, v.UserID, size+1, int64(page-1)*size, includeAdmins, func(row directoryPageRow) error {
 		if len(result.Members) == size {
 			result.Next = result.Page + 1
 			return nil
 		}
-		person.Self = person.ID == v.UserID
+		person := Person{ID: row.ID, Name: row.Name, Banned: row.Banned, Admin: row.Admin, Manage: row.Manage, Self: row.ID == v.UserID}
+		avatar := NewAvatarLink(row.Secret, row.Version)
 		var err error
 		person.AvatarPath, err = avatar.Path(person.ID, person.Name)
 		if err != nil {
@@ -83,25 +60,17 @@ SELECT u.id,u.name,banned,role='administrator',manage,` + AvatarFields + ` FROM 
 }
 
 func (v Viewer) Person(ctx context.Context, db *sql.DB, id int64) (Person, error) {
-	var p Person
-	var avatar AvatarLink
-	var admin bool
 	// A retained message still links to its author. Departed users and
 	// bots have a portrait but no contact details or account controls.
-	err := db.QueryRowContext(ctx, `SELECT u.id,u.name,u.role='bot',u.status='deactivated',u.status='banned',
- viewer.admin, u.id=viewer.id,
- CASE WHEN u.role<>'bot' AND u.status<>'deactivated' THEN u.bio ELSE '' END,
- CASE WHEN viewer.admin AND u.role<>'bot' AND u.status<>'deactivated' THEN coalesce(u.email_address,'') ELSE '' END,
- `+AvatarFields+directoryFrom+`
- WHERE u.id=? AND (u.status IN ('active','deactivated') OR (u.status='banned' AND viewer.admin AND u.role<>'bot'))`,
-		v.Administrator, v.UserID, id).
-		Scan(&p.ID, &p.Name, &p.Bot, &p.Departed, &p.Banned, &admin, &p.Self, &p.Bio, &p.Email, &avatar.Secret, &avatar.Version)
-	if err == nil {
-		manage := admin && !p.Bot && !p.Departed
-		p.CanBan = manage && !p.Self
-		p.CanTransfer = manage && !p.Banned
-		p.AvatarPath, err = avatar.Path(p.ID, p.Name)
+	row, err := directoryPerson(ctx, db, v.Administrator, v.UserID, id)
+	if err != nil {
+		return Person{}, err
 	}
+	p := Person{ID: row.ID, Name: row.Name, Bot: row.Bot, Departed: row.Departed, Banned: row.Banned, Self: row.Self, Bio: row.Bio, Email: row.Email}
+	manage := row.Admin && !p.Bot && !p.Departed
+	p.CanBan = manage && !p.Self
+	p.CanTransfer = manage && !p.Banned
+	p.AvatarPath, err = NewAvatarLink(row.Secret, row.Version).Path(p.ID, p.Name)
 	return p, err
 }
 

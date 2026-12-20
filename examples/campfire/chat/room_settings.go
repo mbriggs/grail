@@ -38,11 +38,14 @@ func roomSettings(ctx context.Context, db sqlite.DB, user, id int64, kind string
 // Writes repeat this check under the writer lock. Only the directs
 // controller lets every participant administer the conversation.
 func editAccess(ctx context.Context, db sqlite.DB, user, id int64, namespace string) (RoomSettings, error) {
-	const query = `SELECT ` + roomTitle + `,r.type,viewer.role='administrator' OR r.creator_id=viewer.id` + roomAccess + ` AND r.id=? AND viewer.role<>'bot'`
-	var room RoomSettings
-	if err := sqlite.ScanRow(ctx, db, query, []any{user, id}, &room.Name, &room.Type, &room.CanAdminister); err != nil {
+	row, err := roomHeader(ctx, db, user, id)
+	if err != nil {
 		return RoomSettings{}, err
 	}
+	if row.Bot {
+		return RoomSettings{}, sql.ErrNoRows
+	}
+	room := RoomSettings{Name: row.Name, Type: row.Kind, CanAdminister: row.CanAdminister}
 	switch namespace {
 	case Direct:
 		if room.Type != Direct {
@@ -68,6 +71,14 @@ type RoomPerson struct {
 	Selected, Fixed   bool
 }
 
+type participant struct {
+	Version  *int64
+	Bio      *string
+	Name     string
+	ID       int64
+	Selected bool
+}
+
 // roomPeople lists current members first. Only a new closed room fixes
 // the creator's selection. Existing members can remove themselves.
 func roomPeople(ctx context.Context, db sqlite.DB, viewer, room int64, kind string) ([]RoomPerson, error) {
@@ -79,41 +90,32 @@ func roomPeople(ctx context.Context, db sqlite.DB, viewer, room int64, kind stri
 	if err != nil {
 		return nil, err
 	}
-	query := "SELECT id,name,avatar_version,bio,false FROM chat_directory ORDER BY lower(name),id"
-	var args []any
+	people := []RoomPerson{}
+	add := func(row participant) error {
+		p := RoomPerson{ID: row.ID, Name: row.Name, Selected: row.Selected, Fixed: room == 0 && kind == Closed && row.ID == viewer}
+		if row.Bio != nil {
+			p.Title = accounts.UserTitle(row.Name, *row.Bio)
+		}
+		path, pathErr := avatars.Path(p.ID, p.Name, row.Version)
+		if pathErr != nil {
+			return pathErr
+		}
+		p.AvatarPath = path
+		people = append(people, p)
+		return nil
+	}
 	switch {
 	case kind == Direct && room != 0:
-		// A ban or deactivation removes someone from the picker, but
-		// their existing pings still belong to the same participants.
-		query = `SELECT u.id,u.name,a.version,CASE WHEN u.status='active' THEN u.bio END,true
- FROM memberships m JOIN users u ON u.id=m.user_id
- LEFT JOIN avatars a ON a.user_id=u.id
- WHERE m.room_id=? ORDER BY u.id`
-		args = []any{room}
-	case kind == Direct:
-		query = "SELECT id,name,avatar_version,bio,false FROM chat_directory WHERE id<>? ORDER BY lower(name),id"
-		args = []any{viewer}
+		// Preserve the participants of an existing direct, including deactivated accounts.
+		err = directParticipants(ctx, db, room, add)
 	case kind == Closed:
-		query = `SELECT u.id,u.name,u.avatar_version,u.bio,m.user_id IS NOT NULL AS selected
- FROM chat_directory u LEFT JOIN memberships m ON m.user_id=u.id AND m.room_id=?
- ORDER BY selected DESC,lower(u.name),u.id`
-		args = []any{room}
+		err = closedRoomPeople(ctx, db, room, add)
+	default:
+		err = selectablePeople(ctx, db, viewer, kind == Direct, add)
 	}
-	people, err := sqlite.Collect(ctx, db, query, args, func(row sqlite.Row) (RoomPerson, error) {
-		var p RoomPerson
-		var version sql.NullInt64
-		var bio sql.NullString
-		if err := row.Scan(&p.ID, &p.Name, &version, &bio, &p.Selected); err != nil {
-			return p, err
-		}
-		if bio.Valid {
-			p.Title = accounts.UserTitle(p.Name, bio.String)
-		}
-		p.Fixed = room == 0 && kind == Closed && p.ID == viewer
-		path, err := avatars.Path(p.ID, p.Name, version)
-		p.AvatarPath = path
-		return p, err
-	})
+	if err != nil {
+		return nil, err
+	}
 	if kind == Direct && room != 0 && len(people) > 1 {
 		people = slices.DeleteFunc(people, func(p RoomPerson) bool { return p.ID == viewer })
 	}

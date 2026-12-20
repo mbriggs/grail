@@ -73,13 +73,11 @@ func (h History) Timeline(ctx context.Context, db *sql.DB) (Timeline, error) {
 }
 
 func (h History) timeline(ctx context.Context, db sqlite.DB) (Timeline, error) {
-	var page Timeline
-	const query = "SELECT " + roomTitle + ", r.type, m.involvement, EXISTS(SELECT 1 FROM custom_emojis), (SELECT voice_notes_enabled FROM accounts WHERE id=1)" + roomAccess + " AND r.id=?"
-	err := sqlite.ScanRow(ctx, db, query, []any{h.Viewer, h.Room},
-		&page.Name, &page.Type, &page.Involvement.Mode, &page.HasEmoji, &page.VoiceNotesEnabled)
+	row, err := roomHeader(ctx, db, h.Viewer, h.Room)
 	if err != nil {
 		return Timeline{}, err
 	}
+	page := Timeline{Name: row.Name, Type: row.Kind, HasEmoji: row.HasEmoji, VoiceNotesEnabled: row.VoiceNotesEnabled, Involvement: Involvement{Mode: row.Involvement}}
 	page.Involvement.RoomID, page.Involvement.Direct = h.Room, page.Direct()
 	page.Posts, err = h.readPage(ctx, db, true)
 	if err != nil {

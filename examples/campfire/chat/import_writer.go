@@ -79,8 +79,8 @@ func (h history) write(ctx context.Context, room int64, m imports.Message) error
 		}
 		// A mention or a boost alone never gives access to Discord history.
 		if h.plan.Source == "discord" {
-			if _, err := tx.ExecContext(ctx, `INSERT INTO memberships(room_id,user_id) VALUES(?,?) ON CONFLICT DO NOTHING`, room, author); err != nil {
-				return err
+			if joinErr := joinImportedRoom(ctx, tx, room, author); joinErr != nil {
+				return joinErr
 			}
 		}
 		// A sticker alone still identifies a participant in the channel.
@@ -215,19 +215,14 @@ func (h history) body(ctx context.Context, tx *sqlite.Tx, room int64, m imports.
 // An export can reference an arbitrary message ID. Never copy text
 // from a different room into this room's history.
 func importQuote(ctx context.Context, tx *sqlite.Tx, room int64, key string) (string, error) {
-	var id int64
-	var body, filename, name string
-	err := tx.QueryRowContext(ctx, `SELECT m.id,m.body,coalesce(f.filename,''),u.name FROM import_origins o
- JOIN messages m ON m.id=o.message_id JOIN users u ON u.id=m.creator_id
- LEFT JOIN message_files f ON f.message_id=m.id
- WHERE o.key=? AND m.room_id=?`, key, room).Scan(&id, &body, &filename, &name)
+	quote, err := quotedMessage(ctx, tx, key, room)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}
 	if err != nil {
 		return "", err
 	}
-	resolved, err := resolveBody(ctx, tx, room, body)
+	resolved, err := resolveBody(ctx, tx, room, quote.Body)
 	if err != nil {
 		return "", err
 	}
@@ -235,7 +230,7 @@ func importQuote(ctx context.Context, tx *sqlite.Tx, room int64, key string) (st
 	if err != nil {
 		return "", err
 	}
-	text := richtext.Truncate(plainTextBody(plain, filename), 1000, "...")
+	text := richtext.Truncate(plainTextBody(plain, quote.Filename), 1000, "...")
 	escaped := strings.ReplaceAll(html.EscapeString(text), "\n", "<br>")
-	return fmt.Sprintf(`<blockquote><div>%s</div></blockquote><cite>%s <a href="%s">#</a></cite>`, escaped, html.EscapeString(name), paths.AtMessage(room, id)), nil
+	return fmt.Sprintf(`<blockquote><div>%s</div></blockquote><cite>%s <a href="%s">#</a></cite>`, escaped, html.EscapeString(quote.Name), paths.AtMessage(room, quote.ID)), nil
 }

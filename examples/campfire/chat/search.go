@@ -24,24 +24,9 @@ func SearchQuery(raw string) string {
 	}, raw)
 }
 
-const writeIndex = "INSERT OR REPLACE INTO message_search_index(rowid,body) VALUES(?,?)"
-
 func indexMessage(ctx context.Context, tx *sqlite.Tx, id int64, text, filename string) error {
-	_, err := tx.ExecContext(ctx, writeIndex, id, plainTextBody(text, filename))
-	return err
+	return writeIndex(ctx, tx, id, plainTextBody(text, filename))
 }
-
-// Keep the FTS cursor outermost. Walk newest first until 100 visible
-// messages have matched, even across long runs of private results.
-const searchSQL = postFields + "," + searchRoomTitle + `
- FROM message_search_index idx CROSS JOIN messages m ON m.id=idx.rowid
- CROSS JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?1
- JOIN rooms r ON r.id=m.room_id
- JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
- JOIN users u ON u.id=m.creator_id
- LEFT JOIN message_files f ON f.message_id=m.id
- WHERE idx.body MATCH ?2
- ORDER BY idx.rowid DESC LIMIT 100`
 
 func SearchMessages(ctx context.Context, db *sql.DB, viewer int64, query, host string) ([]Post, error) {
 	words := strings.Fields(SearchQuery(query))
@@ -56,7 +41,7 @@ func SearchMessages(ctx context.Context, db *sql.DB, viewer int64, query, host s
 }
 
 func searchPosts(ctx context.Context, db sqlite.DB, viewer int64, match, host string) ([]Post, error) {
-	posts, sources, err := readPosts(ctx, db, searchSQL, []any{viewer, match})
+	posts, sources, err := readPosts(searchCards(ctx, db, viewer, match))
 	if err != nil {
 		return nil, err
 	}
@@ -98,16 +83,18 @@ func reindexPage(ctx context.Context, tx *sqlite.Tx, after int64) (int64, error)
 	if err != nil {
 		return 0, err
 	}
-	args := make([]any, 0, 2*len(page))
+	ids := make([]int64, len(page))
+	bodies := make([]string, len(page))
 	for i, e := range page {
 		// Keep attachment boundaries without persisting a revocable label.
 		plain, err := docs[i].Display(nil, "@")
 		if err != nil {
 			return 0, fmt.Errorf("reindex message %d: %w", e.ID, err)
 		}
-		args = append(args, e.ID, plainTextBody(plain.Text, e.Filename))
+		ids[i] = e.ID
+		bodies[i] = plainTextBody(plain.Text, e.Filename)
 	}
-	_, err = tx.ExecContext(ctx, writeIndex+strings.Repeat(",(?,?)", len(page)-1), args...)
+	err = indexPage(ctx, tx, ids, bodies)
 	if len(page) < size {
 		return 0, err
 	}

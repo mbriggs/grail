@@ -117,9 +117,7 @@ func AuthenticateBot(ctx context.Context, db sqlite.DB, key string) (int64, erro
 	if err != nil || id <= 0 || token == "" {
 		return 0, ErrUnauthorized
 	}
-	var expected string
-	err = sqlite.ScanRow(ctx, db, `SELECT token FROM bot_credentials JOIN users ON users.id=user_id
- WHERE user_id=? AND role='bot' AND status='active'`, []any{id}, &expected)
+	expected, err := activeBotToken(ctx, db, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, ErrUnauthorized
 	}
@@ -143,35 +141,24 @@ type BotRoom struct {
 	Name string
 }
 
-const botAdministrator = `EXISTS(SELECT 1 FROM users WHERE id=? AND role='administrator' AND status='active')`
-
-const botDirectorySQL = `SELECT u.id,u.name,b.token,` + AvatarFields + `,coalesce(r.id,0),coalesce(r.name,'')
- FROM users u JOIN bot_credentials b ON b.user_id=u.id
- LEFT JOIN memberships m ON m.user_id=u.id LEFT JOIN shared_rooms r ON r.id=m.room_id
- WHERE u.status='active' AND u.role='bot'
- AND ` + botAdministrator + `
- ORDER BY lower(u.name),u.id,lower(r.name),r.id`
-
 // BotDirectory reads keys and their non-direct destinations in the same
 // snapshot as the administrator check. A bot can have no shared rooms.
 func BotDirectory(ctx context.Context, db *sql.DB, actor int64) ([]BotListing, error) {
 	var bots []BotListing
-	var bot BotListing
-	var token string
-	var link AvatarLink
-	var room BotRoom
-	dest := []any{&bot.ID, &bot.Name, &token, &link.Secret, &link.Version, &room.ID, &room.Name}
-	err := sqlite.ForEach(ctx, db, botDirectorySQL, []any{actor}, dest, func() error {
+	err := botDirectory(ctx, db, actor, func(row botDirectoryRow) error {
+		bot := BotListing{ID: row.ID, Name: row.Name}
 		if len(bots) == 0 || bots[len(bots)-1].ID != bot.ID {
+			link := NewAvatarLink(row.Secret, row.Version)
 			var err error
 			bot.Avatar, err = link.Path(bot.ID, bot.Name)
 			if err != nil {
 				return err
 			}
-			bot.Key = BotCredential{UserID: bot.ID, Token: token}.Key()
+			bot.Key = BotCredential{UserID: bot.ID, Token: row.Token}.Key()
 			bots = append(bots, bot)
 		}
-		if room.ID != 0 {
+		if row.RoomID != 0 {
+			room := BotRoom{ID: row.RoomID, Name: row.RoomName}
 			last := &bots[len(bots)-1]
 			last.Rooms = append(last.Rooms, room)
 		}
@@ -188,12 +175,9 @@ type BotDetails struct {
 }
 
 func BotForEdit(ctx context.Context, db sqlite.DB, actor, id int64) (BotDetails, error) {
-	var edit BotDetails
-	var link AvatarLink
-	err := sqlite.ScanRow(ctx, db, `SELECT u.name,b.webhook_url,`+AvatarFields+`
- FROM users u JOIN bot_credentials b ON b.user_id=u.id
- WHERE u.id=? AND u.status='active' AND u.role='bot'
- AND `+botAdministrator, []any{id, actor}, &edit.Name, &edit.WebhookURL, &link.Secret, &link.Version)
+	row, err := botForEdit(ctx, db, actor, id)
+	edit := BotDetails{Name: row.Name, WebhookURL: row.WebhookURL}
+	link := NewAvatarLink(row.Secret, row.Version)
 	if err != nil {
 		return BotDetails{}, err
 	}

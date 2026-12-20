@@ -4,6 +4,7 @@ package main
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
@@ -51,16 +52,8 @@ func run(ctx context.Context, args []string) error {
 		fmt.Println("Sign in as admin@example.test with password", password)
 		return nil
 	case "post":
-		room := flags.Int64("room", 0, "room ID")
-		count := flags.Int("count", 20, "messages to post")
-		interval := flags.Duration("interval", 0, "pause between messages")
-		if err := flags.Parse(args[1:]); err != nil {
-			return err
-		}
-		if flags.NArg() != 0 || *room < 1 || *count < 1 || *interval < 0 {
-			return errors.New("expected a room ID, positive count and nonnegative interval")
-		}
-		return post(ctx, *room, *count, *interval)
+		return postCommand(ctx, flags, args[1:])
+
 	default:
 		return errors.New("usage: demo populate|post [flags]")
 	}
@@ -99,7 +92,7 @@ func populate(ctx context.Context, users, rooms, messages int, password string) 
 		return err
 	}
 	if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM sessions"); err != nil {
+		if err := clearSessions(ctx, tx); err != nil {
 			return err
 		}
 		return history(ctx, tx, users, rooms, messages)
@@ -109,30 +102,22 @@ func populate(ctx context.Context, users, rooms, messages int, password string) 
 	if err := chat.ReindexMessages(ctx, db); err != nil {
 		return err
 	}
-	_, err = db.ExecContext(ctx, "INSERT INTO grail_metadata(key,value) VALUES ('campfire_demo','ready')")
-	return err
+	return markDemoReady(ctx, db)
 }
 
 // First run already made the administrator, All Talk and its first membership.
 // Load history without announcing thousands of old posts to subscribers.
 func history(ctx context.Context, tx *sqlite.Tx, users, rooms, messages int) error {
-	const series = `WITH RECURSIVE series(n) AS (SELECT 1 WHERE ?1>0 UNION ALL SELECT n+1 FROM series WHERE n<?1) `
-	if _, err := tx.ExecContext(ctx, series+`INSERT INTO users(name,email_address,password_digest)
- SELECT 'Reader '||n, 'reader'||n||'@example.test', (SELECT password_digest FROM users WHERE id=1) FROM series`, users-1); err != nil {
+	if err := seedUsers(ctx, tx, users-1); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, series+`INSERT INTO rooms(name,type,creator_id)
- SELECT 'Room '||(n+1), 'Rooms::Open', 1 FROM series`, rooms-1); err != nil {
+	if err := seedRooms(ctx, tx, rooms-1); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO memberships(room_id,user_id)
- SELECT rooms.id,users.id FROM rooms CROSS JOIN users WHERE rooms.id<>1 OR users.id<>1`); err != nil {
+	if err := seedMemberships(ctx, tx); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, series+`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
- SELECT rooms.id, 1+(n-1)%?2, 'Message '||n||' in '||rooms.name, 'demo-'||rooms.id||'-'||n, ?3+n
- FROM rooms CROSS JOIN series ORDER BY rooms.id,n`, messages, users, time.Now().UnixMicro()-int64(messages))
-	return err
+	return seedMessages(ctx, tx, messages, users, time.Now().UnixMicro()-int64(messages))
 }
 
 func post(ctx context.Context, room int64, count int, interval time.Duration) error {
@@ -149,14 +134,16 @@ func post(ctx context.Context, room int64, count int, interval time.Duration) er
 		return err
 	}
 	defer db.Close()
-	var ready bool
-	if err := db.QueryRowContext(ctx, `SELECT count(*)=2 FROM grail_metadata
- WHERE (key='environment' AND value='development') OR (key='campfire_demo' AND value='ready')`).Scan(&ready); err != nil {
+	ready, err := demoReady(ctx, db)
+	if err != nil {
 		return err
 	}
 	if !ready {
 		return errors.New("expected a development database created by demo populate")
 	}
+	return postMessages(ctx, db, room, count, interval)
+}
+func postMessages(ctx context.Context, db *sql.DB, room int64, count int, interval time.Duration) error {
 	members := chat.Memberships.Where(chat.Memberships.RoomID.Eq(room))
 	people := accounts.Users.Where(accounts.Users.Status.Eq("active"), accounts.Users.Role.Ne("bot"),
 		accounts.Users.ID.InQuery(chat.Memberships.UserID.SelectFrom(members)))
@@ -183,4 +170,17 @@ func post(ctx context.Context, room int64, count int, interval time.Duration) er
 		}
 	}
 	return nil
+}
+
+func postCommand(ctx context.Context, flags *flag.FlagSet, args []string) error {
+	room := flags.Int64("room", 0, "room ID")
+	count := flags.Int("count", 20, "messages to post")
+	interval := flags.Duration("interval", 0, "pause between messages")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 || *room < 1 || *count < 1 || *interval < 0 {
+		return errors.New("expected a room ID, positive count and nonnegative interval")
+	}
+	return post(ctx, *room, *count, *interval)
 }

@@ -86,9 +86,6 @@ func (p Post) Timestamp() string {
 	return time.UnixMicro(p.CreatedAt).UTC().Format(time.RFC3339Nano)
 }
 
-const memberFrom = " FROM memberships m JOIN users u ON u.id=m.user_id "
-const activeMember = " WHERE m.room_id=? AND m.user_id=? AND u.status='active'"
-
 type Draft struct {
 	Host            string // Request host for preview links on new posts.
 	Body            string
@@ -126,14 +123,12 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 	if clientID == "" {
 		clientID = rand.Text()
 	}
-	var author, bio string
-	var direct bool
-	var photo accounts.AvatarLink
-	err := sqlite.ScanRow(ctx, tx, "SELECT u.name,u.bio,r.type='Rooms::Direct',"+accounts.AvatarFields+memberFrom+
-		"JOIN rooms r ON r.id=m.room_id"+activeMember, []any{room, user}, &author, &bio, &direct, &photo.Secret, &photo.Version)
+	member, err := postingMember(ctx, tx, room, user)
 	if err != nil {
 		return renderedPost{}, err
 	}
+	author, bio, direct := member.Name, member.Bio, member.Direct
+	photo := accounts.NewAvatarLink(member.Secret, member.Version)
 	body, err := d.prepareBody(ctx, tx, room, file.Filename, d.Host)
 	// Consume empty webhook acknowledgements before any writes.
 	if !notifyBots && err == ErrBody {
@@ -198,36 +193,6 @@ type History struct {
 	Around        []int64 // First surviving post in reading order, or a single permalink.
 }
 
-const postFields = `SELECT m.id,m.room_id,m.body,m.client_message_id,u.name,u.bio,m.creator_id,
- coalesce(f.filename,''),coalesce(f.media_type,''),f.preview IS NOT NULL,
- coalesce(f.preview_width,0),coalesce(f.preview_height,0),f.playable_size IS NOT NULL,
- coalesce(f.duration,0),coalesce(f.file_id,''),m.created_at,` + accounts.AvatarFields
-const historyFields = postFields + ",'' FROM messages m"
-const historyAccess = ` LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id` + historyMembership
-
-// A ban revokes sessions but retains room membership. Check both the
-// viewer and the membership in the snapshot that supplies the page.
-const historyMembership = `
- JOIN memberships a ON a.room_id=m.room_id AND a.user_id=?1
- JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
- WHERE m.room_id=?2`
-
-// Include the anchor on the forward side. Each side reads a bounded
-// range of messages_room in the same snapshot. NOT INDEXED forces
-// outer primary-key lookups rather than walking the room in sort order.
-const around = `WITH anchor AS (
- SELECT m.created_at,m.id FROM json_each(?3) shown CROSS JOIN messages m
- WHERE m.id=shown.value AND m.room_id=?2 ORDER BY shown.key LIMIT 1
-) ` + historyFields + " NOT INDEXED" + historyAccess + ` AND m.id IN (
- SELECT id FROM (SELECT id FROM messages WHERE room_id=?2
- AND (created_at,id)<(SELECT created_at,id FROM anchor)
- ORDER BY created_at DESC,id DESC LIMIT ?4)
- UNION ALL
- SELECT id FROM (SELECT id FROM messages WHERE room_id=?2
- AND (created_at,id)>=(SELECT created_at,id FROM anchor)
- ORDER BY created_at,id LIMIT (?4+1))
-) ORDER BY m.created_at,m.id`
-
 func (h History) Page(ctx context.Context, db *sql.DB) ([]Post, error) {
 	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) ([]Post, error) {
 		return h.readPage(ctx, db, false)
@@ -259,40 +224,30 @@ func (h History) readPage(ctx context.Context, db sqlite.DB, hasHeader bool) ([]
 
 const HistoryPageSize = 40
 
-// Browser and bot pages share one cursor order. A bot asks for an extra
-// row to determine whether to offer a continuation link.
-func (h History) window(query string, limit int) (string, []any) {
-	args := []any{h.Viewer, h.Room}
-	order := " ORDER BY m.created_at DESC,m.id DESC LIMIT ?"
-	if cursor := cmp.Or(h.After, h.Before); cursor != 0 {
-		op := "<"
-		if h.After != 0 {
-			op = ">"
-			order = " ORDER BY m.created_at,m.id LIMIT ?"
-		}
-		query += " AND (m.created_at,m.id) " + op + " (SELECT created_at,id FROM messages WHERE room_id=?2 AND id=?)"
-		args = append(args, cursor)
+// A ban retains memberships. Each query checks the viewer and their
+// membership in the same snapshot as the messages.
+func (h History) window(ctx context.Context, db sqlite.DB) ([]postRow, error) {
+	switch {
+	case len(h.Around) > 0:
+		return aroundPosts(ctx, db, h.Viewer, h.Room, h.Around, HistoryPageSize)
+	case h.After != 0:
+		return afterPosts(ctx, db, h.Viewer, h.Room, h.After, HistoryPageSize)
+	case h.Before != 0:
+		return beforePosts(ctx, db, h.Viewer, h.Room, h.Before, HistoryPageSize)
+	default:
+		return latestPosts(ctx, db, h.Viewer, h.Room, HistoryPageSize)
 	}
-	return query + order, append(args, limit)
 }
 
 // A nonempty range proves the cursor exists in this room. At the end
 // of the range distinguish an empty page from a missing or foreign cursor.
 func (h History) checkCursor(ctx context.Context, db sqlite.DB) error {
-	var one int
-	return sqlite.ScanRow(ctx, db, "SELECT 1 FROM messages m"+historyMembership+" AND m.id=?",
-		[]any{h.Viewer, h.Room, cmp.Or(h.After, h.Before)}, &one)
+	_, err := checkMessageCursor(ctx, db, h.Viewer, h.Room, cmp.Or(h.After, h.Before))
+	return err
 }
 
 func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
-	var query string
-	var args []any
-	if len(h.Around) != 0 {
-		query, args = around, []any{h.Viewer, h.Room, sqlite.JSON(h.Around), HistoryPageSize}
-	} else {
-		query, args = h.window(historyFields+historyAccess, HistoryPageSize)
-	}
-	posts, sources, err := readPosts(ctx, db, query, args)
+	posts, sources, err := readPosts(h.window(ctx, db))
 	if err != nil {
 		return nil, err
 	}
@@ -336,36 +291,19 @@ type MessageDetail struct {
 	Editor        string
 }
 
-const editPermission = `m.creator_id=viewer.id OR (? AND viewer.role='administrator')`
-const viewerScope = `
- JOIN memberships a ON a.room_id=m.room_id
- JOIN users viewer ON viewer.id=a.user_id AND viewer.status='active'
- WHERE m.room_id=? AND m.id=? AND viewer.id=?`
-
-func (ref MessageRef) viewerArgs() []any {
-	return []any{ref.Viewer.Administrator, ref.Room, ref.ID, ref.Viewer.UserID}
-}
-
 // CanEdit checks access before processing a submission. The write checks
 // again under the writer lock in case privileges changed during the upload.
 func (ref MessageRef) CanEdit(ctx context.Context, db sqlite.DB) (bool, error) {
-	const query = "SELECT " + editPermission + " FROM messages m" + viewerScope
-	var allowed bool
-	err := sqlite.ScanRow(ctx, db, query, ref.viewerArgs(), &allowed)
-	return allowed, err
+	return editAllowed(ctx, db, ref.Viewer.UserID, ref.Room, ref.ID, ref.Viewer.Administrator)
 }
 
 func (ref MessageRef) lookup(ctx context.Context, db sqlite.DB) (MessageDetail, string, error) {
-	const query = postFields + "," + editPermission + `, EXISTS(SELECT 1 FROM custom_emojis)
- FROM messages m LEFT JOIN message_files f ON f.message_id=m.id JOIN users u ON u.id=m.creator_id` + viewerScope
-	var row postRow
-	var allowed, hasEmoji bool
-	err := sqlite.ScanRow(ctx, db, query, ref.viewerArgs(), append(row.fields(&allowed), &hasEmoji)...)
+	row, err := messageCard(ctx, db, ref.Viewer.UserID, ref.Room, ref.ID, ref.Viewer.Administrator)
 	if err != nil {
 		return MessageDetail{}, "", err
 	}
 	post, err := row.post()
-	return MessageDetail{Post: post, CanAdminister: allowed, HasEmoji: hasEmoji}, row.source, err
+	return MessageDetail{Post: post, CanAdminister: row.Allowed, HasEmoji: row.HasEmoji}, row.Body, err
 }
 
 // Find returns the authorized card with ErrBody when only the stored
@@ -434,6 +372,10 @@ type renderedPost struct {
 
 // A replacement renders only the new presentation. An unreadable import
 // can still be repaired, and boosts stay in their own frame.
+func (d Draft) keepCaption() bool {
+	return d.Body == "" && !d.ClearCaption
+}
+
 func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file MessageFile, render ReplacePost) (renderedPost, error) {
 	detail, source, err := ref.lookup(ctx, tx)
 	if err != nil {
@@ -448,22 +390,13 @@ func (ref MessageRef) update(ctx context.Context, tx *sqlite.Tx, d Draft, file M
 			return renderedPost{}, err
 		}
 	}
-	keepCaption := d.Body == "" && !d.ClearCaption
+	keepCaption := d.keepCaption()
 	if d.Detach && keepCaption {
 		d.Body = source
 	}
 	if file.Filename != "" && keepCaption {
-		bodies, err := messageBodies(ctx, tx, ref.Room, []string{source}, ref.Host)
-		if err != nil {
+		if err := ref.restoreCaption(ctx, tx, &p, source); err != nil {
 			return renderedPost{}, err
-		}
-		p.Body = bodies[0].content
-		// The rename trigger handles empty strings. Restored markup can
-		// also be blank once rendered, without changing the stored source.
-		if source != "" && p.Body.ordinary && strings.TrimSpace(p.Body.Text) == "" {
-			if err := indexMessage(ctx, tx, p.ID, "", p.Filename); err != nil {
-				return renderedPost{}, err
-			}
 		}
 	} else {
 		body, err := d.prepareBody(ctx, tx, ref.Room, p.Filename, ref.Host)
@@ -528,37 +461,55 @@ func broadcastChange(ctx context.Context, tx *sqlite.Tx, room int64, payload []b
 
 // Keep the signing key and unrendered source out of the view and Cable payload.
 type postRow struct {
-	Post
-	source string
-	photo  accounts.AvatarLink
+	ID, RoomID, CreatorID, CreatedAt            int64
+	Body, ClientID, Author, AuthorBio, RoomName string
+	Filename, MediaType, FileID                 string
+	HasPreview, HasPlayback, Allowed, HasEmoji  bool
+	PreviewWidth, PreviewHeight                 int64
+	Duration                                    float64
+	Secret                                      []byte
+	Version                                     *int64
 }
 
-func (r *postRow) fields(last any) []any {
-	return []any{&r.ID, &r.RoomID, &r.source, &r.ClientID, &r.Author, &r.AuthorBio, &r.CreatorID, &r.Filename, &r.MediaType,
-		&r.HasPreview, &r.PreviewWidth, &r.PreviewHeight, &r.HasPlayback, &r.Duration, &r.FileID, &r.CreatedAt, &r.photo.Secret, &r.photo.Version, last}
-}
-
-func (r *postRow) post() (Post, error) {
-	var err error
-	r.Avatar, err = r.photo.Path(r.CreatorID, r.Author)
-	return r.Post, err
-}
-
-func readPosts(ctx context.Context, db sqlite.DB, query string, args []any) ([]Post, []string, error) {
-	var posts []Post
-	var sources []string
-	var r postRow
-	err := sqlite.ForEach(ctx, db, query, args, r.fields(&r.RoomName), func() error {
-		p, err := r.post()
-		if err != nil {
-			return err
-		}
-		posts = append(posts, p)
-		sources = append(sources, r.source)
-		return nil
-	})
+func (r postRow) post() (Post, error) {
+	avatar, err := accounts.NewAvatarLink(r.Secret, r.Version).Path(r.CreatorID, r.Author)
 	if err != nil {
+		return Post{}, err
+	}
+	return Post{ID: r.ID, RoomID: r.RoomID, CreatorID: r.CreatorID, CreatedAt: r.CreatedAt,
+		ClientID: r.ClientID, Author: r.Author, AuthorBio: r.AuthorBio, Avatar: avatar, RoomName: r.RoomName,
+		Filename: r.Filename, MediaType: r.MediaType, FileID: r.FileID, HasPreview: r.HasPreview, HasPlayback: r.HasPlayback,
+		PreviewWidth: r.PreviewWidth, PreviewHeight: r.PreviewHeight, Duration: r.Duration}, nil
+}
+
+func readPosts(rows []postRow, err error) ([]Post, []string, error) {
+	if err != nil || len(rows) == 0 {
 		return nil, nil, err
 	}
+	posts := make([]Post, len(rows))
+	sources := make([]string, len(rows))
+	for i, r := range rows {
+		posts[i], err = r.post()
+		if err != nil {
+			return nil, nil, err
+		}
+		sources[i] = r.Body
+	}
 	return posts, sources, nil
+}
+
+func (ref MessageRef) restoreCaption(ctx context.Context, tx *sqlite.Tx, p *Post, source string) error {
+	bodies, err := messageBodies(ctx, tx, ref.Room, []string{source}, ref.Host)
+	if err != nil {
+		return err
+	}
+	p.Body = bodies[0].content
+	// The rename trigger handles empty strings. Restored markup can
+	// also be blank once rendered, without changing the stored source.
+	if source != "" && p.Body.ordinary && strings.TrimSpace(p.Body.Text) == "" {
+		if err := indexMessage(ctx, tx, p.ID, "", p.Filename); err != nil {
+			return err
+		}
+	}
+	return nil
 }

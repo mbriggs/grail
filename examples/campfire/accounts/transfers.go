@@ -31,21 +31,15 @@ func transferLinks(secret []byte) (*signed.Encryptor[transfer], error) {
 // TransferToken lets a person sign in on another device, or an active
 // administrator help them recover access. Check both users in one snapshot.
 func TransferToken(ctx context.Context, db *sql.DB, actor, target int64) (string, error) {
-	var secret []byte
-	var digest string
-	err := db.QueryRowContext(ctx, `SELECT k.secret,u.password_digest FROM users u
- JOIN users viewer ON viewer.id=? AND viewer.status='active'
- JOIN mention_keys k ON k.account_id=1
- WHERE u.id=? AND u.status='active' AND u.role<>'bot'
- AND (viewer.id=u.id OR viewer.role='administrator')`, actor, target).Scan(&secret, &digest)
+	credentials, err := transferCredentials(ctx, db, actor, target)
 	if err != nil {
 		return "", err
 	}
-	links, err := transferLinks(secret)
+	links, err := transferLinks(credentials.Secret)
 	if err != nil {
 		return "", err
 	}
-	return links.EncryptURL(transfer{target, TokenDigest(digest)}, time.Now().Add(transferLifetime))
+	return links.EncryptURL(transfer{target, TokenDigest(credentials.PasswordDigest)}, time.Now().Add(transferLifetime))
 }
 
 func AcceptTransfer(ctx context.Context, db *sql.DB, token, previous string) (string, error) {

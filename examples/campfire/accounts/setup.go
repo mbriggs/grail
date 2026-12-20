@@ -44,8 +44,7 @@ func (input Registration) create(ctx context.Context, tx *sqlite.Tx, address, di
 			return User{}, err
 		}
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO memberships(room_id,user_id)
- SELECT id,? FROM rooms WHERE type='Rooms::Open'`, user.ID)
+	err = joinOpenRooms(ctx, tx, user.ID)
 	return user, err
 }
 
@@ -58,8 +57,7 @@ func SetUp(ctx context.Context, db *sql.DB, input Registration) (string, error) 
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
 		// Reserve the singleton before any other writes. A concurrent loser
 		// must never start a session for the winning administrator.
-		var id int64
-		err := tx.QueryRowContext(ctx, "INSERT INTO accounts(id,name) VALUES(1,'Campfire') ON CONFLICT(id) DO NOTHING RETURNING id").Scan(&id)
+		id, err := reserveAccount(ctx, tx)
 		if errors.Is(err, sql.ErrNoRows) {
 			return "", nil
 		}
@@ -78,11 +76,11 @@ func SetUp(ctx context.Context, db *sql.DB, input Registration) (string, error) 
 		if err != nil {
 			return "", err
 		}
-		var room int64
-		if err := tx.QueryRowContext(ctx, "INSERT INTO rooms(name,type,creator_id) VALUES('All Talk','Rooms::Open',?) RETURNING id", user.ID).Scan(&room); err != nil {
+		room, err := createLobby(ctx, tx, user.ID)
+		if err != nil {
 			return "", err
 		}
-		if _, err := tx.ExecContext(ctx, "INSERT INTO memberships(user_id,room_id) VALUES(?,?)", user.ID, room); err != nil {
+		if err := joinLobby(ctx, tx, user.ID, room); err != nil {
 			return "", err
 		}
 		return issueSession(ctx, tx, user, "")

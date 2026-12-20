@@ -15,18 +15,17 @@ import (
 func BannedContent(db *sql.DB, render RemovePost) job.Poll {
 	return accounts.Removals.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, task accounts.Removal) error {
 		const limit = 50
-		changes, err := sqlite.Collect(ctx, tx, `DELETE FROM messages WHERE id IN (
- SELECT id FROM messages WHERE creator_id=? AND id<=? ORDER BY id LIMIT ?)
- RETURNING id, room_id`, []any{task.User, task.Through, limit}, func(row sqlite.Row) (cable.Broadcast, error) {
-			var id, room int64
-			if err := row.Scan(&id, &room); err != nil {
-				return cable.Broadcast{}, err
-			}
-			payload, err := render(id)
-			return cable.Broadcast{Topic: Topic(room), Payload: payload}, err
-		})
+		removed, err := deleteBannedPage(ctx, tx, task.User, task.Through, limit)
 		if err != nil {
 			return err
+		}
+		changes := make([]cable.Broadcast, len(removed))
+		for i, m := range removed {
+			payload, err := render(m.ID)
+			if err != nil {
+				return err
+			}
+			changes[i] = cable.Broadcast{Topic: Topic(m.RoomID), Payload: payload}
 		}
 		if err := (cable.SQLite{DB: tx}).BroadcastBatch(ctx, changes); err != nil {
 			return err

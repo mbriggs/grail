@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"github.com/mbriggs/grail/record/sqlite"
 	"slices"
 	"strings"
 	"testing"
@@ -37,7 +38,9 @@ func TestSharedRoomScope(t *testing.T) {
 	if err := db.QueryRow(`SELECT group_concat(room_id||':'||user_id ORDER BY room_id,user_id) FROM memberships`).Scan(&remaining); err != nil || remaining != "1:1,1:2,2:3,3:2" {
 		t.Fatal(remaining, err)
 	}
-	plan := testdb.SQLitePlan(t, db, botDirectorySQL, 1)
+	plan := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
+		return botDirectory(ctx, reader, 1, func(botDirectoryRow) error { return nil })
+	})
 	if !strings.Contains(plan, "memberships_user (user_id=?)") {
 		t.Fatal(plan)
 	}

@@ -30,16 +30,8 @@ type Emoji struct {
 
 func (e Emoji) Shortcode() string { return ":" + e.Name + ":" }
 
-const emojiRemoval = `u.role='administrator' OR e.creator_id IS u.id
- FROM custom_emojis e JOIN users u ON u.id=? AND u.status='active'`
-
 func Emojis(ctx context.Context, db sqlite.DB, actor int64) ([]Emoji, error) {
-	const query = "SELECT e.id,e.name," + emojiRemoval + " ORDER BY e.name"
-	return sqlite.Collect(ctx, db, query, []any{actor}, func(row sqlite.Row) (Emoji, error) {
-		var e Emoji
-		err := row.Scan(&e.ID, &e.Name, &e.Removable)
-		return e, err
-	})
+	return listEmojis(ctx, db, actor)
 }
 
 // Keep GIF and WebP bytes intact. Resizing flattens animation.
@@ -81,12 +73,7 @@ func AddEmoji(ctx context.Context, db *sql.DB, actor int64, name string, data []
 		if !allowed {
 			return accounts.ErrForbidden
 		}
-		result, err := tx.ExecContext(ctx, `INSERT INTO custom_emojis(creator_id,name,image,content_type)
- VALUES(?,?,?,?) ON CONFLICT(name) DO NOTHING`, actor, name, body, media)
-		if err != nil {
-			return err
-		}
-		n, err := result.RowsAffected()
+		n, err := insertEmoji(ctx, tx, actor, name, body, media)
 		if err == nil && n == 0 {
 			return ErrEmojiTaken
 		}
@@ -96,8 +83,7 @@ func AddEmoji(ctx context.Context, db *sql.DB, actor int64, name string, data []
 
 func RemoveEmoji(ctx context.Context, db *sql.DB, actor, id int64) error {
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		var allowed bool
-		err := tx.QueryRowContext(ctx, "SELECT "+emojiRemoval+" WHERE e.id=?", actor, id).Scan(&allowed)
+		allowed, err := canRemoveEmoji(ctx, tx, actor, id)
 		if err != nil {
 			return err
 		}

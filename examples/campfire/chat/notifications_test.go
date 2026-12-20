@@ -16,6 +16,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/webpush"
@@ -221,7 +222,7 @@ func TestDeviceExpiry(t *testing.T) {
 func TestPushBadgeBatch(t *testing.T) {
 	pool, _ := presenceDB(t)
 	db, takeCount := testdb.SQLiteQueries(t, pool)
-	if _, err := pool.Exec("UPDATE memberships SET unread_at=1 WHERE user_id=1"); err != nil {
+	if _, err := pool.ExecContext(t.Context(), "UPDATE memberships SET involvement='everything',unread_at=CASE WHEN user_id=1 THEN 1 END WHERE room_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	for i := 1; i <= 4; i++ {
@@ -232,13 +233,13 @@ func TestPushBadgeBatch(t *testing.T) {
 		if i%2 != 0 {
 			continue
 		}
-		devices, err := destinations(t.Context(), db, " ORDER BY p.id")
+		devices, err := (Message{RoomID: 1}).destinations(t.Context(), db, pushCursor{}, nil)
 		if count := takeCount(); err != nil || len(devices) != i || count != 1 {
 			t.Fatalf("%d devices in %d queries: %v", len(devices), count, err)
 		}
 		for _, d := range devices {
-			if d.badge != int(2-d.UserID) {
-				t.Fatalf("user %d received badge %d", d.UserID, d.badge)
+			if d.Badge != int(2-d.UserID) {
+				t.Fatalf("user %d received badge %d", d.UserID, d.Badge)
 			}
 		}
 	}
@@ -320,7 +321,10 @@ func checkFanoutDelivery(t *testing.T, db *sql.DB, recipients int) {
 func TestPushRevocation(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
-	plan := testdb.SQLitePlan(t, db, deviceBadges+roomDevices, 1, 1, 11, 2, `["1"]`, 1, 1, pushConcurrency)
+	plan := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
+		_, err := roomDevices(t.Context(), reader, 1, 1, 11, 2, []string{"1"}, 1, 1, pushConcurrency)
+		return err
+	})
 	if !strings.Contains(plan, "room_id=? AND user_id>?") || strings.Contains(plan, "TEMP B-TREE FOR ORDER BY") {
 		t.Fatalf("expected a membership range without a room-wide sort:\n%s", plan)
 	}

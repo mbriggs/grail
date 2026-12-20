@@ -49,20 +49,18 @@ type PendingAvatar struct {
 	userID   int64
 }
 
-const wantedPhoto = ` JOIN users u ON u.id=o.user_id
- WHERE u.password_digest='' AND u.role<>'bot'
- AND NOT EXISTS (SELECT 1 FROM avatars WHERE user_id=u.id)`
-
 // PendingAvatars checks only people with pictures in this export.
 func PendingAvatars(ctx context.Context, db sqlite.DB, prefix string, ids []string) ([]PendingAvatar, error) {
 	// Start with the export and look up each origin by primary key.
-	const query = `SELECT source.value,o.key,u.id FROM json_each(?) source
- CROSS JOIN import_origins o ON o.key=?||source.value` + wantedPhoto + " ORDER BY o.key"
-	return sqlite.Collect(ctx, db, query, []any{sqlite.JSON(ids), prefix}, func(row sqlite.Row) (PendingAvatar, error) {
-		var p PendingAvatar
-		err := row.Scan(&p.SourceID, &p.key, &p.userID)
-		return p, err
+	photos := []PendingAvatar{}
+	err := pendingAvatars(ctx, db, ids, prefix, func(row pendingAvatarsRow) error {
+		photos = append(photos, PendingAvatar{SourceID: row.SourceID, key: row.Key, userID: row.UserID})
+		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return photos, nil
 }
 
 // Attach rechecks the origin and account in the same statement as the write.
@@ -71,7 +69,5 @@ func (p PendingAvatar) Attach(ctx context.Context, tx *sqlite.Tx, image []byte) 
 	if image == nil {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO avatars(user_id,data,version)
- SELECT u.id,?,random() FROM import_origins o`+wantedPhoto+" AND o.key=? AND u.id=?", image, p.key, p.userID)
-	return err
+	return attachAvatar(ctx, tx, image, p.key, p.userID)
 }

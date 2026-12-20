@@ -15,12 +15,7 @@ func RecentSearches(ctx context.Context, db sqlite.DB, user int64) ([]Search, er
 // front even for simultaneous submissions. Check status in the same write
 // so a request racing deactivation cannot recreate the user's history.
 func RecordSearch(ctx context.Context, db sqlite.Execer, user int64, query string) error {
-	result, err := db.ExecContext(ctx, `INSERT OR REPLACE INTO searches(user_id,query)
- SELECT id,? FROM users WHERE id=? AND status='active' AND role<>'bot'`, query, user)
-	if err != nil {
-		return err
-	}
-	n, err := result.RowsAffected()
+	n, err := insertSearch(ctx, db, query, user)
 	if err == nil && n == 0 {
 		return sql.ErrNoRows
 	}

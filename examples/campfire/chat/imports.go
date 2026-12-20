@@ -80,7 +80,7 @@ func StartImport(ctx context.Context, db *sql.DB, actor int64, upload *storage.U
 		if err != nil {
 			return ImportRun{}, err
 		}
-		return r, storeParts(ctx, tx, r.ID, upload, upload.Size, "INSERT INTO import_parts(import_run_id,position,data) VALUES(?,?,?)")
+		return r, storeParts(ctx, tx, r.ID, upload, upload.Size, writeImportPart)
 	})
 }
 

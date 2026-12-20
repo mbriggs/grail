@@ -21,6 +21,7 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -443,7 +444,10 @@ func TestWebhookAtomicity(t *testing.T) {
 
 func TestWebhookPlan(t *testing.T) {
 	db, _ := presenceDB(t)
-	plan := testdb.SQLitePlan(t, db, mentionedBots, 1, 1, 1, `["3","3"]`)
+	plan := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
+		_, err := mentionedWebhooks(t.Context(), reader, 1, 1, 1, []string{"3", "3"})
+		return err
+	})
 	if !strings.Contains(plan, "room_id=? AND user_id=?") {
 		t.Fatal(plan)
 	}

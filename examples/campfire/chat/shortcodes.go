@@ -4,6 +4,7 @@ import (
 	"context"
 	"html/template"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/mbriggs/grail/record/sqlite"
@@ -69,12 +70,9 @@ func shortcodeImages(ctx context.Context, db sqlite.DB, bodies []*Body) (map[str
 		return nil, nil
 	}
 	images := map[string]template.HTML{}
-	const query = `SELECT name,id FROM custom_emojis WHERE name IN (SELECT value FROM json_each(?))`
-	var name, id string
-	dest := []any{&name, &id}
-	err := sqlite.ForEach(ctx, db, query, []any{sqlite.JSON(names)}, dest, func() error {
-		code := ":" + name + ":"
-		images[code] = emojiImageTag(id, code)
+	err := emojiCodes(ctx, db, names, func(row emojiCodesRow) error {
+		code := ":" + row.Name + ":"
+		images[code] = emojiImageTag(strconv.FormatInt(row.ID, 10), code)
 		return nil
 	})
 	return images, err

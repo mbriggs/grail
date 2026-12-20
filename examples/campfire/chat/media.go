@@ -31,16 +31,14 @@ func PrepareMedia(db *sql.DB, render ReplacePost) job.Poll {
 
 // Pin the original across replacement. Run codecs without a transaction or a pool slot.
 func prepareMedia(ctx context.Context, db *sql.DB, id int64, render ReplacePost, prepare func(context.Context, io.Reader, string) (media.Result, error)) error {
-	var size int64
-	var kind, fileID string
-	err := sqlite.ScanRow(ctx, db, `SELECT byte_size,media_type,file_id FROM message_files
- WHERE message_id=? AND preview IS NULL AND playable_size IS NULL AND duration IS NULL`, []any{id}, &size, &kind, &fileID)
+	file, err := pendingMedia(ctx, db, id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
+	kind, size, fileID := file.MediaType, file.ByteSize, file.FileID
 	if !backgroundMedia(kind, size) {
 		return nil
 	}
@@ -59,8 +57,7 @@ func prepareMedia(ctx context.Context, db *sql.DB, id int64, render ReplacePost,
 	// Leave any player already in use alone. Fresh reads can show the
 	// duration even before the browser requests the original.
 	if result.Duration > 0 {
-		_, err := db.ExecContext(ctx, "UPDATE message_files SET duration=? WHERE message_id=? AND file_id=? AND duration IS NULL", result.Duration, id, fileID)
-		return err
+		return saveDuration(ctx, db, result.Duration, id, fileID)
 	}
 	var length *int64
 	if result.MP4 != nil {
@@ -77,10 +74,7 @@ func prepareMedia(ctx context.Context, db *sql.DB, id int64, render ReplacePost,
 	width, height := previewDimensions(result.Poster)
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		// Either output marks a finished delivery, even if the other failed.
-		var name string
-		err := sqlite.ScanRow(ctx, tx, `UPDATE message_files SET preview=?,playable_size=?,preview_width=?,preview_height=?
- WHERE message_id=? AND file_id=? AND preview IS NULL AND playable_size IS NULL
- RETURNING filename`, []any{result.Poster, length, width, height, id, fileID}, &name)
+		name, err := savePlayback(ctx, tx, result.Poster, length, width, height, id, fileID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -88,8 +82,8 @@ func prepareMedia(ctx context.Context, db *sql.DB, id int64, render ReplacePost,
 			return err
 		}
 		if length != nil {
-			if err := storeParts(ctx, tx, id, result.MP4, *length, "INSERT INTO message_video_parts(message_id,position,data) VALUES(?,?,?)"); err != nil {
-				return err
+			if storeErr := storeParts(ctx, tx, id, result.MP4, *length, writeVideoPart); storeErr != nil {
+				return storeErr
 			}
 		}
 		m, err := Messages.Find(ctx, tx, id)
@@ -117,13 +111,9 @@ func prepareMedia(ctx context.Context, db *sql.DB, id int64, render ReplacePost,
 // Read the same original throughout processing, even across a replacement.
 func originalParts(ctx context.Context, db *sql.DB, id, size int64, fileID string) *io.SectionReader {
 	return partReader(size, func(index int64) ([]byte, error) {
-		var data []byte
 		// Only a replaced or deleted file returns no rows. A missing part
 		// of the current file reads as NULL and fails partReader's size check.
-		err := sqlite.ScanRow(ctx, db, `SELECT p.data FROM message_files f
- LEFT JOIN message_file_parts p ON p.message_id=f.message_id AND p.position=?
- WHERE f.message_id=? AND f.file_id=?`, []any{index, id, fileID}, &data)
-		return data, err
+		return originalPart(ctx, db, index, id, fileID)
 	})
 }
 

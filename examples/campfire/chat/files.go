@@ -49,6 +49,9 @@ func (d Draft) attachment() (MessageFile, error) {
 	if d.File.Size < 0 || d.Limit < 0 || d.Limit > 0 && d.File.Size > d.Limit {
 		return MessageFile{}, ErrBody
 	}
+	return d.describeAttachment(name)
+}
+func (d Draft) describeAttachment(name string) (MessageFile, error) {
 	kind, err := d.File.MediaType()
 	if err != nil {
 		return MessageFile{}, err
@@ -68,37 +71,27 @@ func (d Draft) attachment() (MessageFile, error) {
 }
 
 func (d Draft) store(ctx context.Context, tx *sqlite.Tx, id int64, f *MessageFile) error {
-	const insert = `INSERT INTO message_files
- (message_id,filename,byte_size,preview,media_type,preview_width,preview_height)
- VALUES(?,?,?,?,?,?,?)
- ON CONFLICT(message_id) DO UPDATE SET
- file_id=excluded.file_id, filename=excluded.filename, byte_size=excluded.byte_size,
- media_type=excluded.media_type, preview=excluded.preview, preview_width=excluded.preview_width,
- preview_height=excluded.preview_height, playable_size=NULL, duration=NULL
- RETURNING file_id`
-	args := []any{id, f.Filename, f.ByteSize, f.Preview, f.MediaType, f.PreviewWidth, f.PreviewHeight}
-	if err := sqlite.ScanRow(ctx, tx, insert, args, &f.FileID); err != nil {
+	fileID, err := writeFile(ctx, tx, id, f.Filename, f.ByteSize, f.Preview, f.MediaType, f.PreviewWidth, f.PreviewHeight)
+	if err != nil {
 		return err
 	}
+	f.FileID = fileID
 	if backgroundMedia(f.MediaType, f.ByteSize) {
 		if err := mediaJobs.Enqueue(ctx, tx, id); err != nil {
 			return err
 		}
 	}
-	const part = `INSERT INTO message_file_parts(message_id,position,data) VALUES(?,?,?)
- ON CONFLICT(message_id,position) DO UPDATE SET data=excluded.data
- WHERE message_file_parts.data <> excluded.data`
-	return storeParts(ctx, tx, id, d.File, d.File.Size, part)
+	return storeParts(ctx, tx, id, d.File, d.File.Size, writeFilePart)
 }
 
-func storeParts(ctx context.Context, tx *sqlite.Tx, id int64, src io.ReaderAt, size int64, insert string) error {
+func storeParts(ctx context.Context, tx *sqlite.Tx, id int64, src io.ReaderAt, size int64, insert func(context.Context, sqlite.Execer, int64, int64, []byte) error) error {
 	buf := make([]byte, min(size, partSize))
 	for off := int64(0); off < size; {
 		part := buf[:min(size-off, partSize)]
 		if _, err := src.ReadAt(part, off); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, insert, id, off/partSize, part); err != nil {
+		if err := insert(ctx, tx, id, off/partSize, part); err != nil {
 			return err
 		}
 		off += int64(len(part))
@@ -116,11 +109,6 @@ func (p Post) Image() bool { return p.HasPreview && !p.Video() }
 func (p Post) Audio() bool { return strings.HasPrefix(p.MediaType, "audio/") }
 func (p Post) Video() bool { return strings.HasPrefix(p.MediaType, "video/") }
 
-const fileAccess = ` JOIN messages m ON m.id=f.message_id
- JOIN memberships a ON a.room_id=m.room_id
- JOIN users u ON u.id=a.user_id AND u.status='active'
- WHERE m.room_id=? AND m.id=? AND u.id=?`
-
 // Attachment selects the file shown in a message. An empty FileID
 // requests the current attachment at the message's permanent URL.
 func (ref MessageRef) Attachment(fileID string) AttachmentRef {
@@ -132,48 +120,33 @@ type AttachmentRef struct {
 	fileID  string
 }
 
-const selectedFile = fileAccess + " AND (?4='' OR f.file_id=?4)"
-
-func (ref AttachmentRef) args() []any {
-	m := ref.message
-	return []any{m.Room, m.ID, m.Viewer.UserID, ref.fileID}
-}
-
 func (ref AttachmentRef) Preview(ctx context.Context, db sqlite.DB) ([]byte, error) {
-	var data []byte
-	err := sqlite.ScanRow(ctx, db, "SELECT f.preview FROM message_files f"+selectedFile+" AND f.preview IS NOT NULL", ref.args(), &data)
-	return data, err
+	m := ref.message
+	return filePreview(ctx, db, m.Room, m.ID, m.Viewer.UserID, ref.fileID)
 }
 
 // File returns a request-local reader. Each part must belong to the
 // same file and membership, even if the viewer leaves and rejoins.
 func (ref AttachmentRef) File(ctx context.Context, db sqlite.DB) (string, io.ReadSeeker, error) {
-	var name, fileID, accessID string
-	var size int64
-	err := sqlite.ScanRow(ctx, db, "SELECT f.filename,f.byte_size,f.file_id,a.access_id FROM message_files f"+selectedFile, ref.args(), &name, &size, &fileID, &accessID)
+	m := ref.message
+	file, err := fileMetadata(ctx, db, m.Room, m.ID, m.Viewer.UserID, ref.fileID)
 	if err != nil {
 		return "", nil, err
 	}
-	return name, ref.message.reader(ctx, db, size, fileID, accessID, "message_file_parts"), nil
+	return file.Filename, partReader(file.ByteSize, func(index int64) ([]byte, error) {
+		return fileChunk(ctx, db, m.Room, m.ID, m.Viewer.UserID, file.FileID, index, file.AccessID)
+	}), nil
 }
 
 func (ref AttachmentRef) Playback(ctx context.Context, db sqlite.DB) (io.ReadSeeker, error) {
-	var size int64
-	var fileID, accessID string
-	err := sqlite.ScanRow(ctx, db, "SELECT f.playable_size,f.file_id,a.access_id FROM message_files f"+selectedFile+" AND f.playable_size IS NOT NULL", ref.args(), &size, &fileID, &accessID)
+	m := ref.message
+	file, err := playbackMetadata(ctx, db, m.Room, m.ID, m.Viewer.UserID, ref.fileID)
 	if err != nil {
 		return nil, err
 	}
-	return ref.message.reader(ctx, db, size, fileID, accessID, "message_video_parts"), nil
-}
-
-func (ref MessageRef) reader(ctx context.Context, db sqlite.DB, size int64, fileID, accessID, table string) io.ReadSeeker {
-	query := "SELECT p.data FROM " + table + " p JOIN message_files f USING(message_id)" + fileAccess + " AND p.position=? AND f.file_id=? AND a.access_id=?"
-	return partReader(size, func(index int64) ([]byte, error) {
-		var data []byte
-		err := sqlite.ScanRow(ctx, db, query, []any{ref.Room, ref.ID, ref.Viewer.UserID, index, fileID, accessID}, &data)
-		return data, err
-	})
+	return partReader(file.PlayableSize, func(index int64) ([]byte, error) {
+		return videoChunk(ctx, db, m.Room, m.ID, m.Viewer.UserID, file.FileID, index, file.AccessID)
+	}), nil
 }
 
 func partReader(size int64, read func(int64) ([]byte, error)) *io.SectionReader {
@@ -227,13 +200,13 @@ func (d Draft) replaceFile(ctx context.Context, tx *sqlite.Tx, p *Post, file *Me
 	// Rotate the identity even for identical uploads. Only original chunks
 	// can survive replacement, never pending deliveries or derived video.
 	if p.FileID != "" {
-		if _, err := tx.ExecContext(ctx, "DELETE FROM webhook_deliveries WHERE message_id=?", p.ID); err != nil {
+		if err := clearFileHooks(ctx, tx, p.ID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM message_video_parts WHERE message_id=?", p.ID); err != nil {
+		if err := clearVideoParts(ctx, tx, p.ID); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, "DELETE FROM message_file_parts WHERE message_id=? AND position>=?", p.ID, (file.ByteSize+partSize-1)/partSize); err != nil {
+		if err := trimFileParts(ctx, tx, p.ID, (file.ByteSize+partSize-1)/partSize); err != nil {
 			return err
 		}
 	}

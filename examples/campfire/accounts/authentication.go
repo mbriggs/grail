@@ -88,12 +88,9 @@ func startSession(ctx context.Context, db *sql.DB, user User, previous string) (
 
 func issueSession(ctx context.Context, tx *sqlite.Tx, user User, previous string) (string, error) {
 	token := rand.Text()
-	var id int64
 	d, _ := ctx.Value(deviceKey{}).(device)
 	now := time.Now()
-	err := tx.QueryRowContext(ctx, `INSERT INTO sessions(user_id,token_digest,expires_at,ip_address,user_agent,last_active_at)
- SELECT id,$1,$2,$6,$7,$8 FROM users WHERE id=$3 AND email_address IS $4 AND password_digest=$5 AND status='active' AND role<>'bot'
- RETURNING user_id`, TokenDigest(token), now.Add(24*time.Hour).Unix(), user.ID, user.EmailAddress, user.PasswordDigest, d.address, d.agent, now.UnixMicro()).Scan(&id)
+	_, err := createSession(ctx, tx, TokenDigest(token), now.Add(24*time.Hour).Unix(), user.ID, user.EmailAddress, user.PasswordDigest, d.address, d.agent, now.UnixMicro())
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrUnauthorized
 	}
@@ -128,11 +125,20 @@ type sessionDB interface {
 }
 
 func currentViewer(ctx context.Context, db sessionDB, token string, now time.Time) (Viewer, error) {
+	if token == "" {
+		return Viewer{}, ErrUnauthorized
+	}
+	digest := TokenDigest(token)
 	var v Viewer
 	var last int64
 	read := func() error {
-		return resume(ctx, db, token, "user_id,users.name,role='administrator',"+canCreateRooms+","+brandingColumns+",last_active_at", nil,
-			&v.UserID, &v.ViewerName, &v.Administrator, &v.CanCreateRooms, &v.LogoVersion, &v.StylesVersion, &last)
+		row, err := sessionViewer(ctx, db, digest, time.Now().Unix())
+		if err != nil {
+			return sessionError(err)
+		}
+		v = Viewer{ViewerName: row.Name, UserID: row.UserID, Administrator: row.Administrator, CanCreateRooms: row.CanCreateRooms, Branding: Branding{LogoVersion: row.LogoVersion, StylesVersion: row.StylesVersion}}
+		last = row.LastActiveAt
+		return nil
 	}
 	if err := read(); err != nil {
 		return Viewer{}, err
@@ -144,10 +150,7 @@ func currentViewer(ctx context.Context, db sessionDB, token string, now time.Tim
 
 	// Only the first request observing this timestamp can change the device.
 	// Recheck access after waiting for the writer, even if another request won.
-	_, err := db.ExecContext(ctx, `UPDATE sessions SET last_active_at=?,ip_address=?,user_agent=?
- WHERE token_digest=? AND last_active_at=? AND expires_at>unixepoch()
- AND EXISTS (SELECT 1 FROM users WHERE id=sessions.user_id AND status='active' AND role<>'bot')`,
-		now.UnixMicro(), d.address, d.agent, TokenDigest(token), last)
+	err := markSessionActive(ctx, db, now.UnixMicro(), d.address, d.agent, TokenDigest(token), last)
 	if err != nil {
 		return Viewer{}, err
 	}
@@ -158,9 +161,11 @@ func currentViewer(ctx context.Context, db sessionDB, token string, now time.Tim
 }
 
 func Resume(ctx context.Context, db sqlite.DB, token string) (int64, error) {
-	var id int64
-	err := resume(ctx, db, token, "user_id", nil, &id)
-	return id, err
+	if token == "" {
+		return 0, ErrUnauthorized
+	}
+	id, err := sessionOwner(ctx, db, TokenDigest(token), time.Now().Unix())
+	return id, sessionError(err)
 }
 
 // A RoomSession belongs to one subscription. The first successful check
@@ -175,32 +180,27 @@ type RoomSession struct {
 // Member reads the socket owner, current name and membership in one snapshot.
 // A lost session closes the connection. A lost room revokes only its channel.
 func (s *RoomSession) Member(ctx context.Context, db sqlite.DB) (string, error) {
-	var id int64
-	var name string
-	var access sql.NullString
-	err := resume(ctx, db, s.Token, "user_id, name, (SELECT access_id FROM memberships WHERE user_id=sessions.user_id AND room_id=?)", []any{s.RoomID}, &id, &name, &access)
-	if err != nil {
-		return "", err
-	}
-	if id != s.UserID {
+	if s.Token == "" {
 		return "", ErrUnauthorized
 	}
-	if !access.Valid {
+	row, err := sessionMember(ctx, db, TokenDigest(s.Token), time.Now().Unix(), s.RoomID)
+	if err != nil {
+		return "", sessionError(err)
+	}
+	if row.UserID != s.UserID {
+		return "", ErrUnauthorized
+	}
+	if row.AccessID == nil {
 		return "", sql.ErrNoRows
 	}
-	s.once.Do(func() { s.accessID = access.String })
-	if s.accessID != access.String {
+	s.once.Do(func() { s.accessID = *row.AccessID })
+	if s.accessID != *row.AccessID {
 		return "", sql.ErrNoRows
 	}
-	return name, nil
+	return row.Name, nil
 }
 
-func resume(ctx context.Context, db sqlite.DB, token, fields string, args []any, dst ...any) error {
-	if token == "" {
-		return ErrUnauthorized
-	}
-	err := sqlite.ScanRow(ctx, db, "SELECT "+fields+` FROM sessions JOIN users ON users.id=sessions.user_id
- WHERE token_digest=? AND expires_at>? AND status='active' AND role<>'bot'`, append(args, TokenDigest(token), time.Now().Unix()), dst...)
+func sessionError(err error) error {
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return ErrUnauthorized
 	}
@@ -209,8 +209,7 @@ func resume(ctx context.Context, db sqlite.DB, token, fields string, args []any,
 
 func SignOut(ctx context.Context, db *sql.DB, token, endpoint string) error {
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		var user int64
-		err := tx.QueryRowContext(ctx, "DELETE FROM sessions WHERE token_digest=? RETURNING user_id", TokenDigest(token)).Scan(&user)
+		user, err := deleteSession(ctx, tx, TokenDigest(token))
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -255,12 +254,10 @@ func disconnect(ctx context.Context, db *sql.DB, user int64) {
 	}
 }
 
-const canCreateRooms = "(role='administrator' OR EXISTS (SELECT 1 FROM accounts WHERE id=1 AND NOT restrict_room_creation))"
-
 // CheckRoomCreation reuses the viewer policy while the caller holds the writer.
 func CheckRoomCreation(ctx context.Context, tx *sqlite.Tx, user int64) error {
-	var allowed bool
-	if err := sqlite.ScanRow(ctx, tx, "SELECT "+canCreateRooms+" FROM users WHERE id=? AND status='active' AND role<>'bot'", []any{user}, &allowed); err != nil {
+	allowed, err := roomCreationAllowed(ctx, tx, user)
+	if err != nil {
 		return err
 	}
 	if !allowed {
@@ -270,12 +267,7 @@ func CheckRoomCreation(ctx context.Context, tx *sqlite.Tx, user int64) error {
 }
 
 func CanAddEmoji(ctx context.Context, db sqlite.DB, actor int64) (bool, error) {
-	var allowed bool
-	err := sqlite.ScanRow(ctx, db, `SELECT EXISTS (SELECT 1 FROM users
- WHERE id=? AND status='active' AND role<>'bot'
- AND (role='administrator' OR NOT restrict_custom_emoji_to_administrators))
- FROM accounts WHERE id=1`, []any{actor}, &allowed)
-	return allowed, err
+	return emojiAllowed(ctx, db, actor)
 }
 
 // ActiveUsers includes bots but excludes banned and deactivated members.

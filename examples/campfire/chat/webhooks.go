@@ -16,23 +16,15 @@ import (
 
 const hooks sqlitejob.Queue[int64] = "bots.webhook"
 
-const webhookRecipients = `INSERT INTO webhook_deliveries(message_id,room_id,bot_id)
- SELECT ?,a.room_id,b.user_id FROM memberships a JOIN bot_credentials b ON b.user_id=a.user_id
- JOIN users u ON u.id=b.user_id
- WHERE a.room_id=? AND b.webhook_url<>'' AND b.user_id<>? AND u.status='active' AND u.role='bot'`
-
-// IN deduplicates repeated mentions. Keep the shared-room query separate
-// so SQLite can look up each membership by its complete primary key.
-const mentionedBots = webhookRecipients + " AND a.user_id IN (SELECT value FROM json_each(?)) RETURNING id"
-
 func (m Message) enqueueWebhooks(ctx context.Context, tx *sqlite.Tx, direct bool, refs []string) error {
-	query := webhookRecipients + " RETURNING id"
-	args := []any{m.ID, m.RoomID, m.CreatorID}
-	if !direct {
-		query = mentionedBots
-		args = append(args, sqlite.JSON(refs))
+	var jobs []int64
+	var err error
+	if direct {
+		jobs, err = directWebhooks(ctx, tx, m.ID, m.RoomID, m.CreatorID)
+	} else {
+		// IN deduplicates repeated mentions and permits a full membership key lookup.
+		jobs, err = mentionedWebhooks(ctx, tx, m.ID, m.RoomID, m.CreatorID, refs)
 	}
-	jobs, err := sqlite.Collect(ctx, tx, query, args, sqlite.RowTo[int64])
 	if err != nil {
 		return err
 	}
@@ -66,31 +58,27 @@ type webhookRequest struct {
 }
 
 func loadWebhook(ctx context.Context, db sqlite.DB, id int64) (webhookRequest, error) {
-	var req webhookRequest
-	var bot accounts.BotCredential
-	var filename, source string
-	p := &req.payload
-	// Rails sends null for a direct room. Its display name depends on the viewer.
-	err := sqlite.ScanRow(ctx, db, `SELECT b.user_id,b.token,b.webhook_url,u.id,u.name,r.id,
- CASE WHEN r.type<>'Rooms::Direct' THEN r.name END,m.id,m.body,coalesce(f.filename,'')
- FROM webhook_deliveries d JOIN bot_credentials b ON b.user_id=d.bot_id
- JOIN users bot ON bot.id=b.user_id AND bot.role='bot' AND bot.status='active'
- JOIN messages m ON m.id=d.message_id AND m.room_id=d.room_id
- JOIN rooms r ON r.id=m.room_id JOIN users u ON u.id=m.creator_id
- LEFT JOIN message_files f ON f.message_id=m.id WHERE d.id=?`, []any{id}, &bot.UserID, &bot.Token, &req.endpoint, &p.User.ID, &p.User.Name, &p.Room.ID, &p.Room.Name, &p.Message.ID, &source, &filename)
+	row, err := webhookMessage(ctx, db, id)
 	if err != nil {
 		return webhookRequest{}, err
 	}
+	bot := accounts.BotCredential{UserID: row.UserID, Token: row.Token}
+	req := webhookRequest{endpoint: row.WebhookURL}
+	p := &req.payload
+	p.User.ID, p.User.Name = row.AuthorID, row.Name
+	// Direct room names depend on the viewer and are null in webhook payloads.
+	p.Room.ID, p.Room.Name = row.RoomID, row.RoomName
+	p.Message.ID = row.MessageID
 	p.Room.Path = paths.BotMessages(p.Room.ID, bot.Key())
 	p.Room.APIPath = paths.BotMessages(p.Room.ID, "bot")
 	p.Message.Path = paths.AtMessage(p.Room.ID, p.Message.ID)
-	bodies, err := messageBodies(ctx, db, p.Room.ID, []string{source}, "")
+	bodies, err := messageBodies(ctx, db, p.Room.ID, []string{row.Body}, "")
 	if err != nil {
 		return webhookRequest{}, err
 	}
 	body := bodies[0]
 	p.Message.Body.HTML = string(body.content.HTML)
-	plain := plainTextBody(body.content.Text, filename)
+	plain := plainTextBody(body.content.Text, row.Filename)
 	if !body.content.ordinary && strings.TrimSpace(body.content.Text) != "" {
 		// Remove the recipient's signed slots without deleting ordinary
 		// occurrences of their name or another user's identical label.
@@ -132,8 +120,7 @@ func finishWebhook(ctx context.Context, db *sql.DB, id int64, d Draft, render Ap
 		return err
 	}
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		var room, bot int64
-		err := sqlite.ScanRow(ctx, tx, "DELETE FROM webhook_deliveries WHERE id=? RETURNING room_id,bot_id", []any{id}, &room, &bot)
+		delivery, err := consumeWebhook(ctx, tx, id)
 		if report.IsOnly(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -143,7 +130,7 @@ func finishWebhook(ctx context.Context, db *sql.DB, id int64, d Draft, render Ap
 		if d.File == nil && d.Body == "" {
 			return nil
 		}
-		_, err = d.insert(ctx, tx, room, bot, file, false, render)
+		_, err = d.insert(ctx, tx, delivery.RoomID, delivery.BotID, file, false, render)
 		return err
 	})
 }

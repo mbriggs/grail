@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"database/sql"
+	"encoding/json/v2"
 	"errors"
 	"html/template"
 	"regexp"
@@ -82,17 +83,10 @@ func pickerTerm(query string) string {
 	return query
 }
 
-func (s UserSearch) directory(ctx context.Context, db *sql.DB, viewer int64) (*sql.Rows, error) {
-	query := `SELECT u.id,u.name,u.avatar_version FROM chat_directory u
- JOIN chat_directory viewer ON viewer.id=?`
-	args := []any{viewer}
-	if s.RoomID != 0 {
-		query += ` JOIN memberships m ON u.id=m.user_id
- JOIN memberships access ON access.room_id=m.room_id AND access.user_id=viewer.id
- WHERE m.room_id=?`
-		args = append(args, s.RoomID)
-	}
-	return db.QueryContext(ctx, query+" ORDER BY lower(u.name),u.id", args...)
+type candidate struct {
+	AvatarVersion *int64
+	Name          string
+	ID            int64
 }
 
 // Campfire applies SQL LIKE after Unicode folding. An unanchored match
@@ -120,43 +114,44 @@ func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (
 	if err != nil {
 		return SuggestionPage{}, err
 	}
-	rows, err := s.directory(ctx, db, viewer)
-	if err != nil {
-		return SuggestionPage{}, err
-	}
-	defer rows.Close()
 	const size = 20
 	offset := int64(max(s.Page, 1)-1) * size
 	page := SuggestionPage{Users: []Suggestion{}}
 	visible := false
-	for (s.Count || len(page.Users) < size) && rows.Next() {
+	full := errors.New("suggestion page full")
+	add := func(row candidate) error {
 		visible = true
-		var id int64
-		var name string
-		var version sql.NullInt64
-		if err := rows.Scan(&id, &name, &version); err != nil {
-			return SuggestionPage{}, err
-		}
+		id, name, version := row.ID, row.Name, row.AvatarVersion
 		// SQLite TEXT can contain malformed bytes from an imported directory.
 		name = strings.ToValidUTF8(name, "\uFFFD")
 		if query != "" && !matches(fold.String(name)) {
-			continue
+			return nil
 		}
 		page.Total++
 		if page.Total <= offset || len(page.Users) == size {
-			continue
+			return nil
 		}
 		token, err := keys.user.Sign(strconv.FormatInt(id, 10), time.Time{})
 		if err != nil {
-			return SuggestionPage{}, err
+			return err
 		}
 		avatar, err := keys.avatars.Path(id, name, version)
 		if err != nil {
-			return SuggestionPage{}, err
+			return err
 		}
 		page.Users = append(page.Users, Suggestion{ID: id, Name: name, Token: token, Avatar: avatar})
+		if !s.Count && len(page.Users) == size {
+			return full
+		}
+		return nil
 	}
-	if err := rows.Err(); err != nil {
+	if s.RoomID == 0 {
+		err = directoryCandidates(ctx, db, viewer, add)
+	} else {
+		err = roomCandidates(ctx, db, viewer, s.RoomID, add)
+	}
+	//nolint:errorlint // Stop only on the exact visitor sentinel, preserving joined database errors.
+	if err != nil && err != full {
 		return SuggestionPage{}, err
 	}
 	// An authorized directory always includes the viewer before filtering.
@@ -185,21 +180,20 @@ func EmojiSuggestions(ctx context.Context, db *sql.DB, query string) ([]EmojiSug
 	if err != nil {
 		return nil, err
 	}
-	const matches = `SELECT id,name FROM custom_emojis WHERE instr(name,?1)>0
- ORDER BY instr(name,?1)=1 DESC,name LIMIT 20`
-	return sqlite.Collect(ctx, db, matches, []any{strings.ToLower(pickerTerm(query))}, func(row sqlite.Row) (EmojiSuggestion, error) {
-		var e EmojiSuggestion
-		if err := row.Scan(&e.ID, &e.Name); err != nil {
-			return e, err
-		}
-		token, err := keys.emoji.Sign(strconv.FormatInt(e.ID, 10), time.Time{})
-		if err != nil {
-			return e, err
+	matches := []EmojiSuggestion{}
+	err = matchEmojis(ctx, db, strings.ToLower(pickerTerm(query)), func(row matchEmojisRow) error {
+		token, signErr := keys.emoji.Sign(strconv.FormatInt(row.ID, 10), time.Time{})
+		if signErr != nil {
+			return signErr
 		}
 		// A colon here looks like a URL scheme to the editor sanitizer.
-		e.Token = "emoji." + token
-		return e, nil
+		matches = append(matches, EmojiSuggestion{Emoji: Emoji{ID: row.ID, Name: row.Name}, Token: "emoji." + token})
+		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return matches, nil
 }
 
 var ErrBody = errors.New("invalid message body")
@@ -332,36 +326,25 @@ func (a attachments) resolve(ctx context.Context, db sqlite.DB, roomAt func(int)
 }
 
 // Walk the requested pairs first, then probe the membership and file indexes.
-const attachmentLabels = `WITH wanted(room,id) AS (
- SELECT CAST(r.key AS INTEGER), ref.value FROM json_each(?) r CROSS JOIN json_each(r.value) ref
- )
- SELECT w.room,w.id,u.name,0,u.id,u.avatar_version,u.bio FROM wanted w
- CROSS JOIN memberships m ON m.room_id=w.room AND m.user_id=w.id
- JOIN chat_directory u ON u.id=m.user_id
- UNION ALL SELECT w.room,w.id,':'||e.name||':',0,NULL,NULL,'' FROM wanted w
- CROSS JOIN custom_emojis e ON e.id=substr(w.id,7) WHERE w.id GLOB 'emoji:*'
- UNION ALL SELECT w.room,w.id,f.filename,f.byte_size,NULL,NULL,''
- FROM wanted w CROSS JOIN message_files f ON f.file_id=substr(w.id,6)
- JOIN messages m ON m.id=f.message_id AND m.room_id=w.room WHERE w.id GLOB 'file:*'`
-
 func (a attachments) loadLabels(ctx context.Context, db sqlite.DB, ids map[int64][]string, labels map[int64]map[string]string) error {
-	var id, name, bio string
-	var room, size int64
-	var user, version sql.NullInt64
-	dest := []any{&room, &id, &name, &size, &user, &version, &bio}
-	return sqlite.ForEach(ctx, db, attachmentLabels, []any{sqlite.JSON(ids)}, dest, func() error {
-		labels[room][id] = name
+	wanted, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	return attachmentLabels(ctx, db, string(wanted), func(row attachmentLabelsRow) error {
+		id, name := row.ID, row.Name
+		labels[row.Room][id] = name
 		if a.images == nil {
 			return nil
 		}
-		if user.Valid {
-			path, err := a.avatars.Path(user.Int64, name, version)
+		if row.UserID != nil {
+			path, err := a.avatars.Path(*row.UserID, name, row.AvatarVersion)
 			if err != nil {
 				return err
 			}
-			a.images[id] = inlineImage{src: path, title: accounts.UserTitle(name, bio)}
+			a.images[id] = inlineImage{src: path, title: accounts.UserTitle(name, row.Bio)}
 		} else if strings.HasPrefix(id, "file:") {
-			a.fileSizes[id] = size
+			a.fileSizes[id] = row.Size
 		}
 		return nil
 	})

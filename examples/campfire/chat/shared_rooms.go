@@ -13,7 +13,6 @@ import (
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
 
-	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -37,20 +36,6 @@ func directoryRefresh(user int64) cable.Broadcast {
 	return cable.Broadcast{Topic: DirectoryTopic(user), Payload: []byte("refresh")}
 }
 
-// The room and sidebar omit the viewer. Shared search cards name everyone.
-const roomTitle = directNames + " AND other.user_id<>viewer.id" + nameOrder
-const searchRoomTitle = directNames + nameOrder
-
-const directNames = `
- CASE WHEN r.type='Rooms::Direct' THEN coalesce(
-   (SELECT group_concat(name, CASE WHEN following IS NOT NULL THEN ', ' WHEN pos = 2 THEN ' and ' ELSE ', and ' END)
-    FROM (SELECT u.name, row_number() OVER members AS pos, lead(other.user_id) OVER members AS following
-          FROM memberships other JOIN users u ON other.user_id=u.id
-          WHERE other.room_id=r.id`
-const nameOrder = `
-          WINDOW members AS (ORDER BY other.user_id) ORDER BY other.user_id)), viewer.name)
- ELSE r.name END`
-
 type DirectoryEntry struct {
 	Room
 	Mode   string
@@ -62,11 +47,6 @@ func (r DirectoryEntry) Hidden() bool { return r.Mode == "invisible" }
 func (r DirectoryEntry) Involvement() Involvement {
 	return Involvement{RoomID: r.ID, Mode: r.Mode, Direct: r.Type == Direct}
 }
-
-const directorySQL = `SELECT r.id,` + roomTitle + `, r.type,m.involvement,m.unread_at IS NOT NULL` + roomAccess
-const roomAccess = `
- FROM rooms r JOIN memberships m ON m.room_id=r.id
- JOIN users viewer ON viewer.id=m.user_id WHERE viewer.id=? AND viewer.status='active'`
 
 type Sidebar struct {
 	AvatarPath      string
@@ -127,8 +107,8 @@ func SidebarFor(ctx context.Context, db *sql.DB, viewer int64) (Sidebar, error) 
 		members := make(map[int64][]Ping)
 		var sidebar Sidebar
 		for _, p := range people {
-			if p.room.Valid {
-				id := p.room.Int64
+			if p.room != nil {
+				id := *p.room
 				members[id] = append(members[id], p.Ping)
 			} else if p.ID == viewer {
 				sidebar.AvatarPath = p.AvatarPath
@@ -150,45 +130,29 @@ func SidebarFor(ctx context.Context, db *sql.DB, viewer int64) (Sidebar, error) 
 
 type sidebarPerson struct {
 	Ping
-	room sql.NullInt64
+	room *int64
 }
 
 // Keep the viewer's settings portrait separate from suggestions and
 // self pings. Fetch all three from the same snapshot.
 func sidebarPeople(ctx context.Context, db sqlite.DB, viewer int64) ([]sidebarPerson, error) {
-	return sqlite.Collect(ctx, db, `WITH participants AS (
- SELECT mine.room_id,other.user_id FROM memberships mine
- JOIN rooms r ON r.id=mine.room_id AND r.type='Rooms::Direct'
- JOIN memberships other ON other.room_id=mine.room_id
- WHERE mine.user_id=?1
-), suggestions AS (
- SELECT id FROM users WHERE status='active' AND id<>?1 AND id NOT IN (SELECT user_id FROM participants)
- ORDER BY id LIMIT max(0,19-(SELECT count(DISTINCT user_id) FROM participants))
-), people AS (
- SELECT room_id,user_id FROM participants WHERE user_id<>?1 OR room_id NOT IN
-   (SELECT room_id FROM participants WHERE user_id<>?1)
- UNION ALL SELECT NULL,id FROM suggestions
- UNION ALL SELECT NULL,?1
-)
-SELECT p.room_id,u.id,u.name,`+accounts.AvatarFields+`
- FROM users u JOIN users viewer ON viewer.id=?1 AND viewer.status='active'
- JOIN people p ON p.user_id=u.id ORDER BY p.room_id,u.id`, []any{viewer}, func(row sqlite.Row) (sidebarPerson, error) {
-		var p sidebarPerson
-		var photo accounts.AvatarLink
-		if err := row.Scan(&p.room, &p.ID, &p.Name, &photo.Secret, &photo.Version); err != nil {
-			return sidebarPerson{}, err
+	var people []sidebarPerson
+	err := sidebarParticipants(ctx, db, viewer, func(row sidebarParticipantsRow) error {
+		path, err := accounts.NewAvatarLink(row.Secret, row.Version).Path(row.ID, row.Name)
+		if err != nil {
+			return err
 		}
-		path, err := photo.Path(p.ID, p.Name)
-		p.AvatarPath = path
-		return p, err
+		people = append(people, sidebarPerson{Ping: Ping{ID: row.ID, Name: row.Name, AvatarPath: path}, room: row.RoomID})
+		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return people, nil
 }
 
 func Directory(ctx context.Context, db sqlite.DB, user int64) ([]DirectoryEntry, error) {
-	return directory(ctx, db, user, ` ORDER BY
- r.type='Rooms::Direct' DESC,
- CASE WHEN r.type='Rooms::Direct' THEN r.updated_at END DESC,
- lower(r.name),r.id`)
+	return directory(ctx, db, user, true)
 }
 
 type ProfileRooms struct {
@@ -197,7 +161,7 @@ type ProfileRooms struct {
 
 func RoomsForProfile(ctx context.Context, db sqlite.DB, user int64) (ProfileRooms, error) {
 	var p ProfileRooms
-	rooms, err := directory(ctx, db, user, " ORDER BY lower(r.name),r.id")
+	rooms, err := directory(ctx, db, user, false)
 	if err != nil {
 		return ProfileRooms{}, err
 	}
@@ -211,12 +175,16 @@ func RoomsForProfile(ctx context.Context, db sqlite.DB, user int64) (ProfileRoom
 	return p, nil
 }
 
-func directory(ctx context.Context, db sqlite.DB, user int64, order string) ([]DirectoryEntry, error) {
-	return sqlite.Collect(ctx, db, directorySQL+order, []any{user}, func(row sqlite.Row) (DirectoryEntry, error) {
-		var r DirectoryEntry
-		err := row.Scan(&r.ID, &r.Name, &r.Type, &r.Mode, &r.Unread)
-		return r, err
+func directory(ctx context.Context, db sqlite.DB, user int64, recent bool) ([]DirectoryEntry, error) {
+	rooms := []DirectoryEntry{}
+	err := roomDirectory(ctx, db, user, recent, func(row roomDirectoryRow) error {
+		rooms = append(rooms, DirectoryEntry{Room: Room{ID: row.ID, Name: row.Name, Type: row.Kind}, Mode: row.Mode, Unread: row.Unread})
+		return nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	return rooms, nil
 }
 
 func SharedRoom(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
@@ -231,11 +199,8 @@ type RoomChange struct {
 
 // A Slack direct conversation is identified by everyone in its history.
 // Live selections and imported private channels require active accounts.
-func (change RoomChange) memberSource() string {
-	if change.Type == Direct && change.archivedDirect {
-		return "users"
-	}
-	return "chat_directory"
+func (change RoomChange) includeInactive() bool {
+	return change.Type == Direct && change.archivedDirect
 }
 
 func (change RoomChange) Save(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
@@ -265,15 +230,7 @@ func (change RoomChange) Save(ctx context.Context, db sqlite.DB, user, id int64)
 func (change RoomChange) directFor(ctx context.Context, db sqlite.DB, user int64) (Room, error) {
 	// Retain inactive IDs in the requested size. Dropping them could open
 	// a smaller conversation with a different audience.
-	id := arel.Raw[*Room, int64]([]string{
-		`WITH wanted AS (SELECT DISTINCT value FROM json_each(`, `)),
- eligible AS (SELECT id FROM ` + change.memberSource() + ` WHERE id IN (SELECT value FROM wanted))
- SELECT r.id FROM rooms r JOIN memberships m ON m.room_id=r.id
- WHERE r.type='Rooms::Direct' AND r.id IN (SELECT room_id FROM memberships WHERE user_id=`, `)
- GROUP BY r.id HAVING count(*)=(SELECT count(*) FROM wanted)
- AND count(*) FILTER (WHERE m.user_id IN (SELECT id FROM eligible))=count(*) ORDER BY r.id LIMIT 1`,
-	}, sqlite.JSON(change.Users), user)
-	return loadRoom(ctx, db, Rooms.Where(Rooms.ID.Expr().EqExpr(id)))
+	return existingDirect(ctx, db, change.Users, user, change.includeInactive())
 }
 
 func (change RoomChange) write(ctx context.Context, tx *sqlite.Tx, user, id int64) (Room, error) {
@@ -338,18 +295,6 @@ func (change RoomChange) revise(ctx context.Context, tx *sqlite.Tx, id int64, pr
 	return refreshDirectories(ctx, tx, revoked, after)
 }
 
-// Use the deleted rows as the disconnect list, including users whose
-// accounts are no longer active. A room deletion keeps nobody.
-func revokeMembers(ctx context.Context, tx *sqlite.Tx, id int64, keep []int64) ([]int64, error) {
-	query := "DELETE FROM memberships WHERE room_id=?"
-	args := []any{id}
-	if len(keep) != 0 {
-		query += " AND user_id NOT IN (SELECT value FROM json_each(?))"
-		args = append(args, sqlite.JSON(keep))
-	}
-	return sqlite.Collect(ctx, tx, query+" RETURNING user_id", args, sqlite.RowTo[int64])
-}
-
 func refreshDirectories(ctx context.Context, tx *sqlite.Tx, revoked, current []int64) error {
 	batch := make([]cable.Broadcast, 0, len(current)+2*len(revoked))
 	for _, user := range current {
@@ -368,18 +313,12 @@ func refreshDirectories(ctx context.Context, tx *sqlite.Tx, revoked, current []i
 func (r Room) Shared() bool { return r.Type == Open || r.Type == Closed }
 
 func (change RoomChange) grantMembers(ctx context.Context, tx *sqlite.Tx, id int64) error {
-	grant := `INSERT INTO memberships(room_id,user_id,involvement)
- SELECT ?,id,? FROM ` + change.memberSource() + ` WHERE `
-	const keep = " ON CONFLICT(room_id,user_id) DO NOTHING"
 	if change.Type == Open {
-		_, err := tx.ExecContext(ctx, grant+"true"+keep, id, "mentions")
-		return err
+		return grantOpen(ctx, tx, id)
 	}
-	members := sqlite.JSON(change.Users)
 	involvement := "mentions"
 	if change.Type == Direct {
 		involvement = "everything"
 	}
-	_, err := tx.ExecContext(ctx, grant+"id IN (SELECT value FROM json_each(?))"+keep, id, involvement, members)
-	return err
+	return grantSelected(ctx, tx, id, involvement, change.Users, change.includeInactive())
 }

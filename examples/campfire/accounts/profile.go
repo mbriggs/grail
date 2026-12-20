@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"strings"
+	"time"
 
 	"github.com/mbriggs/grail/record/sqlite"
 	"golang.org/x/crypto/bcrypt"
@@ -16,15 +17,12 @@ type Profile struct {
 }
 
 func (v Viewer) Profile(ctx context.Context, db sqlite.DB) (Profile, error) {
-	var p Profile
-	var avatar AvatarLink
-	err := sqlite.ScanRow(ctx, db, `SELECT u.name,coalesce(u.email_address,''),u.bio,`+AvatarFields+
-		` FROM users u WHERE u.id=? AND u.status='active'`,
-		[]any{v.UserID}, &p.Name, &p.Email, &p.Bio, &avatar.Secret, &avatar.Version)
+	row, err := readProfile(ctx, db, v.UserID)
 	if err != nil {
 		return Profile{}, err
 	}
-	p.Avatar = avatar.Version.Valid
+	avatar := NewAvatarLink(row.Secret, row.Version)
+	p := Profile{Name: row.Name, Email: row.Email, Bio: row.Bio, Avatar: row.Version != nil}
 	p.AvatarPath, err = avatar.Path(v.UserID, p.Name)
 	return p, err
 }
@@ -88,11 +86,12 @@ func (user User) saveProfile(ctx context.Context, db *sql.DB, token string, avat
 	}
 	changes := Users.Changes(user)
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
-		var current bool
-		err := resume(ctx, tx, token, "user_id=? AND email_address IS ? AND password_digest=?",
-			[]any{user.ID, before.EmailAddress, before.PasswordDigest}, &current)
+		if token == "" {
+			return "", ErrUnauthorized
+		}
+		current, err := sessionMatches(ctx, tx, TokenDigest(token), time.Now().Unix(), user.ID, before.EmailAddress, before.PasswordDigest)
 		if err != nil {
-			return "", err
+			return "", sessionError(err)
 		}
 		if !current {
 			return "", ErrUnauthorized
@@ -128,7 +127,5 @@ func saveAvatar(ctx context.Context, tx *sqlite.Tx, id int64, data []byte) error
 	if data == nil {
 		return nil
 	}
-	_, err := tx.ExecContext(ctx, `INSERT INTO avatars(user_id,data,version) VALUES(?,?,random())
- ON CONFLICT(user_id) DO UPDATE SET data=excluded.data,version=excluded.version`, id, data)
-	return err
+	return upsertAvatar(ctx, tx, id, data)
 }

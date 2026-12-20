@@ -26,9 +26,7 @@ func (i Involvement) Next() string {
 }
 
 func RoomInvolvement(ctx context.Context, db sqlite.DB, user, room int64) (Involvement, error) {
-	i := Involvement{RoomID: room}
-	err := sqlite.ScanRow(ctx, db, "SELECT m.involvement,r.type='Rooms::Direct'"+roomAccess+" AND r.id=?", []any{user, room}, &i.Mode, &i.Direct)
-	return i, err
+	return readInvolvement(ctx, db, user, room)
 }
 
 func ChangeInvolvement(ctx context.Context, db sqlite.DB, user, room int64, mode string) error {

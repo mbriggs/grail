@@ -48,10 +48,7 @@ func SetLogo(ctx context.Context, db *sql.DB, actor int64, data []byte) error {
 	digest := sha256.New()
 	digest.Write(large)
 	digest.Write(small)
-	return accountChange(db.ExecContext(ctx, `INSERT INTO logos(account_id,version,large,small)
- SELECT 1,?,?,? WHERE EXISTS(SELECT 1 FROM users WHERE id=? AND status='active' AND role='administrator')
- ON CONFLICT(account_id) DO UPDATE SET version=excluded.version,large=excluded.large,small=excluded.small`,
-		hex.EncodeToString(digest.Sum(nil)), large, small, actor))
+	return accountChange(upsertLogo(ctx, db, hex.EncodeToString(digest.Sum(nil)), large, small, actor))
 }
 
 func RemoveLogo(ctx context.Context, db *sql.DB, actor int64) error {

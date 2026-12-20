@@ -133,11 +133,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 	}
 	verify := func(ctx context.Context, _ int64, v verificationDelivery) error {
 		// Check the invitation, policy and membership in one snapshot on each attempt.
-		var account LoginPage
-		var member *string
-		err := db.QueryRowContext(ctx, `SELECT a.name,`+logoVersion+`,
- (SELECT name FROM users WHERE email_address=? AND status='active' AND role<>'bot')`+
-			invitedAccount+" AND a.verify_email_addresses", v.Address, v.Code).Scan(&account.Name, &account.LogoVersion, &member)
+		row, err := verificationAccount(ctx, db, v.Address, v.Code)
 		if report.IsOnly(err, sql.ErrNoRows) {
 			return nil
 		}
@@ -145,8 +141,9 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 			return err
 		}
 
-		if member != nil {
-			page := existingMail(*member, origin, v.Address)
+		account := LoginPage{Name: row.Name, Branding: Branding{LogoVersion: row.LogoVersion}}
+		if row.Member != nil {
+			page := existingMail(*row.Member, origin, v.Address)
 			return send(ctx, existing, account, page, v.MessageID, v.Address, "You already have an account on "+account.Name)
 		}
 		token, err := links.invitations.EncryptURL(v.verification, time.Now().Add(verificationLifetime))

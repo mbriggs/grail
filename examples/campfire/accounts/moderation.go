@@ -71,29 +71,25 @@ func SetBan(ctx context.Context, db *sql.DB, actor, user int64, ban bool) error 
 		if err := RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false); err != nil {
 			return err
 		}
-		task := Removal{User: user}
-		if err := tx.QueryRowContext(ctx, "SELECT coalesce(max(id),0) FROM messages WHERE creator_id=?", user).Scan(&task.Through); err != nil {
+		through, err := lastMessageID(ctx, tx, user)
+		if err != nil {
 			return err
 		}
-		return Removals.Enqueue(ctx, tx, task)
+		return Removals.Enqueue(ctx, tx, Removal{User: user, Through: through})
 	})
 }
 
 // Recheck stored addresses as well as incoming requests. Revoke all sessions
 // even if none has a public address. Push subscriptions survive an unban.
 func banSessions(ctx context.Context, tx *sqlite.Tx, user int64) error {
-	addresses, err := sqlite.Collect(ctx, tx, "DELETE FROM sessions WHERE user_id=? RETURNING ip_address", []any{user}, func(row sqlite.Row) (string, error) {
-		var address string
-		err := row.Scan(&address)
-		return publicAddress(address), err
-	})
+	addresses, err := revokeUserSessions(ctx, tx, user)
 	if err != nil || len(addresses) == 0 {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO bans(user_id,ip_address)
- SELECT ?,value FROM json_each(?) WHERE value<>''
- ON CONFLICT DO NOTHING`, user, sqlite.JSON(addresses))
-	return err
+	for i, address := range addresses {
+		addresses[i] = publicAddress(address)
+	}
+	return banAddresses(ctx, tx, user, addresses)
 }
 
 // Check privileges inside the same transaction as the change. Concurrent
@@ -150,8 +146,7 @@ func deactivate(ctx context.Context, tx *sqlite.Tx, person User) error {
 	if err := RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM memberships WHERE user_id=? AND EXISTS
- (SELECT 1 FROM shared_rooms WHERE id=memberships.room_id)`, user); err != nil {
+	if err := leaveSharedRooms(ctx, tx, user); err != nil {
 		return err
 	}
 	if err := ClearSearches(ctx, tx, user); err != nil {

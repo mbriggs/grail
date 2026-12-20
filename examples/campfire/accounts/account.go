@@ -31,19 +31,10 @@ func UpdateSettings(ctx context.Context, db *sql.DB, user int64, edit Settings) 
 			return ErrAccountName
 		}
 	}
-	return accountChange(db.ExecContext(ctx, `UPDATE accounts SET
- name=coalesce(?,name), verify_email_addresses=coalesce(?,verify_email_addresses),
- voice_notes_enabled=coalesce(?,voice_notes_enabled),
- restrict_room_creation=coalesce(?,restrict_room_creation),
- restrict_custom_emoji_to_administrators=coalesce(?,restrict_custom_emoji_to_administrators) WHERE id=1
- AND EXISTS(SELECT 1 FROM users WHERE id=? AND role='administrator' AND status='active')`, edit.Name, edit.VerifyEmailAddresses, edit.VoiceNotesEnabled, edit.RestrictRoomCreation, edit.RestrictEmoji, user))
+	return accountChange(updateSettings(ctx, db, edit.Name, edit.VerifyEmailAddresses, edit.VoiceNotesEnabled, edit.RestrictRoomCreation, edit.RestrictEmoji, user))
 }
 
-func accountChange(result sql.Result, err error) error {
-	if err != nil {
-		return err
-	}
-	n, err := result.RowsAffected()
+func accountChange(n int64, err error) error {
 	if err == nil && n == 0 {
 		return ErrForbidden
 	}
@@ -58,13 +49,7 @@ type AccountDetails struct {
 }
 
 func (v Viewer) AccountSettings(ctx context.Context, db *sql.DB) (AccountDetails, error) {
-	var a AccountDetails
-	err := db.QueryRowContext(ctx, `SELECT a.name,i.code,? AND u.role='administrator',
- a.voice_notes_enabled,a.verify_email_addresses,a.restrict_room_creation,a.restrict_custom_emoji_to_administrators
- FROM accounts a JOIN invitations i ON i.account_id=a.id
- JOIN users u ON u.id=? AND u.status='active' WHERE a.id=1`, v.Administrator, v.UserID).
-		Scan(&a.Name, &a.JoinCode, &a.Admin, &a.VoiceNotesEnabled, &a.VerifyEmailAddresses, &a.RestrictRoomCreation, &a.RestrictEmoji)
-	return a, err
+	return accountSettings(ctx, db, v.Administrator, v.UserID)
 }
 
 // SetStyles checks authority in the write, even if the administrator
@@ -74,15 +59,11 @@ func SetStyles(ctx context.Context, db *sql.DB, user int64, css string) error {
 	if strings.TrimSpace(css) != "" {
 		version = fmt.Sprintf("%x", sha256.Sum256([]byte(css)))
 	}
-	return accountChange(db.ExecContext(ctx, `INSERT INTO custom_styles(account_id,version,css)
- SELECT 1,?,? FROM users WHERE id=? AND role='administrator' AND status='active'
- ON CONFLICT(account_id) DO UPDATE SET version=excluded.version,css=excluded.css`, version, css, user))
+	return accountChange(upsertStyles(ctx, db, version, css, user))
 }
 
 func Styles(ctx context.Context, db *sql.DB) (string, error) {
-	var css string
-	err := db.QueryRowContext(ctx, "SELECT coalesce((SELECT css FROM custom_styles WHERE account_id=1),'')").Scan(&css)
-	return css, err
+	return readStyles(ctx, db)
 }
 
 // Branding identifies the public assets for a single page render.
@@ -98,12 +79,6 @@ type LoginPage struct {
 }
 
 func SignInPage(ctx context.Context, db *sql.DB) (LoginPage, error) {
-	var page LoginPage
-	err := db.QueryRowContext(ctx, `SELECT coalesce((SELECT name FROM accounts WHERE id=1),''),
- `+brandingColumns+`,
- EXISTS(SELECT 1 FROM users)`).Scan(&page.Name, &page.LogoVersion, &page.StylesVersion, &page.HasUsers)
-	return page, err
+	row, err := signInPage(ctx, db)
+	return LoginPage{Name: row.Name, HasUsers: row.HasUsers, Branding: Branding{LogoVersion: row.LogoVersion, StylesVersion: row.StylesVersion}}, err
 }
-
-const logoVersion = "coalesce((SELECT version FROM logos WHERE account_id=1),'')"
-const brandingColumns = logoVersion + ",coalesce((SELECT version FROM custom_styles WHERE account_id=1),'')"

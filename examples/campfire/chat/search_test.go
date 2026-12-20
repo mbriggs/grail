@@ -10,6 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
 
@@ -252,13 +253,18 @@ func TestSearchPlan(t *testing.T) {
 	if strings.Contains(exit, "TEMP B-TREE") || strings.Count(exit, "SEARCH memberships USING COVERING INDEX") != 2 {
 		t.Fatal("search exit must not sort or scan the membership list")
 	}
-	labels := plan(attachmentLabels, `{"1":["2","file:example","emoji:3"]}`)
+	labels := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
+		return attachmentLabels(t.Context(), reader, `{"1":["2","file:example","emoji:3"]}`, func(attachmentLabelsRow) error { return nil })
+	})
 	for _, index := range []string{"SEARCH m USING COVERING INDEX", "SEARCH a USING INTEGER PRIMARY KEY", "SEARCH f USING INDEX", "SEARCH e USING INTEGER PRIMARY KEY"} {
 		if !strings.Contains(labels, index) {
 			t.Fatalf("missing %q in attachment plan", index)
 		}
 	}
-	search := plan(searchSQL, 1, "cat")
+	search := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
+		_, err := searchCards(t.Context(), reader, 1, "cat")
+		return err
+	})
 	if strings.Contains(search, "TEMP B-TREE") || !strings.Contains(search, "VIRTUAL TABLE INDEX") || !strings.Contains(search, "SEARCH m USING INTEGER PRIMARY KEY") {
 		t.Fatal("expected ordered FTS scan with primary key lookups")
 	}

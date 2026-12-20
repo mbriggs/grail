@@ -1,21 +1,26 @@
 {
+  "sql_only": ["active_push_devices", "chat_directory", "custom_styles", "message_file_parts", "message_video_parts"],
   "records": [
+    {"package": "database", "output": "db/queries.gen.go", "tables": []},
+    {"package": "main", "output": "cmd/demo/queries.gen.go", "tables": []},
     {
       "package": "accounts",
+      "associations": false,
       "output": "accounts/records.gen.go",
       "tables": [
-        "accounts", "avatars", "bans", "bot_credentials", "custom_styles",
+        "accounts", "avatars", "bans", "bot_credentials",
         "invitations", "logos", "mention_keys", "push_subscriptions",
         "searches", "sessions", "shared_rooms", "users"
       ]
     },
     {
       "package": "chat",
+      "associations": false,
       "output": "chat/records.gen.go",
       "tables": [
-        "active_push_devices", "boosts", "chat_directory", "custom_emojis", "import_origins", "import_parts",
-        "import_runs", "memberships", "message_file_parts", "message_files",
-        "message_video_parts", "messages", "room_presences", "rooms", "visits", "webhook_deliveries"
+        "boosts", "custom_emojis", "import_origins", "import_parts",
+        "import_runs", "memberships", "message_files",
+        "messages", "room_presences", "rooms", "visits", "webhook_deliveries"
       ]
     }
   ]

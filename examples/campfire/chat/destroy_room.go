@@ -43,15 +43,9 @@ func DestroyRoom(ctx context.Context, db *sql.DB, user, id int64, namespace stri
 func RoomCleanup(db *sql.DB) job.Poll {
 	// A Discord import can restore membership while the job waits or
 	// between commits. Check inside each DELETE, including the cascade.
-	const abandoned = " AND NOT EXISTS (SELECT 1 FROM memberships WHERE room_id=?1)"
 	return deletions.Poll(db, func(ctx context.Context, _ int64, room int64) error {
 		for {
-			result, err := db.ExecContext(ctx, `DELETE FROM messages WHERE id=(
- SELECT id FROM messages WHERE room_id=?1 ORDER BY created_at,id LIMIT 1)`+abandoned, room)
-			if err != nil {
-				return err
-			}
-			n, err := result.RowsAffected()
+			n, err := removeAbandonedMessage(ctx, db, room)
 			if err != nil {
 				return err
 			}
@@ -59,7 +53,6 @@ func RoomCleanup(db *sql.DB) job.Poll {
 				break
 			}
 		}
-		_, err := db.ExecContext(ctx, "DELETE FROM rooms WHERE id=?1"+abandoned, room)
-		return err
+		return removeAbandonedRoom(ctx, db, room)
 	})
 }

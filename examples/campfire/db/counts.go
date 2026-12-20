@@ -27,12 +27,7 @@ func EnsureMessageCounts(ctx context.Context, db *sql.DB) error {
 		return errors.New("missing message count repair SQL")
 	}
 	installed := func(reader sqlite.DB) (bool, error) {
-		var ok bool
-		err := sqlite.ScanRow(ctx, reader, `SELECT count(*)=3 FROM sqlite_schema
- WHERE type='trigger' AND tbl_name='messages'
- AND name IN ('count_message','uncount_message','move_message')
- AND instr(?,sql||';')>0`, []any{repair}, &ok)
-		return ok, err
+		return countsInstalled(ctx, reader, repair)
 	}
 	if ok, err := installed(db); err != nil || ok {
 		return err
@@ -43,10 +38,17 @@ func EnsureMessageCounts(ctx context.Context, db *sql.DB) error {
 		if ok, err := installed(tx); err != nil || ok {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `DROP TRIGGER IF EXISTS count_message;
- DROP TRIGGER IF EXISTS uncount_message;
- DROP TRIGGER IF EXISTS move_message;
- `+repair)
+		if err := dropCountTrigger(ctx, tx); err != nil {
+			return err
+		}
+		if err := dropUncountTrigger(ctx, tx); err != nil {
+			return err
+		}
+		if err := dropMoveTrigger(ctx, tx); err != nil {
+			return err
+		}
+		// Replay the migration itself so repair and fresh installs share one definition.
+		_, err := tx.ExecContext(ctx, repair)
 		return err
 	})
 }
