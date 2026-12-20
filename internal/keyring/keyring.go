@@ -5,6 +5,7 @@ package keyring
 import (
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/hmac"
 	"crypto/sha256"
 	"errors"
 )
@@ -14,6 +15,7 @@ var ErrKeys = errors.New("expected distinct 32-byte encryption keys")
 type Ring struct {
 	active [16]byte
 	keys   map[[16]byte]cipher.AEAD
+	legacy map[[16]byte]cipher.AEAD
 }
 
 // New makes the last supplied key active and retains every key for reading.
@@ -21,13 +23,16 @@ func New(keys ...[]byte) (Ring, error) {
 	if len(keys) == 0 {
 		return Ring{}, ErrKeys
 	}
-	ring := Ring{keys: make(map[[16]byte]cipher.AEAD, len(keys))}
+	ring := Ring{keys: make(map[[16]byte]cipher.AEAD, len(keys)), legacy: make(map[[16]byte]cipher.AEAD, len(keys))}
 	for _, key := range keys {
 		if len(key) != 32 {
 			return Ring{}, ErrKeys
 		}
 		sum := sha256.Sum256(key)
-		id := [16]byte(sum[:16])
+		legacyID := [16]byte(sum[:16])
+		mac := hmac.New(sha256.New, key)
+		mac.Write([]byte("grail/keyring/key-id/v1"))
+		id := [16]byte(mac.Sum(nil)[:16])
 		if _, ok := ring.keys[id]; ok {
 			return Ring{}, ErrKeys
 		}
@@ -41,13 +46,21 @@ func New(keys ...[]byte) (Ring, error) {
 		}
 		ring.active = id
 		ring.keys[id] = aead
+		ring.legacy[legacyID] = aead
 	}
 	return ring, nil
 }
 
 func (r Ring) Active() ([16]byte, cipher.AEAD) { return r.active, r.keys[r.active] }
-func (r Ring) Lookup(id [16]byte) cipher.AEAD  { return r.keys[id] }
-func (r Ring) Empty() bool                     { return len(r.keys) == 0 }
+
+// Lookup accepts current IDs and the SHA-256 IDs used by older wire formats.
+func (r Ring) Lookup(id [16]byte) cipher.AEAD {
+	if key := r.keys[id]; key != nil {
+		return key
+	}
+	return r.legacy[id]
+}
+func (r Ring) Empty() bool { return len(r.keys) == 0 }
 
 // OpenAny handles formats without a key ID. Try the current key first.
 func (r Ring) OpenAny(sealed []byte) (plaintext []byte, rotated, ok bool) {
