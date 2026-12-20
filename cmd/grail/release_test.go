@@ -54,9 +54,9 @@ func releaseProxy(t *testing.T, root string, versions ...string) string {
 		t.Helper()
 		must(os.WriteFile(filepath.Join(dir, name), b, 0644))
 	}
-	// Exercise new source files and embedded migrations before they are staged.
+	// Include new source files and embedded assets before they are staged.
 	list := exec.CommandContext(t.Context(), "git", "ls-files", "-z", "--cached", "--others", "--exclude-standard",
-		"--", "go.mod", "go.sum", "*.go", "*.sql", "*.tmpl", "tools/testlog/testdata/campfire-reference.txt", ":!examples")
+		"--", "go.mod", "go.sum", "*.go", "*.sql", "*.tmpl", "tools/testlog/*.txt", ":!examples")
 	list.Dir = "../.."
 	paths, err := list.Output()
 	must(err)
@@ -140,6 +140,10 @@ func releasedShop(t *testing.T, backend string, env []string) {
 		}
 	}
 	checkVersion(firstRelease)
+	// Check embedded files in every shipped package using the release's
+	// own checksums. The shop only needs sums for packages it imports.
+	source := run("go", "list", "-m", "-f", "{{.Dir}}", frameworkModule)
+	run("go", "-C", source, "list", "-mod=readonly", "./...")
 	run("bin/grail", "g", "scaffold", "Product", "name:string", "inventory_count:integer")
 	run("bin/grail", "g", "install", "job")
 	run("bin/grail", "db:prepare")
@@ -232,19 +236,21 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	run("bin/grail", "db:prepare")
 	run("go", "mod", "tidy")
 	checkShopBinaries(t, backend, run)
-	installGuide(t, dir, backend)
+	tests := installGuide(t, dir, backend)
 	checkVersion(secondRelease)
 	if got, err := os.ReadFile(controller); err != nil || string(got) != edited {
 		t.Fatalf("upgrade changed the customized controller: %v", err)
 	}
 	checkImports()
 	env = append(env, "SHOP_TEST_ADMIN_URL="+os.Getenv("GRAIL_TEST_URL"), "GRAIL_APP_TEST_URL=", "DATABASE_URL=invalid")
-	out := run("go", "test", "-v", "-count=2", "-run", "^Test(ResetDelivery|UserCount)$", "./web")
-	if backend == "sqlite" && strings.Count(out, "--- PASS: TestUserCount (") != 2 {
+	out := run("go", "test", "-v", "-count=2", "-run", "^("+strings.Join(tests, "|")+")$", ".", "./web")
+	if strings.Contains(out, "--- SKIP:") {
 		t.Fatal(out)
 	}
-	if strings.Count(out, "--- PASS: TestResetDelivery (") != 2 || strings.Contains(out, "--- SKIP:") {
-		t.Fatal(out)
+	for _, test := range tests {
+		if strings.Count(out, "--- PASS: "+test+" (") != 2 {
+			t.Fatalf("expected two passes of %s\n%s", test, out)
+		}
 	}
 }
 
@@ -284,15 +290,19 @@ func checkShopBinaries(t *testing.T, backend string, run func(...string) string)
 }
 
 // Compile the actual code blocks so a stale example fails the rehearsal.
-func installGuide(t *testing.T, dir, backend string) {
+func installGuide(t *testing.T, dir, backend string) []string {
 	t.Helper()
-	if backend == "sqlite" {
-		installExample(t, "../../testdb/README.md", "Count SQLite calls", filepath.Join(dir, "web", "queries_test.go"))
-	}
+	const guide = "../../testdb/README.md"
 	engine := map[string]string{"postgres": "PostgreSQL", "sqlite": "SQLite"}[backend]
-	for file, heading := range map[string]string{"database_test.go": engine, "reset_delivery_test.go": "Delivery and sign-in"} {
-		installExample(t, "../../testdb/README.md", heading, filepath.Join(dir, "web", file))
+	installExample(t, guide, engine, filepath.Join(dir, "web", "database_test.go"))
+	installExample(t, guide, "Delivery and sign-in", filepath.Join(dir, "web", "reset_delivery_test.go"))
+	tests := []string{"TestResetDelivery"}
+	if backend == "sqlite" {
+		installExample(t, guide, "Count SQLite calls", filepath.Join(dir, "web", "queries_test.go"))
+		installExample(t, guide, "Check a SQLite query plan", filepath.Join(dir, "plan_test.go"))
+		tests = append(tests, "TestUserCount", "TestProductPagePlan")
 	}
+	return tests
 }
 
 func installExample(t *testing.T, source, heading, dest string) {
