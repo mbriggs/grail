@@ -57,13 +57,13 @@ const (
 
 // Execution identifies an attempt, including during decoding and OnStop.
 type Execution struct {
-	Queue       string
-	JobID       int64
-	Attempt     int
-	Resumptions int
-	Priority    int32
 	// UTC submission and due times. Zero means unknown.
 	EnqueuedAt, ScheduledAt time.Time
+	Queue                   string
+	JobID                   int64
+	Attempt                 int
+	Resumptions             int
+	Priority                int32
 }
 
 type executionKey = jobrun.ExecutionKey
@@ -78,32 +78,32 @@ func Current(ctx context.Context) (Execution, bool) {
 // sensitive application data. Cause is the handler or policy error. Err
 // records an enqueue, lease or acknowledgement error.
 type Event struct {
-	Kind          EventKind
-	Continuation  *ContinuationEvent
-	BatchID       BatchID
-	TotalJobs     int64
-	PendingJobs   int64
-	CompletedJobs int64
-	FailedJobs    int64
-	CallbackError string // SQLSTATE or a fixed callback failure label.
-	ChildPID      int    // OS process ID for ExecSupervisor events.
-	ProcessID     int64
-	ProcessName   string
-	Operation     string // Failing infrastructure operation for ThreadError.
 	Execution
-	Duration          time.Duration
+	Err               error
+	Cause             error
+	Continuation      *ContinuationEvent
+	RetryQueue        string
+	Rule              string
+	Kind              EventKind
+	CallbackError     string // SQLSTATE or a fixed callback failure label.
+	ConcurrencyDigest string // Hex SHA-256 of the group and key. Omitted by LogEvents.
+	TaskKey           string
+	ProcessName       string
+	Operation         string // Failing infrastructure operation for ThreadError.
+	FailedJobs        int64
+	PendingJobs       int64
 	Count             int
 	Affected          int64
-	TaskKey           string
-	ConcurrencyDigest string // Hex SHA-256 of the group and key. Omitted by LogEvents.
-	Released          bool
-	Skipped           bool
-	InTransaction     bool
-	Rule              string
-	RetryQueue        string
+	ProcessID         int64
+	ChildPID          int // OS process ID for ExecSupervisor events.
+	BatchID           BatchID
+	TotalJobs         int64
 	Wait              time.Duration
-	Cause             error
-	Err               error
+	CompletedJobs     int64
+	Duration          time.Duration
+	InTransaction     bool
+	Skipped           bool
+	Released          bool
 }
 
 // Observer runs synchronously. It must be quick, concurrency-safe and avoid

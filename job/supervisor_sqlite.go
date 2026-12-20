@@ -23,8 +23,8 @@ type SQLiteService struct {
 	Dispatcher *DispatcherStatus
 	Loop       func(context.Context, *sql.DB) error
 	Validate   func() error
-	Lifecycle  Lifecycle
 	OnError    func(error)
+	Lifecycle  Lifecycle
 }
 
 func (s SQLiteService) kind() string {

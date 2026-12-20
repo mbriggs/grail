@@ -15,12 +15,12 @@ import (
 // Dispatcher advances due schedules and expired reservations without
 // consuming jobs. SQLite has one writer, so maintenance runs between pages.
 type Dispatcher struct {
+	OnError                 func(error)
 	Lifecycle               job.Lifecycle
 	BatchSize               int
 	Interval                time.Duration
 	MaintenanceInterval     time.Duration
 	DisableBatchMaintenance bool
-	OnError                 func(error)
 }
 
 func (d Dispatcher) settings() (Dispatcher, error) {

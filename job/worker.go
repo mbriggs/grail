@@ -18,12 +18,12 @@ type Poll func(context.Context) (bool, error)
 // Worker rotates across queues after each job, including failures.
 // Zero values select one goroutine, 100ms idle polls and a 30s shutdown grace.
 type Worker struct {
+	OnError     func(error)
+	Lifecycle   Lifecycle
 	Queues      []Poll
 	Concurrency int
 	Interval    time.Duration
 	Grace       time.Duration
-	OnError     func(error)
-	Lifecycle   Lifecycle
 }
 
 // Check validates worker settings without calling polls or lifecycle hooks.

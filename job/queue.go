@@ -9,10 +9,10 @@ type Queue[T any] string
 // Options schedules a job. Among eligible jobs in one queue, lower priority
 // numbers run first. Equal priorities use ascending job IDs.
 type Options struct {
-	Batch       BatchID
 	At          time.Time
-	Priority    int32
 	Concurrency Concurrency
+	Batch       BatchID
+	Priority    int32
 }
 
 // Entry specifies the payload and scheduling options for one job in a batch.

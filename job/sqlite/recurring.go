@@ -60,16 +60,16 @@ func (t Task) Expression() string { return t.schedule.Expression() }
 // Scheduler owns the static schedule for one SQLite database. Enable
 // Dynamic to also enqueue tasks registered in application transactions.
 type Scheduler struct {
-	// CatchUp replays missed occurrences one per task per tick. The default coalesces downtime.
-	CatchUp   bool
+	OnError   func(error)
+	TimeZone  string
 	Lifecycle job.Lifecycle
 	Static    []Task
 	Producers []ScheduledProducer
-	TimeZone  string
-	Dynamic   bool
 	Interval  time.Duration
 	BatchSize int
-	OnError   func(error)
+	// CatchUp replays missed occurrences one per task per tick. The default coalesces downtime.
+	CatchUp bool
+	Dynamic bool
 }
 
 // Resolve applies the scheduler's default time zone to a copy of the task.

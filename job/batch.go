@@ -30,12 +30,12 @@ type BatchNotification[T any] struct {
 }
 
 type BatchStatus struct {
-	ID                                BatchID
-	Description                       string
-	Metadata                          jsontext.Value
-	Total, Pending, Completed, Failed int64
 	StartedAt, FinishedAt             *time.Time
+	Description                       string
 	CallbackError                     string
+	Metadata                          jsontext.Value
+	ID                                BatchID
+	Total, Pending, Completed, Failed int64
 	AwaitingProducer                  bool
 }
 
@@ -72,10 +72,10 @@ func (b BatchStatus) Progress() float64 {
 
 // BatchSummary excludes application descriptions, metadata and callback options.
 type BatchSummary struct {
-	ID                                BatchID
-	Total, Pending, Completed, Failed int64
 	FinishedAt                        *time.Time
 	CallbackError                     string
+	ID                                BatchID
+	Total, Pending, Completed, Failed int64
 	AwaitingProducer                  bool
 }
 

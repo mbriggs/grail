@@ -183,17 +183,17 @@ func Unschedule(ctx context.Context, db record.Execer, key string) error {
 
 // Scheduler owns one database's static schedule. Dynamic tasks are opt-in.
 type Scheduler struct {
-	// CatchUp replays missed occurrences one per task per tick. The default coalesces downtime.
-	CatchUp     bool
+	OnError     func(error)
+	TimeZone    string // Default for static schedules. Empty means UTC.
+	Lifecycle   Lifecycle
 	Static      []Task
 	Producers   []ScheduledProducer
-	TimeZone    string // Default for static schedules. Empty means UTC.
-	Dynamic     bool
 	Interval    time.Duration
 	BatchSize   int // Task rows per page during Sync and Tick. Zero uses DefaultBatchSize.
 	Concurrency int // Enqueues in flight during Tick. Values above one require a pgx pool.
-	OnError     func(error)
-	Lifecycle   Lifecycle
+	// CatchUp replays missed occurrences one per task per tick. The default coalesces downtime.
+	CatchUp bool
+	Dynamic bool
 }
 
 // Sync replaces the static configuration atomically. A nil slice leaves it

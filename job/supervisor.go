@@ -37,11 +37,11 @@ func (w Worker) Process(name string) Process {
 
 // Supervisor runs processes in goroutines. OnError may run concurrently.
 type Supervisor struct {
+	OnError      func(error)
+	Lifecycle    Lifecycle
 	Heartbeat    time.Duration
 	Timeout      time.Duration
 	RestartDelay time.Duration
-	OnError      func(error)
-	Lifecycle    Lifecycle
 }
 
 type ProcessStatus struct {

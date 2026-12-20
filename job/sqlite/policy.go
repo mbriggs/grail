@@ -17,10 +17,10 @@ import (
 // ResumePolicy schedules a new attempt after a checkpoint. Zero allows
 // unlimited resumptions. A nil Wait uses five seconds.
 type ResumePolicy[T any] struct {
-	MaxResumptions       int
 	Wait                 job.Delay
-	Queue                Queue[T]
 	Priority             *int32
+	Queue                Queue[T]
+	MaxResumptions       int
 	DisableResumeOnError bool
 }
 
@@ -29,16 +29,16 @@ type ResumePolicy[T any] struct {
 // only Match and Discard. Queue and Priority apply on the next attempt.
 type Rule[T any] struct {
 	Match    func(error) bool
-	Discard  bool
-	Report   bool
-	Name     string
-	Attempts int
 	Wait     job.Delay
-	Queue    Queue[T]
 	Priority *int32
 	// Handle consumes a discard or an exhausted retry. The decoded value
 	// is nil if decoding failed. A failed callback parks the job.
-	Handle func(context.Context, *sqlite.Tx, *T, job.Stop) error
+	Handle   func(context.Context, *sqlite.Tx, *T, job.Stop) error
+	Name     string
+	Queue    Queue[T]
+	Attempts int
+	Discard  bool
+	Report   bool
 }
 
 func (r Rule[T]) policy() jobrun.Rule {

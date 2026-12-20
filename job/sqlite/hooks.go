@@ -24,8 +24,8 @@ func (h Hook[T]) run(ctx context.Context, tx *sqlite.Tx, value *T, next job.Next
 
 // Producer wraps individual submissions. Queue bulk methods bypass hooks.
 type Producer[T any] struct {
-	Queue         Queue[T]
 	AroundEnqueue Hook[Entry[T]]
+	Queue         Queue[T]
 }
 
 // Submit wraps a single job with AroundEnqueue.

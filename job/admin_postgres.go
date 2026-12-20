@@ -204,13 +204,13 @@ func (q Admin) ClearReadyInBatches(ctx context.Context, db queryRow, size int) (
 // Dispatcher admits due concurrency-limited jobs across all queues. Unkeyed
 // jobs become eligible by timestamp. Workers may still admit their own jobs.
 type Dispatcher struct {
+	OnError                       func(error)
+	Lifecycle                     Lifecycle
 	BatchSize                     int
 	Interval                      time.Duration
 	MaintenanceInterval           time.Duration
 	DisableConcurrencyMaintenance bool
 	DisableBatchMaintenance       bool
-	OnError                       func(error)
-	Lifecycle                     Lifecycle
 }
 
 func (d Dispatcher) settings() DispatcherStatus {

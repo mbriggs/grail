@@ -56,9 +56,9 @@ func jittered(base time.Duration, jitter float64, offset time.Duration) time.Dur
 
 // Stop describes a terminal decision before it is committed.
 type Stop struct {
+	Cause     error
+	Rule      string
 	JobID     int64
 	Attempts  int
-	Rule      string
-	Cause     error
 	Discarded bool
 }

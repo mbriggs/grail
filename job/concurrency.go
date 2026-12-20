@@ -12,8 +12,8 @@ import (
 type Concurrency struct {
 	Key               string
 	Group             string
-	Limit             int32
 	Duration          time.Duration
+	Limit             int32
 	DiscardOnConflict bool
 }
 

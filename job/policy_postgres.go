@@ -19,31 +19,31 @@ import (
 // A discard rule needs only Match and Discard.
 type Rule[T any] struct {
 	Match    func(error) bool
-	Discard  bool
-	Report   bool // Report handled retries and explicit discards before dispatch.
-	Name     string
-	Attempts int      // includes the first failure, zero selects five
-	Wait     Delay    // nil selects three seconds
-	Queue    Queue[T] // optional destination for the next attempt
-	Priority *int32   // nil keeps current priority
+	Wait     Delay  // nil selects three seconds
+	Priority *int32 // nil keeps current priority
 	// Handle runs on discard or exhaustion before Runner.OnStop. Success
 	// consumes the job. The value is nil if argument decoding failed.
-	Handle func(context.Context, pgx.Tx, *T, Stop) error
+	Handle   func(context.Context, pgx.Tx, *T, Stop) error
+	Name     string
+	Queue    Queue[T] // optional destination for the next attempt
+	Attempts int      // includes the first failure, zero selects five
+	Discard  bool
+	Report   bool // Report handled retries and explicit discards before dispatch.
 }
 
 // Runner applies the first matching rule. Keep rules immutable while polling.
 // OnStop may perform short database work on discard or terminal failure.
 // It runs after handler rollback, in the acknowledgement transaction.
 type Runner[T any] struct {
-	Queue             Queue[T]
-	DispatchBatchSize int // zero selects DefaultBatchSize
-	Rules             []Rule[T]
-	Resume            *ResumePolicy[T]
+	Resume *ResumePolicy[T]
 	// Resolve runs after decoding on every attempt, before AroundPerform.
 	// The transaction is nil for external jobs.
-	Resolve       func(context.Context, pgx.Tx, *T) error
-	AroundPerform Hook[T]
-	OnStop        func(context.Context, pgx.Tx, Stop) error
+	Resolve           func(context.Context, pgx.Tx, *T) error
+	AroundPerform     Hook[T]
+	OnStop            func(context.Context, pgx.Tx, Stop) error
+	Queue             Queue[T]
+	Rules             []Rule[T]
+	DispatchBatchSize int // zero selects DefaultBatchSize
 }
 
 func (r Runner[T]) validate() error {

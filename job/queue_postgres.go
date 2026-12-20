@@ -278,8 +278,8 @@ func hookSkipped(err error) bool {
 // Producer wraps individual submissions in a transaction or savepoint.
 // Use Queue directly for bulk inserts, which skip per-job hooks.
 type Producer[T any] struct {
-	Queue         Queue[T]
 	AroundEnqueue Hook[Entry[T]]
+	Queue         Queue[T]
 }
 
 // Submit wraps a single job with AroundEnqueue.

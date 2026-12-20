@@ -42,13 +42,13 @@ type Failure struct {
 // TaskStatus excludes payloads and concurrency keys. LastRun is the latest
 // retained scheduled instant successfully enqueued, regardless of completion.
 type TaskStatus struct {
+	NextRun  time.Time
+	LastRun  *time.Time
 	Key      string
-	Dynamic  bool
 	Schedule string
 	Queue    string
 	Priority int32
-	NextRun  time.Time
-	LastRun  *time.Time
+	Dynamic  bool
 }
 
 const DefaultBatchSize = 500

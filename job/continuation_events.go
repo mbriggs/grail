@@ -21,10 +21,10 @@ const (
 // between steps. Cursors may contain application data and are never included.
 type ContinuationEvent struct {
 	Step           string
-	Resumed        bool
-	CompletedSteps int
 	LastCompleted  string
 	Reason         PauseReason
+	CompletedSteps int
+	Resumed        bool
 }
 
 func emitStep(c *continuation, ctx context.Context, kind EventKind, info ContinuationEvent, duration time.Duration, cause error) {

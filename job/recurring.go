@@ -77,9 +77,9 @@ func (t Task) Next(after time.Time) (time.Time, error) { return nextRun(t.spec, 
 // Occurrence identifies the schedule being submitted. ScheduledAt is
 // the original occurrence, even when the job is delayed by its hook.
 type Occurrence struct {
+	ScheduledAt time.Time
 	TaskKey     string
 	Queue       string
-	ScheduledAt time.Time
 }
 
 // CurrentOccurrence reports the recurring submission enclosing a hook.
