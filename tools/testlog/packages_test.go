@@ -38,6 +38,9 @@ func (b *packageGraph) list(t *testing.T) map[string]listedPackage {
 		cmd := exec.CommandContext(t.Context(), "go", "list", "-tags="+b.tags,
 			"-json=Dir,ImportPath,Imports,Deps,GoFiles,TestGoFiles,XTestGoFiles", modulePrefix+"...")
 		cmd.Dir = "../.."
+		// Inventory the checkout's examples even when the caller tests the
+		// framework alone with GOWORK=off.
+		cmd.Env = append(cmd.Environ(), "GOWORK=auto")
 		cmd.Stderr = os.Stderr
 		data, err := cmd.Output()
 		if err != nil {
