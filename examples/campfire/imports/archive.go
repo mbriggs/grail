@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	maxFileSize = 512 << 20
+	maxFileSize = 16 << 20
 	headSize    = 64 << 10
 )
 
