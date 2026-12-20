@@ -28,6 +28,21 @@ func exerciseBatch(t *testing.T, store cache.Store) {
 	check(t, values.Set(ctx, "hot", "old", time.Hour))
 	local := values.Local()
 	opts := cache.FetchOptions{TTL: time.Hour}
+	t.Run("published between lookup and claim", func(t *testing.T) {
+		// Publish a competing result at the read boundary on every adapter.
+		observed := cache.WithObserver(ctx, func(_ context.Context, event cache.Event) {
+			if event.Kind == cache.ReadMulti {
+				check(t, values.Set(ctx, "contested", "winner", time.Hour))
+			}
+		})
+		got, err := values.FetchBatch(observed, []string{"contested"}, opts, func(context.Context, []string) (map[string]string, error) {
+			return nil, errors.New("loaded a key already published by another writer")
+		})
+		check(t, err)
+		if len(got) != 1 || got["contested"] != "winner" {
+			t.Fatal(got)
+		}
+	})
 	keys := []string{"z", "hot", "a", "z"}
 	calls := 0
 	load := func(ctx context.Context, missing []string) (map[string]string, error) {
