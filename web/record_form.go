@@ -164,10 +164,18 @@ func recordSource(row reflect.Type, columns []reflect.StructField, field reflect
 		panic("web: record field mismatch for " + name)
 	}
 	kind := field.Tag.Get("control")
-	if kind == "timestamp" && field.Type != reflect.TypeFor[time.Time]() && field.Type != reflect.TypeFor[*time.Time]() {
-		panic("web: expected time.Time")
-	}
-	if kind != "" && kind != "timestamp" && kind != "decimal" && kind != "uuid" && (kind != "textarea" || field.Type != reflect.TypeFor[string]() && field.Type != reflect.TypeFor[*string]()) {
+	switch kind {
+	case "", "decimal", "uuid":
+		// recordBinding validates the field's codec.
+	case "timestamp":
+		if field.Type != reflect.TypeFor[time.Time]() && field.Type != reflect.TypeFor[*time.Time]() {
+			panic("web: expected time.Time")
+		}
+	case "textarea":
+		if field.Type != reflect.TypeFor[string]() && field.Type != reflect.TypeFor[*string]() {
+			panic("web: invalid control for " + name)
+		}
+	default:
 		panic("web: invalid control for " + name)
 	}
 	return source, kind

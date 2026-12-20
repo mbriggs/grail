@@ -85,6 +85,15 @@ func TestRecordFormMismatch(t *testing.T) {
 	type badTime struct {
 		Count int32 `form:"count" label:"Count" control:"timestamp"`
 	}
+	type badText struct {
+		Count int32 `form:"count" label:"Count" control:"textarea"`
+	}
+	type unknown struct {
+		Count int32 `form:"count" label:"Count" control:"missing"`
+	}
+	type unlabelled struct {
+		Count int32 `form:"count"`
+	}
 	type mismatch struct {
 		Count string `form:"count" label:"Count"`
 	}
@@ -94,23 +103,29 @@ func TestRecordFormMismatch(t *testing.T) {
 	type undeclared struct {
 		Count int32
 	}
-	for name, register := range map[string]func(){
-		"mismatched type":   func() { web.RecordForm[row, mismatch]("item") },
-		"ambiguous column":  func() { web.RecordForm[ambiguous, input]("item") },
-		"repeated field":    func() { web.RecordForm[ambiguous, repeated]("item") },
-		"invalid format":    func() { web.RecordForm[row, invalid]("item") },
-		"invalid timestamp": func() { web.RecordForm[row, badTime]("item") },
-		"invalid scope":     func() { web.RecordForm[row, input]("item[]") },
-		"blank name":        func() { web.RecordForm[row, blank]("item") },
-		"no fields":         func() { web.RecordForm[row, undeclared]("item") },
+	for name, tc := range map[string]struct {
+		register func()
+		want     string
+	}{
+		"mismatched type":   {func() { web.RecordForm[row, mismatch]("item") }, "record field mismatch for count"},
+		"ambiguous column":  {func() { web.RecordForm[ambiguous, input]("item") }, "record field mismatch for count"},
+		"repeated field":    {func() { web.RecordForm[row, repeated]("item") }, "duplicate record field count"},
+		"invalid format":    {func() { web.RecordForm[row, invalid]("item") }, "invalid format uuid"},
+		"invalid timestamp": {func() { web.RecordForm[row, badTime]("item") }, "expected time.Time"},
+		"invalid textarea":  {func() { web.RecordForm[row, badText]("item") }, "invalid control for count"},
+		"unknown control":   {func() { web.RecordForm[row, unknown]("item") }, "invalid control for count"},
+		"missing label":     {func() { web.RecordForm[row, unlabelled]("item") }, "missing label for count"},
+		"invalid scope":     {func() { web.RecordForm[row, input]("item[]") }, "invalid record form"},
+		"blank name":        {func() { web.RecordForm[row, blank]("item") }, "invalid record field Count"},
+		"no fields":         {func() { web.RecordForm[row, undeclared]("item") }, "no record fields"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {
-				if recover() == nil {
-					t.Fatal("expected startup validation")
+				if got := recover(); got != "web: "+tc.want {
+					t.Fatalf("startup validation returned %v, want web: %s", got, tc.want)
 				}
 			}()
-			register()
+			tc.register()
 		})
 	}
 }
