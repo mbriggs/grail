@@ -11,6 +11,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
@@ -34,7 +35,7 @@ func (save SaveDraft) WithFile(ctx context.Context, draft chat.Draft, part *mult
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
+	defer func() { report.Send(ctx, file.Close(), report.Options{Source: "campfire.attachment"}) }()
 	draft.File = file
 	draft.Limit = int64(limit)
 	return save(ctx, draft)

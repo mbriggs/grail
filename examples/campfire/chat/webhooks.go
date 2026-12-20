@@ -106,7 +106,7 @@ func Webhooks(db *sql.DB, limit AttachmentLimit, render AppendPost) (job.Poll, e
 			return err
 		}
 		if reply.File != nil {
-			defer reply.File.Close()
+			defer func() { report.Send(ctx, reply.File.Close(), report.Options{Source: "campfire.webhook"}) }()
 		}
 		return finishWebhook(ctx, db, id, reply, render)
 	}).Poll(db)

@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/imports"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/storage"
 )
@@ -60,7 +61,7 @@ func (h history) write(ctx context.Context, room int64, m imports.Message) error
 			return err
 		}
 		if upload != nil {
-			defer upload.Close()
+			defer func() { report.Send(ctx, upload.Close(), report.Options{Source: "campfire.import"}) }()
 		}
 		draft := Draft{File: upload, Limit: h.limit}
 		info, err := draft.attachment()

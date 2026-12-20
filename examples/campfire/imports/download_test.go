@@ -2,6 +2,7 @@ package imports
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/report"
 )
 
 type downloadTransport func(*http.Request) (*http.Response, error)
@@ -74,6 +76,43 @@ func TestDownload(t *testing.T) {
 	cancel()
 	if _, err := (Plan{Source: "slack"}).Download(ctx, "", File{"notes", "https://example.org"}, 7); !errtree.Exact(err, context.Canceled) {
 		t.Fatal(err)
+	}
+}
+
+type failedDownloadClose struct{ io.Reader }
+
+func (failedDownloadClose) Close() error { return errors.New("private download URL") }
+
+func TestDownloadClose(t *testing.T) {
+	var events []report.Event
+	ctx := report.WithSubscriber(t.Context(), "close", func(_ context.Context, event report.Event) {
+		events = append(events, event)
+	})
+	open := func() (io.ReadCloser, error) {
+		return failedDownloadClose{strings.NewReader("complete")}, nil
+	}
+	plan := Plan{Source: "discord", files: archive{"asset": {size: 8, open: open}}}
+	local, err := plan.Download(ctx, "channel.json", File{"photo", "asset"}, 8)
+	if err != nil || local == nil {
+		t.Fatal("lost bundled attachment", err)
+	}
+	defer testcases.Close(t, local)
+	tr := downloadTransport(func(*http.Request) (*http.Response, error) {
+		body, err := open()
+		return &http.Response{StatusCode: 200, ContentLength: 8, Body: body}, err
+	})
+	remoteFile := download(ctx, tr, File{"photo", "https://example.org/private"}, 8)
+	if remoteFile == nil {
+		t.Fatal("lost remote attachment")
+	}
+	defer testcases.Close(t, remoteFile)
+	if local.Size != 8 || remoteFile.Size != 8 || len(events) != 2 {
+		t.Fatal(local.Size, remoteFile.Size, events)
+	}
+	for i, want := range []string{"closing bundled attachment", "closing remote attachment"} {
+		if events[i].Source != "campfire.import" || events[i].Err.Error() != want {
+			t.Fatal(events[i])
+		}
 	}
 }
 

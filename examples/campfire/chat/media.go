@@ -53,6 +53,10 @@ func prepareMedia(ctx context.Context, db *sql.DB, id int64, render ReplacePost,
 	if err != nil {
 		return err
 	}
+	if result.MP4 != nil {
+		defer func() { report.Send(ctx, result.MP4.Close(), report.Options{Source: "campfire.media"}) }()
+	}
+	report.Send(ctx, result.Warning, report.Options{Source: "campfire.media"})
 	// Leave any player already in use alone. Fresh reads can show the
 	// duration even before the browser requests the original.
 	if result.Duration > 0 {
@@ -60,15 +64,11 @@ func prepareMedia(ctx context.Context, db *sql.DB, id int64, render ReplacePost,
 	}
 	var length *int64
 	if result.MP4 != nil {
-		defer result.MP4.Close()
 		info, err := result.MP4.Stat()
 		if err != nil {
 			return err
 		}
 		length = new(info.Size())
-	}
-	if result.Warning != nil {
-		report.Send(ctx, result.Warning, report.Options{Source: "campfire.media"})
 	}
 	width, height := previewDimensions(result.Poster)
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {

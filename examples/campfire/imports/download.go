@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/publichttp"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage"
 )
 
@@ -27,7 +28,11 @@ func (p Plan) Download(ctx context.Context, channel string, file File, limit int
 		if err != nil {
 			return nil, ctx.Err()
 		}
-		defer r.Close()
+		defer func() {
+			if err := r.Close(); err != nil {
+				report.Send(ctx, errors.New("closing bundled attachment"), report.Options{Source: "campfire.import"})
+			}
+		}()
 		upload, err := storage.SpoolUpload(assetReader{ctx, r}, file.Name, "", limit)
 		if errors.Is(err, ErrUnreadable) || errors.Is(err, storage.ErrUploadTooLarge) {
 			return nil, ctx.Err()
@@ -73,7 +78,11 @@ func download(ctx context.Context, tr http.RoundTripper, file File, limit int64)
 	if err != nil {
 		return nil
 	}
-	defer res.Body.Close()
+	defer func() {
+		if err := res.Body.Close(); err != nil {
+			report.Send(ctx, errors.New("closing remote attachment"), report.Options{Source: "campfire.import"})
+		}
+	}()
 	if res.StatusCode != http.StatusOK {
 		return nil
 	}

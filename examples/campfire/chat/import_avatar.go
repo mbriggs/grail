@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"io"
 	"maps"
 	"slices"
@@ -59,9 +60,8 @@ func (h history) thumbnail(ctx context.Context, photo importPhoto) ([]byte, erro
 	if err != nil || file == nil {
 		return nil, err
 	}
-	defer file.Close()
 	data, err := io.ReadAll(file)
-	if err != nil {
+	if err = errors.Join(err, file.Close()); err != nil {
 		return nil, err
 	}
 	return accounts.PrepareAvatar(ctx, data)

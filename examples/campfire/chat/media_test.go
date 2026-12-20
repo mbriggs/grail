@@ -346,10 +346,17 @@ func TestAudioPublication(t *testing.T) {
 		if kind != "audio/mpeg" {
 			t.Fatal(kind)
 		}
-		return media.Result{Duration: 2.04}, nil
+		return media.Result{Duration: 2.04, Warning: io.ErrClosedPipe}, nil
 	}
-	if err := prepareMedia(ctx, db, 1, reject, process); err != nil {
+	var reported []report.Event
+	audioCtx := report.WithSubscriber(ctx, "audio", func(_ context.Context, event report.Event) {
+		reported = append(reported, event)
+	})
+	if err := prepareMedia(audioCtx, db, 1, reject, process); err != nil {
 		t.Fatal(err)
+	}
+	if len(reported) != 1 || !errors.Is(reported[0].Err, io.ErrClosedPipe) || reported[0].Source != "campfire.media" {
+		t.Fatal(reported)
 	}
 	check(2.04)
 	if _, err := ref.Update(ctx, db, d, render); err != nil {

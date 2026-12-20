@@ -7,6 +7,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
@@ -64,7 +65,7 @@ func (c *ImportsController) Create(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
+	defer func() { report.Send(ctx, file.Close(), report.Options{Source: "campfire.import"}) }()
 	return c.progress(chat.StartImport(ctx, c.DB, c.UserID, file))
 }
 

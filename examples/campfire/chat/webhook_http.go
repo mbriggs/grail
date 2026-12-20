@@ -44,7 +44,13 @@ func (w webhookRequest) post(ctx context.Context, limit AttachmentLimit) (Draft,
 	if err != nil {
 		return webhookFailure(ctx, err)
 	}
-	defer res.Body.Close()
+	defer func() {
+		// A completed reply is authoritative. Report cleanup separately,
+		// without including the webhook URL or replaying the POST.
+		if err := res.Body.Close(); err != nil {
+			report.Send(ctx, errors.New("closing webhook response"), report.Options{Source: "campfire.webhook"})
+		}
+	}()
 	if res.StatusCode != http.StatusOK {
 		return Draft{}, nil
 	}
@@ -138,7 +144,7 @@ func (b *webhookBody) checkPresent() error {
 	var buf [4096]byte
 	for !b.present {
 		_, err := b.Read(buf[:])
-		if err == io.EOF {
+		if report.IsOnly(err, io.EOF) {
 			return nil
 		}
 		if err != nil {
@@ -193,8 +199,7 @@ func webhookFile(ctx context.Context, src io.Reader, kind string, limit Attachme
 		return Draft{}, nil
 	}
 	if !body.present {
-		file.Close()
-		return Draft{}, nil
+		return Draft{}, file.Close()
 	}
 	return Draft{File: file, Limit: int64(limit)}, nil
 }
