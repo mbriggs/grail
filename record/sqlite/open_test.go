@@ -275,9 +275,13 @@ func TestWriterWaitHonorsTransactionDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	db.SetMaxOpenConns(2)
-	if _, err := db.Exec("CREATE TABLE items(id INTEGER)"); err != nil {
+	if _, err = db.ExecContext(t.Context(), "CREATE TABLE items(id INTEGER)"); err != nil {
 		t.Fatal(err)
 	}
 	// Pre-open a second connection so cancellation must interrupt BEGIN
@@ -286,13 +290,17 @@ func TestWriterWaitHonorsTransactionDeadline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer reserved.Close()
+	defer func() { _ = reserved.Close() }()
 	held, err := db.BeginTx(t.Context(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer held.Rollback()
-	if err := reserved.Close(); err != nil {
+	defer func() {
+		if rollbackErr := held.Rollback(); rollbackErr != nil {
+			t.Error(rollbackErr)
+		}
+	}()
+	if err = reserved.Close(); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)

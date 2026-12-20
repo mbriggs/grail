@@ -93,7 +93,7 @@ func (c *walConnector) run() {
 // tick if a reader pins older pages or another checkpointer holds the lock.
 func (c *walConnector) checkpoint() error {
 	var busy, logPages, checkpointed int
-	err := c.maintenance.QueryRow("PRAGMA main.wal_checkpoint(PASSIVE)").Scan(&busy, &logPages, &checkpointed)
+	err := c.maintenance.QueryRowContext(context.Background(), "PRAGMA main.wal_checkpoint(PASSIVE)").Scan(&busy, &logPages, &checkpointed)
 	if err == nil && busy != 0 {
 		return fmt.Errorf("sqlite: WAL checkpoint busy (%d of %d pages checkpointed)", checkpointed, logPages)
 	}

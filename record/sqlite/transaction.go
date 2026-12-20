@@ -125,6 +125,41 @@ func TransactionFunc(ctx context.Context, db DB, run func(*Tx) error) error {
 	return err
 }
 
+// Restore the connection policy before callbacks can acquire another connection.
+func reservePolicy(ctx context.Context, conn *sql.Conn, readOnly bool) (func(*error), error) {
+	var originalQueryOnly int
+
+	if readOnly {
+		if err := conn.QueryRowContext(ctx, "PRAGMA query_only").Scan(&originalQueryOnly); err != nil {
+			return nil, errors.Join(err, conn.Close())
+		}
+	}
+	released := false
+	release := func(err *error) {
+		if released {
+			return
+		}
+		released = true
+		if readOnly {
+			_, resetErr := conn.ExecContext(context.WithoutCancel(ctx), "PRAGMA query_only = "+strconv.Itoa(originalQueryOnly))
+			if resetErr != nil {
+				// Never return a connection with altered access policy to the pool.
+				_ = conn.Raw(func(any) error { return driver.ErrBadConn })
+				*err = errors.Join(*err, resetErr)
+			}
+		}
+		_ = conn.Close() // Returning a reservation does not change the commit outcome.
+	}
+
+	if readOnly {
+		if _, err := conn.ExecContext(ctx, "PRAGMA query_only = ON"); err != nil {
+			release(&err)
+			return nil, err
+		}
+	}
+	return release, nil
+}
+
 // TransactionTx accepts the transaction options supported by the driver.
 func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, run func(*Tx) (T, error)) (result T, err error) {
 	var zero T
@@ -135,36 +170,11 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 	if err != nil {
 		return zero, err
 	}
-	var originalQueryOnly int
-	readOnly := opts != nil && opts.ReadOnly
-	if readOnly {
-		if err := conn.QueryRowContext(ctx, "PRAGMA query_only").Scan(&originalQueryOnly); err != nil {
-			conn.Close()
-			return zero, err
-		}
+	release, err := reservePolicy(ctx, conn, opts != nil && opts.ReadOnly)
+	if err != nil {
+		return zero, err
 	}
-	released := false
-	release := func() {
-		if released {
-			return
-		}
-		released = true
-		if readOnly {
-			_, resetErr := conn.ExecContext(context.WithoutCancel(ctx), "PRAGMA query_only = "+strconv.Itoa(originalQueryOnly))
-			if resetErr != nil {
-				// Never return a connection with altered access policy to the pool.
-				_ = conn.Raw(func(any) error { return driver.ErrBadConn })
-				err = errors.Join(err, resetErr)
-			}
-		}
-		conn.Close()
-	}
-	defer release()
-	if readOnly {
-		if _, err := conn.ExecContext(ctx, "PRAGMA query_only = ON"); err != nil {
-			return zero, err
-		}
-	}
+	defer release(&err)
 	raw, err := conn.BeginTx(ctx, opts)
 	if err != nil {
 		return zero, err
@@ -177,7 +187,7 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 		}
 		tx.closed = true
 		undo := raw.Rollback()
-		release()
+		release(&err)
 		if undo == nil || errors.Is(undo, sql.ErrTxDone) {
 			tx.hooks.Rollback()
 		} else {
@@ -197,7 +207,7 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 	}
 	err = raw.Commit()
 	tx.closed = true
-	release()
+	release(&err)
 	if err != nil {
 		// A joined failure can carry a foreign-key code from an unrelated
 		// statement. Only a single rejection identifies the commit outcome.

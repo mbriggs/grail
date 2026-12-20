@@ -25,7 +25,7 @@ func TestSQLiteKeyBoundaries(t *testing.T) {
 		t.Errorf("NULL cursor reached visitor: %v, %v", called, err)
 	}
 	for _, ranges := range []bool{false, true} {
-		err := q.InBatches(ctx, db, core.BatchOptions[row]{Size: 1, UseRanges: ranges}, func(sqlite.Relation[row]) error {
+		err = q.InBatches(ctx, db, core.BatchOptions[row]{Size: 1, UseRanges: ranges}, func(sqlite.Relation[row]) error {
 			t.Fatal("NULL cursor reached relation visitor")
 			return nil
 		})
