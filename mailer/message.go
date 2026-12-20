@@ -187,7 +187,11 @@ func (l Message) writeParts(out io.Writer) error {
 	}
 	parent := mixed
 	if inline > 0 {
-		related, err = container(out, mixed, "related")
+		kind := "related; type=\"text/html\""
+		if l.Body != "" {
+			kind = "related; type=\"multipart/alternative\""
+		}
+		related, err = container(out, mixed, kind)
 		if err != nil {
 			return err
 		}

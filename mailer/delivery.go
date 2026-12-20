@@ -91,6 +91,9 @@ func relaySettings(getenv func(string) string, host string) (relay, error) {
 	}
 	if r.port == "" {
 		r.port = "587"
+		if r.implicit {
+			r.port = "465"
+		}
 	} else if n, err := strconv.ParseUint(r.port, 10, 16); err != nil || n == 0 {
 		return relay{}, errors.New("mailer: invalid SMTP_PORT")
 	}
@@ -121,6 +124,9 @@ func (r relay) submit(ctx context.Context, msg Message) error {
 		return err
 	}
 	if err := msg.SendSMTP(client, time.Now()); err != nil {
+		if ctx.Err() != nil && !errors.Is(err, ErrDeliveryUnknown) {
+			return ctx.Err()
+		}
 		return err
 	}
 	// The positive DATA reply is final, even if QUIT fails.
