@@ -9,8 +9,9 @@ import (
 
 func TestDatabaseURLParseErrorsHideCredentials(t *testing.T) {
 	raw := "postgres://user:private-password@localhost:invalid/database"
-	c := cli{}
+	c := cli{dir: t.TempDir(), env: map[string]string{"DATABASE_URL": raw}}
 	checks := []func() error{
+		func() error { return c.databaseCommand(t.Context(), []string{"db:migrate:status"}, "", "db/migrate") },
 		func() error { return c.database(context.Background(), migrate.Runner{URL: raw}, "db:create") },
 		func() error { _, err := inspect(context.Background(), raw, "public"); return err },
 		func() error { return c.records(context.Background(), raw, false) },

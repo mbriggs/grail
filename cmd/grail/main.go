@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/internal/sqlitefile"
 	"github.com/mbriggs/grail/migrate"
 )
@@ -211,7 +212,12 @@ func (c cli) databaseCommand(ctx context.Context, args []string, sqliteDefault, 
 	if flags.NArg() != 0 {
 		return fmt.Errorf("unexpected arguments: %s", strings.Join(flags.Args(), " "))
 	}
-	return opts.resolve(ctx, flags, sqliteDefault)
+	err := opts.resolve(ctx, flags, sqliteDefault)
+	// Migration and schema operations may parse the URL inside the driver.
+	if _, ok := errors.AsType[*pgconn.ParseConfigError](err); ok {
+		return errors.New("invalid DATABASE_URL")
+	}
+	return err
 }
 
 func (o *dbOptions) registerFlags(flags *flag.FlagSet) error {
