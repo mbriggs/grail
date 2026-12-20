@@ -1,6 +1,6 @@
 # Preview a product video
 
-A supplier sends a demonstration clip. Give the catalog a small WebP poster and prepare an MP4 for the product page. Keep the original available for download if conversion fails.
+A supplier sends a demonstration clip. Give the catalog a small PNG poster and prepare an MP4 for the product page. Keep the original available for download if conversion fails.
 
 ## Try a short clip {#clip}
 
@@ -19,7 +19,6 @@ import (
 
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/storage/media"
-	"github.com/mbriggs/grail/storage/webp"
 )
 
 func TestProductVideo(t *testing.T) {
@@ -55,15 +54,15 @@ func TestProductVideo(t *testing.T) {
 	if result.Warning != nil {
 		t.Fatal(result.Warning)
 	}
-	thumb, err := webp.Thumbnail(ctx, result.Poster, 160, 90)
-	if err != nil || thumb == nil {
-		t.Fatal("missing poster thumbnail", err)
+	thumb := storage.Thumbnail(result.Poster, 160, 90)
+	if thumb == nil {
+		t.Fatal("missing poster thumbnail")
 	}
 	img, err := storage.DecodeImage(thumb)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if img.Format != "webp" || img.Bounds().Dx() != 160 || img.Bounds().Dy() != 90 {
+	if img.Format != "png" || img.Bounds().Dx() != 160 || img.Bounds().Dy() != 90 {
 		t.Fatal(img.Format, img.Bounds())
 	}
 }
