@@ -129,7 +129,7 @@ func (c *checker) relation(call *ast.CallExpr, sel *ast.SelectorExpr) bool {
 func readOperation(name string) bool {
 	switch name {
 	case "All", "Count", "Exists", "Take", "First", "FirstN", "Last", "LastN",
-		"Find", "FindMany", "FindEach", "FindInBatches", "One", "Many", "Pick", "Pluck", "Scan",
+		"Find", "FindMany", "FindEach", "FindInBatches", "Sole", "InBatches", "One", "Many", "Pick", "Pluck", "Scan",
 		"Query", "QueryContext", "QueryRow", "QueryRowContext", "Get", "Select":
 		return true
 	}

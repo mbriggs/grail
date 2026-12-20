@@ -84,6 +84,9 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 	if p.SessionCookie != "" && !p.SessionCookie.valid() {
 		panic("web: invalid or reserved session cookie name")
 	}
+	if p.MaxBytes < 0 || p.MaxMultipartBytes < 0 {
+		panic("web: negative form byte limit")
+	}
 	if p.MaxUploads < 0 {
 		panic("web: negative MaxUploads")
 	}

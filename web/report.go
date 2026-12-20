@@ -30,6 +30,13 @@ func rememberPanicContext(original, current *http.Request) {
 // optional interfaces (including Hijacker and Flusher) to the next handler.
 func ReportErrors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Let the outer boundary report once, using the innermost mux request.
+		if current, ok := r.Context().Value(panicContextKey{}).(*atomic.Pointer[http.Request]); ok {
+			previous := current.Swap(r)
+			next.ServeHTTP(w, r)
+			current.Store(previous)
+			return
+		}
 		var slot atomic.Pointer[http.Request]
 		ctx := report.Scope(requestReports(r.Context()))
 		r = r.WithContext(context.WithValue(ctx, panicContextKey{}, &slot))

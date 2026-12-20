@@ -401,7 +401,7 @@ func (g *generator) queryType(target Target, f SQLField, decl string, result, im
 		typ = inferred
 		decl = typ
 		// Statement descriptions cannot distinguish nullable sides of outer joins.
-		if result {
+		if result && !strings.HasPrefix(typ, "pgtype.Multirange[") {
 			decl = "*" + typ
 		}
 	}
@@ -411,6 +411,9 @@ func (g *generator) queryType(target Target, f SQLField, decl string, result, im
 	return g.validateQueryType(target, f, typ, decl, result, importType)
 }
 func (g *generator) validateQueryType(target Target, f SQLField, typ, decl string, result, importType bool) (string, error) {
+	if strings.HasPrefix(decl, "*pgtype.Multirange[") {
+		return "", fmt.Errorf("%s: use %s without a pointer, nil represents NULL", f.Name, typ)
+	}
 	element := typ
 	if strings.HasPrefix(typ, "[]") && typ != "[]byte" {
 		if target == SQLite {

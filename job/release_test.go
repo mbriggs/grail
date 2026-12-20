@@ -65,6 +65,17 @@ func TestReleaseMissedPromotion(t *testing.T) {
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, Options{Concurrency: Concurrency{Key: "account"}})
 	}))
+	// A sweep that finds a live holder must release both locks even when
+	// the surrounding transaction remains open.
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+		var count int
+		check(t, tx.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.try_release($1)", Concurrency{Key: "account"}.digest(string(q))).Scan(&count))
+		if count != 0 {
+			t.Fatal("promoted waiter under a live reservation")
+		}
+		_, lockErr := db.Exec(ctx, "SELECT * FROM grail_jobs.key_limits FOR UPDATE NOWAIT; SELECT id FROM grail_jobs.pending WHERE blocked FOR UPDATE NOWAIT")
+		return lockErr
+	}))
 	holder, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, holder)

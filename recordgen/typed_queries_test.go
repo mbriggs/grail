@@ -122,16 +122,30 @@ $$ SELECT * FROM items WHERE id>min_id $$;`); err != nil {
 		t.Fatal(err)
 	}
 	defer conn.Release()
+	registered, loadErr := conn.Conn().LoadType(ctx, "public.item_number")
+	if loadErr != nil {
+		t.Fatal(loadErr)
+	}
+	conn.Conn().TypeMap().RegisterType(registered)
 	text := strings.ReplaceAll(queryFile, "IN (SELECT value FROM json_each(:ids))", "= ANY(@ids::bigint[])")
 	text = strings.NewReplacer(":id", "@id", ":label", "@label", ":owner", "@owner", ":current_label", "@current_label").Replace(text)
 	file := recordgen.QueryFile{Text: text + `
 -- name: metric :one
 -- params: id int64
 -- into: Metric
-SELECT * FROM metrics WHERE id=@id::item_number AND '$100' <> ''; `, Describe: func(s string) (recordgen.Description, error) { return querydescribe.Postgres(ctx, conn.Conn(), s) }}
+SELECT * FROM metrics WHERE id=@id::item_number AND '$100' <> '';
+-- name: windows :one
+SELECT '{[2,5)}'::int4multirange AS spans, NULL::int4multirange AS missing; `, Describe: func(s string) (recordgen.Description, error) { return querydescribe.Postgres(ctx, conn.Conn(), s) }}
 	tables, err := schema.Inspect(ctx, conn.Conn(), "public")
 	if err != nil {
 		t.Fatal(err)
+	}
+	invalid := file
+	invalid.Text = `-- name: windows :one
+-- result: spans *pgtype.Multirange[pgtype.Range[pgtype.Int4]]
+SELECT NULL::int4multirange AS spans;`
+	if _, genErr := recordgen.PostgreSQL.Generate("models", tables, recordgen.Options{Queries: invalid}); genErr == nil || !strings.Contains(genErr.Error(), "without a pointer") {
+		t.Fatalf("explicit multirange pointer: %v", genErr)
 	}
 	runTypedQueries(t, t.TempDir(), recordgen.PostgreSQL, tables, file, `
  db,err:=pgx.Connect(ctx,os.Getenv("QUERY_TEST_URL"))
@@ -168,6 +182,8 @@ func runTypedQueries(t *testing.T, dir string, target recordgen.Target, tables [
  `
 	} else {
 		functionTest = `
+ ranges,err:=windows(ctx,tx)
+ if err!=nil||len(ranges.Spans)!=1||ranges.Missing!=nil{t.Fatal(ranges,err)}
  details,err:=metric(ctx,tx,1)
  if err!=nil||details.State!="ready"||details.Span==nil{t.Fatal(details,err)}
  metrics,err:=Metrics.Where(Metrics.Labels.Contains("tag"),Metrics.Document.HasKey("key"),Metrics.Span.Contains(2),Metrics.Words.PlainSearch("simple","word"),Metrics.Elapsed.IsNotNull()).Count(ctx,tx)

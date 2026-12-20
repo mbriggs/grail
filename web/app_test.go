@@ -10,6 +10,25 @@ import (
 )
 
 func TestApp(t *testing.T) {
+	for _, limits := range []web.FormProtection{{MaxBytes: -1}, {MaxMultipartBytes: -1}} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Error("accepted negative form limit")
+				}
+			}()
+			limits.Handler(http.NotFoundHandler())
+		}()
+	}
+	route, routeErr := (web.App{}).Handler((web.ScriptPolicy{}).Handler(http.NotFoundHandler()))
+	if routeErr != nil {
+		t.Fatal(routeErr)
+	}
+	rec := httptest.NewRecorder()
+	route.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), "GET", "/", nil))
+	if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+		t.Fatal(rec.Header())
+	}
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !web.IsHTTPS(r) || web.RequestID(r.Context()) != w.Header().Get("X-Request-ID") {
 			t.Error("missing request metadata")

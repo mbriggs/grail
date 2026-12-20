@@ -26,6 +26,9 @@ func TestPagePolicy(t *testing.T) {
 			check := func(path string) {
 				t.Helper()
 				h := client.Get(path, 200).Header()
+				if h.Get("X-Frame-Options") != "DENY" || h.Get("X-Content-Type-Options") != "nosniff" {
+					t.Fatal(path, h)
+				}
 				if got := h.Get("Content-Security-Policy"); got != want || h.Get("Content-Security-Policy-Report-Only") != "" {
 					t.Fatalf("%s on %s: policy %q, want %q", path, host, got, want)
 				}

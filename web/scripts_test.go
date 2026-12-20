@@ -13,7 +13,7 @@ func TestScriptPolicy(t *testing.T) {
 	p := web.ScriptPolicy{Scripts: dirs, Worker: "/chat/service-worker.js"}
 	handler := p.Handler(http.NotFoundHandler())
 	dirs[0] = "/"
-	const base = "object-src 'none'; base-uri 'self'; script-src "
+	const base = "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; script-src "
 	const blocked = base + "'none'; worker-src 'none'"
 	for _, host := range []string{"app.example", "app.example:8443", "localhost:3000", "127.0.0.1:8080", "app.example"} {
 		r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)

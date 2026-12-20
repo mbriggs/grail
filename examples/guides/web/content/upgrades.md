@@ -24,6 +24,11 @@ Before switching traffic, check the formats your application uses.
 - Start a fresh cache namespace for GE1 entries. Move encrypted cable
   subscriptions to a new topic if retained messages use plaintext or
   previous key identifiers. Drain old subscribers first.
+- Before upgrading from a revision earlier than `c30ac588`, stop SQLite
+  batch producers and let workers finish all batches and enqueue their
+  callbacks. Verify that `SELECT count(*) FROM grail_jobs_batches WHERE finished_at IS NULL`
+  returns zero. Older batches used zero to mean immediate delivery. Current
+  workers interpret zero as January 1, 1970, inflating queue latency.
 - Check queued payloads with custom JSON methods, fixed byte arrays or
   `omitempty` fields. Stored JSON now uses Go JSON v2 with deterministic
   map ordering, null collections and nanosecond durations. Finish any

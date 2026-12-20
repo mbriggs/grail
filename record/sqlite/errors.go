@@ -27,13 +27,13 @@ func UniqueConflict(err error, table string, column interface{ Name() string }) 
 // Drivers expose incompatible extended code types. Keep the driver packages
 // optional and require the exact native diagnostic for drivers without Code() int.
 // Inspect each wrapper only after excluding branches and failed rollbacks.
-func constraint(err error, code int, diagnostic string) bool {
+func constraint(err error, code uint16, diagnostic string) bool {
 	if !errtree.Single(err, nil) {
 		return false
 	}
 	return errtree.Single(err, func(e error) bool {
 		if native, ok := e.(interface{ Code() int }); ok {
-			return native.Code() == code && (code == 787 || strings.HasSuffix(e.Error(), diagnostic+" (2067)"))
+			return native.Code() == int(code) && (code == 787 || strings.HasSuffix(e.Error(), diagnostic+" (2067)"))
 		}
 		typ := reflect.TypeOf(e)
 		if typ.Kind() == reflect.Pointer {
@@ -44,9 +44,19 @@ func constraint(err error, code int, diagnostic string) bool {
 		}
 		switch typ.PkgPath() {
 		case "github.com/ncruces/go-sqlite3":
-			return e.Error() == "sqlite3: constraint failed: "+diagnostic
+			if e.Error() != "sqlite3: constraint failed: "+diagnostic {
+				return false
+			}
+			// ExtendedCode returns a driver-defined uint16, so a structural
+			// interface cannot match the method without importing the driver.
+			method := reflect.ValueOf(e).MethodByName("ExtendedCode")
+			if !method.IsValid() || method.Type().NumIn() != 0 || method.Type().NumOut() != 1 || method.Type().Out(0).Kind() != reflect.Uint16 {
+				return false
+			}
+			return method.Call(nil)[0].Uint() == uint64(code)
 		case "github.com/mattn/go-sqlite3":
-			return e.Error() == diagnostic
+			field := reflect.Indirect(reflect.ValueOf(e)).FieldByName("ExtendedCode")
+			return field.Kind() == reflect.Int && field.Int() == int64(code) && e.Error() == diagnostic
 		}
 		return false
 	})

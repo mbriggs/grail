@@ -27,9 +27,9 @@ graph, including imports reached through shared packages.
 
 Use `encoding/json/v2` for encoding and decoding, and `jsontext.Value`
 for delayed decoding. Reject duplicate names and invalid UTF-8 in new
-request bodies. Keep [the established options](internal/wirejson/options.go)
-for cache entries, queued arguments and signed messages so older data
-remains readable and changing a serializer cannot change signed bytes.
+request bodies. Use [stored JSON options](internal/wirejson/options.go) for cache
+entries, queued arguments and signed messages. Sort map keys, encode nil
+collections as null and store durations in nanoseconds.
 
 ## Persistence
 

@@ -26,6 +26,14 @@ func TestRecordForm(t *testing.T) {
 		Count int32  `form:"count" label:"Quantity"`
 		Admin bool
 	}
+	type emailInput struct {
+		Name string `form:"name" label:"Email" control:"email"`
+	}
+	email := web.RecordForm[row, emailInput]("item")
+	form, values := email(web.Paths("/items").Form(1), row{Name: "a@example.com"}, nil)
+	if len(form.Fields) != 1 || form.Fields[0].Kind != "email" || values.Name != "a@example.com" {
+		t.Fatal(form, values)
+	}
 	bind := web.RecordForm[row, input]("item")
 	target := web.Paths("/items").Form(4)
 	old := row{Name: "Cup", Count: 2, LockVersion: 5, Admin: true}

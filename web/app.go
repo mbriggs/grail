@@ -16,6 +16,8 @@ type App struct {
 	TrustedProxies string
 	Hosts          []string
 	Forms          FormProtection
+	// DisableCSP omits the app policy when the deployment supplies its own.
+	DisableCSP bool
 }
 
 // Handler validates deployment settings at startup. Request IDs are assigned
@@ -29,10 +31,13 @@ func (a App) Handler(mux http.Handler) (http.Handler, error) {
 			return nil, fmt.Errorf("web: invalid host %q", host)
 		}
 	}
+	if a.DisableCSP && a.Scripts != nil {
+		return nil, fmt.Errorf("web: cannot configure scripts with CSP disabled")
+	}
 	next := ReportErrors(mux)
 	if a.Scripts != nil {
 		var err error
-		next, err = a.Scripts.handler(next, framePolicy)
+		next, err = a.Scripts.handler(next)
 		if err != nil {
 			return nil, err
 		}
@@ -47,7 +52,9 @@ func (a App) Handler(mux http.Handler) (http.Handler, error) {
 	return RequestIDs(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
-		w.Header().Set("Content-Security-Policy", framePolicy+"object-src 'none'; base-uri 'self'")
+		if !a.DisableCSP {
+			w.Header().Set("Content-Security-Policy", framePolicy+"object-src 'none'; base-uri 'self'")
+		}
 		next.ServeHTTP(w, r)
 	})), nil
 }

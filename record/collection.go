@@ -47,7 +47,13 @@ func tableRelation[T any](rel Relation[T], def Definition[T]) Relation[T] {
 
 // AssociationStore binds typed child and link writes for generated associations.
 func AssociationStore[T any](table Table[T]) *Store[T] {
+	if table.Collection == nil {
+		return nil
+	}
 	def := collection.Describe(table.Collection)
+	if def.View {
+		return nil
+	}
 	rel := RelationOf(table.Collection)
 	store := storeWithDecoder(def.Schema, def.Name, def.Keys, def.Writable, def.Timestamps, rel.decode, Columns[T](def.Columns...)).WithBatchSchema(rel.batches).WithSnapshot(def.Snapshot)
 	return collection.Configure(*def, store)

@@ -8,6 +8,10 @@ import (
 	"github.com/mbriggs/grail/schema"
 )
 
+func richColumn(c schema.Column) bool {
+	return c.TypeSchema == "pg_catalog" && (c.Type == "interval" || c.Type == "jsonb" || c.Type == "tsvector" || rangeTypes[rangeName(c.Type)].subtype != "")
+}
+
 func (g *generator) collectionColumn(c schema.Column, tag, typ string) (string, string) {
 	native := g.backend.column(c)
 	args := tag + "," + typ
@@ -16,7 +20,7 @@ func (g *generator) collectionColumn(c schema.Column, tag, typ string) (string, 
 		elem := scalar(c)
 		col := fmt.Sprintf("arel.Array[%s,%s]", tag, elem)
 		return col, fmt.Sprintf("%s{Column:%q}", col, c.Name)
-	case c.TypeSchema == "pg_catalog" && (c.Type == "interval" || c.Type == "jsonb" || c.Type == "tsvector" || rangeTypes[rangeName(c.Type)].subtype != ""):
+	case richColumn(c):
 		return g.catalogColumn(c, tag, typ, rangeTypes[rangeName(c.Type)].subtype)
 	case native.textColumn == "SQLiteText":
 		return "arel.SQLiteStringField[" + tag + "]", fmt.Sprintf("arel.BindSQLiteText[%s](%q)", tag, c.Name)

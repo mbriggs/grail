@@ -209,8 +209,9 @@ func (b *mimeBody) disposition(h mail.Header, related bool, p *Part) error {
 		return nil
 	}
 	mode, params, err := mime.ParseMediaType(h.Get("Content-Disposition"))
-	p.Name = params["filename"]
-	if err == nil && mode == "inline" && len(params) == 0 && (p.Kind == "text/plain" || p.Kind == "text/html") {
+	name, named := params["filename"]
+	p.Name = name
+	if err == nil && mode == "inline" && !named && (p.Kind == "text/plain" || p.Kind == "text/html") {
 		return nil
 	}
 	// PostgreSQL text rejects NUL and malformed UTF-8. Retry cannot help.

@@ -412,6 +412,11 @@ func (g *generator) recordColumns(t schema.Table, model string) {
 // columns share a Go type, including inside PostgreSQL arrays.
 func (g *generator) comparisonField(relation string, c schema.Column) string {
 	field := relation + "." + QueryField(c.Name)
+	// Rich columns are structs. Pass their addresses to avoid boxing a copy.
+	// Other generated fields are already interfaces.
+	if c.Array || richColumn(c) {
+		field = "&" + field
+	}
 	if g.backend.column(c).date {
 		return "record.DateField(" + field + ")"
 	}
@@ -430,8 +435,6 @@ func (g *generator) diff(t schema.Table, model, relation string) {
 			op = "CompareNullable"
 		}
 		field := GoName(c.Name)
-		// Use the existing column address. Passing its value through the
-		// interface allocates even when the column hasn't changed.
 		fmt.Fprintf(&g.body, "record.%s(&d,%s,before.%s,after.%s)\n", op, g.comparisonField(relation, c), field, field)
 	}
 	fmt.Fprintln(&g.body, "return d\n}")

@@ -129,6 +129,36 @@ func TestExpirySharedCapacity(t *testing.T) {
 }
 
 func TestExpiryAfterCapacityDrop(t *testing.T) {
+	for _, expireBefore := range []bool{true, false} {
+		t.Run(map[bool]string{true: "on enqueue", false: "on sweep"}[expireBefore], func(t *testing.T) {
+			ctx := t.Context()
+			db := testdb.Postgres(t, Migrations())
+			q := Queue[int]("mail")
+			check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+				return q.EnqueueAllWith(ctx, tx, []int{1, 2, 3}, Options{Concurrency: Concurrency{Key: "account", Limit: 3}})
+			}))
+			expire := func() {
+				_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET reserved_until=now() WHERE slot IN (2,3)")
+				check(t, err)
+			}
+			if expireBefore {
+				expire()
+			}
+			check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+				return q.EnqueueWith(ctx, tx, 4, Options{Concurrency: Concurrency{Key: "account", Limit: 1}})
+			}))
+			if !expireBefore {
+				expire()
+				_, err := (Dispatcher{BatchSize: 1}).DispatchNext(ctx, db)
+				check(t, err)
+			}
+			var owners []int
+			check(t, db.QueryRow(ctx, "SELECT array_agg(slot) FROM grail_jobs.pending WHERE slot IS NOT NULL").Scan(&owners))
+			if len(owners) != 1 || owners[0] != 1 {
+				t.Fatal(owners)
+			}
+		})
+	}
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()

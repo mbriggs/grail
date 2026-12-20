@@ -83,7 +83,7 @@ func (c ChildRecords[T, I]) Rows() params.Indexed { return c.forms.Rows }
 
 type childIssues interface{ Import(string, ...model.Issue) }
 
-// Parse binds a collection from a request parsed by Forms, or displays old
+// Parse binds a collection from a request parsed by FormProtection, or displays old
 // for a nil request. Pass the parent's *model.Errors to collect validation
 // issues by submitted position. Return structural errors to Failure.
 func (c ChildRecords[T, I]) Parse(prefix string, old []T, r *http.Request, issues childIssues) ([]ChildRecord[T, I], error) {

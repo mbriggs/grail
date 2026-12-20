@@ -42,7 +42,9 @@ func TestReportErrors(t *testing.T) {
 			Failure(w, r, failure)
 		}
 	})
-	handler := ReportErrors(mux)
+	handler := ReportErrors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ReportErrors(mux).ServeHTTP(w, r.Clone(r.Context()))
+	}))
 	request := func(token string, want any) {
 		t.Helper()
 		defer func() {

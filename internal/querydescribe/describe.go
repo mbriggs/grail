@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mbriggs/grail/recordgen"
 	"modernc.org/libc"
 	lib "modernc.org/sqlite/lib"
@@ -36,10 +37,12 @@ func Postgres(ctx context.Context, conn *pgx.Conn, query string) (recordgen.Desc
 	return d, nil
 }
 
-// Resolve domain parameters and generated enums even on a fresh connection
-// where the application's custom codecs have not been registered yet.
+// Only trust built-in names. The connection may have registered a domain
+// under a qualified name that hides its underlying type.
+var builtinTypes = pgtype.NewMap()
+
 func postgresType(ctx context.Context, conn *pgx.Conn, oid uint32) (string, error) {
-	if typ, ok := conn.TypeMap().TypeForOID(oid); ok {
+	if typ, ok := builtinTypes.TypeForOID(oid); ok {
 		return typ.Name, nil
 	}
 	var schema, name, kind, extension string

@@ -70,6 +70,11 @@ func sqliteShipments(t testing.TB, setup string) *sql.DB {
 }
 
 func TestCompactTable(t *testing.T) {
+	view := shipments()
+	view.View = true
+	if record.AssociationStore(record.Table[shipment]{}) != nil || sqlite.AssociationStore(sqlite.Table[shipment]{}) != nil || record.AssociationStore(record.NewTable(view)) != nil || sqlite.AssociationStore(sqlite.NewTable(view)) != nil {
+		t.Fatal("invalid association store")
+	}
 	isBox := arel.BindField[*parcel, string]("label").Eq("box")
 	t.Run("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t)

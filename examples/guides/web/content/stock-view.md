@@ -12,7 +12,7 @@ Start with the package that owns the data. If the packing team needs one product
 | List the products a packer can ship | Give the packing package a view of the IDs and names of products in stock. |
 | Reserve the last tin for an order | Ask the product package to check and update stock in the [same transaction](/guides/transactions) as the order. |
 
-Grail generates associations within a package. A foreign key still works across packages. For instance, an order line can hold a product ID and the database can reject an unknown ID. The foreign key alone can’t tell a packer whether the product is in stock.
+Associations are opt-in. Set `"associations": true` in `grail.json` to generate them within a package. A foreign key still works across packages. For instance, an order line can hold a product ID and the database can reject an unknown ID. The foreign key alone can’t tell a packer whether the product is in stock.
 
 ## Publish two columns {#view}
 

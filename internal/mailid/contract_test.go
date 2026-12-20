@@ -7,6 +7,10 @@ import (
 )
 
 func TestContentIDLimit(t *testing.T) {
+	local := strings.Repeat("x", 980)
+	if !Incoming(local) || Incoming(local+"a") || Incoming(".abc") || Incoming("abc.") || Incoming("a..b") || Incoming("https://example.com") || !Incoming("ii_abc-1.2") {
+		t.Fatal("incoming identifier boundary")
+	}
 	id := strings.Repeat("a", 978) + "@b"
 	if !Valid(id) || Valid("a"+id) || Valid("<photo@example.org>") || Valid("a..b@example.org") {
 		t.Fatal("content ID wire format or length limit changed")

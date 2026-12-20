@@ -137,7 +137,11 @@ func list(ctx context.Context, db record.DB, ids []int64) {
  _ = arel.Raw[struct{}, int]([]string{"price"})
  q := inventory.Products.Where(inventory.Products.ID.Eq(1))
  q.Limit(1)
- for _, id := range ids { inventory.Products.Find(ctx, db, id) }
+ for _, id := range ids {
+  inventory.Products.Find(ctx, db, id)
+  q.Sole(ctx, db)
+  q.InBatches(ctx, db, record.BatchOptions[inventory.Product]{}, nil)
+ }
  for _, id := range ids {
   //grail:ignore query-in-loop Keep each read separate for this example.
   inventory.Products.Find(ctx, db, id)
@@ -152,7 +156,7 @@ func list(ctx context.Context, db record.DB, ids []int64) {
 	if err == nil {
 		t.Fatal("missing application diagnostics")
 	}
-	for _, want := range []string{"SQL call Raw", "[view-database]", "[discarded-relation]", "[query-in-loop]", "[transaction-escape]"} {
+	for _, want := range []string{"SQL call Raw", "[view-database]", "[discarded-relation]", "[query-in-loop] Find ", "[query-in-loop] Sole ", "[query-in-loop] InBatches ", "[transaction-escape]"} {
 		if strings.Count(err.Error(), want) != 1 {
 			t.Errorf("want exactly one %s in %v", want, err)
 		}

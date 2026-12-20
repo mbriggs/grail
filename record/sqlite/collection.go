@@ -38,7 +38,13 @@ func RelationOf[T any](scope Collection[T]) Relation[T] {
 
 // AssociationStore binds typed child and link writes for generated associations.
 func AssociationStore[T any](table Table[T]) *core.StoreFor[T, DB] {
+	if table.Collection == nil {
+		return nil
+	}
 	def := collection.Describe(table.Collection)
+	if def.View {
+		return nil
+	}
 	rel := RelationOf(table.Collection)
 	store := NewStore(def.Schema, def.Name, def.Keys, def.Writable, def.Timestamps, rel)
 	return collection.Configure(*def, store)

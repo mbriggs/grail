@@ -71,6 +71,25 @@ print view.render(template: "products/show", layout: "layouts/application", form
 type cardHelper struct{}
 
 func TestHandlerReload(t *testing.T) {
+	t.Run("binding failure before first read", func(t *testing.T) {
+		const path = "card.html.grail"
+		files := fstest.MapFS{path: {Data: []byte("first")}}
+		f := Fragment[cardHelper, string]{Entry: path, Revision: "1"}
+		set, err := LoadDevelopment(files, func(err error) { t.Error(err) }, f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		old := set.Snapshot()
+		files[path].Data = []byte("second")
+		set.entries[0] = Fragment[cardHelper, []string]{Entry: path, Revision: "1"}
+		if failure := set.refresh(); failure == nil || !strings.Contains(failure.Error(), "named non-generic type") {
+			t.Fatal(failure)
+		}
+		set.entries[0] = f
+		if set.Snapshot() == old {
+			t.Fatal("lost edit after binding error")
+		}
+	})
 	const path = "items/_link.html.card"
 	files := fstest.MapFS{
 		"items/card.html.grail": {Data: []byte(`{% render "link", data %}`)},

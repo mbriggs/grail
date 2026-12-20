@@ -107,7 +107,7 @@ func (r routes) browserForms(handler http.Handler) (http.Handler, error) {
 	forms.StreamLimits = map[string]int64{"POST " + paths.ImportsPath: chat.MaxImportBytes}
 	handler = r.uploads.Handler(handler)
 	if os.Getenv("DISABLE_CONTENT_SECURITY_POLICY") == "true" {
-		return forms.Handler(handler), nil
+		return (web.App{Forms: forms, DisableCSP: true}).Handler(handler)
 	}
 	policy := web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
 	return (web.App{Forms: forms, Scripts: &policy}).Handler(handler)

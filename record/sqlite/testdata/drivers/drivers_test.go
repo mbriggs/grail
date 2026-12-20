@@ -37,6 +37,20 @@ func checkConstraints(t *testing.T, db *sql.DB) {
 	if !sqlite.UniqueConflict(err, "labels", labelColumn{}) || sqlite.UniqueConflict(err, "other", labelColumn{}) || sqlite.UniqueConflict(errors.Join(err, errors.New("other")), "labels", labelColumn{}) {
 		t.Errorf("unique conflict: %v", err)
 	}
+	for _, stmt := range []string{
+		"CREATE TABLE codes(label TEXT PRIMARY KEY) WITHOUT ROWID",
+		"INSERT INTO codes VALUES ('a')",
+		"CREATE TRIGGER reject BEFORE INSERT ON labels WHEN new.label='blocked' BEGIN SELECT RAISE(ABORT,'UNIQUE constraint failed: labels.label'); END",
+	} {
+		if _, execErr := db.ExecContext(ctx, stmt); execErr != nil {
+			t.Fatal(execErr)
+		}
+	}
+	for table, stmt := range map[string]string{"codes": "INSERT INTO codes VALUES ('a')", "labels": "INSERT INTO labels(label) VALUES ('blocked')"} {
+		if _, execErr := db.ExecContext(ctx, stmt); execErr == nil || sqlite.UniqueConflict(execErr, table, labelColumn{}) {
+			t.Errorf("misclassified %s: %v", table, execErr)
+		}
+	}
 	rolled := false
 	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		if hookErr := sqlite.AfterRollback(tx, func() { rolled = true }); hookErr != nil {

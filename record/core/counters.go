@@ -27,7 +27,7 @@ func Add[T, V, S, A any](n arel.Numeric[*T, V, S, A], delta V) CounterUpdate[T] 
 // Recount replaces a counter with the number of related rows visible to
 // this statement. Pass a generated reverse or through association.
 func Recount[T, V, S, A any](column arel.Numeric[*T, V, S, A], association interface{ CountExpr() arel.Expr[*T, int64] }) CounterUpdate[T] {
-	if association == nil {
+	if column == nil || association == nil {
 		return CounterUpdate[T]{}
 	}
 	return CounterUpdate[T]{field: arel.Assignment[any](arel.NumberOf(column).SetCount(association.CountExpr()))}

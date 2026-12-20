@@ -10,7 +10,7 @@ In the [shop](/guides/shop), open the products controller and find the body of `
 return domain.Products.Order(domain.Products.ID.Asc()).All(ctx, c.DB)
 ```
 
-Read the line from left to right. `domain.Products` gives you the generated table and its columns. `Order` returns a relation that describes which rows to read and in what order. Up to this point, Grail has sent nothing to the database. `All` runs the query and returns a slice of products and an error.
+Read the line from left to right. `domain.Products` gives you the generated table and its columns. `Order` returns a collection that describes which rows to read and in what order. Up to this point, Grail has sent nothing to the database. `All` runs the query and returns a slice of products and an error.
 
 ## Match a label to one product {#one}
 
@@ -115,9 +115,9 @@ func WalkLowStock(ctx context.Context, db sqlite.DB, size int, visit func([]Prod
 
 `Asc()` puts the lowest count first. The mug and bowl tie at three units. Ordering by ID after the count puts the mug first because you created it earlier. Without that second column, the database can return the tied products in either order.
 
-To find the highest count below five, use `Products.InventoryCount.Desc()` and keep the ID order. The mug still wins the tie. The test below uses `First` to read just that product. You’ll find [Desc](https://pkg.go.dev/github.com/mbriggs/grail/arel#Column.Desc) on `arel.Column`, which supplies the ordering methods for the generated number column.
+To find the highest count below five, use `Products.InventoryCount.Desc()` and keep the ID order. The mug still wins the tie. The test below uses `First` to read just that product. You’ll find [Desc](https://pkg.go.dev/github.com/mbriggs/grail/arel#NumberField) on `arel.NumberField`, which supplies the ordering methods for the generated number column.
 
-Relations are immutable. Calling `lowStock().Order(Products.ID.Asc())` and discarding the result loses the ordering. Run `bin/grail lint` to catch discarded relations.
+Collections are immutable. Calling `lowStock().Order(Products.ID.Asc())` and discarding the result loses the ordering. Run `bin/grail lint` to catch discarded collections.
 
 ## Walk a large result {#batches}
 
@@ -205,4 +205,4 @@ Inside a transaction, pass the transaction handle to every query that must see t
 
 ## Try PostgreSQL {#postgresql}
 
-Both test files run unchanged in the [PostgreSQL shop](/guides/records#postgresql). The relation itself uses the database adapter. In `domain/low.go`, replace the `github.com/mbriggs/grail/record/sqlite` import with `github.com/mbriggs/grail/record`. Change `sqlite.Collection` to `record.Collection` and `sqlite.DB` to `record.DB`. Keep `core.BatchOptions`. Run both tests again from the PostgreSQL shop.
+Both test files run unchanged in the [PostgreSQL shop](/guides/records#postgresql). The collection itself uses the database adapter. In `domain/low.go`, replace the `github.com/mbriggs/grail/record/sqlite` import with `github.com/mbriggs/grail/record`. Change `sqlite.Collection` to `record.Collection` and `sqlite.DB` to `record.DB`. Keep `core.BatchOptions`. Run both tests again from the PostgreSQL shop.

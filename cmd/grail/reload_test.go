@@ -122,7 +122,9 @@ func TestDevelopmentReload(t *testing.T) {
 	if !strings.Contains(read(), "func lookupLabel(") {
 		t.Fatal("SQL repair did not regenerate the query")
 	}
-	write("main.go", serverFixture)
+	// The old app exits unsuccessfully while draining for its replacement.
+	write("main.go", strings.Replace(serverFixture, `fmt.Println(name, "drained")`, `fmt.Println(name, "drained")
+		os.Exit(7)`, 1))
 	before := ready()
 	write("main.go", "package main\nfunc main(\n")
 	for {
@@ -142,6 +144,9 @@ func TestDevelopmentReload(t *testing.T) {
 			t.Fatal(line)
 		}
 		drained[line] = true
+	}
+	if line := next(); !strings.Contains(line, "previous server exited: app: exit status 7") {
+		t.Fatal(line)
 	}
 	after := ready()
 	for _, role := range []string{"app", "worker"} {

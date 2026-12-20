@@ -22,7 +22,7 @@ func TestMIMEPublicLimits(t *testing.T) {
 	for _, enc := range []string{"7bit", "8BIT"} {
 		msg := message()
 		msg.Header["Content-Transfer-Encoding"] = []string{enc}
-		msg.Body = strings.NewReader(strings.Replace(body, "text/plain", "text/plain\r\nContent-Disposition: inline", 1))
+		msg.Body = strings.NewReader(strings.Replace(body, "text/plain", "text/plain\r\nContent-Disposition: inline; size=1; creation-date=\"Wed, 12 Feb 1997 16:29:51 -0500\"", 1))
 		parts, err = (mailbox.MIME{}).Decode(msg)
 		if err != nil || len(parts) != 2 || string(parts[0].Data) != "x" {
 			t.Fatal(enc, parts, err)

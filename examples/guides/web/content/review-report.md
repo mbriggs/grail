@@ -99,7 +99,7 @@ Change `dense_rank()` to `rank()` in the SQL file. Run `bin/grail db:generate --
 
 For this report, the SQL file and one call to `RankProducts` are enough. Suppose a caller needs to rank just the products in a [low-stock relation](/guides/queries#low-stock). If the query starts with a relation, you can apply its filters before the database counts reviews.
 
-Try the equivalent Arel query on all four products first. Add these imports on SQLite. On PostgreSQL, use `record.RelationOf` and `record.Pluck` below.
+Try the equivalent Arel query on all four products first. Add these imports on both SQLite and PostgreSQL. On PostgreSQL, use `record.RelationOf` and `record.Pluck` below.
 
 ```go
 "slices"
