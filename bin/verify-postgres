@@ -1,0 +1,64 @@
+#!/bin/sh
+# Dedicated nightly cluster. Do not reuse a developer's application database.
+set -eu
+cd "$(dirname "$0")/.."
+umask 077
+tmp=$(mktemp -d /tmp/grail-durable.XXXXXXXX)
+cleanup() {
+    if [ -n "${pool:-}" ]; then
+        kill "$pool" 2>/dev/null || true
+        wait "$pool" || true
+    fi
+    if [ -f "$tmp/db/postmaster.pid" ]; then
+        pg_ctl -D "$tmp/db" -m fast -w stop
+    fi
+    rm -rf "$tmp"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
+openssl rand -hex 24 >"$tmp/pass"
+initdb -D "$tmp/db" -U grail --auth-local=trust --auth-host=scram-sha-256 \
+    --pwfile="$tmp/pass" -E UTF8 --locale=en_US.UTF-8 --locale-provider=icu --icu-locale=en-US
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost \
+    -addext 'subjectAltName=IP:127.0.0.1' -keyout "$tmp/db/server.key" -out "$tmp/db/server.crt"
+chmod 600 "$tmp/db/server.key"
+pg_ctl -D "$tmp/db" -l "$tmp/server.log" -w start \
+    -o "-k $tmp -h 127.0.0.1 -p 55432 -c ssl=on -c fsync=on -c synchronous_commit=on -c autovacuum=on -c timezone=America/Toronto -c max_connections=250"
+
+password=$(cat "$tmp/pass")
+export GRAIL_TEST_URL="postgres://grail:$password@127.0.0.1:55432/postgres?sslmode=verify-full&sslrootcert=$tmp/db/server.crt"
+export GRAIL_TEST_EPHEMERAL=1 GRAIL_PLANNER_SCALE=large
+psql "$GRAIL_TEST_URL" -Atc "SELECT ssl AND current_setting('fsync')='on'
+    AND current_setting('synchronous_commit')='on' AND current_setting('autovacuum')='on'
+    AND current_setting('TimeZone')='America/Toronto'
+    FROM pg_stat_ssl WHERE pid=pg_backend_pid()" | grep -qx t
+
+# The fixture allocator needs session advisory locks. Keep its control
+# connection direct and exercise application transactions through PgBouncer.
+printf '"grail" "%s"\n' "$password" >"$tmp/users"
+cat >"$tmp/pool.ini" <<CONFIG
+[databases]
+postgres = host=127.0.0.1 port=55432 dbname=postgres
+[pgbouncer]
+listen_addr = 127.0.0.1
+listen_port = 56432
+unix_socket_dir = $tmp
+auth_type = scram-sha-256
+auth_file = $tmp/users
+pool_mode = transaction
+server_tls_sslmode = verify-full
+server_tls_ca_file = $tmp/db/server.crt
+default_pool_size = 2
+CONFIG
+pgbouncer "$tmp/pool.ini" >"$tmp/pool.log" 2>&1 &
+pool=$!
+for _ in 1 2 3 4 5; do
+    if pg_isready -h 127.0.0.1 -p 56432 -U grail -d postgres; then break; fi
+    sleep 1
+done
+GRAIL_POOL_URL="postgres://grail:$password@127.0.0.1:56432/postgres?sslmode=disable" \
+    go test -count=1 -tags=pooltest -run '^TestTransactionPool$' ./record
+day=$(date +%Y%m%d)
+export GRAIL_SIM_SEED="${GRAIL_SIM_SEED:-$((day * 1000 + (${GRAIL_SIM_SHARD:-15} - 15) * 250))}"
+go test -race -shuffle=on -count=1 -parallel=4 -p 3 \
+    ./internal/testdb ./record ./schema ./job ./cache ./cable ./migrate ./mailer ./mailbox

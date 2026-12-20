@@ -1,0 +1,170 @@
+// Build this test against each pinned revision and the candidate.
+// Only persisted application state and the test key cross the process boundary.
+package upgrade_test
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"io/fs"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/cache"
+	queues "github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/signed"
+	"github.com/mbriggs/grail/storage"
+	"github.com/mbriggs/grail/web"
+	_ "modernc.org/sqlite"
+)
+
+func TestUpgrade(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+	defer cancel()
+	check := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	open := func(path string, scripts fs.FS) *sql.DB {
+		t.Helper()
+		runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{scripts}}
+		check(runner.Migrate(ctx))
+		db, err := sqlite.Open(ctx, path)
+		check(err)
+		t.Cleanup(func() { check(db.Close()) })
+		return db
+	}
+	db := open("store.db", queues.Migrations())
+	cacheDB := open("cache.db", cache.SQLiteMigrations())
+	log := cable.SQLite{DB: open("messages.db", cable.SQLiteMigrations())}
+	check(os.MkdirAll("uploads", 0700))
+	root, err := os.OpenRoot("uploads")
+	check(err)
+	defer root.Close()
+	disk := storage.Disk{Root: root}
+	secret, err := os.ReadFile("key")
+	check(err)
+	ring, err := cache.NewKeyring(secret)
+	check(err)
+	values := cache.Typed(cache.SQLite{DB: cacheDB}, cache.Text[string]{}).Encrypted(ring)
+	cookie, err := web.NewEncryptedCookie[string]("session", secret)
+	check(err)
+	verifier, err := signed.New[string]("order", secret)
+	check(err)
+	const queue queues.Queue[string] = "orders"
+
+	write := func(id string) {
+		t.Helper()
+		req := httptest.NewRequest("GET", "https://shop.example/", nil)
+		rec := httptest.NewRecorder()
+		check(cookie.Set(rec, req, id, time.Time{}))
+		res := rec.Result()
+		defer res.Body.Close()
+		req.AddCookie(res.Cookies()[0])
+		token, err := verifier.Sign(id, time.Time{})
+		check(err)
+		check(values.Set(ctx, id, id, 0))
+		check(queue.Enqueue(ctx, db, id))
+		key, err := disk.Reserve()
+		check(err)
+		published, err := disk.Publish(key, "original", strings.NewReader(id), 1024, nil)
+		check(err)
+		if !published {
+			t.Fatal("missing publication")
+		}
+		pos, err := log.Broadcast(ctx, "orders", []byte(id))
+		check(err)
+		_, err = db.ExecContext(ctx, "INSERT INTO orders VALUES(?,?,?,?,?)", id, token, req.Header.Get("Cookie"), key, pos)
+		check(err)
+	}
+	read := func(id string) {
+		t.Helper()
+		var token, header, key string
+		var pos int64
+		check(db.QueryRowContext(ctx, "SELECT token,header,blob,position FROM orders WHERE id=?", id).Scan(&token, &header, &key, &pos))
+		body, err := root.ReadFile(key + "/original")
+		check(err)
+		messages, err := log.Read(ctx, "orders", pos-1, 1)
+		check(err)
+		if string(body) != id || len(messages) != 1 || messages[0].Position != pos || string(messages[0].Payload) != id {
+			t.Fatalf("missing blob or retained message for %s", id)
+		}
+		req := httptest.NewRequest("GET", "https://shop.example/", nil)
+		req.Header.Set("Cookie", header)
+		session, err := cookie.Get(req)
+		check(err)
+		order, err := verifier.Verify(token)
+		check(err)
+		value, found, err := values.Get(ctx, id)
+		check(err)
+		if !found || value != id || session != id || order != id {
+			t.Fatalf("state mismatch for %q", id)
+		}
+	}
+	chain := os.Getenv("UPGRADE_CHAIN") == "1"
+	phase := os.Getenv("PHASE")
+	if phase == "ancestor" || (phase == "old" && !chain) {
+		_, err := db.ExecContext(ctx, "CREATE TABLE orders(id TEXT PRIMARY KEY,token TEXT,header TEXT,blob TEXT,position INTEGER)")
+		check(err)
+	}
+	switch phase {
+	case "ancestor":
+		write("ancestor")
+	case "old":
+		if chain {
+			read("ancestor")
+		}
+		write("prior")
+		check(os.WriteFile("ready", nil, 0600))
+		for {
+			var count int
+			check(db.QueryRowContext(ctx, "SELECT count(*) FROM orders WHERE id='candidate'").Scan(&count))
+			if count == 1 {
+				break
+			}
+			time.Sleep(30 * time.Millisecond)
+		}
+		read("candidate")
+		write("overlap")
+	case "new":
+		read("prior")
+		write("candidate")
+	case "cutover":
+		pending := map[string]bool{"prior": true, "candidate": true, "overlap": true}
+		if chain {
+			pending["ancestor"] = true
+		}
+		for id := range pending {
+			read(id)
+		}
+		poll := queue.Poll(db, func(_ context.Context, _ int64, id string) error {
+			if !pending[id] {
+				return errors.New("duplicate or unexpected job")
+			}
+			delete(pending, id)
+			return nil
+		})
+		drained := false
+		for range len(pending) + 1 {
+			ran, err := poll(ctx)
+			check(err)
+			if !ran {
+				drained = true
+				break
+			}
+		}
+		if !drained || len(pending) != 0 {
+			t.Fatal("lost jobs", pending)
+		}
+	default:
+		t.Fatal("missing PHASE")
+	}
+}

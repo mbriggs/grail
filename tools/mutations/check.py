@@ -1,0 +1,85 @@
+"""Prove that selected regressions fail their intended assertion."""
+
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+# Each replacement must match once. A compile failure, skip or unrelated failure
+# is never evidence that the regression was detected.
+CASES = [
+    ("internal/requestid/requestid.go", "TestNestedRequests", "key{}, id)", 'key{}, id+"x")', "request ID escaped its scope"),
+    ("internal/errtree/single.go", "TestRollbackCause", "len(children) != 1", "len(children) < 1", "lost rollback cause"),
+    ("internal/mailid/content.go", "TestContentIDLimit", "<= 980", "< 980", "length limit changed"),
+    ("internal/mailid/content.go", "TestContentIDLimit", "<= 980", "<= 981", "length limit changed"),
+    ("internal/testcases/leaks.go", "TestFailedShutdown", "after <= before", "after <= before+2", "leaked pipe accepted"),
+    ("internal/testcases/leaks.go", "TestFailedShutdown", "return code", "return 0", "0 true"),
+    ("internal/sim/schedule.go", "TestReplayAndShrink", "seed + i", "seed", "wrong seed sequence"),
+    ("internal/naming/snake.go", "TestAcronymBoundaries", "([A-Z]+)", "([Z]+)", "http2_apiresponse"),
+    ("model/issues.go", "TestValidationCauses", "return issues.All(), true", "return issues.All(), false", "lost validation"),
+    ("mailbox/mime.go", "TestMIMEPublicLimits", "b.parts > b.maxParts", "b.parts > b.maxParts+1", "partial result"),
+    ("mailbox/mime.go", "TestMIMEPublicLimits", "src.N == 0", "src.N < 0", "partial result"),
+    ("mailbox/mime.go", "TestMIMEPublicLimits", "m.MaxParts > 128", "m.MaxParts > 129", "invalid configuration"),
+    ("mailbox/mime.go", "TestMIMEPublicLimits", "return save(p)", "_ = save(p); return nil", "2 <nil>"),
+    ("params/indexed.go", "TestIndexedCollections", "slices.Contains(spec.Fields, name)", "true", 'accepted "packs[7][name]"'),
+    ("params/indexed.go", "TestIndexedCollections", 'rest == "" && slices.Contains', 'slices.Contains', 'accepted "packs[7][id][]"'),
+    ("cache/memory/memory.go", "TestPrivateConnections", "db.SetMaxOpenConns(1)", "db.SetMaxOpenConns(2)", "memory store must use one connection"),
+    ("record/core/diff.go", "TestTemporalDiff", "return identity.DateField(field)", "return identity.WallTimeField(field)", "clock changed a date"),
+    ("record/core/diff.go", "TestTemporalDiff", "return identity.WallTimeField(field)", "return identity.DateField(field)", "lost wall time edit"),
+    ("internal/sim/schedule.go", "TestReplayAndShrink", "err != nil || n == 0", "err != nil", "zero runs accepted"),
+    ("internal/sim/schedule.go", "TestReplayAndShrink", 'ParseUint(value, 10, 64)', 'ParseUint(value, 16, 64)', "wrong seed sequence"),
+    ("model/issues.go", "TestValidationCauses", "if !errtree.Single(err, nil)", "if false && !errtree.Single(err, nil)", "unexpected validation"),
+    ("params/indexed.go", "TestIndexedCollections", "len(rows) >= spec.Limit", "len(rows) > spec.Limit", 'accepted "packs[1][id]"'),
+
+    ("tools/crap/main.go", "TestReport", "newGap || len(violations)", "false && newGap || len(violations)", "err=<nil> output="),
+    ("internal/testcases/cases.go", "TestCaseBounds", "len(seen) != want", "len(seen) > want", "omit: <nil>"),
+    ("internal/testcases/cases.go", "TestCaseBounds", "if seen[name]", "if false && seen[name]", "one:"),
+    ("internal/naming/snake.go", "TestAcronymBoundaries", "[a-z0-9]", "[a-z]", "http2api_response"),
+    ("web/server.go", "TestServePublicListener", "5 * time.Second", "6 * time.Second", "missing server deadlines"),
+    ("web/server.go", "TestServePublicListener", "server.IdleTimeout = time.Minute", "server.IdleTimeout = time.Second", "missing server deadlines"),
+    ("webpush/send.go", "TestDeliveryProtocols", "ForceAttemptHTTP2: true", "ForceAttemptHTTP2: false", "want HTTP/2"),
+    ("webpush/send.go", "TestDeliveryProtocols", "ResponseHeaderTimeout: 10", "ResponseHeaderTimeout: 0", "delivery can wait indefinitely for headers"),
+]
+
+
+def run(path, test, overlay=None):
+    args = ["go", "test", "-count=1", "-json", "-run", f"^{test}$"]
+    if overlay:
+        args.append(f"-overlay={overlay}")
+    result = subprocess.run([*args, f"./{path.parent.relative_to(ROOT)}"],
+                            cwd=ROOT, stdout=subprocess.PIPE, text=True, timeout=180)
+    events = [json.loads(line) for line in result.stdout.splitlines()]
+    action = "fail" if overlay else "pass"
+    output = "".join(e.get("Output", "") for e in events
+                     if e.get("Test", "").split("/")[0] == test)
+    if result.returncode != int(bool(overlay)) or not any(
+        e.get("Test") == test and e["Action"] == action for e in events
+    ):
+        raise SystemExit(f"{test} expected {action}\n{result.stdout}")
+    return output
+
+
+def check(directory):
+    passed = set()
+    for name, test, before, after, message in CASES:
+        path = ROOT / name
+        source = path.read_text()
+        if source.count(before) != 1:
+            raise SystemExit(f"stale replacement in {name}: {before}")
+        if (name, test) not in passed:
+            run(path, test)
+            passed.add((name, test))
+        mutant = directory / path.name
+        mutant.write_text(source.replace(before, after))
+        overlay = directory / "overlay.json"
+        overlay.write_text(json.dumps({"Replace": {str(path): str(mutant)}}))
+        output = run(path, test, overlay)
+        if message not in output:
+            raise SystemExit(f"{test} missed {message!r}\n{output}")
+        print(f"{test} caught {before!r} -> {after!r}", flush=True)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as temp:
+        check(Path(temp))
