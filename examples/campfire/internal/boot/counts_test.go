@@ -57,7 +57,7 @@ func TestCountRecovery(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "chat.db")
 	t.Setenv("GRAIL_SQLITE_PATH", path)
 	ctx := t.Context()
-	runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{os.DirFS("db/migrate")}}
+	runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{database.Migrations}}
 	if err := runner.Load(ctx, "db/schema.sql"); err != nil {
 		t.Fatal(err)
 	}

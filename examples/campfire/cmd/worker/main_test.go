@@ -12,12 +12,13 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/testdb"
 )
 
 func TestCableRetention(t *testing.T) {
-	db := testdb.SQLite(t, os.DirFS("../../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	ctx := t.Context()
 	_, err := db.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<501)
  INSERT INTO grail_cable_messages SELECT 'typing',n,x'01',unixepoch()-90000 FROM seq ORDER BY n`)
@@ -73,9 +74,9 @@ func TestJobConcurrency(t *testing.T) {
 }
 
 func TestWorkerCheck(t *testing.T) {
-	t.Chdir("../..")
+	t.Chdir(t.TempDir())
 	path := filepath.Join(t.TempDir(), "campfire.db")
-	runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{os.DirFS("db/migrate")}}
+	runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{database.Migrations}}
 	if err := runner.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +170,7 @@ func TestControlRetention(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
 		ctx := t.Context()
-		db := testdb.SQLite(t, os.DirFS("../../db/migrate"))
+		db := testdb.SQLite(t, database.Migrations)
 		token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"})
 		if err != nil {
 			t.Fatal(err)
@@ -226,7 +227,7 @@ func TestControlRetention(t *testing.T) {
 }
 
 func TestIdleTrimSchedule(t *testing.T) {
-	db := testdb.SQLite(t, os.DirFS("../../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec("PRAGMA query_only=ON"); err != nil {
 		t.Fatal(err)

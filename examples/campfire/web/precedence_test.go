@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
@@ -79,7 +80,7 @@ func roomRouteCases(t *testing.T) []byte {
 func checkRoomRoutes(t *testing.T, data []byte, rails [][4]string) {
 	t.Helper()
 	// Write actions check the remote address before resuming a session.
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	app := roomRouter(t, db)
 	run := testcases.Expect(t, 26)
 	for i, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {

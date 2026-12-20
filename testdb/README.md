@@ -8,7 +8,7 @@ borrowed connections before cleanup.
 
 Start with a [generated shop](../README.md#scaffold-a-web-app) using
 module path `example.com/shop` and the default `domain` package. If your
-module differs, replace `example.com/shop` in the two application imports
+module differs, replace `example.com/shop` in the application imports
 below with the output of `go list -m`. From the shop root,
 install authentication and jobs once. Omit the install step if you have
 already installed the job migrations.
@@ -24,8 +24,10 @@ In development, `db:prepare` refreshes generated records. If you run
 these commands with `GRAIL_ENV=test`, run `bin/grail db:generate` after
 `db:prepare` so the domain package includes `Users` and `Sessions`.
 
-Choose the database file below for your engine and add the same delivery
-test on either engine. The migration path is relative to the test package.
+Choose the helper for your database, then add the delivery test. The
+generated `db` package embeds the shop's SQL files in `database.Migrations`.
+You can use the same value from any test package, even if the test changes
+its working directory.
 
 ## PostgreSQL
 
@@ -45,13 +47,14 @@ import (
     "os"
     "testing"
 
+    "example.com/shop/db"
     "github.com/jackc/pgx/v5/pgxpool"
     "github.com/mbriggs/grail/testdb"
 )
 
 func privateDB(t *testing.T) *pgxpool.Pool {
     t.Helper()
-    return testdb.Postgres(t, os.Getenv("SHOP_TEST_ADMIN_URL"), os.DirFS("../db/migrate"))
+    return testdb.Postgres(t, os.Getenv("SHOP_TEST_ADMIN_URL"), database.Migrations)
 }
 ```
 
@@ -67,16 +70,16 @@ package web_test
 
 import (
     "database/sql"
-    "os"
     "testing"
 
+    "example.com/shop/db"
     "github.com/mbriggs/grail/testdb"
     _ "modernc.org/sqlite"
 )
 
 func privateDB(t *testing.T) *sql.DB {
     t.Helper()
-    return testdb.SQLite(t, os.DirFS("../db/migrate"))
+    return testdb.SQLite(t, database.Migrations)
 }
 ```
 
@@ -259,16 +262,16 @@ For a generated shop with a products table, save this test in the app root.
 package main
 
 import (
-    "os"
     "strings"
     "testing"
 
+    "example.com/shop/db"
     "github.com/mbriggs/grail/testdb"
     _ "modernc.org/sqlite"
 )
 
 func TestProductPagePlan(t *testing.T) {
-    db := testdb.SQLite(t, os.DirFS("db/migrate"))
+    db := testdb.SQLite(t, database.Migrations)
     plan := testdb.SQLitePlan(t, db,
         "SELECT name FROM products WHERE id > ? ORDER BY id LIMIT ?", 20, 10)
     if !strings.Contains(plan, "SEARCH products USING INTEGER PRIMARY KEY") ||

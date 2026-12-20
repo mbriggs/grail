@@ -13,6 +13,7 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/internal/boot"
 	"github.com/mbriggs/grail/migrate"
 )
@@ -23,11 +24,11 @@ func TestAdminReset(t *testing.T) {
 		main()
 		os.Exit(0)
 	}
-	t.Chdir("../..")
+	t.Chdir(t.TempDir())
 	ctx := t.Context()
 	path := filepath.Join(t.TempDir(), "campfire.db")
 	t.Setenv("GRAIL_SQLITE_PATH", path)
-	runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{os.DirFS("db/migrate")}}
+	runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{database.Migrations}}
 	if err := runner.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}

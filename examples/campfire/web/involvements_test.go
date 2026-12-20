@@ -4,13 +4,13 @@ import (
 	"database/sql"
 	"errors"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
@@ -20,7 +20,7 @@ import (
 func TestInvolvement(t *testing.T) {
 	t.Setenv("VAPID_PUBLIC_KEY", "")
 	ctx := t.Context()
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestInvolvement(t *testing.T) {
 
 func TestInvolvementRace(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	db.SetMaxOpenConns(2)
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)

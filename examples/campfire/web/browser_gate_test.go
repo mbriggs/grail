@@ -2,10 +2,10 @@ package web_test
 
 import (
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -13,7 +13,7 @@ import (
 func TestUpgradePage(t *testing.T) {
 	t.Setenv("APP_VERSION", "release")
 	t.Setenv("GIT_REVISION", "abc123")
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)

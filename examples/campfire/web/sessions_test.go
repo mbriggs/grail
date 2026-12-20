@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
@@ -114,7 +114,7 @@ func TestForwardedSignIn(t *testing.T) {
 func TestSessions(t *testing.T) {
 	ctx := t.Context()
 
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 
 	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: " Ada@Example.org ", Password: "secret phrase"})
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web"
@@ -16,7 +17,7 @@ import (
 // New runs from a feature package under web/controllers.
 func New(t testing.TB) controllers.ApplicationController {
 	t.Helper()
-	db := testdb.SQLite(t, os.DirFS("../../../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	files := os.DirFS("../..")
 	static, err := web.LoadAssets(files, "assets")
 	if err != nil {

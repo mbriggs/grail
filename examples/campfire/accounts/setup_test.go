@@ -2,11 +2,11 @@ package accounts_test
 
 import (
 	"database/sql"
-	"os"
 	"sync"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/testdb"
 	_ "modernc.org/sqlite"
 )
@@ -22,7 +22,7 @@ func checkSetup(t *testing.T, db *sql.DB, want int) {
 }
 
 func TestSetupRace(t *testing.T) {
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	db.SetMaxOpenConns(5)
 	start := make(chan struct{})
 	var wg sync.WaitGroup
@@ -62,7 +62,7 @@ func TestSetupRace(t *testing.T) {
 }
 
 func TestSetupRollback(t *testing.T) {
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	if _, err := db.Exec("CREATE TRIGGER fail BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'session failed'); END"); err != nil {
 		t.Fatal(err)
 	}

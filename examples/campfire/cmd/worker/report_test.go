@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -21,7 +22,7 @@ func TestWorkerReport(t *testing.T) {
 		main()
 		return
 	}
-	db := testdb.SQLite(t, os.DirFS("../../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	path := testdb.SQLitePath(t, db)
 	if _, err := db.Exec(`INSERT INTO grail_jobs_pending(queue,payload,environment) VALUES('rooms.destroy',?,?)`, []byte(`"private-job-secret"`), []byte(`{"request_id":"cleanup-42"}`)); err != nil {
 		t.Fatal(err)

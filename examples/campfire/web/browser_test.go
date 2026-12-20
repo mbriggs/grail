@@ -17,6 +17,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
@@ -28,19 +29,19 @@ import (
 
 func TestBrowserSetupRetry(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	runRoomBrowser(t, testdb.SQLite(t, os.DirFS("../db/migrate")), "setup-retry")
+	runRoomBrowser(t, testdb.SQLite(t, database.Migrations), "setup-retry")
 }
 
 func TestBrowserStartup(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	runRoomBrowser(t, testdb.SQLite(t, os.DirFS("../db/migrate")), "startup")
+	runRoomBrowser(t, testdb.SQLite(t, database.Migrations), "startup")
 }
 
 func TestBrowserCampfire(t *testing.T) {
 	t.Setenv("SUPPORT_EMAIL", "david@37signals.com")
 	t.Setenv("APP_VERSION", "0")
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	runRoomBrowser(t, db, "room", browserInbox(t, db, "grace@example.org", "/join/"))
 }
 
@@ -114,7 +115,7 @@ var readers = testdb.SQLiteFixture(func(t testing.TB, db *sql.DB) [2]string {
 		t.Fatal(err)
 	}
 	return [2]string{token, second}
-}, os.DirFS("../db/migrate"))
+}, database.Migrations)
 
 func twoReaders(t testing.TB) (*sql.DB, string, string) {
 	t.Helper()
@@ -124,7 +125,7 @@ func twoReaders(t testing.TB) (*sql.DB, string, string) {
 
 func roomMembers(t testing.TB, name string) (*sql.DB, string, string) {
 	t.Helper()
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	token, second := addMembers(t, db, name)
 	return db, token, second
 }
@@ -525,7 +526,7 @@ func TestBrowserAppearance(t *testing.T) {
 
 func TestBrowserHistoryMerge(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	runRoomBrowser(t, testdb.SQLite(t, os.DirFS("../db/migrate")), "history-merge")
+	runRoomBrowser(t, testdb.SQLite(t, database.Migrations), "history-merge")
 }
 
 func TestBrowserCatchUp(t *testing.T) {

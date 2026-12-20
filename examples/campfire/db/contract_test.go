@@ -1,7 +1,6 @@
 package database
 
 import (
-	"os"
 	"testing"
 
 	"github.com/mbriggs/grail/testdb"
@@ -9,7 +8,8 @@ import (
 )
 
 func TestRepairCounts(t *testing.T) {
-	db := testdb.SQLite(t, os.DirFS("migrate"))
+	t.Chdir(t.TempDir())
+	db := testdb.SQLite(t, Migrations)
 	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER move_message"); err != nil {
 		t.Fatal(err)
 	}

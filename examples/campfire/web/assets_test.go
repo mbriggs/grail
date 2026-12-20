@@ -12,6 +12,7 @@ import (
 	"testing/fstest"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/db"
 	campfire "github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
@@ -65,7 +66,7 @@ func TestBrowserRoomDeployment(t *testing.T) {
 }
 
 func TestRegistrationAssets(t *testing.T) {
-	app, err := campfire.Routes(testdb.SQLite(t, os.DirFS("../db/migrate")))
+	app, err := campfire.Routes(testdb.SQLite(t, database.Migrations))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +98,7 @@ func TestRegistrationAssets(t *testing.T) {
 // script and stylesheet. A form opened on the first instance must still work.
 func TestBrowserAssetDeployment(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	first, err := campfire.Routes(db)
 	if err != nil {
 		t.Fatal(err)

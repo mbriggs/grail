@@ -17,6 +17,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
@@ -24,7 +25,7 @@ import (
 
 func TestCustomEmoji(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -170,7 +171,7 @@ func TestEmojiPicker(t *testing.T) {
 
 func TestEmojiNameRace(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	db.SetMaxOpenConns(4)
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "correct horse"}); err != nil {
 		t.Fatal(err)

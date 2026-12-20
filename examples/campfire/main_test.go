@@ -18,6 +18,7 @@ import (
 	"github.com/coder/websocket/wsjson"
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -30,13 +31,11 @@ func TestServerLifecycle(t *testing.T) {
 		return
 	}
 	dir := t.TempDir()
-	for _, path := range []string{"db/migrate", "web/views"} {
-		if err := os.CopyFS(filepath.Join(dir, path), os.DirFS(path)); err != nil {
-			t.Fatal(err)
-		}
+	if err := os.CopyFS(filepath.Join(dir, "web/views"), os.DirFS("web/views")); err != nil {
+		t.Fatal(err)
 	}
 	db := filepath.Join(dir, "test.sqlite3")
-	runner := migrate.Runner{SQLitePath: db, Sources: []fs.FS{os.DirFS("db/migrate")}}
+	runner := migrate.Runner{SQLitePath: db, Sources: []fs.FS{database.Migrations}}
 	if err := runner.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
 	}

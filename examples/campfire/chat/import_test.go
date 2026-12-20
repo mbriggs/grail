@@ -15,6 +15,7 @@ import (
 	"golang.org/x/image/webp"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/imports"
 	"github.com/mbriggs/grail/examples/campfire/testdata"
 	"github.com/mbriggs/grail/storage"
@@ -23,7 +24,7 @@ import (
 
 func exportHistory(t *testing.T, source string) history {
 	t.Helper()
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	if _, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Jason", Email: "jason@37signals.com", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}

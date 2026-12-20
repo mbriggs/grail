@@ -2,13 +2,13 @@ package web_test
 
 import (
 	"net/url"
-	"os"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
@@ -18,7 +18,7 @@ import (
 func TestInvitation(t *testing.T) {
 	t.Setenv("RESET_KEY", "")
 	ctx := t.Context()
-	db := testdb.SQLite(t, os.DirFS("../db/migrate"))
+	db := testdb.SQLite(t, database.Migrations)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
