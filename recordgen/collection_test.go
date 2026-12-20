@@ -27,7 +27,7 @@ func TestCollectionColumns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"CollectionColumn:", "IsNewColumn:", "IsPersistedColumn:", "arel.BindText[*Event]", "arel.BindField[*Event, []string]", "arel.BindOrdered[*Event, pgtype.Numeric]", "arel.BindField[*Event, []byte]", "BinaryEquality:", "record.WallTimeField("} {
+	for _, name := range []string{"CollectionColumn:", "IsNewColumn:", "IsPersistedColumn:", "arel.BindText[*Event]", "arel.BindField[*Event, []string]", "arel.BindNumber[*Event, pgtype.Numeric, pgtype.Numeric, pgtype.Numeric]", "arel.BindField[*Event, []byte]", "BinaryEquality:", "record.WallTimeField("} {
 		if !strings.Contains(string(src), name) {
 			t.Errorf("missing %q", name)
 		}

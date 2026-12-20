@@ -11,16 +11,17 @@ import (
 
 // CounterUpdate is a delta, an association recount or a timestamp touch.
 type CounterUpdate[T any] struct {
-	field Assignment[T]
+	field arel.Assignment[any]
 	touch string
 	at    *time.Time
 }
 
 // Add applies a signed delta to the database value, treating NULL as zero.
 // Pass a negative delta to decrement without negating the minimum integer.
-func Add[T, V, S, A any](column arel.Number[*T, V, S, A], delta V) CounterUpdate[T] {
+func Add[T, V, S, A any](n arel.Numeric[*T, V, S, A], delta V) CounterUpdate[T] {
+	column := arel.NumberOf(n)
 	value := column.Coalesce(arel.Raw[*T, V]([]string{"0"})).Add(delta)
-	return CounterUpdate[T]{field: column.SetExpr(value)}
+	return CounterUpdate[T]{field: arel.Assignment[any](column.SetExpr(value))}
 }
 
 // Recount replaces a counter with the number of related rows visible to
@@ -29,7 +30,7 @@ func Recount[T, V, S, A any](column arel.Number[*T, V, S, A], association interf
 	if association == nil {
 		return CounterUpdate[T]{}
 	}
-	return CounterUpdate[T]{field: column.SetCount(association.CountExpr())}
+	return CounterUpdate[T]{field: arel.Assignment[any](column.SetCount(association.CountExpr()))}
 }
 
 // Touch updates a timestamp with the adapter's clock in a counter write.
@@ -53,19 +54,20 @@ func (s StoreFor[T, D]) counterFields(updates []CounterUpdate[T]) ([]Assignment[
 	fields := make([]Assignment[T], 0, len(updates))
 	numeric := false
 	for _, u := range updates {
+		field := Assignment[T](u.field)
 		if u.touch == "" {
-			if s.counters != nil && !slices.Contains(s.counters, u.field.Name()) {
-				return nil, fmt.Errorf("%s: invalid counter column %q", s.table, u.field.Name())
+			if s.counters != nil && !slices.Contains(s.counters, field.Name()) {
+				return nil, fmt.Errorf("%s: invalid counter column %q", s.table, field.Name())
 			}
 			numeric = true
 		} else {
 			var err error
-			u.field, err = s.touchField(u.touch, u.at, s.touch)
+			field, err = s.touchField(u.touch, u.at, s.touch)
 			if err != nil {
 				return nil, err
 			}
 		}
-		fields = append(fields, u.field)
+		fields = append(fields, field)
 	}
 	if !numeric {
 		return nil, fmt.Errorf("%s: expected at least one delta or recount", s.table)

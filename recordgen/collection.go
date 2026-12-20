@@ -18,7 +18,13 @@ func (g *generator) collectionColumn(c schema.Column, tag, typ string) (string, 
 		return "arel.StringField[" + tag + "]", fmt.Sprintf("arel.BindText[%s](%q)", tag, c.Name)
 	case native.date && g.backend.runtime() == "sqlite":
 		return "arel.OrderedField[" + args + "]", fmt.Sprintf("arel.BindSQLiteDate[%s](%q)", tag, c.Name)
-	case !c.Array && (native.ordered || native.sum != ""):
+	case !c.Array && native.sum != "":
+		if native.average == "pgtype.Numeric" {
+			g.imports[importPaths["pgtype"]] = true
+		}
+		args += "," + native.sum + "," + native.average
+		return "arel.NumberField[" + args + "]", fmt.Sprintf("arel.BindNumber[%s](%q)", args, c.Name)
+	case !c.Array && native.ordered:
 		return "arel.OrderedField[" + args + "]", fmt.Sprintf("arel.BindOrdered[%s](%q)", args, c.Name)
 	default:
 		return "arel.ScalarField[" + args + "]", fmt.Sprintf("arel.BindField[%s](%q)", args, c.Name)
@@ -47,6 +53,12 @@ func (g *generator) collection(t schema.Table, model, name, fields, values strin
 		fmt.Fprintln(&g.body, "View:true,")
 	} else {
 		fmt.Fprintf(&g.body, "Keys:%#v,Writable:%#v,Timestamps:%#v,UpdateOnly:%#v,Dates:%#v,Versioned:%t,\n", t.PrimaryKey, policy.writable, policy.stamps, policy.updateOnly, policy.dates, policy.versionType != "")
+		if len(policy.counters) > 0 {
+			fmt.Fprintf(&g.body, "Counters:%#v,\n", policy.counters)
+		}
+		if len(policy.touchable) > 0 {
+			fmt.Fprintf(&g.body, "Touchable:%#v,\n", policy.touchable)
+		}
 		g.uniqueIndexes(t)
 		if send := binaryEquality(t); len(send) > 0 {
 			fmt.Fprintf(&g.body, "BinaryEquality:%#v,\n", send)
@@ -64,8 +76,6 @@ func (g *generator) collection(t schema.Table, model, name, fields, values strin
 	for _, op := range []string{"Insert", "Upsert"} {
 		fmt.Fprintf(&g.body, "func (ops%s) %sAll(ctx context.Context,db %s.DB,rows []record.Row[%s],opts record.%sOptions[%s])([]%s,error){return store%s.%sAll(ctx,db,rows,opts)}\n", model, op, runtime, model, op, model, model, model, op)
 	}
-	policy.counters = nil
-	policy.touchable = nil
 	return g.keyedWrites(t, model, policy)
 }
 

@@ -18,7 +18,7 @@ import (
 const querySchema = `CREATE TABLE items(id BIGINT PRIMARY KEY NOT NULL, label TEXT NOT NULL);
 CREATE TABLE entries(
   site_id BIGINT NOT NULL, id BIGINT NOT NULL, label TEXT NOT NULL DEFAULT 'entry',
-  note TEXT, day DATE NOT NULL, lock_version BIGINT NOT NULL DEFAULT 0,
+  note TEXT, day DATE NOT NULL, hits BIGINT NOT NULL DEFAULT 0, lock_version BIGINT NOT NULL DEFAULT 0,
   PRIMARY KEY(site_id,id)
 );
 CREATE UNIQUE INDEX entries_by_day ON entries(site_id,day);
@@ -199,7 +199,21 @@ func TestQueries(t *testing.T){
  changes,err:=Entries.UpsertAll(ctx,tx,[]adapter.BulkRow[Entry]{fields},adapter.UpsertOptions[Entry]{UniqueIndex:"entries_by_day"})
  if err!=nil||len(changes)!=1||changes[0].ID!=5||changes[0].Label!="updated"{t.Fatal(changes,err)}
  if report,err:=EntryReports.Where(EntryReports.SiteID.Eq(2)).Take(ctx,tx);err!=nil||report.Label==nil||*report.Label!="updated"{t.Fatal(report,err)}
- if _,err:=Entries.Destroy(ctx,tx,int64(2),int64(5),changes[0].LockVersion);err!=nil{t.Fatal(err)}
+ if _,err:=Entries.UpdateCounters(ctx,tx,2,5,adapter.Add(Entries.SiteID,1));err==nil{t.Fatal("accepted counter on key")}
+ day:=draft.Day.AddDate(0,0,1)
+ counted,err:=Entries.UpdateCounters(ctx,tx,2,5,adapter.Add(Entries.Hits,2),adapter.TouchAt(Entries.Day,day))
+ if err!=nil||counted.Hits!=2||!counted.Day.Equal(day)||counted.LockVersion!=changes[0].LockVersion+1{t.Fatal(counted,err)}
+ match:=Entries.Where(Entries.SiteID.Eq(2), Entries.ID.Eq(5))
+ deltas,err:=Entries.UpdateCountersWhere(ctx,tx,match,adapter.Add(Entries.Hits,-1))
+ if err!=nil||len(deltas)!=1||deltas[0].Hits!=1||!Entries.IsPersisted(deltas[0]){t.Fatal(deltas,err)}
+ touch:=adapter.TouchOptions[Entry]{Columns:adapter.Timestamps[Entry]{Entries.Day},Time:&draft.Day}
+ if _,err:=Entries.Touch(ctx,tx,2,5,counted.LockVersion,touch);!errors.Is(err,adapter.ErrStale){t.Fatal(err)}
+ touched,err:=Entries.Touch(ctx,tx,2,5,deltas[0].LockVersion,touch)
+ if err!=nil||touched.LockVersion!=deltas[0].LockVersion+1||!touched.Day.Equal(draft.Day){t.Fatal(touched,err)}
+ touch.Time=&day
+ touchedRows,err:=Entries.TouchWhere(ctx,tx,match,touch)
+ if err!=nil||len(touchedRows)!=1||!touchedRows[0].Day.Equal(day){t.Fatal(touchedRows,err)}
+ if _,err:=Entries.Destroy(ctx,tx,int64(2),int64(5),touchedRows[0].LockVersion);err!=nil{t.Fatal(err)}
  if n,err:=RemoveItems(ctx,tx,1);err!=nil||n!=1{t.Fatal(n,err)}
  if err:=rollback();err!=nil{t.Fatal(err)}
  if _,err:=FirstLabel(ctx,db);!errors.Is(err,noRows){t.Fatalf("rollback: %v",err)}

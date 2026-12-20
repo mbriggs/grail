@@ -61,6 +61,34 @@ type OrderedField[T, V any] interface {
 	Between(V, V) Predicate[T]
 }
 
+// Numeric identifies a numeric column and the database's SUM and AVG types.
+type Numeric[T, V, S, A any] interface {
+	Target[T]
+	numeric(*V, *S, *A)
+}
+
+// NumberField lets compact records update counters without exposing the
+// entire expression builder on every numeric column.
+type NumberField[T, V, S, A any] interface {
+	OrderedField[T, V]
+	Numeric[T, V, S, A]
+}
+
+type numberAttribute[T, V, S, A any] struct{ attribute[T, V] }
+
+func (Number[T, V, S, A]) numeric(*V, *S, *A)          {}
+func (numberAttribute[T, V, S, A]) numeric(*V, *S, *A) {}
+
+// BindNumber binds the input and aggregate types supplied by recordgen.
+func BindNumber[T, V, S, A any](name string) NumberField[T, V, S, A] {
+	return numberAttribute[T, V, S, A]{attribute[T, V](name)}
+}
+
+// NumberOf exposes arithmetic and aggregates on a numeric column.
+func NumberOf[T, V, S, A any](n Numeric[T, V, S, A]) Number[T, V, S, A] {
+	return NumericColumn[T, V, S, A](Name(n))
+}
+
 // StringField supports PostgreSQL text patterns.
 type StringField[T any] interface {
 	OrderedField[T, string]

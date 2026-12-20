@@ -28,7 +28,7 @@ func NewStoreFor[T, D any](schema, name string, keys, writable, timestamps []str
 	return core.NewStoreFor(schema, name, keys, writable, timestamps, scan, touch)
 }
 
-func Add[T, V, S, A any](column arel.Number[*T, V, S, A], delta V) CounterUpdate[T] {
+func Add[T, V, S, A any](column arel.Numeric[*T, V, S, A], delta V) CounterUpdate[T] {
 	return core.Add(column, delta)
 }
 

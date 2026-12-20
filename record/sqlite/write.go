@@ -19,15 +19,22 @@ type (
 	Key[T any]           = core.Key[T]
 	BatchOptions[T any]  = core.BatchOptions[T]
 	CounterUpdate[T any] = core.CounterUpdate[T]
+	Timestamps[T any]    = core.Timestamps[T]
+	TouchOptions[T any]  = core.TouchOptions[T]
 	Writable[T, V any]   = core.Writable[T, V]
 )
 
 // Add increments a counter in an UpdateCounters operation.
-func Add[T, V, S, A any](column arel.Number[*T, V, S, A], delta V) CounterUpdate[T] {
+func Add[T, V, S, A any](column arel.Numeric[*T, V, S, A], delta V) CounterUpdate[T] {
 	return core.Add(column, delta)
 }
 
 // Touch updates a timestamp in the same statement as the counters.
 func Touch[T any](column Writable[T, time.Time]) CounterUpdate[T] {
 	return core.Touch(column)
+}
+
+// TouchAt sets an explicit instant in a counter write.
+func TouchAt[T any](column Writable[T, time.Time], at time.Time) CounterUpdate[T] {
+	return core.TouchAt(column, at)
 }

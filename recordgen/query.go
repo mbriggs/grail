@@ -372,14 +372,18 @@ func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy
 	if len(keys) > 0 {
 		fmt.Fprintf(&g.body, "func (ops%s) Key(%s) record.Key[%s]{%sreturn record.NewKey[%s](%s)}\n\n", model, strings.Join(params, ","), model, snapshot.String(), model, strings.Join(keyArgs, ","))
 	}
+	scope := "arel.Source[*" + model + "]"
+	if g.compact {
+		scope = "arel.Scope[*" + model + "]"
+	}
 	if len(policy.counters) > 0 {
 		if len(keys) > 0 {
 			fmt.Fprintf(&g.body, "func (ops%s) UpdateCounters(ctx context.Context,db %s.DB,%s,updates ...record.CounterUpdate[%s])(%s,error){return %s.UpdateCounters(ctx,db,[]any{%s},updates...)}\n\n", model, runtime, strings.Join(params, ", "), model, model, store, strings.Join(keys, ", "))
 		}
-		fmt.Fprintf(&g.body, "func (ops%s) UpdateCountersWhere(ctx context.Context,db %s.DB,scope arel.Source[*%s],updates ...record.CounterUpdate[%s])([]%s,error){return %s.UpdateCountersWhere(ctx,db,scope,updates...)}\n\n", model, runtime, model, model, model, store)
+		fmt.Fprintf(&g.body, "func (ops%s) UpdateCountersWhere(ctx context.Context,db %s.DB,scope %s,updates ...record.CounterUpdate[%s])([]%s,error){return %s.UpdateCountersWhere(ctx,db,scope,updates...)}\n\n", model, runtime, scope, model, model, store)
 	}
 	if len(policy.touchable) > 0 {
-		fmt.Fprintf(&g.body, "func (ops%s) TouchWhere(ctx context.Context,db %s.DB,scope arel.Source[*%s],opts ...record.TouchOptions[%s])([]%s,error){return %s.TouchWhere(ctx,db,scope,opts...)}\n\n", model, runtime, model, model, model, store)
+		fmt.Fprintf(&g.body, "func (ops%s) TouchWhere(ctx context.Context,db %s.DB,scope %s,opts ...record.TouchOptions[%s])([]%s,error){return %s.TouchWhere(ctx,db,scope,opts...)}\n\n", model, runtime, scope, model, model, store)
 	}
 	g.rowWrites(model, params, keys, policy, snapshot.String())
 	if tracks(t) {

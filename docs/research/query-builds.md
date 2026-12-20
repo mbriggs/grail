@@ -43,6 +43,25 @@ supported scoped inserts and upserts. The compact adapters share the
 existing write policies, cursor walker and locking rules. Go still checks
 row and value types at the call site.
 
+### Cost of restoring operations
+
+Adding a full `Query() arel.Select[*T]` method to every compact collection
+cost 5.267 and 5.659 s per PostgreSQL edit at 720 MB. Removing it gave
+3.397, 2.301 and 2.546 s at 380 MB in the same busy window. Both sets
+exceeded the time budget. Using `arel.Query(scope)` keeps the larger
+method set local to the caller that needs it.
+
+The following runs on a quieter host added generated `UpdateCounters`,
+`UpdateCountersWhere`, `Touch` and `TouchWhere` on top of the record state
+checks in `66b538c5`. They use the same commands and CRUD workload above.
+The generated methods are present in the build. The database-backed
+recordgen tests exercise the extra operations separately.
+
+| Engine | First compile and test | Five warm edits in seconds | Median | Peak warm RSS |
+| --- | ---: | --- | ---: | ---: |
+| PostgreSQL | 7.497 s, 2112 MB | 1.327, 1.374, 1.320, 1.367, 1.318 | 1.327 s | 394 MB |
+| SQLite | 7.240 s, 1966 MB | 1.136, 1.141, 1.148, 1.153, 1.143 | 1.143 s | 354 MB |
+
 ### Runtime cost
 
 The 100-row benchmark uses the same sort order, nullable data, schema

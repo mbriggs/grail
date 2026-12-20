@@ -63,3 +63,21 @@ func TestBoundSQLiteFields(t *testing.T) {
 		t.Fatalf("%s %v", sql, args)
 	}
 }
+
+func TestBoundNumber(t *testing.T) {
+	series := arel.From[*post]("", "posts")
+	count := arel.BindNumber[*post, int32, int64, float64]("stars")
+	n := arel.NumberOf(count)
+	var total arel.Projection[int64] = arel.Sum(series, n)
+	var mean arel.Projection[*float64] = arel.Average(series, n)
+	want := arel.NumericColumn[*post, int32, int64, float64]("stars")
+	if n != want || arel.NumberOf(want) != want {
+		t.Fatal(n, want)
+	}
+	if _, _, err := total.BuildFor(arel.PostgreSQL); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := mean.BuildFor(arel.PostgreSQL); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -3,6 +3,7 @@ package collection_test
 import (
 	"database/sql"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record/internal/collection"
@@ -52,5 +53,42 @@ func TestScanSnapshots(t *testing.T) {
 		if snapshots[i] != &rows[i] || rows[i] != want {
 			t.Fatalf("snapshot %d points to %p, row %v at %p", i, snapshots[i], rows[i], &rows[i])
 		}
+	}
+}
+
+func TestCompactUpdatePolicy(t *testing.T) {
+	type stock struct {
+		units   int64
+		updated time.Time
+	}
+	ctx := t.Context()
+	def := sqlite.Definition[stock]{Name: "stock", Keys: []string{"id"}, Writable: []string{"units", "updated"},
+		Counters: []string{"units"}, Touchable: []string{"updated"}, Columns: []string{"units", "updated"},
+		Dest: func(s *stock) []any { return []any{&s.units, &s.updated} }}
+	units := arel.BindNumber[*stock, int64, int64, float64]("units")
+	updated := arel.BindOrdered[*stock, time.Time]("updated")
+	change := sqlite.Add(units, 1)
+	withStamp := sqlite.TouchOptions[stock]{Columns: sqlite.Timestamps[stock]{updated}}
+	stockRows := sqlite.NewTable(def)
+	for _, scope := range []sqlite.Collection[stock]{nil, stockRows.Collection} {
+		if _, err := stockRows.UpdateCountersWhere(ctx, nil, scope, change); err == nil {
+			t.Fatal("unfiltered counter update")
+		}
+		if _, err := stockRows.TouchWhere(ctx, nil, scope, withStamp); err == nil {
+			t.Fatal("unfiltered touch")
+		}
+	}
+	if _, err := stockRows.TouchFields(ctx, nil, []any{1}, sqlite.TouchOptions[stock]{Columns: sqlite.Timestamps[stock]{nil}}); err == nil {
+		t.Fatal("missing timestamp column")
+	}
+	def.View = true
+	view := sqlite.NewTable(def)
+	where := view.Collection.Where(units.Eq(1))
+	_, adjust := view.UpdateCounters(ctx, nil, []any{1}, change)
+	_, bulk := view.UpdateCountersWhere(ctx, nil, where, change)
+	_, touch := view.TouchFields(ctx, nil, []any{1}, withStamp)
+	_, all := view.TouchWhere(ctx, nil, where, withStamp)
+	if adjust == nil || bulk == nil || touch == nil || all == nil {
+		t.Fatal("allowed writes against a view", adjust, bulk, touch, all)
 	}
 }

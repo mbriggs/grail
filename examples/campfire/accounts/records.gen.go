@@ -58,7 +58,7 @@ var storeAccount = sqlite.NewTable(sqlite.Definition[Account]{Schema: "", Name: 
 type tableAccount struct {
 	sqlite.Collection[Account]
 	opsAccount
-	ID                                  arel.OrderedField[*Account, int64]
+	ID                                  arel.NumberField[*Account, int64, int64, float64]
 	Name                                arel.SQLiteStringField[*Account]
 	VerifyEmailAddresses                arel.ScalarField[*Account, bool]
 	RestrictRoomCreation                arel.ScalarField[*Account, bool]
@@ -67,7 +67,7 @@ type tableAccount struct {
 }
 
 var Accounts = tableAccount{Collection: storeAccount.Collection,
-	ID:                                  arel.BindOrdered[*Account, int64]("id"),
+	ID:                                  arel.BindNumber[*Account, int64, int64, float64]("id"),
 	Name:                                arel.BindSQLiteText[*Account]("name"),
 	VerifyEmailAddresses:                arel.BindField[*Account, bool]("verify_email_addresses"),
 	RestrictRoomCreation:                arel.BindField[*Account, bool]("restrict_room_creation"),
@@ -204,6 +204,7 @@ var storeAvatar = sqlite.NewTable(sqlite.Definition[Avatar]{Schema: "", Name: "a
 	Dest:     func(r *Avatar) []any { return []any{&r.UserID, &r.Data, &r.Version} },
 	Snapshot: snapshotAvatar,
 	Keys:     []string{"user_id"}, Writable: []string{"user_id", "data", "version"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Counters: []string{"version"},
 	BatchKeys: []record.BatchKey{
 		{Columns: []string{"user_id"}, Primary: true},
 	},
@@ -217,15 +218,15 @@ var storeAvatar = sqlite.NewTable(sqlite.Definition[Avatar]{Schema: "", Name: "a
 type tableAvatar struct {
 	sqlite.Collection[Avatar]
 	opsAvatar
-	UserID  arel.OrderedField[*Avatar, int64]
+	UserID  arel.NumberField[*Avatar, int64, int64, float64]
 	Data    arel.ScalarField[*Avatar, []byte]
-	Version arel.OrderedField[*Avatar, int64]
+	Version arel.NumberField[*Avatar, int64, int64, float64]
 }
 
 var Avatars = tableAvatar{Collection: storeAvatar.Collection,
-	UserID:  arel.BindOrdered[*Avatar, int64]("user_id"),
+	UserID:  arel.BindNumber[*Avatar, int64, int64, float64]("user_id"),
 	Data:    arel.BindField[*Avatar, []byte]("data"),
-	Version: arel.BindOrdered[*Avatar, int64]("version"),
+	Version: arel.BindNumber[*Avatar, int64, int64, float64]("version"),
 }
 
 func (opsAvatar) Diff(before, after *Avatar) record.Diff[Avatar] {
@@ -247,6 +248,14 @@ func (opsAvatar) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[
 }
 func (opsAvatar) Key(keyUserID int64) record.Key[Avatar] {
 	return record.NewKey[Avatar](arel.Arg("", "INTEGER", keyUserID))
+}
+
+func (opsAvatar) UpdateCounters(ctx context.Context, db sqlite.DB, keyUserID int64, updates ...record.CounterUpdate[Avatar]) (Avatar, error) {
+	return storeAvatar.UpdateCounters(ctx, db, []any{keyUserID}, updates...)
+}
+
+func (opsAvatar) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Scope[*Avatar], updates ...record.CounterUpdate[Avatar]) ([]Avatar, error) {
+	return storeAvatar.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsAvatar) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Avatar]) (Avatar, error) {
@@ -364,12 +373,12 @@ var storeBan = sqlite.NewTable(sqlite.Definition[Ban]{Schema: "", Name: "bans", 
 type tableBan struct {
 	sqlite.Collection[Ban]
 	opsBan
-	UserID    arel.OrderedField[*Ban, int64]
+	UserID    arel.NumberField[*Ban, int64, int64, float64]
 	IPAddress arel.SQLiteStringField[*Ban]
 }
 
 var Bans = tableBan{Collection: storeBan.Collection,
-	UserID:    arel.BindOrdered[*Ban, int64]("user_id"),
+	UserID:    arel.BindNumber[*Ban, int64, int64, float64]("user_id"),
 	IPAddress: arel.BindSQLiteText[*Ban]("ip_address"),
 }
 
@@ -509,13 +518,13 @@ var storeBotCredential = sqlite.NewTable(sqlite.Definition[BotCredential]{Schema
 type tableBotCredential struct {
 	sqlite.Collection[BotCredential]
 	opsBotCredential
-	UserID     arel.OrderedField[*BotCredential, int64]
+	UserID     arel.NumberField[*BotCredential, int64, int64, float64]
 	Token      arel.SQLiteStringField[*BotCredential]
 	WebhookURL arel.SQLiteStringField[*BotCredential]
 }
 
 var BotCredentials = tableBotCredential{Collection: storeBotCredential.Collection,
-	UserID:     arel.BindOrdered[*BotCredential, int64]("user_id"),
+	UserID:     arel.BindNumber[*BotCredential, int64, int64, float64]("user_id"),
 	Token:      arel.BindSQLiteText[*BotCredential]("token"),
 	WebhookURL: arel.BindSQLiteText[*BotCredential]("webhook_url"),
 }
@@ -657,12 +666,12 @@ var storeInvitation = sqlite.NewTable(sqlite.Definition[Invitation]{Schema: "", 
 type tableInvitation struct {
 	sqlite.Collection[Invitation]
 	opsInvitation
-	AccountID arel.OrderedField[*Invitation, int64]
+	AccountID arel.NumberField[*Invitation, int64, int64, float64]
 	Code      arel.SQLiteStringField[*Invitation]
 }
 
 var Invitations = tableInvitation{Collection: storeInvitation.Collection,
-	AccountID: arel.BindOrdered[*Invitation, int64]("account_id"),
+	AccountID: arel.BindNumber[*Invitation, int64, int64, float64]("account_id"),
 	Code:      arel.BindSQLiteText[*Invitation]("code"),
 }
 
@@ -803,14 +812,14 @@ var storeLogo = sqlite.NewTable(sqlite.Definition[Logo]{Schema: "", Name: "logos
 type tableLogo struct {
 	sqlite.Collection[Logo]
 	opsLogo
-	AccountID arel.OrderedField[*Logo, int64]
+	AccountID arel.NumberField[*Logo, int64, int64, float64]
 	Version   arel.SQLiteStringField[*Logo]
 	Large     arel.ScalarField[*Logo, []byte]
 	Small     arel.ScalarField[*Logo, []byte]
 }
 
 var Logos = tableLogo{Collection: storeLogo.Collection,
-	AccountID: arel.BindOrdered[*Logo, int64]("account_id"),
+	AccountID: arel.BindNumber[*Logo, int64, int64, float64]("account_id"),
 	Version:   arel.BindSQLiteText[*Logo]("version"),
 	Large:     arel.BindField[*Logo, []byte]("large"),
 	Small:     arel.BindField[*Logo, []byte]("small"),
@@ -950,12 +959,12 @@ var storeMentionKey = sqlite.NewTable(sqlite.Definition[MentionKey]{Schema: "", 
 type tableMentionKey struct {
 	sqlite.Collection[MentionKey]
 	opsMentionKey
-	AccountID arel.OrderedField[*MentionKey, int64]
+	AccountID arel.NumberField[*MentionKey, int64, int64, float64]
 	Secret    arel.ScalarField[*MentionKey, []byte]
 }
 
 var MentionKeys = tableMentionKey{Collection: storeMentionKey.Collection,
-	AccountID: arel.BindOrdered[*MentionKey, int64]("account_id"),
+	AccountID: arel.BindNumber[*MentionKey, int64, int64, float64]("account_id"),
 	Secret:    arel.BindField[*MentionKey, []byte]("secret"),
 }
 
@@ -1086,6 +1095,7 @@ var storePushSubscription = sqlite.NewTable(sqlite.Definition[PushSubscription]{
 	},
 	Snapshot: snapshotPushSubscription,
 	Keys:     []string{"id"}, Writable: []string{"id", "user_id", "endpoint", "p256dh_key", "auth_key", "user_agent", "created_at", "updated_at"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Counters: []string{"created_at", "updated_at"},
 	Indexes: []record.UniqueIndex{
 		record.UniqueIndex{Name: "sqlite_autoindex_push_subscriptions_1", Columns: []string{"user_id", "endpoint", "p256dh_key", "auth_key"}, Dialect: arel.SQLite, TargetSQL: "(\"user_id\" COLLATE \"BINARY\", \"endpoint\" COLLATE \"BINARY\", \"p256dh_key\" COLLATE \"BINARY\", \"auth_key\" COLLATE \"BINARY\")"},
 	},
@@ -1108,25 +1118,25 @@ var storePushSubscription = sqlite.NewTable(sqlite.Definition[PushSubscription]{
 type tablePushSubscription struct {
 	sqlite.Collection[PushSubscription]
 	opsPushSubscription
-	ID        arel.OrderedField[*PushSubscription, int64]
-	UserID    arel.OrderedField[*PushSubscription, int64]
+	ID        arel.NumberField[*PushSubscription, int64, int64, float64]
+	UserID    arel.NumberField[*PushSubscription, int64, int64, float64]
 	Endpoint  arel.SQLiteStringField[*PushSubscription]
 	P256dhKey arel.SQLiteStringField[*PushSubscription]
 	AuthKey   arel.SQLiteStringField[*PushSubscription]
 	UserAgent arel.SQLiteStringField[*PushSubscription]
-	CreatedAt arel.OrderedField[*PushSubscription, int64]
-	UpdatedAt arel.OrderedField[*PushSubscription, int64]
+	CreatedAt arel.NumberField[*PushSubscription, int64, int64, float64]
+	UpdatedAt arel.NumberField[*PushSubscription, int64, int64, float64]
 }
 
 var PushSubscriptions = tablePushSubscription{Collection: storePushSubscription.Collection,
-	ID:        arel.BindOrdered[*PushSubscription, int64]("id"),
-	UserID:    arel.BindOrdered[*PushSubscription, int64]("user_id"),
+	ID:        arel.BindNumber[*PushSubscription, int64, int64, float64]("id"),
+	UserID:    arel.BindNumber[*PushSubscription, int64, int64, float64]("user_id"),
 	Endpoint:  arel.BindSQLiteText[*PushSubscription]("endpoint"),
 	P256dhKey: arel.BindSQLiteText[*PushSubscription]("p256dh_key"),
 	AuthKey:   arel.BindSQLiteText[*PushSubscription]("auth_key"),
 	UserAgent: arel.BindSQLiteText[*PushSubscription]("user_agent"),
-	CreatedAt: arel.BindOrdered[*PushSubscription, int64]("created_at"),
-	UpdatedAt: arel.BindOrdered[*PushSubscription, int64]("updated_at"),
+	CreatedAt: arel.BindNumber[*PushSubscription, int64, int64, float64]("created_at"),
+	UpdatedAt: arel.BindNumber[*PushSubscription, int64, int64, float64]("updated_at"),
 }
 
 func (opsPushSubscription) Diff(before, after *PushSubscription) record.Diff[PushSubscription] {
@@ -1153,6 +1163,14 @@ func (opsPushSubscription) UpsertAll(ctx context.Context, db sqlite.DB, rows []r
 }
 func (opsPushSubscription) Key(keyID int64) record.Key[PushSubscription] {
 	return record.NewKey[PushSubscription](arel.Arg("", "INTEGER", keyID))
+}
+
+func (opsPushSubscription) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[PushSubscription]) (PushSubscription, error) {
+	return storePushSubscription.UpdateCounters(ctx, db, []any{keyID}, updates...)
+}
+
+func (opsPushSubscription) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Scope[*PushSubscription], updates ...record.CounterUpdate[PushSubscription]) ([]PushSubscription, error) {
+	return storePushSubscription.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsPushSubscription) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[PushSubscription]) (PushSubscription, error) {
@@ -1280,14 +1298,14 @@ var storeSearch = sqlite.NewTable(sqlite.Definition[Search]{Schema: "", Name: "s
 type tableSearch struct {
 	sqlite.Collection[Search]
 	opsSearch
-	ID          arel.OrderedField[*Search, int64]
-	UserID      arel.OrderedField[*Search, int64]
+	ID          arel.NumberField[*Search, int64, int64, float64]
+	UserID      arel.NumberField[*Search, int64, int64, float64]
 	QueryColumn arel.SQLiteStringField[*Search]
 }
 
 var Searches = tableSearch{Collection: storeSearch.Collection,
-	ID:          arel.BindOrdered[*Search, int64]("id"),
-	UserID:      arel.BindOrdered[*Search, int64]("user_id"),
+	ID:          arel.BindNumber[*Search, int64, int64, float64]("id"),
+	UserID:      arel.BindNumber[*Search, int64, int64, float64]("user_id"),
 	QueryColumn: arel.BindSQLiteText[*Search]("query"),
 }
 
@@ -1419,6 +1437,7 @@ var storeSession = sqlite.NewTable(sqlite.Definition[Session]{Schema: "", Name: 
 	},
 	Snapshot: snapshotSession,
 	Keys:     []string{"id"}, Writable: []string{"id", "user_id", "token_digest", "expires_at", "ip_address", "last_active_at", "user_agent"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Counters: []string{"expires_at", "last_active_at"},
 	Indexes: []record.UniqueIndex{
 		record.UniqueIndex{Name: "sqlite_autoindex_sessions_1", Columns: []string{"token_digest"}, Dialect: arel.SQLite, TargetSQL: "(\"token_digest\" COLLATE \"BINARY\")"},
 	},
@@ -1440,22 +1459,22 @@ var storeSession = sqlite.NewTable(sqlite.Definition[Session]{Schema: "", Name: 
 type tableSession struct {
 	sqlite.Collection[Session]
 	opsSession
-	ID           arel.OrderedField[*Session, int64]
-	UserID       arel.OrderedField[*Session, int64]
+	ID           arel.NumberField[*Session, int64, int64, float64]
+	UserID       arel.NumberField[*Session, int64, int64, float64]
 	TokenDigest  arel.SQLiteStringField[*Session]
-	ExpiresAt    arel.OrderedField[*Session, int64]
+	ExpiresAt    arel.NumberField[*Session, int64, int64, float64]
 	IPAddress    arel.SQLiteStringField[*Session]
-	LastActiveAt arel.OrderedField[*Session, int64]
+	LastActiveAt arel.NumberField[*Session, int64, int64, float64]
 	UserAgent    arel.SQLiteStringField[*Session]
 }
 
 var Sessions = tableSession{Collection: storeSession.Collection,
-	ID:           arel.BindOrdered[*Session, int64]("id"),
-	UserID:       arel.BindOrdered[*Session, int64]("user_id"),
+	ID:           arel.BindNumber[*Session, int64, int64, float64]("id"),
+	UserID:       arel.BindNumber[*Session, int64, int64, float64]("user_id"),
 	TokenDigest:  arel.BindSQLiteText[*Session]("token_digest"),
-	ExpiresAt:    arel.BindOrdered[*Session, int64]("expires_at"),
+	ExpiresAt:    arel.BindNumber[*Session, int64, int64, float64]("expires_at"),
 	IPAddress:    arel.BindSQLiteText[*Session]("ip_address"),
-	LastActiveAt: arel.BindOrdered[*Session, int64]("last_active_at"),
+	LastActiveAt: arel.BindNumber[*Session, int64, int64, float64]("last_active_at"),
 	UserAgent:    arel.BindSQLiteText[*Session]("user_agent"),
 }
 
@@ -1482,6 +1501,14 @@ func (opsSession) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row
 }
 func (opsSession) Key(keyID int64) record.Key[Session] {
 	return record.NewKey[Session](arel.Arg("", "INTEGER", keyID))
+}
+
+func (opsSession) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Session]) (Session, error) {
+	return storeSession.UpdateCounters(ctx, db, []any{keyID}, updates...)
+}
+
+func (opsSession) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Scope[*Session], updates ...record.CounterUpdate[Session]) ([]Session, error) {
+	return storeSession.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsSession) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Session]) (Session, error) {
@@ -1577,12 +1604,12 @@ var storeSharedRoom = sqlite.NewTable(sqlite.Definition[SharedRoom]{Schema: "", 
 type tableSharedRoom struct {
 	sqlite.Collection[SharedRoom]
 	opsSharedRoom
-	ID   arel.OrderedField[*SharedRoom, int64]
+	ID   arel.NumberField[*SharedRoom, int64, int64, float64]
 	Name arel.SQLiteStringField[*SharedRoom]
 }
 
 var SharedRooms = tableSharedRoom{Collection: storeSharedRoom.Collection,
-	ID:   arel.BindOrdered[*SharedRoom, int64]("id"),
+	ID:   arel.BindNumber[*SharedRoom, int64, int64, float64]("id"),
 	Name: arel.BindSQLiteText[*SharedRoom]("name"),
 }
 
@@ -1646,7 +1673,7 @@ type tableUser struct {
 	opsUser
 	Name           arel.SQLiteStringField[*User]
 	Role           arel.SQLiteStringField[*User]
-	ID             arel.OrderedField[*User, int64]
+	ID             arel.NumberField[*User, int64, int64, float64]
 	EmailAddress   arel.SQLiteStringField[*User]
 	PasswordDigest arel.SQLiteStringField[*User]
 	Status         arel.SQLiteStringField[*User]
@@ -1656,7 +1683,7 @@ type tableUser struct {
 var Users = tableUser{Collection: storeUser.Collection,
 	Name:           arel.BindSQLiteText[*User]("name"),
 	Role:           arel.BindSQLiteText[*User]("role"),
-	ID:             arel.BindOrdered[*User, int64]("id"),
+	ID:             arel.BindNumber[*User, int64, int64, float64]("id"),
 	EmailAddress:   arel.BindSQLiteText[*User]("email_address"),
 	PasswordDigest: arel.BindSQLiteText[*User]("password_digest"),
 	Status:         arel.BindSQLiteText[*User]("status"),

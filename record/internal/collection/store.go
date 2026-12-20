@@ -14,6 +14,7 @@ type Definition[T any] struct {
 	Schema, Name                  string
 	Columns, Keys, Writable       []string
 	Timestamps, UpdateOnly, Dates []string
+	Counters, Touchable           []string
 
 	Dest            func(*T) []any
 	Snapshot        func(*T)
@@ -35,6 +36,7 @@ func Erase[T any](d Definition[T]) Definition[any] {
 		Schema: d.Schema, Name: d.Name, Columns: d.Columns, Keys: d.Keys,
 		Writable: d.Writable, Timestamps: d.Timestamps, UpdateOnly: d.UpdateOnly,
 		Dates: d.Dates, Versioned: d.Versioned, View: d.View,
+		Counters: d.Counters, Touchable: d.Touchable,
 		Dest: d.destinations, Snapshot: d.capture,
 		Indexes: d.Indexes, BinaryEquality: d.BinaryEquality,
 		BatchKeys: d.BatchKeys, Cursors: readers(d.Cursors),
@@ -86,6 +88,7 @@ func Connect[D, E any](def Definition[any], stmt arel.Select[*any], reader func(
 		return Engine[D, E]{stmt: stmt, reader: reader}
 	}
 	store = store.WithUpdateTimestamps(def.UpdateOnly...).WithDateColumns(def.Dates...)
+	store = store.WithCounterColumns(def.Counters...).WithTouchColumns(def.Touchable...)
 	store = store.WithUniqueIndexes(def.Indexes...).WithPostgresBinaryEquality(def.BinaryEquality)
 	if def.Versioned {
 		store = store.WithLockVersion()

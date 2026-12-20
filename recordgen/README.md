@@ -178,14 +178,19 @@ rows, err := lowStock(5).Limit(20).All(ctx, tx)
 ```
 
 Compact records keep typed filters, joins, ordering, pagination, locking,
-keyset batches, revision tracking, keyed writes, `InsertAll` and `UpsertAll`.
-The adapters scan in schema order. Use `arel.Query(scope)` for the wider
-select builder and `arel.ColumnOf(Products.ID)` for a bare column.
+keyset batches, revision tracking, keyed writes, counters, timestamps,
+`InsertAll` and `UpsertAll`. For example,
+`Products.UpdateCounters(ctx, tx, id, record.Add(Products.InventoryCount, -1))`
+adjusts stock in one statement. Use `Touch` and `TouchWhere` for explicit
+timestamp updates. The adapters scan in schema order. Use
+`arel.Query(scope)` for the wider select builder, `arel.ColumnOf(Products.ID)`
+for a bare column and `arel.NumberOf(Products.InventoryCount)` for arithmetic
+and aggregates with the database's sum and average types.
 Write reports, custom return shapes and calls to set-returning functions
 in `queries.sql`. Views stay read-only.
 
-Leave `compact` unset for generated associations, preloads, counter and
-touch helpers, function wrappers or advanced relation methods. Set
+Leave `compact` unset for generated associations, preloads,
+function wrappers or advanced relation methods. Set
 `"associations": false` to skip just the association helpers. Neither
 option changes database foreign keys. Remove any `through` paths when
 disabling associations.
