@@ -241,6 +241,7 @@ func (s *Subscription) Next(ctx context.Context) (Message, error) {
 			return s.takePending(), nil
 		}
 		read, cancel := context.WithCancel(ctx)
+		//nolint:contextcheck // Also cancel the caller's read when the subscription closes.
 		stop := context.AfterFunc(s.lifetime, cancel)
 		var batch []Message
 		var err error

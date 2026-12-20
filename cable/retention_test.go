@@ -20,8 +20,8 @@ import (
 // rows held by a second connection. SQLite can see the same holes after a
 // clock change, simulated here by backdating just the expired rows.
 func TestRetentionPages(t *testing.T) {
-	ctx := t.Context()
 	t.Run("postgres", func(t *testing.T) {
+		ctx := t.Context()
 		pool := testdb.Postgres(t, Migrations())
 		tx, err := pool.Begin(ctx)
 		if err != nil {
@@ -36,6 +36,7 @@ func TestRetentionPages(t *testing.T) {
 		})
 	})
 	t.Run("sqlite", func(t *testing.T) {
+		ctx := t.Context()
 		path := filepath.Join(t.TempDir(), "retention.db")
 		r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{SQLiteMigrations()}}
 		if err := r.Migrate(ctx); err != nil {

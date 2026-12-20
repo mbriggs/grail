@@ -26,7 +26,24 @@ func encryption(t testing.TB, keys ...[]byte) Encryption {
 	return e
 }
 
+type mismatchedBatch struct {
+	messageLog
+	size int
+}
+
+func (b mismatchedBatch) readMany(context.Context, []cursor, int) ([]readResult, error) {
+	return make([]readResult, b.size), nil
+}
+
 func TestEncryptedLog(t *testing.T) {
+	config := encryption(t, bytes.Repeat([]byte{1}, 32))
+	for _, size := range []int{0, 2} {
+		log := EncryptedLog{store: mismatchedBatch{size: size}, encryption: config}
+		rows, err := log.readMany(t.Context(), []cursor{{topic: "one"}}, 1)
+		if rows != nil || err == nil {
+			t.Fatalf("accepted %d results for one cursor", size)
+		}
+	}
 	runCase := testcases.Expect(t, 2)
 	runCase("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t, Migrations())
@@ -75,8 +92,13 @@ func exerciseEncryption[S interface {
 		}
 	})
 	t.Run("writer", func(t *testing.T) {
+		writeCtx, stop := context.WithTimeout(t.Context(), 5*time.Second)
+		defer stop()
 		config := original
 		config.MaxBytes = 2
+		if err := config.validateSize(-1); !errors.Is(err, ErrTooLarge) {
+			t.Fatalf("negative size returned %v", err)
+		}
 		log := db.Encrypted(config)
 		w, err := NewWriter(log, WriterOptions{BatchSize: 3, Delay: time.Hour})
 		if err != nil {
@@ -91,10 +113,10 @@ func exerciseEncryption[S interface {
 				t.Errorf("enqueue %q: got %v, want %v", payload, enqueueErr, want)
 			}
 		}
-		if closeErr := w.Close(ctx); closeErr != nil {
+		if closeErr := w.Close(writeCtx); closeErr != nil {
 			t.Error(closeErr)
 		}
-		rows, err := log.Read(ctx, "writer", 0, 3)
+		rows, err := log.Read(writeCtx, "writer", 0, 3)
 		if err != nil || len(rows) != 2 || string(rows[0].Payload) != "ab" || string(rows[1].Payload) != "cd" {
 			t.Fatal(rows, err)
 		}

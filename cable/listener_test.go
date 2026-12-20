@@ -179,8 +179,7 @@ func (c *stalledWrite) Write(b []byte) (int, error) {
 }
 
 func (c *stalledWrite) SetDeadline(t time.Time) error {
-	c.pipe.SetDeadline(t)
-	return c.Conn.SetDeadline(t)
+	return errors.Join(c.pipe.SetDeadline(t), c.Conn.SetDeadline(t))
 }
 
 func TestListenerStalledWrites(t *testing.T) {

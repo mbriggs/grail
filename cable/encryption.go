@@ -9,6 +9,7 @@ import (
 	"maps"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/keyring"
 )
 
@@ -70,7 +71,7 @@ func (e Encryption) validateSize(n int) error {
 	if e.ring.Empty() || e.MaxBytes <= 0 {
 		return ErrEncryption
 	}
-	if n > e.MaxBytes || uint64(n) > ((1<<32)-2)*16 {
+	if n < 0 || n > e.MaxBytes || int64(n) > ((1<<32)-2)*16 {
 		return ErrTooLarge
 	}
 	return nil
@@ -106,6 +107,7 @@ func (e Encryption) seal(topic string, data []byte) ([]byte, error) {
 	copy(header, signature)
 	header[len(signature)] = flag
 	copy(header[len(signature)+1:], id[:])
+	// #nosec G407 -- The keyring uses NewGCMWithRandomNonce, which requires a nil nonce.
 	return aead.Seal(header, nil, data, associatedData(header, topic)), nil
 }
 
@@ -142,14 +144,18 @@ func (e Encryption) open(topic string, m Message) ([]byte, error) {
 	}
 	return e.decompress(plain)
 }
-func (e Encryption) decompress(plain []byte) ([]byte, error) {
+func (e Encryption) decompress(plain []byte) (decoded []byte, failure error) {
 	source := bytes.NewReader(plain)
 	r, err := zlib.NewReader(source)
 	if err != nil {
 		return nil, ErrDecryption
 	}
-	defer r.Close()
-	decoded, err := io.ReadAll(io.LimitReader(r, int64(e.MaxBytes)))
+	defer func() {
+		if closeErr := r.Close(); closeErr != nil && failure == nil {
+			decoded, failure = nil, ErrDecryption
+		}
+	}()
+	decoded, err = io.ReadAll(io.LimitReader(r, int64(e.MaxBytes)))
 	if err != nil {
 		return nil, ErrDecryption
 	}
@@ -158,7 +164,7 @@ func (e Encryption) decompress(plain []byte) ([]byte, error) {
 	if n > 0 {
 		return nil, ErrTooLarge
 	}
-	if err != io.EOF || source.Len() != 0 {
+	if !errtree.Exact(err, io.EOF) || source.Len() != 0 {
 		return nil, ErrDecryption
 	}
 	return decoded, nil
@@ -256,9 +262,13 @@ func (l EncryptedLog) readMany(ctx context.Context, cursors []cursor, limit int)
 	if err != nil {
 		return nil, err
 	}
-	for i, r := range results {
+	if len(results) != len(cursors) {
+		return nil, errors.New("cable: expected one result per cursor")
+	}
+	for i, c := range cursors {
+		r := &results[i]
 		if r.err == nil {
-			results[i].messages, results[i].err = l.decrypt(cursors[i].topic, r.messages)
+			r.messages, r.err = l.decrypt(c.topic, r.messages)
 		}
 	}
 	return results, nil

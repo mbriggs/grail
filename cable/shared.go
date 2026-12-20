@@ -104,6 +104,7 @@ func (l *Listener) read(ctx context.Context, c cursor) ([]Message, error) {
 		}
 		if !l.running {
 			l.running = true
+			//nolint:contextcheck // The shared poll outlives any one caller and stops with its last reader.
 			go l.run()
 		} else {
 			l.signal()
