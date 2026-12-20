@@ -35,7 +35,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `storage/media` | 8 | 0 | — | — | — | — | ✓ | 0 | — | — | — | 0 |
 | `testdb` | 7 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
 | `web` | 113 | 25 | — | — | — | ✓ | — | 8 | ✓ | — | — | 0 |
-| `web/webtest` | 7 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `web/webtest` | 8 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `webpush` | 14 | 0 | — | — | — | ✓ | — | 1 | ✓ | — | — | 0 |
 
 <details>

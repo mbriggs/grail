@@ -83,6 +83,19 @@ matches one complete text node in the HTML body after trimming spaces.
 It decodes HTML entities and ignores scripts, styles and template content.
 Use a browser if the test needs to prove that a reader can see the text.
 
+To check a form after a rejected edit, name the field that should keep
+the submitted value.
+
+```go
+webtest.AssertValue(t, rejected, "product[inventory_count]", "twelve")
+```
+
+`AssertValue` requires one scalar input or textarea with that name in
+a form. It decodes HTML entities and preserves spaces. It skips disabled
+controls, hidden inputs, checkboxes, radio buttons, file inputs, buttons
+and template content. The assertion checks what the server sent. A
+browser may format a date or time differently.
+
 ## Test one controller
 
 Use `webtest.Files(t)` to load a controller’s views and assets without

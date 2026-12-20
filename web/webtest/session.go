@@ -128,15 +128,20 @@ func (s *Session) setOrigin(r *http.Request) {
 	}
 }
 
-// Token returns the hidden authenticity_token rendered by Grail. Multiple
-// forms may share the same masked value. The response body remains readable.
-func Token(t testing.TB, w *httptest.ResponseRecorder) string {
+func document(t testing.TB, w *httptest.ResponseRecorder) *html.Node {
 	t.Helper()
 	doc, err := html.Parse(bytes.NewReader(w.Body.Bytes()))
 	if err != nil {
 		t.Fatal(err)
 	}
-	token := formToken(doc)
+	return doc
+}
+
+// Token returns the hidden authenticity_token rendered by Grail. Multiple
+// forms may share the same masked value. The response body remains readable.
+func Token(t testing.TB, w *httptest.ResponseRecorder) string {
+	t.Helper()
+	token := formToken(document(t, w))
 	if token == "" {
 		t.Fatal("webtest: missing, empty or conflicting form tokens")
 	}
@@ -179,10 +184,10 @@ func formInput(input *html.Node) bool {
 	}
 	form := false
 	for n := range input.Ancestors() {
-		switch n.DataAtom {
-		case atom.Template:
+		if n.DataAtom == atom.Template {
 			return false
-		case atom.Form:
+		}
+		if n.DataAtom == atom.Form {
 			form = true
 		}
 	}
@@ -193,11 +198,7 @@ func formInput(input *html.Node) bool {
 // surrounding whitespace. It does not evaluate CSS or run scripts.
 func AssertText(t testing.TB, w *httptest.ResponseRecorder, want string) {
 	t.Helper()
-	doc, err := html.Parse(bytes.NewReader(w.Body.Bytes()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !hasText(doc, want) {
+	if !hasText(document(t, w), want) {
 		t.Fatalf("webtest: no complete text node in the HTML body matches %q", want)
 	}
 }
@@ -213,10 +214,11 @@ func hasText(doc *html.Node, want string) bool {
 
 func bodyText(n *html.Node) bool {
 	for parent := range n.Ancestors() {
-		switch parent.DataAtom {
-		case atom.Body:
+		if parent.DataAtom == atom.Body {
 			return true
-		case atom.Script, atom.Style, atom.Template, atom.Noscript:
+		}
+		tag := parent.DataAtom
+		if tag == atom.Script || tag == atom.Style || tag == atom.Template || tag == atom.Noscript {
 			return false
 		}
 	}

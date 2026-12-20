@@ -1,7 +1,6 @@
 package webtest
 
 import (
-	"bytes"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -17,13 +16,9 @@ import (
 // authenticity token, lock version and method override separately.
 func ExampleValues(t testing.TB, w *httptest.ResponseRecorder, scope string) url.Values {
 	t.Helper()
-	doc, err := html.Parse(bytes.NewReader(w.Body.Bytes()))
-	if err != nil {
-		t.Fatal(err)
-	}
 	values := url.Values{}
-	for n := range doc.Descendants() {
-		if n.Type != html.ElementNode || (n.DataAtom != atom.Input && n.DataAtom != atom.Textarea) || !formInput(n) {
+	for n := range document(t, w).Descendants() {
+		if !formControl(n) {
 			continue
 		}
 		name, kind, mode := controlAttributes(n)
@@ -39,6 +34,56 @@ func ExampleValues(t testing.TB, w *httptest.ResponseRecorder, scope string) url
 		t.Fatalf("webtest: no example fields for %q", scope)
 	}
 	return values
+}
+
+// AssertValue checks the exact HTML value of one named scalar input or
+// textarea in a form. It decodes entities and preserves whitespace.
+// Use a browser to check formatting or changes made by scripts.
+func AssertValue(t testing.TB, w *httptest.ResponseRecorder, name, want string) {
+	t.Helper()
+	var match *html.Node
+	for n := range document(t, w).Descendants() {
+		if !formControl(n) {
+			continue
+		}
+		field, kind, _ := controlAttributes(n)
+		if field == "" || field != name {
+			continue
+		}
+		switch kind {
+		case "button", "checkbox", "file", "hidden", "image", "radio", "reset", "submit":
+			continue
+		}
+		if match != nil {
+			t.Fatalf("webtest: multiple form controls named %q", name)
+			return
+		}
+		match = n
+	}
+	if match == nil {
+		t.Fatalf("webtest: no scalar form control named %q", name)
+	} else if controlValue(match) != want {
+		t.Fatalf("webtest: form control %q does not match %q", name, want)
+	}
+}
+
+func formControl(n *html.Node) bool {
+	return n.Type == html.ElementNode && (n.DataAtom == atom.Input || n.DataAtom == atom.Textarea) && formInput(n)
+}
+
+func controlValue(n *html.Node) string {
+	if n.DataAtom == atom.Textarea {
+		if n.FirstChild == nil {
+			return ""
+		}
+		return n.FirstChild.Data
+	}
+	for _, a := range n.Attr {
+		if a.Key == "value" {
+			return a.Val
+		}
+	}
+	return ""
 }
 
 func controlAttributes(n *html.Node) (name, kind, mode string) {

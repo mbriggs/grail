@@ -86,8 +86,9 @@ func TestMultipartTokenFirst(t *testing.T) {
 func TestCookieScope(t *testing.T) {
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/set" {
-			http.SetCookie(w, &http.Cookie{Name: "a", Value: "one", Path: "/a"})
-			http.SetCookie(w, &http.Cookie{Name: "b", Value: "two", Path: "/", Secure: true})
+			// Only the second cookie should disappear over plain HTTP.
+			w.Header().Add("Set-Cookie", "a=one; Path=/a; HttpOnly; SameSite=Lax")
+			w.Header().Add("Set-Cookie", "b=two; Path=/; Secure; HttpOnly; SameSite=Lax")
 			return
 		}
 		for _, c := range r.Cookies() {
@@ -97,7 +98,11 @@ func TestCookieScope(t *testing.T) {
 	for _, scheme := range []string{"http", "https"} {
 		s := webtest.New(t, h, scheme+"://shop.example")
 		s.Get("/set", 200)
-		s.SetCookie(&http.Cookie{Name: "c", Value: "three", Path: "/"})
+		shared, err := http.ParseSetCookie("c=three; Path=/; HttpOnly; SameSite=Lax")
+		if err != nil {
+			t.Fatal(err)
+		}
+		s.SetCookie(shared)
 		req := httptest.NewRequestWithContext(t.Context(), "PUT", "/a/1", strings.NewReader("body"))
 		want := "three"
 		if scheme == "https" {
@@ -112,12 +117,12 @@ func TestCookieScope(t *testing.T) {
 	}
 }
 
-type redirectFailure struct {
+type assertionFailure struct {
 	testing.TB
 	message string
 }
 
-func (f *redirectFailure) Fatalf(format string, args ...any) {
+func (f *assertionFailure) Fatalf(format string, args ...any) {
 	f.message = fmt.Sprintf(format, args...)
 }
 
@@ -145,7 +150,7 @@ func TestAssertRedirect(t *testing.T) {
 		}
 		w.WriteHeader(tc.code)
 		w.Header().Set("Location", target) // Too late to change the redirect.
-		failure := &redirectFailure{TB: t}
+		failure := &assertionFailure{TB: t}
 		webtest.AssertRedirect(failure, w, target)
 		if (failure.message == "") != tc.ok || strings.Contains(failure.message, "private") {
 			t.Errorf("status %d, %d locations: %q", tc.code, len(tc.locations), failure.message)

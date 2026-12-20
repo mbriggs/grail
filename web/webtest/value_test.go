@@ -1,0 +1,54 @@
+package webtest_test
+
+import (
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/mbriggs/grail/web/webtest"
+)
+
+func TestAssertValue(t *testing.T) {
+	const body = `<input name="p[name]" value="outside">
+	<form><input disabled name="p[name]" value="old">
+	<template><input name="p[name]" value="stale"></template>
+	<input name="p[id]" value="42" type="hidden">
+	<input value=" Mint &amp; Tea " name="p[name]">
+	<input name="p[empty]">
+	<textarea name="p[blank]"></textarea>
+	<input name="p[price]" type="number" value="0.25">
+	<textarea name="p[notes]">
+Pack &lt;two&gt;
+Keep dry.</textarea></form>`
+	w := httptest.NewRecorder()
+	w.Body.WriteString(body)
+	webtest.AssertValue(t, w, "p[name]", " Mint & Tea ")
+	webtest.AssertValue(t, w, "p[price]", "0.25")
+	webtest.AssertValue(t, w, "p[empty]", "")
+	webtest.AssertValue(t, w, "p[blank]", "")
+	webtest.AssertValue(t, w, "p[notes]", "Pack <two>\nKeep dry.")
+	if w.Body.String() != body {
+		t.Fatal("consumed response")
+	}
+
+	for _, fields := range []string{
+		`<input name=other value=42>`,
+		`<input name=n value=142>`,
+		`<input name=n value=" 42 ">`,
+		`<input name=n value=42><textarea name=n>42</textarea>`,
+		`<input name=n value=42 type=hidden>`,
+		`<input name=n value=42 type=checkbox checked>`,
+		`<input name=n value=42 type=RADIO checked>`,
+		`<input disabled name=n value=42>`,
+		`<template><input name=n value=42></template>`,
+		`<textarea name=n value=42></textarea>`,
+	} {
+		page := httptest.NewRecorder()
+		page.Body.WriteString("<form>" + fields + "</form>")
+		failure := &assertionFailure{TB: t}
+		webtest.AssertValue(failure, page, "n", "42")
+		if !strings.Contains(failure.message, `"n"`) {
+			t.Errorf("expected a diagnostic naming n in %s, got %q", fields, failure.message)
+		}
+	}
+}
