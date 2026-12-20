@@ -1,16 +1,24 @@
 # Trace a failed request
 
-A buyer sees a server error on an order page. Use the request ID to find the failure without asking them to send you the order link.
+The carrier’s tracking service is down. One buyer can still see the last update for a parcel. Another sees an error page. Find both requests in the logs without recording either buyer’s order number.
 
 ## Start with the generated routes {#routes}
 
-Open the shop's `web/routes.go`. The generated application already wraps the mux in `web.ReportErrors` and puts `web.RequestIDs` outside it. The outer handler assigns an ID, sets the `X-Request-ID` response header and adds the ID to the reporting context. The inner handler starts a fresh reporting scope.
+Open the shop’s `web/routes.go`. Follow `Routes` down to [web.App](https://pkg.go.dev/github.com/mbriggs/grail/web#App). Its handler assigns a fresh request ID, sends it in the `X-Request-ID` response header and adds it to the reporting context. Requests that reach the router each get their own reporting scope.
 
-When a controller returns an unexpected error, Grail reports it. With no subscriber configured, the request logger includes the matched route pattern and request ID. A pattern such as `GET /orders/{reference}` tells you which handler failed without including the buyer's order reference.
+When a controller returns an unexpected error, Grail reports it. With no subscriber configured, the request logger includes the matched route pattern and request ID. A pattern such as `GET /orders/{reference}` tells you which handler failed without including the buyer’s order reference.
+
+## Decide whether the request can succeed {#fallback}
+
+Suppose the shop saves the last tracking update for each parcel. If it has one, show it with a **Last known status** label. Call [report.Send](https://pkg.go.dev/github.com/mbriggs/grail/report#Send) to record the outage as a handled warning.
+
+If the shop has no update, return the error from the action. The dispatcher calls `web.Failure`, which reports the failure and sends a 500 response. A plain HTTP handler calls `web.Failure` directly.
+
+Report the outcome you know. The shop can use the same error object for both buyers because each request has its own scope. Within one request Grail suppresses duplicate warnings. If that error later causes the request to fail, the unhandled failure still gets its own report.
 
 ## Check the actual log line {#log}
 
-In either shop, save this in `web/reporting_test.go`. This test installs a subscriber for one request so you can inspect its output without replacing the process logger.
+In either shop, save this in `web/reporting_test.go`. The test stands in for the carrier with one error and keeps a single tracking update in memory. It sends both requests through the same handler. A subscriber writes JSON to a buffer so you can inspect the log without changing the process logger.
 
 ```go
 package web_test
@@ -32,29 +40,68 @@ import (
 func TestOrderFailure(t *testing.T) {
 	var logs bytes.Buffer
 	logger := slog.New(slog.NewJSONHandler(&logs, nil))
-	ctx := report.WithSubscriber(t.Context(), "orders", report.Log(logger, "request_id", "route"))
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /orders/{reference}", func(w http.ResponseWriter, r *http.Request) {
-		web.Failure(w, r, errors.New("failed order lookup for private-customer"))
-	})
-	handler := web.RequestIDs(web.ReportErrors(mux))
-	req := httptest.NewRequestWithContext(ctx, "GET", "/orders/private-reference", nil)
-	res := httptest.NewRecorder()
-	handler.ServeHTTP(res, req)
-
-	id := res.Header().Get("X-Request-ID")
-	if res.Code != http.StatusInternalServerError || id == "" {
-		t.Fatalf("status %d, request ID %q", res.Code, id)
+	log := report.Log(logger, "request_id", "route")
+	ctx := report.WithSubscriber(t.Context(), "orders", log)
+	offline := errors.New("carrier offline for private-customer")
+	updates := map[string]string{"private-known": "In transit"}
+	track := func(w http.ResponseWriter, r *http.Request) {
+		status := updates[r.PathValue("reference")]
+		if status == "" {
+			web.Failure(w, r, offline)
+			return
+		}
+		opts := report.Options{Source: "shop.tracking"}
+		report.Send(r.Context(), offline, opts)
+		if _, err := w.Write([]byte("Last known status: " + status)); err != nil {
+			t.Error(err)
+		}
 	}
-	var entry map[string]any
-	if err := json.Unmarshal(logs.Bytes(), &entry); err != nil {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /orders/{reference}", track)
+	handler, err := web.App{}.Handler(mux)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if entry["request_id"] != id || entry["route"] != "GET /orders/{reference}" || entry["handled"] != false {
-		t.Fatalf("unexpected report %v", entry)
+
+	get := func(ref string, want int) map[string]any {
+		t.Helper()
+		logs.Reset()
+		req := httptest.NewRequestWithContext(ctx, "GET", "/orders/"+ref, nil)
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		if res.Code != want {
+			t.Fatalf("status %d, want %d", res.Code, want)
+		}
+		if want == 200 && res.Body.String() != "Last known status: In transit" {
+			t.Fatal("missing tracking update")
+		}
+		if strings.Contains(logs.String()+res.Body.String(), "private-") {
+			t.Fatal("private value in log or response")
+		}
+		t.Log(logs.String())
+		var entry map[string]any
+		if err := json.Unmarshal(logs.Bytes(), &entry); err != nil {
+			t.Fatal(err)
+		}
+		id := res.Header().Get("X-Request-ID")
+		if id == "" || entry["request_id"] != id {
+			t.Fatal("cannot trace response to log")
+		}
+		return entry
 	}
-	if strings.Contains(logs.String()+res.Body.String(), "private-") {
-		t.Fatal("private value in log or response")
+
+	known := get("private-known", 200)
+	if known["level"] != "WARN" || known["handled"] != true ||
+		known["source"] != "shop.tracking" {
+		t.Fatal(known)
+	}
+	missing := get("private-missing", 500)
+	if missing["level"] != "ERROR" || missing["handled"] != false ||
+		missing["route"] != "GET /orders/{reference}" {
+		t.Fatal(missing)
+	}
+	if known["request_id"] == missing["request_id"] {
+		t.Fatal("requests share an ID")
 	}
 }
 ```
@@ -63,12 +110,17 @@ func TestOrderFailure(t *testing.T) {
 go test -count=1 -v ./web -run '^TestOrderFailure$'
 ```
 
-The test expects one JSON object. It fails if the order reference appears, if the handler leaks the error message or if the two IDs differ. A response ID is useful only if someone can search the service logs for it.
+Each response has a different ID. Search the service logs for the buyer’s `X-Request-ID` and check what the shop did.
+
+| Response | Log entry | What the buyer saw |
+| --- | --- | --- |
+| 200 | `WARN`, `handled=true`, `source=shop.tracking` | The previous tracking update |
+| 500 | `ERROR`, `handled=false`, `route=GET /orders/{reference}` | An error page |
+
+Move the two lines starting with `opts :=` and `report.Send` above the empty-status check. Rerun the test and look at the second request. You’ll see both `WARN` and `ERROR` with the same ID. The test fails because it expects one JSON object per request. Move the lines back below the early return and confirm the test passes.
 
 ## Choose fields deliberately {#fields}
 
 Installing a subscriber takes over from the fallback logger. `report.Log` records severity, source, disposition and error type. It includes only the extra fields you name. This example controls the only handler that supplies `route`. In a shared subscriber, another producer could put a full URL under that key. Check the source before including it or leave the field out.
-
-If the application recovers from a failure, such as serving an older quote, use [report.Send](https://pkg.go.dev/github.com/mbriggs/grail/report#Send) for a handled warning. If the operation must fail, return the error to the dispatcher. Reporting a handled warning first can suppress the subsequent failure report in the same scope.
 
 Subscribers run synchronously and can receive simultaneous calls from different requests. Keep them short. A custom subscriber receives raw errors and stacks, so choose what leaves the process before forwarding an event.

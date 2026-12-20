@@ -24,10 +24,20 @@ passing nil to `WithSubscriber`.
 
 Start a fresh scope for each independent operation. [Web requests](../web/README.md)
 and [job attempts](../job/README.md) do this automatically when configured.
-Reporting a pointer error marks that object and its unwrapped pointer causes
-as seen in the scope. A later wrapper around the reported error is suppressed. Joining an additional failure or wrapping a shared sentinel in two independent operations still produces separate reports. Traversal is bounded to 64 visits. Value errors have
-no stable identity and can be delivered repeatedly. Outside a scope every
-call is independent.
+
+Within a scope, reporting a pointer error marks it and its unwrapped
+pointer causes as seen. The first unhandled report still reaches
+subscribers after a handled report. For example, reporting a failed
+refresh as a warning and then returning the same failure when the cache
+is empty produces two events. If the outcome is already known, report
+it once. See the [tracking example](../examples/guides/web/content/reporting.md).
+
+Repeating a report or wrapping an already reported error does not send
+another event at the same disposition. Joining an additional failure
+or wrapping a shared sentinel in two independent operations still
+produces separate reports. Traversal stops after 64 visits. Value
+errors have no stable identity and can be delivered repeatedly.
+Outside a scope every call is independent.
 
 Use `ctx = report.WithoutField(ctx, "request_id")` when unrelated work
 inherits a subscriber from another request. This removes the field
@@ -36,8 +46,10 @@ Event fields override inherited fields. `WithMiddleware` can filter or add
 fields before delivery. If a filter panics or returns nil, the next filter
 receives an empty map so partially redacted fields cannot escape. A panic
 logs a generic message and delivery of the original error continues.
-Subscribers receive independent copies of fields
-and stack bytes. They run synchronously in registration order and may be
+Subscribers receive independent copies of fields and stack bytes.
+Their context retains the caller’s values without its cancellation or
+deadline. Set a timeout on any I/O you do in a subscriber.
+Subscribers run synchronously in registration order and may be
 called concurrently by separate operations. Keep them short and avoid
 waiting on resources held by the caller. A subscriber panic is logged and
 delivery continues. Recursive reports through the supplied subscriber

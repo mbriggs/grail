@@ -315,12 +315,25 @@ label, then moves the collection to `/catalog` and follows a save
 through its redirect. The old URL, a malformed ID and a missing row
 all return 404 for different reasons.
 
+Rails reloads application constants in development. Grail rebuilds the
+program. The tutorial waits for the replacement listener after changing
+the blog’s read policy, moving and restoring the shop’s routes, editing
+labels and translating a field error. It keeps the same server command
+running through each exercise. Template edits take effect on refresh.
+
+Rails Guides uses Rouge and recognizes commands such as `bin/rails`.
+Grail’s browser highlighter recognizes `bin/grail`, Go calls and fields,
+and switches between markup and Grail expressions inside attributes.
+The reading check compares every highlighted example to the server HTML.
+Letting the operator rule consume the percent sign in `%}` failed the
+stock warning check in Chromium. The clipboard kept the exact source.
+
 ## Forms, templates and portraits
 
 - Rails’ Form Helpers and Active Record Validations guides separate
   field conversion, model rules and object errors. The shop submits a
-  word and a negative count to the same form. A specific issue code
-  replaces the translation’s field-name comparison. A nil field now
+  word and a negative count to the same form. The translator matches
+  the generated column and issue code with `Issue.Matches`. A nil field now
   records a base issue. The previous implementation panicked in
   `TestNilFieldsAddBaseIssues`.
 - Action View Overview and Layouts and Rendering explain which data
@@ -435,6 +448,13 @@ now live in the [channel guide](../../examples/guides/web/content/stock-channel.
 the [cable README](../../cable/README.md#retained-messages) and Listener docs.
 
 ## Accepting a request and finishing work
+
+Rails’ [error reporter](https://guides.rubyonrails.org/error_reporting.html)
+marks reported exceptions and their causes. Grail scopes those identities
+to a request or job and lets a later unhandled failure through. In both
+generated shops, moving the tracking warning above the fallback decision
+produced a warning and an error with one request ID. The test rejected
+the second log record. Restoring the early return passed.
 
 Rails' [Action Mailbox guide](https://guides.rubyonrails.org/action_mailbox_basics.html)
 separates ingress, routing and retention. Its `InboundEmail` tests
