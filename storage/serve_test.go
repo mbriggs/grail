@@ -8,7 +8,6 @@ import (
 	"mime"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"strings"
 	"testing"
 
@@ -68,14 +67,32 @@ func TestInterruptedDownload(t *testing.T) {
 	if w.Code != 416 || strings.Contains(w.Body.String(), "private") {
 		t.Fatal(w.Code, w.Body)
 	}
-	w = httptest.NewRecorder()
 	r.Header.Del("Range")
+	assertAbort(t, r, brokenFile{strings.NewReader("abc")})
+	assertAbort(t, r, failedFinalRead{strings.NewReader("abc")})
+}
+
+// The last read delivers all requested bytes and reports a backend failure.
+type failedFinalRead struct{ *strings.Reader }
+
+func (f failedFinalRead) Read(p []byte) (int, error) {
+	n, err := f.Reader.Read(p)
+	if f.Len() == 0 {
+		return n, errors.Join(io.EOF, io.ErrUnexpectedEOF)
+	}
+	return n, err
+}
+
+func assertAbort(t *testing.T, r *http.Request, file io.ReadSeeker) {
+	t.Helper()
+	w := httptest.NewRecorder()
 	defer func() {
+		//nolint:errorlint // net/http suppresses its panic log only for this exact sentinel.
 		if v := recover(); v != http.ErrAbortHandler || w.Code != 200 || w.Body.String() != "abc" {
 			t.Fatalf("abort %v, status %d, body %q", v, w.Code, w.Body)
 		}
 	}()
-	storage.ServeDownload(w, r, "file", brokenFile{strings.NewReader("abc")})
+	storage.ServeDownload(w, r, "file", file)
 }
 
 func TestRailsDownloadRanges(t *testing.T) {
@@ -119,7 +136,7 @@ puts JSON.generate(ARGV.map { |span| Probe.new.run(span) })`
 		t.Fatal(err)
 	}
 	args := []string{"-I" + root + "/actionpack/lib", "-I" + root + "/activesupport/lib", "-I" + root + "/actionview/lib", "-I" + root + "/activestorage/app/controllers/concerns", "-e", ruby}
-	out, err := exec.CommandContext(t.Context(), "ruby", append(args, spans...)...).CombinedOutput()
+	out, err := testcases.Ruby(t.Context(), append(args, spans...)...).CombinedOutput()
 	if err != nil || !bytes.Equal(bytes.TrimSpace(out), data) {
 		t.Fatalf("Rails %s (%v), Grail %s", out, err, data)
 	}

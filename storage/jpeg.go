@@ -54,7 +54,7 @@ func exifOrientation(tiff []byte) int {
 		return 1
 	}
 	offset := order.Uint32(tiff[4:])
-	if offset < 8 || offset > uint32(len(tiff)-2) {
+	if offset < 8 || int64(offset) > int64(len(tiff))-2 {
 		return 1
 	}
 	dir := tiff[offset:]

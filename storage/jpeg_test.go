@@ -35,7 +35,12 @@ func phoneJPEG(t testing.TB, order binary.AppendByteOrder, orientation uint16) [
 	header = order.AppendUint32(header, 1)
 	header = order.AppendUint16(header, orientation)
 	header = append(header, make([]byte, 6)...)
-	prefix := append([]byte{0xff, 0xd8, 0xff, 0xe1, 0, byte(len(header) + 8)}, "Exif\x00\x00"...)
+	const tiffSize = 26 // header, one orientation entry and the next-directory offset
+	if len(header) != tiffSize {
+		t.Fatal("unexpected TIFF size", len(header))
+	}
+	prefix := binary.BigEndian.AppendUint16([]byte{0xff, 0xd8, 0xff, 0xe1}, tiffSize+8)
+	prefix = append(prefix, "Exif\x00\x00"...)
 	return append(append(prefix, header...), data[2:]...)
 }
 

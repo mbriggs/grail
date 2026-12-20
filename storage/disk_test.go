@@ -33,15 +33,15 @@ func TestDiskPublication(t *testing.T) {
 	d, key := newDisk(t)
 	rejected := errors.New("rejected")
 	for _, tc := range []struct {
-		name  string
 		src   io.Reader
 		check func(io.Reader, int64) error
 		want  error
+		name  string
 	}{
-		{"empty", strings.NewReader(""), nil, storage.ErrInvalidUpload},
-		{"overflow", strings.NewReader("abcd"), nil, storage.ErrInvalidUpload},
-		{"interrupted", io.MultiReader(strings.NewReader("a"), iotest.ErrReader(io.ErrUnexpectedEOF)), nil, io.ErrUnexpectedEOF},
-		{"invalid", strings.NewReader("abc"), func(io.Reader, int64) error { return rejected }, rejected},
+		{name: "empty", src: strings.NewReader(""), want: storage.ErrInvalidUpload},
+		{name: "overflow", src: strings.NewReader("abcd"), want: storage.ErrInvalidUpload},
+		{name: "interrupted", src: io.MultiReader(strings.NewReader("a"), iotest.ErrReader(io.ErrUnexpectedEOF)), want: io.ErrUnexpectedEOF},
+		{name: "invalid", src: strings.NewReader("abc"), check: func(io.Reader, int64) error { return rejected }, want: rejected},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			created, err := d.Publish(key, "original", tc.src, 3, tc.check)

@@ -18,15 +18,15 @@ import (
 func TestImageLoaders(t *testing.T) {
 	img := image.NewRGBA(image.Rect(0, 0, 8, 8))
 	for _, tc := range []struct {
-		name    string
 		encode  func(io.Writer, image.Image) error
+		name    string
 		allowed bool
 	}{
-		{"png", png.Encode, true},
-		{"jpeg", func(w io.Writer, i image.Image) error { return jpeg.Encode(w, i, nil) }, true},
-		{"gif", func(w io.Writer, i image.Image) error { return gif.Encode(w, i, nil) }, true},
-		{"bmp", bmp.Encode, false},
-		{"tiff", func(w io.Writer, i image.Image) error { return tiff.Encode(w, i, nil) }, false},
+		{png.Encode, "png", true},
+		{func(w io.Writer, i image.Image) error { return jpeg.Encode(w, i, nil) }, "jpeg", true},
+		{func(w io.Writer, i image.Image) error { return gif.Encode(w, i, nil) }, "gif", true},
+		{bmp.Encode, "bmp", false},
+		{func(w io.Writer, i image.Image) error { return tiff.Encode(w, i, nil) }, "tiff", false},
 	} {
 		var buf bytes.Buffer
 		if err := tc.encode(&buf, img); err != nil {

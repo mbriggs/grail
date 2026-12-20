@@ -6,6 +6,7 @@ import (
 	"errors"
 	"image"
 	"io"
+	"math"
 
 	"golang.org/x/image/webp"
 )
@@ -91,7 +92,11 @@ func webpFrameDecode(frame []byte, canvas image.Config, budget *int, decode bool
 		return nil, errAnimation
 	}
 	copy(header[24:], frame[6:12])
-	binary.LittleEndian.PutUint32(header[4:], uint32(len(body)+len(header)-8))
+	size := uint64(len(body)) + uint64(len(header)-8)
+	if size > math.MaxUint32 {
+		return nil, errAnimation
+	}
+	binary.LittleEndian.PutUint32(header[4:], uint32(size))
 	reader := io.MultiReader(bytes.NewReader(header[:]), bytes.NewReader(body))
 	if !decode {
 		config, err := webp.DecodeConfig(reader)

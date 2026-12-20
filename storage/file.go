@@ -40,9 +40,9 @@ type Image struct {
 }
 
 type imageLoader struct {
-	format string
 	config func(io.Reader) (image.Config, error)
 	decode func(io.Reader) (image.Image, error)
+	format string
 }
 
 // Avoid image.DecodeConfig and image.Decode. An unrelated import can
@@ -50,13 +50,13 @@ type imageLoader struct {
 func loader(data []byte) imageLoader {
 	switch http.DetectContentType(data) {
 	case "image/png":
-		return imageLoader{"png", png.DecodeConfig, png.Decode}
+		return imageLoader{png.DecodeConfig, png.Decode, "png"}
 	case "image/jpeg":
-		return imageLoader{"jpeg", jpeg.DecodeConfig, jpeg.Decode}
+		return imageLoader{jpeg.DecodeConfig, jpeg.Decode, "jpeg"}
 	case "image/gif":
-		return imageLoader{"gif", gif.DecodeConfig, gif.Decode}
+		return imageLoader{gif.DecodeConfig, gif.Decode, "gif"}
 	case "image/webp":
-		return imageLoader{"webp", webp.DecodeConfig, webp.Decode}
+		return imageLoader{webp.DecodeConfig, webp.Decode, "webp"}
 	}
 	return imageLoader{}
 }

@@ -49,8 +49,7 @@ func SpoolUpload(src io.Reader, filename, declaredType string, maxBytes int64) (
 	}
 	// Unlink before copying so cancellation and process exit leave no data.
 	if removeErr := os.Remove(f.Name()); removeErr != nil {
-		f.Close()
-		return nil, removeErr
+		return nil, errors.Join(removeErr, f.Close())
 	}
 	if maxBytes < math.MaxInt64 {
 		src = io.LimitReader(src, maxBytes+1)
@@ -63,8 +62,7 @@ func SpoolUpload(src io.Reader, filename, declaredType string, maxBytes int64) (
 		_, err = f.Seek(0, io.SeekStart)
 	}
 	if err != nil {
-		f.Close()
-		return nil, err
+		return nil, errors.Join(err, f.Close())
 	}
 	return &Upload{File: f, Filename: filename, DeclaredType: declaredType, Size: n}, nil
 }
@@ -137,7 +135,7 @@ func stillType(data []byte) string {
 		return "image/tiff"
 	}
 	size := binary.BigEndian.Uint32(data)
-	if size < 16 || size%4 != 0 || size > uint32(len(data)) {
+	if size < 16 || size%4 != 0 || int64(size) > int64(len(data)) {
 		return ""
 	}
 	switch string(data[4:12]) {

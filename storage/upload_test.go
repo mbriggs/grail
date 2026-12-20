@@ -3,13 +3,14 @@ package storage
 import (
 	"bytes"
 	"errors"
-	"github.com/mbriggs/grail/internal/testcases"
 	"io"
 	"math"
 	"mime/multipart"
 	"os"
 	"testing"
 	"testing/iotest"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestOpenUpload(t *testing.T) {
@@ -36,7 +37,11 @@ func TestOpenUpload(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer form.RemoveAll()
+		defer func() {
+			if cleanupErr := form.RemoveAll(); cleanupErr != nil {
+				t.Error(cleanupErr)
+			}
+		}()
 		h := form.File["file"][0]
 		u, err := OpenUpload(h)
 		if err != nil {

@@ -103,6 +103,7 @@ func (b *transfer) Seek(offset int64, whence int) (int64, error) {
 func (b *transfer) Read(p []byte) (int, error) {
 	n, err := b.src.Read(p)
 	b.pos += int64(n)
+	//nolint:errorlint // io.Reader requires bare EOF. A joined error can include a failed read.
 	if err != nil && (err != io.EOF || b.pos < b.size) {
 		b.failed = true
 	}

@@ -13,7 +13,9 @@ import (
 
 func TestPreview(t *testing.T) {
 	var buf bytes.Buffer
-	png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1800, 900)))
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, 1800, 900))); err != nil {
+		t.Fatal(err)
+	}
 	thumb := Thumbnail(buf.Bytes(), 1200, 800)
 	c, err := png.DecodeConfig(bytes.NewReader(thumb))
 	if err != nil || c.Width != 1200 || c.Height != 600 {
@@ -55,15 +57,15 @@ func TestGIFFrameBounds(t *testing.T) {
 
 func TestImageLimits(t *testing.T) {
 	for _, tc := range []struct {
-		w, h  int
 		model color.Model
+		w, h  int
 		valid bool
 	}{
-		{4000, 4000, color.NRGBAModel, true}, {4000, 4001, color.NRGBAModel, false},
-		{16384, 1, color.GrayModel, true}, {16385, 1, color.GrayModel, false}, {1, 16385, color.GrayModel, false},
-		{2000, 4000, color.NRGBA64Model, true}, {2000, 4001, color.NRGBA64Model, false},
-		{4001, 2000, color.RGBA64Model, false}, {4001, 2000, color.Gray16Model, false},
-		{0, 1, color.GrayModel, false}, {1, 0, color.GrayModel, false},
+		{color.NRGBAModel, 4000, 4000, true}, {color.NRGBAModel, 4000, 4001, false},
+		{color.GrayModel, 16384, 1, true}, {color.GrayModel, 16385, 1, false}, {color.GrayModel, 1, 16385, false},
+		{color.NRGBA64Model, 2000, 4000, true}, {color.NRGBA64Model, 2000, 4001, false},
+		{color.RGBA64Model, 4001, 2000, false}, {color.Gray16Model, 4001, 2000, false},
+		{color.GrayModel, 0, 1, false}, {color.GrayModel, 1, 0, false},
 	} {
 		if validDimensions(image.Config{Width: tc.w, Height: tc.h, ColorModel: tc.model}, "png") != tc.valid {
 			t.Errorf("%dx%d expected valid=%v", tc.w, tc.h, tc.valid)
@@ -157,9 +159,11 @@ func TestAnimatedWebP(t *testing.T) {
 		t.Fatal("expected the red first frame")
 	}
 	// Many tiny frames consume decoder setup work even within the pixel cap.
-	for _, n := range []int{512, 513} {
-		b := append(bytes.Clone(data[:44]), bytes.Repeat(data[44:92], n)...)
-		binary.LittleEndian.PutUint32(b[4:], uint32(len(b)-8))
+	const firstFrame, nextFrame = 44, 92
+	for _, n := range []uint32{512, 513} {
+		b := append(bytes.Clone(data[:firstFrame]), bytes.Repeat(data[firstFrame:nextFrame], int(n))...)
+		size := firstFrame - 8 + (nextFrame-firstFrame)*n
+		binary.LittleEndian.PutUint32(b[4:], size)
 		if _, err := DecodeImage(b); (err == nil) != (n == 512) {
 			t.Errorf("%d frames: %v", n, err)
 		}
