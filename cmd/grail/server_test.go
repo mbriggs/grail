@@ -59,6 +59,23 @@ func TestServerGroup(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	t.Run("worker failure", func(t *testing.T) {
+		worker := filepath.Join(dir, "jobs/main.go")
+		if err := os.WriteFile(worker, []byte(`package main; import "os"; func main(){os.Exit(7)}`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := os.WriteFile(worker, []byte(serverFixture), 0600); err != nil {
+				t.Error(err)
+			}
+		})
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+		defer cancel()
+		app := cli{dir: dir, env: map[string]string{"GOWORK": "off", "GRAIL_ADDR": ""}}
+		if err := app.server(ctx, []string{"--worker", "./jobs"}); err == nil || !strings.Contains(err.Error(), "worker: exit status 7") || ctx.Err() != nil {
+			t.Fatal(err)
+		}
+	})
 	t.Run("library", func(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "jobs/main.go"), []byte("package jobs"), 0600); err != nil {
 			t.Fatal(err)

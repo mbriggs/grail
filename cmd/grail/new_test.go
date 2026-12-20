@@ -193,7 +193,7 @@ func TestNewApp(t *testing.T) {
 			}
 			if browser {
 				copySource("browser", "browser_test.go")
-				edit("web/people_test.go", `const base =`, `t.Run("Browser", func(t *testing.T) { checkBrowser(t,handler,"scaffold.mjs") })
+				edit("web/people_test.go", `const base =`, `if !t.Run("Browser", func(t *testing.T) { checkBrowser(t,handler,"scaffold.mjs") }) { return }
  const base =`)
 			}
 			// A middleware cookie can precede the form protection cookie.

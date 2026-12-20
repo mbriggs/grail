@@ -103,6 +103,22 @@ CREATE TABLE memberships(id INTEGER PRIMARY KEY,
 		bytes.Contains(people, []byte("Membership.Room")) || bytes.Contains(rooms, []byte("Room.Memberships")) {
 		t.Fatal("expected a local user association and a scalar room key")
 	}
+	config(`,"associations":false`)
+	if err := app.run(t.Context(), args); err != nil {
+		t.Fatal(err)
+	}
+	flat := read("people")
+	if bytes.Contains(flat, []byte("Membership.User")) || !bytes.Contains(flat, []byte("UserID")) {
+		t.Fatal("expected scalar foreign key without an association")
+	}
+	config(`,"associations":false,"through":[{"owner":"users","via":"Memberships","source":"Room"}]`)
+	if err := app.run(t.Context(), args); err == nil || !strings.Contains(err.Error(), "through") {
+		t.Fatalf("expected through conflict, got %v", err)
+	}
+	config("")
+	if err := app.run(t.Context(), args); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := db.ExecContext(t.Context(), "ALTER TABLE rooms ADD COLUMN rating INTEGER"); err != nil {
 		t.Fatal(err)
 	}

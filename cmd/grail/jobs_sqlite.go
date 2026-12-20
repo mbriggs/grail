@@ -56,6 +56,11 @@ func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) 
 	if (op == "jobs:processes" || op == "jobs:queues" || op == "jobs:recurring") && len(args) == 1 {
 		return listSQLiteJobs(ctx, db, op, enc)
 	}
+	return sqliteJobAction(ctx, db, args, enc)
+}
+
+func sqliteJobAction(ctx context.Context, db *sql.DB, args []string, enc *jsontext.Encoder) error {
+	op := args[0]
 	if len(args) < 2 || strings.TrimSpace(args[1]) == "" || strings.HasPrefix(args[1], "-") {
 		return errors.New(sqliteJobsUsage)
 	}

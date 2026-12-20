@@ -154,65 +154,37 @@ func (o *jobOptions) parseQueue(op string, args []string) error {
 }
 
 func (o jobOptions) global(ctx context.Context, db *pgx.Conn, enc *jsontext.Encoder, op string) error {
-	before, size := o.before, o.size
-	if op == "jobs:processes" {
-		rows, err := job.Processes(ctx, db)
-		if err != nil {
-			return err
-		}
-		return json.MarshalEncode(enc, rows)
+	result, err := o.globalResult(ctx, db, op)
+	if err != nil {
+		return err
 	}
-	if op == "jobs:prune-processes" {
-		n, err := job.PruneProcesses(ctx, db, 50)
-		if err != nil {
-			return err
-		}
-		return json.MarshalEncode(enc, n)
-	}
-	if op == "jobs:batches" {
-		page, err := job.Batches(ctx, db, before, 100)
-		if err != nil {
-			return err
-		}
-		return json.MarshalEncode(enc, page)
-	}
-	if op == "jobs:dispatch-all" {
-		n, err := (job.Dispatcher{BatchSize: size}).DispatchNext(ctx, db)
-		if err != nil {
-			return err
-		}
-		return json.MarshalEncode(enc, n)
-	}
-	if op == "jobs:release-blocked" {
-		n, err := job.SweepBlocked(ctx, db, size)
-		if err != nil {
-			return err
-		}
-		return json.MarshalEncode(enc, n)
-	}
-	if op == "jobs:sweep-batches" {
-		n, err := job.SweepBatches(ctx, db, size)
-		if err != nil {
-			return err
-		}
-		return json.MarshalEncode(enc, n)
-	}
-	if op == "jobs:recurring" {
-		tasks, err := job.RecurringTasks(ctx, db)
-		if err != nil {
-			return err
-		}
-		return json.MarshalEncode(enc, tasks)
-	}
-	if op == "jobs:queues" {
-		names, err := job.Queues(ctx, db)
-		if err != nil {
-			return err
-		}
-		return json.MarshalEncode(enc, names)
-	}
-	return errors.New(jobsUsage)
+	return json.MarshalEncode(enc, result)
 }
+
+func (o jobOptions) globalResult(ctx context.Context, db *pgx.Conn, op string) (any, error) {
+	before, size := o.before, o.size
+	switch op {
+	case "jobs:processes":
+		return job.Processes(ctx, db)
+	case "jobs:prune-processes":
+		return job.PruneProcesses(ctx, db, 50)
+	case "jobs:batches":
+		return job.Batches(ctx, db, before, 100)
+	case "jobs:dispatch-all":
+		return (job.Dispatcher{BatchSize: size}).DispatchNext(ctx, db)
+	case "jobs:release-blocked":
+		return job.SweepBlocked(ctx, db, size)
+	case "jobs:sweep-batches":
+		return job.SweepBatches(ctx, db, size)
+	case "jobs:recurring":
+		return job.RecurringTasks(ctx, db)
+	case "jobs:queues":
+		return job.Queues(ctx, db)
+	default:
+		return nil, errors.New(jobsUsage)
+	}
+}
+
 func (o jobOptions) forQueue(ctx context.Context, db *pgx.Conn, enc *jsontext.Encoder, op string) error {
 	size, after, ids := o.size, o.after, o.ids
 	q := job.Admin(o.queue)
@@ -237,20 +209,7 @@ func (o jobOptions) forQueue(ctx context.Context, db *pgx.Conn, enc *jsontext.En
 		}
 		return encodeStats(enc, stats)
 	case "jobs:failures":
-		page, err := q.Failures(ctx, db, after, 100)
-		if err != nil {
-			return err
-		}
-		for _, f := range page {
-			row := struct {
-				ID string
-				job.Failure
-			}{fmt.Sprintf("failure-%d", f.ID), f}
-			if err := json.MarshalEncode(enc, row); err != nil {
-				return err
-			}
-		}
-		return nil
+		return listPostgresFailures(ctx, db, q, after, enc)
 	case "jobs:retry", "jobs:discard":
 		act := q.Retry
 		if op == "jobs:discard" {
@@ -267,9 +226,9 @@ func (o jobOptions) forQueue(ctx context.Context, db *pgx.Conn, enc *jsontext.En
 
 func encodeStats(enc *jsontext.Encoder, stats job.Stats) error {
 	return json.MarshalEncode(enc, struct {
-		job.Stats
 		HumanLatency string
-	}{stats, stats.HumanLatency()})
+		job.Stats
+	}{stats.HumanLatency(), stats})
 }
 
 func clearedCount(enc *jsontext.Encoder, n int64, err error) error {
@@ -277,4 +236,22 @@ func clearedCount(enc *jsontext.Encoder, n int64, err error) error {
 		return fmt.Errorf("cleared %d jobs before failure: %w", n, err)
 	}
 	return json.MarshalEncode(enc, n)
+}
+
+func listPostgresFailures(ctx context.Context, db *pgx.Conn, q job.Admin, after job.FailureID, enc *jsontext.Encoder) error {
+	page, err := q.Failures(ctx, db, after, 100)
+	if err != nil {
+		return err
+	}
+	for _, f := range page {
+		row := struct {
+			job.Failure
+			ID string
+		}{Failure: f, ID: fmt.Sprintf("failure-%d", f.ID)}
+		if err := json.MarshalEncode(enc, row); err != nil {
+			return err
+		}
+	}
+	return nil
+
 }

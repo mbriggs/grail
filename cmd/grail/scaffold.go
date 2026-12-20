@@ -105,15 +105,8 @@ func parseModulePath(data []byte) string {
 func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 	scope := naming.Snake(name)
 	table := inflection.Plural(scope)
-	if len(args) == 0 || !identifier.MatchString(scope) || scope[0] == '_' || inflection.Singular(table) != scope || strings.HasPrefix(table, "join_table_") {
-		return fmt.Errorf("expected a singular resource name and at least one field")
-	}
 	migration := "create_" + table
-	dialect := postgresDDL
-	if sqlite {
-		dialect = sqliteDDL
-	}
-	up, down, err := dialect.columns(migration, args, true)
+	up, down, err := scaffoldMigration(scope, table, args, sqlite)
 	if err != nil {
 		return err
 	}
@@ -395,34 +388,9 @@ func (r *resource) bindFields(args []string, cfg packages) error {
 		if !typed {
 			kind = "string"
 		}
-		switch kind {
-		case "references", "belongs_to":
-			parent := strings.TrimSuffix(col, "_id")
-			relation, err := r.parentRelation(cfg, inflection.Plural(parent))
-			if err != nil {
-				return err
-			}
-			f.Type, f.Binder, f.Parent = "int64", "Integer", relation
-			f.Label = strings.TrimSuffix(f.Label, " id") + " ID"
-			r.References = append(r.References, f)
-		case "text":
-			f.Type, f.Binder = "string", "TextArea"
-		case "string":
-			f.Type, f.Binder = "string", "Text"
-		case "date":
-			r.Dates = true
-			f.Type, f.Binder = "time.Time", "Date"
-		case "boolean":
-			f.Type, f.Binder = "bool", "Checkbox"
-		case "integer":
-			f.Type, f.Binder = "int32", "Integer"
-			if r.SQLite {
-				f.Type = "int64"
-			}
-		default:
-			return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, date, boolean or references", arg)
+		if err := r.addField(f, kind, arg, cfg); err != nil {
+			return err
 		}
-		r.Fields = append(r.Fields, f)
 	}
 	if len(r.Fields) == 0 {
 		return fmt.Errorf("expected an editable field alongside lock_version")
@@ -449,4 +417,48 @@ func (r *resource) parentRelation(cfg packages, table string) (string, error) {
 		r.Parents[alias] = dir
 	}
 	return alias + "." + recordgen.RelationName(table), nil
+}
+
+func scaffoldMigration(scope, table string, args []string, sqlite bool) (string, string, error) {
+	if len(args) == 0 || !identifier.MatchString(scope) || scope[0] == '_' || inflection.Singular(table) != scope || strings.HasPrefix(table, "join_table_") {
+		return "", "", fmt.Errorf("expected a singular resource name and at least one field")
+	}
+	migration := "create_" + table
+	dialect := postgresDDL
+	if sqlite {
+		dialect = sqliteDDL
+	}
+	return dialect.columns(migration, args, true)
+}
+
+func (r *resource) addField(f resourceField, kind, arg string, cfg packages) error {
+	switch kind {
+	case "references", "belongs_to":
+		parent := strings.TrimSuffix(f.Column, "_id")
+		relation, err := r.parentRelation(cfg, inflection.Plural(parent))
+		if err != nil {
+			return err
+		}
+		f.Type, f.Binder, f.Parent = "int64", "Integer", relation
+		f.Label = strings.TrimSuffix(f.Label, " id") + " ID"
+		r.References = append(r.References, f)
+	case "text":
+		f.Type, f.Binder = "string", "TextArea"
+	case "string":
+		f.Type, f.Binder = "string", "Text"
+	case "date":
+		r.Dates = true
+		f.Type, f.Binder = "time.Time", "Date"
+	case "boolean":
+		f.Type, f.Binder = "bool", "Checkbox"
+	case "integer":
+		f.Type, f.Binder = "int32", "Integer"
+		if r.SQLite {
+			f.Type = "int64"
+		}
+	default:
+		return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, date, boolean or references", arg)
+	}
+	r.Fields = append(r.Fields, f)
+	return nil
 }

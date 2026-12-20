@@ -173,3 +173,31 @@ func (*ApplicationController) Label() string { return "shop" }
 		t.Fatal(edit, err)
 	}
 }
+
+func TestAuthenticationPublication(t *testing.T) {
+	for _, lite := range []bool{false, true} {
+		app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
+		if err := os.WriteFile(app.path("go.mod"), []byte("module example.org/shop\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeSkeleton(app.dir, resource{Module: "example.org/shop", SQLite: lite}); err != nil {
+			t.Fatal(err)
+		}
+		args := []string{"g", "authentication"}
+		if lite {
+			app.env["GRAIL_SQLITE_PATH"] = "app.db"
+			args = append(args, "--sqlite")
+		}
+		if err := app.run(t.Context(), args); err != nil {
+			t.Fatal(err)
+		}
+		routes, err := os.ReadFile(app.path("web/routes.go"))
+		if err != nil || !bytes.Contains(routes, []byte("controllers.Authentication(")) {
+			t.Fatal(string(routes), err)
+		}
+		files, err := filepath.Glob(app.path("db/migrate/*create_authentication.sql"))
+		if err != nil || len(files) != 1 {
+			t.Fatal(files, err)
+		}
+	}
+}

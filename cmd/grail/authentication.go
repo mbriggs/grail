@@ -19,27 +19,10 @@ func (c cli) authentication(dir string, args []string) error {
 	if len(args) > 0 && !lite {
 		return errors.New("usage: grail generate authentication [--sqlite]")
 	}
-	cfg, err := c.readPackages()
+	r, err := c.authenticationResource(lite)
 	if err != nil {
 		return err
 	}
-	i, err := cfg.owner("users")
-	if err != nil {
-		return err
-	}
-	j, err := cfg.owner("sessions")
-	if err != nil {
-		return err
-	}
-	if i != j {
-		return errors.New("authentication needs users and sessions in the same records package")
-	}
-	target := cfg.Records[i]
-	module, err := c.applicationModule()
-	if err != nil {
-		return err
-	}
-	r := resource{SQLite: lite, Module: module, Package: target.Package, Domain: filepath.ToSlash(filepath.Dir(target.Output)), Controller: "Sessions", Table: "session"}
 	path := c.path("web/routes.go")
 	src, err := os.ReadFile(path)
 	if err != nil {
@@ -64,6 +47,9 @@ func (c cli) authentication(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
+	return c.publishAuthentication(r, dir, path, routes, lite)
+}
+func (c cli) publishAuthentication(r resource, dir, path string, routes []byte, lite bool) error {
 	dialect := postgresDDL
 	if lite {
 		dialect = sqliteDDL
@@ -128,20 +114,8 @@ func (r resource) bindSession(src []byte) ([]byte, error) {
 		if !ok || fn.Recv != nil || fn.Name.Name != "Routes" || fn.Body == nil || len(fn.Body.List) == 0 {
 			continue
 		}
-		ret, ok := fn.Body.List[len(fn.Body.List)-1].(*ast.ReturnStmt)
-		if !ok || len(ret.Results) != 2 || !isNilResult(ret.Results[1]) {
-			break
-		}
-		call, ok := ret.Results[0].(*ast.CallExpr)
-		if !ok {
-			break
-		}
-		selector, ok := call.Fun.(*ast.SelectorExpr)
-		if !ok || selector.Sel.Name != "Forms" {
-			break
-		}
-		pkg, ok := selector.X.(*ast.Ident)
-		if !ok || pkg.Name != name {
+		selector := formsReturn(fn, name)
+		if selector == nil {
 			break
 		}
 		start, end := fset.PositionFor(selector.Sel.Pos(), false).Offset, fset.PositionFor(selector.Sel.End(), false).Offset
@@ -194,18 +168,8 @@ func sessionConflicts(src *ast.File) error {
 	for _, decl := range src.Decls {
 		switch d := decl.(type) {
 		case *ast.FuncDecl:
-			if d.Recv == nil && src.Name.Name == "controllers" && (d.Name.Name == "requireAuthentication" || d.Name.Name == "Authentication") {
-				return fmt.Errorf("authentication already defines %s", d.Name.Name)
-			}
-			if d.Recv == nil || d.Name.Name != "Filters" && d.Name.Name != "requireAuthentication" {
-				continue
-			}
-			receiver := ast.Unparen(d.Recv.List[0].Type)
-			if ptr, ok := receiver.(*ast.StarExpr); ok {
-				receiver = ast.Unparen(ptr.X)
-			}
-			if id, ok := receiver.(*ast.Ident); ok && id.Name == "ApplicationController" {
-				return fmt.Errorf("ApplicationController already declares %s, merge the session check with your existing filters", d.Name.Name)
+			if err := sessionMethodConflict(src.Name.Name, d); err != nil {
+				return err
 			}
 		case *ast.GenDecl:
 			for _, spec := range d.Specs {
@@ -304,4 +268,65 @@ func declaresApplicationController(file *ast.File) bool {
 		}
 	}
 	return false
+}
+
+func (c cli) authenticationResource(lite bool) (resource, error) {
+	cfg, err := c.readPackages()
+	if err != nil {
+		return resource{}, err
+	}
+	i, err := cfg.owner("users")
+	if err != nil {
+		return resource{}, err
+	}
+	j, err := cfg.owner("sessions")
+	if err != nil {
+		return resource{}, err
+	}
+	if i != j {
+		return resource{}, errors.New("authentication needs users and sessions in the same records package")
+	}
+	target := cfg.Records[i]
+	module, err := c.applicationModule()
+	if err != nil {
+		return resource{}, err
+	}
+	return resource{SQLite: lite, Module: module, Package: target.Package, Domain: filepath.ToSlash(filepath.Dir(target.Output)), Controller: "Sessions", Table: "session"}, nil
+}
+
+func formsReturn(fn *ast.FuncDecl, name string) *ast.SelectorExpr {
+	ret, ok := fn.Body.List[len(fn.Body.List)-1].(*ast.ReturnStmt)
+	if !ok || len(ret.Results) != 2 || !isNilResult(ret.Results[1]) {
+		return nil
+	}
+	call, ok := ret.Results[0].(*ast.CallExpr)
+	if !ok {
+		return nil
+	}
+	selector, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || selector.Sel.Name != "Forms" {
+		return nil
+	}
+	pkg, ok := selector.X.(*ast.Ident)
+	if !ok || pkg.Name != name {
+		return nil
+	}
+	return selector
+}
+
+func sessionMethodConflict(pkg string, d *ast.FuncDecl) error {
+	if d.Recv == nil && pkg == "controllers" && (d.Name.Name == "requireAuthentication" || d.Name.Name == "Authentication") {
+		return fmt.Errorf("authentication already defines %s", d.Name.Name)
+	}
+	if d.Recv == nil || d.Name.Name != "Filters" && d.Name.Name != "requireAuthentication" {
+		return nil
+	}
+	receiver := ast.Unparen(d.Recv.List[0].Type)
+	if ptr, ok := receiver.(*ast.StarExpr); ok {
+		receiver = ast.Unparen(ptr.X)
+	}
+	if id, ok := receiver.(*ast.Ident); ok && id.Name == "ApplicationController" {
+		return fmt.Errorf("ApplicationController already declares %s, merge the session check with your existing filters", d.Name.Name)
+	}
+	return nil
 }

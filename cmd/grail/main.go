@@ -142,17 +142,7 @@ func (c cli) command(ctx context.Context, args []string) error {
 	sqliteDefault := c.getenv("GRAIL_SQLITE_PATH")
 	dir := c.path("db/migrate")
 	if args[0] == "generate" || args[0] == "g" {
-		if slices.Contains(args[1:], "--help") || slices.Contains(args[1:], "-h") {
-			fmt.Println(usage)
-			return nil
-		}
-		if sqliteDefault != "" && len(args) > 1 && (len(args) < 3 || args[2] != "--sqlite") {
-			switch args[1] {
-			case "model", "migration", "scaffold", "install", "authentication":
-				return c.generate(dir, append([]string{args[1], "--sqlite"}, args[2:]...))
-			}
-		}
-		return c.generate(dir, args[1:])
+		return c.generateCommand(dir, sqliteDefault, args[1:])
 	}
 	if strings.HasPrefix(args[0], "jobs:") {
 		if sqliteDefault != "" {
@@ -161,6 +151,20 @@ func (c cli) command(ctx context.Context, args []string) error {
 		return jobs(ctx, c.getenv("DATABASE_URL"), args, os.Stdout)
 	}
 	return c.databaseCommand(ctx, args, sqliteDefault, dir)
+}
+
+func (c cli) generateCommand(dir, sqliteDefault string, args []string) error {
+	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
+		fmt.Println(usage)
+		return nil
+	}
+	if sqliteDefault != "" && len(args) > 0 && (len(args) < 2 || args[1] != "--sqlite") {
+		switch args[0] {
+		case "model", "migration", "scaffold", "install", "authentication":
+			return c.generate(dir, append([]string{args[0], "--sqlite"}, args[1:]...))
+		}
+	}
+	return c.generate(dir, args)
 }
 
 type dbOptions struct {
@@ -318,26 +322,10 @@ func (o *dbOptions) resolveSQLite(ctx context.Context, flags *flag.FlagSet, sqli
 
 func (o dbOptions) execute(ctx context.Context) error {
 	r, op, schema, dump, check, namespace := o.r, o.op, o.path(o.schema), o.dump, o.check, o.namespace
-	var err error
+
 	switch op {
 	case "db:create", "db:drop":
 		return o.database(ctx, r, op)
-	case "db:migrate:reset":
-		if err := o.database(ctx, r, "db:reset"); err != nil {
-			return err
-		}
-		err = r.Migrate(ctx)
-	case "db:setup", "db:reset", "db:prepare":
-		if op == "db:reset" {
-			if err := o.database(ctx, r, op); err != nil {
-				return err
-			}
-		}
-		if r.SQLitePath != "" {
-			err = o.prepareSQLite(ctx, r, schema)
-		} else {
-			err = o.prepare(ctx, r, schema)
-		}
 	case "db:seed":
 		return o.seed(ctx, r)
 	case "db:inspect":
@@ -359,11 +347,39 @@ func (o dbOptions) execute(ctx context.Context) error {
 	case "db:migrate:status", "db:version":
 		return printStatus(ctx, r, op)
 	default:
-		err = o.migrate(ctx)
+		if err := o.applyChanges(ctx, schema); err != nil || !dump {
+			return err
+		}
+		return o.refreshSnapshot(ctx, schema)
 	}
-	if err != nil || !dump {
-		return err
+}
+
+func (o dbOptions) applyChanges(ctx context.Context, schema string) error {
+	r, op := o.r, o.op
+	switch op {
+	case "db:migrate:reset":
+		if err := o.database(ctx, r, "db:reset"); err != nil {
+			return err
+		}
+		return r.Migrate(ctx)
+	case "db:setup", "db:reset", "db:prepare":
+		if op == "db:reset" {
+			if err := o.database(ctx, r, op); err != nil {
+				return err
+			}
+		}
+		if r.SQLitePath != "" {
+			return o.prepareSQLite(ctx, r, schema)
+		} else {
+			return o.prepare(ctx, r, schema)
+		}
+	default:
+		return o.migrate(ctx)
 	}
+}
+
+func (o dbOptions) refreshSnapshot(ctx context.Context, schema string) error {
+	r := o.r
 	initialized, err := r.RefreshSnapshot(ctx, schema)
 	if err != nil {
 		return fmt.Errorf("database updated, snapshot failed: %w", err)
@@ -411,13 +427,7 @@ func (o dbOptions) migrate(ctx context.Context) error {
 		}
 		return r.To(ctx, v)
 	case "db:migrate:up", "db:migrate:down":
-		if v == 0 {
-			return errors.New("a positive --version is required")
-		}
-		if op == "db:migrate:up" {
-			return r.Up(ctx, v)
-		}
-		return r.Down(ctx, v)
+		return o.migrateOne(ctx, v)
 	case "db:rollback":
 		return r.Rollback(ctx, steps)
 	case "db:forward":
@@ -437,4 +447,15 @@ func (c cli) refreshRecords(ctx context.Context, r migrate.Runner) error {
 		return c.sqliteRecords(ctx, r.SQLitePath, "db:generate", false)
 	}
 	return c.records(ctx, r.URL, false)
+}
+
+func (o dbOptions) migrateOne(ctx context.Context, v migrate.Version) error {
+	if v == 0 {
+		return errors.New("a positive --version is required")
+	}
+	if o.op == "db:migrate:up" {
+		return o.r.Up(ctx, v)
+	}
+	return o.r.Down(ctx, v)
+
 }

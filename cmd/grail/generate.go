@@ -58,20 +58,13 @@ func (c cli) generate(dir string, args []string) error {
 		return installMigrations(dir, args[1:])
 	}
 	if args[0] == "revert" {
-		var versions []migrate.Version
-		for _, arg := range args[1:] {
-			v, err := migrate.ParseVersion(arg)
-			if err != nil {
-				return err
-			}
-			versions = append(versions, v)
-		}
-		path, err := migrate.Revert(dir, versions...)
-		if err == nil {
-			fmt.Println(path)
-		}
-		return err
+		return revertMigrations(dir, args[1:])
+
 	}
+	return c.generateMigration(dir, args)
+}
+
+func (c cli) generateMigration(dir string, args []string) error {
 	dialect := postgresDDL
 	sqlite := args[1] == "--sqlite"
 	if sqlite {
@@ -175,6 +168,10 @@ func (d ddl) columns(name string, fields []string, required bool) (string, strin
 	if !identifier.MatchString(table) {
 		return "", "", fmt.Errorf("invalid table %q", table)
 	}
+	return d.tableChanges(table, fields, required, create, join, remove)
+}
+
+func (d ddl) tableChanges(table string, fields []string, required, create, join, remove bool) (string, string, error) {
 	var columns, up, down, indexes, dropIndexes []string
 	seen := map[string]bool{}
 	if create && !join {
@@ -186,7 +183,7 @@ func (d ddl) columns(name string, fields []string, required bool) (string, strin
 		if err != nil {
 			return "", "", err
 		}
-		if typ == "" || !identifier.MatchString(col) || seen[col] {
+		if !validColumn(col, typ, seen) {
 			return "", "", fmt.Errorf("invalid or duplicate field %q", field)
 		}
 		seen[col] = true
@@ -200,29 +197,17 @@ func (d ddl) columns(name string, fields []string, required bool) (string, strin
 		if idx == "" {
 			continue
 		}
-		unique := ""
-		switch idx {
-		case "uniq":
-			unique = "UNIQUE "
-		case "index":
-		default:
-			return "", "", fmt.Errorf("invalid index %q", idx)
-		}
-		index := "index_" + table + "_on_" + col
-		if len(index) > 63 {
-			return "", "", fmt.Errorf("index name too long: %s", index)
+		index, statement, err := indexStatement(table, col, idx)
+		if err != nil {
+			return "", "", err
 		}
 		if d.dropIndexBeforeColumn && !create {
 			dropIndexes = append(dropIndexes, "DROP INDEX "+quote(index)+";")
 		}
-		indexes = append(indexes, "CREATE "+unique+"INDEX "+quote(index)+" ON "+quote(table)+" ("+quote(col)+");")
+		indexes = append(indexes, statement)
 	}
 	if create {
-		if join {
-			columns = append(columns, "PRIMARY KEY ("+quote(strings.Split(fields[0], ":")[0]+"_id")+", "+quote(strings.Split(fields[1], ":")[0]+"_id")+")")
-		} else {
-			columns = append(columns, "created_at "+d.timestamp+" NOT NULL", "updated_at "+d.timestamp+" NOT NULL")
-		}
+		columns = d.finishColumns(columns, fields, join)
 		up = []string{"CREATE TABLE " + quote(table) + " (\n    " + strings.Join(columns, ",\n    ") + "\n);"}
 		down = []string{"DROP TABLE " + quote(table) + ";"}
 	}
@@ -262,4 +247,49 @@ func (d ddl) columnType(field string, required bool) (string, string, string, er
 		}
 	}
 	return col, typ, idx, nil
+}
+
+func indexStatement(table, col, idx string) (string, string, error) {
+	unique := ""
+	switch idx {
+	case "uniq":
+		unique = "UNIQUE "
+	case "index":
+	default:
+		return "", "", fmt.Errorf("invalid index %q", idx)
+	}
+	index := "index_" + table + "_on_" + col
+	if len(index) > 63 {
+		return "", "", fmt.Errorf("index name too long: %s", index)
+	}
+	return index, "CREATE " + unique + "INDEX " + quote(index) + " ON " + quote(table) + " (" + quote(col) + ");", nil
+}
+
+func (d ddl) finishColumns(columns, fields []string, join bool) []string {
+	if join {
+		columns = append(columns, "PRIMARY KEY ("+quote(strings.Split(fields[0], ":")[0]+"_id")+", "+quote(strings.Split(fields[1], ":")[0]+"_id")+")")
+	} else {
+		columns = append(columns, "created_at "+d.timestamp+" NOT NULL", "updated_at "+d.timestamp+" NOT NULL")
+	}
+	return columns
+}
+
+func revertMigrations(dir string, args []string) error {
+	var versions []migrate.Version
+	for _, arg := range args {
+		v, err := migrate.ParseVersion(arg)
+		if err != nil {
+			return err
+		}
+		versions = append(versions, v)
+	}
+	path, err := migrate.Revert(dir, versions...)
+	if err == nil {
+		fmt.Println(path)
+	}
+	return err
+}
+
+func validColumn(name, typ string, seen map[string]bool) bool {
+	return typ != "" && identifier.MatchString(name) && !seen[name]
 }

@@ -80,6 +80,10 @@ func (c cli) newApp(ctx context.Context, args []string) error {
 		return fmt.Errorf("invalid application module %q", *module)
 	}
 
+	return c.createApp(ctx, target, *module, *source, *sqlite)
+}
+
+func (c cli) createApp(ctx context.Context, target, module, source string, sqlite bool) error {
 	parent := filepath.Dir(target)
 	if err := os.MkdirAll(parent, 0755); err != nil {
 		return err
@@ -89,10 +93,10 @@ func (c cli) newApp(ctx context.Context, args []string) error {
 		return err
 	}
 	defer os.RemoveAll(stage)
-	if err := writeGoMod(stage, *module, *source); err != nil {
+	if err := writeGoMod(stage, module, source); err != nil {
 		return err
 	}
-	if err := writeSkeleton(stage, resource{Module: *module, SQLite: *sqlite}); err != nil {
+	if err := writeSkeleton(stage, resource{Module: module, SQLite: sqlite}); err != nil {
 		return err
 	}
 	if err := c.tidyModule(ctx, stage); err != nil {
@@ -108,7 +112,7 @@ func (c cli) newApp(ctx context.Context, args []string) error {
 		return err
 	}
 	fmt.Printf("Created %s\n", target)
-	if !*sqlite {
+	if !sqlite {
 		fmt.Println("Set DATABASE_URL to a dedicated PostgreSQL database.")
 	}
 	fmt.Println("From the application directory run bin/grail db:prepare and bin/grail server.")

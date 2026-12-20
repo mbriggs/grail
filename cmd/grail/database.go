@@ -38,7 +38,11 @@ func (c cli) database(ctx context.Context, r migrate.Runner, op string) error {
 			return nil
 		}
 	}
-	_, err = admin.Exec(ctx, "CREATE DATABASE "+quote(name))
+	return createDatabase(ctx, admin, name)
+}
+
+func createDatabase(ctx context.Context, admin *pgx.Conn, name string) error {
+	_, err := admin.Exec(ctx, "CREATE DATABASE "+quote(name))
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "42P04" {
 		return nil
@@ -78,6 +82,10 @@ func checkDrop(ctx context.Context, r migrate.Runner) error {
 		return err
 	}
 	defer conn.Close(context.Background())
+	return checkDropEnvironment(ctx, conn, r.Environment)
+}
+
+func checkDropEnvironment(ctx context.Context, conn *pgx.Conn, environment string) error {
 	var exists bool
 	if err := conn.QueryRow(ctx, "SELECT to_regclass('public.grail_metadata') IS NOT NULL").Scan(&exists); err != nil {
 		return err
@@ -94,15 +102,15 @@ func checkDrop(ctx context.Context, r migrate.Runner) error {
 		return nil
 	}
 	var stored string
-	err = conn.QueryRow(ctx, "SELECT value FROM public.grail_metadata WHERE key='environment'").Scan(&stored)
+	err := conn.QueryRow(ctx, "SELECT value FROM public.grail_metadata WHERE key='environment'").Scan(&stored)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return errors.New("database has no Grail environment metadata")
 	}
 	if err != nil {
 		return err
 	}
-	if stored != r.Environment {
-		return fmt.Errorf("cannot drop %q database from %q", stored, r.Environment)
+	if stored != environment {
+		return fmt.Errorf("cannot drop %q database from %q", stored, environment)
 	}
 	return nil
 }
