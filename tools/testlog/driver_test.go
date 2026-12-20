@@ -9,6 +9,23 @@ import (
 // Check the transitive graph. An adapter can import a driver indirectly
 // through a policy package without tripping a direct import rule.
 func TestDriverDependencies(t *testing.T) {
+	t.Run("query-descriptions", func(t *testing.T) {
+		// SQLite statement inspection uses the driver's libc bindings. Only
+		// the generator command needs them, even indirectly. Go list excludes
+		// test imports, so the database-backed generator tests still run.
+		const callers = `{{range .Deps}}{{if eq . "github.com/mbriggs/grail/internal/querydescribe"}}{{$.ImportPath}}{{end}}{{end}}`
+		cmd := exec.CommandContext(t.Context(), "go", "list", "-f", callers, "github.com/mbriggs/grail/...")
+		cmd.Dir = "../.."
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+		for path := range strings.FieldsSeq(string(out)) {
+			if path != "github.com/mbriggs/grail/cmd/grail" {
+				t.Errorf("%s depends on internal/querydescribe outside the CLI", path)
+			}
+		}
+	})
 	for _, tc := range []struct {
 		name, excluded string
 		args           []string
