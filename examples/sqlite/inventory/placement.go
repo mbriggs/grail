@@ -5,6 +5,7 @@ import (
 	"database/sql"
 
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
 )
 
 // PlacementFor opens a warehouse slot for editing. Only an unassigned
@@ -14,7 +15,7 @@ func (w Warehouse) PlacementFor(ctx context.Context, db sqlite.DB, productID int
 	if err == nil {
 		return *found, nil
 	}
-	if err != sql.ErrNoRows {
+	if !report.IsOnly(err, sql.ErrNoRows) {
 		return Placement{}, err
 	}
 	row := Placements.New()

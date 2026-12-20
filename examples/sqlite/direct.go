@@ -112,11 +112,15 @@ func (e photoEditor) form(w http.ResponseWriter, r *http.Request) {
 			label = row.Filename
 		}
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	photoForm.Execute(w, struct {
-		Token, Current, Preview, Label string
-		Product                        inventory.Product
-	}{Product: *product, Token: web.Token(r), Current: current, Preview: preview, Label: label})
+	if sendErr := web.Send(r.Context(), w, func(out http.ResponseWriter) error {
+		out.Header().Set("Content-Type", "text/html; charset=utf-8")
+		return photoForm.Execute(out, struct {
+			Token, Current, Preview, Label string
+			Product                        inventory.Product
+		}{Product: *product, Token: web.Token(r), Current: current, Preview: preview, Label: label})
+	}); sendErr != nil {
+		web.Failure(w, r, sendErr)
+	}
 }
 
 func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {

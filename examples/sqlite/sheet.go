@@ -10,6 +10,7 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
 )
 
 // LabelSheet prints labels in the requested order. Repeat a product ID for
@@ -90,6 +91,8 @@ func labelSheet(shop *sql.DB, labels cache.Store, keys *cache.Keyring) http.Hand
 		page.WriteString("</ol>")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		page.WriteTo(w)
+		if _, writeErr := page.WriteTo(w); writeErr != nil {
+			report.Send(ctx, writeErr, report.Options{Source: "inventory.labels", Unhandled: true})
+		}
 	})
 }

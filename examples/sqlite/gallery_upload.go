@@ -15,6 +15,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
@@ -88,7 +89,9 @@ func (g Gallery) UploadForm(secret []byte, authorize func(*http.Request, int64) 
 	mux.Handle("GET /photos/{token}", g.Photos)
 	mux.HandleFunc("GET /assets/gallery.js", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/javascript")
-		w.Write(galleryScript)
+		if _, writeErr := w.Write(galleryScript); writeErr != nil {
+			report.Send(r.Context(), writeErr, report.Options{Source: "gallery.script", Unhandled: true})
+		}
 	})
 	return mux, nil
 }

@@ -56,21 +56,22 @@ func (g Gallery) Form(w http.ResponseWriter, r *http.Request) {
 }
 
 func (g Gallery) showForm(w http.ResponseWriter, r *http.Request, id int64) error {
-	row, err := inventory.Products.Find(r.Context(), g.DB, id)
+	ctx := r.Context()
+	row, err := inventory.Products.Find(ctx, g.DB, id)
 	if err != nil {
 		return err
 	}
-	return web.Send(r.Context(), w, func(out http.ResponseWriter) error {
+	return web.Send(ctx, w, func(out http.ResponseWriter) error {
 		out.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if r.URL.Query().Get("preview") == "1" {
-			content, err := g.Render(r.Context(), row.Gallery)
+			content, err := g.Render(ctx, row.Gallery)
 			if err != nil {
 				return err
 			}
 			_, err = out.Write([]byte("<!doctype html><meta charset=utf-8><article>" + string(content.HTML) + "</article>"))
 			return err
 		}
-		editor, err := g.Edit(r.Context(), row.Gallery)
+		editor, err := g.Edit(ctx, row.Gallery)
 		if err != nil {
 			return err
 		}
@@ -86,8 +87,7 @@ func (g Gallery) submit(w http.ResponseWriter, r *http.Request, id int64) error 
 	version, vErr := params.Scalar[int64](r.PostForm["version"])
 	body, bErr := web.ParamText(r, "gallery")
 	if vErr != nil || version < 0 || bErr != nil {
-		http.Error(w, "Invalid gallery submission.", 400)
-		return nil
+		return web.Send(r.Context(), w, web.RenderText("Invalid gallery submission.\n", http.StatusBadRequest))
 	}
 	err := g.Save(r.Context(), id, version, body)
 	switch {

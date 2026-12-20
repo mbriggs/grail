@@ -131,7 +131,9 @@ func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.WriteHeader(status)
-	w.Write(out)
+	if _, writeErr := w.Write(out); writeErr != nil {
+		report.Send(ctx, writeErr, report.Options{Source: "stock.locations", Unhandled: true})
+	}
 }
 
 func (page *locationPage) load(ctx context.Context, db sqlite.DB, id int64) (inventory.Product, error) {
