@@ -6,27 +6,30 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 // Backup writes a consistent copy of the main database, including committed
 // WAL changes, to a new file in a private directory. It returns an error
 // matching os.ErrExist if the destination or its SQLite sidecars exist.
 // Keep the destination unused until Backup returns. Hard links are required.
+// A temporary file cleanup error can follow successful publication.
 // SQLite's VACUUM INTO can renumber implicit rowids. Use explicit INTEGER
 // PRIMARY KEY columns for durable row identities.
-func Backup(ctx context.Context, db *sql.DB, path string) error {
+func Backup(ctx context.Context, db *sql.DB, path string) (failure error) {
 	target, err := filepath.Abs(path)
 	if err != nil {
 		return err
 	}
-	if err := checkBackupPath(target); err != nil {
+	if err = checkBackupPath(target); err != nil {
 		return err
 	}
 	file, err := os.CreateTemp(filepath.Dir(target), ".grail-backup-*")
 	if err != nil {
 		return err
 	}
-	defer os.Remove(file.Name())
+	defer func() { errtree.Append(&failure, os.Remove(file.Name())) }()
 	if err := file.Close(); err != nil {
 		return err
 	}

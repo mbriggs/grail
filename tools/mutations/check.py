@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Each replacement must match once. A compile failure, skip or unrelated failure
 # is never evidence that the regression was detected.
 CASES = [
+    ("record/sqlite/backup.go", "TestBackupFaults", "errtree.Append(&failure, os.Remove", "errtree.Append(new(error), os.Remove", "lost backup failure or cleanup cause"),
     ("internal/testdb/postgres.go", "TestAdvisoryCleanup", "unlockErr == nil && !unlocked", "unlockErr != nil && !unlocked", "missing unlock was hidden"),
     ("internal/testdb/postgres.go", "TestMigrationKeyWrites", "if n != len(part) {", "if n > len(part) {", "produced a partial migration key"),
     ("job/admin_postgres.go", "TestDispatchShutdown", "errtree.Only(err, context.Canceled)", "(errtree.Only(err, context.Canceled) || errors.Is(err, context.Canceled))", "events [], want [dispatch_scheduled]"),

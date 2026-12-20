@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/sqlitefile"
 )
 
@@ -28,7 +29,7 @@ func OpenWithBackgroundCheckpoints(ctx context.Context, path string) (*sql.DB, e
 	return openPool(ctx, path, true)
 }
 
-func openPool(ctx context.Context, path string, background bool) (*sql.DB, error) {
+func openPool(ctx context.Context, path string, background bool) (_ *sql.DB, failure error) {
 	dsn, err := sqlitefile.ApplicationDSN(path, background)
 	if err != nil {
 		return nil, err
@@ -37,14 +38,19 @@ func openPool(ctx context.Context, path string, background bool) (*sql.DB, error
 	if err != nil {
 		return nil, err
 	}
+	// Once the checkpointer starts, closing the application pool also
+	// stops the worker and closes its maintenance connection.
+	defer func() {
+		if failure != nil {
+			errtree.Append(&failure, db.Close())
+		}
+	}()
 	db.SetMaxOpenConns(1)
 	var mode string
 	if err := db.QueryRowContext(ctx, "PRAGMA journal_mode").Scan(&mode); err != nil {
-		db.Close()
 		return nil, err
 	}
 	if mode != "wal" {
-		db.Close()
 		return nil, errors.New("sqlite: WAL unavailable")
 	}
 	if !background {
@@ -55,7 +61,6 @@ func openPool(ctx context.Context, path string, background bool) (*sql.DB, error
 	db.SetMaxOpenConns(1)
 	go c.run()
 	if err := db.PingContext(ctx); err != nil {
-		db.Close()
 		return nil, err
 	}
 	return db, nil

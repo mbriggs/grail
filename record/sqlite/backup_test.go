@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 
 	"github.com/mbriggs/grail/internal/testcases"
@@ -52,20 +53,65 @@ func TestBackupPublication(t *testing.T) {
 	}
 }
 
-// Open the real source after Backup has checked the destination. Place
-// the old WAL beside the target at exactly that point, without a timer.
+// The database pool connects after Backup has created its temporary file.
+// Change the directory at exactly that point, without a timer.
 type backupConnector struct {
-	base           driver.Driver
-	source, target string
-	wal            []byte
+	base   driver.Driver
+	before func() error
+	source string
 }
 
 func (c backupConnector) Driver() driver.Driver { return c.base }
 func (c backupConnector) Connect(context.Context) (driver.Conn, error) {
-	if err := os.WriteFile(c.target+"-wal", c.wal, 0600); err != nil {
+	if err := c.before(); err != nil {
 		return nil, err
 	}
 	return c.base.Open(c.source)
+}
+
+func TestBackupFaults(t *testing.T) {
+	source, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer testcases.Close(t, source)
+	for _, fault := range []error{syscall.ENOSPC, syscall.EACCES} {
+		t.Run(fault.Error(), func(t *testing.T) {
+			dir := t.TempDir()
+			root, openErr := os.OpenRoot(dir)
+			if openErr != nil {
+				t.Fatal(openErr)
+			}
+			defer testcases.Close(t, root)
+			target := filepath.Join(dir, "backup.db")
+			failing := sql.OpenDB(backupConnector{base: source.Driver(), source: ":memory:", before: func() error {
+				files, listErr := os.ReadDir(dir)
+				if listErr != nil || len(files) != 1 {
+					return errors.New("missing backup staging file")
+				}
+				name := files[0].Name()
+				if errors.Is(fault, syscall.ENOSPC) {
+					if writeErr := root.WriteFile(name, []byte("partial"), 0600); writeErr != nil {
+						return writeErr
+					}
+				} else if removeErr := root.Remove(name); removeErr != nil {
+					return removeErr
+				}
+				return fault
+			}})
+			defer testcases.Close(t, failing)
+			backupErr := Backup(t.Context(), failing, target)
+			if !errors.Is(backupErr, fault) || errors.Is(backupErr, os.ErrNotExist) != errors.Is(fault, syscall.EACCES) {
+				t.Fatalf("lost backup failure or cleanup cause: %v", backupErr)
+			}
+			if files, listErr := os.ReadDir(dir); listErr != nil || len(files) != 0 {
+				t.Fatal("partial backup survived", files, listErr)
+			}
+			if retryErr := Backup(t.Context(), source, target); retryErr != nil {
+				t.Fatal("retry after interrupted backup", retryErr)
+			}
+		})
+	}
 }
 
 // A previous database can leave a valid WAL behind even when its main
@@ -92,17 +138,25 @@ func TestBackupStaleWAL(t *testing.T) {
 	}
 	source := db("source.db", "current")
 	db("previous.db", "previous")
-	wal, err := os.ReadFile(filepath.Join(dir, "previous.db-wal"))
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer testcases.Close(t, root)
+	wal, err := root.ReadFile("previous.db-wal")
 	if err != nil || len(wal) == 0 {
 		t.Fatal("missing WAL", err)
 	}
 	target := filepath.Join(dir, "backup.db")
-	reader := sql.OpenDB(backupConnector{source.Driver(), filepath.Join(dir, "source.db"), target, wal})
+	reader := sql.OpenDB(backupConnector{
+		base: source.Driver(), source: filepath.Join(dir, "source.db"),
+		before: func() error { return root.WriteFile("backup.db-wal", wal, 0600) },
+	})
 	defer testcases.Close(t, reader)
 	if backupErr := Backup(ctx, reader, target); !errors.Is(backupErr, os.ErrExist) {
 		t.Fatalf("published beside a stale WAL: %v", backupErr)
 	}
-	got, err := os.ReadFile(target + "-wal")
+	got, err := root.ReadFile("backup.db-wal")
 	if err != nil || !bytes.Equal(got, wal) {
 		t.Fatal("previous WAL changed", err)
 	}
