@@ -2,7 +2,6 @@ package richtext
 
 import (
 	"context"
-	"os/exec"
 	"testing"
 	"time"
 
@@ -14,7 +13,7 @@ func TestBrowserTreeRepair(t *testing.T) {
 	shown, edit := repairedList(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "node", "testdata/repair.mjs", string(shown.HTML), string(edit.HTML))
+	cmd := testcases.Node(ctx, "testdata/repair.mjs", string(shown.HTML), string(edit.HTML))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)

@@ -1,11 +1,10 @@
 import assert from "node:assert/strict"
 import {readFileSync, writeFileSync} from "node:fs"
-import {createRequire} from "node:module"
+import {launchBrowser} from "../../internal/testcases/browser.mjs"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 const file = "web/views/catalog/show.html.grail"
 const original = readFileSync(file, "utf8")
-const browser = await chromium.launch({channel:process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launchBrowser()
 try {
   const page = await browser.newPage()
   async function edit(title, expected) {

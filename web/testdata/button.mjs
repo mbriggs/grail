@@ -1,17 +1,21 @@
 import assert from "node:assert/strict"
-import {createRequire} from "node:module"
+import {launchBrowser} from "../../internal/testcases/browser.mjs"
 
-const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
-const browser = await chromium.launch({channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
+const browser = await launchBrowser()
 try {
   const [base, ...rejected] = process.argv.slice(2)
-  const page = await browser.newPage({extraHTTPHeaders: {
+  const page = await browser.newPage({ignoreHTTPSErrors: true, extraHTTPHeaders: {
     "X-Forwarded-Host": "shop.test", "X-Forwarded-Proto": "https", "X-Forwarded-For": "192.0.2.10"
   }})
   await page.route("**/*", route => new URL(route.request().url()).origin === base ? route.continue() : route.abort())
   const path = "/rooms/1/messages/2/boosts/3?from=%2Froom&n=1"
   const list = base + "/?to=" + encodeURIComponent(path)
   await page.goto(list)
+  const [cookie] = await page.context().cookies(base)
+  assert.equal(cookie.name, "__Host-grail_csrf")
+  assert.equal(cookie.secure, true)
+  assert.equal(cookie.httpOnly, true)
+  assert.equal(cookie.sameSite, "Lax")
   for (const target of rejected) {
     const result = await page.evaluate(async url => {
       const response = await fetch(url)

@@ -124,7 +124,9 @@ func TestBrowserBoostButton(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(handler)
+	// The proxy advertises HTTPS. Serve the browser over TLS too so it can
+	// return the Secure, host-only CSRF cookie on every engine.
+	server := httptest.NewTLSServer(handler)
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
