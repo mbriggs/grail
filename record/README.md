@@ -279,7 +279,8 @@ literal defaults get a fresh pointer on every call. A plain struct literal
 uses Go zero values for omitted fields.
 
 For a keyed table, start with `New` or load a full record. Keep the row
-returned by `Save` for the next edit.
+returned by `Save` for the next edit. The [shop exercise](../examples/guides/web/content/records.md)
+shows how to rename a product while a second clerk updates stock.
 
 ```go
 draft := inventory.Products.New()
@@ -292,17 +293,20 @@ product.InventoryCount = 10
 product, err = inventory.Products.Save(ctx, db, product)
 ```
 
-A draft inserts. A loaded row updates only changed writable attributes,
-using the original key and any managed lock version. A struct literal
-has no revision and Save returns an error. Use typed `Create` assignments
-for precise insert intent, including an explicit zero over a computed
-default. See [revisions and partial writes](../docs/archive/ACTIVE_RECORD.md#pending-and-saved-changes).
+`Products.IsNew(draft)` stays true after the insert. Saving it again
+requests another insert. `Products.IsPersisted(product)` recognizes a row
+from a full read or write. Neither method checks the database. Both
+return false for a struct literal, which `Save` rejects.
+
+For a loaded row, `Products.Changes(product).Changed(Products.Name)`
+compares the name with its value when loaded. `Save` writes changed
+fields using the original key and any managed lock version. Use typed
+`Create` assignments for precise insert intent, including an explicit
+zero over a computed default.
 
 ## Writes
 
-Generated operations live on the table handle. See the
-[migration guide](../docs/archive/ACTIVE_RECORD.md#what-changes-for-applications) when
-updating an application that calls the older package functions.
+Use the table handle to specify exactly which columns to write.
 
 ```go
 post, err := Posts.Create(ctx, tx,

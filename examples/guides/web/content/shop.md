@@ -41,7 +41,7 @@ bin/grail db:prepare
 go test ./...
 ```
 
-Preparation applies the SQL to `db/development.sqlite3` and reads the resulting schema to generate `domain/records.gen.go`. The test uses a separate temporary database. Look for a passing result for `example.com/shop/web`.
+Preparation applies the SQL to `db/development.sqlite3` and reads the resulting schema to generate `domain/records.gen.go`. That file gives you the `Product` type and the methods to [save a record](/guides/records). The test uses a separate temporary database. Look for a passing result for `example.com/shop/web`.
 
 ## Enter your first delivery {#first-delivery}
 

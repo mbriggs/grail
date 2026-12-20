@@ -210,6 +210,8 @@ export async function readSite(browser, origin) {
     ["web request","routing#member"], ["web.Controller","routing#member"],
     ["webtest.Session","testing#guest"], ["webtest.AssertRedirect","testing#guest"],
     ["request test","testing#guest"], ["request tests","testing#guest"],
+    ["save a record","records"], ["IsPersisted","records#draft"],
+    ["lost update","records#overwrite"],
     ["background jobs","restocks#install"], ["login","authentication#install"], ["routes","routing#map"],
     ["password reset","password-reset"], ["cache","cache"], ["json","partial-updates"],
     ["rollback","reviews#rollback"], ["SQL","review-report#generate"], ["CSRF","testing#handler"],

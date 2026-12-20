@@ -201,6 +201,7 @@ async function tutorial(page) {
       await checkRates(page,origin)
     },app,env)
   }
+  checkProductEdits()
   checkReviews()
   checkStockView()
   const [batch,runBatch,imports,open]=chapter("transactions",4)
@@ -327,6 +328,24 @@ async function tutorial(page) {
   checkCompactRecords()
   await checkRecovery(page,serve,password)
   await checkStockChannel(page,serve,password)
+}
+
+function checkProductEdits() {
+  const [initial,command,edit,update,form,openPG]=chapter("records",6)
+  const path="domain/records_test.go"
+  const save="updated, err := p.Save(ctx, db, edit)"
+  const stale=/got "Enamel mug" with 5 in stock/
+  for (const app of shops) {
+    const first=shopTest(app,initial,openPG)
+    checkTestEdit(app,path,[first,command],s=>s.replace("draft := p.New()","draft := Product{}"),/cannot save untracked Product/)
+    const source=first.replace("if _, err := p.Destroy",edit+"\nif _, err := p.Destroy")
+    const write=body=>source.replace(save,body)
+    checkTestEdit(app,path,[source,command],()=>write(update),stale)
+    const rename=write(update.replace(/.*p\.InventoryCount\.Set\(edit\.InventoryCount\).*/, ""))
+    checkTestEdit(app,path,[rename,command],()=>write(form),stale)
+    writeFileSync(join(app,path),source)
+    run(app,command,shopEnv(app))
+  }
 }
 
 function checkCompactController(app) {

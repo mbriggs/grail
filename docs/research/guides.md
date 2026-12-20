@@ -298,7 +298,7 @@ all 21 measured Guides functions had coverage. The highest CRAP score
 was 14.7 against a ceiling of 15. Adding a cookie only on revalidation
 of `syntax.js` failed TestPublishedPages.
 
-Chromium, WebKit and Firefox checked 50 pages, including themes with
+At `38d2ac52`, Chromium, WebKit and Firefox checked 50 pages, including themes with
 scripts disabled. Chromium ran axe-core in light desktop and dark mobile
 layouts. At 125% text size, a 761-pixel window exposed a navigation
 overflow. The regression checks the header bounds. At 360 pixels,
@@ -400,6 +400,23 @@ Go 1.27.5 with two CPUs rebuilt in 1.65 s versus 1.72 s median. Both test
 binaries were 35,279,090 bytes. The HTTP and HTTPS tests caught a shared
 jar, lost original cookies and a changed origin. The guest exercise
 caught a signed-in reader and a request carrying the author’s form token.
+
+## Saving one record
+
+Rails’ Active Record Basics walks through creation, retrieval, updates
+and deletion. Its `Dirty#attribute_names_for_partial_updates` chooses
+the changed columns. A live comparison with Rails `72fd525d9c` on both
+engines retained seven mugs when the first clerk saved only a new name.
+Rails’ object still held five until reload. Grail’s returned row held
+seven immediately. Rails marks the destroyed object. Grail leaves Go
+values alone, so the [exercise](../../examples/guides/web/content/records.md)
+checks the deletion with a fresh lookup.
+
+The test rejected an untracked literal. Setting both fields and submitting
+the original full form each restored five. The name-only assignment and
+the partial save preserved seven. A PostgreSQL reader confirmed all four
+counts with separate SQL reads. Their trial moved the PostgreSQL setup
+link to the start and made the required database privilege explicit.
 
 ## Application layout and routing
 

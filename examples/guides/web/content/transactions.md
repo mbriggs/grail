@@ -119,7 +119,7 @@ db := testdb.Postgres(t, os.Getenv("GRAIL_APP_TEST_URL"), database.Migrations)
 
 ## Catch an edit from an old page {#stale}
 
-Open the same edit page twice. Save a new count in the first tab. In the second, change only the name and submit. The original shop also posts the old count. A transaction around each save cannot protect the time a seller spends reading the page.
+Open the same edit page twice. Save a new count in the first tab. In the second, change only the name and submit. The original shop also posts the old count. [Reproduce the lost update](/guides/records#form) in a test. A transaction around each save cannot protect the time a seller spends reading the page.
 
 When generating a new scaffold for shared editing, include `lock_version:integer` alongside the editable fields. The generated form carries the revision. The write compares it with the current row inside the transaction. A stale submission gets 409. Ask the seller to review the latest values before trying again. Automatically resubmitting with the latest revision can silently overwrite a colleague's change.
 

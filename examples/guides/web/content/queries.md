@@ -4,7 +4,7 @@ The packing team wants to see the products closest to selling out. The nightly e
 
 ## Follow the index {#index}
 
-In the [shop](/guides/shop), open the products controller and find the body of `Index`. The scaffold orders rows by ID so the first product stays first between requests.
+In the [shop](/guides/shop), open the products controller and find the body of `Index`. The scaffold orders rows by ID so the first product stays first between requests. Each result is a [product you can edit](/guides/records#changes).
 
 ```go
 return domain.Products.Order(domain.Products.ID.Asc()).All(ctx, c.DB)
