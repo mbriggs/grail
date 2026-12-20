@@ -17,6 +17,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
+	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 	"golang.org/x/net/html"
 )
@@ -240,6 +241,21 @@ func TestGuideSummary(t *testing.T) {
 	doc, err = readGuide([]byte("# A form\n\nUse a label.\n\n## Fields {#fields}\n\n<label>Name</label> and `<label>`."))
 	if err != nil || strings.Contains(string(doc.HTML), "<label>") || !strings.Contains(string(doc.HTML), "<code>&lt;label&gt;</code>") {
 		t.Fatalf("raw tags must stay out of the page and code examples must stay literal: %s, %v", doc.HTML, err)
+	}
+}
+
+func TestBrowserReading(t *testing.T) {
+	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
+	t.Setenv("GRAIL_RELOAD_VIEWS", "0")
+	site, err := Routes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(web.WithHealth(site))
+	defer server.Close()
+	cmd := testcases.Node(t.Context(), "testdata/read.mjs", server.URL)
+	if out, runErr := cmd.CombinedOutput(); runErr != nil {
+		t.Fatalf("%v\n%s", runErr, out)
 	}
 }
 

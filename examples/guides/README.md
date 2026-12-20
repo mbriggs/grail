@@ -18,16 +18,41 @@ editing Markdown, templates or assets. Restart after changing Go.
 4. Give each fenced example a check in [the walkthrough](web/testdata/tutorial.mjs).
    Use `chapter(slug, count)` to read the rendered blocks in order.
    The walkthrough rejects an untested chapter or a changed block count.
-5. Run `go test ./...`. For the browser walkthrough, set `GRAIL_PLAYWRIGHT`
-   to the installed Playwright module path and run
-   `go test -count=1 -v ./web -run '^TestBrowserTutorial$'`. Supply
-   `GRAIL_TEST_URL` for a dedicated PostgreSQL test server with database
-   creation rights to exercise the second backend. The test runs the
-   tutorial's shell blocks. Review changes to them like any executable code.
-   Set `GRAIL_AXE` to the absolute path to axe-core 4.10.3's `axe.min.js`
-   for the same light and dark accessibility checks as CI.
-   Set `GRAIL_RAILS_ROOT` to a Rails checkout to exercise its JavaScript
-   client alongside the shop's native WebSocket example.
+5. Run `go test -timeout=20m ./...` to check the catalog,
+   package directory, links and anchors. Then check the rendered pages.
+
+## Check the pages
+
+Set `GRAIL_PLAYWRIGHT` to the absolute path of your installed
+`playwright-core` module. For the light and dark accessibility checks,
+set `GRAIL_AXE` to the absolute path of axe-core 4.10.3's `axe.min.js`.
+Choose the command for the browser you have installed.
+
+```sh
+GRAIL_BROWSER_CHANNEL=chromium go test -count=1 -v ./web -run '^TestBrowserReading$'
+GRAIL_BROWSER_ENGINE=firefox go test -count=1 -v ./web -run '^TestBrowserReading$'
+GRAIL_BROWSER_ENGINE=webkit go test -count=1 -v ./web -run '^TestBrowserReading$'
+```
+
+Each run serves the embedded site on a temporary local port. It visits
+every page in the sitemap and checks navigation, keyboard access,
+themes, responsive layouts and syntax highlighting. It leaves the
+tutorial commands alone.
+
+## Run the examples
+
+The full Chromium walkthrough runs shell blocks from the guides. Review
+them like any executable code. It builds the blog, shop and depot in
+separate directories. Allow several minutes for compilation.
+
+```sh
+GRAIL_BROWSER_CHANNEL=chromium go test -timeout=20m -count=1 -v ./web -run '^TestBrowserTutorial$'
+```
+
+Set `GRAIL_TEST_URL` to a dedicated PostgreSQL test server where the
+role can create databases to run the PostgreSQL examples alongside
+SQLite. Set `GRAIL_RAILS_ROOT` to a Rails checkout to exercise its
+JavaScript client alongside the shop's native WebSocket example.
 
 ## Write a blog post
 

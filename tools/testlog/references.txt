@@ -89,6 +89,7 @@ examples/campfire/web.TestRailsAppearance GRAIL_RAILS_ROOT
 examples/campfire/web.TestRailsAttachmentOrientation GRAIL_RAILS_ROOT
 examples/campfire/web.TestRailsMailLimits GRAIL_RAILS_ROOT
 examples/campfire/web.TestRailsRoomCaptures GRAIL_RAILS_ROOT
+examples/guides/web.TestBrowserReading GRAIL_PLAYWRIGHT
 examples/guides/web.TestBrowserTutorial GRAIL_PLAYWRIGHT
 examples/sqlite.TestBrowserDirectPhoto GRAIL_PLAYWRIGHT GRAIL_RAILS_ROOT
 examples/sqlite.TestBrowserGalleryForm GRAIL_PLAYWRIGHT GRAIL_RAILS_ROOT

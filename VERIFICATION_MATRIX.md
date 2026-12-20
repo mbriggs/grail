@@ -75,7 +75,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `examples/campfire/web/helpers` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/web/internal/controllertest` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/guides` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `examples/guides/web` | 3 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `examples/guides/web` | 3 | 2 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/sqlite` | 70 | 21 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `examples/sqlite/inventory` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/store` | 30 | 3 | — | — | — | — | — | 0 | — | — | — | 1 |
