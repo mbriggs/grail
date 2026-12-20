@@ -64,6 +64,24 @@ func TestSessions(t *testing.T) {
 	}
 }
 
+func TestMultipartTokenFirst(t *testing.T) {
+	fields := url.Values{"article": {strings.Repeat("a", 64<<10)}, "authenticity_token": {"token"}}
+	req := webtest.Multipart(t, "/", fields)
+	reader, err := req.MultipartReader()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"authenticity_token", "article"} {
+		part, err := reader.NextPart()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if part.FormName() != name {
+			t.Fatalf("got %q, want %q", part.FormName(), name)
+		}
+	}
+}
+
 func TestCookieScope(t *testing.T) {
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/set" {

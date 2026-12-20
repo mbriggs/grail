@@ -20,16 +20,23 @@ type File struct {
 
 // Multipart builds a browser POST for Session.Do or a handler test. Supply
 // the same hidden fields as the form, including the token and method override.
-// Values under one key retain their order, including checkbox fallbacks.
+// The authenticity token precedes large text fields and files. Values under
+// one key retain their order, including checkbox fallbacks.
 func Multipart(t testing.TB, path string, fields url.Values, files ...File) *http.Request {
 	t.Helper()
 	var body bytes.Buffer
 	writer := multipart.NewWriter(&body)
-	for key, values := range fields {
-		for _, value := range values {
+	writeField := func(key string) {
+		for _, value := range fields[key] {
 			if err := writer.WriteField(key, value); err != nil {
 				t.Fatal(err)
 			}
+		}
+	}
+	writeField("authenticity_token")
+	for key := range fields {
+		if key != "authenticity_token" {
+			writeField(key)
 		}
 	}
 	for _, file := range files {
