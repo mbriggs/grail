@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/mbriggs/grail/actioncable"
+	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/boot"
 	"github.com/mbriggs/grail/examples/campfire/internal/settings"
@@ -69,7 +70,8 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	if err != nil {
 		return nil, err
 	}
-	sockets := channels.NewServer(db, names, controllers.SessionCookie)
+	var hub cable.Hub
+	sockets := channels.NewServer(db, names, controllers.SessionCookie, &hub)
 	config, err := settings.Load()
 	if err != nil {
 		return nil, err
@@ -92,7 +94,11 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 		fileLimit:  config.FileLimit,
 		pushKey:    pushKey,
 	}
-	return &Application{r.handler(base, sockets), sockets}, nil
+	serve := r.handler(base, sockets)
+	local := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		serve.ServeHTTP(w, req.WithContext(cable.WithSQLiteHub(req.Context(), &hub)))
+	})
+	return &Application{local, sockets}, nil
 }
 
 func appVersion(version, revision string) string {

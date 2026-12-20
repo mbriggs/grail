@@ -17,8 +17,9 @@ import (
 )
 
 // NewServer shares one listener across the application's connections.
-func NewServer(db *sql.DB, names *signed.Verifier[int64], cookie web.SessionCookie) *actioncable.Server {
-	s := streams{db: db, names: names, cookie: cookie, listener: cable.Stream{Source: cable.SQLite{DB: db}}.Shared()}
+func NewServer(db *sql.DB, names *signed.Verifier[int64], cookie web.SessionCookie, hub *cable.Hub) *actioncable.Server {
+	stream := cable.Stream{Source: cable.SQLite{DB: db}, Hub: hub}
+	s := streams{db: db, names: names, cookie: cookie, listener: stream.Shared()}
 	return &actioncable.Server{Connect: s.connect}
 }
 

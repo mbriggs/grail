@@ -75,6 +75,11 @@ func (tx *Tx) QueryRowContext(ctx context.Context, query string, args ...any) Ro
 // AfterCommit runs f after outer commit, or immediately for a pool.
 func AfterCommit(db DB, f func()) error { return Callbacks(db).AfterCommit(f) }
 
+// AfterCommit registers f on the outer commit. A rollback of this
+// savepoint or any enclosing transaction discards f. Adapters that only
+// need commit notifications can accept this method without importing sqlite.
+func (tx *Tx) AfterCommit(f func()) error { return AfterCommit(tx, f) }
+
 // AfterRollback runs f if this savepoint or an enclosing transaction rolls back.
 func AfterRollback(db DB, f func()) error { return Callbacks(db).AfterRollback(f) }
 

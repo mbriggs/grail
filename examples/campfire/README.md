@@ -1343,6 +1343,11 @@ subscription and before each message or typing notification. Losing the
 session closes the socket. Losing membership revokes the room channel.
 The sidebar receives private refreshes in place of Once's unread payloads.
 
+One [cable hub](../../cable/README.md) per web application wakes the
+affected subscriptions after SQLite commits a local message, typing
+change or disconnect. Readers still load committed history. They poll
+every 100 ms for changes from a separate worker or another web process.
+
 The [system case map](testdata/system-cases.txt) pairs each Once source
 line with the suffix of a Grail `TestBrowser` test and describes the scope
 of the comparison. The inventory checks the mapping without running the

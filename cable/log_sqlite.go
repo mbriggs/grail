@@ -20,6 +20,37 @@ type SQLite struct {
 		ExecContext(context.Context, string, ...any) (sql.Result, error)
 		QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 	}
+	// Hub wakes local readers of this database after a successful broadcast
+	// on a *sql.DB or the outer commit of a Grail SQLite transaction.
+	// Other handles, including raw *sql.Tx, rely on polling.
+	Hub *Hub
+}
+
+type sqliteHubKey struct{}
+
+// WithSQLiteHub supplies local wakeups for SQLite broadcasts made with ctx.
+// Use it at the entry to a request or worker that writes to one database.
+// An explicit SQLite.Hub takes precedence.
+func WithSQLiteHub(ctx context.Context, hub *Hub) context.Context {
+	return context.WithValue(ctx, sqliteHubKey{}, hub)
+}
+
+func (p SQLite) localHub(ctx context.Context) *Hub {
+	if p.Hub != nil {
+		return p.Hub
+	}
+	h, _ := ctx.Value(sqliteHubKey{}).(*Hub)
+	return h
+}
+
+func (p SQLite) afterCommit(f func()) error {
+	switch db := p.DB.(type) {
+	case *sql.DB:
+		f()
+	case interface{ AfterCommit(func()) error }:
+		return db.AfterCommit(f)
+	}
+	return nil
 }
 
 // Broadcast uses SQLite's single writer and a trigger to advance the topic
@@ -35,6 +66,11 @@ func (p SQLite) Broadcast(ctx context.Context, topic string, payload []byte) (in
 	err := sqlrow.Scan(ctx, p.DB, `INSERT INTO grail_cable_messages(topic,position,payload)
  VALUES(?1,coalesce((SELECT position FROM grail_cable_topics WHERE topic=?1),0)+1,?2)
  RETURNING position`, []any{topic, payload}, &position)
+	if err == nil {
+		if hub := p.localHub(ctx); hub != nil {
+			err = p.afterCommit(func() { hub.signal(topic) })
+		}
+	}
 	return position, err
 }
 
@@ -136,7 +172,24 @@ func (p SQLite) BroadcastBatch(ctx context.Context, batch []Broadcast) error {
  FROM input LEFT JOIN grail_cable_topics USING(topic)
  ) INSERT INTO grail_cable_messages(topic,position,payload)
  SELECT topic,pos,body FROM positioned ORDER BY ord`, args...)
-	return err
+	if err != nil {
+		return err
+	}
+	hub := p.localHub(ctx)
+	if hub == nil {
+		return nil
+	}
+	// The caller may reuse the batch before commit. Retain only distinct
+	// topic names so a large payload never lives as long as the transaction.
+	topics := make(map[string]struct{})
+	for _, b := range batch {
+		topics[b.Topic] = struct{}{}
+	}
+	return p.afterCommit(func() {
+		for topic := range topics {
+			hub.signal(topic)
+		}
+	})
 }
 
 func batchValues(batch []Broadcast) (string, []any) {

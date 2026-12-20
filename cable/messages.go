@@ -148,8 +148,8 @@ type Reader interface {
 	Read(context.Context, string, int64, int) ([]Message, error)
 }
 
-// Stream polls committed message history. A PostgreSQL Hub optionally wakes
-// a subscriber early. Lost notifications only delay delivery by one poll.
+// Stream polls committed message history. A Hub can wake a subscriber
+// early on PostgreSQL or SQLite. Lost signals only delay delivery by one poll.
 type Stream struct {
 	Source       Reader
 	Hub          *Hub

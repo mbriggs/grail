@@ -52,6 +52,31 @@ log := cable.SQLite{DB: db}
 listener := cable.Stream{Source: log}.Shared()
 ```
 
+To wake SQLite subscribers in the same process, share one hub per
+database. Set it on the stream for reads and on the log for writes.
+
+```go
+hub := new(cable.Hub)
+listener := cable.Stream{Source: cable.SQLite{DB: db}, Hub: hub}.Shared()
+
+// Inside sqlite.TransactionFunc, publish with the business write.
+log := cable.SQLite{DB: tx, Hub: hub}
+_, err := log.Broadcast(ctx, "room:42", []byte("hello"))
+```
+
+The pool signals after a successful statement. A Grail SQLite transaction
+signals after the outer commit. Rolling back a savepoint discards its
+signals. Batches wake each topic once. Encryption uses the same path.
+Raw `*sql.Tx` and `*sql.Conn` handles rely on polling because the log
+cannot observe their commit. Other processes continue to poll as well.
+SQLite needs no background listener or `hub.Ready()` wait.
+
+If one request writes to a single database from several packages, pass
+`cable.WithSQLiteHub(ctx, hub)` down its call chain.
+[Campfire](../examples/campfire/web/application.go) does this for HTTP
+and WebSocket actions. An explicit `SQLite.Hub` takes precedence. Use it
+on the store passed to `NewWriter`, which runs in the background.
+
 In a PostgreSQL application with a running hub, subscribe before publishing.
 
 ```go
@@ -132,7 +157,7 @@ return `ErrGap` even if `Resume` succeeded. For a stock display,
 
 Only callers currently waiting in Next participate in polling. The first waiter starts the poller. It stops after the last waiter leaves. Each waiting topic and cursor pair shares one read, even when several callers join an in-flight query. PostgreSQL and SQLite combine up to 64 due pairs per statement with an independent BatchSize per pair. Custom readers and wrappers use their own Read method once per pair.
 
-The optional PostgreSQL Hub wakes affected cursors on commit and all cursors on reconnect. One poller serves the listener. Each waiting cursor registers directly with the Hub without a watcher goroutine. The Hub snapshots registrations under its lock and releases it before scheduling reads. The listener ignores late notifications for retired registrations, even when a new caller resumes at the same position.
+An optional Hub wakes affected cursors on commit. PostgreSQL also wakes all cursors on reconnect. One poller serves the listener. Each waiting cursor registers directly with the Hub without a watcher goroutine. The Hub snapshots registrations under its lock and releases it before scheduling reads. The listener ignores late notifications for retired registrations, even when a new caller resumes at the same position.
 
 The fallback interval starts when a full sweep finishes, so a slow database still gets a pause between sweeps. A notification wakes its topic immediately without resetting the fallback timer for quiet topics. A stalled database call can delay other topics on the same listener. A shared query has its own ten-second timeout and runs independently of request context values. Canceling a caller or closing its subscription releases that waiter. The last waiter for a query cancels it. Errors return from Next and callers can retry at the same position.
 

@@ -1248,6 +1248,8 @@ github.com/mbriggs/grail/actioncable.TestBlockedStreamShutdown
 github.com/mbriggs/grail/arel.TestForeignKeyAffinity
 github.com/mbriggs/grail/cable.TestPostgresLog
 github.com/mbriggs/grail/cable.TestSQLiteLog
+github.com/mbriggs/grail/cable.TestSQLiteHub
+github.com/mbriggs/grail/cable.TestSQLiteLocalDelivery
 github.com/mbriggs/grail/cable.TestCursorSchedule
 github.com/mbriggs/grail/cable.TestCloseDuringRead
 github.com/mbriggs/grail/cache.TestPostgresShards

@@ -283,6 +283,24 @@ go test -p 1 -tags=grail_sqlite -count=1 ./migrate
 go build -p 1 -tags=grail_sqlite ./cache ./job/sqlite ./cable ./examples/campfire/... ./examples/sqlite
 ```
 
+## SQLite delivery
+
+Campfire attaches a [local hub](../../cable/README.md) to HTTP and socket
+requests. SQLite notifies subscribers after the outer commit. Another
+worker still reaches them through polls. The test below waits for an
+empty read and publishes in a new transaction. The encrypted delivery
+test sets a one-hour poll interval to catch a missing notification.
+
+```sh
+GOMAXPROCS=2 go test -p 1 -run '^TestSQLite(Hub|LocalDelivery)$' -bench '^BenchmarkSQLiteDelivery$' -benchtime=11x -count=3 ./cable
+```
+
+On the Apple M5 Pro the three runs took 101.99, 101.79 and 101.60 ms per
+iteration with polling. With the hub they took 0.220, 0.178 and 0.187 ms.
+This measures a local subscriber, including its first read and the write.
+It excludes the WebSocket and browser. Wakeups alone leave the idle
+polling rate unchanged.
+
 ## Outbound requests
 
 Both [link previews](../../examples/campfire/opengraph/fetch.go) and

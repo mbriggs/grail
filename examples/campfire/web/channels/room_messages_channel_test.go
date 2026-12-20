@@ -38,7 +38,7 @@ func TestRoomReplayAfterRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := channels.NewServer(db, names, "chat_session")
+	server := channels.NewServer(db, names, "chat_session", nil)
 	subscribe := func() error {
 		t.Helper()
 		req := httptest.NewRequestWithContext(ctx, "GET", "/cable", nil)

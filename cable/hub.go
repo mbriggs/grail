@@ -1,5 +1,5 @@
-// Package cable provides coalesced PostgreSQL invalidations and ordered,
-// retained message streams backed by PostgreSQL or SQLite.
+// Package cable provides coalesced invalidations and ordered, retained
+// message streams backed by PostgreSQL or SQLite.
 package cable
 
 import (
@@ -10,8 +10,9 @@ import (
 	"time"
 )
 
-// Hub fans out refresh signals. Configure before starting a listener.
-// The zero value checks idle connections every 30 seconds.
+// Hub fans out refresh signals. Use one hub per database. PostgreSQL
+// receives signals from LISTEN. SQLite writers can signal local readers
+// after commit. The zero value is ready for use.
 type Hub struct {
 	Logger       *slog.Logger
 	ready        chan struct{}
