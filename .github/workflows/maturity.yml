@@ -22,6 +22,10 @@ jobs:
   soak:
     runs-on: ubuntu-24.04
     timeout-minutes: 155
+    strategy:
+      fail-fast: false
+      matrix:
+        race: [false, true]
     env:
       GRAIL_SOAK: ${{ startsWith(github.ref, 'refs/tags/') && '2h' || '15m' }}
       GRAIL_TEST_URL: postgres://grail:grail@127.0.0.1:5432/postgres?sslmode=disable
@@ -43,15 +47,17 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Exercise generated shop edits and live recovery on both databases
+        if: matrix.race == false
         run: |
           go test -json -tags=editloop -count=1 -timeout=12m -run '^TestShopEditLoop$' ./cmd/grail |
             go run ./tools/testlog -no-skips -require github.com/mbriggs/grail/cmd/grail.TestShopEditLoop
       - name: Run both example applications under sustained traffic
         run: |
-          go test -json -race -tags=soak -p 2 -timeout=135m -count=1 -run '^TestSoak$' \
+          go test -json -race=${{ matrix.race }} -tags=soak -p 2 -timeout=135m -count=1 -run '^TestSoak$' \
             ./examples/campfire/web ./examples/store/web |
             tee "$RUNNER_TEMP/soak.events" |
             go run ./tools/testlog -no-skips -require "$(printf 'github.com/mbriggs/grail/examples/%s/web.TestSoak\n' campfire store)"
+          test "$(grep -c 'soak race=${{ matrix.race }} baseline' "$RUNNER_TEMP/soak.events")" = 2
           grep 'rounds, p99' "$RUNNER_TEMP/soak.events"
 
   compilation:

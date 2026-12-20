@@ -247,16 +247,27 @@ The nightly database matrix splits 1,000 seeds for each model across the four
 server versions. Set `GRAIL_SIM_RUNS` to advance through consecutive seeds.
 Record, cable and cache exercise SQLite and PostgreSQL. The lease schedule exercises PostgreSQL.
 
-With `GRAIL_TEST_URL` pointing at a test server, run
-`GRAIL_SOAK=15m go test -race -tags=soak -timeout=25m -count=1 -v -run '^TestSoak$' ./examples/campfire/web ./examples/store/web`.
+Point `GRAIL_TEST_URL` at a test server and run both builds.
+
+```sh
+for race in false true; do
+  GRAIL_SOAK=15m go test -race="$race" -tags=soak -timeout=25m -count=1 -v \
+    -run '^TestSoak$' ./examples/campfire/web ./examples/store/web || exit 1
+done
+```
+
 Store serves product pages while a transactional worker refreshes and
 prunes cached entries. Campfire handles authenticated reads, avatar uploads,
 socket reconnects, typing events, queue polling and cable trimming. Both
 applications kill a worker mid-transaction during warmup and every 3,000
 rounds. The surviving worker must complete the job without a partial cache
 write or duplicate broadcast. The tests reject unhandled reports and check
-p99 latency, retained rows, goroutines, descriptors and live heap. Linux
-also checks resident memory. Version tags run for two hours.
+p99 latency, retained rows, goroutines and descriptors. Both builds limit
+live heap growth to 32 MiB and Go runtime memory growth to 256 MiB after
+warmup. Linux measures resident memory in both builds and enforces the
+256 MiB growth limit on the ordinary binary. This keeps the race
+detector’s shadow memory out of the application budget. Nightly runs last
+15 minutes and version tags run both builds for two hours.
 
 [Worker recovery](job/crash_test.go) runs on every full check against both
 databases. A [child process](internal/testcases/crash.go) reports when it

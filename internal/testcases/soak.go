@@ -19,17 +19,12 @@ import (
 	"github.com/mbriggs/grail/report"
 )
 
-type sample struct {
-	goroutines, files int
-	heap, rss         uint64
-}
-
 func resources(t *testing.T) sample {
 	t.Helper()
 	runtime.GC()
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
-	s := sample{goroutines: runtime.NumGoroutine(), files: descriptors(), heap: m.HeapAlloc}
+	s := sample{goroutines: runtime.NumGoroutine(), files: descriptors(), heap: m.HeapAlloc, committed: m.Sys - m.HeapReleased}
 	if runtime.GOOS == "linux" {
 		data, err := os.ReadFile("/proc/self/statm")
 		if err != nil {
@@ -119,6 +114,7 @@ func Soak(t *testing.T, app http.Handler, paths []string, cookie *http.Cookie, b
 		round()
 	}
 	baseline := resources(t)
+	t.Logf("soak race=%t baseline %+v", soakRace, baseline)
 	peak := baseline
 	start := time.Now()
 	var rounds []time.Duration
@@ -132,12 +128,13 @@ func Soak(t *testing.T, app http.Handler, paths []string, cookie *http.Cookie, b
 			peak.goroutines = max(peak.goroutines, now.goroutines)
 			peak.files = max(peak.files, now.files)
 			peak.heap = max(peak.heap, now.heap)
+			peak.committed = max(peak.committed, now.committed)
 			peak.rss = max(peak.rss, now.rss)
 			if len(rounds)%3000 == 0 {
 				t.Logf("after %d rounds, resources %+v", len(rounds), now)
 			}
-			if now.goroutines > baseline.goroutines+5 || now.files > baseline.files+6 || now.heap > baseline.heap+32<<20 || now.rss > baseline.rss+256<<20 {
-				t.Fatalf("resource growth after %d rounds: %+v -> %+v", len(rounds), baseline, now)
+			if resource := now.exceeded(baseline, soakRace); resource != "" {
+				t.Fatalf("%s growth after %d rounds: %+v -> %+v", resource, len(rounds), baseline, now)
 			}
 		}
 	}
