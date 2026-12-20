@@ -205,11 +205,11 @@ func (s *Set) compile(files fs.FS, sources map[string]source) error {
 }
 
 func (e Entry[C, D]) Render(s Pinned, c C, data D) (template.HTML, error) {
-	var b strings.Builder
+	var b renderedBuffer
 	if err := e.Execute(&b, s, c, data); err != nil {
 		return "", err
 	}
-	return template.HTML(b.String()), nil
+	return b.html(), nil
 }
 
 // Execute writes to a caller-owned buffer. Discard it on error.
@@ -241,7 +241,7 @@ func (s *Snapshot) execute(w io.Writer, k key, c, data any, layout bool) error {
 	if !layout || t.layout == nil {
 		return t.body.Execute(w, f)
 	}
-	var body strings.Builder
+	var body renderedBuffer
 	err := t.body.Execute(&body, f)
 	if err != nil {
 		return err
@@ -249,7 +249,7 @@ func (s *Snapshot) execute(w io.Writer, k key, c, data any, layout bool) error {
 	if k.plain {
 		f.Data = body.String()
 	} else {
-		f.Data = template.HTML(body.String())
+		f.Data = body.html()
 	}
 	return t.layout.Execute(w, f)
 }

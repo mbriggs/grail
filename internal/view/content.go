@@ -1,14 +1,11 @@
 package view
 
-import (
-	"html/template"
-	"strings"
-)
+import "html/template"
 
 // Content belongs to one page render, including its partials and layout.
 // Embed it only on receivers that can contribute to a page.
 type Content struct {
-	sections map[string]*strings.Builder
+	sections map[string]*renderedBuffer
 	title    string
 }
 
@@ -36,20 +33,20 @@ func (c *Content) collect(name string, replace bool, body func() (template.HTML,
 	}
 	// Resolve after capture. Inner contributions have already completed.
 	if c.sections == nil {
-		c.sections = make(map[string]*strings.Builder)
+		c.sections = make(map[string]*renderedBuffer)
 	}
 	b := c.sections[name]
 	if b == nil || replace {
-		b = new(strings.Builder)
+		b = new(renderedBuffer)
 		c.sections[name] = b
 	}
-	b.WriteString(string(part))
+	_, _ = b.WriteString(string(part))
 	return "", nil
 }
 
 func (c *Content) Section(name string) template.HTML {
 	if b := c.sections[name]; b != nil {
-		return template.HTML(b.String())
+		return b.html()
 	}
 	return ""
 }

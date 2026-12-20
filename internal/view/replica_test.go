@@ -30,6 +30,7 @@ func (s *textStore) Get(key string) (template.HTML, bool) {
 	if err != nil {
 		s.t.Fatal(err)
 	}
+	// #nosec G203 -- The private fixture stores only the rendered HTML passed to Set.
 	return template.HTML(body), true
 }
 func (s *textStore) Set(key string, body template.HTML, _ time.Duration) bool {
@@ -64,7 +65,7 @@ func TestFragmentReplicas(t *testing.T) {
 	}
 	for _, value := range []string{"a", "b"} {
 		got, err := label.Cached(set.Snapshot(), store, strings.Repeat("\x00\xff", 128)+value, value)
-		if err != nil || got != template.HTML("<b>"+value+"</b>") {
+		if err != nil || string(got) != "<b>"+value+"</b>" {
 			t.Fatal(got, err)
 		}
 	}

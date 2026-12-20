@@ -1,6 +1,7 @@
 package view
 
 import (
+	"errors"
 	"io/fs"
 	"strings"
 	"testing"
@@ -138,7 +139,7 @@ func TestHandlerRegistration(t *testing.T) {
 		t.Fatal("registration leaked")
 	}
 	h.Translate = func(string, string) (string, error) { return "", fs.ErrNotExist }
-	if _, err := Load(files, h, Handler{".html.other", cardSource}, page); err == nil || !strings.Contains(err.Error(), "shop.html.card") {
+	if _, err := Load(files, h, Handler{".html.other", cardSource}, page); err == nil || errors.Is(err, fs.ErrNotExist) || !strings.Contains(err.Error(), "shop.html.card") {
 		t.Fatal(err)
 	}
 }

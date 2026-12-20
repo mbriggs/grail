@@ -88,6 +88,7 @@ func (f Fragment[C, D]) Collection(s Pinned, store Store, items []D, key func(D)
 		}
 		parts[i] = string(body)
 	}
+	// #nosec G203 -- Every part is an already rendered template.HTML from capture or the trusted fragment store.
 	return template.HTML(strings.Join(parts, "")), nil
 }
 

@@ -33,12 +33,21 @@ func (t *Template) Render(data, receiver any) (template.HTML, error) {
 
 type executable interface{ Execute(io.Writer, any) error }
 
+// A renderedBuffer collects output from html/template or existing HTML
+// sections. Text layouts must use String so their output stays plain text.
+type renderedBuffer struct{ strings.Builder }
+
+func (b *renderedBuffer) html() template.HTML {
+	// #nosec G203 -- Call only on successfully rendered HTML, never on template source.
+	return template.HTML(b.String())
+}
+
 func capture(t executable, f frame) (template.HTML, error) {
-	var b strings.Builder
+	var b renderedBuffer
 	if err := t.Execute(&b, f); err != nil {
 		return "", err
 	}
-	return template.HTML(b.String()), nil
+	return b.html(), nil
 }
 
 var htmlType = reflect.TypeFor[template.HTML]()

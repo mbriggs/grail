@@ -205,12 +205,12 @@ func (s lintScope) condition(x ast.Expr) {
 			return
 		}
 	case *ast.BinaryExpr:
-		switch n.Op {
-		case token.LAND, token.LOR:
+		switch {
+		case n.Op == token.LAND || n.Op == token.LOR:
 			s.condition(n.X)
 			s.condition(n.Y)
 			return
-		case token.EQL, token.NEQ, token.GTR, token.LSS, token.GEQ, token.LEQ:
+		case isComparison(n.Op):
 			s.value(ast.Unparen(n.X))
 			right := ast.Unparen(n.Y)
 			if lit, ok := right.(*ast.BasicLit); ok {

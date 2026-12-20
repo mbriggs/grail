@@ -102,14 +102,16 @@ func indentHTML(src string, tags []formatTag) string {
 	z := htmlTokenizer(src, tags)
 	offset := 0
 
+tokens:
 	for {
 		kind := z.Next()
 		end := offset + len(z.Raw())
-		if kind == html.ErrorToken {
-			break
-		}
 		tag := formatTag{start: offset, end: end}
 		switch kind {
+		case html.ErrorToken:
+			break tokens
+		case html.SelfClosingTagToken, html.CommentToken, html.DoctypeToken:
+			// Keep the tag's position without changing indentation depth.
 		case html.StartTagToken, html.EndTagToken:
 			raw, _ := z.TagName()
 			name := string(raw)

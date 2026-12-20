@@ -83,7 +83,7 @@ func (s *Set) reader(files fs.FS, sources map[string]source) readView {
 			// A translator may return fs.ErrNotExist for a missing dependency.
 			// A conventional layout must never treat that as an absent template.
 			if err != nil {
-				return path, "", fmt.Errorf("%s: %v", path, err)
+				return path, "", errors.New(path + ": " + err.Error())
 			}
 			translated[path] = text
 			return path, text, nil

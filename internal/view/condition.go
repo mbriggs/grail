@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"reflect"
+	"slices"
 	"strconv"
 )
 
@@ -16,12 +17,12 @@ func (s scope) condition(x ast.Expr) string {
 			return "(not " + s.condition(n.X) + ")"
 		}
 	case *ast.BinaryExpr:
-		switch n.Op {
-		case token.LAND:
+		switch {
+		case n.Op == token.LAND:
 			return "(and " + s.condition(n.X) + " " + s.condition(n.Y) + ")"
-		case token.LOR:
+		case n.Op == token.LOR:
 			return "(or " + s.condition(n.X) + " " + s.condition(n.Y) + ")"
-		case token.EQL, token.NEQ, token.GTR, token.LSS, token.GEQ, token.LEQ:
+		case isComparison(n.Op):
 			return s.comparison(n)
 		}
 	}
@@ -43,10 +44,10 @@ func decimal(lit *ast.BasicLit) (int64, bool) {
 }
 
 func fitsInteger(t reflect.Type, n int64) bool {
-	switch t.Kind() {
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+	switch k := t.Kind(); {
+	case k >= reflect.Int && k <= reflect.Int64:
 		return !reflect.Zero(t).OverflowInt(n)
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+	case k >= reflect.Uint && k <= reflect.Uintptr:
 		return n >= 0 && !reflect.Zero(t).OverflowUint(uint64(n))
 	}
 	return false
@@ -70,8 +71,7 @@ func (s scope) comparison(n *ast.BinaryExpr) string {
 		return equality(v.code, s.expr(lit).code, n.Op)
 	}
 	if id, ok := right.(*ast.Ident); ok && id.Name == "nil" && isEquality(n.Op) {
-		switch kind {
-		case reflect.Pointer, reflect.Slice, reflect.Map:
+		if slices.Contains([]reflect.Kind{reflect.Pointer, reflect.Slice, reflect.Map}, kind) {
 			// A non-nil empty slice needs a real nil comparison.
 			return equality(v.code, "nil", n.Op)
 		}
@@ -79,6 +79,11 @@ func (s scope) comparison(n *ast.BinaryExpr) string {
 	reject("unsupported comparison for %v", v.typ)
 	return ""
 }
+
+// The source validator and the compiler must accept the same operators.
+var orderFunctions = map[token.Token]string{token.GTR: "gt", token.LSS: "lt", token.GEQ: "ge", token.LEQ: "le"}
+
+func isComparison(op token.Token) bool { return isEquality(op) || orderFunctions[op] != "" }
 
 func isEquality(op token.Token) bool {
 	return op == token.EQL || op == token.NEQ
@@ -95,8 +100,7 @@ func integerComparison(v value, lit *ast.BasicLit, op token.Token) string {
 		}
 		return equality(v.code, lit.Value, op)
 	}
-	fn := map[token.Token]string{token.GTR: "gt", token.LSS: "lt", token.GEQ: "ge", token.LEQ: "le"}
-	return "(" + fn[op] + " " + v.code + " " + lit.Value + ")"
+	return "(" + orderFunctions[op] + " " + v.code + " " + lit.Value + ")"
 }
 
 func equality(left, right string, op token.Token) string {

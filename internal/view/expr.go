@@ -5,6 +5,7 @@ import (
 	"go/ast"
 	"go/token"
 	"reflect"
+	"slices"
 	"strconv"
 )
 
@@ -57,8 +58,7 @@ func (s scope) lengthArg(x ast.Expr) (string, bool) {
 		reject("len expects one argument")
 	}
 	v := s.expr(call.Args[0])
-	switch v.typ.Kind() {
-	case reflect.String, reflect.Slice, reflect.Array, reflect.Map:
+	if slices.Contains([]reflect.Kind{reflect.String, reflect.Slice, reflect.Array, reflect.Map}, v.typ.Kind()) {
 		return v.code, true
 	}
 	reject("unsupported len argument %v", v.typ)
