@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/storage"
 )
@@ -87,8 +88,8 @@ func assertAbort(t *testing.T, r *http.Request, file io.ReadSeeker) {
 	t.Helper()
 	w := httptest.NewRecorder()
 	defer func() {
-		//nolint:errorlint // net/http suppresses its panic log only for this exact sentinel.
-		if v := recover(); v != http.ErrAbortHandler || w.Code != 200 || w.Body.String() != "abc" {
+		v := recover()
+		if cause, ok := v.(error); !ok || !errtree.Exact(cause, http.ErrAbortHandler) || w.Code != 200 || w.Body.String() != "abc" {
 			t.Fatalf("abort %v, status %d, body %q", v, w.Code, w.Body)
 		}
 	}()

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"testing/iotest"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
@@ -92,7 +93,7 @@ func TestSpoolUpload(t *testing.T) {
 		t.Fatal(f, err, input)
 	}
 	broken := errors.New("source failed")
-	if f, err := SpoolUpload(io.MultiReader(bytes.NewReader([]byte{1}), iotest.ErrReader(broken)), "", "", 10); f != nil || !errors.Is(err, broken) {
+	if f, err := SpoolUpload(io.MultiReader(bytes.NewReader([]byte{1}), iotest.ErrReader(broken)), "", "", 10); f != nil || !errtree.Exact(err, broken) {
 		t.Fatal(f, err)
 	}
 	if f, err := SpoolUpload(nil, "", "", 1); f != nil || !errors.Is(err, ErrInvalidUpload) {
