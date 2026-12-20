@@ -63,3 +63,8 @@ func (d SQLiteDate[T]) Min() Expr[T, time.Time]  { return d.Expr().Min() }
 func (d SQLiteDate[T]) Max() Expr[T, time.Time]  { return d.Expr().Max() }
 func (d SQLiteDate[T]) Lead() Expr[T, time.Time] { return d.Expr().Lead() }
 func (d SQLiteDate[T]) Lag() Expr[T, time.Time]  { return d.Expr().Lag() }
+
+// Excluded preserves the SQLite date representation in conflict expressions.
+func (d SQLiteDate[T]) Excluded() Expr[T, time.Time] {
+	return Expr[T, time.Time]{write: refNode("excluded", string(d.Column)), literal: dateLiteral}
+}

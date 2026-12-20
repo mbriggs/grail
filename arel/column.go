@@ -247,7 +247,7 @@ func anyPred(left, right node) predCore {
 }
 
 func (col Array[T, V]) Contains(v V) Predicate[T] {
-	return Predicate[T]{core: anyPred(value(v), columnNode(string(col.Column)))}
+	return Predicate[T]{core: func() predCore { p := anyPred(value(v), columnNode(string(col.Column))); p.local = true; return p }()}
 }
 
 type orderCore struct {

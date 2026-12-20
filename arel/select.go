@@ -182,12 +182,14 @@ func (q selectCore) appendSQL(c *compiler) {
 	q.appendSource(c, s)
 	q.appendConditions(c, s)
 	q.appendOrder(c, s)
-	if q.limit != nil {
+	if q.none {
+		c.WriteString(" LIMIT 0")
+	} else if q.limit != nil {
 		c.WriteString(" LIMIT ")
 		c.bind(*q.limit)
 	}
 	if q.offset != nil {
-		if c.dialect == SQLite && q.limit == nil {
+		if c.dialect == SQLite && q.limit == nil && !q.none {
 			c.WriteString(" LIMIT -1")
 		}
 		c.WriteString(" OFFSET ")

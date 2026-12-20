@@ -246,7 +246,12 @@ func InTuples[T any](columns []Expr[T, any], keys [][]any) Predicate[T] {
 	for i, col := range columns {
 		fields[i] = col.write
 	}
-	return Predicate[T]{core: inTuplesPred(fields, keys)}
+	p := inTuplesPred(fields, keys)
+	p.local = true
+	for _, col := range columns {
+		p.local = p.local && col.local
+	}
+	return Predicate[T]{core: p}
 }
 
 //go:noinline

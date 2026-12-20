@@ -80,7 +80,7 @@ func (r Range[T, V, B]) Upper() Expr[T, B] {
 //go:noinline
 func textSearchPred(col, config, query string) predCore {
 	cfg, search := value(config), value(query)
-	return predCore{write: func(c *compiler, s string) {
+	return predCore{local: true, write: func(c *compiler, s string) {
 		c.postgresOnly("text search")
 		c.WriteString("to_tsvector(")
 		cfg(c, "")
@@ -112,7 +112,7 @@ func (t TSVector[T, V]) PlainSearch(config, query string) Predicate[T] {
 
 func tsvectorMatchPred(col, function, config, query string) predCore {
 	cfg, search := value(config), value(query)
-	return predCore{write: comparison(columnNode(col), " @@ ", func(c *compiler, _ string) {
+	return predCore{local: true, write: comparison(columnNode(col), " @@ ", func(c *compiler, _ string) {
 		c.WriteString(function + "(")
 		cfg(c, "")
 		c.WriteString("::text::regconfig, ")

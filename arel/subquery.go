@@ -154,8 +154,8 @@ func recursiveCTE(name string, a, b selectCore) CTE {
 		c.WriteString(" UNION ALL ")
 		if c.dialect == SQLite {
 			// SQLite requires the recursive reference directly in FROM.
-			if len(b.ctes) > 0 {
-				c.postgresOnly("WITH on a recursive step")
+			if len(b.ctes) > 0 || len(b.order) > 0 || b.limit != nil || b.offset != nil {
+				c.postgresOnly("branch-local WITH, ORDER BY, LIMIT or OFFSET on a recursive step")
 			}
 			b.appendSQL(c)
 			return
