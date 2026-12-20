@@ -144,8 +144,7 @@ func TestFlashFromRailsSessionValue(t *testing.T) {
 
 // Compare the same sequence of controller actions against the sibling Rails checkout.
 func TestRailsFlashLifecycle(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-ractive_support", "-raction_dispatch/middleware/flash", "-rjson", "-e", `
+	out := testcases.RailsFixture(t, []string{"activesupport", "actionpack"}, nil, "-ractive_support", "-raction_dispatch/middleware/flash", "-rjson", "-e", `
 klass = ActionDispatch::Flash::FlashHash
 flash = klass.new
 actions = [
@@ -163,10 +162,6 @@ puts JSON.generate(actions.map { |action|
   flash = klass.from_session_value(flash.to_session_value)
   result
 })`)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatal(err, string(out))
-	}
 	var want []map[string]string
 	if decodeErr := json.Unmarshal(out, &want); decodeErr != nil {
 		t.Fatal(decodeErr, string(out))

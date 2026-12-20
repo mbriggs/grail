@@ -143,7 +143,6 @@ func TestFragmentBoundary(t *testing.T) {
 }
 
 func TestRailsFragmentDependencies(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "action_view"
 require "action_view/testing/resolvers"
@@ -161,15 +160,15 @@ def digest(change)
   ActionView::Digestor.digest(name: "items/show", format: :html, finder: finder)
 end
 base = digest(nil)
-ARGV.each { |file| print digest(file) == base ? "hit " : "miss " }
+puts ARGV.map { |file| digest(file) == base ? "hit" : "miss" }.join(" ")
 `
-	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
+	args := []string{"-e", ruby}
 	store := &countedStore{Memory: cache.NewMemory[template.HTML](8192)}
 	var want strings.Builder
 	for _, name := range []string{"", "items/show", "items/_row", "items/_text", "items/unrelated"} {
 		files := labelFiles()
 		if name != "" {
-			cmd.Args = append(cmd.Args, name+".html.erb")
+			args = append(args, name+".html.erb")
 			files[name+".html.grail"].Data = append(files[name+".html.grail"].Data, '!')
 		}
 		set, err := view.Load(files, label)
@@ -188,9 +187,9 @@ ARGV.each { |file| print digest(file) == base ? "hit " : "miss " }
 			}
 		}
 	}
-	out, err := cmd.CombinedOutput()
-	if err != nil || string(out) != want.String() || want.String() != "miss miss miss hit " {
-		t.Fatalf("Rails %q, Grail %q, %v", out, want.String(), err)
+	out := testcases.RailsFixture(t, []string{"actionview", "activesupport", "actionpack"}, nil, args...)
+	if strings.TrimSpace(string(out)) != strings.TrimSpace(want.String()) || want.String() != "miss miss miss hit " {
+		t.Fatalf("Rails %q, Grail %q", out, want.String())
 	}
 }
 

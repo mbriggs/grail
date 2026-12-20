@@ -34,7 +34,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `storage` | 35 | 1 | — | — | — | ✓ | ✓ | — | — | 2 | — | — | — | 1 | 0 |
 | `storage/media` | 11 | 0 | — | — | — | — | — | — | ✓ | 0 | — | — | — | 0 | 0 |
 | `testdb` | 9 | 0 | ✓ | ✓ | — | — | — | — | — | 0 | — | — | — | 1 | 0 |
-| `web` | 196 | 25 | — | — | — | ✓ | — | ✓ | — | 8 | ✓ | — | — | 9 | 0 |
+| `web` | 209 | 25 | — | — | — | ✓ | — | ✓ | — | 8 | ✓ | — | — | 9 | 0 |
 | `web/webtest` | 10 | 0 | — | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
 | `webpush` | 17 | 0 | — | — | — | ✓ | — | ✓ | — | 1 | ✓ | — | — | 4 | 0 |
 
@@ -107,7 +107,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `internal/sqlrow` | 3 | 0 | — | ✓ | — | ✓ | — | — | — | 0 | — | — | — | 1 | 0 |
 | `internal/testcases` | 10 | 0 | — | — | — | — | — | — | — | 0 | — | — | — | 5 | 0 |
 | `internal/testdb` | 13 | 0 | ✓ | ✓ | ✓ | ✓ | — | — | — | 0 | — | — | — | 2 | 0 |
-| `internal/view` | 49 | 5 | — | — | — | — | — | — | — | 4 | — | — | — | 2 | 0 |
+| `internal/view` | 50 | 5 | — | — | — | — | — | — | — | 4 | — | — | — | 2 | 0 |
 | `internal/wirejson` | 1 | 0 | — | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
 | `record/internal/assoc` | 5 | 0 | — | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
 | `record/internal/batch` | 7 | 0 | — | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |

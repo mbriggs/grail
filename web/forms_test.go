@@ -1,6 +1,7 @@
 package web_test
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -136,9 +137,9 @@ func TestStandaloneForms(t *testing.T) {
 }
 
 func TestRailsButtonTo(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "action_view"
+require "json"
 ActionView::Helpers::NavigationHelper.button_to_generates_button_tag = true
 ActionView::Helpers::FormTagHelper.default_enforce_utf8 = false
 view = ActionView::Base.empty
@@ -147,15 +148,12 @@ def view.embed_authenticity_token? = true
 def view.request_forgery_protection_token = :authenticity_token
 def view.form_authenticity_token(**) = "masked"
 label, action, *methods = ARGV
-print methods.map { |method| view.button_to(label, action, method: method) }.join("\0")
+puts JSON.generate(methods.map { |method| view.button_to(label, action, method: method) })
 `
-	args := []string{"-I" + root + "/actionview/lib", "-I" + root + "/activesupport/lib", "-I" + root + "/actionpack/lib", "-e", ruby, label, action}
-	out, err := testcases.Ruby(t.Context(), append(args, verbs...)...).CombinedOutput()
-	if err != nil {
-		t.Fatal(err, string(out))
-	}
-	all := strings.Split(string(out), "\x00")
-	if len(all) != len(verbs) {
+	args := []string{"-e", ruby, label, action}
+	out := testcases.RailsFixture(t, []string{"actionview", "activesupport", "actionpack"}, nil, append(args, verbs...)...)
+	var all []string
+	if err := json.Unmarshal(out, &all); err != nil || len(all) != len(verbs) {
 		t.Fatal(string(out))
 	}
 	for i, method := range verbs {

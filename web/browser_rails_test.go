@@ -11,7 +11,6 @@ import (
 // Compare Campfire's explicit version policy and Rails' modern preset.
 // The same Opera client changes eligibility between those two policies.
 func TestRailsBrowserVersions(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) "
 	const phone = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 "
 	const chrome = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36"
@@ -19,7 +18,7 @@ func TestRailsBrowserVersions(t *testing.T) {
 	campfire := BrowserVersions{Safari: "17.2", Chrome: "120", Firefox: "121", Opera: "104", BlockIE: true}
 	modern := campfire
 	modern.Opera = "106"
-	var input bytes.Buffer
+	var input, got bytes.Buffer
 	for _, agent := range []string{
 		"", "curl/8.0", "Mozilla/5.0 (Windows NT 10.0; WOW64; Trident/7.0; rv:11.0) like Gecko",
 		mac + "Version/17.1 Safari/605.1.15", mac + "Version/17.2.0 Safari/605.1.15", mac + "Version/17.10 Safari/605.1.15",
@@ -35,7 +34,10 @@ func TestRailsBrowserVersions(t *testing.T) {
 		"Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 Version/4.0 Chrome/119.0 Mobile Safari/537.36",
 		chrome + " OPR/103.0", chrome + " OPR/104.0", chrome + " OPR/106.0", firefox + "114.0", firefox + "121.0",
 	} {
-		if err := json.NewEncoder(&input).Encode([]any{agent, campfire.Allows(agent), modern.Allows(agent)}); err != nil {
+		if err := json.NewEncoder(&input).Encode(agent); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.NewEncoder(&got).Encode([2]bool{campfire.Allows(agent), modern.Allows(agent)}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -50,18 +52,18 @@ class Gate < ActionController::Base
   def modern = head :ok
 end
 STDIN.each_line do |line|
-  agent, campfire, modern = JSON.parse(line)
-  {campfire: campfire, modern: modern}.each do |policy, allowed|
+  agent = JSON.parse(line)
+  puts JSON.generate(%i[campfire modern].map do |policy|
     env = Rack::MockRequest.env_for("/", "HTTP_USER_AGENT" => agent)
     status, _, body = Gate.action(policy).call(env)
     body.close if body.respond_to?(:close)
-    abort "#{policy} #{agent.inspect} Rails #{status} Grail allowed #{allowed}" unless status == (allowed ? 200 : 426)
-  end
+    abort "#{policy} #{agent.inspect} unexpected status #{status}" unless [200,426].include?(status)
+    status == 200
+  end)
 end
 `
-	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionpack/lib", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-e", ruby)
-	cmd.Stdin = &input
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatal(err, string(out))
+	out := testcases.RailsFixture(t, []string{"actionpack", "actionview", "activesupport"}, &input, "-e", ruby)
+	if !bytes.Equal(out, got.Bytes()) {
+		t.Fatalf("browser versions: Rails %s Grail %s", out, got.String())
 	}
 }

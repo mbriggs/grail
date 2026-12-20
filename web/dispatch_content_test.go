@@ -102,7 +102,6 @@ func TestNestedContent(t *testing.T) {
 }
 
 func TestRailsNamedContent(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "action_view"
 require "action_view/testing/resolvers"
@@ -116,11 +115,7 @@ print view.render(template: "stories/show", layout: "layouts/application")
 view.content_for(:title, "</title>&", flush: true)
 print "|", view.content_for(:title)
 `
-	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
+	out := testcases.RailsFixture(t, []string{"actionview", "activesupport", "actionpack"}, nil, "-e", ruby)
 	// Direct string replacement preserves raw HTML in this Rails checkout.
 	// Grail title values always follow the escaped ERB block above.
 	if got := nestedContent(t); string(out) != got+"|</title>&" {

@@ -110,7 +110,6 @@ func TestPrivateFailure(t *testing.T) {
 
 // Let each implementation issue its own opaque tag for the same requests.
 func TestRailsPrivateRendering(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	type request struct {
 		Method, Version, Tag, Modified, Since string
 		Public                                bool
@@ -171,12 +170,7 @@ func TestRailsPrivateRendering(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionview/lib", "testdata/conditional.rb")
-	cmd.Stdin = bytes.NewReader(data)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatal(err, string(out))
-	}
+	out := testcases.RailsFixture(t, []string{"actionpack", "activesupport", "actionview"}, bytes.NewReader(data), "testdata/conditional.rb")
 	var want []result
 	if err := json.Unmarshal(out, &want); err != nil || len(got) != len(want) {
 		t.Fatalf("Action Pack %s: %v", out, err)

@@ -99,7 +99,6 @@ func TestLayoutFallback(t *testing.T) {
 // Use ActionController's renderer to observe the chosen wrapper, including
 // the no-layout case. Each availability mask gets a fresh view resolver.
 func TestRailsLayoutSelection(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "action_controller"
 require "action_view"
@@ -121,11 +120,7 @@ class APIItemsController < CatalogController; end
   end
 end
 `
-	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionpack/lib", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-e", ruby)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
+	out := testcases.RailsFixture(t, []string{"actionpack", "actionview", "activesupport"}, nil, "-e", ruby)
 	var want strings.Builder
 	for mask := range 8 {
 		for _, controller := range []string{"", "compact", NoLayout} {

@@ -788,7 +788,6 @@ func TestStreamLimits(t *testing.T) {
 // receives the permitted upload. Rack drops filename="", while net/http
 // delivers an empty text value. A named empty file must survive both.
 func TestRailsOptionalFile(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	type user struct {
 		Avatar *multipart.FileHeader `form:"avatar"`
 		Name   string                `form:"name"`
@@ -796,7 +795,7 @@ func TestRailsOptionalFile(t *testing.T) {
 	fields := params.Tagged[user]("user").Must()
 	old := user{Avatar: &multipart.FileHeader{Filename: "old.png"}}
 	const key = "user[avatar]"
-	var cases bytes.Buffer
+	var cases, got bytes.Buffer
 	for _, files := range [][]webtest.File{
 		nil, {{Field: key}}, {{Field: key, Name: "empty.png"}},
 		{{Field: key, Name: "café.png", ContentType: "image/png", Data: []byte{0, 255, 13, 10}}},
@@ -820,7 +819,10 @@ func TestRailsOptionalFile(t *testing.T) {
 			}
 			upload = []string{next.Avatar.Filename, next.Avatar.Header.Get("Content-Type"), base64.StdEncoding.EncodeToString(data)}
 		}
-		if err := json.NewEncoder(&cases).Encode([]any{r.Header.Get("Content-Type"), raw.Bytes(), next.Name, upload}); err != nil {
+		if err := json.NewEncoder(&got).Encode([]any{next.Name, upload}); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.NewEncoder(&cases).Encode([]any{r.Header.Get("Content-Type"), raw.Bytes()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -829,19 +831,19 @@ require "action_controller"
 require "base64"
 require "json"
 STDIN.each_line do |line|
-  type, body, name, expected = JSON.parse(line)
+  type, body = JSON.parse(line)
   env = Rack::MockRequest.env_for("/", method: "POST", input: Base64.strict_decode64(body), "CONTENT_TYPE" => type)
   params = ActionController::Parameters.new(ActionDispatch::Request.new(env).POST)
   user = params.require(:user).permit(:name, :avatar)
   file = user[:avatar]
   actual = [file.original_filename, file.content_type, Base64.strict_encode64(file.read)] if file
-  abort user.inspect unless user[:name] == name && !user.key?(:role) && actual == expected
+  abort user.inspect if user.key?(:role)
+  puts JSON.generate([user[:name], actual])
 end
 `
-	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionpack/lib", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-e", ruby)
-	cmd.Stdin = &cases
-	if output, err := cmd.CombinedOutput(); err != nil {
-		t.Fatal(err, string(output))
+	out := testcases.RailsFixture(t, []string{"actionpack", "actionview", "activesupport"}, &cases, "-e", ruby)
+	if !bytes.Equal(got.Bytes(), out) {
+		t.Fatalf("optional uploads: Rails %s Grail %s", out, got.String())
 	}
 }
 

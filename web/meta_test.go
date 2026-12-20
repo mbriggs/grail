@@ -85,7 +85,6 @@ func TestDocumentMetadata(t *testing.T) {
 }
 
 func TestRailsDocumentMetadata(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "action_view"
 require "json"
@@ -104,10 +103,7 @@ puts JSON.generate((0...8).map do |mask|
   [v.csrf_meta_tags, v.csp_meta_tag].join
 end)
 `
-	out, err := testcases.Ruby(t.Context(), "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby).CombinedOutput()
-	if err != nil {
-		t.Fatal(err, string(out))
-	}
+	out := testcases.RailsFixture(t, []string{"actionview", "activesupport", "actionpack"}, nil, "-e", ruby)
 	var fixtures []string
 	if err := json.Unmarshal(out, &fixtures); err != nil || len(fixtures) != 8 {
 		t.Fatal(err, string(out))

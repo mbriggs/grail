@@ -81,23 +81,17 @@ func TestTextArea(t *testing.T) {
 }
 
 func TestRailsTextArea(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "action_view"
 require "json"
 view=ActionView::Base.empty
 puts JSON.generate(JSON.parse(STDIN.read).map { |v| view.text_area(:note, :body, value: v) })
 `
-	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
 	raw, err := json.Marshal(noteCases)
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd.Stdin = bytes.NewReader(raw)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatal(err, string(out))
-	}
+	out := testcases.RailsFixture(t, []string{"actionview", "activesupport", "actionpack"}, bytes.NewReader(raw), "-e", ruby)
 	var controls []string
 	if err := json.Unmarshal(out, &controls); err != nil || len(controls) != len(noteCases) {
 		t.Fatal(err, string(out))

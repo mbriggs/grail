@@ -136,12 +136,7 @@ func TestValidationSummary(t *testing.T) {
 }
 
 func TestRailsFormErrors(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activesupport/lib", "-I"+root+"/activemodel/lib", "testdata/form_errors.rb")
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatal(err, string(out))
-	}
+	out := testcases.RailsFixture(t, []string{"activesupport", "activemodel"}, nil, "testdata/form_errors.rb")
 	type product struct{}
 	const name = model.Field[product, string]("name")
 	f := web.NewForm[product]("product", "/products", 0, nil)
@@ -388,7 +383,6 @@ func TestCheckbox(t *testing.T) {
 // Campfire settings use the hidden zero and checked one convention.
 // Compare the controls a browser submits and the value each app reads.
 func TestRailsCheckbox(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "action_view"
 require "action_dispatch"
@@ -401,7 +395,7 @@ def controls(markup)
     [input["type"], input["name"], input["value"], input.key?("checked"), input["autocomplete"]]
   end
 end
-JSON.parse(STDIN.read).each do |initial, markup, expected|
+JSON.parse(STDIN.read).each do |initial, markup|
   rails = view.checkbox("setting", "active", object: setting.new(initial))
   fields = controls(rails)
   abort "#{rails} differs from #{markup}" unless fields == controls(markup)
@@ -409,14 +403,15 @@ JSON.parse(STDIN.read).each do |initial, markup, expected|
   env = Rack::MockRequest.env_for("/", method: "POST", input: URI.encode_www_form(pairs),
     "CONTENT_TYPE" => "application/x-www-form-urlencoded")
   actual = ActionDispatch::Request.new(env).POST.fetch(:setting).fetch(:active)
-  abort "expected #{expected}, got #{actual}" unless actual == (expected ? "1" : "0")
+  puts actual
 end
 `
 	type setting struct {
 		Active *bool `form:"active" label:"Active"`
 	}
 	bind := web.TaggedForm[setting]("setting")
-	var cases [][3]any
+	var cases [][2]any
+	var checked strings.Builder
 	for _, initial := range []*bool{nil, new(false), new(true)} {
 		f, _ := bind(nil, "/settings", 0, setting{initial})
 		var b bytes.Buffer
@@ -431,16 +426,20 @@ end
 		if !edit.Valid(model.Errors[setting]{}) || next.Active == nil {
 			t.Fatal(edit.Issues)
 		}
-		cases = append(cases, [3]any{initial, b.String(), *next.Active})
+		cases = append(cases, [2]any{initial, b.String()})
+		if *next.Active {
+			checked.WriteString("1\n")
+		} else {
+			checked.WriteString("0\n")
+		}
 	}
-	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
 	var input bytes.Buffer
 	if err := json.NewEncoder(&input).Encode(cases); err != nil {
 		t.Fatal(err)
 	}
-	cmd.Stdin = &input
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatal(err, string(out))
+	out := testcases.RailsFixture(t, []string{"actionview", "activesupport", "actionpack"}, &input, "-e", ruby)
+	if checked.String() != string(out) {
+		t.Fatalf("submitted checkbox values: Grail %q Rails %q", checked.String(), out)
 	}
 }
 
@@ -482,7 +481,6 @@ func TestDateControl(t *testing.T) {
 }
 
 func TestRailsDateField(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "active_support"
 require "action_view"
@@ -491,11 +489,7 @@ view = ActionView::Base.empty
   view.assign("delivery" => Struct.new(:day).new(day))
   puts view.date_field("delivery", "day")
 end`
-	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionview/lib", "-e", ruby)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatal(err, string(out))
-	}
+	out := testcases.RailsFixture(t, []string{"actionpack", "activesupport", "actionview"}, nil, "-e", ruby)
 	for _, offset := range []int{14, -8} {
 		f := web.NewForm[struct{}]("delivery", "/deliveries", 1, nil)
 		hour := 0
@@ -519,7 +513,6 @@ end`
 // Compare the request body with Action Dispatch before the app decides
 // whether to allow an empty room or collapse duplicate memberships.
 func TestRailsFormIDs(t *testing.T) {
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	const ruby = `
 require "active_support"
 require "action_dispatch"
@@ -541,12 +534,7 @@ end)
 		}
 		bodies = append(bodies, form.Encode())
 	}
-	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionpack/lib", "-I"+root+"/activesupport/lib", "-e", ruby)
-	cmd.Stdin = strings.NewReader(strings.Join(bodies, "\n"))
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatal(err, string(out))
-	}
+	out := testcases.RailsFixture(t, []string{"actionpack", "activesupport"}, strings.NewReader(strings.Join(bodies, "\n")), "-e", ruby)
 	var want [][]int64
 	if err := json.Unmarshal(out, &want); err != nil || len(want) != len(bodies) || len(want[len(want)-1]) != len(controls) {
 		t.Fatal(err, string(out))

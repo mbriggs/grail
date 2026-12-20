@@ -2358,3 +2358,17 @@ github.com/mbriggs/grail/job.TestRailsArguments
 github.com/mbriggs/grail/job.TestRailsReportValues
 github.com/mbriggs/grail/job.TestRailsZonedRange
 github.com/mbriggs/grail/internal/testcases.TestFixtureComparison
+github.com/mbriggs/grail/web.TestRailsBrowserVersions
+github.com/mbriggs/grail/web.TestRailsButtonTo
+github.com/mbriggs/grail/web.TestRailsCheckbox
+github.com/mbriggs/grail/web.TestRailsDateField
+github.com/mbriggs/grail/web.TestRailsDocumentMetadata
+github.com/mbriggs/grail/web.TestRailsFlashLifecycle
+github.com/mbriggs/grail/web.TestRailsFormErrors
+github.com/mbriggs/grail/web.TestRailsFormIDs
+github.com/mbriggs/grail/web.TestRailsLayoutSelection
+github.com/mbriggs/grail/web.TestRailsNamedContent
+github.com/mbriggs/grail/web.TestRailsOptionalFile
+github.com/mbriggs/grail/web.TestRailsPrivateRendering
+github.com/mbriggs/grail/web.TestRailsTextArea
+github.com/mbriggs/grail/internal/view.TestRailsFragmentDependencies
