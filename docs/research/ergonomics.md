@@ -8,13 +8,13 @@ as open. A passing generator test alone cannot establish developer productivity.
 | --- | --- | --- |
 | 40-table warm edit and test below 2 s and 500 MB | [Warm edit samples](query-builds.md) took 20.21 s and 4.26 GB with generated records in a separate package. The limited PostgreSQL CRUD probe reached 2.33 s and 350 MB with two workers, or 1.87 s and 289 MB with four workers and fixture inlining disabled. | The shipped generator still misses the target. Measure equivalent lifecycle coverage and both adapters. |
 | Automatic reload | Go rebuilds, query refresh and development view snapshots retain the last good app on invalid edits. | Both fresh shops served the last good page during broken template, SQL and Go edits. HTTP checks then saw all three repairs, including a SQL-only save. Startup failures are separate. Windows cross-compiles, but process termination and restart need a Windows runtime test. |
-| Add a column in at most three files, controller under 75 lines | Ten formatted controllers on both engines measured 56 lines for basic CRUD, 58 with locking and 72–74 with one reference. A scalar column changed only the domain input and detail page in addition to the migration. The test reads the rendered form. | Both shops reran migrations and passed request tests after adding stock. Multiple references remain unmeasured. |
+| Add a column in at most three files, controller under 75 lines | Ten formatted controllers on both engines measured 56 lines for basic CRUD, 58 with locking and 72–74 with one reference. A scalar column changed only the domain input and detail page in addition to the migration. The test reads the rendered form. | Both shops reran migrations and passed request tests after adding stock. RecordForm handles nullable scalars and finite floats. Multiple references remain unmeasured. |
 | Nested location form under 60 lines | Shared indexed parsing and child binding removed over 250 net lines from the SQLite editor including the helpers retained by direct uploads. Sparse IDs, limits, file collisions, nested ownership and error positions pass the focused tests. | Still above 60 lines. Simplify the remaining binding and error aggregation. |
 | No unchecked application SQL in Campfire | 119 checked statements across accounts (40), chat (68), demo (7) and database maintenance (4). All four views have SQL callers. | Retain the migration replay in `db/counts.go` and check for new inline SQL on every change. |
 | No defensive controller guards | 26 matches removed. Stockroom and Campfire fault injection still distinguish failed cleanup from a normal rejection. | Keep scanning generated controllers and applications. |
-| Consistent adapters, transactions, logging and JSON | Both transaction adapters expose the same rollback error. SQLite scaffolds use sqlite.ErrStale. JSON v2 adoption landed in 0e674a8e. | Verify driver isolation and serialization, logging and transaction contracts across packages. |
+| Consistent adapters, transactions, logging and JSON | Both transaction adapters expose the same rollback error. SQLite scaffolds use sqlite.ErrStale. No handwritten production Go files in Campfire or the SQLite example import record/core. Generated apps and Stockroom use web.App for browser requests. JSON v2 adoption landed in 0e674a8e. | Verify driver isolation and serialization, logging and transaction contracts across packages. |
 | Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. Measure remaining attachment and job glue. |
-| First working extension in under five minutes | Fresh shops on a warm checkout finished the scripted exercise in 14.67 s on SQLite and 15.54 s on PostgreSQL, including an extension and error recovery. Guides ranking report also ran on both. | Measure a first-time developer with a cold module cache. The automation excludes typing and database provisioning. |
+| First working extension in under five minutes | Fresh shops on a warm checkout finished the scripted exercise in 19.27 s on SQLite and 18.26 s on PostgreSQL after introducing web.App, including an extension and error recovery. Guides ranking report also ran on both. | Measure a first-time developer with a cold module cache. The automation excludes typing and database provisioning. |
 | Independent review at least 9/10 | The external reviewer rated the working tree 7.5–8/10 before nullable fields and adapter changes. | Reassess after production build speed and application wiring improve. |
 
 ## Repeatable checks
@@ -25,7 +25,7 @@ an idle machine.
 
 ```sh
 go test -tags=editloop -p 1 -count=1 -timeout 12m ./cmd/grail -run '^TestShopEditLoop$' -v
-go test -p 1 ./web -run 'Test(NullableRecordForm|NamedMemberMiddleware)$'
+go test -p 1 ./web -run 'Test(NullableRecordForm|NamedMemberMiddleware|App|NestedRequestIDs)$'
 go test -p 1 ./cmd/grail -run 'Test(NestedApplicationCommands|SQLiteFlagPosition)$'
 go test -p 1 ./cache ./cache/memory -run 'Test(FetchBatch.*|PrivateConnections)$'
 go build -tags=grail_sqlite ./cache ./cache/memory
@@ -34,6 +34,8 @@ go test -p 1 ./params ./web ./examples/sqlite -run 'Test(IndexedCollections|Inde
 go test -p 1 ./cmd/grail -run 'Test(DevelopmentReload|ServerQueryRefresh|SQLiteQueryGeneration|PostgresQueryGeneration|Scaffold)$'
 go test -p 1 ./mailbox ./mailer -run '^(Test(MIME.*|Ticket.*|SQLiteTicketThread|Inline.*)|Fuzz(IncomingMIME|Attachment))$'
 go test -p 1 ./recordgen -run 'Test(SQLite|Postgres)TypedQueries$'
+go test -p 1 ./examples/campfire/chat -run 'Test(ImportTakeover|MediaJobRecovery)$'
+go test -p 1 ./examples/store -run 'Test(UnsubscribeErrorReporting|RestockTrace)$'
 go test -p 1 ./examples/store/web ./examples/campfire/web ./record/sqlite -run 'Test(ProductRollbackFailure|MessageEditRollback|FailedSavepointCleanup)$'
 rg 'report\.(Single|IsOnly)\(' examples/*/web/controllers cmd/grail/scaffold/{controller,password_controller,sessions}.tmpl
 rg -c '^-- name:' examples/campfire -g queries.sql
