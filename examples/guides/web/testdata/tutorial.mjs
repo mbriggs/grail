@@ -422,7 +422,7 @@ function checkNestedRoutes() {
 
 function checkReviews() {
   const [generate,ownership,apply,status,rollback,pending,forward,source,check,third,filter,openPG]=chapter("reviews",12)
-  const [sql,generateReport,report,runReport,bowl,tie,imports,relation]=chapter("review-report",8)
+  const [sql,generateReport,report,runReport,bowl,tie,imports,relation,band,candidates,shortlist]=chapter("review-report",11)
   for (const app of shops) {
     const env=shopEnv(app)
     run(app,generate,env)
@@ -475,6 +475,27 @@ function checkReviews() {
     const query=app===shop?relation:relation.replace("sqlite.Pluck","record.Pluck")
     const compare=tied.replace("import (","import (\n"+packages).trimEnd().slice(0,-1)+query+"\n}"
     writeFileSync(test,compare)
+    run(app,runReport,env)
+    const queryFile=join(app,"domain/queries.sql")
+    writeFileSync(join(app,"domain/review_range.go"),band)
+    const named=app===shop?candidates:candidates.replace(/:(min_reviews|max_reviews|take)\b/g,"@$1")
+    const selectNames=compare.trimEnd().slice(0,-1)+shortlist+"\n}"
+    writeFileSync(test,selectNames)
+    writeFileSync(queryFile,sql+"\n"+named)
+    run(app,generateReport,env)
+    run(app,runReport,env)
+
+    // A left join still gives each unreviewed product one row.
+    const zero=selectNames.replace("MaxReviews: 2","MaxReviews: 0")
+    assert.notEqual(zero,selectNames)
+    writeFileSync(test,zero)
+    writeFileSync(queryFile,sql+"\n"+named.replaceAll("count(r.id)","count(*)"))
+    run(app,generateReport,env)
+    const wrong=spawnSync("sh",["-ec",runReport],{cwd:app,env,encoding:"utf8"})
+    assert.equal(wrong.status,1)
+    assert.match(wrong.stdout,/got \[\] with error <nil>, want \[Cup Plate\]/)
+    writeFileSync(queryFile,sql+"\n"+named)
+    run(app,generateReport,env)
     run(app,runReport,env)
   }
 }

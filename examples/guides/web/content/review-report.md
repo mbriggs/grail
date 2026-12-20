@@ -132,3 +132,56 @@ if !slices.Equal(other, table) {
 The alias `"r"` identifies the joined reviews table. In `arel.Ref[*Product]("r", r.ID)`, `r.ID` picks the column and `*Product` identifies the query that can use it. Each `Into` pairs an expression with a field of the same Go type.
 
 If you completed the SQLite [low-stock exercise](/guides/queries#low-stock), change `p.Join` to `lowStock().Join`. Otherwise, use `p.Where(p.InventoryCount.Lt(5)).Join`. The mug drops out before ranking, so the comparison with the whole catalog should fail. Undo the filter after the experiment.
+
+## Choose products for a review request {#inputs}
+
+The shop has room for four products in a review request. Choose products with zero to two reviews, starting with the fewest. In a call like `ReviewCandidates(ctx, db, 0, 2, 4)`, which numbers describe a product and which one limits the list?
+
+Keep the bounds together. Create `domain/review_range.go`.
+
+```go
+package domain
+
+type ReviewRange struct {
+	MinReviews int64
+	MaxReviews int64
+}
+```
+
+Append this query to `domain/queries.sql`. On PostgreSQL, replace `:min_reviews`, `:max_reviews` and `:take` with `@min_reviews`, `@max_reviews` and `@take`. Keep `:many` as written on both databases.
+
+```sql
+-- name: ReviewCandidates :many
+-- params: band ReviewRange, take int64
+-- result: name string
+SELECT p.name
+FROM products AS p
+LEFT JOIN reviews AS r ON r.product_id = p.id
+GROUP BY p.id, p.name
+HAVING count(r.id) BETWEEN :min_reviews AND :max_reviews
+ORDER BY count(r.id), p.name, p.id
+LIMIT :take;
+```
+
+Run [the generation commands](#generate) again. Grail matches `MinReviews` to `min_reviews` by name. The order of fields in Go doesn’t matter. Each exported field needs a matching parameter. Use a `db` tag to change the name or `db:"-"` to leave a field out.
+
+The query selects one column, so `ReviewCandidates` returns a slice of strings. Append these checks to `TestProductReviews` and [run the test](#counts).
+
+```go
+band := ReviewRange{MinReviews: 0, MaxReviews: 2}
+names, err := ReviewCandidates(ctx, db, band, 4)
+if err != nil || len(names) != 2 || names[0] != "Cup" || names[1] != "Plate" {
+	t.Fatalf("got %v with error %v, want [Cup Plate]", names, err)
+}
+band = ReviewRange{MinReviews: 2, MaxReviews: 3}
+names, err = ReviewCandidates(ctx, db, band, 1)
+if err != nil || len(names) != 1 || names[0] != "Bowl" {
+	t.Fatalf("got %v with error %v, want [Bowl]", names, err)
+}
+```
+
+The first request has four slots, but only the cup and plate qualify. The second has one slot for two qualifying products. The bowl wins the tie with the mug because its name comes first.
+
+Try counting the joined rows. Replace both uses of `count(r.id)` in this query with `count(*)` and change the first `MaxReviews` to `0`. Regenerate and rerun the test. The first list is empty because the left join gives even the cup and plate one row each. Restore `count(r.id)` and check that both products return.
+
+[Campfire’s account settings](https://github.com/mbriggs/grail/blob/main/examples/campfire/accounts/account.go) use the same pattern. The controller supplies the permitted edits. The signed-in user’s ID travels separately, so the form can’t choose who is making the change.
