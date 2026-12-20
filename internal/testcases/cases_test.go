@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"strings"
 	"testing"
+
+	"go.uber.org/goleak"
 )
 
 func TestCaseBounds(t *testing.T) {
@@ -23,5 +25,33 @@ func TestCaseBounds(t *testing.T) {
 		if (err == nil) != (want == "") || !strings.Contains(string(out), want) {
 			t.Errorf("%s: %v %s", mode, err, out)
 		}
+	}
+}
+
+func TestCleanShutdown(t *testing.T) {
+	if code := finish(0, goleak.IgnoreCurrent(), descriptors(), nil); code != 0 {
+		t.Fatalf("clean shutdown returned %d", code)
+	}
+}
+
+func TestFailedShutdown(t *testing.T) {
+	cleaned := false
+	if code := finish(23, goleak.IgnoreCurrent(), 0, func() { cleaned = true }); code != 23 || !cleaned {
+		t.Fatal(code, cleaned)
+	}
+	if checkDescriptors(-1) != 0 {
+		t.Fatal("unsupported descriptor check failed")
+	}
+	before := descriptors()
+	if before < 0 {
+		return
+	}
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reader.Close(); _ = writer.Close() }()
+	if checkDescriptors(before) != 1 {
+		t.Fatal("leaked pipe accepted")
 	}
 }
