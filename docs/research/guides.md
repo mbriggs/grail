@@ -421,6 +421,15 @@ the partial save preserved seven. A PostgreSQL reader confirmed all four
 counts with separate SQL reads. Their trial moved the PostgreSQL setup
 link to the start and made the required database privilege explicit.
 
+## Choosing a single row
+
+Rails’ querying guide distinguishes `first` from `take`. Campfire’s
+`Room.original` supplies its own creation order. Rails’ `FinderMethods#sole`
+calls `take(2)`. On SQLite and PostgreSQL, Rails and Grail agreed on
+zero, one and two jars. With two jars and a limit of one, Rails still
+reported ambiguity. Grail kept the requested page. The [label exercise](../../examples/guides/web/content/queries.md#one)
+failed on that limit. Changing the export batch size also failed on both engines.
+
 ## Application layout and routing
 
 Rails' model generator writes `app/models` and a migration. Its querying

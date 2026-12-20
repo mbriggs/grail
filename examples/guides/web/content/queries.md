@@ -1,6 +1,6 @@
 # Read products
 
-The packing team wants to see the products closest to selling out. The nightly export needs the same products in a different order. You’ll write one filter and test both uses. The shop’s index page will keep its original order.
+The packing team needs to identify a product from a label and see which items are closest to selling out. Try a lookup that can fail in two ways. Then use one filter for both a packing list and a nightly export.
 
 ## Follow the index {#index}
 
@@ -11,6 +11,71 @@ return domain.Products.Order(domain.Products.ID.Asc()).All(ctx, c.DB)
 ```
 
 Read the line from left to right. `domain.Products` gives you the generated table and its columns. `Order` returns a relation that describes which rows to read and in what order. Up to this point, Grail has sent nothing to the database. `All` runs the query and returns a slice of products and an error.
+
+## Match a label to one product {#one}
+
+A label says **Jar**. There might be no jar in the catalog, or there might be two sizes with the same name. In either case the packer needs a product ID before choosing a box.
+
+| What you know | What to call |
+| --- | --- |
+| You have the ID. | `Products.Find(ctx, db, id)` |
+| Exactly one row should match the filter. | `jars.Sole(ctx, db)` |
+| You want the first matching product in ID order. | `jars.First(ctx, db)` |
+| Any matching product will do. | `jars.Take(ctx, db)` |
+
+`First` and `Take` both respect an explicit order. Without one, `First` uses the generated table’s primary key. `Take` leaves the choice to the database.
+
+Save this as `domain/lookup_test.go` in the SQLite shop. For [PostgreSQL](#postgresql), change the test setup first.
+
+```go
+package domain
+
+import (
+	"database/sql"
+	"errors"
+	"testing"
+
+	database "example.com/shop/db"
+	"github.com/mbriggs/grail/record/core"
+	"github.com/mbriggs/grail/testdb"
+	_ "modernc.org/sqlite"
+)
+
+func TestJarLabel(t *testing.T) {
+	ctx := t.Context()
+	db := testdb.SQLite(t, database.Migrations)
+	jars := Products.Where(Products.Name.Eq("Jar"))
+	if _, err := jars.Sole(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+		t.Fatalf("empty catalog: %v", err)
+	}
+
+	in := ProductInput{Name: "Jar", InventoryCount: 1}
+	small, err := in.Save(ctx, db, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	match, err := jars.Sole(ctx, db)
+	if err != nil || match.ID != small.ID {
+		t.Fatalf("one jar: %v, %v", match, err)
+	}
+
+	in.InventoryCount = 8
+	if _, err := in.Save(ctx, db, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := jars.Sole(ctx, db); !errors.Is(err, core.ErrTooManyRows) {
+		t.Fatalf("ambiguous label: %v", err)
+	}
+}
+```
+
+```bash
+go test -count=1 -v ./domain -run '^TestJarLabel$'
+```
+
+The test builds `jars` once. Each call to `Sole` reads the rows that match at that moment. Check the error before reading the product through the returned pointer.
+
+In the last assertion, try `jars.Limit(1).Sole(ctx, db)`. The test fails with `ambiguous label: <nil>`. Grail checks the page you asked for, and that page holds only one jar. Remove the limit to check the whole set. If your shop forbids duplicate names, enforce that rule with a unique index.
 
 ## Find low stock {#low-stock}
 
@@ -125,3 +190,7 @@ Try changing the batch size from two to three in the call to `WalkLowStock`. The
 ## Keep a transaction together {#transaction}
 
 Inside a transaction, pass the transaction handle to every query that must see the same writes. Using the pool in one helper can read an older value on another connection. With one available SQLite connection, it can also wait for the caller to release the connection it already holds.
+
+## Try PostgreSQL {#postgresql}
+
+In both test files, make the three [PostgreSQL setup changes](/guides/records#postgresql). In `domain/low.go`, replace the `github.com/mbriggs/grail/record/sqlite` import with `github.com/mbriggs/grail/record`. Change `sqlite.Relation` to `record.Relation` and `sqlite.DB` to `record.DB`. Keep `core.BatchOptions`. Run both tests again from the PostgreSQL shop.

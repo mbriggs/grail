@@ -129,12 +129,6 @@ async function tutorial(page) {
   const [validate,scan,readScan,runScan,modelImport,translate]=chapter("forms",6)
   await checkValidation(page,serve,validate,modelImport,translate)
   run(shop,verify)
-  const [index, low, lowTest, runLow] = chapter("queries",4)
-  const controller = readFileSync(join(shop,"web/controllers/products_controller.go"),"utf8")
-  assert.ok(controller.includes(index.trim()),"Index no longer matches the generated controller")
-  writeFileSync(join(shop,"domain/low.go"),low)
-  writeFileSync(join(shop,"domain/low_test.go"),lowTest)
-  run(shop,runLow)
   const [migration,apply,field,createShelf,moveShelf,assertShelf,testShelf,parcels,rates,postgres]=chapter("migrations",10)
   const [single,assertions,rule,clients,testClients,all,guest,testGuest]=chapter("testing",8)
   checkGuestEdit(join(workspace,"blog"),guest,testGuest)
@@ -201,7 +195,7 @@ async function tutorial(page) {
       await checkRates(page,origin)
     },app,env)
   }
-  checkProductEdits()
+  checkProducts()
   checkReviews()
   checkStockView()
   const [batch,runBatch,imports,open]=chapter("transactions",4)
@@ -330,7 +324,7 @@ async function tutorial(page) {
   await checkStockChannel(page,serve,password)
 }
 
-function checkProductEdits() {
+function checkProducts() {
   const [initial,command,edit,update,form,openPG]=chapter("records",6)
   const path="domain/records_test.go"
   const save="updated, err := p.Save(ctx, db, edit)"
@@ -345,6 +339,22 @@ function checkProductEdits() {
     checkTestEdit(app,path,[rename,command],()=>write(form),stale)
     writeFileSync(join(app,path),source)
     run(app,command,shopEnv(app))
+  }
+  checkQueries(openPG)
+}
+
+function checkQueries(openPG) {
+  const [index,lookup,runLookup,low,lowTest,runLow]=chapter("queries",6)
+  for (const app of shops) {
+    const controller=readFileSync(join(app,"web/controllers/products_controller.go"),"utf8")
+    assert.ok(controller.includes(index.trim()),"Index no longer matches the generated controller")
+    checkTestEdit(app,"domain/lookup_test.go",[shopTest(app,lookup,openPG),runLookup],
+      s=>s.replace("jars.Sole(ctx, db); !errors.Is(err, core.","jars.Limit(1).Sole(ctx, db); !errors.Is(err, core."),
+      /ambiguous label: <nil>/)
+    const query=app===shop ? low : low.replace("/record/sqlite","/record").replaceAll("sqlite.","record.")
+    writeFileSync(join(app,"domain/low.go"),query)
+    checkTestEdit(app,"domain/low_test.go",[shopTest(app,lowTest,openPG),runLow],
+      s=>s.replace("WalkLowStock(ctx, db, 2,","WalkLowStock(ctx, db, 3,"),/in batches \[3\]/)
   }
 }
 

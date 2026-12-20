@@ -44,7 +44,9 @@ posts, err := recent.All(ctx, db) // []Post
 
 Where combines predicates with AND. The compiler checks the row type and value type of each comparison. Use Eq, Ne, IsNull or IsNotNull on a column. Ordered columns also support Lt, Lte, Gt and Gte. A column whose name collides with a relation method gets a Column suffix, e.g. `Posts.OrderColumn`.
 
-Queries can branch and run repeatedly. First defaults to ascending primary key order on generated relations with key metadata. Use Take to omit the implicit order. See [finding records](../docs/archive/AREL.md#finding-records) for Last, Nth, FirstN, LastN and Sole. Count honors Limit and Offset. Use `sql, args, err := recent.Query().Build()` to inspect a query without executing it. Treat the generated relation variables and any mutable argument values as read-only.
+Queries can branch and run repeatedly. First defaults to ascending primary key order on generated relations with key metadata. Take omits that implicit order. Sole returns ErrTooManyRows if the current page has a second row. See [Match a label to one product](../examples/guides/web/content/queries.md#one) for an example where Limit hides a duplicate.
+
+Last, Nth, FirstN, LastN and Count respect the current page. Use `sql, args, err := recent.Query().Build()` to inspect a query without executing it. Treat the generated relation variables and any mutable argument values as read-only.
 
 ### Reading in batches
 
