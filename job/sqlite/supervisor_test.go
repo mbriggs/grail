@@ -11,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/mbriggs/grail/internal/testcases"
@@ -108,6 +109,10 @@ func TestSQLiteWorkerLifecycle(t *testing.T) {
 
 func TestSQLiteWorkerReplacement(t *testing.T) {
 	t.Parallel()
+	synctest.Test(t, checkWorkerReplacement)
+}
+
+func checkWorkerReplacement(t *testing.T) {
 	db, reader := openQueue(t)
 	// Configure WAL on both handles before starting concurrent activity.
 	mustOK(t, db.PingContext(t.Context()))
@@ -115,12 +120,11 @@ func TestSQLiteWorkerReplacement(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	parent, stop := context.WithCancel(ctx)
-	defer stop()
 	var lost, failedCleanup atomic.Bool
 	_, err := db.ExecContext(ctx, "CREATE TRIGGER fail_cleanup BEFORE DELETE ON grail_jobs_processes WHEN old.expires_at=0 BEGIN SELECT RAISE(ABORT,'cleanup fault'); END")
 	mustOK(t, err)
-	// Heartbeat also bounds each SQLite renewal and startup prune. Allow
-	// scheduling under race instrumentation while forcing loss via SQL.
+	// The same heartbeat bounds SQLite operations. Drive it explicitly
+	// so scheduler delays cannot masquerade as a failed registration.
 	s := job.Supervisor{Heartbeat: 500 * time.Millisecond, Timeout: 5 * time.Second, RestartDelay: time.Millisecond, OnError: func(err error) {
 		if errors.Is(err, job.ErrRegistrationLost) {
 			lost.Store(true)
@@ -134,24 +138,51 @@ func TestSQLiteWorkerReplacement(t *testing.T) {
 	worker := job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { return false, nil }}}
 	done := make(chan error, 1)
 	go func() { done <- s.RunSQLite(parent, db, worker.Process("one"), worker.Process("two")) }()
-	rows := waitWorkers(t, ctx, reader, func(rows []job.ProcessStatus) bool { return len(rows) == 2 })
+	defer func() {
+		stop()
+		select {
+		case runErr := <-done:
+			mustOK(t, runErr)
+		case <-ctx.Done():
+			t.Error(ctx.Err())
+		}
+	}()
+	synctest.Wait()
+	rows, err := job.SQLiteProcesses(ctx, reader)
+	mustOK(t, err)
+	if len(rows) != 2 {
+		t.Fatalf("startup: %v", rows)
+	}
 	_, err = db.ExecContext(ctx, "UPDATE grail_jobs_processes SET expires_at=0 WHERE id=?", rows[0].ID)
 	mustOK(t, err)
-	next := waitWorkers(t, ctx, reader, func(next []job.ProcessStatus) bool { return len(next) == 3 || parent.Err() != nil })
-	if !lost.Load() || !failedCleanup.Load() || len(next) != 3 || !next[0].Expired || next[1].ID != rows[1].ID || next[2].Supervisor != rows[0].Supervisor || next[2].Name != "one" {
+	time.Sleep(s.Heartbeat - time.Nanosecond)
+	synctest.Wait()
+	if lost.Load() || failedCleanup.Load() {
+		t.Fatal("replacement began before the first heartbeat")
+	}
+	time.Sleep(time.Nanosecond)
+	synctest.Wait()
+	if !lost.Load() || !failedCleanup.Load() {
+		t.Fatal("missed registration loss or its cleanup failure")
+	}
+	time.Sleep(s.RestartDelay - time.Nanosecond)
+	synctest.Wait()
+	waiting, err := job.SQLiteProcesses(ctx, reader)
+	mustOK(t, err)
+	if len(waiting) != 2 || !waiting[0].Expired || waiting[1].Expired {
+		t.Fatalf("before restart delay elapsed: %v", waiting)
+	}
+	time.Sleep(time.Nanosecond)
+	synctest.Wait()
+	next, err := job.SQLiteProcesses(ctx, reader)
+	mustOK(t, err)
+	if len(next) != 3 || !next[0].Expired || next[1].ID != rows[1].ID || next[2].Supervisor != rows[0].Supervisor || next[2].Name != "one" {
 		t.Fatal(rows, next)
 	}
 	_, err = db.ExecContext(ctx, "DROP TRIGGER fail_cleanup")
 	mustOK(t, err)
 	if n, err := job.PruneSQLiteProcesses(ctx, db, 1); err != nil || n != 1 {
 		t.Fatal(n, err)
-	}
-	stop()
-	select {
-	case err := <-done:
-		mustOK(t, err)
-	case <-ctx.Done():
-		t.Fatal(ctx.Err())
 	}
 }
 
