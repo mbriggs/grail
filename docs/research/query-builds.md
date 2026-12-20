@@ -81,6 +81,32 @@ for pkg in ./domain ./domain/product ./web/controllers/products; do
 done
 ```
 
+### Sharing form controls
+
+With the same 40 routes, the next trial combined the generated call
+boundaries in `8fb97f48` with a shared form binding implementation.
+The controller still accepts a typed input. Each form compiles its field
+and control descriptions once. These measurements precede the last change
+in `7f12047e` to cache the permitted keys.
+
+| Engine | Warm edits in seconds | Median | Peak warm RSS |
+| --- | --- | ---: | ---: |
+| SQLite | 2.648, 1.453, 1.476, 1.492, 1.496 | 1.492 s | 861.7 MB |
+| PostgreSQL | 2.477, 1.435, 1.508, 1.431, 1.397 | 1.435 s | 853.4 MB |
+
+The first timed change on each engine exceeded two seconds. The request
+test also exceeded 500 MB on both engines. The separate database test
+above has a smaller link step.
+
+The six-field binding benchmark used the same test file on both revisions
+through Go's `-overlay` flag. Allocations fell from 21 and 3040 bytes per
+bind at `1ef56a2b` to 16 and 1568 bytes with the cached keys. Run the
+current version with this command.
+
+```sh
+GOMAXPROCS=2 go test -run '^$' -bench '^BenchmarkRecordForm$' -benchtime=400ms -count=4 -benchmem ./web
+```
+
 ### Diagnosing the shop rebuild
 
 A diagnostic SQLite edit with Go's action graph enabled attributed

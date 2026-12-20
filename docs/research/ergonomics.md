@@ -6,7 +6,7 @@ as open. A passing generator test alone cannot establish developer productivity.
 
 | Goal | Evidence so far | Remaining check |
 | --- | --- | --- |
-| 40-table warm edit and test below 2 s and 500 MB | [Five edits per engine](query-builds.md#a-request-in-a-forty-resource-shop) changed a bound value and exercised all 40 tables with compact records in a separate package. PostgreSQL measured 1.919 s median and 420 MB peak. SQLite measured 1.515 s and 404 MB. | A validation edit through 40 scaffolded resources took 14.661 s and 2999 MB on PostgreSQL and 14.684 s and 2945 MB on SQLite. Recompiling Campfire chat took 2.712 s and 941 MB. |
+| 40-table warm edit and test below 2 s and 500 MB | [Five edits per engine](query-builds.md#a-request-in-a-forty-resource-shop) changed a bound value and exercised all 40 tables with compact records in a separate package. PostgreSQL measured 1.919 s median and 420 MB peak. SQLite measured 1.515 s and 404 MB. | The [40-resource HTTP test](query-builds.md#sharing-form-controls) fell from 14.661 s to 1.435 s on PostgreSQL and 14.684 s to 1.492 s on SQLite. The first edit still exceeded 2 s and peak RSS was 853–862 MB. Recompiling Campfire chat took 2.712 s and 941 MB. |
 | Automatic reload | Both fresh shops kept serving during broken template, SQL and Go edits. HTTP checks saw all three repairs, including a SQL-only save. SQL regeneration also checks referenced Go fields, including a swap of two same-type `db` tags. | `TestDevelopmentReload` repairs invalid SQL and Go before the first launch, then checks a rejected edit and a graceful restart with a worker. A child process failure still stops the pair. Windows cross-compiles, but termination and restart need a Windows runtime test. |
 | Add a column in at most three files, controller under 75 lines | Forty-four formatted controllers across both engines and package layouts measured 53–57 lines for basic CRUD, 55–59 with locking (including unique decimal and UUID fields and an indexed bigint), 63–69 with one reference and 69–73 with three parents in separate packages. Adding stock, an exact decimal and a UUID changed only the migration, domain input and detail page. | Both shops passed request tests after the migration. The count covers scalar columns and controllers with up to three references. Each additional parent package requires an import and a check. |
 | Nested location form under 60 lines | The dynamic pack and barcode form takes 59 nonblank Go lines including validation and parent wiring. Both database adapters enforce owner and version on Sync. | Browser edits and three Rails comparisons passed. The fixed warehouse slots have separate concurrency rules. |
@@ -54,6 +54,10 @@ and its controller in `web/controllers/products`. Each resource has
 separate packages. Generated records and checked queries stay in
 `domain`. Compact records omit generated associations and preloads.
 The default package layout is unchanged.
+
+The 40-resource HTTP benchmark checks a validation edit in one package.
+The request test still links the entire application. Repeat it on the
+final form binding code to measure the effect of caching permitted keys.
 
 On warm caches the compact exercise completed in 15.56 s on SQLite and
 16.75 s on PostgreSQL. In addition to the three-file extension and
