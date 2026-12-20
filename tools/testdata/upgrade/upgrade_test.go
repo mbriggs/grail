@@ -5,7 +5,7 @@ package upgrade_test
 import (
 	"context"
 	"database/sql"
-	"errors"
+	"fmt"
 	"io/fs"
 	"net/http/httptest"
 	"os"
@@ -79,7 +79,7 @@ func TestUpgrade(t *testing.T) {
 		token, err := verifier.Sign(id, time.Time{})
 		check(err)
 		check(values.Set(ctx, id, id, 0))
-		check(queue.Enqueue(ctx, db, id))
+		check(queue.EnqueueWith(ctx, db, id, orderOptions(id)))
 		key, err := disk.Reserve()
 		check(err)
 		published, err := disk.Publish(key, "original", strings.NewReader(id), 1024, nil)
@@ -151,32 +151,26 @@ func TestUpgrade(t *testing.T) {
 		if !found || current != "current" {
 			t.Fatal("lost current format")
 		}
-		pending := map[string]bool{"prior": true, "candidate": true, "overlap": true}
-		if chain {
-			pending["ancestor"] = true
-		}
-		for id := range pending {
+		want := orders(chain)
+		for i, id := range want {
 			read(id)
-		}
-		poll := queue.Poll(db, func(_ context.Context, _ int64, id string) error {
-			if !pending[id] {
-				return errors.New("duplicate or unexpected job")
-			}
-			delete(pending, id)
-			return nil
-		})
-		drained := false
-		for range len(pending) + 1 {
-			ran, err := poll(ctx)
+			stats, err := queue.Stats(ctx, db)
+			check(err)
+			checkReservations(t, stats, want, i)
+			ran, err := queue.Poll(db, func(_ context.Context, _ int64, got string) error {
+				if got != id {
+					return fmt.Errorf("got %q want %q", got, id)
+				}
+				return nil
+			})(ctx)
 			check(err)
 			if !ran {
-				drained = true
-				break
+				t.Fatal("lost job", id)
 			}
 		}
-		if !drained || len(pending) != 0 {
-			t.Fatal("lost jobs", pending)
-		}
+		stats, err := queue.Stats(ctx, db)
+		check(err)
+		checkReservations(t, stats, want, len(want))
 	default:
 		t.Fatal("missing PHASE")
 	}

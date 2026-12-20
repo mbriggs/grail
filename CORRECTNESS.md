@@ -241,11 +241,16 @@ archive size and the Campfire executable. Run the negative controls with
 `bin/verify controls`. Each control checks the original test,
 then substitutes one source change with `go test -overlay` and requires
 the expected failure message. Replay schedules by setting
-`GRAIL_SIM_SEED` to the value printed by a failing test. The record, cache and cable models replay shorter schedules to isolate a failing sequence. The lease test prints its full trace.
+`GRAIL_SIM_SEED` to the value printed by a failing test. The record, cache, cable and job capacity
+models replay shorter schedules to isolate a failing sequence. The lease
+test prints its full trace.
 
 The nightly database matrix splits 1,000 seeds for each model across the four
 server versions. Set `GRAIL_SIM_RUNS` to advance through consecutive seeds.
-Record, cable and cache exercise SQLite and PostgreSQL. The lease schedule exercises PostgreSQL.
+Record, cable and cache exercise SQLite and PostgreSQL. The
+[job capacity model](job/capacity_schedule_test.go) checks both engines
+after every enqueue, completion, failure and retry while limits change.
+The lease schedule exercises PostgreSQL.
 
 Point `GRAIL_TEST_URL` at a test server and run both builds.
 
@@ -280,8 +285,10 @@ Run `bin/verify-upgrade ../previous` with a clean checkout of
 `42190d22ec60ffbf2933fad32e89fe8b04b11fcf` at that path. The two
 binaries share SQLite files and a disposable PostgreSQL cluster during the handover. Each version reads
 the other's rows, signed tokens, encrypted cookies, cache entries, retained cable messages and uploaded originals.
-After the old process exits, the candidate must process all pending jobs.
-PostgreSQL also checks that a one-slot queue promotes one job at a time.
+The candidate raises the shared job limit from one to two and the old
+binary lowers it again. Both engines must honor the outstanding
+reservations, hold the next waiter until there is room, then drain in
+order. Each upgrade phase must report a passing test to `tools/testlog`.
 The PgBouncer suite runs application operations and migration history reads
 through the pool. Migrations take session locks on a direct connection.
 Nightly and release checks pass a second checkout at

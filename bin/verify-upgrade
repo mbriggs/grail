@@ -36,6 +36,7 @@ else
 fi
 (cd "$previous" && go test -mod=readonly -c -o "$tmp/old" "$testfile" "$pgfile")
 go test -mod=readonly -c -o "$tmp/new" "$testfile" "$pgfile"
+go build -o "$tmp/testlog" ./tools/testlog
 cd "$tmp"
 umask 077
 initdb -D "$tmp/db" --no-sync -U grail -A trust --locale=C -E UTF8 >/dev/null
@@ -43,18 +44,39 @@ pg_ctl -D "$tmp/db" -l "$tmp/log" -o "-k $tmp -h ''" -w start >/dev/null
 export GRAIL_UPGRADE_URL="postgres://grail@/postgres?host=$tmp&sslmode=disable"
 unset GRAIL_UPGRADE_POOL
 openssl rand 32 >key
+check_phase() {
+    echo "$suite: $1"
+    go tool test2json -p upgrade <"$1.log" >"$1.json"
+    ./testlog -no-skips -require "upgrade.$suite" <"$1.json"
+}
+run_phase() {
+    if ! PHASE="$1" "./$2" -test.v=test2json -test.timeout=90s -test.run="^${suite}$" >"$1.log" 2>&1; then
+        cat "$1.log" >&2
+        exit 1
+    fi
+    check_phase "$1"
+}
 for suite in TestUpgrade TestPostgresUpgrade; do
     if [ "$UPGRADE_CHAIN" = 1 ]; then
-        PHASE=ancestor ./ancestor -test.timeout=90s -test.run="^${suite}$"
+        run_phase ancestor ancestor
     fi
-    PHASE=old ./old -test.timeout=90s -test.run="^${suite}$" &
+    PHASE=old ./old -test.v=test2json -test.timeout=90s -test.run="^${suite}$" >old.log 2>&1 &
     old=$!
     while [ ! -f "$suite.ready" ]; do
-        kill -0 "$old" || exit 1
+        if ! kill -0 "$old" 2>/dev/null; then
+            cat old.log >&2
+            echo "$suite: previous binary exited before signalling readiness" >&2
+            exit 1
+        fi
         sleep 0.1
     done
-    PHASE=new ./new -test.timeout=90s -test.run="^${suite}$"
-    wait "$old"
+    run_phase new new
+    if ! wait "$old"; then
+        old=
+        cat old.log >&2
+        exit 1
+    fi
     old=
-    PHASE=cutover ./new -test.timeout=90s -test.run="^${suite}$"
+    check_phase old
+    run_phase cutover new
 done

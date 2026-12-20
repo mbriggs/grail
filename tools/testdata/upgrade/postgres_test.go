@@ -37,6 +37,41 @@ func scripts(t *testing.T) fs.FS {
 	return files
 }
 
+// The candidate raises the limit while old work is waiting. The old
+// binary then enqueues with its original limit before it exits.
+func orderOptions(id string) job.Options {
+	limit := int32(1)
+	if id == "candidate" {
+		limit = 2
+	}
+	return job.Options{Concurrency: job.Concurrency{Key: "shop", Limit: limit}}
+}
+
+func orders(chain bool) []string {
+	want := []string{"prior", "candidate", "overlap"}
+	if chain {
+		return append([]string{"ancestor"}, want...)
+	}
+	return want
+}
+
+func checkReservations(t *testing.T, stats job.Stats, want []string, done int) {
+	t.Helper()
+	// Existing reservations survive a decrease. No waiter can replace
+	// the first completion while the second reservation is still held.
+	ready := int64(1)
+	if done == 0 {
+		ready = 2
+	}
+	if done == len(want) {
+		ready = 0
+	}
+	stats.Latency = 0
+	if stats != (job.Stats{Ready: ready, Blocked: int64(len(want)-done) - ready}) {
+		t.Fatalf("after %d of %d jobs: %+v", done, len(want), stats)
+	}
+}
+
 func TestPostgresUpgrade(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
@@ -90,7 +125,7 @@ func TestPostgresUpgrade(t *testing.T) {
 			if _, err := tx.Exec(ctx, "INSERT INTO orders VALUES($1,$2)", id, pos); err != nil {
 				return err
 			}
-			return queue.EnqueueWith(ctx, tx, id, job.Options{Concurrency: job.Concurrency{Key: "shop", Limit: 1}})
+			return queue.EnqueueWith(ctx, tx, id, orderOptions(id))
 		}))
 	}
 	read := func(id string) {
@@ -140,10 +175,7 @@ func TestPostgresUpgrade(t *testing.T) {
 		if !found || current != "current" {
 			t.Fatal("lost current format")
 		}
-		want := []string{"prior", "candidate", "overlap"}
-		if chain {
-			want = append([]string{"ancestor"}, want...)
-		}
+		want := orders(chain)
 		if phase == "pool" {
 			for _, id := range want {
 				write(id)
@@ -153,9 +185,7 @@ func TestPostgresUpgrade(t *testing.T) {
 			read(id)
 			stats, err := queue.Admin().Stats(ctx, db)
 			check(err)
-			if stats.Ready != 1 || int(stats.Blocked) != len(want)-i-1 {
-				t.Fatalf("lost concurrency limit before %s: %+v", id, stats)
-			}
+			checkReservations(t, stats, want, i)
 			worked, err := queue.PerformOne(ctx, db, func(_ context.Context, _ int64, got string) error {
 				if got != id {
 					return fmt.Errorf("got %q want %q", got, id)
@@ -169,9 +199,7 @@ func TestPostgresUpgrade(t *testing.T) {
 		}
 		stats, err := queue.Admin().Stats(ctx, db)
 		check(err)
-		if stats.Ready != 0 || stats.Blocked != 0 {
-			t.Fatal("jobs remain", stats)
-		}
+		checkReservations(t, stats, want, len(want))
 	default:
 		t.Fatal("missing PHASE")
 	}
