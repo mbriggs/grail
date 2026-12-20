@@ -1,13 +1,16 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"io"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"strings"
 )
@@ -128,11 +131,15 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 			}
 			defer release()
 		}
-		err := p.parseBrowserForm(w, r, streams)
+		err := p.parseBrowserForm(w, r, streams, token)
 		if r.MultipartForm != nil {
 			defer r.MultipartForm.RemoveAll()
 		}
 		if err != nil {
+			if errors.Is(err, errMultipartToken) {
+				rejectToken(w)
+				return
+			}
 			var tooLarge *http.MaxBytesError
 			if errors.As(err, &tooLarge) {
 				http.Error(w, "Form too large.", 413)
@@ -208,8 +215,8 @@ func streamPatterns(limits map[string]int64) *http.ServeMux {
 	return mux
 }
 
-func (p FormProtection) parseBrowserForm(w http.ResponseWriter, r *http.Request, streams *http.ServeMux) error {
-	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+func (p FormProtection) parseBrowserForm(w http.ResponseWriter, r *http.Request, streams *http.ServeMux, token []byte) error {
+	media, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	limit := p.MaxBytes
 	if err == nil && media == "multipart/form-data" && p.MaxMultipartBytes != 0 {
 		limit = p.MaxMultipartBytes
@@ -228,6 +235,11 @@ func (p FormProtection) parseBrowserForm(w http.ResponseWriter, r *http.Request,
 	}
 	switch media {
 	case "multipart/form-data":
+		if !matches(token, r.Header.Get("X-CSRF-Token")) {
+			if err := checkMultipartToken(r, params["boundary"], token); err != nil {
+				return err
+			}
+		}
 		return parseMultipart(r, limit)
 	case "application/x-www-form-urlencoded":
 		// net/http reads urlencoded bodies only on POST, PUT and PATCH.
@@ -250,4 +262,44 @@ func Token(r *http.Request) string {
 	}
 	token, _ := r.Context().Value(csrfKey{}).(string)
 	return token
+}
+
+var errMultipartToken = errors.New("web: missing or invalid early multipart token")
+
+// Authenticate a bounded prefix before ParseMultipartForm can spool a file.
+// Replay every byte read, including the multipart reader's lookahead.
+func checkMultipartToken(r *http.Request, boundary string, token []byte) error {
+	if boundary == "" {
+		return http.ErrMissingBoundary
+	}
+	var prefix bytes.Buffer
+	input := io.LimitReader(r.Body, 64<<10)
+	reader := multipart.NewReader(io.TeeReader(input, &prefix), boundary)
+	for {
+		part, err := reader.NextPart()
+		if errors.Is(err, io.EOF) || prefix.Len() == 64<<10 && err != nil {
+			return errMultipartToken
+		}
+		if err != nil {
+			return err
+		}
+		if part.FileName() != "" {
+			return errMultipartToken
+		}
+		if part.FormName() != "authenticity_token" {
+			continue
+		}
+		value, err := io.ReadAll(io.LimitReader(part, 128))
+		if err != nil {
+			return err
+		}
+		if !matches(token, string(value)) {
+			return errMultipartToken
+		}
+		r.Body = struct {
+			io.Reader
+			io.Closer
+		}{io.MultiReader(&prefix, r.Body), r.Body}
+		return nil
+	}
 }

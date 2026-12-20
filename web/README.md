@@ -107,8 +107,10 @@ returns the original record and keeps submitted text for correction.
 
 Render uploads separately and keep secrets out of redisplay. Set body
 limits with `MaxBytes` and `MaxMultipartBytes`. `MaxUploads` bounds
-concurrent processing after parsing. Limit incoming bytes at the proxy
-as multipart parsing can use temporary disk space.
+concurrent multipart parsing and handling, with a default of eight requests.
+Put the authenticity token before files in the first 64 KiB of the form,
+or send it in the `X-CSRF-Token` header. Grail checks it before spooling
+uploads to temporary storage.
 
 ### Accept JSON and forms on the same write
 

@@ -776,3 +776,34 @@ end
 		t.Fatal(err, string(output))
 	}
 }
+
+func TestMultipartRejectsBeforeSpooling(t *testing.T) {
+	handler := web.FormsWithLimit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != "GET" {
+			t.Fatal("invalid upload reached handler")
+		}
+	}), 4<<20)
+	seed := httptest.NewRecorder()
+	handler.ServeHTTP(seed, httptest.NewRequest("GET", "/", nil))
+	var data bytes.Buffer
+	parts := multipart.NewWriter(&data)
+	if err := parts.WriteField("authenticity_token", "wrong"); err != nil {
+		t.Fatal(err)
+	}
+	file, err := parts.CreateFormFile("file", "file.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = file.Write(make([]byte, 2<<20))
+	if err := parts.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("POST", "/", &data)
+	r.AddCookie(seed.Result().Cookies()[0])
+	r.Header.Set("Content-Type", parts.FormDataContentType())
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	if w.Code != 403 || data.Len() < 1<<20 || r.MultipartForm != nil {
+		t.Fatal(w.Code, data.Len(), r.MultipartForm != nil)
+	}
+}
