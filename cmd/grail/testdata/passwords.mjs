@@ -32,11 +32,12 @@ try {
   const submit = async (value, confirmation = value) => {
     await password.fill(value)
     await confirm.fill(confirmation)
+    assert.ok(await confirm.evaluate(field => field.form.checkValidity()), "browser validation blocked the server-side case")
     await reset.getByRole("button", {name: "Update password"}).click()
   }
   const limit = "é".repeat(36)
   for (const [value, confirmation, reason] of [
-    ["browser reset", "mismatch", /matching passwords/],
+    ["browser reset", "different reset", /matching passwords/],
     [limit+"a", limit+"a", /72 bytes/],
   ]) {
     await submit(value, confirmation)
