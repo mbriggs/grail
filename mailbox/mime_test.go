@@ -154,18 +154,18 @@ func TestMIMEDelivery(t *testing.T) {
 	}
 }
 
-func ticketMessage(t testing.TB, html bool, files int) ([]byte, []ticketPart) {
+func ticketMessage(t testing.TB, html bool, files int) ([]byte, []Part) {
 	t.Helper()
 	msg := mailer.Message{From: mail.Address{Address: "ada@shop.test"}, To: []mail.Address{{Address: "tickets@example.org"}}, ID: "help@shop.test", Subject: "Delivery", Body: "Tea = 茶"}
-	want := []ticketPart{{"text/plain", "", "", []byte(msg.Body)}}
+	want := []Part{{"text/plain", "", "", []byte(msg.Body)}}
 	if html {
 		msg.HTML = "<b>Tea &amp; 茶</b>"
-		want = append(want, ticketPart{"text/html", "", "", []byte(msg.HTML)})
+		want = append(want, Part{"text/html", "", "", []byte(msg.HTML)})
 	}
 	for i := range files {
 		file := mailer.Attachment{Name: fmt.Sprintf("reçu-%d.bin", i), Type: "application/octet-stream", Data: bytes.Repeat([]byte{0, 255, 13, 10, byte(i)}, 18)}
 		msg.Attachments = append(msg.Attachments, file)
-		want = append(want, ticketPart{file.Type, file.Name, "", file.Data})
+		want = append(want, Part{file.Type, file.Name, "", file.Data})
 	}
 	raw, err := msg.Encode(time.Unix(0, 0))
 	if err != nil {
@@ -178,14 +178,13 @@ func ticketMessage(t testing.TB, html bool, files int) ([]byte, []ticketPart) {
 	return raw, got
 }
 
-func readTicket(raw []byte) ([]ticketPart, error) {
+func readTicket(raw []byte) ([]Part, error) {
 	msg, err := mail.ReadMessage(bytes.NewReader(raw))
 	if err != nil {
 		return nil, err
 	}
-	var parts []ticketPart
-	b := ticketBody{remaining: ticketLimit}
-	err = b.read(msg.Header, msg.Body, false, func(p ticketPart) error {
+	var parts []Part
+	err = (MIME{MaxBytes: ticketLimit}).Walk(msg, func(p Part) error {
 		parts = append(parts, p)
 		return nil
 	})
@@ -305,7 +304,7 @@ func TestTicketDelivery(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[ticketPart])
+		got, err := pgx.CollectRows(rows, pgx.RowToStructByPos[Part])
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatalf("ticket parts: %v %v", got, err)
 		}
@@ -341,7 +340,7 @@ func TestTicketDelivery(t *testing.T) {
 func TestRailsTicketParts(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	var sources [][]byte
-	var want [][]ticketPart
+	var want [][]Part
 	for _, html := range []bool{false, true} {
 		for _, files := range []int{0, 2} {
 			raw, parts := ticketMessage(t, html, files)
@@ -399,7 +398,7 @@ func TestRailsTicketParts(t *testing.T) {
 			decoded = "�"
 		}
 		sources = append(sources, raw)
-		want = append(want, []ticketPart{{Kind: "text/plain", Data: []byte(decoded)}})
+		want = append(want, []Part{{Kind: "text/plain", Data: []byte(decoded)}})
 	}
 	in, err := json.Marshal(sources)
 	if err != nil {
@@ -408,7 +407,7 @@ func TestRailsTicketParts(t *testing.T) {
 	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionmailbox/lib", "-I"+root+"/activesupport/lib", "testdata/tickets.rb")
 	cmd.Stdin = bytes.NewReader(in)
 	out, err := cmd.CombinedOutput()
-	var got [][]ticketPart
+	var got [][]Part
 	if err != nil || json.Unmarshal(out, &got) != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("%v: %s", err, out)
 	}

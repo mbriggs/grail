@@ -81,10 +81,12 @@ inside that branch for a fresh receiver per attempt. See the
 [function and embedded mailbox comparison](routes_test.go).
 
 The worker parses headers with net/mail and rejects malformed top-level
-content types, including multipart without a boundary. The handler owns
-part decoding and any stricter body validation. The [ticket handler](tickets_test.go)
-shows how to decode transfer encoding first, convert body text to UTF-8
-and enforce one byte limit across all parts after conversion. Attachments
+content types, including multipart without a boundary. To read a message body,
+call `parts, err := (mailbox.MIME{}).Decode(msg)`. An invalid or oversized
+body returns `mailbox.ErrBounce` without partial results. Each part has
+a declared `Kind`, decoded `Data`, and optional attachment `Name` and
+inline `CID`. Text bodies are converted to UTF-8 before charging one
+shared byte limit. Attachments
 keep their original bytes after transfer decoding, even for text files.
 See the [tested character sets and limits](../docs/archive/COVERAGE-HISTORY.md#ticket-character-sets). Treat the sender and
 recipient headers as untrusted. [Stockroom](../examples/store/inventory/inbound.go)
@@ -199,12 +201,24 @@ Return `mailbox.ErrBounce` for rejected content and propagate database
 errors for retry. A failed attempt rolls back even the first insert.
 A delivered ticket keeps its own files when the original email expires.
 
-The example converts ISO-8859-1 and ISO-8859-2 bodies to UTF-8 and checks
+Use `Walk` to stage one part at a time. It consumes the message body
+once and returns the first callback error unchanged.
+
+```go
+limits := mailbox.MIME{MaxParts: 8, MaxBytes: 64 << 10, MaxBodyBytes: 1 << 20}
+return limits.Walk(msg, func(part mailbox.Part) error {
+    return savePart(ctx, tx, ticketID, part)
+})
+```
+
+These are the defaults. MaxParts includes containers and cannot exceed
+128. MaxBodyBytes counts the encoded body including multipart framing.
+Set the relay limit separately to bound the whole message including headers.
+
+The decoder converts ISO-8859-1 and ISO-8859-2 bodies to UTF-8 and checks
 ASCII and UTF-8 declarations. Undeclared text must be UTF-8. It
 uses `multipart.Reader.NextRawPart` so transfer decoding happens once.
-It counts containers toward an eight-part limit and shares one 64 KiB
-budget across the message after conversion. The relay separately limits the raw
-source to 1 MiB. Choose limits for the application. Treat HTML, filenames
+Treat HTML, filenames
 and declared types as untrusted. Attachments retain
 their original bytes after transfer decoding, including text files.
 

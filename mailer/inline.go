@@ -4,7 +4,8 @@ import (
 	"crypto/rand"
 	"errors"
 	"html/template"
-	"regexp"
+
+	"github.com/mbriggs/grail/internal/mailid"
 )
 
 // Inline assigns a content ID before rendering. Keep the attachment with
@@ -13,13 +14,10 @@ func Inline(name, mediaType string, data []byte) Attachment {
 	return Attachment{Name: name, Type: mediaType, Data: data, ContentID: rand.Text() + "@grail.invalid"}
 }
 
-// Use the same spelling on the wire and in HTML, without escapes or brackets.
-var contentID = regexp.MustCompile(`^[a-zA-Z0-9_-]+(\.[a-zA-Z0-9_-]+)*@[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$`)
-
 // URL returns the cid reference for an inline part. Ordinary downloads
 // have no content ID and cannot be referenced from a view.
 func (f Attachment) URL() (template.URL, error) {
-	if len(f.ContentID) > 980 || !contentID.MatchString(f.ContentID) {
+	if !mailid.Valid(f.ContentID) {
 		return "", errors.New("invalid attachment content ID")
 	}
 	return template.URL("cid:" + f.ContentID), nil
