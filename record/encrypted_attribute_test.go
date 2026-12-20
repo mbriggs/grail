@@ -76,21 +76,21 @@ func checkEncryptedLink[D any](t *testing.T, db D, base record.StoreFor[shortLin
 	var edits []linkEdit
 	var first string
 	for i, input := range []string{"https://Example.org/a%2Fb?x=1", "https://example.org/a%2Fb?x=1", "https://example.org/a%2Fb?x=2", "", "https://example.org/a%2Fb?x=1"} {
-		before, err := links.Find(ctx, db, row.ID)
-		if err != nil {
-			t.Fatal(err)
+		before, findErr := links.Find(ctx, db, row.ID)
+		if findErr != nil {
+			t.Fatal(findErr)
 		}
-		fields, err := before.editTarget(keys, input)
-		if err != nil {
-			t.Fatal(err)
+		fields, findErr := before.editTarget(keys, input)
+		if findErr != nil {
+			t.Fatal(findErr)
 		}
-		saved, err := links.Update(ctx, db, []any{before.ID, before.LockVersion}, fields...)
-		if err != nil {
-			t.Fatal(err)
+		saved, findErr := links.Update(ctx, db, []any{before.ID, before.LockVersion}, fields...)
+		if findErr != nil {
+			t.Fatal(findErr)
 		}
-		loaded, err := links.Find(ctx, db, row.ID)
-		if err != nil || loaded.LockVersion != saved.LockVersion {
-			t.Fatal(loaded, err)
+		loaded, findErr := links.Find(ctx, db, row.ID)
+		if findErr != nil || loaded.LockVersion != saved.LockVersion {
+			t.Fatal(loaded, findErr)
 		}
 		var value *destination
 		if loaded.Target != nil {
@@ -111,15 +111,15 @@ func checkEncryptedLink[D any](t *testing.T, db D, base record.StoreFor[shortLin
 		}
 		edits = append(edits, linkEdit{value, len(fields) > 0, loaded.LockVersion})
 	}
-	if fields, err := row.editTarget(keys, "http://example.org"); err == nil || len(fields) != 0 {
+	if fields, editTargetErr := row.editTarget(keys, "http://example.org"); editTargetErr == nil || len(fields) != 0 {
 		t.Fatal("insecure destination accepted")
 	}
 	ring, err := signed.NewEncryptor[destination]("links.target", old, next)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, rotated, err := ring.DecryptWithRotation(first); err != nil || !rotated {
-		t.Fatal(rotated, err)
+	if _, rotated, decryptWithRotationErr := ring.DecryptWithRotation(first); decryptWithRotationErr != nil || !rotated {
+		t.Fatal(rotated, decryptWithRotationErr)
 	}
 	// A corrupted record must fail before the change can overwrite it.
 	replacement := "A"

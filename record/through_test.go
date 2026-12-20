@@ -18,7 +18,7 @@ func TestDeleteLinksCardinality(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer testdb.Rollback(t, tx)
 	_, err = tx.Exec(ctx, `CREATE TEMP TABLE people(id bigint PRIMARY KEY);
 		INSERT INTO people VALUES (1),(2),(3);
 		CREATE TEMP TABLE follows(follower bigint REFERENCES people, followed bigint REFERENCES people);
@@ -37,8 +37,8 @@ func TestDeleteLinksCardinality(t *testing.T) {
 	path := record.NewThrough(base, record.From[follow]("", "follows"), "edge", id, []string{"followed"}, id).WithSource("people", false)
 	links := record.NewLinks(path, record.NewStore[follow]("", "follows", nil, nil, nil), key)
 	for _, want := range []int64{1, 0} {
-		if n, err := links.DeleteLinks(ctx, tx, person{1}, person{2}); err != nil || n != want {
-			t.Fatalf("delete 1→2 got %d, %v, want %d", n, err, want)
+		if n, deleteLinksErr := links.DeleteLinks(ctx, tx, person{1}, person{2}); deleteLinksErr != nil || n != want {
+			t.Fatalf("delete 1→2 got %d, %v, want %d", n, deleteLinksErr, want)
 		}
 	}
 	sp, err := tx.Begin(ctx)
@@ -50,8 +50,8 @@ func TestDeleteLinksCardinality(t *testing.T) {
 	if n != 0 || !errors.As(err, &pg) || pg.Code != "21000" {
 		t.Fatalf("duplicate edge got %d, %v, want cardinality violation", n, err)
 	}
-	if err := sp.Rollback(ctx); err != nil {
-		t.Fatal(err)
+	if rollbackErr := sp.Rollback(ctx); rollbackErr != nil {
+		t.Fatal(rollbackErr)
 	}
 	var remaining string
 	err = tx.QueryRow(ctx, `SELECT string_agg(follower || '>' || followed, ',' ORDER BY follower, followed) FROM follows`).Scan(&remaining)

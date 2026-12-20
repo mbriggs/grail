@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 type downloadTransport func(*http.Request) (*http.Response, error)
@@ -56,7 +58,7 @@ func TestDownload(t *testing.T) {
 		}
 		if file != nil {
 			data, err := io.ReadAll(file)
-			file.Close()
+			testcases.Close(t, file)
 			if err != nil || string(data) != "Ship it" {
 				t.Fatal(err)
 			}
@@ -79,7 +81,7 @@ func TestDroppedDownload(t *testing.T) {
 		return &http.Response{StatusCode: 200, ContentLength: 7, Body: io.NopCloser(io.MultiReader(strings.NewReader("Ship"), iotest.ErrReader(io.ErrUnexpectedEOF)))}, nil
 	})
 	if file := download(t.Context(), tr, File{"notes.txt", "https://example.org"}, 7); file != nil {
-		file.Close()
+		testcases.Close(t, file)
 		t.Fatal("kept incomplete file")
 	}
 }
@@ -95,7 +97,7 @@ func BenchmarkBundledAttachment(b *testing.B) {
 		if err != nil || f == nil || f.Size != int64(len(data)) {
 			b.Fatal("missing upload", err)
 		}
-		f.Close()
+		testcases.Close(b, f)
 	}
 }
 

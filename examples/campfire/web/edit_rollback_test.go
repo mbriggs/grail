@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/testcases"
 	fault "github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
@@ -37,7 +38,7 @@ func TestMessageEditRollback(t *testing.T) {
 		}
 		return err
 	}})
-	defer requests.Close()
+	defer testcases.Close(t, requests)
 	app, err := web.Routes(requests)
 	if err != nil {
 		t.Fatal(err)

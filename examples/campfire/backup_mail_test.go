@@ -10,6 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -36,7 +37,7 @@ func TestRestoredMailIdentity(t *testing.T) {
 	dir := t.TempDir()
 	root, err := os.OpenRoot(dir)
 	check(err)
-	defer root.Close()
+	defer testcases.Close(t, root)
 	save := mailer.FileDelivery(root)
 	deliver := func(db *sql.DB, address string) string {
 		t.Helper()
@@ -77,7 +78,7 @@ func TestRestoredMailIdentity(t *testing.T) {
 	before := deliver(live, "one@example.org")
 	restored, err := sqlite.Open(ctx, path)
 	check(err)
-	defer restored.Close()
+	defer testcases.Close(t, restored)
 	after := deliver(restored, "two@example.org")
 	if before != after {
 		t.Error("replayed mail changed identity")

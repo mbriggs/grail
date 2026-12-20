@@ -135,7 +135,7 @@ func TestSQLiteHistories(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	db.SetMaxOpenConns(1)
 	if _, err := db.ExecContext(ctx, createHistory); err != nil {
 		t.Fatal(err)

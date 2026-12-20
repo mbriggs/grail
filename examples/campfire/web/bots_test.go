@@ -4,6 +4,7 @@ import (
 	"errors"
 	"html"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -138,9 +139,9 @@ func TestBotPartialEdit(t *testing.T) {
 	csrf := client.GetToken(path + "/new")
 	upload := func(target, fixture string, fields url.Values, status int) string {
 		t.Helper()
-		data, err := os.ReadFile(fixture)
-		if err != nil {
-			t.Fatal(err)
+		data, readFileErr := fs.ReadFile(os.DirFS("."), fixture)
+		if readFileErr != nil {
+			t.Fatal(readFileErr)
 		}
 		fields.Set("authenticity_token", csrf)
 		if target == bot {

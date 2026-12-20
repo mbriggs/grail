@@ -48,8 +48,8 @@ puts JSON.generate([results,g.sum(:amount).to_a,g.average(:amount).map { |k,v| [
 		if n == nil {
 			return nil
 		}
-		f, err := n.Float64Value()
-		check(err)
+		f, float64ValueErr := n.Float64Value()
+		check(float64ValueErr)
 		if !f.Valid {
 			t.Fatal("invalid numeric")
 		}
@@ -62,16 +62,16 @@ puts JSON.generate([results,g.sum(:amount).to_a,g.average(:amount).map { |k,v| [
 		q.Where(station.Eq("C")), q.Where(station.Eq("D")), q.Where(station.Eq("B")),
 		qualified, qualified.Distinct(), q.Having(arel.Count[*reading]().Gt(6)),
 	} {
-		count, err := record.Pick(ctx, db, arel.CountOf(s, amount))
-		check(err)
-		sum, err := record.Pick(ctx, db, arel.Sum(s, amount))
-		check(err)
-		mean, err := record.Pick(ctx, db, arel.Average(s, amount))
-		check(err)
-		lo, err := record.Pick(ctx, db, arel.Minimum(s, amount))
-		check(err)
-		hi, err := record.Pick(ctx, db, arel.Maximum(s, amount))
-		check(err)
+		count, pickErr := record.Pick(ctx, db, arel.CountOf(s, amount))
+		check(pickErr)
+		sum, pickErr := record.Pick(ctx, db, arel.Sum(s, amount))
+		check(pickErr)
+		mean, pickErr := record.Pick(ctx, db, arel.Average(s, amount))
+		check(pickErr)
+		lo, pickErr := record.Pick(ctx, db, arel.Minimum(s, amount))
+		check(pickErr)
+		hi, pickErr := record.Pick(ctx, db, arel.Maximum(s, amount))
+		check(pickErr)
 		results = append(results, []any{count, sum, number(mean), lo, hi})
 	}
 	type group struct {

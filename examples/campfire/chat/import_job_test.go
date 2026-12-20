@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/imports"
 	"github.com/mbriggs/grail/examples/campfire/testdata"
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/testcases"
 	fault "github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
@@ -26,7 +27,7 @@ func importArchive(t *testing.T) *storage.Upload {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { file.Close() })
+	t.Cleanup(func() { testcases.Close(t, file) })
 	return file
 }
 
@@ -87,7 +88,7 @@ func TestStalledImport(t *testing.T) {
 	}
 	stale := func() {
 		t.Helper()
-		if _, execErr := db.ExecContext(t.Context(), "UPDATE import_runs SET updated_at=0 WHERE id=?", id); execErr != nil {
+		if _, execErr := db.ExecContext(ctx, "UPDATE import_runs SET updated_at=0 WHERE id=?", id); execErr != nil {
 			t.Fatal(execErr)
 		}
 		r, importProgressErr := ImportProgress(ctx, db, id)
@@ -155,7 +156,7 @@ func TestImportFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
+	defer testcases.Close(t, file)
 	id, err := StartImport(ctx, db, 1, file)
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +186,7 @@ func TestImportFailures(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if finishErr := run.finish(ctx, db, tc.cause); finishErr != tc.want {
+		if finishErr := run.finish(ctx, db, tc.cause); !errors.Is(finishErr, tc.want) {
 			t.Fatal(finishErr)
 		}
 		r, err := ImportProgress(ctx, db, id)
@@ -254,7 +255,7 @@ func TestImportTakeover(t *testing.T) {
 	worker := sql.OpenDB(fault.SQLiteReplies{Base: db.Driver(), DSN: dsn, Rollback: func(err error) error {
 		return errors.Join(err, lost)
 	}})
-	defer worker.Close()
+	defer testcases.Close(t, worker)
 	if finishErr := first.finish(ctx, worker, errSuperseded); finishErr != nil {
 		t.Errorf("a cleanly superseded write needs no further transaction: %v", finishErr)
 	}

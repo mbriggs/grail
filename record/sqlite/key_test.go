@@ -33,7 +33,7 @@ func TestSQLiteKeyBoundaries(t *testing.T) {
 			t.Errorf("accepted NULL cursor with ranges=%t", ranges)
 		}
 	}
-	if _, err := q.Excluding(row{}).All(ctx, db); err == nil {
+	if _, allErr := q.Excluding(row{}).All(ctx, db); allErr == nil {
 		t.Error("accepted NULL exclusion")
 	}
 	key := []byte{1}
@@ -88,25 +88,25 @@ func TestGroupedKeyCollation(t *testing.T) {
 	code := arel.Column[*item, string]("code")
 	base := sqlite.From("", "collated_items", []string{"code", "stock"}, func(r *item) []any { return []any{&r.Code, &r.Stock} })
 	grouped := base.GroupBy(code).Having(arel.Count[*item]().Eq(1))
-	if _, err := grouped.DeleteAll(ctx, nil); err == nil {
+	if _, deleteAllErr := grouped.DeleteAll(ctx, nil); deleteAllErr == nil {
 		t.Fatal("accepted keyless write")
 	}
 	schema := &core.BatchSchema[item]{Keys: []core.BatchKey{{Columns: []string{"code"}, Collations: []string{"BINARY"}, Primary: true}}}
-	if _, err := grouped.WithBatchSchema(schema).DeleteAll(ctx, nil); err == nil {
+	if _, deleteAllErr := grouped.WithBatchSchema(schema).DeleteAll(ctx, nil); deleteAllErr == nil {
 		t.Fatal("accepted unreadable key")
 	}
 	schema.Columns = map[string]func(*item) any{"code": func(r *item) any { return r.Code }}
 	page := base.WithBatchSchema(schema).GroupBy(code).Having(arel.Count[*item]().Gt(0)).Order(code.Asc()).Limit(1)
 	store := sqlite.NewStore("", "collated_items", []string{"code"}, []string{"stock"}, nil, base.WithBatchSchema(schema))
 	add := core.Add(arel.NumericColumn[*item, int64, int64, int64]("stock"), 1)
-	if rows, err := store.UpdateCountersWhere(ctx, db, page, add); err != nil || len(rows) != 0 {
-		t.Fatal("ambiguous group", rows, err)
+	if rows, updateCountersWhereErr := store.UpdateCountersWhere(ctx, db, page, add); updateCountersWhereErr != nil || len(rows) != 0 {
+		t.Fatal("ambiguous group", rows, updateCountersWhereErr)
 	}
-	if rows, err := store.UpdateCountersWhere(ctx, db, page.Offset(1), add); err != nil || len(rows) != 1 || rows[0].Code != "B" || rows[0].Stock != 1 {
-		t.Fatal("second page", rows, err)
+	if rows, updateCountersWhereErr := store.UpdateCountersWhere(ctx, db, page.Offset(1), add); updateCountersWhereErr != nil || len(rows) != 1 || rows[0].Code != "B" || rows[0].Stock != 1 {
+		t.Fatal("second page", rows, updateCountersWhereErr)
 	}
 	wrong := store.WithBatchSchema(&core.BatchSchema[item]{Keys: []core.BatchKey{{Columns: []string{"stock"}, Primary: true}}, Columns: map[string]func(*item) any{"stock": func(r *item) any { return r.Stock }}})
-	if _, err := wrong.UpdateCountersWhere(ctx, nil, base.GroupBy(arel.Column[*item, int64]("stock")).Having(arel.Count[*item]().Gt(0)), add); err == nil {
+	if _, updateCountersWhereErr := wrong.UpdateCountersWhere(ctx, nil, base.GroupBy(arel.Column[*item, int64]("stock")).Having(arel.Count[*item]().Gt(0)), add); updateCountersWhereErr == nil {
 		t.Fatal("accepted another key")
 	}
 	n, err := page.DeleteAll(ctx, db)

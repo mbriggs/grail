@@ -39,7 +39,7 @@ func TestRevisionWrites(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		defer testcases.Close(t, db)
 		db.SetMaxOpenConns(1)
 		if _, err := db.ExecContext(t.Context(), "CREATE TABLE revision_items(id integer"+revisionColumns); err != nil {
 			t.Fatal(err)

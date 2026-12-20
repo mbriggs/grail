@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 // Original exports from Once Campfire 8a58768a38d3, test/fixtures/files.
@@ -51,7 +53,7 @@ func TestExports(t *testing.T) {
 			t.Fatal(err)
 		}
 		b, err := io.ReadAll(r)
-		r.Close()
+		testcases.Close(t, r)
 		if err != nil || string(b) != "Ship it" {
 			t.Fatal(string(b), err)
 		}

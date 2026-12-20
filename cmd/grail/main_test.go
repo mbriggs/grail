@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestStore(t *testing.T) {
@@ -57,7 +58,7 @@ func TestStore(t *testing.T) {
 		admin, err := pgx.Connect(ctx, raw)
 		check(err)
 		t.Cleanup(func() {
-			defer admin.Close(context.Background())
+			defer testcases.CloseContext(t, admin)
 			if _, err := admin.Exec(context.Background(), "DROP DATABASE IF EXISTS "+name); err != nil {
 				t.Error(err)
 			}

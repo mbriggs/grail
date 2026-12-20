@@ -24,6 +24,7 @@ import (
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/examples/store/web"
 	"github.com/mbriggs/grail/internal/querydescribe"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
@@ -546,13 +547,13 @@ func TestConcurrentRestock(t *testing.T) {
 	defer cancel()
 	other, err := pgx.ConnectConfig(ctx, db.Config().Copy())
 	check(t, err)
-	defer other.Close(ctx)
+	defer testcases.CloseContext(t, other)
 	p, err := (inventory.ProductInput{Name: "Tea"}).Save(ctx, db, 0)
 	check(t, err)
 	check(t, inventory.Subscribe(ctx, db, p.ID, "test@example.org"))
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(ctx)
+	defer testdb.Rollback(t, tx)
 	_, err = (inventory.ProductInput{Name: "Tea", InventoryCount: 1}).Save(ctx, tx, p.ID)
 	check(t, err)
 	pid := int32(other.PgConn().PID())
@@ -571,7 +572,7 @@ func TestConcurrentRestock(t *testing.T) {
 	}
 	lock, err := db.Begin(ctx)
 	check(t, err)
-	defer lock.Rollback(ctx)
+	defer testdb.Rollback(t, lock)
 	_, err = lock.Exec(ctx, "SELECT id FROM grail_jobs.pending FOR UPDATE")
 	check(t, err)
 	worked, err := inventory.DeliverRestock(ctx, other)
@@ -587,7 +588,7 @@ func TestScheduledAndBulkJobs(t *testing.T) {
 	ctx := t.Context()
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(ctx)
+	defer testdb.Rollback(t, tx)
 	q := job.Queue[string]("reminders")
 	due := time.Now().UTC().Add(time.Hour).Truncate(time.Microsecond)
 	check(t, q.EnqueueAt(ctx, tx, "later", due))
@@ -981,10 +982,10 @@ func TestUnsubscribeRotation(t *testing.T) {
 			b.request(t, "GET", path, nil, 200)
 			other, err := pgx.ConnectConfig(ctx, db.Config())
 			check(t, err)
-			defer other.Close(ctx)
+			defer testcases.CloseContext(t, other)
 			tx, err := other.Begin(ctx)
 			check(t, err)
-			defer tx.Rollback(ctx)
+			defer testdb.Rollback(t, tx)
 			var replacement string
 			check(t, tx.QueryRow(ctx, "UPDATE subscribers SET token=DEFAULT WHERE id=$1 RETURNING token", sub.ID).Scan(&replacement))
 			if replacement == "" || replacement == sub.Token {

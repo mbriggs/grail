@@ -3,8 +3,8 @@ package signed
 import (
 	"bytes"
 	"crypto"
+	"errors"
 	"fmt"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -75,7 +75,7 @@ func TestVerifierPairBoundaries(t *testing.T) {
 		if newVerifierErr != nil {
 			t.Fatal(newVerifierErr)
 		}
-		if _, rotated, err := v.VerifyWithRotation(token); err != ErrInvalid || rotated {
+		if _, rotated, verifyWithRotationErr := v.VerifyWithRotation(token); !errors.Is(verifyWithRotationErr, ErrInvalid) || rotated {
 			t.Fatal("invalid fallback")
 		}
 	}
@@ -112,7 +112,7 @@ func TestRailsVerifierRotation(t *testing.T) {
 		}
 		fmt.Fprintln(&input, token)
 	}
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+lib, "-ractive_support", "-ractive_support/message_verifier", "-e", `
+	cmd := testcases.Ruby(t.Context(), "-I"+lib, "-ractive_support", "-ractive_support/message_verifier", "-e", `
 v = ActiveSupport::MessageVerifier.new("y"*32, digest: "SHA512", serializer: JSON, url_safe: true)
 v.rotate("x"*32, digest: "SHA1")
 [true, false].each do |expected|

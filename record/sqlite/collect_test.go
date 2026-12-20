@@ -30,8 +30,8 @@ func TestCollect(t *testing.T) {
 		"SELECT missing", "SELECT 1 UNION ALL SELECT 'oops'", "SELECT 1,2", "SELECT NULL",
 		"SELECT 1 UNION ALL SELECT abs(-9223372036854775808)",
 	} {
-		if got, err := sqlite.Collect(ctx, db, bad, nil, decode); err == nil || got != nil {
-			t.Fatal(bad, got, err)
+		if partial, collectErr := sqlite.Collect(ctx, db, bad, nil, decode); collectErr == nil || partial != nil {
+			t.Fatal(bad, partial, collectErr)
 		}
 	}
 	stop := errors.New("invalid price")

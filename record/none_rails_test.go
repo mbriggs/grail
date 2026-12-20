@@ -61,7 +61,7 @@ puts JSON.generate(result)
 	add(record.Pick(ctx, nil, arel.Maximum(q, id)))
 	add(q.DeleteAll(ctx, nil))
 	add(q.UpdateAll(ctx, nil, id.Set(3)))
-	if _, err := q.UpdateAll(ctx, nil); err == nil {
+	if _, updateAllErr := q.UpdateAll(ctx, nil); updateAllErr == nil {
 		t.Fatal("accepted empty update")
 	}
 	got, err := json.Marshal(result)

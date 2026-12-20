@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 )
@@ -43,26 +44,26 @@ func testTransactionReply(t *testing.T, outcome string, lose bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close(t.Context())
+	defer testcases.CloseContext(t, conn)
 	var calls []string
 	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		if err := record.TransactionFunc(ctx, tx, func(sp pgx.Tx) error {
-			if err := record.AfterCommit(sp, func() { calls = append(calls, "commit") }); err != nil {
-				return err
+		if transactionFuncErr := record.TransactionFunc(ctx, tx, func(sp pgx.Tx) error {
+			if afterCommitErr := record.AfterCommit(sp, func() { calls = append(calls, "commit") }); afterCommitErr != nil {
+				return afterCommitErr
 			}
-			if err := record.AfterRollback(sp, func() { calls = append(calls, "rollback") }); err != nil {
-				return err
+			if afterRollbackErr := record.AfterRollback(sp, func() { calls = append(calls, "rollback") }); afterRollbackErr != nil {
+				return afterRollbackErr
 			}
-			if _, err := sp.Exec(ctx, "INSERT INTO items VALUES(1)"); err != nil {
-				return err
+			if _, execErr := sp.Exec(ctx, "INSERT INTO items VALUES(1)"); execErr != nil {
+				return execErr
 			}
 			if outcome == "constraint" {
-				_, err := sp.Exec(ctx, "INSERT INTO items VALUES(1)")
-				return err
+				_, execErr := sp.Exec(ctx, "INSERT INTO items VALUES(1)")
+				return execErr
 			}
 			return nil
-		}); err != nil {
-			return err
+		}); transactionFuncErr != nil {
+			return transactionFuncErr
 		}
 		if len(calls) != 0 {
 			t.Fatal("early callback")
@@ -130,19 +131,19 @@ func testSavepointCleanup(t *testing.T, command, parent string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close(ctx)
+	defer testcases.CloseContext(t, conn)
 	var calls []string
 	rejected := errors.New("reject child")
 	run := func(tx pgx.Tx) error {
-		if err := record.AfterRollback(tx, func() { calls = append(calls, "rollback") }); err != nil {
-			return err
+		if afterRollbackErr := record.AfterRollback(tx, func() { calls = append(calls, "rollback") }); afterRollbackErr != nil {
+			return afterRollbackErr
 		}
-		if err := record.AfterCommit(tx, func() { calls = append(calls, "commit") }); err != nil {
-			return err
+		if afterCommitErr := record.AfterCommit(tx, func() { calls = append(calls, "commit") }); afterCommitErr != nil {
+			return afterCommitErr
 		}
-		err := record.TransactionFunc(ctx, tx, func(child pgx.Tx) error {
-			if _, err := child.Exec(ctx, "INSERT INTO items VALUES(2)"); err != nil {
-				return err
+		transactionFuncErr := record.TransactionFunc(ctx, tx, func(child pgx.Tx) error {
+			if _, execErr := child.Exec(ctx, "INSERT INTO items VALUES(2)"); execErr != nil {
+				return execErr
 			}
 			if command == "rollback to" {
 				return rejected
@@ -151,24 +152,24 @@ func testSavepointCleanup(t *testing.T, command, parent string) {
 		})
 		fault.Check(t)
 		var failure *record.RollbackError
-		if !errors.Is(err, context.Canceled) || errors.Is(err, rejected) {
-			t.Fatal(err)
+		if !errors.Is(transactionFuncErr, context.Canceled) || errors.Is(transactionFuncErr, rejected) {
+			t.Fatal(transactionFuncErr)
 		}
-		if command == "rollback to" && (!errors.As(err, &failure) || !errors.Is(failure.OpErr, rejected) || !errors.Is(failure.RollbackErr, context.Canceled)) {
-			t.Fatal(err)
+		if command == "rollback to" && (!errors.As(transactionFuncErr, &failure) || !errors.Is(failure.OpErr, rejected) || !errors.Is(failure.RollbackErr, context.Canceled)) {
+			t.Fatal(transactionFuncErr)
 		}
 		return nil
 	}
 	err = record.TransactionFunc(ctx, conn, func(root pgx.Tx) error {
-		if _, err := root.Exec(ctx, "INSERT INTO items VALUES(1)"); err != nil {
-			return err
+		if _, execErr := root.Exec(ctx, "INSERT INTO items VALUES(1)"); execErr != nil {
+			return execErr
 		}
 		if parent == "root" {
 			return run(root)
 		}
 		// A confirmed rollback to the enclosing savepoint recovers the root.
-		if err := record.TransactionFunc(ctx, root, run); !errors.Is(err, context.Canceled) {
-			t.Errorf("parent: %v", err)
+		if transactionFuncErr := record.TransactionFunc(ctx, root, run); !errors.Is(transactionFuncErr, context.Canceled) {
+			t.Errorf("parent: %v", transactionFuncErr)
 		}
 		return nil
 	})

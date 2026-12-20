@@ -10,6 +10,7 @@ import (
 	shop "github.com/mbriggs/grail/examples/sqlite"
 	local "github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -24,7 +25,7 @@ func productReports(t *testing.T, run func(*testing.T, func(time.Time) int64, fu
 			if engine == "SQLite" {
 				db, err := shop.Open(ctx, filepath.Join(t.TempDir(), "reports.db"))
 				check(t, err)
-				defer db.Close()
+				defer testcases.Close(t, db)
 				p := local.Products
 				insert = func(at time.Time) int64 {
 					row, err := p.Create(ctx, db, p.Name.Set("Tea"), p.InventoryCount.Set(1), p.CreatedAt.Set(at))

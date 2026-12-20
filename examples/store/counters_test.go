@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	inv "github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -49,7 +50,7 @@ func TestConcurrentStockReservation(t *testing.T) {
 	check(t, err)
 	other, err := pgx.ConnectConfig(ctx, db.Config().Copy())
 	check(t, err)
-	defer other.Close(ctx)
+	defer testcases.CloseContext(t, other)
 	if _, ok, reserveStockErr := inv.ReserveStock(ctx, db, product.ID, -1); ok || reserveStockErr == nil {
 		t.Fatal(ok, reserveStockErr)
 	}

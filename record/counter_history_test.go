@@ -48,7 +48,7 @@ func withTallies(t *testing.T, postgres tallyHistory[record.DB], embedded tallyH
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		defer testcases.Close(t, db)
 		db.SetMaxOpenConns(1)
 		if _, err := db.ExecContext(ctx, fmt.Sprintf(setup, "DATETIME")); err != nil {
 			t.Fatal(err)
@@ -85,39 +85,39 @@ func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, be
 				version := before.Version + delta
 				increment := func(tx D, checked bool, prior int64) error {
 					if checked {
-						_, err := s.Update(ctx, tx, []any{1, before.Version + prior}, arel.Column[*tally, int64]("hits").Set(before.Hits+prior+1))
-						return err
+						_, updateErr := s.Update(ctx, tx, []any{1, before.Version + prior}, arel.Column[*tally, int64]("hits").Set(before.Hits+prior+1))
+						return updateErr
 					}
-					_, err := s.UpdateCounters(ctx, tx, []any{1}, add)
-					return err
+					_, updateCountersErr := s.UpdateCounters(ctx, tx, []any{1}, add)
+					return updateCountersErr
 				}
 				writesDone := false
 				err = begin(db, func(tx D) error {
-					err := begin(tx, func(child D) error {
-						if err := increment(child, mask&4 != 0, 0); err != nil {
-							return err
+					beginErr := begin(tx, func(child D) error {
+						if incrementErr := increment(child, mask&4 != 0, 0); incrementErr != nil {
+							return incrementErr
 						}
 						if rollback {
 							return abortScope
 						}
 						return nil
 					})
-					if err != nil && !errors.Is(err, abortScope) {
-						return err
+					if beginErr != nil && !errors.Is(beginErr, abortScope) {
+						return beginErr
 					}
 					prior := int64(1)
 					if rollback {
 						prior = 0
 					}
-					if err := increment(tx, mask&8 != 0, prior); err != nil {
-						return err
+					if incrementErr := increment(tx, mask&8 != 0, prior); incrementErr != nil {
+						return incrementErr
 					}
 					writesDone = true
 					if abort {
 						return abortScope
 					}
-					_, err = s.TouchFields(ctx, tx, []any{1, version + prior + 1}, record.TouchOptions[tally]{Time: &at})
-					return err
+					_, beginErr = s.TouchFields(ctx, tx, []any{1, version + prior + 1}, record.TouchOptions[tally]{Time: &at})
+					return beginErr
 				})
 				if !writesDone {
 					t.Fatalf("transaction stopped before both writes finished: %v", err)
@@ -185,10 +185,10 @@ func upsertTouchHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D
 					at := time.Unix(nextID, 0).UTC()
 					batch := []record.Row[tally]{{id.Set(nextID), hits.Set(9)}, {id.Set(1), hits.Set(before.Hits + tc.proposed)}}
 					err = begin(db, func(tx D) error {
-						err := begin(tx, func(child D) error {
-							rows, err := s.UpsertAll(ctx, child, batch, tc.opts)
-							if err != nil {
-								return err
+						beginErr := begin(tx, func(child D) error {
+							rows, upsertAllErr := s.UpsertAll(ctx, child, batch, tc.opts)
+							if upsertAllErr != nil {
+								return upsertAllErr
 							}
 							if len(rows) != tc.returned {
 								t.Fatalf("unexpected upsert results: %+v", rows)
@@ -198,15 +198,15 @@ func upsertTouchHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D
 							}
 							return nil
 						})
-						if err != nil && !errors.Is(err, abortScope) {
-							return err
+						if beginErr != nil && !errors.Is(beginErr, abortScope) {
+							return beginErr
 						}
 						version := before.Version + offset
 						if !rollback && tc.returned == 2 {
 							version++
 						}
-						_, err = s.TouchFields(ctx, tx, []any{before.ID, version}, record.TouchOptions[tally]{Time: &at})
-						return err
+						_, beginErr = s.TouchFields(ctx, tx, []any{before.ID, version}, record.TouchOptions[tally]{Time: &at})
+						return beginErr
 					})
 					var wantErr error
 					want := before

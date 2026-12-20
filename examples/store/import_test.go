@@ -51,7 +51,7 @@ func TestSubscriberImport(t *testing.T) {
 
 			hold, err := db.Begin(ctx)
 			check(t, err)
-			defer hold.Rollback(ctx)
+			defer testdb.Rollback(t, hold)
 			_, err = inv.Subscribers.Update(ctx, hold, original.ID, s.ProductID.Set(b.ID))
 			check(t, err)
 			tokens, err := blockedImport(t, hold, batch, opts)
@@ -104,7 +104,7 @@ func blockedImport(t *testing.T, hold pgx.Tx, batch []record.Row[inv.Subscriber]
 	defer cancel()
 	other, err := pgx.ConnectConfig(ctx, hold.Conn().Config().Copy())
 	check(t, err)
-	defer other.Close(context.Background())
+	defer testcases.CloseContext(t, other)
 	pid := int32(other.PgConn().PID())
 	var workers sync.WaitGroup
 	defer func() { cancel(); workers.Wait() }()

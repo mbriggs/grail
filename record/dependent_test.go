@@ -147,8 +147,8 @@ func destroyHistories[D any](t *testing.T, e orderEditor[D], db D, exec func(str
 				unchanged(version)
 				return
 			}
-			if _, err := e.orders.Find(ctx, db, 1); !errors.Is(err, sql.ErrNoRows) {
-				t.Fatalf("deleted order: %v", err)
+			if _, findErr := e.orders.Find(ctx, db, 1); !errors.Is(findErr, sql.ErrNoRows) {
+				t.Fatalf("deleted order: %v", findErr)
 			}
 			other, err := e.orders.Find(ctx, db, 2)
 			if err != nil || other != (editOrder{2, 4, 0}) {

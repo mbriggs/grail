@@ -110,8 +110,8 @@ func TestInventoryWindows(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer db.Release()
-		if _, err := db.Exec(ctx, stockSetup); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.Exec(ctx, stockSetup); execErr != nil {
+			t.Fatal(execErr)
 		}
 		got, err := record.Pluck(ctx, db, inventoryReport())
 		checkInventory(t, got, err)
@@ -122,10 +122,10 @@ func TestInventoryWindows(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		defer testcases.Close(t, db)
 		db.SetMaxOpenConns(1)
-		if _, err := db.ExecContext(ctx, stockSetup); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(ctx, stockSetup); execErr != nil {
+			t.Fatal(execErr)
 		}
 		got, err := sqlite.Pluck(ctx, db, inventoryReport())
 		checkInventory(t, got, err)

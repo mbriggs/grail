@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -124,8 +125,8 @@ func TestMixedSponsors(t *testing.T) {
 		}
 		defer c.Release()
 		db := &sponsorPG{DB: c}
-		if _, err := db.Exec(ctx, mixedSponsors); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.Exec(ctx, mixedSponsors); execErr != nil {
+			t.Fatal(execErr)
 		}
 		members := record.NewAssociation("Member", record.From[sponsorMember]("", "members"), keys, sponsorKey("Member"), setMember)
 		teams := record.NewAssociation("Team", record.From[sponsorTeam]("", "teams"), keys, sponsorKey("Team"), setTeam)
@@ -140,11 +141,11 @@ func TestMixedSponsors(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer conn.Close()
+		defer testcases.Close(t, conn)
 		conn.SetMaxOpenConns(1)
 		db := &sponsorSQLite{DB: conn}
-		if _, err := db.ExecContext(ctx, mixedSponsors); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(ctx, mixedSponsors); execErr != nil {
+			t.Fatal(execErr)
 		}
 		members := sqlite.From("", "members", []string{"id", "name"}, func(m *sponsorMember) []any { return []any{&m.ID, &m.Name} })
 		teams := sqlite.From("", "teams", []string{"id", "title"}, func(m *sponsorTeam) []any { return []any{&m.ID, &m.Title} })

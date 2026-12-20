@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestBackupPublication(t *testing.T) {
@@ -16,23 +18,23 @@ func TestBackupPublication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	if _, err := db.Exec("CREATE TABLE items(id INTEGER PRIMARY KEY)"); err != nil {
-		t.Fatal(err)
+	defer testcases.Close(t, db)
+	if _, execErr := db.ExecContext(t.Context(), "CREATE TABLE items(id INTEGER PRIMARY KEY)"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	dir := t.TempDir()
 	path := filepath.Join(dir, "items.db")
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if err := Backup(ctx, db, path); !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
+	if backupErr := Backup(ctx, db, path); !errors.Is(backupErr, context.Canceled) {
+		t.Fatal(backupErr)
 	}
 	files, err := os.ReadDir(dir)
 	if err != nil || len(files) != 0 {
 		t.Fatalf("canceled copy left %v: %v", files, err)
 	}
-	if err := Backup(t.Context(), db, path); err != nil {
-		t.Fatal(err)
+	if backupErr := Backup(t.Context(), db, path); backupErr != nil {
+		t.Fatal(backupErr)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
@@ -41,8 +43,8 @@ func TestBackupPublication(t *testing.T) {
 	if info.Mode().Perm()&0077 != 0 || info.Size() == 0 {
 		t.Fatal(info)
 	}
-	if err := Backup(t.Context(), db, path); !errors.Is(err, os.ErrExist) {
-		t.Fatal(err)
+	if backupErr := Backup(t.Context(), db, path); !errors.Is(backupErr, os.ErrExist) {
+		t.Fatal(backupErr)
 	}
 	files, err = os.ReadDir(dir)
 	if err != nil || len(files) != 1 {
@@ -78,7 +80,7 @@ func TestBackupStaleWAL(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { pool.Close() })
+		t.Cleanup(func() { testcases.Close(t, pool) })
 		if _, err := pool.ExecContext(ctx, `PRAGMA journal_mode=WAL;
  CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT);`); err != nil {
 			t.Fatal(err)
@@ -96,9 +98,9 @@ func TestBackupStaleWAL(t *testing.T) {
 	}
 	target := filepath.Join(dir, "backup.db")
 	reader := sql.OpenDB(backupConnector{source.Driver(), filepath.Join(dir, "source.db"), target, wal})
-	defer reader.Close()
-	if err := Backup(ctx, reader, target); !errors.Is(err, os.ErrExist) {
-		t.Fatalf("published beside a stale WAL: %v", err)
+	defer testcases.Close(t, reader)
+	if backupErr := Backup(ctx, reader, target); !errors.Is(backupErr, os.ErrExist) {
+		t.Fatalf("published beside a stale WAL: %v", backupErr)
 	}
 	got, err := os.ReadFile(target + "-wal")
 	if err != nil || !bytes.Equal(got, wal) {

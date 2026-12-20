@@ -78,8 +78,8 @@ func TestSponsor(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Release()
-	if _, err := conn.Exec(ctx, sponsorSetup); err != nil {
-		t.Fatal(err)
+	if _, execErr := conn.Exec(ctx, sponsorSetup); execErr != nil {
+		t.Fatal(execErr)
 	}
 	type club struct{ ID int32 }
 	type member struct {
@@ -99,8 +99,8 @@ func TestSponsor(t *testing.T) {
 	state := func() {
 		t.Helper()
 		rows := []member{{id: 1}, {id: 2}}
-		if err := record.Preload(ctx, conn, rows, path); err != nil {
-			t.Fatal(err)
+		if preloadErr := record.Preload(ctx, conn, rows, path); preloadErr != nil {
+			t.Fatal(preloadErr)
 		}
 		var ids [2]*int32
 		for i, row := range rows {
@@ -115,24 +115,24 @@ func TestSponsor(t *testing.T) {
 		}
 		var team, count, clubs int32
 		var removed []int32
-		err := conn.QueryRow(ctx, `SELECT club_id,(SELECT count(*) FROM members),(SELECT count(*) FROM clubs),
+		scanErr := conn.QueryRow(ctx, `SELECT club_id,(SELECT count(*) FROM members),(SELECT count(*) FROM clubs),
    ARRAY(SELECT sponsor_id FROM removals) FROM sponsors WHERE sponsorable_type='Team' AND sponsorable_id=1`).Scan(&team, &count, &clubs, &removed)
-		if err != nil {
-			t.Fatal(err)
+		if scanErr != nil {
+			t.Fatal(scanErr)
 		}
 		states = append(states, []any{ids[0], ids[1], team, count, clubs, removed})
 	}
 	state()
-	if row, err := store.Update(ctx, conn, []any{"Member", int32(1)}, arel.Column[*sponsor, int32]("club_id").Set(30)); err != nil || row.ID != 7 {
-		t.Fatal(row, err)
+	if row, updateErr := store.Update(ctx, conn, []any{"Member", int32(1)}, arel.Column[*sponsor, int32]("club_id").Set(30)); updateErr != nil || row.ID != 7 {
+		t.Fatal(row, updateErr)
 	}
 	state()
 	for _, rollback := range []bool{true, false} {
 		cancel := errors.New("undo destruction")
-		err := record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-			row, err := store.Destroy(ctx, tx, "Member", int32(1))
-			if err != nil {
-				return err
+		transactionFuncErr := record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+			row, destroyErr := store.Destroy(ctx, tx, "Member", int32(1))
+			if destroyErr != nil {
+				return destroyErr
 			}
 			if _, err := tx.Exec(ctx, "INSERT INTO removals(sponsor_id) VALUES ($1)", row.ID); err != nil {
 				return err
@@ -145,8 +145,8 @@ func TestSponsor(t *testing.T) {
 			}
 			return nil
 		})
-		if rollback && !errors.Is(err, cancel) || !rollback && err != nil {
-			t.Fatal(err)
+		if rollback && !errors.Is(transactionFuncErr, cancel) || !rollback && transactionFuncErr != nil {
+			t.Fatal(transactionFuncErr)
 		}
 		state()
 	}

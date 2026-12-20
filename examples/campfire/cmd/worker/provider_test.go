@@ -9,6 +9,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/webpush"
 )
@@ -57,7 +58,7 @@ func TestPushDeliveryAddress(t *testing.T) {
 		return []netip.Addr{answer}, nil
 	}
 	push.providers.Transport = func(r *http.Request, ip netip.Addr) error {
-		defer r.Body.Close()
+		defer testcases.Close(t, r.Body)
 		sends++
 		if ip != public || r.URL.String() != endpoint {
 			t.Error("unexpected destination", ip)

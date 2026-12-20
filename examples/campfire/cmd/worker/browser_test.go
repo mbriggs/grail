@@ -56,7 +56,7 @@ func TestBrowserPushDelivery(t *testing.T) {
 		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
 	}
 	push.providers.Transport = func(req *http.Request, ip netip.Addr) error {
-		defer req.Body.Close()
+		defer testcases.Close(t, req.Body)
 		if req.URL.String() != endpoint || ip.String() != "8.8.8.8" || req.Header.Get("Urgency") != "high" || req.Header.Get("Authorization") == "" {
 			t.Error("unexpected delivery")
 		}

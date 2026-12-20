@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func collect(t *testing.T, p Plan, index int) []Message {
@@ -57,7 +59,7 @@ func TestDiscordMessages(t *testing.T) {
 	if err != nil || upload == nil || upload.Filename != file.Name {
 		t.Fatal("missing attachment", err)
 	}
-	defer upload.Close()
+	defer testcases.Close(t, upload)
 	b, err := io.ReadAll(upload)
 	if err != nil || file.Name != "notes.txt" || string(b) != "Ship it" {
 		t.Fatal(err)

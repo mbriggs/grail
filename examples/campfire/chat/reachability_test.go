@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/testdb"
 )
 
@@ -170,7 +171,7 @@ func TestMessageWriteDuringRemoval(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer tx.Rollback()
+				defer testcases.Rollback(t, tx)
 				if _, execErr := tx.ExecContext(t.Context(), "DELETE FROM memberships WHERE room_id=1 AND user_id=2"); execErr != nil {
 					t.Fatal(execErr)
 				}

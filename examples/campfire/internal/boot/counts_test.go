@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/db"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -37,7 +38,7 @@ func TestEmbeddedMigrationsAtBoot(t *testing.T) {
 	t.Chdir(t.TempDir())
 	const file = "empty ?#.sqlite3"
 	t.Setenv("GRAIL_SQLITE_PATH", file)
-	if err := os.MkdirAll("db/migrate", 0755); err != nil {
+	if err := os.MkdirAll("db/migrate", 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(file, nil, 0600); err != nil {
@@ -45,7 +46,7 @@ func TestEmbeddedMigrationsAtBoot(t *testing.T) {
 	}
 	db, err := Database(t.Context())
 	if db != nil {
-		db.Close()
+		testcases.Close(t, db)
 	}
 	if !errors.Is(err, migrate.ErrPending) {
 		t.Fatalf("empty checkout hid embedded migrations: %v", err)
@@ -70,14 +71,14 @@ func TestCountRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	checkCounts(t, db)
 	if _, execErr := db.ExecContext(t.Context(), `DROP TRIGGER count_message;
  INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'c','c',3)`); execErr != nil {
 		t.Fatal(execErr)
 	}
 	t.Chdir(t.TempDir())
-	if mkdirAllErr := os.MkdirAll("db/migrate", 0755); mkdirAllErr != nil {
+	if mkdirAllErr := os.MkdirAll("db/migrate", 0700); mkdirAllErr != nil {
 		t.Fatal(mkdirAllErr)
 	}
 	if _, createErr := migrate.Create("db/migrate", "pending_at_boot", "SELECT 1;", "SELECT 1;"); createErr != nil {
@@ -88,7 +89,7 @@ func TestCountRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer other.Close()
+	defer testcases.Close(t, other)
 	checkCounts(t, other)
 	if _, err := db.ExecContext(t.Context(), "UPDATE messages SET room_id=2 WHERE id=1; DELETE FROM messages WHERE id=2"); err != nil {
 		t.Fatal(err)
@@ -180,7 +181,7 @@ func TestSQLiteEnvironmentAtBoot(t *testing.T) {
 		}
 		var file string
 		err = db.QueryRowContext(t.Context(), "SELECT file FROM pragma_database_list WHERE name='main'").Scan(&file)
-		db.Close()
+		testcases.Close(t, db)
 		if err != nil || filepath.Base(file) != tc.want+".sqlite3" {
 			t.Errorf("env %q path %q opened %q, want %s.sqlite3: %v", tc.env, tc.override, file, tc.want, err)
 		}

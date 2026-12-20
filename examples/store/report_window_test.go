@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/calendar"
 	shop "github.com/mbriggs/grail/examples/sqlite"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 )
@@ -90,10 +91,10 @@ func TestReportWindows(t *testing.T) {
 				path := filepath.Join(t.TempDir(), "shop.db")
 				writer, err := shop.Open(ctx, path)
 				check(t, err)
-				defer writer.Close()
+				defer testcases.Close(t, writer)
 				reader, err := shop.Open(ctx, path)
 				check(t, err)
-				defer reader.Close()
+				defer testcases.Close(t, reader)
 				const q sqlitejob.Queue[report] = "stockroom.daily_products"
 				check(t, sqlitejob.Queue[json.RawMessage](q).Enqueue(ctx, writer, stored))
 				enqueue = func(r report) error { return q.Enqueue(ctx, writer, r) }

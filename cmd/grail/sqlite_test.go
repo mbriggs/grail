@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestSQLiteGeneration(t *testing.T) {
@@ -28,7 +29,7 @@ func TestSQLiteGeneration(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		defer testcases.Close(t, db)
 		if _, err := db.ExecContext(t.Context(), query); err != nil {
 			t.Fatal(err)
 		}
@@ -67,7 +68,7 @@ func TestSQLitePackageBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	if _, err := db.ExecContext(t.Context(), `
 CREATE TABLE rooms(id INTEGER PRIMARY KEY);
 CREATE TABLE users(id INTEGER PRIMARY KEY);
@@ -307,7 +308,7 @@ func TestSQLiteBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	if _, execErr := db.ExecContext(t.Context(), "CREATE TABLE products(id INTEGER PRIMARY KEY); INSERT INTO products VALUES(42)"); execErr != nil {
 		t.Fatal(execErr)
 	}
@@ -323,7 +324,7 @@ func TestSQLiteBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer copyDB.Close()
+	defer testcases.Close(t, copyDB)
 	var id int
 	if err := copyDB.QueryRowContext(t.Context(), "SELECT id FROM products").Scan(&id); err != nil || id != 42 {
 		t.Fatal(id, err)

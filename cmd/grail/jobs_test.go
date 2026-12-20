@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
@@ -218,13 +219,13 @@ func TestSQLiteJobRecovery(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer pool.Close()
+			defer testcases.Close(t, pool)
 			for range 2 {
 				conn, err := pool.Conn(ctx)
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer conn.Close()
+				defer testcases.Close(t, conn)
 				var wait int
 				if scanErr := conn.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&wait); scanErr != nil || wait != 5000 {
 					t.Fatalf("busy_timeout=%d, err=%v", wait, scanErr)
@@ -240,7 +241,7 @@ func TestSQLiteJobRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	exec := func(sql string) {
 		t.Helper()
 		if _, execErr := db.ExecContext(ctx, sql); execErr != nil {

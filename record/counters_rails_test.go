@@ -103,8 +103,8 @@ snapshot
 	if err != nil || len(touched) != 1 || touched[0].UpdatedAt == nil || !touched[0].UpdatedAt.Equal(at) {
 		t.Fatal(touched, err)
 	}
-	if _, err := db.Exec(ctx, "DELETE FROM notes"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.Exec(ctx, "DELETE FROM notes"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	fourth, err := store.UpdateCounters(ctx, db, []any{1}, recount, record.Touch(stamp))
 	if err != nil {

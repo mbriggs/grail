@@ -47,15 +47,15 @@ puts JSON.generate([q.excluding,q.excluding(a),q.excluding(a,b,a),q.excluding(sc
 	if err != nil || !bytes.Equal(bytes.TrimSpace(want), data) {
 		t.Fatalf("Rails %s\nGrail %s (%v)", want, data, err)
 	}
-	if _, err := q.Excluding().DeleteAll(ctx, nil); err == nil {
+	if _, deleteAllErr := q.Excluding().DeleteAll(ctx, nil); deleteAllErr == nil {
 		t.Fatal("empty exclusion authorized unfiltered delete")
 	}
 
 	// Grail resolves the excluded identities at execution time. A NULL in
 	// the subquery must not hide every row through SQL's NOT IN semantics.
 	late := q.ExcludingQuery(q.Where(label.Eq("C")))
-	if _, err := db.Exec(ctx, "UPDATE seats SET label='C' WHERE id=1"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.Exec(ctx, "UPDATE seats SET label='C' WHERE id=1"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	nulls := q.Query().Project(arel.Raw[*seat, int32]([]string{"NULL::integer"}).As("id"))
 	n, err := late.ExcludingQuery(nulls).Count(ctx, db)

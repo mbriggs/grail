@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -82,8 +81,8 @@ func TestEncryption(t *testing.T) {
 		if got, rotated, decryptWithRotationErr := next.DecryptWithRotation(token); decryptWithRotationErr != nil || rotated || got != text {
 			t.Fatal(got, decryptWithRotationErr)
 		}
-		if _, err := wrong.Decrypt(token); err != ErrInvalid {
-			t.Fatal("purpose", err)
+		if _, decryptErr := wrong.Decrypt(token); !errors.Is(decryptErr, ErrInvalid) {
+			t.Fatal("purpose", decryptErr)
 		}
 		past, err := write(text, time.Unix(1, 0))
 		if err != nil {
@@ -119,7 +118,7 @@ func TestRailsReadsGoEncryption(t *testing.T) {
 		}
 		fmt.Fprintln(&input, value)
 	}
-	cmd := exec.Command("ruby", "-I"+lib, "-ractive_support", "-ractive_support/message_encryptor", "-e", `
+	cmd := testcases.Ruby(t.Context(), "-I"+lib, "-ractive_support", "-ractive_support/message_encryptor", "-e", `
 ActiveSupport::Messages::Metadata.use_message_serializer_for_metadata = true
 [false,true,false].each do |url|
   reader = ActiveSupport::MessageEncryptor.new("x"*32, cipher: "aes-256-gcm", serializer: JSON, url_safe: url)

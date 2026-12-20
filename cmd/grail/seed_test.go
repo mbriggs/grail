@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
 )
@@ -42,7 +43,7 @@ func TestSeed(t *testing.T) {
 				app.env["GRAIL_SQLITE_PATH"] = path
 				db, err := sqlitefile.Open(path, false)
 				must(err)
-				defer db.Close()
+				defer testcases.Close(t, db)
 				count = func(n *int) error { return db.QueryRowContext(ctx, query).Scan(n) }
 				lock = func() func() {
 					tx, err := db.BeginTx(ctx, nil)

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -49,7 +50,7 @@ func TestOwnedMessage(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		defer testcases.Close(t, db)
 		if _, err := db.ExecContext(t.Context(), ddl); err != nil {
 			t.Fatal(err)
 		}
@@ -79,15 +80,15 @@ func exerciseOwner[D any](t *testing.T, db D, store record.StoreFor[ownedMessage
 		t.Fatal(m, err)
 	}
 
-	if _, err := messages.Update(ctx, db, m, room.Set(2)); err == nil {
+	if _, updateErr := messages.Update(ctx, db, m, room.Set(2)); updateErr == nil {
 		t.Fatal("owner transfer")
 	}
 	saved, err := messages.Update(ctx, db, m, body.Set("edited"))
 	if err != nil || saved.LockVersion != 1 || saved.Body != "edited" {
 		t.Fatal(saved, err)
 	}
-	if _, err := messages.Update(ctx, db, m, body.Set("stale")); !errors.Is(err, record.ErrStale) {
-		t.Fatal(err)
+	if _, updateErr := messages.Update(ctx, db, m, body.Set("stale")); !errors.Is(updateErr, record.ErrStale) {
+		t.Fatal(updateErr)
 	}
 	if _, err = messages.Sync(ctx, db, &m, true); !errors.Is(err, record.ErrStale) {
 		t.Fatal("deleted a stale version", err)
@@ -121,8 +122,8 @@ func exerciseOwner[D any](t *testing.T, db D, store record.StoreFor[ownedMessage
 	}
 
 	for _, changes := range []record.Row[ownedMessage]{nil, {body.Set("wrong room")}} {
-		if _, err := messages.Update(ctx, db, saved, changes...); !errors.Is(err, record.ErrStale) {
-			t.Fatal(err)
+		if _, updateErr := messages.Update(ctx, db, saved, changes...); !errors.Is(updateErr, record.ErrStale) {
+			t.Fatal(updateErr)
 		}
 	}
 	got, err := store.Find(ctx, db, m.ID)

@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/internal/boot"
 	"github.com/mbriggs/grail/examples/campfire/testdata"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
@@ -43,7 +44,7 @@ func TestBackupRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	if _, setUpErr := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); setUpErr != nil {
 		t.Fatal(setUpErr)
 	}
@@ -52,7 +53,7 @@ func TestBackupRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer file.Close()
+	defer testcases.Close(t, file)
 	id, err := chat.StartImport(ctx, db, 1, file)
 	if err != nil {
 		t.Fatal(err)
@@ -64,7 +65,7 @@ func TestBackupRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	if _, execErr := tx.ExecContext(t.Context(), "DELETE FROM grail_jobs_pending"); execErr != nil {
 		t.Fatal(execErr)
 	}
@@ -89,7 +90,7 @@ func TestBackupRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer restored.Close()
+	defer testcases.Close(t, restored)
 	poll := chat.ImportJobs(restored, 1024)
 	if ok, pollErr := poll(ctx); !ok || pollErr != nil {
 		t.Fatal(ok, pollErr)

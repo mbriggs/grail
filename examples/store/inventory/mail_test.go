@@ -231,7 +231,9 @@ func TestRestockMail(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp.Body.Close()
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
 		if resp.StatusCode != http.StatusNoContent {
 			t.Fatal(resp.Status)
 		}
@@ -322,7 +324,7 @@ func TestUnsubscribeCommitReply(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer conn.Close(context.Background())
+			defer testcases.CloseContext(t, conn)
 			router := mailbox.Router{}
 			worked, err := router.ProcessOne(ctx, conn, (RestockMailer{}).routeStop)
 			fault.Check(t)

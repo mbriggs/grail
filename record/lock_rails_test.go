@@ -9,6 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -45,7 +47,7 @@ end)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer probe.Close(ctx)
+	defer testcases.CloseContext(t, probe)
 	type lockItem struct{}
 	id := arel.Column[*lockItem, int32]("id")
 	rows := record.From[lockItem]("", "lock_items")
@@ -56,7 +58,7 @@ end)
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer tx.Rollback(ctx)
+			defer testdb.RollbackContext(ctx, t, tx)
 			q := joined.LockOf(targets[0], targets[1:]...).NoWait()
 			got, err := record.Pluck(ctx, tx, id.SelectFrom(q))
 			if err != nil || !slices.Equal(got, []int32{1}) {

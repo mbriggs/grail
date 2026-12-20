@@ -87,7 +87,7 @@ func connectedPackages(t *testing.T, sqlite bool) {
 		env["GRAIL_SQLITE_PATH"] = path
 		db, openErr := sqlitefile.Open(path, false)
 		must(openErr)
-		defer db.Close()
+		defer testcases.Close(t, db)
 		execute = func(sql string) { _, opErr := db.ExecContext(ctx, sql); must(opErr) }
 		// Only the parent declares NOCASE. Its comparison governs the FK.
 		channels := strings.Replace(channelSchema, "citext", "text COLLATE NOCASE", 1)

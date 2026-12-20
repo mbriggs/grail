@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailbox"
 )
@@ -118,7 +120,7 @@ func TestReplyBacklog(t *testing.T) {
 	cfg.Tracer = &queries
 	cleanup, err := pgx.ConnectConfig(ctx, cfg)
 	check(t, err)
-	defer cleanup.Close(context.Background())
+	defer testcases.CloseContext(t, cleanup)
 	start := func() job.Poll {
 		poll, replyMaintenanceErr := replyMaintenance(cleanup, "30", time.Now)
 		check(t, replyMaintenanceErr)
@@ -180,10 +182,16 @@ func TestReplyLockedBacklog(t *testing.T) {
 		t.Helper()
 		conn, connectConfigErr := pgx.ConnectConfig(ctx, db.Config())
 		check(t, connectConfigErr)
-		t.Cleanup(func() { conn.Close(context.Background()) })
-		tx, connectConfigErr := conn.Begin(ctx)
-		check(t, connectConfigErr)
-		t.Cleanup(func() { tx.Rollback(context.Background()) })
+		t.Cleanup(func() {
+			shutdown, cancelClose := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancelClose()
+			if closeErr := conn.Close(shutdown); closeErr != nil {
+				t.Error(closeErr)
+			}
+		})
+		tx, beginErr := conn.Begin(ctx)
+		check(t, beginErr)
+		t.Cleanup(func() { testdb.RollbackContext(ctx, t, tx) })
 		return tx
 	}
 	audit := begin()

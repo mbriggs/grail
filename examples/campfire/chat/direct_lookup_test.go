@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -70,7 +71,7 @@ func TestDirectRoomOwner(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer other.Close()
+	defer testcases.Close(t, other)
 	if _, execErr := other.ExecContext(ctx, "PRAGMA busy_timeout=0"); execErr != nil {
 		t.Fatal(execErr)
 	}

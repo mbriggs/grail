@@ -79,7 +79,11 @@ func checkShopBoot(t *testing.T, backend, app, dir string, env []string) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer resp.Body.Close()
+		defer func() {
+			if closeErr := resp.Body.Close(); closeErr != nil {
+				t.Error(closeErr)
+			}
+		}()
 		data, err := io.ReadAll(resp.Body)
 		if err != nil || resp.StatusCode != 200 || !bytes.Contains(data, []byte(`"status":"up"`)) {
 			t.Fatal("health check failed", resp.StatusCode, err)
@@ -239,7 +243,11 @@ func checkServerEdits(t *testing.T, ctx context.Context, server *exec.Cmd, app s
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer resp.Body.Close()
+			defer func() {
+				if closeErr := resp.Body.Close(); closeErr != nil {
+					t.Error(closeErr)
+				}
+			}()
 			data, err := io.ReadAll(resp.Body)
 			if !development {
 				version = ""

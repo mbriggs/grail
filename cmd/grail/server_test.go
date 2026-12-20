@@ -14,6 +14,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 // Use the same executable for both roles. The test controls the order
@@ -125,7 +127,7 @@ func checkServerGroup(t *testing.T, dir, mode string, args ...string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stop := context.AfterFunc(ctx, func() { out.Close() })
+	stop := context.AfterFunc(ctx, func() { testcases.Close(t, out) })
 	defer stop()
 	if startErr := cmd.Start(); startErr != nil {
 		t.Fatal(startErr)

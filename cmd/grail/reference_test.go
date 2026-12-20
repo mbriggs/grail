@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
 )
 
@@ -29,7 +30,7 @@ func TestSQLiteAddReference(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer db.Close()
+			defer testcases.Close(t, db)
 			db.SetMaxOpenConns(1)
 			exec := func(query string) {
 				t.Helper()

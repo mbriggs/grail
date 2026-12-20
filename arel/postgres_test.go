@@ -1,20 +1,19 @@
 package arel_test
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"reflect"
 	"slices"
 	"testing"
 
-	"github.com/mbriggs/grail/arel"
-	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/record"
-
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 )
 
 // Shared fixtures use the same tag as record.Relation[itemRow].
@@ -168,12 +167,12 @@ func TestLocks(t *testing.T) {
 	ctx := t.Context()
 	other, err := pgx.ConnectConfig(ctx, db.Config())
 	must(t, err)
-	defer other.Close(context.Background())
+	defer testcases.CloseContext(t, other)
 	_, err = other.Exec(ctx, "SET lock_timeout='2s'")
 	must(t, err)
 	tx, err := db.Begin(ctx)
 	must(t, err)
-	defer tx.Rollback(ctx)
+	defer testdb.Rollback(t, tx)
 	ids(t, tx, q.Where(id.Eq(1)).ForUpdate(), 1)
 	ids(t, other, q.ForUpdate().SkipLocked(), 2, 3)
 	_, err = record.Pluck(ctx, other, id.SelectFrom(q.Where(id.Eq(1)).ForShare().NoWait()))
@@ -189,7 +188,7 @@ func TestCardinalityLockOrder(t *testing.T) {
 	ctx := t.Context()
 	other, err := pgx.ConnectConfig(ctx, db.Config())
 	must(t, err)
-	defer other.Close(ctx)
+	defer testcases.CloseContext(t, other)
 	ordered := q.Order(id.Desc()).Limit(1).ForUpdate()
 	for name, build := range map[string]func() (string, []any, error){
 		"count":  ordered.BuildCount,
@@ -198,7 +197,7 @@ func TestCardinalityLockOrder(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			tx, err := db.Begin(ctx)
 			must(t, err)
-			defer tx.Rollback(ctx)
+			defer testdb.Rollback(t, tx)
 			query, args, err := build()
 			must(t, err)
 			_, err = tx.Exec(ctx, query, args...)
@@ -351,10 +350,10 @@ func TestJoinedLockScope(t *testing.T) {
 	ctx := t.Context()
 	other, err := pgx.ConnectConfig(ctx, db.Config())
 	must(t, err)
-	defer other.Close(ctx)
+	defer testcases.CloseContext(t, other)
 	owner, err := db.Begin(ctx)
 	must(t, err)
-	defer owner.Rollback(ctx)
+	defer testdb.Rollback(t, owner)
 	peer := arel.JoinOnAs[item](q, "peer", arel.Ref[item]("peer", id).Eq(2))
 	joined := q.As("target").Where(id.Eq(1)).Join(peer).ForUpdate().LockOf("target")
 	must(t, record.TransactionFunc(ctx, owner, func(tx pgx.Tx) error {

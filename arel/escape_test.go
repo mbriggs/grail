@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 )
 
@@ -15,7 +16,7 @@ var escapeCases = []string{"", "tea", `a_b%`, `a\b`, `"Tea's_%"\`, "茶_%", "a\n
 
 func TestPostgresLikeLiteral(t *testing.T) {
 	db := stdlib.OpenDBFromPool(testdb.Postgres(t))
-	defer db.Close()
+	defer testcases.Close(t, db)
 	for _, value := range escapeCases {
 		checkLikeLiteral(t, db, arel.PostgreSQL, value)
 	}
@@ -26,7 +27,7 @@ func FuzzSQLiteLikeLiteral(f *testing.F) {
 	if err != nil {
 		f.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(f, db)
 	for _, value := range escapeCases {
 		f.Add(value)
 	}
@@ -46,7 +47,7 @@ func checkLikeLiteral(t *testing.T, db *sql.DB, d arel.Dialect, value string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	if _, err = tx.ExecContext(ctx, "CREATE TEMP TABLE items(title TEXT)"); err != nil {
 		t.Fatal(err)
 	}
@@ -66,7 +67,11 @@ func checkLikeLiteral(t *testing.T, db *sql.DB, d arel.Dialect, value string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer rows.Close()
+	defer func() {
+		if closeErr := rows.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	var got string
 	if !rows.Next() {
 		t.Fatalf("missing match for %q: %v", value, rows.Err())

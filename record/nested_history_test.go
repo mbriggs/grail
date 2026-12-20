@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -224,17 +225,17 @@ func TestNestedHistories(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer other.Close(ctx)
+			defer testcases.CloseContext(t, other)
 			err = e.editDuringTransfer(t.Context(), func() {
 				var actor int64
-				err := other.QueryRow(t.Context(), `WITH won AS (
+				scanErr := other.QueryRow(t.Context(), `WITH won AS (
       UPDATE orders SET lock_version=lock_version+1
       WHERE id=1 AND lock_version=0 RETURNING id
      )
      UPDATE lines SET assignee=20 FROM won
      WHERE lines.order_id=won.id AND lines.id=1 RETURNING assignee`).Scan(&actor)
-				if err != nil || actor != 20 {
-					t.Fatalf("reassign: %d %v", actor, err)
+				if scanErr != nil || actor != 20 {
+					t.Fatalf("reassign: %d %v", actor, scanErr)
 				}
 			})
 			if !errors.Is(err, record.ErrStale) {
@@ -251,7 +252,7 @@ func TestNestedHistories(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		defer testcases.Close(t, db)
 		exec := func(s string) {
 			if _, err := db.ExecContext(ctx, s); err != nil {
 				t.Fatal(err)
@@ -280,17 +281,17 @@ func TestNestedHistories(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer other.Close()
+			defer testcases.Close(t, other)
 			// The first statement in a reassignment must acquire the expected
 			// version before changing permissions. BEGIN IMMEDIATE holds the writer.
 			const claim = "UPDATE orders SET lock_version=lock_version+1 WHERE id=1 AND lock_version=0"
 			attempted := false
 			err = e.editDuringTransfer(t.Context(), func() {
 				attempted = true
-				_, err := other.ExecContext(t.Context(), claim)
+				_, execErr := other.ExecContext(t.Context(), claim)
 				var sqliteErr interface{ Code() int }
-				if !errors.As(err, &sqliteErr) || sqliteErr.Code() != 5 {
-					t.Fatalf("want SQLITE_BUSY, got %v", err)
+				if !errors.As(execErr, &sqliteErr) || sqliteErr.Code() != 5 {
+					t.Fatalf("want SQLITE_BUSY, got %v", execErr)
 				}
 			})
 			if err != nil || !attempted {

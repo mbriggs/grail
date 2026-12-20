@@ -18,9 +18,9 @@ func TestSQLiteExecution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(`CREATE TABLE posts(id INTEGER PRIMARY KEY,title TEXT);
+	if _, err := db.ExecContext(t.Context(), `CREATE TABLE posts(id INTEGER PRIMARY KEY,title TEXT);
  INSERT INTO posts VALUES (1,'a%_\'),(2,'axy\'),(3,'other');
  CREATE TABLE copies(id INTEGER PRIMARY KEY); INSERT INTO copies VALUES(1)`); err != nil {
 		t.Fatal(err)
@@ -60,11 +60,15 @@ func TestSQLiteExecution(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			rows, err := db.Query(query, args...)
+			rows, err := db.QueryContext(t.Context(), query, args...)
 			if err != nil {
 				t.Fatal(query, err)
 			}
-			defer rows.Close()
+			defer func() {
+				if closeErr := rows.Close(); closeErr != nil {
+					t.Error(closeErr)
+				}
+			}()
 			var got []int
 			for rows.Next() {
 				var v int
@@ -85,7 +89,7 @@ func TestSQLiteExecution(t *testing.T) {
 		}
 		var key int
 		var name, upper string
-		if err := db.QueryRow(query, args...).Scan(&key, &name, &upper); err != nil || key != 3 || name != "updated" || upper != "UPDATED" {
+		if err := db.QueryRowContext(t.Context(), query, args...).Scan(&key, &name, &upper); err != nil || key != 3 || name != "updated" || upper != "UPDATED" {
 			t.Fatal(query, key, name, upper, err)
 		}
 	})
@@ -94,7 +98,7 @@ func TestSQLiteExecution(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		res, err := db.Exec(query, args...)
+		res, err := db.ExecContext(t.Context(), query, args...)
 		if err != nil {
 			t.Fatal(query, err)
 		}
@@ -130,13 +134,13 @@ func TestSQLiteParentReference(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec("CREATE TABLE posts(id INTEGER PRIMARY KEY, parent_id INTEGER); INSERT INTO posts VALUES(1,NULL),(2,1),(3,2)"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "CREATE TABLE posts(id INTEGER PRIMARY KEY, parent_id INTEGER); INSERT INTO posts VALUES(1,NULL),(2,1),(3,2)"); err != nil {
 		t.Fatal(err)
 	}
 	var got int
-	if err := db.QueryRow(query, values...).Scan(&got); err != nil || got != 2 {
+	if err := db.QueryRowContext(t.Context(), query, values...).Scan(&got); err != nil || got != 2 {
 		t.Fatal(query, got, err)
 	}
 }
@@ -167,14 +171,14 @@ func TestSQLiteTimestampBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	db.SetMaxOpenConns(1)
-	_, err = db.Exec("CREATE TABLE events(id INTEGER PRIMARY KEY, at DATETIME DEFAULT CURRENT_TIMESTAMP); INSERT INTO events DEFAULT VALUES")
+	_, err = db.ExecContext(t.Context(), "CREATE TABLE events(id INTEGER PRIMARY KEY, at DATETIME DEFAULT CURRENT_TIMESTAMP); INSERT INTO events DEFAULT VALUES")
 	if err != nil {
 		t.Fatal(err)
 	}
 	var start time.Time
-	if err := db.QueryRow("SELECT at FROM events").Scan(&start); err != nil {
+	if err := db.QueryRowContext(t.Context(), "SELECT at FROM events").Scan(&start); err != nil {
 		t.Fatal(err)
 	}
 	at := arel.Ordered[post, time.Time]{Column: "at"}
@@ -189,7 +193,7 @@ func TestSQLiteTimestampBoundary(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := db.Exec(query, args...); err != nil {
+			if _, err := db.ExecContext(t.Context(), query, args...); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -198,7 +202,7 @@ func TestSQLiteTimestampBoundary(t *testing.T) {
 			t.Fatal(err)
 		}
 		var got int
-		if err := db.QueryRow(query, args...).Scan(&got); err != nil || got != i+1 {
+		if err := db.QueryRowContext(t.Context(), query, args...).Scan(&got); err != nil || got != i+1 {
 			t.Errorf("lookup %v: id %d, %v (args %v)", offset, got, err, args)
 		}
 	}
@@ -213,7 +217,7 @@ func TestSQLiteTimestampBoundary(t *testing.T) {
 			t.Fatal(err)
 		}
 		var got int
-		if err := db.QueryRow(query, args...).Scan(&got, &cursor); err != nil || got != i+1 || !cursor.Equal(start.Add(offset)) {
+		if err := db.QueryRowContext(t.Context(), query, args...).Scan(&got, &cursor); err != nil || got != i+1 || !cursor.Equal(start.Add(offset)) {
 			t.Fatalf("page %d: id %d, time %v, %v", i, got, cursor, err)
 		}
 	}
@@ -224,9 +228,9 @@ func TestSQLiteCalendarDate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec("CREATE TABLE days(id INTEGER PRIMARY KEY, day DATE); INSERT INTO days VALUES(1,'2024-12-31'),(2,'2025-01-01'),(3,'2025-01-02')"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "CREATE TABLE days(id INTEGER PRIMARY KEY, day DATE); INSERT INTO days VALUES(1,'2024-12-31'),(2,'2025-01-01'),(3,'2025-01-02')"); err != nil {
 		t.Fatal(err)
 	}
 	d := arel.SQLiteDateColumn[post]("day")
@@ -281,7 +285,7 @@ func TestSQLiteCalendarDate(t *testing.T) {
 				t.Fatal(err)
 			}
 			var got string
-			if err := db.QueryRow("SELECT group_concat(id) FROM ("+stmt+")", args...).Scan(&got); err != nil || got != tc.want {
+			if err := db.QueryRowContext(t.Context(), "SELECT group_concat(id) FROM ("+stmt+")", args...).Scan(&got); err != nil || got != tc.want {
 				t.Fatal(at, stmt, args, got, err)
 			}
 		}
@@ -298,7 +302,7 @@ func checkDateWindow(t *testing.T, db *sql.DB, q arel.Select[post], id arel.Colu
 		t.Fatal(err)
 	}
 	var before, after, matches int
-	if err := db.QueryRow("SELECT max(id) FILTER (WHERE before_day), min(id) FILTER (WHERE after_day), sum(fallback) FROM ("+stmt+")", args...).Scan(&before, &after, &matches); err != nil || before != 1 || after != 3 || matches != 3 {
+	if err := db.QueryRowContext(t.Context(), "SELECT max(id) FILTER (WHERE before_day), min(id) FILTER (WHERE after_day), sum(fallback) FROM ("+stmt+")", args...).Scan(&before, &after, &matches); err != nil || before != 1 || after != 3 || matches != 3 {
 		t.Fatal(before, after, matches, err)
 	}
 }
@@ -328,7 +332,7 @@ func TestSQLiteMatchKeysAlias(t *testing.T) {
 	ctx := t.Context()
 	db, err := sql.Open("sqlite", ":memory:")
 	must(t, err)
-	defer db.Close()
+	defer testcases.Close(t, db)
 	_, err = db.ExecContext(ctx, `CREATE TABLE items (column1 INTEGER PRIMARY KEY);
 		INSERT INTO items VALUES (10), (20)`)
 	must(t, err)
@@ -357,7 +361,7 @@ func TestAssociationJoinAliases(t *testing.T) {
 	ctx := t.Context()
 	db, err := sql.Open("sqlite", ":memory:")
 	must(t, err)
-	defer db.Close()
+	defer testcases.Close(t, db)
 	_, err = db.ExecContext(ctx, `CREATE TABLE posts (id INTEGER PRIMARY KEY, parent_id INTEGER);
 		INSERT INTO posts VALUES (1,NULL),(2,1),(3,1),(4,2)`)
 	must(t, err)
@@ -389,8 +393,8 @@ func TestAssociationJoinAliases(t *testing.T) {
 	shadow := posts.Join(arel.Cross[post](one.As("OWNER")))
 	count = arel.AssociationCount[post](shadow, "", keys, foreign)
 	q := posts.As("owner").Project(count)
-	if sql, _, err := q.BuildFor(arel.SQLite); err == nil || sql != "" {
-		t.Fatal("accepted shadowed correlation", sql, err)
+	if sql, _, buildForErr := q.BuildFor(arel.SQLite); buildForErr == nil || sql != "" {
+		t.Fatal("accepted shadowed correlation", sql, buildForErr)
 	}
 	_, _, err = q.BuildFor(arel.PostgreSQL)
 	must(t, err)
@@ -400,7 +404,7 @@ func TestReferencedCount(t *testing.T) {
 	ctx := t.Context()
 	db, err := sql.Open("sqlite", ":memory:")
 	must(t, err)
-	defer db.Close()
+	defer testcases.Close(t, db)
 	// Both SQLite rules matter. Integer affinity would match '01' too,
 	// while BINARY collation would miss 'News' entirely.
 	_, err = db.ExecContext(ctx, `CREATE TABLE channels (tenant TEXT, code TEXT COLLATE NOCASE, PRIMARY KEY(tenant,code));

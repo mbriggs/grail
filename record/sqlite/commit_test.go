@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record/sqlite"
 	modern "modernc.org/sqlite"
@@ -28,7 +29,7 @@ func TestDeferredCommitReply(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()
 			db := sql.OpenDB(testdb.SQLiteReplies{Base: &modern.Driver{}, DSN: ":memory:", Commit: tc.reply})
-			defer db.Close()
+			defer testcases.Close(t, db)
 			db.SetMaxOpenConns(1)
 			_, err := db.ExecContext(ctx, `PRAGMA foreign_keys=ON;
  CREATE TABLE owners(id INTEGER PRIMARY KEY);
@@ -50,8 +51,8 @@ func TestDeferredCommitReply(t *testing.T) {
 				return sqlite.Transaction(ctx, tx, func(child *sqlite.Tx) (int, error) {
 					must(t, sqlite.AfterCommit(child, func() { t.Error("announced unconfirmed commit") }))
 					must(t, sqlite.AfterRollback(child, func() { rolled++ }))
-					_, err := child.ExecContext(ctx, "INSERT INTO children VALUES(1)")
-					must(t, err)
+					_, execErr := child.ExecContext(ctx, "INSERT INTO children VALUES(1)")
+					must(t, execErr)
 					return 1, nil
 				})
 			})

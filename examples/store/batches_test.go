@@ -9,6 +9,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record"
 )
@@ -95,7 +97,7 @@ func TestPostgresCursor(t *testing.T) {
 	}
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	var got []int64
 	q := s.As("subscriptions").Where(s.ProductID.Gt(0)).ForUpdate().Preload(s.Product)
 	check(t, q.FindEach(ctx, tx, opts, func(row *inventory.Subscriber) error {
@@ -154,15 +156,15 @@ func TestBatchMembership(t *testing.T) {
 	}
 	holder, err := pgx.ConnectConfig(ctx, db.Config())
 	check(t, err)
-	defer holder.Close(context.Background())
+	defer testcases.CloseContext(t, holder)
 	lock, err := holder.Begin(ctx)
 	check(t, err)
-	defer lock.Rollback(context.Background())
+	defer testdb.Rollback(t, lock)
 	_, err = lock.Exec(ctx, "SELECT id FROM products WHERE id=20 FOR UPDATE")
 	check(t, err)
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	_, err = tx.Exec(ctx, "SET LOCAL lock_timeout='1s'")
 	check(t, err)
 	q := p.ForUpdate().SkipLocked()
@@ -222,7 +224,7 @@ func TestRestockCommitBoundary(t *testing.T) {
 	input.InventoryCount = 1
 	reader, err := pgx.ConnectConfig(ctx, db.Config().Copy())
 	check(t, err)
-	defer reader.Close(ctx)
+	defer testcases.CloseContext(t, reader)
 	_, err = db.Exec(ctx, `CREATE TEMP TABLE parents(id int PRIMARY KEY);
  CREATE TEMP TABLE children(parent_id int REFERENCES parents DEFERRABLE INITIALLY DEFERRED)`)
 	check(t, err)

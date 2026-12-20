@@ -138,7 +138,7 @@ func sqliteDestruction(t *testing.T, name sqlitejob.Queue[destruction]) destruct
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { testcases.Close(t, db) })
 	db.SetMaxOpenConns(1)
 	if _, err := db.ExecContext(ctx, "PRAGMA foreign_keys=ON"); err != nil {
 		t.Fatal(err)
@@ -154,7 +154,11 @@ func sqliteDestruction(t *testing.T, name sqlitejob.Queue[destruction]) destruct
 				if err != nil {
 					return nil, err
 				}
-				defer rows.Close()
+				defer func() {
+					if closeErr := rows.Close(); closeErr != nil {
+						t.Error(closeErr)
+					}
+				}()
 				var ids []int
 				for rows.Next() {
 					var id int
@@ -341,32 +345,32 @@ func (r destructionRun) blockedCleanup(t *testing.T, db *pgxpool.Pool, change st
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer writer.Rollback(ctx)
-	if _, err := writer.Exec(ctx, change); err != nil {
-		t.Fatal(err)
+	defer testdb.Rollback(t, writer)
+	if _, execErr := writer.Exec(ctx, change); execErr != nil {
+		t.Fatal(execErr)
 	}
 	pid := make(chan int32, 1)
 	done := make(chan error, 1)
 	go func() {
-		worked, err := r.poll(func(tx destructionTx, _ int64, b destruction) error {
-			ids, err := tx.ids("SELECT pg_backend_pid()")
-			if err != nil {
-				return err
+		worked, pollErr := r.poll(func(tx destructionTx, _ int64, b destruction) error {
+			ids, idsErr := tx.ids("SELECT pg_backend_pid()")
+			if idsErr != nil {
+				return idsErr
 			}
 			pid <- int32(ids[0])
-			_, err = destroy(tx, b)
-			return err
+			_, idsErr = destroy(tx, b)
+			return idsErr
 		})
-		if !worked && err == nil {
-			err = errors.New("cleanup not claimed")
+		if !worked && pollErr == nil {
+			pollErr = errors.New("cleanup not claimed")
 		}
-		done <- err
+		done <- pollErr
 	}()
 	select {
 	case id := <-pid:
 		testdb.WaitForBlock(t, ctx, writer, id, done)
-	case err := <-done:
-		t.Fatal("early cleanup", err)
+	case doneErr := <-done:
+		t.Fatal("early cleanup", doneErr)
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}

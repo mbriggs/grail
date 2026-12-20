@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	appdb "github.com/mbriggs/grail/testdb"
 )
@@ -20,13 +21,13 @@ func TestBatchBounds(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		defer testcases.Close(t, db)
 		db.SetMaxOpenConns(1)
 		checkBatchBounds(t, db, arel.SQLite)
 	})
 	t.Run("Postgres", func(t *testing.T) {
 		db := stdlib.OpenDBFromPool(testdb.Postgres(t))
-		defer db.Close()
+		defer testcases.Close(t, db)
 		checkBatchBounds(t, db, arel.PostgreSQL)
 	})
 }
@@ -91,7 +92,7 @@ func TestSQLiteCollatedBatchSeek(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	db.SetMaxOpenConns(1)
 	_, err = db.ExecContext(ctx, "CREATE TABLE warehouses(region TEXT, code TEXT, PRIMARY KEY(region COLLATE NOCASE,code)) WITHOUT ROWID")
 	if err != nil {

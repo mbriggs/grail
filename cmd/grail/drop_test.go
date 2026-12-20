@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
 )
 
@@ -69,7 +70,7 @@ func TestDropRetry(t *testing.T) {
 			cfg.Tracer = trace
 			admin, err := pgx.ConnectConfig(ctx, cfg)
 			check(err)
-			defer admin.Close(ctx)
+			defer testcases.CloseContext(t, admin)
 			_, err = admin.Exec(ctx, "CREATE DATABASE "+quote(name))
 			check(err)
 			defer func() {
@@ -80,7 +81,7 @@ func TestDropRetry(t *testing.T) {
 			}()
 			client, err := pgx.Connect(ctx, r.URL)
 			check(err)
-			defer client.Close(ctx)
+			defer testcases.CloseContext(t, client)
 			_, err = client.Exec(ctx, "CREATE TABLE public.grail_metadata(key text primary key,value text); INSERT INTO public.grail_metadata VALUES ('environment','development')")
 			check(err)
 			busy := false

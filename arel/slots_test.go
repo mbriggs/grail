@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestGroupedParameterIdentity(t *testing.T) {
@@ -65,7 +66,7 @@ func TestSQLiteGroupedReference(t *testing.T) {
 	ctx := t.Context()
 	db, err := sql.Open("sqlite", ":memory:")
 	must(t, err)
-	defer db.Close()
+	defer testcases.Close(t, db)
 	_, err = db.ExecContext(ctx, `CREATE TABLE teams (id INTEGER PRIMARY KEY);
 		CREATE TABLE items (id INTEGER PRIMARY KEY, team INTEGER, score INTEGER);
 		INSERT INTO teams VALUES (10), (11);

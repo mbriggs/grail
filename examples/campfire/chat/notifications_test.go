@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
@@ -513,7 +514,7 @@ func TestPushPayloadSize(t *testing.T) {
 		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
 	})
 	services.Transport = func(req *http.Request, _ netip.Addr) error {
-		defer req.Body.Close()
+		defer testcases.Close(t, req.Body)
 		if req.ContentLength > 4096 || req.ContentLength < 103 {
 			t.Errorf("invalid push record size: %d", req.ContentLength)
 		}

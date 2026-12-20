@@ -142,7 +142,7 @@ func TestSubscriptionAttribution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer testdb.Rollback(t, tx)
 	if insertErr := insert(tx, product.ID, email); insertErr != nil {
 		t.Fatal(insertErr)
 	}

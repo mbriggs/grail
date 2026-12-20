@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestEmptyGroup(t *testing.T) {
@@ -17,9 +18,9 @@ func TestEmptyGroup(t *testing.T) {
 	t.Run("sqlite", func(t *testing.T) {
 		db, err := sql.Open("sqlite", ":memory:")
 		must(t, err)
-		defer db.Close()
+		defer testcases.Close(t, db)
 		db.SetMaxOpenConns(1)
-		_, err = db.Exec("CREATE TABLE items(id INTEGER PRIMARY KEY); INSERT INTO items VALUES(1),(2),(3)")
+		_, err = db.ExecContext(t.Context(), "CREATE TABLE items(id INTEGER PRIMARY KEY); INSERT INTO items VALUES(1),(2),(3)")
 		must(t, err)
 		checkEmptyGroup(t, arel.From[item]("", "items"), arel.SQLite, func(query string, args ...any) scalarRow {
 			return db.QueryRowContext(t.Context(), query, args...)

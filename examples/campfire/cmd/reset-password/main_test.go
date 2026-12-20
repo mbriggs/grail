@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/internal/boot"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
 )
 
@@ -36,7 +37,7 @@ func TestAdminReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	const email = "ada@example.org"
 	first, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: email, Password: "old password"})
 	if err != nil {

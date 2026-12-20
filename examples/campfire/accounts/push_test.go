@@ -7,6 +7,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func publicAnswer(context.Context, string, string) ([]netip.Addr, error) {
@@ -189,7 +191,7 @@ func TestPushDuringValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer other.Close()
+	defer testcases.Close(t, other)
 	s := PushSubscription{Endpoint: "https://fcm.googleapis.com/device", P256dhKey: "key", AuthKey: "auth", UserAgent: "second"}
 	foreign := func(ctx context.Context, network, host string) ([]netip.Addr, error) {
 		_, execErr := other.ExecContext(ctx, `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)

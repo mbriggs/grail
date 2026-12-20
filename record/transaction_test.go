@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 )
@@ -60,11 +61,11 @@ func TestPostgresTransactionCallbacks(t *testing.T) {
 	calls = nil
 	result, err = record.Transaction(ctx, db, func(tx pgx.Tx) (int, error) {
 		must(record.AfterRollback(tx, add("outer")))
-		_, err := record.Transaction(ctx, tx, func(sp pgx.Tx) (int, error) {
+		_, transactionErr := record.Transaction(ctx, tx, func(sp pgx.Tx) (int, error) {
 			must(record.AfterCommit(sp, add("never")))
 			return 1, record.AfterRollback(sp, add("inner"))
 		})
-		must(err)
+		must(transactionErr)
 		return 2, abort
 	})
 	if result != 0 || !errors.Is(err, abort) || !slices.Equal(calls, []string{"outer", "inner"}) {
@@ -72,7 +73,7 @@ func TestPostgresTransactionCallbacks(t *testing.T) {
 	}
 	native, err := db.Begin(ctx)
 	must(err)
-	defer native.Rollback(ctx)
+	defer testdb.Rollback(t, native)
 	opaque := struct{ record.DB }{native}
 	_, err = record.Transaction(ctx, opaque, func(sp pgx.Tx) (int, error) { return 1, record.AfterCommit(sp, add("never")) })
 	if !errors.Is(err, record.ErrUnmanagedTransaction) || len(calls) != 2 {
@@ -193,7 +194,7 @@ func TestCommitPanic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close(ctx)
+	defer testcases.CloseContext(t, conn)
 	defer func() {
 		if p := recover(); p != "committed" {
 			t.Fatalf("panic %v", p)
@@ -202,19 +203,19 @@ func TestCommitPanic(t *testing.T) {
 			t.Fatal("issued ROLLBACK after COMMIT")
 		}
 		var id int
-		if err := conn.QueryRow(ctx, "SELECT id FROM committed").Scan(&id); err != nil || id != 1 {
-			t.Fatal(id, err)
+		if scanErr := conn.QueryRow(ctx, "SELECT id FROM committed").Scan(&id); scanErr != nil || id != 1 {
+			t.Fatal(id, scanErr)
 		}
 	}()
 	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, "CREATE TEMP TABLE committed AS SELECT 1 AS id"); err != nil {
-			return err
+		if _, execErr := tx.Exec(ctx, "CREATE TEMP TABLE committed AS SELECT 1 AS id"); execErr != nil {
+			return execErr
 		}
-		if err := record.AfterRollback(tx, func() { t.Error("rolled back after commit") }); err != nil {
-			return err
+		if afterRollbackErr := record.AfterRollback(tx, func() { t.Error("rolled back after commit") }); afterRollbackErr != nil {
+			return afterRollbackErr
 		}
-		if err := record.AfterCommit(tx, func() { panic("committed") }); err != nil {
-			return err
+		if afterCommitErr := record.AfterCommit(tx, func() { panic("committed") }); afterCommitErr != nil {
+			return afterCommitErr
 		}
 		return record.AfterCommit(tx, func() { t.Error("ran past panic") })
 	})
@@ -325,7 +326,7 @@ func TestTracedTransaction(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer native.Rollback(ctx)
+	defer testdb.Rollback(t, native)
 	calls = nil
 	err = record.TransactionFunc(ctx, &tracedDB{DB: native}, func(sp pgx.Tx) error {
 		return record.AfterCommit(sp, add("unmanaged"))

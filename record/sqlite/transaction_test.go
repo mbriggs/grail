@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
@@ -24,9 +25,9 @@ func open(t testing.TB) *sql.DB {
 	t.Helper()
 	db, err := sql.Open("sqlite", ":memory:")
 	must(t, err)
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { testcases.Close(t, db) })
 	db.SetMaxOpenConns(1)
-	_, err = db.Exec("CREATE TABLE items(id INTEGER PRIMARY KEY)")
+	_, err = db.ExecContext(t.Context(), "CREATE TABLE items(id INTEGER PRIMARY KEY)")
 	must(t, err)
 	return db
 }
@@ -49,8 +50,8 @@ func TestSavepointCallbacks(t *testing.T) {
 		must(t, err)
 		val, err := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
 			closed = sp
-			_, err := sp.ExecContext(ctx, "INSERT INTO items VALUES(2)")
-			must(t, err)
+			_, execErr := sp.ExecContext(ctx, "INSERT INTO items VALUES(2)")
+			must(t, execErr)
 			must(t, sqlite.AfterCommit(sp, add("never")))
 			must(t, sqlite.AfterRollback(sp, add("undone")))
 			return 1, abort
@@ -58,8 +59,8 @@ func TestSavepointCallbacks(t *testing.T) {
 		if val != 0 || !errors.Is(err, abort) {
 			t.Fatal(val, err)
 		}
-		if _, err := closed.ExecContext(ctx, "DELETE FROM items"); !errors.Is(err, sql.ErrTxDone) {
-			t.Fatal(err)
+		if _, execErr := closed.ExecContext(ctx, "DELETE FROM items"); !errors.Is(execErr, sql.ErrTxDone) {
+			t.Fatal(execErr)
 		}
 		row := closed.QueryRowContext(ctx, "DELETE FROM items RETURNING id")
 		if !errors.Is(row.Err(), sql.ErrTxDone) || !errors.Is(row.Scan(&val), sql.ErrTxDone) {
@@ -74,8 +75,8 @@ func TestSavepointCallbacks(t *testing.T) {
 			t.Fatal("parent changed", val)
 		}
 		_, err = sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
-			_, err := sp.ExecContext(ctx, "INSERT INTO items VALUES(3)")
-			must(t, err)
+			_, execErr := sp.ExecContext(ctx, "INSERT INTO items VALUES(3)")
+			must(t, execErr)
 			must(t, sqlite.AfterCommit(sp, add("inner")))
 			return sqlite.Transaction(ctx, sp, func(child *sqlite.Tx) (int, error) {
 				return 1, sqlite.AfterCommit(child, add("deep"))
@@ -105,7 +106,7 @@ func TestSavepointCallbacks(t *testing.T) {
 	}
 	native, err := db.BeginTx(ctx, nil)
 	must(t, err)
-	defer native.Rollback()
+	defer testcases.Rollback(t, native)
 	if !errors.Is(sqlite.AfterCommit(native, add("never")), core.ErrUnmanagedTransaction) {
 		t.Fatal("unmanaged transaction")
 	}
@@ -124,7 +125,7 @@ func TestRollback(t *testing.T) {
 					t.Fatal(p, calls)
 				}
 				var count int
-				must(t, db.QueryRow("SELECT count(*) FROM items").Scan(&count))
+				must(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM items").Scan(&count))
 				if count != 0 {
 					t.Fatal(count)
 				}
@@ -163,7 +164,7 @@ func TestCommitPanic(t *testing.T) {
 			t.Fatal(p)
 		}
 		var id int
-		must(t, db.QueryRow("SELECT id FROM items").Scan(&id))
+		must(t, db.QueryRowContext(t.Context(), "SELECT id FROM items").Scan(&id))
 		if id != 1 {
 			t.Fatal(id)
 		}
@@ -180,21 +181,21 @@ func TestCommitPanic(t *testing.T) {
 func TestDeferredConstraint(t *testing.T) {
 	db := open(t)
 	ctx := t.Context()
-	_, err := db.Exec(`PRAGMA foreign_keys=ON;
+	_, err := db.ExecContext(t.Context(), `PRAGMA foreign_keys=ON;
  CREATE TABLE children(parent_id INTEGER REFERENCES items(id) DEFERRABLE INITIALLY DEFERRED)`)
 	must(t, err)
 	rolled := 0
 	result, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
 		must(t, sqlite.AfterRollback(tx, func() { rolled++ }))
-		_, err := tx.ExecContext(ctx, "INSERT INTO children VALUES(999)")
-		must(t, err)
+		_, execErr := tx.ExecContext(ctx, "INSERT INTO children VALUES(999)")
+		must(t, execErr)
 		return 1, sqlite.AfterCommit(tx, func() { t.Error("announced a rejected commit") })
 	})
 	if err == nil || result != 0 {
 		t.Fatal(result, err)
 	}
 	var count int
-	must(t, db.QueryRow("SELECT count(*) FROM children").Scan(&count))
+	must(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM children").Scan(&count))
 	if count != 0 || rolled != 1 {
 		t.Fatal(count, rolled)
 	}
@@ -213,8 +214,8 @@ func TestFailedSavepointCleanup(t *testing.T) {
 		must(t, err)
 		return sqlite.Transaction(ctx, tx, func(tx *sqlite.Tx) (int, error) {
 			_, failure := sqlite.Transaction(ctx, tx, func(child *sqlite.Tx) (int, error) {
-				_, err := child.ExecContext(ctx, "INSERT OR ROLLBACK INTO items VALUES (1)")
-				return 0, err
+				_, execErr := child.ExecContext(ctx, "INSERT OR ROLLBACK INTO items VALUES (1)")
+				return 0, execErr
 			})
 			if failure == nil {
 				t.Fatal("expected failed savepoint cleanup")
@@ -259,7 +260,7 @@ func TestFailedSavepointCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	var count int
-	must(t, db.QueryRow("SELECT count(*) FROM items").Scan(&count))
+	must(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM items").Scan(&count))
 	if count != 0 {
 		t.Errorf("%d writes escaped rollback", count)
 	}
@@ -285,7 +286,7 @@ func TestTransactionFunc(t *testing.T) {
 		}
 	}
 	var count, id int
-	must(t, db.QueryRow("SELECT count(*), min(id) FROM items").Scan(&count, &id))
+	must(t, db.QueryRowContext(t.Context(), "SELECT count(*), min(id) FROM items").Scan(&count, &id))
 	if count != 1 || id != 0 {
 		t.Fatal(count, id)
 	}
@@ -296,7 +297,7 @@ func TestTransactionHandles(t *testing.T) {
 	db := open(t)
 	raw, err := db.BeginTx(ctx, nil)
 	must(t, err)
-	defer raw.Rollback()
+	defer testcases.Rollback(t, raw)
 	for _, tc := range []struct {
 		db   sqlite.DB
 		want error

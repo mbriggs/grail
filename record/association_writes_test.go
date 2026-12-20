@@ -43,10 +43,10 @@ func TestAssociationWrites(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		defer testcases.Close(t, db)
 		db.SetMaxOpenConns(1)
-		if _, err := db.ExecContext(ctx, associationWriteSetup); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(ctx, associationWriteSetup); execErr != nil {
+			t.Fatal(execErr)
 		}
 		all := sqlite.From("", "notes", []string{"title"}, func(n *note) []any { return []any{&n.Title} })
 		notes := sqlite.NewAssociation("Notes", all, []string{"folder_id"}, key, nil).WithParent("folders", []string{"id"})
@@ -65,9 +65,9 @@ func TestAssociationWrites(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer tx.Rollback(ctx)
-		if _, err := tx.Exec(ctx, associationWriteSetup); err != nil {
-			t.Fatal(err)
+		defer testdb.RollbackContext(ctx, t, tx)
+		if _, execErr := tx.Exec(ctx, associationWriteSetup); execErr != nil {
+			t.Fatal(execErr)
 		}
 		all := record.From[note]("", "notes")
 		notes := record.NewAssociation("Notes", all, []string{"folder_id"}, key, nil)

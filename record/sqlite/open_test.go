@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/testcases"
 	_ "modernc.org/sqlite"
 )
 
@@ -23,7 +24,7 @@ func TestWALPool(t *testing.T) {
 func checkPool(t *testing.T, open func(context.Context, string) (*sql.DB, error), auto string) {
 	path := filepath.Join(t.TempDir(), "shop ?#&%.sqlite3")
 	if db, err := open(t.Context(), path); err == nil {
-		db.Close()
+		testcases.Close(t, db)
 		t.Fatal("opened a missing database")
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -38,7 +39,7 @@ func checkPool(t *testing.T, open func(context.Context, string) (*sql.DB, error)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	if db.Stats().MaxOpenConnections != 1 {
 		t.Fatal(db.Stats())
 	}
@@ -48,7 +49,7 @@ func checkPool(t *testing.T, open func(context.Context, string) (*sql.DB, error)
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer c.Close()
+		defer testcases.Close(t, c)
 		for key, want := range map[string]string{"journal_mode": "wal", "foreign_keys": "1", "busy_timeout": "5000", "wal_autocheckpoint": auto, "synchronous": "2", "journal_size_limit": "67108864"} {
 			var got string
 			if err := c.QueryRowContext(t.Context(), "PRAGMA "+key).Scan(&got); err != nil || got != want {
@@ -79,7 +80,7 @@ func TestPassiveCheckpoint(t *testing.T) {
 			return db
 		}
 		exec := func(db *sql.DB, statement string) {
-			if _, err := db.Exec(statement); err != nil {
+			if _, err := db.ExecContext(t.Context(), statement); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -90,14 +91,14 @@ func TestPassiveCheckpoint(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer reader.Close()
+		defer testcases.Close(t, reader)
 		reader.SetMaxOpenConns(1)
 		progress := func(done bool) {
 			t.Helper()
 			var busy, frames, copied int
-			err := reader.QueryRow("PRAGMA wal_checkpoint(NOOP)").Scan(&busy, &frames, &copied)
-			if err != nil || busy != 0 || frames <= 0 || copied < 0 || (frames == copied) != done {
-				t.Fatalf("expected complete=%t, frames=%d copied=%d busy=%d: %v", done, frames, copied, busy, err)
+			scanErr := reader.QueryRowContext(t.Context(), "PRAGMA wal_checkpoint(NOOP)").Scan(&busy, &frames, &copied)
+			if scanErr != nil || busy != 0 || frames <= 0 || copied < 0 || (frames == copied) != done {
+				t.Fatalf("expected complete=%t, frames=%d copied=%d busy=%d: %v", done, frames, copied, busy, scanErr)
 			}
 		}
 		synctest.Wait()
@@ -109,8 +110,8 @@ func TestPassiveCheckpoint(t *testing.T) {
 		exec(worker, "INSERT INTO items VALUES(2)")
 		time.Sleep(time.Second)
 		synctest.Wait()
-		if err := server.Close(); err != nil {
-			t.Fatal(err)
+		if closeErr := server.Close(); closeErr != nil {
+			t.Fatal(closeErr)
 		}
 		exec(reader, "ROLLBACK")
 		progress(false)
@@ -144,7 +145,7 @@ func TestCheckpointShutdown(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		defer db.Close()
+		defer testcases.Close(t, db)
 		c := &walConnector{maintenance: db, stop: make(chan struct{}), done: make(chan struct{})}
 		entered, release := make(chan struct{}), make(chan struct{})
 		go func() {
@@ -219,7 +220,7 @@ func TestCheckpointProcess(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Exec("INSERT INTO items VALUES(1)"); err != nil {
+		if _, err := db.ExecContext(t.Context(), "INSERT INTO items VALUES(1)"); err != nil {
 			t.Fatal(err)
 		}
 		return
@@ -232,8 +233,8 @@ func TestCheckpointProcess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	if _, err := db.Exec("CREATE TABLE items(id INTEGER PRIMARY KEY)"); err != nil {
+	defer testcases.Close(t, db)
+	if _, err := db.ExecContext(t.Context(), "CREATE TABLE items(id INTEGER PRIMARY KEY)"); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
@@ -244,10 +245,10 @@ func TestCheckpointProcess(t *testing.T) {
 		t.Fatalf("%v: %s", err, output)
 	}
 	var count int
-	if err := db.QueryRow("SELECT count(*) FROM items").Scan(&count); err != nil || count != 1 {
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM items").Scan(&count); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
-	if _, err := db.Exec("INSERT INTO items VALUES(2)"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO items VALUES(2)"); err != nil {
 		t.Fatal(err)
 	}
 	for {

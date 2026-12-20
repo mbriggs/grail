@@ -88,9 +88,9 @@ puts JSON.generate(scopes.map { |s| rows.map { |r| s.include?(r) } })
 	for _, s := range []record.Relation[seat]{q, q.Where(arel.Column[*seat, string]("label").Eq("red")), q.Limit(0), q.Limit(2), q.Offset(1), q.Offset(1).Limit(1)} {
 		var hits []bool
 		for _, r := range rows {
-			ok, err := s.Contains(ctx, db, r)
-			if err != nil {
-				t.Fatal(err)
+			ok, containsErr := s.Contains(ctx, db, r)
+			if containsErr != nil {
+				t.Fatal(containsErr)
 			}
 			hits = append(hits, ok)
 		}

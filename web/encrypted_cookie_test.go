@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os/exec"
 	"strings"
 	"testing"
 	"time"
@@ -94,7 +93,7 @@ func TestRailsReadsGoCookie(t *testing.T) {
 	if err := c.Set(w, httptest.NewRequestWithContext(t.Context(), "GET", "https://store/", nil), "private", time.Now().Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.Command("ruby", "-I"+lib, "-ractive_support", "-ractive_support/message_encryptor", "-ruri", "-e", `
+	cmd := testcases.Ruby(t.Context(), "-I"+lib, "-ractive_support", "-ractive_support/message_encryptor", "-ruri", "-e", `
 reader = ActiveSupport::MessageEncryptor.new("x"*32, cipher: "aes-256-gcm", serializer: ActiveSupport::MessageEncryptor::NullSerializer)
 data = reader.decrypt_and_verify(URI.decode_www_form_component(STDIN.read), purpose: "cookie.__Host-notice")
 abort "bad value" unless JSON.parse(data) == "private"`)

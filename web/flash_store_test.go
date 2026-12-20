@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
-	"os/exec"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -143,7 +142,7 @@ func TestFlashFromRailsSessionValue(t *testing.T) {
 // Compare the same sequence of controller actions against the sibling Rails checkout.
 func TestRailsFlashLifecycle(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	cmd := exec.Command("ruby", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-ractive_support", "-raction_dispatch/middleware/flash", "-rjson", "-e", `
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-ractive_support", "-raction_dispatch/middleware/flash", "-rjson", "-e", `
 klass = ActionDispatch::Flash::FlashHash
 flash = klass.new
 actions = [

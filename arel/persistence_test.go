@@ -8,9 +8,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/arel"
-	"github.com/mbriggs/grail/record"
-
 	"github.com/mbriggs/grail/internal/catalogsql"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestWriteBounds(t *testing.T) {
@@ -81,8 +80,8 @@ func TestConflictTargets(t *testing.T) {
 	m := arel.Insert[item](ns, "items").Values(id.Set(4), title.Set("Blue skies"), score.Set(8)).
 		OnConflict(title).ConflictWhere(title.IsNotNull()).Set(score.SetExpr(score.Excluded())).Where(score.Lt(8))
 	for _, want := range []int64{1, 0} {
-		tag, err := record.Exec(ctx, db, m)
-		must(t, err)
+		tag, execErr := record.Exec(ctx, db, m)
+		must(t, execErr)
 		if tag.RowsAffected() != want {
 			t.Fatal(tag)
 		}

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/arel"
 	inv "github.com/mbriggs/grail/examples/store/inventory"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 )
@@ -39,7 +40,7 @@ func TestSubscriberLookup(t *testing.T) {
 	// A match on a subset of the key attributes is insufficient.
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(ctx)
+	defer testdb.RollbackContext(ctx, t, tx)
 	lookup.Match = match.Where(s.Token.Eq("wrong"))
 	if _, created, createOrFindErr := inv.Subscribers.CreateOrFind(ctx, tx, lookup); created || !errors.Is(createOrFindErr, pgx.ErrNoRows) {
 		t.Fatal(created, createOrFindErr)
@@ -70,13 +71,13 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 	defer cancel()
 	other, err := pgx.ConnectConfig(ctx, db.Config().Copy())
 	check(t, err)
-	defer other.Close(context.Background())
+	defer testcases.CloseContext(t, other)
 	product, err := inv.Products.Create(ctx, db, inv.Products.Name.Set("Tea"))
 	check(t, err)
 	lookup := record.Lookup[inv.Subscriber]{Match: inv.Products.Subscribers.For(&product).Where(inv.Subscribers.Email.Eq("race@example.org"))}
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(ctx)
+	defer testdb.RollbackContext(ctx, t, tx)
 	first, created, err := inv.Subscribers.CreateOrFind(ctx, tx, lookup)
 	check(t, err)
 	if !created {
@@ -103,7 +104,7 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 	testdb.WaitForBlock(t, ctx, tx, pid, done)
 	check(t, tx.Commit(ctx))
 	got := <-done
-	defer contender.Rollback(ctx)
+	defer testdb.Rollback(t, contender)
 	check(t, got.err)
 	if got.created || got.row.ID != first.ID || got.row.Token != first.Token {
 		t.Fatal(got)
@@ -124,7 +125,7 @@ func TestSubscriberTransfer(t *testing.T) {
 	defer cancel()
 	other, err := pgx.ConnectConfig(ctx, db.Config().Copy())
 	check(t, err)
-	defer other.Close(context.Background())
+	defer testcases.CloseContext(t, other)
 	pid := int32(other.PgConn().PID())
 	p, s := inv.Products, inv.Subscribers
 	a, err := inv.Products.Create(ctx, db, p.Name.Set("Tea"))
@@ -182,7 +183,7 @@ func TestSubscriberTransfer(t *testing.T) {
 			}
 			tx, err := db.Begin(ctx)
 			check(t, err)
-			defer tx.Rollback(ctx)
+			defer testdb.RollbackContext(ctx, t, tx)
 			_, err = inv.Subscribers.Update(ctx, tx, sub.ID, s.ProductID.Set(b.ID))
 			check(t, err)
 			type result struct {
@@ -276,7 +277,7 @@ func TestScopedSubscriberSave(t *testing.T) {
 	defer cancel()
 	other, err := pgx.ConnectConfig(ctx, db.Config().Copy())
 	check(t, err)
-	defer other.Close(context.Background())
+	defer testcases.CloseContext(t, other)
 	p, s := inv.Products, inv.Subscribers
 	a, err := p.Create(ctx, db, p.Name.Set("Tea"))
 	check(t, err)
@@ -306,7 +307,7 @@ func TestScopedSubscriberSave(t *testing.T) {
 	}
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(ctx)
+	defer testdb.RollbackContext(ctx, t, tx)
 	_, err = s.Update(ctx, tx, row.ID, s.ProductID.Set(b.ID))
 	check(t, err)
 	row.Email = "after@example.org"

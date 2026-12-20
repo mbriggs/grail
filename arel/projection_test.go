@@ -16,10 +16,10 @@ func TestProjectionBuild(t *testing.T) {
 	if err != nil || text != `SELECT "posts"."title" FROM "posts" WHERE "posts"."id" = $1 ORDER BY "posts"."id" DESC LIMIT $2 OFFSET $3 FOR UPDATE` || !reflect.DeepEqual(args, []any{int64(4), 1, 2}) {
 		t.Fatal(text, args, err)
 	}
-	if _, args, err := p.Build(); err != nil || !reflect.DeepEqual(args, []any{int64(4), 9, 2}) {
-		t.Fatal(args, err)
+	if _, allArgs, buildErr := p.Build(); buildErr != nil || !reflect.DeepEqual(allArgs, []any{int64(4), 9, 2}) {
+		t.Fatal(allArgs, buildErr)
 	}
-	if _, _, err := p.BuildFirstFor(arel.SQLite); err == nil {
+	if _, _, buildFirstForErr := p.BuildFirstFor(arel.SQLite); buildFirstForErr == nil {
 		t.Fatal("SQLite accepted a row lock")
 	}
 	type summary struct {

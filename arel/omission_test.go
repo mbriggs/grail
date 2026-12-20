@@ -6,14 +6,15 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestMissingTable(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
 	must(t, err)
-	defer db.Close()
+	defer testcases.Close(t, db)
 	db.SetMaxOpenConns(1)
-	_, err = db.Exec(`CREATE TABLE "" (id INTEGER PRIMARY KEY); INSERT INTO "" VALUES (42)`)
+	_, err = db.ExecContext(t.Context(), `CREATE TABLE "" (id INTEGER PRIMARY KEY); INSERT INTO "" VALUES (42)`)
 	must(t, err)
 	var missing arel.Select[post]
 	for name, q := range map[string]arel.Select[post]{
@@ -28,7 +29,7 @@ func TestMissingTable(t *testing.T) {
 		}
 		must(t, err)
 		var id int
-		must(t, db.QueryRow(stmt, args...).Scan(&id))
+		must(t, db.QueryRowContext(t.Context(), stmt, args...).Scan(&id))
 		if name != "explicit" || id != 42 {
 			t.Errorf("%s read row %d with %s", name, id, stmt)
 		}

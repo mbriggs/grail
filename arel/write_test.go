@@ -40,8 +40,8 @@ func TestWriteCTE(t *testing.T) {
 	_, err = db.Exec(ctx, "CREATE TABLE arel_test.archive(id integer PRIMARY KEY); INSERT INTO arel_test.archive VALUES (4)")
 	must(t, err)
 	var conflict *pgconn.PgError
-	if _, err := record.Exec(ctx, db, archive); !errors.As(err, &conflict) || conflict.Code != "23505" {
-		t.Fatal("expected duplicate key", err)
+	if _, execErr := record.Exec(ctx, db, archive); !errors.As(execErr, &conflict) || conflict.Code != "23505" {
+		t.Fatal("expected duplicate key", execErr)
 	}
 	ids(t, db, items, 1, 2, 3, 4)
 	_, err = db.Exec(ctx, "DELETE FROM arel_test.archive")

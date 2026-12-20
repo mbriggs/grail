@@ -3,6 +3,7 @@ package testcases
 import (
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 
@@ -25,6 +26,13 @@ func TestCaseBounds(t *testing.T) {
 		if (err == nil) != (want == "") || !strings.Contains(string(out), want) {
 			t.Errorf("%s: %v %s", mode, err, out)
 		}
+	}
+}
+
+func TestReferenceCommand(t *testing.T) {
+	cmd := Ruby(t.Context(), "-Ipath with spaces", "fixture.rb", "one argument")
+	if cmd.WaitDelay <= 0 || !slices.Equal(cmd.Args, []string{"ruby", "-Ipath with spaces", "fixture.rb", "one argument"}) {
+		t.Fatal(cmd.WaitDelay, cmd.Args)
 	}
 }
 
