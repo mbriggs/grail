@@ -75,3 +75,19 @@ func checkLikeLiteral(t *testing.T, db *sql.DB, d arel.Dialect, value string) {
 		t.Fatalf("%q: got %q scan=%v rows=%v", value, got, err, rows.Err())
 	}
 }
+
+func TestForeignKeyAffinity(t *testing.T) {
+	db, err := sql.Open("sqlite", ":memory:")
+	must(t, err)
+	defer func() { _ = db.Close() }()
+	_, err = db.ExecContext(t.Context(), "CREATE TABLE pairs(parent TEXT,child INTEGER); INSERT INTO pairs VALUES('01',1),('1',1)")
+	must(t, err)
+	pred := arel.ForeignKeyEqual(arel.Column[item, any]("parent").Expr(), arel.Column[item, any]("child").Expr())
+	query, args, err := arel.From[item]("", "pairs").Where(pred).BuildCountFor(arel.SQLite)
+	must(t, err)
+	var n int
+	must(t, db.QueryRowContext(t.Context(), query, args...).Scan(&n))
+	if n != 1 {
+		t.Fatal(n)
+	}
+}

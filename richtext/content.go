@@ -150,8 +150,6 @@ func (w *writer) write(n *html.Node, parent *position) error {
 	if n.Type != html.ElementNode || n.Namespace != "" {
 		return nil
 	}
-	p := *parent
-	var end string
 	switch n.Data {
 	case "action-text-attachment":
 		return w.actionText(n)
@@ -165,6 +163,15 @@ func (w *writer) write(n *html.Node, parent *position) error {
 		// Count children in the output list so editing the saved HTML
 		// preserves numbering after these wrappers disappear.
 		return w.children(n, parent)
+	}
+	return w.writeElement(n, parent)
+}
+
+func (w *writer) writeElement(n *html.Node, parent *position) error {
+	p := *parent
+	var end string
+	switch n.Data {
+	case "figure":
 	case "a", "b", "strong", "i", "em", "s", "strike", "del", "u", "mark", "span", "code", "kbd", "sub", "sup", "blockquote", "cite":
 	case "div", "pre", "tr":
 		end = "\n"
@@ -197,6 +204,10 @@ func (w *writer) write(n *html.Node, parent *position) error {
 		return nil
 	}
 	parent.sibling++
+	return w.writeContainer(n, p, end)
+}
+
+func (w *writer) writeContainer(n *html.Node, p position, end string) error {
 	w.startTag(n)
 	start := len(w.text)
 	p.sibling = 1

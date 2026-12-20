@@ -55,8 +55,7 @@ func fitsInteger(t reflect.Type, n int64) bool {
 func (s scope) comparison(n *ast.BinaryExpr) string {
 	left, right := ast.Unparen(n.X), ast.Unparen(n.Y)
 	lit, _ := right.(*ast.BasicLit)
-	zero := lit != nil && lit.Kind == token.INT && lit.Value == "0"
-	if zero && (isEquality(n.Op) || n.Op == token.GTR) {
+	if comparesLengthToZero(lit, n.Op) {
 		// Template truth for a collection is exactly len(collection) > 0.
 		if arg, ok := s.lengthArg(left); ok {
 			return nonempty(arg, n.Op)
@@ -112,4 +111,8 @@ func nonempty(code string, op token.Token) string {
 		return "(not " + code + ")"
 	}
 	return code
+}
+
+func comparesLengthToZero(lit *ast.BasicLit, op token.Token) bool {
+	return lit != nil && lit.Kind == token.INT && lit.Value == "0" && (isEquality(op) || op == token.GTR)
 }

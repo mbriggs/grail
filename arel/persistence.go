@@ -60,7 +60,7 @@ func (q selectCore) filtered(m mutationCore) (mutationCore, error) {
 	if q.from.readOnly {
 		return mutationCore{}, errors.New("arel: cannot write through a read-only view")
 	}
-	if len(q.filters) == 0 || q.from.name == "" || q.from.function || q.derived != nil || q.alias != "" || q.lock != "" || q.wait != "" || len(q.ctes) > 0 || len(q.joins) > 0 || q.distinct || len(q.distinctOn) > 0 || len(q.projects) > 0 || q.grouped() || len(q.order) > 0 || q.limit != nil || q.offset != nil {
+	if !q.writeBase() || len(q.filters) == 0 || len(q.joins) > 0 || q.grouped() || len(q.order) > 0 || q.limit != nil || q.offset != nil {
 		return mutationCore{}, errors.New("bulk write requires a table with only WHERE filters")
 	}
 	m.filters = append(m.filters, q.filters...)
@@ -237,9 +237,7 @@ func TimestampValue[T any](at time.Time) Expr[T, time.Time] {
 }
 
 func (q selectCore) groupedWriteScope(primary, collations []string) (selectCore, error) {
-	if q.from.name == "" || q.from.function || q.derived != nil || q.alias != "" ||
-		q.lock != "" || q.wait != "" || len(q.ctes) != 0 || q.distinct || len(q.distinctOn) != 0 ||
-		len(q.filters)+len(q.having) == 0 || len(primary) == 0 || len(q.projects) != 0 {
+	if !q.writeBase() || len(q.filters)+len(q.having) == 0 || len(primary) == 0 {
 		return selectCore{}, errors.New("arel: grouped write requires a filtered base table with a primary key")
 	}
 	if !q.groupsBy(primary) {
@@ -281,4 +279,9 @@ func (q selectCore) groupedWriteScope(primary, collations []string) (selectCore,
 func (q Select[T]) GroupedWriteScope(primary, collations []string) (Select[T], error) {
 	core, err := q.core.groupedWriteScope(primary, collations)
 	return Select[T]{core: core}, err
+}
+
+func (q selectCore) writeBase() bool {
+	return q.from.name != "" && !q.from.function && q.derived == nil && q.alias == "" &&
+		q.lock == "" && q.wait == "" && len(q.ctes) == 0 && !q.distinct && len(q.distinctOn) == 0 && len(q.projects) == 0
 }

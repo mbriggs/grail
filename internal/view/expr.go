@@ -30,24 +30,7 @@ func (s scope) expr(x ast.Expr) value {
 			}
 		}
 	case *ast.SelectorExpr:
-		v := s.expr(n.X)
-		t := v.typ
-		if t.Kind() == reflect.Pointer {
-			t = t.Elem()
-		}
-		if t.Kind() == reflect.Struct {
-			if f, ok := t.FieldByName(n.Sel.Name); ok && f.IsExported() {
-				// FieldByName ignores methods. Templates try methods first,
-				// including pointer methods on addressable slice elements.
-				if len(f.Index) > 1 {
-					if _, hidden := reflect.PointerTo(t).MethodByName(f.Name); hidden {
-						reject("method %s hides a promoted field on %v", f.Name, v.typ)
-					}
-				}
-				return value{v.code + "." + f.Name, f.Type}
-			}
-		}
-		reject("unknown field %s on %v", n.Sel.Name, v.typ)
+		return s.field(n)
 	case *ast.CallExpr:
 		if arg, ok := s.lengthArg(n); ok {
 			return value{"(len " + arg + ")", reflect.TypeFor[int]()}
@@ -114,3 +97,25 @@ func (s scope) method(call *ast.CallExpr, block bool) (reflect.Method, value, st
 type diagnostic string
 
 func reject(format string, args ...any) { panic(diagnostic(fmt.Sprintf(format, args...))) }
+
+func (s scope) field(n *ast.SelectorExpr) value {
+	v := s.expr(n.X)
+	t := v.typ
+	if t.Kind() == reflect.Pointer {
+		t = t.Elem()
+	}
+	if t.Kind() == reflect.Struct {
+		if f, ok := t.FieldByName(n.Sel.Name); ok && f.IsExported() {
+			// FieldByName ignores methods. Templates try methods first,
+			// including pointer methods on addressable slice elements.
+			if len(f.Index) > 1 {
+				if _, hidden := reflect.PointerTo(t).MethodByName(f.Name); hidden {
+					reject("method %s hides a promoted field on %v", f.Name, v.typ)
+				}
+			}
+			return value{v.code + "." + f.Name, f.Type}
+		}
+	}
+	reject("unknown field %s on %v", n.Sel.Name, v.typ)
+	return value{}
+}

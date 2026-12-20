@@ -179,57 +179,8 @@ func (q selectCore) appendSQL(c *compiler) {
 	}
 	c.with(q.ctes, q.recursive)
 	s := q.qualifier()
-	c.WriteString("SELECT ")
-	if q.distinct {
-		c.WriteString("DISTINCT ")
-	}
-	if len(q.distinctOn) > 0 {
-		c.postgresOnly("DISTINCT ON")
-		c.WriteString("DISTINCT ON (")
-		c.list(s, q.distinctOn, ", ")
-		c.WriteString(") ")
-	}
-	if len(q.projects) > 0 {
-		c.list(s, q.projects, ", ")
-	} else {
-		if len(q.joins) > 0 {
-			c.ident(s)
-			c.WriteByte('.')
-		}
-		c.WriteByte('*')
-	}
-	c.WriteString(" FROM ")
-	if q.derived != nil {
-		c.WriteByte('(')
-		q.derived(c)
-		c.WriteString(") AS ")
-		c.ident(s)
-	} else {
-		q.from.appendSQL(c)
-	}
-	if q.alias != "" && q.derived == nil {
-		c.WriteString(" AS ")
-		c.ident(q.alias)
-	}
-	for _, j := range q.joins {
-		j.write(c, s)
-	}
-	conditions(c, s, " WHERE ", q.filters)
-	if len(q.group) > 0 {
-		c.WriteString(" GROUP BY ")
-		for i, term := range q.group {
-			if i > 0 {
-				c.WriteString(", ")
-			}
-			term.write.render(c, s)
-		}
-	}
-	if q.none && q.grouped() {
-		// Ungrouped HAVING and ROLLUP grand totals can produce a group
-		// even after WHERE FALSE.
-		q.having = append(slices.Clip(q.having), predCore{write: falseNode})
-	}
-	conditions(c, s, " HAVING ", q.having)
+	q.appendSource(c, s)
+	q.appendConditions(c, s)
 	q.appendOrder(c, s)
 	if q.limit != nil {
 		c.WriteString(" LIMIT ")
@@ -380,4 +331,60 @@ func (q selectCore) waitForLock(wait string) selectCore {
 	}
 	q.wait = wait
 	return q
+}
+
+func (q selectCore) appendSource(c *compiler, s string) {
+	c.WriteString("SELECT ")
+	if q.distinct {
+		c.WriteString("DISTINCT ")
+	}
+	if len(q.distinctOn) > 0 {
+		c.postgresOnly("DISTINCT ON")
+		c.WriteString("DISTINCT ON (")
+		c.list(s, q.distinctOn, ", ")
+		c.WriteString(") ")
+	}
+	if len(q.projects) > 0 {
+		c.list(s, q.projects, ", ")
+	} else {
+		if len(q.joins) > 0 {
+			c.ident(s)
+			c.WriteByte('.')
+		}
+		c.WriteByte('*')
+	}
+	c.WriteString(" FROM ")
+	if q.derived != nil {
+		c.WriteByte('(')
+		q.derived(c)
+		c.WriteString(") AS ")
+		c.ident(s)
+	} else {
+		q.from.appendSQL(c)
+	}
+	if q.alias != "" && q.derived == nil {
+		c.WriteString(" AS ")
+		c.ident(q.alias)
+	}
+	for _, j := range q.joins {
+		j.write(c, s)
+	}
+}
+func (q selectCore) appendConditions(c *compiler, s string) {
+	conditions(c, s, " WHERE ", q.filters)
+	if len(q.group) > 0 {
+		c.WriteString(" GROUP BY ")
+		for i, term := range q.group {
+			if i > 0 {
+				c.WriteString(", ")
+			}
+			term.write.render(c, s)
+		}
+	}
+	if q.none && q.grouped() {
+		// Ungrouped HAVING and ROLLUP grand totals can produce a group
+		// even after WHERE FALSE.
+		q.having = append(slices.Clip(q.having), predCore{write: falseNode})
+	}
+	conditions(c, s, " HAVING ", q.having)
 }

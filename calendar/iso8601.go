@@ -27,7 +27,8 @@ func ParseISO8601(s string) (Duration, error) {
 		return Duration{}, errSyntax
 	}
 	var d Duration
-	var clock, fraction, week, date bool
+	var clock bool
+	var state isoComponents
 	for s != "" {
 		if !clock && s[0] == 'T' {
 			clock = true
@@ -41,32 +42,14 @@ func ParseISO8601(s string) (Duration, error) {
 			return Duration{}, errSyntax
 		}
 		s = s[len(m[0]):]
-		var unit string
-		for _, u := range units {
-			if u.code == m[2][0] && u.clock == clock {
-				unit = u.name
-				break
-			}
-		}
+		unit := isoUnit(m[2][0], clock)
 		if unit == "" {
 			return Duration{}, errSyntax
 		}
-		if unit == "weeks" {
-			week = true
-		} else if !clock {
-			date = true
-		}
-		if week && date {
-			return Duration{}, errors.New("calendar: mixed week and other date units")
-		}
-		n, err := parseDecimal(strings.Replace(m[1], ",", ".", 1), 9, negative)
+		n, err := state.parse(unit, m[1], clock, negative)
 		if err != nil {
 			return Duration{}, err
 		}
-		if fraction && n != 0 {
-			return Duration{}, errFraction
-		}
-		fraction = fraction || n%scale != 0
 		if err := d.appendPart(part{unit, n}); err != nil {
 			return Duration{}, err
 		}
@@ -89,22 +72,9 @@ func (d Duration) ISO8601Precision(places int) (string, error) {
 }
 
 func (d Duration) formatISO(places int) (string, error) {
-	if d.overflow {
-		return "", errors.New("calendar: duration overflow")
-	}
-	amounts := make(map[string]int64, len(d.parts))
-	for _, p := range d.parts {
-		if err := p.validate(); err != nil {
-			return "", err
-		}
-		amounts[p.unit] = p.amount
-	}
-	if amounts["years"] != 0 || amounts["months"] != 0 || amounts["days"] != 0 {
-		amounts["days"] += 7 * amounts["weeks"]
-		delete(amounts, "weeks")
-		if err := (part{"days", amounts["days"]}).validate(); err != nil {
-			return "", err
-		}
+	amounts, err := d.isoAmounts()
+	if err != nil {
+		return "", err
 	}
 	var out strings.Builder
 	out.WriteString("P")
@@ -181,4 +151,56 @@ func decimal(n int64, places int) string {
 		tail = tail[:places]
 	}
 	return result + "." + tail
+}
+
+func isoUnit(code byte, clock bool) string {
+	for _, u := range units {
+		if u.code == code && u.clock == clock {
+			return u.name
+		}
+	}
+	return ""
+}
+
+type isoComponents struct{ week, date, fraction bool }
+
+func (state *isoComponents) parse(unit, raw string, clock, negative bool) (int64, error) {
+	if unit == "weeks" {
+		state.week = true
+	} else if !clock {
+		state.date = true
+	}
+	if state.week && state.date {
+		return 0, errors.New("calendar: mixed week and other date units")
+	}
+	n, err := parseDecimal(strings.Replace(raw, ",", ".", 1), 9, negative)
+	if err != nil {
+		return 0, err
+	}
+	if state.fraction && n != 0 {
+		return 0, errFraction
+	}
+	state.fraction = state.fraction || n%scale != 0
+	return n, nil
+}
+
+func (d Duration) isoAmounts() (map[string]int64, error) {
+	if d.overflow {
+		return nil, errors.New("calendar: duration overflow")
+	}
+	amounts := make(map[string]int64, len(d.parts))
+	for _, p := range d.parts {
+		if err := p.validate(); err != nil {
+			return nil, err
+		}
+		amounts[p.unit] = p.amount
+	}
+	if amounts["years"] != 0 || amounts["months"] != 0 || amounts["days"] != 0 {
+		amounts["days"] += 7 * amounts["weeks"]
+		delete(amounts, "weeks")
+		if err := (part{"days", amounts["days"]}).validate(); err != nil {
+			return nil, err
+		}
+	}
+	return amounts, nil
 }

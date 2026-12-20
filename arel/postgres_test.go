@@ -365,3 +365,63 @@ func TestJoinedLockScope(t *testing.T) {
 	must(t, owner.Rollback(ctx))
 	ids(t, other, q.ForUpdate().NoWait(), 1, 2, 3)
 }
+
+func TestOperatorResults(t *testing.T) {
+	db, ns, q := fixture(t)
+	ids(t, db, q.Where(flags.ContainedBy([]string{"y"})), 2)
+	ids(t, db, q.Where(attrs.ContainedBy(json.RawMessage(`{"color":"blue","other":true}`)), attrs.HasAll("color"), attrs.HasAny("other", "color"), attrs.Path("color").Eq(json.RawMessage(`"blue"`))), 1)
+	interval := func(lo, hi int32) pgtype.Range[pgtype.Int4] {
+		return pgtype.Range[pgtype.Int4]{Lower: pgtype.Int4{Int32: lo, Valid: true}, Upper: pgtype.Int4{Int32: hi, Valid: true}, LowerType: pgtype.Inclusive, UpperType: pgtype.Exclusive, Valid: true}
+	}
+	ids(t, db, q.Where(span.Adjacent(interval(5, 7))), 1)
+	ids(t, db, q.Where(span.ContainedBy(interval(2, 9)), span.ContainsRange(interval(4, 6)), span.Overlaps(interval(6, 8))), 2)
+	_, err := db.Exec(t.Context(), "ALTER TABLE items ADD COLUMN search tsvector GENERATED ALWAYS AS (to_tsvector('english', title)) STORED")
+	must(t, err)
+	search := arel.TSVector[item, string]{Column: "search"}
+	ids(t, db, q.Where(search.Search("english", "blue")), 1)
+	ids(t, db, q.Where(search.PlainSearch("english", "red sky")), 2)
+	ids(t, db, q.Where(id.NotInQuery(score.SelectFrom(q))), 1)
+	ids(t, db, q.Where(title.Matches("^Blue"), title.Concat("!").Matches("skies!$"), title.Upper().MatchesFold("^blue")), 1)
+	ids(t, db, q.Where(score.GtColumn(id), score.GteColumn(id), id.LtColumn(score), id.LteColumn(score)), 1, 2)
+	ids(t, db, q.Where(score.IsNotDistinctFrom(3), score.Expr().InQuery(id.SelectFrom(q)), id.Expr().NotInQuery(score.SelectFrom(q))), 1)
+	ids(t, db, q.Where(score.Div(2).Mul(2).Sub(1).Eq(5)), 2)
+	ids(t, db, q.Where(score.SubExpr(id).MulExpr(id).DivExpr(id).Eq(5)), 2)
+	ids(t, db, q.Where(score.MulExpr(id).Div(2).Eq(7), score.DivExpr(id).SubExpr(id).Eq(1)), 2)
+	ids(t, db, q.Where(score.Expr().GteExpr(id), score.Expr().LteExpr(group)), 1, 2)
+	ids(t, db, q.Where(arel.ColumnEqualKey[item]("id", arel.Arg("pg_catalog", "int4", int32(3)))), 3)
+	w := arel.PartitionBy[item](group).Order(score.Asc())
+	var lag, lead int32
+	var rank, dense int64
+	var above bool
+	sql, args, err := q.Project(score.Lag().Over(w), score.Lead().Over(w), arel.Rank[item]().Over(w), arel.DenseRank[item]().Over(w), score.Gt(4)).Order(id.Asc()).Build()
+	must(t, err)
+	rows, err := db.Query(t.Context(), sql, args...)
+	must(t, err)
+	defer rows.Close()
+	var count int
+	for rows.Next() {
+		var before, after *int32
+		must(t, rows.Scan(&before, &after, &rank, &dense, &above))
+		count++
+		if before != nil {
+			lag = *before
+		}
+		if after != nil {
+			lead = *after
+		}
+		if rank != dense || rank != []int64{1, 2, 1}[count-1] || above != (count == 2) {
+			t.Fatal(count, rank, dense, above)
+		}
+	}
+	must(t, rows.Err())
+	if count != 3 || lag != 3 || lead != 7 {
+		t.Fatal(count, lag, lead)
+	}
+	_, err = db.Exec(t.Context(), "CREATE TABLE copies(id integer)")
+	must(t, err)
+	sql, args, err = arel.InsertFrom(arel.Insert[item](ns, "copies"), q.Where(score.Gt(4)).Project(id), id).Build()
+	must(t, err)
+	_, err = db.Exec(t.Context(), sql, args...)
+	must(t, err)
+	ids(t, db, arel.From[item](ns, "copies"), 2)
+}

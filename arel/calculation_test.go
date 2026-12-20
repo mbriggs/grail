@@ -126,3 +126,11 @@ func TestIntervalCalculation(t *testing.T) {
 		t.Fatal(sql, err)
 	}
 }
+
+func TestExpressionCount(t *testing.T) {
+	col := arel.Column[post, string]("body")
+	text, args, err := arel.From[post]("", "posts").Project(col.Expr().Count()).Build()
+	if err != nil || text != `SELECT COUNT("posts"."body") FROM "posts"` || len(args) != 0 {
+		t.Fatal(text, args, err)
+	}
+}

@@ -53,16 +53,8 @@ func (q selectCore) lookupFields(schema, table string) ([]assignCore, error) {
 
 //go:noinline
 func (q selectCore) creationFields(schema, table string, lookup bool) ([]assignCore, error) {
-	if q.from.name == "" || q.from.name != table || q.from.schema != schema || q.derived != nil || q.from.function || len(q.ctes) > 0 {
-		return nil, errors.New("arel: creation scope must use the destination table")
-	}
-	if q.incompleteKey {
-		return nil, errors.New("arel: incomplete association key for creation")
-	}
-	for _, j := range q.joins {
-		if !j.parent {
-			return nil, errors.New("arel: cannot create from a joined or through scope")
-		}
+	if err := q.validateCreationScope(schema, table); err != nil {
+		return nil, err
 	}
 	var out []assignCore
 	positions := map[string]int{}
@@ -93,4 +85,19 @@ func (q selectCore) creationFields(schema, table string, lookup bool) ([]assignC
 		merge(a)
 	}
 	return out, nil
+}
+
+func (q selectCore) validateCreationScope(schema, table string) error {
+	if q.from.name == "" || q.from.name != table || q.from.schema != schema || q.derived != nil || q.from.function || len(q.ctes) > 0 {
+		return errors.New("arel: creation scope must use the destination table")
+	}
+	if q.incompleteKey {
+		return errors.New("arel: incomplete association key for creation")
+	}
+	for _, j := range q.joins {
+		if !j.parent {
+			return errors.New("arel: cannot create from a joined or through scope")
+		}
+	}
+	return nil
 }

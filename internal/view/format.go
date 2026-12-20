@@ -157,14 +157,7 @@ func indentLines(src string, tags []formatTag) string {
 			if tag.open {
 				depth++
 			}
-			if tag.verbatim != "" {
-				if tag.open && protected == "" {
-					protected = tag.verbatim
-				}
-				if tag.close && protected == tag.verbatim {
-					protected = ""
-				}
-			}
+			protected = tag.protectedRegion(protected)
 		}
 		if keep || body == "" || body == "\n" || body == "\r\n" {
 			out.WriteString(line)
@@ -175,4 +168,16 @@ func indentLines(src string, tags []formatTag) string {
 		offset = end
 	}
 	return out.String()
+}
+
+func (tag formatTag) protectedRegion(protected string) string {
+	if tag.verbatim != "" {
+		if tag.open && protected == "" {
+			protected = tag.verbatim
+		}
+		if tag.close && protected == tag.verbatim {
+			protected = ""
+		}
+	}
+	return protected
 }

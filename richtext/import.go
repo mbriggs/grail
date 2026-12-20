@@ -49,7 +49,6 @@ func (w *writer) unsigned(n *html.Node, a Attachment) error {
 }
 
 func (w *writer) actionText(n *html.Node) error {
-	var a Attachment
 	for _, attr := range n.Attr {
 		if attr.Namespace == "" && attr.Key == "sgid" {
 			if attr.Val != "" || w.importer == nil {
@@ -61,6 +60,11 @@ func (w *writer) actionText(n *html.Node) error {
 	if w.importer == nil {
 		return w.slot(n, "")
 	}
+	return w.unsigned(n, attachmentAttributes(n))
+}
+
+func attachmentAttributes(n *html.Node) Attachment {
+	var a Attachment
 	for _, attr := range n.Attr {
 		if attr.Namespace != "" {
 			continue
@@ -80,7 +84,7 @@ func (w *writer) actionText(n *html.Node) error {
 			a.URL = attr.Val
 		}
 	}
-	return w.unsigned(n, a)
+	return a
 }
 
 func (w *writer) figure(n *html.Node, raw string) error {

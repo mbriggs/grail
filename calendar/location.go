@@ -70,10 +70,15 @@ func resolveLocal(target time.Time, loc *time.Location, origin *time.Time) time.
 		return guess
 	}
 
-	// In a repeated hour prefer the original period, then daylight time,
-	// then the later occurrence. Only adjacent periods can overlap here.
+	return resolveOverlap(target, guess, origin)
+}
+
+// In a repeated hour prefer the original period, then daylight time,
+// then the later occurrence. Only adjacent periods can overlap here.
+func resolveOverlap(target, guess time.Time, origin *time.Time) time.Time {
+	loc := guess.Location()
 	start, end := guess.ZoneBounds()
-	if origin != nil && (start.IsZero() || !origin.Before(start)) && (end.IsZero() || origin.Before(end)) {
+	if inPeriod(origin, start, end) {
 		return guess
 	}
 	for _, adjacent := range []time.Time{start.Add(-1), end} {
@@ -88,7 +93,7 @@ func resolveLocal(target time.Time, loc *time.Location, origin *time.Time) time.
 		if origin != nil && samePeriod(*origin, guess) {
 			return guess
 		}
-		if (origin != nil && samePeriod(*origin, other)) || (other.IsDST() && !guess.IsDST()) || (other.IsDST() == guess.IsDST() && other.After(guess)) {
+		if (origin != nil && samePeriod(*origin, other)) || preferLocal(other, guess) {
 			return other
 		}
 	}
@@ -163,4 +168,15 @@ func PreviousWeekday(at time.Time) (time.Time, error) {
 		return PreviousOccurrence(at, time.Friday)
 	}
 	return Days(1).Ago(at)
+}
+
+func preferLocal(other, guess time.Time) bool {
+	if other.IsDST() != guess.IsDST() {
+		return other.IsDST()
+	}
+	return other.After(guess)
+}
+
+func inPeriod(origin *time.Time, start, end time.Time) bool {
+	return origin != nil && (start.IsZero() || !origin.Before(start)) && (end.IsZero() || origin.Before(end))
 }

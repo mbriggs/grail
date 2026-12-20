@@ -33,6 +33,10 @@ func TestCreationScope(t *testing.T) {
 		}
 		return m
 	}
+	linked := arel.From[item]("public", "items").WhereAssociationKey("parents", []string{"id"}, []arel.Argument{arel.Arg("pg_catalog", "int4", int32(8))}, []string{"team"})
+	if got := attrsFor(linked); !reflect.DeepEqual(got, map[string]any{"team": int32(8)}) {
+		t.Fatal(got)
+	}
 	branch := base.CreateWith(title.Set("explicit")).CreateWith(score.Set(9), title.Set("last"))
 	expected := map[string]any{"team": int32(5), "title": "first", "attrs": nil}
 	for _, q := range []arel.Select[item]{base, branch.CreateWith(), base} {

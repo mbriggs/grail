@@ -237,54 +237,12 @@ func (m mutationCore) insert(c *compiler) error {
 		}
 		c.WriteString(" DEFAULT VALUES")
 	case m.source != nil:
-		if m.source.name != "" || len(m.rows) > 0 || len(m.columns) == 0 {
-			return errors.New("INSERT FROM SELECT requires target columns and no VALUES")
-		}
-		seen := map[string]bool{}
-		for _, col := range m.columns {
-			if col == "" || seen[col] {
-				return fmt.Errorf("invalid or duplicate insert column %q", col)
-			}
-			seen[col] = true
-		}
-		c.names(m.columns)
-		c.WriteByte(' ')
-		if m.conflict && c.dialect == SQLite {
-			// Disambiguate ON CONFLICT from JOIN ... ON for arbitrary SELECTs.
-			c.WriteString("SELECT * FROM (")
-			m.source.write(c)
-			c.WriteString(") WHERE 1")
-		} else {
-			m.source.write(c)
+		if err := m.insertSelect(c); err != nil {
+			return err
 		}
 	case len(m.rows) > 0:
-		var names []string
-		for i, row := range m.rows {
-			cols, err := row.names()
-			if err != nil {
-				return err
-			}
-			if len(cols) == 0 {
-				return errors.New("empty INSERT row")
-			}
-			if i == 0 {
-				names = cols
-				c.names(names)
-				c.WriteString(" VALUES ")
-			} else {
-				if !slices.Equal(names, cols) {
-					return errors.New("INSERT rows must have the same columns in the same order")
-				}
-				c.WriteString(", ")
-			}
-			c.WriteByte('(')
-			for j, v := range row {
-				if j != 0 {
-					c.WriteString(", ")
-				}
-				v.appendSQL(c, m.table.name)
-			}
-			c.WriteByte(')')
+		if err := m.insertValues(c); err != nil {
+			return err
 		}
 	default:
 		return errors.New("INSERT needs rows, SELECT or DEFAULT VALUES")
@@ -302,32 +260,8 @@ func (m mutationCore) appendConflict(c *compiler) error {
 		}
 		return nil
 	}
-	c.WriteString(" ON CONFLICT")
-	switch {
-	case m.constraint != nil:
-		if *m.constraint == "" {
-			return errors.New("empty conflict constraint")
-		}
-		c.postgresOnly("ON CONSTRAINT")
-		c.WriteString(" ON CONSTRAINT ")
-		c.ident(*m.constraint)
-	case m.indexSQL != nil:
-		if m.indexDialect != c.dialect {
-			return errors.New("conflict index belongs to a different dialect")
-		}
-		if len(*m.indexSQL) < 3 || (*m.indexSQL)[0] != '(' {
-			return errors.New("expected a catalog conflict target")
-		}
-		c.WriteByte(' ')
-		c.WriteString(*m.indexSQL)
-	case len(m.keys) > 0:
-		for i, key := range m.keys {
-			if key == "" || slices.Contains(m.keys[:i], key) {
-				return fmt.Errorf("invalid conflict column %q", key)
-			}
-		}
-		c.names(m.keys)
-		conditions(c, "", " WHERE ", m.indexWhere)
+	if err := m.conflictTarget(c); err != nil {
+		return err
 	}
 	if len(m.assignments) == 0 {
 		if len(m.filters) != 0 {
@@ -357,6 +291,9 @@ func (m mutationCore) modify(c *compiler) error {
 	} else if len(m.assignments) > 0 {
 		return errors.New("SET on DELETE")
 	}
+	return m.appendWriteSource(c)
+}
+func (m mutationCore) appendWriteSource(c *compiler) error {
 	if m.source == nil {
 		return nil
 	}
@@ -435,4 +372,91 @@ func (q selectCore) buildFor(d Dialect) (string, []any, error) {
 	c := compiler{dialect: d}
 	q.appendSQL(&c)
 	return c.result()
+}
+
+func (m mutationCore) insertSelect(c *compiler) error {
+	if m.source.name != "" || len(m.rows) > 0 || len(m.columns) == 0 {
+		return errors.New("INSERT FROM SELECT requires target columns and no VALUES")
+	}
+	seen := map[string]bool{}
+	for _, col := range m.columns {
+		if col == "" || seen[col] {
+			return fmt.Errorf("invalid or duplicate insert column %q", col)
+		}
+		seen[col] = true
+	}
+	c.names(m.columns)
+	c.WriteByte(' ')
+	if m.conflict && c.dialect == SQLite {
+		// Disambiguate ON CONFLICT from JOIN ... ON for arbitrary SELECTs.
+		c.WriteString("SELECT * FROM (")
+		m.source.write(c)
+		c.WriteString(") WHERE 1")
+	} else {
+		m.source.write(c)
+	}
+	return nil
+}
+
+func (m mutationCore) insertValues(c *compiler) error {
+	var names []string
+	for i, row := range m.rows {
+		cols, err := row.names()
+		if err != nil {
+			return err
+		}
+		if len(cols) == 0 {
+			return errors.New("empty INSERT row")
+		}
+		if i == 0 {
+			names = cols
+			c.names(names)
+			c.WriteString(" VALUES ")
+		} else {
+			if !slices.Equal(names, cols) {
+				return errors.New("INSERT rows must have the same columns in the same order")
+			}
+			c.WriteString(", ")
+		}
+		c.WriteByte('(')
+		for j, v := range row {
+			if j != 0 {
+				c.WriteString(", ")
+			}
+			v.appendSQL(c, m.table.name)
+		}
+		c.WriteByte(')')
+	}
+	return nil
+}
+
+func (m mutationCore) conflictTarget(c *compiler) error {
+	c.WriteString(" ON CONFLICT")
+	switch {
+	case m.constraint != nil:
+		if *m.constraint == "" {
+			return errors.New("empty conflict constraint")
+		}
+		c.postgresOnly("ON CONSTRAINT")
+		c.WriteString(" ON CONSTRAINT ")
+		c.ident(*m.constraint)
+	case m.indexSQL != nil:
+		if m.indexDialect != c.dialect {
+			return errors.New("conflict index belongs to a different dialect")
+		}
+		if len(*m.indexSQL) < 3 || (*m.indexSQL)[0] != '(' {
+			return errors.New("expected a catalog conflict target")
+		}
+		c.WriteByte(' ')
+		c.WriteString(*m.indexSQL)
+	case len(m.keys) > 0:
+		for i, key := range m.keys {
+			if key == "" || slices.Contains(m.keys[:i], key) {
+				return fmt.Errorf("invalid conflict column %q", key)
+			}
+		}
+		c.names(m.keys)
+		conditions(c, "", " WHERE ", m.indexWhere)
+	}
+	return nil
 }

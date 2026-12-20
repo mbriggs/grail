@@ -58,7 +58,7 @@ func (f windowFrame) appendSQL(c *compiler, orders int) {
 	}
 	a, b := f.start, f.end
 	switch {
-	case a.kind == 0 || b.kind == 0 || a.kind == lastRow || b.kind == firstRow || a.kind > b.kind:
+	case !f.validBounds():
 		c.err = errors.New("arel: invalid window frame bounds")
 	case a.offset < 0 || b.offset < 0:
 		c.err = errors.New("arel: negative window frame offset")
@@ -89,4 +89,9 @@ func (b FrameBound) appendSQL(c *compiler) {
 		c.bind(b.offset)
 		c.WriteString(" FOLLOWING")
 	}
+}
+
+func (f windowFrame) validBounds() bool {
+	a, b := f.start, f.end
+	return a.kind != 0 && b.kind != 0 && a.kind != lastRow && b.kind != firstRow && a.kind <= b.kind
 }
