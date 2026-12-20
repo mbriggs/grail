@@ -105,7 +105,7 @@ func TestServerGroup(t *testing.T) {
 		}
 	})
 	for _, mode := range []string{"terminate", "terminal", "app", "worker", "ignored"} {
-		t.Run(mode, func(t *testing.T) { checkServerGroup(t, dir, mode, os.Args[0], "-test.run=^TestServerGroup$") })
+		t.Run(mode, func(t *testing.T) { checkServerGroup(t, dir, mode) })
 	}
 	// Include the Go tool process that receives Ctrl-C with the CLI.
 	t.Run("launcher", func(t *testing.T) {
@@ -117,18 +117,29 @@ func TestServerGroup(t *testing.T) {
 		if err := os.CopyFS(filepath.Join(dir, "bin"), os.DirFS("../../examples/campfire/bin")); err != nil {
 			t.Fatal(err)
 		}
-		checkServerGroup(t, dir, "terminal", "./bin/grail", "server", "--worker", "./jobs")
+		checkServerGroup(t, dir, "launcher")
 	})
 }
 
-func checkServerGroup(t *testing.T, dir, mode string, args ...string) {
+func checkServerGroup(t *testing.T, dir, mode string) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
-	if mode == "ignored" {
-		args = append([]string{"sh", "-c", `trap '' CHLD; exec "$@"`, "sh"}, args...)
+	const run = "-test.run=^TestServerGroup$"
+	var cmd *exec.Cmd
+	switch mode {
+	case "launcher":
+		cmd = testcases.GrailCommand(ctx, "server", "--worker", "./jobs")
+	case "ignored":
+		exe, err := os.Executable()
+		if err != nil {
+			t.Fatal(err)
+		}
+		// #nosec G204 -- The script is fixed. Only this test binary is passed as an argument.
+		cmd = exec.CommandContext(ctx, "sh", "-c", `trap '' CHLD; exec "$@"`, "sh", exe, run)
+	default:
+		cmd = testcases.Reexec(ctx, run)
 	}
-	// #nosec G204 -- The fixture runs this test binary or its local launcher with fixed arguments.
-	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GRAIL_TEST_SERVER_GROUP=1", "GRAIL_DEBUG_ERRORS=1", "GOWORK=off", "GRAIL_ADDR=127.0.0.1:0")
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -171,7 +182,7 @@ func checkServerGroup(t *testing.T, dir, mode string, args ...string) {
 	}
 	want := map[string]bool{"app drained": true, "worker drained": true}
 	switch mode {
-	case "terminal":
+	case "terminal", "launcher":
 		err = syscall.Kill(-cmd.Process.Pid, syscall.SIGINT)
 	case "terminate":
 		err = cmd.Process.Signal(syscall.SIGTERM)
