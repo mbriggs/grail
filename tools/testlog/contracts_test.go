@@ -68,7 +68,7 @@ func TestVerificationContracts(t *testing.T) {
 		"binary":          "storage/media migrate",
 		"model":           "cache cable job job/sqlite record",
 		"fuzz":            "actioncable arel cable cache calendar cmd/grail examples/campfire/imports examples/campfire/opengraph examples/sqlite internal/errtree internal/formkey internal/forwarded internal/keycmp internal/keyring internal/localpath internal/mailid internal/view job mailbox mailer migrate params publichttp record/sqlite recordgen richtext schema/sqlite signed storage web webpush",
-		"formal":          "actioncable internal/sqlitejob",
+		"formal":          "actioncable cable cache internal/sqlitejob job",
 	} {
 		for pkg := range strings.FieldsSeq(members) {
 			for layer := range strings.FieldsSeq(role) {
@@ -101,10 +101,19 @@ func TestVerificationContracts(t *testing.T) {
 			case "leak", "fuzz":
 				continue
 			case "formal":
+				dir := filepath.Join("../..", pkg, "testdata/formal")
+				files, globErr := filepath.Glob(filepath.Join(dir, "*.tla"))
+				if globErr != nil {
+					t.Fatal(globErr)
+				}
+				var declared []string
 				for model := range strings.SplitSeq(value, ",") {
-					for _, ext := range []string{".cfg", ".tla"} {
-						readContract(t, filepath.Join("../..", pkg, "testdata/formal", model+ext))
-					}
+					declared = append(declared, filepath.Join(dir, model+".tla"))
+					readContract(t, filepath.Join(dir, model+".cfg"))
+				}
+				slices.Sort(declared)
+				if !slices.Equal(files, declared) {
+					t.Errorf("%s formal models: found %v, declared %v", pkg, files, declared)
 				}
 			default:
 				owner, name, qualified := strings.Cut(value, ".")

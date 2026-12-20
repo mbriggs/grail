@@ -1,0 +1,86 @@
+#!/bin/sh
+# Run every registered model and require the expected counterexamples.
+set -eu
+jar=${1:?supply tla2tools.jar from the pinned v1.8.0 release}
+case "$jar" in /*) ;; *) jar="$PWD/$jar" ;; esac
+digest=b6cd3c359d6b9f5ee8af6699fb8e0e87606cbbff644954fbe79fd8f4b68da6f7
+actual=$(shasum -a 256 "$jar")
+if [ "${actual%% *}" != "$digest" ]; then
+    echo "Unexpected TLC release digest" >&2
+    exit 1
+fi
+cd "$(dirname "$0")/.."
+tmp=$(mktemp -d /tmp/grail-models.XXXXXXXX)
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' INT TERM HUP
+awk '{
+    for (i=2; i<=NF; i++) if ($i ~ /^formal=/) {
+        n=split(substr($i,8), models, ",")
+        for (k=1; k<=n; k++) print $1 "/testdata/formal/" models[k]
+    }
+}' tools/testlog/contracts.txt >"$tmp/models"
+test -s "$tmp/models"
+
+tlc() {
+    java -XX:ActiveProcessorCount=2 -XX:+UseParallelGC -Xmx1g -cp "$jar" tlc2.TLC \
+        -workers 1 -seed 1 -config "$1.cfg" "$model.tla" >"$1.log" 2>&1
+}
+control() {
+    # Exit 12 means an invariant violation. A parser, tool or unrelated
+    # invariant failure must never count as detecting this change.
+    if [ "$#" = 3 ]; then
+        sed "s/^CONSTANT $3 = .*/CONSTANT $3 = \"$1\"/" "$model.cfg" >"$1.cfg"
+    fi
+    status=0
+    tlc "$1" || status=$?
+    if [ "$status" != 12 ] || ! grep -Fq "Invariant $2 is violated." "$1.log"; then
+        cat "$1.log" >&2
+        echo "$model: $1 expected a violation of $2" >&2
+        exit 1
+    fi
+    echo "$model: $1 violated $2"
+}
+while read -r spec; do
+    model=${spec##*/}
+    dir="$tmp/$spec"
+    mkdir -p "$dir"
+    cp "$spec.tla" "$spec.cfg" "$dir"
+    if [ "$model" = Socket ]; then
+        cp "${spec%/*}/EarlyClose.cfg" "${spec%/*}/EarlyReturn.cfg" "$dir"
+    fi
+    (
+        cd "$dir"
+        if ! tlc "$model" || ! grep -Fq 'Model checking completed. No error has been found.' "$model.log"; then
+            cat "$model.log" >&2
+            exit 1
+        fi
+        echo "$spec"
+        grep '^[0-9].*distinct states found, 0 states left on queue' "$model.log"
+        case "$model" in
+            Socket)
+                control EarlyClose Joined
+                control EarlyReturn Backpressure ;;
+            Switch)
+                control noFence NoStale Fault
+                control filterErrors NoLostEvent Fault
+                control dropResult Authorized Fault ;;
+            Lease)
+                control attempt Owned Fence
+                control tokenOnly Owned Fence
+                control deadlineOnly Owned Fence ;;
+            Admission)
+                control gap WithinCapacity Fault
+                control unfenced Fenced Fault
+                control recount BatchBalanced Fault ;;
+            Refresh)
+                control steal OneLoader Fault
+                control unfenced TokenFence Fault
+                control pruneLive NoLivePrune Fault ;;
+            Retention)
+                control retireHead HeadRetained Fault
+                control skip Contiguous Fault
+                control reuse CurrentRegistration Fault ;;
+            *) echo "Missing negative control for $spec" >&2; exit 1 ;;
+        esac
+    )
+done <"$tmp/models"

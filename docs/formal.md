@@ -1,5 +1,32 @@
 # Checking concurrent protocols
 
+## Nightly checks
+
+Run `bin/verify-formal /path/to/tla2tools.jar` with the pinned nightly jar
+below. The [runner](../bin/verify-formal) reads the same [package
+contracts](../tools/testlog/contracts.txt) as the verification matrix.
+It requires an exhausted state space, then changes individual assumptions.
+Each negative control must exit 12 on its named invariant. A syntax error
+or the wrong counterexample fails the check.
+
+| Model | What the finite model checks | Negative controls |
+| --- | --- | --- |
+| [Socket](../actioncable/testdata/formal/Socket.tla) | Confirmation and close order, producer handoff, shutdown | Close before joining, release a producer too early |
+| [Switch](../actioncable/testdata/formal/Switch.tla) | Two stream generations, authorization and successful handoff | Omit the generation check, filter errors, ignore a denied change |
+| [Lease](../internal/sqlitejob/testdata/formal/Lease.tla) | SQLite ownership during retry, expiry, drain and reclaim | Use attempts, the token alone or the deadline alone |
+| [Admission](../job/testdata/formal/Admission.tla) | Three jobs, one key, two limits, two claims per job and one batch | Fill a low slot after a limit cut, accept an old claim, count a retried failure twice |
+| [Refresh](../cache/testdata/formal/Refresh.tla) | Two refreshers, expiry, direct replacement and pruning of a single key | Steal a live lease, let a superseded loader publish or release, prune a live refresh |
+| [Retention](../cable/testdata/formal/Retention.tla) | Three appends, arbitrary message removal and two listener registrations | Drop an empty topic’s head, skip a gap, wake a replacement listener |
+
+The durable cable head survives trimming. In-memory registrations retire.
+A cache lease’s expiry permits a new owner to take over. Completion still
+uses the token, so a replacement write takes precedence. In the job model
+a limit cut preserves existing reservations. The next release must reduce
+the excess before any new admission. The same error appeared in both live
+engines under the [capacity schedule](../job/capacity_schedule_test.go).
+These models check bounded transitions. The Go suites separately exercise
+database isolation, transport behavior and real cleanup.
+
 ## Rails calibration
 
 [rails-formal at 6020ad7](https://github.com/rafaelfranca/rails-formal/tree/6020ad7f882d822a78a9116cdc14613440e2e0c6/action_cable/pubsub)
@@ -79,8 +106,8 @@ Grail guarantee.
 **Recommendation.** Keep this model for changes to delivery and cleanup
 ordering. Use the Go regression on every normal test run. Revisit TLC
 if a design adds buffering, concurrent writers or asynchronous removal.
-This trial found no new implementation defect and gives little reason to
-install Java in CI or require models for ordinary handlers.
+The original socket trial found no new implementation defect. Nightly
+checks now replay both the baseline and its controls.
 
 [Socket.tla](../actioncable/testdata/formal/Socket.tla) describes the
 [session loop](../actioncable/server.go) and [subscriptions](../actioncable/channel.go)

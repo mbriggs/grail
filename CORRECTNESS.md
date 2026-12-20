@@ -229,8 +229,8 @@ It edits an existing scaffold, migrates the database and checks live reload
 after query and compilation failures.
 
 The [nightly workflow](.github/workflows/maturity.yml) runs PostgreSQL
-15 through 18, transaction pooling, longer fuzz runs, three TLC models
-and selected Firefox and WebKit scenarios, including voice notes. The
+15 through 18, transaction pooling, longer fuzz runs, [six TLC models](docs/formal.md)
+with negative controls and selected Firefox and WebKit scenarios, including voice notes. The
 [database check](bin/verify-postgres) verifies the server major, TLS,
 durability settings, time zone and collation before starting PgBouncer.
 It runs the named pool tests and every required test in the selected
