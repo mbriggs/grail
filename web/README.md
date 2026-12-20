@@ -232,8 +232,15 @@ in escaped data, outside template source.
 
 ### Development reloads
 
-Use development reloads only while editing. A failed compilation must be
-fixed before the new source can render.
+In an application using `web.MustLoadApplicationViews`, run `bin/grail server`
+and refresh after editing a file under `web/views`. Grail checks pages,
+partials and layouts together. A rejected edit prints the error in the
+server terminal and leaves the last working snapshot available.
+
+If the first compilation fails, controllers using that view set return 503
+before running filters or actions. Fix the file and refresh. Invalid Go
+bindings still fail at startup. Use `bin/grail server --no-reload` to run
+with embedded templates. Leave `GRAIL_RELOAD_VIEWS` unset in production.
 
 ### Localized pages
 

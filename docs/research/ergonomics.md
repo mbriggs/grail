@@ -11,9 +11,9 @@ as open. A passing generator test alone cannot establish developer productivity.
 | Add a column in at most three files, controller under 75 lines | Forty-four formatted controllers across both engines and package layouts measured 53–57 lines for basic CRUD, 55–59 with locking (including unique decimal and UUID fields and an indexed bigint), 63–69 with one reference and 69–73 with three parents in separate packages. Adding stock, an exact decimal and a UUID changed only the migration, domain input and detail page. | Both shops passed request tests after the migration. The count covers scalar columns and controllers with up to three references. Each additional parent package requires an import and a check. |
 | Nested location form under 60 lines | The dynamic pack and barcode form takes 59 nonblank Go lines including validation and parent wiring. Both database adapters enforce owner and version on Sync. | Browser edits and three Rails comparisons passed. The fixed warehouse slots have separate concurrency rules. |
 | No unchecked application SQL in Campfire | 119 checked statements across accounts (40), chat (68), demo (7) and database maintenance (4). All four views have SQL callers. Startup repair replays the embedded trigger migration. Settings use a named struct plus a separate user ID. | The race suite passed for compact records. Browser tests for the subsequent settings change passed in Chromium. Keep checking for new inline SQL. |
-| No defensive controller guards | 26 matches removed. Stockroom and Campfire fault injection still distinguish failed cleanup from a normal rejection. | Keep scanning generated controllers and applications. |
+| No defensive controller guards | After the initial 26 removals, 12 checks were present again at `e784e78a`. Two handle Stockroom request bodies and ten cover Campfire errors. | Keep wrapped validation text safe and propagate joined failures when simplifying the handlers. |
 | Consistent adapters, transactions, logging and JSON | Both transaction adapters expose the same rollback error. SQLite scaffolds use sqlite.ErrStale. No handwritten production Go files in Campfire or the SQLite example import record/core. Generated apps and Stockroom use web.App for browser requests. JSON v2 adoption landed in `0e674a8e`. The development server can show database codes with `--debug-errors` (`053e5598`). | Verify driver isolation and serialization, logging and transaction contracts across packages. |
-| Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. Both password workers now submit and register jobs with the same two calls. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. [Photo storage](#photo-storage) fell from 831 to 600 lines of Go. The [gallery editor](#gallery-editor) fell from 684 to 422 lines of Go. See [job registration](#job-registration). |
+| Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises [mail previews](#mail-previews) and inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. Both password workers submit and register jobs with the same two calls. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. [Photo storage](#photo-storage) fell from 831 to 600 lines of Go. The [gallery editor](#gallery-editor) fell from 684 to 422 lines of Go. See [job registration](#job-registration). |
 | First working extension in under five minutes | [Cold application caches](#first-application) took 53.33–84.10 s on SQLite and 46.15–87.33 s on PostgreSQL, including an extension and error recovery. The Guides ranking report in `967b1441` bound a struct and scalar on both engines and caught a deliberately changed count. | The scripted exercise excludes human typing, public internet downloads and database provisioning. |
 | Independent review at least 9/10 | The external reviewer rated the working tree 7.5–8/10 before nullable fields and adapter changes. | Reassess after production build speed and application wiring improve. |
 
@@ -173,6 +173,25 @@ The browser tests reopen a real Trix document and exercise uploads to disk
 and a private HTTP fixture. The Rails comparison covers figure rendering.
 The library tests cover duplicate references, revocation, untrusted editor
 previews, malformed attributes and the size limits.
+
+## Mail previews
+
+Custom headers in `cdbbe5f1` round-trip through both job databases.
+Stockroom sends a per-subscription mail link for unsubscribing. Reversing
+the migration with stored headers failed on each engine and left the
+messages intact. Older captures without headers survived a downgrade
+and upgrade.
+
+At `e784e78a` the Stockroom preview test opened the unsubscribe header,
+broke the plain-text template, observed a diagnostic and read the repaired
+message from the same process. Campfire rendered all three account
+messages. Chromium checked that the header view excluded the Bcc address,
+attachment filename and HTML body. Run the following with the database
+and browser fixtures used by the verification suite.
+
+```sh
+go test -race -p 1 -count=1 ./mailer/... ./examples/{store,campfire}/cmd/mailers ./examples/campfire/accounts -run '^Test(.*Preview.*|MessageHeaders|DeliveryHeaderMigration|SQLiteDeliveryMigration|SQLiteCapture)$'
+```
 
 ## Job registration
 
