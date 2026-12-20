@@ -3,12 +3,12 @@ package recordgen_test
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/recordgen"
 	"github.com/mbriggs/grail/schema"
@@ -215,18 +215,9 @@ second', enabled boolean NOT NULL DEFAULT true,
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	source := filepath.Join(dir, "records.gen.go")
-	test := filepath.Join(dir, "records_test.go")
-	if err := os.WriteFile(source, data, 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(test, []byte(scanTest), 0600); err != nil {
-		t.Fatal(err)
-	}
-	copyModelTest(t, filepath.Join(dir, "index_test.go"))
-	copyModelTest(t, filepath.Join(dir, "rules_test.go"))
-	native := filepath.Join(dir, "native_upsert_test.go")
-	copyModelTest(t, native)
+	writeModelFile(t, dir, "records.gen.go", data)
+	writeModelFile(t, dir, "records_test.go", []byte(scanTest))
+	copyModelTests(t, dir, "index_test.go", "rules_test.go", "native_upsert_test.go")
 	runGeneratedTest(t, "grail.test/recordscan", dir, "GRAIL_TEST_URL="+db.Config().ConnString(), "TEST_NAMESPACE="+ns)
 }
 
@@ -246,11 +237,11 @@ func runGeneratedTest(t *testing.T, moduleName, dir string, extraEnv ...string) 
 			return
 		}
 		var modBytes []byte
-		modBytes, genModErr = os.ReadFile(filepath.Join(genModRoot, "go.mod"))
+		modBytes, genModErr = os.ReadFile("../go.mod")
 		if genModErr != nil {
 			return
 		}
-		genSumBody, genModErr = os.ReadFile(filepath.Join(genModRoot, "go.sum"))
+		genSumBody, genModErr = os.ReadFile("../go.sum")
 		if genModErr != nil {
 			return
 		}
@@ -261,18 +252,14 @@ func runGeneratedTest(t *testing.T, moduleName, dir string, extraEnv ...string) 
 	}
 	goMod := strings.Replace(genModBody, "module github.com/mbriggs/grail", "module "+moduleName, 1) +
 		"\nrequire github.com/mbriggs/grail v0.0.0\nreplace github.com/mbriggs/grail => " + genModRoot + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(goMod), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "go.sum"), genSumBody, 0600); err != nil {
-		t.Fatal(err)
-	}
+	writeModelFile(t, dir, "go.mod", []byte(goMod))
+	writeModelFile(t, dir, "go.sum", genSumBody)
 	args := []string{"test", "-trimpath", "-count=1", "-shuffle=on"}
 	if raceEnabled {
 		args = append(args, "-race")
 	}
 	args = append(args, "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", ".")
-	cmd := exec.CommandContext(t.Context(), "go", args...)
+	cmd := testcases.GoCommand(t.Context(), args...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), append([]string{"GOWORK=off"}, extraEnv...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
@@ -280,14 +267,31 @@ func runGeneratedTest(t *testing.T, moduleName, dir string, extraEnv ...string) 
 	}
 }
 
-func copyModelTest(t *testing.T, path string) {
+func writeModelFile(t *testing.T, dir, name string, data []byte) {
 	t.Helper()
-	src, err := os.ReadFile(filepath.Join("testdata", filepath.Base(path)))
+	root, err := os.OpenRoot(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, src, 0600); err != nil {
+	defer testcases.Close(t, root)
+	if err := root.WriteFile(name, data, 0600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func copyModelTests(t *testing.T, dir string, names ...string) {
+	t.Helper()
+	root, err := os.OpenRoot("testdata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer testcases.Close(t, root)
+	for _, name := range names {
+		src, readErr := root.ReadFile(name)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		writeModelFile(t, dir, name, src)
 	}
 }
 
@@ -469,9 +473,7 @@ func rejectInvalidCalls(t *testing.T, data []byte) {
 	dir := t.TempDir()
 	source := filepath.Join(dir, "records.gen.go")
 	calls := filepath.Join(dir, "calls.go")
-	if err := os.WriteFile(source, data, 0600); err != nil {
-		t.Fatal(err)
-	}
+	writeModelFile(t, dir, "records.gen.go", data)
 	const invalid = `package models
 import ("github.com/mbriggs/grail/arel"; "github.com/mbriggs/grail/record"; "github.com/mbriggs/grail/model")
 var _ model.TypedField[Post, bool] = Posts.AuthorID
@@ -520,10 +522,8 @@ var _ = Posts.Excluding(User{})
 var _ = Posts.ExcludingQuery(Users)
 var _ = Users.Posts.Excluding(User{})
 `
-	if err := os.WriteFile(calls, []byte(invalid), 0600); err != nil {
-		t.Fatal(err)
-	}
-	out, err := exec.CommandContext(t.Context(), "go", "test", "-gcflags=-e", source, calls).CombinedOutput()
+	writeModelFile(t, dir, "calls.go", []byte(invalid))
+	out, err := testcases.GoCommand(t.Context(), "test", "-gcflags=-e", source, calls).CombinedOutput()
 	if err == nil {
 		t.Fatal("invalid queries compiled")
 	}

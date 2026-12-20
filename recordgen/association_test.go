@@ -3,7 +3,6 @@ package recordgen_test
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -133,19 +132,14 @@ func TestAssociations(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
-	src, test := filepath.Join(dir, "records.gen.go"), filepath.Join(dir, "association_test.go")
-	if err = os.WriteFile(src, data, 0600); err != nil {
-		t.Fatal(err)
-	}
+	writeModelFile(t, dir, "records.gen.go", data)
 	cases, err := os.ReadFile("testdata/association_test.go")
 	if err != nil {
 		t.Fatal(err)
 	}
 	cases = append(cases, []byte(fmt.Sprintf("\nconst dbSchema = %q\n", ns))...)
-	if err = os.WriteFile(test, cases, 0600); err != nil {
-		t.Fatal(err)
-	}
-	copyModelTest(t, filepath.Join(dir, "preload_revision_test.go"))
+	writeModelFile(t, dir, "association_test.go", cases)
+	copyModelTests(t, dir, "preload_revision_test.go")
 	runGeneratedTest(t, "grail.test/pgassoc", dir, "GRAIL_TEST_URL="+db.Config().ConnString())
 }
 
@@ -181,9 +175,7 @@ func checkThroughTypeErrors(t *testing.T, target recordgen.Target) {
 	}
 	dir := t.TempDir()
 	src, calls := filepath.Join(dir, "records.gen.go"), filepath.Join(dir, "calls.go")
-	if writeFileErr := os.WriteFile(src, data, 0600); writeFileErr != nil {
-		t.Fatal(writeFileErr)
-	}
+	writeModelFile(t, dir, "records.gen.go", data)
 	invalid := `package models
 import ("github.com/mbriggs/grail/record"; "github.com/mbriggs/grail/arel")
 var _ arel.Predicate[Post] = Posts.ID.Eq(1)
@@ -211,10 +203,8 @@ var _ = record.Targets[Post]{People.ID}
 var _, _ = Posts.UpsertAll(nil,nil,[]record.Row[Comment]{},record.UpsertOptions[Post]{})
 func wrongProjection(){ stmt,_:=Posts.BuildInsert(nil,record.InsertOptions[Post]{}); _=stmt.Returning(Comments.ID) }
 `
-	if writeFileErr := os.WriteFile(calls, []byte(invalid), 0600); writeFileErr != nil {
-		t.Fatal(writeFileErr)
-	}
-	out, err := exec.CommandContext(t.Context(), "go", "test", "-gcflags=-e", src, calls).CombinedOutput()
+	writeModelFile(t, dir, "calls.go", []byte(invalid))
+	out, err := testcases.GoCommand(t.Context(), "test", "-gcflags=-e", src, calls).CombinedOutput()
 	if err == nil {
 		t.Fatal("invalid through queries compiled")
 	}

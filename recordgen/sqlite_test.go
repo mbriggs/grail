@@ -2,7 +2,6 @@ package recordgen_test
 
 import (
 	"database/sql"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -153,19 +152,7 @@ second', enabled boolean NOT NULL DEFAULT '1',
 	if err != nil {
 		t.Fatal(err)
 	}
-	src, test := filepath.Join(dir, "records.gen.go"), filepath.Join(dir, "association_test.go")
-	if writeFileErr := os.WriteFile(src, source, 0600); writeFileErr != nil {
-		t.Fatal(writeFileErr)
-	}
-	cases, err := os.ReadFile("testdata/sqlite_test.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(test, cases, 0600); err != nil {
-		t.Fatal(err)
-	}
-	copyModelTest(t, filepath.Join(dir, "index_test.go"))
-	copyModelTest(t, filepath.Join(dir, "rules_test.go"))
-	copyModelTest(t, filepath.Join(dir, "preload_revision_test.go"))
+	writeModelFile(t, dir, "records.gen.go", source)
+	copyModelTests(t, dir, "sqlite_test.go", "index_test.go", "rules_test.go", "preload_revision_test.go")
 	runGeneratedTest(t, "grail.test/sqliteassoc", dir, "TEST_SQLITE_PATH="+path)
 }
