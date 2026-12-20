@@ -2,6 +2,7 @@ package upgrade_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
@@ -69,6 +70,97 @@ func checkReservations(t *testing.T, stats job.Stats, want []string, done int) {
 	stats.Latency = 0
 	if stats != (job.Stats{Ready: ready, Blocked: int64(len(want)-done) - ready}) {
 		t.Fatalf("after %d of %d jobs: %+v", done, len(want), stats)
+	}
+}
+
+// The oldest writer leaves one failed attempt and one job scheduled far
+// in the future. No newer worker may claim either until the operator
+// retries the failure and the scheduler reaches the persisted deadline.
+type deferredJobs struct {
+	enqueue func(time.Time) error
+	stats   func() (job.Stats, error)
+	perform func(func(context.Context, int64, string) error) (bool, error)
+	retry   func() error
+	advance func(time.Time) (int, error)
+}
+
+func (q deferredJobs) handover(t *testing.T, phase string, chain bool) {
+	t.Helper()
+	deadline := time.Date(2104, 2, 29, 19, 45, 0, 123000000, time.UTC)
+	check := func(want job.Stats) {
+		t.Helper()
+		got, err := q.stats()
+		got.Latency = 0
+		if err != nil || got != want {
+			t.Fatalf("%s deferred jobs: got %+v, want %+v: %v", phase, got, want, err)
+		}
+	}
+	poll := func(want string, result error) {
+		t.Helper()
+		var value string
+		ran, err := q.perform(func(_ context.Context, _ int64, payload string) error { value = payload; return result })
+		if ran != (want != "") || value != want || !errors.Is(err, result) {
+			t.Fatalf("%s ran=%t payload=%q, want %q: %v", phase, ran, value, want, err)
+		}
+	}
+	if phase == "ancestor" || phase == "old" && !chain || phase == "pool" {
+		if err := q.enqueue(deadline); err != nil {
+			t.Fatal(err)
+		}
+		poll("parked", errors.New("temporarily unavailable"))
+	}
+	check(job.Stats{Scheduled: 1, Failed: 1})
+	poll("", nil)
+	if phase != "cutover" && phase != "pool" {
+		return
+	}
+	if err := q.retry(); err != nil {
+		t.Fatal(err)
+	}
+	check(job.Stats{Ready: 1, Scheduled: 1})
+	poll("parked", nil)
+	check(job.Stats{Scheduled: 1})
+	if n, err := q.advance(deadline); err != nil || n != 1 {
+		t.Fatalf("advanced %d scheduled jobs: %v", n, err)
+	}
+	poll("scheduled", nil)
+	check(job.Stats{})
+}
+
+func postgresDeferred(ctx context.Context, db *pgxpool.Pool) deferredJobs {
+	const queue job.Queue[string] = "deferred"
+	worker := job.Runner[string]{Queue: queue, Rules: []job.Rule[string]{{Name: "park", Attempts: 1, Match: func(error) bool { return true }}}}
+	return deferredJobs{
+		enqueue: func(deadline time.Time) error {
+			return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
+				if err := queue.EnqueueAt(ctx, tx, "scheduled", deadline); err != nil {
+					return err
+				}
+				return queue.Enqueue(ctx, tx, "parked")
+			})
+		},
+		stats: func() (job.Stats, error) { return queue.Admin().Stats(ctx, db) },
+		perform: func(handler func(context.Context, int64, string) error) (bool, error) {
+			return worker.PerformOne(ctx, db, handler)
+		},
+		retry: func() error {
+			failures, err := queue.Admin().Failures(ctx, db, 0, 2)
+			if err != nil || len(failures) != 1 || failures[0].Attempts != 1 {
+				return fmt.Errorf("parked job %+v: %v", failures, err)
+			}
+			n, err := queue.Admin().Retry(ctx, db, failures[0].ID)
+			if err != nil || n != 1 {
+				return fmt.Errorf("retried %d jobs: %v", n, err)
+			}
+			return nil
+		},
+		advance: func(at time.Time) (int, error) {
+			changed, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=clock_timestamp() WHERE queue=$1 AND available_at=$2", string(queue), at)
+			if err != nil {
+				return 0, err
+			}
+			return int(changed.RowsAffected()), nil
+		},
 	}
 }
 
@@ -146,6 +238,7 @@ func TestPostgresUpgrade(t *testing.T) {
 		_, err := db.Exec(ctx, "CREATE TABLE orders(id text PRIMARY KEY,position bigint NOT NULL)")
 		check(err)
 	}
+	postgresDeferred(ctx, db).handover(t, phase, chain)
 	switch phase {
 	case "ancestor":
 		write("ancestor")

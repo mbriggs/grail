@@ -15,6 +15,7 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/job"
 	queues "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/migrate"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -23,6 +24,48 @@ import (
 	"github.com/mbriggs/grail/web"
 	_ "modernc.org/sqlite"
 )
+
+func sqliteDeferred(ctx context.Context, db *sql.DB) deferredJobs {
+	const queue queues.Queue[string] = "deferred"
+	worker := queues.Runner[string]{Queue: queue, Attempts: 1}
+	return deferredJobs{
+		enqueue: func(deadline time.Time) error {
+			return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+				if err := queue.EnqueueAt(ctx, tx, "scheduled", deadline); err != nil {
+					return err
+				}
+				return queue.Enqueue(ctx, tx, "parked")
+			})
+		},
+		stats: func() (job.Stats, error) { return queue.Stats(ctx, db) },
+		perform: func(handler func(context.Context, int64, string) error) (bool, error) {
+			poll, err := queues.Select(db, nil, worker.Handle(handler))
+			if err != nil {
+				return false, err
+			}
+			return poll(ctx)
+		},
+		retry: func() error {
+			failures, err := queue.Failures(ctx, db, 0, 2)
+			if err != nil || len(failures) != 1 || failures[0].Attempts != 1 {
+				return fmt.Errorf("parked job %+v: %v", failures, err)
+			}
+			ok, err := queue.Retry(ctx, db, failures[0].FailureID)
+			if err != nil || !ok {
+				return fmt.Errorf("retried=%t: %v", ok, err)
+			}
+			return nil
+		},
+		advance: func(at time.Time) (int, error) {
+			changed, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE queue=? AND available_at=?", string(queue), at.UnixMilli())
+			if err != nil {
+				return 0, err
+			}
+			n, err := changed.RowsAffected()
+			return int(n), err
+		},
+	}
+}
 
 func TestUpgrade(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
@@ -125,6 +168,7 @@ func TestUpgrade(t *testing.T) {
 		_, err := db.ExecContext(ctx, "CREATE TABLE orders(id TEXT PRIMARY KEY,token TEXT,header TEXT,blob TEXT,position INTEGER)")
 		check(err)
 	}
+	sqliteDeferred(ctx, db).handover(t, phase, chain)
 	switch phase {
 	case "ancestor":
 		write("ancestor")
