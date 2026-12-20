@@ -102,6 +102,9 @@ func readGuide(raw []byte) (document, error) {
 	doc.Summary = strings.Join(strings.Fields(string(parts[1])), " ")
 	src := parts[2]
 	md := goldmark.New(goldmark.WithExtensions(extension.Table), goldmark.WithParserOptions(parser.WithAttribute()))
+	if !plainSummary(md, doc.Summary) {
+		return doc, fmt.Errorf("expected a plain text summary, move links and formatting into the body")
+	}
 	root := md.Parser().Parse(text.NewReader(src))
 	seen := map[string]bool{}
 	start := 0
@@ -136,6 +139,20 @@ func readGuide(raw []byte) (document, error) {
 	// Only repository-authored Markdown reaches this boundary.
 	doc.HTML = template.HTML(buf.String())
 	return doc, nil
+}
+
+// The directory, search index and meta description all reuse this paragraph.
+func plainSummary(md goldmark.Markdown, summary string) bool {
+	p := md.Parser().Parse(text.NewReader([]byte(summary))).FirstChild()
+	if p == nil || p.Kind() != ast.KindParagraph || p.NextSibling() != nil {
+		return false
+	}
+	for n := p.FirstChild(); n != nil; n = n.NextSibling() {
+		if n.Kind() != ast.KindText {
+			return false
+		}
+	}
+	return true
 }
 
 func searchIndex(docs []document) []result {

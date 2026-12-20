@@ -207,6 +207,21 @@ func TestAnchors(t *testing.T) {
 	}
 }
 
+func TestGuideSummary(t *testing.T) {
+	guide := func(summary string) (document, error) {
+		return readGuide([]byte("# Read a price\n\n" + summary + "\n\n## Price {#price}\n\nSee [the shop](/guides/shop)."))
+	}
+	for _, s := range []string{"[shop](/guides/shop)", "Open `/portrait`.", "**Important**", "Read <em>both</em>.", "   "} {
+		if _, err := guide(s); err == nil || !strings.Contains(err.Error(), "plain text") {
+			t.Errorf("summary %q: %v", s, err)
+		}
+	}
+	doc, err := guide("A mug costs $4.\nWhat about a plate?")
+	if err != nil || doc.Summary != "A mug costs $4. What about a plate?" || !strings.Contains(string(doc.HTML), `href="/guides/shop"`) {
+		t.Fatalf("summary %q, body %q, error %v", doc.Summary, doc.HTML, err)
+	}
+}
+
 func TestBrowserTutorial(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	cmd := exec.CommandContext(t.Context(), "node", "testdata/tutorial.mjs")

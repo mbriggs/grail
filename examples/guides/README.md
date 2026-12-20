@@ -8,6 +8,8 @@ editing Markdown, templates or assets. Restart after changing Go.
 
 1. Write a Markdown file in [web/content](web/content). Start with a title,
    a blank line, a short plain-text summary and another blank line.
+   The summary doubles as the page description. Put links and formatting
+   in the body.
 2. Add each section as `## A useful heading {#durable-id}`. Keep the ID
    when editing the heading. Link to other guides with root-relative URLs.
 3. Add the slug and section to [chapters](web/catalog.go). The list controls

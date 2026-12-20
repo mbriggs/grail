@@ -1,10 +1,10 @@
 # Reclaim unused portraits
 
-A seller replaces a [portrait](/guides/portrait). The account points to the new image, but the old directory still uses disk space. A failed upload can leave an empty reservation too. How do you tell what can go?
+Replacing a portrait leaves the old image on disk. A failed upload can leave an empty directory. How can you tell which files are safe to remove?
 
 ## Decide when a file is safe to remove {#policy}
 
-In this SQLite shop only `users.photo_key` can keep a portrait alive. Try a maintenance window. Stop the server and any workers that can write files or attach them to accounts. Keep them stopped from the first reference check through the last removal. Otherwise a seller could attach a key between those two operations.
+In the [SQLite portrait example](/guides/portrait), only `users.photo_key` can keep a portrait alive. Try a maintenance window. Stop the server and any workers that can write files or attach them to accounts. Keep them stopped from the first reference check through the last removal. Otherwise a seller could attach a key between those two operations.
 
 Keep recent directories for a day in this example. If you issue upload grants, choose a cutoff older than the longest grant and any in-flight upload. A cutoff alone cannot exclude a concurrent attach.
 

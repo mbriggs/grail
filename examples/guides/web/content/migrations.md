@@ -1,10 +1,10 @@
 # Change the schema
 
-The warehouse wants to record where each product lives. The [shop](/guides/shop) already has five enamel mugs, and nobody has assigned them a shelf yet. Add a place to store the location and check that the mugs survive the change.
+The shop has five enamel mugs and nowhere to record their shelf. Add a shelf to each product and check that the shop still has all five mugs.
 
 ## Add a column {#column}
 
-Stop the SQLite shop server. From the shop directory, generate a migration and check its status.
+Stop the [SQLite shop](/guides/shop) server. From the shop directory, generate a migration and check its status.
 
 ```bash
 bin/grail generate migration AddShelfToProducts shelf:string
