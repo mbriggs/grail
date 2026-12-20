@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	sqlitejob "github.com/mbriggs/grail/job/sqlite"
@@ -143,7 +144,7 @@ func TestSQLiteDeliveryMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	const q sqlitejob.Queue[int] = "desk"
 	if err := q.Enqueue(ctx, db, 42); err != nil {
 		t.Fatal(err)

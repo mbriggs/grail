@@ -55,7 +55,7 @@ func TestPostgresCacheFailures(t *testing.T) {
 			default:
 				tx, err := db.Begin(ctx)
 				check(t, err)
-				defer tx.Rollback(ctx)
+				defer testdb.Rollback(t, tx)
 				_, err = tx.Exec(ctx, "LOCK TABLE grail_cache.entries, grail_cache.counters IN ACCESS EXCLUSIVE MODE")
 				check(t, err)
 				setting := "lock_timeout"
@@ -171,7 +171,7 @@ func TestLostCounterReply(t *testing.T) {
 	drop := testdb.DropNextReply(cfg)
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	check(t, err)
-	defer conn.Close(ctx)
+	defer testcases.CloseContext(t, conn)
 	var events []cache.Event
 	work := cache.WithObserver(ctx, func(_ context.Context, e cache.Event) { events = append(events, e) })
 	drop.Store(true)

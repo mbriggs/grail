@@ -104,7 +104,7 @@ func TestMaintenanceLockTimeout(t *testing.T) {
 	}
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	_, err = tx.Exec(ctx, "LOCK TABLE grail_cache.entries IN ACCESS EXCLUSIVE MODE")
 	check(t, err)
 	m := cache.Maintenance{Limits: cache.Limits{MaxEntries: 1}, Batch: 1, Interval: time.Millisecond}

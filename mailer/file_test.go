@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/mailer"
 )
 
@@ -22,7 +23,7 @@ func openOutbox(t *testing.T) *os.Root {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { dir.Close() })
+	t.Cleanup(func() { testcases.Close(t, dir) })
 	return dir
 }
 

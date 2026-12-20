@@ -162,7 +162,7 @@ func TestPrune(t *testing.T) {
 	limits := cache.Limits{MaxAge: time.Hour}
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	if n, pruneErr := (cache.Postgres{DB: tx}).Prune(ctx, limits, 1); pruneErr != nil || n != 1 {
 		t.Fatal(n, pruneErr)
 	}

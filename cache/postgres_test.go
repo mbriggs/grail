@@ -25,7 +25,7 @@ func TestCounterWindowAfterLock(t *testing.T) {
 			defer conn.Release()
 			tx, err := db.Begin(ctx)
 			check(t, err)
-			defer tx.Rollback(context.Background())
+			defer testdb.Rollback(t, tx)
 			check(t, (cache.Postgres{DB: tx}).WriteCounter(ctx, op, 41, time.Hour))
 			waiter := cache.Postgres{DB: conn}
 			pid := int32(conn.Conn().PgConn().PID())

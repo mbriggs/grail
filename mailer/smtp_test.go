@@ -18,23 +18,24 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/mailer"
 )
 
 type exchange struct {
+	err      error
 	envelope []string
 	data     []byte
-	err      error
 }
 
 // A real TCP peer records commands independently of the decoded DATA.
 // It withholds replies at two different points after seeing the terminator.
-func (x *exchange) serve(l *net.TCPListener, fault string) error {
+func (x *exchange) serve(l *net.TCPListener, fault string) (result error) {
 	conn, err := l.Accept()
 	if err != nil {
 		return err
 	}
-	defer conn.Close()
+	defer func() { result = errors.Join(result, conn.Close()) }()
 	if err := conn.SetDeadline(time.Now().Add(5 * time.Second)); err != nil {
 		return err
 	}
@@ -45,7 +46,7 @@ func (x *exchange) serve(l *net.TCPListener, fault string) error {
 			return err
 		}
 		line, err := r.ReadLine()
-		if err == io.EOF {
+		if errors.Is(err, io.EOF) {
 			return nil
 		}
 		if err != nil {
@@ -98,7 +99,7 @@ func observeSMTP(t *testing.T, fault string, send func(int)) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer l.Close()
+	defer testcases.Close(t, l)
 	if setDeadlineErr := l.SetDeadline(time.Now().Add(10 * time.Second)); setDeadlineErr != nil {
 		t.Fatal(setDeadlineErr)
 	}
@@ -176,7 +177,11 @@ func TestSMTP(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer conn.Close()
+				defer func() {
+					if conn != nil {
+						testcases.Close(t, conn)
+					}
+				}()
 				if setDeadlineErr := conn.SetDeadline(time.Now().Add(5 * time.Second)); setDeadlineErr != nil {
 					t.Fatal(setDeadlineErr)
 				}
@@ -207,8 +212,12 @@ func TestSMTP(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if err := client.Quit(); (err != nil) != (fault == "quit") {
-						t.Errorf("quit error %v", err)
+					quitErr := client.Quit()
+					if quitErr == nil {
+						conn = nil // Quit closed the socket.
+					}
+					if (quitErr != nil) != (fault == "quit") {
+						t.Errorf("quit error %v", quitErr)
 					}
 				}
 			})
@@ -223,6 +232,7 @@ func TestRailsSMTP(t *testing.T) {
 			observeSMTP(t, fault, func(port int) {
 				ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 				defer cancel()
+				// #nosec G204 -- Local reference script and the fixture's listening port.
 				cmd := exec.CommandContext(ctx, "ruby", append(args, "testdata/smtp.rb", strconv.Itoa(port))...)
 				out, err := cmd.CombinedOutput()
 				if err != nil {

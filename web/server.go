@@ -61,7 +61,7 @@ func serve(ctx context.Context, server *http.Server, ln net.Listener, shutdown f
 		return err
 	case <-ctx.Done():
 	}
-	drain, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	drain, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	var extra chan error
 	if shutdown != nil {
@@ -99,13 +99,17 @@ func Health(w http.ResponseWriter, r *http.Request) {
 		vary(w.Header(), "Accept")
 		asJSON = Negotiate(r, HTML, JSON) == JSON
 	}
+	var err error
 	if asJSON {
-		_ = RenderJSON(map[string]string{
+		err = RenderJSON(map[string]string{
 			"status":    "up",
 			"timestamp": time.Now().UTC().Format(time.RFC3339),
 		}, http.StatusOK)(w)
-		return
+	} else {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, err = io.WriteString(w, `<!doctype html><html><body style="background-color: green"></body></html>`)
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	io.WriteString(w, `<!doctype html><html><body style="background-color: green"></body></html>`)
+	if err != nil {
+		reportRequest(r, nil, err)
+	}
 }

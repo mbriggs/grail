@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func FuzzQuotedParameter(f *testing.F) {
@@ -242,7 +244,7 @@ func TestSensitiveHTML(t *testing.T) {
 			http.Error(w, "failed", 500)
 		})(w, r)
 		res := w.Result()
-		res.Body.Close()
+		testcases.Close(t, res.Body)
 		if res.StatusCode != want || res.Header.Get("Vary") != "Accept" ||
 			res.Header.Get("Referrer-Policy") != "no-referrer" || res.Header.Get("Cache-Control") != "no-store" {
 			t.Errorf("Accept %q got %d %v", accept, res.StatusCode, res.Header)

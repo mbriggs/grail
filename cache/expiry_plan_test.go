@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
 	appdb "github.com/mbriggs/grail/testdb"
@@ -40,7 +41,7 @@ func freshSQLite(t testing.TB) SQLite {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { testcases.Close(t, db) })
 	_, err = db.ExecContext(t.Context(), `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<20000)
  INSERT INTO grail_cache_entries(namespace,key,value,created_at,expires_at)
  SELECT 'labels',CAST(n AS BLOB),x'01',?1,9223372036854775807 FROM seq`, time.Now().UnixMicro())
@@ -85,7 +86,7 @@ func TestPruneAgePlans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	_, err = tx.Exec(ctx, "SET LOCAL plan_cache_mode=force_generic_plan; PREPARE age(text,integer,interval) AS "+pruneAge)
 	if err != nil {
 		t.Fatal(err)
@@ -144,7 +145,7 @@ func TestPruneAgeOverflow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	if _, err := tx.Exec(ctx, "SELECT id FROM grail_cache.entries WHERE id=1 FOR UPDATE"); err != nil {
 		t.Fatal(err)
 	}

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
 	_ "modernc.org/sqlite"
 )
@@ -49,7 +50,7 @@ func TestSQLiteBatchReadDuringWrite(t *testing.T) {
 	check(t, writer.WithVersion("v1").SetMulti(ctx, map[string][]byte{"a": []byte("one"), "b": []byte("two")}, 0))
 	tx, err := writer.DB.BeginTx(ctx, nil)
 	check(t, err)
-	defer tx.Rollback()
+	defer testcases.Rollback(t, tx)
 	_, err = tx.ExecContext(ctx, "DELETE FROM grail_cache_entries")
 	check(t, err)
 	hits, err := reader.GetMulti(ctx, "a", "b")

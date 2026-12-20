@@ -10,6 +10,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/report"
 )
 
 func TestListenAddress(t *testing.T) {
@@ -30,15 +33,18 @@ func TestShutdownDrainsActiveRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ln.Close()
+	// serve owns and closes the listener.
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	draining := make(chan struct{})
+	// #nosec G112 -- The test requires serve to supply the missing timeouts.
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cancel()
 		select {
 		case <-draining:
-			io.WriteString(w, "finished")
+			if _, err := io.WriteString(w, "finished"); err != nil {
+				t.Error(err)
+			}
 		case <-r.Context().Done():
 		}
 	})}
@@ -64,7 +70,7 @@ func TestShutdownDrainsActiveRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer resp.Body.Close()
+	defer testcases.Close(t, resp.Body)
 	if b, err := io.ReadAll(resp.Body); err != nil || string(b) != "finished" {
 		t.Fatalf("response %q: %v", b, err)
 	}
@@ -104,6 +110,17 @@ func TestWithHealth(t *testing.T) {
 }
 
 func TestHealth(t *testing.T) {
+	for _, path := range []string{"/up", "/up.json"} {
+		var failures []error
+		ctx := report.WithSubscriber(t.Context(), "health", func(_ context.Context, e report.Event) {
+			failures = append(failures, e.Err)
+		})
+		w := &interruptedWriter{header: http.Header{}, failure: io.ErrClosedPipe}
+		Health(w, httptest.NewRequestWithContext(ctx, "GET", path, nil))
+		if len(failures) != 1 || !errors.Is(failures[0], io.ErrClosedPipe) {
+			t.Fatalf("%s: write failures %v", path, failures)
+		}
+	}
 	for accept, want := range map[string]string{"": "text/html", "application/json": "application/json", "application/jsonp": "text/html", "application/json;q=0": "text/html"} {
 		req := httptest.NewRequestWithContext(t.Context(), "GET", "/up", nil)
 		req.Header.Set("Accept", accept)

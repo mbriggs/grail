@@ -59,7 +59,10 @@ func (m Message) sendEnvelope(c *smtp.Client, to []string, wire []byte) error {
 	}
 	if _, err = body.Write(wire); err != nil {
 		// Closing the DATA writer would submit a partial message.
-		c.Close()
+		// The failed write decides delivery. Keep transport details private.
+		if closeErr := c.Close(); closeErr != nil {
+			return errors.Join(smtpFailure(err, false), errors.New("mailer: SMTP close failed"))
+		}
 		return smtpFailure(err, false)
 	}
 	if err = body.Close(); err != nil {

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 )
 
@@ -51,7 +52,8 @@ func TestSQLiteDelayedWrites(t *testing.T) {
 		if conn == nil {
 			t.Fatal("loader failed to acquire the connection")
 		}
-		defer conn.Close()
+		release := sync.OnceFunc(func() { check(t, conn.Close()) })
+		defer release()
 		for name, limit := range limits {
 			group.Go(func() {
 				s := store
@@ -77,7 +79,7 @@ func TestSQLiteDelayedWrites(t *testing.T) {
 			t.Fatalf("queued %d writers, want 6", n)
 		}
 		time.Sleep(ttl)
-		check(t, conn.Close())
+		release()
 		group.Wait()
 		time.Sleep(ttl - time.Microsecond)
 		for _, key := range []string{"set", "fetch"} {
@@ -103,7 +105,8 @@ func TestSQLiteDelayedReads(t *testing.T) {
 		check(t, store.WriteCounter(ctx, "k", 7, time.Minute))
 		conn, err := store.DB.Conn(ctx)
 		check(t, err)
-		defer conn.Close()
+		release := sync.OnceFunc(func() { check(t, conn.Close()) })
+		defer release()
 		var group sync.WaitGroup
 		group.Go(func() {
 			if v, hit, err := store.Get(ctx, "k"); err != nil || hit || v != nil {
@@ -150,7 +153,7 @@ func TestSQLiteDelayedReads(t *testing.T) {
 			t.Fatalf("queued %d readers, want 7", n)
 		}
 		time.Sleep(time.Minute)
-		check(t, conn.Close())
+		release()
 		group.Wait()
 	})
 }
@@ -163,7 +166,8 @@ func TestSQLiteDelayedSetIfAbsent(t *testing.T) {
 		check(t, reader.WithVersion("old").Set(ctx, "key", []byte("old"), time.Minute))
 		conn, err := store.DB.Conn(ctx)
 		check(t, err)
-		defer conn.Close()
+		release := sync.OnceFunc(func() { check(t, conn.Close()) })
+		defer release()
 		done := make(chan struct{})
 		var wrote bool
 		var failure error
@@ -176,7 +180,7 @@ func TestSQLiteDelayedSetIfAbsent(t *testing.T) {
 			t.Fatal("write did not wait for the pool")
 		}
 		time.Sleep(2 * time.Minute)
-		check(t, conn.Close())
+		release()
 		<-done
 		check(t, failure)
 		if !wrote {
@@ -208,7 +212,7 @@ func TestPostgresDelayedEntry(t *testing.T) {
 			defer conn.Release()
 			tx, err := db.Begin(ctx)
 			check(t, err)
-			defer tx.Rollback(context.Background())
+			defer testdb.Rollback(t, tx)
 			check(t, (cache.Postgres{DB: tx, Namespace: op}).Set(ctx, "key", []byte("old"), time.Hour))
 			pid := int32(conn.Conn().PgConn().PID())
 			store := cache.Postgres{DB: conn, Namespace: op}.WithVersion("new")
@@ -267,7 +271,8 @@ func TestSQLiteDelayedLease(t *testing.T) {
 		ctx := t.Context()
 		conn, err := store.DB.Conn(ctx)
 		check(t, err)
-		defer conn.Close()
+		release := sync.OnceFunc(func() { check(t, conn.Close()) })
+		defer release()
 		done := make(chan error, 1)
 		go func() {
 			_, err := store.Fetch(ctx, "cold", cache.FetchOptions{Force: true, Lease: time.Minute}, func(ctx context.Context) ([]byte, error) {
@@ -291,7 +296,7 @@ func TestSQLiteDelayedLease(t *testing.T) {
 			t.Fatal("claim did not wait for the pool")
 		}
 		time.Sleep(2 * time.Minute)
-		check(t, conn.Close())
+		release()
 		check(t, <-done)
 	})
 }
@@ -311,7 +316,7 @@ func TestPostgresDelayedLease(t *testing.T) {
 			defer conn.Release()
 			tx, err := db.Begin(ctx)
 			check(t, err)
-			defer tx.Rollback(context.Background())
+			defer testdb.Rollback(t, tx)
 			check(t, (cache.Postgres{DB: tx, Namespace: outcome}).Set(ctx, "key", nil, 0))
 			const lease = 50 * time.Millisecond
 			waiter := cache.Postgres{DB: conn, Namespace: outcome}
@@ -386,7 +391,7 @@ func TestSQLiteBatchWriterWait(t *testing.T) {
 			holder, store := sqliteStores(t)
 			tx, err := holder.DB.BeginTx(ctx, nil)
 			check(t, err)
-			defer tx.Rollback()
+			defer testcases.Rollback(t, tx)
 			_, err = tx.ExecContext(ctx, "DELETE FROM grail_cache_entries")
 			check(t, err)
 			const ttl = time.Minute

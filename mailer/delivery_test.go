@@ -14,8 +14,11 @@ import (
 	"net/textproto"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func relayMessage() Message {
@@ -69,7 +72,7 @@ func TestRelaySubmission(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer listener.Close()
+			defer testcases.Close(t, listener)
 			if setDeadlineErr := listener.SetDeadline(time.Now().Add(10 * time.Second)); setDeadlineErr != nil {
 				t.Fatal(setDeadlineErr)
 			}
@@ -89,7 +92,7 @@ func TestRelaySubmission(t *testing.T) {
 				if openDeliveryErr != nil {
 					t.Fatal(openDeliveryErr)
 				}
-				defer d.Close()
+				defer testcases.Close(t, d)
 				runRelay(t, ctx, cancel, listener, cert.TLS, mode, d.Send)
 				return
 			}
@@ -111,7 +114,9 @@ func runRelay(t *testing.T, ctx context.Context, cancel context.CancelFunc, l ne
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close()
+	// Once STARTTLS succeeds, the TLS wrapper owns the underlying socket.
+	closeRelay := sync.OnceFunc(func() { testcases.Close(t, conn) })
+	defer closeRelay()
 	if err := conn.SetDeadline(time.Now().Add(10 * time.Second)); err != nil {
 		t.Fatal(err)
 	}
@@ -183,14 +188,14 @@ func runRelay(t *testing.T, ctx context.Context, cancel context.CancelFunc, l ne
 		t.Fatal("bad message", err)
 	}
 	if mode == "lost" {
-		conn.Close()
+		closeRelay()
 		if err := <-done; !errors.Is(err, ErrDeliveryUnknown) {
 			t.Fatal(err)
 		}
 		return
 	}
 	expect("250 accepted", "QUIT")
-	conn.Close()
+	closeRelay()
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}

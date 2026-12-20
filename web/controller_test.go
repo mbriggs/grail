@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -92,7 +93,7 @@ func TestActionServer(t *testing.T) {
 			t.Fatal(err)
 		}
 		b, err := io.ReadAll(res.Body)
-		res.Body.Close()
+		testcases.Close(t, res.Body)
 		if err != nil || res.StatusCode != step.status || res.Header.Get("Location") != step.location || string(b) != step.body {
 			t.Fatalf("%+v got %d %v %q %v", step, res.StatusCode, res.Header, b, err)
 		}

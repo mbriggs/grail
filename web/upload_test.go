@@ -65,7 +65,7 @@ func TestMultipartForms(t *testing.T) {
 			t.Fatal(err)
 		}
 		file.Write(make([]byte, tc.size))
-		parts.Close()
+		testcases.Close(t, parts)
 		r := httptest.NewRequestWithContext(t.Context(), "POST", "/?name=ignored&_method=DELETE", &data)
 		r.Header.Set("Content-Type", parts.FormDataContentType())
 		r.AddCookie(cookie)

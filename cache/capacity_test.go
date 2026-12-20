@@ -99,7 +99,7 @@ func TestCapacityLockedHead(t *testing.T) {
 	check(t, err)
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	defer tx.Rollback(context.Background())
+	defer testdb.Rollback(t, tx)
 	_, err = tx.Exec(ctx, "SELECT FROM grail_cache.entries WHERE id IN (1,2) FOR UPDATE")
 	check(t, err)
 	// d expires. a and c are excess. Only c can fill the remaining

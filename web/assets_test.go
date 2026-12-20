@@ -13,6 +13,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -207,7 +208,7 @@ func TestAssetEncoding(t *testing.T) {
 		if err != nil || string(decoded) != body {
 			t.Fatalf("decoded=%d: %v", len(decoded), err)
 		}
-		z.Close()
+		testcases.Close(t, z)
 		for _, value := range []string{"*", "br|gzip;q=0.4", "identity;q=0, gzip", "gzip;q=1.000"} {
 			got := request("GET", value, "", raw.Header().Get("ETag"), "", 200)
 			if got.Body.String() != zipped.Body.String() {
