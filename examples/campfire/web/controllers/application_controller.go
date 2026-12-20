@@ -75,7 +75,7 @@ func (c *ApplicationController) LoadViews(entries ...web.ViewBinding) {
 
 const SessionCookie web.SessionCookie = "session_token"
 
-// All controllers inheriting ApplicationController require sign-in.
+// Filters requires sign-in for controllers inheriting ApplicationController.
 // Exempt public actions in their controller filters.
 func (*ApplicationController) Filters() web.Filters[*ApplicationController] {
 	return web.Filters[*ApplicationController]{
@@ -158,16 +158,19 @@ func (c *ApplicationController) rememberDestination() error {
 	path := r.URL.RequestURI()
 	if path != "/" && web.LocalPath(path) {
 		err := c.Destination.Set(c, r, path, time.Now().Add(15*time.Minute))
-		if err != web.ErrCookieOverflow {
+		if !errors.Is(err, web.ErrCookieOverflow) {
 			return err
 		}
 	}
 	// A home visit or oversized URL supersedes any previous destination.
-	c.Destination.Take(c, r)
-	return nil
+	_, err := c.Destination.Take(c, r)
+	if errors.Is(err, http.ErrNoCookie) {
+		return nil
+	}
+	return err
 }
 
-// An explicit form destination wins over later requests from other tabs.
+// Transition prefers an explicit form destination over later requests from other tabs.
 func (c *ApplicationController) Transition(token, target string) (web.Response, error) {
 	saved, _ := c.Destination.Take(c, c.Request)
 	return web.RedirectTo(cmp.Or(target, saved, "/"), 302), SessionCookie.Set(c, c.Request, token)
@@ -248,7 +251,7 @@ func (*ApplicationController) StylesPath() string { return "/" + paths.Styles }
 
 func (*ApplicationController) PushPath() string { return paths.SubscriptionsPath }
 
-// Sign-in, verification, recovery and profile challenges use separate
+// AllowAttempt gives sign-in, verification, recovery and profile challenges separate
 // counters so exhausting one cannot lock someone out of another.
 func (c *ApplicationController) AllowAttempt(ctx context.Context, scope string) (bool, error) {
 	limit := web.RateLimit{Scope: scope, Max: 10, Within: 3 * time.Minute}
@@ -270,7 +273,7 @@ func (c *ApplicationController) RedirectNotice(target, message string) (web.Resp
 	return c.Alerts.Redirect(c.Request, target, 302, Feedback{Notice: message}), nil
 }
 
-func (c *ApplicationController) ReadAvatar(file *multipart.FileHeader, dst *[]byte, target string) (web.Response, error) {
+func (c *ApplicationController) ReadAvatar(ctx context.Context, file *multipart.FileHeader, dst *[]byte, target string) (web.Response, error) {
 	const invalid = "Avatar is too large or can't be read"
 	if file == nil {
 		return nil, nil
@@ -282,7 +285,7 @@ func (c *ApplicationController) ReadAvatar(file *multipart.FileHeader, dst *[]by
 	if err != nil {
 		return nil, err
 	}
-	*dst, err = accounts.PrepareAvatar(c.Request.Context(), data)
+	*dst, err = accounts.PrepareAvatar(ctx, data)
 	if err != nil {
 		return nil, err
 	}

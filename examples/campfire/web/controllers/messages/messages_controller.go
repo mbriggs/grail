@@ -216,9 +216,9 @@ func (c *MessagesController) Update(ctx context.Context) (web.Response, error) {
 func (c *MessagesController) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	payload, err := c.ref.Update(ctx, c.DB, draft, web.Renderer(c, helpers.ReplacePost))
 	if c.format == web.HTML && errors.Is(err, chat.ErrBody) {
-		detail, err := c.editor(ctx)
-		if err != nil {
-			return controllers.PermissionResult(nil, err)
+		detail, editorErr := c.editor(ctx)
+		if editorErr != nil {
+			return controllers.PermissionResult(nil, editorErr)
 		}
 		c.EditError = "Enter a valid message."
 		detail.Editor = draft.Body

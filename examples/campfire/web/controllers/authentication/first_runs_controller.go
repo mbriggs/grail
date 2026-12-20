@@ -32,7 +32,7 @@ func (c *FirstRunsController) preventRepeats(ctx context.Context) (web.Response,
 }
 
 func (c *FirstRunsController) Create(ctx context.Context) (web.Response, error) {
-	return c.register(func(input accounts.Registration) (string, error) {
+	return c.register(ctx, func(input accounts.Registration) (string, error) {
 		return accounts.SetUp(ctx, c.DB, input)
 	})
 }

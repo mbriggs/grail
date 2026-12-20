@@ -37,15 +37,15 @@ func TestBotConversation(t *testing.T) {
 	client.Get("/session/new", 404)
 	client.Get("/rooms/1/messages", 404)
 	path := "/rooms/1/" + bot.Key() + "/messages"
-	reply := client.Do(httptest.NewRequest("POST", path, strings.NewReader("Hello")), 201)
+	reply := client.Do(httptest.NewRequestWithContext(t.Context(), "POST", path, strings.NewReader("Hello")), 201)
 	if reply.Header().Get("Location") != origin+"/rooms/1/messages/1" {
 		t.Fatal("missing link to the browser conversation")
 	}
-	client.Do(httptest.NewRequest("POST", path+"/1/boosts", strings.NewReader("👍")), 201)
-	client.Do(httptest.NewRequest("DELETE", path+"/1/boosts/1", nil), 204)
-	client.Do(httptest.NewRequest("PATCH", path+"/1", strings.NewReader("Edited")), 200)
+	client.Do(httptest.NewRequestWithContext(t.Context(), "POST", path+"/1/boosts", strings.NewReader("👍")), 201)
+	client.Do(httptest.NewRequestWithContext(t.Context(), "DELETE", path+"/1/boosts/1", nil), 204)
+	client.Do(httptest.NewRequestWithContext(t.Context(), "PATCH", path+"/1", strings.NewReader("Edited")), 200)
 	if !strings.Contains(client.Get(path, 200).Body.String(), "Edited") {
 		t.Fatal("updated post missing from history")
 	}
-	client.Do(httptest.NewRequest("DELETE", path+"/1", nil), 204)
+	client.Do(httptest.NewRequestWithContext(t.Context(), "DELETE", path+"/1", nil), 204)
 }

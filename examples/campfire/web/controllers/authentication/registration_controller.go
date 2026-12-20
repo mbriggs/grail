@@ -1,6 +1,7 @@
 package authentication
 
 import (
+	"context"
 	"errors"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -35,7 +36,7 @@ func (c *RegistrationController) FormPath() string {
 	return c.Request.URL.EscapedPath()
 }
 
-func (c *RegistrationController) register(create func(accounts.Registration) (string, error)) (web.Response, error) {
+func (c *RegistrationController) register(ctx context.Context, create func(accounts.Registration) (string, error)) (web.Response, error) {
 	fields := registrationFields
 	if c.VerifiedEmail != "" {
 		fields = verifiedFields
@@ -46,8 +47,8 @@ func (c *RegistrationController) register(create func(accounts.Registration) (st
 		return c.RedirectAlert(c.FormPath(), accounts.ErrRegistration.Error())
 	}
 
-	if response, err := c.ReadAvatar(input.Photo, &input.Avatar, c.FormPath()); response != nil || err != nil {
-		return response, err
+	if response, readAvatarErr := c.ReadAvatar(ctx, input.Photo, &input.Avatar, c.FormPath()); response != nil || readAvatarErr != nil {
+		return response, readAvatarErr
 	}
 	token, err := create(input.Registration)
 	if errors.Is(err, accounts.ErrRegistered) {

@@ -83,16 +83,16 @@ func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 	}
 	edit := input.ProfileEdit
 	if edit.Challenge != "" {
-		ok, err := c.AllowAttempt(ctx, "profile")
-		if err != nil {
-			return nil, err
+		ok, allowAttemptErr := c.AllowAttempt(ctx, "profile")
+		if allowAttemptErr != nil {
+			return nil, allowAttemptErr
 		}
 		if !ok {
 			return c.RedirectAlert(paths.ProfilePath, "Too many attempts. Try again in a few minutes.")
 		}
 	}
-	if response, err := c.ReadAvatar(input.Photo, &edit.Avatar, paths.ProfilePath); response != nil || err != nil {
-		return response, err
+	if response, readAvatarErr := c.ReadAvatar(ctx, input.Photo, &edit.Avatar, paths.ProfilePath); response != nil || readAvatarErr != nil {
+		return response, readAvatarErr
 	}
 	token, err := accounts.UpdateProfile(ctx, c.DB, c.UserID, controllers.SessionCookie.Token(c.Request), edit)
 	if err != nil {

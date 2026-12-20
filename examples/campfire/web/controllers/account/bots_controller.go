@@ -103,8 +103,8 @@ func (c *BotsController) save(ctx context.Context, id int64) (web.Response, erro
 	}
 	edit := input.BotEdit
 	path := c.Paths.Form(id).EditorPath()
-	if response, err := c.ReadAvatar(input.Photo, &edit.Avatar, path); response != nil || err != nil {
-		return response, err
+	if response, readAvatarErr := c.ReadAvatar(ctx, input.Photo, &edit.Avatar, path); response != nil || readAvatarErr != nil {
+		return response, readAvatarErr
 	}
 	if id == 0 {
 		err = accounts.CreateBot(ctx, c.DB, c.UserID, edit)

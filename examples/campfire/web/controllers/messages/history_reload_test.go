@@ -42,11 +42,11 @@ func TestDocumentHead(t *testing.T) {
 		t.Fatal(err)
 	}
 	next := strings.Replace(string(styles), "colors.css", "next.css", 1)
-	if err := os.WriteFile(filepath.Join(root, string(room)), []byte(next), 0600); err != nil {
-		t.Fatal(err)
+	if writeFileErr := os.WriteFile(filepath.Join(root, string(room)), []byte(next), 0600); writeFileErr != nil {
+		t.Fatal(writeFileErr)
 	}
-	if err := views.Reload(os.DirFS(root)); err != nil {
-		t.Fatal(err)
+	if reloadErr := views.Reload(os.DirFS(root)); reloadErr != nil {
+		t.Fatal(reloadErr)
 	}
 	const title = "R&D </title><em>Planning</em>"
 	controller := new(accountweb.AccountsController)
@@ -79,7 +79,7 @@ func timelineDB(t *testing.T) *sql.DB {
 	if _, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'hello','test',1)"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'hello','test',1)"); err != nil {
 		t.Fatal(err)
 	}
 	return db
@@ -112,19 +112,19 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 	if w.Code != 500 || strings.Contains(w.Body.String(), "turbo-stream") || strings.Contains(w.Body.String(), string(helpers.RemovePost)) {
 		t.Fatal(w.Code, w.Body)
 	}
-	if post, err := chat.Messages.Find(ctx, db, 1); err != nil || post.Body != "hello" {
-		t.Fatal("lost message", post, err)
+	if post, findErr := chat.Messages.Find(ctx, db, 1); findErr != nil || post.Body != "hello" {
+		t.Fatal("lost message", post, findErr)
 	}
-	if pos, err := log.Head(ctx, chat.Topic(1)); err != nil || pos != 0 {
-		t.Fatal("published failed removal", pos, err)
+	if pos, headErr := log.Head(ctx, chat.Topic(1)); headErr != nil || pos != 0 {
+		t.Fatal("published failed removal", pos, headErr)
 	}
 
 	w = httptest.NewRecorder()
-	if err := web.Dispatch(w, r, web.Controller{Views: web.MustLoadApplicationViews(files, helpers.RemovePost)}, destroy); err != nil || w.Code != 200 || !strings.Contains(w.Body.String(), `action="remove" target="message_1"`) {
-		t.Fatal(err, w.Code, w.Body)
+	if dispatchErr := web.Dispatch(w, r, web.Controller{Views: web.MustLoadApplicationViews(files, helpers.RemovePost)}, destroy); dispatchErr != nil || w.Code != 200 || !strings.Contains(w.Body.String(), `action="remove" target="message_1"`) {
+		t.Fatal(dispatchErr, w.Code, w.Body)
 	}
-	if _, err := chat.Messages.Find(ctx, db, 1); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatal("expected deletion", err)
+	if _, findErr := chat.Messages.Find(ctx, db, 1); !errors.Is(findErr, sql.ErrNoRows) {
+		t.Fatal("expected deletion", findErr)
 	}
 	events, err := log.Read(ctx, chat.Topic(1), 0, 2)
 	if err != nil || len(events) != 1 || string(events[0].Payload) != w.Body.String() {
@@ -207,7 +207,7 @@ func TestLateMessageCard(t *testing.T) {
 	if store.publish == nil {
 		t.Fatal("first card bypassed the cache")
 	}
-	if _, err := db.Exec("UPDATE messages SET body='edited elsewhere' WHERE id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE messages SET body='edited elsewhere' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
 	render("edited elsewhere")

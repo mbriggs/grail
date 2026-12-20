@@ -24,7 +24,7 @@ func (*UsersController) Filters() web.Filters[*UsersController] {
 }
 
 func (c *UsersController) Create(ctx context.Context) (web.Response, error) {
-	return c.register(func(input accounts.Registration) (string, error) {
+	return c.register(ctx, func(input accounts.Registration) (string, error) {
 		return c.MailLinks.Join(ctx, c.DB, c.code, c.token, input)
 	})
 }
