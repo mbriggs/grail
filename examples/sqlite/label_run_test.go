@@ -76,7 +76,7 @@ func TestRecurringShelfLabels(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := func() sqlitejob.Scheduler {
-		s := sqlitejob.Scheduler{Static: []sqlitejob.Task{task}, Producers: []sqlitejob.ScheduledProducer{ShelfLabels()}}
+		s := sqlitejob.Scheduler{CatchUp: true, Static: []sqlitejob.Task{task}, Producers: []sqlitejob.ScheduledProducer{ShelfLabels()}}
 		if err := s.Sync(ctx, db); err != nil {
 			t.Fatal(err)
 		}

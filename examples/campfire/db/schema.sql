@@ -405,15 +405,6 @@ CREATE TRIGGER grail_jobs_readmit AFTER UPDATE OF token, failed_at ON grail_jobs
   WHERE id=new.id;
  END
 ;
-CREATE TRIGGER grail_jobs_register AFTER INSERT ON grail_jobs_pending
- WHEN new.key_digest IS NOT NULL
- BEGIN
-  SELECT RAISE(ABORT,'inconsistent concurrency limit')
-   WHERE (SELECT capacity FROM grail_jobs_pending WHERE key_digest=new.key_digest AND id<>new.id LIMIT 1)<>new.capacity;
-  UPDATE grail_jobs_pending SET admission=CASE WHEN new.available_at<=CAST(unixepoch('subsec')*1000 AS INTEGER)
-   THEN 'admit' ELSE 'scheduled' END WHERE id=new.id;
- END
-;
 CREATE TRIGGER grail_jobs_admit AFTER UPDATE OF admission ON grail_jobs_pending
  WHEN new.admission='admit'
  BEGIN
@@ -543,6 +534,14 @@ BEGIN
     DELETE FROM webhook_deliveries WHERE message_id=OLD.message_id;
 END
 ;
+CREATE TRIGGER grail_jobs_register AFTER INSERT ON grail_jobs_pending
+ WHEN new.key_digest IS NOT NULL
+ BEGIN
+  UPDATE grail_jobs_pending SET capacity=new.capacity WHERE key_digest=new.key_digest AND id<>new.id;
+  UPDATE grail_jobs_pending SET admission=CASE WHEN new.available_at<=CAST(unixepoch('subsec')*1000 AS INTEGER)
+   THEN 'admit' ELSE 'scheduled' END WHERE id=new.id;
+ END
+;
 INSERT INTO schema_migrations(version) VALUES (20261216161404);
 INSERT INTO schema_migrations(version) VALUES (20261216161432);
 INSERT INTO schema_migrations(version) VALUES (20261216161433);
@@ -602,3 +601,4 @@ INSERT INTO schema_migrations(version) VALUES (20261218093000);
 INSERT INTO schema_migrations(version) VALUES (20261218101500);
 INSERT INTO schema_migrations(version) VALUES (20261218104500);
 INSERT INTO schema_migrations(version) VALUES (20261218110000);
+INSERT INTO schema_migrations(version) VALUES (20261219000000);
