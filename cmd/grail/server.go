@@ -10,9 +10,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
-	"syscall"
 	"time"
 )
 
@@ -42,6 +42,7 @@ func (c cli) server(ctx context.Context, args []string) error {
 	flags.IntVar(&port, "port", port, "listen port")
 	flags.IntVar(&port, "p", port, "listen port")
 	var worker string
+	noReload := flags.Bool("no-reload", false, "disable development reloads")
 	flags.Func("worker", "local worker package, e.g. ./cmd/worker", func(value string) error {
 		name, ok := strings.CutPrefix(value, "./")
 		if !ok || name == "." || !fs.ValidPath(name) || strings.Contains(name, "...") {
@@ -54,52 +55,73 @@ func (c cli) server(ctx context.Context, args []string) error {
 		return err
 	}
 	if flags.NArg() != 0 || port < 0 || port > 65535 {
-		return errors.New("usage: grail server [-b HOST] [-p PORT] [--worker ./cmd/worker]")
+		return errors.New("usage: grail server [-b HOST] [-p PORT] [--no-reload] [--worker ./cmd/worker]")
 	}
-	return c.runServer(ctx, net.JoinHostPort(host, strconv.Itoa(port)), worker)
+	env := c.getenv("GRAIL_ENV")
+	reload := !*noReload && (env == "" || env == "development")
+	return c.runServer(ctx, net.JoinHostPort(host, strconv.Itoa(port)), worker, reload)
 }
 
-func (c cli) runServer(ctx context.Context, addr, worker string) error {
+func (c cli) runServer(ctx context.Context, addr, worker string, reload bool) error {
 	tmp, err := os.MkdirTemp("", "grail-server-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(tmp)
+	var files sourceTree
+	if reload {
+		if refreshErr := c.refreshQueries(ctx); refreshErr != nil {
+			return refreshErr
+		}
+		files, err = c.serverSources()
+		if err != nil {
+			return err
+		}
+	}
+	build, err := c.compileServer(ctx, filepath.Join(tmp, "a"), addr, worker, reload)
+	if err != nil {
+		return err
+	}
+	build.start()
+	if !reload {
+		return build.wait()
+	}
+	return c.watchServer(ctx, tmp, addr, worker, files, build)
+}
+
+func (c cli) compileServer(ctx context.Context, tmp, addr, worker string, reload bool) (serverBuild, error) {
+	if err := os.MkdirAll(tmp, 0700); err != nil {
+		return serverBuild{}, err
+	}
 	group, stop := context.WithCancel(ctx)
-	defer stop()
 	app, err := c.buildServer(group, filepath.Join(tmp, "app"), ".")
 	if err != nil {
-		return err
+		stop()
+		return serverBuild{}, err
 	}
-	reload := ""
-	if env := c.getenv("GRAIL_ENV"); env == "" || env == "development" {
-		reload = "1"
+	views := ""
+	if reload {
+		views = "1"
 	}
-	app.Env = append(app.Env, "GRAIL_ADDR="+addr, "GRAIL_RELOAD_VIEWS="+reload)
+	app.Env = append(app.Env, "GRAIL_ADDR="+addr, "GRAIL_RELOAD_VIEWS="+views)
+	commands := []*exec.Cmd{app}
 	if worker == "" {
 		app.Stdin = os.Stdin
-		return serveProcess(app)
-	}
-	jobs, err := c.buildServer(group, filepath.Join(tmp, "worker"), worker)
-	if err != nil {
-		return err
-	}
-	// Both builds must succeed before either process can accept work.
-	done := make(chan error, 2)
-	for _, cmd := range []*exec.Cmd{app, jobs} {
-		// Only the CLI receives terminal interrupts. CommandContext
-		// forwards one interrupt to each running child.
-		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-		go func() {
-			err := serveProcess(cmd)
+	} else {
+		jobs, err := c.buildServer(group, filepath.Join(tmp, "worker"), worker)
+		if err != nil {
 			stop()
-			done <- err
-		}()
+			return serverBuild{}, err
+		}
+		commands = append(commands, jobs)
 	}
-	return errors.Join(<-done, <-done)
+	return serverBuild{processes: commands, stop: stop, done: make(chan error, len(commands))}, nil
 }
 
 func (c cli) buildServer(ctx context.Context, path, pkg string) (*exec.Cmd, error) {
+	if runtime.GOOS == "windows" {
+		path += ".exe"
+	}
 	build := exec.CommandContext(ctx, "go", "build", "-o", path, pkg)
 	build.Dir = c.dir
 	build.Env = c.environ()
@@ -115,13 +137,13 @@ func (c cli) buildServer(ctx context.Context, path, pkg string) (*exec.Cmd, erro
 	cmd.Dir = c.dir
 	cmd.Env = c.environ()
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
-	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+
 	cmd.WaitDelay = 15 * time.Second
 	return cmd, nil
 }
 
 func serveProcess(cmd *exec.Cmd) error {
-	err := cmd.Run()
+	err := runChild(cmd)
 	if errors.Is(err, context.Canceled) && (cmd.ProcessState == nil || cmd.ProcessState.Success()) {
 		return nil
 	}

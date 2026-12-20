@@ -128,7 +128,11 @@ binds actions on `ProductsController` and registers their views. Look in
 `web/routes.go` for the resource URL. Run `go test ./web -run '^TestProducts$'`
 to exercise the resource through the router.
 
-Edit `web/views/products/show.html.grail` to change the product page. Shared helpers live in `web/controllers/application_controller.go` and the layout in `web/views/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes. A failed edit leaves the previous page available and prints the diagnostic in the server terminal. Restart after changing Go code. See [development reloads](../../web/README.md#development-reloads) for existing applications and deployment.
+Edit `web/views/products/show.html.grail` to change the product page. Shared helpers live in `web/controllers/application_controller.go` and the layout in `web/views/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes. A failed edit leaves the previous page available and prints the diagnostic in the server terminal. The development server watches application Go files and `queries.sql`. It
+regenerates changed SQL and builds the app and optional worker before
+interrupting the running processes. If generation or compilation fails,
+the previous binaries keep serving. Fix the error and save again. Use
+`bin/grail server --no-reload` to disable automatic reloads. See [development reloads](../../web/README.md#development-reloads) for existing applications and deployment.
 
 Try `bin/grail g scaffold Person email:string` followed by `bin/grail db:migrate`. This adds `/people` at the `// grail:resources` marker in `web/routes.go`. Keep the marker on its own line inside `Routes`. [Nest resources and add endpoints](../../web/README.md#resource-routes) in that file. Grail checks the selected engine against the generated database parameter before writing files and refuses to replace existing resource files. Migration regenerates `domain/records.gen.go` from the database. Keep custom behavior in separate files.
 
