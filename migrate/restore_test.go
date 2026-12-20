@@ -89,7 +89,6 @@ func TestSnapshotConnectionOptions(t *testing.T) {
 
 func TestRestoreBookkeeping(t *testing.T) {
 	t.Parallel()
-	ctx := t.Context()
 	const metadata = "CREATE TABLE grail_metadata(key text PRIMARY KEY,value text NOT NULL);"
 	const versions = "CREATE TABLE schema_migrations(version text PRIMARY KEY); INSERT INTO schema_migrations VALUES "
 	const hook = metadata + `
@@ -105,6 +104,7 @@ func TestRestoreBookkeeping(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			raw, conn := database(t)
+			ctx := t.Context()
 			r := migrate.Runner{URL: raw, Environment: "app's $env$ \\ staging"}
 			path := t.TempDir() + "/schema.sql"
 			load := func(body string) error {

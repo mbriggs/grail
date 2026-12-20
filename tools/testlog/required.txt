@@ -1369,3 +1369,5 @@ github.com/mbriggs/grail/cmd/grail.TestAuthenticationPreflight
 github.com/mbriggs/grail/cmd/grail.TestAuthenticationPublication
 github.com/mbriggs/grail/actioncable.TestStreamChanges
 github.com/mbriggs/grail/actioncable.TestStreamSchedule
+github.com/mbriggs/grail/migrate.TestPostgresMigrationSchedule
+github.com/mbriggs/grail/migrate.TestSQLiteMigrationSchedule

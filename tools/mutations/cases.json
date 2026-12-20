@@ -38,6 +38,8 @@
   ["mailbox/mime.go", "mailbox.TestMIMEPublicLimits", "src.N == 0", "src.N < 0", "partial result"],
   ["migrate/migrate.go", "migrate.TestPostgresMigrationProgress", "if log == nil {", "if true || log == nil {", "missing post-commit progress error"],
   ["migrate/migrate.go", "migrate.TestSQLiteMigrationProgress", "n != len(line)", "n > len(line)", "missing short write"],
+  ["migrate/plan.go", "migrate.TestPostgresMigrationSchedule", "if r.action == redoOne ||", "if r.action == redoOne && !selected.Applied ||", "commits"],
+  ["migrate/plan.go", "migrate.TestSQLiteMigrationSchedule", "if r.action == forward && len(changes) == r.steps {", "if r.action == forward && len(changes) > r.steps {", "commits"],
   ["migrate/sqlite.go", "migrate.TestSQLiteRollbackScope", "OpErr: *result,", "OpErr: nil,", "rollback was hidden by the step error"],
   ["model/issues.go", "model.TestValidationCauses", "if !errtree.Single(err, nil)", "if false && !errtree.Single(err, nil)", "unexpected validation"],
   ["model/issues.go", "model.TestValidationCauses", "return issues.All(), true", "return issues.All(), false", "lost validation"],

@@ -14,6 +14,15 @@ import (
 	"github.com/mbriggs/grail/migrate"
 )
 
+func TestPostgresMigrationSchedule(t *testing.T) {
+	url, db := database(t)
+	r := migrate.Runner{URL: url}
+	must(t, r.Initialize(t.Context()))
+	migrationSchedule(t, r, func(history, mask, writes *int) error {
+		return db.QueryRow(t.Context(), migrationState).Scan(history, mask, writes)
+	})
+}
+
 func TestPostgresMigrationBoundary(t *testing.T) {
 	t.Parallel()
 	const header = "-- copied migration\n---- tern: disable-tx ----\n"

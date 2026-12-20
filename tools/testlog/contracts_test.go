@@ -70,7 +70,7 @@ func TestVerificationContracts(t *testing.T) {
 		"transport leak":  "web actioncable publichttp webpush mailer mailbox",
 		"binary":          "storage/media migrate",
 		"fault":           "internal/sourcefile",
-		"model":           "actioncable cache cable job job/sqlite record",
+		"model":           "actioncable cache cable job job/sqlite migrate record",
 		"fuzz":            "actioncable arel cable cache calendar cmd/grail examples/campfire/imports examples/campfire/opengraph examples/sqlite internal/errtree internal/formkey internal/forwarded internal/keycmp internal/keyring internal/localpath internal/mailid internal/view job mailbox mailer migrate params publichttp record/sqlite recordgen richtext schema/sqlite signed storage web webpush",
 		"formal":          "actioncable cable cache internal/sqlitejob job",
 	} {
@@ -120,12 +120,14 @@ func TestVerificationContracts(t *testing.T) {
 					t.Errorf("%s formal models: found %v, declared %v", pkg, files, declared)
 				}
 			default:
-				owner, name, qualified := strings.Cut(value, ".")
-				if !qualified {
-					owner, name = pkg, value
-				}
-				if !tests[owner+"."+name] || !required.required[testKey{modulePrefix + owner, name}] {
-					t.Errorf("%s %s needs required test %s.%s", pkg, key, owner, name)
+				for entry := range strings.SplitSeq(value, ",") {
+					owner, name, qualified := strings.Cut(entry, ".")
+					if !qualified {
+						owner, name = pkg, entry
+					}
+					if !tests[owner+"."+name] || !required.required[testKey{modulePrefix + owner, name}] {
+						t.Errorf("%s %s needs required test %s.%s", pkg, key, owner, name)
+					}
 				}
 			}
 		}

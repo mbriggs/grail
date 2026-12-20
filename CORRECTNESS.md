@@ -244,13 +244,19 @@ and matches exactly one source location. Run `bin/verify controls` to
 execute them locally. Each control checks the original test,
 then substitutes one source change with `go test -overlay` and requires
 the expected failure message. Replay schedules by setting
-`GRAIL_SIM_SEED` to the value printed by a failing test. The record, cache, cable and job capacity
-models replay shorter schedules to isolate a failing sequence. The lease
-test prints its full trace.
+`GRAIL_SIM_SEED` to the value printed by a failing test and `GRAIL_SIM_RUNS=1`.
+The record, cache, cable, Action Cable, migration and job capacity models
+replay shorter schedules to isolate the same failure. The lease test prints
+its full trace.
 
 The nightly database matrix splits 1,000 seeds for each model across the four
 server versions. Set `GRAIL_SIM_RUNS` to advance through consecutive seeds.
-Record, cable and cache exercise SQLite and PostgreSQL. The
+Record, cable, cache and migrations exercise SQLite and PostgreSQL. The
+[migration model](migrate/schedule_test.go) checks the version set, SQL effects
+and number of committed scripts after every step, including cancellations,
+constraint failures and lost progress writes. The [stream model](actioncable/schedule_test.go)
+holds back acknowledgments while two clients switch, revoke and reconnect.
+The
 [job capacity model](job/capacity_schedule_test.go) checks both engines
 after every enqueue, completion, failure and retry while limits change.
 The lease schedule exercises PostgreSQL.
