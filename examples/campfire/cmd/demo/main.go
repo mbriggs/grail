@@ -76,12 +76,12 @@ func populate(ctx context.Context, users, rooms, messages int, password string) 
 	if err != nil {
 		return err
 	}
-	if err := file.Close(); err != nil {
-		return err
+	if closeErr := file.Close(); closeErr != nil {
+		return closeErr
 	}
 	runner := migrate.Runner{SQLitePath: path, Environment: "development", Sources: []fs.FS{database.Migrations}}
-	if err := runner.Migrate(ctx); err != nil {
-		return err
+	if migrateErr := runner.Migrate(ctx); migrateErr != nil {
+		return migrateErr
 	}
 	db, err := sqlite.Open(ctx, path)
 	if err != nil {

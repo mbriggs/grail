@@ -44,11 +44,11 @@ func TestQuotedFileIdentity(t *testing.T) {
 	}
 	var file string
 	image := Draft{File: upload("image.png", data)}
-	if _, err := image.Publish(ctx, db, 1, 1, func(p Post) ([]byte, error) {
+	if _, publishErr := image.Publish(ctx, db, 1, 1, func(p Post) ([]byte, error) {
 		file = p.FileID
 		return []byte("image"), nil
-	}); err != nil || len(file) != 32 {
-		t.Fatal(file, err)
+	}); publishErr != nil || len(file) != 32 {
+		t.Fatal(file, publishErr)
 	}
 	ref := MessageRef{Viewer: accounts.Viewer{UserID: 2}, Room: 1, ID: 1}
 	token := fileToken(t, db, file)
@@ -71,8 +71,8 @@ func TestQuotedFileIdentity(t *testing.T) {
 		room  int64
 		input string
 	}{{2, body}, {1, strings.Replace(body, token, token+"x", 1)}} {
-		if _, err := (Draft{Body: tc.input}).Publish(ctx, db, tc.room, 1, render); !errors.Is(err, ErrBody) {
-			t.Fatal(tc.room, err)
+		if _, publishErr := (Draft{Body: tc.input}).Publish(ctx, db, tc.room, 1, render); !errors.Is(publishErr, ErrBody) {
+			t.Fatal(tc.room, publishErr)
 		}
 	}
 	live, err := (Draft{Body: body}).Publish(ctx, db, 1, 1, render)
@@ -90,20 +90,20 @@ func TestQuotedFileIdentity(t *testing.T) {
 		t.Fatal(detail, err)
 	}
 	exec("DELETE FROM memberships WHERE user_id=2 AND room_id=1")
-	if _, _, err := ref.Attachment(file).File(ctx, db); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatal(err)
+	if _, _, fileErr := ref.Attachment(file).File(ctx, db); !errors.Is(fileErr, sql.ErrNoRows) {
+		t.Fatal(fileErr)
 	}
-	if _, err := ref.Attachment(file).Preview(ctx, db); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatal(err)
+	if _, previewErr := ref.Attachment(file).Preview(ctx, db); !errors.Is(previewErr, sql.ErrNoRows) {
+		t.Fatal(previewErr)
 	}
 	ref.Viewer.UserID = 1
-	if _, err := ref.Attachment(file).Preview(ctx, db); err != nil {
-		t.Fatal(err)
+	if _, previewErr := ref.Attachment(file).Preview(ctx, db); previewErr != nil {
+		t.Fatal(previewErr)
 	}
 	// A new upload gets a new identity even when only the filename differs.
 	replacement := Draft{File: upload("eclipse.png", data)}
-	if _, err := ref.Update(ctx, db, replacement, render); err != nil {
-		t.Fatal(err)
+	if _, updateErr := ref.Update(ctx, db, replacement, render); updateErr != nil {
+		t.Fatal(updateErr)
 	}
 	current, err := ref.Find(ctx, db)
 	if err != nil || current.Post.FileID == file || !current.Post.HasPreview {

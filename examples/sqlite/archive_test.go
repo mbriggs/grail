@@ -232,15 +232,15 @@ func TestArchiveSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again, err := archives.Save(ctx, f); err != nil || again != sum {
-		t.Fatal(again, err)
+	if again, saveErr := archives.Save(ctx, f); saveErr != nil || again != sum {
+		t.Fatal(again, saveErr)
 	}
 	out := filepath.Join(t.TempDir(), "printer.db")
-	if err := archives.Restore(ctx, sum, out); err != nil {
-		t.Fatal(err)
+	if restoreErr := archives.Restore(ctx, sum, out); restoreErr != nil {
+		t.Fatal(restoreErr)
 	}
-	if err := archives.Restore(ctx, sum, out); !errors.Is(err, os.ErrExist) {
-		t.Fatal(err)
+	if restoreErr := archives.Restore(ctx, sum, out); !errors.Is(restoreErr, os.ErrExist) {
+		t.Fatal(restoreErr)
 	}
 	db, err := sql.Open("sqlite", out)
 	if err != nil {
@@ -248,7 +248,7 @@ func TestArchiveSnapshot(t *testing.T) {
 	}
 	defer db.Close()
 	var n int
-	if err := db.QueryRow("SELECT length(body) FROM documents").Scan(&n); err != nil || n != 6000000 {
+	if err := db.QueryRowContext(t.Context(), "SELECT length(body) FROM documents").Scan(&n); err != nil || n != 6000000 {
 		t.Fatal(n, err)
 	}
 	b.mu.Lock()

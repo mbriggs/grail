@@ -59,8 +59,8 @@ func (o Originals) download(w http.ResponseWriter, r *http.Request) error {
 	if !photoDir.MatchString(photo.BlobKey) || o.Transport == nil {
 		return errInvalidPhoto
 	}
-	if err := downloads.Acquire(ctx, 1); err != nil {
-		return err
+	if acquireErr := downloads.Acquire(ctx, 1); acquireErr != nil {
+		return acquireErr
 	}
 	defer downloads.Release(1)
 	url := o.objectURL(photo.BlobKey)

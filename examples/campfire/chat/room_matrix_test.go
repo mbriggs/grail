@@ -23,7 +23,7 @@ func TestRoomMatrix(t *testing.T) {
 	if _, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("INSERT INTO users(name,email_address,password_digest) VALUES('B','b@example.com','b'),('C','c@example.com','c')"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO users(name,email_address,password_digest) VALUES('B','b@example.com','b'),('C','c@example.com','c')"); err != nil {
 		t.Fatal(err)
 	}
 	run := testcases.Expect(t, 3*7*3*8)
@@ -81,7 +81,7 @@ func checkRoomChange(t *testing.T, db *sql.DB, kind string, start, actor, target
 	_, err := change.Save(t.Context(), db, int64(actor), 1)
 	var got int
 	var gotType string
-	if e := db.QueryRow(`SELECT r.type,coalesce(sum(1<<(user_id-1)),0)
+	if e := db.QueryRowContext(t.Context(), `SELECT r.type,coalesce(sum(1<<(user_id-1)),0)
  FROM rooms r LEFT JOIN memberships m ON r.id=m.room_id WHERE r.id=1 GROUP BY r.id`).Scan(&gotType, &got); e != nil {
 		t.Fatal(e)
 	}

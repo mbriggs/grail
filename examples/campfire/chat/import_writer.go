@@ -95,8 +95,8 @@ func (h history) write(ctx context.Context, room int64, m imports.Message) error
 		if err != nil || first.ID == 0 {
 			return err
 		}
-		if err := h.boost(ctx, tx, first, m.Reactions); err != nil {
-			return err
+		if boostErr := h.boost(ctx, tx, first, m.Reactions); boostErr != nil {
+			return boostErr
 		}
 		_, err = ImportOrigins.Create(ctx, tx, ImportOrigins.KeyColumn.Set(m.Key), ImportOrigins.MessageID.Set(first.ID))
 		return err
@@ -174,23 +174,23 @@ func (h history) body(ctx context.Context, tx *sqlite.Tx, room int64, m imports.
 		if p.ID == "" {
 			return "", imports.ErrUnreadable
 		}
-		id, err := h.person(ctx, tx, p)
-		if err != nil {
-			return "", err
+		id, personErr := h.person(ctx, tx, p)
+		if personErr != nil {
+			return "", personErr
 		}
 		ref := strconv.FormatInt(id, 10)
 		// Keep the signed slot even when Discord hasn't granted membership
 		// yet. Display always resolves visibility against current membership.
 		labels[ref] = "@"
-		token, err := keys.user.Sign(ref, time.Time{})
+		token, personErr := keys.user.Sign(ref, time.Time{})
 		tokens[p.ID] = token
-		return token, err
+		return token, personErr
 	}
 	// Discord can list people even when their names are missing from
 	// the exported text. Import their identities without granting access.
 	for _, p := range m.Mentions {
-		if _, err := sign(p); err != nil {
-			return preparedBody{}, err
+		if _, signErr := sign(p); signErr != nil {
+			return preparedBody{}, signErr
 		}
 	}
 	markup, err := h.plan.Markup(m, sign)
@@ -198,9 +198,9 @@ func (h history) body(ctx context.Context, tx *sqlite.Tx, room int64, m imports.
 		return preparedBody{}, err
 	}
 	if m.ReplyTo != "" {
-		quote, err := importQuote(ctx, tx, room, m.ReplyTo)
-		if err != nil {
-			return preparedBody{}, err
+		quote, importQuoteErr := importQuote(ctx, tx, room, m.ReplyTo)
+		if importQuoteErr != nil {
+			return preparedBody{}, importQuoteErr
 		}
 		markup = quote + markup
 	}

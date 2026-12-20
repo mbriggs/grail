@@ -33,20 +33,20 @@ func TestSessionCredentialFence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if email, err := links.ResetEmail(ctx, db, link); err != nil || email != checked.Email() {
-				t.Fatal("expected a working reset link before the change", err)
+			if email, resetEmailErr := links.ResetEmail(ctx, db, link); resetEmailErr != nil || email != checked.Email() {
+				t.Fatal("expected a working reset link before the change", resetEmailErr)
 			}
-			if _, err := db.ExecContext(ctx, "UPDATE users SET "+change+" WHERE id=2"); err != nil {
-				t.Fatal(err)
+			if _, execErr := db.ExecContext(ctx, "UPDATE users SET "+change+" WHERE id=2"); execErr != nil {
+				t.Fatal(execErr)
 			}
-			if email, err := links.ResetEmail(ctx, db, link); email != "" || !errors.Is(err, signed.ErrInvalid) {
-				t.Fatal("stale link still revealed an address", err)
+			if email, resetEmailErr := links.ResetEmail(ctx, db, link); email != "" || !errors.Is(resetEmailErr, signed.ErrInvalid) {
+				t.Fatal("stale link still revealed an address", resetEmailErr)
 			}
-			if token, err := links.Reset(ctx, db, link, "new password"); token != "" || !errors.Is(err, signed.ErrInvalid) {
-				t.Fatal("accepted a stale reset link", err)
+			if token, resetErr := links.Reset(ctx, db, link, "new password"); token != "" || !errors.Is(resetErr, signed.ErrInvalid) {
+				t.Fatal("accepted a stale reset link", resetErr)
 			}
-			if token, err := startSession(ctx, db, checked, previous); token != "" || !errors.Is(err, ErrUnauthorized) {
-				t.Fatal("accepted stale credentials", err)
+			if token, startSessionErr := startSession(ctx, db, checked, previous); token != "" || !errors.Is(startSessionErr, ErrUnauthorized) {
+				t.Fatal("accepted stale credentials", startSessionErr)
 			}
 			err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 				return changePassword(ctx, db, tx, checked, "stale reset")
@@ -114,13 +114,13 @@ func TestSessionActivity(t *testing.T) {
 				writes++
 				if tc.change == "" {
 					other := WithDevice(t.Context(), "8.8.8.8", "winner")
-					if _, err := currentViewer(other, db, token, due); err != nil {
-						t.Fatal(err)
+					if _, currentViewerErr := currentViewer(other, db, token, due); currentViewerErr != nil {
+						t.Fatal(currentViewerErr)
 					}
 					return
 				}
-				if _, err := db.ExecContext(ctx, tc.change); err != nil {
-					t.Fatal(err)
+				if _, execErr := db.ExecContext(ctx, tc.change); execErr != nil {
+					t.Fatal(execErr)
 				}
 			}}
 			v, err := currentViewer(ctx, race, token, due)
@@ -131,8 +131,8 @@ func TestSessionActivity(t *testing.T) {
 				if !errors.Is(err, ErrUnauthorized) || v != (Viewer{}) {
 					t.Fatal(v, err)
 				}
-				if n, err := Sessions.Where(Sessions.UserAgent.Eq("first")).Count(ctx, db); err != nil || n != 0 {
-					t.Fatal(n, err)
+				if n, countErr := Sessions.Where(Sessions.UserAgent.Eq("first")).Count(ctx, db); countErr != nil || n != 0 {
+					t.Fatal(n, countErr)
 				}
 				return
 			}
@@ -154,14 +154,14 @@ func TestViewerProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	p, err := viewer.Profile(ctx, db)
 	if err != nil || p.Name != "Ada" || p.Email != "ada@example.org" || p.AvatarPath == "" {
 		t.Fatal(p, err)
 	}
-	if _, err := db.Exec("UPDATE users SET status='banned' WHERE id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE users SET status='banned' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
 	if p, err := viewer.Profile(ctx, db); !errors.Is(err, sql.ErrNoRows) || p != (Profile{}) {
@@ -176,7 +176,7 @@ func TestProfilePartialUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`CREATE TRIGGER unrelated BEFORE UPDATE OF name,email_address,password_digest ON users
+	if _, err := db.ExecContext(t.Context(), `CREATE TRIGGER unrelated BEFORE UPDATE OF name,email_address,password_digest ON users
  BEGIN SELECT raise(ABORT,'unrelated column written'); END`); err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +196,7 @@ func TestProfilePartialUpdate(t *testing.T) {
 	if user, err := Users.Find(ctx, db, 1); err != nil || user.Bio != bio || user.Name != "Ada" || user.Email() != "ada@example.org" {
 		t.Fatal("unexpected profile after bio edit", err)
 	}
-	if _, err := db.Exec("DROP TRIGGER unrelated"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER unrelated"); err != nil {
 		t.Fatal(err)
 	}
 	earlier.Name = "Ada Lovelace"
@@ -228,9 +228,9 @@ func TestProfileRotation(t *testing.T) {
 	}
 	// Change the digest after UPDATE RETURNING takes its snapshot. No
 	// other writer can interleave on SQLite, but a trigger can.
-	if _, err := db.Exec(`CREATE TRIGGER replace_digest AFTER UPDATE OF password_digest ON users
- WHEN NEW.password_digest != 'changed' BEGIN UPDATE users SET password_digest='changed' WHERE id=NEW.id; END`); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), `CREATE TRIGGER replace_digest AFTER UPDATE OF password_digest ON users
+ WHEN NEW.password_digest != 'changed' BEGIN UPDATE users SET password_digest='changed' WHERE id=NEW.id; END`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	// Both devices read the same credentials before either starts its write.
 	late, err := Users.Find(ctx, db, 1)
@@ -240,17 +240,17 @@ func TestProfileRotation(t *testing.T) {
 	late.Name = "Stale edit"
 	late.PasswordDigest = "superseded digest"
 	edit := ProfileEdit{Password: "new secret", Challenge: "secret"}
-	if next, err := UpdateProfile(ctx, db, 1, token, edit); next != "" || !errors.Is(err, ErrUnauthorized) {
-		t.Fatal("issued a session for a superseded password", err)
+	if next, updateProfileErr := UpdateProfile(ctx, db, 1, token, edit); next != "" || !errors.Is(updateProfileErr, ErrUnauthorized) {
+		t.Fatal("issued a session for a superseded password", updateProfileErr)
 	}
 	for _, session := range []string{token, other} {
-		if _, err := Resume(ctx, db, session); err != nil {
-			t.Fatal("failed rotation did not roll back", err)
+		if _, resumeErr := Resume(ctx, db, session); resumeErr != nil {
+			t.Fatal("failed rotation did not roll back", resumeErr)
 		}
 	}
-	if _, err := db.Exec(`DROP TRIGGER replace_digest;
- CREATE TRIGGER cable_offline BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'offline'); END`); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), `DROP TRIGGER replace_digest;
+ CREATE TRIGGER cable_offline BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'offline'); END`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	next, err := UpdateProfile(ctx, db, 1, token, edit)
 	if err != nil || failures != 1 {
@@ -291,17 +291,17 @@ func TestSessionSnapshot(t *testing.T) {
 	}
 	check := func(viewer Viewer) {
 		t.Helper()
-		settings, err := viewer.AccountSettings(ctx, db)
-		if err != nil || settings.Admin {
-			t.Error("admin controls", settings.Admin, err)
+		settings, accountSettingsErr := viewer.AccountSettings(ctx, db)
+		if accountSettingsErr != nil || settings.Admin {
+			t.Error("admin controls", settings.Admin, accountSettingsErr)
 		}
-		person, err := viewer.Person(ctx, db, 2)
-		if err != nil || person.Email != "" || person.CanBan || person.CanTransfer {
-			t.Error("privileged profile", person.Email != "", person.CanBan, person.CanTransfer, err)
+		person, accountSettingsErr := viewer.Person(ctx, db, 2)
+		if accountSettingsErr != nil || person.Email != "" || person.CanBan || person.CanTransfer {
+			t.Error("privileged profile", person.Email != "", person.CanBan, person.CanTransfer, accountSettingsErr)
 		}
-		page, err := viewer.People(ctx, db, 1, true)
-		if err != nil || len(page.Members) == 0 {
-			t.Fatal(err)
+		page, accountSettingsErr := viewer.People(ctx, db, 1, true)
+		if accountSettingsErr != nil || len(page.Members) == 0 {
+			t.Fatal(accountSettingsErr)
 		}
 		for _, member := range page.Members {
 			if member.Manage || member.Banned {

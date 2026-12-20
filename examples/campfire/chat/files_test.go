@@ -83,7 +83,7 @@ func TestMessageFileParts(t *testing.T) {
 	d.Limit = 0
 	exec := func(q string) {
 		t.Helper()
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.ExecContext(t.Context(), q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -92,7 +92,7 @@ func TestMessageFileParts(t *testing.T) {
 		t.Fatal("second part accepted")
 	}
 	var n int
-	if err := db.QueryRow("SELECT (SELECT count(*) FROM message_file_parts)+(SELECT count(*) FROM message_files)+(SELECT count(*) FROM messages)").Scan(&n); err != nil || n != 0 {
+	if err := db.QueryRowContext(t.Context(), "SELECT (SELECT count(*) FROM message_file_parts)+(SELECT count(*) FROM message_files)+(SELECT count(*) FROM messages)").Scan(&n); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
 	exec("DROP TRIGGER reject")
@@ -148,8 +148,8 @@ func TestAttachmentEditRollback(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := db.Exec(fault); err != nil {
-				t.Fatal(err)
+			if _, execErr := db.ExecContext(t.Context(), fault); execErr != nil {
+				t.Fatal(execErr)
 			}
 			author := MessageRef{Viewer: accounts.Viewer{UserID: 1}, Room: 1, ID: 1}
 			edit := Draft{Body: "Changed", File: upload("new.txt", []byte("new"))}
@@ -161,7 +161,7 @@ func TestAttachmentEditRollback(t *testing.T) {
 				t.Fatalf("expected injected failure, got %v", err)
 			}
 			var body, name, id, data, indexed string
-			err = db.QueryRow(`SELECT m.body,f.filename,f.file_id,p.data,i.body FROM messages m
+			err = db.QueryRowContext(t.Context(), `SELECT m.body,f.filename,f.file_id,p.data,i.body FROM messages m
  JOIN message_files f ON f.message_id=m.id JOIN message_file_parts p ON p.message_id=m.id
  JOIN main.message_search_index i ON i.rowid=m.id WHERE m.id=1`).Scan(&body, &name, &id, &data, &indexed)
 			if err != nil || body != "Original" || name != "old.txt" || id != before.FileID || data != "old" || indexed != "Original" {
@@ -201,7 +201,7 @@ func TestAttachmentPartReuse(t *testing.T) {
 	}
 	// All replacements share part zero. A delete followed by an insert
 	// would also invalidate this check, even if the final bytes match.
-	if _, err := db.Exec(`
+	if _, err := db.ExecContext(t.Context(), `
 CREATE TRIGGER no_delete BEFORE DELETE ON message_file_parts WHEN old.position=0
 BEGIN SELECT raise(ABORT,'deleted identical part'); END;
 CREATE TRIGGER no_update BEFORE UPDATE ON message_file_parts WHEN old.position=0
@@ -233,7 +233,7 @@ BEGIN SELECT raise(ABORT,'rewrote identical part'); END;`); err != nil {
 	replace(data)
 	replace(data[:partSize])
 	var count int
-	if err := db.QueryRow("SELECT count(*) FROM message_file_parts").Scan(&count); err != nil || count != 1 {
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM message_file_parts").Scan(&count); err != nil || count != 1 {
 		t.Fatal("trailing parts", count, err)
 	}
 }

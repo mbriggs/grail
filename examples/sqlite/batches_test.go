@@ -57,12 +57,12 @@ func TestSQLiteBatchScope(t *testing.T) {
 	ids = nil
 	err = c.Products.For(&inv.Category{ID: 2}).FindInBatches(ctx, db, record.BatchOptions[inv.Product]{Size: 1}, func(page []inv.Product) error {
 		ids = append(ids, page[0].ID)
-		_, err := db.ExecContext(ctx, "delete from placements where product_id=?", page[0].ID)
-		if err != nil {
-			return err
+		_, execErr := db.ExecContext(ctx, "delete from placements where product_id=?", page[0].ID)
+		if execErr != nil {
+			return execErr
 		}
-		_, err = db.ExecContext(ctx, "delete from products where id=?", page[0].ID)
-		return err
+		_, execErr = db.ExecContext(ctx, "delete from products where id=?", page[0].ID)
+		return execErr
 	})
 	if err != nil || !slices.Equal(ids, []int64{1, 2}) {
 		t.Fatal(ids, err)
@@ -111,9 +111,9 @@ func TestWarehouseBatchDelete(t *testing.T) {
 		opts := record.BatchOptions[inv.Warehouse]{Size: 2, UseRanges: ranges, Order: []arel.Order[*inv.Warehouse]{w.Region.Asc(), w.Code.Desc()}, Finish: &inv.Warehouse{Region: "us", Code: "B"}}
 		var counts []int64
 		err = w.Offset(1).InBatches(ctx, db, opts, func(page sqlite.Relation[inv.Warehouse]) error {
-			n, err := page.DeleteAll(ctx, db)
+			n, deleteAllErr := page.DeleteAll(ctx, db)
 			counts = append(counts, n)
-			return err
+			return deleteAllErr
 		})
 		if err != nil || !slices.Equal(counts, []int64{2, 1}) {
 			t.Fatal(ranges, counts, err)
@@ -181,9 +181,9 @@ func TestBatchParameterBudget(t *testing.T) {
 	var counts []int64
 	scope := w.Where(w.Region.Eq("gb")).Offset(1).Limit(16383)
 	err = scope.InBatches(ctx, db, record.BatchOptions[inv.Warehouse]{Size: 20000}, func(page sqlite.Relation[inv.Warehouse]) error {
-		n, err := page.DeleteAll(ctx, db)
+		n, deleteAllErr := page.DeleteAll(ctx, db)
 		counts = append(counts, n)
-		return err
+		return deleteAllErr
 	})
 	if err != nil {
 		t.Fatal(err)

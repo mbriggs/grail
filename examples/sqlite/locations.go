@@ -81,12 +81,12 @@ func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-			product, err := page.load(ctx, tx, id)
-			if err != nil {
-				return err
+			product, loadErr := page.load(ctx, tx, id)
+			if loadErr != nil {
+				return loadErr
 			}
-			if err = page.bind(product, r); err != nil {
-				return err
+			if bindErr := page.bind(product, r); bindErr != nil {
+				return bindErr
 			}
 			return s.saveLocations(ctx, tx, product, page)
 		})
@@ -178,8 +178,8 @@ func (page *locationPage) bind(product inventory.Product, r *http.Request) error
 	}
 	page.Form.AddErrors(issues)
 	if values != nil {
-		version, err := params.Scalar[int64](values["product[lock_version]"])
-		if err != nil {
+		version, scalarErr := params.Scalar[int64](values["product[lock_version]"])
+		if scalarErr != nil {
 			return params.ErrIndexed
 		}
 		if version != page.Version {

@@ -116,21 +116,21 @@ func TestOriginalPublication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := upload.Publish(ctx, bytes.NewReader(samplePNG(t, 33))); !errors.Is(err, errInvalidPhoto) {
-		t.Fatal(err)
+	if _, publishErr := upload.Publish(ctx, bytes.NewReader(samplePNG(t, 33))); !errors.Is(publishErr, errInvalidPhoto) {
+		t.Fatal(publishErr)
 	}
 	if _, puts := store.count(); puts != 0 {
 		t.Fatal("sent invalid bytes")
 	}
 	publish := func() (Published, error) { return upload.Publish(ctx, bytes.NewReader(data)) }
-	if p, err := publish(); err == nil || p.key != "" {
-		t.Fatal("lost reply", p, err)
+	if p, publishErr := publish(); publishErr == nil || p.key != "" {
+		t.Fatal("lost reply", p, publishErr)
 	}
-	if p, err := publish(); !errors.Is(err, errInvalidPhoto) || p.key != "" {
-		t.Fatal("wrong checksum", p, err)
+	if p, publishErr := publish(); !errors.Is(publishErr, errInvalidPhoto) || p.key != "" {
+		t.Fatal("wrong checksum", p, publishErr)
 	}
-	if err := b.Sweep(ctx, time.Now().Add(-time.Hour)); err != nil {
-		t.Fatal(err)
+	if sweepErr := b.Sweep(ctx, time.Now().Add(-time.Hour)); sweepErr != nil {
+		t.Fatal(sweepErr)
 	}
 	photo, err := publish()
 	if err != nil {
@@ -141,18 +141,18 @@ func TestOriginalPublication(t *testing.T) {
 	}
 	var staged bool
 	_, err = sqlite.Transaction(ctx, a.DB, func(tx *sqlite.Tx) (inventory.ProductPhoto, error) {
-		if _, err := tx.ExecContext(ctx, "PRAGMA defer_foreign_keys=ON"); err != nil {
-			return inventory.ProductPhoto{}, err
+		if _, execErr := tx.ExecContext(ctx, "PRAGMA defer_foreign_keys=ON"); execErr != nil {
+			return inventory.ProductPhoto{}, execErr
 		}
-		row, err := photo.Attach(ctx, tx, 999, "tea.png", "Tea")
-		staged = err == nil
-		return row, err
+		row, attachErr := photo.Attach(ctx, tx, 999, "tea.png", "Tea")
+		staged = attachErr == nil
+		return row, attachErr
 	})
 	if !staged || err == nil {
 		t.Fatal("expected deferred commit failure", staged, err)
 	}
-	if found, err := inventory.ProductPhotos.Exists(ctx, b.DB); err != nil || found {
-		t.Fatal(found, err)
+	if found, existsErr := inventory.ProductPhotos.Exists(ctx, b.DB); existsErr != nil || found {
+		t.Fatal(found, existsErr)
 	}
 	attach := func(id int64) (inventory.ProductPhoto, error) {
 		return sqlite.Transaction(ctx, b.DB, func(tx *sqlite.Tx) (inventory.ProductPhoto, error) {
@@ -163,11 +163,11 @@ func TestOriginalPublication(t *testing.T) {
 	if err != nil || row.BlobKey != upload.key || row.Caption != "Tea" {
 		t.Fatal(row, err)
 	}
-	if _, err := attach(2); err == nil {
+	if _, attachErr := attach(2); attachErr == nil {
 		t.Fatal("reservation reused")
 	}
-	if err := a.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {
-		t.Fatal(err)
+	if sweepErr := a.Sweep(ctx, time.Now().Add(time.Hour)); sweepErr != nil {
+		t.Fatal(sweepErr)
 	}
 	token, err := a.Links.SignURL(OriginalLink{row.AccessToken}, time.Now().Add(time.Minute))
 	if err != nil {
@@ -209,9 +209,9 @@ func TestAbandonedOriginal(t *testing.T) {
 	}
 	done := make(chan Published, 1)
 	go func() {
-		p, err := upload.Publish(ctx, bytes.NewReader(data))
-		if err != nil {
-			t.Error(err)
+		p, publishErr := upload.Publish(ctx, bytes.NewReader(data))
+		if publishErr != nil {
+			t.Error(publishErr)
 		}
 		done <- p
 	}()
@@ -283,8 +283,8 @@ end`
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := upload.Publish(t.Context(), bytes.NewReader(append(data, 'x'))); !errors.Is(err, errInvalidPhoto) {
-		t.Fatal(err)
+	if _, publishErr := upload.Publish(t.Context(), bytes.NewReader(append(data, 'x'))); !errors.Is(publishErr, errInvalidPhoto) {
+		t.Fatal(publishErr)
 	}
 	if n, _ := store.count(); n != 0 {
 		t.Fatal(n)

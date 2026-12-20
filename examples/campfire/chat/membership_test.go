@@ -37,7 +37,7 @@ func TestMemberAccountStatus(t *testing.T) {
 func TestRoomMembershipRevision(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
-	if _, err := db.Exec(`INSERT INTO users(name,email_address,password_digest) VALUES('Cal','c@example.org','x');
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO users(name,email_address,password_digest) VALUES('Cal','c@example.org','x');
  UPDATE memberships SET involvement='nothing', unread_at=42 WHERE room_id=1 AND user_id=1`); err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +46,8 @@ func TestRoomMembershipRevision(t *testing.T) {
 		t.Fatal(err)
 	}
 	change := RoomChange{Name: "Private", Type: Closed, Users: []int64{1, 3, 3}}
-	if _, err := change.Save(ctx, db, 1, 1); err != nil {
-		t.Fatal(err)
+	if _, saveErr := change.Save(ctx, db, 1, 1); saveErr != nil {
+		t.Fatal(saveErr)
 	}
 	members, err := Memberships.Where(Memberships.RoomID.Eq(1)).Order(Memberships.UserID.Asc()).All(ctx, db)
 	if err != nil || len(members) != 2 {
@@ -67,7 +67,7 @@ func TestRoomGrantRollback(t *testing.T) {
 	if err := accounts.SetBan(ctx, db, 1, 2, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO users(name,email_address,password_digest) VALUES('Cal','c@example.org','x');
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO users(name,email_address,password_digest) VALUES('Cal','c@example.org','x');
  UPDATE memberships SET involvement='nothing' WHERE room_id=1`); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestLargeRoomMembership(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	const size = 1 << 16
-	if _, err := db.Exec(`WITH RECURSIVE people(id) AS (VALUES(3) UNION ALL SELECT id+1 FROM people WHERE id<?)
+	if _, err := db.ExecContext(t.Context(), `WITH RECURSIVE people(id) AS (VALUES(3) UNION ALL SELECT id+1 FROM people WHERE id<?)
  INSERT INTO users(id,name,email_address,password_digest) SELECT id,'Member',id||'@example.org','x' FROM people`, size); err != nil {
 		t.Fatal(err)
 	}

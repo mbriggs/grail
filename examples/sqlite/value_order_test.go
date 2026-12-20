@@ -28,8 +28,8 @@ func TestInventoryValueOrder(t *testing.T) {
 	if err != nil || !slices.Equal(ids, []int64{3, 2}) {
 		t.Fatal(ids, err)
 	}
-	if n, err := q.Count(ctx, db); err != nil || n != 2 {
-		t.Fatal(n, err)
+	if n, countErr := q.Count(ctx, db); countErr != nil || n != 2 {
+		t.Fatal(n, countErr)
 	}
 	last, err := q.Last(ctx, db)
 	if err != nil || last.ID != 2 {

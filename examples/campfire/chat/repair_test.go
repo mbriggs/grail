@@ -71,8 +71,8 @@ func TestRepairPreviews(t *testing.T) {
 	// Put a damaged original and an interrupted write ahead of the next page.
 	exec := func(query string) {
 		t.Helper()
-		if _, err := db.ExecContext(ctx, query); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(ctx, query); execErr != nil {
+			t.Fatal(execErr)
 		}
 	}
 	exec(`WITH RECURSIVE seq(id) AS (VALUES(2) UNION ALL SELECT id+1 FROM seq WHERE id<104)
@@ -86,19 +86,19 @@ func TestRepairPreviews(t *testing.T) {
  UPDATE message_files SET byte_size=9000000 WHERE message_id=4;
  CREATE TRIGGER interrupt BEFORE UPDATE OF preview ON message_files WHEN NEW.message_id=6
  BEGIN SELECT RAISE(ABORT,'interrupted'); END`)
-	if repaired, skipped, err := RepairPreviews(ctx, db); err == nil || repaired != 1 || skipped != 2 {
-		t.Fatalf("interruption: repaired %d, skipped %d: %v", repaired, skipped, err)
+	if repaired, skipped, repairPreviewsErr := RepairPreviews(ctx, db); repairPreviewsErr == nil || repaired != 1 || skipped != 2 {
+		t.Fatalf("interruption: repaired %d, skipped %d: %v", repaired, skipped, repairPreviewsErr)
 	}
 	exec("DROP TRIGGER interrupt")
 	for _, expected := range []int64{99, 0} {
-		repaired, skipped, err := RepairPreviews(ctx, db)
-		if err != nil || repaired != expected || skipped != 2 {
-			t.Fatalf("resume: repaired %d, skipped %d: %v", repaired, skipped, err)
+		repaired, skipped, repairPreviewsErr := RepairPreviews(ctx, db)
+		if repairPreviewsErr != nil || repaired != expected || skipped != 2 {
+			t.Fatalf("resume: repaired %d, skipped %d: %v", repaired, skipped, repairPreviewsErr)
 		}
 	}
 	ref.ID = 104
-	if got, err := ref.Attachment("").Preview(ctx, db); err != nil || !bytes.Equal(got, want) {
-		t.Fatal("repaired preview differs from upload", err)
+	if got, previewErr := ref.Attachment("").Preview(ctx, db); previewErr != nil || !bytes.Equal(got, want) {
+		t.Fatal("repaired preview differs from upload", previewErr)
 	}
 	old, err := MessageFiles.Find(ctx, db, ref.ID)
 	if err != nil {
@@ -110,8 +110,8 @@ func TestRepairPreviews(t *testing.T) {
 	// An existing poster needs only its PNG header, even without the source.
 	exec(`UPDATE message_files SET preview_width=0,preview_height=0,media_type='video/mp4' WHERE message_id=104;
  DELETE FROM message_file_parts WHERE message_id=104`)
-	if repaired, skipped, err := RepairPreviews(ctx, db); err != nil || repaired != 1 || skipped != 2 {
-		t.Fatalf("measure: repaired %d, skipped %d: %v", repaired, skipped, err)
+	if repaired, skipped, repairPreviewsErr := RepairPreviews(ctx, db); repairPreviewsErr != nil || repaired != 1 || skipped != 2 {
+		t.Fatalf("measure: repaired %d, skipped %d: %v", repaired, skipped, repairPreviewsErr)
 	}
 	detail, err := ref.Find(ctx, db)
 	if err != nil || detail.Post.PreviewWidth != 8 || detail.Post.PreviewHeight != 8 || !detail.Post.Video() {

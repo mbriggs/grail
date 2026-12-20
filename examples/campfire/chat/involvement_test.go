@@ -61,7 +61,7 @@ func TestInvolvementSnapshot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=1; UPDATE rooms SET type='Rooms::Direct'"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1; UPDATE rooms SET type='Rooms::Direct'"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := RoomInvolvement(ctx, db, viewer.UserID, 1); !errors.Is(err, sql.ErrNoRows) {

@@ -36,7 +36,7 @@ func TestBatchedRestock(t *testing.T) {
 	// may survive, even though two successful enqueue events have been observed.
 	_, err = db.Exec(ctx, `ALTER TABLE grail_jobs.pending ADD CONSTRAINT stop_late CHECK ((payload->>'SubscriberID')::bigint < 1002)`)
 	check(t, err)
-	if _, err := input.Save(ctx, db, product.ID); err == nil {
+	if _, saveErr := input.Save(ctx, db, product.ID); saveErr == nil {
 		t.Fatal("expected third page rejection")
 	}
 	if !slices.Equal(sizes, []int{500, 500, 3}) {
@@ -128,21 +128,21 @@ func TestBatchMembership(t *testing.T) {
 	check(t, err)
 	p := inventory.Products
 	for _, ranges := range []bool{false, true} {
-		tx, err := db.Begin(ctx)
-		check(t, err)
+		tx, beginErr := db.Begin(ctx)
+		check(t, beginErr)
 		opts := record.BatchOptions[inventory.Product]{Size: 2, UseRanges: ranges}
 		var counts []int64
-		err = p.Where(p.Name.Eq("tea")).Limit(4).InBatches(ctx, tx, opts, func(page record.Relation[inventory.Product]) error {
+		batchesErr := p.Where(p.Name.Eq("tea")).Limit(4).InBatches(ctx, tx, opts, func(page record.Relation[inventory.Product]) error {
 			if len(counts) == 0 {
-				_, err := tx.Exec(ctx, `INSERT INTO products(id,name,created_at,updated_at) OVERRIDING SYSTEM VALUE
+				_, execErr := tx.Exec(ctx, `INSERT INTO products(id,name,created_at,updated_at) OVERRIDING SYSTEM VALUE
     VALUES(15,'tea',now(),now()),(16,'coffee',now(),now())`)
-				check(t, err)
+				check(t, execErr)
 			}
-			n, err := page.UpdateAll(ctx, tx, p.InventoryCount.Set(7))
+			n, updateAllErr := page.UpdateAll(ctx, tx, p.InventoryCount.Set(7))
 			counts = append(counts, n)
-			return err
+			return updateAllErr
 		})
-		check(t, err)
+		check(t, batchesErr)
 		want := []int64{2, 2}
 		if ranges {
 			want[0]++
@@ -168,9 +168,9 @@ func TestBatchMembership(t *testing.T) {
 	q := p.ForUpdate().SkipLocked()
 	var counts []int64
 	erase := func(page record.Relation[inventory.Product]) error {
-		n, err := page.DeleteAll(ctx, tx)
+		n, deleteAllErr := page.DeleteAll(ctx, tx)
 		counts = append(counts, n)
-		return err
+		return deleteAllErr
 	}
 	if q.InBatches(ctx, tx, record.BatchOptions[inventory.Product]{UseRanges: true}, erase) == nil || len(counts) != 0 {
 		t.Fatal("range over locked rows")
@@ -198,9 +198,9 @@ func TestBatchTupleDelete(t *testing.T) {
 		opts := record.BatchOptions[inventory.Subscriber]{Size: 3, UseRanges: ranges, Order: []record.Order[inventory.Subscriber]{s.ProductID.Asc(), s.Email.Desc()}, Finish: &inventory.Subscriber{ProductID: 3, Email: "2@example.org"}}
 		var counts []int64
 		check(t, s.Offset(1).Limit(5).InBatches(ctx, tx, opts, func(page record.Relation[inventory.Subscriber]) error {
-			n, err := page.DeleteAll(ctx, tx)
+			n, deleteAllErr := page.DeleteAll(ctx, tx)
 			counts = append(counts, n)
-			return err
+			return deleteAllErr
 		}))
 		left, err := s.Order(s.ProductID.Asc(), s.Email.Desc()).All(ctx, tx)
 		check(t, err)
@@ -313,9 +313,9 @@ func TestBatchParameterBudget(t *testing.T) {
 	opts := record.BatchOptions[inventory.Subscriber]{Order: []record.Order[inventory.Subscriber]{s.ProductID.Asc(), s.Email.Desc()}}
 	var counts []int64
 	err = s.Where(s.ProductID.In(ids...)).Offset(1).Limit(7).InBatches(ctx, db, opts, func(page record.Relation[inventory.Subscriber]) error {
-		n, err := page.DeleteAll(ctx, db)
+		n, deleteAllErr := page.DeleteAll(ctx, db)
 		counts = append(counts, n)
-		return err
+		return deleteAllErr
 	})
 	check(t, err)
 	rows, err := s.Order(s.ProductID.Asc(), s.Email.Asc()).All(ctx, db)

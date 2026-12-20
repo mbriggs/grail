@@ -39,8 +39,8 @@ func TestBulkLabelRun(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (Stock{}).Adjust(ctx, db, 1, 10); err != nil {
-		t.Fatal(err)
+	if _, adjustErr := (Stock{}).Adjust(ctx, db, 1, 10); adjustErr != nil {
+		t.Fatal(adjustErr)
 	}
 	var printed []StockChange
 	poll := Labels.Poll(db, func(ctx context.Context, _ int64, v StockChange) error {
@@ -48,9 +48,9 @@ func TestBulkLabelRun(t *testing.T) {
 		return nil
 	})
 	for range 4 {
-		worked, err := poll(ctx)
-		if err != nil {
-			t.Fatal(err)
+		worked, pollErr := poll(ctx)
+		if pollErr != nil {
+			t.Fatal(pollErr)
 		}
 		if !worked {
 			break
@@ -77,39 +77,39 @@ func TestRecurringShelfLabels(t *testing.T) {
 	}
 	start := func() sqlitejob.Scheduler {
 		s := sqlitejob.Scheduler{CatchUp: true, Static: []sqlitejob.Task{task}, Producers: []sqlitejob.ScheduledProducer{ShelfLabels()}}
-		if err := s.Sync(ctx, db); err != nil {
-			t.Fatal(err)
+		if syncErr := s.Sync(ctx, db); syncErr != nil {
+			t.Fatal(syncErr)
 		}
 		return s
 	}
 	s := start()
 	// Two missed days. The first run skips an empty shelf.
 	due := now.Truncate(time.Hour).Add(-36 * time.Hour)
-	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_recurring_tasks SET next_at=?", due.UnixMilli()); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, "UPDATE grail_jobs_recurring_tasks SET next_at=?", due.UnixMilli()); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if n, err := s.Tick(ctx, db); err != nil || n != 0 {
-		t.Fatal(n, err)
+	if n, tickErr := s.Tick(ctx, db); tickErr != nil || n != 0 {
+		t.Fatal(n, tickErr)
 	}
 	stock := Stock{}
-	if _, err := stock.Adjust(ctx, db, 3, 7); err != nil {
-		t.Fatal(err)
+	if _, adjustErr := stock.Adjust(ctx, db, 3, 7); adjustErr != nil {
+		t.Fatal(adjustErr)
 	}
-	if _, err := db.ExecContext(ctx, `CREATE TRIGGER offline BEFORE INSERT ON grail_jobs_pending BEGIN SELECT raise(ABORT,'offline'); END`); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, `CREATE TRIGGER offline BEFORE INSERT ON grail_jobs_pending BEGIN SELECT raise(ABORT,'offline'); END`); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if n, err := s.Tick(ctx, db); err == nil || n != 0 {
-		t.Fatal(n, err)
+	if n, tickErr := s.Tick(ctx, db); tickErr == nil || n != 0 {
+		t.Fatal(n, tickErr)
 	}
-	if _, err := db.ExecContext(ctx, "DROP TRIGGER offline"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, "DROP TRIGGER offline"); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if _, err := stock.Adjust(ctx, db, 3, 2); err != nil {
-		t.Fatal(err)
+	if _, adjustErr := stock.Adjust(ctx, db, 3, 2); adjustErr != nil {
+		t.Fatal(adjustErr)
 	}
 	for _, want := range []int{1, 0} {
-		if n, err := start().Tick(ctx, db); err != nil || n != want {
-			t.Fatal(n, err)
+		if n, tickErr := start().Tick(ctx, db); tickErr != nil || n != want {
+			t.Fatal(n, tickErr)
 		}
 	}
 	var printed StockChange

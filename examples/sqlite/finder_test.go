@@ -146,8 +146,8 @@ func TestFindManyWarehouses(t *testing.T) {
 	}
 	db.binds = nil
 	missing := inv.Warehouses.Key("CA", "a")
-	if rows, err := w.Preload(w.Placements).FindMany(ctx, db, a, missing); !errors.Is(err, sql.ErrNoRows) || rows != nil || len(db.binds) != 1 {
-		t.Fatal(rows, err, db.binds)
+	if missingRows, findErr := w.Preload(w.Placements).FindMany(ctx, db, a, missing); !errors.Is(findErr, sql.ErrNoRows) || missingRows != nil || len(db.binds) != 1 {
+		t.Fatal(missingRows, findErr, db.binds)
 	}
 	rows, err = w.Order(w.Region.Asc(), w.Code.Asc()).Offset(1).Limit(1).FindMany(ctx, db, a, b, c)
 	if err != nil || len(rows) != 1 || rows[0].Region != "CA" || rows[0].Code != "B" {
@@ -215,9 +215,9 @@ func TestGroupedMembership(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 	for _, id := range []int64{1, 2, 3} {
-		hit, err := group.Contains(ctx, db, inv.Product{ID: id})
-		if err != nil || hit != (id == rows[0].ID) {
-			t.Fatal("grouped membership", id, rows[0].ID, hit, err)
+		hit, containsErr := group.Contains(ctx, db, inv.Product{ID: id})
+		if containsErr != nil || hit != (id == rows[0].ID) {
+			t.Fatal("grouped membership", id, rows[0].ID, hit, containsErr)
 		}
 	}
 	categories := c.Join(c.Products.Join("products")).GroupBy(c.ID).Having(arel.Count[*inv.Category]().Gt(1))
@@ -376,7 +376,7 @@ func TestNativeStockRevision(t *testing.T) {
 	if err != nil || len(report) != 1 || report[0].Name != "Green" {
 		t.Fatal(report, err)
 	}
-	if _, err := UpdateStock(ctx, db.DB, report[0], 5); err == nil {
+	if _, updateStockErr := UpdateStock(ctx, db.DB, report[0], 5); updateStockErr == nil {
 		t.Fatal("saved a partial product")
 	}
 	row, err := q.Sole(ctx, db)

@@ -107,8 +107,8 @@ func galleryUpload(t *testing.T, remote bool) {
 	}
 	var grant reservation
 	start := c.request("POST", galleryPath+"/1/uploads", "staff", "application/json", blob, 200)
-	if err := json.Unmarshal(start.Body.Bytes(), &grant); err != nil {
-		t.Fatal(err)
+	if decodeErr := json.Unmarshal(start.Body.Bytes(), &grant); decodeErr != nil {
+		t.Fatal(decodeErr)
 	}
 	preview := galleryPath + "/preview/" + grant.ID
 	figure, err := (galleryItem{galleryRef{Token: "upload:" + grant.ID}, galleryAttrs{"Green", "gallery"}}).markup()
@@ -123,9 +123,9 @@ func galleryUpload(t *testing.T, remote bool) {
 	}
 	rows := func(want int) []inventory.GalleryPhoto {
 		t.Helper()
-		list, err := inventory.GalleryPhotos.Where(inventory.GalleryPhotos.ProductID.Eq(1)).All(ctx, b.DB)
-		if err != nil || len(list) != want {
-			t.Fatal(list, err)
+		list, allErr := inventory.GalleryPhotos.Where(inventory.GalleryPhotos.ProductID.Eq(1)).All(ctx, b.DB)
+		if allErr != nil || len(list) != want {
+			t.Fatal(list, allErr)
 		}
 		return list
 	}
@@ -139,8 +139,8 @@ func galleryUpload(t *testing.T, remote bool) {
 	c.request("GET", preview, "other", "", nil, 404)
 	save("other", "1", body, 422)
 	// Even with matching revisions, a grant is specific to one product.
-	if err := g.Save(ctx, 2, 0, ""); err != nil {
-		t.Fatal(err)
+	if saveErr := g.Save(ctx, 2, 0, ""); saveErr != nil {
+		t.Fatal(saveErr)
 	}
 	cross := url.Values{"version": {"1"}, "gallery": {body}}
 	c.request("POST", "/products/2/gallery", "staff", "application/x-www-form-urlencoded", []byte(cross.Encode()), 422)
@@ -164,16 +164,16 @@ func galleryUpload(t *testing.T, remote bool) {
 		if row.Preview == nil {
 			t.Fatal("no remote thumbnail")
 		}
-		if _, err := b.Files.Stat(row.BlobKey); !errors.Is(err, fs.ErrNotExist) {
-			t.Fatal("local file", err)
+		if _, statErr := b.Files.Stat(row.BlobKey); !errors.Is(statErr, fs.ErrNotExist) {
+			t.Fatal("local file", statErr)
 		}
 		checkRemotePhoto(t, g, store, row, photo, 200)
 	}
 	save("staff", "2", body, 422)
 	save("staff", "1", body, 409)
 	c.request("GET", preview, "staff", "", nil, 404)
-	if err := b.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {
-		t.Fatal(err)
+	if sweepErr := b.Sweep(ctx, time.Now().Add(time.Hour)); sweepErr != nil {
+		t.Fatal(sweepErr)
 	}
 	product, err := inventory.Products.Find(ctx, b.DB, 1)
 	if err != nil || product.LockVersion != 2 || strings.Contains(product.Gallery, grant.ID) {

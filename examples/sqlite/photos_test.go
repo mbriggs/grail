@@ -105,30 +105,30 @@ func TestRailsPhotoOrientation(t *testing.T) {
 	url := a.attach(t, 1, photo)
 	legacy := []string{"256.png", "256-v2.png"}
 	for _, name := range legacy {
-		if err := a.Files.WriteFile(photo.key+"/"+name, samplePNG(t, 256), 0600); err != nil {
-			t.Fatal(err)
+		if writeFileErr := a.Files.WriteFile(photo.key+"/"+name, samplePNG(t, 256), 0600); writeFileErr != nil {
+			t.Fatal(writeFileErr)
 		}
 	}
 	mux := http.NewServeMux()
 	mux.Handle("GET /photos/{token}", b)
 	for range 2 {
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest("GET", url, nil))
-		cfg, err := png.DecodeConfig(w.Body)
-		if err != nil || w.Code != 200 || cfg.Width != 171 || cfg.Height != 256 {
-			t.Fatalf("thumbnail %d: %v %v", w.Code, cfg, err)
+		mux.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", url, nil))
+		cfg, decodeConfigErr := png.DecodeConfig(w.Body)
+		if decodeConfigErr != nil || w.Code != 200 || cfg.Width != 171 || cfg.Height != 256 {
+			t.Fatalf("thumbnail %d: %v %v", w.Code, cfg, decodeConfigErr)
 		}
 	}
-	if err := b.Sweep(t.Context(), time.Now().Add(time.Hour)); err != nil {
-		t.Fatal(err)
+	if sweepErr := b.Sweep(t.Context(), time.Now().Add(time.Hour)); sweepErr != nil {
+		t.Fatal(sweepErr)
 	}
 	for _, name := range legacy {
-		if _, err := a.Files.Stat(photo.key + "/" + name); !errors.Is(err, fs.ErrNotExist) {
-			t.Fatal("legacy preview remains", name, err)
+		if _, statErr := a.Files.Stat(photo.key + "/" + name); !errors.Is(statErr, fs.ErrNotExist) {
+			t.Fatal("legacy preview remains", name, statErr)
 		}
 	}
-	if _, err := a.Files.Stat(photo.key + "/" + photoThumbnail); err != nil {
-		t.Fatal(err)
+	if _, statErr := a.Files.Stat(photo.key + "/" + photoThumbnail); statErr != nil {
+		t.Fatal(statErr)
 	}
 	original, err := b.Files.ReadFile(photo.key + "/original")
 	if err != nil || !bytes.Equal(original, raw) {
@@ -144,7 +144,7 @@ func TestSharedProductPhoto(t *testing.T) {
 	get := func(path string, width int) {
 		t.Helper()
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest("GET", path, nil))
+		mux.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", path, nil))
 		if w.Header().Get("Cache-Control") != "private, no-store" {
 			t.Error("cacheable response")
 		}
@@ -172,7 +172,7 @@ func TestSharedProductPhoto(t *testing.T) {
 	close(start)
 	readers.Wait()
 	prefix := httptest.NewRecorder()
-	req := httptest.NewRequest("GET", tea, nil)
+	req := httptest.NewRequestWithContext(t.Context(), "GET", tea, nil)
 	req.Header.Set("Range", "bytes=0-7")
 	mux.ServeHTTP(prefix, req)
 	if prefix.Code != 206 || prefix.Body.String() != "\x89PNG\r\n\x1a\n" || prefix.Header().Get("Cache-Control") != "private, no-store" {
@@ -240,12 +240,12 @@ func TestPhotoStagingRecovery(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := a.Files.Chtimes(tmp, old, old); err != nil {
-			t.Fatal(err)
+		if chtimesErr := a.Files.Chtimes(tmp, old, old); chtimesErr != nil {
+			t.Fatal(chtimesErr)
 		}
 	}
-	if _, err := inventory.ProductPhotos.Destroy(ctx, a.DB, 1); err != nil {
-		t.Fatal(err)
+	if _, destroyErr := inventory.ProductPhotos.Destroy(ctx, a.DB, 1); destroyErr != nil {
+		t.Fatal(destroyErr)
 	}
 
 	// Pause an identical retry after its first write. Simulate a sweep
@@ -258,18 +258,18 @@ func TestPhotoStagingRecovery(t *testing.T) {
 		defer reader.Close()
 		done <- a.publish(t.Context(), reader, photoUpload{photo.key, storage.DirectUpload{Digest: sha256.Sum256(data)}})
 	}()
-	if _, err := writer.Write(data); err != nil {
-		t.Fatal(err)
+	if _, writeErr := writer.Write(data); writeErr != nil {
+		t.Fatal(writeErr)
 	}
-	if err := a.Files.Chtimes(photo.key, old, old); err != nil {
-		t.Fatal(err)
+	if chtimesErr := a.Files.Chtimes(photo.key, old, old); chtimesErr != nil {
+		t.Fatal(chtimesErr)
 	}
-	if err := b.Sweep(ctx, before); err != nil {
-		t.Fatal(err)
+	if sweepErr := b.Sweep(ctx, before); sweepErr != nil {
+		t.Fatal(sweepErr)
 	}
 	writer.Close()
-	if err := <-done; err != nil {
-		t.Fatal(err)
+	if doneErr := <-done; doneErr != nil {
+		t.Fatal(doneErr)
 	}
 	files, err := fs.ReadDir(b.Files.FS(), photo.key)
 	if err != nil || len(files) != 2 || files[0].Name() != photoThumbnail || files[1].Name() != "original" {
@@ -309,37 +309,37 @@ func TestPhotoCleanup(t *testing.T) {
 		t.Fatal(entries, err)
 	}
 	for _, entry := range entries {
-		if _, err := a.Files.Stat(entry.Name() + "/original"); !errors.Is(err, fs.ErrNotExist) {
-			t.Fatal("published failed upload", err)
+		if _, statErr := a.Files.Stat(entry.Name() + "/original"); !errors.Is(statErr, fs.ErrNotExist) {
+			t.Fatal("published failed upload", statErr)
 		}
 	}
 	abandoned := a.upload(t, 32)
 	rolledBack := b.upload(t, 16)
 	abort := errors.New("abort product edit")
 	_, err = sqlite.Transaction(ctx, a.DB, func(tx *sqlite.Tx) (inventory.ProductPhoto, error) {
-		row, err := a.Attach(ctx, tx, 1, rolledBack)
-		if err != nil {
-			return row, err
+		row, attachErr := a.Attach(ctx, tx, 1, rolledBack)
+		if attachErr != nil {
+			return row, attachErr
 		}
-		if n, err := inventory.ProductPhotos.Count(ctx, b.DB); err != nil || n != 0 {
-			t.Fatalf("dirty read %d %v", n, err)
+		if n, countErr := inventory.ProductPhotos.Count(ctx, b.DB); countErr != nil || n != 0 {
+			t.Fatalf("dirty read %d %v", n, countErr)
 		}
 		return row, abort
 	})
 	if !errors.Is(err, abort) {
 		t.Fatal(err)
 	}
-	if err := b.Sweep(ctx, time.Now().Add(-time.Hour)); err != nil {
-		t.Fatal(err)
+	if sweepErr := b.Sweep(ctx, time.Now().Add(-time.Hour)); sweepErr != nil {
+		t.Fatal(sweepErr)
 	}
-	if entries, err := fs.ReadDir(a.Files.FS(), "."); err != nil || len(entries) != 5 {
-		t.Fatal(entries, err)
+	if entries, readDirErr := fs.ReadDir(a.Files.FS(), "."); readDirErr != nil || len(entries) != 5 {
+		t.Fatal(entries, readDirErr)
 	}
-	if err := a.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {
-		t.Fatal(err)
+	if sweepErr := a.Sweep(ctx, time.Now().Add(time.Hour)); sweepErr != nil {
+		t.Fatal(sweepErr)
 	}
-	if entries, err := fs.ReadDir(a.Files.FS(), "."); err != nil || len(entries) != 0 {
-		t.Fatal(entries, err)
+	if entries, readDirErr := fs.ReadDir(a.Files.FS(), "."); readDirErr != nil || len(entries) != 0 {
+		t.Fatal(entries, readDirErr)
 	}
 	_, err = sqlite.Transaction(ctx, b.DB, func(tx *sqlite.Tx) (inventory.ProductPhoto, error) { return b.Attach(ctx, tx, 1, abandoned) })
 	if !errors.Is(err, fs.ErrNotExist) {
@@ -387,7 +387,7 @@ func BenchmarkProductPhoto(b *testing.B) {
 	mux.Handle("GET /photos/{token}", reader)
 	photo := a.upload(b, 512)
 	url := a.attach(b, 1, photo)
-	request := httptest.NewRequest("GET", url, nil)
+	request := httptest.NewRequestWithContext(b.Context(), "GET", url, nil)
 	serve := func(b *testing.B) {
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, request)
@@ -524,8 +524,8 @@ func TestPhotoPurgeDuringDetach(t *testing.T) {
 		if step.rollback && err != abort || !step.rollback && err != nil {
 			t.Fatal(step, err)
 		}
-		if err := b.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {
-			t.Fatal(err)
+		if sweepErr := b.Sweep(ctx, time.Now().Add(time.Hour)); sweepErr != nil {
+			t.Fatal(sweepErr)
 		}
 		_, err = a.Files.Stat(photo.key + "/original")
 		if step.keep && err != nil || !step.keep && !errors.Is(err, fs.ErrNotExist) {

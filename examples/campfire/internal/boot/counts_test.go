@@ -22,10 +22,10 @@ const roomSeed = `
 func checkCounts(t *testing.T, db *sql.DB) {
 	t.Helper()
 	var bad, triggers int
-	if err := db.QueryRow(`SELECT count(*) FROM rooms WHERE messages_count<>(SELECT count(*) FROM messages WHERE room_id=rooms.id)`).Scan(&bad); err != nil {
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM rooms WHERE messages_count<>(SELECT count(*) FROM messages WHERE room_id=rooms.id)`).Scan(&bad); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRow(`SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('count_message','move_message','uncount_message')`).Scan(&triggers); err != nil {
+	if err := db.QueryRowContext(t.Context(), `SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('count_message','move_message','uncount_message')`).Scan(&triggers); err != nil {
 		t.Fatal(err)
 	}
 	if bad != 0 || triggers != 3 {
@@ -72,16 +72,16 @@ func TestCountRecovery(t *testing.T) {
 	}
 	defer db.Close()
 	checkCounts(t, db)
-	if _, err := db.Exec(`DROP TRIGGER count_message;
- INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'c','c',3)`); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), `DROP TRIGGER count_message;
+ INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'c','c',3)`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	t.Chdir(t.TempDir())
-	if err := os.MkdirAll("db/migrate", 0755); err != nil {
-		t.Fatal(err)
+	if mkdirAllErr := os.MkdirAll("db/migrate", 0755); mkdirAllErr != nil {
+		t.Fatal(mkdirAllErr)
 	}
-	if _, err := migrate.Create("db/migrate", "pending_at_boot", "SELECT 1;", "SELECT 1;"); err != nil {
-		t.Fatal(err)
+	if _, createErr := migrate.Create("db/migrate", "pending_at_boot", "SELECT 1;", "SELECT 1;"); createErr != nil {
+		t.Fatal(createErr)
 	}
 	// A migration in an unrelated working directory must not affect boot.
 	other, err := Database(ctx)
@@ -90,7 +90,7 @@ func TestCountRecovery(t *testing.T) {
 	}
 	defer other.Close()
 	checkCounts(t, other)
-	if _, err := db.Exec("UPDATE messages SET room_id=2 WHERE id=1; DELETE FROM messages WHERE id=2"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE messages SET room_id=2 WHERE id=1; DELETE FROM messages WHERE id=2"); err != nil {
 		t.Fatal(err)
 	}
 	checkCounts(t, other)
@@ -121,7 +121,7 @@ func TestCountRepairTransaction(t *testing.T) {
 		t.Fatal("missed injected recount failure")
 	}
 	var retained int
-	if err := db.QueryRow("SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('count_message','move_message','uncount_message')").Scan(&retained); err != nil || retained != 3 {
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM sqlite_schema WHERE type='trigger' AND name IN ('count_message','move_message','uncount_message')").Scan(&retained); err != nil || retained != 3 {
 		t.Fatal("partially dropped triggers", retained, err)
 	}
 	exec(`DROP TRIGGER reject_recount;
@@ -179,7 +179,7 @@ func TestSQLiteEnvironmentAtBoot(t *testing.T) {
 			t.Fatal(err)
 		}
 		var file string
-		err = db.QueryRow("SELECT file FROM pragma_database_list WHERE name='main'").Scan(&file)
+		err = db.QueryRowContext(t.Context(), "SELECT file FROM pragma_database_list WHERE name='main'").Scan(&file)
 		db.Close()
 		if err != nil || filepath.Base(file) != tc.want+".sqlite3" {
 			t.Errorf("env %q path %q opened %q, want %s.sqlite3: %v", tc.env, tc.override, file, tc.want, err)

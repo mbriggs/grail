@@ -239,8 +239,8 @@ func (change RoomChange) write(ctx context.Context, tx *sqlite.Tx, user, id int6
 	var err error
 	if id == 0 {
 		if change.Type != Direct {
-			if err := accounts.CheckRoomCreation(ctx, tx, user); err != nil {
-				return Room{}, err
+			if checkRoomCreationErr := accounts.CheckRoomCreation(ctx, tx, user); checkRoomCreationErr != nil {
+				return Room{}, checkRoomCreationErr
 			}
 		}
 		room, err = Rooms.Create(ctx, tx, Rooms.Type.Set(change.Type), Rooms.Name.Set(change.Name), Rooms.CreatorID.Set(user), Rooms.UpdatedAt.Set(time.Now().UnixMicro()))

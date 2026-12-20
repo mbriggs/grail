@@ -32,17 +32,17 @@ func TestStockSnapshotLag(t *testing.T) {
 	snapshot := func() *sql.DB {
 		t.Helper()
 		file := filepath.Join(t.TempDir(), "printer.db")
-		if err := sqlite.Backup(ctx, exporter, file); err != nil {
-			t.Fatal(err)
+		if backupErr := sqlite.Backup(ctx, exporter, file); backupErr != nil {
+			t.Fatal(backupErr)
 		}
 		u := url.URL{Scheme: "file", Path: filepath.ToSlash(file), RawQuery: "mode=ro"}
-		db, err := sql.Open("sqlite", u.String())
-		if err != nil {
-			t.Fatal(err)
+		db, openErr := sql.Open("sqlite", u.String())
+		if openErr != nil {
+			t.Fatal(openErr)
 		}
 		t.Cleanup(func() {
-			if err := db.Close(); err != nil {
-				t.Error(err)
+			if closeErr := db.Close(); closeErr != nil {
+				t.Error(closeErr)
 			}
 		})
 		return db
@@ -53,15 +53,15 @@ func TestStockSnapshotLag(t *testing.T) {
 	}
 	read := func(db *sql.DB, count, revision int64) inventory.Product {
 		t.Helper()
-		row, err := inventory.Products.Find(ctx, db, original.ID)
-		if err != nil {
-			t.Fatal(err)
+		row, findErr := inventory.Products.Find(ctx, db, original.ID)
+		if findErr != nil {
+			t.Fatal(findErr)
 		}
 		var jobs, messages int64
-		err = db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM grail_jobs_pending),
+		countErr := db.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM grail_jobs_pending),
  (SELECT count(*) FROM grail_cable_messages)`).Scan(&jobs, &messages)
-		if err != nil || row.InventoryCount != count || row.LockVersion != revision || jobs != revision || messages != revision {
-			t.Fatalf("stock %d revision %d jobs %d messages %d: %v", row.InventoryCount, row.LockVersion, jobs, messages, err)
+		if countErr != nil || row.InventoryCount != count || row.LockVersion != revision || jobs != revision || messages != revision {
+			t.Fatalf("stock %d revision %d jobs %d messages %d: %v", row.InventoryCount, row.LockVersion, jobs, messages, countErr)
 		}
 		return row
 	}
@@ -69,9 +69,9 @@ func TestStockSnapshotLag(t *testing.T) {
 	stock := Stock{LabelAt: &time.Time{}}
 	abort := errors.New("cancel shipment")
 	_, err = sqlite.Transaction(ctx, writer, func(tx *sqlite.Tx) (inventory.Product, error) {
-		row, err := stock.Update(ctx, tx, original, 7)
-		if err != nil {
-			return row, err
+		row, updateErr := stock.Update(ctx, tx, original, 7)
+		if updateErr != nil {
+			return row, updateErr
 		}
 		old = snapshot()
 		read(old, 0, 0)

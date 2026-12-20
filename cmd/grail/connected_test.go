@@ -85,10 +85,10 @@ func connectedPackages(t *testing.T, sqlite bool) {
 	if sqlite {
 		path := filepath.Join(t.TempDir(), "roster.db")
 		env["GRAIL_SQLITE_PATH"] = path
-		db, err := sqlitefile.Open(path, false)
-		must(err)
+		db, openErr := sqlitefile.Open(path, false)
+		must(openErr)
 		defer db.Close()
-		execute = func(sql string) { _, err := db.ExecContext(ctx, sql); must(err) }
+		execute = func(sql string) { _, opErr := db.ExecContext(ctx, sql); must(opErr) }
 		// Only the parent declares NOCASE. Its comparison governs the FK.
 		channels := strings.Replace(channelSchema, "citext", "text COLLATE NOCASE", 1)
 		channels = strings.ReplaceAll(channels, "citext", "text")
@@ -97,7 +97,7 @@ func connectedPackages(t *testing.T, sqlite bool) {
 	} else {
 		db := testdb.Postgres(t)
 		env["DATABASE_URL"] = db.Config().ConnString()
-		execute = func(sql string) { _, err := db.Exec(ctx, sql); must(err) }
+		execute = func(sql string) { _, execErr := db.Exec(ctx, sql); must(execErr) }
 		execute(rosterPostgres)
 	}
 	execute(rosterSeed)
@@ -137,8 +137,8 @@ func connectedPackages(t *testing.T, sqlite bool) {
 			cmd.Dir, cmd.Env = app.dir, app.environ()
 			return cmd.CombinedOutput()
 		}
-		if out, err := run(); err != nil || !bytes.Contains(out, []byte("--- PASS: TestRoster ")) || bytes.Contains(out, []byte("--- SKIP:")) {
-			t.Fatalf("split=%t: %v\n%s", split, err, out)
+		if out, runErr := run(); runErr != nil || !bytes.Contains(out, []byte("--- PASS: TestRoster ")) || bytes.Contains(out, []byte("--- SKIP:")) {
+			t.Fatalf("split=%t: %v\n%s", split, runErr, out)
 		}
 		write("roster_test.go", append(src, []byte("\nvar _ = rooms.Rooms.Memberships.For(&"+owner+".User{})\n")...))
 		out, err := run()

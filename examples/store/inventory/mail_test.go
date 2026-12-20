@@ -39,8 +39,8 @@ func enqueueRestockMail(t *testing.T, db *pgxpool.Pool, name, recipient string) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Subscribe(ctx, db, p.ID, recipient); err != nil {
-		t.Fatal(err)
+	if subscribeErr := Subscribe(ctx, db, p.ID, recipient); subscribeErr != nil {
+		t.Fatal(subscribeErr)
 	}
 	sub, err := Products.Subscribers.For(&p).First(ctx, db)
 	if err != nil {
@@ -109,9 +109,9 @@ func TestRestockMail(t *testing.T) {
 	}
 	work := func(want bool, cause error) {
 		t.Helper()
-		worked, err := m.DeliverOne(ctx, db)
-		if worked != want || !errors.Is(err, cause) {
-			t.Fatalf("worked %v error %v", worked, err)
+		worked, deliverOneErr := m.DeliverOne(ctx, db)
+		if worked != want || !errors.Is(deliverOneErr, cause) {
+			t.Fatalf("worked %v error %v", worked, deliverOneErr)
 		}
 	}
 	checkBody := func(token string) delivery {
@@ -138,9 +138,9 @@ func TestRestockMail(t *testing.T) {
 	// Rollback must release both the job and the duplicate marker.
 	abort := errors.New("abort delivery")
 	err = record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
-		applied, err := mailbox.Receive(ctx, tx, []byte(inbound(first)))
-		if err != nil || !applied {
-			return fmt.Errorf("first delivery %v: %w", applied, err)
+		applied, receiveErr := mailbox.Receive(ctx, tx, []byte(inbound(first)))
+		if receiveErr != nil || !applied {
+			return fmt.Errorf("first delivery %v: %w", applied, receiveErr)
 		}
 		return abort
 	})
@@ -154,8 +154,8 @@ func TestRestockMail(t *testing.T) {
 	results := make(chan result, 2)
 	for range 2 {
 		go func() {
-			applied, err := mailbox.Receive(ctx, db, []byte(inbound(first)))
-			results <- result{applied, err}
+			applied, receiveErr := mailbox.Receive(ctx, db, []byte(inbound(first)))
+			results <- result{applied, receiveErr}
 		}()
 	}
 	a, b := <-results, <-results
@@ -165,19 +165,19 @@ func TestRestockMail(t *testing.T) {
 	// A handler failure must restore the subscriber, then retry the same receipt.
 	router := mailbox.Router{Attempts: 2, Wait: job.Fixed(time.Hour, 0)}
 	worked, err := router.ProcessOne(ctx, db, func(ctx context.Context, tx pgx.Tx, msg *mail.Message) error {
-		if err := m.routeStop(ctx, tx, msg); err != nil {
-			return err
+		if routeStopErr := m.routeStop(ctx, tx, msg); routeStopErr != nil {
+			return routeStopErr
 		}
 		return abort
 	})
 	if !worked || !errors.Is(err, abort) {
 		t.Fatal(worked, err)
 	}
-	if worked, err := router.ProcessOne(ctx, db, m.routeStop); worked || err != nil {
-		t.Fatal("early delivery", worked, err)
+	if worked, processOneErr := router.ProcessOne(ctx, db, m.routeStop); worked || processOneErr != nil {
+		t.Fatal("early delivery", worked, processOneErr)
 	}
-	if exists, err := Subscribers.Where(Subscribers.Token.Eq(first)).Exists(ctx, db); err != nil || !exists {
-		t.Fatal("subscription lost during retry", exists, err)
+	if exists, existsErr := Subscribers.Where(Subscribers.Token.Eq(first)).Exists(ctx, db); existsErr != nil || !exists {
+		t.Fatal("subscription lost during retry", exists, existsErr)
 	}
 	// Advance only the delayed reply. The failed outbound delivery is also pending.
 	tag, err := db.Exec(ctx, `UPDATE grail_jobs.pending SET available_at=clock_timestamp()
@@ -397,9 +397,9 @@ func TestRestockAcknowledgement(t *testing.T) {
 			var accepted []string
 			m := RestockMailer{Origin: "https://store.example.org", From: "alerts@example.org"}
 			m.Send = func(_ context.Context, wire []byte) error {
-				msg, err := mail.ReadMessage(bytes.NewReader(wire))
-				if err != nil {
-					return err
+				msg, readMessageErr := mail.ReadMessage(bytes.NewReader(wire))
+				if readMessageErr != nil {
+					return readMessageErr
 				}
 				accepted = append(accepted, msg.Header.Get("Message-ID"))
 				return nil
@@ -409,8 +409,8 @@ func TestRestockAcknowledgement(t *testing.T) {
 			if !worked || err == nil || len(accepted) != 1 || accepted[0] == "" {
 				t.Fatal(worked, err, accepted)
 			}
-			if worked, err := m.DeliverOne(ctx, db); worked || err != nil {
-				t.Fatal("early retry", worked, err)
+			if worked, deliverOneErr := m.DeliverOne(ctx, db); worked || deliverOneErr != nil {
+				t.Fatal("early retry", worked, deliverOneErr)
 			}
 
 			// Advance only the original lease. The accepted DELETE left no job.
@@ -556,21 +556,21 @@ func TestRestockSubjectFallback(t *testing.T) {
 		}
 		// Each worker claims one notification from the same restock.
 		for _, email := range []string{"ada@example.org", "grace@example.org"} {
-			if err := Subscribe(ctx, db, p.ID, email); err != nil {
-				t.Fatal(err)
+			if subscribeErr := Subscribe(ctx, db, p.ID, email); subscribeErr != nil {
+				t.Fatal(subscribeErr)
 			}
 		}
 		input.InventoryCount = 1
-		if _, err := input.Save(ctx, db, p.ID); err != nil {
-			t.Fatal(err)
+		if _, saveErr := input.Save(ctx, db, p.ID); saveErr != nil {
+			t.Fatal(saveErr)
 		}
 		var wire []byte
 		m := RestockMailer{From: "alerts@example.org", Origin: "https://store.example.org", Send: func(_ context.Context, data []byte) error {
 			wire = data
 			return nil
 		}}
-		if worked, err := m.DeliverOne(ctx, db); err != nil || !worked {
-			t.Fatalf("delivery worked=%v err=%v", worked, err)
+		if worked, deliverOneErr := m.DeliverOne(ctx, db); deliverOneErr != nil || !worked {
+			t.Fatalf("delivery worked=%v err=%v", worked, deliverOneErr)
 		}
 		msg, err := mail.ReadMessage(bytes.NewReader(wire))
 		if err != nil {
@@ -584,8 +584,8 @@ func TestRestockSubjectFallback(t *testing.T) {
 		if err != nil || !strings.Contains(html, name) {
 			t.Fatal(html, err)
 		}
-		if worked, err := DeliverRestock(ctx, db); err != nil || !worked {
-			t.Fatalf("capture worked=%v err=%v", worked, err)
+		if worked, deliverRestockErr := DeliverRestock(ctx, db); deliverRestockErr != nil || !worked {
+			t.Fatalf("capture worked=%v err=%v", worked, deliverRestockErr)
 		}
 		captured, err := deliveries.All(ctx, db)
 		if err != nil || len(captured) != i+1 || captured[i].Subject != want {

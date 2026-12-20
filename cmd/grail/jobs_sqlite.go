@@ -199,9 +199,9 @@ func sqliteMaintenance(ctx context.Context, db *sql.DB, args []string, enc *json
 		return err
 	}
 	if args[0] == "jobs:batches" {
-		page, err := sqlitejob.Batches(ctx, db, opts.before, 100)
-		if err != nil {
-			return err
+		page, batchesErr := sqlitejob.Batches(ctx, db, opts.before, 100)
+		if batchesErr != nil {
+			return batchesErr
 		}
 		return json.MarshalEncode(enc, page)
 	}

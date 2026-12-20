@@ -21,7 +21,7 @@ func TestMessageReachability(t *testing.T) {
 	db, _ := presenceDB(t)
 	exec := func(q string) {
 		t.Helper()
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.ExecContext(t.Context(), q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -83,8 +83,8 @@ func TestMessageReachability(t *testing.T) {
 	matches, err := SearchMessages(ctx, db, 1, "match", "")
 	check(History{}, matches, err, []int64{5}, nil)
 	checkRoomCursors(t, db, 1, 1, []int64{1, 3, 5})
-	if _, err := ref.Destroy(ctx, db, renderRemoval); err != nil {
-		t.Fatal(err)
+	if _, destroyErr := ref.Destroy(ctx, db, renderRemoval); destroyErr != nil {
+		t.Fatal(destroyErr)
 	}
 	checkRoomCursors(t, db, 1, 1, []int64{3, 5})
 	h := History{Viewer: 1, Room: 1, Around: []int64{1}}
@@ -123,7 +123,7 @@ func checkRoomCursors(t *testing.T, db *sql.DB, room, anchor int64, all []int64)
 
 func TestHistoryCursorReads(t *testing.T) {
 	db, _ := presenceDB(t)
-	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
  VALUES(1,1,'one','a',1),(1,1,'two','b',1),(1,1,'three','c',1)`); err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestMessageWriteDuringRemoval(t *testing.T) {
 		for _, outcome := range []string{"commit", "rollback"} {
 			t.Run(op+"/"+outcome, func(t *testing.T) {
 				db, _ := presenceDB(t)
-				if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,2,'before','a',1);
+				if _, err := db.ExecContext(t.Context(), `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,2,'before','a',1);
  INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
 					t.Fatal(err)
@@ -171,27 +171,27 @@ func TestMessageWriteDuringRemoval(t *testing.T) {
 					t.Fatal(err)
 				}
 				defer tx.Rollback()
-				if _, err := tx.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=2"); err != nil {
-					t.Fatal(err)
+				if _, execErr := tx.ExecContext(t.Context(), "DELETE FROM memberships WHERE room_id=1 AND user_id=2"); execErr != nil {
+					t.Fatal(execErr)
 				}
 
 				// WAL readers still see permission while the removal is pending.
 				ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 2}}
-				if allowed, err := ref.CanEdit(ctx, writer); err != nil || !allowed {
-					t.Fatal(allowed, err)
+				if allowed, canEditErr := ref.CanEdit(ctx, writer); canEditErr != nil || !allowed {
+					t.Fatal(allowed, canEditErr)
 				}
 				calls()
 				done := make(chan error, 1)
 				go func() {
 					draft := Draft{Body: "changed"}
 					render := func(Post) ([]byte, error) { return []byte("changed"), nil }
-					var err error
+					var writeErr error
 					if op == "post" {
-						_, err = draft.Publish(ctx, writer, 1, 2, render)
+						_, writeErr = draft.Publish(ctx, writer, 1, 2, render)
 					} else {
-						_, err = ref.Update(ctx, writer, draft, render)
+						_, writeErr = ref.Update(ctx, writer, draft, render)
 					}
-					done <- err
+					done <- writeErr
 				}()
 				// The counter advances on entry to the driver, before BEGIN IMMEDIATE returns.
 				for calls() == 0 {
@@ -221,7 +221,7 @@ func TestMessageWriteDuringRemoval(t *testing.T) {
 					rows, unread, jobs, events int
 				}
 				var got state
-				err = db.QueryRow(`SELECT body, (SELECT count(*) FROM messages),
+				err = db.QueryRowContext(t.Context(), `SELECT body, (SELECT count(*) FROM messages),
  (SELECT count(unread_at) FROM memberships),
  (SELECT count(*) FROM grail_jobs_pending),
  (SELECT count(*) FROM grail_cable_messages)

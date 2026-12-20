@@ -119,8 +119,8 @@ func (c cli) needsInitialization(ctx context.Context, r migrate.Runner) (bool, e
 	conn, err := connectDatabase(ctx, r.URL)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "3D000" {
-		if err := c.database(ctx, r, "db:create"); err != nil {
-			return false, err
+		if databaseErr := c.database(ctx, r, "db:create"); databaseErr != nil {
+			return false, databaseErr
 		}
 		conn, err = connectDatabase(ctx, r.URL)
 	}
@@ -141,18 +141,18 @@ func (c cli) prepare(ctx context.Context, r migrate.Runner, schema string) error
 		return err
 	}
 	if fresh {
-		if err := loadSchemaIfPresent(ctx, r, schema); err != nil {
-			return err
+		if loadSchemaIfPresentErr := loadSchemaIfPresent(ctx, r, schema); loadSchemaIfPresentErr != nil {
+			return loadSchemaIfPresentErr
 		}
 	}
-	if err := r.Migrate(ctx); err != nil {
-		return err
+	if migrateErr := r.Migrate(ctx); migrateErr != nil {
+		return migrateErr
 	}
 	if !fresh {
 		return nil
 	}
-	if err := r.Initialize(ctx); err != nil {
-		return err
+	if initializeErr := r.Initialize(ctx); initializeErr != nil {
+		return initializeErr
 	}
 	exists, err := fileExists(c.path("db/seeds.sql"))
 	if err != nil || !exists {

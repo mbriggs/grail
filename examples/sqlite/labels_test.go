@@ -41,8 +41,8 @@ func TestProductLabels(t *testing.T) {
 	if err != nil || string(first) != "<strong>Tea &amp; Biscuits</strong> (3 in stock)" {
 		t.Fatal(string(first), err)
 	}
-	if err := labels.DB.Close(); err != nil {
-		t.Fatal(err)
+	if closeErr := labels.DB.Close(); closeErr != nil {
+		t.Fatal(closeErr)
 	}
 	labels, err = OpenLabels(ctx, path)
 	if err != nil {
@@ -50,26 +50,26 @@ func TestProductLabels(t *testing.T) {
 	}
 	defer labels.DB.Close()
 	typed := cache.Typed(labels, cache.Text[string]{})
-	if cached, hit, err := typed.WithVersion("0").Get(ctx, "1"); err != nil || !hit || cached != string(first) {
-		t.Fatal(cached, hit, err)
+	if cached, hit, getErr := typed.WithVersion("0").Get(ctx, "1"); getErr != nil || !hit || cached != string(first) {
+		t.Fatal(cached, hit, getErr)
 	}
 	// Evict the label by FIFO age while its TTL is still live. Rendering
 	// the same revision must repopulate it from the committed snapshot.
-	if _, err := labels.DB.ExecContext(ctx, "UPDATE grail_cache_entries SET created_at=0"); err != nil {
-		t.Fatal(err)
+	if _, execErr := labels.DB.ExecContext(ctx, "UPDATE grail_cache_entries SET created_at=0"); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if n, err := labels.Prune(ctx, cache.Limits{MaxAge: time.Hour}, 1); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, pruneErr := labels.Prune(ctx, cache.Limits{MaxAge: time.Hour}, 1); pruneErr != nil || n != 1 {
+		t.Fatal(n, pruneErr)
 	}
-	if rendered, err := ProductLabel(ctx, labels, product); err != nil || !bytes.Equal(rendered, first) {
-		t.Fatal(string(rendered), err)
+	if rendered, productLabelErr := ProductLabel(ctx, labels, product); productLabelErr != nil || !bytes.Equal(rendered, first) {
+		t.Fatal(string(rendered), productLabelErr)
 	}
 	// A damaged cache entry must not be mistaken for rendered markup.
-	if err := labels.WithVersion("0").Set(ctx, "1", []byte("<broken>"), 0); err != nil {
-		t.Fatal(err)
+	if setErr := labels.WithVersion("0").Set(ctx, "1", []byte("<broken>"), 0); setErr != nil {
+		t.Fatal(setErr)
 	}
-	if repaired, err := ProductLabel(ctx, labels, product); err != nil || string(repaired) != string(first) {
-		t.Fatal(string(repaired), err)
+	if repaired, productLabelErr := ProductLabel(ctx, labels, product); productLabelErr != nil || string(repaired) != string(first) {
+		t.Fatal(string(repaired), productLabelErr)
 	}
 	input.InventoryCount = 5
 	edited, err := input.Update(ctx, shop, product)
@@ -207,8 +207,8 @@ func checkImportedLabel(t *testing.T, encoded string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := view.WithVersion("0").Import(ctx, "1", entry, nil); !ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, importErr := view.WithVersion("0").Import(ctx, "1", entry, nil); !ok || importErr != nil {
+		t.Fatal(ok, importErr)
 	}
 	loads := 0
 	ctx = cache.WithObserver(ctx, func(_ context.Context, e cache.Event) {
@@ -216,8 +216,8 @@ func checkImportedLabel(t *testing.T, encoded string) {
 			loads++
 		}
 	})
-	if got, err := ProductLabel(ctx, labels, product); err != nil || string(got) != "<strong>Tea</strong> (3 in stock)" || loads != 0 {
-		t.Fatal(string(got), err, loads)
+	if got, productLabelErr := ProductLabel(ctx, labels, product); productLabelErr != nil || string(got) != "<strong>Tea</strong> (3 in stock)" || loads != 0 {
+		t.Fatal(string(got), productLabelErr, loads)
 	}
 	input.InventoryCount = 7
 	edited, err := input.Update(ctx, shop, product)
@@ -247,12 +247,12 @@ func TestBusyProductLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer writer.DB.Close()
-	if _, err := labels.DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
-		t.Fatal(err)
+	if _, execErr := labels.DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	old := inventory.Product{ID: 7, Name: "Coffee", InventoryCount: 2}
-	if _, err := ProductLabel(ctx, labels, old); err != nil {
-		t.Fatal(err)
+	if _, productLabelErr := ProductLabel(ctx, labels, old); productLabelErr != nil {
+		t.Fatal(productLabelErr)
 	}
 	tx, err := writer.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -311,8 +311,8 @@ func TestConcurrentBusyLabels(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer stores[i].DB.Close()
-		if _, err := stores[i].DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
-			t.Fatal(err)
+		if _, execErr := stores[i].DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); execErr != nil {
+			t.Fatal(execErr)
 		}
 	}
 	tx, err := writer.DB.BeginTx(ctx, nil)

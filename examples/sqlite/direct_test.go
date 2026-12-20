@@ -43,8 +43,8 @@ func TestBrowserDirectPhoto(t *testing.T) {
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	if out, err := exec.CommandContext(ctx, "node", "testdata/photo.mjs", server.URL, base64.StdEncoding.EncodeToString(samplePNG(t, 512))).CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
+	if out, combinedOutputErr := exec.CommandContext(ctx, "node", "testdata/photo.mjs", server.URL, base64.StdEncoding.EncodeToString(samplePNG(t, 512))).CombinedOutput(); combinedOutputErr != nil {
+		t.Fatalf("%v\n%s", combinedOutputErr, out)
 	}
 	product, err := inventory.Products.Find(ctx, reader.DB, 1)
 	if err != nil || product.Name != "Green tea" || product.LockVersion != 4 {

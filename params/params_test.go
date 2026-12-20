@@ -25,7 +25,7 @@ const count = model.Field[request, int16]("count")
 const active = model.Field[request, bool]("active")
 
 func TestPolicy(t *testing.T) {
-	req := httptest.NewRequest("POST", "/?request[name]=query", strings.NewReader("request[name]=body&request[active]=0&request[count]=32767&item[name]=alt"))
+	req := httptest.NewRequestWithContext(t.Context(), "POST", "/?request[name]=query", strings.NewReader("request[name]=body&request[active]=0&request[count]=32767&item[name]=alt"))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	if err := req.ParseForm(); err != nil {
 		t.Fatal(err)

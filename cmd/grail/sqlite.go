@@ -21,18 +21,18 @@ func (c cli) prepareSQLite(ctx context.Context, r migrate.Runner, snapshot strin
 		return err
 	}
 	if fresh {
-		if err := loadSchemaIfPresent(ctx, r, snapshot); err != nil {
-			return err
+		if loadSchemaIfPresentErr := loadSchemaIfPresent(ctx, r, snapshot); loadSchemaIfPresentErr != nil {
+			return loadSchemaIfPresentErr
 		}
 	}
-	if err := r.Migrate(ctx); err != nil {
-		return err
+	if migrateErr := r.Migrate(ctx); migrateErr != nil {
+		return migrateErr
 	}
 	if !fresh {
 		return nil
 	}
-	if err := r.Initialize(ctx); err != nil {
-		return err
+	if initializeErr := r.Initialize(ctx); initializeErr != nil {
+		return initializeErr
 	}
 	exists, err := fileExists(c.path("db/seeds.sql"))
 	if err != nil || !exists {

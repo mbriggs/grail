@@ -76,12 +76,12 @@ func TestNewAppTidyEnvironment(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "grail-invalid-tidy-option") {
 		t.Fatalf("tidy ignored GOFLAGS: %v", err)
 	}
-	if files, err := os.ReadDir(app.dir); err != nil || len(files) != 0 {
-		t.Fatalf("failed generation left %v: %v", files, err)
+	if files, readDirErr := os.ReadDir(app.dir); readDirErr != nil || len(files) != 0 {
+		t.Fatalf("failed generation left %v: %v", files, readDirErr)
 	}
 	delete(app.env, "GOFLAGS")
-	if err := app.run(t.Context(), []string{"new", "shop"}); err != nil {
-		t.Fatal(err)
+	if runErr := app.run(t.Context(), []string{"new", "shop"}); runErr != nil {
+		t.Fatal(runErr)
 	}
 	mod, err := os.ReadFile(app.path("shop/go.mod"))
 	if err != nil || !strings.HasPrefix(string(mod), "module shop\n") {

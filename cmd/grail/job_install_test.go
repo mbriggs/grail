@@ -65,11 +65,11 @@ func TestQueueInstall(t *testing.T) {
 			const q job.Queue[string] = "welcome"
 			var first, local string
 			if path == "upgrade" {
-				files, err := os.ReadDir(dir)
-				check(err)
+				files, readDirErr := os.ReadDir(dir)
+				check(readDirErr)
 				first = filepath.Join(dir, files[0].Name())
-				original, err := os.ReadFile(first)
-				check(err)
+				original, readDirErr := os.ReadFile(first)
+				check(readDirErr)
 				local = "-- local customization\n" + string(original)
 				check(os.WriteFile(first, []byte(local), 0644))
 			}
@@ -81,8 +81,8 @@ func TestQueueInstall(t *testing.T) {
 				upgrade := fstest.MapFS{next: {Data: []byte(`ALTER TABLE grail_jobs.pending ADD COLUMN dispatch_note text;
 ---- create above / drop below ----
 ALTER TABLE grail_jobs.pending DROP COLUMN dispatch_note;`)}}
-				_, err := migrate.Copy(dir, "job", upgrade)
-				check(err)
+				_, copyErr := migrate.Copy(dir, "job", upgrade)
+				check(copyErr)
 				scripts = append(scripts, next)
 				checkLockedUpgrade(t, db, app, check)
 				for _, command := range []string{"db:migrate", "db:rollback", "db:migrate"} {

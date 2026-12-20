@@ -37,14 +37,14 @@ func TestQueuedImport(t *testing.T) {
 	if _, err := StartImport(ctx, db, 2, file); !errors.Is(err, accounts.ErrForbidden) {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("CREATE TRIGGER stop_queue BEFORE INSERT ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'no queue'); END"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "CREATE TRIGGER stop_queue BEFORE INSERT ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'no queue'); END"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := StartImport(ctx, db, 1, file); err == nil || !strings.Contains(err.Error(), "no queue") {
 		t.Fatal(err)
 	}
 	checkHistory(t, db, map[string]int{"import_runs": 0, "import_parts": 0})
-	if _, err := db.Exec("DROP TRIGGER stop_queue"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER stop_queue"); err != nil {
 		t.Fatal(err)
 	}
 	db.SetMaxOpenConns(2)
@@ -87,12 +87,12 @@ func TestStalledImport(t *testing.T) {
 	}
 	stale := func() {
 		t.Helper()
-		if _, err := db.Exec("UPDATE import_runs SET updated_at=0 WHERE id=?", id); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(t.Context(), "UPDATE import_runs SET updated_at=0 WHERE id=?", id); execErr != nil {
+			t.Fatal(execErr)
 		}
-		r, err := ImportProgress(ctx, db, id)
-		if err != nil || r.Failure != "stalled" {
-			t.Fatal(r, err)
+		r, importProgressErr := ImportProgress(ctx, db, id)
+		if importProgressErr != nil || r.Failure != "stalled" {
+			t.Fatal(r, importProgressErr)
 		}
 	}
 	stale()
@@ -100,27 +100,27 @@ func TestStalledImport(t *testing.T) {
 	if err != nil || first.Attempt != 1 {
 		t.Fatal(first, err)
 	}
-	if duplicate, err := claimImport(ctx, db, id, 2); err != nil || duplicate.ID != 0 {
-		t.Fatal(duplicate, err)
+	if duplicate, claimImportErr := claimImport(ctx, db, id, 2); claimImportErr != nil || duplicate.ID != 0 {
+		t.Fatal(duplicate, claimImportErr)
 	}
 	stale()
-	if err := first.progress(ctx, db); !errors.Is(err, errSuperseded) {
-		t.Fatal(err)
+	if progressErr := first.progress(ctx, db); !errors.Is(progressErr, errSuperseded) {
+		t.Fatal(progressErr)
 	}
 	const refreshes = "grail_cable_messages WHERE topic='imports'"
-	if _, err := db.Exec("CREATE TRIGGER stop_retry BEFORE INSERT ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'no retry'); END"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "CREATE TRIGGER stop_retry BEFORE INSERT ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'no retry'); END"); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if _, err := RetryImport(ctx, db, 1, id); err == nil || !strings.Contains(err.Error(), "no retry") {
-		t.Fatal(err)
+	if _, retryImportErr := RetryImport(ctx, db, 1, id); retryImportErr == nil || !strings.Contains(retryImportErr.Error(), "no retry") {
+		t.Fatal(retryImportErr)
 	}
 	checkHistory(t, db, map[string]int{refreshes: 0, "import_runs WHERE status='processing' AND updated_at=0": 1, "grail_jobs_pending": 1})
-	if _, err := db.Exec("DROP TRIGGER stop_retry"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "DROP TRIGGER stop_retry"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	for range 2 {
-		if got, err := RetryImport(ctx, db, 1, id); err != nil || got != id {
-			t.Fatal(got, err)
+		if got, retryImportErr := RetryImport(ctx, db, 1, id); retryImportErr != nil || got != id {
+			t.Fatal(got, retryImportErr)
 		}
 	}
 	checkHistory(t, db, map[string]int{"grail_jobs_pending": 2, refreshes: 1})
@@ -185,8 +185,8 @@ func TestImportFailures(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := run.finish(ctx, db, tc.cause); err != tc.want {
-			t.Fatal(err)
+		if finishErr := run.finish(ctx, db, tc.cause); finishErr != tc.want {
+			t.Fatal(finishErr)
 		}
 		r, err := ImportProgress(ctx, db, id)
 		if err != nil || r.Status != "failed" || r.Failure != tc.reason {
@@ -236,15 +236,15 @@ func TestImportTakeover(t *testing.T) {
 	if err != nil || first.JobID != 42 {
 		t.Fatal(first, err)
 	}
-	if duplicate, err := claimImport(ctx, db, id, 43); err != nil || duplicate.ID != 0 {
-		t.Fatal("another job took the live import", duplicate, err)
+	if duplicate, claimImportErr := claimImport(ctx, db, id, 43); claimImportErr != nil || duplicate.ID != 0 {
+		t.Fatal("another job took the live import", duplicate, claimImportErr)
 	}
 	next, err := claimImport(ctx, db, id, 42)
 	if err != nil || next.Attempt != first.Attempt+1 {
 		t.Fatal("redelivery did not acquire the import", next, err)
 	}
-	if err := first.progress(ctx, db); !errors.Is(err, errSuperseded) {
-		t.Fatal("previous worker still owns the import", err)
+	if progressErr := first.progress(ctx, db); !errors.Is(progressErr, errSuperseded) {
+		t.Fatal("previous worker still owns the import", progressErr)
 	}
 	dsn, err := sqlitefile.ApplicationDSN(testdb.SQLitePath(t, db), false)
 	if err != nil {
@@ -255,8 +255,8 @@ func TestImportTakeover(t *testing.T) {
 		return errors.Join(err, lost)
 	}})
 	defer worker.Close()
-	if err := first.finish(ctx, worker, errSuperseded); err != nil {
-		t.Errorf("a cleanly superseded write needs no further transaction: %v", err)
+	if finishErr := first.finish(ctx, worker, errSuperseded); finishErr != nil {
+		t.Errorf("a cleanly superseded write needs no further transaction: %v", finishErr)
 	}
 	err = first.finish(ctx, worker, nil)
 	failure, failed := errors.AsType[*sqlite.RollbackError](err)
@@ -284,7 +284,7 @@ func TestImportRedelivery(t *testing.T) {
 	if _, err := StartImport(ctx, db, 1, importArchive(t)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`CREATE TRIGGER interrupt BEFORE DELETE ON import_parts
+	if _, err := db.ExecContext(t.Context(), `CREATE TRIGGER interrupt BEFORE DELETE ON import_parts
  BEGIN SELECT RAISE(ABORT,'lost completion'); END`); err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +293,7 @@ func TestImportRedelivery(t *testing.T) {
 		t.Fatalf("expected failed completion, worked=%v err=%v", ok, err)
 	}
 	checkHistory(t, db, map[string]int{"import_runs WHERE status='processing' AND attempt=1": 1, "import_parts": 1, "messages": 5})
-	if _, err := db.Exec(`DROP TRIGGER interrupt;
+	if _, err := db.ExecContext(t.Context(), `DROP TRIGGER interrupt;
  CREATE TRIGGER interrupt BEFORE DELETE ON grail_jobs_pending BEGIN SELECT RAISE(ABORT,'lost ack'); END;
  UPDATE grail_jobs_pending SET available_at=0 WHERE queue='campfire.import'`); err != nil {
 		t.Fatal(err)
@@ -302,7 +302,7 @@ func TestImportRedelivery(t *testing.T) {
 		t.Fatal(ok, err)
 	}
 	checkHistory(t, db, map[string]int{"import_runs WHERE status='completed' AND attempt=2": 1, "import_parts": 0, "messages": 5, "grail_jobs_pending": 1})
-	if _, err := db.Exec(`DROP TRIGGER interrupt;
+	if _, err := db.ExecContext(t.Context(), `DROP TRIGGER interrupt;
  UPDATE grail_jobs_pending SET available_at=0 WHERE queue='campfire.import'`); err != nil {
 		t.Fatal(err)
 	}
@@ -341,7 +341,7 @@ func TestImportStorageFailure(t *testing.T) {
 				t.Fatal(err)
 			}
 			var data []byte
-			if err := db.QueryRow("DELETE FROM import_parts WHERE position=? RETURNING data", pos).Scan(&data); err != nil {
+			if err := db.QueryRowContext(t.Context(), "DELETE FROM import_parts WHERE position=? RETURNING data", pos).Scan(&data); err != nil {
 				t.Fatal(err)
 			}
 			poll := ImportJobs(db, 3*partSize)
@@ -349,7 +349,7 @@ func TestImportStorageFailure(t *testing.T) {
 				t.Fatal(ok, err)
 			}
 			checkHistory(t, db, map[string]int{"import_runs WHERE failure='crashed'": 1, "messages": 0, "import_parts": 2})
-			if _, err := db.Exec("INSERT INTO import_parts VALUES(?,?,?)", id, pos, data); err != nil {
+			if _, err := db.ExecContext(t.Context(), "INSERT INTO import_parts VALUES(?,?,?)", id, pos, data); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := RetryImport(ctx, db, 1, id); err != nil {

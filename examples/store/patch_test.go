@@ -23,7 +23,7 @@ func TestProductPatch(t *testing.T) {
 	const path = "/api/products/1"
 	submit := func(media, body, token, accept string, status int) *httptest.ResponseRecorder {
 		t.Helper()
-		r := httptest.NewRequest("PATCH", path, strings.NewReader(body))
+		r := httptest.NewRequestWithContext(t.Context(), "PATCH", path, strings.NewReader(body))
 		r.ContentLength = -1 // Exercise the streaming body limit.
 		r.Header.Set("Content-Type", media)
 		if accept != "" {

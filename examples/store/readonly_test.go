@@ -25,29 +25,29 @@ func TestReadOnlyCatalog(t *testing.T) {
 	// write a savepoint and check the outer reader remains usable.
 	opts := pgx.TxOptions{AccessMode: pgx.ReadOnly}
 	row, err := record.TransactionTx(ctx, db, opts, func(tx pgx.Tx) (inventory.Product, error) {
-		item, err := p.Preload(p.Subscribers).Sole(ctx, tx)
-		if err != nil || item.Subscribers == nil || item.ID != tea.ID {
-			t.Fatal(item, err)
+		item, soleErr := p.Preload(p.Subscribers).Sole(ctx, tx)
+		if soleErr != nil || item.Subscribers == nil || item.ID != tea.ID {
+			t.Fatal(item, soleErr)
 		}
 		item.Name = "Coffee"
 		for name, write := range map[string]func(pgx.Tx) error{
 			"save": func(child pgx.Tx) error {
-				_, err := p.Save(ctx, child, *item)
-				return err
+				_, saveErr := p.Save(ctx, child, *item)
+				return saveErr
 			},
 			"destroy": func(child pgx.Tx) error {
-				_, err := p.Destroy(ctx, child, item.ID, item.LockVersion)
-				return err
+				_, destroyErr := p.Destroy(ctx, child, item.ID, item.LockVersion)
+				return destroyErr
 			},
 			"bulk": func(child pgx.Tx) error {
-				_, err := p.Where(p.ID.Eq(item.ID)).UpdateAll(ctx, child, p.Name.Set(item.Name))
-				return err
+				_, updateAllErr := p.Where(p.ID.Eq(item.ID)).UpdateAll(ctx, child, p.Name.Set(item.Name))
+				return updateAllErr
 			},
 		} {
-			err := record.TransactionFunc(ctx, tx, write)
+			transactionFuncErr := record.TransactionFunc(ctx, tx, write)
 			var pg *pgconn.PgError
-			if !errors.As(err, &pg) || pg.Code != "25006" {
-				t.Fatalf("%s: %v", name, err)
+			if !errors.As(transactionFuncErr, &pg) || pg.Code != "25006" {
+				t.Fatalf("%s: %v", name, transactionFuncErr)
 			}
 		}
 		w := httptest.NewRecorder()

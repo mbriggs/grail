@@ -20,7 +20,7 @@ import (
 func TestCableRetention(t *testing.T) {
 	db := testdb.SQLite(t, database.Migrations)
 	ctx := t.Context()
-	_, err := db.Exec(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<501)
+	_, err := db.ExecContext(t.Context(), `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<501)
  INSERT INTO grail_cable_messages SELECT 'typing',n,x'01',unixepoch()-90000 FROM seq ORDER BY n`)
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +36,7 @@ func TestCableRetention(t *testing.T) {
 			t.Fatal(worked, err)
 		}
 		var count int
-		if err := db.QueryRow("SELECT count(*) FROM grail_cable_messages").Scan(&count); err != nil || count != want {
+		if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM grail_cable_messages").Scan(&count); err != nil || count != want {
 			t.Fatalf("remaining %d, want %d: %v", count, want, err)
 		}
 	}
@@ -175,7 +175,7 @@ func TestControlRetention(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Exec("UPDATE sessions SET expires_at=?", time.Now().Unix()+120); err != nil {
+		if _, err := db.ExecContext(t.Context(), "UPDATE sessions SET expires_at=?", time.Now().Unix()+120); err != nil {
 			t.Fatal(err)
 		}
 		enter := func(token string) chat.Visit {
@@ -189,7 +189,7 @@ func TestControlRetention(t *testing.T) {
 		for range 501 {
 			enter(token)
 		}
-		if _, err := db.Exec(`INSERT INTO sessions(user_id,token_digest,expires_at) VALUES(1,?,?)`, accounts.TokenDigest("other"), time.Now().Unix()+180); err != nil {
+		if _, err := db.ExecContext(t.Context(), `INSERT INTO sessions(user_id,token_digest,expires_at) VALUES(1,?,?)`, accounts.TokenDigest("other"), time.Now().Unix()+180); err != nil {
 			t.Fatal(err)
 		}
 		paused, absent := enter("other"), enter("other")
@@ -229,7 +229,7 @@ func TestControlRetention(t *testing.T) {
 func TestIdleTrimSchedule(t *testing.T) {
 	db := testdb.SQLite(t, database.Migrations)
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec("PRAGMA query_only=ON"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "PRAGMA query_only=ON"); err != nil {
 		t.Fatal(err)
 	}
 	if worked, err := trimCable(db)(t.Context()); worked || err != nil {

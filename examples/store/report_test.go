@@ -23,8 +23,8 @@ func TestDailyProductReport(t *testing.T) {
 	start := time.Date(2025, 11, 2, 0, 0, 0, 0, zone)
 	p := inv.Products
 	for _, hours := range []int{-1, 0, 24, 25, 26} {
-		_, err := inv.Products.Create(ctx, db, p.Name.Set("Tea"), p.CreatedAt.Set(start.Add(time.Duration(hours)*time.Hour)))
-		check(t, err)
+		_, createErr := inv.Products.Create(ctx, db, p.Name.Set("Tea"), p.CreatedAt.Set(start.Add(time.Duration(hours)*time.Hour)))
+		check(t, createErr)
 	}
 	type report struct {
 		Start  calendar.ZonedTime
@@ -125,9 +125,9 @@ func checkInventoryReviews(t *testing.T, spec string, runs []string) {
 			t.Fatalf("review %d: %d enqueues, tasks %v", i, n, tasks)
 		}
 		worked, err := reviews.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, threshold int32) error {
-			total, err := p.Where(p.InventoryCount.Lt(threshold)).Count(ctx, tx)
+			total, countErr := p.Where(p.InventoryCount.Lt(threshold)).Count(ctx, tx)
 			totals = append(totals, total)
-			return err
+			return countErr
 		})
 		check(t, err)
 		if !worked {
@@ -156,20 +156,21 @@ func TestRetrospectiveReport(t *testing.T) {
 	p := inv.Products
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		for _, stamp := range []time.Time{first, first.Add(time.Hour), end} {
-			if _, err := p.Create(ctx, tx, p.Name.Set("Tea"), p.CreatedAt.Set(stamp)); err != nil {
-				return err
+			if _, createErr := p.Create(ctx, tx, p.Name.Set("Tea"), p.CreatedAt.Set(stamp)); createErr != nil {
+				return createErr
 			}
 		}
 		return reports.Enqueue(ctx, tx, window{calendar.ZonedTime{Time: end}, calendar.Months(2)})
 	}))
 	var count int64
 	worked, err := reports.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, w window) error {
-		start, err := w.Lookback.Ago(w.End.Time)
-		if err != nil {
-			return err
+		start, agoErr := w.Lookback.Ago(w.End.Time)
+		if agoErr != nil {
+			return agoErr
 		}
-		count, err = p.Where(p.CreatedAt.Gte(start), p.CreatedAt.Lt(w.End.Time)).Count(ctx, tx)
-		return err
+		var countErr error
+		count, countErr = p.Where(p.CreatedAt.Gte(start), p.CreatedAt.Lt(w.End.Time)).Count(ctx, tx)
+		return countErr
 	})
 	check(t, err)
 	if !worked || count != 1 {

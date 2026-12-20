@@ -40,8 +40,8 @@ func (input Registration) create(ctx context.Context, tx *sqlite.Tx, address, di
 		return User{}, err
 	}
 	if input.Avatar != nil {
-		if _, err := Avatars.Create(ctx, tx, Avatars.UserID.Set(user.ID), Avatars.Data.Set(input.Avatar)); err != nil {
-			return User{}, err
+		if _, createErr := Avatars.Create(ctx, tx, Avatars.UserID.Set(user.ID), Avatars.Data.Set(input.Avatar)); createErr != nil {
+			return User{}, createErr
 		}
 	}
 	err = joinOpenRooms(ctx, tx, user.ID)
@@ -66,11 +66,11 @@ func SetUp(ctx context.Context, db *sql.DB, input Registration) (string, error) 
 		}
 		var secret [32]byte
 		rand.Read(secret[:])
-		if _, err := MentionKeys.Create(ctx, tx, MentionKeys.AccountID.Set(id), MentionKeys.Secret.Set(secret[:])); err != nil {
-			return "", err
+		if _, createErr := MentionKeys.Create(ctx, tx, MentionKeys.AccountID.Set(id), MentionKeys.Secret.Set(secret[:])); createErr != nil {
+			return "", createErr
 		}
-		if _, err := Invitations.Create(ctx, tx, Invitations.AccountID.Set(id), Invitations.Code.Set(joinCode())); err != nil {
-			return "", err
+		if _, createErr := Invitations.Create(ctx, tx, Invitations.AccountID.Set(id), Invitations.Code.Set(joinCode())); createErr != nil {
+			return "", createErr
 		}
 		user, err := input.create(ctx, tx, address, digest, "administrator")
 		if err != nil {

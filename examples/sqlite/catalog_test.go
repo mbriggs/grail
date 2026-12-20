@@ -86,33 +86,33 @@ func TestGeneratedProduct(t *testing.T) {
 	defer db.Close()
 	// Exercise the same package selection and framework table exclusions as db:generate.
 	cmd := exec.CommandContext(ctx, "go", "run", "../../cmd/grail", "db:generate", "--check", "--sqlite", path)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v: %s", err, out)
+	if out, combinedOutputErr := cmd.CombinedOutput(); combinedOutputErr != nil {
+		t.Fatalf("%v: %s", combinedOutputErr, out)
 	}
 	p := inventory.Products
 	for _, name := range []string{"Tea", "Mug", "Beans"} {
-		if _, err := inventory.Products.Create(ctx, db, p.Name.Set(name), p.InventoryCount.Set(3)); err != nil {
-			t.Fatal(err)
+		if _, createErr := inventory.Products.Create(ctx, db, p.Name.Set(name), p.InventoryCount.Set(3)); createErr != nil {
+			t.Fatal(createErr)
 		}
 	}
-	if n, err := p.Where(p.Name.Glob("[MT]*")).Count(ctx, db); err != nil || n != 2 {
-		t.Fatal(n, err)
+	if n, countErr := p.Where(p.Name.Glob("[MT]*")).Count(ctx, db); countErr != nil || n != 2 {
+		t.Fatal(n, countErr)
 	}
 	rows, err := p.Where(p.InventoryCount.Gt(0)).Order(p.Name.Asc()).Offset(1).All(ctx, db)
 	if err != nil || len(rows) != 2 || rows[0].Name != "Mug" {
 		t.Fatal(rows, err)
 	}
-	if _, err := p.Limit(0).First(ctx, db); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatal(err)
+	if _, firstErr := p.Limit(0).First(ctx, db); !errors.Is(firstErr, sql.ErrNoRows) {
+		t.Fatal(firstErr)
 	}
-	if ok, err := p.Offset(3).Exists(ctx, db); err != nil || ok {
-		t.Fatal(ok, err)
+	if ok, existsErr := p.Offset(3).Exists(ctx, db); existsErr != nil || ok {
+		t.Fatal(ok, existsErr)
 	}
-	if n, err := p.Limit(2).Count(ctx, db); err != nil || n != 2 {
-		t.Fatal(n, err)
+	if n, countErr := p.Limit(2).Count(ctx, db); countErr != nil || n != 2 {
+		t.Fatal(n, countErr)
 	}
-	if _, err := db.ExecContext(ctx, "ALTER TABLE products ADD COLUMN details TEXT"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, "ALTER TABLE products ADD COLUMN details TEXT"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	updated, err := inventory.Products.Touch(ctx, db, rows[0].ID, 0)
 	if err != nil || updated.LockVersion != 1 {
@@ -133,8 +133,8 @@ func TestSQLiteSchemaSnapshot(t *testing.T) {
 	defer migratedDB.Close()
 
 	dumpedPath := filepath.Join(dir, "dumped.sql")
-	if err := (migrate.Runner{SQLitePath: migratedPath}).Dump(ctx, dumpedPath); err != nil {
-		t.Fatal(err)
+	if dumpErr := (migrate.Runner{SQLitePath: migratedPath}).Dump(ctx, dumpedPath); dumpErr != nil {
+		t.Fatal(dumpErr)
 	}
 	want, err := os.ReadFile(dumpedPath)
 	if err != nil {
@@ -150,8 +150,8 @@ func TestSQLiteSchemaSnapshot(t *testing.T) {
 
 	restoredPath := filepath.Join(dir, "restored.db")
 	restoredRunner := migrate.Runner{SQLitePath: restoredPath, Sources: []fs.FS{migrations}}
-	if err := restoredRunner.Load(ctx, "db/schema.sql"); err != nil {
-		t.Fatal(err)
+	if loadErr := restoredRunner.Load(ctx, "db/schema.sql"); loadErr != nil {
+		t.Fatal(loadErr)
 	}
 	status, err := restoredRunner.Status(ctx)
 	if err != nil || len(status) == 0 {

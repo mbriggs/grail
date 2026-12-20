@@ -56,14 +56,14 @@ func TestJobsCLI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := (job.Scheduler{Static: []job.Task{task}}).Sync(ctx, db); err != nil {
-		t.Fatal(err)
+	if syncErr := (job.Scheduler{Static: []job.Task{task}}).Sync(ctx, db); syncErr != nil {
+		t.Fatal(syncErr)
 	}
 	if got := run("jobs:recurring"); strings.Contains(got, "sensitive") || !strings.Contains(got, `"Key":"daily"`) || !strings.Contains(got, `"LastRun":null`) {
 		t.Fatal(got)
 	}
-	if _, err := job.StartBatch(ctx, db, job.BatchOptions{Description: "sensitive", Metadata: "sensitive", OnFinish: job.BatchCallback{Queue: "sensitive", RequireProducer: true}}, nil); err != nil {
-		t.Fatal(err)
+	if _, startBatchErr := job.StartBatch(ctx, db, job.BatchOptions{Description: "sensitive", Metadata: "sensitive", OnFinish: job.BatchCallback{Queue: "sensitive", RequireProducer: true}}, nil); startBatchErr != nil {
+		t.Fatal(startBatchErr)
 	}
 	if got := run("jobs:batches"); strings.Contains(got, "sensitive") || !strings.Contains(got, `"ID":1`) || !strings.Contains(got, `"AwaitingProducer":true`) {
 		t.Fatal(got)
@@ -97,8 +97,8 @@ func TestJobsCLI(t *testing.T) {
 		LastError               string
 		EnqueuedAt, ScheduledAt time.Time
 	}
-	if err := json.Unmarshal([]byte(run("jobs:failures", "example", "failure-100")), &row); err != nil {
-		t.Fatal(err)
+	if decodeErr := json.Unmarshal([]byte(run("jobs:failures", "example", "failure-100")), &row); decodeErr != nil {
+		t.Fatal(decodeErr)
 	}
 	if row.EnqueuedAt.IsZero() || row.ScheduledAt != row.EnqueuedAt || row.ID != "failure-101" || row.JobID != 101 || row.LastError != "bad\npayload" {
 		t.Fatal(row)
@@ -136,8 +136,8 @@ func TestJobDispatchCLI(t *testing.T) {
 		{[]string{"jobs:dispatch-all"}, "0"},
 	} {
 		var buf bytes.Buffer
-		if err := jobs(ctx, db.Config().ConnString(), tc.args, &buf); err != nil || strings.TrimSpace(buf.String()) != tc.want {
-			t.Fatal(tc, buf.String(), err)
+		if jobsErr := jobs(ctx, db.Config().ConnString(), tc.args, &buf); jobsErr != nil || strings.TrimSpace(buf.String()) != tc.want {
+			t.Fatal(tc, buf.String(), jobsErr)
 		}
 	}
 	stats, err := job.Admin("digest").Stats(ctx, db)
@@ -226,8 +226,8 @@ func TestSQLiteJobRecovery(t *testing.T) {
 				}
 				defer conn.Close()
 				var wait int
-				if err := conn.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&wait); err != nil || wait != 5000 {
-					t.Fatalf("busy_timeout=%d, err=%v", wait, err)
+				if scanErr := conn.QueryRowContext(ctx, "PRAGMA busy_timeout").Scan(&wait); scanErr != nil || wait != 5000 {
+					t.Fatalf("busy_timeout=%d, err=%v", wait, scanErr)
 				}
 				_, err = conn.ExecContext(ctx, "DELETE FROM grail_jobs_pending WHERE 0")
 				if (err == nil) != (op == "jobs:retry") {
@@ -243,8 +243,8 @@ func TestSQLiteJobRecovery(t *testing.T) {
 	defer db.Close()
 	exec := func(sql string) {
 		t.Helper()
-		if _, err := db.ExecContext(ctx, sql); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(ctx, sql); execErr != nil {
+			t.Fatal(execErr)
 		}
 	}
 	exec(`INSERT INTO grail_jobs_pending(queue,payload,failed_at,failures,attempts,last_error)
@@ -252,8 +252,8 @@ func TestSQLiteJobRecovery(t *testing.T) {
 	run := func(args string) string {
 		t.Helper()
 		var out bytes.Buffer
-		if err := sqliteJobs(ctx, path, strings.Fields(args), &out); err != nil {
-			t.Fatal(args, err)
+		if sqliteJobsErr := sqliteJobs(ctx, path, strings.Fields(args), &out); sqliteJobsErr != nil {
+			t.Fatal(args, sqliteJobsErr)
 		}
 		return strings.TrimSpace(out.String())
 	}
@@ -267,8 +267,8 @@ func TestSQLiteJobRecovery(t *testing.T) {
 	if got := run("jobs:processes"); got != "[]" {
 		t.Fatal(got)
 	}
-	if _, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{Description: "sensitive"}, nil); err != nil {
-		t.Fatal(err)
+	if _, startBatchErr := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{Description: "sensitive"}, nil); startBatchErr != nil {
+		t.Fatal(startBatchErr)
 	}
 	if got := run("jobs:batches"); strings.Contains(got, "sensitive") || !strings.Contains(got, `"ID":1`) {
 		t.Fatal(got)

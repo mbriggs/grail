@@ -308,16 +308,16 @@ func TestSQLiteBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.Exec("CREATE TABLE products(id INTEGER PRIMARY KEY); INSERT INTO products VALUES(42)"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "CREATE TABLE products(id INTEGER PRIMARY KEY); INSERT INTO products VALUES(42)"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	app.env["GRAIL_SQLITE_PATH"] = "wrong.db"
-	if err := run("--sqlite", source, target); err != nil {
-		t.Fatal(err)
+	if runErr := run("--sqlite", source, target); runErr != nil {
+		t.Fatal(runErr)
 	}
 	var mode string
-	if err := db.QueryRow("PRAGMA journal_mode").Scan(&mode); err != nil || mode != "delete" {
-		t.Fatal("backup changed source journal mode", mode, err)
+	if scanErr := db.QueryRowContext(t.Context(), "PRAGMA journal_mode").Scan(&mode); scanErr != nil || mode != "delete" {
+		t.Fatal("backup changed source journal mode", mode, scanErr)
 	}
 	copyDB, err := sqlitefile.OpenExisting(app.path(target), true)
 	if err != nil {
@@ -325,7 +325,7 @@ func TestSQLiteBackup(t *testing.T) {
 	}
 	defer copyDB.Close()
 	var id int
-	if err := copyDB.QueryRow("SELECT id FROM products").Scan(&id); err != nil || id != 42 {
+	if err := copyDB.QueryRowContext(t.Context(), "SELECT id FROM products").Scan(&id); err != nil || id != 42 {
 		t.Fatal(id, err)
 	}
 	app.env["GRAIL_SQLITE_PATH"] = source
@@ -352,8 +352,8 @@ func TestSQLiteBeforeNew(t *testing.T) {
 		t.Fatal(err)
 	}
 	app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_ROOT": root, "GRAIL_SQLITE_PATH": "", "GOWORK": "off"}}
-	if err := app.run(t.Context(), []string{"--sqlite", "new", "blog"}); err != nil {
-		t.Fatal(err)
+	if runErr := app.run(t.Context(), []string{"--sqlite", "new", "blog"}); runErr != nil {
+		t.Fatal(runErr)
 	}
 	boot, err := os.ReadFile(app.path("blog/internal/boot/database.go"))
 	if err != nil {

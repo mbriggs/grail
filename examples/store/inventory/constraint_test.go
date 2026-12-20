@@ -25,13 +25,13 @@ func TestConstraintBeforeRollback(t *testing.T) {
 			t.Fatal(err)
 		}
 		err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-			_, err := Products.Create(ctx, tx, Products.Name.Set("Tea"), Products.InventoryCount.Set(-1))
+			_, createErr := Products.Create(ctx, tx, Products.Name.Set("Tea"), Products.InventoryCount.Set(-1))
 			if drop {
-				if err := tx.Conn().Close(ctx); err != nil {
-					t.Fatal(err)
+				if closeErr := tx.Conn().Close(ctx); closeErr != nil {
+					t.Fatal(closeErr)
 				}
 			}
-			return err
+			return createErr
 		})
 		conn.Release()
 		failure, failed := errors.AsType[*record.RollbackError](err)
@@ -123,8 +123,8 @@ func TestSubscriptionAttribution(t *testing.T) {
 	}
 	const email = "buyer@example.org"
 	insert := func(db record.DB, id int64, email string) error {
-		_, err := Subscribers.Create(ctx, db, Subscribers.ProductID.Set(id), Subscribers.Email.Set(email))
-		return err
+		_, createErr := Subscribers.Create(ctx, db, Subscribers.ProductID.Set(id), Subscribers.Email.Set(email))
+		return createErr
 	}
 	failure := func(err error, code string) diagnostic {
 		t.Helper()
@@ -143,8 +143,8 @@ func TestSubscriptionAttribution(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	if err := insert(tx, product.ID, email); err != nil {
-		t.Fatal(err)
+	if insertErr := insert(tx, product.ID, email); insertErr != nil {
+		t.Fatal(insertErr)
 	}
 	other, err := db.Acquire(ctx)
 	if err != nil {
@@ -154,8 +154,8 @@ func TestSubscriptionAttribution(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { defer other.Release(); done <- insert(other, product.ID, email) }()
 	testdb.WaitForBlock(t, ctx, tx, pid, done)
-	if err := tx.Commit(ctx); err != nil {
-		t.Fatal(err)
+	if commitErr := tx.Commit(ctx); commitErr != nil {
+		t.Fatal(commitErr)
 	}
 	duplicate := failure(<-done, record.UniqueViolation)
 	// Both proposed rows are now valid. Only the server changes them.

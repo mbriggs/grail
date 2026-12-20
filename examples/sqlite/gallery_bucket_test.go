@@ -160,8 +160,8 @@ func TestRemoteGalleryChangeDuringVerification(t *testing.T) {
 	}
 	var grant reservation
 	start := c.request("POST", galleryPath+"/1/uploads", "staff", "application/json", blob, 200)
-	if err := json.Unmarshal(start.Body.Bytes(), &grant); err != nil {
-		t.Fatal(err)
+	if decodeErr := json.Unmarshal(start.Body.Bytes(), &grant); decodeErr != nil {
+		t.Fatal(decodeErr)
 	}
 	resp, err := putGallery(t, grant, data)
 	if err != nil {

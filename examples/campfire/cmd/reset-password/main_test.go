@@ -48,8 +48,8 @@ func TestAdminReset(t *testing.T) {
 	}
 	execute := func(query string) {
 		t.Helper()
-		if _, err := db.ExecContext(ctx, query); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(ctx, query); execErr != nil {
+			t.Fatal(execErr)
 		}
 	}
 	execute(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
@@ -62,7 +62,7 @@ func TestAdminReset(t *testing.T) {
 	reset := func(address, input string) error {
 		return run(ctx, []string{address}, strings.NewReader(input))
 	}
-	if err := run(ctx, []string{email, "secret"}, nil); err == nil || strings.Contains(err.Error(), "secret") {
+	if runErr := run(ctx, []string{email, "secret"}, nil); runErr == nil || strings.Contains(runErr.Error(), "secret") {
 		t.Fatal("accepted or exposed a password argument")
 	}
 	for _, input := range []string{"", "  \n", "first\nsecond", "trailing\r", strings.Repeat("茶", 25), "bad\x00"} {
@@ -70,31 +70,31 @@ func TestAdminReset(t *testing.T) {
 			t.Fatal("accepted invalid password")
 		}
 	}
-	if err := reset("unknown@example.org", "new password"); err == nil {
+	if resetErr := reset("unknown@example.org", "new password"); resetErr == nil {
 		t.Fatal("unknown user")
 	}
 	execute("UPDATE users SET status='banned'")
-	if err := reset(email, "new password"); err == nil {
+	if resetErr := reset(email, "new password"); resetErr == nil {
 		t.Fatal("reset banned user")
 	}
 	execute("UPDATE users SET status='active'")
 	execute("UPDATE users SET role='bot'")
-	if err := reset(email, "new password"); err == nil {
+	if resetErr := reset(email, "new password"); resetErr == nil {
 		t.Fatal("reset bot")
 	}
 	execute("UPDATE users SET role='administrator'")
 	execute("CREATE TRIGGER keep_push BEFORE DELETE ON push_subscriptions BEGIN SELECT RAISE(ABORT,'push failure'); END")
-	if err := reset(email, "new password"); err == nil {
+	if resetErr := reset(email, "new password"); resetErr == nil {
 		t.Fatal("accepted a partial reset")
 	}
 	execute("DROP TRIGGER keep_push")
 	for _, token := range []string{first, second} {
-		if _, err := accounts.Resume(ctx, db, token); err != nil {
-			t.Fatal("lost session on rollback", err)
+		if _, resumeErr := accounts.Resume(ctx, db, token); resumeErr != nil {
+			t.Fatal("lost session on rollback", resumeErr)
 		}
 	}
-	if _, err := accounts.SignIn(ctx, db, email, "old password", ""); err != nil {
-		t.Fatal("lost password on rollback", err)
+	if _, signInErr := accounts.SignIn(ctx, db, email, "old password", ""); signInErr != nil {
+		t.Fatal("lost password on rollback", signInErr)
 	}
 	password := strings.Repeat("茶", 24)
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestAdminReset$")

@@ -24,7 +24,7 @@ func TestWorkerReport(t *testing.T) {
 	}
 	db := testdb.SQLite(t, database.Migrations)
 	path := testdb.SQLitePath(t, db)
-	if _, err := db.Exec(`INSERT INTO grail_jobs_pending(queue,payload,environment) VALUES('rooms.destroy',?,?)`, []byte(`"private-job-secret"`), []byte(`{"request_id":"cleanup-42"}`)); err != nil {
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO grail_jobs_pending(queue,payload,environment) VALUES('rooms.destroy',?,?)`, []byte(`"private-job-secret"`), []byte(`{"request_id":"cleanup-42"}`)); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
@@ -74,7 +74,7 @@ func TestWorkerReport(t *testing.T) {
 		}
 	}
 	var parked, active int
-	if err := db.QueryRow("SELECT (SELECT count(*) FROM grail_jobs_pending WHERE failed_at IS NOT NULL),(SELECT count(*) FROM grail_jobs_processes)").Scan(&parked, &active); err != nil || parked != 1 || active != 0 {
+	if err := db.QueryRowContext(t.Context(), "SELECT (SELECT count(*) FROM grail_jobs_pending WHERE failed_at IS NOT NULL),(SELECT count(*) FROM grail_jobs_processes)").Scan(&parked, &active); err != nil || parked != 1 || active != 0 {
 		t.Fatal(parked, active, err)
 	}
 }

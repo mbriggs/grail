@@ -23,14 +23,14 @@ func TestRoomCleanup(t *testing.T) {
 	}
 	exec := func(query string) {
 		t.Helper()
-		if _, err := db.Exec(query); err != nil {
+		if _, err := db.ExecContext(t.Context(), query); err != nil {
 			t.Fatal(err)
 		}
 	}
 	rows := func(table string, want int) {
 		t.Helper()
 		var n int
-		if err := db.QueryRow("SELECT count(*) FROM " + table).Scan(&n); err != nil || n != want {
+		if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM "+table).Scan(&n); err != nil || n != want {
 			t.Fatalf("%s: %d want %d: %v", table, n, want, err)
 		}
 	}
@@ -59,18 +59,18 @@ func TestRoomCleanup(t *testing.T) {
 	}
 	var links accounts.MailLinks
 	join := func(name string) error {
-		_, err := links.Join(ctx, db, invite.Code, "", accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"})
-		return err
+		_, opErr := links.Join(ctx, db, invite.Code, "", accounts.Registration{Name: name, Email: name + "@example.org", Password: "secret123456"})
+		return opErr
 	}
-	if err := join("before"); err != nil {
-		t.Fatal(err)
+	if opErr := join("before"); opErr != nil {
+		t.Fatal(opErr)
 	}
 	listener := cable.Stream{Source: cable.SQLite{DB: db}}.Shared()
 	subs := map[int64]*cable.Subscription{}
 	for _, id := range []int64{1, 2} {
-		sub, err := accounts.RemoteUser(id).Subscribe(ctx, listener)
-		if err != nil {
-			t.Fatal(err)
+		sub, subscribeErr := accounts.RemoteUser(id).Subscribe(ctx, listener)
+		if subscribeErr != nil {
+			t.Fatal(subscribeErr)
 		}
 		t.Cleanup(sub.Close)
 		subs[id] = sub

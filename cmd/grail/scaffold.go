@@ -125,8 +125,8 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 		Scope: scope, Table: table, Model: recordgen.GoName(scope),
 		Controller: recordgen.GoName(table), Relation: recordgen.RelationName(table),
 	}
-	if err := r.bindFields(args, cfg); err != nil {
-		return err
+	if bindFieldsErr := r.bindFields(args, cfg); bindFieldsErr != nil {
+		return bindFieldsErr
 	}
 	r.Module, err = c.applicationModule()
 	if err != nil {

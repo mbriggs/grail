@@ -112,9 +112,9 @@ func blockedImport(t *testing.T, hold pgx.Tx, batch []record.Row[inv.Subscriber]
 	var tokens []string
 	workers.Go(func() {
 		done <- record.TransactionFunc(ctx, other, func(tx pgx.Tx) error {
-			rows, err := inv.Subscribers.UpsertAll(ctx, tx, batch, opts)
-			if err != nil {
-				return err
+			rows, upsertAllErr := inv.Subscribers.UpsertAll(ctx, tx, batch, opts)
+			if upsertAllErr != nil {
+				return upsertAllErr
 			}
 			for _, row := range rows {
 				tokens = append(tokens, row.Token)

@@ -26,7 +26,7 @@ func TestRemoveUnrenderableMessage(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	body := strings.Repeat("<div>", 110) + "old import" + strings.Repeat("</div>", 110)
-	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,2,?,'import',1)", body); err != nil {
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,2,?,'import',1)", body); err != nil {
 		t.Fatal(err)
 	}
 	ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
@@ -60,7 +60,7 @@ func TestMessagePrivileges(t *testing.T) {
 	}
 	role := func(name string) accounts.Viewer {
 		t.Helper()
-		if _, err := db.Exec("UPDATE users SET role=? WHERE id=1", name); err != nil {
+		if _, err := db.ExecContext(t.Context(), "UPDATE users SET role=? WHERE id=1", name); err != nil {
 			t.Fatal(err)
 		}
 		v, err := accounts.CurrentViewer(ctx, db, token)

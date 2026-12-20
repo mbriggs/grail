@@ -73,9 +73,9 @@ func TestDropRetry(t *testing.T) {
 			_, err = admin.Exec(ctx, "CREATE DATABASE "+quote(name))
 			check(err)
 			defer func() {
-				_, err := admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quote(name))
-				if err != nil {
-					t.Error(err)
+				_, execErr := admin.Exec(ctx, "DROP DATABASE IF EXISTS "+quote(name))
+				if execErr != nil {
+					t.Error(execErr)
 				}
 			}()
 			client, err := pgx.Connect(ctx, r.URL)
@@ -86,8 +86,8 @@ func TestDropRetry(t *testing.T) {
 			busy := false
 			trace.onBusy = func() {
 				busy = true
-				_, err := client.Exec(ctx, "UPDATE public.grail_metadata SET value=$1 WHERE key='environment'", env)
-				check(err)
+				_, execErr := client.Exec(ctx, "UPDATE public.grail_metadata SET value=$1 WHERE key='environment'", env)
+				check(execErr)
 				check(client.Close(ctx))
 			}
 			err = dropDatabase(ctx, admin, name, r)

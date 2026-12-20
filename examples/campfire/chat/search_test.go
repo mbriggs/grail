@@ -50,7 +50,7 @@ func TestRecentSearches(t *testing.T) {
 	}
 	check(1)
 	record(1, "mine")
-	if _, err := db.Exec(`CREATE TRIGGER reject_deactivation BEFORE UPDATE OF status ON users
+	if _, err := db.ExecContext(t.Context(), `CREATE TRIGGER reject_deactivation BEFORE UPDATE OF status ON users
  BEGIN SELECT RAISE(ABORT,'try again'); END`); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestRecentSearches(t *testing.T) {
 		t.Fatal("expected rollback")
 	}
 	check(2, "eleven", "one", "ten", "nine", "eight", "seven", "six", "five", "four", "three")
-	if _, err := db.Exec("DROP TRIGGER reject_deactivation"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER reject_deactivation"); err != nil {
 		t.Fatal(err)
 	}
 	if err := accounts.Deactivate(ctx, db, 1, 2); err != nil {
@@ -101,7 +101,7 @@ func attachmentSearch(t *testing.T) {
 
 	// A restored editor paragraph can be blank without being the empty
 	// string. A real caption can also equal the previous filename.
-	if _, err := db.Exec("UPDATE messages SET body=CASE id WHEN 1 THEN '<div>&nbsp;</div>' ELSE 'pixel.txt' END"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE messages SET body=CASE id WHEN 1 THEN '<div>&nbsp;</div>' ELSE 'pixel.txt' END"); err != nil {
 		t.Fatal(err)
 	}
 	if err := ReindexMessages(ctx, db); err != nil {
@@ -153,7 +153,7 @@ func TestMessageSearch(t *testing.T) {
 	db.SetMaxOpenConns(1)
 	exec := func(q string) {
 		t.Helper()
-		if _, err := db.Exec(q); err != nil {
+		if _, err := db.ExecContext(t.Context(), q); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -278,11 +278,11 @@ func TestSearchRooms(t *testing.T) {
 		t.Fatal(list, err)
 	}
 	var file string
-	if _, err := (Draft{File: upload("menu.txt", []byte("today"))}).Publish(ctx, db, 1, 1, func(p Post) ([]byte, error) {
+	if _, publishErr := (Draft{File: upload("menu.txt", []byte("today"))}).Publish(ctx, db, 1, 1, func(p Post) ([]byte, error) {
 		file = p.FileID
 		return []byte("posted"), nil
-	}); err != nil {
-		t.Fatal(err)
+	}); publishErr != nil {
+		t.Fatal(publishErr)
 	}
 	token := fileToken(t, db, file)
 	// An archived body can carry the same valid tokens into a different room.
@@ -290,18 +290,18 @@ func TestSearchRooms(t *testing.T) {
 		return `<action-text-attachment sgid="` + token + `"></action-text-attachment>`
 	}
 	body := "lunch " + tag(list.Users[0].Token) + " " + tag(token) + " :wave:"
-	if _, err := db.ExecContext(ctx, `INSERT INTO custom_emojis(name,image,content_type) VALUES('wave',x'01','image/png');
+	if _, execErr := db.ExecContext(ctx, `INSERT INTO custom_emojis(name,image,content_type) VALUES('wave',x'01','image/png');
  WITH RECURSIVE n(i) AS (VALUES(2) UNION ALL SELECT i+1 FROM n WHERE i<20)
  INSERT INTO rooms(id,name,type,creator_id) SELECT i,'Other'||i,'Rooms::Closed',1 FROM n;
- INSERT INTO memberships(room_id,user_id) SELECT id,1 FROM rooms WHERE id>1`); err != nil {
-		t.Fatal(err)
+ INSERT INTO memberships(room_id,user_id) SELECT id,1 FROM rooms WHERE id>1`); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if _, err := db.ExecContext(ctx, `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
- SELECT id,1,?,'copy'||id,id FROM rooms ORDER BY id`, body); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+ SELECT id,1,?,'copy'||id,id FROM rooms ORDER BY id`, body); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if err := ReindexMessages(ctx, db); err != nil {
-		t.Fatal(err)
+	if reindexMessagesErr := ReindexMessages(ctx, db); reindexMessagesErr != nil {
+		t.Fatal(reindexMessagesErr)
 	}
 	reader, take := testdb.SQLiteQueries(t, db)
 	posts, err := searchPosts(ctx, reader, 1, "lunch", "")
@@ -355,7 +355,7 @@ func TestReindexRecovery(t *testing.T) {
 	db, _ := presenceDB(t)
 	// Sparse keys distinguish a failing message ID from its batch position.
 	bad := strings.Repeat("<div>", 110) + "private caption"
-	_, err := db.Exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<103)
+	_, err := db.ExecContext(t.Context(), `WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<103)
  INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
  SELECT i*3,1,1,CASE i WHEN 102 THEN ? ELSE 'old' END,'copy'||i,i FROM n`, bad)
 	if err != nil {
@@ -366,7 +366,7 @@ func TestReindexRecovery(t *testing.T) {
 		t.Errorf("expected the failing message ID without its body, got %v", err)
 	}
 	var count, last int
-	if err := db.QueryRow("SELECT count(*),max(rowid) FROM message_search_index").Scan(&count, &last); err != nil || count != 100 || last != 300 {
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*),max(rowid) FROM message_search_index").Scan(&count, &last); err != nil || count != 100 || last != 300 {
 		t.Fatal("wrong committed page", count, last, err)
 	}
 	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}}
@@ -385,7 +385,7 @@ func TestReindexRecovery(t *testing.T) {
 	for _, term := range []string{"plan ahead", "café 東京", "example.org"} {
 		check(term, 306)
 	}
-	if err := db.QueryRow("SELECT count(*) FROM message_search_index").Scan(&count); err != nil || count != 103 {
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM message_search_index").Scan(&count); err != nil || count != 103 {
 		t.Fatal("incomplete retry", count, err)
 	}
 }

@@ -66,8 +66,8 @@ func releaseProxy(t *testing.T, root string, versions ...string) string {
 	for _, v := range versions {
 		write(v+".mod", mod)
 		write(v+".info", fmt.Appendf(nil, `{"Version":%q,"Time":"2026-01-01T00:00:00Z"}`, v))
-		f, err := os.Create(filepath.Join(dir, v+".zip"))
-		must(err)
+		f, createErr := os.Create(filepath.Join(dir, v+".zip"))
+		must(createErr)
 		z := zip.NewWriter(f)
 		for name := range strings.SplitSeq(strings.TrimSuffix(string(paths), "\x00"), "\x00") {
 			data, err := os.ReadFile(filepath.Join("../..", name))

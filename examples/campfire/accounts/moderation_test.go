@@ -21,7 +21,7 @@ func TestBanAddresses(t *testing.T) {
 		}
 		// Exercise the ban itself even if stored sessions bypassed WithDevice.
 		for i, address := range addresses {
-			if _, err := db.Exec("INSERT INTO sessions(user_id,token_digest,expires_at,ip_address) VALUES(2,?,1,?)", i, address); err != nil {
+			if _, err := db.ExecContext(t.Context(), "INSERT INTO sessions(user_id,token_digest,expires_at,ip_address) VALUES(2,?,1,?)", i, address); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -48,7 +48,7 @@ func TestBanAddresses(t *testing.T) {
 func TestBanRollback(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
-	if _, err := db.Exec(`INSERT INTO sessions(user_id,token_digest,expires_at,ip_address) VALUES(2,'member',1,'203.0.113.1');
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO sessions(user_id,token_digest,expires_at,ip_address) VALUES(2,'member',1,'203.0.113.1');
  CREATE TRIGGER reject_ban BEFORE INSERT ON bans BEGIN SELECT raise(ABORT,'offline'); END`); err != nil {
 		t.Fatal(err)
 	}

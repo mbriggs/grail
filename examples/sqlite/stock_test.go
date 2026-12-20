@@ -41,36 +41,36 @@ func TestStockDisplays(t *testing.T) {
 	feed := StockFeed(display)
 	results := make(chan cable.Message, 2)
 	for range 2 {
-		sub, err := feed.Subscribe(ctx, StockTopic)
-		if err != nil {
-			t.Fatal(err)
+		sub, subscribeErr := feed.Subscribe(ctx, StockTopic)
+		if subscribeErr != nil {
+			t.Fatal(subscribeErr)
 		}
 		defer sub.Close()
 		go func() {
-			m, err := sub.Next(ctx)
-			if err != nil {
-				t.Error(err)
+			m, nextErr := sub.Next(ctx)
+			if nextErr != nil {
+				t.Error(nextErr)
 			}
 			results <- m
 		}()
 	}
 	var changes []StockChange
 	stock := Stock{OnChange: func(change StockChange) {
-		current, err := inventory.Products.Find(ctx, db, change.ProductID)
-		if err != nil || current.InventoryCount != change.Count || current.LockVersion != change.Revision {
-			t.Fatal(current, err)
+		current, findErr := inventory.Products.Find(ctx, db, change.ProductID)
+		if findErr != nil || current.InventoryCount != change.Count || current.LockVersion != change.Revision {
+			t.Fatal(current, findErr)
 		}
 		changes = append(changes, change)
 	}}
-	if _, err := stock.Update(ctx, db, p, 3); err != nil {
-		t.Fatal(err)
+	if _, updateErr := stock.Update(ctx, db, p, 3); updateErr != nil {
+		t.Fatal(updateErr)
 	}
 	// The savepoint can succeed while a later step aborts the entire change.
 	abort := errors.New("order cancelled")
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (inventory.Product, error) {
-		saved, err := stock.Update(ctx, tx, p, 6)
-		if err != nil {
-			return saved, err
+		saved, updateErr := stock.Update(ctx, tx, p, 6)
+		if updateErr != nil {
+			return saved, updateErr
 		}
 		if len(changes) != 0 {
 			t.Fatal(changes)
@@ -84,26 +84,26 @@ func TestStockDisplays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := stock.Update(ctx, db, p, 7); !errors.Is(err, record.ErrStale) {
-		t.Fatal(err)
+	if _, updateErr := stock.Update(ctx, db, p, 7); !errors.Is(updateErr, record.ErrStale) {
+		t.Fatal(updateErr)
 	}
 	for range 2 {
 		m := <-results
 		var change StockChange
-		if err := json.Unmarshal(m.Payload, &change); err != nil || m.Position != 1 || change != (StockChange{p.ID, 8, 1}) {
-			t.Fatal(m, change, err)
+		if decodeErr := json.Unmarshal(m.Payload, &change); decodeErr != nil || m.Position != 1 || change != (StockChange{p.ID, 8, 1}) {
+			t.Fatal(m, change, decodeErr)
 		}
 	}
-	if _, err := db.ExecContext(ctx, "CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'full'); END"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, "CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'full'); END"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
-		if _, err := stock.Update(ctx, tx, updated, 9); err == nil {
+		if _, updateErr := stock.Update(ctx, tx, updated, 9); updateErr == nil {
 			t.Fatal("accepted edit without notification")
 		}
-		current, err := inventory.Products.Find(ctx, tx, updated.ID)
-		if err != nil || current.InventoryCount != 8 {
-			t.Fatal(current, err)
+		current, findErr := inventory.Products.Find(ctx, tx, updated.ID)
+		if findErr != nil || current.InventoryCount != 8 {
+			t.Fatal(current, findErr)
 		}
 		return 0, nil
 	})
@@ -147,9 +147,9 @@ func TestEncryptedStockReplay(t *testing.T) {
 	rand.Read(old)
 	rand.Read(newKey)
 	stock := func(keys ...[]byte) Stock {
-		e, err := cable.NewEncryption(keys...)
-		if err != nil {
-			t.Fatal(err)
+		e, newEncryptionErr := cable.NewEncryption(keys...)
+		if newEncryptionErr != nil {
+			t.Fatal(newEncryptionErr)
 		}
 		e = e.WithPlaintextThrough(StockTopic, cutoff)
 		return Stock{Encryption: &e}
@@ -282,7 +282,7 @@ func TestStockIgnoresNameOnlyEdit(t *testing.T) {
 		t.Fatal(diff.Names())
 	}
 	var n int
-	if err := db.QueryRow("SELECT count(*) FROM grail_cable_messages").Scan(&n); err != nil || n != 0 {
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM grail_cable_messages").Scan(&n); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
 }
@@ -320,17 +320,17 @@ func TestEncryptedStockBatch(t *testing.T) {
 	stock := Stock{Encryption: &enc}
 	batch := make([]cable.Broadcast, 1025)
 	for i := range batch {
-		payload, err := json.Marshal(StockChange{ProductID: int64(i + 1), Count: 8, Revision: 1})
-		if err != nil {
-			t.Fatal(err)
+		payload, encodeErr := json.Marshal(StockChange{ProductID: int64(i + 1), Count: 8, Revision: 1})
+		if encodeErr != nil {
+			t.Fatal(encodeErr)
 		}
 		batch[i] = cable.Broadcast{Topic: StockTopic, Payload: payload}
 	}
 	abort := errors.New("cancel inventory import")
 	for _, outcome := range []error{abort, nil} {
 		_, err = sqlite.Transaction(ctx, shop, func(tx *sqlite.Tx) (int, error) {
-			if err := (cable.SQLite{DB: tx}).Encrypted(enc).BroadcastBatch(ctx, batch); err != nil {
-				return 0, err
+			if broadcastBatchErr := (cable.SQLite{DB: tx}).Encrypted(enc).BroadcastBatch(ctx, batch); broadcastBatchErr != nil {
+				return 0, broadcastBatchErr
 			}
 			return len(batch), outcome
 		})
@@ -380,8 +380,8 @@ func TestDeferredPrinter(t *testing.T) {
 	}}
 	abort := errors.New("cancel stock edit")
 	_, err = sqlite.Transaction(ctx, shop.DB, func(tx *sqlite.Tx) (int, error) {
-		if _, err := stock.Update(ctx, tx, old, 10); err != nil {
-			return 0, err
+		if _, updateErr := stock.Update(ctx, tx, old, 10); updateErr != nil {
+			return 0, updateErr
 		}
 		return 0, abort
 	})
@@ -392,8 +392,8 @@ func TestDeferredPrinter(t *testing.T) {
 	if err != nil || handoff != nil || len(sent) != 1 {
 		t.Fatal(err, handoff, sent)
 	}
-	if _, err := printer.ExecContext(ctx, "PRAGMA query_only=ON"); err != nil {
-		t.Fatal(err)
+	if _, execErr := printer.ExecContext(ctx, "PRAGMA query_only=ON"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	current, err := stock.Update(ctx, shop.DB, saved, 12)
 	if err != nil || handoff == nil || len(sent) != 2 {
@@ -449,21 +449,21 @@ func TestStockChannel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := UpdateStock(ctx, db, saved, 9); err != nil {
-		t.Fatal(err)
+	if _, updateStockErr := UpdateStock(ctx, db, saved, 9); updateStockErr != nil {
+		t.Fatal(updateStockErr)
 	}
 	var got []StockChange
 	err = channel.Stream(ctx, func(_ context.Context, value any) error {
 		if !connected {
 			t.Fatal("revoked display received stock", value)
 		}
-		raw, err := json.Marshal(value)
-		if err != nil {
-			return err
+		raw, encodeErr := json.Marshal(value)
+		if encodeErr != nil {
+			return encodeErr
 		}
 		var change StockChange
-		if err := json.Unmarshal(raw, &change); err != nil {
-			return err
+		if decodeErr := json.Unmarshal(raw, &change); decodeErr != nil {
+			return decodeErr
 		}
 		got = append(got, change)
 		connected = false

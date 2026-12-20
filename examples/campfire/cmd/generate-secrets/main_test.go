@@ -45,7 +45,7 @@ func TestDeploymentKeys(t *testing.T) {
 			}
 		} else {
 			t.Setenv("SECRET_KEY_BASE", keys["SECRET_KEY_BASE"])
-			if _, err := boot.WebKeys(); err != nil || len(keys) != 3 {
+			if _, webKeysErr := boot.WebKeys(); webKeysErr != nil || len(keys) != 3 {
 				t.Fatal("missing deployment keys")
 			}
 		}

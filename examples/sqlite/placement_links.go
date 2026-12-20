@@ -66,13 +66,13 @@ func (links PlacementLinks) Open(ctx context.Context, db sqlite.DB, ids Placemen
 		return inventory.Placement{}, false, signed.ErrInvalid
 	}
 	warehouse := inventory.Warehouse{Region: key[0], Code: key[1]}
-	if ok, err := warehouses.Contains(ctx, db, warehouse); err != nil {
-		return inventory.Placement{}, false, err
+	if ok, containsErr := warehouses.Contains(ctx, db, warehouse); containsErr != nil {
+		return inventory.Placement{}, false, containsErr
 	} else if !ok {
 		return inventory.Placement{}, false, sql.ErrNoRows
 	}
-	if ok, err := products.Contains(ctx, db, inventory.Product{ID: id}); err != nil {
-		return inventory.Placement{}, false, err
+	if ok, containsErr := products.Contains(ctx, db, inventory.Product{ID: id}); containsErr != nil {
+		return inventory.Placement{}, false, containsErr
 	} else if !ok {
 		return inventory.Placement{}, false, sql.ErrNoRows
 	}

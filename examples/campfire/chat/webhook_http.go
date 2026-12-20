@@ -174,8 +174,8 @@ func webhookFile(ctx context.Context, src io.Reader, kind string, limit Attachme
 	}
 	file, err := body.spool(kind, maxBytes)
 	if errors.Is(err, storage.ErrUploadTooLarge) {
-		if err := body.checkPresent(); err != nil {
-			return webhookFailure(ctx, err)
+		if checkPresentErr := body.checkPresent(); checkPresentErr != nil {
+			return webhookFailure(ctx, checkPresentErr)
 		}
 		if !body.present {
 			return Draft{}, nil

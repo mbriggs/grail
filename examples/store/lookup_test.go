@@ -30,8 +30,8 @@ func TestSubscriberLookup(t *testing.T) {
 	}
 	lookup.Match = match.CreateWith(s.Token.Set("second"))
 	for _, find := range []func(context.Context, record.DB, record.Lookup[inv.Subscriber]) (inv.Subscriber, bool, error){inv.Subscribers.FindOrCreate, inv.Subscribers.CreateOrFind} {
-		existing, created, err := find(ctx, db, lookup)
-		check(t, err)
+		existing, created, findErr := find(ctx, db, lookup)
+		check(t, findErr)
 		if created || existing.Token != "first" || existing.ID != a.ID {
 			t.Fatal(existing, created)
 		}
@@ -41,19 +41,19 @@ func TestSubscriberLookup(t *testing.T) {
 	check(t, err)
 	defer tx.Rollback(ctx)
 	lookup.Match = match.Where(s.Token.Eq("wrong"))
-	if _, created, err := inv.Subscribers.CreateOrFind(ctx, tx, lookup); created || !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatal(created, err)
+	if _, created, createOrFindErr := inv.Subscribers.CreateOrFind(ctx, tx, lookup); created || !errors.Is(createOrFindErr, pgx.ErrNoRows) {
+		t.Fatal(created, createOrFindErr)
 	}
 	_, err = inv.Subscribers.Find(ctx, tx, a.ID)
 	check(t, err)
 	check(t, tx.Rollback(ctx))
 	lookup.Match = p.Subscribers.For(&product).Where(s.Email.Eq("b@example.org")).CreateWith(s.Token.Set(a.Token))
-	if _, _, err := inv.Subscribers.CreateOrFind(ctx, db, lookup); !record.Constraint(err, record.UniqueViolation, "subscribers_token_key") {
-		t.Fatal(err)
+	if _, _, createOrFindErr := inv.Subscribers.CreateOrFind(ctx, db, lookup); !record.Constraint(createOrFindErr, record.UniqueViolation, "subscribers_token_key") {
+		t.Fatal(createOrFindErr)
 	}
 	lookup.UniqueIndex = ""
-	if _, _, err := inv.Subscribers.CreateOrFind(ctx, db, lookup); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatal(err)
+	if _, _, createOrFindErr := inv.Subscribers.CreateOrFind(ctx, db, lookup); !errors.Is(createOrFindErr, pgx.ErrNoRows) {
+		t.Fatal(createOrFindErr)
 	}
 	check(t, inv.Subscribe(ctx, db, product.ID, " A@example.org "))
 	n, err := s.Count(ctx, db)
@@ -247,8 +247,8 @@ func TestSubscriberLookupSavepoint(t *testing.T) {
 		check(t, record.AfterCommit(tx, func() { events = append(events, "commit") }))
 		err = record.TransactionFunc(ctx, tx, func(sp pgx.Tx) error {
 			check(t, record.AfterRollback(sp, func() { events = append(events, "rollback") }))
-			_, _, err := s.CreateOrFind(ctx, sp, lookup("other@example.org"))
-			return err
+			_, _, createOrFindErr := s.CreateOrFind(ctx, sp, lookup("other@example.org"))
+			return createOrFindErr
 		})
 		if !record.Constraint(err, record.UniqueViolation, "subscribers_token_key") {
 			t.Fatal(err)
@@ -291,7 +291,7 @@ func TestScopedSubscriberSave(t *testing.T) {
 		t.Fatal("owner must supply the stored key without mutating the draft")
 	}
 	child.ProductID = b.ID
-	if _, err := subscribers.Save(ctx, db, child); err == nil {
+	if _, saveErr := subscribers.Save(ctx, db, child); saveErr == nil {
 		t.Fatal("accepted a transfer on an existing record")
 	}
 	stored, err := s.Find(ctx, db, child.ID)
@@ -311,11 +311,11 @@ func TestScopedSubscriberSave(t *testing.T) {
 	check(t, err)
 	row.Email = "after@example.org"
 	done := make(chan error, 1)
-	go func() { _, err := subscribers.Save(ctx, other, row); done <- err }()
+	go func() { _, saveErr := subscribers.Save(ctx, other, row); done <- saveErr }()
 	testdb.WaitForBlock(t, ctx, tx, int32(other.PgConn().PID()), done)
 	check(t, tx.Commit(ctx))
-	if err := <-done; !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatal(err)
+	if doneErr := <-done; !errors.Is(doneErr, pgx.ErrNoRows) {
+		t.Fatal(doneErr)
 	}
 	moved, err := s.Find(ctx, db, row.ID)
 	check(t, err)

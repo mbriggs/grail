@@ -101,7 +101,7 @@ func (b *browser) request(t *testing.T, method, path string, form url.Values, st
 	if form != nil {
 		form.Set("authenticity_token", b.token)
 	}
-	req := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+	req := httptest.NewRequestWithContext(t.Context(), method, path, strings.NewReader(form.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	for _, cookie := range b.cookies {
 		req.AddCookie(cookie)
@@ -380,13 +380,13 @@ func TestRestock(t *testing.T) {
 	_, err = input.Save(ctx, db, p.ID)
 	check(t, err)
 	pending(2)
-	if _, err := input.SaveIfCurrent(ctx, db, p.ID, p.LockVersion); !errors.Is(err, inventory.ErrStale) {
-		t.Fatal("stale update", err)
+	if _, saveIfCurrentErr := input.SaveIfCurrent(ctx, db, p.ID, p.LockVersion); !errors.Is(saveIfCurrentErr, inventory.ErrStale) {
+		t.Fatal("stale update", saveIfCurrentErr)
 	}
 	admin := job.Admin("stockroom.restock")
 	check(t, admin.Pause(ctx, db))
-	if worked, err := inventory.DeliverRestock(ctx, db); err != nil || worked {
-		t.Fatal("paused mail", worked, err)
+	if worked, deliverRestockErr := inventory.DeliverRestock(ctx, db); deliverRestockErr != nil || worked {
+		t.Fatal("paused mail", worked, deliverRestockErr)
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=statement_timestamp()-interval '5 minutes' WHERE queue=$1", string(admin))
 	check(t, err)
@@ -403,14 +403,14 @@ func TestRestock(t *testing.T) {
 		}
 	})
 	for range 2 {
-		worked, err := inventory.DeliverRestock(observed, db)
-		check(t, err)
+		worked, deliverRestockErr := inventory.DeliverRestock(observed, db)
+		check(t, deliverRestockErr)
 		if !worked {
 			t.Fatal("no notification")
 		}
 	}
-	if worked, err := inventory.DeliverRestock(ctx, db); err != nil || worked {
-		t.Fatal(worked, err)
+	if worked, deliverRestockErr := inventory.DeliverRestock(ctx, db); deliverRestockErr != nil || worked {
+		t.Fatal(worked, deliverRestockErr)
 	}
 	drained, err := admin.Stats(ctx, db)
 	check(t, err)
@@ -507,12 +507,12 @@ func TestRetry(t *testing.T) {
 	check(t, q.Enqueue(ctx, tx, "retry"))
 	check(t, tx.Commit(ctx))
 	run := func(ctx context.Context, tx pgx.Tx, id int64, payload string) error {
-		if err := deliveries.Capture(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "demo@example.org"}}, Subject: payload}); err != nil {
-			return err
+		if captureErr := deliveries.Capture(ctx, tx, id, mailer.Message{To: []mail.Address{{Address: "demo@example.org"}}, Subject: payload}); captureErr != nil {
+			return captureErr
 		}
 		return errors.New("temporary failure")
 	}
-	if _, err := q.WorkOneTx(ctx, db, run); err == nil {
+	if _, workOneTxErr := q.WorkOneTx(ctx, db, run); workOneTxErr == nil {
 		t.Fatal("worker swallowed error")
 	}
 	letters, err := deliveries.All(ctx, db)
@@ -558,8 +558,8 @@ func TestConcurrentRestock(t *testing.T) {
 	pid := int32(other.PgConn().PID())
 	done := make(chan error, 1)
 	go func() {
-		_, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 2}).Save(ctx, other, p.ID)
-		done <- err
+		_, saveErr := (inventory.ProductInput{Name: "Tea", InventoryCount: 2}).Save(ctx, other, p.ID)
+		done <- saveErr
 	}()
 	testdb.WaitForBlock(t, ctx, tx, pid, done)
 	check(t, tx.Commit(ctx))
@@ -603,8 +603,8 @@ func TestScheduledAndBulkJobs(t *testing.T) {
 		return nil
 	}
 	for range 3 {
-		_, err := q.WorkOneTx(ctx, db, work)
-		check(t, err)
+		_, workOneTxErr := q.WorkOneTx(ctx, db, work)
+		check(t, workOneTxErr)
 	}
 	if strings.Join(seen, ",") != "one,two" {
 		t.Fatalf("ready jobs %v", seen)
@@ -684,18 +684,18 @@ func TestRestockRetryPolicy(t *testing.T) {
 	check(t, err)
 	admin := job.Admin("stockroom.restock")
 	for attempt := 1; attempt <= 3; attempt++ {
-		worked, err := inventory.DeliverRestock(ctx, db)
-		if !worked || err == nil || !strings.Contains(err.Error(), "retry restock") {
-			t.Fatal(worked, err)
+		worked, deliverRestockErr := inventory.DeliverRestock(ctx, db)
+		if !worked || deliverRestockErr == nil || !strings.Contains(deliverRestockErr.Error(), "retry restock") {
+			t.Fatal(worked, deliverRestockErr)
 		}
-		stats, err := admin.Stats(ctx, db)
-		check(t, err)
+		stats, statsErr := admin.Stats(ctx, db)
+		check(t, statsErr)
 		if attempt < 3 {
 			if stats.Scheduled != 1 {
 				t.Fatal(stats)
 			}
-			_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
-			check(t, err)
+			_, retryErr := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
+			check(t, retryErr)
 		} else if stats.Failed != 1 {
 			t.Fatal(stats)
 		}

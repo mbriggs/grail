@@ -24,7 +24,7 @@ func TestUnreadTransitions(t *testing.T) {
 		t.Fatal(err)
 	}
 	var until int64
-	if err := db.QueryRow("SELECT present_until FROM visits WHERE id=?", visit.ID).Scan(&until); err != nil {
+	if err := db.QueryRowContext(t.Context(), "SELECT present_until FROM visits WHERE id=?", visit.ID).Scan(&until); err != nil {
 		t.Fatal(err)
 	}
 	log := cable.SQLite{DB: db}
@@ -43,10 +43,10 @@ func TestUnreadTransitions(t *testing.T) {
 				for _, behind := range []bool{false, true} {
 					for _, offset := range []int64{-1, 0, 1} {
 						run(fmt.Sprintf("%s/%s/%d/%t/%d", kind, mode, sender, behind, offset), func(t *testing.T) {
-							if _, err := db.Exec("UPDATE rooms SET type=?", kind); err != nil {
+							if _, err := db.ExecContext(t.Context(), "UPDATE rooms SET type=?", kind); err != nil {
 								t.Fatal(err)
 							}
-							if _, err := db.Exec("UPDATE memberships SET unread_at=CASE WHEN ? THEN 7 END, involvement=? WHERE user_id=1", behind, mode); err != nil {
+							if _, err := db.ExecContext(t.Context(), "UPDATE memberships SET unread_at=CASE WHEN ? THEN 7 END, involvement=? WHERE user_id=1", behind, mode); err != nil {
 								t.Fatal(err)
 							}
 							before := head()
@@ -65,7 +65,7 @@ func TestUnreadTransitions(t *testing.T) {
 								before++
 							}
 							var got sql.NullInt64
-							if err := db.QueryRow("SELECT unread_at FROM memberships WHERE user_id=1").Scan(&got); err != nil {
+							if err := db.QueryRowContext(t.Context(), "SELECT unread_at FROM memberships WHERE user_id=1").Scan(&got); err != nil {
 								t.Fatal(err)
 							}
 							if got != want || head() != before {
@@ -126,7 +126,7 @@ func TestPresence(t *testing.T) {
 	unread(true)
 	check(second.Present(ctx, db))
 	unread(false)
-	_, err = db.Exec("UPDATE visits SET present_until=0")
+	_, err = db.ExecContext(t.Context(), "UPDATE visits SET present_until=0")
 	check(err)
 	post()
 	unread(true)
@@ -134,23 +134,23 @@ func TestPresence(t *testing.T) {
 	unread(true)
 	check(second.Present(ctx, db))
 	unread(false)
-	_, err = db.Exec("DELETE FROM memberships WHERE user_id=1; INSERT INTO memberships(room_id,user_id) VALUES(1,1)")
+	_, err = db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1; INSERT INTO memberships(room_id,user_id) VALUES(1,1)")
 	check(err)
 	for _, renew := range []func(context.Context, *sql.DB) error{second.Present, second.Refresh} {
-		if err := renew(ctx, db); !errors.Is(err, sql.ErrNoRows) {
-			t.Fatal("revived an old subscription", err)
+		if renewErr := renew(ctx, db); !errors.Is(renewErr, sql.ErrNoRows) {
+			t.Fatal("revived an old subscription", renewErr)
 		}
 	}
 	check(second.Leave(ctx, db))
 	third := enter()
-	_, err = db.Exec("UPDATE sessions SET expires_at=?", time.Now().Unix()-1)
+	_, err = db.ExecContext(t.Context(), "UPDATE sessions SET expires_at=?", time.Now().Unix()-1)
 	check(err)
-	if err := third.Refresh(ctx, db); !errors.Is(err, sql.ErrNoRows) {
-		t.Fatal("refreshed expired session", err)
+	if refreshErr := third.Refresh(ctx, db); !errors.Is(refreshErr, sql.ErrNoRows) {
+		t.Fatal("refreshed expired session", refreshErr)
 	}
 	post()
 	unread(true)
-	_, err = db.Exec("DELETE FROM sessions")
+	_, err = db.ExecContext(t.Context(), "DELETE FROM sessions")
 	check(err)
 	if ok, err := Visits.Exists(ctx, db); err != nil || ok {
 		t.Fatal("visit survived logout", ok, err)
@@ -186,7 +186,7 @@ func TestSidebarOrder(t *testing.T) {
 	// Set exact prior times so the test never depends on clock resolution.
 	backdate := func() {
 		t.Helper()
-		if _, err := db.Exec("UPDATE rooms SET updated_at=id"); err != nil {
+		if _, err := db.ExecContext(t.Context(), "UPDATE rooms SET updated_at=id"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -256,8 +256,8 @@ func TestUnreadAfterReadInSameSecond(t *testing.T) {
 			t.Fatal(err)
 		}
 		check(false)
-		if err := visit.Absent(ctx, db); err != nil {
-			t.Fatal(err)
+		if absentErr := visit.Absent(ctx, db); absentErr != nil {
+			t.Fatal(absentErr)
 		}
 		time.Sleep(200 * time.Millisecond)
 		post()
@@ -280,21 +280,21 @@ func TestRoomRead(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`UPDATE memberships SET unread_at=7 WHERE user_id=1;
- CREATE TRIGGER reject_read BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END`); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), `UPDATE memberships SET unread_at=7 WHERE user_id=1;
+ CREATE TRIGGER reject_read BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END`); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if err := visit.Present(ctx, db); err == nil {
+	if presentErr := visit.Present(ctx, db); presentErr == nil {
 		t.Fatal("read survived failed broadcast")
 	}
-	if _, err := db.Exec("DROP TRIGGER reject_read"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "DROP TRIGGER reject_read"); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if err := visit.Present(ctx, db); err != nil {
-		t.Fatal(err)
+	if presentErr := visit.Present(ctx, db); presentErr != nil {
+		t.Fatal(presentErr)
 	}
-	if err := visit.Refresh(ctx, db); err != nil {
-		t.Fatal(err)
+	if refreshErr := visit.Refresh(ctx, db); refreshErr != nil {
+		t.Fatal(refreshErr)
 	}
 	events, err := log.Read(ctx, DirectoryTopic(1), 0, 3)
 	if err != nil || len(events) != 2 {
@@ -324,8 +324,8 @@ func TestMembershipRevocation(t *testing.T) {
 	}
 	defer sub.Close()
 	edit := RoomChange{Type: Closed, Name: "Private", Users: []int64{1}}
-	if _, err := edit.Save(ctx, db, 1, 1); err != nil {
-		t.Fatal(err)
+	if _, saveErr := edit.Save(ctx, db, 1, 1); saveErr != nil {
+		t.Fatal(saveErr)
 	}
 	wait, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
@@ -334,7 +334,7 @@ func TestMembershipRevocation(t *testing.T) {
 		t.Fatal(msg, err)
 	}
 	var count int
-	if err := db.QueryRow("SELECT count(*) FROM grail_cable_messages").Scan(&count); err != nil || count != 3 {
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM grail_cable_messages").Scan(&count); err != nil || count != 3 {
 		t.Fatalf("want two directory refreshes and one reconnect, got %d messages: %v", count, err)
 	}
 }
@@ -347,7 +347,7 @@ func TestConcurrentVisits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("UPDATE visits SET present_until=0"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE visits SET present_until=0"); err != nil {
 		t.Fatal(err)
 	}
 	together := func(fn func(i int) error) {
@@ -399,7 +399,7 @@ func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+		if _, err := db.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(1,'one','key','auth','agent',1,1);
  UPDATE memberships SET involvement='everything' WHERE user_id=1`); err != nil {
 			t.Fatal(err)
@@ -438,7 +438,7 @@ func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
 
 		// Session expiry overrides a still-live visit.
 		expires := time.Now().Truncate(time.Second).Add(time.Second)
-		if _, err := db.Exec("UPDATE sessions SET expires_at=?", expires.Unix()); err != nil {
+		if _, err := db.ExecContext(t.Context(), "UPDATE sessions SET expires_at=?", expires.Unix()); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(time.Until(expires) - time.Microsecond)
@@ -456,7 +456,7 @@ func TestRoomPresenceRequiresMatchingSessionOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Both foreign keys are valid separately, but the session belongs to Ada.
-	if _, err := db.Exec("UPDATE visits SET user_id=2 WHERE id=?", v.ID); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE visits SET user_id=2 WHERE id=?", v.ID); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := RoomPresences.Count(ctx, db); err != nil || n != 0 {

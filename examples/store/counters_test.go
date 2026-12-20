@@ -50,8 +50,8 @@ func TestConcurrentStockReservation(t *testing.T) {
 	other, err := pgx.ConnectConfig(ctx, db.Config().Copy())
 	check(t, err)
 	defer other.Close(ctx)
-	if _, ok, err := inv.ReserveStock(ctx, db, product.ID, -1); ok || err == nil {
-		t.Fatal(ok, err)
+	if _, ok, reserveStockErr := inv.ReserveStock(ctx, db, product.ID, -1); ok || reserveStockErr == nil {
+		t.Fatal(ok, reserveStockErr)
 	}
 	start := make(chan struct{})
 	type result struct {
@@ -63,8 +63,8 @@ func TestConcurrentStockReservation(t *testing.T) {
 	for _, conn := range []*pgx.Conn{db, other} {
 		go func() {
 			<-start
-			row, ok, err := inv.ReserveStock(ctx, conn, product.ID, 7)
-			done <- result{row, ok, err}
+			row, ok, reserveStockErr := inv.ReserveStock(ctx, conn, product.ID, 7)
+			done <- result{row, ok, reserveStockErr}
 		}()
 	}
 	close(start)

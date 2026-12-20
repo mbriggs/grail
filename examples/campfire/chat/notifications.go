@@ -149,8 +149,8 @@ func PushMessages(db *sql.DB, deliver pushDelivery) job.Poll {
 // failure independently so a retry won't duplicate successful deliveries.
 // Only worker cancellation should release the job for another attempt.
 func (deliver pushDelivery) attempt(ctx context.Context, db *sql.DB, d pushDevice, n notification) (err error) {
-	if err := ctx.Err(); err != nil {
-		return err
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
 	}
 	ctx = report.Scope(ctx)
 	defer func() {

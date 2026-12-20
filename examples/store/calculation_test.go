@@ -39,10 +39,10 @@ func TestStockCalculations(t *testing.T) {
 		src  arel.Source[*inv.Product]
 		want int64
 	}{{q, ids}, {q.Where(p.ID.In()), 0}, {q.Offset(1), 0}} {
-		n, err := record.Pick(ctx, db, arel.Sum(tc.src, p.ID))
-		check(t, err)
-		v, err := n.Int64Value()
-		check(t, err)
+		n, pickErr := record.Pick(ctx, db, arel.Sum(tc.src, p.ID))
+		check(t, pickErr)
+		v, pickErr := n.Int64Value()
+		check(t, pickErr)
 		if !v.Valid || v.Int64 != tc.want {
 			t.Fatal(v, tc.want)
 		}

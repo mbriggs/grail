@@ -38,7 +38,7 @@ func TestReplyWorker(t *testing.T) {
 	raw := "To: " + messages[0].ReplyTo.Address + "\r\n\r\nStop"
 	post := func(handler http.Handler, target, remote string, want int) {
 		t.Helper()
-		r := httptest.NewRequest("POST", target, strings.NewReader(raw))
+		r := httptest.NewRequestWithContext(t.Context(), "POST", target, strings.NewReader(raw))
 		r.SetBasicAuth("actionmailbox", "local")
 		r.Header.Set("Content-Type", "message/rfc822")
 		r.RemoteAddr = remote

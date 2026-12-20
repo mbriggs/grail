@@ -41,11 +41,11 @@ func TestInvitationRecheck(t *testing.T) {
 		t.Fatal(page, err)
 	}
 	input := Registration{Name: "Guest", Email: "guest@example.org", Password: "secret"}
-	if _, err := db.Exec("UPDATE accounts SET verify_email_addresses=1"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE accounts SET verify_email_addresses=1"); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if session, err := invites.Join(ctx, db, invite.Code, "", input); err != ErrRegistration || session != "" {
-		t.Fatal("ignored verification requirement", err)
+	if session, joinErr := invites.Join(ctx, db, invite.Code, "", input); joinErr != ErrRegistration || session != "" {
+		t.Fatal("ignored verification requirement", joinErr)
 	}
 	proof, err := invites.invitations.EncryptURL(verification{input.Email, invite.Code}, time.Now().Add(time.Hour))
 	if err != nil {
@@ -84,13 +84,13 @@ func TestVerifiedJoinCommit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.Exec("UPDATE accounts SET verify_email_addresses=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE accounts SET verify_email_addresses=1"); err != nil {
 		t.Fatal(err)
 	}
 	check := func(want int) {
 		t.Helper()
 		var users, sessions, memberships, avatars int
-		err := db.QueryRow(`SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM sessions),
+		err := db.QueryRowContext(t.Context(), `SELECT (SELECT count(*) FROM users), (SELECT count(*) FROM sessions),
  (SELECT count(*) FROM memberships), (SELECT count(*) FROM avatars)`).Scan(&users, &sessions, &memberships, &avatars)
 		if err != nil || users != 2+want || sessions != 1+want || memberships != 2+want || avatars != want {
 			t.Fatalf("after %d joins: users=%d sessions=%d memberships=%d avatars=%d err=%v", want, users, sessions, memberships, avatars, err)
@@ -100,7 +100,7 @@ func TestVerifiedJoinCommit(t *testing.T) {
 		"BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'session unavailable'); END",
 		"AFTER INSERT ON users BEGIN UPDATE users SET email_address=NEW.email_address WHERE id=1; END",
 	} {
-		if _, err := db.Exec("CREATE TRIGGER fail_join " + fault); err != nil {
+		if _, err := db.ExecContext(t.Context(), "CREATE TRIGGER fail_join "+fault); err != nil {
 			t.Fatal(err)
 		}
 		token, err := links.Join(ctx, db, invite.Code, proofs[0], input)
@@ -108,7 +108,7 @@ func TestVerifiedJoinCommit(t *testing.T) {
 			t.Fatalf("misclassified %s: %v", fault, err)
 		}
 		check(0)
-		if _, err := db.Exec("DROP TRIGGER fail_join"); err != nil {
+		if _, err := db.ExecContext(t.Context(), "DROP TRIGGER fail_join"); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -57,8 +57,8 @@ func (u Upload) Publish(ctx context.Context, src io.Reader) (Published, error) {
 		return Published{}, err
 	}
 	m := photoMirror{u.shop.Transport, strings.TrimRight(u.shop.Bucket, "/")}
-	if err := m.change(ctx, http.MethodPut, u.key, data); err != nil {
-		return Published{}, err
+	if changeErr := m.change(ctx, http.MethodPut, u.key, data); changeErr != nil {
+		return Published{}, changeErr
 	}
 	// Conditional PUT can report that a previous attempt won. Verify the
 	// stored checksum in either case. An ETag alone cannot prove integrity.

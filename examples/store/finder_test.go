@@ -76,22 +76,22 @@ func TestProductFinders(t *testing.T) {
 	if strings.Contains(probe.query, "ORDER BY") {
 		t.Fatal(probe.query)
 	}
-	if _, err := p.Sole(ctx, probe); !errors.Is(err, record.ErrTooManyRows) || len(probe.args) != 1 || probe.args[0] != 2 {
-		t.Fatal(err, probe.query, probe.args)
+	if _, soleErr := p.Sole(ctx, probe); !errors.Is(soleErr, record.ErrTooManyRows) || len(probe.args) != 1 || probe.args[0] != 2 {
+		t.Fatal(soleErr, probe.query, probe.args)
 	}
 	limited, err := p.Order(p.ID.Desc()).Limit(1).Sole(ctx, probe)
 	check(t, err)
 	if limited.ID != 5 || probe.args[0] != 1 {
 		t.Fatal(limited, probe.args)
 	}
-	if _, err := p.Limit(0).Sole(ctx, db); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatal(err)
+	if _, soleErr := p.Limit(0).Sole(ctx, db); !errors.Is(soleErr, pgx.ErrNoRows) {
+		t.Fatal(soleErr)
 	}
-	if _, err := p.Where(p.Name.Eq("C")).Sole(ctx, db); !errors.Is(err, record.ErrTooManyRows) {
-		t.Fatal(err)
+	if _, soleErr := p.Where(p.Name.Eq("C")).Sole(ctx, db); !errors.Is(soleErr, record.ErrTooManyRows) {
+		t.Fatal(soleErr)
 	}
-	if _, err := p.Where(p.Name.Eq("none")).Sole(ctx, db); !errors.Is(err, pgx.ErrNoRows) {
-		t.Fatal(err)
+	if _, soleErr := p.Where(p.Name.Eq("none")).Sole(ctx, db); !errors.Is(soleErr, pgx.ErrNoRows) {
+		t.Fatal(soleErr)
 	}
 	only, err := p.Where(p.Name.Eq("A")).Preload(p.Subscribers).Sole(ctx, db)
 	check(t, err)
@@ -111,14 +111,14 @@ func TestProductFinders(t *testing.T) {
 	}
 	// B4, B2, C5. Do not extend this page to include C1.
 	for i, want := range map[int]int64{0: 4, 1: 2, 2: 5, -1: 5, -2: 2, -3: 4} {
-		row, err := page.Nth(ctx, db, i)
-		if err != nil || row.ID != want {
-			t.Fatal(i, row, err)
+		row, nthErr := page.Nth(ctx, db, i)
+		if nthErr != nil || row.ID != want {
+			t.Fatal(i, row, nthErr)
 		}
 	}
 	for _, i := range []int{-4, 3} {
-		if _, err := page.Nth(ctx, db, i); !errors.Is(err, pgx.ErrNoRows) {
-			t.Fatal(i, err)
+		if _, nthErr := page.Nth(ctx, db, i); !errors.Is(nthErr, pgx.ErrNoRows) {
+			t.Fatal(i, nthErr)
 		}
 	}
 	head, err := page.FirstN(ctx, db, 9)
@@ -136,10 +136,10 @@ func TestProductFinders(t *testing.T) {
 			t.Fatal(tail)
 		}
 	}
-	if _, err := p.DistinctOn(p.Name).First(ctx, db); err != nil {
-		t.Fatal(err)
+	if _, firstErr := p.DistinctOn(p.Name).First(ctx, db); firstErr != nil {
+		t.Fatal(firstErr)
 	}
-	if _, err := p.DistinctOn(p.Name).Last(ctx, db); err == nil {
+	if _, lastErr := p.DistinctOn(p.Name).Last(ctx, db); lastErr == nil {
 		t.Fatal("ambiguous DISTINCT ON order")
 	}
 	// Reversing this ORDER BY before DISTINCT ON would pick C1.
@@ -187,21 +187,21 @@ func TestFindManyProducts(t *testing.T) {
 	if err != nil || len(rows) != 3 || rows[0].ID != 3 || rows[1].ID != 1 || rows[2].ID != 2 || rows[0].Subscribers == nil {
 		t.Fatal(rows, err)
 	}
-	if rows, err := p.Where(p.ID.Gt(1)).FindMany(ctx, db, a, b); !errors.Is(err, pgx.ErrNoRows) || rows != nil {
-		t.Fatal(rows, err)
+	if filtered, findErr := p.Where(p.ID.Gt(1)).FindMany(ctx, db, a, b); !errors.Is(findErr, pgx.ErrNoRows) || filtered != nil {
+		t.Fatal(filtered, findErr)
 	}
 	// Two rows for a must not conceal that b is absent, even when the
 	// number of returned rows equals the number of input keys.
 	expanded := p.Where(p.ID.Eq(3)).Join(arel.Cross[*inv.Product](p.As("copies").Limit(2)))
 	for _, scope := range []record.Relation[inv.Product]{expanded, expanded.Order(p.ID.Asc())} {
 		probe := &finderProbe{DB: db}
-		rows, err := scope.Preload(p.Subscribers).FindMany(ctx, probe, a, b)
-		if !errors.Is(err, record.ErrTooManyRows) || rows != nil || probe.calls != 1 {
-			t.Fatal(rows, err, probe.calls)
+		duplicates, findErr := scope.Preload(p.Subscribers).FindMany(ctx, probe, a, b)
+		if !errors.Is(findErr, record.ErrTooManyRows) || duplicates != nil || probe.calls != 1 {
+			t.Fatal(duplicates, findErr, probe.calls)
 		}
 	}
-	if rows, err := expanded.Distinct().FindMany(ctx, db, a); err != nil || len(rows) != 1 || rows[0].ID != 3 {
-		t.Fatal(rows, err)
+	if distinct, findErr := expanded.Distinct().FindMany(ctx, db, a); findErr != nil || len(distinct) != 1 || distinct[0].ID != 3 {
+		t.Fatal(distinct, findErr)
 	}
 	rows, err = p.Order(p.Name.Asc()).Offset(1).Limit(1).FindMany(ctx, db, a, b, c)
 	if err != nil || len(rows) != 1 || rows[0].Name != "Cup" {
@@ -261,8 +261,8 @@ func TestGroupedProducts(t *testing.T) {
 	}
 	page := grouped.Order(p.ID.Asc()).Limit(1)
 	for i, item := range products {
-		ok, err := page.Contains(ctx, db, item)
-		check(t, err)
+		ok, containsErr := page.Contains(ctx, db, item)
+		check(t, containsErr)
 		if ok != (i == 1) {
 			t.Fatal(i, ok)
 		}
@@ -452,8 +452,8 @@ func TestNativeProductRevision(t *testing.T) {
 		t.Fatal("custom scan captured a revision")
 	}
 	custom[0].InventoryCount++
-	if _, err := p.Save(ctx, probe, custom[0]); err == nil || probe.calls != 1 {
-		t.Fatal("custom row reached the database", probe.calls, err)
+	if _, saveErr := p.Save(ctx, probe, custom[0]); saveErr == nil || probe.calls != 1 {
+		t.Fatal("custom row reached the database", probe.calls, saveErr)
 	}
 	row, err := q.Sole(ctx, probe)
 	check(t, err)

@@ -18,7 +18,7 @@ func TestBotMessageCommit(t *testing.T) {
 	target := BotMessage{Room: room, Key: bot.Key()}
 	draft := Draft{Body: "Hello"}
 	// Fail at commit, after the renderer and Cable have accepted the post.
-	if _, err := db.Exec(`CREATE TABLE delayed (missing INTEGER REFERENCES rooms(id) DEFERRABLE INITIALLY DEFERRED);
+	if _, err := db.ExecContext(t.Context(), `CREATE TABLE delayed (missing INTEGER REFERENCES rooms(id) DEFERRABLE INITIALLY DEFERRED);
  CREATE TRIGGER reject AFTER INSERT ON grail_cable_messages BEGIN INSERT INTO delayed VALUES(-1); END`); err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +34,7 @@ func TestBotMessageCommit(t *testing.T) {
 	if exists, err := Messages.Exists(ctx, db); err != nil || exists {
 		t.Fatal("failed post persisted", err)
 	}
-	if _, err := db.Exec("DROP TRIGGER reject"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER reject"); err != nil {
 		t.Fatal(err)
 	}
 	rendered = 0
@@ -53,7 +53,7 @@ func TestBotCredentials(t *testing.T) {
 	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Invalid"), WebhookURL: "file:///tmp"}); !errors.Is(err, accounts.ErrBot) {
 		t.Fatal("invalid webhook", err)
 	}
-	if _, err := db.Exec(`INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Closed',1);
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Closed',1);
  CREATE TRIGGER refuse BEFORE INSERT ON bot_credentials BEGIN SELECT RAISE(ABORT,'fault'); END`); err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +64,7 @@ func TestBotCredentials(t *testing.T) {
 	if exists, err := bots.Exists(ctx, db); err != nil || exists {
 		t.Fatal("orphan bot", err)
 	}
-	if _, err := db.Exec("DROP TRIGGER refuse"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER refuse"); err != nil {
 		t.Fatal(err)
 	}
 	if err := accounts.CreateBot(ctx, db, 1, edit); err != nil {
@@ -105,7 +105,7 @@ func TestBotCredentials(t *testing.T) {
 	// Simulate a status or role change with the credential still present.
 	checkState := func(status, role string, want int64) {
 		t.Helper()
-		if _, err := db.Exec("UPDATE users SET status=?,role=? WHERE id=?", status, role, bot.ID); err != nil {
+		if _, err := db.ExecContext(t.Context(), "UPDATE users SET status=?,role=? WHERE id=?", status, role, bot.ID); err != nil {
 			t.Fatal(err)
 		}
 		authenticate(first.Key(), want)
@@ -158,14 +158,14 @@ func TestBotDirectory(t *testing.T) {
 	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Solo"), WebhookURL: "https://example.org/private"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("DELETE FROM memberships WHERE user_id=3"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=3"); err != nil {
 		t.Fatal(err)
 	}
 	bots, err := accounts.BotDirectory(ctx, db, 1)
 	if err != nil || len(bots) != 1 || len(bots[0].Rooms) != 0 || bots[0].Name != "Solo" {
 		t.Fatal("missing bot without rooms", err)
 	}
-	if _, err := db.Exec("UPDATE users SET role='member' WHERE id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE users SET role='member' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
 	if got, err := accounts.BotDirectory(ctx, db, 1); err != nil || len(got) != 0 {

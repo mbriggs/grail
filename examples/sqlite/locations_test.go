@@ -116,8 +116,8 @@ func TestSparseLocations(t *testing.T) {
 		t.Fatalf("slot hash changed from %s to %s", want, got)
 	}
 	// Warehouse order can change without touching this product.
-	if _, err := db.ExecContext(ctx, "INSERT INTO warehouses VALUES ('AU','D')"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, "INSERT INTO warehouses VALUES ('AU','D')"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	movePlacement(v, 0, 700000000)
 	movePlacement(v, 1, 0)
@@ -290,8 +290,8 @@ func TestRailsLocations(t *testing.T) {
 	var form string
 	var count int
 	var pairs [][]any
-	if err := json.Unmarshal(out, &[]any{&form, &count, &pairs}); err != nil {
-		t.Fatal(err, string(out))
+	if decodeErr := json.Unmarshal(out, &[]any{&form, &count, &pairs}); decodeErr != nil {
+		t.Fatal(decodeErr, string(out))
 	}
 	if want := locationValues(t, form); !reflect.DeepEqual(submitted, want) {
 		t.Fatal(submitted, want, form)

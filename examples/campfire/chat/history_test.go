@@ -92,12 +92,12 @@ func TestRoomMessageCounts(t *testing.T) {
 	db, _ := presenceDB(t)
 	run := func(sql string) {
 		t.Helper()
-		if _, err := db.Exec(sql); err != nil {
+		if _, err := db.ExecContext(t.Context(), sql); err != nil {
 			t.Fatal(err)
 		}
 		for _, id := range []int64{1, 2} {
 			var count, actual int64
-			err := db.QueryRow("SELECT messages_count,(SELECT count(*) FROM messages WHERE room_id=rooms.id) FROM rooms WHERE id=?", id).Scan(&count, &actual)
+			err := db.QueryRowContext(t.Context(), "SELECT messages_count,(SELECT count(*) FROM messages WHERE room_id=rooms.id) FROM rooms WHERE id=?", id).Scan(&count, &actual)
 			if err != nil || count != actual {
 				t.Fatalf("room %d counter %d, actual %d: %v", id, count, actual, err)
 			}
@@ -165,8 +165,8 @@ func TestHistoryPreviews(t *testing.T) {
 	// A damaged file caption must not displace neighboring messages,
 	// suppress emoji styling, or cause the rest of the page to be retried.
 	broken := strings.Repeat("<div>", 110) + "private"
-	if _, err := db.Exec("UPDATE messages SET body=CASE id WHEN 20 THEN ? ELSE '🎉' END WHERE id IN (19,20,21)", broken); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE messages SET body=CASE id WHEN 20 THEN ? ELSE '🎉' END WHERE id IN (19,20,21)", broken); execErr != nil {
+		t.Fatal(execErr)
 	}
 	reports := 0
 	ctx = report.WithSubscriber(ctx, "caption", func(_ context.Context, event report.Event) {
@@ -190,9 +190,9 @@ func TestHistoryPreviews(t *testing.T) {
 		if post.Video() != (post.ID%2 == 0) || post.HasPreview != (post.ID%4 < 2) || post.PresentationKey() != "" {
 			t.Fatalf("unexpected media card %+v", post)
 		}
-		token, err := keys.file.Sign(post.FileID, time.Time{})
-		if err != nil {
-			t.Fatal(err)
+		token, signErr := keys.file.Sign(post.FileID, time.Time{})
+		if signErr != nil {
+			t.Fatal(signErr)
 		}
 		inline = append(inline, `<div>Here: <action-text-attachment sgid="file.`+token+`"></action-text-attachment></div>`)
 	}
@@ -258,7 +258,7 @@ func TestHistoryAccess(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)
  VALUES(1,2,'private','a',1),(1,2,'later','b',2);
  UPDATE users SET role='administrator' WHERE id=2`); err != nil {
 		t.Fatal(err)
@@ -295,7 +295,7 @@ func TestRoomTimelineSnapshot(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	db.SetMaxOpenConns(2)
-	if _, err := db.Exec("UPDATE rooms SET name='Before' WHERE id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE rooms SET name='Before' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
 	h := History{Viewer: 2, Room: 1}
@@ -324,8 +324,8 @@ func TestRoomTimelineSnapshot(t *testing.T) {
 	if n := calls(); err != nil || n != 6+snapshotPragmas || page.Name != "After" || len(page.Posts) != 1 || page.Posts[0].Body.Text != "new post" {
 		t.Fatalf("after publish: %d calls, %+v, %v", n, page, err)
 	}
-	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=2"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE room_id=1 AND user_id=2"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	page, err = h.Timeline(ctx, pool)
 	if n := calls(); !errors.Is(err, sql.ErrNoRows) || n != 3+snapshotPragmas || page.Name != "" || len(page.Posts) != 0 {

@@ -82,7 +82,7 @@ func TestVideoPublication(t *testing.T) {
 	if data, err := io.ReadAll(r); err != nil || !bytes.Equal(data, playback) {
 		t.Fatal(len(data), err)
 	}
-	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=2"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE room_id=1 AND user_id=2"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.Seek(0, io.SeekStart); err != nil {
@@ -98,11 +98,11 @@ func TestVideoPublication(t *testing.T) {
 	if err := prepareMedia(ctx, db, 2, reject, process); err != nil || calls != 3 {
 		t.Fatal(err, calls)
 	}
-	if _, err := db.Exec("DELETE FROM messages"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DELETE FROM messages"); err != nil {
 		t.Fatal(err)
 	}
 	var n int
-	if err := db.QueryRow("SELECT count(*) FROM message_video_parts").Scan(&n); err != nil || n != 0 {
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM message_video_parts").Scan(&n); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
 	poll := PrepareMedia(db, reject)
@@ -119,7 +119,7 @@ func TestMediaJobRecovery(t *testing.T) {
 	db.SetMaxOpenConns(1)
 	exec := func(query string, args ...any) {
 		t.Helper()
-		if _, err := db.Exec(query, args...); err != nil {
+		if _, err := db.ExecContext(t.Context(), query, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -284,12 +284,12 @@ func TestReplacedVideo(t *testing.T) {
 	err = prepareMedia(ctx, db, 1, render, func(_ context.Context, src io.Reader, _ string) (media.Result, error) {
 		called = true
 		replacement := Draft{File: upload("new.webm", []byte("\x1a\x45\xdf\xa3new!"))}
-		if _, err := ref.Update(ctx, db, replacement, render); err != nil {
-			t.Fatal(err)
+		if _, updateErr := ref.Update(ctx, db, replacement, render); updateErr != nil {
+			t.Fatal(updateErr)
 		}
 		for _, r := range []io.Reader{download, src} {
-			if got, err := io.ReadAll(r); len(got) != 0 || !errors.Is(err, sql.ErrNoRows) {
-				t.Errorf("read replacement %x: %v", got, err)
+			if got, readAllErr := io.ReadAll(r); len(got) != 0 || !errors.Is(readAllErr, sql.ErrNoRows) {
+				t.Errorf("read replacement %x: %v", got, readAllErr)
 			}
 		}
 		return media.Result{Poster: []byte("stale")}, nil
@@ -301,7 +301,7 @@ func TestReplacedVideo(t *testing.T) {
 		t.Fatalf("published stale poster %q: %v", got, err)
 	}
 	// Replacing an already processed video must also discard its rendition.
-	if _, err := db.Exec(`UPDATE message_files SET playable_size=1,preview=x'01',duration=2 WHERE message_id=1;
+	if _, err := db.ExecContext(t.Context(), `UPDATE message_files SET playable_size=1,preview=x'01',duration=2 WHERE message_id=1;
 INSERT INTO message_video_parts VALUES(1,0,x'02')`); err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +309,7 @@ INSERT INTO message_video_parts VALUES(1,0,x'02')`); err != nil {
 		t.Fatal(err)
 	}
 	var stale bool
-	if err := db.QueryRow(`SELECT playable_size IS NOT NULL OR preview IS NOT NULL OR duration IS NOT NULL
+	if err := db.QueryRowContext(t.Context(), `SELECT playable_size IS NOT NULL OR preview IS NOT NULL OR duration IS NOT NULL
  OR EXISTS(SELECT 1 FROM message_video_parts) FROM message_files WHERE message_id=1`).Scan(&stale); err != nil || stale {
 		t.Fatal("retained previous rendition", stale, err)
 	}

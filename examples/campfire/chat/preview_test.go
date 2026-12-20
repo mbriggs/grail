@@ -30,8 +30,8 @@ func TestLinkPreview(t *testing.T) {
 	}
 	source := `<p><a href="` + href + `">` + href + `</a></p>` + tag
 	render := func(p Post) ([]byte, error) { return []byte(p.Body.HTML), nil }
-	if _, err := (Draft{Body: strings.Replace(source, card.SGID, card.SGID+"x", 1), ClientMessageID: "bad"}).Publish(ctx, db, 1, 1, render); !errors.Is(err, ErrBody) {
-		t.Fatal(err)
+	if _, publishErr := (Draft{Body: strings.Replace(source, card.SGID, card.SGID+"x", 1), ClientMessageID: "bad"}).Publish(ctx, db, 1, 1, render); !errors.Is(publishErr, ErrBody) {
+		t.Fatal(publishErr)
 	}
 	live, err := (Draft{Body: source, ClientMessageID: "link"}).Publish(ctx, db, 1, 1, render)
 	if err != nil || string(live) != string(card.Content) || !strings.Contains(string(live), "Read &lt;this&gt;") {
@@ -91,8 +91,8 @@ func TestArchivedPreviews(t *testing.T) {
 		if err != nil || row.Body != input {
 			t.Fatal("read changed the archive", err)
 		}
-		if _, err := ref.Update(ctx, db, Draft{Body: input}, render); !errors.Is(err, ErrBody) {
-			t.Fatal(i, "accepted unsigned edit", err)
+		if _, updateErr := ref.Update(ctx, db, Draft{Body: input}, render); !errors.Is(updateErr, ErrBody) {
+			t.Fatal(i, "accepted unsigned edit", updateErr)
 		}
 		saved, err := ref.Update(ctx, db, Draft{Body: detail.Editor}, render)
 		if err != nil || string(saved) != markup {

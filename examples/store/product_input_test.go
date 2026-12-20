@@ -145,8 +145,8 @@ func TestStaleRestockForm(t *testing.T) {
 		form.Set("product[inventory_count]", n)
 		b.request(t, "POST", path, form, 409)
 	}
-	if worked, err := inventory.DeliverRestock(ctx, db); err != nil || worked {
-		t.Fatal(worked, err)
+	if worked, deliverRestockErr := inventory.DeliverRestock(ctx, db); deliverRestockErr != nil || worked {
+		t.Fatal(worked, deliverRestockErr)
 	}
 	form.Set("version", "1")
 	b.request(t, "POST", path, form, 303)

@@ -62,14 +62,14 @@ func SetBan(ctx context.Context, db *sql.DB, actor, user int64, ban bool) error 
 			return sql.ErrNoRows
 		}
 		if !ban {
-			_, err := Bans.Where(Bans.UserID.Eq(user)).DeleteAll(ctx, tx)
-			return err
+			_, deleteAllErr := Bans.Where(Bans.UserID.Eq(user)).DeleteAll(ctx, tx)
+			return deleteAllErr
 		}
-		if err := banSessions(ctx, tx, user); err != nil {
-			return err
+		if banSessionsErr := banSessions(ctx, tx, user); banSessionsErr != nil {
+			return banSessionsErr
 		}
-		if err := RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false); err != nil {
-			return err
+		if disconnectErr := RemoteUser(user).Disconnect(ctx, cable.SQLite{DB: tx}, false); disconnectErr != nil {
+			return disconnectErr
 		}
 		through, err := lastMessageID(ctx, tx, user)
 		if err != nil {
@@ -104,8 +104,8 @@ func Administer(ctx context.Context, db *sql.DB, actor int64, change func(*sqlit
 		if !authorized {
 			return ErrForbidden
 		}
-		if err := change(tx); err != nil {
-			return err
+		if changeErr := change(tx); changeErr != nil {
+			return changeErr
 		}
 		remain, err := admins.Exists(ctx, tx)
 		if err == nil && !remain {

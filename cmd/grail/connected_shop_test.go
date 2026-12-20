@@ -87,8 +87,8 @@ func connectedShop(t *testing.T, lite bool) {
 	must(generate())
 	must(generate("--check"))
 	for _, pkg := range []string{"accounts", "catalog", "fulfillment"} {
-		data, err := os.ReadFile(app.path(pkg + "/records.gen.go"))
-		must(err)
+		data, readFileErr := os.ReadFile(app.path(pkg + "/records.gen.go"))
+		must(readFileErr)
 		if bytes.Contains(data, []byte("example.com/shop/")) {
 			t.Fatalf("import across domains in %s", pkg)
 		}

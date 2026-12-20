@@ -22,24 +22,24 @@ func TestScanCatalogRow(t *testing.T) {
 	}
 	var closed *sqlite.Tx
 	err = sqlite.TransactionFunc(ctx, db.DB, func(tx *sqlite.Tx) error {
-		if _, err := tx.ExecContext(ctx, "UPDATE products SET name='Temporary' WHERE id=1"); err != nil {
-			return err
+		if _, execErr := tx.ExecContext(ctx, "UPDATE products SET name='Temporary' WHERE id=1"); execErr != nil {
+			return execErr
 		}
-		name, err := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (string, error) {
+		name, transactionErr := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (string, error) {
 			closed = sp
 			return read(sp)
 		})
-		if err != nil {
-			return err
+		if transactionErr != nil {
+			return transactionErr
 		}
 		if name != "Temporary" || name == original {
 			return errors.New("savepoint missed uncommitted update")
 		}
-		if _, err := read(closed); !errors.Is(err, sql.ErrTxDone) {
+		if _, readErr := read(closed); !errors.Is(readErr, sql.ErrTxDone) {
 			return errors.New("released savepoint fell through to parent")
 		}
-		_, err = read(tx)
-		return err
+		_, readErr := read(tx)
+		return readErr
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -121,8 +121,8 @@ end)`)
 		for k, v := range attrs {
 			form.Set("product["+k+"]", v)
 		}
-		p, err := selection.Apply(Products.New(), form)
-		if err != nil {
+		p, applyErr := selection.Apply(Products.New(), form)
+		if applyErr != nil {
 			results = append(results, nil)
 			continue
 		}

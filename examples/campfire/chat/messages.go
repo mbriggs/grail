@@ -141,15 +141,15 @@ func (d Draft) insert(ctx context.Context, tx *sqlite.Tx, room, user int64, file
 	if err != nil {
 		return renderedPost{}, err
 	}
-	if err := m.markUnread(ctx, tx, direct); err != nil {
-		return renderedPost{}, err
+	if markUnreadErr := m.markUnread(ctx, tx, direct); markUnreadErr != nil {
+		return renderedPost{}, markUnreadErr
 	}
-	if err := m.enqueuePush(ctx, tx); err != nil {
-		return renderedPost{}, err
+	if enqueuePushErr := m.enqueuePush(ctx, tx); enqueuePushErr != nil {
+		return renderedPost{}, enqueuePushErr
 	}
 	if notifyBots && (direct || len(body.refs) > 0) {
-		if err := m.enqueueWebhooks(ctx, tx, direct, body.refs); err != nil {
-			return renderedPost{}, err
+		if enqueueWebhooksErr := m.enqueueWebhooks(ctx, tx, direct, body.refs); enqueueWebhooksErr != nil {
+			return renderedPost{}, enqueueWebhooksErr
 		}
 	}
 	avatar, err := photo.Path(user, author)

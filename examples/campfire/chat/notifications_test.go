@@ -28,7 +28,7 @@ func TestRoomPush(t *testing.T) {
 	db.SetMaxOpenConns(1)
 	exec := func(q string, args ...any) {
 		t.Helper()
-		if _, err := db.Exec(q, args...); err != nil {
+		if _, err := db.ExecContext(t.Context(), q, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -114,8 +114,8 @@ func TestRoomPush(t *testing.T) {
 	}
 	for _, tc := range []struct{ caption, want string }{{"", "Grace: report.txt"}, {"<b>Report</b>", "Grace: Report"}} {
 		draft := Draft{Body: tc.caption, File: upload("report.txt", []byte("confidential"))}
-		if _, err := draft.Publish(ctx, db, 1, 2, render); err != nil {
-			t.Fatal(err)
+		if _, publishErr := draft.Publish(ctx, db, 1, 2, render); publishErr != nil {
+			t.Fatal(publishErr)
 		}
 		drain(true, 2)
 		if got := sent[0].Options.Body; got != tc.want {
@@ -128,8 +128,8 @@ func TestRoomPush(t *testing.T) {
 		t.Fatal(err)
 	}
 	drain(true, 0)
-	if err := visit.Absent(ctx, db); err != nil {
-		t.Fatal(err)
+	if absentErr := visit.Absent(ctx, db); absentErr != nil {
+		t.Fatal(absentErr)
 	}
 	post(1, "back")
 	drain(true, 2)
@@ -180,30 +180,30 @@ func TestDeviceExpiry(t *testing.T) {
 		return []netip.Addr{netip.MustParseAddr("8.8.8.8")}, nil
 	}
 	check(s.Register(ctx, db, token, publicAnswer))
-	_, err := db.Exec("UPDATE push_subscriptions SET updated_at=1")
+	_, err := db.ExecContext(t.Context(), "UPDATE push_subscriptions SET updated_at=1")
 	check(err)
 	var attempts atomic.Int32
 	poll := PushMessages(db, func(ctx context.Context, device accounts.PushSubscription, p []byte) error {
 		var n notification
-		if err := json.Unmarshal(p, &n); err != nil || n.Title != "Campfire Test" || n.Options.Body == "" || n.Options.Data.Path != "/users/me/push_subscriptions" || device.ID != 1 {
-			t.Error("test payload", n, err)
+		if decodeErr := json.Unmarshal(p, &n); decodeErr != nil || n.Title != "Campfire Test" || n.Options.Body == "" || n.Options.Data.Path != "/users/me/push_subscriptions" || device.ID != 1 {
+			t.Error("test payload", n, decodeErr)
 		}
 		if attempts.Add(1) == 1 {
 			// The same device can resync while its old delivery is in flight.
-			if err := s.Register(ctx, db, token, publicAnswer); err != nil {
-				t.Error(err)
+			if registerErr := s.Register(ctx, db, token, publicAnswer); registerErr != nil {
+				t.Error(registerErr)
 			}
 		}
 		return webpush.ErrExpired
 	})
 	// A queued test must observe the same account suspension as a room post.
 	check(TestNotification(ctx, db, 1, 1))
-	_, err = db.Exec("UPDATE users SET status='banned' WHERE id=1")
+	_, err = db.ExecContext(t.Context(), "UPDATE users SET status='banned' WHERE id=1")
 	check(err)
-	if ok, err := poll(ctx); !ok || err != nil || attempts.Load() != 0 {
-		t.Fatal("test sent after ban", ok, err, attempts.Load())
+	if ok, pollErr := poll(ctx); !ok || pollErr != nil || attempts.Load() != 0 {
+		t.Fatal("test sent after ban", ok, pollErr, attempts.Load())
 	}
-	_, err = db.Exec("UPDATE users SET status='active' WHERE id=1")
+	_, err = db.ExecContext(t.Context(), "UPDATE users SET status='active' WHERE id=1")
 	check(err)
 	for _, keep := range []bool{true, false} {
 		check(TestNotification(ctx, db, 1, 1))
@@ -226,7 +226,7 @@ func TestPushBadgeBatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 1; i <= 4; i++ {
-		if _, err := pool.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+		if _, err := pool.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(?,?,'key','auth','agent',1,1)`, 1+i%2, fmt.Sprint(i)); err != nil {
 			t.Fatal(err)
 		}
@@ -328,7 +328,7 @@ func TestPushRevocation(t *testing.T) {
 	if !strings.Contains(plan, "room_id=? AND user_id>?") || strings.Contains(plan, "TEMP B-TREE FOR ORDER BY") {
 		t.Fatalf("expected a membership range without a room-wide sort:\n%s", plan)
 	}
-	if _, err := db.Exec(`INSERT INTO users(name,password_digest) VALUES('Jo','x');
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO users(name,password_digest) VALUES('Jo','x');
  INSERT INTO memberships(room_id,user_id,involvement) VALUES(1,3,'everything');
  UPDATE memberships SET involvement='mentions' WHERE user_id=1;
  WITH RECURSIVE devices(id) AS (VALUES(1) UNION ALL SELECT id+1 FROM devices WHERE id<12)
@@ -384,7 +384,7 @@ func TestPushRevocation(t *testing.T) {
 func TestPushWorkerShutdown(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
-	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +416,7 @@ func TestPushWorkerShutdown(t *testing.T) {
 		t.Fatal("worker never attempted delivery")
 	}
 	var attempts int
-	if err := db.QueryRow("SELECT attempts FROM grail_jobs_pending WHERE queue='rooms.push' AND token IS NULL").Scan(&attempts); err != nil || attempts != 0 {
+	if err := db.QueryRowContext(t.Context(), "SELECT attempts FROM grail_jobs_pending WHERE queue='rooms.push' AND token IS NULL").Scan(&attempts); err != nil || attempts != 0 {
 		t.Fatalf("interrupted job was not released: attempts=%d, err=%v", attempts, err)
 	}
 
@@ -438,7 +438,7 @@ func TestPushDeviceFailures(t *testing.T) {
 	for _, mode := range []string{"same error", "panic", "expired"} {
 		t.Run(mode, func(t *testing.T) {
 			db, _ := presenceDB(t)
-			if _, err := db.Exec(`UPDATE memberships SET involvement='everything';
+			if _, err := db.ExecContext(t.Context(), `UPDATE memberships SET involvement='everything';
 INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
 VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(1,'ok','key','auth','agent',1,1)`); err != nil {
 				t.Fatal(err)
@@ -496,10 +496,10 @@ func TestPushPayloadSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+	if _, execErr := db.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(1,'device','key','auth','agent',1,1);
- UPDATE memberships SET involvement='everything' WHERE user_id=1`); err != nil {
-		t.Fatal(err)
+ UPDATE memberships SET involvement='everything' WHERE user_id=1`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	public, private, err := webpush.GenerateKey()
 	if err != nil {
@@ -545,15 +545,15 @@ func TestPushPayloadSize(t *testing.T) {
 			t.Errorf("wrong notification for room %d: title %d bytes, body %d bytes", room, len(got.Title), len(got.Options.Body))
 		}
 	}
-	if _, err := db.Exec("UPDATE users SET name=? WHERE id=2", strings.Repeat("茶", 1500)); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE users SET name=? WHERE id=2", strings.Repeat("茶", 1500)); err != nil {
 		t.Fatal(err)
 	}
 	check(pair.ID, "hi", strings.Repeat("茶", 199)+"…", "hi")
 	// Each ampersand expands to six bytes in the JSON sent for encryption.
-	if _, err := db.Exec("UPDATE rooms SET name=? WHERE id=1", strings.Repeat("&", 201)); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE rooms SET name=? WHERE id=1", strings.Repeat("&", 201)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("UPDATE users SET name=? WHERE id=2", strings.Repeat("&", 201)); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE users SET name=? WHERE id=2", strings.Repeat("&", 201)); err != nil {
 		t.Fatal(err)
 	}
 	short := strings.Repeat("&", 199) + "…"
@@ -564,7 +564,7 @@ func TestPushPayloadSize(t *testing.T) {
 // See testdata/grail_push_test.rb for the provider-side comparison.
 func TestPushProviderResponses(t *testing.T) {
 	db, _ := presenceDB(t)
-	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
 VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
 		t.Fatal(err)
 	}

@@ -106,8 +106,8 @@ func (s Stock) publish(ctx context.Context, tx *sqlite.Tx, updated inventory.Pro
 		return inventory.Product{}, err
 	}
 	if s.LabelAt != nil {
-		if err := Labels.EnqueueAt(ctx, tx, change, *s.LabelAt); err != nil {
-			return inventory.Product{}, err
+		if enqueueAtErr := Labels.EnqueueAt(ctx, tx, change, *s.LabelAt); enqueueAtErr != nil {
+			return inventory.Product{}, enqueueAtErr
 		}
 	}
 	if s.OnChange != nil {

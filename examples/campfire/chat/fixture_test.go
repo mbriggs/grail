@@ -17,7 +17,7 @@ func presenceDB(t *testing.T) (*sql.DB, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO users(name,email_address,password_digest) VALUES('Grace','g@example.org','g');
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO users(name,email_address,password_digest) VALUES('Grace','g@example.org','g');
  INSERT INTO memberships(room_id,user_id) VALUES(1,2)`); err != nil {
 		t.Fatal(err)
 	}

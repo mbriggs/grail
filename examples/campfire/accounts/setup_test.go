@@ -15,7 +15,7 @@ func checkSetup(t *testing.T, db *sql.DB, want int) {
 	t.Helper()
 	for _, table := range []string{"accounts", "invitations", "mention_keys", "users", "rooms", "memberships", "sessions", "avatars"} {
 		var got int
-		if err := db.QueryRow("SELECT count(*) FROM " + table).Scan(&got); err != nil || got != want {
+		if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM "+table).Scan(&got); err != nil || got != want {
 			t.Fatalf("%s: %d, want %d, error %v", table, got, want, err)
 		}
 	}
@@ -63,7 +63,7 @@ func TestSetupRace(t *testing.T) {
 
 func TestSetupRollback(t *testing.T) {
 	db := testdb.SQLite(t, database.Migrations)
-	if _, err := db.Exec("CREATE TRIGGER fail BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'session failed'); END"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "CREATE TRIGGER fail BEFORE INSERT ON sessions BEGIN SELECT RAISE(ABORT,'session failed'); END"); err != nil {
 		t.Fatal(err)
 	}
 	input := accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456", Avatar: []byte("avatar")}
@@ -71,7 +71,7 @@ func TestSetupRollback(t *testing.T) {
 		t.Fatal("expected failure without token")
 	}
 	checkSetup(t, db, 0)
-	if _, err := db.Exec("DROP TRIGGER fail"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER fail"); err != nil {
 		t.Fatal(err)
 	}
 	if token, err := accounts.SetUp(t.Context(), db, input); token == "" || err != nil {

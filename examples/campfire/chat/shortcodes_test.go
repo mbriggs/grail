@@ -34,8 +34,8 @@ func TestLiteralEmoji(t *testing.T) {
 		t.Fatal(string(live), err)
 	}
 	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}
-	if err := RemoveEmoji(ctx, db, 1, 1); err != nil {
-		t.Fatal(err)
+	if removeEmojiErr := RemoveEmoji(ctx, db, 1, 1); removeEmojiErr != nil {
+		t.Fatal(removeEmojiErr)
 	}
 	detail, err := ref.displayAndEditor(ctx, db)
 	if err != nil || strings.Contains(string(detail.Post.Body.Linked()), "<img") || !strings.Contains(detail.Editor, "&lt;b&gt; :campfire: :other:") {

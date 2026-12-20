@@ -54,7 +54,7 @@ func TestDirectLookup(t *testing.T) {
 	check()
 	for i := range 5 {
 		id := int64(i + 3)
-		if _, err := db.Exec("INSERT INTO users(id,name,password_digest) VALUES(?,'Other','x')", id); err != nil {
+		if _, err := db.ExecContext(t.Context(), "INSERT INTO users(id,name,password_digest) VALUES(?,'Other','x')", id); err != nil {
 			t.Fatal(err)
 		}
 		create(Direct, 2, id)
@@ -71,8 +71,8 @@ func TestDirectRoomOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer other.Close()
-	if _, err := other.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
-		t.Fatal(err)
+	if _, execErr := other.ExecContext(ctx, "PRAGMA busy_timeout=0"); execErr != nil {
+		t.Fatal(execErr)
 	}
 
 	pair := RoomChange{Type: Direct, Users: []int64{2}}
@@ -82,26 +82,26 @@ func TestDirectRoomOwner(t *testing.T) {
 	}
 	rollback := errors.New("rollback owner")
 	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		found, err := pair.Save(ctx, tx, 1, 0)
-		if err != nil || found.ID != existing.ID {
-			t.Fatal(found.ID, err)
+		found, saveErr := pair.Save(ctx, tx, 1, 0)
+		if saveErr != nil || found.ID != existing.ID {
+			t.Fatal(found.ID, saveErr)
 		}
 		// Even a lookup that didn't write must retain the writer reservation.
-		_, err = other.ExecContext(ctx, "BEGIN IMMEDIATE")
+		_, beginErr := other.ExecContext(ctx, "BEGIN IMMEDIATE")
 		var busy interface{ Code() int }
-		if !errors.As(err, &busy) || busy.Code() != 5 {
-			t.Fatalf("expected SQLITE_BUSY, got %v", err)
+		if !errors.As(beginErr, &busy) || busy.Code() != 5 {
+			t.Fatalf("expected SQLITE_BUSY, got %v", beginErr)
 		}
 		bad := RoomChange{Type: Direct, Users: []int64{999}}
-		if _, err := bad.Save(ctx, tx, 1, 0); !errors.Is(err, ErrRoomInput) {
-			t.Fatal(err)
+		if _, opErr := bad.Save(ctx, tx, 1, 0); !errors.Is(opErr, ErrRoomInput) {
+			t.Fatal(opErr)
 		}
 		check := Rooms.Where(Rooms.Type.Eq(Direct))
-		if count, err := check.Count(ctx, tx); err != nil || count != 1 {
-			t.Fatal(count, err)
+		if count, countErr := check.Count(ctx, tx); countErr != nil || count != 1 {
+			t.Fatal(count, countErr)
 		}
-		if _, err := (RoomChange{Type: Direct}).Save(ctx, tx, 1, 0); err != nil {
-			return err
+		if _, opErr := (RoomChange{Type: Direct}).Save(ctx, tx, 1, 0); opErr != nil {
+			return opErr
 		}
 		return rollback
 	})

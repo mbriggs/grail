@@ -61,12 +61,12 @@ func TestWebhookCaption(t *testing.T) {
 		{"<p> Ready </p>", "Ready"},
 		{mention, ""},
 	} {
-		if _, err := db.Exec("UPDATE messages SET body=? WHERE id=1", tc.source); err != nil {
+		if _, err := db.ExecContext(t.Context(), "UPDATE messages SET body=? WHERE id=1", tc.source); err != nil {
 			t.Fatal(err)
 		}
 		// Updating the source cancels the previous delivery.
 		var delivery int64
-		if err := db.QueryRow("INSERT INTO webhook_deliveries(message_id,room_id,bot_id) VALUES(1,?,3) RETURNING id", room).Scan(&delivery); err != nil {
+		if err := db.QueryRowContext(t.Context(), "INSERT INTO webhook_deliveries(message_id,room_id,bot_id) VALUES(1,?,3) RETURNING id", room).Scan(&delivery); err != nil {
 			t.Fatal(err)
 		}
 		req, err := loadWebhook(ctx, db, delivery)
@@ -108,15 +108,15 @@ func TestWebhookDelivery(t *testing.T) {
 	}
 	post := func(room, user int64, text string) {
 		t.Helper()
-		if _, err := (Draft{Body: text}).Publish(ctx, db, room, user, hookRender); err != nil {
-			t.Fatal(err)
+		if _, publishErr := (Draft{Body: text}).Publish(ctx, db, room, user, hookRender); publishErr != nil {
+			t.Fatal(publishErr)
 		}
 	}
 	poll := Webhooks(db, 1024, hookRender)
 	drain := func(want bool) {
 		t.Helper()
-		if ok, err := poll(ctx); ok != want || err != nil {
-			t.Fatalf("processed %v want %v: %v", ok, want, err)
+		if ok, pollErr := poll(ctx); ok != want || pollErr != nil {
+			t.Fatalf("processed %v want %v: %v", ok, want, pollErr)
 		}
 	}
 	post(1, 1, "@Bender")
@@ -125,8 +125,8 @@ func TestWebhookDelivery(t *testing.T) {
 	drain(false)
 	post(1, 1, mention+"  Hello @Bender "+mention)
 	var payload []byte
-	if err := db.QueryRow("SELECT payload FROM grail_jobs_pending WHERE queue='bots.webhook'").Scan(&payload); err != nil || string(payload) != "1" {
-		t.Fatal("job should contain only the delivery ID", err)
+	if scanErr := db.QueryRowContext(t.Context(), "SELECT payload FROM grail_jobs_pending WHERE queue='bots.webhook'").Scan(&payload); scanErr != nil || string(payload) != "1" {
+		t.Fatal("job should contain only the delivery ID", scanErr)
 	}
 	drain(true)
 	drain(false)
@@ -150,8 +150,8 @@ func TestWebhookDelivery(t *testing.T) {
 			Body struct{ HTML, Plain string }
 		}
 	}
-	if err := json.Unmarshal(<-requests, &got); err != nil {
-		t.Fatal(err)
+	if decodeErr := json.Unmarshal(<-requests, &got); decodeErr != nil {
+		t.Fatal(decodeErr)
 	}
 	if got.User.ID != 1 || got.User.Name != "Ada" || got.Room.ID != 1 || got.Room.Name == nil || *got.Room.Name == "" || got.Room.API != "/rooms/1/bot/messages" || got.Room.Path != "/rooms/1/"+bot.Key()+"/messages" || got.Message.ID != 4 || got.Message.Path != "/rooms/1/@4" || got.Message.Body.Plain != "Hello @Bender" || !strings.Contains(got.Message.Body.HTML, "Bender") || strings.Contains(got.Message.Body.HTML, "sgid") {
 		t.Fatalf("unexpected payload for %d: %+v", got.Room.ID, got.Message)
@@ -160,8 +160,8 @@ func TestWebhookDelivery(t *testing.T) {
 	if err != nil || reply.CreatorID != 3 || reply.Body != "<strong>Hi!</strong>" {
 		t.Fatal(reply, err)
 	}
-	if err := finishWebhook(ctx, db, 1, Draft{Body: "duplicate"}, hookRender); err != nil {
-		t.Fatal(err)
+	if finishWebhookErr := finishWebhook(ctx, db, 1, Draft{Body: "duplicate"}, hookRender); finishWebhookErr != nil {
+		t.Fatal(finishWebhookErr)
 	}
 	post(direct, 1, "direct")
 	drain(true)
@@ -170,8 +170,8 @@ func TestWebhookDelivery(t *testing.T) {
 		t.Fatal("direct reply loop or missing delivery")
 	}
 	// Reuse the shared room result. An omitted name would retain its value.
-	if err := json.Unmarshal(<-requests, &got); err != nil || got.Message.ID != 6 || got.Room.ID != direct || got.Message.Body.Plain != "direct" {
-		t.Fatal("wrong direct payload", err)
+	if decodeErr := json.Unmarshal(<-requests, &got); decodeErr != nil || got.Message.ID != 6 || got.Room.ID != direct || got.Message.Body.Plain != "direct" {
+		t.Fatal("wrong direct payload", decodeErr)
 	}
 	if got.Room.Name != nil {
 		t.Fatalf("direct webhook room name = %q, want null", *got.Room.Name)
@@ -215,7 +215,7 @@ func TestWebhookCancellation(t *testing.T) {
 				}
 			}
 			if change.name == "attachment" {
-				if _, err := db.Exec("INSERT INTO message_files(message_id,filename) SELECT id,'report.txt' FROM messages"); err != nil {
+				if _, err := db.ExecContext(t.Context(), "INSERT INTO message_files(message_id,filename) SELECT id,'report.txt' FROM messages"); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -415,7 +415,7 @@ func TestWebhookAtomicity(t *testing.T) {
 		t.Fatal(err)
 	}
 	var n int
-	if err := db.QueryRow("SELECT count(*) FROM grail_jobs_pending WHERE queue='bots.webhook'").Scan(&n); err != nil || n != 0 {
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM grail_jobs_pending WHERE queue='bots.webhook'").Scan(&n); err != nil || n != 0 {
 		t.Fatal("orphaned job", n, err)
 	}
 	if _, err := d.Publish(ctx, db, room, 1, hookRender); err != nil {

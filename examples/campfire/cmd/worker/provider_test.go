@@ -42,7 +42,7 @@ func TestPushDeliveryAddress(t *testing.T) {
 		t.Fatal(err)
 	}
 	const endpoint = "https://web.push.apple.com/one"
-	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(1,?,?,'AAAAAAAAAAAAAAAAAAAAAA','test',1,1)`, endpoint, key); err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestPushDeliveryAddress(t *testing.T) {
 			t.Fatal("enqueue", err, lookups)
 		}
 		// Change the stored endpoint or DNS answer between enqueue and delivery.
-		if _, err := db.Exec("UPDATE push_subscriptions SET endpoint=?", tc.endpoint); err != nil {
+		if _, err := db.ExecContext(t.Context(), "UPDATE push_subscriptions SET endpoint=?", tc.endpoint); err != nil {
 			t.Fatal(err)
 		}
 		answer = tc.addr

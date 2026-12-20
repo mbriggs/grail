@@ -57,8 +57,8 @@ func (r ImportRun) process(ctx context.Context, db *sql.DB, limit AttachmentLimi
 		stop(nil)
 	}()
 	reader := partReader(r.ByteSize, func(index int64) ([]byte, error) {
-		part, err := ImportParts.Find(ctx, db, r.ID, index)
-		return part.Data, err
+		part, findErr := ImportParts.Find(ctx, db, r.ID, index)
+		return part.Data, findErr
 	})
 	plan, err := imports.Inspect(importSource{reader, stop}, r.ByteSize)
 	if err != nil {

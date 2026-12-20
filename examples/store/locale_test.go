@@ -99,9 +99,9 @@ func TestRegionalEditor(t *testing.T) {
 		return inventory.ErrMailUnavailable
 	}}
 	for range 2 {
-		worked, err := provider.DeliverOne(worker, db)
-		if !worked || !errors.Is(err, inventory.ErrMailUnavailable) {
-			t.Fatal(worked, err)
+		worked, deliverOneErr := provider.DeliverOne(worker, db)
+		if !worked || !errors.Is(deliverOneErr, inventory.ErrMailUnavailable) {
+			t.Fatal(worked, deliverOneErr)
 		}
 	}
 	if attempts != 2 {
@@ -165,10 +165,10 @@ func TestConcurrentEditors(t *testing.T) {
 	worker, err := job.WithEnvironment(ctx, job.Environment{Locale: "fr-CA", TimeZone: "America/Toronto"})
 	check(t, err)
 	provider := inventory.RestockMailer{Origin: "https://shop.test", From: "shop@example.org", Send: func(ctx context.Context, wire []byte) error {
-		msg, err := mail.ReadMessage(bytes.NewReader(wire))
-		check(t, err)
-		subject, err := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
-		check(t, err)
+		msg, readMessageErr := mail.ReadMessage(bytes.NewReader(wire))
+		check(t, readMessageErr)
+		subject, readMessageErr := new(mime.WordDecoder).DecodeHeader(msg.Header.Get("Subject"))
+		check(t, readMessageErr)
 		want := map[string]string{"en": "Coffee is back in stock", "fr-CA": "Thé is back in stock"}[job.CurrentEnvironment(ctx).Locale]
 		if want == "" || subject != want {
 			t.Fatalf("got %q, want %q", subject, want)
@@ -176,17 +176,17 @@ func TestConcurrentEditors(t *testing.T) {
 		return inventory.ErrMailUnavailable
 	}}
 	for range 8 {
-		if worked, err := provider.DeliverOne(worker, db); !worked || !errors.Is(err, inventory.ErrMailUnavailable) {
-			t.Fatal(worked, err)
+		if worked, deliverOneErr := provider.DeliverOne(worker, db); !worked || !errors.Is(deliverOneErr, inventory.ErrMailUnavailable) {
+			t.Fatal(worked, deliverOneErr)
 		}
 	}
 	poll := inventory.RestockCallbacks(db)
 	for range 2 {
-		if ok, err := poll(worker); !ok || err != nil {
-			t.Fatal(ok, err)
+		if ok, pollErr := poll(worker); !ok || pollErr != nil {
+			t.Fatal(ok, pollErr)
 		}
-		if ok, err := inventory.DeliverRestockFailure(worker, db); !ok || err != nil {
-			t.Fatal(ok, err)
+		if ok, deliverRestockFailureErr := inventory.DeliverRestockFailure(worker, db); !ok || deliverRestockFailureErr != nil {
+			t.Fatal(ok, deliverRestockFailureErr)
 		}
 	}
 	letters, err := deliveries.All(ctx, db)

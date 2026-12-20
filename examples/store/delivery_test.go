@@ -37,15 +37,15 @@ func TestDeliveryWorker(t *testing.T) {
 
 	t.Setenv("STORE_MAIL_TOKEN", "private")
 	for _, cmd := range []string{"work", "worker", "workers"} {
-		if err := run([]string{cmd}, io.Discard); err == nil || !strings.Contains(err.Error(), "STORE_MAIL") || strings.Contains(err.Error(), "private") {
-			t.Fatalf("%s accepted incomplete configuration or leaked credentials: %v", cmd, err)
+		if runErr := run([]string{cmd}, io.Discard); runErr == nil || !strings.Contains(runErr.Error(), "STORE_MAIL") || strings.Contains(runErr.Error(), "private") {
+			t.Fatalf("%s accepted incomplete configuration or leaked credentials: %v", cmd, runErr)
 		}
 	}
 
 	replies := make(chan string, 2)
 	provider := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		msg, err := mail.ReadMessage(r.Body)
-		if err != nil || msg.Header.Get("From") != "alerts@shop.example.net" || msg.Header.Get("To") != "ada@example.org" || r.Header.Get("Authorization") != "Bearer private" {
+		msg, readMessageErr := mail.ReadMessage(r.Body)
+		if readMessageErr != nil || msg.Header.Get("From") != "alerts@shop.example.net" || msg.Header.Get("To") != "ada@example.org" || r.Header.Get("Authorization") != "Bearer private" {
 			t.Error("incorrect provider message")
 			w.WriteHeader(400)
 			return

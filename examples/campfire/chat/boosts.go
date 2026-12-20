@@ -148,8 +148,8 @@ func (b BoostTarget) change(ctx context.Context, db sqlite.DB, render func(React
 		if err != nil {
 			return Reaction{}, err
 		}
-		if err := write(tx, &r); err != nil {
-			return Reaction{}, err
+		if writeErr := write(tx, &r); writeErr != nil {
+			return Reaction{}, writeErr
 		}
 		payload, err := render(r)
 		if err != nil {

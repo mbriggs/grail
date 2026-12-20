@@ -40,7 +40,7 @@ func TestSessionHandoff(t *testing.T) {
 		t.Run(status, func(t *testing.T) {
 			ctx := t.Context()
 			db, token := presenceDB(t)
-			if _, err := db.Exec("UPDATE users SET role='member',status=? WHERE id=1", status); err != nil {
+			if _, err := db.ExecContext(t.Context(), "UPDATE users SET role='member',status=? WHERE id=1", status); err != nil {
 				t.Fatal(err)
 			}
 			reader, count := testdb.SQLiteQueries(t, db)
@@ -53,9 +53,9 @@ func TestSessionHandoff(t *testing.T) {
 				if err != nil || viewer.UserID != 1 || viewer.Administrator || viewer.ViewerName != "Ada" {
 					t.Fatal("session inherited the later identity", viewer, err)
 				}
-				settings, err := viewer.AccountSettings(ctx, reader)
-				if err != nil || settings.Admin {
-					t.Fatal("promotion escaped into account settings", err)
+				settings, accountSettingsErr := viewer.AccountSettings(ctx, reader)
+				if accountSettingsErr != nil || settings.Admin {
+					t.Fatal("promotion escaped into account settings", accountSettingsErr)
 				}
 			} else if !errors.Is(err, ErrUnauthorized) || viewer != (Viewer{}) {
 				t.Fatal("session and active user never overlapped", viewer, err)

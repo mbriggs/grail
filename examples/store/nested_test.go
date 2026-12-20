@@ -32,33 +32,35 @@ func TestNestedRestock(t *testing.T) {
 			var committed, rolled int
 			abort := errors.New("cancel outer transaction")
 			err = record.TransactionFunc(ctx, db, func(outer pgx.Tx) error {
-				err := record.TransactionFunc(ctx, outer, func(tx pgx.Tx) error {
+				transactionFuncErr := record.TransactionFunc(ctx, outer, func(tx pgx.Tx) error {
 					check(t, record.AfterCommit(tx, func() { committed++ }))
 					check(t, record.AfterRollback(tx, func() { rolled++ }))
-					n, err := children.Where(s.ID.Eq(first.ID)).DeleteAll(ctx, tx)
-					if err != nil || n != 1 {
-						t.Fatal(n, err)
+					n, deleteAllErr := children.Where(s.ID.Eq(first.ID)).DeleteAll(ctx, tx)
+					if deleteAllErr != nil || n != 1 {
+						t.Fatal(n, deleteAllErr)
 					}
-					replacement, err = children.Create(ctx, tx, s.Email.Set(first.Email))
-					check(t, err)
-					_, err = (inventory.ProductInput{Name: "Tea", InventoryCount: 5}).SaveIfCurrent(ctx, tx, product.ID, product.LockVersion)
-					check(t, err)
+					var createErr error
+					replacement, createErr = children.Create(ctx, tx, s.Email.Set(first.Email))
+					check(t, createErr)
+					_, saveErr := (inventory.ProductInput{Name: "Tea", InventoryCount: 5}).SaveIfCurrent(ctx, tx, product.ID, product.LockVersion)
+					check(t, saveErr)
 					if outcome == "child conflict" {
 						replacement.Email = omitted.Email
-						_, err = children.Save(ctx, tx, replacement)
+						_, updateErr := children.Save(ctx, tx, replacement)
+						return updateErr
 					}
-					return err
+					return nil
 				})
 				if outcome == "child conflict" {
 					var conflict *pgconn.PgError
-					if !errors.As(err, &conflict) || conflict.Code != "23505" || conflict.ConstraintName != "subscribers_product_id_email_key" || rolled != 1 {
-						t.Fatal(err, rolled)
+					if !errors.As(transactionFuncErr, &conflict) || conflict.Code != "23505" || conflict.ConstraintName != "subscribers_product_id_email_key" || rolled != 1 {
+						t.Fatal(transactionFuncErr, rolled)
 					}
 					// A recovered savepoint must leave the outer transaction usable.
-					_, err = p.Find(ctx, outer, product.ID)
-					return err
+					_, findErr := p.Find(ctx, outer, product.ID)
+					return findErr
 				}
-				check(t, err)
+				check(t, transactionFuncErr)
 				if committed != 0 || rolled != 0 {
 					t.Fatal("early callback", committed, rolled)
 				}
@@ -94,9 +96,9 @@ func TestNestedRestock(t *testing.T) {
 				t.Fatal(rows)
 			}
 			for i := 0; i <= 2*want; i++ {
-				worked, err := inventory.DeliverRestock(ctx, db)
-				if err != nil || worked != (i < 2*want) {
-					t.Fatal(i, worked, err)
+				worked, deliverRestockErr := inventory.DeliverRestock(ctx, db)
+				if deliverRestockErr != nil || worked != (i < 2*want) {
+					t.Fatal(i, worked, deliverRestockErr)
 				}
 			}
 			letters, err := deliveries.All(ctx, db)

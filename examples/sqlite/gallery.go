@@ -319,19 +319,19 @@ func (g Gallery) Save(ctx context.Context, id, version int64, source string) err
 		return err
 	}
 	_, err = sqlite.Transaction(ctx, g.DB, func(tx *sqlite.Tx) (inventory.Product, error) {
-		if err := g.claim(ctx, tx, id, version, doc.items); err != nil {
-			return inventory.Product{}, err
+		if claimErr := g.claim(ctx, tx, id, version, doc.items); claimErr != nil {
+			return inventory.Product{}, claimErr
 		}
-		markup, err := doc.markup()
-		if err != nil {
-			return inventory.Product{}, err
+		markup, markupErr := doc.markup()
+		if markupErr != nil {
+			return inventory.Product{}, markupErr
 		}
 		if len(markup) > galleryStorageLimit {
 			return inventory.Product{}, errGallery
 		}
-		rows, err := g.resolve(ctx, tx, doc.items)
-		if err != nil {
-			return inventory.Product{}, err
+		rows, markupErr := g.resolve(ctx, tx, doc.items)
+		if markupErr != nil {
+			return inventory.Product{}, markupErr
 		}
 		keep := make([]string, 0, len(rows))
 		for _, row := range rows {
@@ -341,8 +341,8 @@ func (g Gallery) Save(ctx context.Context, id, version int64, source string) err
 			keep = append(keep, row.AccessToken)
 		}
 		f := inventory.GalleryPhotos
-		if _, err := f.Where(f.ProductID.Eq(id), f.AccessToken.NotIn(keep...)).DeleteAll(ctx, tx); err != nil {
-			return inventory.Product{}, err
+		if _, deleteAllErr := f.Where(f.ProductID.Eq(id), f.AccessToken.NotIn(keep...)).DeleteAll(ctx, tx); deleteAllErr != nil {
+			return inventory.Product{}, deleteAllErr
 		}
 		p := inventory.Products
 		return p.Update(ctx, tx, id, version, p.Gallery.Set(markup))

@@ -125,7 +125,7 @@ func TestImportHistory(t *testing.T) {
 func checkAttribution(t *testing.T, db *sql.DB, room int, authors, boosts string) {
 	t.Helper()
 	var gotAuthors, gotBoosts string
-	err := db.QueryRow(`WITH history AS (SELECT * FROM messages WHERE room_id=?)
+	err := db.QueryRowContext(t.Context(), `WITH history AS (SELECT * FROM messages WHERE room_id=?)
 SELECT (SELECT group_concat(u.name ORDER BY m.created_at,m.id)
         FROM history m JOIN users u ON u.id=m.creator_id),
        (SELECT group_concat(b.content||' '||u.name ORDER BY b.id)
@@ -198,8 +198,8 @@ func TestImportedSignIn(t *testing.T) {
 	if err != nil || person.Email != "" {
 		t.Fatal(person.Email, err)
 	}
-	if err := accounts.RequestReset(ctx, h.db, person.Email); err != nil {
-		t.Fatal(err)
+	if requestResetErr := accounts.RequestReset(ctx, h.db, person.Email); requestResetErr != nil {
+		t.Fatal(requestResetErr)
 	}
 	checkHistory(t, h.db, map[string]int{"grail_jobs_pending": 0})
 

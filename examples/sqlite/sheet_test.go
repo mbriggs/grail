@@ -57,8 +57,8 @@ func exerciseSheet(t *testing.T, sharded bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, shop); err != nil {
-		t.Fatal(err)
+	if _, createErr := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, shop); createErr != nil {
+		t.Fatal(createErr)
 	}
 	// The printer reads the WAL while the shop edits products. Its cache
 	// has a separate writer, even on a cold request.
@@ -124,9 +124,9 @@ func exerciseSheet(t *testing.T, sharded bool) {
 	if sharded {
 		// Solid Cache maps labels:v2:1 to west and labels:v2:2 to east.
 		for key, db := range map[string]cache.SQLite{"1": labels, "2": east} {
-			hits, err := db.GetMulti(ctx, "1", "2")
-			if err != nil || len(hits) != 1 || hits[key] == nil {
-				t.Fatal(key, hits, err)
+			hits, getMultiErr := db.GetMulti(ctx, "1", "2")
+			if getMultiErr != nil || len(hits) != 1 || hits[key] == nil {
+				t.Fatal(key, hits, getMultiErr)
 			}
 		}
 	}
@@ -188,9 +188,9 @@ func TestEncryptedLabelRotation(t *testing.T) {
 	query := "/labels?id=1&id=1"
 	request := func(status int, keys ...[]byte) string {
 		t.Helper()
-		ring, err := cache.NewKeyring(keys...)
-		if err != nil {
-			t.Fatal(err)
+		ring, newKeyringErr := cache.NewKeyring(keys...)
+		if newKeyringErr != nil {
+			t.Fatal(newKeyringErr)
 		}
 		w := httptest.NewRecorder()
 		EncryptedLabelSheet(shop, labels, ring).ServeHTTP(w, httptest.NewRequestWithContext(ctx, "GET", query, nil))
@@ -249,8 +249,8 @@ func TestBusyLabelSheet(t *testing.T) {
 	}
 	defer shop.Close()
 	for _, name := range []string{"Tea & biscuits", "Coffee"} {
-		if _, err := (inventory.ProductInput{Name: name}).Create(ctx, shop); err != nil {
-			t.Fatal(err)
+		if _, createErr := (inventory.ProductInput{Name: name}).Create(ctx, shop); createErr != nil {
+			t.Fatal(createErr)
 		}
 	}
 	path := filepath.Join(dir, "labels.db")
@@ -264,8 +264,8 @@ func TestBusyLabelSheet(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer writer.DB.Close()
-	if _, err := labels.DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); err != nil {
-		t.Fatal(err)
+	if _, execErr := labels.DB.ExecContext(ctx, "PRAGMA busy_timeout=0"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	tx, err := writer.DB.BeginTx(ctx, nil)
 	if err != nil {

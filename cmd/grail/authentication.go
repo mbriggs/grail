@@ -40,8 +40,8 @@ func (c cli) authentication(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := c.checkSessionController(); err != nil {
-		return err
+	if checkSessionControllerErr := c.checkSessionController(); checkSessionControllerErr != nil {
+		return checkSessionControllerErr
 	}
 	routes, err = r.bindSession(routes)
 	if err != nil {

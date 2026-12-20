@@ -127,8 +127,8 @@ func checkServerGroup(t *testing.T, dir, mode string, args ...string) {
 	}
 	stop := context.AfterFunc(ctx, func() { out.Close() })
 	defer stop()
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
+	if startErr := cmd.Start(); startErr != nil {
+		t.Fatal(startErr)
 	}
 	children := map[string]int{}
 	defer func() {
@@ -147,7 +147,7 @@ func checkServerGroup(t *testing.T, dir, mode string, args ...string) {
 		}
 		var role string
 		var pid, group int
-		if _, err := fmt.Sscan(lines.Text(), &role, &pid, &group); err != nil || pid <= 1 || (role != "app" && role != "worker") {
+		if _, sscanErr := fmt.Sscan(lines.Text(), &role, &pid, &group); sscanErr != nil || pid <= 1 || (role != "app" && role != "worker") {
 			t.Fatal(lines.Text())
 		}
 		children[role] = pid

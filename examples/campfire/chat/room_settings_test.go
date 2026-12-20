@@ -13,7 +13,7 @@ func TestRoomSettingsSnapshot(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	db.SetMaxOpenConns(2)
-	if _, err := db.Exec("UPDATE rooms SET name='Before removal' WHERE id=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE rooms SET name='Before removal' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
 	// Between reads, remove the viewer and give the room a new name.

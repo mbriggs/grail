@@ -27,15 +27,15 @@ func TestReplyMaintenance(t *testing.T) {
 	run := func(after time.Duration, work, fail bool) {
 		t.Helper()
 		now = now.Add(after)
-		got, err := poll(ctx)
-		if got != work || (err != nil) != fail {
-			t.Fatal(now, got, err)
+		got, pollErr := poll(ctx)
+		if got != work || (pollErr != nil) != fail {
+			t.Fatal(now, got, pollErr)
 		}
 	}
 	exec := func(sql string) {
 		t.Helper()
-		_, err := db.Exec(ctx, sql)
-		check(t, err)
+		_, execErr := db.Exec(ctx, sql)
+		check(t, execErr)
 	}
 	count := func(want int) {
 		t.Helper()
@@ -120,8 +120,8 @@ func TestReplyBacklog(t *testing.T) {
 	check(t, err)
 	defer cleanup.Close(context.Background())
 	start := func() job.Poll {
-		poll, err := replyMaintenance(cleanup, "30", time.Now)
-		check(t, err)
+		poll, replyMaintenanceErr := replyMaintenance(cleanup, "30", time.Now)
+		check(t, replyMaintenanceErr)
 		return poll
 	}
 	count := func() int {
@@ -178,11 +178,11 @@ func TestReplyLockedBacklog(t *testing.T) {
 	check(t, err)
 	begin := func() pgx.Tx {
 		t.Helper()
-		conn, err := pgx.ConnectConfig(ctx, db.Config())
-		check(t, err)
+		conn, connectConfigErr := pgx.ConnectConfig(ctx, db.Config())
+		check(t, connectConfigErr)
 		t.Cleanup(func() { conn.Close(context.Background()) })
-		tx, err := conn.Begin(ctx)
-		check(t, err)
+		tx, connectConfigErr := conn.Begin(ctx)
+		check(t, connectConfigErr)
 		t.Cleanup(func() { tx.Rollback(context.Background()) })
 		return tx
 	}
@@ -213,8 +213,8 @@ func TestReplyLockedBacklog(t *testing.T) {
 	check(t, err)
 	before := visits()
 	for i := range 21 {
-		worked, err := poll(ctx)
-		check(t, err)
+		worked, pollErr := poll(ctx)
+		check(t, pollErr)
 		if worked != (i < 20) {
 			t.Fatalf("page %d worked=%v", i, worked)
 		}

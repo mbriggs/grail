@@ -23,8 +23,8 @@ func DestroyRoom(ctx context.Context, db *sql.DB, user, id int64, namespace stri
 		}
 		// Signup takes the same writer lock and joins only open rooms.
 		if room.Type == Open {
-			if _, err := Rooms.Where(Rooms.ID.Eq(id)).UpdateAll(ctx, tx, Rooms.Type.Set(Closed)); err != nil {
-				return err
+			if _, updateAllErr := Rooms.Where(Rooms.ID.Eq(id)).UpdateAll(ctx, tx, Rooms.Type.Set(Closed)); updateAllErr != nil {
+				return updateAllErr
 			}
 		}
 		revoked, err := revokeMembers(ctx, tx, id, nil)

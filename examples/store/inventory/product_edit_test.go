@@ -128,8 +128,8 @@ func TestProductEditCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := Subscribe(ctx, db, old.ID, "tea@example.org"); err != nil {
-		t.Fatal(err)
+	if subscribeErr := Subscribe(ctx, db, old.ID, "tea@example.org"); subscribeErr != nil {
+		t.Fatal(subscribeErr)
 	}
 	stock := params.Permit(Products.InventoryCount)
 	form := url.Values{"product[inventory_count]": {"4"}, "product[id]": {"999"}, "product[lock_version]": {"999"}}
@@ -144,7 +144,7 @@ func TestProductEditCommit(t *testing.T) {
 		t.Fatal(api, html, err)
 	}
 	form.Add("product[inventory_count]", "0")
-	if _, err := stock.Apply(old, form); err == nil {
+	if _, applyErr := stock.Apply(old, form); applyErr == nil {
 		t.Fatal("accepted duplicate")
 	}
 	// Partial edits preserve the locked name verbatim. A full ProductInput

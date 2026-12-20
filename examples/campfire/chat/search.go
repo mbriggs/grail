@@ -87,9 +87,9 @@ func reindexPage(ctx context.Context, tx *sqlite.Tx, after int64) (int64, error)
 	bodies := make([]string, len(page))
 	for i, e := range page {
 		// Keep attachment boundaries without persisting a revocable label.
-		plain, err := docs[i].Display(nil, "@")
-		if err != nil {
-			return 0, fmt.Errorf("reindex message %d: %w", e.ID, err)
+		plain, displayErr := docs[i].Display(nil, "@")
+		if displayErr != nil {
+			return 0, fmt.Errorf("reindex message %d: %w", e.ID, displayErr)
 		}
 		ids[i] = e.ID
 		bodies[i] = plainTextBody(plain.Text, e.Filename)

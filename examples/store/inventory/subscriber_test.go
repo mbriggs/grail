@@ -22,15 +22,15 @@ func TestSubscriptionRecipient(t *testing.T) {
 	}
 	// U+023A expands from two to three UTF-8 bytes when lowercased.
 	for _, raw := range []string{"bad\xff@example.org", strings.Repeat("Ⱥ", 323) + "@example.org"} {
-		err := Subscribe(ctx, db, item.ID, raw)
-		if issues, ok := errors.AsType[model.Errors[Subscriber]](err); !ok || issues.First("email") == "" {
-			t.Errorf("expected email rejection, got %v", err)
+		subscribeErr := Subscribe(ctx, db, item.ID, raw)
+		if issues, ok := errors.AsType[model.Errors[Subscriber]](subscribeErr); !ok || issues.First("email") == "" {
+			t.Errorf("expected email rejection, got %v", subscribeErr)
 		}
 	}
 	const domain = "@example.org"
 	address := strings.Repeat("a", 980-len(domain)) + domain
-	if err := Subscribe(ctx, db, item.ID, " "+strings.ToUpper(address)+" "); err != nil {
-		t.Fatal(err)
+	if subscribeErr := Subscribe(ctx, db, item.ID, " "+strings.ToUpper(address)+" "); subscribeErr != nil {
+		t.Fatal(subscribeErr)
 	}
 	sub, err := Subscribers.Sole(ctx, db)
 	if err != nil || sub.Email != address {

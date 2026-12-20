@@ -91,7 +91,7 @@ func (e photoEditor) verifyRemote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Publish proof only for a live reservation and the same product revision.
-	if _, err := e.edits.Verify(token); err != nil {
+	if _, verifyErr := e.edits.Verify(token); verifyErr != nil {
 		http.NotFound(w, r)
 		return
 	}

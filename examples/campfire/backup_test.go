@@ -44,8 +44,8 @@ func TestBackupRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
-		t.Fatal(err)
+	if _, setUpErr := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); setUpErr != nil {
+		t.Fatal(setUpErr)
 	}
 	raw := testdata.BundledDiscord(t)
 	file, err := storage.SpoolUpload(bytes.NewReader(raw), "channels.zip", "application/zip", int64(len(raw)))
@@ -65,23 +65,23 @@ func TestBackupRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec("DELETE FROM grail_jobs_pending"); err != nil {
-		t.Fatal(err)
+	if _, execErr := tx.ExecContext(t.Context(), "DELETE FROM grail_jobs_pending"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	target := filepath.Join(t.TempDir(), "chat #1.db")
 	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
 		occupied := filepath.Join(t.TempDir(), "chat.db")
-		if err := os.WriteFile(occupied+suffix, []byte("previous"), 0600); err != nil {
-			t.Fatal(err)
+		if writeFileErr := os.WriteFile(occupied+suffix, []byte("previous"), 0600); writeFileErr != nil {
+			t.Fatal(writeFileErr)
 		}
 		backup(t, occupied, fs.ErrExist)
-		if _, err := os.Stat(occupied); !errors.Is(err, fs.ErrNotExist) {
-			t.Fatal("published an unsafe backup", err)
+		if _, statErr := os.Stat(occupied); !errors.Is(statErr, fs.ErrNotExist) {
+			t.Fatal("published an unsafe backup", statErr)
 		}
 	}
 	backup(t, target, nil)
-	if err := tx.Commit(); err != nil {
-		t.Fatal(err)
+	if commitErr := tx.Commit(); commitErr != nil {
+		t.Fatal(commitErr)
 	}
 	backup(t, target, fs.ErrExist)
 	t.Setenv("GRAIL_SQLITE_PATH", target)
@@ -91,8 +91,8 @@ func TestBackupRecovery(t *testing.T) {
 	}
 	defer restored.Close()
 	poll := chat.ImportJobs(restored, 1024)
-	if ok, err := poll(ctx); !ok || err != nil {
-		t.Fatal(ok, err)
+	if ok, pollErr := poll(ctx); !ok || pollErr != nil {
+		t.Fatal(ok, pollErr)
 	}
 	progress, err := chat.ImportProgress(ctx, restored, id)
 	if err != nil || progress.Status != "completed" || progress.RoomsImported != 2 {

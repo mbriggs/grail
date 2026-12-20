@@ -95,7 +95,7 @@ func TestPhotoMirrorRecovery(t *testing.T) {
 		mux := http.NewServeMux()
 		mux.Handle("GET /photos/{token}", a)
 		w := httptest.NewRecorder()
-		mux.ServeHTTP(w, httptest.NewRequest("GET", link, nil))
+		mux.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), "GET", link, nil))
 		if w.Code != status {
 			t.Fatal(w.Code)
 		}

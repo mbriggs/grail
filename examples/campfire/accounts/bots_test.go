@@ -15,7 +15,7 @@ func TestSharedRoomScope(t *testing.T) {
 	if err := CreateBot(ctx, db, 1, BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO rooms(name,type,creator_id) VALUES
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO rooms(name,type,creator_id) VALUES
  ('Private','Rooms::Direct',1),('zulu','Rooms::Closed',1),('ALPHA','Rooms::Open',1);
  INSERT INTO memberships(room_id,user_id) VALUES (2,3),(3,3),(4,3),(3,2)`); err != nil {
 		t.Fatal(err)
@@ -35,7 +35,7 @@ func TestSharedRoomScope(t *testing.T) {
 		t.Fatal(err)
 	}
 	var remaining string
-	if err := db.QueryRow(`SELECT group_concat(room_id||':'||user_id ORDER BY room_id,user_id) FROM memberships`).Scan(&remaining); err != nil || remaining != "1:1,1:2,2:3,3:2" {
+	if err := db.QueryRowContext(t.Context(), `SELECT group_concat(room_id||':'||user_id ORDER BY room_id,user_id) FROM memberships`).Scan(&remaining); err != nil || remaining != "1:1,1:2,2:3,3:2" {
 		t.Fatal(remaining, err)
 	}
 	plan := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {

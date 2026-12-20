@@ -40,13 +40,13 @@ func TestProductGallery(t *testing.T) {
 	a.attach(t, 2, original)
 	figure := func(id int64, caption string) string {
 		t.Helper()
-		row, err := inventory.ProductPhotos.Find(ctx, a.DB, id)
-		if err != nil {
-			t.Fatal(err)
+		row, findErr := inventory.ProductPhotos.Find(ctx, a.DB, id)
+		if findErr != nil {
+			t.Fatal(findErr)
 		}
-		markup, err := g.Figure(row, caption)
-		if err != nil {
-			t.Fatal(err)
+		markup, findErr := g.Figure(row, caption)
+		if findErr != nil {
+			t.Fatal(findErr)
 		}
 		return markup
 	}
@@ -54,22 +54,22 @@ func TestProductGallery(t *testing.T) {
 	source := "<div>" + one + two + again + "</div>"
 	save := func(version int64, body string, want error) {
 		t.Helper()
-		if err := g.Save(ctx, 1, version, body); !errors.Is(err, want) {
-			t.Fatal(err, want)
+		if saveErr := g.Save(ctx, 1, version, body); !errors.Is(saveErr, want) {
+			t.Fatal(saveErr, want)
 		}
 	}
 	check := func(version int64, want string) {
 		t.Helper()
-		row, err := inventory.Products.Find(ctx, b.DB, 1)
-		if err != nil || row.LockVersion != version {
-			t.Fatal(row, err)
+		row, findErr := inventory.Products.Find(ctx, b.DB, 1)
+		if findErr != nil || row.LockVersion != version {
+			t.Fatal(row, findErr)
 		}
-		view, err := g.Render(ctx, row.Gallery)
+		view, findErr := g.Render(ctx, row.Gallery)
 		if got := strings.Count(string(view.HTML), `<img src="/photos/`); got != strings.Count(want, "[") {
 			t.Fatalf("expected one thumbnail per visible caption, got %d for %q", got, want)
 		}
-		if err != nil || view.Text != want || strings.Contains(string(view.HTML), "<b>") || strings.Contains(string(view.HTML), "sgid") {
-			t.Fatal(view, err)
+		if findErr != nil || view.Text != want || strings.Contains(string(view.HTML), "<b>") || strings.Contains(string(view.HTML), "sgid") {
+			t.Fatal(view, findErr)
 		}
 	}
 	for _, bad := range []string{
@@ -136,13 +136,13 @@ func TestRailsProductGallery(t *testing.T) {
 	a.attach(t, 2, photo)
 	var figures []string
 	for i, caption := range []string{"removed", " ", "茶 & <cake>"} {
-		row, err := inventory.ProductPhotos.Find(ctx, a.DB, int64(i%2+1))
-		if err != nil {
-			t.Fatal(err)
+		row, findErr := inventory.ProductPhotos.Find(ctx, a.DB, int64(i%2+1))
+		if findErr != nil {
+			t.Fatal(findErr)
 		}
-		figure, err := g.Figure(row, caption)
-		if err != nil {
-			t.Fatal(err)
+		figure, findErr := g.Figure(row, caption)
+		if findErr != nil {
+			t.Fatal(findErr)
 		}
 		figures = append(figures, figure)
 	}
@@ -156,8 +156,8 @@ func TestRailsProductGallery(t *testing.T) {
 	if err != nil || json.Unmarshal(out, &ruby) != nil {
 		t.Fatalf("%s: %v", out, err)
 	}
-	if err := g.Save(ctx, 1, 0, ruby[0]); err != nil {
-		t.Fatal(err)
+	if saveErr := g.Save(ctx, 1, 0, ruby[0]); saveErr != nil {
+		t.Fatal(saveErr)
 	}
 	row, err := inventory.Products.Find(ctx, a.DB, 1)
 	if err != nil {
@@ -195,56 +195,56 @@ func TestBrowserProductGallery(t *testing.T) {
 	defer server.Close()
 	var figures []string
 	for i, caption := range []string{"remove", "middle", "last"} {
-		row, err := inventory.ProductPhotos.Find(ctx, a.DB, int64(i%2+1))
-		if err != nil {
-			t.Fatal(err)
+		row, findErr := inventory.ProductPhotos.Find(ctx, a.DB, int64(i%2+1))
+		if findErr != nil {
+			t.Fatal(findErr)
 		}
-		figure, err := g.Figure(row, caption)
-		if err != nil {
-			t.Fatal(err)
+		figure, findErr := g.Figure(row, caption)
+		if findErr != nil {
+			t.Fatal(findErr)
 		}
 		figures = append(figures, figure)
 	}
 	source := "<div>Before <strong>tea</strong></div><div>" + strings.Join(figures, "") + "</div><div>After</div>"
-	if err := g.Save(ctx, 1, 0, source); err != nil {
-		t.Fatal(err)
+	if saveErr := g.Save(ctx, 1, 0, source); saveErr != nil {
+		t.Fatal(saveErr)
 	}
 	roundTrip := func(mode string, version int64, want string) string {
 		t.Helper()
-		row, err := inventory.Products.Find(ctx, b.DB, 1)
-		if err != nil || row.LockVersion != version || strings.Contains(row.Gallery, "/photos/") {
-			t.Fatal(row, err)
+		row, findErr := inventory.Products.Find(ctx, b.DB, 1)
+		if findErr != nil || row.LockVersion != version || strings.Contains(row.Gallery, "/photos/") {
+			t.Fatal(row, findErr)
 		}
-		edit, err := g.Edit(ctx, row.Gallery)
-		if err != nil {
-			t.Fatal(err)
+		edit, findErr := g.Edit(ctx, row.Gallery)
+		if findErr != nil {
+			t.Fatal(findErr)
 		}
 		timeout, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
 		cmd := exec.CommandContext(timeout, "node", "testdata/gallery.mjs", server.URL, mode)
 		cmd.Stdin = strings.NewReader(edit)
-		data, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("%v: %s", err, data)
+		data, findErr := cmd.CombinedOutput()
+		if findErr != nil {
+			t.Fatalf("%v: %s", findErr, data)
 		}
-		if err := g.Save(ctx, 1, version, string(data)); err != nil {
-			t.Fatalf("%v: %s", err, data)
+		if saveErr := g.Save(ctx, 1, version, string(data)); saveErr != nil {
+			t.Fatalf("%v: %s", saveErr, data)
 		}
-		saved, err := inventory.Products.Find(ctx, b.DB, 1)
-		if err != nil {
-			t.Fatal(err)
+		saved, findErr := inventory.Products.Find(ctx, b.DB, 1)
+		if findErr != nil {
+			t.Fatal(findErr)
 		}
-		view, err := g.Render(ctx, saved.Gallery)
-		if err != nil || view.Text != want || !strings.Contains(string(view.HTML), "<strong>tea</strong>") {
-			t.Fatal(view, err)
+		view, findErr := g.Render(ctx, saved.Gallery)
+		if findErr != nil || view.Text != want || !strings.Contains(string(view.HTML), "<strong>tea</strong>") {
+			t.Fatal(view, findErr)
 		}
 		return string(data)
 	}
 	roundTrip("edit", 1, "Before tea\n[Tea <green> & cake][middle]\nAfter")
 	old := roundTrip("remove", 2, "Before tea\n[Tea <green> & cake]\nAfter")
 	b.attach(t, 1, photo)
-	if err := g.Save(ctx, 1, 3, old); !errors.Is(err, record.ErrStale) {
-		t.Fatal(err)
+	if saveErr := g.Save(ctx, 1, 3, old); !errors.Is(saveErr, record.ErrStale) {
+		t.Fatal(saveErr)
 	}
 	roundTrip("revoked", 3, "Before tea\nAfter")
 
@@ -258,8 +258,8 @@ func TestBrowserProductGallery(t *testing.T) {
 	}
 	two := figures[1]
 	source = "<div>Before <strong>tea</strong></div><div>" + one + two + "</div><div>Between</div><blockquote><div>" + two + one + "</div></blockquote><div>After</div>"
-	if err := g.Save(ctx, 1, 4, source); err != nil {
-		t.Fatal(err)
+	if saveErr := g.Save(ctx, 1, 4, source); saveErr != nil {
+		t.Fatal(saveErr)
 	}
 	editor, err := g.Edit(ctx, source)
 	if err != nil || canonicalGallery(t, editor) != source {

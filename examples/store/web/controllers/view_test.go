@@ -42,7 +42,7 @@ func TestEditorBlock(t *testing.T) {
 			for _, stale := range []bool{false, true} {
 				for _, name := range []string{"Tea", "café + tea \" &'< >\x00", "", "🚲"} {
 					run(fmt.Sprintf("%d/%t/%t/%q", id, invalid, stale, name), func(t *testing.T) {
-						p := editFixture(id, invalid, stale, name)
+						p := editFixture(t, id, invalid, stale, name)
 						want, err := fragment(original, "form", p)
 						if err != nil {
 							t.Fatal(err)
@@ -81,11 +81,11 @@ func (p editorFixture) controller() *ProductsController {
 	c.prepareEditor(&p.productEditor)
 	return c
 }
-func editFixture(id int64, invalid, stale bool, name string) editorFixture {
+func editFixture(t testing.TB, id int64, invalid, stale bool, name string) editorFixture {
 	p := editorFixture{Paths: "/products"}
 	web.Forms(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		p.Request, p.Token = r, web.Token(r)
-	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/products/new", nil))
+	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), "GET", "/products/new", nil))
 	if id != 0 {
 		p.Version = "23"
 	}
@@ -106,7 +106,7 @@ func editFixture(id int64, invalid, stale bool, name string) editorFixture {
 }
 
 func BenchmarkEditorBlock(b *testing.B) {
-	p := editFixture(7, true, true, "<tea>")
+	p := editFixture(b, 7, true, true, "<tea>")
 	tpl := editorViews.Snapshot()
 	b.Run("original", func(b *testing.B) {
 		b.ReportAllocs()
@@ -132,7 +132,7 @@ func TestStockStatusAcrossPages(t *testing.T) {
 	c := &ProductsController{ApplicationController: ApplicationController{Paths: "/products"}}
 	web.Forms(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		c.Request = r
-	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/products", nil))
+	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), "GET", "/products", nil))
 	var list productIndex
 	var labels []string
 	for i, tc := range []struct {

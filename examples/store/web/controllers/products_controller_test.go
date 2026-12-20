@@ -18,7 +18,7 @@ func TestEditorFailureKeepsNotice(t *testing.T) {
 		t.Fatal(err)
 	}
 	const path = "/products/new"
-	r := httptest.NewRequest(http.MethodGet, path, nil)
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
 	seed := httptest.NewRecorder()
 	if err := notices.Redirect(r, path, 0, "Try again")(seed); err != nil {
 		t.Fatal(err)
@@ -48,10 +48,10 @@ func TestEditorFailureKeepsNotice(t *testing.T) {
 func BenchmarkCreateRejected(b *testing.B) {
 	// Supply the masked token the editor needs to render another form.
 	// Keep middleware and parsing outside the measured action.
-	r := httptest.NewRequest(http.MethodPost, "/products", nil)
+	r := httptest.NewRequestWithContext(b.Context(), http.MethodPost, "/products", nil)
 	web.Forms(http.HandlerFunc(func(_ http.ResponseWriter, form *http.Request) {
 		r = r.WithContext(form.Context())
-	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/products/new", nil))
+	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/products/new", nil))
 	r.PostForm = url.Values{"product[name]": {" "}, "product[inventory_count]": {"twelve"}}
 	products := ProductsController{ApplicationController: New(nil, nil, "/products", files)}
 	create := products.Actions().Create
@@ -68,7 +68,7 @@ func BenchmarkCreateRejected(b *testing.B) {
 func TestVersionCannotBeAFile(t *testing.T) {
 	actions := (ProductsController{ApplicationController: New(nil, nil, "/products", files)}).Actions()
 	for _, action := range []http.HandlerFunc{actions.Update, actions.Destroy} {
-		r := httptest.NewRequest("POST", "/products/1", nil)
+		r := httptest.NewRequestWithContext(t.Context(), "POST", "/products/1", nil)
 		r.PostForm = url.Values{"version": {"0"}}
 		r.MultipartForm = &multipart.Form{File: map[string][]*multipart.FileHeader{"version": {{Filename: "version.txt"}}}}
 		w := httptest.NewRecorder()

@@ -35,12 +35,12 @@ func TestSQLiteConstraintAttribution(t *testing.T) {
 	}
 	reject := func(name string, count int64) string {
 		t.Helper()
-		_, err := inv.Products.Create(ctx, db, p.Name.Set(name), p.InventoryCount.Set(count))
+		_, createErr := inv.Products.Create(ctx, db, p.Name.Set(name), p.InventoryCount.Set(count))
 		var native interface{ Code() int }
-		if !errors.As(err, &native) || native.Code() != sqlite3.SQLITE_CONSTRAINT_CHECK {
-			t.Fatal(name, err)
+		if !errors.As(createErr, &native) || native.Code() != sqlite3.SQLITE_CONSTRAINT_CHECK {
+			t.Fatal(name, createErr)
 		}
-		return err.Error()
+		return createErr.Error()
 	}
 	direct := reject(" ", 0)
 	trigger := reject("Valid", 0)

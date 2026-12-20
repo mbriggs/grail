@@ -44,7 +44,7 @@ func TestProductRevisionHistories(t *testing.T) {
 				proposal.ID = -1
 				proposal.LockVersion = want.version
 				probe := &finderProbe{DB: db}
-				saved, err := p.Save(ctx, probe, proposal)
+				saved, saveErr := p.Save(ctx, probe, proposal)
 				verb := "SELECT"
 				if mask != 0 {
 					verb = "UPDATE"
@@ -53,12 +53,12 @@ func TestProductRevisionHistories(t *testing.T) {
 					t.Fatalf("%d/%d reader %d: %d calls, %s", first, second, i, probe.calls, probe.query)
 				}
 				if want.version != 0 {
-					if !errors.Is(err, record.ErrStale) {
-						t.Fatalf("%d/%d accepted stale proposal: %v", first, second, err)
+					if !errors.Is(saveErr, record.ErrStale) {
+						t.Fatalf("%d/%d accepted stale proposal: %v", first, second, saveErr)
 					}
 					continue
 				}
-				check(t, err)
+				check(t, saveErr)
 				want.name, want.count = proposal.Name, proposal.InventoryCount
 				if mask != 0 {
 					want.version++

@@ -48,7 +48,9 @@ func stockroomPair(t *testing.T, ctx context.Context) (*pgx.Conn, *pgx.Conn) {
 		log := dir + ".log"
 		t.Cleanup(func() {
 			if _, err := os.Stat(filepath.Join(dir, "postmaster.pid")); err == nil {
-				if out, err := exec.Command("pg_ctl", "-D", dir, "-m", "immediate", "-w", "stop").CombinedOutput(); err != nil {
+				shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
+				defer cancel()
+				if out, err := exec.CommandContext(shutdown, "pg_ctl", "-D", dir, "-m", "immediate", "-w", "stop").CombinedOutput(); err != nil {
 					retain = true
 					t.Errorf("stop %s: %v %s", dir, err, out)
 				}
@@ -109,8 +111,8 @@ func TestStockroomReplicaLag(t *testing.T) {
 	wait("pg_last_wal_replay_lsn() >= $1::pg_lsn", fence())
 	read := func(db record.DB, count int32, version int64, jobs int) inventory.Product {
 		t.Helper()
-		row, err := inventory.Products.Find(ctx, db, product.ID)
-		check(t, err)
+		row, findErr := inventory.Products.Find(ctx, db, product.ID)
+		check(t, findErr)
 		var pending int
 		check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending WHERE queue='stockroom.restock'").Scan(&pending))
 		if row.InventoryCount != count || row.LockVersion != version || pending != jobs {
@@ -132,8 +134,8 @@ func TestStockroomReplicaLag(t *testing.T) {
 	input.InventoryCount = 7
 	abort := errors.New("cancel restock")
 	err = record.TransactionFunc(ctx, writer, func(tx pgx.Tx) error {
-		if _, err := input.SaveIfCurrent(ctx, tx, old.ID, old.LockVersion); err != nil {
-			return err
+		if _, saveIfCurrentErr := input.SaveIfCurrent(ctx, tx, old.ID, old.LockVersion); saveIfCurrentErr != nil {
+			return saveIfCurrentErr
 		}
 		read(tx, 7, 1, 1)
 		return abort

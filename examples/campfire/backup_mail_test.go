@@ -27,7 +27,7 @@ func TestRestoredMailIdentity(t *testing.T) {
 	const ada = "ada@example.org"
 	_, err := accounts.SetUp(ctx, live, accounts.Registration{Name: "Ada", Email: ada, Password: "secret123456"})
 	check(err)
-	_, err = live.Exec("UPDATE accounts SET verify_email_addresses=1")
+	_, err = live.ExecContext(t.Context(), "UPDATE accounts SET verify_email_addresses=1")
 	check(err)
 	invite, err := accounts.Invitations.Find(ctx, live, 1)
 	check(err)
@@ -48,13 +48,13 @@ func TestRestoredMailIdentity(t *testing.T) {
 				return save(ctx, m)
 			},
 		}
-		poll, err := worker.Poll(db, links)
-		check(err)
+		poll, pollErr := worker.Poll(db, links)
+		check(pollErr)
 		send := func() {
 			t.Helper()
 			delivered = ""
-			worked, err := poll(ctx)
-			check(err)
+			worked, opErr := poll(ctx)
+			check(opErr)
 			if !worked || delivered == "" {
 				t.Fatal("missing mail job")
 			}

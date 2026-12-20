@@ -66,17 +66,17 @@ func TestBoosts(t *testing.T) {
 	}
 	id := list.Boosts[0].ID
 	for _, target := range []BoostTarget{{MessageID: 1, Viewer: 1}, {MessageID: 2, Viewer: 2}, guest} {
-		if err := target.Remove(ctx, db, id, render); !errors.Is(err, sql.ErrNoRows) {
-			t.Fatal(target, err)
+		if removeErr := target.Remove(ctx, db, id, render); !errors.Is(removeErr, sql.ErrNoRows) {
+			t.Fatal(target, removeErr)
 		}
 	}
 	fail()
-	if err := member.Remove(ctx, db, id, render); err == nil {
+	if removeErr := member.Remove(ctx, db, id, render); removeErr == nil {
 		t.Fatal("accepted failed removal")
 	}
 	exec("DROP TRIGGER offline")
-	if err := member.Remove(ctx, db, id, render); err != nil {
-		t.Fatal(err)
+	if removeErr := member.Remove(ctx, db, id, render); removeErr != nil {
+		t.Fatal(removeErr)
 	}
 	exec("INSERT INTO avatars(user_id,data,version) VALUES(2,x'01',17)")
 	page, err := (History{Viewer: 1, Room: 1}).Page(ctx, db)
@@ -101,7 +101,7 @@ func TestBoosts(t *testing.T) {
 func TestBoostTransaction(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
-	if _, err := db.Exec("INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Hi','a',1)"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Hi','a',1)"); err != nil {
 		t.Fatal(err)
 	}
 	target := BoostTarget{MessageID: 1, Viewer: 2}

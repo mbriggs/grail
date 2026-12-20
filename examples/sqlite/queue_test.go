@@ -38,26 +38,26 @@ func TestStockJobCrash(t *testing.T) {
 			worker := job.Worker{Queues: []job.Poll{Labels.Poll(db, func(context.Context, int64, StockChange) error { crash(); return nil })}}
 			err = (job.Supervisor{}).RunSQLite(ctx, db, worker.Process("printer"))
 		case "before commit":
-			claim, err := sqlitejob.Take(ctx, db, string(Labels))
-			if err != nil {
-				t.Fatal(err)
+			claim, takeErr := sqlitejob.Take(ctx, db, string(Labels))
+			if takeErr != nil {
+				t.Fatal(takeErr)
 			}
 			var change StockChange
-			if err := json.Unmarshal(claim.Payload, &change); err != nil {
-				t.Fatal(err)
+			if decodeErr := json.Unmarshal(claim.Payload, &change); decodeErr != nil {
+				t.Fatal(decodeErr)
 			}
-			_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
-				if err := writeLabel(ctx, tx, claim, change.Revision); err != nil {
-					return struct{}{}, err
+			_, runErr := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
+				if writeLabelErr := writeLabel(ctx, tx, claim, change.Revision); writeLabelErr != nil {
+					return struct{}{}, writeLabelErr
 				}
 				crash()
 				return struct{}{}, nil
 			})
-			t.Fatalf("manual worker did not exit: %v", err)
+			t.Fatalf("manual worker did not exit: %v", runErr)
 		case "during handler", "after commit":
 			poll := Labels.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, change StockChange) error {
-				if _, err := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", change.Revision); err != nil {
-					return err
+				if _, execErr := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", change.Revision); execErr != nil {
+					return execErr
 				}
 				if point == "during handler" {
 					crash()
@@ -76,29 +76,29 @@ func TestStockJobCrash(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if _, err := db.ExecContext(ctx, "CREATE TABLE printed(revision INTEGER NOT NULL)"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, "CREATE TABLE printed(revision INTEGER NOT NULL)"); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if err := Labels.Enqueue(ctx, db, StockChange{1, 5, 2}); err != nil {
-		t.Fatal(err)
+	if enqueueErr := Labels.Enqueue(ctx, db, StockChange{1, 5, 2}); enqueueErr != nil {
+		t.Fatal(enqueueErr)
 	}
 
 	var attempts, printed int
 	for i, point := range []string{"claimed", "during handler", "before commit"} {
 		crashStockWorker(t, path, point)
 		if point == "claimed" {
-			rows, err := job.SQLiteProcesses(ctx, db)
-			if err != nil || len(rows) != 1 || rows[0].Name != "printer" || rows[0].PID == os.Getpid() {
-				t.Fatal(rows, err)
+			rows, sqLiteProcessesErr := job.SQLiteProcesses(ctx, db)
+			if sqLiteProcessesErr != nil || len(rows) != 1 || rows[0].Name != "printer" || rows[0].PID == os.Getpid() {
+				t.Fatal(rows, sqLiteProcessesErr)
 			}
-			if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_processes SET expires_at=0"); err != nil {
-				t.Fatal(err)
+			if _, opErr := db.ExecContext(ctx, "UPDATE grail_jobs_processes SET expires_at=0"); opErr != nil {
+				t.Fatal(opErr)
 			}
-			if n, err := job.PruneSQLiteProcesses(ctx, db, 1); n != 1 || err != nil {
-				t.Fatal(n, err)
+			if n, pruneSQLiteProcessesErr := job.PruneSQLiteProcesses(ctx, db, 1); n != 1 || pruneSQLiteProcessesErr != nil {
+				t.Fatal(n, pruneSQLiteProcessesErr)
 			}
-			if _, err := sqlitejob.Take(ctx, db, string(Labels)); !errors.Is(err, sql.ErrNoRows) {
-				t.Fatal("prune released live job", err)
+			if _, opErr := sqlitejob.Take(ctx, db, string(Labels)); !errors.Is(opErr, sql.ErrNoRows) {
+				t.Fatal("prune released live job", opErr)
 			}
 		}
 		err = db.QueryRowContext(ctx, `SELECT attempts, (SELECT count(*) FROM printed)
@@ -106,8 +106,8 @@ func TestStockJobCrash(t *testing.T) {
 		if err != nil || attempts != i+1 || printed != 0 {
 			t.Fatalf("%s: attempts=%d printed=%d err=%v", point, attempts, printed, err)
 		}
-		if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0"); execErr != nil {
+			t.Fatal(execErr)
 		}
 	}
 	crashStockWorker(t, path, "after commit")
@@ -165,21 +165,21 @@ func TestStockJobs(t *testing.T) {
 	abort := errors.New("cancelled")
 	due := time.Date(2050, 1, 1, 9, 0, 0, 1, time.FixedZone("shop", -5*3600))
 	submit := func(outcome error) error {
-		_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
+		_, transactionErr := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
 			stock := Stock{LabelAt: &due}
-			if _, err := stock.Update(ctx, tx, item, 5); err != nil {
-				return struct{}{}, err
+			if _, updateErr := stock.Update(ctx, tx, item, 5); updateErr != nil {
+				return struct{}{}, updateErr
 			}
 			var visible int
-			if err := workers[0].QueryRowContext(ctx, "SELECT count(*) FROM grail_jobs_pending").Scan(&visible); err != nil || visible != 0 {
-				t.Fatal(visible, err)
+			if scanErr := workers[0].QueryRowContext(ctx, "SELECT count(*) FROM grail_jobs_pending").Scan(&visible); scanErr != nil || visible != 0 {
+				t.Fatal(visible, scanErr)
 			}
 			return struct{}{}, outcome
 		})
-		return err
+		return transactionErr
 	}
-	if err := submit(abort); !errors.Is(err, abort) {
-		t.Fatal(err)
+	if submitErr := submit(abort); !errors.Is(submitErr, abort) {
+		t.Fatal(submitErr)
 	}
 	current, err := inventory.Products.Find(ctx, db, item.ID)
 	if err != nil || current.InventoryCount != 3 || current.LockVersion != item.LockVersion {
@@ -187,13 +187,13 @@ func TestStockJobs(t *testing.T) {
 	}
 	idle := func(queue string) {
 		t.Helper()
-		if c, err := sqlitejob.Take(ctx, db, queue); !errors.Is(err, sql.ErrNoRows) {
-			t.Fatal(c, err)
+		if c, takeErr := sqlitejob.Take(ctx, db, queue); !errors.Is(takeErr, sql.ErrNoRows) {
+			t.Fatal(c, takeErr)
 		}
 	}
 	idle(string(Labels))
-	if err := submit(nil); err != nil {
-		t.Fatal(err)
+	if submitErr := submit(nil); submitErr != nil {
+		t.Fatal(submitErr)
 	}
 	idle(string(Labels))
 	var pending, dueMillis int64
@@ -369,11 +369,11 @@ func TestLabelWorkerFailures(t *testing.T) {
 	defer db.Close()
 
 	var invalidID int64
-	if err := db.QueryRowContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload) VALUES(?,?) RETURNING id", string(Labels), []byte(`{"product_id":`)).Scan(&invalidID); err != nil {
-		t.Fatal(err)
+	if scanErr := db.QueryRowContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload) VALUES(?,?) RETURNING id", string(Labels), []byte(`{"product_id":`)).Scan(&invalidID); scanErr != nil {
+		t.Fatal(scanErr)
 	}
-	if err := Labels.Enqueue(ctx, db, StockChange{7, 9, 2}); err != nil {
-		t.Fatal(err)
+	if enqueueErr := Labels.Enqueue(ctx, db, StockChange{7, 9, 2}); enqueueErr != nil {
+		t.Fatal(enqueueErr)
 	}
 	var events []report.Event
 	ctx = report.WithSubscriber(ctx, "labels", func(_ context.Context, e report.Event) { events = append(events, e) })
@@ -389,8 +389,8 @@ func TestLabelWorkerFailures(t *testing.T) {
 	})
 	var failure error
 	worker := job.Worker{Queues: []job.Poll{poll}, Interval: time.Hour, OnError: func(err error) { failure = err }}
-	if err := worker.Run(run); err != nil {
-		t.Fatal(err)
+	if runErr := worker.Run(run); runErr != nil {
+		t.Fatal(runErr)
 	}
 	if _, ok := errors.AsType[*json.SyntaxError](failure); !ok || !errors.Is(failure, job.ErrInvalidPayload) || !errors.Is(failure, job.ErrDeserialization) || len(events) != 1 {
 		t.Fatal(failure, len(events))
@@ -403,8 +403,8 @@ func TestLabelWorkerFailures(t *testing.T) {
 		t.Fatal(e)
 	}
 	// Simulate an operator correcting the parked payload before retry.
-	if _, err := db.ExecContext(ctx, `UPDATE grail_jobs_pending SET payload=? WHERE id=? AND failed_at IS NOT NULL`, []byte(`{"product_id":8,"count":1,"revision":3}`), invalidID); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, `UPDATE grail_jobs_pending SET payload=? WHERE id=? AND failed_at IS NOT NULL`, []byte(`{"product_id":8,"count":1,"revision":3}`), invalidID); execErr != nil {
+		t.Fatal(execErr)
 	}
 	failures, err := Labels.Failures(ctx, db, 0, 1)
 	if err != nil || len(failures) != 1 || failures[0].JobID != invalidID {
@@ -427,12 +427,12 @@ func BenchmarkLabelTransaction(b *testing.B) {
 				b.Fatal(err)
 			}
 			defer db.Close()
-			if _, err := db.ExecContext(ctx, "CREATE TABLE printed(revision INTEGER NOT NULL)"); err != nil {
-				b.Fatal(err)
+			if _, execErr := db.ExecContext(ctx, "CREATE TABLE printed(revision INTEGER NOT NULL)"); execErr != nil {
+				b.Fatal(execErr)
 			}
 			handle := func(ctx context.Context, tx *sqlite.Tx, _ int64, change StockChange) error {
-				_, err := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", change.Revision)
-				return err
+				_, execErr := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", change.Revision)
+				return execErr
 			}
 			poll := Labels.PollTx(db, handle)
 			if name == "global" || name == "ordered" {
@@ -493,14 +493,14 @@ func TestLabelEnqueueRejection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `CREATE TRIGGER reject_label BEFORE INSERT ON grail_jobs_pending
- BEGIN SELECT RAISE(ABORT,'label rejected'); END`); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, `CREATE TRIGGER reject_label BEFORE INSERT ON grail_jobs_pending
+ BEGIN SELECT RAISE(ABORT,'label rejected'); END`); execErr != nil {
+		t.Fatal(execErr)
 	}
 	stock := Stock{LabelAt: new(time.Time), OnChange: func(StockChange) { t.Error("published rolled back stock") }}
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
-		if _, err := stock.Update(ctx, tx, item, 5); err == nil || !strings.Contains(err.Error(), "label rejected") {
-			t.Fatal(err)
+		if _, updateErr := stock.Update(ctx, tx, item, 5); updateErr == nil || !strings.Contains(updateErr.Error(), "label rejected") {
+			t.Fatal(updateErr)
 		}
 		return struct{}{}, nil
 	})
@@ -545,8 +545,8 @@ func TestStockJobEvents(t *testing.T) {
 	rollback := errors.New("rollback")
 	const count = 937241
 	_, err = sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
-		if _, err := stock.Update(ctx, tx, item, count); err != nil {
-			return struct{}{}, err
+		if _, updateErr := stock.Update(ctx, tx, item, count); updateErr != nil {
+			return struct{}{}, updateErr
 		}
 		return struct{}{}, rollback
 	})

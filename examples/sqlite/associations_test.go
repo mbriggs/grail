@@ -276,8 +276,8 @@ func TestSQLiteThrough(t *testing.T) {
 	if err != nil || link.ProductID != 3 || link.Region != "CA" || link.WarehouseCode != "B" {
 		t.Fatal(link, err)
 	}
-	if n, err := path.DeleteLinks(ctx, tx, rows[2], all[1]); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, deleteLinksErr := path.DeleteLinks(ctx, tx, rows[2], all[1]); deleteLinksErr != nil || n != 1 {
+		t.Fatal(n, deleteLinksErr)
 	}
 	_, err = tx.ExecContext(ctx, "DROP INDEX product_at_warehouse; INSERT INTO placements(product_id,region,warehouse_code,aisle) VALUES(1,'CA','A','9')")
 	if err != nil {

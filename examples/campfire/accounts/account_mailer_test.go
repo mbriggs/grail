@@ -89,7 +89,7 @@ func TestAccountMailRecovery(t *testing.T) {
 func TestVerificationRecipient(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
-	if _, err := db.Exec("UPDATE accounts SET verify_email_addresses=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE accounts SET verify_email_addresses=1"); err != nil {
 		t.Fatal(err)
 	}
 	invite, err := Invitations.Sole(ctx, db)
@@ -154,8 +154,8 @@ func TestDelayedAccountMail(t *testing.T) {
 		check := func(prefix string, lifetime time.Duration, valid func(string) bool) {
 			t.Helper()
 			time.Sleep(48 * time.Hour)
-			if worked, err := poll(ctx); !worked || err != nil {
-				t.Fatal(worked, err)
+			if worked, pollErr := poll(ctx); !worked || pollErr != nil {
+				t.Fatal(worked, pollErr)
 			}
 			notice := "This link will work for " + calendar.Decompose(lifetime).String() + "."
 			if !strings.Contains(sent.Body, notice) || !strings.Contains(string(sent.HTML), notice) {
@@ -176,16 +176,16 @@ func TestDelayedAccountMail(t *testing.T) {
 			}
 		}
 
-		if err := RequestReset(ctx, db, "ada@example.org"); err != nil {
-			t.Fatal(err)
+		if requestResetErr := RequestReset(ctx, db, "ada@example.org"); requestResetErr != nil {
+			t.Fatal(requestResetErr)
 		}
 		check("/session/password_resets/", resetLifetime, func(token string) bool {
-			email, err := links.ResetEmail(ctx, db, token)
-			return err == nil && email == "ada@example.org"
+			email, resetEmailErr := links.ResetEmail(ctx, db, token)
+			return resetEmailErr == nil && email == "ada@example.org"
 		})
 
-		if _, err := db.ExecContext(ctx, "UPDATE accounts SET verify_email_addresses=1"); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(ctx, "UPDATE accounts SET verify_email_addresses=1"); execErr != nil {
+			t.Fatal(execErr)
 		}
 		invite, err := Invitations.Find(ctx, db, 1)
 		if err != nil {
@@ -269,7 +269,7 @@ func TestAccountMailLayout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("UPDATE accounts SET verify_email_addresses=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE accounts SET verify_email_addresses=1"); err != nil {
 		t.Fatal(err)
 	}
 	if err := RequestReset(ctx, db, "ada@example.org"); err != nil {
@@ -281,7 +281,7 @@ func TestAccountMailLayout(t *testing.T) {
 		}
 	}
 	// The worker must use branding as of delivery, even for password resets.
-	if _, err := db.Exec(`UPDATE accounts SET name='Team & Co';
+	if _, err := db.ExecContext(t.Context(), `UPDATE accounts SET name='Team & Co';
 INSERT INTO logos(account_id,version,large,small) VALUES(1,'updated',x'01',x'02')`); err != nil {
 		t.Fatal(err)
 	}
@@ -312,8 +312,8 @@ func TestResetDeliveryChange(t *testing.T) {
 				t.Fatal(err)
 			}
 			for range 2 {
-				if err := RequestReset(ctx, db, "ada@example.org"); err != nil {
-					t.Fatal(err)
+				if requestResetErr := RequestReset(ctx, db, "ada@example.org"); requestResetErr != nil {
+					t.Fatal(requestResetErr)
 				}
 			}
 			var sent []mailer.Message
@@ -322,8 +322,8 @@ func TestResetDeliveryChange(t *testing.T) {
 				Deliver: func(ctx context.Context, m mailer.Message) error {
 					// The first message is in flight when the credentials change.
 					sent = append(sent, m)
-					_, err := db.ExecContext(ctx, "UPDATE users SET "+change+" WHERE id=1")
-					return err
+					_, execErr := db.ExecContext(ctx, "UPDATE users SET "+change+" WHERE id=1")
+					return execErr
 				},
 			}
 			poll, err := worker.Poll(db, links)

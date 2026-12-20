@@ -34,32 +34,32 @@ func TestAssignAisles(t *testing.T) {
 	for id := int64(1); id <= 450; id++ {
 		aisles[id] = "10"
 	}
-	if err := AssignAisles(ctx, db.DB, wh, aisles); err == nil {
+	if assignAislesErr := AssignAisles(ctx, db.DB, wh, aisles); assignAislesErr == nil {
 		t.Fatal("missing product in second page")
 	}
 	check()
 	// Repair the missing reference and replay exactly the same import.
-	if _, err := db.ExecContext(ctx, "INSERT INTO products(id,name,inventory_count) VALUES(450,'tea',0)"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, "INSERT INTO products(id,name,inventory_count) VALUES(450,'tea',0)"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	// RAISE(IGNORE) skips a row without returning a statement error.
 	// Reject a short page even after 449 writes in the preceding page.
 	for _, event := range []string{"INSERT ON placements WHEN NEW.product_id=450", "UPDATE ON placements WHEN NEW.product_id=2"} {
-		if _, err := db.ExecContext(ctx, "CREATE TRIGGER skip BEFORE "+event+" BEGIN SELECT RAISE(IGNORE); END"); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(ctx, "CREATE TRIGGER skip BEFORE "+event+" BEGIN SELECT RAISE(IGNORE); END"); execErr != nil {
+			t.Fatal(execErr)
 		}
-		if err := AssignAisles(ctx, db.DB, wh, aisles); err == nil {
+		if assignAislesErr := AssignAisles(ctx, db.DB, wh, aisles); assignAislesErr == nil {
 			t.Fatal("committed incomplete import", event)
 		}
 		check()
-		if _, err := db.ExecContext(ctx, "DROP TRIGGER skip"); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(ctx, "DROP TRIGGER skip"); execErr != nil {
+			t.Fatal(execErr)
 		}
 	}
 	// Replaying unchanged assignments also counts all 450 rows.
 	for range 2 {
-		if err := AssignAisles(ctx, db.DB, wh, aisles); err != nil {
-			t.Fatal(err)
+		if assignAislesErr := AssignAisles(ctx, db.DB, wh, aisles); assignAislesErr != nil {
+			t.Fatal(assignAislesErr)
 		}
 	}
 	n, err := inv.Warehouses.Placements.For(&wh).Where(inv.Placements.Aisle.Eq("10")).Count(ctx, db)
@@ -104,9 +104,9 @@ func TestBulkSQLite(t *testing.T) {
 	opts := record.UpsertOptions[inv.Product]{UpdateOnly: record.Targets[inv.Product]{p.CategoryID}}
 	write := func(category record.Assignment[inv.Product]) inv.Product {
 		input := []record.Row[inv.Product]{{p.ID.Set(3), p.Name.Set("changed"), p.InventoryCount.Set(7), category}}
-		out, err := inv.Products.UpsertAll(ctx, db, input, opts)
-		if err != nil || len(out) != 1 || out[0].Name != "Mug" || out[0].InventoryCount != 0 {
-			t.Fatal(out, err)
+		out, upsertAllErr := inv.Products.UpsertAll(ctx, db, input, opts)
+		if upsertAllErr != nil || len(out) != 1 || out[0].Name != "Mug" || out[0].InventoryCount != 0 {
+			t.Fatal(out, upsertAllErr)
 		}
 		return out[0]
 	}
@@ -118,8 +118,8 @@ func TestBulkSQLite(t *testing.T) {
 	if len(db.binds) != 2 {
 		t.Fatal(db.binds)
 	}
-	if _, err := inv.Products.Destroy(ctx, db, 3, 0); !errors.Is(err, record.ErrStale) {
-		t.Fatal(err)
+	if _, destroyErr := inv.Products.Destroy(ctx, db, 3, 0); !errors.Is(destroyErr, record.ErrStale) {
+		t.Fatal(destroyErr)
 	}
 	rows, err := inv.Products.InsertAll(ctx, db, []record.Row[inv.Product]{{p.ID.Set(3), p.Name.Set("conflict"), p.InventoryCount.Set(0)}, {p.InventoryCount.Set(8), p.ID.Set(4), p.Name.Set("New")}}, record.InsertOptions[inv.Product]{})
 	if err != nil || len(rows) != 1 || rows[0].ID != 4 || rows[0].CreatedAt.Before(time.Date(2001, 1, 1, 0, 0, 0, 0, time.UTC)) {
@@ -171,8 +171,8 @@ func TestBulkProjectionRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sqlite.Scan[int64](ctx, db, stmt.Returning(p.ID), nil); err == nil || len(db.binds) != 0 {
-		t.Fatal("missing destinations must fail before execution", err, db.binds)
+	if _, scanErr := sqlite.Scan[int64](ctx, db, stmt.Returning(p.ID), nil); scanErr == nil || len(db.binds) != 0 {
+		t.Fatal("missing destinations must fail before execution", scanErr, db.binds)
 	}
 	scanned := false
 	_, err = sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) ([]int64, error) {
@@ -313,17 +313,17 @@ func TestPlacementTransfer(t *testing.T) {
 	if err != nil || initial.Region != "ca" {
 		t.Fatal(initial, err)
 	}
-	if n, err := scope.UpdateAll(ctx, db, p.Aisle.Set("9")); err != nil || n != 1 {
-		t.Fatal(n, err)
+	if n, updateAllErr := scope.UpdateAll(ctx, db, p.Aisle.Set("9")); updateAllErr != nil || n != 1 {
+		t.Fatal(n, updateAllErr)
 	}
-	if _, err := inv.Placements.Update(ctx, other, initial.ID, p.WarehouseCode.Set("B")); err != nil {
-		t.Fatal(err)
+	if _, updateErr := inv.Placements.Update(ctx, other, initial.ID, p.WarehouseCode.Set("B")); updateErr != nil {
+		t.Fatal(updateErr)
 	}
-	if n, err := scope.UpdateAll(ctx, db, p.Aisle.Set("8")); err != nil || n != 0 {
-		t.Fatal(n, err)
+	if n, updateAllErr := scope.UpdateAll(ctx, db, p.Aisle.Set("8")); updateAllErr != nil || n != 0 {
+		t.Fatal(n, updateAllErr)
 	}
-	if n, err := scope.DeleteAll(ctx, db); err != nil || n != 0 {
-		t.Fatal(n, err)
+	if n, deleteAllErr := scope.DeleteAll(ctx, db); deleteAllErr != nil || n != 0 {
+		t.Fatal(n, deleteAllErr)
 	}
 	saved, err := inv.Placements.Find(ctx, other, initial.ID)
 	if err != nil || saved.Aisle != "9" || saved.WarehouseCode != "B" {
@@ -354,17 +354,17 @@ func TestPlacementImportAfterTransfer(t *testing.T) {
 		{p.ID.Set(2), p.ProductID.Set(1), p.Aisle.Set("other region")},
 	}
 	// One row now shares the requested region, the other only its code.
-	if _, err := other.ExecContext(ctx, "INSERT INTO warehouses VALUES ('US','A'); UPDATE placements SET warehouse_code='A' WHERE id=2"); err != nil {
-		t.Fatal(err)
+	if _, execErr := other.ExecContext(ctx, "INSERT INTO warehouses VALUES ('US','A'); UPDATE placements SET warehouse_code='A' WHERE id=2"); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if _, err := inv.Placements.Update(ctx, other, 1, p.WarehouseCode.Set("B")); err != nil {
-		t.Fatal(err)
+	if _, updateErr := inv.Placements.Update(ctx, other, 1, p.WarehouseCode.Set("B")); updateErr != nil {
+		t.Fatal(updateErr)
 	}
 	// A correct count is required before the transaction can commit.
 	_, err = sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) (int, error) {
-		rows, err := inv.Placements.UpsertAll(ctx, tx, input, opts)
-		if err != nil {
-			return 0, err
+		rows, upsertAllErr := inv.Placements.UpsertAll(ctx, tx, input, opts)
+		if upsertAllErr != nil {
+			return 0, upsertAllErr
 		}
 		if len(rows) != 1 || rows[0].ID != 3 || rows[0].Aisle != "keep" {
 			t.Errorf("unexpected RETURNING: %v", rows)
@@ -383,8 +383,8 @@ func TestPlacementImportAfterTransfer(t *testing.T) {
 	}
 	// Import by (product, region, code) instead. Product 1 now needs a
 	// new placement in A, independent of the transferred row in B.
-	if err := AssignAisles(ctx, db.DB, wh, map[int64]string{1: "new", 2: "changed"}); err != nil {
-		t.Fatal(err)
+	if assignAislesErr := AssignAisles(ctx, db.DB, wh, map[int64]string{1: "new", 2: "changed"}); assignAislesErr != nil {
+		t.Fatal(assignAislesErr)
 	}
 	moved, err := inv.Placements.Find(ctx, other, 1)
 	if err != nil || moved.WarehouseCode != "B" || moved.Aisle != "4" {

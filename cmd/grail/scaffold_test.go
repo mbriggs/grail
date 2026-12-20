@@ -266,14 +266,14 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 	check(app.run(ctx, []string{"db:create"}))
 	if os.Getenv("GRAIL_TEST_EPHEMERAL") != "1" {
 		t.Cleanup(func() {
-			admin, err := pgx.Connect(context.Background(), raw)
-			if err != nil {
-				t.Error(err)
+			admin, connectErr := pgx.Connect(context.Background(), raw)
+			if connectErr != nil {
+				t.Error(connectErr)
 				return
 			}
 			defer admin.Close(context.Background())
-			if _, err := admin.Exec(context.Background(), "DROP DATABASE "+name); err != nil {
-				t.Error(err)
+			if _, execErr := admin.Exec(context.Background(), "DROP DATABASE "+name); execErr != nil {
+				t.Error(execErr)
 			}
 		})
 	}
@@ -356,8 +356,8 @@ func TestScaffoldRoutePreflight(t *testing.T) {
 				t.Fatal(err)
 			}
 			before := strings.Replace(string(routes), "// grail:resources", tc.marker, 1)
-			if err := os.WriteFile(app.path("web/routes.go"), []byte(before), 0644); err != nil {
-				t.Fatal(err)
+			if writeFileErr := os.WriteFile(app.path("web/routes.go"), []byte(before), 0644); writeFileErr != nil {
+				t.Fatal(writeFileErr)
 			}
 			if tc.sqliteGenerator {
 				app.env["GRAIL_SQLITE_PATH"] = "db/dev.sqlite3"

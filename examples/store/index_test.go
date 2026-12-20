@@ -22,7 +22,7 @@ func TestProductIndexCounts(t *testing.T) {
 		t.Helper()
 		probe.calls = 0
 		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/products"+search, nil))
+		handler.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/products"+search, nil))
 		body := w.Body.String()
 		if w.Code != http.StatusOK ||
 			!strings.Contains(body, fmt.Sprintf("Total units</dt><dd>%d</dd>", units)) ||
@@ -83,7 +83,7 @@ func BenchmarkProductIndex(b *testing.B) {
 			var w *httptest.ResponseRecorder
 			for b.Loop() {
 				w = httptest.NewRecorder()
-				handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/products", nil))
+				handler.ServeHTTP(w, httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/products", nil))
 			}
 			if w.Code != http.StatusOK || bytes.Count(w.Body.Bytes(), []byte("100 subscribed")) != n/100 {
 				b.Fatal("incorrect product counts")
@@ -105,7 +105,7 @@ func BenchmarkProductShow(b *testing.B) {
 	var w *httptest.ResponseRecorder
 	for b.Loop() {
 		w = httptest.NewRecorder()
-		handler.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/products/1", nil))
+		handler.ServeHTTP(w, httptest.NewRequestWithContext(b.Context(), http.MethodGet, "/products/1", nil))
 	}
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Tea &amp; coffee") || probe.calls != b.N {
 		b.Fatal(w.Code, probe.calls, b.N)

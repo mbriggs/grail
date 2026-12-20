@@ -40,7 +40,7 @@ func TestStore(t *testing.T) {
 		cmd := exec.CommandContext(ctx, "go", args...)
 		cmd.Dir = appDir
 		cmd.Env = app.environ()
-		if out, err := cmd.CombinedOutput(); err != nil {
+		if out, combinedOutputErr := cmd.CombinedOutput(); combinedOutputErr != nil {
 			t.Fatalf("go %v: %s", args, out)
 		}
 	}
@@ -153,8 +153,8 @@ func TestRevert(t *testing.T) {
 	if err != nil || len(entries) != 1 {
 		t.Fatalf("migration files %v, %v", entries, err)
 	}
-	if err := app.run(ctx, []string{"g", "revert", entries[0].Name()}); err != nil {
-		t.Fatal(err)
+	if runErr := app.run(ctx, []string{"g", "revert", entries[0].Name()}); runErr != nil {
+		t.Fatal(runErr)
 	}
 	entries, err = os.ReadDir(filepath.Join(dir, "db/migrate"))
 	if err != nil || len(entries) != 2 {

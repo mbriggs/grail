@@ -32,8 +32,8 @@ func TestResetExpiry(t *testing.T) {
 			t.Fatal(err)
 		}
 		time.Sleep(15*time.Minute - time.Millisecond)
-		if email, err := links.ResetEmail(ctx, db, token); err != nil || email == "" {
-			t.Fatal(email, err)
+		if email, resetEmailErr := links.ResetEmail(ctx, db, token); resetEmailErr != nil || email == "" {
+			t.Fatal(email, resetEmailErr)
 		}
 		// A valid lookup can finish just before the deadline. Hold the
 		// only connection until the replacement is queued and time runs out.
@@ -185,7 +185,7 @@ func TestFirstName(t *testing.T) {
 func TestCredentialCommit(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
-	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(1,'https://push.example.org/1','key','auth','agent',1,1),
  (2,'https://push.example.org/2','key','auth','agent',1,1)`); err != nil {
 		t.Fatal(err)
@@ -196,8 +196,8 @@ func TestCredentialCommit(t *testing.T) {
 	}
 	defer remote.Close()
 	name := "Ada Lovelace"
-	if _, err := UpdateProfile(ctx, db, 1, token, ProfileEdit{Name: &name}); err != nil {
-		t.Fatal(err)
+	if _, updateProfileErr := UpdateProfile(ctx, db, 1, token, ProfileEdit{Name: &name}); updateProfileErr != nil {
+		t.Fatal(updateProfileErr)
 	}
 	user, err := Users.Find(ctx, db, 1)
 	if err != nil || user.Name != name {

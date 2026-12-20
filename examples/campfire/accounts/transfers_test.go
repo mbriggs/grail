@@ -18,30 +18,30 @@ func TestTransfer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := AcceptTransfer(ctx, db, token+"!", previous); err != ErrUnauthorized {
-		t.Fatal(err)
+	if _, opErr := AcceptTransfer(ctx, db, token+"!", previous); opErr != ErrUnauthorized {
+		t.Fatal(opErr)
 	}
-	if _, err := db.Exec("UPDATE users SET name='changed', email_address='updated@example.org' WHERE id=2"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE users SET name='changed', email_address='updated@example.org' WHERE id=2"); execErr != nil {
+		t.Fatal(execErr)
 	}
 	next, err := AcceptTransfer(ctx, db, token, previous)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, err := Resume(ctx, db, next); err != nil || id != 2 {
-		t.Fatal(id, err)
+	if id, resumeErr := Resume(ctx, db, next); resumeErr != nil || id != 2 {
+		t.Fatal(id, resumeErr)
 	}
-	if _, err := Resume(ctx, db, previous); err != ErrUnauthorized {
-		t.Fatal("old session survived", err)
+	if _, opErr := Resume(ctx, db, previous); opErr != ErrUnauthorized {
+		t.Fatal("old session survived", opErr)
 	}
-	if _, err := AcceptTransfer(ctx, db, token, ""); err != nil {
-		t.Fatal("link should be reusable", err)
+	if _, acceptTransferErr := AcceptTransfer(ctx, db, token, ""); acceptTransferErr != nil {
+		t.Fatal("link should be reusable", acceptTransferErr)
 	}
-	if _, err := db.Exec("UPDATE users SET password_digest='changed' WHERE id=2"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(t.Context(), "UPDATE users SET password_digest='changed' WHERE id=2"); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if _, err := AcceptTransfer(ctx, db, token, ""); err != ErrUnauthorized {
-		t.Fatal("old password", err)
+	if _, opErr := AcceptTransfer(ctx, db, token, ""); opErr != ErrUnauthorized {
+		t.Fatal("old password", opErr)
 	}
 	fresh, err := TransferToken(ctx, db, 1, 2)
 	if err != nil {
@@ -50,7 +50,7 @@ func TestTransfer(t *testing.T) {
 	if _, err := AcceptTransfer(ctx, db, fresh, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("UPDATE users SET status='deactivated' WHERE id=2"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE users SET status='deactivated' WHERE id=2"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := AcceptTransfer(ctx, db, fresh, ""); err != ErrUnauthorized {
@@ -78,7 +78,7 @@ func TestTransferRecheck(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Exec("UPDATE users SET " + change + " WHERE id=2"); err != nil {
+		if _, err := db.ExecContext(t.Context(), "UPDATE users SET "+change+" WHERE id=2"); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := redeem(ctx, db, links, user, token, previous); err != ErrUnauthorized {
@@ -104,8 +104,8 @@ func TestTransferExpiry(t *testing.T) {
 			t.Fatal(err)
 		}
 		time.Sleep(4*time.Hour - time.Second)
-		if _, err := AcceptTransfer(ctx, db, token, ""); err != nil {
-			t.Fatal(err)
+		if _, acceptTransferErr := AcceptTransfer(ctx, db, token, ""); acceptTransferErr != nil {
+			t.Fatal(acceptTransferErr)
 		}
 		user, err := Users.Find(ctx, db, 2)
 		if err != nil {

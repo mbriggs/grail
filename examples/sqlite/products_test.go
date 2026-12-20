@@ -37,8 +37,8 @@ func TestProductEditIdentity(t *testing.T) {
 	tea.LockVersion = saved.LockVersion
 	for _, count := range []int64{2, 4} {
 		input.InventoryCount = count
-		if _, err := input.Update(ctx, db, tea); !errors.Is(err, record.ErrStale) {
-			t.Fatalf("forged version with count %d: %v", count, err)
+		if _, updateErr := input.Update(ctx, db, tea); !errors.Is(updateErr, record.ErrStale) {
+			t.Fatalf("forged version with count %d: %v", count, updateErr)
 		}
 	}
 	proposal := saved
@@ -46,7 +46,7 @@ func TestProductEditIdentity(t *testing.T) {
 	draft := inventory.Products.New()
 	draft.Name = "Draft"
 	for _, row := range []inventory.Product{draft, {ID: other.ID, Name: "Coffee"}, proposal} {
-		if _, err := UpdateStock(ctx, db, row, 10); err == nil {
+		if _, updateStockErr := UpdateStock(ctx, db, row, 10); updateStockErr == nil {
 			t.Fatal("accepted invalid stock baseline", row)
 		}
 	}
@@ -55,7 +55,7 @@ func TestProductEditIdentity(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 	var n int
-	if err := db.QueryRow("SELECT count(*) FROM grail_cable_messages").Scan(&n); err != nil || n != 0 {
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM grail_cable_messages").Scan(&n); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
 }
@@ -99,11 +99,11 @@ func TestProductFile(t *testing.T) {
 	if err != nil || edited.LockVersion != 1 || edited.InventoryCount != 7 {
 		t.Fatal(edited, err)
 	}
-	if _, err := input.Update(ctx, b, original); !errors.Is(err, record.ErrStale) {
-		t.Fatal(err)
+	if _, updateErr := input.Update(ctx, b, original); !errors.Is(updateErr, record.ErrStale) {
+		t.Fatal(updateErr)
 	}
-	if _, err := inventory.Products.Destroy(ctx, b, original.ID, original.LockVersion); !errors.Is(err, record.ErrStale) {
-		t.Fatal(err)
+	if _, destroyErr := inventory.Products.Destroy(ctx, b, original.ID, original.LockVersion); !errors.Is(destroyErr, record.ErrStale) {
+		t.Fatal(destroyErr)
 	}
 	tx, err := b.BeginTx(ctx, nil)
 	if err != nil {
@@ -202,11 +202,11 @@ func TestSaveAfterRollback(t *testing.T) {
 	if err != nil || transient.LockVersion != 1 {
 		t.Fatal(transient, err)
 	}
-	if err := tx.Rollback(); err != nil {
-		t.Fatal(err)
+	if rollbackErr := tx.Rollback(); rollbackErr != nil {
+		t.Fatal(rollbackErr)
 	}
-	if _, err := p.Save(ctx, db, transient); !errors.Is(err, record.ErrStale) {
-		t.Fatal("rolled back version still current", err)
+	if _, saveErr := p.Save(ctx, db, transient); !errors.Is(saveErr, record.ErrStale) {
+		t.Fatal("rolled back version still current", saveErr)
 	}
 	retry, err := p.Save(ctx, db, proposal)
 	if err != nil || retry.InventoryCount != 3 || retry.LockVersion != 1 || original.InventoryCount != 0 {

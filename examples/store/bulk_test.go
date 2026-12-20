@@ -71,8 +71,8 @@ func TestBulkPartialIndex(t *testing.T) {
 	initial, err := inv.Products.Create(ctx, db, p.Name.Set("Tea"), p.InventoryCount.Set(3), p.UpdatedAt.Set(old))
 	check(t, err)
 	write := func(n int32) inv.Product {
-		rows, err := inv.Products.UpsertAll(ctx, db, []record.Row[inv.Product]{{p.Name.Set("Tea"), p.InventoryCount.Set(n)}}, opts)
-		check(t, err)
+		rows, upsertAllErr := inv.Products.UpsertAll(ctx, db, []record.Row[inv.Product]{{p.Name.Set("Tea"), p.InventoryCount.Set(n)}}, opts)
+		check(t, upsertAllErr)
 		if len(rows) != 1 || rows[0].ID != initial.ID || !rows[0].CreatedAt.Equal(initial.CreatedAt) {
 			t.Fatal(rows)
 		}
@@ -86,8 +86,8 @@ func TestBulkPartialIndex(t *testing.T) {
 	if !changed.UpdatedAt.After(old) || changed.LockVersion != 2 || changed.InventoryCount != 5 {
 		t.Fatal(changed)
 	}
-	if _, err := inv.Products.Update(ctx, db, initial.ID, initial.LockVersion, p.Name.Set("stale")); !errors.Is(err, record.ErrStale) {
-		t.Fatal(err)
+	if _, updateErr := inv.Products.Update(ctx, db, initial.ID, initial.LockVersion, p.Name.Set("stale")); !errors.Is(updateErr, record.ErrStale) {
+		t.Fatal(updateErr)
 	}
 	// The batch supplies no ID. Only RETURNING identifies the existing product.
 	check(t, record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
@@ -193,8 +193,8 @@ func TestScopedSubscribers(t *testing.T) {
 		"defaults": scope.CreateWith(s.ProductID.Set(b.ID)),
 	} {
 		input := []record.Row[inv.Subscriber]{{s.Email.Set(name + "@example.org"), s.ProductID.Set(a.ID)}}
-		inserted, err := s.InsertAll(ctx, db, input, record.InsertOptions[inv.Subscriber]{CreateFrom: source, Strict: true})
-		check(t, err)
+		inserted, insertAllErr := s.InsertAll(ctx, db, input, record.InsertOptions[inv.Subscriber]{CreateFrom: source, Strict: true})
+		check(t, insertAllErr)
 		if len(inserted) != 1 || inserted[0].ProductID != b.ID {
 			t.Fatal(name, inserted)
 		}

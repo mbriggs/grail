@@ -133,20 +133,20 @@ func RepairPreviews(ctx context.Context, db *sql.DB) (repaired, skipped int64, e
 	missing := MessageFiles.Where(MessageFiles.Preview.IsNull(), MessageFiles.MediaType.Glob("image/*"), MessageFiles.ByteSize.Lte(previewLimit))
 	err = missing.FindEach(ctx, db, sqlite.BatchOptions[MessageFile]{Size: 100}, func(f *MessageFile) error {
 		src := originalParts(ctx, db, f.MessageID, f.ByteSize, f.FileID)
-		preview, err := repairImage(ctx, src, f)
-		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, io.ErrUnexpectedEOF) || err == nil && preview == nil {
+		preview, repairImageErr := repairImage(ctx, src, f)
+		if errors.Is(repairImageErr, sql.ErrNoRows) || errors.Is(repairImageErr, io.ErrUnexpectedEOF) || repairImageErr == nil && preview == nil {
 			skipped++
 			return nil
 		}
-		if err != nil {
-			return err
+		if repairImageErr != nil {
+			return repairImageErr
 		}
-		n, err := f.publishPreview(ctx, db, preview)
-		if err == nil {
+		n, repairImageErr := f.publishPreview(ctx, db, preview)
+		if repairImageErr == nil {
 			repaired += n
 			skipped += 1 - n
 		}
-		return err
+		return repairImageErr
 	})
 	if err != nil {
 		return repaired, skipped, err
@@ -160,13 +160,13 @@ func RepairPreviews(ctx context.Context, db *sql.DB) (repaired, skipped int64, e
 			skipped++
 			return nil
 		}
-		n, err := unmeasured.Where(MessageFiles.MessageID.Eq(f.MessageID), MessageFiles.FileID.Eq(f.FileID)).
+		n, updateAllErr := unmeasured.Where(MessageFiles.MessageID.Eq(f.MessageID), MessageFiles.FileID.Eq(f.FileID)).
 			UpdateAll(ctx, db, MessageFiles.PreviewWidth.Set(width), MessageFiles.PreviewHeight.Set(height))
-		if err == nil {
+		if updateAllErr == nil {
 			repaired += n
 			skipped += 1 - n
 		}
-		return err
+		return updateAllErr
 	})
 	return repaired, skipped, err
 }

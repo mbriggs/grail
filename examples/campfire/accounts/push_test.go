@@ -98,7 +98,7 @@ func TestPushRegistration(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := db.Exec("UPDATE push_subscriptions SET updated_at=1"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "UPDATE push_subscriptions SET updated_at=1"); err != nil {
 		t.Fatal(err)
 	}
 	s.UserAgent = "second"
@@ -112,17 +112,17 @@ func TestPushRegistration(t *testing.T) {
 	// The logout must finish inside the resolver, before the save. The same
 	// request must neither touch the old endpoint nor add a new one.
 	stale := func(ctx context.Context, network, host string) ([]netip.Addr, error) {
-		if err := SignOut(ctx, db, token, ""); err != nil {
-			t.Fatal(err)
+		if signOutErr := SignOut(ctx, db, token, ""); signOutErr != nil {
+			t.Fatal(signOutErr)
 		}
 		return publicAnswer(ctx, network, host)
 	}
-	if err := s.Register(ctx, db, token, stale); !errors.Is(err, ErrUnauthorized) {
-		t.Fatal(err)
+	if registerErr := s.Register(ctx, db, token, stale); !errors.Is(registerErr, ErrUnauthorized) {
+		t.Fatal(registerErr)
 	}
 	s.Endpoint += "/other"
-	if err := s.Register(ctx, db, token, publicAnswer); !errors.Is(err, ErrUnauthorized) {
-		t.Fatal(err)
+	if registerErr := s.Register(ctx, db, token, publicAnswer); !errors.Is(registerErr, ErrUnauthorized) {
+		t.Fatal(registerErr)
 	}
 	after, err := PushSubscriptions.All(ctx, db)
 	if err != nil || len(after) != 1 || after[0].UpdatedAt != rows[0].UpdatedAt {
@@ -168,7 +168,7 @@ func TestPushRevocation(t *testing.T) {
 	if err := SignOut(ctx, db, next, s.Endpoint); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+	if _, err := db.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(2,'https://web.push.apple.com/x','key','auth','test',1,1)`); err != nil {
 		t.Fatal(err)
 	}
@@ -192,15 +192,15 @@ func TestPushDuringValidation(t *testing.T) {
 	defer other.Close()
 	s := PushSubscription{Endpoint: "https://fcm.googleapis.com/device", P256dhKey: "key", AuthKey: "auth", UserAgent: "second"}
 	foreign := func(ctx context.Context, network, host string) ([]netip.Addr, error) {
-		_, err := other.ExecContext(ctx, `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
+		_, execErr := other.ExecContext(ctx, `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(1,?,?,?,'first',1,1)`, s.Endpoint, s.P256dhKey, s.AuthKey)
-		if err != nil {
-			t.Fatal(err)
+		if execErr != nil {
+			t.Fatal(execErr)
 		}
 		return publicAnswer(ctx, network, host)
 	}
-	if err := s.Register(ctx, db, token, foreign); err != nil {
-		t.Fatal(err)
+	if registerErr := s.Register(ctx, db, token, foreign); registerErr != nil {
+		t.Fatal(registerErr)
 	}
 	rows, err := PushSubscriptions.All(ctx, db)
 	if err != nil || len(rows) != 1 || rows[0].UserAgent != "first" || rows[0].UpdatedAt <= 1 {

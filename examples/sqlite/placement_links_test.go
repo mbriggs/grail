@@ -47,36 +47,36 @@ func checkPlacementLinks(t *testing.T, root string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := NewPlacementLinks(nil); !errors.Is(err, signed.ErrKey) {
-		t.Fatal(err)
+	if _, newPlacementLinksErr := NewPlacementLinks(nil); !errors.Is(newPlacementLinksErr, signed.ErrKey) {
+		t.Fatal(newPlacementLinksErr)
 	}
 	until := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
 	// Public edits cannot redirect a link to another loaded identity.
 	wh.Region, wh.Code, product.ID = "US", "B", 2
 	makeIDs := func(keys PlacementLinks, deadline time.Time) PlacementIDs {
 		t.Helper()
-		pair, err := keys.Sign(wh, product, deadline)
-		if err != nil {
-			t.Fatal(err)
+		pair, signErr := keys.Sign(wh, product, deadline)
+		if signErr != nil {
+			t.Fatal(signErr)
 		}
 		return pair
 	}
 	fresh, old, expired := makeIDs(links, until), makeIDs(previous, until), makeIDs(links, time.Unix(1, 0))
 	draft := p.New()
 	draft.ID = 1
-	if _, err := links.Sign(wh, draft, until); !errors.Is(err, signed.ErrInvalid) {
-		t.Fatal(err)
+	if _, signErr := links.Sign(wh, draft, until); !errors.Is(signErr, signed.ErrInvalid) {
+		t.Fatal(signErr)
 	}
-	if _, err := links.Sign(inv.Warehouse{Region: "CA", Code: "A"}, product, until); !errors.Is(err, signed.ErrInvalid) {
-		t.Fatal(err)
+	if _, signErr := links.Sign(inv.Warehouse{Region: "CA", Code: "A"}, product, until); !errors.Is(signErr, signed.ErrInvalid) {
+		t.Fatal(signErr)
 	}
 	open := func(pair PlacementIDs, warehouses sqlite.Relation[inv.Warehouse], products sqlite.Relation[inv.Product], rotated bool, want error) any {
 		t.Helper()
 		before := len(db.binds)
 		// Keep membership probes on the counted QueryContext path.
-		row, got, err := links.Open(ctx, struct{ sqlite.DB }{db}, pair, warehouses, products)
-		if !errors.Is(err, want) || got != rotated {
-			t.Fatal(row, got, err, want)
+		row, got, openErr := links.Open(ctx, struct{ sqlite.DB }{db}, pair, warehouses, products)
+		if !errors.Is(openErr, want) || got != rotated {
+			t.Fatal(row, got, openErr, want)
 		}
 		if want != nil {
 			if row.ID != 0 || row.Aisle != "" || want == signed.ErrInvalid && len(db.binds) != before {
@@ -113,8 +113,8 @@ func checkPlacementLinks(t *testing.T, root string) {
 	invalid(PlacementIDs{fresh.Product, fresh.Warehouse})
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, rotated, err := links.Open(canceled, db, old, w.Relation, p.Relation); !errors.Is(err, context.Canceled) || rotated {
-		t.Fatal(rotated, err)
+	if _, rotated, openErr := links.Open(canceled, db, old, w.Relation, p.Relation); !errors.Is(openErr, context.Canceled) || rotated {
+		t.Fatal(rotated, openErr)
 	}
 	other, err := signed.New[int64]("product/restock", b)
 	if err != nil {

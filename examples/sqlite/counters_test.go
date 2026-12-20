@@ -26,33 +26,33 @@ func TestAdjustStock(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Reject a mixed update before reaching the database.
-	if _, err := inv.Products.UpdateCounters(ctx, nil, first.ID, record.Add(p.InventoryCount, 1), record.Add(p.CategoryID, 1)); err == nil {
+	if _, updateCountersErr := inv.Products.UpdateCounters(ctx, nil, first.ID, record.Add(p.InventoryCount, 1), record.Add(p.CategoryID, 1)); updateCountersErr == nil {
 		t.Fatal("foreign key accepted as a counter")
 	}
 	var changes []StockChange
 	stock := Stock{OnChange: func(c StockChange) { changes = append(changes, c) }}
 	for _, delta := range []int64{3, -2} {
-		if _, err := stock.Adjust(ctx, db, first.ID, delta); err != nil {
-			t.Fatal(err)
+		if _, adjustErr := stock.Adjust(ctx, db, first.ID, delta); adjustErr != nil {
+			t.Fatal(adjustErr)
 		}
 	}
 	if len(changes) != 2 || changes[0] != (StockChange{first.ID, 7, 1}) || changes[1] != (StockChange{first.ID, 5, 2}) {
 		t.Fatal(changes)
 	}
-	if _, err := inv.Products.Update(ctx, db, first.ID, first.LockVersion, p.InventoryCount.Set(30)); !errors.Is(err, record.ErrStale) {
-		t.Fatal(err)
+	if _, updateErr := inv.Products.Update(ctx, db, first.ID, first.LockVersion, p.InventoryCount.Set(30)); !errors.Is(updateErr, record.ErrStale) {
+		t.Fatal(updateErr)
 	}
-	if _, err := stock.Adjust(ctx, db, first.ID, -6); err == nil {
+	if _, adjustErr := stock.Adjust(ctx, db, first.ID, -6); adjustErr == nil {
 		t.Fatal("negative stock")
 	}
-	if _, err := db.ExecContext(ctx, "CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'full'); END"); err != nil {
-		t.Fatal(err)
+	if _, execErr := db.ExecContext(ctx, "CREATE TRIGGER fail BEFORE INSERT ON grail_cable_messages BEGIN SELECT raise(ABORT,'full'); END"); execErr != nil {
+		t.Fatal(execErr)
 	}
-	if _, err := stock.Adjust(ctx, db, first.ID, 3); err == nil {
+	if _, adjustErr := stock.Adjust(ctx, db, first.ID, 3); adjustErr == nil {
 		t.Fatal("failed broadcast should roll back stock")
 	}
-	if n, err := (cable.SQLite{DB: db}).Head(ctx, StockTopic); err != nil || n != 2 || len(changes) != 2 {
-		t.Fatal(n, changes, err)
+	if n, headErr := (cable.SQLite{DB: db}).Head(ctx, StockTopic); headErr != nil || n != 2 || len(changes) != 2 {
+		t.Fatal(n, changes, headErr)
 	}
 	stamp := time.Unix(1711111111, 0).UTC()
 	rows, err := inv.Products.UpdateCountersWhere(ctx, db, p.Where(p.LockVersion.Eq(2)), record.Add(p.InventoryCount, -1), record.TouchAt(p.UpdatedAt, stamp))

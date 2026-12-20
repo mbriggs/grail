@@ -60,7 +60,7 @@ func TestDirectNames(t *testing.T) {
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("INSERT INTO users(name,password_digest) VALUES('Grace','x'),('Pat','x'),('Chris','x')"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO users(name,password_digest) VALUES('Grace','x'),('Pat','x'),('Chris','x')"); err != nil {
 		t.Fatal(err)
 	}
 	for i, want := range []string{"Ada", "Grace", "Grace and Pat", "Grace, Pat, and Chris"} {
@@ -81,7 +81,7 @@ func TestSidebarParticipants(t *testing.T) {
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Viewer One", Email: "viewer@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec("INSERT INTO users(name,password_digest) VALUES('Mary Ann Lee X','x'),('Давид','x'),('John','x'),('Jill','x'),('Bobby','x'),('ǆuro ßeta','x')"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "INSERT INTO users(name,password_digest) VALUES('Mary Ann Lee X','x'),('Давид','x'),('John','x'),('Jill','x'),('Bobby','x'),('ǆuro ßeta','x')"); err != nil {
 		t.Fatal(err)
 	}
 	ids := []int64{2, 3, 4, 5, 6, 7}

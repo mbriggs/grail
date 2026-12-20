@@ -131,13 +131,13 @@ func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (
 		if page.Total <= offset || len(page.Users) == size {
 			return nil
 		}
-		token, err := keys.user.Sign(strconv.FormatInt(id, 10), time.Time{})
-		if err != nil {
-			return err
+		token, signErr := keys.user.Sign(strconv.FormatInt(id, 10), time.Time{})
+		if signErr != nil {
+			return signErr
 		}
-		avatar, err := keys.avatars.Path(id, name, version)
-		if err != nil {
-			return err
+		avatar, signErr := keys.avatars.Path(id, name, version)
+		if signErr != nil {
+			return signErr
 		}
 		page.Users = append(page.Users, Suggestion{ID: id, Name: name, Token: token, Avatar: avatar})
 		if !s.Count && len(page.Users) == size {

@@ -92,21 +92,21 @@ func TestRoomMentions(t *testing.T) {
 	tampered := strings.Replace(tag, token, token+"x", 1)
 	missing := `<action-text-attachment>impostor</action-text-attachment>`
 	for _, source := range []string{tampered, missing, `<action-text-attachment sgid="room.invalid"></action-text-attachment>`} {
-		bodies, err := messageBodies(ctx, db, 1, []string{source}, "")
-		if err != nil || len(bodies) != 1 || string(bodies[0].content.HTML) != "@someone" {
-			t.Fatal("unverified attachment", bodies, err)
+		bodies, messageBodiesErr := messageBodies(ctx, db, 1, []string{source}, "")
+		if messageBodiesErr != nil || len(bodies) != 1 || string(bodies[0].content.HTML) != "@someone" {
+			t.Fatal("unverified attachment", bodies, messageBodiesErr)
 		}
 	}
 	for _, bad := range []struct {
 		room int64
 		body string
 	}{{2, tag}, {1, tampered}, {1, missing}} {
-		if _, err := (Draft{Body: "Hello " + bad.body, ClientMessageID: "bad"}).Publish(ctx, db, bad.room, 1, render); !errors.Is(err, ErrBody) {
-			t.Fatal("invalid reference", err)
+		if _, publishErr := (Draft{Body: "Hello " + bad.body, ClientMessageID: "bad"}).Publish(ctx, db, bad.room, 1, render); !errors.Is(publishErr, ErrBody) {
+			t.Fatal("invalid reference", publishErr)
 		}
 	}
-	if ok, err := Messages.Exists(ctx, db); err != nil || ok {
-		t.Fatal("rejected post persisted", err)
+	if ok, existsErr := Messages.Exists(ctx, db); existsErr != nil || ok {
+		t.Fatal("rejected post persisted", existsErr)
 	}
 	live, err := (Draft{Body: "Hello " + tag, ClientMessageID: "ok"}).Publish(ctx, db, 1, 1, render)
 	if err != nil || string(live) != `Hello <span class="mention" data-mention="2"><a href="/users/2" title="Давид" aria-label="Profile of Давид"><img src="`+list.Users[0].Avatar+`" alt="" width="18" height="18"></a>Давид</span>` {
@@ -120,8 +120,8 @@ func TestRoomMentions(t *testing.T) {
 	checkSearch := func() {
 		t.Helper()
 		for _, query := range []string{"Давид", "New", "sgid", "impostor"} {
-			if hits, err := SearchMessages(ctx, db, 1, query, ""); err != nil || len(hits) != 0 {
-				t.Fatal(query, hits, err)
+			if hits, searchMessagesErr := SearchMessages(ctx, db, 1, query, ""); searchMessagesErr != nil || len(hits) != 0 {
+				t.Fatal(query, hits, searchMessagesErr)
 			}
 		}
 	}
@@ -206,8 +206,8 @@ func TestEmojiAttachments(t *testing.T) {
 	}
 	render := func(p Post) ([]byte, error) { return []byte(p.Body.Text), nil }
 	for _, forged := range []string{"emoji." + matches.Users[0].Token, strings.TrimPrefix(list[0].Token, "emoji.")} {
-		if _, err := (Draft{Body: tag(forged), ClientMessageID: "forged"}).Publish(ctx, db, 1, 1, render); !errors.Is(err, ErrBody) {
-			t.Fatal("swapped attachment type", err)
+		if _, publishErr := (Draft{Body: tag(forged), ClientMessageID: "forged"}).Publish(ctx, db, 1, 1, render); !errors.Is(publishErr, ErrBody) {
+			t.Fatal("swapped attachment type", publishErr)
 		}
 	}
 	live, err := (Draft{Body: input, ClientMessageID: "mixed"}).Publish(ctx, db, 1, 1, render)
@@ -324,8 +324,8 @@ func TestMentionPortraits(t *testing.T) {
 	tag := `<action-text-attachment sgid="` + grace.Token + `"></action-text-attachment>`
 	exec := func(q string) {
 		t.Helper()
-		if _, err := db.Exec(q); err != nil {
-			t.Fatal(err)
+		if _, execErr := db.ExecContext(t.Context(), q); execErr != nil {
+			t.Fatal(execErr)
 		}
 	}
 	exec(`INSERT INTO rooms(name,type,creator_id) VALUES('Private','Rooms::Closed',1);
@@ -337,9 +337,9 @@ func TestMentionPortraits(t *testing.T) {
 		for i := range sources {
 			sources[i] = tag
 		}
-		bodies, err := attachments{}.pageBodies(ctx, reader, func(i int) int64 { return 1 + int64(i%2) }, sources)
-		if reads := take(); err != nil || reads != 2 {
-			t.Fatalf("%d cards: reads=%d err=%v", size, reads, err)
+		bodies, pageBodiesErr := attachments{}.pageBodies(ctx, reader, func(i int) int64 { return 1 + int64(i%2) }, sources)
+		if reads := take(); pageBodiesErr != nil || reads != 2 {
+			t.Fatalf("%d cards: reads=%d err=%v", size, reads, pageBodiesErr)
 		}
 		for i, b := range bodies {
 			html := string(b.content.HTML)
