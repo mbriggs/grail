@@ -3,6 +3,7 @@ package testcases
 import (
 	"context"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/signal"
@@ -41,33 +42,41 @@ func finish(code int, started goleak.Option, before int, cleanup func()) int {
 	if code != 0 {
 		return code
 	}
-	if err := goleak.Find(started); err != nil {
+	err := goleak.Find(started)
+	if err == nil {
+		err = checkDescriptors(before)
+	}
+	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	return checkDescriptors(before)
-}
-
-func checkDescriptors(before int) int {
-	if before < 0 {
-		return 0
-	}
-	// A finalizer or an asynchronously closing socket can outlive its test.
-	for tries := 0; tries < 5; tries++ {
-		if after := descriptors(); after >= 0 && after <= before {
-			return 0
-		}
-		runtime.GC()
-		time.Sleep(50 * time.Millisecond)
-	}
-	if after := descriptors(); after < 0 || after > before {
-		fmt.Fprintf(os.Stderr, "open descriptors before tests: %d, after cleanup: %d\n", before, after)
 		return 1
 	}
 	return 0
 }
 
-func descriptors() int {
+func checkDescriptors(before int) error {
+	if before < 0 {
+		return nil
+	}
+	// A finalizer or an asynchronously closing socket can outlive its test.
+	for tries := 0; tries < 5; tries++ {
+		if after := descriptors(); after >= 0 && after <= before {
+			return nil
+		}
+		runtime.GC()
+		time.Sleep(50 * time.Millisecond)
+	}
+	live := make(map[string]fs.FileMode)
+	if after := descriptorSnapshot(live); after < 0 || after > before {
+		return fmt.Errorf("open descriptors before tests: %d, after cleanup: %d, live descriptors: %v", before, after, live)
+	}
+	return nil
+}
+
+func descriptors() int { return descriptorSnapshot(nil) }
+
+// The final check records descriptor numbers and modes without exposing paths.
+// ReadDir closes its own descriptors before we look up the live entries.
+func descriptorSnapshot(live map[string]fs.FileMode) int {
 	dir := "/proc/self/fd"
 	if runtime.GOOS == "darwin" {
 		dir = "/dev/fd"
@@ -75,6 +84,14 @@ func descriptors() int {
 	files, err := os.ReadDir(dir)
 	if err != nil {
 		return -1
+	}
+	if live != nil {
+		root := os.DirFS(dir)
+		for _, file := range files {
+			if info, statErr := fs.Stat(root, file.Name()); statErr == nil {
+				live[file.Name()] = info.Mode()
+			}
+		}
 	}
 	return len(files)
 }

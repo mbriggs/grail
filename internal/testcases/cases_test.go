@@ -2,6 +2,7 @@ package testcases
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"slices"
@@ -56,7 +57,7 @@ func TestFailedShutdown(t *testing.T) {
 	if code := finish(23, goleak.IgnoreCurrent(), 0, func() { cleaned = true }); code != 23 || !cleaned {
 		t.Fatal(code, cleaned)
 	}
-	if checkDescriptors(-1) != 0 {
+	if checkDescriptors(-1) != nil {
 		t.Fatal("unsupported descriptor check failed")
 	}
 	before := descriptors()
@@ -67,8 +68,15 @@ func TestFailedShutdown(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = reader.Close(); _ = writer.Close() }()
-	if checkDescriptors(before) != 1 {
+	defer func() { _ = reader.Close() }()
+	if closeErr := writer.Close(); closeErr != nil {
+		t.Fatal(closeErr)
+	}
+	failure := checkDescriptors(before)
+	if failure == nil {
 		t.Fatal("leaked pipe accepted")
+	}
+	if want := fmt.Sprintf("%d:p", reader.Fd()); !strings.Contains(failure.Error(), want) {
+		t.Fatalf("missing open pipe %s in %v", want, failure)
 	}
 }
