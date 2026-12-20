@@ -225,6 +225,17 @@ func (s ExecSupervisor) monitorChild(ctx context.Context, quit <-chan struct{}, 
 	pid := cmd.Process.Pid
 	exited := make(chan error, 1)
 	go func() { exited <- cmd.Wait() }()
+	killAndWait := func(cause error) error {
+		killErr := killWorker(cmd.Process)
+		waitErr := <-exited
+		// QUIT requests a kill. Preserve an unrelated exit, and keep the
+		// full diagnostic if a timeout or a pipe failure forced the kill.
+		var exit *exec.ExitError
+		if cause == nil && errors.As(waitErr, &exit) && exit.Sys().(syscall.WaitStatus).Signal() == syscall.SIGKILL {
+			return killErr
+		}
+		return errors.Join(cause, killErr, waitErr)
+	}
 	booted := make(chan struct{})
 	go func() {
 		var b [1]byte
@@ -246,29 +257,23 @@ func (s ExecSupervisor) monitorChild(ctx context.Context, quit <-chan struct{}, 
 			booted = nil
 			if ctx.Err() == nil {
 				if _, err := writer.Write([]byte{1}); err != nil {
-					return pid, errors.Join(err, killWorker(cmd.Process), <-exited)
+					return pid, killAndWait(err)
 				}
 				observer(ctx).emit(ctx, Event{Kind: ChildReady, ChildPID: pid, ProcessName: name})
 			}
 		case <-boot.C:
-			return pid, errors.Join(ErrBootTimeout, killWorker(cmd.Process), <-exited)
+			return pid, killAndWait(ErrBootTimeout)
 		case <-ctx.Done():
 			if err := writer.Close(); err != nil {
-				return pid, errors.Join(err, killWorker(cmd.Process), <-exited)
+				return pid, killAndWait(err)
 			}
 			select {
 			case err := <-exited:
 				return pid, err
 			case <-quit:
-				killErr := killWorker(cmd.Process)
-				waitErr := <-exited
-				var exit *exec.ExitError
-				if errors.As(waitErr, &exit) && exit.Sys().(syscall.WaitStatus).Signal() == syscall.SIGKILL {
-					return pid, killErr
-				}
-				return pid, errors.Join(killErr, waitErr)
+				return pid, killAndWait(nil)
 			case <-time.After(s.ShutdownTimeout):
-				return pid, errors.Join(ErrShutdownTimeout, killWorker(cmd.Process), <-exited)
+				return pid, killAndWait(ErrShutdownTimeout)
 			}
 		}
 	}
