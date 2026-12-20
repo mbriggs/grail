@@ -18,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -111,7 +112,7 @@ func galleryUpload(t *testing.T, remote bool) {
 		t.Fatal(decodeErr)
 	}
 	preview := galleryPath + "/preview/" + grant.ID
-	figure, err := (galleryItem{galleryRef{Token: "upload:" + grant.ID}, galleryAttrs{"Green", "gallery"}}).markup()
+	figure, err := richtext.GalleryFigure("upload:"+grant.ID, "Green")
 	if err != nil {
 		t.Fatal(err)
 	}

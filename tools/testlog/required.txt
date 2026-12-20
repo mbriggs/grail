@@ -622,6 +622,8 @@ github.com/mbriggs/grail/richtext.TestVisibleTreeRepair
 github.com/mbriggs/grail/richtext.TestSlotText
 github.com/mbriggs/grail/richtext.TestInlineContext
 github.com/mbriggs/grail/richtext.TestTrixFigure
+github.com/mbriggs/grail/richtext.TestGallery
+github.com/mbriggs/grail/richtext.TestGalleryLimits
 github.com/mbriggs/grail/schema.TestInspect
 github.com/mbriggs/grail/schema/sqlite.TestCatalogOrder
 github.com/mbriggs/grail/schema/sqlite.TestIndexTargetMismatch

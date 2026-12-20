@@ -13,7 +13,7 @@ as open. A passing generator test alone cannot establish developer productivity.
 | No unchecked application SQL in Campfire | 119 checked statements across accounts (40), chat (68), demo (7) and database maintenance (4). All four views have SQL callers. Settings use a named struct plus a separate user ID. | The race suite passed for compact records. Browser tests for the subsequent settings change passed in Chromium. Keep checking for new inline SQL. |
 | No defensive controller guards | 26 matches removed. Stockroom and Campfire fault injection still distinguish failed cleanup from a normal rejection. | Keep scanning generated controllers and applications. |
 | Consistent adapters, transactions, logging and JSON | Both transaction adapters expose the same rollback error. SQLite scaffolds use sqlite.ErrStale. No handwritten production Go files in Campfire or the SQLite example import record/core. Generated apps and Stockroom use web.App for browser requests. JSON v2 adoption landed in 0e674a8e. | Verify driver isolation and serialization, logging and transaction contracts across packages. |
-| Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. [Photo storage](#photo-storage) fell from 831 to 617 application lines. Measure editor and job setup separately. |
+| Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. [Photo storage](#photo-storage) fell from 831 to 617 application lines. The [gallery editor](#gallery-editor) fell from 684 to 432 lines. Measure job setup separately. |
 | First working extension in under five minutes | Fresh shops on a warm checkout finished the scripted exercise in 19.27 s on SQLite and 18.26 s on PostgreSQL after introducing web.App, including an extension and error recovery. The Guides ranking report in `967b1441` bound a struct and scalar on both engines and caught a deliberately changed count. | Measure a first-time developer with a cold module cache. The automation excludes typing and database provisioning. |
 | Independent review at least 9/10 | The external reviewer rated the working tree 7.5–8/10 before nullable fields and adapter changes. | Reassess after production build speed and application wiring improve. |
 
@@ -59,6 +59,24 @@ versions, byte ranges, corrupt payloads and repeated page tokens. A real
 provider's signing configuration needs its own integration test. For the
 browser and Rails comparisons, set `GRAIL_RAILS_ROOT` and install Trix
 next to the package selected by `GRAIL_PLAYWRIGHT`.
+
+## Gallery editor
+
+[Gallery](../../richtext/README.md#trix-photo-galleries) canonicalizes
+Trix markup and emits fresh previews after authorization. The SQLite
+example still owns the grants, access checks, transaction, form and upload
+handlers. Compare the same three files including those policies.
+
+```sh
+for f in examples/sqlite/gallery{,_form,_upload}.go; do git show 9ffb0af3:$f; done | wc -l
+wc -l examples/sqlite/gallery{,_form,_upload}.go
+GOMAXPROCS=2 go test -race -p 1 -count=1 ./richtext ./examples/sqlite -run '^Test.*Gallery.*$' -v
+```
+
+The browser tests reopen a real Trix document and exercise uploads to disk
+and a private HTTP fixture. The Rails comparison covers figure rendering.
+The library tests cover duplicate references, revocation, untrusted editor
+previews, malformed attributes and the size limits.
 
 ## Repeatable checks
 

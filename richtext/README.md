@@ -123,8 +123,8 @@ For writes, resolve labels under the author's permissions and call
 `doc.Stored(labels, "unavailable", "mention")`. Save the returned markup
 and search text only on success. Stored markup retains authorized tokens.
 Scan it again before display. Use `Editor` only for authorized editors
-and recheck all tokens on submission. The application owns file access,
-captions and gallery layout.
+and recheck all tokens on submission. For groups of photos with captions, use
+`ParseGallery` instead.
 
 Use `WithPlainText` when the visible label would repeat text in a
 notification. For example, a link preview follows the original URL.
@@ -141,6 +141,41 @@ doc = doc.WithPlainText(func(id, label string) string {
 Only visible attachments reach the callback. The returned document uses
 this text for display and editing. HTML and the search placeholder passed
 to `Stored` stay unchanged.
+
+## Trix photo galleries
+
+`GalleryFigure(token, caption)` builds an editor figure. Group one or
+more adjacent figures inside a `div`. A gallery accepts prose, groups
+inside blockquotes and up to 32 figures in all. Bound the request before
+decoding it. The editor value can occupy up to `GalleryEditorLimit`
+bytes and each caption up to 1024 bytes.
+
+```go
+links := richtext.LinkPolicy{LocalPaths: true}
+doc, err := links.ParseGallery(source)
+if err != nil {
+    return richtext.Content{}, err
+}
+previews, err := visiblePhotos(ctx, db, viewer, doc.Tokens())
+if err != nil {
+    return richtext.Content{}, err
+}
+return doc.Display(previews)
+```
+
+`Tokens` returns distinct **unverified** strings in order of appearance.
+In `visiblePhotos`, verify each signature and check the viewer's access.
+Return a `map[string]richtext.Preview` keyed by the original token. Give
+each entry a fresh trusted image URL, filename and media type. Both
+`Display` and `Editor` omit missing photos and their captions. Use
+`Editor` only for authorized editors.
+
+On save, check the destination revision, claim temporary uploads with
+`ReplaceTokens` and recheck every source photo in one transaction.
+`Stored` preserves positions and captions and drops preview URLs, filenames
+and child markup. Check its size before writing. Always rebuild the reader
+view from current permissions. See the [SQLite gallery](../examples/sqlite/gallery.go)
+and [upload transaction](../examples/sqlite/gallery_upload.go).
 
 ## Import archived attachments
 

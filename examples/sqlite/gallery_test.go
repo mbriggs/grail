@@ -280,11 +280,11 @@ func TestBrowserProductGallery(t *testing.T) {
 
 func canonicalGallery(t *testing.T, source string) string {
 	t.Helper()
-	doc, err := parseGallery(source)
+	doc, err := galleryLinks.ParseGallery(source)
 	if err != nil {
 		t.Fatal(err)
 	}
-	markup, err := doc.markup()
+	markup, err := doc.Stored()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,7 +320,7 @@ func TestGalleryProseBoundary(t *testing.T) {
 		t.Fatal("unexpected foreign markup")
 	}
 	for _, source := range []string{strings.Repeat(group, 33), "<a>" + group + "</a>", "<svg><foreignObject>" + group + "</foreignObject></svg>", figure, prose + "<div>" + figure + "<span>text</span></div>"} {
-		if _, err := parseGallery(source); !errors.Is(err, errGallery) {
+		if _, err := galleryLinks.ParseGallery(source); !errors.Is(err, errGallery) {
 			t.Fatal("unexpected gallery", source, err)
 		}
 	}

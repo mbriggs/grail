@@ -15,6 +15,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
 )
@@ -94,30 +95,25 @@ func (g Gallery) UploadForm(secret []byte, authorize func(*http.Request, int64) 
 
 // Replace temporary, editor-bound grants with permanent attachment
 // references inside the same writer transaction as the version check.
-func (g Gallery) claim(ctx context.Context, tx *sqlite.Tx, id, version int64, items []galleryItem) error {
+func (g Gallery) claim(ctx context.Context, tx *sqlite.Tx, id, version int64, doc richtext.Gallery) (richtext.Gallery, error) {
 	claimed := map[string]string{}
-	for i, item := range items {
-		grant, ok := strings.CutPrefix(item.Token, "upload:")
+	for _, token := range doc.Tokens() {
+		grant, ok := strings.CutPrefix(token, "upload:")
 		if !ok {
 			continue
 		}
-		token, ok := claimed[grant]
-		if !ok {
-			if len(claimed) == 0 {
-				if err := galleryRevision(ctx, tx, id, version); err != nil {
-					return err
-				}
+		if len(claimed) == 0 {
+			if err := galleryRevision(ctx, tx, id, version); err != nil {
+				return richtext.Gallery{}, err
 			}
-			var err error
-			token, err = g.attachUpload(ctx, tx, id, version, grant)
-			if err != nil {
-				return err
-			}
-			claimed[grant] = token
 		}
-		items[i].Token = token
+		permanent, err := g.attachUpload(ctx, tx, id, version, grant)
+		if err != nil {
+			return richtext.Gallery{}, err
+		}
+		claimed[token] = permanent
 	}
-	return nil
+	return doc.ReplaceTokens(claimed)
 }
 
 func (g Gallery) attachUpload(ctx context.Context, tx *sqlite.Tx, id, version int64, grant string) (string, error) {

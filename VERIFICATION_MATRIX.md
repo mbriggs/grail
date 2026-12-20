@@ -27,7 +27,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `record/sqlite` | 19 | 0 | — | ✓ | ✓ | — | — | 1 | ✓ | — | — | 0 |
 | `recordgen` | 14 | 0 | ✓ | ✓ | — | — | — | 2 | — | — | — | 0 |
 | `report` | 3 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `richtext` | 20 | 3 | — | — | — | — | — | 3 | — | — | — | 0 |
+| `richtext` | 22 | 3 | — | — | — | — | — | 3 | — | — | — | 0 |
 | `schema` | 2 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `schema/sqlite` | 4 | 0 | — | ✓ | — | — | — | 1 | — | — | — | 0 |
 | `signed` | 1 | 4 | — | — | — | — | — | 3 | — | — | — | 0 |
