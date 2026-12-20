@@ -12,6 +12,12 @@ func Valid(target string) bool {
 	if !strings.HasPrefix(target, "/") || strings.HasPrefix(target, "//") {
 		return false
 	}
+	for i := range len(target) {
+		c := target[i]
+		if c <= ' ' || c >= 127 || strings.ContainsRune("\"<>`", rune(c)) {
+			return false
+		}
+	}
 	decoded, err := url.PathUnescape(target)
 	if err != nil || !utf8.ValidString(decoded) || strings.Contains(target, `\`) || strings.IndexFunc(decoded, unicode.IsControl) >= 0 {
 		return false

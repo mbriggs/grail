@@ -9,3 +9,14 @@ func TestPathSegments(t *testing.T) {
 		t.Fatal("path and query segments confused")
 	}
 }
+
+func TestHeaderSafePaths(t *testing.T) {
+	for _, path := range []string{"/a b", "/a\"b", "/café", "/a<b", "/a`b"} {
+		if Valid(path) {
+			t.Errorf("accepted %q", path)
+		}
+	}
+	if !Valid("/caf%C3%A9?q=a%20b") {
+		t.Fatal("rejected escaped path")
+	}
+}
