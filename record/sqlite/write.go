@@ -17,6 +17,7 @@ type (
 	UniqueIndex          = core.UniqueIndex
 	UpsertOptions[T any] = core.UpsertOptions[T]
 	Key[T any]           = core.Key[T]
+	Lookup[T any]        = core.Lookup[T]
 	BatchOptions[T any]  = core.BatchOptions[T]
 	CounterUpdate[T any] = core.CounterUpdate[T]
 	Timestamps[T any]    = core.Timestamps[T]

@@ -83,9 +83,7 @@ func (g *generator) collection(t schema.Table, model, name, fields, values strin
 	g.imports["context"] = true
 	g.diff(t, model, name)
 	g.newRecord(t, model)
-	for _, op := range []string{"Insert", "Upsert"} {
-		fmt.Fprintf(&g.body, "func (ops%s) %sAll(ctx context.Context,db %s.DB,rows []record.Row[%s],opts record.%sOptions[%s])([]%s,error){return store%s.%sAll(ctx,db,rows,opts)}\n", model, op, runtime, model, op, model, model, model, op)
-	}
+	g.unkeyedWrites(model)
 	return g.keyedWrites(t, model, policy)
 }
 

@@ -351,7 +351,7 @@ added, err := inventory.Subscribers.InsertAll(ctx, tx, rows, record.InsertOption
 })
 ```
 
-For `CreateFrom`, pass the generated relation, collection or Arel select
+For `Lookup.Match` and `CreateFrom`, pass the generated relation, collection or Arel select
 directly. The options accept an `arel.Scope`. If you hold a custom
 `arel.Source` that only supplies `Query()`, pass `source.Query()`.
 

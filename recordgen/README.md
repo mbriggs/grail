@@ -179,7 +179,8 @@ rows, err := lowStock(5).Limit(20).All(ctx, tx)
 
 Compact records keep typed filters, joins, ordering, pagination, locking,
 keyset batches, revision tracking, keyed writes, counters, timestamps,
-`InsertAll` and `UpsertAll`. For example,
+`FindOrCreate`, `CreateOrFind` and the bulk insert and upsert methods.
+For example,
 `Products.UpdateCounters(ctx, tx, id, record.Add(Products.InventoryCount, -1))`
 adjusts stock in one statement. Use `Touch` and `TouchWhere` for explicit
 timestamp updates. The adapters scan in schema order. Use

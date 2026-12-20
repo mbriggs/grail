@@ -126,6 +126,31 @@ func (s Store[T, D, E]) Destroy(ctx context.Context, db D, keys ...any) (T, erro
 	return value[T](s.store.Destroy(ctx, db, keys...))
 }
 
+func (s Store[T, D, E]) FindOrCreate(ctx context.Context, db D, lookup core.Lookup[T]) (T, bool, error) {
+	if s.store == nil {
+		var zero T
+		return zero, false, errReadOnly
+	}
+	return found[T](s.store.FindOrCreate(ctx, db, match(lookup)))
+}
+
+func (s Store[T, D, E]) CreateOrFind(ctx context.Context, db D, lookup core.Lookup[T]) (T, bool, error) {
+	if s.store == nil {
+		var zero T
+		return zero, false, errReadOnly
+	}
+	return found[T](s.store.CreateOrFind(ctx, db, match(lookup)))
+}
+
+func match[T any](lookup core.Lookup[T]) core.Lookup[any] {
+	return core.Lookup[any]{Match: source(lookup.Match), UniqueIndex: lookup.UniqueIndex}
+}
+
+func found[T any](v any, created bool, err error) (T, bool, error) {
+	row, err := value[T](v, err)
+	return row, created, err
+}
+
 func value[T any](v any, err error) (T, error) {
 	if err != nil {
 		var zero T

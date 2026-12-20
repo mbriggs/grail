@@ -48,8 +48,7 @@ var storeAccount = sqlite.NewTable(sqlite.Definition[Account]{Schema: "", Name: 
 	Keys:     []string{"id"}, Writable: []string{"id", "name", "verify_email_addresses", "restrict_room_creation", "restrict_custom_emoji_to_administrators", "voice_notes_enabled"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
 	BatchKeys: []record.BatchKey{
 		{Columns: []string{"id"}, Primary: true},
-	},
-	Cursors: map[string]func(*Account) any{
+	}, Cursors: map[string]func(*Account) any{
 		"id":   func(row *Account) any { return row.ID },
 		"name": func(row *Account) any { return row.Name },
 	},
@@ -89,12 +88,30 @@ func defaultsAccount() Account {
 	return Account{VerifyEmailAddresses: false, RestrictRoomCreation: false, RestrictCustomEmojiToAdministrators: false, VoiceNotesEnabled: true}
 }
 
+func (opsAccount) BuildInsert(rows []record.Row[Account], opts record.InsertOptions[Account]) (arel.Mutation[*Account], error) {
+	return storeAccount.BuildInsert(rows, opts)
+}
+
 func (opsAccount) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Account], opts record.InsertOptions[Account]) ([]Account, error) {
 	return storeAccount.InsertAll(ctx, db, rows, opts)
 }
+
+func (opsAccount) BuildUpsert(rows []record.Row[Account], opts record.UpsertOptions[Account]) (arel.Mutation[*Account], error) {
+	return storeAccount.BuildUpsert(rows, opts)
+}
+
 func (opsAccount) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Account], opts record.UpsertOptions[Account]) ([]Account, error) {
 	return storeAccount.UpsertAll(ctx, db, rows, opts)
 }
+
+func (opsAccount) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Account]) (Account, bool, error) {
+	return storeAccount.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsAccount) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Account]) (Account, bool, error) {
+	return storeAccount.CreateOrFind(ctx, db, lookup)
+}
+
 func (opsAccount) Key(keyID int64) record.Key[Account] {
 	return record.NewKey[Account](arel.Arg("", "INTEGER", keyID))
 }
@@ -207,8 +224,7 @@ var storeAvatar = sqlite.NewTable(sqlite.Definition[Avatar]{Schema: "", Name: "a
 	Counters: []string{"version"},
 	BatchKeys: []record.BatchKey{
 		{Columns: []string{"user_id"}, Primary: true},
-	},
-	Cursors: map[string]func(*Avatar) any{
+	}, Cursors: map[string]func(*Avatar) any{
 		"user_id": func(row *Avatar) any { return row.UserID },
 		"data":    func(row *Avatar) any { return row.Data },
 		"version": func(row *Avatar) any { return row.Version },
@@ -240,12 +256,30 @@ func defaultsAvatar() Avatar {
 	return Avatar{Version: 0}
 }
 
+func (opsAvatar) BuildInsert(rows []record.Row[Avatar], opts record.InsertOptions[Avatar]) (arel.Mutation[*Avatar], error) {
+	return storeAvatar.BuildInsert(rows, opts)
+}
+
 func (opsAvatar) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Avatar], opts record.InsertOptions[Avatar]) ([]Avatar, error) {
 	return storeAvatar.InsertAll(ctx, db, rows, opts)
 }
+
+func (opsAvatar) BuildUpsert(rows []record.Row[Avatar], opts record.UpsertOptions[Avatar]) (arel.Mutation[*Avatar], error) {
+	return storeAvatar.BuildUpsert(rows, opts)
+}
+
 func (opsAvatar) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Avatar], opts record.UpsertOptions[Avatar]) ([]Avatar, error) {
 	return storeAvatar.UpsertAll(ctx, db, rows, opts)
 }
+
+func (opsAvatar) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Avatar]) (Avatar, bool, error) {
+	return storeAvatar.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsAvatar) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Avatar]) (Avatar, bool, error) {
+	return storeAvatar.CreateOrFind(ctx, db, lookup)
+}
+
 func (opsAvatar) Key(keyUserID int64) record.Key[Avatar] {
 	return record.NewKey[Avatar](arel.Arg("", "INTEGER", keyUserID))
 }
@@ -363,8 +397,7 @@ var storeBan = sqlite.NewTable(sqlite.Definition[Ban]{Schema: "", Name: "bans", 
 	},
 	BatchKeys: []record.BatchKey{
 		{Columns: []string{"user_id", "ip_address"}, Primary: true, Collations: []string{"BINARY", "BINARY"}},
-	},
-	Cursors: map[string]func(*Ban) any{
+	}, Cursors: map[string]func(*Ban) any{
 		"user_id":    func(row *Ban) any { return row.UserID },
 		"ip_address": func(row *Ban) any { return row.IPAddress },
 	},
@@ -392,12 +425,30 @@ func defaultsBan() Ban {
 	return Ban{}
 }
 
+func (opsBan) BuildInsert(rows []record.Row[Ban], opts record.InsertOptions[Ban]) (arel.Mutation[*Ban], error) {
+	return storeBan.BuildInsert(rows, opts)
+}
+
 func (opsBan) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Ban], opts record.InsertOptions[Ban]) ([]Ban, error) {
 	return storeBan.InsertAll(ctx, db, rows, opts)
 }
+
+func (opsBan) BuildUpsert(rows []record.Row[Ban], opts record.UpsertOptions[Ban]) (arel.Mutation[*Ban], error) {
+	return storeBan.BuildUpsert(rows, opts)
+}
+
 func (opsBan) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Ban], opts record.UpsertOptions[Ban]) ([]Ban, error) {
 	return storeBan.UpsertAll(ctx, db, rows, opts)
 }
+
+func (opsBan) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Ban]) (Ban, bool, error) {
+	return storeBan.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsBan) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Ban]) (Ban, bool, error) {
+	return storeBan.CreateOrFind(ctx, db, lookup)
+}
+
 func (opsBan) Key(keyUserID int64, keyIPAddress string) record.Key[Ban] {
 	return record.NewKey[Ban](arel.Arg("", "INTEGER", keyUserID), arel.Arg("", "TEXT", keyIPAddress))
 }
@@ -507,8 +558,7 @@ var storeBotCredential = sqlite.NewTable(sqlite.Definition[BotCredential]{Schema
 	Keys:     []string{"user_id"}, Writable: []string{"user_id", "token", "webhook_url"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
 	BatchKeys: []record.BatchKey{
 		{Columns: []string{"user_id"}, Primary: true},
-	},
-	Cursors: map[string]func(*BotCredential) any{
+	}, Cursors: map[string]func(*BotCredential) any{
 		"user_id":     func(row *BotCredential) any { return row.UserID },
 		"token":       func(row *BotCredential) any { return row.Token },
 		"webhook_url": func(row *BotCredential) any { return row.WebhookURL },
@@ -540,12 +590,30 @@ func defaultsBotCredential() BotCredential {
 	return BotCredential{WebhookURL: ""}
 }
 
+func (opsBotCredential) BuildInsert(rows []record.Row[BotCredential], opts record.InsertOptions[BotCredential]) (arel.Mutation[*BotCredential], error) {
+	return storeBotCredential.BuildInsert(rows, opts)
+}
+
 func (opsBotCredential) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[BotCredential], opts record.InsertOptions[BotCredential]) ([]BotCredential, error) {
 	return storeBotCredential.InsertAll(ctx, db, rows, opts)
 }
+
+func (opsBotCredential) BuildUpsert(rows []record.Row[BotCredential], opts record.UpsertOptions[BotCredential]) (arel.Mutation[*BotCredential], error) {
+	return storeBotCredential.BuildUpsert(rows, opts)
+}
+
 func (opsBotCredential) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[BotCredential], opts record.UpsertOptions[BotCredential]) ([]BotCredential, error) {
 	return storeBotCredential.UpsertAll(ctx, db, rows, opts)
 }
+
+func (opsBotCredential) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[BotCredential]) (BotCredential, bool, error) {
+	return storeBotCredential.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsBotCredential) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[BotCredential]) (BotCredential, bool, error) {
+	return storeBotCredential.CreateOrFind(ctx, db, lookup)
+}
+
 func (opsBotCredential) Key(keyUserID int64) record.Key[BotCredential] {
 	return record.NewKey[BotCredential](arel.Arg("", "INTEGER", keyUserID))
 }
@@ -656,8 +724,7 @@ var storeInvitation = sqlite.NewTable(sqlite.Definition[Invitation]{Schema: "", 
 	BatchKeys: []record.BatchKey{
 		{Columns: []string{"code"}, Collations: []string{"BINARY"}},
 		{Columns: []string{"account_id"}, Primary: true},
-	},
-	Cursors: map[string]func(*Invitation) any{
+	}, Cursors: map[string]func(*Invitation) any{
 		"account_id": func(row *Invitation) any { return row.AccountID },
 		"code":       func(row *Invitation) any { return row.Code },
 	},
@@ -685,12 +752,30 @@ func defaultsInvitation() Invitation {
 	return Invitation{}
 }
 
+func (opsInvitation) BuildInsert(rows []record.Row[Invitation], opts record.InsertOptions[Invitation]) (arel.Mutation[*Invitation], error) {
+	return storeInvitation.BuildInsert(rows, opts)
+}
+
 func (opsInvitation) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Invitation], opts record.InsertOptions[Invitation]) ([]Invitation, error) {
 	return storeInvitation.InsertAll(ctx, db, rows, opts)
 }
+
+func (opsInvitation) BuildUpsert(rows []record.Row[Invitation], opts record.UpsertOptions[Invitation]) (arel.Mutation[*Invitation], error) {
+	return storeInvitation.BuildUpsert(rows, opts)
+}
+
 func (opsInvitation) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Invitation], opts record.UpsertOptions[Invitation]) ([]Invitation, error) {
 	return storeInvitation.UpsertAll(ctx, db, rows, opts)
 }
+
+func (opsInvitation) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Invitation]) (Invitation, bool, error) {
+	return storeInvitation.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsInvitation) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Invitation]) (Invitation, bool, error) {
+	return storeInvitation.CreateOrFind(ctx, db, lookup)
+}
+
 func (opsInvitation) Key(keyAccountID int64) record.Key[Invitation] {
 	return record.NewKey[Invitation](arel.Arg("", "INTEGER", keyAccountID))
 }
@@ -800,8 +885,7 @@ var storeLogo = sqlite.NewTable(sqlite.Definition[Logo]{Schema: "", Name: "logos
 	Keys:     []string{"account_id"}, Writable: []string{"account_id", "version", "large", "small"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
 	BatchKeys: []record.BatchKey{
 		{Columns: []string{"account_id"}, Primary: true},
-	},
-	Cursors: map[string]func(*Logo) any{
+	}, Cursors: map[string]func(*Logo) any{
 		"account_id": func(row *Logo) any { return row.AccountID },
 		"version":    func(row *Logo) any { return row.Version },
 		"large":      func(row *Logo) any { return row.Large },
@@ -837,12 +921,30 @@ func defaultsLogo() Logo {
 	return Logo{}
 }
 
+func (opsLogo) BuildInsert(rows []record.Row[Logo], opts record.InsertOptions[Logo]) (arel.Mutation[*Logo], error) {
+	return storeLogo.BuildInsert(rows, opts)
+}
+
 func (opsLogo) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Logo], opts record.InsertOptions[Logo]) ([]Logo, error) {
 	return storeLogo.InsertAll(ctx, db, rows, opts)
 }
+
+func (opsLogo) BuildUpsert(rows []record.Row[Logo], opts record.UpsertOptions[Logo]) (arel.Mutation[*Logo], error) {
+	return storeLogo.BuildUpsert(rows, opts)
+}
+
 func (opsLogo) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Logo], opts record.UpsertOptions[Logo]) ([]Logo, error) {
 	return storeLogo.UpsertAll(ctx, db, rows, opts)
 }
+
+func (opsLogo) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Logo]) (Logo, bool, error) {
+	return storeLogo.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsLogo) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Logo]) (Logo, bool, error) {
+	return storeLogo.CreateOrFind(ctx, db, lookup)
+}
+
 func (opsLogo) Key(keyAccountID int64) record.Key[Logo] {
 	return record.NewKey[Logo](arel.Arg("", "INTEGER", keyAccountID))
 }
@@ -949,8 +1051,7 @@ var storeMentionKey = sqlite.NewTable(sqlite.Definition[MentionKey]{Schema: "", 
 	Keys:     []string{"account_id"}, Writable: []string{"account_id", "secret"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
 	BatchKeys: []record.BatchKey{
 		{Columns: []string{"account_id"}, Primary: true},
-	},
-	Cursors: map[string]func(*MentionKey) any{
+	}, Cursors: map[string]func(*MentionKey) any{
 		"account_id": func(row *MentionKey) any { return row.AccountID },
 		"secret":     func(row *MentionKey) any { return row.Secret },
 	},
@@ -978,12 +1079,30 @@ func defaultsMentionKey() MentionKey {
 	return MentionKey{}
 }
 
+func (opsMentionKey) BuildInsert(rows []record.Row[MentionKey], opts record.InsertOptions[MentionKey]) (arel.Mutation[*MentionKey], error) {
+	return storeMentionKey.BuildInsert(rows, opts)
+}
+
 func (opsMentionKey) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MentionKey], opts record.InsertOptions[MentionKey]) ([]MentionKey, error) {
 	return storeMentionKey.InsertAll(ctx, db, rows, opts)
 }
+
+func (opsMentionKey) BuildUpsert(rows []record.Row[MentionKey], opts record.UpsertOptions[MentionKey]) (arel.Mutation[*MentionKey], error) {
+	return storeMentionKey.BuildUpsert(rows, opts)
+}
+
 func (opsMentionKey) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MentionKey], opts record.UpsertOptions[MentionKey]) ([]MentionKey, error) {
 	return storeMentionKey.UpsertAll(ctx, db, rows, opts)
 }
+
+func (opsMentionKey) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[MentionKey]) (MentionKey, bool, error) {
+	return storeMentionKey.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsMentionKey) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[MentionKey]) (MentionKey, bool, error) {
+	return storeMentionKey.CreateOrFind(ctx, db, lookup)
+}
+
 func (opsMentionKey) Key(keyAccountID int64) record.Key[MentionKey] {
 	return record.NewKey[MentionKey](arel.Arg("", "INTEGER", keyAccountID))
 }
@@ -1102,8 +1221,7 @@ var storePushSubscription = sqlite.NewTable(sqlite.Definition[PushSubscription]{
 	BatchKeys: []record.BatchKey{
 		{Columns: []string{"user_id", "endpoint", "p256dh_key", "auth_key"}, Collations: []string{"BINARY", "BINARY", "BINARY", "BINARY"}},
 		{Columns: []string{"id"}, Primary: true},
-	},
-	Cursors: map[string]func(*PushSubscription) any{
+	}, Cursors: map[string]func(*PushSubscription) any{
 		"id":         func(row *PushSubscription) any { return row.ID },
 		"user_id":    func(row *PushSubscription) any { return row.UserID },
 		"endpoint":   func(row *PushSubscription) any { return row.Endpoint },
@@ -1155,12 +1273,30 @@ func defaultsPushSubscription() PushSubscription {
 	return PushSubscription{}
 }
 
+func (opsPushSubscription) BuildInsert(rows []record.Row[PushSubscription], opts record.InsertOptions[PushSubscription]) (arel.Mutation[*PushSubscription], error) {
+	return storePushSubscription.BuildInsert(rows, opts)
+}
+
 func (opsPushSubscription) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[PushSubscription], opts record.InsertOptions[PushSubscription]) ([]PushSubscription, error) {
 	return storePushSubscription.InsertAll(ctx, db, rows, opts)
 }
+
+func (opsPushSubscription) BuildUpsert(rows []record.Row[PushSubscription], opts record.UpsertOptions[PushSubscription]) (arel.Mutation[*PushSubscription], error) {
+	return storePushSubscription.BuildUpsert(rows, opts)
+}
+
 func (opsPushSubscription) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[PushSubscription], opts record.UpsertOptions[PushSubscription]) ([]PushSubscription, error) {
 	return storePushSubscription.UpsertAll(ctx, db, rows, opts)
 }
+
+func (opsPushSubscription) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[PushSubscription]) (PushSubscription, bool, error) {
+	return storePushSubscription.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsPushSubscription) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[PushSubscription]) (PushSubscription, bool, error) {
+	return storePushSubscription.CreateOrFind(ctx, db, lookup)
+}
+
 func (opsPushSubscription) Key(keyID int64) record.Key[PushSubscription] {
 	return record.NewKey[PushSubscription](arel.Arg("", "INTEGER", keyID))
 }
@@ -1287,8 +1423,7 @@ var storeSearch = sqlite.NewTable(sqlite.Definition[Search]{Schema: "", Name: "s
 	BatchKeys: []record.BatchKey{
 		{Columns: []string{"user_id", "query"}, Collations: []string{"BINARY", "BINARY"}},
 		{Columns: []string{"id"}, Primary: true},
-	},
-	Cursors: map[string]func(*Search) any{
+	}, Cursors: map[string]func(*Search) any{
 		"id":      func(row *Search) any { return row.ID },
 		"user_id": func(row *Search) any { return row.UserID },
 		"query":   func(row *Search) any { return row.Query },
@@ -1320,12 +1455,30 @@ func defaultsSearch() Search {
 	return Search{}
 }
 
+func (opsSearch) BuildInsert(rows []record.Row[Search], opts record.InsertOptions[Search]) (arel.Mutation[*Search], error) {
+	return storeSearch.BuildInsert(rows, opts)
+}
+
 func (opsSearch) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Search], opts record.InsertOptions[Search]) ([]Search, error) {
 	return storeSearch.InsertAll(ctx, db, rows, opts)
 }
+
+func (opsSearch) BuildUpsert(rows []record.Row[Search], opts record.UpsertOptions[Search]) (arel.Mutation[*Search], error) {
+	return storeSearch.BuildUpsert(rows, opts)
+}
+
 func (opsSearch) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Search], opts record.UpsertOptions[Search]) ([]Search, error) {
 	return storeSearch.UpsertAll(ctx, db, rows, opts)
 }
+
+func (opsSearch) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Search]) (Search, bool, error) {
+	return storeSearch.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsSearch) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Search]) (Search, bool, error) {
+	return storeSearch.CreateOrFind(ctx, db, lookup)
+}
+
 func (opsSearch) Key(keyID int64) record.Key[Search] {
 	return record.NewKey[Search](arel.Arg("", "INTEGER", keyID))
 }
@@ -1444,8 +1597,7 @@ var storeSession = sqlite.NewTable(sqlite.Definition[Session]{Schema: "", Name: 
 	BatchKeys: []record.BatchKey{
 		{Columns: []string{"token_digest"}, Collations: []string{"BINARY"}},
 		{Columns: []string{"id"}, Primary: true},
-	},
-	Cursors: map[string]func(*Session) any{
+	}, Cursors: map[string]func(*Session) any{
 		"id":             func(row *Session) any { return row.ID },
 		"user_id":        func(row *Session) any { return row.UserID },
 		"token_digest":   func(row *Session) any { return row.TokenDigest },
@@ -1493,12 +1645,30 @@ func defaultsSession() Session {
 	return Session{IPAddress: "", LastActiveAt: 0, UserAgent: ""}
 }
 
+func (opsSession) BuildInsert(rows []record.Row[Session], opts record.InsertOptions[Session]) (arel.Mutation[*Session], error) {
+	return storeSession.BuildInsert(rows, opts)
+}
+
 func (opsSession) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Session], opts record.InsertOptions[Session]) ([]Session, error) {
 	return storeSession.InsertAll(ctx, db, rows, opts)
 }
+
+func (opsSession) BuildUpsert(rows []record.Row[Session], opts record.UpsertOptions[Session]) (arel.Mutation[*Session], error) {
+	return storeSession.BuildUpsert(rows, opts)
+}
+
 func (opsSession) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Session], opts record.UpsertOptions[Session]) ([]Session, error) {
 	return storeSession.UpsertAll(ctx, db, rows, opts)
 }
+
+func (opsSession) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Session]) (Session, bool, error) {
+	return storeSession.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsSession) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Session]) (Session, bool, error) {
+	return storeSession.CreateOrFind(ctx, db, lookup)
+}
+
 func (opsSession) Key(keyID int64) record.Key[Session] {
 	return record.NewKey[Session](arel.Arg("", "INTEGER", keyID))
 }
@@ -1657,8 +1827,7 @@ var storeUser = sqlite.NewTable(sqlite.Definition[User]{Schema: "", Name: "users
 	BatchKeys: []record.BatchKey{
 		{Columns: []string{"email_address"}, Collations: []string{"BINARY"}},
 		{Columns: []string{"id"}, Primary: true},
-	},
-	Cursors: map[string]func(*User) any{
+	}, Cursors: map[string]func(*User) any{
 		"name":            func(row *User) any { return row.Name },
 		"role":            func(row *User) any { return row.Role },
 		"id":              func(row *User) any { return row.ID },
@@ -1705,12 +1874,30 @@ func defaultsUser() User {
 	return User{Name: "", Role: "member", Status: "active", Bio: ""}
 }
 
+func (opsUser) BuildInsert(rows []record.Row[User], opts record.InsertOptions[User]) (arel.Mutation[*User], error) {
+	return storeUser.BuildInsert(rows, opts)
+}
+
 func (opsUser) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[User], opts record.InsertOptions[User]) ([]User, error) {
 	return storeUser.InsertAll(ctx, db, rows, opts)
 }
+
+func (opsUser) BuildUpsert(rows []record.Row[User], opts record.UpsertOptions[User]) (arel.Mutation[*User], error) {
+	return storeUser.BuildUpsert(rows, opts)
+}
+
 func (opsUser) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[User], opts record.UpsertOptions[User]) ([]User, error) {
 	return storeUser.UpsertAll(ctx, db, rows, opts)
 }
+
+func (opsUser) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[User]) (User, bool, error) {
+	return storeUser.FindOrCreate(ctx, db, lookup)
+}
+
+func (opsUser) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[User]) (User, bool, error) {
+	return storeUser.CreateOrFind(ctx, db, lookup)
+}
+
 func (opsUser) Key(keyID int64) record.Key[User] {
 	return record.NewKey[User](arel.Arg("", "INTEGER", keyID))
 }

@@ -344,6 +344,13 @@ func (g *generator) writes(t schema.Table, model string) error {
 		fmt.Fprintf(&g.body, ".WithDateColumns(%#v...)", policy.dates)
 	}
 	g.body.WriteString("\n\n")
+	g.unkeyedWrites(model)
+	return g.keyedWrites(t, model, policy)
+}
+
+func (g *generator) unkeyedWrites(model string) {
+	store := "store" + model
+	runtime := g.backend.runtime()
 	for _, op := range []string{"Insert", "Upsert"} {
 		g.imports["github.com/mbriggs/grail/arel"] = true
 		fmt.Fprintf(&g.body, "func (ops%s) Build%s(rows []record.Row[%s],opts record.%sOptions[%s])(arel.Mutation[*%s],error){return %s.Build%s(rows,opts)}\n\n", model, op, model, op, model, model, store, op)
@@ -352,7 +359,6 @@ func (g *generator) writes(t schema.Table, model string) error {
 	for _, op := range []string{"FindOrCreate", "CreateOrFind"} {
 		fmt.Fprintf(&g.body, "func (ops%s) %s(ctx context.Context,db %s.DB,lookup record.Lookup[%s])(%s,bool,error){return %s.%s(ctx,db,lookup)}\n\n", model, op, runtime, model, model, store, op)
 	}
-	return g.keyedWrites(t, model, policy)
 }
 
 func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy) error {

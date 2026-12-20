@@ -134,9 +134,11 @@ func runTypedQueries(t *testing.T, dir string, target recordgen.Target, tables [
 		t.Fatal(err)
 	}
 	adapter := "github.com/mbriggs/grail/record"
+	dialect := "arel.PostgreSQL"
 	var functionTest string
 	if target == recordgen.SQLite {
 		adapter += "/sqlite"
+		dialect = "arel.SQLite"
 	} else {
 		functionTest = `
  above:=ItemsAbove(1).Where(Items.Label.Eq("second"))
@@ -147,7 +149,7 @@ func runTypedQueries(t *testing.T, dir string, target recordgen.Target, tables [
 `
 	}
 	test := `package models
-import ("testing"; "errors"; "time"; adapter "` + adapter + `"; ` + imports + `)
+import ("testing"; "errors"; "time"; "github.com/mbriggs/grail/arel"; adapter "` + adapter + `"; ` + imports + `)
 func TestQueries(t *testing.T){
  ctx:=t.Context()
  ` + setup + `
@@ -187,6 +189,15 @@ func TestQueries(t *testing.T){
  saved,err:=Items.Save(ctx,tx,item)
  if err!=nil||saved.Label!="edited"||Items.Changes(saved).Any(){t.Fatal(saved,err)}
  if check,err:=Items.Where(Items.ID.Eq(1)).Sole(ctx,tx);err!=nil||check.Label!="edited"{t.Fatal(check,err)}
+ byID:=adapter.Lookup[Item]{Match:Items.Where(Items.ID.Eq(4)).CreateWith(Items.Label.Set("created"))}
+ found,created,err:=Items.FindOrCreate(ctx,tx,byID)
+ if err!=nil||!created||found.Label!="created"||!Items.IsPersisted(found){t.Fatal(found,created,err)}
+ byID.Match=Items.Where(Items.ID.Eq(4)).CreateWith(Items.Label.Set("ignored"))
+ existing,created,err:=Items.CreateOrFind(ctx,tx,byID)
+ if err!=nil||created||existing.Label!="created"||!Items.IsPersisted(existing){t.Fatal(existing,created,err)}
+ byID.UniqueIndex="missing"
+ if _,_,err:=Items.FindOrCreate(ctx,tx,byID);err==nil{t.Fatal("accepted unknown index")}
+ if _,err:=Items.Destroy(ctx,tx,4);err!=nil{t.Fatal(err)}
  draft:=Entries.New()
  if draft.Label!="entry"{t.Fatal(draft)}
  draft.SiteID=2;draft.ID=5;draft.Day=time.Date(2026,12,20,0,0,0,0,time.UTC)
@@ -208,6 +219,14 @@ func TestQueries(t *testing.T){
  err=Entries.FindEach(ctx,tx,adapter.BatchOptions[Entry]{Size:1,Start:&updated},func(row *Entry)error{count++;return nil})
  if err!=nil||count!=1{t.Fatal(count,err)}
  fields:=adapter.BulkRow[Entry]{Entries.SiteID.Set(2), Entries.ID.Set(8),Entries.Day.Set(draft.Day),Entries.Label.Set("updated")}
+ batch:=[]adapter.BulkRow[Entry]{fields}
+ if _,err:=Entries.BuildInsert(nil,adapter.InsertOptions[Entry]{});err==nil{t.Fatal("accepted empty insert")}
+ ins,err:=Entries.BuildInsert(batch,adapter.InsertOptions[Entry]{Strict:true})
+ if err!=nil{t.Fatal(err)}
+ if sql,args,err:=ins.BuildFor(` + dialect + `);err!=nil||sql==""||len(args)<4{t.Fatal(sql,args,err)}
+ up,err:=Entries.BuildUpsert(batch,adapter.UpsertOptions[Entry]{UniqueIndex:"entries_by_day"})
+ if err!=nil{t.Fatal(err)}
+ if sql,args,err:=up.Returning(arel.ColumnTerm[*Entry]("id")).BuildFor(` + dialect + `);err!=nil||sql==""||len(args)<4{t.Fatal(sql,args,err)}
  changes,err:=Entries.UpsertAll(ctx,tx,[]adapter.BulkRow[Entry]{fields},adapter.UpsertOptions[Entry]{UniqueIndex:"entries_by_day"})
  if err!=nil||len(changes)!=1||changes[0].ID!=5||changes[0].Label!="updated"{t.Fatal(changes,err)}
  if report,err:=EntryReports.Where(EntryReports.SiteID.Eq(2)).Take(ctx,tx);err!=nil||report.Label==nil||*report.Label!="updated"{t.Fatal(report,err)}

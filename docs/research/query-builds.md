@@ -70,6 +70,18 @@ budget. The one-minute load average was 26 during the SQLite run. The
 fixture has no set-returning functions and does not call `RelationOf`.
 The generated tests check those APIs separately.
 
+With the concurrent race runs finished, another five edits passed on
+both engines. This run also includes the generated `BuildInsert`,
+`BuildUpsert`, `FindOrCreate` and `CreateOrFind` methods. The generated
+tests exercise builders, creation defaults and conflict fallback inside
+a real transaction on both engines. The benchmark still measures the
+same CRUD workload.
+
+| Engine | First compile and test | Five warm edits in seconds | Median | Peak warm RSS |
+| --- | ---: | --- | ---: | ---: |
+| PostgreSQL | 9.059 s, 2257 MB | 1.651, 1.518, 1.595, 1.625, 1.602 | 1.602 s | 420 MB |
+| SQLite | 8.257 s, 2076 MB | 1.410, 1.370, 1.371, 1.412, 1.459 | 1.410 s | 410 MB |
+
 ### Runtime cost
 
 The 100-row benchmark uses the same sort order, nullable data, schema

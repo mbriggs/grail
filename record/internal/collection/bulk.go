@@ -37,23 +37,47 @@ func input[T any](rows []core.Row[T]) []core.Row[any] {
 	return out
 }
 
+func insertOptions[T any](opts core.InsertOptions[T]) core.InsertOptions[any] {
+	return core.InsertOptions[any]{
+		Strict: opts.Strict, CreateFrom: source(opts.CreateFrom), SkipTimestamps: opts.SkipTimestamps,
+		UniqueIndex: opts.UniqueIndex, UniqueBy: targets(opts.UniqueBy), IndexWhere: predicates(opts.IndexWhere),
+	}
+}
+
+func upsertOptions[T any](opts core.UpsertOptions[T]) core.UpsertOptions[any] {
+	return core.UpsertOptions[any]{
+		CreateFrom: source(opts.CreateFrom), SkipTimestamps: opts.SkipTimestamps,
+		UniqueIndex: opts.UniqueIndex, UniqueBy: targets(opts.UniqueBy), IndexWhere: predicates(opts.IndexWhere),
+		UpdateOnly: targets(opts.UpdateOnly), UpdateSet: assignments(opts.UpdateSet), UpdateWhere: predicates(opts.UpdateWhere),
+	}
+}
+
 func (s Store[T, D, E]) InsertAll(ctx context.Context, db D, rows []core.Row[T], opts core.InsertOptions[T]) ([]T, error) {
 	if s.store == nil {
 		return nil, errReadOnly
 	}
-	return unpack[T](s.store.InsertAll(ctx, db, input(rows), core.InsertOptions[any]{
-		Strict: opts.Strict, CreateFrom: source(opts.CreateFrom), SkipTimestamps: opts.SkipTimestamps,
-		UniqueIndex: opts.UniqueIndex, UniqueBy: targets(opts.UniqueBy), IndexWhere: predicates(opts.IndexWhere),
-	}))
+	return unpack[T](s.store.InsertAll(ctx, db, input(rows), insertOptions(opts)))
+}
+
+func (s Store[T, D, E]) BuildInsert(rows []core.Row[T], opts core.InsertOptions[T]) (arel.Mutation[*T], error) {
+	if s.store == nil {
+		return arel.Mutation[*T]{}, errReadOnly
+	}
+	m, err := s.store.BuildInsert(input(rows), insertOptions(opts))
+	return arel.Mutation[*T](m), err
 }
 
 func (s Store[T, D, E]) UpsertAll(ctx context.Context, db D, rows []core.Row[T], opts core.UpsertOptions[T]) ([]T, error) {
 	if s.store == nil {
 		return nil, errReadOnly
 	}
-	return unpack[T](s.store.UpsertAll(ctx, db, input(rows), core.UpsertOptions[any]{
-		CreateFrom: source(opts.CreateFrom), SkipTimestamps: opts.SkipTimestamps,
-		UniqueIndex: opts.UniqueIndex, UniqueBy: targets(opts.UniqueBy), IndexWhere: predicates(opts.IndexWhere),
-		UpdateOnly: targets(opts.UpdateOnly), UpdateSet: assignments(opts.UpdateSet), UpdateWhere: predicates(opts.UpdateWhere),
-	}))
+	return unpack[T](s.store.UpsertAll(ctx, db, input(rows), upsertOptions(opts)))
+}
+
+func (s Store[T, D, E]) BuildUpsert(rows []core.Row[T], opts core.UpsertOptions[T]) (arel.Mutation[*T], error) {
+	if s.store == nil {
+		return arel.Mutation[*T]{}, errReadOnly
+	}
+	m, err := s.store.BuildUpsert(input(rows), upsertOptions(opts))
+	return arel.Mutation[*T](m), err
 }
