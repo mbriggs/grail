@@ -33,7 +33,7 @@ func TestPublishedPages(t *testing.T) {
 		URLs []string `xml:"url>loc"`
 	}
 	const pagePolicy = "public, max-age=60"
-	if err := xml.Unmarshal(publicGet(t, client, "/sitemap.xml", pagePolicy).Body.Bytes(), &sitemap); err != nil {
+	if err = xml.Unmarshal(publicGet(t, client, "/sitemap.xml", pagePolicy).Body.Bytes(), &sitemap); err != nil {
 		t.Fatal(err)
 	}
 	files, err := fs.Glob(source, "content/*.md")
@@ -130,7 +130,7 @@ func publicGet(t *testing.T, client *webtest.Session, path, policy string) *http
 	t.Helper()
 	first := client.Get(path, 200)
 	tag := first.Result().Header.Get("ETag")
-	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
 	req.Header.Set("If-None-Match", tag)
 	cached := client.Do(req, 304)
 	if cached.Body.Len() != 0 {
