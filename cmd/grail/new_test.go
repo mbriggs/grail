@@ -12,6 +12,49 @@ import (
 	"github.com/mbriggs/grail/migrate"
 )
 
+func TestCompactSkeleton(t *testing.T) {
+	t.Parallel()
+	for _, backend := range []string{"sqlite", "postgres"} {
+		t.Run(backend, func(t *testing.T) {
+			dir := t.TempDir()
+			root := sourceRoot(t, dir)
+			app := resource{Module: "example.org/shop", Compact: true, SQLite: backend == "sqlite"}
+			if err := writeSkeleton(root, app); err != nil {
+				t.Fatal(err)
+			}
+			settings, err := (cli{dir: dir}).readPackages()
+			if err != nil || len(settings.Records) != 1 {
+				t.Fatal(settings, err)
+			}
+			domain := settings.Records[0]
+			if !domain.Compact || domain.Package != "domain" || domain.Output != "domain/records.gen.go" {
+				t.Fatal(domain)
+			}
+			wrapper, err := root.ReadFile("bin/grail")
+			if err != nil || bytes.Contains(wrapper, []byte(" --sqlite ")) != app.SQLite || bytes.Contains(wrapper, []byte("unset GRAIL_SQLITE_PATH")) == app.SQLite {
+				t.Fatalf("unexpected launcher %q (%v)", wrapper, err)
+			}
+		})
+	}
+	// Each destination must be writable before the staging tree can be published.
+	for _, path := range []string{"grail.json", "web", "main.go", "bin/grail", "db/migrate/.keep", ".gitignore"} {
+		t.Run("blocked/"+path, func(t *testing.T) {
+			root := sourceRoot(t, t.TempDir())
+			if path == "web" {
+				if err := root.WriteFile(path, nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			} else if err := root.MkdirAll(path, 0700); err != nil {
+				t.Fatal(err)
+			}
+			err := writeSkeleton(root, resource{Module: "example.org/shop", Compact: true})
+			if err == nil || !strings.Contains(filepath.ToSlash(err.Error()), path) {
+				t.Fatalf("expected a conflict at %s, got %v", path, err)
+			}
+		})
+	}
+}
+
 func TestNewApp(t *testing.T) {
 	t.Parallel()
 	root, err := filepath.Abs("../..")

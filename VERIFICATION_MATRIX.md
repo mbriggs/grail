@@ -43,7 +43,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 
 | Package | Tests | Live | PG | SQLite | Fault | Transport | Binary | Fuzz | Leak | Model | Formal | Zero |
 |---|---:|---:|---|---|---|---|---|---:|---|---|---|---:|
-| `cmd/grail` | 57 | 9 | ✓ | — | — | — | — | 1 | ✓ | — | — | 0 |
+| `cmd/grail` | 60 | 9 | ✓ | — | — | — | — | 1 | ✓ | — | — | 0 |
 | `examples/campfire` | 5 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |
 | `examples/campfire/accounts` | 34 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/chat` | 121 | 1 | — | — | — | — | — | 0 | ✓ | — | — | 0 |
@@ -76,7 +76,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `examples/campfire/web/internal/controllertest` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/guides` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/guides/web` | 3 | 2 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `examples/sqlite` | 73 | 21 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `examples/sqlite` | 77 | 21 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `examples/sqlite/inventory` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/store` | 31 | 3 | — | — | — | — | — | 0 | — | — | — | 1 |
 | `examples/store/cmd/mailers` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |

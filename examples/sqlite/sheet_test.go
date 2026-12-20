@@ -240,6 +240,53 @@ func TestEncryptedLabelRotation(t *testing.T) {
 	}
 }
 
+func TestLabelSheetFailures(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	dir := t.TempDir()
+	shop, err := Open(ctx, filepath.Join(dir, "shop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer testcases.Close(t, shop)
+	labels, err := OpenLabels(ctx, filepath.Join(dir, "labels.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer testcases.Close(t, labels.DB)
+	for _, name := range []string{"Tea", "Coffee"} {
+		if _, createErr := (inventory.ProductInput{Name: name}).Create(ctx, shop); createErr != nil {
+			t.Fatal(createErr)
+		}
+	}
+	printSheet := func(query string, status int, want string) {
+		t.Helper()
+		w := httptest.NewRecorder()
+		LabelSheet(shop, labels).ServeHTTP(w, httptest.NewRequestWithContext(ctx, "GET", "/labels?"+query, nil))
+		if w.Code != status || !strings.Contains(w.Body.String(), want) {
+			t.Fatalf("%s returned %d %q", query, w.Code, w.Body.String())
+		}
+		if status == 500 && strings.TrimSpace(w.Body.String()) != want {
+			t.Fatalf("printed a partial sheet or private error: %s", w.Body)
+		}
+	}
+	// A cached first label must never reach the response if a later write fails.
+	printSheet("id=1", 200, "Tea")
+	if _, execErr := labels.DB.ExecContext(ctx, "CREATE TRIGGER reject_label BEFORE INSERT ON grail_cache_entries BEGIN SELECT RAISE(ABORT, 'private detail'); END"); execErr != nil {
+		t.Fatal(execErr)
+	}
+	printSheet("id=1&id=2", 500, "Unable to render labels.")
+	if _, execErr := labels.DB.ExecContext(ctx, "DROP TRIGGER reject_label"); execErr != nil {
+		t.Fatal(execErr)
+	}
+	printSheet("id=1&id=2", 200, "Coffee")
+	// Warm cache entries cannot substitute for the current product versions.
+	if _, execErr := shop.ExecContext(ctx, "ALTER TABLE products RENAME TO unavailable"); execErr != nil {
+		t.Fatal(execErr)
+	}
+	printSheet("id=1&id=2", 500, "Unable to read products.")
+}
+
 func TestBusyLabelSheet(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()

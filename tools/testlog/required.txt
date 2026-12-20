@@ -1354,3 +1354,10 @@ github.com/mbriggs/grail/examples/campfire/web/controllers.TestValidationMessage
 github.com/mbriggs/grail/examples/campfire/imports.TestDownloadClose
 github.com/mbriggs/grail/examples/campfire/web/controllers.TestInvalidInput
 github.com/mbriggs/grail/examples/campfire/chat.TestInlineLabels
+github.com/mbriggs/grail/cmd/grail.TestCompactSkeleton
+github.com/mbriggs/grail/examples/sqlite.TestLabelSheet
+github.com/mbriggs/grail/examples/sqlite.TestLabelSheetFailures
+github.com/mbriggs/grail/examples/sqlite.TestBusyLabelSheet
+github.com/mbriggs/grail/examples/sqlite.TestEncryptedLabelRotation
+github.com/mbriggs/grail/cmd/grail.TestAuthenticationPreflight
+github.com/mbriggs/grail/cmd/grail.TestAuthenticationPublication
