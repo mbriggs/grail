@@ -102,7 +102,7 @@ func benchmarkDelivery(b *testing.B, count int, mention bool) {
 		streamCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 		var group sync.WaitGroup
 		for id, ch := range readers {
-			group.Go(func() { checkDelivery(b, streamCtx, id, ch, expected, received) })
+			group.Go(func() { checkDelivery(b, streamCtx, id, ch, expected, errReceived) })
 		}
 		group.Wait()
 		cancel()
@@ -112,13 +112,13 @@ func benchmarkDelivery(b *testing.B, count int, mention bool) {
 	b.ReportMetric(float64(delivery)/float64(b.N), "deliver-SQL/op")
 }
 
-var received = errors.New("received")
+var errReceived = errors.New("received")
 
 func checkDelivery(t testing.TB, ctx context.Context, id int, ch actioncable.Channel, want any, wantErr error) {
 	var got any
 	err := ch.Stream(ctx, func(_ context.Context, value any) error {
 		got = value
-		return received
+		return errReceived
 	})
 	if !errors.Is(err, wantErr) || got != want {
 		t.Errorf("reader %d received %v, %v, want %v, %v", id, got, err, want, wantErr)
@@ -168,11 +168,11 @@ func TestConcurrentMessageDelivery(t *testing.T) {
 			case id%4 == 1:
 				checkDelivery(t, streamCtx, id, ch, nil, actioncable.ErrReject)
 			default:
-				checkDelivery(t, streamCtx, id, ch, first, received)
+				checkDelivery(t, streamCtx, id, ch, first, errReceived)
 			}
 		})
 	}
-	checkDelivery(t, streamCtx, 1, fresh, second, received)
+	checkDelivery(t, streamCtx, 1, fresh, second, errReceived)
 	group.Wait()
 	if renders != 2 || first == second {
 		t.Fatalf("expected two distinct broadcasts, rendered %d times", renders)

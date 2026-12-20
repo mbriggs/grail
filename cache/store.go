@@ -16,12 +16,12 @@ type Store interface {
 	versioned(string) Store
 }
 
-func (s SQLite) versioned(key string) Store  { return s.WithVersion(key) }
+func (p SQLite) versioned(key string) Store  { return p.WithVersion(key) }
 func (s Sharded) versioned(key string) Store { return s.WithVersion(key) }
-func (s Local) versioned(key string) Store   { return s.WithVersion(key) }
+func (l Local) versioned(key string) Store   { return l.WithVersion(key) }
 
 // Local starts a fresh request view of the same underlying store.
-func (s Local) Local() Local { return newLocal(s.backendStore, s.version) }
+func (l Local) Local() Local { return newLocal(l.backendStore, l.version) }
 
 // Local preserves the codec, encryption keys, versions and size limits
 // while starting an independent request cache. Copies share request state.

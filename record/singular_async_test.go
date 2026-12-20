@@ -326,11 +326,11 @@ func checkSingular(t *testing.T, r destructionRun) {
 					return err
 				}
 				if name == "rollback" {
-					return abortScope
+					return errAbortScope
 				}
 				return nil
 			})
-			if name == "rollback" && !errtree.Exact(err, abortScope) || name != "rollback" && err != nil {
+			if name == "rollback" && !errtree.Exact(err, errAbortScope) || name != "rollback" && err != nil {
 				t.Fatal(err)
 			}
 			if change[1] != "" {
@@ -354,13 +354,13 @@ func checkSingular(t *testing.T, r destructionRun) {
 						if err != nil || len(ids) != 0 {
 							t.Fatal("cover still present", ids, err)
 						}
-						return lineFault
+						return errLineFault
 					}
 					return nil
 				})
 			}
 			if name == "retry" || name == "retry-move" || name == "retry-reuse" {
-				if worked, err := poll(true); !worked || !errors.Is(err, lineFault) {
+				if worked, err := poll(true); !worked || !errors.Is(err, errLineFault) {
 					t.Fatal(worked, err)
 				}
 				got.Partial = readSingular(t, r)

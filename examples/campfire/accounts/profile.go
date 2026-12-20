@@ -79,25 +79,25 @@ func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit
 	return user.saveProfile(ctx, db, token, edit.Avatar)
 }
 
-func (user User) saveProfile(ctx context.Context, db *sql.DB, token string, avatar []byte) (string, error) {
-	before, ok := Users.Original(user)
+func (u User) saveProfile(ctx context.Context, db *sql.DB, token string, avatar []byte) (string, error) {
+	before, ok := Users.Original(u)
 	if !ok {
 		return "", ErrUnauthorized
 	}
-	changes := Users.Changes(user)
+	changes := Users.Changes(u)
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
 		if token == "" {
 			return "", ErrUnauthorized
 		}
-		current, err := sessionMatches(ctx, tx, TokenDigest(token), time.Now().Unix(), user.ID, before.EmailAddress, before.PasswordDigest)
+		current, err := sessionMatches(ctx, tx, TokenDigest(token), time.Now().Unix(), u.ID, before.EmailAddress, before.PasswordDigest)
 		if err != nil {
 			return "", sessionError(err)
 		}
 		if !current {
 			return "", ErrUnauthorized
 		}
-		if user.EmailAddress != nil && changes.Changed(Users.EmailAddress) {
-			taken, err := Users.Where(Users.EmailAddress.Eq(user.Email())).Exists(ctx, tx)
+		if u.EmailAddress != nil && changes.Changed(Users.EmailAddress) {
+			taken, err := Users.Where(Users.EmailAddress.Eq(u.Email())).Exists(ctx, tx)
 			if err != nil {
 				return "", err
 			}
@@ -106,20 +106,20 @@ func (user User) saveProfile(ctx context.Context, db *sql.DB, token string, avat
 			}
 		}
 		if changes.Any() {
-			if _, err := Users.Save(ctx, tx, user); err != nil {
+			if _, err := Users.Save(ctx, tx, u); err != nil {
 				return "", err
 			}
 		}
-		if err := saveAvatar(ctx, tx, user.ID, avatar); err != nil {
+		if err := saveAvatar(ctx, tx, u.ID, avatar); err != nil {
 			return "", err
 		}
 		if !changes.Changed(Users.PasswordDigest) {
 			return "", nil
 		}
-		if err := revokeSessions(ctx, db, tx, user.ID); err != nil {
+		if err := revokeSessions(ctx, db, tx, u.ID); err != nil {
 			return "", err
 		}
-		return issueSession(ctx, tx, user, "")
+		return issueSession(ctx, tx, u, "")
 	})
 }
 

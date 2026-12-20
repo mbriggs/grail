@@ -44,7 +44,7 @@ func TestCallbackLifetime(t *testing.T) {
 					b, _ := h.saved()
 					return a + b, nil
 				case "failed":
-					return "", failed
+					return "", errFailed
 				case "panic":
 					panic("panel panic")
 				}
@@ -152,16 +152,16 @@ func TestCallbackOverlap(t *testing.T) {
 func TestCallbackFirstFailure(t *testing.T) {
 	tpl := panelTemplate(t)
 	calls := 0
-	h := &blockHelper{body: func() (string, error) { calls++; return "secret", failed }}
+	h := &blockHelper{body: func() (string, error) { calls++; return "secret", errFailed }}
 	h.helper = func() (template.HTML, error) {
 		for range 2 {
-			if _, err := h.saved(); !errors.Is(err, failed) {
+			if _, err := h.saved(); !errors.Is(err, errFailed) {
 				t.Error(err)
 			}
 		}
 		return "ignored", errors.New("later")
 	}
-	if got, err := tpl.Render("", h); !errors.Is(err, failed) || got != "" || calls != 1 {
+	if got, err := tpl.Render("", h); !errors.Is(err, errFailed) || got != "" || calls != 1 {
 		t.Fatal(got, err, calls)
 	}
 }

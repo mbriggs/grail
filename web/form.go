@@ -205,22 +205,22 @@ func parseScalar[V recordScalar](kind string, raw []string) (V, error) {
 	return params.Scalar[V](raw)
 }
 
-func (field *Field) rejectScalar(count int) {
+func (f *Field) rejectScalar(count int) {
 	switch {
 	case count > 1:
-		field.reject("multiple", "Submit only one value.")
-	case field.Kind == "date":
-		field.reject("invalid_date", "Enter a valid date (YYYY-MM-DD).")
-	case field.Kind == "timestamp":
-		field.reject("invalid_timestamp", "Enter a UTC date and time (YYYY-MM-DDTHH:MM) or a timestamp with an offset.")
-	case field.Kind == "integer":
-		field.reject("not_an_integer", "Enter a whole number.")
+		f.reject("multiple", "Submit only one value.")
+	case f.Kind == "date":
+		f.reject("invalid_date", "Enter a valid date (YYYY-MM-DD).")
+	case f.Kind == "timestamp":
+		f.reject("invalid_timestamp", "Enter a UTC date and time (YYYY-MM-DDTHH:MM) or a timestamp with an offset.")
+	case f.Kind == "integer":
+		f.reject("not_an_integer", "Enter a whole number.")
 	default:
-		field.reject("invalid", "Enter a valid value.")
+		f.reject("invalid", "Enter a valid value.")
 	}
 	// Browsers erase malformed dates from native date inputs.
-	if field.Kind == "date" && field.Value != "" {
-		field.Kind = "text"
+	if f.Kind == "date" && f.Value != "" {
+		f.Kind = "text"
 	}
 }
 

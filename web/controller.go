@@ -250,30 +250,30 @@ func newBuffer(w http.ResponseWriter) *buffer {
 	return &buffer{header: w.Header().Clone()}
 }
 
-func (out *buffer) send(ctx context.Context, w http.ResponseWriter, response Response) error {
-	if err := stage(ctx, out, response); err != nil {
+func (b *buffer) send(ctx context.Context, w http.ResponseWriter, response Response) error {
+	if err := stage(ctx, b, response); err != nil {
 		return err
 	}
-	if out.status == 0 {
-		out.frozen = out.header.Clone()
+	if b.status == 0 {
+		b.frozen = b.header.Clone()
 	}
-	if out.public && setsCookie(out.frozen) {
+	if b.public && setsCookie(b.frozen) {
 		return errPublicCookie
 	}
 	headers := w.Header()
 	clear(headers)
-	maps.Copy(headers, out.frozen)
-	if out.stream != nil {
-		out.stream(w)
+	maps.Copy(headers, b.frozen)
+	if b.stream != nil {
+		b.stream(w)
 		return nil
 	}
-	if out.status != 0 {
-		w.WriteHeader(out.status)
+	if b.status != 0 {
+		w.WriteHeader(b.status)
 	}
-	if out.head {
+	if b.head {
 		return nil
 	}
-	if _, err := out.body.WriteTo(w); err != nil {
+	if _, err := b.body.WriteTo(w); err != nil {
 		return &deliveryError{err}
 	}
 	return nil

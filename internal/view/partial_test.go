@@ -120,7 +120,7 @@ func TestPartialReload(t *testing.T) {
 	if got, err := page.Render(old, &helper{}, "old"); err != nil || got != "prefixold" {
 		t.Fatal(got, err)
 	}
-	if got, err := page.Render(set.Snapshot(), &helper{}, "new"); !errors.Is(err, failed) || got != "" {
+	if got, err := page.Render(set.Snapshot(), &helper{}, "new"); !errors.Is(err, errFailed) || got != "" {
 		t.Fatal(got, err)
 	}
 }

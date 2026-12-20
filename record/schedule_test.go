@@ -42,7 +42,7 @@ func editorSchedule[D any](t *testing.T, s record.StoreFor[tally, D], db D, begi
 					writeErr := begin(tx, func(sp D) error {
 						_, updateErr := s.Update(ctx, sp, []any{1, version}, hits.Set(want.Hits+delta))
 						if updateErr == nil && op.command == 1 {
-							return abortScope
+							return errAbortScope
 						}
 						return updateErr
 					})
@@ -51,7 +51,7 @@ func editorSchedule[D any](t *testing.T, s record.StoreFor[tally, D], db D, begi
 					case version != want.Version:
 						expected = record.ErrStale
 					case op.command == 1:
-						expected = abortScope
+						expected = errAbortScope
 					default:
 						want.Hits += delta
 						want.Version++
@@ -71,9 +71,9 @@ func editorSchedule[D any](t *testing.T, s record.StoreFor[tally, D], db D, begi
 					return fmt.Errorf("step %d got %+v want %+v", i, row, want)
 				}
 			}
-			return abortScope
+			return errAbortScope
 		})
-		if !errors.Is(err, abortScope) {
+		if !errors.Is(err, errAbortScope) {
 			if invariant == "" {
 				invariant = "transaction"
 			}

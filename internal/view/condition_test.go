@@ -22,7 +22,7 @@ func (d *decisions) Check(name string) bool {
 	return d.flags&(1<<(name[0]-'a')) != 0
 }
 
-func (d *decisions) Fail() (bool, error) { return false, failed }
+func (d *decisions) Fail() (bool, error) { return false, errFailed }
 
 func TestConditionalEvaluation(t *testing.T) {
 	const src = `{% if view.Check("a") || view.Check("b") && !view.Check("c") %}first{% else if (view.Check("a") || view.Check("c")) && view.Check("d") %}second{% else if view.Check("d") %}third{% else %}last{% end %}`
@@ -60,7 +60,7 @@ func TestConditionalFailure(t *testing.T) {
 	if got, err := tpl.Render(false, &decisions{}); err != nil || got != "before" {
 		t.Fatal(got, err)
 	}
-	if got, err := tpl.Render(true, &decisions{}); !errors.Is(err, failed) || got != "" {
+	if got, err := tpl.Render(true, &decisions{}); !errors.Is(err, errFailed) || got != "" {
 		t.Fatal(got, err)
 	}
 }

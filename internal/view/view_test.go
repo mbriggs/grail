@@ -12,7 +12,7 @@ import (
 type item struct{ Name string }
 type helper struct{ calls int }
 
-var failed = errors.New("failed")
+var errFailed = errors.New("failed")
 
 func (h *helper) Guard(show bool, yield func() (template.HTML, error)) (template.HTML, error) {
 	h.calls++
@@ -36,7 +36,7 @@ func (h *helper) Each(yield func(item, string) (template.HTML, error)) (template
 
 func (i item) Label(s string) string { return i.Name + s }
 
-func (h *helper) Fail() (string, error) { return "", failed }
+func (h *helper) Fail() (string, error) { return "", errFailed }
 
 func (h *helper) Ignore(yield func() (template.HTML, error)) (template.HTML, error) {
 	_, _ = yield()
@@ -81,7 +81,7 @@ func TestFailures(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got, err := tpl.Render(true, &helper{}); got != "" || !errors.Is(err, failed) {
+		if got, err := tpl.Render(true, &helper{}); got != "" || !errors.Is(err, errFailed) {
 			t.Fatal(got, err)
 		}
 	}
@@ -122,7 +122,7 @@ func TestBlockContext(t *testing.T) {
 
 func (h *helper) Check(value any, yield func(string) (template.HTML, error)) (template.HTML, error) {
 	if value != nil {
-		return "", failed
+		return "", errFailed
 	}
 	return yield("javascript:<bad>")
 }
@@ -136,7 +136,7 @@ func TestBodyEscaping(t *testing.T) {
 	if got, err := tpl.Render(input{}, &helper{}); err != nil || got != `<a href="#ZgotmplZ">javascript:&lt;bad&gt;</a>` {
 		t.Fatal(got, err)
 	}
-	if got, err := tpl.Render(input{true}, &helper{}); !errors.Is(err, failed) || got != "" {
+	if got, err := tpl.Render(input{true}, &helper{}); !errors.Is(err, errFailed) || got != "" {
 		t.Fatal(got, err)
 	}
 }

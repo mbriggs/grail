@@ -100,7 +100,7 @@ func (tx destructionTx) removeTags(batch destruction, orphansOnly, fail bool) (b
 	}
 	for _, id := range batch.IDs {
 		if fail && id == 2 {
-			return false, lineFault
+			return false, errLineFault
 		}
 		statement := "DELETE FROM tags WHERE tenant=$1 AND number=$2"
 		if orphansOnly {
@@ -195,7 +195,7 @@ func checkThrough(t *testing.T, r destructionRun) {
 					})
 				}
 				if scenario == "retry" {
-					if worked, err := poll(true); !worked || !errors.Is(err, lineFault) {
+					if worked, err := poll(true); !worked || !errors.Is(err, errLineFault) {
 						t.Fatal(worked, err)
 					}
 					got.Partial = readThrough(t, r).Tags

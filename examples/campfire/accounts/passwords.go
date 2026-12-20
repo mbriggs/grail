@@ -56,8 +56,8 @@ func (req resetRequest) owner(ctx context.Context, db *sql.DB) (User, error) {
 	return *user, nil
 }
 
-func (p MailLinks) owner(ctx context.Context, db *sql.DB, token string) (User, error) {
-	req, err := p.resets.Decrypt(token)
+func (m MailLinks) owner(ctx context.Context, db *sql.DB, token string) (User, error) {
+	req, err := m.resets.Decrypt(token)
 	if err != nil {
 		return User{}, err
 	}
@@ -66,8 +66,8 @@ func (p MailLinks) owner(ctx context.Context, db *sql.DB, token string) (User, e
 
 // ResetEmail supplies the username for password managers. Reset always
 // resolves the token again, independently of submitted form fields.
-func (p MailLinks) ResetEmail(ctx context.Context, db *sql.DB, token string) (string, error) {
-	user, err := p.owner(ctx, db, token)
+func (m MailLinks) ResetEmail(ctx context.Context, db *sql.DB, token string) (string, error) {
+	user, err := m.owner(ctx, db, token)
 	return user.Email(), err
 }
 
@@ -80,8 +80,8 @@ func passwordDigest(password string) ([]byte, error) {
 	return bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 }
 
-func (p MailLinks) Reset(ctx context.Context, db *sql.DB, token, password string) (string, error) {
-	user, err := p.owner(ctx, db, token)
+func (m MailLinks) Reset(ctx context.Context, db *sql.DB, token, password string) (string, error) {
+	user, err := m.owner(ctx, db, token)
 	if err != nil {
 		return "", err
 	}
@@ -89,7 +89,7 @@ func (p MailLinks) Reset(ctx context.Context, db *sql.DB, token, password string
 	if err != nil {
 		return "", err
 	}
-	return p.replace(ctx, db, user, token, string(hash))
+	return m.replace(ctx, db, user, token, string(hash))
 }
 
 // AdminResetPassword is for operators with direct database access only.
@@ -127,7 +127,7 @@ func changePassword(ctx context.Context, db *sql.DB, tx *sqlite.Tx, user User, d
 	return revokeSessions(ctx, db, tx, user.ID)
 }
 
-func (p MailLinks) replace(ctx context.Context, db *sql.DB, user User, token, digest string) (string, error) {
+func (m MailLinks) replace(ctx context.Context, db *sql.DB, user User, token, digest string) (string, error) {
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (string, error) {
 		if err := changePassword(ctx, db, tx, user, digest); err != nil {
 			return "", err
@@ -138,7 +138,7 @@ func (p MailLinks) replace(ctx context.Context, db *sql.DB, user User, token, di
 		if err != nil {
 			return "", err
 		}
-		if _, err = p.resets.Decrypt(token); err != nil {
+		if _, err = m.resets.Decrypt(token); err != nil {
 			return "", err
 		}
 		return session, nil

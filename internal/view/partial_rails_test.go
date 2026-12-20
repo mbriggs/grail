@@ -50,7 +50,7 @@ type renderProbe struct {
 func (p *renderProbe) Visit(site string) (string, error) {
 	p.trace = append(p.trace, site)
 	if site == p.stop {
-		return "", failed
+		return "", errFailed
 	}
 	return site, nil
 }
@@ -72,7 +72,7 @@ func partialFailures(t *testing.T) string {
 	for _, stop := range []string{"before", "inside", "after"} {
 		p.stop, p.trace = stop, nil
 		got, err := page.Render(set.Snapshot(), p, "")
-		if !errors.Is(err, failed) || got != "" {
+		if !errors.Is(err, errFailed) || got != "" {
 			t.Fatalf("%s: %q, %v", stop, got, err)
 		}
 		trace := strings.Join(p.trace, ",")

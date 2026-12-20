@@ -63,9 +63,9 @@ func (tx destructionTx) retire(owner int, soft bool) error {
 	}
 }
 
-var lineFault = errors.New("second child rejected")
+var errLineFault = errors.New("second child rejected")
 
-func isLineFault(err error) bool { return errors.Is(err, lineFault) }
+func isLineFault(err error) bool { return errors.Is(err, errLineFault) }
 
 func (tx destructionTx) destroy(batch destruction, fail bool) (blocked bool, err error) {
 	live, err := tx.ids("SELECT id FROM orders WHERE id=$1 AND NOT retired", batch.Owner)
@@ -74,7 +74,7 @@ func (tx destructionTx) destroy(batch destruction, fail bool) (blocked bool, err
 	}
 	for _, id := range batch.IDs {
 		if fail && id == 2 {
-			return false, lineFault
+			return false, errLineFault
 		}
 		if err := tx.exec("DELETE FROM lines WHERE id=$1 AND order_id=$2", id, batch.Owner); err != nil {
 			return false, err
@@ -232,11 +232,11 @@ func checkDestruction(t *testing.T, r destructionRun) {
 					return err
 				}
 				if scenario == "rollback" {
-					return abortScope
+					return errAbortScope
 				}
 				return nil
 			})
-			if scenario == "rollback" && !errtree.Exact(err, abortScope) || scenario != "rollback" && err != nil {
+			if scenario == "rollback" && !errtree.Exact(err, errAbortScope) || scenario != "rollback" && err != nil {
 				t.Fatal(err)
 			}
 			switch scenario {
@@ -278,7 +278,7 @@ func (r destructionRun) drain(t *testing.T, fail bool) destroyTrace {
 				return fmt.Errorf("wrong owner %d", batch.Owner)
 			}
 			blocked, err := tx.destroy(batch, fail)
-			if errors.Is(err, lineFault) {
+			if errors.Is(err, errLineFault) {
 				if jobID <= 0 || !slices.Equal(batch.IDs, []int{1, 2}) {
 					t.Fatalf("unexpected failed batch %d %+v", jobID, batch)
 				}
@@ -297,7 +297,7 @@ func (r destructionRun) drain(t *testing.T, fail bool) destroyTrace {
 			}
 			return err
 		})
-		if fail && worked && errors.Is(err, lineFault) {
+		if fail && worked && errors.Is(err, errLineFault) {
 			trace.Partial = read(lines)
 			fail = false
 			continue

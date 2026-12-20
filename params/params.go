@@ -149,7 +149,7 @@ func typed[T, V any](column model.Attribute[T], name string, assign setter) (mod
 
 func setFile(dst any, v value) error {
 	if len(v.files) != 1 || v.files[0] == nil || len(v.form) != 0 || v.json {
-		return invalid
+		return errInvalidScalar
 	}
 	*dst.(**multipart.FileHeader) = v.files[0]
 	return nil
@@ -335,7 +335,7 @@ func (s Selection[T]) cast(old T, read func(field[T]) value) (T, error) {
 	return next, nil
 }
 
-var invalid = errors.New("invalid scalar")
+var errInvalidScalar = errors.New("invalid scalar")
 
 type value struct {
 	files     []*multipart.FileHeader
@@ -369,7 +369,7 @@ func setNullable[V scalar](dst **V, v value) error {
 
 func set[V scalar](dst *V, v value) error {
 	if len(v.files) > 0 {
-		return invalid
+		return errInvalidScalar
 	}
 	if !v.json {
 		if flag, ok := any(dst).(*bool); ok && checkedPair(v.form) {
@@ -386,16 +386,16 @@ func set[V scalar](dst *V, v value) error {
 	if day, ok := any(dst).(*time.Time); ok {
 		var text string
 		if json.Unmarshal(v.raw, &text) != nil {
-			return invalid
+			return errInvalidScalar
 		}
 		return parse(day, text)
 	}
 	var next V
 	if bytes.Equal(bytes.TrimSpace(v.raw), []byte("null")) || json.Unmarshal(v.raw, &next) != nil {
-		return invalid
+		return errInvalidScalar
 	}
 	if text, ok := any(next).(string); ok && strings.ContainsRune(text, 0) {
-		return invalid
+		return errInvalidScalar
 	}
 	*dst = next
 	return nil
@@ -414,7 +414,7 @@ func Checkbox(values []string) (bool, error) {
 	if checkedPair(values) {
 		return true, nil
 	}
-	return false, invalid
+	return false, errInvalidScalar
 }
 
 // Scalar parses one explicitly selected form field for a typed operation
@@ -423,7 +423,7 @@ func Checkbox(values []string) (bool, error) {
 func Scalar[V scalar](values []string) (V, error) {
 	var next V
 	if len(values) != 1 || !utf8.ValidString(values[0]) || strings.ContainsRune(values[0], 0) {
-		return next, invalid
+		return next, errInvalidScalar
 	}
 	err := parse(&next, values[0])
 	return next, err
@@ -436,7 +436,7 @@ func parse[V scalar](dst *V, text string) error {
 	case *time.Time:
 		day, err := time.Parse(time.DateOnly, text)
 		if err != nil || day.Year() == 0 {
-			return invalid
+			return errInvalidScalar
 		}
 		*x = day
 	case *bool:
@@ -446,7 +446,7 @@ func parse[V scalar](dst *V, text string) error {
 		case "false", "0":
 			*x = false
 		default:
-			return invalid
+			return errInvalidScalar
 		}
 	case *int:
 		return integer(x, text, strconv.IntSize)
@@ -465,7 +465,7 @@ func parse[V scalar](dst *V, text string) error {
 func finiteFloat(x *float64, text string) error {
 	n, err := strconv.ParseFloat(strings.TrimSpace(text), 64)
 	if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
-		return invalid
+		return errInvalidScalar
 	}
 	*x = n
 	return nil

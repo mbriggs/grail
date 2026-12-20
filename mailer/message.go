@@ -120,52 +120,52 @@ func address(raw, name string) (string, error) {
 
 // Encode prepares MIME bytes without contacting a transport.
 // The application selects a stable ID before handing bytes to a transport.
-func (l Message) Encode(at time.Time) ([]byte, error) {
-	headers, _, err := l.recipients()
+func (m Message) Encode(at time.Time) ([]byte, error) {
+	headers, _, err := m.recipients()
 	if err != nil {
 		return nil, err
 	}
-	return l.encode(at, headers)
+	return m.encode(at, headers)
 }
 
-func (l Message) encode(at time.Time, headers string) ([]byte, error) {
-	if !utf8.ValidString(l.Body) || !utf8.ValidString(string(l.HTML)) {
+func (m Message) encode(at time.Time, headers string) ([]byte, error) {
+	if !utf8.ValidString(m.Body) || !utf8.ValidString(string(m.HTML)) {
 		return nil, errors.New("invalid UTF-8 in mail body")
 	}
-	if !validID(l.ID) {
+	if !validID(m.ID) {
 		return nil, errors.New("invalid message ID")
 	}
-	if err := l.checkThread(); err != nil {
+	if err := m.checkThread(); err != nil {
 		return nil, err
 	}
-	from, err := address(l.From.Address, l.From.Name)
+	from, err := address(m.From.Address, m.From.Name)
 	if err != nil {
 		return nil, err
 	}
 	var reply string
-	if l.ReplyTo != (mail.Address{}) {
-		addr, err := address(l.ReplyTo.Address, l.ReplyTo.Name)
+	if m.ReplyTo != (mail.Address{}) {
+		addr, err := address(m.ReplyTo.Address, m.ReplyTo.Name)
 		if err != nil {
 			return nil, err
 		}
 		reply = "Reply-To: " + addr + "\r\n"
 	}
-	if len(l.Subject) > 980 || !printable(l.Subject) {
+	if len(m.Subject) > 980 || !printable(m.Subject) {
 		return nil, errors.New("invalid subject")
 	}
-	subject := encodeSubject(l.Subject)
+	subject := encodeSubject(m.Subject)
 	var out bytes.Buffer
-	fmt.Fprintf(&out, "From: %s\r\n%s%sSubject: %s\r\nDate: %s\r\nMessage-ID: <%s>\r\nMIME-Version: 1.0\r\n", from, headers, reply, subject, at.Format(time.RFC1123Z), l.ID)
-	if l.AutoReply {
+	fmt.Fprintf(&out, "From: %s\r\n%s%sSubject: %s\r\nDate: %s\r\nMessage-ID: <%s>\r\nMIME-Version: 1.0\r\n", from, headers, reply, subject, at.Format(time.RFC1123Z), m.ID)
+	if m.AutoReply {
 		out.WriteString("Auto-Submitted: auto-replied\r\n")
 	}
-	if l.InReplyTo != "" {
-		fmt.Fprintf(&out, "In-Reply-To: <%s>\r\n", l.InReplyTo)
+	if m.InReplyTo != "" {
+		fmt.Fprintf(&out, "In-Reply-To: <%s>\r\n", m.InReplyTo)
 	}
-	if len(l.References) > 0 {
-		fmt.Fprintf(&out, "References: <%s>\r\n", strings.Join(l.References, ">\r\n <"))
+	if len(m.References) > 0 {
+		fmt.Fprintf(&out, "References: <%s>\r\n", strings.Join(m.References, ">\r\n <"))
 	}
-	if err := l.writeParts(&out); err != nil {
+	if err := m.writeParts(&out); err != nil {
 		return nil, err
 	}
 	return out.Bytes(), nil
@@ -173,22 +173,22 @@ func (l Message) encode(at time.Time, headers string) ([]byte, error) {
 
 // Downloads wrap the related body and inline files. Each group retains
 // the application's order without sorting the caller's slice.
-func (l Message) writeParts(out io.Writer) error {
-	inline, err := l.inlineCount()
+func (m Message) writeParts(out io.Writer) error {
+	inline, err := m.inlineCount()
 	if err != nil {
 		return err
 	}
 	var mixed *multipart.Writer
-	if inline < len(l.Attachments) {
+	if inline < len(m.Attachments) {
 		mixed, err = container(out, nil, "mixed")
 		if err != nil {
 			return err
 		}
 	}
-	if err := l.body(out, mixed, inline > 0); err != nil {
+	if err := m.body(out, mixed, inline > 0); err != nil {
 		return err
 	}
-	return l.files(mixed, false)
+	return m.files(mixed, false)
 }
 
 // WordEncoder leaves printable ASCII alone. A reader would then trim
@@ -248,11 +248,11 @@ func container(out io.Writer, parent *multipart.Writer, kind string) (*multipart
 	return w, nil
 }
 
-func (l Message) files(group *multipart.Writer, inline bool) error {
+func (m Message) files(group *multipart.Writer, inline bool) error {
 	if group == nil {
 		return nil
 	}
-	for _, f := range l.Attachments {
+	for _, f := range m.Attachments {
 		if (f.ContentID != "") == inline {
 			if err := f.add(group); err != nil {
 				return err
@@ -262,39 +262,39 @@ func (l Message) files(group *multipart.Writer, inline bool) error {
 	return group.Close()
 }
 
-func (l Message) body(out io.Writer, parent *multipart.Writer, inline bool) error {
-	if l.HTML == "" {
-		return text(out, parent, "plain", l.Body)
+func (m Message) body(out io.Writer, parent *multipart.Writer, inline bool) error {
+	if m.HTML == "" {
+		return text(out, parent, "plain", m.Body)
 	}
-	if l.Body == "" {
-		return l.htmlPart(out, parent, inline)
+	if m.Body == "" {
+		return m.htmlPart(out, parent, inline)
 	}
 	alt, err := container(out, parent, "alternative")
 	if err != nil {
 		return err
 	}
-	if err := text(out, alt, "plain", l.Body); err != nil {
+	if err := text(out, alt, "plain", m.Body); err != nil {
 		return err
 	}
-	if err := l.htmlPart(out, alt, inline); err != nil {
+	if err := m.htmlPart(out, alt, inline); err != nil {
 		return err
 	}
 	return alt.Close()
 }
 
 // Inline resources belong to the HTML alternative only.
-func (l Message) htmlPart(out io.Writer, parent *multipart.Writer, inline bool) error {
+func (m Message) htmlPart(out io.Writer, parent *multipart.Writer, inline bool) error {
 	if !inline {
-		return text(out, parent, "html", string(l.HTML))
+		return text(out, parent, "html", string(m.HTML))
 	}
 	related, err := container(out, parent, `related; type="text/html"`)
 	if err != nil {
 		return err
 	}
-	if err := text(out, related, "html", string(l.HTML)); err != nil {
+	if err := text(out, related, "html", string(m.HTML)); err != nil {
 		return err
 	}
-	return l.files(related, true)
+	return m.files(related, true)
 }
 
 func text(out io.Writer, parent *multipart.Writer, kind, body string) error {

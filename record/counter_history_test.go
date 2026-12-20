@@ -98,11 +98,11 @@ func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, be
 							return incrementErr
 						}
 						if rollback {
-							return abortScope
+							return errAbortScope
 						}
 						return nil
 					})
-					if beginErr != nil && !errors.Is(beginErr, abortScope) {
+					if beginErr != nil && !errors.Is(beginErr, errAbortScope) {
 						return beginErr
 					}
 					prior := int64(1)
@@ -114,7 +114,7 @@ func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, be
 					}
 					writesDone = true
 					if abort {
-						return abortScope
+						return errAbortScope
 					}
 					_, beginErr = s.TouchFields(ctx, tx, []any{1, version + prior + 1}, record.TouchOptions[tally]{Time: &at})
 					return beginErr
@@ -124,7 +124,7 @@ func counterHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D, be
 				}
 				var want error
 				if abort {
-					want = abortScope
+					want = errAbortScope
 				} else if delta != 0 {
 					want = record.ErrStale
 				}
@@ -194,11 +194,11 @@ func upsertTouchHistories[D any](t *testing.T, s record.StoreFor[tally, D], db D
 								t.Fatalf("unexpected upsert results: %+v", rows)
 							}
 							if rollback {
-								return abortScope
+								return errAbortScope
 							}
 							return nil
 						})
-						if beginErr != nil && !errors.Is(beginErr, abortScope) {
+						if beginErr != nil && !errors.Is(beginErr, errAbortScope) {
 							return beginErr
 						}
 						version := before.Version + offset

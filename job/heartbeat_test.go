@@ -22,7 +22,7 @@ func (f renewFunc) Exec(ctx context.Context, _ string, _ ...any) (pgconn.Command
 	return f(ctx)
 }
 
-var outage = errors.New("connection unavailable")
+var errOutage = errors.New("connection unavailable")
 
 func TestHeartbeatHistories(t *testing.T) {
 	t.Parallel()
@@ -43,7 +43,7 @@ func TestHeartbeatHistories(t *testing.T) {
 						return pgconn.NewCommandTag("UPDATE 0"), nil
 					}
 					if mask&(1<<(n-1)) != 0 {
-						return pgconn.CommandTag{}, outage
+						return pgconn.CommandTag{}, errOutage
 					}
 					deadline = time.Now().Add(lease)
 					return pgconn.NewCommandTag("UPDATE 1"), nil
@@ -70,10 +70,10 @@ func TestHeartbeatOutage(t *testing.T) {
 			if calls > 1 {
 				<-ctx.Done()
 			}
-			return pgconn.CommandTag{}, outage
+			return pgconn.CommandTag{}, errOutage
 		})
 		err := jobrun.Heartbeat(t.Context(), time.Now(), func() {}, func(ctx context.Context) error { return (claim{}).renew(ctx, db) })
-		if time.Since(start) != lease || !errors.Is(err, ErrClaimLost) || !errors.Is(err, outage) {
+		if time.Since(start) != lease || !errors.Is(err, ErrClaimLost) || !errors.Is(err, errOutage) {
 			t.Fatal(time.Since(start), err)
 		}
 	})
@@ -145,7 +145,7 @@ func TestGraceClassification(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancelCause(t.Context())
 	cancel(errGraceExpired)
-	for _, err := range []error{nil, errors.New("write failed"), errors.Join(context.Canceled, outage), context.DeadlineExceeded} {
+	for _, err := range []error{nil, errors.New("write failed"), errors.Join(context.Canceled, errOutage), context.DeadlineExceeded} {
 		if graceInterrupted(ctx, err) {
 			t.Fatal("lost application outcome", err)
 		}
@@ -313,10 +313,10 @@ func TestWorkerIdleAfterPollErrors(t *testing.T) {
 			delay time.Duration
 		}{
 			{fmt.Errorf("poll: %w", errors.Join(recorded, nil)), 0},
-			{errors.Join(recorded, outage), time.Minute},
-			{finish(outage), time.Minute},
+			{errors.Join(recorded, errOutage), time.Minute},
+			{finish(errOutage), time.Minute},
 			{finish(recorded), time.Minute},
-			{outage, time.Minute},
+			{errOutage, time.Minute},
 			{new(cyclicJobError), time.Minute},
 		} {
 			ctx, cancel := context.WithCancel(t.Context())
@@ -435,13 +435,13 @@ func TestSharedMaintenancePoll(t *testing.T) {
 			calls++
 			if calls == 1 {
 				<-release
-				return 0, false, outage
+				return 0, false, errOutage
 			}
 			return 1, false, nil
 		})
 		go func() {
 			defer close(done)
-			if worked, err := poll(ctx); worked || !errors.Is(err, outage) {
+			if worked, err := poll(ctx); worked || !errors.Is(err, errOutage) {
 				t.Errorf("first sweep: %v %v", worked, err)
 			}
 		}()
@@ -468,7 +468,7 @@ func TestMaintenancePageFailure(t *testing.T) {
 		poll := MaintenancePoll(func(context.Context) (int64, bool, error) {
 			calls++
 			if calls == 2 {
-				return 0, true, outage
+				return 0, true, errOutage
 			}
 			return 0, true, nil
 		})
@@ -476,7 +476,7 @@ func TestMaintenancePageFailure(t *testing.T) {
 			t.Fatal(worked, err)
 		}
 		time.Sleep(30 * time.Second)
-		if worked, err := poll(ctx); worked || !errors.Is(err, outage) {
+		if worked, err := poll(ctx); worked || !errors.Is(err, errOutage) {
 			t.Fatal(worked, err)
 		}
 		if worked, err := poll(ctx); worked || err != nil || calls != 2 {

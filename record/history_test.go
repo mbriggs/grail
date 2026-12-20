@@ -40,7 +40,7 @@ func expectedHistory(reject int) (int, []int) {
 	return durable, slices.Concat(at[2], at[1], at[3], at[0])
 }
 
-var abortScope = errors.New("abort scope")
+var errAbortScope = errors.New("abort scope")
 
 // Each bit selects the outcome of one scope. No SQL driver or hook is mocked.
 func checkHistories[T any](t *testing.T, root T, begin func(T, func(T) error) error, exec func(T, string) error, hooks func(T) record.TransactionCallbacks, read func() (int, error), poison bool) {
@@ -75,7 +75,7 @@ func checkHistories[T any](t *testing.T, root T, begin func(T, func(T) error) er
 						return nil
 					}
 					if !poison {
-						return abortScope
+						return errAbortScope
 					}
 					// PostgreSQL aborts the scope even if application code ignores the error.
 					if err := exec(tx, "SELECT 1/0"); err == nil {
@@ -83,7 +83,7 @@ func checkHistories[T any](t *testing.T, root T, begin func(T, func(T) error) er
 					}
 					return nil
 				})
-				if (err != nil) != rejected || rejected && !poison && !errors.Is(err, abortScope) {
+				if (err != nil) != rejected || rejected && !poison && !errors.Is(err, errAbortScope) {
 					t.Fatalf("scope %d: %v", i, err)
 				}
 			}
