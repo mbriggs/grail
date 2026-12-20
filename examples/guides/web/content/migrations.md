@@ -64,11 +64,11 @@ Save the file. Once the server rebuilds, refresh the edit page. Enter **A7** in 
 
 ## Check what an empty box saved {#clear}
 
-An empty string and a missing location look the same in the browser. For this shop, clearing the box should remove the location. The `*string` input tells the form to turn an empty submission into nil. A plain `string` would keep the empty string.
+An empty string and SQL NULL look the same in the browser. The shop uses [RecordForm](https://pkg.go.dev/github.com/mbriggs/grail/web#RecordForm) for a complete edit. It expects the browser to send every control. Omitting `product[shelf]` makes the form invalid. Sending the field empty clears the `*string`, so the shop saves SQL NULL.
 
 Open `web/products_test.go`. Add `"example.com/shop/domain"` to the imports. In `TestProducts`, add `values.Set("product[shelf]", "A7")` just after the call to `webtest.ExampleValues`. The test now creates a product on shelf A7 and edits its name.
 
-After the assertion that checks for `"42"`, read the one product in the test database. Clear the field through the same form and read the product again.
+After the assertion that checks for `"42"`, try both requests. Read the product after each one.
 
 ```go
 shelf := func() *string {
@@ -79,8 +79,10 @@ shelf := func() *string {
 	}
 	return row.Shelf
 }
+values.Del("product[shelf]")
+post(path, values, 422)
 if got := shelf(); got == nil || *got != "A7" {
-	t.Fatal("expected shelf A7")
+	t.Fatal("an incomplete form changed the shelf")
 }
 values.Set("product[shelf]", "")
 post(path, values, 303)

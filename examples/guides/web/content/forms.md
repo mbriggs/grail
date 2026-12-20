@@ -46,7 +46,9 @@ Open the edit form again. Clear the name, type **five** in the count field and s
 
 Look at `f.Valid(in.Validate())` in the controller. The form combines conversion errors with the issues from your rule. When a field fails conversion, the form shows only the conversion error for that field. Other fields still get their own messages.
 
-What if the seller clears a field? The count needs a number. An optional field can use a pointer instead. In [the shelf exercise](/guides/migrations#edit), a blank text box clears the location and the test checks for SQL NULL.
+What if the seller clears a field? The count needs a number. For an optional field, `RecordForm` turns a blank control into a nil pointer. The [shelf exercise](/guides/migrations#clear) tests the difference between clearing a control and leaving it out of the request.
+
+For a partial edit, [Selection.Apply](https://pkg.go.dev/github.com/mbriggs/grail/params#Selection.Apply) keeps the old value of any omitted field. A blank number, date or boolean clears its pointer. A blank string supplies a pointer to `""`. A [JSON update](/guides/partial-updates) can send `null` to clear a pointer explicitly.
 
 In `web/views/shared/_fields.html.grail`, each control has a label and a place for its error. For a rule that applies to the whole product, use `errs.AddBase(code, message)`. The template shows it in the summary above the fields.
 
