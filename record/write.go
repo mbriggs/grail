@@ -13,6 +13,10 @@ import (
 type Store[T any] = StoreFor[T, DB]
 
 func NewStore[T any](schema, name string, keys, writable, timestamps []string, columns ...arel.Term[*T]) Store[T] {
+	return storeWithDecoder(schema, name, keys, writable, timestamps, pgx.RowToStructByName[T], columns)
+}
+
+func storeWithDecoder[T any](schema, name string, keys, writable, timestamps []string, decode pgx.RowToFunc[T], columns []arel.Term[*T]) Store[T] {
 	columns = slices.Clone(columns)
 	scan := func(ctx context.Context, db DB, stmt arel.Statement) (T, error) {
 		switch s := stmt.(type) {
@@ -21,11 +25,16 @@ func NewStore[T any](schema, name string, keys, writable, timestamps []string, c
 		case arel.Mutation[*T]:
 			stmt = s.Returning(columns...)
 		}
-		return scanOne[T](ctx, db, stmt)
+		rows, err := queryRows(ctx, db, stmt.Build)
+		if err != nil {
+			var zero T
+			return zero, err
+		}
+		return pgx.CollectExactlyOneRow(rows, decode)
 	}
 	store := NewStoreFor(schema, name, keys, writable, timestamps, scan, arel.ClockTimestamp[*T]())
 	store = store.WithConflictLock(func(db DB) bool { _, ok := db.(pgx.Tx); return ok })
 	return store.WithBulkScanner(func(ctx context.Context, db DB, m arel.Mutation[*T]) ([]T, error) {
-		return Scan[T](ctx, db, m.Returning(columns...))
+		return collect(ctx, db, m.Returning(columns...).Build, decode)
 	})
 }

@@ -25,6 +25,7 @@ type DB interface {
 // Relation executes an immutable arel query and maps its rows to T.
 type Relation[T any] struct {
 	batches *batch.Schema[T]
+	decode  pgx.RowToFunc[T]
 	query   arel.Select[*T]
 	loading assoc.Loading[T, DB]
 }
@@ -49,6 +50,7 @@ func (q Relation[T]) WithSnapshot(capture func(*T)) Relation[T] {
 	return q
 }
 
+func (q Relation[T]) Scope() arel.Plan[*T]        { return q.query.Scope() }
 func (q Relation[T]) Query() arel.Select[*T]      { return q.query }
 func (q Relation[T]) As(alias string) Relation[T] { q.query = q.query.As(alias); return q }
 
@@ -95,7 +97,7 @@ func (q Relation[T]) All(ctx context.Context, db DB) ([]T, error) {
 	if q.query.IsNone() || q.query.LimitZero() {
 		return []T{}, finder.EmptyError(q.query, arel.PostgreSQL, nil)
 	}
-	rows, err := collect[T](ctx, db, q.query.Build)
+	rows, err := collect(ctx, db, q.query.Build, q.decoder())
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +143,7 @@ func exec(ctx context.Context, db Execer, statement arel.Statement, empty bool) 
 // Scan decodes a custom projection or a mutation with RETURNING into R.
 // Use aliases matching the fields or db tags on R.
 func Scan[R any](ctx context.Context, db DB, statement arel.Statement) ([]R, error) {
-	return collect[R](ctx, db, statement.Build)
+	return collect(ctx, db, statement.Build, pgx.RowToStructByName[R])
 }
 
 func queryRows(ctx context.Context, db DB, build func() (string, []any, error)) (pgx.Rows, error) {
@@ -152,21 +154,19 @@ func queryRows(ctx context.Context, db DB, build func() (string, []any, error)) 
 	return db.Query(ctx, sql, args...)
 }
 
-func collect[T any](ctx context.Context, db DB, build func() (string, []any, error)) ([]T, error) {
+func collect[T any](ctx context.Context, db DB, build func() (string, []any, error), decode pgx.RowToFunc[T]) ([]T, error) {
 	rows, err := queryRows(ctx, db, build)
 	if err != nil {
 		return nil, err
 	}
-	return pgx.CollectRows(rows, pgx.RowToStructByName[T])
+	return pgx.CollectRows(rows, decode)
 }
 
-func scanOne[T any](ctx context.Context, db DB, statement arel.Statement) (T, error) {
-	rows, err := queryRows(ctx, db, statement.Build)
-	if err != nil {
-		var zero T
-		return zero, err
+func (q Relation[T]) decoder() pgx.RowToFunc[T] {
+	if q.decode != nil {
+		return q.decode
 	}
-	return pgx.CollectExactlyOneRow(rows, pgx.RowToStructByName[T])
+	return pgx.RowToStructByName[T]
 }
 
 func (q Relation[T]) Distinct() Relation[T] { q.query = q.query.Distinct(); return q }

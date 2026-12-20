@@ -53,6 +53,7 @@ func (q Relation[T]) WithSnapshot(capture func(*T)) Relation[T] {
 	return q
 }
 
+func (q Relation[T]) Scope() arel.Plan[*T]   { return q.query.Scope() }
 func (q Relation[T]) Query() arel.Select[*T] { return q.query }
 
 // SQL compiles the main SQLite select without running it or its preloads.
@@ -168,6 +169,17 @@ func collect[T any](ctx context.Context, db DB, query Statement, dest func(*T) [
 }
 
 func scanEach[T any](ctx context.Context, db DB, query Statement, dest func(*T) []any, extra []any, emit func(T)) error {
+	return scanRows(ctx, db, query, func(rows *sql.Rows) error {
+		var row T
+		if err := rows.Scan(append(scanDestinations(dest(&row)), extra...)...); err != nil {
+			return err
+		}
+		emit(row)
+		return nil
+	})
+}
+
+func scanRows(ctx context.Context, db DB, query Statement, scan func(*sql.Rows) error) error {
 	text, args, err := query.BuildFor(arel.SQLite)
 	if err != nil {
 		return err
@@ -178,11 +190,9 @@ func scanEach[T any](ctx context.Context, db DB, query Statement, dest func(*T) 
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var row T
-		if err = rows.Scan(append(scanDestinations(dest(&row)), extra...)...); err != nil {
+		if err := scan(rows); err != nil {
 			return err
 		}
-		emit(row)
 	}
 	if err = rows.Err(); err != nil {
 		return err

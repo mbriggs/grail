@@ -64,8 +64,9 @@ func (q Relation[T]) findRows(ctx context.Context, db DB, req finder.Request) ([
 			return err
 		}
 		defer rows.Close()
+		decode := q.decoder()
 		for rows.Next() {
-			row, err := pgx.RowToStructByName[T](rows)
+			row, err := decode(rows)
 			if err != nil {
 				return err
 			}

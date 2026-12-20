@@ -7,7 +7,7 @@ import "time"
 type Plan[T any] struct{ core selectCore }
 
 // Scope is a select or a typed record collection.
-type Scope[T any] interface{ Plan() Plan[T] }
+type Scope[T any] interface{ Scope() Plan[T] }
 
 // Query exposes the full select builder when a scope needs more than
 // collection operations. The result preserves the scope's row type.
@@ -19,10 +19,11 @@ func scopeCore[T any](src Scope[T]) selectCore {
 	if src == nil {
 		return selectCore{derived: missingSource}
 	}
-	return src.Plan().core
+	return src.Scope().core
 }
 
-func (s Select[T]) Plan() Plan[T] { return Plan[T](s) }
+func (s Plan[T]) Scope() Plan[T]   { return s }
+func (s Select[T]) Scope() Plan[T] { return Plan[T](s) }
 
 // ColumnOf exposes a bare column for joins and expressions. Keep the field
 // for comparisons and writes that encode SQLite dates as calendar days.

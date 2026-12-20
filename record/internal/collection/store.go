@@ -1,0 +1,131 @@
+package collection
+
+import (
+	"context"
+	"errors"
+
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record/core"
+	"github.com/mbriggs/grail/record/internal/batch"
+)
+
+// Definition supplies the column order and policy derived by recordgen.
+type Definition[T any] struct {
+	Schema, Name                  string
+	Columns, Keys, Writable       []string
+	Timestamps, UpdateOnly, Dates []string
+	Versioned, View               bool
+
+	Dest           func(*T) []any
+	Snapshot       func(*T)
+	BatchKeys      []batch.Key
+	Cursors        map[string]func(*T) any
+	Indexes        []core.UniqueIndex
+	BinaryEquality map[string]string
+}
+
+func Batches(d Definition[any]) *batch.Schema[any] {
+	return &batch.Schema[any]{Keys: d.BatchKeys, Columns: d.Cursors}
+}
+
+// Erase keeps the concrete row type at the scan and snapshot boundary.
+// Both adapters build their stores once for any, independent of the model.
+func Erase[T any](d Definition[T]) Definition[any] {
+	return Definition[any]{
+		Schema: d.Schema, Name: d.Name, Columns: d.Columns, Keys: d.Keys,
+		Writable: d.Writable, Timestamps: d.Timestamps, UpdateOnly: d.UpdateOnly,
+		Dates: d.Dates, Versioned: d.Versioned, View: d.View,
+		Dest: d.destinations, Snapshot: d.capture,
+		Indexes: d.Indexes, BinaryEquality: d.BinaryEquality,
+		BatchKeys: d.BatchKeys, Cursors: readers(d.Cursors),
+	}
+}
+
+func readers[T any](cols map[string]func(*T) any) map[string]func(*any) any {
+	if len(cols) == 0 {
+		return nil
+	}
+	out := make(map[string]func(*any) any, len(cols))
+	for name, read := range cols {
+		out[name] = func(v *any) any { return read((*v).(*T)) }
+	}
+	return out
+}
+
+func (d Definition[T]) destinations(v *any) []any {
+	row := new(T)
+	*v = row
+	return d.Dest(row)
+}
+
+func (d Definition[T]) capture(v *any) {
+	if d.Snapshot != nil {
+		d.Snapshot((*v).(*T))
+	}
+}
+
+var errReadOnly = errors.New("record: views support collection reads only")
+
+type Store[T, D, E any] struct {
+	Collection Collection[T, D, E]
+	store      *core.StoreFor[any, D]
+}
+
+type Engine[D, E any] struct {
+	stmt   arel.Select[*any]
+	reader func(arel.Select[*any]) Reader[D, E]
+	store  *core.StoreFor[any, D]
+}
+
+func New[T, D, E any](def Definition[T], engine Engine[D, E]) Store[T, D, E] {
+	return Store[T, D, E]{query[T, D, E]{engine.stmt, engine.reader, def.Dest, def.Snapshot}, engine.store}
+}
+
+func Connect[D, E any](def Definition[any], stmt arel.Select[*any], reader func(arel.Select[*any]) Reader[D, E], store core.StoreFor[any, D]) Engine[D, E] {
+	if def.View {
+		return Engine[D, E]{stmt: stmt, reader: reader}
+	}
+	store = store.WithUpdateTimestamps(def.UpdateOnly...).WithDateColumns(def.Dates...)
+	store = store.WithUniqueIndexes(def.Indexes...).WithPostgresBinaryEquality(def.BinaryEquality)
+	if def.Versioned {
+		store = store.WithLockVersion()
+	}
+	return Engine[D, E]{stmt, reader, &store}
+}
+
+func (s Store[T, D, E]) Create(ctx context.Context, db D, fields ...arel.Assignment[*T]) (T, error) {
+	if s.store == nil {
+		var zero T
+		return zero, errReadOnly
+	}
+	return value[T](s.store.Create(ctx, db, assignments(fields)...))
+}
+func (s Store[T, D, E]) Update(ctx context.Context, db D, keys []any, fields ...arel.Assignment[*T]) (T, error) {
+	if s.store == nil {
+		var zero T
+		return zero, errReadOnly
+	}
+	return value[T](s.store.Update(ctx, db, keys, assignments(fields)...))
+}
+func (s Store[T, D, E]) Find(ctx context.Context, db D, keys ...any) (T, error) {
+	if s.store == nil {
+		var zero T
+		return zero, errReadOnly
+	}
+	return value[T](s.store.Find(ctx, db, keys...))
+}
+func (s Store[T, D, E]) Destroy(ctx context.Context, db D, keys ...any) (T, error) {
+	if s.store == nil {
+		var zero T
+		return zero, errReadOnly
+	}
+	return value[T](s.store.Destroy(ctx, db, keys...))
+}
+
+func value[T any](v any, err error) (T, error) {
+	if err != nil {
+		var zero T
+		return zero, err
+	}
+	return *v.(*T), nil
+}

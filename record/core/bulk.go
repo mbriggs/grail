@@ -21,7 +21,7 @@ type Targets[T any] = []arel.Target[*T]
 // limits skipping to one index. Strict propagates every constraint error.
 type InsertOptions[T any] struct {
 	Strict         bool
-	CreateFrom     arel.Source[*T] // Supply creation attributes, not an update filter.
+	CreateFrom     arel.Scope[*T] // Supply creation attributes, not an update filter.
 	UniqueBy       Targets[T]
 	UniqueIndex    string // Exact catalog name. Exclusive with UniqueBy and IndexWhere.
 	IndexWhere     []Predicate[T]
@@ -31,7 +31,7 @@ type InsertOptions[T any] struct {
 // UpsertOptions uses the primary key by default. IndexWhere identifies a
 // partial index. UpdateOnly narrows the columns copied from the input.
 type UpsertOptions[T any] struct {
-	CreateFrom     arel.Source[*T] // Supply creation attributes, not an update filter.
+	CreateFrom     arel.Scope[*T] // Supply creation attributes, not an update filter.
 	UniqueBy       Targets[T]
 	UniqueIndex    string // Exact catalog name. Exclusive with UniqueBy and IndexWhere.
 	IndexWhere     []Predicate[T]
@@ -237,11 +237,11 @@ func columnNames[T any](cols Targets[T]) ([]string, error) {
 
 // Compare the column sets after applying the scope and before adding
 // generated timestamps. Only supplied columns participate in upsert updates.
-func (s StoreFor[T, D]) bulkRows(input []Row[T], source arel.Source[*T]) (arel.Mutation[*T], Row[T], error) {
+func (s StoreFor[T, D]) bulkRows(input []Row[T], source arel.Scope[*T]) (arel.Mutation[*T], Row[T], error) {
 	m := arel.Insert[*T](s.schema, s.table)
 	var scope Row[T]
 	if source != nil {
-		fields, err := source.Query().ScopeForCreate(s.schema, s.table)
+		fields, err := arel.Query(source).ScopeForCreate(s.schema, s.table)
 		if err != nil {
 			return m, nil, err
 		}

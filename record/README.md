@@ -351,4 +351,8 @@ added, err := inventory.Subscribers.InsertAll(ctx, tx, rows, record.InsertOption
 })
 ```
 
+For `CreateFrom`, pass the generated relation, collection or Arel select
+directly. The options accept an `arel.Scope`. If you hold a custom
+`arel.Source` that only supplies `Query()`, pass `source.Query()`.
+
 Here existing subscriptions keep their tokens and only new subscriptions appear in added. To supply the product ID once for the batch, use [CreateFrom with the product’s subscriber association](../docs/archive/AREL.md#creation-attributes-from-a-scope). To select the same key by its catalog name, replace the UniqueBy field with `UniqueIndex: "subscribers_product_id_email_key"`. Named indexes also carry expressions, collations and partial predicates from the generated schema. By default InsertAll skips conflicts on any unique key. Set Strict to true with no conflict target to surface every constraint violation. Use [UpdateSet and UpdateWhere](../docs/archive/AREL.md#conditional-conflict-updates) for computed assignments and conditional updates. See the [bulk write rules](../docs/archive/AREL.md#generated-bulk-writes) for upsert column selection, timestamps, versioning and native database behavior.
