@@ -22,11 +22,13 @@ if err != nil {
 }
 ```
 
-Only regular files directly inside `assets` are served. Dotfiles and subdirectories are skipped. Keep private uploads and configuration elsewhere. Register the snapshot on the public mux outside session and form middleware.
+Grail serves regular files directly inside `assets`. It skips dotfiles and subdirectories. Keep private uploads and configuration elsewhere. Register the snapshot on the public mux.
 
 ```go
 mux.Handle("GET /assets/{name}", assets)
 ```
+
+Open the shop in a fresh browser and inspect the first GET. [App.Handler](https://pkg.go.dev/github.com/mbriggs/grail/web#App.Handler) sets a cookie for form protection before anyone signs in. A stylesheet needs no cookie. In a shop with both kinds of routes, register `/assets/` on the outer mux and send the browser routes through `App.Handler`. The Guides site only serves public pages and files.
 
 ## Link the stylesheet {#layout}
 

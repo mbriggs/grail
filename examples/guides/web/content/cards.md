@@ -125,4 +125,6 @@ Check access before looking up a card or comparing ETags. Imagine a seller signs
 
 The fragment store has its own rules. Keep account controls and form tokens outside shared markup. Only trusted renderers should write to a store of `template.HTML`. Include locale and currency in the key if they change the output.
 
+For a page that every visitor can see unchanged, the Guides site uses [PublicCache.Bytes](https://pkg.go.dev/github.com/mbriggs/grail/web#PublicCache.Bytes). It passes the final HTML, including the [stylesheet URL](/guides/assets#layout), so editing the stylesheet also changes the page’s ETag. Serve these pages outside form protection. Grail rejects a public response that tries to set a cookie.
+
 If you cannot reliably version every input, render the response first and use [ServePrivate](https://pkg.go.dev/github.com/mbriggs/grail/web#ServePrivate) to calculate an ETag from the final bytes. A [cached quote](/guides/cache) has its own lifetime. The carrier can change its rate even when the parcel stays the same. If the card shows a quote, include the displayed price and currency in both the fragment key and the response version.

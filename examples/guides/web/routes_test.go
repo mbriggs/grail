@@ -32,7 +32,8 @@ func TestPublishedPages(t *testing.T) {
 	var sitemap struct {
 		URLs []string `xml:"url>loc"`
 	}
-	if err := xml.Unmarshal(client.Get("/sitemap.xml", 200).Body.Bytes(), &sitemap); err != nil {
+	const pagePolicy = "public, max-age=60"
+	if err := xml.Unmarshal(publicGet(t, client, "/sitemap.xml", pagePolicy).Body.Bytes(), &sitemap); err != nil {
 		t.Fatal(err)
 	}
 	files, err := fs.Glob(source, "content/*.md")
@@ -51,17 +52,9 @@ func TestPublishedPages(t *testing.T) {
 		if err != nil || !strings.HasPrefix(loc, origin+"/") || pages[base.Path] != nil {
 			t.Fatalf("invalid sitemap entry %q", loc)
 		}
-		res := client.Get(base.Path, 200)
-		if policy := res.Header().Get("Cache-Control"); policy != "public, max-age=60" {
-			t.Errorf("production cache policy for %s: %q", loc, policy)
-		}
+		res := publicGet(t, client, base.Path, pagePolicy)
 		if !strings.Contains(res.Body.String(), `rel="canonical" href="`+loc+`"`) {
 			t.Errorf("canonical URL missing for %s", loc)
-		}
-		req := httptest.NewRequest(http.MethodGet, base.Path, nil)
-		req.Header.Set("If-None-Match", res.Header().Get("ETag"))
-		if client.Do(req, 304).Body.Len() != 0 {
-			t.Error("conditional GET returned body")
 		}
 		doc, err := html.Parse(res.Body)
 		if err != nil {
@@ -94,7 +87,7 @@ func TestPublishedPages(t *testing.T) {
 	}
 	checkAPIReferences(t, references)
 	var rows []result
-	if err := json.Unmarshal(client.Get("/search.json", 200).Body.Bytes(), &rows); err != nil {
+	if err := json.Unmarshal(publicGet(t, client, "/search.json", pagePolicy).Body.Bytes(), &rows); err != nil {
 		t.Fatal(err)
 	}
 	for _, row := range rows {
@@ -104,14 +97,21 @@ func TestPublishedPages(t *testing.T) {
 		}
 		links = append(links, dest)
 	}
+	assets := map[string]bool{}
 	for _, dest := range links {
 		if strings.HasPrefix(dest.Path, "/assets/") {
-			client.Get(dest.Path, 200)
+			if !assets[dest.Path] {
+				publicGet(t, client, dest.Path, "public, max-age=31536000, immutable")
+				assets[dest.Path] = true
+			}
 			continue
 		}
 		if pages[dest.Path] == nil || dest.Fragment != "" && !pages[dest.Path][dest.Fragment] {
 			t.Errorf("broken link %s", dest)
 		}
+	}
+	for _, name := range []string{"site.css", "syntax.js", "highlight.min.js"} {
+		publicGet(t, client, "/assets/"+name, "public, no-cache")
 	}
 	index := client.Get("/blog", 200).Body.String()
 	for _, post := range posts {
@@ -123,6 +123,27 @@ func TestPublishedPages(t *testing.T) {
 	for _, p := range []string{"/v0.1/guides/getting-started", "/blog/missing", "/releases", "/guides/missing"} {
 		client.Get(p, 404)
 	}
+}
+
+// Check the headers actually sent on both the first request and a cache hit.
+func publicGet(t *testing.T, client *webtest.Session, path, policy string) *httptest.ResponseRecorder {
+	t.Helper()
+	first := client.Get(path, 200)
+	tag := first.Result().Header.Get("ETag")
+	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req.Header.Set("If-None-Match", tag)
+	cached := client.Do(req, 304)
+	if cached.Body.Len() != 0 {
+		t.Errorf("conditional GET %s returned a body", path)
+	}
+	for _, res := range []*httptest.ResponseRecorder{first, cached} {
+		h := res.Result().Header
+		if h.Get("Cache-Control") != policy || h.Get("ETag") != tag || len(h.Values("Set-Cookie")) > 0 {
+			t.Errorf("GET %s (%d): cache policy %q, ETag %q, cookies %d", path, res.Code,
+				h.Get("Cache-Control"), h.Get("ETag"), len(h.Values("Set-Cookie")))
+		}
+	}
+	return first
 }
 
 // Check our own source and Markdown links offline, including simple heading slugs.

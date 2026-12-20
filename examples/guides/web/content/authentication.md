@@ -59,6 +59,8 @@ Save the controller. When `bin/grail server` prints `listening` again, open `/pr
 
 Skipping the session filter also skips the current user lookup. A public action cannot assume that the user ID is set, even when the browser has a session cookie.
 
+Anyone can read the catalog now. The page still goes through form protection and may set a cookie. Before sharing a response through a cache, [check what the page contains](/guides/cards#sharing).
+
 ## Edit and sign out {#sign-out}
 
 Before signing in, look at the address bar. The `return_to` parameter holds the path to the mug’s edit form. The sign-in form carries that path in a hidden field. After a successful sign-in, `c.ReturnTo("/session")` sends the seller back to the form. A seller who opens `/session/new` directly lands on `/session` instead.
