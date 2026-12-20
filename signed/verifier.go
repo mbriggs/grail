@@ -18,6 +18,9 @@ import (
 	"github.com/mbriggs/grail/internal/wirejson"
 )
 
+// MaxTokenLength bounds token processing across all rotated keys (1 MiB).
+const MaxTokenLength = 1 << 20
+
 var ErrInvalid = errors.New("signed: invalid or expired message")
 var ErrKey = errors.New("signed: supply distinct key and digest pairs with at least 32 key bytes")
 
@@ -174,6 +177,9 @@ func (v *Verifier[T]) VerifyWithRotation(token string) (T, bool, error) {
 func (v *Verifier[T]) verify(token string, now time.Time) (T, bool, error) {
 	var zero T
 	// The URL-safe body can contain "--". The hexadecimal MAC cannot.
+	if len(token) > MaxTokenLength {
+		return zero, false, ErrInvalid
+	}
 	split := strings.LastIndex(token, "--")
 	if v == nil || split < 1 {
 		return zero, false, ErrInvalid

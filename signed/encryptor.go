@@ -72,7 +72,7 @@ func (e *Encryptor[T]) Decrypt(token string) (T, error) {
 // DecryptWithRotation reports whether a valid message used a fallback key.
 func (e *Encryptor[T]) DecryptWithRotation(token string) (T, bool, error) {
 	var zero T
-	if e == nil || strings.ContainsAny(token, "\r\n") {
+	if e == nil || len(token) > MaxTokenLength || strings.ContainsAny(token, "\r\n") {
 		return zero, false, ErrInvalid
 	}
 	enc := base64.RawURLEncoding.Strict()
