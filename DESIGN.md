@@ -181,8 +181,9 @@ into a regression or a guide fix. See the [cold start](docs/archive/COVERAGE-HIS
 
 Reject a lost guarantee, an unexplained extra query per row or a new
 abstraction with no demonstrated simplification. Mark unmeasured costs.
-The [CRAP gate](.crap.toml) caps scores at 30. Before expanding generated
-APIs, [compare structural alternatives](docs/archive/record.md#package-boundary-trial)
+Keep each function within the [CRAP ceiling](CORRECTNESS.md#crap-ceiling).
+Before expanding generated APIs,
+[compare structural alternatives](docs/archive/record.md#package-boundary-trial)
 against the [pointer tag baseline](docs/archive/record.md#pointer-tag-baseline).
 Use [roughly 5% growth](docs/archive/DECISIONS.md#d23-use-build-costs-to-guide-review)
 in archive size or repeatable edit-to-test time as a prompt to investigate.
