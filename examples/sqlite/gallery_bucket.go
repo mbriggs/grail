@@ -77,7 +77,7 @@ func (e photoEditor) verifyRemote(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	err = inventory.SaveUploadPreview(ctx, e.DB, edit.Key, id, edit.Version, data)
+	_, err = inventory.SaveUploadPreview(ctx, e.DB, edit.Key, id, edit.Version, data)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return

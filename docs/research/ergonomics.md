@@ -13,7 +13,7 @@ as open. A passing generator test alone cannot establish developer productivity.
 | No unchecked application SQL in Campfire | 119 checked statements across accounts (40), chat (68), demo (7) and database maintenance (4). All four views have SQL callers. Settings use a named struct plus a separate user ID. | The race suite passed for compact records. Browser tests for the subsequent settings change passed in Chromium. Keep checking for new inline SQL. |
 | No defensive controller guards | 26 matches removed. Stockroom and Campfire fault injection still distinguish failed cleanup from a normal rejection. | Keep scanning generated controllers and applications. |
 | Consistent adapters, transactions, logging and JSON | Both transaction adapters expose the same rollback error. SQLite scaffolds use sqlite.ErrStale. No handwritten production Go files in Campfire or the SQLite example import record/core. Generated apps and Stockroom use web.App for browser requests. JSON v2 adoption landed in 0e674a8e. | Verify driver isolation and serialization, logging and transaction contracts across packages. |
-| Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. [Photo storage](#photo-storage) fell from 831 to 617 application lines. The [gallery editor](#gallery-editor) fell from 684 to 432 lines. Measure job setup separately. |
+| Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. [Photo storage](#photo-storage) fell from 831 to 613 lines of Go. The [gallery editor](#gallery-editor) fell from 684 to 427 lines of Go. Measure job setup separately. |
 | First working extension in under five minutes | Fresh shops on a warm checkout finished the scripted exercise in 19.27 s on SQLite and 18.26 s on PostgreSQL after introducing web.App, including an extension and error recovery. The Guides ranking report in `967b1441` bound a struct and scalar on both engines and caught a deliberately changed count. | Measure a first-time developer with a cold module cache. The automation excludes typing and database provisioning. |
 | Independent review at least 9/10 | The external reviewer rated the working tree 7.5–8/10 before nullable fields and adapter changes. | Reassess after production build speed and application wiring improve. |
 
@@ -46,11 +46,16 @@ The application owns the signing transport, grants, decoder budget,
 transactional reference checks and post-download authorization.
 
 Count the same five files before and after the extraction. These include
-the application-specific policies as well as the storage calls.
+the application-specific policies as well as the storage calls. The
+[seven photo queries](../../examples/sqlite/inventory/queries.sql) shared
+with the editor occupy another 49 lines of SQL. They replace 33 lines in
+`inventory/photos.go` and inline queries in the counted files. Generated
+functions are excluded from both counts.
 
 ```sh
 for f in examples/sqlite/{photos,original,publication,mirror,gallery_bucket}.go; do git show c182f65e:$f; done | wc -l
 wc -l examples/sqlite/{photos,original,publication,mirror,gallery_bucket}.go
+wc -l examples/sqlite/inventory/queries.sql
 GOMAXPROCS=2 go test -race -p 1 -count=1 ./storage ./examples/sqlite -run '^(Test(Disk.*|Variant.*|Bucket.*|UploadHeaders|.*Photo.*|.*Original.*|.*Gallery.*)|FuzzDirectUpload)$' -v
 ```
 

@@ -41,32 +41,27 @@ func (g Gallery) Figure(photo inventory.ProductPhoto, caption string) (string, e
 }
 
 // Resolve verified references in a single snapshot.
-func (g Gallery) resolve(ctx context.Context, db sqlite.DB, tokens []string) ([]inventory.ProductPhoto, error) {
+func (g Gallery) resolve(ctx context.Context, db sqlite.DB, tokens []string) ([]inventory.GallerySourcesRow, error) {
 	if len(tokens) == 0 {
 		return nil, nil
 	}
 	keys := make([]string, len(tokens))
-	for i, item := range tokens {
-		token, err := g.References.Verify(item)
+	for i, token := range tokens {
+		key, err := g.References.Verify(token)
 		if err != nil {
 			return nil, errGallery
 		}
-		keys[i] = token
+		keys[i] = key
 	}
-	byKey := make(map[string]inventory.ProductPhoto, len(keys))
-	const query = `WITH wanted AS (SELECT value FROM json_each(?1))
- SELECT access_token,product_id,filename FROM product_photos WHERE access_token IN wanted
- UNION ALL SELECT access_token,product_id,filename FROM gallery_photos WHERE access_token IN wanted`
-	var photo inventory.ProductPhoto
-	dest := []any{&photo.AccessToken, &photo.ProductID, &photo.Filename}
-	err := sqlite.ForEach(ctx, db, query, []any{sqlite.JSON(keys)}, dest, func() error {
+	byKey := make(map[string]inventory.GallerySourcesRow, len(keys))
+	err := inventory.GallerySources(ctx, db, keys, func(photo inventory.GallerySourcesRow) error {
 		byKey[photo.AccessToken] = photo
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	ordered := make([]inventory.ProductPhoto, len(keys))
+	ordered := make([]inventory.GallerySourcesRow, len(keys))
 	for i, key := range keys {
 		if row, ok := byKey[key]; ok && g.Visible != nil && g.Visible(row.ProductID) {
 			ordered[i] = row

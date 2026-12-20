@@ -31,10 +31,10 @@ type Originals struct {
 // Bound staging memory separately from the image decoder budget.
 var downloads = semaphore.NewWeighted(4)
 
-func (o Originals) attachment(r *http.Request) (inventory.ProductPhoto, error) {
+func (o Originals) attachment(r *http.Request) (inventory.OriginalPhotoRow, error) {
 	link, err := o.Links.Verify(r.PathValue("token"))
 	if err != nil || link.AccessToken == "" {
-		return inventory.ProductPhoto{}, sql.ErrNoRows
+		return inventory.OriginalPhotoRow{}, sql.ErrNoRows
 	}
 	return inventory.OriginalPhoto(r.Context(), o.DB, link.AccessToken)
 }

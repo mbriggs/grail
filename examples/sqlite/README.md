@@ -25,6 +25,13 @@ p := inventory.Products
 mugs, err := p.Where(p.Name.Glob("Mug*")).Order(p.Name.Asc()).All(ctx, db)
 ```
 
+The photo workflows use [checked SQL](inventory/queries.sql) for operations
+that span two kinds of attachment. For example, `inventory.GallerySources`
+loads the metadata for a slice of signed and verified references in one
+database snapshot. `inventory.PhotoAttached(ctx, tx, key)` checks both
+tables while the disk sweep holds the writer lock. Regenerate after editing
+the SQL alongside the table definitions.
+
 The generated finders, writes and relations accept a *sql.DB, *sql.Conn or *sql.Tx. Pass the transaction to every participating operation. After migrating each file, [Inventory and its label cache](products.go) call [sqlite.Open](../../record/sqlite/open.go). Grail configures foreign keys, WAL, a five-second busy timeout and immediate writes on each connection. Each pool starts with a one-connection limit.
 
 Pass [ProductInput.Update](inventory/product.go) a clean product loaded from
@@ -1126,7 +1133,8 @@ directories. Keep the sweep grace period longer than both grants.
 ### Quote photos in a product gallery
 
 [Gallery](gallery.go) stores ordered groups of Trix figures in a product.
-Each occurrence has its own caption. A quote follows the specific attachment
+[richtext.Gallery](../../richtext/README.md#trix-photo-galleries) keeps a
+caption per occurrence. A quote follows the specific attachment
 and disappears when that attachment is removed or replaced. The source
 product owns the file. A quote never extends the source file's lifetime.
 

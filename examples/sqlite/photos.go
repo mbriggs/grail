@@ -140,9 +140,7 @@ func attachPhoto(ctx context.Context, tx *sqlite.Tx, productID int64, photo Phot
 func (p Photos) Sweep(ctx context.Context, before time.Time) error {
 	return p.disk().Sweep(before, func(key string) error {
 		return sqlite.TransactionFunc(ctx, p.DB, func(tx *sqlite.Tx) error {
-			var used bool
-			err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM product_photos WHERE blob_key=?1)
- OR EXISTS(SELECT 1 FROM gallery_photos WHERE blob_key=?1)`, key).Scan(&used)
+			used, err := inventory.PhotoAttached(ctx, tx, key)
 			if err != nil || used {
 				return err
 			}
@@ -160,16 +158,16 @@ func (p Photos) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	key, preview, err := inventory.PhotoPreview(r.Context(), p.DB, token)
+	photo, err := inventory.PhotoPreview(r.Context(), p.DB, token)
 	if err != nil {
 		web.Failure(w, r, err)
 		return
 	}
-	if preview != nil {
-		storage.ServePNG(w, r, bytes.NewReader(preview))
+	if photo.Preview != nil {
+		storage.ServePNG(w, r, bytes.NewReader(photo.Preview))
 		return
 	}
-	p.servePreview(w, r, key)
+	p.servePreview(w, r, photo.BlobKey)
 }
 
 func (p Photos) servePreview(w http.ResponseWriter, r *http.Request, key string) {
