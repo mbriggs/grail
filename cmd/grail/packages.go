@@ -12,20 +12,20 @@ import (
 )
 
 type recordPackage struct {
-	Compact      bool                `json:"compact,omitempty"`
 	Associations *bool               `json:"associations"`
-	Through      []recordgen.Through `json:"through"`
 	Package      string              `json:"package"`
 	Output       string              `json:"output"`
+	Through      []recordgen.Through `json:"through"`
 	Tables       []string            `json:"tables"`
+	Compact      bool                `json:"compact,omitempty"`
 }
 
 const sqlOnlyOwner = -1
 
 type packages struct {
+	owners  map[string]int
 	SQLOnly []string        `json:"sql_only,omitempty"`
 	Records []recordPackage `json:"records"`
-	owners  map[string]int
 }
 
 // A single unfiltered package can own any tables that aren't listed explicitly.

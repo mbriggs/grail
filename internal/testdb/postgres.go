@@ -30,17 +30,17 @@ const (
 
 type seqInfo struct {
 	Name       string `json:"n"`
-	Start      int64  `json:"s"`
 	OwnerTable string `json:"w,omitempty"`
+	Start      int64  `json:"s"`
 }
 
 type dbMeta struct {
+	Fingerprint string `json:"f"`
+	checkSQL    string
 	Tables      []string  `json:"t"`
 	Sequences   []seqInfo `json:"s"`
-	Fingerprint string    `json:"f"`
 	MaxOID      uint32    `json:"m"`
 	HasSeeds    bool      `json:"d,omitempty"`
-	checkSQL    string
 }
 
 type pooledDB struct {

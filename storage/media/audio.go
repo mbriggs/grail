@@ -19,8 +19,8 @@ func audio(ctx context.Context, path string) (Result, error) {
 		Duration string `json:"duration"`
 	}
 	var probe struct {
-		Streams []track `json:"streams"`
 		Format  track   `json:"format"`
+		Streams []track `json:"streams"`
 	}
 	if json.Unmarshal(buf.Bytes(), &probe) != nil || len(probe.Streams) == 0 {
 		return Result{}, ErrMedia

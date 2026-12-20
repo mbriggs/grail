@@ -15,8 +15,8 @@ import (
 
 type Field struct {
 	ID, Name, Label, Value, Error, Kind string
-	Checked                             bool
 	column, parseCode, parseError       string
+	Checked                             bool
 }
 
 func (f *Field) reject(code, message string) {

@@ -43,11 +43,11 @@ type profile struct {
 
 func (a archive) members() (map[string]Person, error) {
 	var users []struct {
+		Profile  profile
 		ID, Name string
 		Real     string `json:"real_name"`
 		Deleted  bool
 		Bot      bool `json:"is_bot"`
-		Profile  profile
 	}
 	if err := a.decode("users.json", &users); err != nil {
 		return nil, err

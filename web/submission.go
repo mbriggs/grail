@@ -64,9 +64,9 @@ func (f FormHelpers) ButtonTo(label, action, method string) (template.HTML, erro
 	var out strings.Builder
 	out.Grow(len(submit.Hidden) + len(label) + len(action) + 64)
 	if err := button.Execute(&out, struct {
-		Submission
 		Label string
-	}{submit, label}); err != nil {
+		Submission
+	}{Submission: submit, Label: label}); err != nil {
 		return "", err
 	}
 	return template.HTML(out.String()), nil

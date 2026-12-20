@@ -162,11 +162,11 @@ func scale(w, h int) string {
 }
 
 type stream struct {
-	Width       int    `json:"width"`
-	Height      int    `json:"height"`
 	Kind        string `json:"codec_type"`
 	Codec       string `json:"codec_name"`
 	Pixels      string `json:"pix_fmt"`
+	Width       int    `json:"width"`
+	Height      int    `json:"height"`
 	Disposition struct {
 		AttachedPic int `json:"attached_pic"`
 	} `json:"disposition"`
