@@ -122,6 +122,7 @@ func TestLintApplication(t *testing.T) {
 import (
  "context"
  "github.com/jackc/pgx/v5"
+ "github.com/mbriggs/grail/arel"
  "github.com/mbriggs/grail/record"
  "github.com/mbriggs/grail/examples/store/inventory"
 )
@@ -133,6 +134,7 @@ type Search struct{}
 func (Search) Where() Search { return Search{} }
 func list(ctx context.Context, db record.DB, ids []int64) {
  Search{}.Where()
+ _ = arel.Raw[struct{}, int]([]string{"price"})
  q := inventory.Products.Where(inventory.Products.ID.Eq(1))
  q.Limit(1)
  for _, id := range ids { inventory.Products.Find(ctx, db, id) }
@@ -150,7 +152,7 @@ func list(ctx context.Context, db record.DB, ids []int64) {
 	if err == nil {
 		t.Fatal("missing application diagnostics")
 	}
-	for _, want := range []string{"[view-database]", "[discarded-relation]", "[query-in-loop]", "[transaction-escape]"} {
+	for _, want := range []string{"SQL call Raw", "[view-database]", "[discarded-relation]", "[query-in-loop]", "[transaction-escape]"} {
 		if strings.Count(err.Error(), want) != 1 {
 			t.Errorf("want exactly one %s in %v", want, err)
 		}
@@ -160,7 +162,11 @@ func list(ctx context.Context, db record.DB, ids []int64) {
 func TestLintDomain(t *testing.T) {
 	c := cli{dir: t.TempDir()}
 	for path, src := range map[string]string{
-		"grail.json": `{"records":[{"package":"billing","output":"billing/records.gen.go"}]}`,
+		"grail.json": `{"records":[{"package":"billing","output":"billing/records.gen.go"},{"package":"main","output":"cmd/demo/queries.gen.go","tables":[]}]}`,
+		"cmd/demo/main.go": `package main
+ import "net/http"
+ func serve(w http.ResponseWriter){}
+ func main(){}`,
 		"billing/pay.go": `package billing
 import (
  h "net/http"
@@ -175,6 +181,9 @@ func notify(client *h.Client) {}`,
 		if err := os.WriteFile(c.path(path), []byte(src), 0600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if err := c.run(t.Context(), []string{"lint", "cmd/demo/main.go"}); err != nil {
+		t.Fatal(err)
 	}
 	err := c.run(t.Context(), []string{"lint", "billing/pay.go"})
 	if err == nil || strings.Count(err.Error(), "[domain-dependency]") != 2 {
@@ -346,5 +355,17 @@ func unrelatedChannel() (Channel,error) {return Channel{},nil}`,
 		!strings.Contains(err.Error(), "web/channels/room_channel.go") ||
 		!strings.Contains(err.Error(), "typing_notifications_channel.go") {
 		t.Fatalf("expected misplaced room and typing channel errors, got %v", err)
+	}
+}
+
+func TestLintBrokenPackage(t *testing.T) {
+	root := t.TempDir()
+	for file, data := range map[string]string{"go.mod": "module example.org/app\n", "broken.go": "package app\nvar x = missingName\n"} {
+		if err := os.WriteFile(filepath.Join(root, file), []byte(data), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := (cli{dir: root}).lint([]string{"."}, nil); err == nil || !strings.Contains(err.Error(), "missingName") {
+		t.Fatalf("missing type error: %v", err)
 	}
 }

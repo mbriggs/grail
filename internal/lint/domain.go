@@ -33,6 +33,8 @@ func (c *checker) domain() {
 			node = d.Type
 		case *ast.GenDecl:
 			node = d
+		default:
+			continue
 		}
 		ast.Inspect(node, func(n ast.Node) bool {
 			switch x := n.(type) {

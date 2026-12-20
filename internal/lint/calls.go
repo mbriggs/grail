@@ -57,28 +57,8 @@ func (c *checker) calls(view bool) {
 		if !c.operation(call, sel) {
 			return true
 		}
-		inLoop := false
-		helper := view
-		for i, parent := range slices.Backward(stack) {
-			switch n := parent.(type) {
-			case *ast.FuncDecl:
-				if n.Recv != nil && len(n.Recv.List) > 0 {
-					recv := n.Recv.List[0].Type
-					if ptr, ok := recv.(*ast.StarExpr); ok {
-						recv = ptr.X
-					}
-					if id, ok := recv.(*ast.Ident); ok && (strings.HasSuffix(id.Name, "Helper") || strings.HasSuffix(id.Name, "Helpers")) {
-						helper = true
-					}
-				}
-			case *ast.RangeStmt:
-				inLoop = inLoop || stack[i+1] == n.Body
-			case *ast.ForStmt:
-				// Open-ended retry and polling loops do not iterate a collection.
-				inLoop = inLoop || n.Cond != nil && stack[i+1] == n.Body
-			}
-		}
-		if helper {
+		inLoop, helper := callScope(stack)
+		if view || helper {
 			c.report(sel.Sel.Pos(), "[view-database] load data before rendering instead of calling "+name+" in a view helper")
 		}
 		if inLoop && readOperation(name) && !c.perKeyRead(sel) {
@@ -86,6 +66,34 @@ func (c *checker) calls(view bool) {
 		}
 		return true
 	})
+}
+
+func callScope(stack []ast.Node) (inLoop, helper bool) {
+
+	for i, parent := range slices.Backward(stack) {
+		switch n := parent.(type) {
+		case *ast.FuncDecl:
+			helper = helper || helperReceiver(n)
+		case *ast.RangeStmt:
+			inLoop = inLoop || stack[i+1] == n.Body
+		case *ast.ForStmt:
+			// Open-ended retry and polling loops do not iterate a collection.
+			inLoop = inLoop || n.Cond != nil && stack[i+1] == n.Body
+		}
+	}
+	return inLoop, helper
+}
+
+func helperReceiver(n *ast.FuncDecl) bool {
+	if n.Recv == nil || len(n.Recv.List) == 0 {
+		return false
+	}
+	recv := n.Recv.List[0].Type
+	if ptr, ok := recv.(*ast.StarExpr); ok {
+		recv = ptr.X
+	}
+	id, ok := recv.(*ast.Ident)
+	return ok && (strings.HasSuffix(id.Name, "Helper") || strings.HasSuffix(id.Name, "Helpers"))
 }
 
 // A deliberate per-key read needs a reason directly above the call.

@@ -1,45 +1,17 @@
 package testcases
 
 import (
+	"fmt"
+	"github.com/mbriggs/grail/internal/lint"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
+
 	"strings"
 	"testing"
 )
-
-// Controllers may compose typed relations and own transactions. Keep SQL
-// text and driver calls in domain code, including in direct HTTP handlers.
-var sqlText = regexp.MustCompile(`(?is)^\s*(select\s+.+\s+from|insert\s+into|update\s+\S+\s+set|delete\s+from|with\s+\S+\s+as|(create|alter|drop)\s+(table|index|view))\b`)
-
-func directSQL(n ast.Node) bool {
-	switch x := n.(type) {
-	case *ast.BasicLit:
-		if x.Kind == token.STRING {
-			s, _ := strconv.Unquote(x.Value)
-			return sqlText.MatchString(s)
-		}
-	case *ast.CallExpr:
-		fn := ast.Unparen(x.Fun)
-		switch indexed := fn.(type) {
-		case *ast.IndexExpr:
-			fn = indexed.X
-		case *ast.IndexListExpr:
-			fn = indexed.X
-		}
-		if sel, ok := fn.(*ast.SelectorExpr); ok {
-			switch sel.Sel.Name {
-			case "Query", "QueryContext", "QueryRow", "QueryRowContext", "Exec", "ExecContext", "Prepare", "PrepareContext", "Raw", "OnConflictSQL", "SendBatch", "CopyFrom":
-				return len(x.Args) > 0 // URL.Query(), Relation.Query() and Tokenizer.Raw() take no arguments.
-			}
-		}
-	}
-	return false
-}
 
 func httpHandler(fn *ast.FuncType) bool {
 	for n := range ast.Preorder(fn) {
@@ -52,18 +24,22 @@ func httpHandler(fn *ast.FuncType) bool {
 	return false
 }
 
-func checkControllerSQL(t *testing.T, path string) {
+func controllerProblems(t *testing.T, path string) []string {
 	set := token.NewFileSet()
 	f, err := parser.ParseFile(set, path, nil, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)
 	}
+	var problems []string
+	visitControllerSQL(f, func(pos token.Pos, msg string) {
+		problems = append(problems, fmt.Sprintf("%v: %s", set.Position(pos), msg))
+	})
+	return problems
+}
+
+func visitControllerSQL(f *ast.File, report func(token.Pos, string)) {
 	check := func(root ast.Node) {
-		for n := range ast.Preorder(root) {
-			if directSQL(n) {
-				t.Errorf("%v: move controller SQL to the domain", set.Position(n.Pos()))
-			}
-		}
+		lint.CheckSQL(root, report)
 	}
 	if f.Name.Name == "web" {
 		check(f)
@@ -95,7 +71,9 @@ func CheckControllers(t *testing.T, root string) {
 			return err
 		}
 		if !d.IsDir() && strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go") && !strings.HasSuffix(path, ".gen.go") {
-			checkControllerSQL(t, path)
+			for _, problem := range controllerProblems(t, path) {
+				t.Error(problem)
+			}
 		}
 		return nil
 	})

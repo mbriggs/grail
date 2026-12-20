@@ -24,8 +24,13 @@ func isController(t types.Type) bool {
 	return false
 }
 
+func controllerFile(filename string, misplaced bool) bool {
+	path := strings.ReplaceAll(filename, `\`, "/")
+	return misplaced || strings.Contains("/"+filepath.ToSlash(filepath.Clean(path)), "/web/controllers/")
+}
+
 func (c *checker) controllers(filename string, misplaced bool) {
-	if c.info == nil || !misplaced && !strings.Contains("/"+filepath.ToSlash(filepath.Clean(filename)), "/web/controllers/") {
+	if c.info == nil || !controllerFile(filename, misplaced) {
 		return
 	}
 	claimed := false
