@@ -2,7 +2,6 @@ package account
 
 import (
 	"context"
-	"math"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
@@ -54,9 +53,9 @@ func (c *ImportsController) Create(ctx context.Context) (web.Response, error) {
 			return busy, nil
 		}
 		defer release()
-		file, err = storage.SpoolUpload(r.Body, "export", "", math.MaxInt64)
+		file, err = storage.SpoolUpload(r.Body, "export", "", chat.MaxImportBytes)
 	} else {
-		header, ok := web.SingleFile(r, "import[export]", math.MaxInt64)
+		header, ok := web.SingleFile(r, "import[export]", chat.MaxImportBytes)
 		if !ok || header == nil {
 			return web.Head(400), nil
 		}

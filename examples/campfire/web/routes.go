@@ -2,7 +2,6 @@ package web
 
 import (
 	"database/sql"
-	"math"
 	"net/http"
 	"os"
 
@@ -101,7 +100,7 @@ func (r routes) browserForms(handler http.Handler) http.Handler {
 		handler = policy.Handler(handler)
 	}
 	// The action checks the administrator before reading the archive.
-	forms.StreamLimits = map[string]int64{"POST " + paths.ImportsPath: math.MaxInt64}
+	forms.StreamLimits = map[string]int64{"POST " + paths.ImportsPath: chat.MaxImportBytes}
 	return forms.Handler(r.uploads.Handler(handler))
 }
 

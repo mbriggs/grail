@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
@@ -13,6 +14,10 @@ import (
 )
 
 const importQueue sqlitejob.Queue[int64] = "campfire.import"
+
+// MaxImportBytes bounds archive storage and upload processing.
+const MaxImportBytes int64 = 256 << 20
+
 const stalledAfter = 10 * time.Minute
 
 func recentImports() sqlite.Relation[ImportRun] {
@@ -21,7 +26,7 @@ func recentImports() sqlite.Relation[ImportRun] {
 
 // RunningImport returns the administrator's redirect destination, or nil.
 func RunningImport(ctx context.Context, db sqlite.DB) (*ImportRun, error) {
-	r, err := recentImports().Where(ImportRuns.Status.In("pending", "processing")).Last(ctx, db)
+	r, err := recentImports().Where(ImportRuns.Status.In("pending", "processing").Or(ImportRuns.Failure.Eq("staging"))).Last(ctx, db)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -50,6 +55,10 @@ func ImportProgress(ctx context.Context, db sqlite.DB, id int64) (ImportRun, err
 func queueImport(ctx context.Context, db *sql.DB, actor int64, prepare func(*sqlite.Tx) (ImportRun, error)) (int64, error) {
 	var id int64
 	err := accounts.Administer(ctx, db, actor, func(tx *sqlite.Tx) error {
+		_, err := ImportRuns.Where(ImportRuns.Status.Eq("failed"), ImportRuns.UpdatedAt.Lt(time.Now().Add(-7*24*time.Hour).UnixMicro())).DeleteAll(ctx, tx)
+		if err != nil {
+			return err
+		}
 		current, err := RunningImport(ctx, tx)
 		if err != nil {
 			return err
@@ -72,16 +81,55 @@ func queueImport(ctx context.Context, db *sql.DB, actor int64, prepare func(*sql
 }
 
 func StartImport(ctx context.Context, db *sql.DB, actor int64, upload *storage.Upload) (int64, error) {
-	return queueImport(ctx, db, actor, func(tx *sqlite.Tx) (ImportRun, error) {
-		if upload == nil || upload.File == nil || upload.Size < 0 {
-			return ImportRun{}, ErrBody
-		}
-		r, err := ImportRuns.Create(ctx, tx, ImportRuns.CreatorID.Set(actor), ImportRuns.ByteSize.Set(upload.Size), ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()))
-		if err != nil {
-			return ImportRun{}, err
-		}
-		return r, storeParts(ctx, tx, r.ID, upload, upload.Size, writeImportPart)
+	if upload == nil || upload.File == nil || upload.Size < 0 || upload.Size > MaxImportBytes {
+		return 0, ErrBody
+	}
+	var created bool
+	id, err := queueImport(ctx, db, actor, func(tx *sqlite.Tx) (ImportRun, error) {
+		r, err := ImportRuns.Create(ctx, tx, ImportRuns.CreatorID.Set(actor), ImportRuns.Status.Set("failed"), ImportRuns.Failure.Set("staging"), ImportRuns.ByteSize.Set(upload.Size), ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()))
+		created = err == nil
+		return r, err
 	})
+	if err != nil || !created {
+		return id, err
+	}
+	cleanup := func(cause error) (int64, error) {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		_, cleanupErr := ImportRuns.Where(ImportRuns.ID.Eq(id)).DeleteAll(cleanupCtx, db)
+		return 0, errors.Join(cause, cleanupErr)
+	}
+	buf := make([]byte, min(upload.Size, partSize))
+	for off := int64(0); off < upload.Size; {
+		part := buf[:min(upload.Size-off, partSize)]
+		if n, err := upload.ReadAt(part, off); n != len(part) || err != nil && !errors.Is(err, io.EOF) {
+			if err == nil {
+				err = io.ErrUnexpectedEOF
+			}
+			return cleanup(err)
+		}
+		err := accounts.Administer(ctx, db, actor, func(tx *sqlite.Tx) error {
+			if err := writeImportPart(ctx, tx, id, off/partSize, part); err != nil {
+				return err
+			}
+			_, err := ImportRuns.Where(ImportRuns.ID.Eq(id)).UpdateAll(ctx, tx, ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()))
+			return err
+		})
+		if err != nil {
+			return cleanup(err)
+		}
+		off += int64(len(part))
+	}
+	err = accounts.Administer(ctx, db, actor, func(tx *sqlite.Tx) error {
+		if _, err := ImportRuns.Update(ctx, tx, id, ImportRuns.Status.Set("pending"), ImportRuns.Failure.Set("")); err != nil {
+			return err
+		}
+		return importQueue.Enqueue(ctx, tx, id)
+	})
+	if err != nil {
+		return cleanup(err)
+	}
+	return id, nil
 }
 
 func RetryImport(ctx context.Context, db *sql.DB, actor, id int64) (int64, error) {
@@ -89,6 +137,9 @@ func RetryImport(ctx context.Context, db *sql.DB, actor, id int64) (int64, error
 		r, err := ImportProgress(ctx, tx, id)
 		if err != nil || r.Failure == "" {
 			return r, err
+		}
+		if r.Failure == "staging" {
+			return ImportRun{}, ErrBody
 		}
 		r, err = ImportRuns.Update(ctx, tx, id, ImportRuns.Status.Set("pending"), ImportRuns.Failure.Set(""), ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()))
 		if err != nil {

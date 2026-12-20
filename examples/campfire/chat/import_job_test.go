@@ -52,7 +52,7 @@ func TestQueuedImport(t *testing.T) {
 	for range 2 {
 		go func() {
 			id, err := StartImport(ctx, db, 1, file)
-			if err == nil && id != 1 {
+			if err == nil && id != 2 {
 				err = errors.New("different import IDs")
 			}
 			done <- err
@@ -68,11 +68,11 @@ func TestQueuedImport(t *testing.T) {
 	if ok, err := poll(ctx); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	r, err := ImportProgress(ctx, db, 1)
+	r, err := ImportProgress(ctx, db, 2)
 	if err != nil || r.Status != "completed" || r.Source != "discord" || r.RoomsTotal != 2 || r.RoomsImported != 2 {
 		t.Fatal(r, err)
 	}
-	if _, err := RetryImport(ctx, db, 1, 1); err != nil {
+	if _, err := RetryImport(ctx, db, 1, 2); err != nil {
 		t.Fatal(err)
 	}
 	checkHistory(t, db, map[string]int{"import_parts": 0, "grail_jobs_pending": 0, "messages": 5, "avatars": 2})
@@ -360,5 +360,45 @@ func TestImportStorageFailure(t *testing.T) {
 			}
 			checkHistory(t, db, map[string]int{"import_runs WHERE status='completed'": 1, "messages": 1, "message_file_parts": 2, "import_parts": 0})
 		})
+	}
+}
+
+func TestIncompleteImportStageCleaned(t *testing.T) {
+	db := exportHistory(t, "discord").db
+	file := importArchive(t)
+	// A short source must not leave a runnable import or retained chunks.
+	file.Size += partSize
+	if _, err := StartImport(t.Context(), db, 1, file); err == nil {
+		t.Fatal("accepted truncated archive")
+	}
+	checkHistory(t, db, map[string]int{"import_runs": 0, "import_parts": 0, "grail_jobs_pending": 0})
+	file.Size -= partSize
+	if _, err := StartImport(t.Context(), db, 1, file); err != nil {
+		t.Fatal(err)
+	}
+	checkHistory(t, db, map[string]int{"import_runs": 1, "import_parts": 1, "grail_jobs_pending": 1})
+}
+
+func TestImportClaimWaitsForCompleteStage(t *testing.T) {
+	db := exportHistory(t, "discord").db
+	ctx := t.Context()
+	staged, err := ImportRuns.Create(ctx, db, ImportRuns.CreatorID.Set(1), ImportRuns.ByteSize.Set(3), ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()), ImportRuns.Status.Set("failed"), ImportRuns.Failure.Set("staging"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := staged.ID
+	run, err := claimImport(ctx, db, id, 1)
+	if err != nil || run.ID != 0 {
+		t.Fatalf("claimed incomplete stage: %#v %v", run, err)
+	}
+	if err := writeImportPart(ctx, db, id, 0, []byte("abc")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ImportRuns.Update(ctx, db, id, ImportRuns.Status.Set("pending"), ImportRuns.Failure.Set("")); err != nil {
+		t.Fatal(err)
+	}
+	run, err = claimImport(ctx, db, id, 1)
+	if err != nil || run.ID != id {
+		t.Fatalf("complete stage: %#v %v", run, err)
 	}
 }
