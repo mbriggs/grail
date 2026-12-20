@@ -14,7 +14,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/params"
-	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
@@ -257,7 +256,7 @@ func (a photoChanges) apply(ctx context.Context, tx *sqlite.Tx, edit photoEdit) 
 		n, err = q.Count(ctx, tx)
 	}
 	if err == nil && n != 1 {
-		return record.ErrStale
+		return sqlite.ErrStale
 	}
 	return err
 }
@@ -313,7 +312,7 @@ func (e photoEditor) savePhoto(w http.ResponseWriter, r *http.Request, edit phot
 		http.Redirect(w, r, "/products/"+strconv.FormatInt(id, 10)+"/photo", http.StatusSeeOther)
 	case err == nil:
 		http.Redirect(w, r, "/photos/"+link, http.StatusSeeOther)
-	case errors.Is(err, record.ErrStale):
+	case errors.Is(err, sqlite.ErrStale):
 		w.WriteHeader(409)
 	case errors.Is(err, fs.ErrNotExist):
 		w.WriteHeader(422)
@@ -337,7 +336,7 @@ func childID(raw []string) (int64, error) {
 	}
 	id, err := params.Scalar[int64](raw)
 	if err != nil || id < 1 {
-		return 0, record.ErrStale
+		return 0, sqlite.ErrStale
 	}
 	return id, nil
 }
@@ -354,7 +353,7 @@ func destroyValue(raw []string) (bool, error) {
 		remove, err = params.Checkbox(raw)
 	}
 	if err != nil {
-		return false, record.ErrStale
+		return false, sqlite.ErrStale
 	}
 	return remove, nil
 }

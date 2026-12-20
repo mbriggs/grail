@@ -11,6 +11,9 @@ import (
 // StoreFor shares mutation types across adapters and generated models.
 type StoreFor[T, D any] = core.StoreFor[T, D]
 type Row[T any] = core.Row[T]
+
+// BulkRow is the spelling shared with the SQLite adapter for a row of assignments.
+type BulkRow[T any] = core.Row[T]
 type Targets[T any] = core.Targets[T]
 type InsertOptions[T any] = core.InsertOptions[T]
 type UpsertOptions[T any] = core.UpsertOptions[T]

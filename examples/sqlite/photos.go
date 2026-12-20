@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
-	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/storage"
@@ -128,9 +127,9 @@ func attachPhoto(ctx context.Context, tx *sqlite.Tx, productID int64, photo Phot
 		photo.Filename = "photo"
 	}
 	f := inventory.ProductPhotos
-	rows, err := f.UpsertAll(ctx, tx, []record.Row[inventory.ProductPhoto]{
+	rows, err := f.UpsertAll(ctx, tx, []sqlite.BulkRow[inventory.ProductPhoto]{
 		{f.ProductID.Set(productID), f.BlobKey.Set(photo.key), f.AccessToken.Set(rand.Text()), f.Filename.Set(photo.Filename), f.Caption.Set(photo.Caption)},
-	}, record.UpsertOptions[inventory.ProductPhoto]{})
+	}, sqlite.UpsertOptions[inventory.ProductPhoto]{})
 	if err != nil {
 		return inventory.ProductPhoto{}, err
 	}

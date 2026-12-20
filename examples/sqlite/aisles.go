@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
-	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -31,16 +30,16 @@ func AssignAisles(ctx context.Context, db *sql.DB, warehouse inventory.Warehouse
 	}
 	defer tx.Rollback()
 	p := inventory.Placements
-	opts := record.UpsertOptions[inventory.Placement]{
+	opts := sqlite.UpsertOptions[inventory.Placement]{
 		CreateFrom:  inventory.Warehouses.Placements.For(&warehouse),
 		UniqueIndex: "product_at_warehouse",
-		UpdateOnly:  record.Targets[inventory.Placement]{p.Aisle},
+		UpdateOnly:  sqlite.Targets[inventory.Placement]{p.Aisle},
 	}
 	// Two shared warehouse parameters and two per placement.
 	for batch := range slices.Chunk(ids, (900-2)/2) {
-		rows := make([]record.Row[inventory.Placement], len(batch))
+		rows := make([]sqlite.BulkRow[inventory.Placement], len(batch))
 		for i, id := range batch {
-			rows[i] = record.Row[inventory.Placement]{p.ProductID.Set(id), p.Aisle.Set(strings.TrimSpace(aisles[id]))}
+			rows[i] = sqlite.BulkRow[inventory.Placement]{p.ProductID.Set(id), p.Aisle.Set(strings.TrimSpace(aisles[id]))}
 		}
 		stmt, err := inventory.Placements.BuildUpsert(rows, opts)
 		if err != nil {

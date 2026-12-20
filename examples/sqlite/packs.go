@@ -8,7 +8,6 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
-	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 )
@@ -55,7 +54,7 @@ func (r *packRow) bind() {
 func (page *locationPage) bindPacks(product inventory.Product, v url.Values, issues *model.Errors[inventory.Product]) error {
 	packs, err := packForms.Parse(packScope, product.Packs, v)
 	if err != nil {
-		return record.ErrStale
+		return sqlite.ErrStale
 	}
 	for _, child := range packs {
 		r := packRow{Child: child}
@@ -92,7 +91,7 @@ func (page locationPage) savePacks(ctx context.Context, tx *sqlite.Tx, product i
 			return false, err
 		}
 		if r.ID != 0 && r.change && n != 1 {
-			return false, record.ErrStale
+			return false, sqlite.ErrStale
 		}
 		changed = changed || r.change
 		if !r.Remove {

@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
-	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
@@ -62,7 +61,7 @@ func (g Gallery) UploadForm(secret []byte, authorize func(*http.Request, int64) 
 			return
 		}
 		if err := galleryRevision(r.Context(), e.DB, id, edit.Version); err != nil {
-			if errors.Is(err, record.ErrStale) {
+			if errors.Is(err, sqlite.ErrStale) {
 				http.NotFound(w, r)
 			} else {
 				web.Failure(w, r, err)
@@ -163,7 +162,7 @@ func galleryRevision(ctx context.Context, db sqlite.DB, id, version int64) error
 	p := inventory.Products
 	current, err := p.Where(p.ID.Eq(id), p.LockVersion.Eq(version)).Exists(ctx, db)
 	if err == nil && !current {
-		return record.ErrStale
+		return sqlite.ErrStale
 	}
 	return err
 }

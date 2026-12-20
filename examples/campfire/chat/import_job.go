@@ -11,7 +11,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/imports"
 	"github.com/mbriggs/grail/job"
-	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 )
@@ -73,7 +72,7 @@ func (r ImportRun) process(ctx context.Context, db *sql.DB, limit AttachmentLimi
 	return (history{db: db, creator: r.CreatorID, plan: plan, limit: int64(limit), claim: &r}).run(ctx)
 }
 
-func (r ImportRun) progress(ctx context.Context, db sqlite.Execer, fields ...record.Assignment[ImportRun]) error {
+func (r ImportRun) progress(ctx context.Context, db sqlite.Execer, fields ...sqlite.Assignment[ImportRun]) error {
 	now := time.Now()
 	owned := ImportRuns.Where(ImportRuns.ID.Eq(r.ID), ImportRuns.Attempt.Eq(r.Attempt), ImportRuns.Status.Eq("processing"),
 		ImportRuns.UpdatedAt.Gte(now.Add(-stalledAfter).UnixMicro()))
@@ -88,7 +87,7 @@ func (r ImportRun) progress(ctx context.Context, db sqlite.Execer, fields ...rec
 // the number of retained cursors independent of the number of imports.
 const ImportTopic = "imports"
 
-func (r ImportRun) publish(ctx context.Context, tx *sqlite.Tx, fields ...record.Assignment[ImportRun]) error {
+func (r ImportRun) publish(ctx context.Context, tx *sqlite.Tx, fields ...sqlite.Assignment[ImportRun]) error {
 	if err := r.progress(ctx, tx, fields...); err != nil {
 		return err
 	}

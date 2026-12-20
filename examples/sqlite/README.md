@@ -32,7 +32,7 @@ the database. Put the proposed name and count in ProductInput. This keeps
 the original count available for stock notifications. The operation rejects
 drafts, untracked values and rows with pending edits. Generated Save matches
 the original key and lock version even if a caller changes either public field.
-A successful change increments the version. Stale writes return `record.ErrStale`.
+A successful change increments the version. Stale writes return `sqlite.ErrStale`.
 Keep the row's original version when editing from a [printer snapshot](snapshot_test.go).
 Re-reading the current row before applying an old edit loses that protection.
 
@@ -1145,7 +1145,7 @@ Use `gallery.Figure(photo, caption)` to insert a figure. Pass the saved
 `product.Gallery` to `gallery.Edit(ctx, ...)` for the editor and
 `gallery.Render(ctx, ...)` for readers. Never expose the raw column.
 Both paths exclude hidden attachments. A stale save returns
-`record.ErrStale`. Reload before retrying.
+`sqlite.ErrStale`. Reload before retrying.
 
 Use a separate `div` for each group of figures. The document can hold
 32 figures in total, including repeats. Surround groups with prose or

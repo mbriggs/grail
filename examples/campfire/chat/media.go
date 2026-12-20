@@ -10,7 +10,6 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
-	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage/media"
@@ -132,7 +131,7 @@ func repairImage(ctx context.Context, src *io.SectionReader, f *MessageFile) ([]
 // previews without dimensions. Database errors stop the resumable scan.
 func RepairPreviews(ctx context.Context, db *sql.DB) (repaired, skipped int64, err error) {
 	missing := MessageFiles.Where(MessageFiles.Preview.IsNull(), MessageFiles.MediaType.Glob("image/*"), MessageFiles.ByteSize.Lte(previewLimit))
-	err = missing.FindEach(ctx, db, record.BatchOptions[MessageFile]{Size: 100}, func(f *MessageFile) error {
+	err = missing.FindEach(ctx, db, sqlite.BatchOptions[MessageFile]{Size: 100}, func(f *MessageFile) error {
 		src := originalParts(ctx, db, f.MessageID, f.ByteSize, f.FileID)
 		preview, err := repairImage(ctx, src, f)
 		if errors.Is(err, sql.ErrNoRows) || errors.Is(err, io.ErrUnexpectedEOF) || err == nil && preview == nil {
@@ -155,7 +154,7 @@ func RepairPreviews(ctx context.Context, db *sql.DB) (repaired, skipped int64, e
 	// Read one existing PNG at a time. Some originals no longer decode
 	// and a video poster does not need a second FFmpeg run.
 	unmeasured := MessageFiles.Where(MessageFiles.Preview.IsNotNull(), MessageFiles.PreviewWidth.Eq(0))
-	err = unmeasured.FindEach(ctx, db, record.BatchOptions[MessageFile]{Size: 1}, func(f *MessageFile) error {
+	err = unmeasured.FindEach(ctx, db, sqlite.BatchOptions[MessageFile]{Size: 1}, func(f *MessageFile) error {
 		width, height := previewDimensions(*f.Preview)
 		if width == 0 {
 			skipped++

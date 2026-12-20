@@ -15,7 +15,6 @@ import (
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
-	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -89,7 +88,7 @@ func (s Stock) Adjust(ctx context.Context, db sqlite.DB, id, delta int64) (inven
 	}
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (inventory.Product, error) {
 		p := inventory.Products
-		updated, err := inventory.Products.UpdateCounters(ctx, tx, id, record.Add(p.InventoryCount, delta), record.Touch(p.UpdatedAt))
+		updated, err := inventory.Products.UpdateCounters(ctx, tx, id, sqlite.Add(p.InventoryCount, delta), sqlite.Touch(p.UpdatedAt))
 		if err != nil {
 			return inventory.Product{}, err
 		}
@@ -120,7 +119,7 @@ func (s Stock) publish(ctx context.Context, tx *sqlite.Tx, updated inventory.Pro
 // ReprintLabels snapshots the selected products in staff selection order.
 // Duplicate IDs print once. A missing product rejects the whole run.
 func ReprintLabels(ctx context.Context, tx *sqlite.Tx, ids []int64, opts sqlitejob.Options) error {
-	keys := make([]record.Key[inventory.Product], len(ids))
+	keys := make([]sqlite.Key[inventory.Product], len(ids))
 	for i, id := range ids {
 		keys[i] = inventory.Products.Key(id)
 	}

@@ -7,7 +7,6 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
-	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 )
@@ -33,7 +32,7 @@ func (r *packRow) bindBarcodes(all *model.Errors[inventory.Product]) error {
 	prefix, rows := r.Nested("barcodes_attributes")
 	codes, err := barcodeForms.Bind(prefix, r.Original.Barcodes, rows, r.Remove)
 	if err != nil {
-		return record.ErrStale
+		return sqlite.ErrStale
 	}
 	for _, child := range codes {
 		b := barcodeRow{Child: child}
@@ -73,7 +72,7 @@ func (r packRow) saveBarcodes(ctx context.Context, tx *sqlite.Tx, pack inventory
 			return false, err
 		}
 		if row.ID != 0 && n != 1 {
-			return false, record.ErrStale
+			return false, sqlite.ErrStale
 		}
 		changed = true
 	}

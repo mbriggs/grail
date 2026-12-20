@@ -9,7 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
-	record "github.com/mbriggs/grail/record/core"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // LabelSheet prints labels in the requested order. Repeat a product ID for
@@ -33,7 +33,7 @@ func labelSheet(shop *sql.DB, labels cache.Store, keys *cache.Keyring) http.Hand
 			return
 		}
 		order := make([]string, len(raw))
-		requested := make([]record.Key[inventory.Product], len(raw))
+		requested := make([]sqlite.Key[inventory.Product], len(raw))
 		for i, s := range raw {
 			id, err := strconv.ParseInt(s, 10, 64)
 			if err != nil || id < 1 {

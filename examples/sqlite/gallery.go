@@ -13,7 +13,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
-	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/signed"
@@ -55,7 +54,7 @@ var errGallery = errors.New("invalid product gallery")
 // Figure prepares a Trix figure for insertion in the editor.
 func (g Gallery) Figure(photo inventory.ProductPhoto, caption string) (string, error) {
 	if g.Visible == nil || !g.Visible(photo.ProductID) || photo.AccessToken == "" {
-		return "", record.ErrStale
+		return "", sqlite.ErrStale
 	}
 	token, err := g.References.SignURL(photo.AccessToken, time.Time{})
 	if err != nil {
@@ -337,7 +336,7 @@ func (g Gallery) Save(ctx context.Context, id, version int64, source string) err
 		keep := make([]string, 0, len(rows))
 		for _, row := range rows {
 			if row.AccessToken == "" {
-				return inventory.Product{}, record.ErrStale
+				return inventory.Product{}, sqlite.ErrStale
 			}
 			keep = append(keep, row.AccessToken)
 		}

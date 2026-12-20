@@ -15,7 +15,6 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
-	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 
 	"github.com/mbriggs/grail/web"
@@ -116,7 +115,7 @@ func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 			}
 			http.Redirect(w, r, r.URL.Path, 303)
 			return
-		case errors.Is(err, record.ErrStale):
+		case errors.Is(err, sqlite.ErrStale):
 			http.Error(w, "Stock, locations or packs changed. Reload before editing.", 409)
 			return
 		case errors.As(err, &issues):
@@ -193,24 +192,24 @@ func (page *locationPage) bind(product inventory.Product, r *http.Request) error
 	if values != nil {
 		version, err := params.Scalar[int64](values["product[lock_version]"])
 		if err != nil || version != page.Version {
-			return record.ErrStale
+			return sqlite.ErrStale
 		}
 	}
 	spec := params.Indexed{IssueName: "placements", Limit: len(page.Rows), Fields: []string{"original", "aisle", "id", "_destroy"}}
 	rows, err := spec.Parse("product[placements_attributes]", values)
 	if err != nil {
-		return record.ErrStale
+		return sqlite.ErrStale
 	}
 	slots, err := params.MatchIndexed(rows, "original", page.Rows, func(row locationRow) string { return row.Original })
 	if err != nil {
-		return record.ErrStale
+		return sqlite.ErrStale
 	}
 	var all model.Errors[inventory.Product]
 	all.Import("", page.Form.Issues...)
 	for i, slot := range slots {
 		row := &page.Rows[i]
 		if slot != nil && !row.matches(slot.Values) {
-			return record.ErrStale
+			return sqlite.ErrStale
 		}
 		if !row.bind(slot.Scoped(row.Scope)) {
 			all.Import(slot.IssuePath(), row.Form.Issues...)
@@ -275,7 +274,7 @@ func (s Stock) saveLocations(ctx context.Context, tx *sqlite.Tx, product invento
 			return err
 		}
 		if row.Existing && n != 1 {
-			return record.ErrStale
+			return sqlite.ErrStale
 		}
 	}
 	packsChanged, err := page.savePacks(ctx, tx, product)
