@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -14,7 +15,7 @@ import (
 	"strings"
 )
 
-func (c cli) authentication(dir string, args []string) error {
+func (c cli) authentication(ctx context.Context, dir string, args []string) error {
 	lite := slices.Equal(args, []string{"--sqlite"})
 	if len(args) > 0 && !lite {
 		return errors.New("usage: grail generate authentication [--sqlite]")
@@ -47,12 +48,15 @@ func (c cli) authentication(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	return c.publishAuthentication(r, dir, path, routes, lite)
+	return c.publishAuthentication(ctx, r, dir, path, routes)
 }
-func (c cli) publishAuthentication(r resource, dir, path string, routes []byte, lite bool) error {
+
+func (c cli) publishAuthentication(ctx context.Context, r resource, dir, path string, routes []byte) error {
 	dialect := postgresDDL
-	if lite {
+	packages := []string{"job"}
+	if r.SQLite {
 		dialect = sqliteDDL
+		packages = []string{"--sqlite", "job"}
 	}
 	up := fmt.Sprintf(`CREATE TABLE users (
     id %[1]s,
@@ -83,10 +87,26 @@ CREATE INDEX sessions_user ON sessions(user_id);`, dialect.id, dialect.reference
 		"web/views/session/new.html.grail":                          "sign_in.html",
 		"web/views/session/show.html.grail":                         "account.html",
 	}
-	if err := c.publishResource(r, plans, dir, "create_authentication", up, "DROP TABLE sessions;\nDROP TABLE users;", path, routes); err != nil {
+	jobs, err := copyMigrations(dir, packages)
+	if err == nil {
+		update := scaffoldUpdate{path: path, routes: routes, tidy: func() error {
+			return c.tidyModule(ctx, c.path("."))
+		}}
+		err = c.publishResource(r, plans, dir, "create_authentication", up, "DROP TABLE sessions;\nDROP TABLE users;", update)
+	}
+	if err != nil {
+		// Copy returns only files created by this invocation, even on failure.
+		for _, file := range jobs {
+			err = errors.Join(err, os.Remove(file))
+		}
 		return err
 	}
-	fmt.Println("Run bin/grail g install job, bin/grail db:prepare and go mod tidy. Set RESET_KEY to enable password resets. Sign-in is now required on existing and new controllers embedding ApplicationController. Use controller Filters to exempt public actions. Direct HTTP handlers keep their own policy.")
+	for _, file := range jobs {
+		fmt.Println(file)
+	}
+	fmt.Println("Sign-in is now required on existing and new controllers embedding ApplicationController. Use controller Filters to exempt public actions. Direct HTTP handlers keep their own policy.")
+	fmt.Println("Run bin/grail db:prepare, then go run ./cmd/create-user seller@example.org and bin/grail server.")
+	fmt.Println("Sign in at /session/new. Set RESET_KEY to enable password resets.")
 	return nil
 }
 

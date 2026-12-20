@@ -38,9 +38,6 @@ func generate(dir string, args []string) error {
 }
 
 func (c cli) generate(dir string, args []string) error {
-	if len(args) > 0 && args[0] == "authentication" {
-		return c.authentication(dir, args[1:])
-	}
 	if len(args) > 0 && args[0] == "copy" {
 		if len(args) != 3 {
 			return fmt.Errorf("usage: grail generate copy SCOPE SOURCE")
@@ -97,11 +94,19 @@ func (c cli) generateMigration(dir string, args []string) error {
 }
 
 func installMigrations(dir string, args []string) error {
+	paths, err := copyMigrations(dir, args)
+	for _, path := range paths {
+		fmt.Println(path)
+	}
+	return err
+}
+
+func copyMigrations(dir string, args []string) ([]string, error) {
 	capture := deliveries.Migrations()
 	packages := map[string]fs.FS{"job": job.Migrations(), "mailbox": mailbox.Migrations(), "cache": cache.Migrations(), "cable": cable.Migrations()}
 	if args[0] == "--sqlite" {
 		if len(args) < 2 {
-			return fmt.Errorf("missing SQLite package")
+			return nil, fmt.Errorf("missing SQLite package")
 		}
 		capture = deliveries.SQLiteMigrations()
 		packages = map[string]fs.FS{"job": sqlitejob.Migrations(), "mailbox": mailbox.SQLiteMigrations(), "cable": cable.SQLiteMigrations(), "cache": cache.SQLiteMigrations()}
@@ -110,7 +115,7 @@ func installMigrations(dir string, args []string) error {
 	var selected []migrate.Package
 	for _, pkg := range args {
 		if packages[pkg] == nil {
-			return fmt.Errorf("unknown migration package %q", pkg)
+			return nil, fmt.Errorf("unknown migration package %q", pkg)
 		}
 		selected = append(selected, migrate.Package{Scope: pkg, Source: packages[pkg]})
 		if pkg == "job" {
@@ -118,11 +123,7 @@ func installMigrations(dir string, args []string) error {
 			selected = append(selected, migrate.Package{Scope: pkg, Source: capture})
 		}
 	}
-	paths, err := migrate.CopyPackages(dir, selected...)
-	for _, path := range paths {
-		fmt.Println(path)
-	}
-	return err
+	return migrate.CopyPackages(dir, selected...)
 }
 
 func migrationSQL(name string, fields []string) (string, string, error) {

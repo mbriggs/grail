@@ -10,14 +10,12 @@ Start with a [generated shop](../README.md#scaffold-a-web-app) using
 module path `example.com/shop` and the default `domain` package. If your
 module differs, replace `example.com/shop` in the application imports
 below with the output of `go list -m`. From the shop root,
-install authentication and jobs once. Omit the install step if you have
-already installed the job migrations.
+generate authentication once. The generator installs any missing job
+migrations and updates the app's Go module.
 
 ```sh
 bin/grail g authentication
-bin/grail g install job
 bin/grail db:prepare
-go mod tidy
 ```
 
 In development, `db:prepare` refreshes generated records. If you run

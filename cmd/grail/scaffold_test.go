@@ -177,7 +177,7 @@ func TestScaffoldWriteConflict(t *testing.T) {
 		if collide == "model" {
 			files["occupied.go"] = nil // Another writer won after preflight.
 		}
-		if err := writeScaffold(root, "migration.sql", files, ".", nil, nil); err == nil {
+		if err := writeScaffold(root, "migration.sql", files, scaffoldUpdate{path: "."}); err == nil {
 			t.Fatalf("expected %s conflict", collide)
 		}
 		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {

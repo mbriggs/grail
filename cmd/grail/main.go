@@ -145,7 +145,7 @@ func (c cli) command(ctx context.Context, args []string) error {
 	sqliteDefault := c.getenv("GRAIL_SQLITE_PATH")
 	dir := c.path("db/migrate")
 	if args[0] == "generate" || args[0] == "g" {
-		return c.generateCommand(dir, sqliteDefault, args[1:])
+		return c.generateCommand(ctx, dir, sqliteDefault, args[1:])
 	}
 	if strings.HasPrefix(args[0], "jobs:") {
 		if sqliteDefault != "" {
@@ -156,7 +156,7 @@ func (c cli) command(ctx context.Context, args []string) error {
 	return c.databaseCommand(ctx, args, sqliteDefault, dir)
 }
 
-func (c cli) generateCommand(dir, sqliteDefault string, args []string) error {
+func (c cli) generateCommand(ctx context.Context, dir, sqliteDefault string, args []string) error {
 	if slices.Contains(args, "--help") || slices.Contains(args, "-h") {
 		fmt.Println(usage)
 		return nil
@@ -164,8 +164,11 @@ func (c cli) generateCommand(dir, sqliteDefault string, args []string) error {
 	if sqliteDefault != "" && len(args) > 0 && (len(args) < 2 || args[1] != "--sqlite") {
 		switch args[0] {
 		case "model", "migration", "scaffold", "install", "authentication":
-			return c.generate(dir, append([]string{args[0], "--sqlite"}, args[1:]...))
+			args = append([]string{args[0], "--sqlite"}, args[1:]...)
 		}
+	}
+	if len(args) > 0 && args[0] == "authentication" {
+		return c.authentication(ctx, dir, args[1:])
 	}
 	return c.generate(dir, args)
 }

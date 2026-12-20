@@ -90,7 +90,7 @@ func TestRootedSourceUpdates(t *testing.T) {
 		t.Fatal(err)
 	}
 	files := map[string][]byte{"a.go": nil, "pages/b.go": nil}
-	if err := writeScaffold(tree, "migration.sql", files, "routes.go", nil, nil); err == nil {
+	if err := writeScaffold(tree, "migration.sql", files, scaffoldUpdate{path: "routes.go"}); err == nil {
 		t.Fatal("generated code outside the application")
 	}
 	for _, name := range []string{"migration.sql", "a.go", "routes.go"} {

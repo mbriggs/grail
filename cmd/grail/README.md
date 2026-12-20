@@ -203,15 +203,19 @@ In a fresh `grail new` app on either engine, run
 
 ```sh
 bin/grail generate authentication
-bin/grail generate install job
 bin/grail db:prepare
 if [ "${GRAIL_ENV:-development}" = test ]; then bin/grail db:generate; fi
 if [ -n "${GRAIL_APP_TEST_URL:-}" ]; then
     DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:prepare
 fi
-go mod tidy
 go test ./...
 ```
+
+The generator installs any missing job and email capture migrations. It
+runs `go mod tidy` in the application module before publishing the session
+filter and routes. If that command fails, fix the reported module error
+and rerun `bin/grail generate authentication`. Earlier job migrations stay
+in place.
 
 The generator adds users, sessions, a sign-in page at `/session/new` and
 an account page at `/session`. **Installing authentication requires sign-in
@@ -245,7 +249,6 @@ binds form tokens to the session cookie and adds the sign-in filter to
 `web/controllers/sessions_controller.go` and
 `web/controllers/password_resets_controller.go`. Edit these controllers and
 `domain/authentication.go` directly. Record regeneration leaves them alone.
-Run `go mod tidy` to include bcrypt in the app's module.
 
 From the application directory, create the first account with a password
 entered at the hidden prompt. Automation can supply one line on standard input.

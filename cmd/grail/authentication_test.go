@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -158,7 +160,7 @@ func (*ApplicationController) Label() string { return "shop" }
 			t.Fatal(err)
 		}
 		// Publishing routes to a directory fails after the controller update.
-		err := writeScaffold(root, "migration.sql", nil, ".", nil, edit)
+		err := writeScaffold(root, "migration.sql", nil, scaffoldUpdate{path: ".", filter: edit})
 		if err == nil || conflict != strings.Contains(err.Error(), "changed during generation") {
 			t.Fatal(conflict, err)
 		}
@@ -179,10 +181,10 @@ func (*ApplicationController) Label() string { return "shop" }
 func TestAuthenticationPublication(t *testing.T) {
 	for _, lite := range []bool{false, true} {
 		app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
-		if err := os.WriteFile(app.path("go.mod"), []byte("module example.org/shop\n"), 0600); err != nil {
+		root := sourceRoot(t, app.dir)
+		if err := writeGoMod(root, "example.org/shop", "../.."); err != nil {
 			t.Fatal(err)
 		}
-		root := sourceRoot(t, app.dir)
 		if err := writeSkeleton(root, resource{Module: "example.org/shop", SQLite: lite}); err != nil {
 			t.Fatal(err)
 		}
@@ -191,10 +193,30 @@ func TestAuthenticationPublication(t *testing.T) {
 			app.env["GRAIL_SQLITE_PATH"] = "app.db"
 			args = append(args, "--sqlite")
 		}
+		// Preserve preinstalled jobs in one app and start the other from scratch.
+		if lite {
+			if err := app.run(t.Context(), []string{"g", "install", "job"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		checkAuthTidyFailure(t, root, app, args)
 		if err := app.run(t.Context(), args); err != nil {
 			t.Fatal(err)
 		}
-		routes, err := os.ReadFile(app.path("web/routes.go"))
+		installed := jobCopies(t, root)
+		if len(installed) == 0 {
+			t.Fatal("no job migrations")
+		}
+		if err := app.run(t.Context(), []string{"g", "install", "job"}); err != nil {
+			t.Fatal(err)
+		}
+		if !maps.Equal(installed, jobCopies(t, root)) {
+			t.Fatal("authentication did not install all job migrations")
+		}
+		if mod, err := root.ReadFile("go.mod"); err != nil || !bytes.Contains(mod, []byte("golang.org/x/term ")) {
+			t.Fatal("missing create-user dependency", err)
+		}
+		routes, err := root.ReadFile("web/routes.go")
 		if err != nil || !bytes.Contains(routes, []byte("controllers.Authentication(")) {
 			t.Fatal(string(routes), err)
 		}
@@ -202,6 +224,45 @@ func TestAuthenticationPublication(t *testing.T) {
 		if err != nil || len(files) != 1 {
 			t.Fatal(files, err)
 		}
+	}
+}
+
+func jobCopies(t *testing.T, root *os.Root) map[string]string {
+	t.Helper()
+	paths, err := fs.Glob(root.FS(), "db/migrate/*.job.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := make(map[string]string, len(paths))
+	for _, path := range paths {
+		data, err := root.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[path] = string(data)
+	}
+	return files
+}
+
+func checkAuthTidyFailure(t *testing.T, root *os.Root, app cli, args []string) {
+	t.Helper()
+	before := jobCopies(t, root)
+	routes, err := root.ReadFile("web/routes.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.env["GOFLAGS"] = "-grail-invalid-tidy-option"
+	err = app.run(t.Context(), args)
+	delete(app.env, "GOFLAGS")
+	if err == nil || !strings.Contains(err.Error(), "go mod tidy") {
+		t.Fatalf("expected a module error, got %v", err)
+	}
+	if !maps.Equal(before, jobCopies(t, root)) {
+		t.Fatal("failed tidy changed job migrations")
+	}
+	after, err := root.ReadFile("web/routes.go")
+	if err != nil || !bytes.Equal(routes, after) {
+		t.Fatal("failed tidy changed routes", err)
 	}
 }
 

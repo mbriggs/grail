@@ -116,10 +116,9 @@ func exerciseShopLoop(t *testing.T, engine string, compact bool) {
 		runShop("g", "scaffold", "Review", "product:references", "body:text", "lock_version:integer")
 		runShop("g", "scaffold", "Offer", "sku:uuid:uniq", "amount:decimal:uniq", "lock_version:integer")
 		runShop("g", "authentication")
-		runShop("g", "install", "job")
 		runShop("db:prepare")
 		runShop("db:generate", "--check")
-		for _, cmd := range []*exec.Cmd{testcases.GoCommand(ctx, "mod", "tidy"), testcases.GoCommand(ctx, "test", "-count=1", "./...")} {
+		for _, cmd := range []*exec.Cmd{testcases.GoCommand(ctx, "mod", "tidy", "-diff"), testcases.GoCommand(ctx, "test", "-count=1", "./...")} {
 			cmd.Dir, cmd.Env = app.dir, app.environ()
 			if out, err := cmd.CombinedOutput(); err != nil {
 				t.Fatalf("compact shop: %v\n%s", err, out)

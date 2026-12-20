@@ -328,7 +328,11 @@ func TestNewApp(t *testing.T) {
 			if !bytes.Contains(notice, []byte("existing and new controllers embedding ApplicationController")) {
 				t.Fatal("missing access change warning", string(notice))
 			}
-			command(bin, "g", "install", "job")
+			for _, step := range []string{"bin/grail db:prepare", "go run ./cmd/create-user", "bin/grail server", "/session/new"} {
+				if !bytes.Contains(notice, []byte(step)) {
+					t.Fatalf("missing next step %q in %s", step, notice)
+				}
+			}
 			inApp("g", "scaffold", "Order", "number:string")
 			copySource("order_states", "../domain/order_states_test.go")
 			copySource("preferences", "../domain/preferences.go")

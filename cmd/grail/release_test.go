@@ -254,7 +254,7 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	// Repeat the public guide on the upgraded shop, which already has jobs.
 	run("bin/grail", "g", "authentication")
 	run("bin/grail", "db:prepare")
-	run("go", "mod", "tidy")
+	run("go", "mod", "tidy", "-diff")
 	checkShopBinaries(t, backend, run)
 	tests := installGuide(t, dir, backend)
 	checkVersion(secondRelease)

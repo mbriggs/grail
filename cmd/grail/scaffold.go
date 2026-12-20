@@ -169,10 +169,17 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 	if fresh {
 		plans["main.go"] = "main"
 	}
-	return c.publishResource(r, plans, dir, migration, up, down, routesPath, routes)
+	return c.publishResource(r, plans, dir, migration, up, down, scaffoldUpdate{path: routesPath, routes: routes})
 }
 
-func (c cli) publishResource(r resource, plans map[string]string, dir, migration, up, down, routesPath string, routes []byte) (result error) {
+type scaffoldUpdate struct {
+	filter *sourceEdit
+	tidy   func() error
+	path   string
+	routes []byte
+}
+
+func (c cli) publishResource(r resource, plans map[string]string, dir, migration, up, down string, update scaffoldUpdate) (result error) {
 	root, err := os.OpenRoot(c.path("."))
 	if err != nil {
 		return err
@@ -204,9 +211,8 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 		}
 		files[rel] = data
 	}
-	var filter *sourceEdit
 	if plans["web/controllers/sessions_controller.go"] != "" {
-		filter, err = addSessionFilter(root, applicationController, files)
+		update.filter, err = addSessionFilter(root, applicationController, files)
 		if err != nil {
 			return err
 		}
@@ -220,7 +226,7 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 		return err
 	}
 	migrationName := filepath.Join(migrationDir, filepath.Base(path))
-	return writeScaffold(root, migrationName, files, routesPath, routes, filter)
+	return writeScaffold(root, migrationName, files, update)
 }
 
 func (r resource) addRoute(src []byte) ([]byte, error) {
@@ -341,7 +347,7 @@ func (r resource) checkRouteDB(file *ast.File, fn *ast.FuncDecl) error {
 }
 
 // Publish the routes last. Only remove files this invocation created.
-func writeScaffold(root *os.Root, migration string, files map[string][]byte, routesPath string, routes []byte, filter *sourceEdit) (err error) {
+func writeScaffold(root *os.Root, migration string, files map[string][]byte, update scaffoldUpdate) (err error) {
 	created := []string{migration}
 	defer func() {
 		if err != nil {
@@ -364,12 +370,20 @@ func writeScaffold(root *os.Root, migration string, files map[string][]byte, rou
 			return err
 		}
 	}
+	// Tidy needs the new imports. Keep routes and the sign-in filter unpublished
+	// until the Go tool succeeds so failures can be retried safely.
+	if update.tidy != nil {
+		if err := update.tidy(); err != nil {
+			return err
+		}
+	}
+	filter := update.filter
 	if filter != nil {
 		if err := filter.replace(root, filter.before, filter.after); err != nil {
 			return err
 		}
 	}
-	if err := replaceFile(root, routesPath, routes, 0644); err != nil {
+	if err := replaceFile(root, update.path, update.routes, 0644); err != nil {
 		if filter != nil {
 			return errors.Join(err, filter.replace(root, filter.after, filter.before))
 		}
