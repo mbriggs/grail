@@ -64,14 +64,18 @@ func indexes(ctx context.Context, tx pgx.Tx, ids []uint32, tables map[uint32]*Ta
         coalesce(pg_get_expr(i.indpred,i.indrelid),''),pg_get_indexdef(c.oid),
         EXISTS (SELECT FROM generate_series(0,i.indnkeyatts-1) n
           LEFT JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[n]
+          JOIN pg_attribute ia ON ia.attrelid=i.indexrelid AND ia.attnum=n+1
+          JOIN pg_type it ON it.oid=ia.atttypid
           JOIN pg_opclass o ON o.oid=i.indclass[n]
-          WHERE NOT o.opcdefault OR i.indcollation[n]<>a.attcollation),
+          WHERE NOT o.opcdefault OR i.indcollation[n]<>coalesce(a.attcollation,it.typcollation)),
         EXISTS (SELECT FROM generate_series(0,i.indnkeyatts-1) n
           LEFT JOIN pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[n]
+          JOIN pg_attribute ia ON ia.attrelid=i.indexrelid AND ia.attnum=n+1
+          JOIN pg_type it ON it.oid=ia.atttypid
           JOIN pg_opclass o ON o.oid=i.indclass[n]
           LEFT JOIN pg_collation ic ON ic.oid=i.indcollation[n]
-          LEFT JOIN pg_collation ac ON ac.oid=a.attcollation
-          WHERE NOT o.opcdefault OR (i.indcollation[n]<>a.attcollation
+          LEFT JOIN pg_collation ac ON ac.oid=coalesce(a.attcollation,it.typcollation)
+          WHERE NOT o.opcdefault OR (i.indcollation[n]<>coalesce(a.attcollation,it.typcollation)
             AND NOT (ic.collisdeterministic AND ac.collisdeterministic))),
         coalesce(u.conname,''),NOT i.indimmediate,
         ARRAY(SELECT
