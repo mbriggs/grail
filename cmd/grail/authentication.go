@@ -35,7 +35,7 @@ func (c cli) authentication(dir string, args []string) error {
 		mux.HandleFunc("GET "+controllers.NewResetPath, resets.New)
 		mux.HandleFunc("POST "+controllers.ResetPath, resets.Create)
 		mux.HandleFunc("GET "+controllers.ResetMember+"/edit", resets.Edit)
-		mux.HandleFunc("PATCH "+controllers.ResetMember, resets.Update)
+		mux.HandleFunc("PATCH "+controllers.ResetPath, resets.Update)
 	}`)
 	if err != nil {
 		return err

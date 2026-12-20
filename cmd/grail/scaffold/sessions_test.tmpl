@@ -33,7 +33,7 @@ func TestSessions(t *testing.T){
  ctx:=t.Context()
  <%template "testDB" .%>
  <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to test sessions")}<%end%>
- for _,bad:=range [][2]string{{"invalid","secret phrase"},{"ada@example.org"," "},{"ada@example.org",strings.Repeat("x",73)}}{
+ for _,bad:=range [][2]string{{"invalid","secret phrase"},{"ada@example.org","x"},{"ada@example.org","elevenchars"},{"ada@example.org"," "},{"ada@example.org",strings.Repeat("x",73)}}{
  if _,err:=domain.CreateUser(ctx,db,bad[0],bad[1]);err==nil{t.Fatal("accepted invalid account")}
  }
  user,err:=domain.CreateUser(ctx,db," Ada@Example.org ","secret phrase")

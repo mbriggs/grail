@@ -168,11 +168,15 @@ func TestPasswordReset(t *testing.T) {
 	if form.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("missing referrer policy")
 	}
-	update := strings.TrimSuffix(path, "/edit")
+	resetToken := strings.TrimPrefix(strings.TrimSuffix(path, "/edit"), "/passwords/")
+	update := "/passwords"
+	if err := links.Check(ctx, db, resetToken); err != nil {
+		t.Fatalf("body reset token: %v", err)
+	}
 	if !strings.Contains(form.Body.String(), `action="`+update+`"`) {
 		t.Fatal("wrong password update action")
 	}
-	values := url.Values{"authenticity_token": {webtest.Token(t, form)}, "_method": {"PATCH"}, "password": {"changed password"}, "password_confirmation": {"wrong"}}
+	values := url.Values{"token": {resetToken}, "authenticity_token": {webtest.Token(t, form)}, "_method": {"PATCH"}, "password": {"changed password"}, "password_confirmation": {"wrong"}}
 	if strings.Contains(client.Post(update, values, 422).Body.String(), "changed password") {
 		t.Fatal("password leaked")
 	}

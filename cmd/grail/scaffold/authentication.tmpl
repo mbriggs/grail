@@ -32,7 +32,7 @@ func NormalizeEmail(raw string)(string,error){
 }
 
 func validPassword(password string)bool{
- return strings.TrimSpace(password)!=""&&len(password)<=72
+ return strings.TrimSpace(password)!=""&&utf8.RuneCountInString(password)>=12&&len(password)<=72
 }
 
 func CreateUser(ctx context.Context,db <%template "authDB" .%>,email,password string)(User,error){
