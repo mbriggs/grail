@@ -12,6 +12,7 @@ import (
 // Collection is an immutable query on a generated record.
 type Collection[T, D, E any] interface {
 	arel.Scope[*T]
+	definition() *Definition[T]
 	Join(arel.Join[*T]) Collection[T, D, E]
 	Where(...arel.Predicate[*T]) Collection[T, D, E]
 	CreateWith(...arel.Assignment[*T]) Collection[T, D, E]
@@ -63,10 +64,17 @@ type Reader[D, E any] interface {
 }
 
 type query[T, D, E any] struct {
-	stmt     arel.Select[*any]
-	reader   func(arel.Select[*any]) Reader[D, E]
-	dest     func(*T) []any
-	snapshot func(*T)
+	stmt   arel.Select[*any]
+	reader func(arel.Select[*any]) Reader[D, E]
+	def    *Definition[T]
+}
+
+func (q query[T, D, E]) definition() *Definition[T] { return q.def }
+
+// Describe retains the typed scanner and key readers when a caller needs
+// the adapter's full relation for a single collection.
+func Describe[T, D, E any](scope Collection[T, D, E]) *Definition[T] {
+	return scope.definition()
 }
 
 func (q query[T, D, E]) Scope() arel.Plan[*T] { return arel.Plan[*T](q.stmt) }
@@ -129,14 +137,14 @@ func (q query[T, D, E]) All(ctx context.Context, db D) ([]T, error) {
 	err := q.reader(q.stmt).Scan(ctx, db, func() []any {
 		var row T
 		rows = append(rows, row)
-		return q.dest(&rows[len(rows)-1])
+		return q.def.Dest(&rows[len(rows)-1])
 	})
 	if err != nil {
 		return nil, err
 	}
-	if q.snapshot != nil {
+	if q.def.Snapshot != nil {
 		for i := range rows {
-			q.snapshot(&rows[i])
+			q.def.Snapshot(&rows[i])
 		}
 	}
 	return rows, nil

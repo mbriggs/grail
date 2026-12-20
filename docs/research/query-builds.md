@@ -62,6 +62,14 @@ recordgen tests exercise the extra operations separately.
 | PostgreSQL | 7.497 s, 2112 MB | 1.327, 1.374, 1.320, 1.367, 1.318 | 1.327 s | 394 MB |
 | SQLite | 7.240 s, 1966 MB | 1.136, 1.141, 1.148, 1.153, 1.143 | 1.143 s | 354 MB |
 
+`record.RelationOf(scope)` and `sqlite.RelationOf(scope)` let callers
+use the advanced finders on one model. The first five edits with this
+change ran alongside several test suites. PostgreSQL took 2.490 s median
+and 401 MB peak. SQLite took 2.603 s and 364 MB. Both missed the time
+budget. The one-minute load average was 26 during the SQLite run. The
+fixture has no set-returning functions and does not call `RelationOf`.
+The generated tests check those APIs separately.
+
 ### Runtime cost
 
 The 100-row benchmark uses the same sort order, nullable data, schema

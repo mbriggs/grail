@@ -13,7 +13,12 @@ func (g *generator) batchSchema(t schema.Table, model string) {
 	g.imports["github.com/mbriggs/grail/record"] = true
 	fmt.Fprintf(&g.body, "var batches%s = record.BatchSchema[%s]{Keys:[]record.BatchKey{\n", model, model)
 	g.batchKeys(t)
-	fmt.Fprintf(&g.body, "},Columns:map[string]func(*%s)any{\n", model)
+	g.batchReaders(t, model, "Columns")
+	fmt.Fprintln(&g.body, "}")
+}
+
+func (g *generator) batchReaders(t schema.Table, model, field string) {
+	fmt.Fprintf(&g.body, "},%s:map[string]func(*%s)any{\n", field, model)
 	var identity []schema.Column
 	for _, c := range t.Columns {
 		native := g.backend.column(c)
@@ -31,7 +36,7 @@ func (g *generator) batchSchema(t schema.Table, model string) {
 			g.batchColumn(model, c)
 		}
 	}
-	fmt.Fprintln(&g.body, "}}")
+	fmt.Fprint(&g.body, "}")
 }
 
 // An exclusion can survive a change to the source row, just as a batch

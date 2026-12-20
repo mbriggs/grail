@@ -20,13 +20,14 @@ type Definition[T any] struct {
 	Snapshot        func(*T)
 	BatchKeys       []batch.Key
 	Cursors         map[string]func(*T) any
+	IdentityColumns map[string]func(*T) any
 	BinaryEquality  map[string]string
 	Indexes         []core.UniqueIndex
 	Versioned, View bool
 }
 
-func Batches(d Definition[any]) *batch.Schema[any] {
-	return &batch.Schema[any]{Keys: d.BatchKeys, Columns: d.Cursors}
+func Batches[T any](d Definition[T]) *batch.Schema[T] {
+	return &batch.Schema[T]{Keys: d.BatchKeys, Columns: d.Cursors, IdentityColumns: d.IdentityColumns}
 }
 
 // Erase keeps the concrete row type at the scan and snapshot boundary.
@@ -80,7 +81,7 @@ type Engine[D, E any] struct {
 }
 
 func New[T, D, E any](def Definition[T], engine Engine[D, E]) Store[T, D, E] {
-	return Store[T, D, E]{query[T, D, E]{engine.stmt, engine.reader, def.Dest, def.Snapshot}, engine.store}
+	return Store[T, D, E]{query[T, D, E]{engine.stmt, engine.reader, &def}, engine.store}
 }
 
 func Connect[D, E any](def Definition[any], stmt arel.Select[*any], reader func(arel.Select[*any]) Reader[D, E], store core.StoreFor[any, D]) Engine[D, E] {

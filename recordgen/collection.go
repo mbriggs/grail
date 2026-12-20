@@ -71,7 +71,7 @@ func (g *generator) collection(t schema.Table, model, name, fields, values strin
 		}
 	}
 	if len(t.Functions) != 0 {
-		fmt.Fprintf(&g.body, "BatchKeys:batches%[1]s.Keys,Cursors:batches%[1]s.Columns,\n", model)
+		fmt.Fprintf(&g.body, "BatchKeys:batches%[1]s.Keys,Cursors:batches%[1]s.Columns,IdentityColumns:batches%[1]s.IdentityColumns,\n", model)
 	} else {
 		g.collectionCursors(t, model)
 	}
@@ -89,20 +89,14 @@ func (g *generator) collection(t schema.Table, model, name, fields, values strin
 	return g.keyedWrites(t, model, policy)
 }
 
-// Cursor reads are useful only when the table has an unconditional unique
-// key. Compact collections do not use the separate exclusion identity map.
+// Only a table with an unconditional unique key can use cursor readers.
 func (g *generator) collectionCursors(t schema.Table, model string) {
 	fmt.Fprintln(&g.body, "BatchKeys:[]record.BatchKey{")
 	g.batchKeys(t)
-	fmt.Fprintln(&g.body, "},")
 	if len(t.PrimaryKey) == 0 && !slices.ContainsFunc(t.Indexes, batchIndex) {
+		fmt.Fprintln(&g.body, "},")
 		return
 	}
-	fmt.Fprintf(&g.body, "Cursors:map[string]func(*%s)any{\n", model)
-	for _, c := range t.Columns {
-		if !c.Nullable && !c.Array && g.backend.column(c).cursor {
-			g.batchColumn(model, c)
-		}
-	}
-	fmt.Fprintln(&g.body, "},")
+	g.batchReaders(t, model, "Cursors")
+	fmt.Fprintln(&g.body, ",")
 }

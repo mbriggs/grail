@@ -24,18 +24,31 @@ func NewTable[T any](def Definition[T]) Table[T] {
 	return collection.New(def, connectTable(collection.Erase(def)))
 }
 
+// RelationOf opens the full relation API for a compact collection. It
+// preserves the current scope, schema order, revision and batch keys.
+func RelationOf[T any](scope Collection[T]) Relation[T] {
+	def := collection.Describe(scope)
+	rel := Relation[T]{query: arel.Query(scope)}
+	return tableRelation(rel, *def)
+}
+
+func tableRelation[T any](rel Relation[T], def Definition[T]) Relation[T] {
+	rel = rel.WithBatchSchema(collection.Batches(def)).WithSnapshot(def.Snapshot)
+	rel.decode = func(row pgx.CollectableRow) (T, error) {
+		var dst T
+		err := row.Scan(def.Dest(&dst)...)
+		return dst, err
+	}
+	return rel
+}
+
 func connectTable(def Definition[any]) collection.Engine[DB, Execer] {
 	columns := Columns[any](def.Columns...)
 	rel := From[any](def.Schema, def.Name)
 	if def.View {
 		rel = FromView[any](def.Schema, def.Name)
 	}
-	rel = ProjectRecord(rel, columns).WithBatchSchema(collection.Batches(def)).WithSnapshot(def.Snapshot)
-	rel.decode = func(row pgx.CollectableRow) (any, error) {
-		var dst any
-		err := row.Scan(def.Dest(&dst)...)
-		return dst, err
-	}
+	rel = tableRelation(ProjectRecord(rel, columns), def)
 	store := storeWithDecoder(def.Schema, def.Name, def.Keys, def.Writable, def.Timestamps, rel.decode, columns).WithSnapshot(def.Snapshot)
 	return collection.Connect(def, rel.Query(), func(q arel.Select[*any]) collection.Reader[DB, Execer] {
 		r := rel

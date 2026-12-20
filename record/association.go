@@ -28,27 +28,28 @@ func NewAssociation[T, R any](name string, target Relation[R], columns []string,
 			q := target
 			q.query, q.loading = query, loading
 			return q
-		}, Batch: fetchBatch[R],
+		}, Batch: target.fetchBatch,
 	}, columns, key, assign)
 }
 
-func fetchBatch[R any](ctx context.Context, db DB, q arel.Select[*R], source string, columns []string, batch [][]arel.Argument, emit func(int, R)) error {
+func (target Relation[R]) fetchBatch(ctx context.Context, db DB, q arel.Select[*R], source string, columns []string, batch [][]arel.Argument, emit func(int, R)) error {
 	text, args, err := q.MatchKeysFor(arel.PostgreSQL, source, columns, batch)
 	if err != nil {
 		return err
 	}
-	return scanIndexed(ctx, db, text, args, emit)
+	return target.scanIndexed(ctx, db, text, args, emit)
 }
 
-func scanIndexed[R any](ctx context.Context, db DB, text string, args []any, emit func(int, R)) error {
+func (target Relation[R]) scanIndexed(ctx context.Context, db DB, text string, args []any, emit func(int, R)) error {
 	rows, err := db.Query(ctx, text, args...)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
+	decode := target.decoder()
 	for rows.Next() {
 		row := indexedRow{CollectableRow: rows}
-		v, err := pgx.RowToStructByName[R](&row)
+		v, err := decode(&row)
 		if err != nil {
 			return err
 		}
@@ -57,8 +58,8 @@ func scanIndexed[R any](ctx context.Context, db DB, text string, args []any, emi
 	return rows.Err()
 }
 
-// indexedRow consumes the leading position separately so pgx can decode
-// the remaining model fields by name.
+// indexedRow consumes the leading position separately so the relation's
+// decoder sees exactly its usual model projection.
 type indexedRow struct {
 	pgx.CollectableRow
 	index int

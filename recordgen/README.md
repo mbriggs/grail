@@ -186,6 +186,16 @@ timestamp updates. The adapters scan in schema order. Use
 `arel.Query(scope)` for the wider select builder, `arel.ColumnOf(Products.ID)`
 for a bare column and `arel.NumberOf(Products.InventoryCount)` for arithmetic
 and aggregates with the database's sum and average types.
+
+For advanced finders, expand just the scope you need with
+`record.RelationOf` on PostgreSQL or `sqlite.RelationOf` on SQLite.
+It keeps filters, paging, revision tracking and the original scan order.
+
+```go
+page := lowStock(5).Limit(20)
+listed, err := record.RelationOf(page).Contains(ctx, tx, product)
+```
+
 Write reports and custom return shapes in `queries.sql`. PostgreSQL
 functions returning a set of table rows keep their typed wrappers. For
 example, `ItemsAbove(1).Where(Items.Label.Eq("second")).First(ctx, tx)`
@@ -193,8 +203,7 @@ returns an item with its original values tracked. Only tables with
 these functions compile the full `record.Relation` for the wrapper.
 Views and functions stay read-only.
 
-Leave `compact` unset for generated associations, preloads or advanced
-relation methods. Set
+Leave `compact` unset for generated associations and preloads. Set
 `"associations": false` to skip just the association helpers. Neither
 option changes database foreign keys. Remove any `through` paths when
 disabling associations.

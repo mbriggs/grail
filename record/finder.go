@@ -85,5 +85,5 @@ func NewKey[T any](parts ...arel.Argument) Key[T] { return finder.NewKey[T](part
 // FindMany loads unique keys in request order unless the query has an order.
 // A missing result in the requested page returns pgx.ErrNoRows.
 func (q Relation[T]) FindMany(ctx context.Context, db DB, keys ...Key[T]) ([]T, error) {
-	return finder.Many(ctx, db, q.query, q.batches, q.loading, keys, arel.PostgreSQL, pgx.ErrNoRows, scanIndexed[T])
+	return finder.Many(ctx, db, q.query, q.batches, q.loading, keys, arel.PostgreSQL, pgx.ErrNoRows, q.scanIndexed)
 }

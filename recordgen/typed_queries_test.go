@@ -225,6 +225,7 @@ func TestQueries(t *testing.T){
  touch.Time=&day
  touchedRows,err:=Entries.TouchWhere(ctx,tx,match,touch)
  if err!=nil||len(touchedRows)!=1||!touchedRows[0].Day.Equal(day){t.Fatal(touchedRows,err)}
+ // Advanced relation checks
  if _,err:=Entries.Destroy(ctx,tx,int64(2),int64(5),touchedRows[0].LockVersion);err!=nil{t.Fatal(err)}
  if n,err:=RemoveItems(ctx,tx,1);err!=nil||n!=1{t.Fatal(n,err)}
  if err:=rollback();err!=nil{t.Fatal(err)}
@@ -233,15 +234,17 @@ func TestQueries(t *testing.T){
  if err:=ClearItems(ctx,db);err!=nil{t.Fatal(err)}
  if rows,err:=ReadItems(ctx,db);err!=nil||len(rows)!=0{t.Fatal(rows,err)}
 }`
-	if err := os.WriteFile(filepath.Join(dir, "query_test.go"), []byte(test), 0600); err != nil {
-		t.Fatal(err)
-	}
 	for _, compact := range []bool{false, true} {
 		name := "relations"
+		code := test
 		if compact {
 			name = "collections"
+			code = strings.Replace(test, "// Advanced relation checks", compactRelationChecks, 1)
 		}
 		t.Run(name, func(t *testing.T) {
+			if err := os.WriteFile(filepath.Join(dir, "query_test.go"), []byte(code), 0600); err != nil {
+				t.Fatal(err)
+			}
 			src, err := target.Generate("models", tables, recordgen.Options{Queries: file, Compact: compact})
 			if err != nil {
 				t.Fatal(err)
@@ -254,6 +257,18 @@ func TestQueries(t *testing.T){
 		})
 	}
 }
+
+const compactRelationChecks = `
+ advanced:=adapter.RelationOf(match)
+ if ok,err:=advanced.Contains(ctx,tx,touchedRows[0]);err!=nil||!ok{t.Fatal(ok,err)}
+ entries,err:=advanced.FindMany(ctx,tx,Entries.Key(2,5))
+ if err!=nil||len(entries)!=1||!Entries.IsPersisted(entries[0])||entries[0].LockVersion!=touchedRows[0].LockVersion{t.Fatal(entries,err)}
+ if n,err:=advanced.Excluding(entries...).Count(ctx,tx);err!=nil||n!=0{t.Fatal(n,err)}
+ if n,err:=adapter.RelationOf(match.Where(Entries.ID.Eq(8))).Count(ctx,tx);err!=nil||n!=0{t.Fatal("dropped filter",n,err)}
+ page:=adapter.RelationOf(Items.Order(Items.ID.Desc()).Limit(1))
+ if rows,err:=page.FirstN(ctx,tx,2);err!=nil||len(rows)!=1||rows[0].ID!=2||!Items.IsPersisted(rows[0]){t.Fatal("wrong page",rows,err)}
+ if _,err:=adapter.RelationOf(EntryReports).Where(EntryReports.SiteID.Eq(2)).DeleteAll(ctx,tx);err==nil{t.Fatal("wrote through a view")}
+`
 
 // These generated modules live outside the checkout's dependency inventory.
 // Inspect the models alone, excluding the drivers registered by query_test.go.

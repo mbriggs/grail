@@ -24,6 +24,14 @@ func NewTable[T any](def Definition[T]) Table[T] {
 	return collection.New(def, connectTable(collection.Erase(def)))
 }
 
+// RelationOf opens the full relation API for a compact collection. It
+// preserves the current scope, schema order, revision and batch keys.
+func RelationOf[T any](scope Collection[T]) Relation[T] {
+	def := collection.Describe(scope)
+	rel := projected(arel.Query(scope), def.Columns, def.Dest)
+	return rel.WithBatchSchema(collection.Batches(*def)).WithSnapshot(def.Snapshot)
+}
+
 func connectTable(def Definition[any]) collection.Engine[DB, Execer] {
 	rel := From[any](def.Schema, def.Name, def.Columns, def.Dest)
 	if def.View {

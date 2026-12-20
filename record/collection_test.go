@@ -78,6 +78,7 @@ func TestCompactTable(t *testing.T) {
 		table := record.NewTable(shipments())
 		checkTable[record.DB, record.Execer](t, db, db, table, pgx.ErrNoRows)
 		checkLocks(t, table.Collection, true)
+		checkIndexedDecoder(t, db)
 		view := shipments()
 		view.View = true
 		checkView(t, record.NewTable(view), record.DB(db), record.Execer(db))
@@ -91,6 +92,32 @@ func TestCompactTable(t *testing.T) {
 		view.View = true
 		checkView(t, sqlite.NewTable(view), sqlite.DB(db), sqlite.Execer(db))
 	})
+}
+
+// A positional decoder can target fields that have no db tags. Indexed
+// reads must use the same destinations as a normal read.
+func checkIndexedDecoder(t *testing.T, db record.DB) {
+	t.Helper()
+	ctx := t.Context()
+	type item struct {
+		Number int64
+		Title  string
+	}
+	table := record.NewTable(record.Definition[item]{
+		Name: "shipments", Columns: []string{"label", "id"},
+		Keys: []string{"id"}, Writable: []string{"id", "label"},
+		Dest:      func(r *item) []any { return []any{&r.Title, &r.Number} },
+		BatchKeys: []record.BatchKey{{Columns: []string{"id"}, Primary: true}},
+		Cursors:   map[string]func(*item) any{"id": func(r *item) any { return r.Number }},
+	})
+	if _, err := db.Exec(ctx, "INSERT INTO shipments(id,label) VALUES (23,'box')"); err != nil {
+		t.Fatal(err)
+	}
+	key := record.NewKey[item](arel.Arg("pg_catalog", "int8", int64(23)))
+	rows, err := record.RelationOf(table.Collection).FindMany(ctx, db, key)
+	if err != nil || len(rows) != 1 || rows[0] != (item{Number: 23, Title: "box"}) {
+		t.Fatal(rows, err)
+	}
 }
 
 func checkView[D, E any](t *testing.T, view collection.Store[shipment, D, E], db D, write E) {
