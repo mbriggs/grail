@@ -103,6 +103,9 @@ func (e entry) read(limit int64, preview bool) ([]byte, error) {
 	if e.open == nil {
 		return nil, ErrUnreadable
 	}
+	if limit < 0 || limit > maxFileSize {
+		return nil, ErrTooLarge
+	}
 	if !preview {
 		if e.size > uint64(limit) {
 			return nil, ErrTooLarge
@@ -113,9 +116,8 @@ func (e entry) read(limit int64, preview bool) ([]byte, error) {
 	if err != nil {
 		return nil, ErrUnreadable
 	}
-	defer r.Close()
 	b, err := io.ReadAll(io.LimitReader(r, limit))
-	if err != nil {
+	if closeErr := r.Close(); err != nil || closeErr != nil {
 		return nil, ErrUnreadable
 	}
 	if !preview && int64(len(b)) == limit {

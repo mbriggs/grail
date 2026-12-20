@@ -104,6 +104,10 @@ func TestDiscovery(t *testing.T) {
 	}
 }
 
+type damagedEntry struct{ io.Reader }
+
+func (damagedEntry) Close() error { return io.ErrUnexpectedEOF }
+
 func TestArchiveBounds(t *testing.T) {
 	const raw = `{"channel":{"id":"1"},"messages":[]}`
 	const duplicate = `{"channel":{"id":"1","id":"2"},"messages":[]}`
@@ -119,11 +123,22 @@ func TestArchiveBounds(t *testing.T) {
 	}
 	src := strings.NewReader(strings.Repeat("x", 100))
 	e := entry{size: 1, open: func() (io.ReadCloser, error) { return io.NopCloser(src), nil }}
+	for _, limit := range []int64{-1, maxFileSize + 1} {
+		if _, err := e.read(limit, false); !errors.Is(err, ErrTooLarge) || src.Len() != 100 {
+			t.Fatalf("invalid read limit %d: %v, %d remaining", limit, err, src.Len())
+		}
+	}
 	if _, err := e.read(8, false); !errors.Is(err, ErrTooLarge) || src.Len() != 91 {
 		t.Fatalf("understated size: %v, %d remaining", err, src.Len())
 	}
 	e.size = maxFileSize + 1
 	if _, err := e.read(maxFileSize, false); !errors.Is(err, ErrTooLarge) || src.Len() != 91 {
 		t.Fatal("oversized entry opened")
+	}
+	e = entry{size: 1, open: func() (io.ReadCloser, error) {
+		return damagedEntry{strings.NewReader("x")}, nil
+	}}
+	if data, err := e.read(1, false); !errors.Is(err, ErrUnreadable) || data != nil {
+		t.Fatalf("failed close returned %q, %v", data, err)
 	}
 }

@@ -162,6 +162,9 @@ func TestStringConditions(t *testing.T) {
 }
 
 func TestIntegerConditions(t *testing.T) {
+	if fitsInteger(reflect.TypeFor[uint64](), -1) {
+		t.Fatal("negative integer fits an unsigned field")
+	}
 	type count uint8
 	type input struct {
 		Rows   []int

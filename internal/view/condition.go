@@ -47,7 +47,7 @@ func fitsInteger(t reflect.Type, n int64) bool {
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		return !reflect.Zero(t).OverflowInt(n)
 	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-		return !reflect.Zero(t).OverflowUint(uint64(n))
+		return n >= 0 && !reflect.Zero(t).OverflowUint(uint64(n))
 	}
 	return false
 }

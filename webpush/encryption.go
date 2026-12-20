@@ -15,9 +15,16 @@ import (
 // ErrSubscription indicates an unusable browser key or authentication secret.
 var ErrSubscription = errors.New("webpush: invalid subscription keys")
 
+// The record header carries a 16-byte salt, a four-byte record size,
+// a key length byte and the uncompressed P-256 public key.
+const (
+	publicKeySize = 65
+	headerSize    = 16 + 4 + 1 + publicKeySize
+)
+
 func encrypt(p256dh, auth string, payload []byte) ([]byte, error) {
 	// One 4096-byte body includes the header, delimiter and GCM tag.
-	if len(payload) > 4096-86-1-16 {
+	if len(payload) > 4096-headerSize-1-16 {
 		return nil, errors.New("webpush: payload too large")
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(p256dh, "="))
@@ -44,6 +51,9 @@ func encrypt(p256dh, auth string, payload []byte) ([]byte, error) {
 // RFC 8291 sections 3 and 4. The ephemeral agreement key is independent
 // of the long-lived VAPID signing key.
 func seal(server *ecdh.PrivateKey, client *ecdh.PublicKey, auth []byte, salt [16]byte, payload []byte) ([]byte, error) {
+	if server.Curve() != ecdh.P256() || client.Curve() != ecdh.P256() {
+		return nil, ErrSubscription
+	}
 	shared, err := server.ECDH(client)
 	if err != nil {
 		return nil, err
@@ -70,7 +80,7 @@ func seal(server *ecdh.PrivateKey, client *ecdh.PublicKey, auth []byte, salt [16
 	if err != nil {
 		return nil, err
 	}
-	header := append(salt[:], 0, 0, 16, 0, byte(len(pub)))
+	header := append(salt[:], 0, 0, 16, 0, publicKeySize)
 	header = append(header, pub...)
 	return gcm.Seal(header, nonce, append(payload[:len(payload):len(payload)], 2), nil), nil
 }

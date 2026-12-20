@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/ecdh"
 	"crypto/ecdsa"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -103,6 +104,13 @@ func TestSignedRequest(t *testing.T) {
 }
 
 func TestInvalidPushInputs(t *testing.T) {
+	other, keyErr := ecdh.P384().GenerateKey(rand.Reader)
+	if keyErr != nil {
+		t.Fatal(keyErr)
+	}
+	if data, sealErr := seal(other, other.PublicKey(), make([]byte, 16), [16]byte{}, nil); !errors.Is(sealErr, ErrSubscription) || data != nil {
+		t.Fatalf("unexpected curve produced %d bytes and error %v", len(data), sealErr)
+	}
 	const contact = "mailto:ops@example.org"
 	for _, pair := range [][2]string{{"!", contact}, {"AA", contact}, {privateKey, ""}, {privateKey, "http://app.example.org"}, {privateKey, "https://secret@example.org"}} {
 		if _, err := New(pair[0], pair[1]); err == nil {

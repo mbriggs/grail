@@ -1,7 +1,7 @@
 package cache
 
 import (
-	"crypto/md5"
+	"crypto/md5" // #nosec G501 -- Solid Cache uses MD5 to place keys on shards.
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
@@ -14,29 +14,35 @@ const tableSize = 2053
 
 type maglev [tableSize]uint16
 
+func permutationSeed(value string) uint32 {
+	digest := md5.Sum([]byte(value)) // #nosec G401 -- Must reproduce Solid Cache's shard positions.
+	return binary.BigEndian.Uint32(digest[:])
+}
+
 // Names must be sorted, unique and nonempty.
 func newMaglev(names []string) maglev {
 	type permutation struct{ slot, step int }
 	prefs := make([]permutation, len(names))
 	for i, name := range names {
-		// The first four MD5 bytes select a permutation, not a security token.
-		offset := md5.Sum([]byte(name + "offset"))
-		skip := md5.Sum([]byte(name + "skip"))
 		prefs[i] = permutation{
-			int(binary.BigEndian.Uint32(offset[:]) % tableSize),
-			1 + int(binary.BigEndian.Uint32(skip[:])%(tableSize-1)),
+			int(permutationSeed(name+"offset") % tableSize),
+			1 + int(permutationSeed(name+"skip")%(tableSize-1)),
 		}
 	}
 	var slots maglev
 	var used [tableSize]bool
-	for i := range slots {
-		node := i % len(names)
+	var node uint16
+	for range slots {
 		p := &prefs[node]
 		for used[p.slot] {
 			p.slot = (p.slot + p.step) % tableSize
 		}
-		slots[p.slot] = uint16(node)
+		slots[p.slot] = node
 		used[p.slot] = true
+		node++
+		if int(node) == len(names) {
+			node = 0
+		}
 	}
 	return slots
 }
