@@ -1,4 +1,4 @@
-//go:build unix
+//go:build !grail_sqlite && unix
 
 package job
 

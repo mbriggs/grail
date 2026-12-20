@@ -29,17 +29,20 @@ func check(db record.DB, client *http.Client, req *http.Request) {
 		client.Do(req)         // want "network-in-transaction"
 		record.AfterCommit(tx, func() { db.Read(); client.Do(req) })
 		record.AfterRollback(tx, func() { db.Read() })
+		record.Callbacks(tx).AfterCommit(func() { db.Read(); client.Do(req) })
+		record.Callbacks(tx).AfterRollback(func() { db.Read() })
+		record.AfterAllTransactionsCommit(func() { db.Read(); client.Do(req) }, record.Callbacks(tx))
 	})
 }
 func bad() error               { return model.Errors[Row]{} } // want "zero-validation-error"
 func valid() model.Errors[Row] { return model.Errors[Row]{} }
 
-type Page struct{}
+type Page struct{ web.Controller }
 
 func filters() {
-	web.BindPages(nil, nil, nil, nil, web.Methods[*Page]{})
+	web.BindPages(nil, nil, nil, nil, web.Methods[*Page]{Custom: web.Custom[*Page]{"Retry": nil}})
 	_ = web.Filters[*Page]{
-		{Name: "known", Only: []string{"Show"}},
+		{Name: "known", Only: []string{"Show", "Retry"}},
 		{Skip: "known", Except: []string{"Show"}},
 		{Only: []string{"Delte"}},  // want "filter-references"
 		{Except: []string{"Shwo"}}, // want "filter-references"
@@ -60,4 +63,56 @@ func (opsDraft) New() Draft                  { return Draft{} }
 func saves(table opsDraft) {
 	table.Save(nil, nil, Draft{}) // want "untracked-record-save"
 	table.Save(nil, nil, table.New())
+}
+
+func (Input) Validate() model.Errors[Row] { return model.Errors[Row]{} }
+func validation(in Input, n int) (Row, error) {
+	errs := in.Validate()
+	switch n {
+	case 1:
+		return Row{}, errs // want "zero-validation-error"
+	case 2:
+		return Row{}, in.Validate() // want "zero-validation-error"
+	case 3:
+		return Row{}, model.Errors[Row]{} // want "zero-validation-error"
+	}
+	return Row{}, errs.Err()
+}
+
+func guarded(errs model.Errors[Row], force bool) error {
+	if errs.Len() != 0 {
+		return errs
+	}
+	if force {
+		errs.AddBase("required", "required")
+		return errs
+	}
+	return nil
+}
+
+type Issues = model.Errors[Row]
+
+func pointer(errs *Issues) error {
+	return errs // want "zero-validation-error"
+}
+
+func alias(errs Issues) error {
+	return errs // want "zero-validation-error"
+}
+
+func checked(errs Issues, n int) error {
+	if errs.Len() > 0 {
+		println(n)
+		return errs
+	}
+	switch n {
+	case 1:
+		errs.AddBase("bad", "bad")
+		return errs
+	}
+	if errs.Len() != 0 {
+		errs = Issues{}
+		return errs // want "zero-validation-error"
+	}
+	return nil
 }

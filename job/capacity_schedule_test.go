@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package job_test
 
 import (
@@ -11,13 +9,14 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/mbriggs/grail/internal/sim"
 	"github.com/mbriggs/grail/internal/testcases"
-	fixtures "github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	queues "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/testdb"
+	_ "modernc.org/sqlite"
 )
 
 type capacityStore struct {
@@ -28,44 +27,9 @@ type capacityStore struct {
 	reset   func(context.Context) error
 }
 
-func postgresCapacity(t *testing.T) capacityStore {
-	db := fixtures.Postgres(t, job.Migrations())
-	const queue job.Queue[int] = "shared"
-	runner := job.Runner[int]{Queue: queue, Rules: []job.Rule[int]{{Name: "park", Attempts: 1, Match: func(error) bool { return true }}}}
-	return capacityStore{
-		enqueue: func(ctx context.Context, n int, opts job.Options) error {
-			return queue.SubmitWith(ctx, db, n, opts)
-		},
-		run: func(ctx context.Context, handle func(context.Context, int64, int) error) (bool, error) {
-			return runner.PerformOne(ctx, db, handle)
-		},
-		retry: func(ctx context.Context) (bool, error) {
-			failures, err := queue.Admin().Failures(ctx, db, 0, 1)
-			if err != nil || len(failures) == 0 {
-				return false, err
-			}
-			n, err := queue.Admin().Retry(ctx, db, failures[0].ID)
-			return n == 1, err
-		},
-		stats: func(ctx context.Context) (job.Stats, error) { return queue.Admin().Stats(ctx, db) },
-		reset: func(ctx context.Context) error {
-			if _, err := db.Exec(ctx, "DELETE FROM grail_jobs.pending"); err != nil {
-				return err
-			}
-			var keys int
-			if err := db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.key_limits").Scan(&keys); err != nil {
-				return err
-			}
-			if keys != 0 {
-				return fmt.Errorf("orphaned keys: %d", keys)
-			}
-			return nil
-		},
-	}
-}
-
 func sqliteCapacity(t *testing.T) capacityStore {
 	db := testdb.SQLite(t, queues.Migrations())
+	db.SetMaxOpenConns(4)
 	const queue queues.Queue[int] = "shared"
 	runner := queues.Runner[int]{Queue: queue, Attempts: 1}
 	return capacityStore{
@@ -202,7 +166,7 @@ func TestCapacitySchedule(t *testing.T) {
 			}
 		}
 		for _, seed := range seeds {
-			ops := sim.Schedule(seed, 50, func(r *rand.Rand) byte { return "123PPFR"[r.IntN(7)] })
+			ops := sim.ModelSchedule(seed, 50, func(r *rand.Rand) byte { return "123PPFR"[r.IntN(7)] })
 			if replayErr := store.replay(t.Context(), ops); replayErr != nil {
 				kind, _, _ := strings.Cut(replayErr.Error(), ":")
 				short := sim.Shrink(ops, func(candidate []byte) bool {
@@ -218,21 +182,81 @@ func TestCapacitySchedule(t *testing.T) {
 
 func TestCapacityActors(t *testing.T) {
 	run := func(t *testing.T, q capacityStore) {
+		ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+		defer cancel()
 		var seen [6]atomic.Int32
+		var active atomic.Int32
+		started, expanded, full, release := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+		wait := func(signal <-chan struct{}) error {
+			select {
+			case <-signal:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+		enqueue := func(n int, limit int32) error {
+			return q.enqueue(ctx, n, job.Options{Concurrency: job.Concurrency{Key: "shared", Limit: limit}})
+		}
+		if err := enqueue(0, 1); err != nil {
+			t.Fatal(err)
+		}
 		perform := func(ctx context.Context, _ int64, n int) error {
 			if n < 0 || n >= len(seen) || seen[n].Add(1) != 1 {
 				return fmt.Errorf("duplicate or invalid delivery %d", n)
 			}
+			current := active.Add(1)
+			defer active.Add(-1)
+			if current > 2 {
+				return fmt.Errorf("active handlers %d exceed capacity 2", current)
+			}
+			switch n {
+			case 0:
+				close(started)
+				return wait(release)
+			case 1:
+				close(full)
+				return wait(release)
+			}
 			return nil
 		}
+		// Hold the first two handlers across expansion and a competing poll.
+		// The remaining jobs must stay blocked until a handler returns.
 		actors := sim.Actors{Do: func(ctx context.Context, s sim.Step) error {
 			if s.Round == 0 {
-				return q.enqueue(ctx, s.Actor, job.Options{Concurrency: job.Concurrency{Key: "shared", Limit: int32(1 + s.Actor%3)}})
+				switch s.Actor {
+				case 0:
+					defer close(release)
+					if err := wait(started); err != nil {
+						return err
+					}
+					if err := enqueue(1, 2); err != nil {
+						return err
+					}
+					close(expanded)
+					for n := 2; n < len(seen); n++ {
+						if err := enqueue(n, 2); err != nil {
+							return err
+						}
+					}
+					if err := wait(full); err != nil {
+						return err
+					}
+					ran, err := q.run(ctx, perform)
+					if ran {
+						return errors.Join(errors.New("claimed above capacity"), err)
+					}
+					return err
+				case 2:
+					if err := wait(expanded); err != nil {
+						return err
+					}
+				}
 			}
 			_, err := q.run(ctx, perform)
 			return err
 		}}
-		if err := actors.Replay(t.Context(), len(seen), 7); err != nil {
+		if err := actors.Replay(ctx, 3, 5); err != nil {
 			t.Fatal(err)
 		}
 		for i := range seen {

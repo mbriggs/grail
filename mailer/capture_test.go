@@ -1,3 +1,5 @@
+//go:build !grail_sqlite
+
 package mailer_test
 
 import (

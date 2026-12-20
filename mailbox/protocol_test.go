@@ -17,15 +17,7 @@ import (
 )
 
 func TestRelayProtocols(t *testing.T) {
-	t.Run("Postgres", func(t *testing.T) {
-		checkRelayProtocols(t, func(t *testing.T) (http.Handler, receiptCounts) {
-			db := database(t)
-			return Relay{DB: db, Password: "test", MaxBytes: 512}, func(receipts, jobs *int) error {
-				return db.QueryRow(t.Context(), "SELECT (SELECT count(*) FROM grail_mailbox.inbound_emails),count(*) FROM grail_jobs.pending").Scan(receipts, jobs)
-			}
-		})
-	})
-	t.Run("SQLite", func(t *testing.T) {
+	testcases.RunEngines(t, postgresProtocols, func(t *testing.T) {
 		checkRelayProtocols(t, func(t *testing.T) (http.Handler, receiptCounts) {
 			db := sqliteMailbox(t)
 			return SQLiteRelay{DB: db, Password: "test", MaxBytes: 512}, func(receipts, jobs *int) error {
@@ -42,7 +34,7 @@ func checkRelayProtocols(t *testing.T, open func(*testing.T) (http.Handler, rece
 	for _, protocol := range []int{1, 2} {
 		t.Run(fmt.Sprintf("HTTP%d", protocol), func(t *testing.T) {
 			relay, counts := open(t)
-			read, finished := make(chan struct{}), make(chan struct{})
+			read, finished, clientDone := make(chan struct{}), make(chan struct{}), make(chan struct{})
 			server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.URL.Path != "/partial" {
 					relay.ServeHTTP(w, r)
@@ -50,11 +42,15 @@ func checkRelayProtocols(t *testing.T, open func(*testing.T) (http.Handler, rece
 				}
 				defer close(finished)
 				r.Body = &observedRelayBody{r.Body, read}
-				response := &relayStatus{ResponseWriter: w}
+				response := httptest.NewRecorder()
 				relay.ServeHTTP(response, r)
-				if response.code != http.StatusBadRequest {
-					t.Errorf("partial relay returned %d, want 400", response.code)
+				if response.Code != http.StatusBadRequest {
+					t.Errorf("partial relay returned %d, want 400", response.Code)
 				}
+				// Keep a fast HTTP/1 response from racing cancellation in Do.
+				// Still check the handler's status before releasing the response.
+				<-clientDone
+				w.WriteHeader(response.Code)
 			}))
 			server.EnableHTTP2 = protocol == 2
 			server.StartTLS()
@@ -68,7 +64,7 @@ func checkRelayProtocols(t *testing.T, open func(*testing.T) (http.Handler, rece
 					t.Fatalf("receipts=%d jobs=%d after HTTP/%d, want %d of each: %v", receipts, jobs, protocol, n, err)
 				}
 			}
-			stopRelayUpload(t, server, read, finished)
+			stopRelayUpload(t, server, read, finished, clientDone)
 			check(0)
 			sendRelayRequest(t, server, protocol, http.MethodHead, http.StatusMethodNotAllowed)
 			check(0)
@@ -116,17 +112,6 @@ func sendRelayRequest(t *testing.T, server *httptest.Server, proto int, method s
 	}
 }
 
-// The canceled client cannot inspect the status written by the handler.
-type relayStatus struct {
-	http.ResponseWriter
-	code int
-}
-
-func (r *relayStatus) WriteHeader(status int) {
-	r.code = status
-	r.ResponseWriter.WriteHeader(status)
-}
-
 type observedRelayBody struct {
 	io.ReadCloser
 	read chan struct{}
@@ -143,7 +128,7 @@ func (b *observedRelayBody) Read(p []byte) (int, error) {
 
 // Do not end the request cleanly. Cancel while the relay is still reading
 // the message so the server must abandon the incomplete receipt.
-func stopRelayUpload(t *testing.T, server *httptest.Server, read, finished <-chan struct{}) {
+func stopRelayUpload(t *testing.T, server *httptest.Server, read, finished <-chan struct{}, clientDone chan<- struct{}) {
 	t.Helper()
 	limit, stop := context.WithTimeout(t.Context(), 5*time.Second)
 	defer stop()
@@ -158,6 +143,7 @@ func stopRelayUpload(t *testing.T, server *httptest.Server, read, finished <-cha
 	result := make(chan error, 1)
 	go func() {
 		resp, err := server.Client().Do(req)
+		close(clientDone)
 		if resp != nil {
 			err = errors.Join(err, resp.Body.Close())
 		}

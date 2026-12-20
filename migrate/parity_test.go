@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package migrate_test
 
 import (
@@ -14,20 +12,7 @@ import (
 )
 
 func TestMigrationParity(t *testing.T) {
-	testcases.RunEngines(t, func(t *testing.T) {
-		url, conn := database(t)
-		lock := func(acquire bool) {
-			stmt := "SELECT pg_advisory_unlock_all()"
-			if acquire {
-				stmt = "SELECT pg_advisory_lock(715230441995)"
-			}
-			_, err := conn.Exec(t.Context(), stmt)
-			must(t, err)
-		}
-		migrationParity(t, migrate.Runner{URL: url, Environment: "test"}, lock, func(dst ...any) error {
-			return conn.QueryRow(t.Context(), restartState).Scan(dst...)
-		})
-	}, func(t *testing.T) {
+	testcases.RunEngines(t, postgresMigration, func(t *testing.T) {
 		r := sqliteRunner(t, nil)
 		db, err := sqlitefile.Open(r.SQLitePath, false)
 		must(t, err)

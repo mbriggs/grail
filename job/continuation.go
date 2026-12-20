@@ -126,7 +126,7 @@ func stopping(ctx context.Context) bool {
 
 // Cursor belongs to one invocation of RunCursor. Only Set updates the checkpoint.
 type Cursor[V any] struct {
-	ctx     context.Context //nolint:containedctx // This object owns the lifetime of one operation.
+	ctx     context.Context //nolint:containedctx // A continuation expires with its running job.
 	state   *continuation
 	value   V
 	resumed bool

@@ -170,14 +170,43 @@ cluster unless you set `GRAIL_TEST_URL`. Use a dedicated test database.
 | --- | --- |
 | `bin/verify` or `bin/verify fast` | Run the [contract suites](tools/testlog/contracts.txt) while editing. |
 | `bin/verify full` | Before committing, run shuffled race tests across the workspace, coverage, static checks, SQLite builds, cross-builds, benchmark smoke and short fuzz runs. |
-| `bin/verify deep` | Exercise the Linux database matrix, soak, longer fuzz runs, controls, upgrade, drivers, models, browser comparisons and compile budgets in parallel. |
+| `bin/verify deep` | Run bench and controls serially, then Linux soaks alongside bounded host checks, then the PostgreSQL matrix with race seed replay and longer fuzz runs. |
 | `bin/verify release` | Start from a clean checkout. Check a cold Linux module cache, two-hour soak, PostgreSQL matrix and 100-table compile. Read the dated JSON result in the repository root. |
+
+For optional overnight exploration, run `bin/verify discovery` with Docker or
+Podman and local PostgreSQL binaries available. The four regular tiers keep
+their existing budgets. Discovery runs three workloads in parallel.
+
+* Replay fuzz seeds under the race detector, then fuzz each compiled target
+  for `GRAIL_FUZZTIME=30m` with `GRAIL_FUZZ_JOBS=4` concurrent targets.
+* Split `GRAIL_SIM_RUNS=100000` distinct seeds across the contract tests
+  ending in `Schedule`. Two workers run race-enabled batches of at most 250
+  on the host with twice the usual operation count. Existing model commands
+  include transaction aborts, migration failures, cancellation and retries.
+  Set `GRAIL_SIM_SEED` to fix the first seed. For one failing seed, run
+  `GRAIL_SIM_SEED=123 GRAIL_SIM_RUNS=1 bin/verify schedules` to exercise
+  every model with the longer trace.
+* Soak both example apps on Linux with and without the race detector for
+  `GRAIL_SOAK=6h`. The overall run continues until all workloads finish.
+
+For a short check use `GRAIL_FUZZTIME=10s GRAIL_SIM_RUNS=90 GRAIL_SOAK=15s bin/verify discovery`.
+If a target spends the entire short budget replaying cached seeds and exits
+successfully without reporting executions, the verifier gives it one minute
+to reach mutations. A failing test still stops that target immediately.
+The summary and timing history link to a persistent `metrics_dir` beside
+the history file. Each target's JSONL captures Go's execution count, new
+interesting inputs and corpus size over time. Use these as signals of
+coverage growth. Go's progress output does not measure statement coverage.
+Model files record seed ranges and batch outcomes. The two soak directories
+contain per-app samples every 300 rounds and at completion, including
+window p99 latency in microseconds, memory in bytes, goroutines and open
+descriptors. Compare late samples with early ones before changing budgets.
 
 Use `bin/verify postgres`, `upgrade`, `formal`, `browsers`, `drivers`,
 `controls`, `bench`, `soak` or `fuzz` to isolate a slice. Progress and failure tails go to stderr.
 Stdout contains one JSON object with elapsed time, slice results and replay
 commands. On failure, `log_dir` contains the retained logs and available
-coverage, server or trace artifacts.
+coverage, server or trace artifacts. Failed Linux slices keep their inner logs under `containers/`. Use `bin/verify deep-fuzz` to repeat both the race seed replay and three-minute fuzz runs.
 
 Each invocation appends one JSON line to `~/.local/state/grail/verify.jsonl`
 or `$XDG_STATE_HOME/grail/verify.jsonl`. Set `GRAIL_VERIFY_HISTORY` to choose

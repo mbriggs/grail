@@ -192,10 +192,8 @@ func (c *checker) transaction(call *ast.CallExpr) {
 			return true
 		}
 		sel := selector(use.Fun)
-		if c.transactionHook(sel, use) {
-			if hook, ok := use.Args[len(use.Args)-1].(*ast.FuncLit); ok {
-				hooks[hook] = true
-			}
+		if hook := c.transactionHook(sel, use); hook != nil {
+			hooks[hook] = true
 		}
 		if sel != nil && outbound(owner(c.info, sel.Sel), sel.Sel.Name) {
 			c.report(sel.Pos(), "[network-in-transaction] schedule external work after commit")
@@ -218,8 +216,24 @@ func (c *checker) transaction(call *ast.CallExpr) {
 	})
 }
 
-func (c *checker) transactionHook(sel *ast.SelectorExpr, use *ast.CallExpr) bool {
-	return sel != nil && (sel.Sel.Name == "AfterCommit" || sel.Sel.Name == "AfterRollback") && len(use.Args) > 0 && recordPackage(owner(c.info, sel.Sel))
+func (c *checker) transactionHook(sel *ast.SelectorExpr, use *ast.CallExpr) *ast.FuncLit {
+	if sel == nil || len(use.Args) == 0 {
+		return nil
+	}
+	pkg := owner(c.info, sel.Sel)
+	if !recordPackage(pkg) && pkg != recordPath+"/internal/txhooks" {
+		return nil
+	}
+	index := len(use.Args) - 1
+	switch sel.Sel.Name {
+	case "AfterAllTransactionsCommit":
+		index = 0
+	case "AfterCommit", "AfterRollback":
+	default:
+		return nil
+	}
+	hook, _ := ast.Unparen(use.Args[index]).(*ast.FuncLit)
+	return hook
 }
 
 func (c *checker) sameHandle(a, b ast.Expr) bool {

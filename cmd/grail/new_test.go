@@ -30,6 +30,15 @@ func TestCompactSkeleton(t *testing.T) {
 			if domain.Package != "domain" || domain.Output != "domain/records.gen.go" {
 				t.Fatalf("unexpected compact records configuration: %+v", domain)
 			}
+			config, err := root.ReadFile(".golangci.yml")
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, rule := range []string{"rowserrcheck", "gosec", "forbidigo", "DefaultClient", "StructByPos"} {
+				if !bytes.Contains(config, []byte(rule)) {
+					t.Errorf("starter missing %s", rule)
+				}
+			}
 			wrapper, err := root.ReadFile("bin/grail")
 			if err != nil || bytes.Contains(wrapper, []byte(" --sqlite ")) != app.SQLite || bytes.Contains(wrapper, []byte("unset GRAIL_SQLITE_PATH")) == app.SQLite {
 				t.Fatalf("unexpected launcher %q (%v)", wrapper, err)

@@ -67,7 +67,7 @@ func LogEvents(logger *slog.Logger) Observer {
 
 type operation struct {
 	start   time.Time
-	ctx     context.Context //nolint:containedctx // This object owns the lifetime of one operation.
+	ctx     context.Context //nolint:containedctx // The observer receives the context of the operation being reported.
 	observe Observer
 	// Only mixed batches need the intersection with successfully decoded keys.
 	localKeys []string

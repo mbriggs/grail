@@ -1,3 +1,5 @@
+//go:build !grail_sqlite
+
 package job
 
 import (
@@ -11,13 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
 )
-
-func check(t *testing.T, err error) {
-	t.Helper()
-	if err != nil {
-		t.Fatal(err)
-	}
-}
 
 func TestMissingHandlerDoesNotClaim(t *testing.T) {
 	t.Parallel()

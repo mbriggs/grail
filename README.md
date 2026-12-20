@@ -63,5 +63,5 @@ Try [Stockroom](examples/store/README.md) for subscriptions and restock mail,
 [SQLite inventory](examples/sqlite/README.md) for embedded workflows.
 
 Verify locally with `bin/verify` while editing and `bin/verify full` before committing.
-Run `bin/verify deep` for stress and compatibility checks and `bin/verify release` from a clean checkout. See [correctness](CORRECTNESS.md),
+Run `bin/verify deep` for stress and compatibility checks and `bin/verify release` from a clean checkout. For optional overnight exploration run `bin/verify discovery`. See [correctness](CORRECTNESS.md),
 [design](DESIGN.md), [coverage](VERIFICATION_MATRIX.md) and the [roadmap](docs/roadmap.md).

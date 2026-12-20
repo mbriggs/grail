@@ -1,5 +1,3 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
@@ -9,7 +7,6 @@ import (
 	"io"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
@@ -67,20 +64,7 @@ func TestSQLiteBatchCleanup(t *testing.T) {
 // A failed acknowledgement does not mean that the insert failed. A
 // conditional retry from another request must preserve the original value.
 func TestConditionalWriteReply(t *testing.T) {
-	testcases.RunEngines(t, func(t *testing.T) {
-		db := testdb.Postgres(t, cache.Migrations())
-		cfg := db.Config().ConnConfig
-		cfg.DefaultQueryExecMode = pgx.QueryExecModeExec
-		drop := testdb.DropNextReply(cfg)
-		conn, err := pgx.ConnectConfig(t.Context(), cfg)
-		check(t, err)
-		defer func() { _ = conn.Close(t.Context()) }()
-		drop.Store(true)
-		checkConditionalWrite(t, cache.Postgres{DB: conn}.Local(), cache.Postgres{DB: db}.Local())
-		if drop.Load() || !conn.IsClosed() {
-			t.Fatal("missing connection loss")
-		}
-	}, func(t *testing.T) {
+	testcases.RunEngines(t, postgresConditional, func(t *testing.T) {
 		db := appdb.SQLite(t, cache.SQLiteMigrations())
 		path := appdb.SQLitePath(t, db)
 		lost := false

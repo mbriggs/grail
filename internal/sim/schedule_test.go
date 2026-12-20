@@ -56,3 +56,14 @@ func TestReplayAndShrink(t *testing.T) {
 		t.Fatal(got, ops)
 	}
 }
+
+func TestModelSchedule(t *testing.T) {
+	draw := func(r *rand.Rand) uint64 { return r.Uint64() }
+	t.Setenv("GRAIL_SIM_LONG", "")
+	normal := ModelSchedule(5, 50, draw)
+	t.Setenv("GRAIL_SIM_LONG", "1")
+	long := ModelSchedule(5, 50, draw)
+	if len(normal) != 50 || len(long) != 100 || !slices.Equal(normal, long[:50]) || !slices.Equal(long, Schedule(5, 100, draw)) {
+		t.Fatal("model seed changed")
+	}
+}

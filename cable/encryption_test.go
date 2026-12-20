@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
 	_ "modernc.org/sqlite"
 )
@@ -44,12 +43,8 @@ func TestEncryptedLog(t *testing.T) {
 			t.Fatalf("accepted %d results for one cursor", size)
 		}
 	}
-	runCase := testcases.Expect(t, 2)
-	runCase("postgres", func(t *testing.T) {
-		db := testdb.Postgres(t, Migrations())
-		exerciseEncryption(t, Postgres{DB: db})
-	})
-	runCase("sqlite", func(t *testing.T) {
+
+	testcases.RunEngines(t, postgresEncrypted, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "encrypted.db")
 		r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{SQLiteMigrations()}}
 		if err := r.Migrate(t.Context()); err != nil {

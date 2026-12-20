@@ -93,7 +93,7 @@ func editorSchedule[D any](t *testing.T, s record.StoreFor[tally, D], db D, begi
 		return "", nil
 	}
 	for _, seed := range seeds {
-		ops := sim.Schedule(seed, 50, func(r *rand.Rand) editorOp { return editorOp{r.IntN(2), r.IntN(4)} })
+		ops := sim.ModelSchedule(seed, 50, func(r *rand.Rand) editorOp { return editorOp{r.IntN(2), r.IntN(4)} })
 		if err := sim.Check(seed, ops, replay); err != nil {
 			t.Fatal(err)
 		}

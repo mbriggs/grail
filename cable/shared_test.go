@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
 	_ "modernc.org/sqlite"
 )
@@ -142,15 +141,8 @@ type testLog interface {
 }
 
 func TestNativeSharedPolling(t *testing.T) {
-	t.Run("postgres", func(t *testing.T) {
-		db := testdb.Postgres(t, Migrations())
-		exerciseShared(t, Postgres{DB: db})
-		if _, err := db.Exec(t.Context(), "INSERT INTO grail_cable.topics VALUES ('history', $1)", historyStart); err != nil {
-			t.Fatal(err)
-		}
-		exerciseReplay(t, Postgres{DB: db})
-	})
-	t.Run("sqlite", func(t *testing.T) {
+
+	testcases.RunEngines(t, postgresShared, func(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "poll.db")
 		r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{SQLiteMigrations()}}
 		if err := r.Migrate(t.Context()); err != nil {

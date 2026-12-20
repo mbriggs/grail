@@ -6,6 +6,7 @@ import (
  "errors"
  "fmt"
  "log/slog"
+ "math"
  "os"
 
  domain "<%.Module%>/<%.Domain%>"
@@ -17,20 +18,22 @@ func main(){
  if err:=run();err!=nil{slog.Error("Could not create user","error",err);os.Exit(1)}
 }
 
-func run()error{
+func run()(result error){
  if len(os.Args)!=2{return errors.New("usage: create-user email")}
  password,err:=readPassword()
  if err!=nil{return err}
  ctx:=context.Background()
  db,err:=boot.Database(ctx)
  if err!=nil{return err}
- defer db.Close()
+ <%if .SQLite%>defer func(){result=errors.Join(result,db.Close())}()<%else%>defer db.Close()<%end%>
  _,err=domain.CreateUser(ctx,db,os.Args[1],password)
  return err
 }
 
 func readPassword()(string,error){
- fd:=int(os.Stdin.Fd())
+ descriptor:=os.Stdin.Fd()
+ if descriptor>math.MaxInt{return "",errors.New("invalid standard input descriptor")}
+ fd:=int(descriptor)
  if term.IsTerminal(fd){
  fmt.Fprint(os.Stderr,"Password: ")
  b,err:=term.ReadPassword(fd)

@@ -25,7 +25,7 @@ func TestVersionSchedule(t *testing.T) {
 	}
 	run := func(t *testing.T, clients [2]func() cache.Local) {
 		for _, seed := range seeds {
-			ops := sim.Schedule(seed, 50, func(r *rand.Rand) cacheOp {
+			ops := sim.ModelSchedule(seed, 50, func(r *rand.Rand) cacheOp {
 				return cacheOp{r.IntN(2), r.IntN(3), r.IntN(2), r.IntN(4)}
 			})
 			versionSchedule(t, seed, ops, clients)

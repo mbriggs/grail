@@ -20,7 +20,7 @@ import (
 
 type client struct {
 	t   *testing.T
-	ctx context.Context //nolint:containedctx // This object owns the lifetime of one operation.
+	ctx context.Context //nolint:containedctx // The fixture cancels socket reads at test cleanup.
 	ws  *websocket.Conn
 }
 

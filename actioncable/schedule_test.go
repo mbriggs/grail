@@ -46,7 +46,7 @@ func TestStreamSchedule(t *testing.T) {
 			return replayStreams(t, ops)
 		}
 		for _, seed := range seeds {
-			ops := sim.Schedule(seed, 100, func(r *rand.Rand) streamOp {
+			ops := sim.ModelSchedule(seed, 100, func(r *rand.Rand) streamOp {
 				return streamOp{
 					[]string{"a", "b"}[r.IntN(2)],
 					[]string{"", "room", "news"}[r.IntN(3)],

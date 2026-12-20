@@ -250,8 +250,8 @@ Each call to `takeCount()` resets the count. It includes queries, writes,
 prepared statement executions and transaction boundaries, even on failure.
 One call that sends several SQL statements counts once. Preparing a statement
 and work inside triggers add nothing. All goroutines using the measured pool
-contribute, so run unrelated workers on the setup pool. No SQL or argument
-values are collected.
+contribute, so run unrelated workers on the setup pool. The counter retains SQL text until you drain it.
+It does not collect bound argument values.
 
 Use `db, takeSQL := testdb.SQLiteStatements(t, setup)` when the sequence
 matters. Each call to `takeSQL()` returns the statements since the last

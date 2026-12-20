@@ -12,7 +12,7 @@ examples/sqlite/direct.go photoEdit Key Filename Current Editor Product Version 
 examples/store/inventory/restock.go restock MessageID ProductID Subscriber Name
 internal/view/handler.go Handler Suffix Translate
 job/admin.go Failure ID JobID Attempts Priority FailedAt LastError EnqueuedAt ScheduledAt
-job/arguments_test.go args Nested At
+job/arguments_postgres_test.go args Nested At
 job/batch.go BatchResult ID Description Metadata Total Completed Failed FinishedAt
 job/batch_postgres.go BatchCallback Queue Priority At Concurrency RequireProducer arguments
 job/batch_postgres.go BatchOptions Description Metadata OnSuccess OnFailure OnFinish

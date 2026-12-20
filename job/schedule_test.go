@@ -1,3 +1,5 @@
+//go:build !grail_sqlite
+
 package job
 
 import (
@@ -14,7 +16,7 @@ func TestLeaseSchedule(t *testing.T) {
 	check(t, err)
 	db := testdb.Postgres(t, Migrations())
 	for _, seed := range seeds {
-		trace := string(sim.Schedule(seed, 50, func(r *rand.Rand) byte { return "PYRE"[r.IntN(4)] }))
+		trace := string(sim.ModelSchedule(seed, 50, func(r *rand.Rand) byte { return "PYRE"[r.IntN(4)] }))
 		if !t.Run(fmt.Sprintf("seed_%d", seed), func(t *testing.T) {
 			t.Logf("GRAIL_SIM_SEED=%d trace=%s", seed, trace)
 			ctx := t.Context()

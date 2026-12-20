@@ -2,7 +2,11 @@
 package graillint
 
 import (
+	"encoding/json/v2"
+	"errors"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/mbriggs/grail/internal/lint"
 	"golang.org/x/tools/go/analysis"
@@ -19,12 +23,65 @@ func run(pass *analysis.Pass) (any, error) {
 		}
 		pass.Report(d)
 	}
+	roots := lint.ControllerRoots{}
+	domains := map[string]bool{}
 	for _, file := range pass.Files {
-		path := pass.Fset.PositionFor(file.Pos(), false).Filename
-		source := lint.Source{File: file, Files: pass.Fset, Info: pass.TypesInfo, Path: path, Filename: path}
-		if err := source.Analyze(filepath.Base(filepath.Dir(path)) == "domain", emit); err != nil {
+		path, pathErr := filepath.Abs(pass.Fset.PositionFor(file.Pos(), false).Filename)
+		if pathErr != nil {
+			return nil, pathErr
+		}
+		dir := filepath.Dir(path)
+		if _, known := domains[dir]; !known {
+			domain, err := domainDir(dir)
+			if err != nil {
+				return nil, err
+			}
+			domains[dir] = domain
+		}
+		want := roots.Lookup(dir)
+		source := lint.Source{MisplacedController: want != "" && !strings.HasPrefix(path, want), File: file, Files: pass.Fset, Info: pass.TypesInfo, Path: path, Filename: path}
+		if err := source.Analyze(domains[dir], emit); err != nil {
 			return nil, err
 		}
 	}
 	return nil, nil //nolint:nilnil // This analyzer reports diagnostics without a result type.
+}
+
+func domainDir(dir string) (bool, error) {
+	if filepath.Base(dir) == "domain" {
+		return true, nil
+	}
+	for root := dir; ; root = filepath.Dir(root) {
+		raw, err := os.ReadFile(filepath.Join(root, "grail.json")) //nolint:gosec // Read the analyzed package’s own project configuration.
+		if err == nil {
+			return configuredDomain(raw, root, dir)
+		}
+		if !errors.Is(err, os.ErrNotExist) {
+			return false, err
+		}
+		if _, err := os.Stat(filepath.Join(root, "go.mod")); err == nil || root == filepath.Dir(root) {
+			return false, nil
+		}
+	}
+}
+func configuredDomain(raw []byte, root, dir string) (bool, error) {
+	var cfg struct {
+		Records []struct {
+			Package string   `json:"package"`
+			Output  string   `json:"output"`
+			Tables  []string `json:"tables"`
+		} `json:"records"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return false, err
+	}
+	for _, r := range cfg.Records {
+		if r.Package == "main" && r.Tables != nil && len(r.Tables) == 0 {
+			continue
+		}
+		if filepath.Join(root, filepath.Dir(r.Output)) == dir {
+			return true, nil
+		}
+	}
+	return false, nil
 }

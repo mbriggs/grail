@@ -1,43 +1,27 @@
 ---
 name: verify-grail
-description: Run Grail’s local stress or release checks and turn failures into regression tests.
+description: Run deep or release locally and diagnose failed Grail checks.
 disable-model-invocation: true
 ---
 
-## Release
+## Local setup
 
-Use a clean worktree at the candidate revision. Follow Linux setup below.
-Run `bin/verify release` and archive the dated JSON from the repository root. Release needs no browser,
-TLC or upgrade worktrees. The Linux run starts with an empty
-module cache and runs both soak builds for two hours. The 100-table compile
-runs on the host.
+Start OrbStack (`orb start`), Docker Desktop (`docker desktop start`) or Podman (`podman machine start`). Check `docker info` or `podman info`. Grail builds Linux containers and starts PostgreSQL 15–18 with PgBouncer.
 
-## Deep
+- `bin/verify deep` needs `GRAIL_TEST_URL` unset, [browser and Rails dependencies](../../../CORRECTNESS.md#running-the-checks) and `GRAIL_TLC` set to the [pinned jar](../../../docs/formal.md). Check [upgrade paths and revisions](../../../tools/verify/upgrade.go) with `git worktree list`. Add missing ones once with `git worktree add --detach PATH REVISION`.
+- Run `bin/verify release` in a clean worktree. It compiles 100 tables, runs both two-hour soaks, then checks PostgreSQL 15–18 and cold module downloads. Archive the dated JSON.
 
-Unset `GRAIL_TEST_URL` so upgrades have a disposable cluster. Check the
-[pinned worktrees](../../../tools/verify/upgrade.go) with `git worktree list`.
-Create missing ones once with `git worktree add --detach PATH REVISION`.
-Set `GRAIL_TLC` to the [pinned jar](../../../docs/formal.md).
-Install the [browser and Rails dependencies](../../../CORRECTNESS.md#running-the-checks).
+## Diagnose each failed slice
 
-## Linux and logs for both tiers
+Follow START and heartbeats on stderr. Open each failed `log` in stdout JSON’s `log_dir` under `/tmp/grail-verify-*`. Preserve evidence before using `rerun` to test a hypothesis.
 
-Start OrbStack with `orb start`, Docker Desktop with `docker desktop start`,
-or a Podman VM with `podman machine start` when Docker is absent.
-Check the selected daemon with `docker info` or `podman info`.
-The runner builds its Linux image and starts isolated PostgreSQL 15–18
-servers with transaction pooling. Run `bin/verify postgres` to isolate them.
-
-Run `bin/verify deep` for stress checks. Read START and heartbeats on stderr.
-Use stdout JSON’s `log_dir` under `/tmp/grail-verify-<tier>-<UTC>-*`.
-Open each failed slice’s `log`, preserve artifacts and run its `rerun` command.
-
-| Failure | Preserve and replay |
+| Failure | What to check |
 | --- | --- |
-| Schedule | Save the trace and major. Replay with `GRAIL_PG_MAJOR=16 GRAIL_SIM_SEED=123 GRAIL_SIM_RUNS=1 bin/verify postgres` using reported values. |
-| Fuzz | Keep the failing file under the package’s `testdata/fuzz/Name`. Run the printed `go test -run=Name/hash` in that package with `-race -count=1`. |
-| Soak | Save the race setting, resource samples, stalled operations and four-second goroutine dump. Shorten `GRAIL_SOAK` to isolate it. |
-
-Reduce the reproducer to one permanent assertion, corpus input or mutation
-control. Confirm that it catches the original failure and passes after the fix.
-Repeat the failed tier and record elapsed time.
+| Test or lint | Isolate the failing assertion or rule with the same tags and shuffle seed. |
+| PostgreSQL | Check `containers/postgres-N/log`, then replay a failing schedule with `GRAIL_PG_MAJOR=N GRAIL_SIM_SEED=S GRAIL_SIM_RUNS=1 bin/verify postgres`. |
+| Race or soak | Trace conflicting accesses or the blocked operation in the four-second dump. Keep resource samples and race mode. Shorten `GRAIL_SOAK` to isolate the stall. |
+| Browser | Match the engine and last event. Synchronize on the missing state transition. |
+| Fuzz | Minimize the input into `testdata/fuzz/Name`. Run `go test -race -count=1 -run=Name/hash` in that package. |
+| Formal | Trace the first broken invariant. For Replay compare `Observations.tla` with the model. |
+| Controls | Distinguish a stale edit or build error from a surviving change. Prove the assertion fails only on the mutant. |
+| Coverage or bench | Inspect the profile or compare times in `~/.local/state/grail/verify.jsonl` under matching load. Keep the gate intact. |

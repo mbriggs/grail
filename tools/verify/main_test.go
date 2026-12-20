@@ -190,6 +190,12 @@ func TestReporting(t *testing.T) {
 		t.Fatal(stdout.String(), stderr.String())
 	}
 	run("release", true)
+	trace := stderr.String()
+	for _, pair := range [][2]string{{"ok compile-100", "START soak-"}, {"ok soak-race", "START postgres-"}, {"ok soak-norace", "START postgres-"}, {"ok soak-race", "START cold"}, {"ok soak-norace", "START cold"}} {
+		if !strings.Contains(trace, pair[0]) || strings.Index(trace, pair[0]) >= strings.Index(trace, pair[1]) {
+			t.Fatal(trace)
+		}
+	}
 	files, err := filepath.Glob("verification-*.json")
 	if err != nil || len(files) != 1 {
 		t.Fatal(files, err)
@@ -209,7 +215,7 @@ func TestReporting(t *testing.T) {
 	if readErr != nil {
 		t.Fatal(readErr)
 	}
-	for _, label := range []string{"go vet", "grail fmt", "grail lint", "golangci-lint tagged", "govulncheck"} {
+	for _, label := range []string{"go vet", "starter lint", "grail fmt", "grail lint", "golangci-lint tagged", "govulncheck"} {
 		if !strings.Contains(string(data), "--- "+label+" ---") {
 			t.Error(label, string(data))
 		}
@@ -242,7 +248,8 @@ func TestProgress(t *testing.T) {
 			t.Fatal(tier)
 		}
 	}
-	if rerun("fuzz", "deep", "") != "GRAIL_FUZZTIME=3m bin/verify fuzz" {
+	t.Setenv("GRAIL_FUZZTIME", "")
+	if rerun("fuzz", "deep", "") != "bin/verify deep-fuzz" {
 		t.Fatal("wrong fuzz time")
 	}
 }
@@ -342,5 +349,156 @@ func TestReleaseWriteFailure(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(p.dir, "summary.log")); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestFailureArtifacts(t *testing.T) {
+	r := fixture(t)
+	var diagnostics bytes.Buffer
+	r.out = &diagnostics
+	t.Setenv("VERIFY_BREAK_TRACE", "1")
+	if err := observations(r, "model", r.tmp); err == nil || !strings.Contains(diagnostics.String(), "GRAIL_SIM_SEED=991") {
+		t.Fatal(err, diagnostics.String())
+	}
+	t.Setenv("VERIFY_BREAK_CONTAINER", "1")
+	if err := linux(r, "durable", "GRAIL_PG_MAJOR=17"); err == nil {
+		t.Fatal("lost container failure")
+	}
+	p := progress{dir: t.TempDir()}
+	if err := p.keep(r.tmp); err != nil {
+		t.Fatal(err)
+	}
+	matches, err := filepath.Glob(filepath.Join(p.dir, "containers", "postgres-17", "server.log"))
+	if err != nil || len(matches) != 1 {
+		t.Fatal(matches, err)
+	}
+}
+func TestStandaloneProgress(t *testing.T) {
+	for _, tier := range []string{"full", "postgres", "soak", "browsers", "external", "soak-race", "soak-norace", "deep-fuzz", "cold", "coverage", "controls", "bench", "compile-100", "report"} {
+		p := progress{tier: tier, out: io.Discard}
+		stop := p.watch(t.Context())
+		p.start(tier, time.Now())
+		stop()
+		if len(p.active) != 1 {
+			t.Fatal(tier)
+		}
+	}
+}
+
+func TestDiscovery(t *testing.T) {
+	_ = fixture(t)
+	t.Setenv("GRAIL_SIM_SEED", "100")
+	t.Setenv("GRAIL_SIM_RUNS", "19")
+	t.Setenv("GRAIL_SOAK", "")
+	t.Setenv("GRAIL_FUZZTIME", "")
+	var out, diag bytes.Buffer
+	if err := execute(t.Context(), []string{"discovery"}, &out, &diag); err != nil {
+		t.Fatal(err, diag.String())
+	}
+	var got summary
+	if err := json.Unmarshal(out.Bytes(), &got); err != nil || !got.Passed || got.Metrics == "" || len(got.Slices) != 5 || !strings.Contains(diag.String(), "START schedules") {
+		t.Fatal(err, out.String(), diag.String())
+	}
+	data, err := os.ReadFile(filepath.Join(got.Metrics, "p.FuzzOne.jsonl")) //nolint:gosec // Private fixture.
+	if err != nil || string(data) != `{"target":"p.FuzzOne","elapsed":"5s","execs":20,"new_interesting":2,"corpus":3}`+"\n" {
+		t.Fatal(err, string(data))
+	}
+	files, err := filepath.Glob(filepath.Join(got.Metrics, "*.Test*Schedule.jsonl"))
+	if err != nil || len(files) == 0 {
+		t.Fatal(err, files)
+	}
+	seen := map[int]bool{}
+	for _, file := range files {
+		line, readErr := os.ReadFile(file) //nolint:gosec // Private fixture.
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		var batch struct {
+			Seed   int  `json:"seed,string"`
+			Runs   int  `json:"runs"`
+			Passed bool `json:"passed"`
+		}
+		if err = json.Unmarshal(line, &batch); err != nil || !batch.Passed {
+			t.Fatal(err, string(line))
+		}
+		for i := range batch.Runs {
+			n := batch.Seed + i
+			if n < 100 || n >= 119 || seen[n] {
+				t.Fatal(n)
+			}
+			seen[n] = true
+		}
+	}
+	if len(seen) != 19 {
+		t.Fatal(seen)
+	}
+	t.Setenv("GRAIL_SIM_RUNS", "1")
+	if err = execute(t.Context(), []string{"schedules"}, io.Discard, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := schedulePlan()
+	if err != nil || len(plan) != len(files) {
+		t.Fatal(err, len(plan))
+	}
+	if rerun("schedules", "discovery", "GRAIL_SIM_SEED=12\nGRAIL_SIM_SEED=17") != "GRAIL_SIM_SEED=17 GRAIL_SIM_RUNS=1 bin/verify schedules" || rerun("soak-race", "discovery", "") != "GRAIL_VERIFY_LINUX=1 GRAIL_SOAK=6h bin/verify soak-race" || rerun("fuzz", "discovery", "") != "GRAIL_FUZZTIME=30m bin/verify discovery-fuzz" {
+		t.Fatal("incorrect discovery replay")
+	}
+}
+
+func TestDiscoveryBudgets(t *testing.T) {
+	for _, budget := range []string{"-1h", "nonsense", "0"} {
+		if _, err := testTimeout(budget); err == nil {
+			t.Fatal(budget)
+		}
+	}
+	if timeout, err := testTimeout("6h"); err != nil || timeout != "-timeout=6h15m0s" {
+		t.Fatal(timeout, err)
+	}
+	t.Setenv("GRAIL_SIM_RUNS", "100000")
+	t.Setenv("GRAIL_SIM_SEED", "18446744073709551615")
+	if _, err := schedulePlan(); err == nil {
+		t.Fatal("overflow")
+	}
+	t.Setenv("GRAIL_SIM_RUNS", "0")
+	if _, err := schedulePlan(); err == nil {
+		t.Fatal("zero runs")
+	}
+	if err := recordFuzz(t.TempDir(), "pkg", "FuzzExample", nil); err == nil {
+		t.Fatal("empty samples")
+	}
+}
+
+func TestFuzzWarmup(t *testing.T) {
+	baseline := []byte("fuzz: elapsed: 8s, gathering baseline coverage: 226/588 completed\nPASS\n")
+	if warmupBudget("8s", baseline) != "1m" || warmupBudget("30m", baseline) != "" || warmupBudget("5s", baseline) != "1m" {
+		t.Fatal("wrong seed replay budget")
+	}
+	seedOnly := []byte("fuzz: elapsed: 5s, gathering baseline coverage: 606/606 completed, now fuzzing with 1 workers\nfuzz: elapsed: 5s, execs: 606 (0/sec)\nPASS\n")
+	if warmupBudget("5s", seedOnly) != "20s" {
+		t.Fatal("missing short replay extension")
+	}
+	running := []byte(string(baseline) + "fuzz: elapsed: 8s, execs: 589 (50/sec), new interesting: 0 (total: 588)\n")
+	if warmupBudget("8s", running) != "" || warmupBudget("8s", nil) != "" {
+		t.Fatal("only extend a seed-only smoke run")
+	}
+}
+
+func TestDiscoveryFailureDiagnostics(t *testing.T) {
+	r := fixture(t)
+	r.metrics = t.TempDir()
+	t.Setenv("VERIFY_BREAK_CONTAINER", "1")
+	if err := linux(r, "soak-race"); err == nil || err.Error() != "exit status 1" {
+		t.Fatalf("unexpected container diagnostics: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(r.tmp, "containers", "soak-race", "server.log")); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VERIFY_BREAK_FUZZ", "1")
+	if err := fuzzTarget(r, "p", "FuzzOne", "1m"); err == nil || strings.Contains(err.Error(), "progress samples") {
+		t.Fatal(err)
+	}
+	t.Setenv("GRAIL_FUZZTIME", "17s")
+	if got := rerun("fuzz", "deep", ""); got != "GRAIL_FUZZTIME=17s bin/verify deep-fuzz" {
+		t.Fatal(got)
 	}
 }

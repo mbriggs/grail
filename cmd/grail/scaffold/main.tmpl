@@ -2,6 +2,7 @@ package main
 
 import (
  "context"
+ <%if .SQLite%>"errors"<%end%>
  "log/slog"
  "net/http"
  "os"
@@ -18,12 +19,12 @@ func main(){
  if err:=run();err!=nil{slog.Error("server stopped","error",err);os.Exit(1)}
 }
 
-func run()error{
+func run()(result error){
  ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
  defer stop()
  db,err:=boot.Database(ctx)
  if err!=nil{return err}
- defer db.Close()
+ <%if .SQLite%>defer func(){result=errors.Join(result,db.Close())}()<%else%>defer db.Close()<%end%>
  handler,err:=appweb.ServerHandler(db,os.Getenv("GRAIL_TRUSTED_PROXIES"))
  if err!=nil{return err}
  return web.Serve(ctx,&http.Server{Handler:handler,ReadHeaderTimeout:5*time.Second,ReadTimeout:30*time.Second,IdleTimeout:60*time.Second})

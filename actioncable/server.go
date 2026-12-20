@@ -275,7 +275,7 @@ func (s *Server) Shutdown(ctx context.Context) error {
 }
 
 type session struct {
-	ctx         context.Context //nolint:containedctx // This object owns the lifetime of one operation.
+	ctx         context.Context //nolint:containedctx // Session cancellation stops the socket reader and heartbeat together.
 	logger      *slog.Logger
 	probe       chan struct{}
 	cancel      context.CancelCauseFunc

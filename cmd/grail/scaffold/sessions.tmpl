@@ -78,7 +78,9 @@ func(c *SessionsController) Create(ctx context.Context)(web.Response,error){
  email,emailErr:=web.ParamText(r, "email_address")
  password,passwordErr:=web.ParamText(r, "password")
  const rejection="Check your email address and password."
- if emailErr!=nil||passwordErr!=nil{return signInPage.Render(c,rejection,http.StatusBadRequest),nil}
+ if emailErr!=nil||passwordErr!=nil{
+ return signInPage.Render(c,rejection,http.StatusBadRequest),nil //nolint:nilerr // Malformed fields produce a client response.
+ }
  token,err:=domain.SignIn(ctx,c.DB,email,password,SessionCookie.Token(r))
  if errors.Is(err,domain.ErrUnauthorized){return signInPage.Render(c,rejection,http.StatusUnauthorized),nil}
  if err!=nil{return nil,err}

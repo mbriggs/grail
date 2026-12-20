@@ -63,7 +63,7 @@ func runModels(r runner, jar string) error {
 
 func observations(r runner, src, dir string) error {
 	raw, err := r.with("GRAIL_SIM_RUNS=1").command("go", "test", "-race", "-json", "-count=1", "-run=^TestCapacitySchedule$", "./job").Output()
-	if err != nil || testlog.Run([]string{"-no-skips", "-require", prefix + "job.TestCapacitySchedule"}, bytes.NewReader(raw), r.out, r.out) != 0 {
+	if testlog.Run([]string{"-quiet", "-no-skips", "-require", prefix + "job.TestCapacitySchedule"}, bytes.NewReader(raw), r.out, r.out) != 0 || err != nil {
 		return errors.Join(err, errors.New("invalid capacity trace"))
 	}
 	cmd := r.command("python3", src+"/observations.py")

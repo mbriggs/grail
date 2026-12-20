@@ -90,29 +90,103 @@ func childID(field *types.Var) bool {
 func (c *checker) validation() {
 	ast.PreorderStack(c.file, nil, func(n ast.Node, stack []ast.Node) bool {
 		ret, ok := n.(*ast.ReturnStmt)
-		if !ok || len(ret.Results) != 1 {
+		if !ok {
 			return true
 		}
-		lit, ok := ret.Results[0].(*ast.CompositeLit)
-		if !ok || len(lit.Elts) != 0 {
-			return true
-		}
-		named, ok := c.info.TypeOf(lit).(*types.Named)
-		if !ok || named.Obj().Name() != "Errors" || named.Obj().Pkg() == nil || named.Obj().Pkg().Path() != "github.com/mbriggs/grail/model" {
-			return true
-		}
-		if returnsError(c.info, stack) {
-			c.emit(Diagnostic{Pos: lit.Pos(), NilEnd: lit.End(), Message: "[zero-validation-error] empty validation errors become a non-nil error"})
+		for i, expr := range ret.Results {
+			value := types.Unalias(c.info.TypeOf(expr))
+			if ptr, ok := value.(*types.Pointer); ok {
+				value = types.Unalias(ptr.Elem())
+			}
+			typ, ok := value.(*types.Named)
+			if !ok || typ.Obj().Name() != "Errors" || typ.Obj().Pkg() == nil || typ.Obj().Pkg().Path() != "github.com/mbriggs/grail/model" {
+				continue
+			}
+			if returnsError(c.info, stack, i) && !c.knownIssues(expr, ret, stack) {
+				c.validationResult(ast.Unparen(expr))
+			}
 		}
 		return true
 	})
 }
 
-func returnsError(info *types.Info, stack []ast.Node) bool {
+// Recognize direct evidence in the return block without assuming a
+// conditional Add in another branch ran.
+func (c *checker) knownIssues(expr ast.Expr, ret *ast.ReturnStmt, stack []ast.Node) bool {
+	var list []ast.Stmt
+	known := false
+	switch block := stack[len(stack)-1].(type) {
+	case *ast.BlockStmt:
+		list = block.List
+		guard, ok := stack[len(stack)-2].(*ast.IfStmt)
+		known = ok && guard.Body == block && c.nonempty(guard.Cond, expr)
+	case *ast.CaseClause:
+		list = block.Body
+	case *ast.CommClause:
+		list = block.Body
+	}
+	for _, stmt := range list {
+		if stmt == ret {
+			return known
+		}
+		if assign, ok := stmt.(*ast.AssignStmt); ok {
+			for _, lhs := range assign.Lhs {
+				if c.sameHandle(lhs, expr) {
+					known = false
+				}
+			}
+		} else if c.addedIssue(stmt, expr) {
+			known = true
+		}
+	}
+	return false
+}
+
+func (c *checker) addedIssue(stmt ast.Stmt, expr ast.Expr) bool {
+	st, ok := stmt.(*ast.ExprStmt)
+	if !ok {
+		return false
+	}
+	call, ok := st.X.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel := selector(call.Fun)
+	return sel != nil && c.sameHandle(sel.X, expr) && (sel.Sel.Name == "AddBase" || sel.Sel.Name == "AddCode" || sel.Sel.Name == "Add")
+}
+func (c *checker) nonempty(cond, expr ast.Expr) bool {
+	cmp, ok := cond.(*ast.BinaryExpr)
+	if !ok || cmp.Op != token.NEQ && cmp.Op != token.GTR {
+		return false
+	}
+	n, ok := cmp.Y.(*ast.BasicLit)
+	if !ok || n.Value != "0" {
+		return false
+	}
+	call, ok := cmp.X.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel := selector(call.Fun)
+	return sel != nil && sel.Sel.Name == "Len" && c.sameHandle(sel.X, expr)
+}
+
+func (c *checker) validationResult(expr ast.Expr) {
+	d := Diagnostic{Pos: expr.Pos(), Message: "[zero-validation-error] return validation errors with .Err() so success returns nil"}
+	if lit, ok := expr.(*ast.CompositeLit); ok && len(lit.Elts) == 0 {
+		d.NilEnd = lit.End()
+	}
+	c.emit(d)
+}
+
+func returnsError(info *types.Info, stack []ast.Node, index int) bool {
 	for i := len(stack) - 1; i >= 0; i-- {
 		var typ types.Type
 		switch fn := stack[i].(type) {
 		case *ast.FuncDecl:
+			if fn.Recv != nil && fn.Name.Name == "Err" && owner(info, fn.Name) == "github.com/mbriggs/grail/model" {
+				return false
+			}
 			typ = info.TypeOf(fn.Name)
 		case *ast.FuncLit:
 			typ = info.TypeOf(fn)
@@ -120,7 +194,7 @@ func returnsError(info *types.Info, stack []ast.Node) bool {
 			continue
 		}
 		sig, ok := typ.(*types.Signature)
-		return ok && sig.Results().Len() == 1 && types.Identical(sig.Results().At(0).Type(), types.Universe.Lookup("error").Type())
+		return ok && sig.Results().Len() > index && types.Identical(sig.Results().At(index).Type(), types.Universe.Lookup("error").Type())
 	}
 	return false
 }

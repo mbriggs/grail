@@ -25,10 +25,12 @@ const all = prefix + "..."
 
 type runner struct {
 	progress *progress
-	ctx      context.Context //nolint:containedctx // This object owns the lifetime of one operation.
+	ctx      context.Context //nolint:containedctx // Every subprocess inherits cancellation from this verification run.
 	out      io.Writer
 	tmp      string
+	metrics  string
 	env      []string
+	longFuzz bool
 }
 
 func (r runner) with(vars ...string) runner {
@@ -68,8 +70,18 @@ func (r runner) events(check []string, args ...string) error {
 }
 
 func (r runner) check(cmd *exec.Cmd, check []string) error {
-	raw, err := cmd.Output()
-	if testlog.Run(append([]string{"-quiet"}, check...), bytes.NewReader(raw), r.out, r.out) != 0 {
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err = cmd.Start(); err != nil {
+		return err
+	}
+	status := testlog.Run(append([]string{"-quiet"}, check...), pipe, r.out, r.out)
+	// A malformed requirement may make the validator return before EOF.
+	_, drainErr := io.Copy(io.Discard, pipe)
+	err = errors.Join(drainErr, cmd.Wait())
+	if status != 0 {
 		return errors.Join(err, errors.New("test event validation failed"))
 	}
 	return err
@@ -255,7 +267,7 @@ func (p *progress) failed() bool {
 
 func (p *progress) keep(tmp string) error {
 	var errs []error
-	for _, name := range []string{"server.log", "coverage", "Replay/Observations.tla", "log"} {
+	for _, name := range []string{"server.log", "coverage", "Replay/Observations.tla", "log", "containers"} {
 		src := filepath.Join(tmp, name)
 		if _, err := os.Stat(src); err == nil {
 			errs = append(errs, os.Rename(src, filepath.Join(p.dir, filepath.Base(name))))
@@ -270,7 +282,7 @@ func (r runner) plan(args []string) error {
 	}
 	mode := r.progress.tier
 	switch mode {
-	case "full", "deep", "release", "postgres", "soak":
+	case "discovery", "full", "deep", "release", "postgres", "soak":
 		return r.dispatch(mode, args[1:])
 	}
 	return r.parallel(1, []task{{mode, func(child runner) error { return child.dispatch(mode, args[1:]) }}})

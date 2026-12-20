@@ -12,10 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/job"
 	sqlitejob "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
@@ -24,67 +21,6 @@ import (
 	appdb "github.com/mbriggs/grail/testdb"
 	_ "modernc.org/sqlite"
 )
-
-func TestSQLiteCapture(t *testing.T) {
-	ctx := t.Context()
-	db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
-	pg := testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
-	rich := ticketReply()
-	rich.From.Name, rich.ReplyTo.Address, rich.ReplyTo.Name = "Desk", "reply@example.org", "Help"
-	rich.HTML, rich.AutoReply = "<b>private markup</b>", true
-	rich.InReplyTo, rich.References = "prior@example.org", []string{"root@example.org", "prior@example.org"}
-	rich.Headers = []mailer.Header{{Name: "List-Unsubscribe", Value: "<mailto:leave+private@example.org>"}, {Name: "X-Ref", Value: "private-id"}}
-	rich.Attachments = []mailer.Attachment{mailer.Inline("pixel.png", "image/png", []byte{0, 255}), {Name: "private.txt", Type: "text/plain", Data: []byte("private data")}}
-	want := []mailer.Message{{To: []mail.Address{{Address: "one@example.org", Name: "First"}}, Subject: "Tea", Body: "Ready"}, rich, {To: []mail.Address{{Address: "two@example.org"}}, Subject: "HTML", HTML: "<p>private</p>"}}
-	for i := len(want) - 1; i >= 0; i-- {
-		m := want[i]
-		if i == 0 {
-			m.Attachments = []mailer.Attachment{}
-			m.Headers = []mailer.Header{}
-		}
-		id := int64(i + 1)
-		if _, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) { return struct{}{}, deliveries.CaptureSQLite(ctx, tx, id, m) }); err != nil {
-			t.Fatal(err)
-		}
-		if err := pgx.BeginFunc(ctx, pg, func(tx pgx.Tx) error { return deliveries.Capture(ctx, tx, id, m) }); err != nil {
-			t.Fatal(err)
-		}
-	}
-	got, err := deliveries.AllSQLite(ctx, db)
-	if err != nil || !reflect.DeepEqual(got, want) {
-		t.Fatal(got, err)
-	}
-	reference, err := deliveries.All(ctx, pg)
-	if err != nil || !reflect.DeepEqual(got, reference) {
-		t.Fatal(reference, err)
-	}
-	// Refuse conflicting destinations even when a row was written outside Capture.
-	if _, err := pg.Exec(ctx, "UPDATE grail_jobs.deliveries SET recipient='extra@example.org' WHERE job_id=2"); err != nil {
-		t.Fatal(err)
-	}
-	if partial, err := deliveries.All(ctx, pg); err == nil || partial != nil {
-		t.Fatal(partial, err)
-	}
-	if _, err := pg.Exec(ctx, "UPDATE grail_jobs.deliveries SET recipient='' WHERE job_id=2"); err != nil {
-		t.Fatal(err)
-	}
-	var preview, pgPreview bytes.Buffer
-	if err := deliveries.WriteMailbox(ctx, pg, &pgPreview); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_deliveries SET attachments='[1]' WHERE job_id=2"); err != nil {
-		t.Fatal(err)
-	}
-	if partial, err := deliveries.AllSQLite(ctx, db); err == nil || partial != nil {
-		t.Fatal(partial, err)
-	}
-	if err := deliveries.WriteMailboxSQLite(ctx, db, &preview); err != nil {
-		t.Fatal(err)
-	}
-	if preview.String() != pgPreview.String() || !strings.Contains(preview.String(), "[HTML only]") || strings.Contains(preview.String(), "private") || strings.Contains(preview.String(), "archive@example.org") {
-		t.Fatal(preview.String())
-	}
-}
 
 func TestSQLiteDeliveryAck(t *testing.T) {
 	ctx := t.Context()
@@ -240,5 +176,55 @@ puts JSON.generate(emails.map { |m| [m.to.first,m.subject,m.body.to_s] })
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatal(got, want)
+	}
+}
+
+func TestSQLiteCapture(t *testing.T) {
+	rich := ticketReply()
+	rich.From.Name, rich.ReplyTo.Address, rich.ReplyTo.Name = "Desk", "reply@example.org", "Help"
+	rich.HTML, rich.AutoReply = "<b>private markup</b>", true
+	rich.InReplyTo, rich.References = "prior@example.org", []string{"root@example.org", "prior@example.org"}
+	rich.Headers = []mailer.Header{{Name: "List-Unsubscribe", Value: "<mailto:leave+private@example.org>"}, {Name: "X-Ref", Value: "private-id"}}
+	rich.Attachments = []mailer.Attachment{mailer.Inline("pixel.png", "image/png", []byte{0, 255}), {Name: "private.txt", Type: "text/plain", Data: []byte("private data")}}
+	want := []mailer.Message{{To: []mail.Address{{Address: "one@example.org", Name: "First"}}, Subject: "Tea", Body: "Ready"}, rich, {To: []mail.Address{{Address: "two@example.org"}}, Subject: "HTML", HTML: "<p>private</p>"}}
+
+	var reference string
+	testcases.RunEngines(t, func(t *testing.T) { reference = postgresMailbox(t, want) }, func(t *testing.T) {
+		ctx := t.Context()
+		db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
+		captureMessages(t, want, func(id int64, m mailer.Message) error {
+			return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return deliveries.CaptureSQLite(ctx, tx, id, m) })
+		})
+		got, err := deliveries.AllSQLite(ctx, db)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatal(got, err)
+		}
+		var preview bytes.Buffer
+		if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_deliveries SET attachments='[1]' WHERE job_id=2"); err != nil {
+			t.Fatal(err)
+		}
+		if partial, err := deliveries.AllSQLite(ctx, db); err == nil || partial != nil {
+			t.Fatal(partial, err)
+		}
+		if err := deliveries.WriteMailboxSQLite(ctx, db, &preview); err != nil {
+			t.Fatal(err)
+		}
+		if reference != "" && preview.String() != reference || !strings.Contains(preview.String(), "[HTML only]") || strings.Contains(preview.String(), "private") || strings.Contains(preview.String(), "archive@example.org") {
+			t.Fatal(preview.String())
+		}
+	})
+}
+
+func captureMessages(t *testing.T, want []mailer.Message, save func(int64, mailer.Message) error) {
+	for i := len(want) - 1; i >= 0; i-- {
+		m := want[i]
+		if i == 0 {
+			m.Attachments = []mailer.Attachment{}
+			m.Headers = []mailer.Header{}
+		}
+		id := int64(i + 1)
+		if err := save(id, m); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

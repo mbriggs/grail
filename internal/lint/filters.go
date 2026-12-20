@@ -29,7 +29,7 @@ func (c *checker) filters() {
 			if methods[key] == nil {
 				methods[key] = map[string]bool{}
 			}
-			collectActions(methods[key], list, pages[list])
+			c.collectActions(methods[key], list, pages[list])
 		case "Filters":
 			groups = append(groups, list)
 		}
@@ -38,6 +38,11 @@ func (c *checker) filters() {
 		typ := c.info.TypeOf(group).(*types.Named).TypeArgs().At(0)
 		c.filterGroup(group, typ, methods[typ.String()])
 	}
+}
+
+func baseController(t types.Type) bool {
+	n, ok := types.Unalias(deref(t)).(*types.Named)
+	return ok && n.Obj().Pkg() != nil && n.Obj().Pkg().Path() == "github.com/mbriggs/grail/web" && n.Obj().Name() == "Controller"
 }
 
 func inheritedFilters(typ types.Type) bool {
@@ -51,7 +56,10 @@ func inheritedFilters(typ types.Type) bool {
 	}
 	inherited := false
 	for i := range row.NumFields() {
-		inherited = inherited || row.Field(i).Embedded()
+		field := row.Field(i)
+		if field.Embedded() && isController(types.Unalias(deref(field.Type()))) && !baseController(field.Type()) {
+			inherited = true
+		}
 	}
 	return inherited
 }
@@ -97,7 +105,7 @@ func (c *checker) constString(expr ast.Expr) string {
 }
 func (c *checker) selectorNames(expr ast.Expr, actions map[string]bool) {
 	list, ok := expr.(*ast.CompositeLit)
-	if !ok || actions == nil {
+	if !ok || actions == nil || actions[""] {
 		return
 	}
 	for _, item := range list.Elts {
@@ -114,7 +122,7 @@ func (c *checker) pageMethods(call *ast.CallExpr, pages map[ast.Expr]bool) {
 	}
 }
 
-func collectActions(actions map[string]bool, list *ast.CompositeLit, pages bool) {
+func (c *checker) collectActions(actions map[string]bool, list *ast.CompositeLit, pages bool) {
 	if pages {
 		for _, action := range []string{"Index", "Show", "New", "Edit"} {
 			actions[action] = true
@@ -122,7 +130,28 @@ func collectActions(actions map[string]bool, list *ast.CompositeLit, pages bool)
 	}
 	for _, item := range list.Elts {
 		if kv, ok := item.(*ast.KeyValueExpr); ok {
-			actions[kv.Key.(*ast.Ident).Name] = true
+			name := kv.Key.(*ast.Ident).Name
+			if name != "Custom" {
+				actions[name] = true
+				continue
+			}
+			custom, ok := ast.Unparen(kv.Value).(*ast.CompositeLit)
+			if !ok {
+				actions[""] = true
+				continue
+			}
+			for _, entry := range custom.Elts {
+				if pair, ok := entry.(*ast.KeyValueExpr); ok {
+					actions[c.constString(pair.Key)] = true
+				}
+			}
 		}
 	}
+}
+
+func deref(t types.Type) types.Type {
+	if ptr, ok := types.Unalias(t).(*types.Pointer); ok {
+		return ptr.Elem()
+	}
+	return t
 }

@@ -26,6 +26,7 @@ type sliceResult struct {
 type summary struct {
 	Tier    string        `json:"tier"`
 	Elapsed string        `json:"elapsed"`
+	Metrics string        `json:"metrics_dir,omitempty"`
 	LogDir  string        `json:"log_dir,omitempty"`
 	Slices  []sliceResult `json:"slices"`
 	Passed  bool          `json:"passed"`
@@ -35,6 +36,7 @@ type progress struct {
 	out     io.Writer
 	active  map[string]time.Time
 	dir     string
+	metrics string
 	tier    string
 	results []sliceResult
 	mu      sync.Mutex
@@ -63,7 +65,9 @@ func (p *progress) heartbeat(now time.Time) {
 }
 
 func (p *progress) watch(ctx context.Context) func() {
-	if p.tier != "deep" && p.tier != "release" {
+	switch p.tier {
+	case "discovery", "discovery-fuzz", "schedules", "deep", "release", "full", "postgres", "soak", "browsers", "external", "soak-race", "soak-norace", "deep-fuzz", "cold", "coverage", "controls", "bench", "compile-100", "report":
+	default:
 		return func() {}
 	}
 	p.active = make(map[string]time.Time)
@@ -100,19 +104,41 @@ func rerun(name, tier, output string) string {
 	case "setup", "summary":
 		name = tier
 	case "soak-race", "soak-norace":
-		duration := "15m"
-		if tier == "release" {
-			duration = "2h"
+		return soakReplay(name, tier)
+	case "schedules":
+		if matches := failedSeed.FindAllStringSubmatch(output, -1); len(matches) > 0 {
+			return "GRAIL_SIM_SEED=" + matches[len(matches)-1][1] + " GRAIL_SIM_RUNS=1 bin/verify schedules"
 		}
-		command := "GRAIL_SOAK=" + setting("GRAIL_SOAK", duration) + " bin/verify " + name
-		if tier == "deep" || tier == "release" || os.Getenv("GRAIL_VERIFY_LINUX") == "1" {
-			return "GRAIL_VERIFY_LINUX=1 " + command
+	case "fuzz", "discovery-fuzz", "deep-fuzz":
+		return fuzzReplay(name, tier)
+	}
+	return "bin/verify " + name
+}
+
+func soakReplay(name, tier string) string {
+	duration := "15m"
+	if tier == "discovery" {
+		duration = "6h"
+	}
+	if tier == "release" {
+		duration = "2h"
+	}
+	command := "GRAIL_SOAK=" + setting("GRAIL_SOAK", duration) + " bin/verify " + name
+	if tier == "discovery" || tier == "deep" || tier == "release" || os.Getenv("GRAIL_VERIFY_LINUX") == "1" {
+		return "GRAIL_VERIFY_LINUX=1 " + command
+	}
+	return command
+}
+
+func fuzzReplay(name, tier string) string {
+	if tier == "discovery" || tier == "discovery-fuzz" {
+		return "GRAIL_FUZZTIME=" + setting("GRAIL_FUZZTIME", "30m") + " bin/verify discovery-fuzz"
+	}
+	if tier == "deep" || tier == "deep-fuzz" {
+		if budget := os.Getenv("GRAIL_FUZZTIME"); budget != "" {
+			return "GRAIL_FUZZTIME=" + budget + " bin/verify deep-fuzz"
 		}
-		return command
-	case "fuzz":
-		if tier == "deep" {
-			return "GRAIL_FUZZTIME=3m bin/verify fuzz"
-		}
+		return "bin/verify deep-fuzz"
 	}
 	return "bin/verify " + name
 }
@@ -158,7 +184,7 @@ func (p *progress) finish(name string, start time.Time, output string, err error
 }
 
 func (p *progress) publish(start time.Time, stdout io.Writer, err error) error {
-	result := summary{Tier: p.tier, Passed: err == nil, Elapsed: time.Since(start).Round(time.Millisecond).String(), Slices: p.results}
+	result := summary{Tier: p.tier, Metrics: p.metrics, Passed: err == nil, Elapsed: time.Since(start).Round(time.Millisecond).String(), Slices: p.results}
 	if err != nil {
 		result.LogDir = p.dir
 	}

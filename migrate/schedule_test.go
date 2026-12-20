@@ -89,7 +89,7 @@ func migrationSchedule(t *testing.T, r migrate.Runner, read func(*int, *int, *in
 	must(t, err)
 	commands := []string{"up", "down", "to", "forward", "rollback", "redo", "retry", "cancel", "abort", "progress"}
 	for _, seed := range seeds {
-		ops := sim.Schedule(seed, 50, func(r *rand.Rand) migrationOp {
+		ops := sim.ModelSchedule(seed, 50, func(r *rand.Rand) migrationOp {
 			return migrationOp{commands[r.IntN(len(commands))], 1 << r.IntN(4), 1 + r.IntN(4)}
 		})
 		must(t, sim.Check(seed, ops, replay))

@@ -1,3 +1,5 @@
+//go:build !grail_sqlite
+
 package cable_test
 
 import (
@@ -16,13 +18,6 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 )
-
-func check(t *testing.T, err error) {
-	t.Helper()
-	if err != nil {
-		t.Fatal(err)
-	}
-}
 
 func TestTopicValidation(t *testing.T) {
 	for _, name := range []string{"", "a\x00b", "\xff", strings.Repeat("é", 4000)} {

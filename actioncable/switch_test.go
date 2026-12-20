@@ -14,7 +14,6 @@ import (
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/internal/testdb"
 )
 
 type watch struct {
@@ -71,8 +70,8 @@ func TestRailsStreamChanges(t *testing.T) {
 }
 
 func streamChanges(t *testing.T, root string) {
-	t.Run("SQLite", func(t *testing.T) { switchTrace(t, root, sqliteLog(t)) })
-	t.Run("PostgreSQL", func(t *testing.T) { switchTrace(t, root, cable.Postgres{DB: testdb.Postgres(t, cable.Migrations())}) })
+	testcases.RunEngines(t, func(t *testing.T) { postgresSwitch(t, root) }, func(t *testing.T) { switchTrace(t, root, sqliteLog(t)) })
+
 }
 
 func switchTrace(t *testing.T, root string, log retainedLog) {

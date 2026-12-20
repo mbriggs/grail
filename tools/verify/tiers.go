@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mbriggs/grail/tools/crap"
 	"github.com/mbriggs/grail/tools/testlog"
@@ -17,7 +18,7 @@ func (r runner) dispatch(mode string, args []string) error {
 	if len(args) > 0 && !(mode == "report" && len(args) == 1 && args[0] == "--zero-cov") {
 		return fmt.Errorf("unexpected arguments %q", args)
 	}
-	direct := map[string]func(runner) error{"linux-setup": prepareLinux, "soak-race": soakVariant("soak-race"), "soak-norace": soakVariant("soak-norace"), "durable": durable, "fuzz": fuzz, "drivers": drivers, "release": release, "postgres": postgres}
+	direct := map[string]func(runner) error{"discovery": discovery, "discovery-fuzz": discoveryFuzz, "schedules": schedules, "cold": cold, "deep-fuzz": deepFuzz, "linux-setup": prepareLinux, "soak-race": soakVariant("soak-race"), "soak-norace": soakVariant("soak-norace"), "durable": durable, "fuzz": fuzz, "drivers": drivers, "release": release, "postgres": postgres}
 	if work := direct[mode]; work != nil {
 		return work(r)
 	}
@@ -30,7 +31,7 @@ func (r runner) dispatch(mode string, args []string) error {
 	if mode == "report" {
 		return r.database(func(r runner) error { return coverage(r, args...) })
 	}
-	work := map[string]func(runner) error{"static": static, "coverage": coverageGate, "cross": cross, "sqlite": sqlite, "smoke": smoke, "compile-100": compile100, "cold": cold, "fast": fast, "full": full, "deep": deep, "controls": controls, "browsers": browsers, "external": external, "soak": soak, "formal": formal, "upgrade": upgrade, "bench": bench}
+	work := map[string]func(runner) error{"static": static, "coverage": coverageGate, "cross": cross, "sqlite": sqlite, "smoke": smoke, "compile-100": compile100, "fast": fast, "full": full, "deep": deep, "controls": controls, "browsers": browsers, "external": external, "soak": soak, "formal": formal, "upgrade": upgrade, "bench": bench}
 	if work[mode] == nil {
 		return fmt.Errorf("unknown verification slice %q", mode)
 	}
@@ -38,6 +39,7 @@ func (r runner) dispatch(mode string, args []string) error {
 }
 
 func coverage(r runner, flags ...string) error {
+	r = r.with("GOMAXPROCS=" + setting("GOMAXPROCS", "7"))
 	profile := r.tmp + "/coverage"
 	repeat := setting("GRAIL_REPEAT", "1")
 	if err := r.events([]string{"-standalone", "-repeat", repeat}, "-count="+repeat, "-shuffle=on", "-race", "-timeout=20m", "-parallel=6", "-p=10", "-covermode=atomic", "-coverpkg="+all, "-coverprofile="+profile, all); err != nil {
@@ -46,7 +48,9 @@ func coverage(r runner, flags ...string) error {
 	return crap.Run(r.ctx, append(flags, "--include-nested", "--zero-baseline", "tools/crap/zero.txt", "--coverprofile", profile), r.out)
 }
 
-func coverageGate(r runner) error { return coverage(r, "--fail-above", "--strict-allow") }
+func coverageGate(r runner) error {
+	return coverage(r, "--fail-above", "--strict-allow")
+}
 
 func full(r runner) error {
 	mods, err := filepath.Glob("examples/*/go.mod")
@@ -73,10 +77,11 @@ func static(r runner) error {
 		args  []string
 	}{
 		{"go vet", []string{"go", "vet", all}},
+		{"starter lint", []string{"go", "test", "-count=1", "-tags=starterlint", "-run=^TestStarterLint$", "./cmd/grail"}},
 		{"grail fmt", []string{"go", "run", "./cmd/grail", "fmt", "--check", "."}},
 		{"grail lint", []string{"go", "run", "./cmd/grail", "lint", "."}},
 		{"golangci-lint", append([]string{"golangci-lint", "run", "--allow-serial-runners", "--timeout=10m"}, paths...)},
-		{"golangci-lint tagged", append([]string{"golangci-lint", "run", "--allow-serial-runners", "--timeout=10m", "--build-tags=soak,editloop,pooltest"}, paths...)},
+		{"golangci-lint tagged", append([]string{"golangci-lint", "run", "--allow-serial-runners", "--timeout=10m", "--build-tags=soak,editloop,pooltest,starterlint"}, paths...)},
 		{"govulncheck", append([]string{"govulncheck"}, paths...)},
 	}
 	var failures []error
@@ -103,8 +108,7 @@ func sqlite(r runner) error {
 		if strings.HasPrefix(name, "examples/store") {
 			continue
 		}
-		switch name {
-		case "actioncable", "cable", "cmd/grail", "examples/campfire/chat", "examples/guides/web", "job", "job/sqlite", "mailbox", "mailer", "record", "recordgen":
+		if name == "cmd/grail" {
 			continue
 		}
 		pkgs = append(pkgs, "./"+name)
@@ -115,7 +119,8 @@ func sqlite(r runner) error {
 	if err := r.events(nil, append([]string{"-count=1", "-tags=grail_sqlite"}, pkgs...)...); err != nil {
 		return err
 	}
-	return r.run("golangci-lint", append([]string{"run", "--allow-serial-runners", "--timeout=10m", "--build-tags=grail_sqlite"}, pkgs...)...)
+	// The default build checks unused declarations. SQLite omits callers of shared job helpers.
+	return r.run("golangci-lint", append([]string{"run", "--allow-serial-runners", "--timeout=10m", "--disable=unused", "--build-tags=grail_sqlite"}, pkgs...)...)
 }
 
 func cross(r runner) error {
@@ -142,7 +147,11 @@ func drivers(r runner) error {
 
 func fuzz(r runner) error { return fuzzTime(r, setting("GRAIL_FUZZTIME", "5s")) }
 func fuzzTime(r runner, duration string) error {
-	jobs, err := strconv.Atoi(setting("GRAIL_FUZZ_JOBS", "6"))
+	workers := "6"
+	if r.longFuzz {
+		workers = "4"
+	}
+	jobs, err := strconv.Atoi(setting("GRAIL_FUZZ_JOBS", workers))
 	if err != nil {
 		return err
 	}
@@ -234,32 +243,56 @@ func soakTask(race string) task {
 		name = "soak-race"
 	}
 	return task{name, func(r runner) error {
-		r = r.with("GRAIL_SOAK=" + setting("GRAIL_SOAK", "15m"))
+		budget := setting("GRAIL_SOAK", "15m")
+		timeout, err := testTimeout(budget)
+		if err != nil {
+			return err
+		}
+		r = r.with("GRAIL_SOAK=" + budget)
 		if err := r.events([]string{"-no-skips", "-require", prefix + "internal/testcases.TestSoakRound"}, "-tags=soak", "-race="+race, "-count=1", "-run=^TestSoakRound$", "./internal/testcases"); err != nil {
 			return err
 		}
-		return r.events([]string{"-no-skips", "-require", prefix + "examples/campfire/web.TestSoak " + prefix + "examples/store/web.TestSoak"}, "-race="+race, "-tags=soak", "-count=1", "-timeout=135m", "-run=^TestSoak$", "./examples/campfire/web", "./examples/store/web")
+		return r.events([]string{"-no-skips", "-require", prefix + "examples/campfire/web.TestSoak " + prefix + "examples/store/web.TestSoak"}, "-race="+race, "-tags=soak", "-count=1", timeout, "-run=^TestSoak$", "./examples/campfire/web", "./examples/store/web")
 	}}
 }
 
 // Go includes the local cache in warmup. A busy machine can spend the
 // entire smoke interval replaying it. Retry only a successful seed-only run.
 func fuzzTarget(r runner, pkg, name, duration string) error {
-	for attempt := range 2 {
-		raw, err := r.with("GOMAXPROCS=2").command("go", "test", pkg, "-run=^$", "-fuzz=^"+name+"$", "-fuzztime="+duration, "-parallel="+setting("GRAIL_FUZZ_PARALLEL", "1")).Output()
+	for attempt := 0; ; attempt++ {
+		timeout, err := testTimeout(duration)
 		if err != nil {
-			_, _ = r.out.Write(raw)
 			return err
 		}
-		if testlog.Run([]string{"-fuzz-count"}, bytes.NewReader(raw), r.out, r.out) == 0 {
-			return nil
-		}
-		if attempt == 0 && duration == "5s" && bytes.Contains(raw, []byte("gathering baseline coverage:")) {
-			duration = "20s"
-			continue
+		raw, err := r.with("GOMAXPROCS=2").command("go", "test", pkg, "-run=^$", "-fuzz=^"+name+"$", "-fuzztime="+duration, timeout, "-parallel="+setting("GRAIL_FUZZ_PARALLEL", "1")).Output()
+		if err == nil {
+			if testlog.Run([]string{"-fuzz-count"}, bytes.NewReader(raw), r.out, r.out) == 0 {
+				if r.metrics != "" {
+					return recordFuzz(r.metrics, pkg, name, raw)
+				}
+				return nil
+			}
+			if extra := warmupBudget(duration, raw); attempt == 0 && extra != "" {
+				duration = extra
+				continue
+			}
+			err = errors.New("no confirmed mutations")
 		}
 		_, _ = r.out.Write(raw)
-		break
+		return err
 	}
-	return errors.New("no confirmed mutations")
+}
+
+func warmupBudget(duration string, raw []byte) string {
+	d, err := time.ParseDuration(duration)
+	if err != nil || d >= time.Minute || !bytes.Contains(raw, []byte("gathering baseline coverage:")) {
+		return ""
+	}
+	if !bytes.Contains(raw, []byte("execs:")) {
+		return "1m"
+	}
+	if duration == "5s" {
+		return "20s"
+	}
+	return ""
 }

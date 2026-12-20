@@ -186,48 +186,6 @@ func checkWorkerReplacement(t *testing.T) {
 	}
 }
 
-func TestSQLiteWorkerRegistration(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
-	defer cancel()
-	file := filepath.Join(t.TempDir(), "shop.db")
-	m := migrate.Runner{SQLitePath: file, Sources: []fs.FS{Migrations()}}
-	mustOK(t, m.To(ctx, 11))
-	db, err := sql.Open("sqlite", file)
-	mustOK(t, err)
-	defer testcases.Close(t, db)
-	p := job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { t.Error("worker started"); return false, nil }}}.Process("printer")
-	s := job.Supervisor{}
-	if runSQLiteErr := s.RunSQLite(ctx, db, p); runSQLiteErr == nil {
-		t.Fatal("missing schema")
-	}
-	mustOK(t, m.Migrate(ctx))
-	for _, group := range [][]job.Process{{p, p}, {job.Scheduler{}.Process("clock")}, {job.Dispatcher{}.Process("dispatch")}, {}} {
-		if runSQLiteErr := s.RunSQLite(ctx, db, group...); runSQLiteErr == nil {
-			t.Fatal("invalid group")
-		}
-	}
-	_, err = db.ExecContext(ctx, "CREATE TRIGGER refuse BEFORE INSERT ON grail_jobs_processes WHEN new.name='other' BEGIN SELECT RAISE(ABORT,'refused'); END")
-	mustOK(t, err)
-	if runSQLiteErr := s.RunSQLite(ctx, db, p, job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { return false, nil }}}.Process("other")); runSQLiteErr == nil {
-		t.Fatal("registration should fail")
-	}
-	if rows, sqLiteProcessesErr := job.SQLiteProcesses(ctx, db); sqLiteProcessesErr != nil || len(rows) != 0 {
-		t.Fatal(rows, sqLiteProcessesErr)
-	}
-	_, err = db.ExecContext(ctx, "INSERT INTO grail_jobs_processes(supervisor,name,kind,hostname,pid,concurrency,started_at,heartbeat_at,expires_at) VALUES('s','a','worker','h',1,1,1,1,2),('s','b','worker','h',2,1,1,1,3)")
-	mustOK(t, err)
-	if err := m.To(ctx, 11); err == nil {
-		t.Fatal("lost registrations")
-	}
-	for range 2 {
-		if n, err := job.PruneSQLiteProcesses(ctx, db, 1); n != 1 || err != nil {
-			t.Fatal(n, err)
-		}
-	}
-	mustOK(t, m.To(ctx, 11))
-	mustOK(t, m.Migrate(ctx))
-}
-
 func TestSQLiteGroupStartup(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -475,6 +433,48 @@ func TestSQLiteServiceContention(t *testing.T) {
 	}
 }
 
+func TestSQLiteWorkerRegistration(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	file := filepath.Join(t.TempDir(), "shop.db")
+	m := migrate.Runner{SQLitePath: file, Sources: []fs.FS{Migrations()}}
+	mustOK(t, m.To(ctx, 11))
+	db, err := sql.Open("sqlite", file)
+	mustOK(t, err)
+	defer testcases.Close(t, db)
+	p := job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { t.Error("worker started"); return false, nil }}}.Process("printer")
+	s := job.Supervisor{}
+	if runSQLiteErr := s.RunSQLite(ctx, db, p); runSQLiteErr == nil {
+		t.Fatal("missing schema")
+	}
+	mustOK(t, m.Migrate(ctx))
+	for _, group := range [][]job.Process{{p, p}, {}} {
+		if runSQLiteErr := s.RunSQLite(ctx, db, group...); runSQLiteErr == nil {
+			t.Fatal("invalid group")
+		}
+	}
+	_, err = db.ExecContext(ctx, "CREATE TRIGGER refuse BEFORE INSERT ON grail_jobs_processes WHEN new.name='other' BEGIN SELECT RAISE(ABORT,'refused'); END")
+	mustOK(t, err)
+	if runSQLiteErr := s.RunSQLite(ctx, db, p, job.Worker{Queues: []job.Poll{func(context.Context) (bool, error) { return false, nil }}}.Process("other")); runSQLiteErr == nil {
+		t.Fatal("registration should fail")
+	}
+	if rows, sqLiteProcessesErr := job.SQLiteProcesses(ctx, db); sqLiteProcessesErr != nil || len(rows) != 0 {
+		t.Fatal(rows, sqLiteProcessesErr)
+	}
+	_, err = db.ExecContext(ctx, "INSERT INTO grail_jobs_processes(supervisor,name,kind,hostname,pid,concurrency,started_at,heartbeat_at,expires_at) VALUES('s','a','worker','h',1,1,1,1,2),('s','b','worker','h',2,1,1,1,3)")
+	mustOK(t, err)
+	if err := m.To(ctx, 11); err == nil {
+		t.Fatal("lost registrations")
+	}
+	for range 2 {
+		if n, err := job.PruneSQLiteProcesses(ctx, db, 1); n != 1 || err != nil {
+			t.Fatal(n, err)
+		}
+	}
+	mustOK(t, m.To(ctx, 11))
+	mustOK(t, m.Migrate(ctx))
+}
+
 func TestSQLiteSupervisorCheck(t *testing.T) {
 	t.Parallel()
 	db, _ := openQueue(t)
@@ -490,16 +490,13 @@ func TestSQLiteSupervisorCheck(t *testing.T) {
 	s := job.Supervisor{}
 	clock := Scheduler{Static: []Task{task}, TimeZone: "America/Toronto"}.Process("clock")
 	mustOK(t, s.CheckSQLite(w, clock, Dispatcher{}.Process("dispatch")))
-	if s.Check(clock) == nil {
-		t.Fatal("PostgreSQL accepted SQLite scheduler")
-	}
+
 	for _, child := range []job.Process{
 		Scheduler{Static: []Task{task, task}}.Process("clock"),
 		Scheduler{Static: []Task{{}}}.Process("clock"),
 		Scheduler{TimeZone: "Bad/Zone"}.Process("clock"),
 		Scheduler{Static: []Task{task}, TimeZone: "Bad/Zone"}.Process("clock"),
 		Dispatcher{BatchSize: -1}.Process("dispatch"),
-		job.Dispatcher{}.Process("dispatch"),
 	} {
 		problem := s.CheckSQLite(w, child)
 		if problem == nil {

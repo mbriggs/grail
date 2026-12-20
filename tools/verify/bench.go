@@ -79,7 +79,7 @@ func compileFiles(r runner, pkg, target string, files []string, tables int) erro
 	// Reserve space for the compiler's non-heap mappings and other
 	// allocations counted by the OS in peak RSS.
 	limits := map[int][2]int64{0: {20, 2000}, 32: {45, 3500}, 100: {180, 8000}}[tables]
-	r = r.with(fmt.Sprintf("GOMEMLIMIT=%dMiB", limits[1]*3/4))
+	r = r.with(fmt.Sprintf("GOMEMLIMIT=%d", limits[1]*750_000))
 	cmd := r.command("go", append([]string{"tool", "compile", "-p", pkg, "-importcfg", r.tmp + "/imports", "-pack", "-c", "6", "-o", r.tmp + "/package.a"}, files...)...)
 	cmd.Stdout = r.out
 	start := time.Now()

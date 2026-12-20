@@ -52,7 +52,7 @@ func recordTiming(start time.Time, result summary) error {
 		return err
 	}
 	entry := timing{summary: result, Started: start.UTC(), Platform: runtime.GOOS + "/" + runtime.GOARCH, GoVersion: runtime.Version(), ElapsedMS: elapsed.Milliseconds()}
-	entry.LinuxSoak = result.Tier == "deep" || result.Tier == "release" || os.Getenv("GRAIL_VERIFY_LINUX") == "1"
+	entry.LinuxSoak = result.Tier == "discovery" || result.Tier == "deep" || result.Tier == "release" || os.Getenv("GRAIL_VERIFY_LINUX") == "1"
 	entry.SliceMS = make(map[string]int64, len(result.Slices))
 	for _, slice := range result.Slices {
 		duration, parseErr := time.ParseDuration(slice.Elapsed)

@@ -1,10 +1,9 @@
-//go:build !grail_sqlite
-
 package cache_test
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -14,35 +13,15 @@ import (
 	"github.com/mbriggs/grail/cache/memory"
 	"github.com/mbriggs/grail/internal/sim"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/internal/testdb"
 )
 
 func TestFetchBatchEngines(t *testing.T) {
-	testcases.RunEngines(t, func(t *testing.T) { exerciseBatch(t, cache.Postgres{DB: testdb.Postgres(t, cache.Migrations())}) }, func(t *testing.T) { a, _ := sqliteStores(t); exerciseBatch(t, a) })
+	testcases.RunEngines(t, postgresBatch, func(t *testing.T) { a, _ := sqliteStores(t); a.DB.SetMaxOpenConns(4); exerciseBatch(t, a) })
 	t.Run("Memory", checkMemoryBatch)
 }
 
 func exerciseBatch(t *testing.T, store cache.Store) {
-	t.Run("concurrent prune", func(t *testing.T) {
-		values := cache.Typed(store, cache.Text[string]{})
-		actors := sim.Actors{Do: func(ctx context.Context, s sim.Step) error {
-			if s.Actor == 0 {
-				_, err := store.Local().Prune(ctx, cache.Limits{}, 10)
-				return err
-			}
-			got, err := values.FetchBatch(ctx, []string{"contended"}, cache.FetchOptions{TTL: time.Minute, Lease: time.Second}, func(context.Context, []string) (map[string]string, error) {
-				return map[string]string{"contended": "result"}, nil
-			})
-			if err != nil {
-				return err
-			}
-			if got["contended"] != "result" {
-				return errors.New("lost batch result")
-			}
-			return nil
-		}}
-		check(t, actors.Replay(t.Context(), 4, 2))
-	})
+	t.Run("concurrent prune", func(t *testing.T) { batchLeaseRace(t, store) })
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	values := cache.Typed(store, cache.Text[string]{}).WithVersion("1")
@@ -129,5 +108,57 @@ func checkMemoryBatch(t *testing.T) {
 	defer func() { check(t, other.DB.Close()) }()
 	if _, hit, err := other.Get(t.Context(), "hot"); hit || err != nil {
 		t.Fatal(hit, err)
+	}
+}
+
+// Hold the first loader past expiry. Pruning must evict the expired row
+// while a second loader owns the lease, and late publication must lose.
+func batchLeaseRace(t *testing.T, store cache.Store) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	v := cache.Typed(store, cache.Text[string]{})
+	check(t, v.Set(ctx, "expired", "old", time.Microsecond))
+	started, claimed, pruned, published := make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})
+	wait := func(done <-chan struct{}) error {
+		select {
+		case <-done:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	fetch := func(label string, lease time.Duration, ready, release chan struct{}) error {
+		_, err := v.FetchBatch(ctx, []string{"contended"}, cache.FetchOptions{TTL: time.Minute, Lease: lease}, func(context.Context, []string) (map[string]string, error) {
+			close(ready)
+			return map[string]string{"contended": label}, wait(release)
+		})
+		return err
+	}
+	actors := sim.Actors{Do: func(ctx context.Context, step sim.Step) error {
+		switch step.Actor {
+		case 0:
+			return fetch("late", 20*time.Millisecond, started, published)
+		case 1:
+			defer close(published)
+			if err := wait(started); err != nil {
+				return err
+			}
+			return fetch("winner", time.Minute, claimed, pruned)
+		default:
+			defer close(pruned)
+			if err := wait(claimed); err != nil {
+				return err
+			}
+			n, err := store.Local().Prune(ctx, cache.Limits{}, 10)
+			if err == nil && n != 1 {
+				return fmt.Errorf("pruned %d rows, want one", n)
+			}
+			return err
+		}
+	}}
+	check(t, actors.Replay(ctx, 3, 1))
+	got, hit, err := v.Get(ctx, "contended")
+	if err != nil || !hit || got != "winner" {
+		t.Fatal(got, hit, err)
 	}
 }

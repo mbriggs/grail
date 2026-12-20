@@ -26,7 +26,7 @@ uses the token, so a replacement write takes precedence. In the job model
 a limit cut preserves existing reservations. The next release must reduce
 the excess before any new admission. The same error appeared in both live
 engines under the [capacity schedule](../job/capacity_schedule_test.go).
-Run `bin/verify traces` to inspect the JSON from both adapters. Each
+Run `bin/verify formal` for replay. With `GRAIL_TEST_URL` set, inspect both adapters using `go test -json -count=1 -run=^TestCapacitySchedule$ ./job`. Each
 `grail.admission` attribute lists the operations and the measured counts
 of ready, blocked and parked jobs after each operation. The
 [converter](../job/testdata/formal/observations.py) requires all schedules

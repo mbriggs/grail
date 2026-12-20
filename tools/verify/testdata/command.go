@@ -17,6 +17,23 @@ func main() {
 		fmt.Fprintln(os.Stderr, "fixture failure", name)
 		os.Exit(1)
 	}
+	if name == "docker" && os.Getenv("VERIFY_BREAK_CONTAINER") == "1" {
+		switch args[0] {
+		case "run":
+			fmt.Println(`{"passed":false,"log_dir":"/tmp/grail-verify-durable-1"}`)
+			os.Exit(1)
+		case "cp":
+			if err := os.WriteFile(filepath.Join(args[2], "server.log"), []byte("cluster failure"), 0600); err != nil {
+				panic(err)
+			}
+		}
+	}
+	if name == "go" && os.Getenv("VERIFY_BREAK_TRACE") == "1" {
+		fmt.Println(`{"Action":"run","Package":"github.com/mbriggs/grail/job","Test":"TestCapacitySchedule"}`)
+		fmt.Println(`{"Action":"output","Package":"github.com/mbriggs/grail/job","Test":"TestCapacitySchedule","Output":"GRAIL_SIM_SEED=991 minimal=P"}`)
+		fmt.Println(`{"Action":"fail","Package":"github.com/mbriggs/grail/job","Test":"TestCapacitySchedule"}`)
+		os.Exit(1)
+	}
 	if name == "initdb" || name == "pg_ctl" {
 		fmt.Println("setup chatter")
 	}
@@ -58,7 +75,11 @@ func main() {
 		return
 	}
 	if slices.Contains(args, "-fuzz=^FuzzOne$") {
-		fmt.Println("fuzz: elapsed: 0s, gathering baseline coverage: 1/1 completed, now fuzzing with 1 workers\nfuzz: elapsed: 5s, execs: 20 (4/sec)")
+		if os.Getenv("VERIFY_BREAK_FUZZ") == "1" {
+			fmt.Println("panic: seed")
+			os.Exit(1)
+		}
+		fmt.Println("fuzz: elapsed: 0s, gathering baseline coverage: 1/1 completed, now fuzzing with 1 workers\nfuzz: elapsed: 5s, execs: 20 (4/sec), new interesting: 2 (total: 3)")
 		return
 	}
 	if args[0] == "list" {

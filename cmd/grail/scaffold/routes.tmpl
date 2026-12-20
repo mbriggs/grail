@@ -12,7 +12,7 @@ func Routes(db <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>)(http.Handler,error
  <%if .Table%>mux.Handle("GET /{$}",http.RedirectHandler("/<%.Table%>",http.StatusSeeOther))<%else%>
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){
  w.Header().Set("Content-Type","text/html; charset=utf-8")
- w.Write([]byte(`<!doctype html><html lang="en"><title>Grail</title><main><h1>Welcome to Grail</h1><p>Edit <code>web/routes.go</code> to change this page.</p></main></html>`))
+ _,_=w.Write([]byte(`<!doctype html><html lang="en"><title>Grail</title><main><h1>Welcome to Grail</h1><p>Edit <code>web/routes.go</code> to change this page.</p></main></html>`))
  })
  <%end%>
  // grail:resources

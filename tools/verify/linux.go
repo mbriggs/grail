@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -42,21 +44,56 @@ func linux(r runner, mode string, env ...string) error {
 	if err != nil {
 		return err
 	}
-	args := []string{"run", "--rm", "--init", "--shm-size=1g", "-e", "GRAIL_VERIFY_INNER=1", "-e", "GOMAXPROCS=2", "-v", "grail-verify-cache:/cache", "-e", "GOCACHE=/cache/build", "-v", root + ":/src:ro"}
+	args := []string{"run", "--init", "--shm-size=1g", "-e", "GRAIL_VERIFY_INNER=1", "-e", "GOMAXPROCS=2", "-v", "grail-verify-cache:/cache", "-e", "GOCACHE=/cache/build", "-v", root + ":/src:ro"}
+	if r.metrics != "" && strings.HasPrefix(mode, "soak-") {
+		args = append(args, "-e", "GRAIL_SOAK_METRICS=1")
+	}
 	if mode != "cold" {
 		args = append(args, "-e", "GOMODCACHE=/cache/mod")
 	}
+	label := mode
 	for _, v := range env {
+		if major, ok := strings.CutPrefix(v, "GRAIL_PG_MAJOR="); ok && supportedMajor(major) {
+			label = "postgres-" + major
+		}
 		args = append(args, "-e", v)
 	}
 	if mode == "warm" {
-		args = append(args, "--entrypoint", "go", "grail-verify:local", "test", "-race", "-c", "-o", "/dev/null")
+		args = append(args, "--rm", "--entrypoint", "go", "grail-verify:local", "test", "-race", "-c", "-o", "/dev/null")
 		return r.setup(runtimeName(), append(args, strings.Fields(durablePackages)...)...)
 	}
 	// The outer slice supplies the host log and rerun command. Only the
 	// container's diagnostics belong in it, not its private JSON paths.
-	cmd := r.command(runtimeName(), append(args, "grail-verify:local", mode)...)
-	return cmd.Run()
+	id := "grail-verify-" + rand.Text()
+	args = append(args, "--name="+id)
+	return runContainer(r, id, label, append(args, "grail-verify:local", mode))
+}
+
+// Keep the stopped container until the host has copied the inner failure
+// directory. Each PostgreSQL major has a separate destination.
+func runContainer(r runner, id, mode string, args []string) (err error) {
+	data, err := r.command(runtimeName(), args...).Output()
+	cleanup := r
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.ctx), time.Minute)
+	defer cancel()
+	cleanup.ctx = ctx
+	defer func() { err = errors.Join(err, cleanup.setup(runtimeName(), "rm", "-f", id)) }()
+	if err == nil && r.metrics != "" && strings.HasPrefix(mode, "soak-") {
+		return cleanup.setup(runtimeName(), "cp", id+":/tmp/soak", filepath.Join(r.metrics, mode))
+	}
+	if err == nil {
+		return nil
+	}
+	var result summary
+	if json.Unmarshal(data, &result) != nil || !strings.HasPrefix(result.LogDir, "/tmp/grail-verify-") || path.Clean(result.LogDir) != result.LogDir {
+		_, _ = r.out.Write(data)
+		return err
+	}
+	dest := filepath.Join(r.tmp, "containers", mode)
+	if mkErr := os.MkdirAll(dest, 0700); mkErr != nil {
+		return errors.Join(err, mkErr)
+	}
+	return errors.Join(err, cleanup.setup(runtimeName(), "cp", id+":"+result.LogDir+"/.", dest))
 }
 
 func postgres(r runner) error {
@@ -95,9 +132,9 @@ func release(r runner) error {
 	if err := buildLinux(r); err != nil {
 		return err
 	}
-	tasks := append(postgresTasks(), linuxSoaks("2h")...)
-	tasks = append(tasks, task{"cold", coldContainer}, task{"compile-100", compile100})
-	return r.parallel(8, tasks)
+	compileErr := r.parallel(1, []task{{"compile-100", compile100}})
+	soakErr := r.parallel(2, linuxSoaks("2h"))
+	return errors.Join(compileErr, soakErr, r.parallel(5, append(postgresTasks(), task{"cold", coldContainer})))
 }
 
 func compile100(r runner) error { return compile(r, 100) }
@@ -139,23 +176,30 @@ func cold(r runner) error {
 	if err := r.run("go", "mod", "download"); err != nil {
 		return err
 	}
-	return r.events([]string{"-standalone"}, "-race", "-shuffle=on", "-count=1", "-timeout=30m", all)
+	return r.database(func(r runner) error {
+		return r.events([]string{"-standalone"}, "-race", "-shuffle=on", "-count=1", "-timeout=30m", all)
+	})
 }
 
 func deep(r runner) error {
 	if err := buildLinux(r); err != nil {
 		return err
 	}
-	tasks := append(postgresTasks(), linuxSoaks("15m")...)
-	tasks = append(tasks, task{"fuzz", deepFuzz}, task{"drivers", drivers}, task{"upgrade", upgrade}, task{"controls", controls}, task{"formal", formal}, task{"bench", bench}, task{"browsers", browsers}, task{"external", external})
-	return r.parallel(10, tasks)
+	// Measure compile budgets alone. Finish mutation builds before starting
+	// latency-sensitive soaks, and keep durable writes in the last wave.
+	isolated := r.parallel(1, []task{{"bench", bench}, {"controls", controls}})
+	first := append(linuxSoaks("15m"), task{"drivers", drivers}, task{"upgrade", upgrade}, task{"formal", formal}, task{"browsers", browsers}, task{"external", external})
+	soakErr := r.parallel(4, first)
+	return errors.Join(isolated, soakErr, r.parallel(5, append(postgresTasks(), task{"fuzz", deepFuzz})))
 }
 
-func deepFuzz(r runner) error {
+func deepFuzz(r runner) error { return replayAndFuzz(r, setting("GRAIL_FUZZTIME", "3m")) }
+
+func replayAndFuzz(r runner, duration string) error {
 	if err := r.events(nil, "-race", "-count=1", "-run=^Fuzz", all); err != nil {
 		return err
 	}
-	return fuzzTime(r, "3m")
+	return fuzzTime(r, duration)
 }
 
 func durable(r runner) (err error) {

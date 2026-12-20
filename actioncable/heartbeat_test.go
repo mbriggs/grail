@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/errtree"
-	"github.com/mbriggs/grail/internal/sim"
 )
 
 func TestPongDuringCommandHandoff(t *testing.T) {
@@ -57,25 +56,4 @@ func TestSessionCheckInterval(t *testing.T) {
 			}
 		}
 	})
-}
-
-func TestPongChurn(t *testing.T) {
-	actors := sim.Actors{Do: func(ctx context.Context, _ sim.Step) error {
-		ctx, cancel := context.WithCancelCause(ctx)
-		c := session{ctx: ctx, cancel: cancel, probe: make(chan struct{})}
-		done := make(chan struct{})
-		replied := make(chan struct{})
-		go func() {
-			defer close(done)
-			c.monitorPongs(ctx, func(context.Context) error { close(replied); return nil })
-		}()
-		c.probe <- struct{}{}
-		<-replied
-		cancel(nil)
-		<-done
-		return nil
-	}}
-	if err := actors.Replay(t.Context(), 100, 2); err != nil {
-		t.Fatal(err)
-	}
 }

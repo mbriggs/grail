@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/migrate"
 )
 
@@ -20,22 +19,8 @@ import (
 // rows held by a second connection. SQLite can see the same holes after a
 // clock change, simulated here by backdating just the expired rows.
 func TestRetentionPages(t *testing.T) {
-	t.Run("postgres", func(t *testing.T) {
-		ctx := t.Context()
-		pool := testdb.Postgres(t, Migrations())
-		tx, err := pool.Begin(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer testdb.RollbackContext(ctx, t, tx)
-		retentionPages(t, Postgres{DB: pool}, func() {
-			_, err := tx.Exec(ctx, `SELECT position FROM grail_cable.messages WHERE (topic::int & (1 << (position::int-1))) <> 0 FOR UPDATE`)
-			if err != nil {
-				t.Fatal(err)
-			}
-		})
-	})
-	t.Run("sqlite", func(t *testing.T) {
+
+	testcases.RunEngines(t, postgresRetention, func(t *testing.T) {
 		ctx := t.Context()
 		path := filepath.Join(t.TempDir(), "retention.db")
 		r := migrate.Runner{SQLitePath: path, Sources: []fs.FS{SQLiteMigrations()}}

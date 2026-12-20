@@ -7,8 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 )
 
@@ -59,37 +58,13 @@ func newPrinter(t *testing.T, engine string) (context.Context, printer) {
 			stats: func() (job.Stats, error) { return q.Stats(ctx, other) },
 		}
 	}
-	db := testdb.Postgres(t, job.Migrations())
-	const q job.Queue[int] = "labels"
-	mustOK(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		for i := 1; i <= 3; i++ {
-			if err := q.EnqueueWith(ctx, tx, i, opts); err != nil {
-				return err
-			}
-		}
-		return nil
-	}))
-	return ctx, printer{
-		run:       func(ctx context.Context, p job.Process) error { return s.Run(ctx, db, p) },
-		poll:      func(ctx context.Context, h labelHandler) (bool, error) { return q.PerformOne(ctx, db, h) },
-		processes: func() ([]job.ProcessStatus, error) { return job.Processes(ctx, db) },
-		prune:     func() (int64, error) { return job.PruneProcesses(ctx, db, 1) },
-		expireProcess: func() error {
-			_, err := db.Exec(ctx, "UPDATE grail_jobs.processes SET expires_at=now()-interval '1 second'")
-			return err
-		},
-		expireClaim: func() error {
-			_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now() WHERE claim_token IS NOT NULL")
-			return err
-		},
-		stats: func() (job.Stats, error) { return q.Admin().Stats(ctx, db) },
-	}
+	return postgresPrinter(t, ctx, s, opts)
 }
 
 func TestPruneDuringClaim(t *testing.T) {
-	for _, engine := range []string{"PostgreSQL", "SQLite"} {
+	run := func(t *testing.T, engine string) {
 		for _, mode := range []string{"live", "transferred"} {
-			t.Run(engine+"/"+mode, func(t *testing.T) {
+			t.Run(mode, func(t *testing.T) {
 				t.Parallel()
 				ctx, p := newPrinter(t, engine)
 				checkStats := func(want job.Stats) {
@@ -209,4 +184,5 @@ func TestPruneDuringClaim(t *testing.T) {
 			})
 		}
 	}
+	testcases.RunEngines(t, func(t *testing.T) { run(t, "PostgreSQL") }, func(t *testing.T) { run(t, "SQLite") })
 }

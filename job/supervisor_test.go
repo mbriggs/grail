@@ -1,3 +1,5 @@
+//go:build !grail_sqlite
+
 package job
 
 import (
@@ -9,6 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -167,12 +170,21 @@ func TestSupervisorReplacesOnlyLostProcess(t *testing.T) {
 	}
 }
 
+type rejectedHeartbeat struct {
+	processStore
+	failure error
+}
+
+func (db rejectedHeartbeat) renew(context.Context, *registration, time.Duration) error {
+	return db.failure
+}
+
 func TestSupervisorExpiredRegistration(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	s := Supervisor{Heartbeat: 20 * time.Millisecond, Timeout: 250 * time.Millisecond}
+	s := Supervisor{Heartbeat: 500 * time.Millisecond, Timeout: time.Minute}
 	p := Scheduler{}.Process("scheduler")
 	r, err := s.register(ctx, db, p, "test", "local")
 	check(t, err)
@@ -180,14 +192,30 @@ func TestSupervisorExpiredRegistration(t *testing.T) {
  BEGIN RAISE EXCEPTION 'unavailable'; END $$;
  CREATE TRIGGER reject BEFORE UPDATE ON grail_jobs.processes FOR EACH ROW EXECUTE FUNCTION reject_heartbeat()`)
 	check(t, err)
-	last := r.last
-	var errorsSeen int
-	s.OnError = func(error) { errorsSeen++ }
-	if monitorErr := s.monitor(ctx, postgresProcesses{db}, r); !errors.Is(monitorErr, ErrRegistrationLost) || errorsSeen == 0 || r.last != last {
-		t.Fatal(monitorErr, errorsSeen, r.last)
+	// Capture the database failure outside the virtual clock. DDL and
+	// connection setup must not consume the monitor's short retry window.
+	failure := r.renew(ctx, db, s.Timeout)
+	if failure == nil || !strings.Contains(failure.Error(), "unavailable") {
+		t.Fatalf("expected trigger rejection, got %v", failure)
 	}
+	synctest.Test(t, func(t *testing.T) {
+		last := time.Now()
+		reg := &registration{last: last}
+		seen := 0
+		monitor := Supervisor{Heartbeat: 20 * time.Millisecond, Timeout: 250 * time.Millisecond, OnError: func(err error) {
+			if !errors.Is(err, failure) {
+				t.Fatal(err)
+			}
+			seen++
+		}}
+		monitorErr := monitor.monitor(t.Context(), rejectedHeartbeat{failure: failure}, reg)
+		if !errors.Is(monitorErr, ErrRegistrationLost) || seen != 12 || reg.last != last || time.Since(last) != monitor.Timeout {
+			t.Fatal(monitorErr, seen, reg.last, time.Since(last))
+		}
+	})
 	_, err = db.Exec(ctx, "DROP TRIGGER reject ON grail_jobs.processes; UPDATE grail_jobs.processes SET expires_at=now()-interval '1 second'")
 	check(t, err)
+	s.OnError = func(err error) { t.Fatal(err) }
 	r.last = time.Now()
 	if err := s.monitor(ctx, postgresProcesses{db}, r); !errors.Is(err, ErrRegistrationLost) {
 		t.Fatal("revived expired process", err)

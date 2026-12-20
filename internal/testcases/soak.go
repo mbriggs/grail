@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -164,6 +165,9 @@ func Soak(t *testing.T, app http.Handler, paths []string, cookie *http.Cookie, b
 	baseline := resources(t)
 	t.Logf("soak race=%t baseline %+v", soakRace, baseline)
 	peak := baseline
+	sampleWindow := soakMetrics(t)
+	sampleWindow(0, nil, baseline)
+	window := 0
 	start := time.Now()
 	var rounds []time.Duration
 	for time.Since(start) < duration {
@@ -181,6 +185,8 @@ func Soak(t *testing.T, app http.Handler, paths []string, cookie *http.Cookie, b
 			if len(rounds)%3000 == 0 {
 				t.Logf("after %d rounds, resources %+v", len(rounds), now)
 			}
+			sampleWindow(len(rounds), rounds[window:], now)
+			window = len(rounds)
 			if resource := now.exceeded(baseline, soakRace); resource != "" {
 				t.Fatalf("%s growth after %d rounds: %+v -> %+v", resource, len(rounds), baseline, now)
 			}
@@ -191,5 +197,39 @@ func Soak(t *testing.T, app http.Handler, paths []string, cookie *http.Cookie, b
 	t.Logf("%d rounds, p99 %s, resources %+v -> %+v, peak %+v", len(rounds), p99, baseline, resources(t), peak)
 	if p99 > 2*time.Second {
 		t.Fatalf("round p99 %s exceeds 2s", p99)
+	}
+}
+
+// Each app runs in its own test process. Save windowed latency so a slow
+// final hour cannot hide behind the cumulative percentile.
+func soakMetrics(t *testing.T) func(int, []time.Duration, sample) {
+	t.Helper()
+	if os.Getenv("GRAIL_SOAK_METRICS") != "1" {
+		return func(int, []time.Duration, sample) {}
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(os.TempDir(), "soak")
+	if err = os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Base(filepath.Dir(wd))
+	f, err := os.OpenFile(filepath.Join(dir, name+".jsonl"), os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600) //nolint:gosec // Private verification container.
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { Close(t, f) })
+	start := time.Now()
+	return func(round int, window []time.Duration, s sample) {
+		var p99 time.Duration
+		if len(window) > 0 {
+			slices.Sort(window)
+			p99 = window[(len(window)*99-1)/100]
+		}
+		if _, err := fmt.Fprintf(f, `{"elapsed_ms":%d,"rounds":%d,"p99_us":%d,"rss":%d,"heap":%d,"committed":%d,"goroutines":%d,"fds":%d}`+"\n", time.Since(start).Milliseconds(), round, p99.Microseconds(), s.rss, s.heap, s.committed, s.goroutines, s.files); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

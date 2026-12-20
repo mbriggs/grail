@@ -14,13 +14,12 @@ import (
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/internal/testdb"
 )
 
 func TestRailsReplay(t *testing.T) {
 	bundle := railsBundle(t)
-	t.Run("PostgreSQL", func(t *testing.T) { replay(t, bundle, cable.Postgres{DB: testdb.Postgres(t, cable.Migrations())}) })
-	t.Run("SQLite", func(t *testing.T) { replay(t, bundle, sqliteLog(t)) })
+
+	testcases.RunEngines(t, func(t *testing.T) { postgresReplay(t, bundle) }, func(t *testing.T) { replay(t, bundle, sqliteLog(t)) })
 }
 
 type retainedLog interface {

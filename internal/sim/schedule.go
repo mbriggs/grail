@@ -34,6 +34,15 @@ func Seeds() ([]uint64, error) {
 	return seeds, nil
 }
 
+// ModelSchedule doubles the operation count during discovery and seed replay.
+// Keep fixed-size data generators independent of the model workload.
+func ModelSchedule[T any](seed uint64, steps int, draw func(*rand.Rand) T) []T {
+	if os.Getenv("GRAIL_SIM_LONG") == "1" {
+		steps *= 2
+	}
+	return Schedule(seed, steps, draw)
+}
+
 // Schedule draws independent operations from a deterministic stream.
 func Schedule[T any](seed uint64, steps int, draw func(*rand.Rand) T) []T {
 	//nolint:gosec // Model tests need a repeatable sequence.

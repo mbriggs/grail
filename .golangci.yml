@@ -113,7 +113,7 @@ linters:
       - {linters: [govet], path: '^examples/store/inventory/restock\.go$', text: '^fieldalignment: restock has '}
       - {linters: [govet], path: '^internal/view/handler\.go$', text: '^fieldalignment: Handler has '}
       - {linters: [govet], path: '^job/admin\.go$', text: '^fieldalignment: Failure has '}
-      - {linters: [govet], path: '^job/arguments_test\.go$', text: '^fieldalignment: args has '}
+      - {linters: [govet], path: '^job/arguments_postgres_test\.go$', text: '^fieldalignment: args has '}
       - {linters: [govet], path: '^job/batch\.go$', text: '^fieldalignment: BatchResult has '}
       - {linters: [govet], path: '^job/batch_postgres\.go$', text: '^fieldalignment: BatchCallback has '}
       - {linters: [govet], path: '^job/batch_postgres\.go$', text: '^fieldalignment: BatchOptions has '}

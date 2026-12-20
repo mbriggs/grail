@@ -3,17 +3,15 @@ package mailer_test
 import (
 	"context"
 	"errors"
-	"github.com/mbriggs/grail/internal/testcases"
 	"reflect"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/testcases"
+
 	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/job"
 	sqlitejob "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
-	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	appdb "github.com/mbriggs/grail/testdb"
 )
@@ -21,18 +19,7 @@ import (
 // Use the same job key through a rollback, an unknown outcome and a retry
 // with a different payload. Only the first durable message should survive.
 func TestCaptureParity(t *testing.T) {
-	testcases.RunEngines(t, func(t *testing.T) {
-		db := testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
-		worker := testdb.LostPostgresCommit(t, db)
-		captureParity(t, func(ctx context.Context, m mailer.Message, outcome error) error {
-			return record.TransactionFunc(ctx, worker, func(tx pgx.Tx) error {
-				if err := deliveries.Capture(ctx, tx, 42, m); err != nil {
-					return err
-				}
-				return outcome
-			})
-		}, func() ([]mailer.Message, error) { return deliveries.All(t.Context(), db) })
-	}, func(t *testing.T) {
+	testcases.RunEngines(t, postgresCapture, func(t *testing.T) {
 		db := appdb.SQLite(t, sqlitejob.Migrations(), deliveries.SQLiteMigrations())
 		worker := testdb.LostSQLiteCommit(t, db, appdb.SQLitePath(t, db))
 		captureParity(t, func(ctx context.Context, m mailer.Message, outcome error) error {

@@ -222,6 +222,24 @@ linters:
     - nilerr
     - noctx
     - sqlclosecheck
+    - rowserrcheck
+    - gosec
+    - forbidigo
+  settings:
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^http\.(Get|Post|DefaultClient)$'
+          pkg: '^net/http$'
+          msg: Use a configured client with a request context
+        - pattern: '^pgx\.RowTo(AddrOf)?StructByPos$'
+          pkg: '^github\.com/jackc/pgx/v5$'
+          msg: Scan columns explicitly by name
+  exclusions:
+    rules:
+      - linters: [forbidigo]
+        path: '_test\.go$'
+        text: 'configured client'
 `
 	if err := stage.WriteFile(".golangci.yml", []byte(lintConfig), 0644); err != nil {
 		return err

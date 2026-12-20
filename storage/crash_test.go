@@ -14,7 +14,7 @@ import (
 	"github.com/mbriggs/grail/storage"
 )
 
-type stoppedUpload struct{ ctx context.Context } //nolint:containedctx // This object owns the lifetime of one operation.
+type stoppedUpload struct{ ctx context.Context } //nolint:containedctx // The upload checkpoint waits for the child test to stop.
 
 func (s stoppedUpload) Read([]byte) (int, error) { return 0, testcases.AwaitKill(s.ctx) }
 

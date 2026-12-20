@@ -78,7 +78,7 @@ func TestRoomSchedule(t *testing.T) {
 	}
 	commands := []string{"grant", "revoke", "abort", "ban", "unban"}
 	for _, seed := range seeds {
-		ops := sim.Schedule(seed, 50, func(r *rand.Rand) roomOperation {
+		ops := sim.ModelSchedule(seed, 50, func(r *rand.Rand) roomOperation {
 			actor := int64(1)
 			if r.IntN(4) == 0 {
 				actor = 2

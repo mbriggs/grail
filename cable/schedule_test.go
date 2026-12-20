@@ -14,7 +14,6 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/sim"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/internal/testdb"
 	appdb "github.com/mbriggs/grail/testdb"
 )
 
@@ -26,7 +25,7 @@ func TestCursorSchedule(t *testing.T) {
 	run := func(t *testing.T, store logStore) {
 		trial := 0
 		for _, seed := range seeds {
-			ops := sim.Schedule(seed, 50, func(r *rand.Rand) logOp {
+			ops := sim.ModelSchedule(seed, 50, func(r *rand.Rand) logOp {
 				return logOp{r.IntN(2), r.IntN(2), r.IntN(6)}
 			})
 			replay := func(trace []logOp) (string, error) {
@@ -39,7 +38,7 @@ func TestCursorSchedule(t *testing.T) {
 		}
 	}
 	testcases.RunEngines(t, func(t *testing.T) {
-		run(t, cable.Postgres{DB: testdb.Postgres(t, cable.Migrations())})
+		run(t, postgresCursor(t))
 	}, func(t *testing.T) {
 		db := appdb.SQLite(t, cable.SQLiteMigrations())
 		run(t, cable.SQLite{DB: db})

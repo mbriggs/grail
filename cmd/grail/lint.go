@@ -61,7 +61,7 @@ func (c cli) lint(args []string, in io.Reader) error {
 // A controllers directory opts the application into controller placement.
 // Include unsaved controllers when checking a batch of editor buffers.
 func checkControllerLocations(sources []lint.Source) {
-	roots := controllerRoots{}
+	roots := lint.ControllerRoots{}
 	for _, src := range sources {
 		if i := strings.LastIndex(filepath.ToSlash(src.Filename), "/web/controllers/"); i >= 0 {
 			root := src.Filename[:i]
@@ -69,28 +69,9 @@ func checkControllerLocations(sources []lint.Source) {
 		}
 	}
 	for i, src := range sources {
-		want := roots.lookup(filepath.Dir(src.Filename))
+		want := roots.Lookup(filepath.Dir(src.Filename))
 		sources[i].MisplacedController = want != "" && !strings.HasPrefix(src.Filename, want)
 	}
-}
-
-// Cache the nearest application's controller directory, stopping at go.mod
-// so that a nested module can choose its own layout.
-type controllerRoots map[string]string
-
-func (roots controllerRoots) lookup(dir string) string {
-	if path, ok := roots[dir]; ok {
-		return path
-	}
-	path := filepath.Join(dir, "web/controllers")
-	if info, err := os.Stat(path); err == nil && info.IsDir() {
-		roots[dir] = path + string(filepath.Separator)
-	} else if _, err := os.Stat(filepath.Join(dir, "go.mod")); os.IsNotExist(err) && dir != filepath.Dir(dir) {
-		roots[dir] = roots.lookup(filepath.Dir(dir))
-	} else {
-		roots[dir] = ""
-	}
-	return roots[dir]
 }
 
 // Load each module once. Type check whole packages but only report on selected files.
