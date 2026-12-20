@@ -316,7 +316,7 @@ func (r Runner) sqliteRun(ctx context.Context, req request) error {
 		} else {
 			expected[step.file.Version] = true
 		}
-		if err := logChange(r.Log, direction, step.file.Path, start); err != nil {
+		if err := r.logChange(ctx, direction, step.file.Path, start); err != nil {
 			return err
 		}
 	}

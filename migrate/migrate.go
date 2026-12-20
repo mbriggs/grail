@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"maps"
 	"slices"
 	"time"
@@ -15,9 +16,12 @@ import (
 // database/sql driver registered as "sqlite", such as modernc.org/sqlite. Sources are walked recursively.
 // Scope limits changes to files named VERSION_name.scope.sql.
 type Runner struct {
-	// Log receives progress after each commit. A failed write stops the run
-	// and identifies the migration that already committed.
-	Log         io.Writer
+	// Logger records each committed migration. Defaults to slog.Default().
+	Logger *slog.Logger
+	// Progress selects plain command output in place of structured logging.
+	// A failed write stops the run and identifies the step already committed.
+	// Use io.Discard to suppress progress.
+	Progress    io.Writer
 	URL         string
 	SQLitePath  string
 	Scope       string
@@ -133,11 +137,18 @@ func recordedVersions(rows interface {
 	return versions, rows.Err()
 }
 
-func logChange(log io.Writer, direction, path string, start time.Time) error {
+func (r Runner) logChange(ctx context.Context, direction, path string, start time.Time) error {
+	elapsed := time.Since(start).Round(time.Microsecond)
+	log := r.Progress
 	if log == nil {
+		logger := r.Logger
+		if logger == nil {
+			logger = slog.Default()
+		}
+		logger.InfoContext(ctx, "migration committed", "direction", direction, "path", path, "elapsed", elapsed)
 		return nil
 	}
-	line := fmt.Sprintf("%s %s (%s)\n", direction, path, time.Since(start).Round(time.Microsecond))
+	line := fmt.Sprintf("%s %s (%s)\n", direction, path, elapsed)
 	n, err := io.WriteString(log, line)
 	if err == nil && n != len(line) {
 		err = io.ErrShortWrite

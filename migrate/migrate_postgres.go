@@ -6,7 +6,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"slices"
 	"time"
@@ -168,8 +167,8 @@ func MigrateAll(ctx context.Context, databases ...Runner) error {
 
 func run(ctx context.Context, databases []Runner, req request) error {
 	type step struct {
-		conn *pgx.Conn
-		log  io.Writer
+		conn   *pgx.Conn
+		runner *Runner
 		change
 	}
 	var steps []step
@@ -196,7 +195,7 @@ func run(ctx context.Context, databases []Runner, req request) error {
 			pending = append(pending, session{runner: r, conn: conn})
 		}
 		for _, c := range changes {
-			steps = append(steps, step{change: c, conn: conn, log: r.Log})
+			steps = append(steps, step{change: c, conn: conn, runner: &r})
 		}
 	}
 	// All databases must be locked and planned before any bookkeeping writes.
@@ -217,7 +216,7 @@ func run(ctx context.Context, databases []Runner, req request) error {
 		if err := c.apply(ctx, c.conn); err != nil {
 			return fmt.Errorf("%s: %s %s: %w", c.conn.Config().Database, direction, c.file.Path, err)
 		}
-		if err := logChange(c.log, direction, c.file.Path, start); err != nil {
+		if err := c.runner.logChange(ctx, direction, c.file.Path, start); err != nil {
 			return err
 		}
 	}

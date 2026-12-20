@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -122,7 +123,9 @@ func checkMigrationProgress(t *testing.T, r migrate.Runner) {
 		"1_items.sql": sql("CREATE TABLE items(id INTEGER PRIMARY KEY)" + split + "DROP TABLE items"),
 		"2_sales.sql": sql("CREATE TABLE sales(id INTEGER PRIMARY KEY)" + split + "DROP TABLE sales"),
 	}}
-	r.Log = brokenProgress{err: io.ErrClosedPipe}
+	var log strings.Builder
+	r.Logger = slog.New(slog.NewTextHandler(&log, nil))
+	r.Progress = brokenProgress{err: io.ErrClosedPipe}
 	err := r.Migrate(ctx)
 	if !errors.Is(err, io.ErrClosedPipe) || !strings.Contains(err.Error(), "up 1_items.sql committed") {
 		t.Fatalf("missing post-commit progress error: %v", err)
@@ -136,16 +139,27 @@ func checkMigrationProgress(t *testing.T, r migrate.Runner) {
 		}
 	}
 	check(true, false)
-	r.Log = io.Discard
+	r.Progress = io.Discard
 	must(t, r.Migrate(ctx))
 	check(true, true)
-	r.Log = brokenProgress{}
+	r.Progress = brokenProgress{}
 	err = r.Rollback(ctx, 2)
 	if !errors.Is(err, io.ErrShortWrite) || !strings.Contains(err.Error(), "down 2_sales.sql committed") {
 		t.Fatalf("missing short write: %v", err)
 	}
 	check(true, false)
-	r.Log = nil
+	if log.Len() != 0 {
+		t.Fatalf("duplicated command progress in log: %s", log.String())
+	}
+	r.Progress = nil
 	must(t, r.Rollback(ctx, 1))
 	check(false, false)
+	for _, field := range []string{"migration committed", "direction=down", "path=1_items.sql", "elapsed="} {
+		if !strings.Contains(log.String(), field) {
+			t.Fatalf("missing %q in log %s", field, log.String())
+		}
+	}
+	if strings.Count(log.String(), "\n") != 1 {
+		t.Fatalf("expected one migration record: %q", log.String())
+	}
 }

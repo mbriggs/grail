@@ -67,11 +67,18 @@ r := migrate.Runner{
     URL:         os.Getenv("DATABASE_URL"),
     Sources:     []fs.FS{os.DirFS("db/migrate")},
     Environment: "development",
-    Log:         os.Stdout,
+    Logger:      slog.Default(),
 }
 if err := r.Migrate(ctx); err != nil {
     return err
 }
 ```
+
+The default logger is `slog.Default()`. Each commit records the migration
+path, direction and elapsed time. Set `Progress: os.Stdout` to print the
+same plain progress lines as `grail db:migrate`. If a write fails, the
+returned error names the migration that committed before output failed.
+The next run resumes with the pending migrations. `Progress: io.Discard`
+suppresses progress, as `--quiet` does on the command line.
 
 The local import path is `github.com/mbriggs/grail/migrate`. Sources can include embed.FS or fs.Sub. Use `r.Check(ctx)` during application startup and `migrate.MigrateAll(ctx, primary, archive)` for separate databases. Order is by version across databases, with ties in argument order. Each migration commits independently.

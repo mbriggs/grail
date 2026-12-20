@@ -167,7 +167,7 @@ func (op migrationOp) apply(ctx context.Context, r migrate.Runner, files, broken
 			return errors.Join(errors.New("expected constraint failure after first write"), err)
 		}
 	case "progress":
-		r.Log = brokenProgress{err: io.ErrClosedPipe}
+		r.Progress = brokenProgress{err: io.ErrClosedPipe}
 		if err := r.RedoVersion(ctx, v); !errors.Is(err, io.ErrClosedPipe) {
 			return errors.Join(errors.New("lost post-commit error"), err)
 		}

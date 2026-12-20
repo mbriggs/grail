@@ -187,7 +187,7 @@ func (c cli) databaseCommand(ctx context.Context, args []string, sqliteDefault, 
 	if env == "" {
 		env = "development"
 	}
-	r := migrate.Runner{URL: c.getenv("DATABASE_URL"), Environment: env, Log: os.Stdout}
+	r := migrate.Runner{URL: c.getenv("DATABASE_URL"), Environment: env, Progress: os.Stdout}
 
 	op := args[0]
 	opts := dbOptions{cli: c, r: r, op: op, paths: dir, schema: c.path("db/schema.sql"), steps: 1, dump: env == "development"}
@@ -274,7 +274,7 @@ func (o dbOptions) resolve(ctx context.Context, flags *flag.FlagSet, sqliteDefau
 	}
 	r := &o.r
 	if o.quiet {
-		r.Log = nil
+		r.Progress = io.Discard
 	}
 	defaultMigrations := o.path("db/migrate")
 	for _, p := range filepath.SplitList(o.paths) {
