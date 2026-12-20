@@ -1336,3 +1336,13 @@ github.com/mbriggs/grail/tools/crap.TestReportWriteFailures
 github.com/mbriggs/grail/tools/crap.TestRepositoryRiskPolicy
 github.com/mbriggs/grail/tools/crap.TestScoreRounding
 github.com/mbriggs/grail/tools/testlog.TestCommandModes
+github.com/mbriggs/grail/job.TestRetryBudgetHistory
+github.com/mbriggs/grail/job/sqlite.TestContinuationSequence
+github.com/mbriggs/grail/job/sqlite.TestEnvironmentTrace
+github.com/mbriggs/grail/job/sqlite.TestIndividualHooks
+github.com/mbriggs/grail/job/sqlite.TestJobEvents
+github.com/mbriggs/grail/job/sqlite.TestPostgresBulkAdmission
+github.com/mbriggs/grail/mailer.TestPartWriteFailure
+github.com/mbriggs/grail/publichttp.TestRejectedBodyClose
+github.com/mbriggs/grail/examples/campfire/opengraph.TestPreviewCloseFailure
+github.com/mbriggs/grail/storage/media.TestMediaCleanup
