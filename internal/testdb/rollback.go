@@ -2,13 +2,26 @@ package testdb
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/errtree"
 )
+
+// Rollback unwinds a PostgreSQL transaction unless it already ended.
+func Rollback(t testing.TB, tx pgx.Tx) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
+	defer cancel()
+	if err := tx.Rollback(ctx); err != nil && !(errtree.Single(err, nil) && errors.Is(err, pgx.ErrTxClosed)) {
+		t.Errorf("rollback: %v", err)
+	}
+}
 
 // CancelRollback opens a dedicated connection that cancels ROLLBACK
 // before pgx sends it. The connection can be discarded after the fault.
@@ -20,7 +33,13 @@ func CancelRollback(t testing.TB, db *pgxpool.Pool) *pgx.Conn {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { conn.Close(context.Background()) })
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
+		defer cancel()
+		if closeErr := conn.Close(ctx); closeErr != nil {
+			t.Errorf("close rollback connection: %v", closeErr)
+		}
+	})
 	return conn
 }
 

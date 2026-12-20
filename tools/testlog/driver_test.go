@@ -7,6 +7,17 @@ import (
 
 // Check transitive imports so a shared policy cannot pull in another driver.
 func TestDriverDependencies(t *testing.T) {
+	t.Run("app-test-helpers", func(t *testing.T) {
+		// Generated apps import these helpers. Keep Grail's own verification
+		// dependencies out of the generated application's module graph.
+		for _, b := range []*packageGraph{&standard, &sqliteOnly} {
+			for _, dep := range []string{modulePrefix + "internal/testcases", "go.uber.org/goleak"} {
+				b.exclude(t, dep, "testdb", "web/webtest")
+			}
+			// Web renders views and checks templates, database fixtures do neither.
+			b.exclude(t, modulePrefix+"internal/lint", "testdb")
+		}
+	})
 	t.Run("runtime", func(t *testing.T) {
 		for _, b := range []*packageGraph{&standard, &sqliteOnly} {
 			for name := range b.list(t) {
