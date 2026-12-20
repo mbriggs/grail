@@ -14,23 +14,23 @@ func TestNullableRecordForm(t *testing.T) {
 		Notes    *string    `db:"notes"`
 		Limit    *int32     `db:"limit"`
 		Date     *time.Time `db:"date"`
+		Active   *bool      `db:"active"`
 		Price    float64    `db:"price"`
 		Quantity int        `db:"quantity"`
-		Active   *bool      `db:"active"`
 	}
 	type input struct {
 		Notes    *string    `form:"notes" label:"Notes" control:"textarea"`
 		Limit    *int32     `form:"limit" label:"Limit"`
 		Date     *time.Time `form:"date" label:"Date"`
+		Active   *bool      `form:"active" label:"Active"`
 		Price    float64    `form:"price" label:"Price"`
 		Quantity int        `form:"quantity" label:"Quantity"`
-		Active   *bool      `form:"active" label:"Active"`
 	}
 	bind := web.RecordForm[item, input]("item")
 	target := web.Paths("/items").Form(2)
 	old := item{Notes: new("one"), Limit: new(int32(4)), Price: 2.5, Active: new(false)}
 	f, v := bind(target, old, nil)
-	if f.Fields[0].Kind != "textarea" || f.Fields[1].Value != "4" || f.Fields[2].Value != "" || f.Fields[3].Value != "2.5" || f.Fields[5].Value != "false" || v.Limit == old.Limit {
+	if f.Fields[0].Kind != "textarea" || f.Fields[1].Value != "4" || f.Fields[2].Value != "" || f.Fields[4].Value != "2.5" || f.Fields[3].Value != "false" || v.Limit == old.Limit {
 		t.Fatal(f, v)
 	}
 	r := httptest.NewRequestWithContext(t.Context(), "POST", "/", nil)
@@ -43,7 +43,7 @@ func TestNullableRecordForm(t *testing.T) {
 		r.PostForm["item["+key+"]"] = values
 	}
 	f, _ = bind(target, old, r)
-	if f.OK() || len(f.Issues) != 6 || f.Fields[2].Kind != "text" || f.Fields[3].Value != "NaN" {
+	if f.OK() || len(f.Issues) != 6 || f.Fields[2].Kind != "text" || f.Fields[4].Value != "NaN" {
 		t.Fatal(f)
 	}
 }

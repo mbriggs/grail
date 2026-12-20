@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -16,7 +17,8 @@ func TestDriverDependencies(t *testing.T) {
 		const callers = `{{range .Deps}}{{if eq . "github.com/mbriggs/grail/internal/querydescribe"}}{{$.ImportPath}}{{end}}{{end}}`
 		cmd := exec.CommandContext(t.Context(), "go", "list", "-f", callers, "github.com/mbriggs/grail/...")
 		cmd.Dir = "../.."
-		out, err := cmd.CombinedOutput()
+		cmd.Stderr = os.Stderr
+		out, err := cmd.Output()
 		if err != nil {
 			t.Fatalf("%v: %s", err, out)
 		}
@@ -40,7 +42,8 @@ func TestDriverDependencies(t *testing.T) {
 			//nolint:gosec // All go list arguments are literals from this test.
 			cmd := exec.CommandContext(t.Context(), "go", args...)
 			cmd.Dir = "../.."
-			out, err := cmd.CombinedOutput()
+			cmd.Stderr = os.Stderr
+			out, err := cmd.Output()
 			if err != nil {
 				t.Fatalf("%v: %s", err, out)
 			}

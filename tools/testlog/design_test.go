@@ -35,7 +35,8 @@ func TestSystemMap(t *testing.T) {
 	}
 	cmd := exec.CommandContext(t.Context(), "go", "list", "./...")
 	cmd.Dir = "../.."
-	out, err := cmd.CombinedOutput()
+	cmd.Stderr = os.Stderr
+	out, err := cmd.Output()
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}

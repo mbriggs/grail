@@ -287,7 +287,8 @@ run_required() {
     ' >"$tmp/packages"
     failed=0
     xargs -P 4 -n 2 sh -c '
-        go test -json -race -shuffle=on -count="$2" -run "^Test($4)$" "$3" >"$1/${3##*/}.$$"
+        events=$(mktemp "$1/events.XXXXXXXX") || exit 1
+        go test -json -race -shuffle=on -count="$2" -run "^Test($4)$" "$3" >"$events"
     ' sh "$tmp/runs" "$1" <"$tmp/packages" || failed=1
     cat "$tmp/runs/"* | "$tmp/testlog" -require "$required" -repeat "$1" || failed=1
     return "$failed"

@@ -340,7 +340,7 @@ func TestNewApp(t *testing.T) {
 			route := guideBlock(t, guide, "Register the actions and form {#routes}", "go")
 			edit("web/routes.go", "// grail:resources", strings.ReplaceAll(route, "web.", webName+".")+"\n// grail:resources")
 			const signout = `{{ view.ButtonTo("Sign out", "/session", "DELETE") }}`
-			edit("web/views/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Limit portrait uploads {#limit-portrait-uploads}", "html"))
+			edit("web/views/session/show.html.grail", signout, signout+"\n"+guideBlock(t, guide, "Limit portrait uploads {#limit-portrait-uploads}", "grail"))
 			testcases.CheckControllers(t, filepath.Join(app, "web"))
 			command("go", "mod", "tidy")
 			if data, err := os.ReadFile(filepath.Join(app, "web/controllers/sessions_controller.go")); err != nil || !bytes.Contains(data, []byte("Check your shop credentials.")) {

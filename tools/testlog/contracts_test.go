@@ -157,7 +157,7 @@ func checkPackageContracts(t *testing.T, pkg listedPackage, layers suite, tests 
 				case *ast.GoStmt:
 					spawns = true
 				case *ast.CallExpr:
-					if sel, ok := x.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Go" {
+					if sel, ok := x.Fun.(*ast.SelectorExpr); ok && (sel.Sel.Name == "Go" || sel.Sel.Name == "AfterFunc") {
 						spawns = true
 					}
 				}

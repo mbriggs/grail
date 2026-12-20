@@ -48,7 +48,7 @@ def run(path, test, overlay=None):
     if overlay:
         args.append(f"-overlay={overlay}")
     result = subprocess.run([*args, f"./{path.parent.relative_to(ROOT)}"],
-                            cwd=ROOT, stdout=subprocess.PIPE, text=True, timeout=180)
+                            cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=180)
     events = [json.loads(line) for line in result.stdout.splitlines()]
     action = "fail" if overlay else "pass"
     output = "".join(e.get("Output", "") for e in events
@@ -56,7 +56,7 @@ def run(path, test, overlay=None):
     if result.returncode != int(bool(overlay)) or not any(
         e.get("Test") == test and e["Action"] == action for e in events
     ):
-        raise SystemExit(f"{test} expected {action}\n{result.stdout}")
+        raise SystemExit(f"{test} expected {action}\n{result.stderr}\n{result.stdout}")
     return output
 
 
