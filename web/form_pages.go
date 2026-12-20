@@ -1,0 +1,88 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/params"
+)
+
+type formController[C any] interface {
+	controllerPointer[C]
+	Form(int64) FormTarget
+}
+
+// FormPages binds the new and edit views to one form builder. The builder
+// receives a zero row on New and a loaded row on Edit. Pass nil as the
+// request when displaying initial values.
+func FormPages[C, T, I any, P formController[C]](dir string, find func(P, context.Context, int64) (T, error), form func(FormTarget, T, *http.Request) (Form[T], I)) ResourceForms[P, T] {
+	newPage := Page(dir+"/new", func(c P, _ context.Context) (Form[T], error) {
+		var zero T
+		f, _ := form(c.Form(0), zero, nil)
+		return f, nil
+	})
+	edit := Page(dir+"/edit", WithID(func(c P, ctx context.Context, id int64) (Form[T], error) {
+		row, err := find(c, ctx, id)
+		if err != nil {
+			return Form[T]{}, err
+		}
+		f, _ := form(c.Form(id), row, nil)
+		return f, nil
+	}))
+	return ResourceForms[P, T]{New: newPage, Edit: edit, find: find}
+}
+
+// ResourceForms shares typed pages between initial display and rejected writes.
+type ResourceForms[P controller, T any] struct {
+	New, Edit PageAction[P, Form[T]]
+	find      func(P, context.Context, int64) (T, error)
+	conflict  error
+}
+
+// Invalid redisplays submitted values. Recheck access to an existing record
+// before redisplaying its edit form, even when input conversion failed.
+func (pages ResourceForms[P, T]) Invalid(c P, ctx context.Context, f Form[T]) (Response, error) {
+	if f.ID == 0 {
+		return pages.New.Render(c, f, http.StatusUnprocessableEntity), nil
+	}
+	if _, err := pages.find(c, ctx, f.ID); err != nil {
+		return nil, err
+	}
+	return pages.Edit.Render(c, f, http.StatusUnprocessableEntity), nil
+}
+
+// WithConflict maps a stale write to 409 for this resource.
+func (pages ResourceForms[P, T]) WithConflict(stale error) ResourceForms[P, T] {
+	pages.conflict = stale
+	return pages
+}
+
+// AfterWrite returns the success response only when the write succeeded.
+func (pages ResourceForms[P, T]) AfterWrite(success Response, err error) (Response, error) {
+	if err == nil {
+		return success, nil
+	}
+	if pages.conflict != nil && errtree.Single(err, nil) && errors.Is(err, pages.conflict) {
+		return Head(http.StatusConflict), nil
+	}
+	return nil, err
+}
+
+// WithVersion binds an ID and one nonnegative version from the submitted
+// body. A missing, duplicate, out-of-range or file value rejects the write.
+func WithVersion[P controller, V int32 | int64](action func(P, context.Context, int64, V) (Response, error)) func(P, context.Context) (Response, error) {
+	if action == nil {
+		panic("web: nil versioned action")
+	}
+	return WithID(func(c P, ctx context.Context, id int64) (Response, error) {
+		r := c.currentRequest()
+		v, err := params.Scalar[V](r.PostForm["version"])
+		if err != nil || v < 0 || r.MultipartForm != nil && len(r.MultipartForm.File["version"]) > 0 {
+			//nolint:nilerr // Invalid versions are handled client errors with a complete HTTP response.
+			return Head(http.StatusBadRequest), nil
+		}
+		return action(c, ctx, id, v)
+	})
+}

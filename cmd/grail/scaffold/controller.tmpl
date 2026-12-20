@@ -2,25 +2,21 @@ package controllers
 
 import (
  "context"
- "net/http"
- <%if .LockType%>"github.com/mbriggs/grail/report"
+ <%if .LockType%>
  <%if .SQLite%>record "github.com/mbriggs/grail/record/core"<%else if not .References%>"github.com/mbriggs/grail/record"<%end%><%end%>
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
  <%range $alias,$dir:=.Parents%><%$alias%> "<%$.Module%>/<%$dir%>"
  <%end%>
  "github.com/mbriggs/grail/web"
- "github.com/mbriggs/grail/params"
  <%if .References%><%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
  "github.com/mbriggs/grail/record"<%end%><%end%>
 )
 
-type <%.Controller%>Controller struct {
- ApplicationController
-}
+type <%.Controller%>Controller struct { ApplicationController }
 
-var new<%.Model%>Page = web.Page("<%.Table%>/new",(*<%.Controller%>Controller).New)
-var edit<%.Model%>Page = web.Page("<%.Table%>/edit",web.WithID((*<%.Controller%>Controller).Edit))
+var <%.Scope%>Fields=web.RecordForm[domain.<%.Model%>,domain.<%.Model%>Input]("<%.Scope%>")
+var <%.Scope%>Forms = web.FormPages("<%.Table%>", (*<%.Controller%>Controller).Show, <%.Scope%>Fields)<%if .LockType%>.WithConflict(record.ErrStale)<%end%>
 
 func <%.Controller%>(app ApplicationController, collection string) web.Actions {
  c:=<%.Controller%>Controller{ApplicationController:app}
@@ -28,15 +24,13 @@ func <%.Controller%>(app ApplicationController, collection string) web.Actions {
  c.Heading="<%.Controller%>"
  index:=web.Page("<%.Table%>/index",(*<%.Controller%>Controller).Index)
  show:=web.Page("<%.Table%>/show",web.WithID((*<%.Controller%>Controller).Show))
- c.LoadViews(index,show,new<%.Model%>Page,edit<%.Model%>Page)
+ c.LoadViews(index,show,<%.Scope%>Forms.New,<%.Scope%>Forms.Edit)
  return web.BindActions(c,web.Methods[*<%.Controller%>Controller]{
-  Index:index.Run,
-  New:new<%.Model%>Page.Run,
-  Show:show.Run,
-  Edit:edit<%.Model%>Page.Run,
+  Index:index.Run, Show:show.Run,
+  New:<%.Scope%>Forms.New.Run, Edit:<%.Scope%>Forms.Edit.Run,
   Create:(*<%.Controller%>Controller).Create,
-  Update:web.WithID((*<%.Controller%>Controller).Update),
-  Destroy:web.WithID((*<%.Controller%>Controller).Destroy),
+  Update:web.<%if .LockType%>WithVersion<%else%>WithID<%end%>((*<%.Controller%>Controller).save),
+  Destroy:web.<%if .LockType%>WithVersion<%else%>WithID<%end%>((*<%.Controller%>Controller).Destroy),
  },web.HTMLOnly)
 }
 
@@ -44,74 +38,16 @@ func(c *<%.Controller%>Controller) Index(ctx context.Context)([]domain.<%.Model%
  return domain.<%.Relation%>.Order(domain.<%.Relation%>.ID.Asc()).All(ctx,c.DB)
 }
 
-var <%.Scope%>Fields = params.Permit(
- <%range .Fields%>domain.<%$.Relation%>.<%.Query%>,
- <%end%>).WithRoot("<%.Scope%>").Must()
-
-func(c <%.Controller%>Controller) form(row domain.<%.Model%>,r *http.Request)(web.Form[domain.<%.Model%>],domain.<%.Model%>Input){
- f:=web.Bind(<%.Scope%>Fields,c.Paths,row.ID,r)
- in:=domain.<%.Model%>Input{
- <%range .Fields%><%.Name%>:web.<%.Binder%>(&f,domain.<%$.Relation%>.<%.Query%>,"<%.Label%>",row.<%.Name%>),
- <%end%>}
- return f,in
-}
-
-func(c *<%.Controller%>Controller) New(ctx context.Context)(web.Form[domain.<%.Model%>],error){
- f,_:=c.form(domain.<%.Model%>{},nil)
- return f,nil
-}
-
 func(c *<%.Controller%>Controller) Show(ctx context.Context,id int64)(domain.<%.Model%>,error){
  return domain.<%.Relation%>.Find(ctx,c.DB,id)
 }
 
-<%if .LockType%>type <%.Model%>Editor struct{
- Form web.Form[domain.<%.Model%>]
- Version <%.LockType%>
+func(c *<%.Controller%>Controller) Create(ctx context.Context)(web.Response,error){
+ return c.save(ctx,0<%if .LockType%>,0<%end%>)
 }
 
-func(c *<%.Controller%>Controller) version()(<%.LockType%>,bool){
- r:=c.Request
- if r.MultipartForm!=nil&&len(r.MultipartForm.File["version"])!=0{return 0,false}
- v,err:=params.Scalar[<%.LockType%>](r.PostForm["version"])
- return v,err==nil&&v>=0
-}
-
-func(c *<%.Controller%>Controller) reject(status int)web.Response{
- return func(w http.ResponseWriter)error{http.Error(w,http.StatusText(status),status);return nil}
-}
-
-func(c *<%.Controller%>Controller) writeFailure(err error)(web.Response,error){
- if report.IsOnly(err,record.ErrStale){return c.reject(http.StatusConflict),nil}
- return nil,err
-}
-
-func(c *<%.Controller%>Controller) Edit(ctx context.Context,id int64)(<%.Model%>Editor,error){
- row,err:=c.Show(ctx,id)
- if err!=nil{return <%.Model%>Editor{},err}
- f,_:=c.form(row,nil)
- return <%.Model%>Editor{f,row.LockVersion},nil
-}
-<%else%>func(c *<%.Controller%>Controller) Edit(ctx context.Context,id int64)(web.Form[domain.<%.Model%>],error){
- row,err:=c.Show(ctx,id)
- if err!=nil{return web.Form[domain.<%.Model%>]{},err}
- f,_:=c.form(row,nil)
- return f,nil
-}
-
-<%end%>func(c *<%.Controller%>Controller) Create(ctx context.Context)(web.Response,error){return c.save(ctx,0)}
-func(c *<%.Controller%>Controller) Update(ctx context.Context,id int64)(web.Response,error){
- return c.save(ctx,id)
-}
-
-func(c *<%.Controller%>Controller) save(ctx context.Context,id int64)(web.Response,error){
- <%if .LockType%>var version <%.LockType%>
- if id!=0{
- var ok bool
- version,ok=c.version()
- if !ok{return c.reject(http.StatusBadRequest),nil}
- }
- <%end%>f,in:=c.form(domain.<%.Model%>{ID:id},c.Request)
+func(c *<%.Controller%>Controller) save(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
+ f,in:=<%.Scope%>Fields(c.Form(id),domain.<%.Model%>{<%if .LockType%>LockVersion:version<%end%>},c.Request)
  <%if .References%>errs:=in.Validate()
  if f.Valid(errs){
  row,err:=<%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,c.DB,func(tx <%template "inputTx" .%>)(domain.<%.Model%>,error){
@@ -123,25 +59,18 @@ func(c *<%.Controller%>Controller) save(ctx context.Context,id int64)(web.Respon
   <%end%>if errs.Len()!=0{return domain.<%.Model%>{},nil}
   return in.SaveTx(ctx,tx,id<%if .LockType%>,version<%end%>)
  })
- if err!=nil{<%if .LockType%>return c.writeFailure(err)<%else%>return nil,err<%end%>}
- if f.Valid(errs){return c.Redirect(c.Paths.Show(row.ID)),nil}
+ if errs.Len()==0||err!=nil{return <%.Scope%>Forms.AfterWrite(c.Redirect(c.Paths.Show(row.ID)),err)}
+ f.AddErrors(errs)
  }
- <%else%>if !f.Valid(in.Validate()){<%end%>
- if id!=0{
- if _,err:=domain.<%.Relation%>.Find(ctx,c.DB,id);err!=nil{return nil,err}
- return edit<%.Model%>Page.Render(c,<%if .LockType%><%.Model%>Editor{f,version}<%else%>f<%end%>,http.StatusUnprocessableEntity),nil
+ return <%.Scope%>Forms.Invalid(c,ctx,f)
+ <%else%>if !f.Valid(in.Validate()){
+ return <%.Scope%>Forms.Invalid(c,ctx,f)
  }
- return new<%.Model%>Page.Render(c,f,http.StatusUnprocessableEntity),nil
- <%if not .References%>}
  row,err:=in.Save(ctx,c.DB,id<%if .LockType%>,version<%end%>)
- if err!=nil{<%if .LockType%>return c.writeFailure(err)<%else%>return nil,err<%end%>}
- return c.Redirect(c.Paths.Show(row.ID)),nil<%end%>
+ return <%.Scope%>Forms.AfterWrite(c.Redirect(c.Paths.Show(row.ID)),err)<%end%>
 }
 
-func(c *<%.Controller%>Controller) Destroy(ctx context.Context,id int64)(web.Response,error){
- <%if .LockType%>version,ok:=c.version()
- if !ok{return c.reject(http.StatusBadRequest),nil}
- <%end%>_,err:=domain.<%.Relation%>.Destroy(ctx,c.DB,id<%if .LockType%>,version<%end%>)
- if err!=nil{<%if .LockType%>return c.writeFailure(err)<%else%>return nil,err<%end%>}
- return c.Redirect(string(c.Paths)),nil
+func(c *<%.Controller%>Controller) Destroy(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
+ _,err:=domain.<%.Relation%>.Destroy(ctx,c.DB,id<%if .LockType%>,version<%end%>)
+ return <%.Scope%>Forms.AfterWrite(c.Redirect(string(c.Paths)),err)
 }

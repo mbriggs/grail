@@ -25,6 +25,33 @@ for generated URLs and served bytes. Fingerprints identify original
 content. Request the identity encoding for byte ranges. See the
 [assets guide](../examples/guides/web/content/assets.md).
 
+## Scaffolded forms
+
+Declare the editable fields on a separate input struct. The generated
+record supplies initial values for edits.
+
+```go
+type ProductInput struct {
+    Name string `form:"name" label:"Name"`
+    Description string `form:"description" label:"Description" control:"textarea"`
+}
+
+var productFields = web.RecordForm[Product, ProductInput]("product")
+```
+
+Each tagged input must match the record's Go field name, type and
+`db` tag. Grail checks that contract at setup. Leave server-owned fields
+off the input. Call `productFields(target, row, request)` to get both
+the form and the typed input. Use a nil request to display the initial
+values. Use `f.OK()` to check parsing, then `f.AddErrors(issues)` to
+include domain errors. `f.Valid(in.Validate())` checks both at once.
+
+`web.FormPages("products", (*ProductsController).Show, productFields)`
+uses the same lookup for editing and for checking access before redisplay.
+Load its New and Edit pages with the controller's other views. Use
+`Invalid` to render a rejected submission and `AfterWrite` to return
+the redirect or propagate a write error.
+
 ## Scalar form fields
 
 `Bind` creates a typed form from a permitted selection. Pass nil for

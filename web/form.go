@@ -60,16 +60,18 @@ func (f FormTarget) EditorPath() string {
 // and NUL in those fields.
 type Form[T any] struct {
 	FormTarget
-	Fields    []Field
-	Summary   []string
-	Issues    []model.Issue
-	scope     string
-	key       func(model.Attribute[T]) (string, bool)
-	input     model.Errors[T]
-	denied    bool
-	submitted url.Values
-	alternate map[string]bool
-	files     map[string]bool
+	Version    int64 // Optimistic lock value for versioned edit forms.
+	Fields     []Field
+	Summary    []string
+	Issues     []model.Issue
+	scope      string
+	key        func(model.Attribute[T]) (string, bool)
+	input      model.Errors[T]
+	validation model.Errors[T]
+	denied     bool
+	submitted  url.Values
+	alternate  map[string]bool
+	files      map[string]bool
 }
 
 // Method is the intended submission method before HTML method override.
@@ -91,6 +93,10 @@ func NewForm[T any](scope string, paths Paths, id int64, values url.Values) Form
 // request parsed by Forms for submission. Valid rejects files under
 // bound scalar names, even when a text part has the same name.
 func Bind[T any](selection params.Selection[T], paths Paths, id int64, r *http.Request) Form[T] {
+	return bindTarget(selection, paths.Form(id), r)
+}
+
+func bindTarget[T any](selection params.Selection[T], target FormTarget, r *http.Request) Form[T] {
 	var values url.Values
 	if r != nil {
 		values = r.PostForm
@@ -101,7 +107,7 @@ func Bind[T any](selection params.Selection[T], paths Paths, id int64, r *http.R
 			values = url.Values{}
 		}
 	}
-	f := NewForm[T](selection.Root(), paths, id, values)
+	f := Form[T]{FormTarget: target, scope: selection.Root(), submitted: values, alternate: formkey.Alternates(selection.Root(), values, nil)}
 	if r != nil && r.MultipartForm != nil && len(r.MultipartForm.File) != 0 {
 		files := r.MultipartForm.File
 		f.files = make(map[string]bool, len(files))
@@ -221,10 +227,27 @@ func Integer[T any, V int32 | int64](f *Form[T], col model.TypedField[T, V], lab
 	return bindField(f, col, label, "integer", strconv.FormatInt(int64(initial), 10), initial)
 }
 
+// OK checks submitted values and any errors added so far.
+func (f *Form[T]) OK() bool { return f.Valid(f.validation) }
+
+// AddErrors adds domain errors after binding. Invalid submitted values
+// retain their parsing messages and take precedence over domain errors.
+func (f *Form[T]) AddErrors(errs model.Errors[T]) {
+	if f.validation.Len() == 0 {
+		f.validation = errs
+	} else {
+		for issue := range errs.All() {
+			f.validation.Import("", issue)
+		}
+	}
+	f.OK()
+}
+
 // Valid replaces Issues with the permission error, parsing failures in
 // control order and model issues in validation order. A rejected raw value
 // takes precedence over validation of the resulting zero value.
 func (f *Form[T]) Valid(errs model.Errors[T]) bool {
+	f.validation = errs
 	f.Issues = nil
 	if f.denied {
 		f.Issues = append(f.Issues, model.Issue{Code: "unpermitted", Message: "Field is not permitted."})

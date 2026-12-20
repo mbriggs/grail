@@ -10,6 +10,7 @@ import (
 // Field identifies an attribute of T whose value has type V.
 type Field[T, V any] string
 
+func (f Field[T, V]) Name() string        { return string(f) }
 func (f Field[T, V]) FieldName(*T) string { return string(f) }
 func (Field[T, V]) FieldType(V)           {}
 
@@ -25,6 +26,15 @@ type TypedField[T, V any] interface {
 // Issue is a single validation failure. An empty Field denotes the whole object.
 type Issue struct {
 	Field, Code, Message string
+}
+
+// Matches compares the field and code independently of the displayed message.
+// A nil field identifies an issue on the whole object.
+func (i Issue) Matches(field interface{ Name() string }, code string) bool {
+	if field == nil {
+		return i.Field == "" && i.Code == code
+	}
+	return i.Field == field.Name() && i.Code == code
 }
 
 func (i Issue) String() string {

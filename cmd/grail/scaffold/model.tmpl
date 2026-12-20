@@ -11,7 +11,7 @@ import (
 )
 
 type <%.Model%>Input struct {
- <%range .Fields%><%.Name%> <%.Type%>
+ <%range .Fields%><%.Name%> <%.Type%> `form:"<%.Column%>" label:"<%.Label%>"<%if eq .Binder "TextArea"%> control:"textarea"<%end%>`
  <%end%>
 }
 

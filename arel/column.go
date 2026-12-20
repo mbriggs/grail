@@ -297,6 +297,9 @@ func (col Column[T, V]) SetPtr(v *V) Assignment[T] {
 // Name returns the database identifier of a typed column.
 func Name[T any](field Target[T]) string { return field.target(nil) }
 
+// Name returns the database column name.
+func (col Column[T, V]) Name() string { return string(col) }
+
 // With a *Row tag, FieldName and FieldType satisfy model.TypedField[Row, V].
 func (col Column[T, V]) FieldName(T) string { return string(col) }
 func (Column[T, V]) FieldType(V)            {}

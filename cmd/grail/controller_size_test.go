@@ -1,0 +1,61 @@
+package main
+
+import (
+	"bytes"
+	"testing"
+)
+
+func TestControllerSize(t *testing.T) {
+	cfg := packages{Records: []recordPackage{{Package: "domain", Output: "domain/records.gen.go"}}, owners: map[string]int{"": 0}}
+	for _, sqlite := range []bool{false, true} {
+		for _, fields := range [][]string{
+			{"name:string", "inventory_count:integer"},
+			{"name:string", "inventory_count:integer", "lock_version:integer"},
+			{"product:references", "body:text"},
+			{"product:references", "body:text", "lock_version:integer"},
+			{"active:boolean", "email:string", "delivery_on:date", "bio:text", "lock_version:integer"},
+		} {
+			r := resource{SQLite: sqlite, Module: "example.org/shop", Package: "domain", Domain: "domain", Scope: "item", Table: "items", Model: "Item", Controller: "Items", Relation: "Items"}
+			if err := r.bindFields(fields, cfg); err != nil {
+				t.Fatal(err)
+			}
+			src, err := r.render("controller")
+			if err != nil {
+				t.Fatal(err)
+			}
+			lines := bytes.Count(src, []byte("\n"))
+			t.Logf("sqlite=%v %v: %d lines", sqlite, fields, lines)
+			if lines >= 75 {
+				t.Errorf("expected fewer than 75 controller lines, got %d", lines)
+			}
+		}
+	}
+}
+
+// An additional scalar column needs a migration, the domain input and
+// the detail view. In particular the request test must follow the form.
+func TestScaffoldColumnEdits(t *testing.T) {
+	cfg := packages{Records: []recordPackage{{Package: "domain", Output: "domain/records.gen.go"}}, owners: map[string]int{"": 0}}
+	for _, sqlite := range []bool{false, true} {
+		render := func(name string, fields ...string) []byte {
+			t.Helper()
+			r := resource{SQLite: sqlite, Module: "example.org/shop", Package: "domain", Domain: "domain", Scope: "item", Table: "items", Model: "Item", Controller: "Items", Relation: "Items"}
+			if err := r.bindFields(fields, cfg); err != nil {
+				t.Fatal(err)
+			}
+			src, err := r.render(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return src
+		}
+		for _, name := range []string{"model", "controller", "test", "index.html", "new.html", "edit.html", "show.html", "fields.html", "routes"} {
+			before := render(name, "name:string", "lock_version:integer")
+			after := render(name, "name:string", "lock_version:integer", "stock:integer")
+			changed := !bytes.Equal(before, after)
+			if changed != (name == "model" || name == "show.html") {
+				t.Errorf("sqlite=%v: %s changed=%v", sqlite, name, changed)
+			}
+		}
+	}
+}

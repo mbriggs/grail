@@ -28,7 +28,7 @@ import (
 var scaffoldFiles embed.FS
 var templates = template.Must(template.New("scaffold").Delims("<%", "%>").ParseFS(scaffoldFiles, "scaffold/*.tmpl"))
 
-type resourceField struct{ Column, Name, Query, Label, Type, Binder, Example, Parent string }
+type resourceField struct{ Column, Name, Query, Label, Type, Binder, Parent string }
 type resource struct {
 	SQLite, Dates               bool
 	LockType                    string
@@ -402,23 +402,22 @@ func (r *resource) bindFields(args []string, cfg packages) error {
 			if err != nil {
 				return err
 			}
-			f.Type, f.Binder, f.Parent, f.Example = "int64", "Integer", relation, "invalid"
+			f.Type, f.Binder, f.Parent = "int64", "Integer", relation
 			f.Label = strings.TrimSuffix(f.Label, " id") + " ID"
 			r.References = append(r.References, f)
 		case "text":
-			f.Type, f.Binder, f.Example = "string", "TextArea", "Example"
+			f.Type, f.Binder = "string", "TextArea"
 		case "string":
-			f.Type, f.Binder, f.Example = "string", "Text", "Example"
+			f.Type, f.Binder = "string", "Text"
 		case "date":
 			r.Dates = true
-			f.Type, f.Binder, f.Example = "time.Time", "Date", "2024-02-29"
+			f.Type, f.Binder = "time.Time", "Date"
 		case "boolean":
 			f.Type, f.Binder = "bool", "Checkbox"
 		case "integer":
-			f.Type, f.Binder, f.Example = "int32", "Integer", "7"
+			f.Type, f.Binder = "int32", "Integer"
 			if r.SQLite {
 				f.Type = "int64"
-				f.Example = "4294967296"
 			}
 		default:
 			return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, date, boolean or references", arg)

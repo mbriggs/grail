@@ -1,7 +1,6 @@
 <h2>Edit <%.Model%></h2>
-<%if .LockType%>{% render "shared/form", view.FormFor(data.Form) do %}
-  <input type="hidden" name="version" value="{{ data.Version }}">
-  {% render "shared/fields", data.Form %}<%else%>{% render "shared/form", view.FormFor(data) do %}
-  {% render "shared/fields", data %}<%end%>
+{% render "shared/form", view.FormFor(data) do %}
+<%if .LockType%>  <input type="hidden" name="version" value="{{ data.Version }}">
+<%end%>  {% render "shared/fields", data %}
   <button>Save <%.Model%></button>
 {% end %}

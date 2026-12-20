@@ -151,6 +151,8 @@ func TestNewApp(t *testing.T) {
 			addStockCard(t, app, edit)
 			edit("domain/product.go", "return errs", `if in.InventoryCount < 0 { errs.Add(Products.InventoryCount, "Cannot have negative stock.") }
  return errs`)
+			edit("web/controllers/products_controller.go", "import (", `import (
+ "net/http"`)
 			edit("web/controllers/products_controller.go", "return c.save(ctx, 0)", `response, err := c.save(ctx, 0)
  if err != nil { return nil, err }
  return func(w http.ResponseWriter) error {

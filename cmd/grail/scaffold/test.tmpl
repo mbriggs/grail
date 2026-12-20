@@ -22,7 +22,8 @@ func Test<%.Controller%>(t *testing.T){
  client.SetCookie(resourceSession(t,db))
  }
  const base="/<%.Table%>"
- token:=client.GetToken(base+"/new")
+ page:=client.Get(base+"/new",200)
+ token:=webtest.Token(t,page)
  post:=func(path string,values url.Values,status int)*httptest.ResponseRecorder{
  t.Helper()
  values.Set("authenticity_token",token)
@@ -31,9 +32,9 @@ func Test<%.Controller%>(t *testing.T){
  post(base,url.Values{},422)
  <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}<%end%>
  post(base+"/9223372036854775807",url.Values{"_method":{"PUT"}<%if .LockType%>,"version":{"0"}<%end%>},404)
- values:=url.Values{
- <%range .Fields%>"<%$.Scope%>[<%.Column%>]":<%if eq .Type "bool"%>{"0","1"}<%else%>{"<%.Example%>"}<%end%>,
- <%end%>}
+ values:=webtest.ExampleValues(t,page,"<%.Scope%>")
+ <%range .References%>values.Set("<%$.Scope%>[<%.Column%>]","invalid")
+ <%end%>
  <%if .References%>rejected:=post(base,values,422)
  <%range .References%>if !strings.Contains(rejected.Body.String(),"<%$.Scope%>-<%.Column%>-error"){t.Fatal("missing <%.Column%> error")}
  <%end%>// Create parent records here and submit their IDs to exercise a successful write.
