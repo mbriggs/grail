@@ -185,9 +185,7 @@ if [ "$mode" = full ]; then
         go vet github.com/mbriggs/grail/...
         go run ./cmd/grail fmt --check .
         go run ./cmd/grail lint .
-        golangci-lint run --allow-serial-runners --timeout=10m -c .golangci-core.yml "$@"
-        # Keep existing checks global while ratcheting the expanded set.
-        golangci-lint run --allow-serial-runners --timeout=10m --new-from-rev=a2f1a26a45f2205cb12e9b3da702fa5875a45662 "$@"
+        golangci-lint run --allow-serial-runners --timeout=10m --max-issues-per-linter=0 --max-same-issues=0 --uniq-by-line=false "$@"
         govulncheck "$@"
     ) >"$tmp/vet.log" 2>&1 &
     pid_vet=$!

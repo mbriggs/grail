@@ -304,9 +304,12 @@ truncate checkpoint stays blocked until the reader finishes, and verifies
 that a read-only connection can write again after it returns to the pool.
 
 Full verification needs golangci-lint v2.16.0, govulncheck v1.11.0,
-ffmpeg and ffprobe on PATH. The [core lint rules](.golangci-core.yml)
-apply everywhere. The [expanded rules](.golangci.yml) cover changes since
-`a2f1a26a`. Use a checkout with that revision available.
+ffmpeg and ffprobe on PATH. The [same lint rules](.golangci.yml)
+apply to the framework and all four example modules, including unchanged
+files. The [fixed layouts](tools/testlog/layouts.txt) preserve positional
+literals and serialized formats. The verification contract checks their
+field order. Only the field alignment suggestion is disabled for those
+declarations.
 
 Full and external verification run `go mod tidy -diff` to check the module
 and populate the download cache. [TestReleasedShop](cmd/grail/release_test.go)

@@ -1,0 +1,33 @@
+cable/messages.go Message Position Payload
+examples/campfire/chat/mentions.go Suggestion ID Name Token Avatar
+examples/campfire/chat/webhooks.go webhookPayload.Message ID Body Path
+examples/campfire/chat/webhooks.go webhookPayload.Room ID Name Path APIPath
+examples/campfire/chat/webhooks.go webhookPayload.User ID Name
+examples/campfire/web/controllers/bots/access_controller.go apiUser ID Name Role AvatarURL
+examples/campfire/web/controllers/bots/boosts_controller.go apiBoost ID Content CreatedAt Booster Message
+examples/campfire/web/controllers/bots/boosts_controller.go apiBoost.Message ID URL
+examples/campfire/web/controllers/bots/messages_controller.go apiMessage ID CreatedAt Body Creator Room URL
+examples/sqlite/archive.go archivePartTag Number Tag Checksum
+examples/sqlite/direct.go photoEdit Key Filename Current Editor Product Version Remote
+examples/store/inventory/restock.go restock MessageID ProductID Subscriber Name
+internal/view/handler.go Handler Suffix Translate
+job/admin.go Failure ID JobID Attempts Priority FailedAt LastError EnqueuedAt ScheduledAt
+job/arguments_test.go args Nested At
+job/batch.go BatchResult ID Description Metadata Total Completed Failed FinishedAt
+job/batch_postgres.go BatchCallback Queue Priority At Concurrency RequireProducer arguments
+job/batch_postgres.go BatchOptions Description Metadata OnSuccess OnFailure OnFinish
+job/batch_postgres.go callbackSpec Environment RequireProducer Queue Priority At Arguments KeyDigest Limit Micros Discard
+job/range.go rangeArgument Begin End ExcludeEnd
+job/sqlite/batch.go BatchCallback Queue Priority At Concurrency RequireProducer arguments
+job/sqlite/batch.go BatchOptions Description Metadata OnSuccess OnFailure OnFinish
+job/sqlite/batch.go callback RequireProducer Queue Priority Due Epoch Arguments Digest Capacity Duration Discard
+job/sqlite/failure.go Failure FailureID EnqueuedAt ScheduledAt Priority Attempts FailedAt LastError
+job/supervisor.go ProcessStatus ID Supervisor Name Kind Hostname PID Concurrency Active StartedAt HeartbeatAt ExpiresAt Expired Dispatcher
+mailer/message.go Attachment Name Type Data ContentID
+schema/metadata.go Check Name Expression Validated Columns
+schema/metadata.go Column Name SQLType DomainBase DeclaredTypeSchema DeclaredType Sequence TypeSchema Type TypeExtension Nullable Array EnumValues Default Identity Generated Expression Comment
+schema/metadata.go ForeignKey Name Columns ReferencedSchema ReferencedTable ReferencedColumns OnUpdate OnDelete Deferrable InitiallyDeferred Validated
+schema/metadata.go Index Name Method Primary Unique Valid Partial Collations NonstandardOrder NonstandardEquality Keys Columns Predicate Definition Constraint Deferrable ConflictTarget
+schema/metadata.go Table Engine Schema Name Comment Kind Definition WithoutRowID Strict Functions Columns PrimaryKey ForeignKeys Indexes Checks
+signed/verifier.go metadata Data Message Expiry Purpose
+web/flash_store.go flashValue Discard Flashes

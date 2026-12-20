@@ -27,6 +27,7 @@ type suite map[string]string
 
 func TestVerificationContracts(t *testing.T) {
 	t.Run("leak check exit status", checkLeakExit)
+	t.Run("fixed field order", checkFixedLayouts)
 	manifest := map[string]suite{}
 	for line := range strings.Lines(readContract(t, "contracts.txt")) {
 		fields := strings.Fields(line)

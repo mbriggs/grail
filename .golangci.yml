@@ -2,6 +2,7 @@ version: "2"
 linters:
   default: none
   enable:
+    - depguard
     - errcheck
     - errorlint
     - nilerr
@@ -18,12 +19,41 @@ linters:
     - bodyclose
     - durationcheck
   settings:
+    depguard:
+      rules:
+        jobs:
+          files: ["**/job/*.go", "!$test"]
+          deny:
+            - pkg: github.com/mbriggs/grail/record/sqlite
+              desc: Keep the SQLite record adapter in job/sqlite
+        sqlite:
+          files: ["**/record/core/*.go", "**/record/sqlite/*.go", "**/job/sqlite/*.go", "**/schema/sqlite/*.go", "!$test"]
+          deny:
+            - pkg: github.com/jackc/pgx
+              desc: SQLite adapters must remain independent of pgx
+        domain:
+          files: ["**/examples/**/inventory/*.go", "**/examples/campfire/chat/*.go", "**/examples/campfire/accounts/*.go", "!$test"]
+          deny:
+            - pkg: github.com/mbriggs/grail/web$
+              desc: Keep HTTP handling in the web package
+            - pkg: github.com/mbriggs/grail/actioncable
+              desc: Keep channel handling in the web package
+        json:
+          files: ["$all", "!$test", "!**/internal/wirejson/options.go"]
+          deny:
+            - pkg: encoding/json$
+              desc: Use encoding/json/v2 and wirejson.Stored for persisted data
     govet:
       enable-all: true
     staticcheck:
       checks: ["SA*", "S*", "ST*"]
   exclusions:
     rules:
+      # The account ID is the public channel revocation identifier.
+      - linters: [depguard]
+        path: '^examples/campfire/accounts/authentication\.go$'
+        source: 'grail/actioncable'
+
       # coder/websocket.Dial closes the HTTP response body itself.
       - linters: [bodyclose]
         path: '_test\.go$'
@@ -32,14 +62,38 @@ linters:
       - linters: [contextcheck]
         path: '^(cmd/grail/records|examples/store/store_test)\.go$'
         text: 'describeQuery->rewritePostgres'
-      # The JSON schema and job callback formats retain their published field order.
-      - linters: [govet]
-        path: '^schema/metadata\.go$'
-        text: 'fieldalignment: (Table|Column|ForeignKey|Index|Check) has '
-      - linters: [govet]
-        path: '^job/batch_postgres\.go$'
-        text: 'fieldalignment: (BatchCallback|callbackSpec|BatchOptions) has '
-      # Preserve the field order of existing job configuration types moved to adapter files.
-      - linters: [govet]
-        path: '^job/(admin_postgres|policy_postgres|queue_postgres|recurring|recurring_postgres)\.go$'
-        text: 'fieldalignment: (Dispatcher|Rule|Runner|Producer|Task|Occurrence|ScheduledProducer|Scheduler) has '
+      # The only fieldalignment exceptions are positional literals and fixed
+      # payloads. TestVerificationContracts checks each name and its field order.
+      - {linters: [govet], path: '^cable/messages\.go$', text: '^fieldalignment: Message has '}
+      - {linters: [govet], path: '^examples/campfire/chat/mentions\.go$', text: '^fieldalignment: Suggestion has '}
+      - {linters: [govet], path: '^examples/campfire/chat/webhooks\.go$', text: '^fieldalignment: struct has ', source: '^\s*Message\s+struct \{'}
+      - {linters: [govet], path: '^examples/campfire/chat/webhooks\.go$', text: '^fieldalignment: struct has ', source: '^\s*Room\s+struct \{'}
+      - {linters: [govet], path: '^examples/campfire/chat/webhooks\.go$', text: '^fieldalignment: struct has ', source: '^\s*User\s+struct \{'}
+      - {linters: [govet], path: '^examples/campfire/web/controllers/bots/access_controller\.go$', text: '^fieldalignment: apiUser has '}
+      - {linters: [govet], path: '^examples/campfire/web/controllers/bots/boosts_controller\.go$', text: '^fieldalignment: apiBoost has '}
+      - {linters: [govet], path: '^examples/campfire/web/controllers/bots/boosts_controller\.go$', text: '^fieldalignment: struct has ', source: '^\s*Message\s+struct \{'}
+      - {linters: [govet], path: '^examples/campfire/web/controllers/bots/messages_controller\.go$', text: '^fieldalignment: apiMessage has '}
+      - {linters: [govet], path: '^examples/sqlite/archive\.go$', text: '^fieldalignment: archivePartTag has '}
+      - {linters: [govet], path: '^examples/sqlite/direct\.go$', text: '^fieldalignment: photoEdit has '}
+      - {linters: [govet], path: '^examples/store/inventory/restock\.go$', text: '^fieldalignment: restock has '}
+      - {linters: [govet], path: '^internal/view/handler\.go$', text: '^fieldalignment: Handler has '}
+      - {linters: [govet], path: '^job/admin\.go$', text: '^fieldalignment: Failure has '}
+      - {linters: [govet], path: '^job/arguments_test\.go$', text: '^fieldalignment: args has '}
+      - {linters: [govet], path: '^job/batch\.go$', text: '^fieldalignment: BatchResult has '}
+      - {linters: [govet], path: '^job/batch_postgres\.go$', text: '^fieldalignment: BatchCallback has '}
+      - {linters: [govet], path: '^job/batch_postgres\.go$', text: '^fieldalignment: BatchOptions has '}
+      - {linters: [govet], path: '^job/batch_postgres\.go$', text: '^fieldalignment: callbackSpec has '}
+      - {linters: [govet], path: '^job/range\.go$', text: '^fieldalignment: rangeArgument has '}
+      - {linters: [govet], path: '^job/sqlite/batch\.go$', text: '^fieldalignment: BatchCallback has '}
+      - {linters: [govet], path: '^job/sqlite/batch\.go$', text: '^fieldalignment: BatchOptions has '}
+      - {linters: [govet], path: '^job/sqlite/batch\.go$', text: '^fieldalignment: callback has '}
+      - {linters: [govet], path: '^job/sqlite/failure\.go$', text: '^fieldalignment: Failure has '}
+      - {linters: [govet], path: '^job/supervisor\.go$', text: '^fieldalignment: ProcessStatus has '}
+      - {linters: [govet], path: '^mailer/message\.go$', text: '^fieldalignment: Attachment has '}
+      - {linters: [govet], path: '^schema/metadata\.go$', text: '^fieldalignment: Check has '}
+      - {linters: [govet], path: '^schema/metadata\.go$', text: '^fieldalignment: Column has '}
+      - {linters: [govet], path: '^schema/metadata\.go$', text: '^fieldalignment: ForeignKey has '}
+      - {linters: [govet], path: '^schema/metadata\.go$', text: '^fieldalignment: Index has '}
+      - {linters: [govet], path: '^schema/metadata\.go$', text: '^fieldalignment: Table has '}
+      - {linters: [govet], path: '^signed/verifier\.go$', text: '^fieldalignment: metadata has '}
+      - {linters: [govet], path: '^web/flash_store\.go$', text: '^fieldalignment: flashValue has '}
