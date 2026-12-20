@@ -67,9 +67,9 @@ func TestVerificationContracts(t *testing.T) {
 	for role, members := range map[string]string{
 		"pg sqlite fault": "record job cache cable migrate schema mailbox mailer/deliveries internal/testdb",
 		"sqlite fault":    "internal/sqlrow internal/sqlitejob",
-		"transport leak":  "web actioncable publichttp webpush mailer mailbox",
+		"transport leak":  "web actioncable publichttp webpush mailer mailbox internal/fault",
 		"binary":          "storage/media migrate",
-		"fault":           "internal/sourcefile",
+		"fault":           "internal/sourcefile storage examples/campfire/chat web webpush publichttp actioncable mailer internal/fault",
 		"crash":           "job migrate internal/sourcefile examples/sqlite examples/campfire/web examples/campfire/chat storage",
 		"model":           "actioncable cache cable examples/campfire/chat job job/sqlite migrate record",
 		"fuzz":            "actioncable arel cable cache calendar cmd/grail examples/campfire/imports examples/campfire/opengraph examples/sqlite internal/errtree internal/formkey internal/forwarded internal/keycmp internal/keyring internal/localpath internal/mailid internal/view job mailbox mailer migrate params publichttp record/sqlite recordgen richtext schema/sqlite signed storage web webpush",

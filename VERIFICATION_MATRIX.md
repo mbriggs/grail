@@ -1,6 +1,6 @@
 # Verification matrix
 
-All 104 packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Crash marks a required test that restarts after abrupt process exit. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). The Controls column counts [negative controls](tools/mutations/cases.json) by the package changed. Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.
+All 105 packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Crash marks a required test that restarts after abrupt process exit. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). The Controls column counts [negative controls](tools/mutations/cases.json) by the package changed. Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.
 
 See [verification commands](CORRECTNESS.md) and the [evidence and limitations](docs/archive/COVERAGE-HISTORY.md). Refresh with `GRAIL_UPDATE_MATRIX=1 go test ./tools/testlog -run '^TestVerificationContracts$' -count=1`.
 
@@ -15,14 +15,14 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `job` | 287 | 15 | ✓ | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | ✓ | 2 | 0 |
 | `job/sqlite` | 104 | 6 | — | ✓ | ✓ | — | — | — | 0 | — | ✓ | — | 0 | 0 |
 | `mailbox` | 38 | 5 | ✓ | ✓ | ✓ | — | ✓ | — | 3 | ✓ | — | — | 4 | 0 |
-| `mailer` | 42 | 6 | — | — | — | — | ✓ | — | 2 | ✓ | — | — | 0 | 0 |
+| `mailer` | 43 | 6 | — | — | ✓ | — | ✓ | — | 2 | ✓ | — | — | 0 | 0 |
 | `mailer/deliveries` | 1 | 0 | ✓ | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 | 0 |
 | `mailer/preview` | 6 | 2 | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
 | `migrate` | 59 | 0 | ✓ | ✓ | ✓ | ✓ | — | ✓ | 4 | — | ✓ | — | 5 | 0 |
 | `model` | 11 | 1 | — | — | — | — | — | — | 0 | — | — | — | 2 | 0 |
 | `params` | 21 | 0 | — | — | — | — | — | — | 1 | — | — | — | 3 | 0 |
-| `publichttp` | 14 | 0 | — | — | ✓ | — | ✓ | — | 1 | ✓ | — | — | 1 | 0 |
-| `record` | 111 | 43 | ✓ | ✓ | ✓ | — | — | — | 0 | — | ✓ | — | 0 | 0 |
+| `publichttp` | 15 | 0 | — | — | ✓ | — | ✓ | — | 1 | ✓ | — | — | 2 | 0 |
+| `record` | 113 | 43 | ✓ | ✓ | ✓ | — | — | — | 0 | ✓ | ✓ | — | 0 | 0 |
 | `record/core` | 3 | 0 | — | — | ✓ | — | — | — | 0 | — | — | — | 3 | 0 |
 | `record/sqlite` | 31 | 0 | — | ✓ | ✓ | — | — | — | 1 | ✓ | — | — | 1 | 0 |
 | `recordgen` | 47 | 0 | ✓ | ✓ | — | — | — | — | 2 | — | — | — | 0 | 0 |
@@ -34,9 +34,9 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `storage` | 35 | 1 | — | — | ✓ | ✓ | — | — | 2 | — | — | — | 1 | 0 |
 | `storage/media` | 11 | 0 | — | — | — | — | — | ✓ | 0 | — | — | — | 0 | 0 |
 | `testdb` | 9 | 0 | ✓ | ✓ | — | — | — | — | 0 | — | — | — | 1 | 0 |
-| `web` | 195 | 25 | — | — | — | — | ✓ | — | 8 | ✓ | — | — | 9 | 0 |
+| `web` | 196 | 25 | — | — | ✓ | — | ✓ | — | 8 | ✓ | — | — | 9 | 0 |
 | `web/webtest` | 10 | 0 | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
-| `webpush` | 16 | 0 | — | — | — | — | ✓ | — | 1 | ✓ | — | — | 3 | 0 |
+| `webpush` | 17 | 0 | — | — | ✓ | — | ✓ | — | 1 | ✓ | — | — | 4 | 0 |
 
 <details>
 <summary>Commands, examples, internal packages and tools</summary>
@@ -86,6 +86,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `examples/store/web/controllers` | 8 | 1 | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
 | `internal/catalogsql` | 1 | 0 | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
 | `internal/errtree` | 4 | 0 | — | — | — | — | — | — | 1 | — | — | — | 3 | 0 |
+| `internal/fault` | 2 | 0 | — | — | ✓ | — | ✓ | — | 0 | ✓ | — | — | 0 | 0 |
 | `internal/formkey` | 2 | 0 | — | — | — | — | — | — | 1 | — | — | — | 0 | 0 |
 | `internal/formvalue` | 1 | 0 | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
 | `internal/forwarded` | 1 | 0 | — | — | — | — | — | — | 1 | — | — | — | 0 | 0 |

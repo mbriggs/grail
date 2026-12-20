@@ -57,6 +57,9 @@ func (t Transport) roundTrip(r *http.Request, dial func(context.Context, string,
 			return &timedConn{Conn: conn, timeout: t.timeout()}, nil
 		},
 	}
+	// A dial may outlive the request context in net/http. This transport
+	// has only one caller, so cancel any outstanding handshake on return.
+	defer tr.CloseIdleConnections()
 	return tr.RoundTrip(r)
 }
 

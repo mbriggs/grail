@@ -48,6 +48,7 @@
   ["params/indexed.go", "params.TestIndexedCollections", "rest == \"\" && slices.Contains", "slices.Contains", "accepted \"packs[7][id][]\""],
   ["params/indexed.go", "params.TestIndexedCollections", "slices.Contains(spec.Fields, name)", "true", "accepted \"packs[7][name]\""],
   ["publichttp/address.go", "publichttp.TestAddressPolicy", "\"192.0.2.0/24\",", "\"192.0.2.0/24\", \"8.8.8.8/32\",", "blocked \"8.8.8.8\""],
+  ["publichttp/transport.go", "publichttp.TestRequestHandshakeCancellation", "defer tr.CloseIdleConnections()", "", "peer did not receive EOF after cancellation"],
   ["record/core/diff.go", "record/core.TestTemporalDiff", "return identity.DateField(field)", "return identity.WallTimeField(field)", "clock changed a date"],
   ["record/core/diff.go", "record/core.TestTemporalDiff", "return identity.WallTimeField(field)", "return identity.DateField(field)", "lost wall time edit"],
   ["record/core/write.go", "record.TestEditorSchedule", "return row, ErrStale", "return row, err", "write: step"],
@@ -73,5 +74,6 @@
   ["web/upload.go", "web.TestMultipartCleanupFailure", "defer free()", "if r.MultipartForm == nil { defer free() }", "failed cleanup kept the upload slot"],
   ["webpush/send.go", "webpush.TestDeliveryProtocols", "ForceAttemptHTTP2: true", "ForceAttemptHTTP2: false", "want HTTP/2"],
   ["webpush/send.go", "webpush.TestDeliveryProtocols", "ResponseHeaderTimeout: 10", "ResponseHeaderTimeout: 0", "delivery can wait indefinitely for headers"],
-  ["webpush/send.go", "webpush.TestDeliveryProtocols", "time.AfterFunc(time.Second, cancel)", "time.AfterFunc(time.Minute, cancel)", "accepted delivery stalled or retried"]
+  ["webpush/send.go", "webpush.TestDeliveryProtocols", "time.AfterFunc(time.Second, cancel)", "time.AfterFunc(time.Minute, cancel)", "accepted delivery stalled or retried"],
+  ["webpush/send.go", "webpush.TestProviderHandshakeCancellation", "transport.CloseIdleConnections()", "", "peer did not receive EOF after cancellation"]
 ]

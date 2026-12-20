@@ -112,9 +112,14 @@ func (s *Sender) Send(ctx context.Context, providers Providers, n Notification) 
 	// expose the capability URL or provider response body in diagnostics.
 	delivery, cancel := context.WithCancel(ctx)
 	defer cancel()
-	res, err := s.connections.transport(ip).RoundTrip(req.WithContext(delivery))
+	transport := s.connections.transport(ip)
+	res, err := transport.RoundTrip(req.WithContext(delivery))
 	if err != nil {
 		if cause := ctx.Err(); cause != nil {
+			// net/http detaches connection setup from the request. Stop
+			// abandoned handshakes in this provider's pool. Established
+			// connections serving other requests stay active.
+			transport.CloseIdleConnections()
 			return cause
 		}
 		return errors.New("push service unavailable")

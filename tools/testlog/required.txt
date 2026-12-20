@@ -2321,3 +2321,11 @@ github.com/mbriggs/grail/migrate.TestSQLiteMigrationCrash
 github.com/mbriggs/grail/migrate.TestPostgresMigrationCrash
 github.com/mbriggs/grail/storage.TestDiskUploadCrash
 github.com/mbriggs/grail/examples/campfire/chat.TestImportCrash
+github.com/mbriggs/grail/internal/fault.TestCancelHandshake
+github.com/mbriggs/grail/internal/fault.TestReplyFaults
+github.com/mbriggs/grail/publichttp.TestRequestHandshakeCancellation
+github.com/mbriggs/grail/mailer.TestRelayHandshakeCancellation
+github.com/mbriggs/grail/webpush.TestProviderHandshakeCancellation
+github.com/mbriggs/grail/record.TestInterruptedCommit
+github.com/mbriggs/grail/record.TestServerTimeoutRecovery
+github.com/mbriggs/grail/web.TestStalledRequestBody

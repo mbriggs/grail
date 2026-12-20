@@ -46,6 +46,7 @@ examples/store/web
 examples/store/web/controllers
 internal/catalogsql
 internal/errtree fuzz
+internal/fault transport=TestCancelHandshake fault=TestReplyFaults leak
 internal/formkey fuzz
 internal/formvalue
 internal/forwarded fuzz
@@ -70,14 +71,14 @@ internal/wirejson
 job pg=TestTransactionalPerformHook sqlite=job/sqlite.TestTransactionalPerformHook fault=TestJobCommitReply crash=TestWorkerCrashRecovery model=TestLeaseSchedule formal=Admission fuzz leak
 job/sqlite sqlite=TestTransactionalDelivery fault=job.TestWorkerCrashRecovery model=job.TestCapacitySchedule
 mailbox pg=TestReceiptLifecycle sqlite=TestSQLiteReceiptLifecycle fault=TestRelayCommitReply transport=TestRelayHeaderMultiplicity fuzz leak
-mailer transport=TestRelaySubmission fuzz leak
+mailer transport=TestRelaySubmission fault=TestRelayHandshakeCancellation fuzz leak
 mailer/deliveries pg=mailer.TestCapture sqlite=mailer.TestSQLiteCapture fault=mailer.TestSQLiteDeliveryAck
 mailer/preview
 migrate pg=TestRestoreBookkeeping sqlite=TestSQLiteRestoreBookkeeping binary=TestSnapshotConnectionOptions fuzz fault=TestSQLiteAtomicityAndLocking crash=TestPostgresMigrationCrash,TestSQLiteMigrationCrash model=TestPostgresMigrationSchedule,TestSQLiteMigrationSchedule
 model
 params fuzz
-publichttp transport=TestPinnedRedirect fault=TestStalledResponse fuzz leak
-record pg=TestPostgresHistories sqlite=TestSQLiteHistories fault=TestTransactionReply model=TestEditorSchedule
+publichttp transport=TestPinnedRedirect fault=TestStalledResponse,TestRequestHandshakeCancellation fuzz leak
+record pg=TestPostgresHistories sqlite=TestSQLiteHistories fault=TestTransactionReply,TestInterruptedCommit,TestServerTimeoutRecovery model=TestEditorSchedule leak
 record/core fault=TestLookupFailures
 record/internal/assoc
 record/internal/batch
@@ -99,6 +100,6 @@ examples/campfire/internal/webp
 testdb pg=TestPostgresFixture sqlite=TestSQLiteFixture
 tools/crap
 tools/testlog
-web transport=TestServePublicListener fuzz leak
+web transport=TestServePublicListener fault=TestShutdownDrainsActiveRequest,TestStalledRequestBody fuzz leak
 web/webtest
-webpush transport=TestDeliveryProtocols fuzz leak
+webpush transport=TestDeliveryProtocols fault=TestProviderHandshakeCancellation fuzz leak
