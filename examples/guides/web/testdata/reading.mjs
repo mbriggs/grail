@@ -168,6 +168,8 @@ export async function readSite(browser, origin) {
   ]))
   const webtest=page.locator(".packages section").filter({has:page.getByRole("heading",{name:/^web\/webtest /})})
   assert.equal(await webtest.locator(":scope > a").getAttribute("href"),"/guides/testing")
+  const web=page.locator(".packages section").filter({has:page.getByRole("heading",{name:/^web /})})
+  assert.equal(await web.locator(":scope > a").getAttribute("href"),"/guides/routing")
   const arel=page.locator(".packages section").filter({has:page.getByRole("heading",{name:/^arel /})})
   assert.equal(await arel.locator("h2 a").getAttribute("href"),"https://pkg.go.dev/github.com/mbriggs/grail/arel")
   await arel.getByRole("link",{name:"Rank products by review count"}).click()
@@ -204,6 +206,7 @@ export async function readSite(browser, origin) {
   }
   for (const [term,target] of [
     ["test a change","testing"], ["authentication","authentication"],
+    ["web request","routing#member"],
     ["background jobs","restocks#install"], ["login","authentication#install"], ["routes","routing#map"],
     ["password reset","password-reset"], ["cache","cache"], ["json","partial-updates"],
     ["rollback","reviews#rollback"], ["SQL","review-report#generate"], ["CSRF","testing#handler"],

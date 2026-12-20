@@ -273,7 +273,7 @@ var packageGuides = map[string]string{
 	"storage":           "portrait",
 	"storage/media":     "product-video",
 	"testdb":            "testing#isolation",
-	"web":               "nested-routes",
+	"web":               "routing",
 	"web/webtest":       "testing",
 	"webpush":           "push",
 }

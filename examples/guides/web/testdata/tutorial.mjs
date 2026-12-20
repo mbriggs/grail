@@ -1036,13 +1036,23 @@ async function checkLayout(page,products) {
 }
 
 async function checkRoutes(page,serve) {
-  const [registration]=chapter("routing",1)
+  const [registration,show]=chapter("routing",2)
   const path=join(shop,"web/routes.go")
   const routes=readFileSync(path,"utf8")
   assert.ok(routes.replaceAll("\n\t","\n").includes(registration.trim()))
+  const controller=readFileSync(join(shop,"web/controllers/products_controller.go"),"utf8")
+  assert.ok(controller.includes(show.trim()),"Check the Show binding in the routing guide")
   try {
     await withServer("exec "+serve,async (address,nextBuild)=>{
       assert.equal((await page.goto(address+"/products")).status(),200)
+      const mug=await page.getByRole("link",{name:"Enamel mug",exact:true}).getAttribute("href")
+      assert.match(mug,/^\/products\/\d+$/)
+      const id=mug.split("/").at(-1)
+      assert.equal((await page.goto(address+mug+"?id=zero")).status(),200)
+      await page.getByText("Enamel mug",{exact:true}).first().waitFor()
+      for (const path of ["/products/zero?id="+id,"/products/98765"]) {
+        assert.equal((await page.goto(address+path)).status(),404,path)
+      }
       writeFileSync(path,routes.replace('const pathProducts = "products"','const pathProducts = "catalog"'))
       address=await nextBuild()
       for (const url of ["/products","/catalog/zero/edit","/catalog/98765/edit"]) {

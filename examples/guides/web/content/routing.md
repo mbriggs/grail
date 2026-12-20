@@ -4,7 +4,7 @@ Find the Go method that handles a URL, then move the product pages without editi
 
 ## Read the product routes {#map}
 
-Open `web/routes.go` in the [shop](/guides/shop). Find the two lines that register products.
+Open `web/routes.go` in the [shop](/guides/shop). Find the two lines that register products. If you have the [blog](/guides/getting-started) open instead, follow `pathPosts` to `controllers.Posts`. Both controllers handle a request the same way.
 
 ```go
 const pathProducts = "products"
@@ -27,12 +27,25 @@ The method matters as much as the address. A GET for `/products/3` reads the row
 
 The number 3 stands for an actual product ID. Try `/products/new`. Go’s `http.ServeMux` picks the more specific path, so `new` opens a blank form even though it also fits in the space for an ID.
 
-## Parse the member ID {#member}
+## Follow a web request {#member}
 
-In `web/controllers/products_controller.go`, look for `web.WithID` around the edit action. It reads the path value named `id` and passes a positive `int64` to the method. Two different mistakes can produce a 404.
+Open a product. In `web/controllers/products_controller.go`, find the line that connects the page to `Show`.
 
-- At `/products/zero/edit`, the value fails to parse. The edit method never runs.
-- At `/products/98765/edit`, the value parses. The lookup returns no row unless you have product 98765.
+```go
+show := web.Page("products/show", web.WithID((*ProductsController).Show))
+```
+
+After the controller’s [filters](/guides/authentication#public-reads) run, [WithID](https://pkg.go.dev/github.com/mbriggs/grail/web#WithID) reads the path value named `id`. It passes a positive `int64` to `Show(ctx, id)`. The method looks up the product and returns it to `web/views/products/show.html.grail`. The edit page uses the same lookup through `productForms.Edit`.
+
+Where does the rest of the request go? `ProductsController` embeds `ApplicationController`, which embeds [web.Controller](https://pkg.go.dev/github.com/mbriggs/grail/web#Controller). Inside the action, `c.Request` is the incoming `*http.Request` and `c.Query` holds the query parameters. Run `go doc github.com/mbriggs/grail/web.Controller` from the app directory to see the fields.
+
+Try three addresses. Substitute your product’s number for 3.
+
+- `/products/3?id=zero` still shows product 3. The action receives `3` from the path, and `c.Query.Get("id")` returns `"zero"`.
+- `/products/zero?id=3` returns 404. The path value fails to parse, so `Show` never runs.
+- `/products/98765` reaches `Show` and returns 404 unless you have product 98765.
+
+To make the same requests in Go, [follow a request test](/guides/testing#handler) with [webtest.Session](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Session). The client keeps its cookies between requests.
 
 A valid ID says nothing about who can edit the product. If sellers have separate catalogs, look up the product within the current seller’s catalog. For a query that also checks the parent ID, see [nested reviews](/guides/nested-routes).
 
