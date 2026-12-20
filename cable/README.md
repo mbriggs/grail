@@ -96,9 +96,23 @@ if err != nil {
 msg, err := sub.Next(ctx)
 ```
 
-For SQLite use `cable.SQLite{DB: db}` as the source and omit Hub. With either engine, readers should use a pool or connection that sees new commits. Subscribe starts at the current head. Resume takes the last processed position. Positions are per topic, start at one, and remain monotonic after trimming. Persist a cursor only after handling its message. Use Next from one goroutine per subscription. Close cancels an outstanding read. A canceled Next call leaves the subscription available for retry.
+For SQLite, use `cable.SQLite{DB: db, Hub: hub}` as the source and pass
+the same hub to the stream. You can omit both `Hub` fields if all writes
+come from other processes. With either engine, readers need a connection
+that sees new commits.
 
-The subscriber reads up to 64 messages at a time and polls every 100 ms by default. A hub accelerates PostgreSQL delivery. A lost or coalesced wakeup does not lose retained rows. Each subscription has its own read cursor. Direct stream subscriptions poll independently. Payloads are opaque bytes. Storage defaults to plaintext. Applications own access control, serialization, size limits, cursor storage and idempotency.
+`Subscribe` starts at the current head. `Resume` takes the last position
+you processed. Positions start at one on each topic and keep increasing
+after trimming. Persist a position only after handling its message. Call
+`Next` from one goroutine per subscription. `Close` cancels an outstanding
+read. If you cancel just the context passed to `Next`, you can retry.
+
+By default each direct subscription polls independently every 100 ms and
+reads up to 64 messages at a time. A hub can wake the reader sooner. If
+several signals arrive together or one goes missing, the next read still
+starts from that subscription’s cursor. Payloads are opaque bytes. Storage
+defaults to plaintext. Applications own access control, serialization,
+size limits, cursor storage and idempotency.
 
 PostgreSQL serializes writers on one row per topic so a later position cannot commit ahead of an earlier one. A single BroadcastBatch locks topics in sorted order and preserves input order within each topic. Transactions issuing several individual writes should take topic locks in a consistent order. Each batch gets one database timestamp across all topics, so all its messages become eligible for trimming together. The trim page size can still split a batch. Both engines break timestamp ties by topic and then position. PostgreSQL skips locked rows, so readers must still handle gaps. SQLite serializes writes and uses a trigger to advance the head atomically. Direct writes to the message tables bypass these conventions.
 
