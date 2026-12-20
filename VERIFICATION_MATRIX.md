@@ -102,7 +102,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `internal/sqlitejob` | 9 | 0 | — | ✓ | ✓ | — | — | 0 | — | — | ✓ | 0 |
 | `internal/sqlrow` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `internal/testcases` | 3 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `internal/testdb` | 7 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
+| `internal/testdb` | 8 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
 | `internal/view` | 13 | 5 | — | — | — | — | — | 4 | — | — | — | 0 |
 | `internal/wirejson` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `record/internal/assoc` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
