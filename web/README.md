@@ -78,7 +78,10 @@ when binding individual fields. Plain `time.Time` still means a calendar day.
 
 `web.FormPages("products", (*ProductsController).Show, productFields)`
 uses the same lookup for editing and for checking access before redisplay.
-Load its New and Edit pages with the controller's other views.
+For a scaffolded controller, `web.BindPages(c, index, show, pages, methods, web.HTMLOnly)`
+calls `c.LoadViews` with the index, show, new and edit pages, then binds
+all four actions. Pass the writes and any custom actions in `methods`.
+Use `BindActions` directly when you need a different set of pages.
 
 * If `f.Valid(in.Validate())` fails, return `pages.Invalid(c, ctx, f)`.
 * After creating or updating a record, return

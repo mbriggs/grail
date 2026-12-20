@@ -42,6 +42,24 @@ type ResourceForms[P controller, T any] struct {
 	New, Edit PageAction[P, Form[T]]
 }
 
+type pageController[C any] interface {
+	controllerPointer[C]
+	LoadViews(...ViewBinding)
+}
+
+// BindPages loads the four read pages of an HTML resource and binds their
+// actions. Supply Create, Update, Destroy and any Custom actions in methods.
+// As with BindActions, wrappers run before the controller's filters.
+func BindPages[C, I, S, T any, P pageController[C]](base C, index PageAction[P, I], show PageAction[P, S], forms ResourceForms[P, T], methods Methods[P], wrap ...func(http.HandlerFunc) http.HandlerFunc) Actions {
+	if methods.Index != nil || methods.Show != nil || methods.New != nil || methods.Edit != nil {
+		panic("web: BindPages already binds Index, Show, New and Edit")
+	}
+	P(&base).LoadViews(index, show, forms.New, forms.Edit)
+	methods.Index, methods.Show = index.Run, show.Run
+	methods.New, methods.Edit = forms.New.Run, forms.Edit.Run
+	return BindActions(base, methods, wrap...)
+}
+
 // Invalid redisplays submitted values. Recheck access to an existing record
 // before redisplaying its edit form, even when input conversion failed.
 func (pages ResourceForms[P, T]) Invalid(c P, ctx context.Context, f Form[T]) (Response, error) {

@@ -570,6 +570,7 @@ github.com/mbriggs/grail/web.TestTimestampForm
 github.com/mbriggs/grail/web.TestFormattedRecord
 github.com/mbriggs/grail/web.TestRecordFormMismatch
 github.com/mbriggs/grail/web.TestFormPagesJoinedConflict
+github.com/mbriggs/grail/web.TestBindPages
 github.com/mbriggs/grail/web.TestChildForms
 github.com/mbriggs/grail/web.TestIndexedFailure
 github.com/mbriggs/grail/web.TestTextValues

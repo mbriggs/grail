@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"testing"
+	"testing/fstest"
 
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/model"
@@ -17,6 +18,69 @@ import (
 type pageEditor struct {
 	Controller
 	Paths
+}
+
+func (c *pageEditor) LoadViews(entries ...ViewBinding) {
+	views, err := LoadViews(fstest.MapFS{
+		"products/index.html.grail": {Data: []byte("index")},
+		"products/show.html.grail":  {Data: []byte("show {{ data }}")},
+		"products/new.html.grail":   {Data: []byte("new {{ data.ID }}")},
+		"products/edit.html.grail":  {Data: []byte("edit {{ data.ID }}")},
+	}, entries...)
+	if err != nil {
+		panic(err)
+	}
+	c.Views = views
+}
+
+func TestBindPages(t *testing.T) {
+	c := pageEditor{Paths: "/products"}
+	find := func(_ *pageEditor, _ context.Context, id int64) (int64, error) { return id, nil }
+	index := Page("products/index", func(*pageEditor, context.Context) ([]int64, error) { return nil, nil })
+	show := Page("products/show", WithID(find))
+	forms := FormPages("products", find, func(target FormTarget, row int64, _ *http.Request) (Form[int64], int64) {
+		return NewForm[int64]("product", c.Paths, target.ID, nil), row
+	})
+	write := func(*pageEditor, context.Context) (Response, error) {
+		return RenderText("create", http.StatusCreated), nil
+	}
+	actions := BindPages(c, index, show, forms, Methods[*pageEditor]{Create: write}, func(next http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("X-Wrapped", "yes")
+			next(w, r)
+		}
+	})
+	for _, tc := range []struct {
+		action       http.HandlerFunc
+		method, want string
+		status       int
+	}{
+		{actions.Index, "GET", "index", 200},
+		{actions.Show, "GET", "show 7", 200},
+		{actions.New, "GET", "new 0", 200},
+		{actions.Edit, "GET", "edit 7", 200},
+		{actions.Create, "POST", "create", 201},
+	} {
+		r := httptest.NewRequestWithContext(t.Context(), tc.method, "/products", nil)
+		r.SetPathValue("id", "7")
+		w := httptest.NewRecorder()
+		tc.action(w, r)
+		if w.Code != tc.status || w.Body.String() != tc.want || w.Header().Get("X-Wrapped") != "yes" {
+			t.Errorf("%s returned %d %q %v", tc.want, w.Code, w.Body.String(), w.Header())
+		}
+	}
+	for name, methods := range map[string]Methods[*pageEditor]{
+		"index": {Index: write}, "show": {Show: write}, "new": {New: write}, "edit": {Edit: write},
+	} {
+		t.Run(name, func(t *testing.T) {
+			defer func() {
+				if recover() == nil {
+					t.Fatal("accepted duplicate read action")
+				}
+			}()
+			BindPages(c, index, show, forms, methods)
+		})
+	}
 }
 
 func TestFormPageAccess(t *testing.T) {
