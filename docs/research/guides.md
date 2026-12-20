@@ -194,8 +194,8 @@ applications where another shop scaffold would duplicate a workflow.
 ## Independent shop trials
 
 Fresh readers used the running site, public API reference and the apps
-they generated. Neither consulted Grail source. Both built a shop and
-changed its behavior without compile errors.
+they generated. They built and extended their shops without consulting
+Grail source.
 
 * SQLite exercised sign-in, local reset mail, link invalidation, isolated
   portraits, downloads, rejected replacements and transactional restocks.
@@ -211,6 +211,12 @@ changed its behavior without compile errors.
   fresh app used the revised migration. Chromium saw 303 and PostgreSQL
   contained neither the mug nor its reviews. Removing the clause on
   SQLite failed TestReviewOwnership with constraint 787.
+* A third reader combined the shelf and capacity exercises. The rejected
+  count leaked into the next shelf request. Each snippet now clones the
+  form. Both insertion orders passed and both still caught a missing rule
+  or assignment. The reader added a Los Angeles opening and checked both
+  time changes there and in Toronto. The same trial exposed Markdown in
+  three summaries. The catalog now rejects formatted summaries.
 
 Rails offers both association-dependent actions and foreign key
 `on_delete` in migrations. The shop now writes `ON DELETE CASCADE`
@@ -282,9 +288,11 @@ vary by platform. Chromium, WebKit and Firefox checked the light and
 dark artwork, chapter links, search and keyboard navigation. Enlarging
 text to 125% exposed an overflowing navigation row at 761 pixels.
 The regression checks the header bounds. Seven representative pages
-at seven widths passed after the fix. Chromium ran axe-core across all
-46 pages in light desktop and dark mobile layouts. No manual screen
-reader evaluation or hosted rollout is claimed.
+at seven widths passed after the fix. The two-engine browser tutorial
+passed at 8780840b. At ec8849f8 the three browsers checked 172 examples
+across 47 pages. Chromium ran axe-core in light desktop and dark mobile
+layouts. A cookie added only on revalidation of `syntax.js` failed
+TestPublishedPages. Manual screen reader and hosted checks remain open.
 
 ## First application and request tests
 
