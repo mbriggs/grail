@@ -13,7 +13,7 @@ as open. A passing generator test alone cannot establish developer productivity.
 | No unchecked application SQL in Campfire | 119 checked statements across accounts (40), chat (68), demo (7) and database maintenance (4). All four views have SQL callers. Settings use a named struct plus a separate user ID. | The race suite passed for compact records. Browser tests for the subsequent settings change passed in Chromium. Keep checking for new inline SQL. |
 | No defensive controller guards | 26 matches removed. Stockroom and Campfire fault injection still distinguish failed cleanup from a normal rejection. | Keep scanning generated controllers and applications. |
 | Consistent adapters, transactions, logging and JSON | Both transaction adapters expose the same rollback error. SQLite scaffolds use sqlite.ErrStale. No handwritten production Go files in Campfire or the SQLite example import record/core. Generated apps and Stockroom use web.App for browser requests. JSON v2 adoption landed in 0e674a8e. | Verify driver isolation and serialization, logging and transaction contracts across packages. |
-| Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. Measure remaining attachment and job glue. |
+| Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. [Photo storage](#photo-storage) fell from 831 to 617 application lines. Measure editor and job setup separately. |
 | First working extension in under five minutes | Fresh shops on a warm checkout finished the scripted exercise in 19.27 s on SQLite and 18.26 s on PostgreSQL after introducing web.App, including an extension and error recovery. The Guides ranking report in `967b1441` bound a struct and scalar on both engines and caught a deliberately changed count. | Measure a first-time developer with a cold module cache. The automation excludes typing and database provisioning. |
 | Independent review at least 9/10 | The external reviewer rated the working tree 7.5–8/10 before nullable fields and adapter changes. | Reassess after production build speed and application wiring improve. |
 
@@ -35,6 +35,30 @@ GOMAXPROCS=2 go test -p 1 ./examples/sqlite -run '^$' -bench '^BenchmarkPackBind
 The first command gives 55 lines. The parent adds four. For 32 new packs
 with eight barcodes each, allocations fell from 796 KB to 593 KB per bind
 on darwin/arm64. Single runs took 510 µs and 550 µs on a shared host.
+
+## Photo storage
+
+The [SQLite photo example](../../examples/sqlite/photos.go) uses a common
+`storage.Store` for disk and bucket originals. `Disk.Variant` handles
+bounded preview generation and competing publishers. `Bucket` handles
+conditional writes, checksums, private downloads and paginated inventory.
+The application owns the signing transport, grants, decoder budget,
+transactional reference checks and post-download authorization.
+
+Count the same five files before and after the extraction. These include
+the application-specific policies as well as the storage calls.
+
+```sh
+for f in examples/sqlite/{photos,original,publication,mirror,gallery_bucket}.go; do git show c182f65e:$f; done | wc -l
+wc -l examples/sqlite/{photos,original,publication,mirror,gallery_bucket}.go
+GOMAXPROCS=2 go test -race -p 1 -count=1 ./storage ./examples/sqlite -run '^(Test(Disk.*|Variant.*|Bucket.*|UploadHeaders|.*Photo.*|.*Original.*|.*Gallery.*)|FuzzDirectUpload)$' -v
+```
+
+The bucket tests use HTTP fixtures. They check lost replies, stale object
+versions, byte ranges, corrupt payloads and repeated page tokens. A real
+provider's signing configuration needs its own integration test. For the
+browser and Rails comparisons, set `GRAIL_RAILS_ROOT` and install Trix
+next to the package selected by `GRAIL_PLAYWRIGHT`.
 
 ## Repeatable checks
 

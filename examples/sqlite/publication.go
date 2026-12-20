@@ -4,10 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
 	"io"
-	"net/http"
-	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
@@ -32,7 +29,7 @@ func (o Originals) Reserve(ctx context.Context, digest [32]byte) (Upload, error)
 		return Upload{}, errInvalidPhoto
 	}
 	f := inventory.OriginalUploads
-	row, err := f.Create(ctx, o.DB, f.BlobKey.Set("photo-"+rand.Text()))
+	row, err := f.Create(ctx, o.DB, f.BlobKey.Set(photoPrefix+rand.Text()))
 	if err != nil {
 		return Upload{}, err
 	}
@@ -56,18 +53,13 @@ func (u Upload) Publish(ctx context.Context, src io.Reader) (Published, error) {
 	if err != nil {
 		return Published{}, err
 	}
-	m := photoMirror{u.shop.Transport, strings.TrimRight(u.shop.Bucket, "/")}
-	if changeErr := m.change(ctx, http.MethodPut, u.key, data); changeErr != nil {
-		return Published{}, changeErr
+	bucket := u.shop.objects()
+	if _, putErr := bucket.Put(ctx, u.key, data); putErr != nil {
+		return Published{}, putErr
 	}
-	// Conditional PUT can report that a previous attempt won. Verify the
-	// stored checksum in either case. An ETag alone cannot prove integrity.
-	head, err := u.shop.metadata(ctx, m.bucket+"/"+mirrorPrefix+u.key, true)
-	if err != nil {
-		return Published{}, err
-	}
-	if head.ContentLength != int64(len(data)) || head.Header.Get("X-Amz-Checksum-Sha256") != base64.StdEncoding.EncodeToString(u.digest[:]) || head.Header.Get("Content-Encoding") != "" {
-		return Published{}, errInvalidPhoto
+	// A previous attempt may have won. Verify the stored object in both cases.
+	if verifyErr := bucket.Verify(ctx, u.key, int64(len(data)), u.digest); verifyErr != nil {
+		return Published{}, photoStorageError(verifyErr)
 	}
 	return Published{u.key}, nil
 }
@@ -109,8 +101,8 @@ func (o Originals) Sweep(ctx context.Context, before time.Time) error {
 	if _, err := f.Where(f.ReservedAt.Lt(before.Unix())).DeleteAll(ctx, o.DB); err != nil {
 		return err
 	}
-	m := photoMirror{o.Transport, strings.TrimRight(o.Bucket, "/")}
-	keys, err := m.keys(ctx)
+	m := o.objects()
+	keys, err := m.Keys(ctx)
 	if err != nil {
 		return err
 	}
@@ -125,7 +117,7 @@ func (o Originals) Sweep(ctx context.Context, before time.Time) error {
 			return err
 		}
 		if !keep {
-			if err := m.change(ctx, http.MethodDelete, key, nil); err != nil {
+			if err := m.Remove(ctx, key); err != nil {
 				return err
 			}
 		}

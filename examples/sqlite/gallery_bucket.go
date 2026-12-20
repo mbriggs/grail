@@ -1,14 +1,11 @@
 package sqlite
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
-	"encoding/base64"
 	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
@@ -32,16 +29,10 @@ func (e photoEditor) reserveRemote(w http.ResponseWriter, r *http.Request, edit 
 		web.Failure(w, r, err)
 		return
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPut, e.bucket.objectURL(u.key), nil)
+	req, options, err := e.bucket.objects().UploadRequest(ctx, u.key, upload)
 	if err != nil {
 		web.Failure(w, r, err)
 		return
-	}
-	req.ContentLength = upload.Size
-	req.Header.Set("Content-Type", upload.Media)
-	headers := map[string]string{"If-None-Match": "*", "X-Amz-Checksum-Sha256": base64.StdEncoding.EncodeToString(upload.Digest[:])}
-	for k, v := range headers {
-		req.Header.Set(k, v)
 	}
 	url, err := e.bucket.Presign(req, 5*time.Minute)
 	if err != nil {
@@ -54,13 +45,9 @@ func (e photoEditor) reserveRemote(w http.ResponseWriter, r *http.Request, edit 
 		web.Failure(w, r, err)
 		return
 	}
-	if err := upload.Respond(w, token, url, storage.UploadOptions{Headers: headers, Verify: true}); err != nil {
+	if err := upload.Respond(w, token, url, options); err != nil {
 		report.Send(ctx, err, report.Options{Source: "photo.reservation", Unhandled: true})
 	}
-}
-
-func (o Originals) objectURL(key string) string {
-	return strings.TrimRight(o.Bucket, "/") + "/" + mirrorPrefix + key
 }
 
 func (e photoEditor) verifyRemote(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +57,7 @@ func (e photoEditor) verifyRemote(w http.ResponseWriter, r *http.Request) {
 	}
 	token := r.PostForm.Get("token")
 	edit, err := e.edits.Verify(token)
-	if err != nil || edit.Remote == nil || edit.Product != id || edit.Editor != sha256.Sum256([]byte(user)) || !photoDir.MatchString(edit.Key) {
+	if err != nil || edit.Remote == nil || edit.Product != id || edit.Editor != sha256.Sum256([]byte(user)) || !e.bucket.objects().Owns(edit.Key) {
 		http.NotFound(w, r)
 		return
 	}
@@ -109,21 +96,11 @@ func (o Originals) preview(ctx context.Context, edit photoEdit) ([]byte, error) 
 		return nil, err
 	}
 	defer downloads.Release(1)
-	url := o.objectURL(edit.Key)
-	head, err := o.metadata(ctx, url, true)
+	data, err := o.objects().ReadUpload(ctx, edit.Key, *edit.Remote)
 	if err != nil {
-		return nil, err
+		return nil, photoStorageError(err)
 	}
-	u := edit.Remote
-	if head.ContentLength != u.Size || head.Header.Get("X-Amz-Checksum-Sha256") != base64.StdEncoding.EncodeToString(u.Digest[:]) || head.Header.Get("Content-Encoding") != "" {
-		return nil, errInvalidPhoto
-	}
-	var buf bytes.Buffer
-	if err := o.fetch(ctx, &buf, head.Header, 200, url, head.Header.Get("ETag")); err != nil {
-		return nil, err
-	}
-	data := buf.Bytes()
-	if sha256.Sum256(data) != u.Digest || http.DetectContentType(data) != u.Media {
+	if http.DetectContentType(data) != edit.Remote.Media {
 		return nil, errInvalidPhoto
 	}
 	if err := photoDecoders.Acquire(ctx, 1); err != nil {

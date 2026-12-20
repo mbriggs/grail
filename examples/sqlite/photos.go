@@ -11,7 +11,6 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
-	"regexp"
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
@@ -43,7 +42,7 @@ type Photo struct {
 	Filename, Caption string
 }
 
-var photoDir = regexp.MustCompile(`^photo-[A-Z2-7]{26,}$`)
+const photoPrefix = "photo-"
 
 // Upload publishes immutable bytes only after checking the caller's digest.
 // Interrupted writes and unclaimed uploads are eligible for Sweep.
@@ -69,7 +68,7 @@ const photoThumbnail = "256-v3.png"
 
 var errInvalidPhoto = errors.New("invalid photo")
 
-func (p Photos) disk() storage.Disk { return storage.Disk{Root: p.Files, Prefix: "photo-"} }
+func (p Photos) disk() storage.Disk { return storage.Disk{Root: p.Files, Prefix: photoPrefix} }
 
 func (p Photos) reserve() (Photo, error) {
 	key, err := p.disk().Reserve()

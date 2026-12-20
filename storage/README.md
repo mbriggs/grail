@@ -199,6 +199,49 @@ from surviving directories. A callback failure stops the pass. Retry
 after correcting it. Atomic publication prevents partial reads. Durability
 across power loss depends on the filesystem and its sync policy.
 
+## Private S3-compatible storage
+
+`storage.Disk` and `storage.Bucket` implement `storage.Store` for immutable
+originals. Keep credentials in a signing `http.RoundTripper`. Use a trusted
+bucket URL, choose the prefixes at startup and set a deadline on each
+operation. The adapter sends requests directly through the transport.
+
+```go
+photos := storage.Bucket{
+    URL: bucketURL, Transport: signer, Limit: 5 << 20,
+    Prefix: "inventory/", KeyPrefix: "photo-",
+}
+created, err := photos.Put(ctx, key, data)
+```
+
+Reserve a fresh key such as `"photo-" + rand.Text()` in the database
+before the first attempt. Reuse that reservation after a lost reply.
+`Put` sends a SHA-256 checksum and `If-None-Match: *`. If another PUT won,
+`created` is false. Call `photos.Verify(ctx, key, size, digest)` to check
+the stored size and checksum before attaching the original. Consume the
+reservation in the same transaction as the attachment.
+
+For direct uploads, prepare the PUT with
+`req, options, err := photos.UploadRequest(ctx, key, upload)`. Have the
+application sign the URL, including the method, length and exact headers
+in the signature. Pass `options` to `upload.Respond`. After the browser PUT,
+`photos.ReadUpload(ctx, key, upload)` checks the stored checksum and reads
+back the same version to verify its bytes. Validate the file format before
+creating a preview. See the [gallery editor](../examples/sqlite/gallery_bucket.go).
+
+`Open` buffers the original up to `Limit`. For [private downloads](../examples/sqlite/original.go),
+`photos.ServeDownload(w, r, key, filename)` requests metadata first. It
+fetches only the selected range using the object's strong ETag, then
+checks the response before writing headers. Keep a separate concurrency
+limit for downloads. When access can change mid-transfer, use a buffered
+response and recheck the attachment before sending it.
+
+`Keys` collects a complete listing of owned keys in memory. A malformed
+page or repeated continuation token fails the operation. Recheck all
+reservations and references before calling `Remove`. A delayed PUT can
+finish after cleanup, so repeat the [sweep](../examples/sqlite/publication.go)
+periodically. Never reissue a removed key.
+
 ## Direct browser uploads
 
 The [SQLite photo editor](../examples/sqlite/direct.go) accepts Rails'

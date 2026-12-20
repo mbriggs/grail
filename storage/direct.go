@@ -35,9 +35,9 @@ func ParseDirectUpload(data []byte, limit int64) (DirectUpload, error) {
 	var req struct {
 		Blob struct {
 			Filename string `json:"filename"`
-			Size     int64  `json:"byte_size"`
 			Checksum string `json:"checksum"`
 			Media    string `json:"content_type"`
+			Size     int64  `json:"byte_size"`
 		} `json:"blob"`
 	}
 	if err := json.Unmarshal(data, &req); err != nil {

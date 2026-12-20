@@ -120,7 +120,7 @@ func (d Disk) Remove(ctx context.Context, key string) error {
 // Returns true for a new file and false with no error if another writer
 // already published that name. The latter does not compare the two files.
 // Bind retries to the same checksum and key before treating them as success.
-func (d Disk) Publish(key, name string, src io.Reader, limit int64, check func(io.Reader, int64) error) (bool, error) {
+func (d Disk) Publish(key, name string, src io.Reader, limit int64, check func(io.Reader, int64) error) (created bool, err error) {
 	if d.Root == nil || !d.Owns(key) || !diskName.MatchString(name) || src == nil || limit <= 0 || limit == math.MaxInt64 {
 		return false, fs.ErrInvalid
 	}
@@ -129,7 +129,11 @@ func (d Disk) Publish(key, name string, src io.Reader, limit int64, check func(i
 	if err != nil {
 		return false, err
 	}
-	defer d.Root.Remove(tmp)
+	defer func() {
+		if cleanupErr := d.Root.Remove(tmp); cleanupErr != nil && !errors.Is(cleanupErr, fs.ErrNotExist) {
+			err = errors.Join(err, cleanupErr)
+		}
+	}()
 	if stageFileErr := stageFile(f, src, limit, check); stageFileErr != nil {
 		return false, stageFileErr
 	}
