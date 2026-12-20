@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/examples/store/web"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/web/webtest"
 )
 
 // Drive the same edits through the browser and the Go operation. Each product
@@ -88,18 +89,20 @@ func TestProductFormRedisplay(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
 	handler := web.Routes(db)
-	for i := range 8 {
+	for i := range int32(8) {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
-			input := inventory.ProductInput{Name: fmt.Sprintf("Tea & %d", i), InventoryCount: int32(20 + i)}
+			input := inventory.ProductInput{Name: fmt.Sprintf("Tea & %d", i), InventoryCount: 20 + i}
 			row, err := input.Save(ctx, db, 0)
 			check(t, err)
 			path := fmt.Sprintf("/products/%d", row.ID)
 			b := browser{handler: handler}
-			initial := b.request(t, "GET", path+"/edit", nil, 200).Body.String()
-			if !strings.Contains(initial, fmt.Sprintf(`value="%d"`, 20+i)) || strings.Contains(initial, `aria-invalid="true"`) {
-				t.Fatal(initial)
+			initial := b.request(t, "GET", path+"/edit", nil, 200)
+			webtest.AssertValue(t, initial, "product[name]", input.Name)
+			webtest.AssertValue(t, initial, "product[inventory_count]", fmt.Sprint(20+i))
+			if strings.Contains(initial.Body.String(), `aria-invalid="true"`) {
+				t.Fatal(initial.Body.String())
 			}
 			raw := fmt.Sprintf("<bad-%d>", i)
 			form := url.Values{
@@ -107,7 +110,10 @@ func TestProductFormRedisplay(t *testing.T) {
 				"product[name]": {fmt.Sprintf("Mint & %d", i)}, "product[inventory_count]": {raw},
 				"product[lock_version]": {"forged-version"}, "password": {"hidden-secret"},
 			}
-			body := b.request(t, "POST", path, form, 422).Body.String()
+			rejected := b.request(t, "POST", path, form, 422)
+			webtest.AssertValue(t, rejected, "product[name]", form.Get("product[name]"))
+			webtest.AssertValue(t, rejected, "product[inventory_count]", raw)
+			body := rejected.Body.String()
 			if editFields(t, body, path).Get("version") != "0" {
 				t.Fatal("lost edit version")
 			}

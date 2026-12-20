@@ -18,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer/deliveries"
+	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestRegionalEditor(t *testing.T) {
@@ -39,14 +40,14 @@ func TestRegionalEditor(t *testing.T) {
 	fields := editFields(t, page, path)
 	fields.Set("product[name]", " ")
 	fields.Set("product[inventory_count]", "douze")
-	failed := b.request(t, "POST", path, fields, 422).Body.String()
-	for _, want := range []string{`value="douze"`, "Entrez un nom de produit.", "Entrez un nombre entier."} {
-		if !strings.Contains(failed, want) {
-			t.Fatal(want, failed)
-		}
-	}
-	plain := b.request(t, "POST", "/products/1", fields, 422).Body.String()
-	if !strings.Contains(plain, "Enter a whole number") || !strings.Contains(plain, `value="douze"`) || strings.Contains(plain, "Entrez un nombre") {
+	failed := b.request(t, "POST", path, fields, 422)
+	webtest.AssertValue(t, failed, "product[inventory_count]", "douze")
+	webtest.AssertText(t, failed, "Entrez un nom de produit.")
+	webtest.AssertText(t, failed, "Entrez un nombre entier.")
+	plainResponse := b.request(t, "POST", "/products/1", fields, 422)
+	webtest.AssertValue(t, plainResponse, "product[inventory_count]", "douze")
+	plain := plainResponse.Body.String()
+	if !strings.Contains(plain, "Enter a whole number") || strings.Contains(plain, "Entrez un nombre") {
 		t.Fatal(plain)
 	}
 	fields.Set("product[name]", "Rejected")
@@ -73,7 +74,7 @@ func TestRegionalEditor(t *testing.T) {
 	if queued {
 		t.Fatal("rejected edit enqueued a restock")
 	}
-	fields = editFields(t, failed, path)
+	fields = editFields(t, failed.Body.String(), path)
 	fields.Set("product[name]", "Thé")
 	fields.Set("product[inventory_count]", "12")
 	b.request(t, "POST", path, fields, http.StatusSeeOther)
@@ -133,7 +134,6 @@ func TestRegionalEditor(t *testing.T) {
 // has two buyers. Staff copy follows the editor, buyer copy stays English.
 func TestConcurrentEditors(t *testing.T) {
 	t.Parallel()
-	ctx := t.Context()
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
 	routes := web.Routes(db)
 	t.Run("editors", func(t *testing.T) {
@@ -143,6 +143,7 @@ func TestConcurrentEditors(t *testing.T) {
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
+				ctx := t.Context()
 				p, err := (inventory.ProductInput{Name: tc.name}).Save(ctx, db, 0)
 				check(t, err)
 				for _, buyer := range []string{"one@example.org", "two@example.org"} {
@@ -154,14 +155,15 @@ func TestConcurrentEditors(t *testing.T) {
 				fields := editFields(t, page, path+tc.query)
 				fields.Set("product[name]", tc.name)
 				fields.Set("product[inventory_count]", "-1")
-				if body := b.request(t, "POST", path+tc.query, fields, 422).Body.String(); !strings.Contains(body, tc.invalid) {
-					t.Fatal(body)
-				}
+				rejected := b.request(t, "POST", path+tc.query, fields, 422)
+				webtest.AssertValue(t, rejected, "product[inventory_count]", "-1")
+				webtest.AssertText(t, rejected, tc.invalid)
 				fields.Set("product[inventory_count]", "3")
 				b.request(t, "POST", path+tc.query, fields, 303)
 			})
 		}
 	})
+	ctx := t.Context()
 	worker, err := job.WithEnvironment(ctx, job.Environment{Locale: "fr-CA", TimeZone: "America/Toronto"})
 	check(t, err)
 	provider := inventory.RestockMailer{Origin: "https://shop.test", From: "shop@example.org", Send: func(ctx context.Context, wire []byte) error {
