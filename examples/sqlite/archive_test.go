@@ -160,16 +160,70 @@ func archiveServer(t *testing.T, b *archiveBucket) Archives {
 
 func archiveFile(t *testing.T, data []byte) *os.File {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "stock.sqlite")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "stock.sqlite")
 	if err := os.WriteFile(path, data, 0600); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.Open(path)
+	f, err := os.OpenInRoot(dir, filepath.Base(path))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { testcases.Close(t, f) })
 	return f
+}
+
+type closeFault struct {
+	http.RoundTripper
+	method string
+	query  string
+}
+type archiveResponse struct{ io.ReadCloser }
+
+func (r archiveResponse) Close() error {
+	return errors.Join(r.ReadCloser.Close(), io.ErrUnexpectedEOF)
+}
+
+func (f closeFault) RoundTrip(r *http.Request) (*http.Response, error) {
+	res, err := f.RoundTripper.RoundTrip(r)
+	if err == nil && r.Method == f.method && strings.Contains(r.URL.RawQuery, f.query) {
+		res.Body = archiveResponse{res.Body}
+	}
+	return res, err
+}
+
+func TestArchiveCloseFailures(t *testing.T) {
+	ctx := t.Context()
+	data := bytes.Repeat([]byte("a"), archivePart)
+	src := archiveFile(t, data)
+	for _, tc := range []struct{ method, query string }{{"POST", "uploads"}, {"PUT", "partNumber="}} {
+		b := new(archiveBucket)
+		store := archiveServer(t, b)
+		store.Transport = closeFault{store.Transport, tc.method, tc.query}
+		_, err := store.Save(ctx, src)
+		b.mu.Lock()
+		if !errors.Is(err, io.ErrUnexpectedEOF) || b.aborts != 1 || b.parts != nil || b.object != nil {
+			t.Errorf("%s %s left a multipart upload after close failure: %v, aborts %d", tc.method, tc.query, err, b.aborts)
+		}
+		b.mu.Unlock()
+	}
+
+	// A completed object can still be verified by a fresh read.
+	store := archiveServer(t, new(archiveBucket))
+	tr := store.Transport
+	store.Transport = closeFault{tr, "POST", "uploadId="}
+	digest, err := store.Save(ctx, src)
+	if err != nil || digest != sha256.Sum256(data) {
+		t.Fatal("completed object", err)
+	}
+	store.Transport = closeFault{tr, "GET", ""}
+	dir := t.TempDir()
+	if err = store.Restore(ctx, digest, filepath.Join(dir, "copy.db")); !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatal("incomplete restore", err)
+	}
+	if entries, readErr := os.ReadDir(dir); readErr != nil || len(entries) != 0 {
+		t.Fatal("unpublished files", entries, readErr)
+	}
 }
 
 func TestArchiveRecovery(t *testing.T) {
@@ -216,11 +270,12 @@ func TestArchiveSnapshot(t *testing.T) {
 	if _, err := a.DB.ExecContext(ctx, "CREATE TABLE documents(body BLOB);INSERT INTO documents VALUES(randomblob(6000000))"); err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "export.db")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "export.db")
 	if err := sqlite.Backup(ctx, a.DB, path); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.Open(path)
+	f, err := os.OpenInRoot(dir, filepath.Base(path))
 	if err != nil {
 		t.Fatal(err)
 	}

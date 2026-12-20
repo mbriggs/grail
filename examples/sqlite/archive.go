@@ -91,8 +91,7 @@ func (s snapshot) send(ctx context.Context, method, query string, data []byte, h
 	if res.StatusCode == 200 || method == "DELETE" && (res.StatusCode == 204 || res.StatusCode == 404) {
 		return res, nil
 	}
-	res.Body.Close()
-	return nil, fmt.Errorf("snapshot %s: HTTP %d", method, res.StatusCode)
+	return nil, errors.Join(fmt.Errorf("snapshot %s: HTTP %d", method, res.StatusCode), res.Body.Close())
 }
 
 func (s snapshot) single(ctx context.Context, data []byte) error {
@@ -117,12 +116,18 @@ type manifest struct {
 	Parts   []archivePartTag `xml:"Part"`
 }
 
-func (s snapshot) start(ctx context.Context) (string, error) {
+func closeArchive(body io.Closer, result *error) {
+	if err := body.Close(); err != nil {
+		*result = errors.Join(*result, err)
+	}
+}
+
+func (s snapshot) start(ctx context.Context) (query string, err error) {
 	res, err := s.send(ctx, "POST", "?uploads", nil, http.Header{"X-Amz-Checksum-Algorithm": {"SHA256"}})
 	if err != nil {
 		return "", err
 	}
-	defer res.Body.Close()
+	defer closeArchive(res.Body, &err)
 	var init struct {
 		XMLName  xml.Name `xml:"InitiateMultipartUploadResult"`
 		UploadID string   `xml:"UploadId"`
@@ -138,15 +143,17 @@ func (s snapshot) start(ctx context.Context) (string, error) {
 
 func (s snapshot) multipart(ctx context.Context, src *io.SectionReader) (err error) {
 	query, err := s.start(ctx)
-	if err != nil {
-		return err
-	}
+	// A successful initiation can supply an upload ID even if closing
+	// its response fails. Every acquired ID needs completion or abort.
 	completed := false
 	defer func() {
-		if !completed {
+		if query != "" && !completed {
 			err = errors.Join(err, s.abort(ctx, query))
 		}
 	}()
+	if err != nil {
+		return err
+	}
 	var m manifest
 	h := sha256.New()
 	for left := src.Size(); left > 0; {
@@ -173,14 +180,14 @@ func (s snapshot) multipart(ctx context.Context, src *io.SectionReader) (err err
 	return nil
 }
 
-func (s snapshot) part(ctx context.Context, query string, number int, data []byte) (archivePartTag, error) {
+func (s snapshot) part(ctx context.Context, query string, number int, data []byte) (result archivePartTag, err error) {
 	sum := sha256.Sum256(data)
 	checksum := base64.StdEncoding.EncodeToString(sum[:])
 	res, err := s.send(ctx, "PUT", query+"&partNumber="+strconv.Itoa(number), data, http.Header{"X-Amz-Checksum-Sha256": {checksum}})
 	if err != nil {
 		return archivePartTag{}, err
 	}
-	defer res.Body.Close()
+	defer closeArchive(res.Body, &err)
 	tag := res.Header.Get("ETag")
 	if tag == "" {
 		return archivePartTag{}, errors.New("missing snapshot part ETag")
@@ -188,7 +195,7 @@ func (s snapshot) part(ctx context.Context, query string, number int, data []byt
 	return archivePartTag{number, tag, checksum}, nil
 }
 
-func (s snapshot) complete(ctx context.Context, query string, m manifest) error {
+func (s snapshot) complete(ctx context.Context, query string, m manifest) (err error) {
 	data, err := xml.Marshal(m)
 	if err != nil {
 		return err
@@ -197,7 +204,7 @@ func (s snapshot) complete(ctx context.Context, query string, m manifest) error 
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
+	defer closeArchive(res.Body, &err)
 	// S3 can return HTTP 200 before it knows whether assembly succeeded.
 	var result struct {
 		XMLName xml.Name `xml:"CompleteMultipartUploadResult"`
@@ -230,12 +237,12 @@ func (s snapshot) reconcile(ctx context.Context, cause error) error {
 	return nil
 }
 
-func (s snapshot) copy(ctx context.Context, w io.Writer) error {
+func (s snapshot) copy(ctx context.Context, w io.Writer) (err error) {
 	res, err := s.send(ctx, "GET", "", nil, http.Header{"Accept-Encoding": {"identity"}})
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
+	defer closeArchive(res.Body, &err)
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(w, h), io.LimitReader(res.Body, archiveLimit+1))
 	if err != nil {
@@ -248,7 +255,7 @@ func (s snapshot) copy(ctx context.Context, w io.Writer) error {
 }
 
 // Restore publishes a verified copy at a new path. Never replace a live database.
-func (a Archives) Restore(ctx context.Context, sum [32]byte, path string) error {
+func (a Archives) Restore(ctx context.Context, sum [32]byte, path string) (err error) {
 	if a.Transport == nil {
 		return errors.New("missing archive transport")
 	}
@@ -256,8 +263,12 @@ func (a Archives) Restore(ctx context.Context, sum [32]byte, path string) error 
 	if err != nil {
 		return err
 	}
-	defer os.Remove(f.Name())
-	if err := errors.Join(a.snapshot(sum).copy(ctx, f), f.Close()); err != nil {
+	defer func() {
+		if removeErr := os.Remove(f.Name()); removeErr != nil {
+			err = errors.Join(err, removeErr)
+		}
+	}()
+	if err = errors.Join(a.snapshot(sum).copy(ctx, f), f.Close()); err != nil {
 		return err
 	}
 	return os.Link(f.Name(), path)
