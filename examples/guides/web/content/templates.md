@@ -14,6 +14,8 @@ In `web/controllers/products_controller.go`, find the call to `web.Page` that pa
 
 Use the exported Go field name even when the database column is lowercase. Grail checks the field against the return type of `Show`. Keep names as plain strings so the template can escape them for their position in the HTML.
 
+If you use Neovim, the [Grail Tree-sitter plugin](https://github.com/mbriggs/grail/blob/main/tools/tree-sitter-grail/README.md#neovim) highlights Grail expressions alongside HTML. The editor can recognize `data.Name` as an expression. The server checks whether `Name` exists on the product.
+
 With `bin/grail server` running, change `data.Name` to `data.Nmae` and reload. The browser still shows the last working page. Look in the terminal for the rejected edit. Fix the spelling and change the label from **Name** to **Product name**. Reload to see the new label, then restore the original line. If you start the server with a broken template, there’s no working copy to fall back on and startup fails.
 
 ## Find the heading {#heading}

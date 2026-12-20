@@ -58,6 +58,18 @@ For a complete edit form, keep the scaffold’s `ProductInput`. The same tags su
 
 For a request with its own fields, such as a search form, use [params.Tagged](https://pkg.go.dev/github.com/mbriggs/grail/params#Tagged) to select explicitly tagged fields and [web.TaggedForm](https://pkg.go.dev/github.com/mbriggs/grail/web#TaggedForm) for labelled controls. Leave server-owned values such as the current user untagged. Set those after authorizing the request.
 
+## Edit several rows together {#children}
+
+The warehouse sells mugs in packs. A seller changes the size of a carton and adds a barcode to a tray in the same form. How does the server know which pack owns the barcode?
+
+Follow the [inventory editor](https://github.com/mbriggs/grail/blob/main/examples/sqlite/README.md#edit-pack-sizes). In `product[packs_attributes][73][units]`, the number 73 groups the controls in one row. The row’s hidden `id` identifies a saved pack. Neither number proves the pack belongs to this product.
+
+1. Load the product the seller can edit, with its packs and their barcodes. Give [ChildRecordForm](https://pkg.go.dev/github.com/mbriggs/grail/web#ChildRecordForm) a tagged input type and a row limit. The [pack form](https://github.com/mbriggs/grail/blob/main/examples/sqlite/packs.go) accepts up to 32 rows.
+2. Call `Parse` with the product’s packs. For each pack, call `Bind` with its own barcodes, even when the seller selects **Remove pack**. The editor rejects a barcode ID from a different pack with 409. Omitting a saved pack leaves it alone.
+3. Check the product’s validation errors before writing anything. On success, save each changed row through its parent’s association with [Sync](https://pkg.go.dev/github.com/mbriggs/grail/record/core#ChildWrites.Sync). Use one transaction so the pack sizes and barcodes change together.
+
+In the [browser test](https://github.com/mbriggs/grail/blob/main/examples/sqlite/testdata/locations.mjs), the seller enters `12x` for the first pack size and `02x` for the tray’s barcode. The form keeps both entries and marks both errors. Correcting them to `12` and `0022` saves both packs. The leading zeroes matter, so the [barcode input](https://github.com/mbriggs/grail/blob/main/examples/sqlite/barcodes.go) uses a string.
+
 ## Translate one error {#translate}
 
 A seller asks for French instructions. Start with the negative count. Leave the rule in the domain and translate its code where the controller prepares the response.
