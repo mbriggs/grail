@@ -25,43 +25,43 @@ jobs:
       SOLID_CACHE_SHA: da70ef4f8f9c5ad6490b3994cd4d67dcf5e3659a
       SOLID_CABLE_SHA: bba76c2f4377faad994338aed457c88d8588a3d0
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: grail
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: rails/rails
           ref: ${{ env.RAILS_SHA }}
           path: rails
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: rails/solid_queue
           ref: ${{ env.SOLID_QUEUE_SHA }}
           path: solid_queue
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: rails/solid_cache
           ref: ${{ env.SOLID_CACHE_SHA }}
           path: solid_cache
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: rails/solid_cable
           ref: ${{ env.SOLID_CABLE_SHA }}
           path: solid_cable
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
         with:
           go-version-file: grail/go.mod
           cache-dependency-path: grail/go.sum
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@d04e0ade5751d863a3a446549819cebffb0a6973 # v1
         with:
           ruby-version: '4.0.10'
           bundler: '4.1.0'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
       - name: Install PostgreSQL headers and Ruby reference gems

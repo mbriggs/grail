@@ -2,15 +2,53 @@ version: "2"
 linters:
   default: none
   enable:
+    - errcheck
+    - errorlint
+    - nilerr
+    - rowserrcheck
+    - sqlclosecheck
+    - contextcheck
+    - noctx
+    - exhaustive
+    - gosec
+    - ineffassign
+    - unused
+    - govet
     - staticcheck
     - bodyclose
     - durationcheck
   settings:
+    govet:
+      enable-all: true
     staticcheck:
-      checks: ["SA*"]
+      checks: ["SA*", "S*", "ST*"]
   exclusions:
     rules:
       # coder/websocket.Dial closes the HTTP response body itself.
       - linters: [bodyclose]
         path: '_test\.go$'
         source: 'websocket\.Dial\('
+      # These receivers embed strings.Builder. Its write methods always return nil.
+      - linters: [gosec]
+        path: '^arel/(select|mutation)\.go$'
+        text: 'G104:'
+        source: '^\s*c\.Write(String|Byte)\('
+      - linters: [gosec]
+        path: '^internal/view/compile\.go$'
+        text: 'G104:'
+        source: '^\s*out\.WriteString\('
+      # pgx.NamedArgs.RewriteQuery only lexes the supplied string, with no connection.
+      - linters: [contextcheck]
+        path: '^(cmd/grail/records|examples/store/store_test)\.go$'
+        text: 'describeQuery->rewritePostgres'
+      # The JSON schema and job callback formats retain their published field order.
+      - linters: [govet]
+        path: '^schema/metadata\.go$'
+        text: 'fieldalignment: (Table|Column|ForeignKey|Index|Check) has '
+      - linters: [govet]
+        path: '^job/batch_postgres\.go$'
+        text: 'fieldalignment: (BatchCallback|callbackSpec|BatchOptions) has '
+      # Preserve the field order of existing job configuration types moved to adapter files.
+      - linters: [govet]
+        path: '^job/(admin_postgres|policy_postgres|queue_postgres|recurring|recurring_postgres)\.go$'
+        text: 'fieldalignment: (Dispatcher|Rule|Runner|Producer|Task|Occurrence|ScheduledProducer|Scheduler) has '

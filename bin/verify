@@ -5,20 +5,20 @@ cd "$(dirname "$0")/.."
 mode=${1:-fast}
 shift || true
 case "$mode" in
-    fast|full|minimum|fuzz|external)
+    fast|full|minimum|bench|fuzz|external)
         if [ "$#" -ne 0 ]; then
-            echo 'usage: bin/verify [fast|full|minimum|report [--zero-cov]|fuzz|external]' >&2
+            echo 'usage: bin/verify [fast|full|minimum|bench|report [--zero-cov]|fuzz|external]' >&2
             exit 2
         fi
         ;;
     report)
         if [ "$#" -gt 1 ] || { [ "$#" -eq 1 ] && [ "$1" != --zero-cov ]; }; then
-            echo 'usage: bin/verify [fast|full|minimum|report [--zero-cov]|fuzz|external]' >&2
+            echo 'usage: bin/verify [fast|full|minimum|bench|report [--zero-cov]|fuzz|external]' >&2
             exit 2
         fi
         ;;
     *)
-        echo 'usage: bin/verify [fast|full|minimum|report [--zero-cov]|fuzz|external]' >&2
+        echo 'usage: bin/verify [fast|full|minimum|bench|report [--zero-cov]|fuzz|external]' >&2
         exit 2
         ;;
 esac
@@ -42,9 +42,16 @@ esac
 # A short private path fits the Unix socket limit and needs no URI escaping.
 tmp=$(mktemp -d /tmp/grail-check.XXXXXXXX)
 pid_vet=
+pids=
 cleanup() {
     exit_code=$?
     trap - EXIT
+    for child in $pids; do
+        kill "$child" 2>/dev/null || true
+    done
+    for child in $pids; do
+        wait "$child" 2>/dev/null || true
+    done
     if [ -n "${pid_vet:-}" ]; then
         wait "$pid_vet" || exit_code=1
     fi
@@ -78,12 +85,9 @@ if [ "$mode" = fuzz ]; then
         exit 1
     fi
     "$tmp/testlog" -list-fuzz <"$tmp/list.events" >"$targets"
-    sort -u "$targets" -o "$targets"
+    LC_ALL=C sort -u "$targets" -o "$targets"
+    diff -u tools/testlog/fuzz.txt "$targets"
     count=$(wc -l <"$targets" | tr -d ' ')
-    if [ "$count" -lt 49 ]; then
-        echo "expected at least 49 fuzz targets, discovered $count" >&2
-        exit 1
-    fi
     echo "fuzzing $count targets (fuzztime=$fuzztime parallel=$fuzz_parallel jobs=$fuzz_jobs)"
 
     active=0
@@ -104,6 +108,8 @@ if [ "$mode" = fuzz ]; then
                 cat "$log" >&2
                 failed=1
             fi
+            pids=${pids#"$pid"}
+            pids=${pids# }
             i=$((i + 1))
         done
         pids=''
@@ -135,13 +141,32 @@ fi
 # Populate the file proxy used by the isolated shop with verified dependencies.
 if [ "$mode" != fast ]; then
     for mod in go.mod examples/*/go.mod; do
-        (cd "$(dirname "$mod")" && GOWORK=off go mod tidy -diff && GOWORK=off go mod verify)
+        [ -f "$mod" ] || continue
+        (cd "$(dirname "$mod")" && GOWORK=off go mod tidy -diff)
     done
 fi
 
 # Start static vet checks before initializing PostgreSQL so they finish during cluster boot.
 if [ "$mode" = full ]; then
-    go vet github.com/mbriggs/grail/... >"$tmp/vet.log" 2>&1 &
+    (
+        set --
+        for mod in go.mod examples/*/go.mod; do
+            [ -f "$mod" ] || continue
+            dir=$(dirname "$mod")
+            (cd "$dir" && GOWORK=off go mod verify)
+            case "$dir" in
+                .) set -- ./... ;;
+                *) set -- "$@" "./$dir/..." ;;
+            esac
+        done
+        go vet github.com/mbriggs/grail/...
+        go run ./cmd/grail fmt --check .
+        go run ./cmd/grail lint .
+        golangci-lint run --allow-serial-runners --timeout=10m -c .golangci-core.yml "$@"
+        # Keep existing checks global while ratcheting the expanded set.
+        golangci-lint run --allow-serial-runners --timeout=10m --new-from-rev=a2f1a26a45f2205cb12e9b3da702fa5875a45662 "$@"
+        govulncheck "$@"
+    ) >"$tmp/vet.log" 2>&1 &
     pid_vet=$!
 fi
 
@@ -162,6 +187,11 @@ start_postgres() {
 
 start_postgres
 
+if [ "$mode" = bench ]; then
+    go test -count=1 -run '^$' -bench . -benchmem -benchtime=1x github.com/mbriggs/grail/...
+    exit
+fi
+
 if [ "$mode" = report ]; then
     if [ "$#" -eq 1 ] && [ "$1" = --zero-cov ]; then
         bin/crap --zero-cov
@@ -181,19 +211,23 @@ fi
 
 if [ "$mode" = external ]; then
     if [ -z "${GRAIL_RAILS_ROOT:-}" ] && [ -d ../rails ]; then
-        export GRAIL_RAILS_ROOT="$(cd ../rails && pwd)"
+        GRAIL_RAILS_ROOT="$(cd ../rails && pwd)"
+        export GRAIL_RAILS_ROOT
     fi
     if [ -z "${GRAIL_ACTIVE_SUPPORT_LIB:-}" ] && [ -n "${GRAIL_RAILS_ROOT:-}" ] && [ -d "$GRAIL_RAILS_ROOT/activesupport/lib" ]; then
         export GRAIL_ACTIVE_SUPPORT_LIB="$GRAIL_RAILS_ROOT/activesupport/lib"
     fi
     if [ -z "${GRAIL_SOLID_QUEUE_ROOT:-}" ] && [ -d ../solid_queue ]; then
-        export GRAIL_SOLID_QUEUE_ROOT="$(cd ../solid_queue && pwd)"
+        GRAIL_SOLID_QUEUE_ROOT="$(cd ../solid_queue && pwd)"
+        export GRAIL_SOLID_QUEUE_ROOT
     fi
     if [ -z "${GRAIL_SOLID_CACHE_ROOT:-}" ] && [ -d ../solid_cache ]; then
-        export GRAIL_SOLID_CACHE_ROOT="$(cd ../solid_cache && pwd)"
+        GRAIL_SOLID_CACHE_ROOT="$(cd ../solid_cache && pwd)"
+        export GRAIL_SOLID_CACHE_ROOT
     fi
     if [ -z "${GRAIL_SOLID_CABLE_ROOT:-}" ] && [ -d ../solid_cable ]; then
-        export GRAIL_SOLID_CABLE_ROOT="$(cd ../solid_cable && pwd)"
+        GRAIL_SOLID_CABLE_ROOT="$(cd ../solid_cable && pwd)"
+        export GRAIL_SOLID_CABLE_ROOT
     fi
 
     missing=''
@@ -206,6 +240,11 @@ if [ "$mode" = external ]; then
     if { [ "${GRAIL_VERIFY_ALL_EXTERNAL:-}" = 1 ] || [ -n "${GRAIL_CAMPFIRE_ROOT:-}" ]; } && [ -z "${GRAIL_PLAYWRIGHT:-}" ]; then
         missing="$missing GRAIL_PLAYWRIGHT"
     fi
+    if [ -n "${GRAIL_PLAYWRIGHT:-}" ] || [ "${GRAIL_VERIFY_ALL_EXTERNAL:-}" = 1 ]; then
+        if [ ! -f "${GRAIL_AXE:-}" ] || [ ! -r "$GRAIL_AXE" ] || [ ! -s "$GRAIL_AXE" ]; then
+            missing="$missing GRAIL_AXE"
+        fi
+    fi
     if [ -n "$missing" ]; then
         echo "bin/verify external requires:$missing" >&2
         exit 2
@@ -214,7 +253,7 @@ if [ "$mode" = external ]; then
     if [ -n "${GRAIL_CAMPFIRE_ROOT:-}" ]; then
         inventory="$PWD/examples/campfire/testdata/inventory.rb"
         (cd "$GRAIL_CAMPFIRE_ROOT" && RAILS_ENV=test bundle exec ruby -Itest "$inventory" all --requirements) >"$tmp/campfire"
-        test -s "$tmp/campfire" || { echo "missing Campfire requirements" >&2; exit 1; }
+        [ -s "$tmp/campfire" ] || { echo "missing Campfire requirements" >&2; exit 1; }
     fi
     go build -o "$tmp/testlog" ./tools/testlog
     set --
@@ -237,31 +276,30 @@ if [ "$mode" = external ]; then
     exit 0
 fi
 
-# Package arguments come from the same qualified names as the pass checks.
-set -- $(printf '%s\n' "$required" | sed -n 's/\.Test[^.]*$//p' | sort -u)
-
-test_pattern() {
-    printf '%s\n' "$1" | sed -n 's/.*\.Test//p' | paste -sd '|' -
-}
-
+# Keep each regexp local to the package that owns those tests. Each
+# invocation writes its own event stream so concurrent JSON cannot interleave.
 run_required() {
-    runs=$1
-    shift
     go build -o "$tmp/testlog" ./tools/testlog
-    pattern=$(test_pattern "$required")
+    mkdir "$tmp/runs"
+    printf '%s\n' "$required" | awk -F '[.]Test' '
+        NF == 2 { pattern[$1] = pattern[$1] (pattern[$1] ? "|" : "") $2 }
+        END { for (pkg in pattern) print pkg, pattern[pkg] }
+    ' >"$tmp/packages"
     failed=0
-    go test -json -race -shuffle=on -count="$runs" -run "^Test($pattern)$" "$@" >"$tmp/req.events" || failed=1
-    "$tmp/testlog" -require "$required" -repeat "$runs" <"$tmp/req.events" || failed=1
+    xargs -P 4 -n 2 sh -c '
+        go test -json -race -shuffle=on -count="$2" -run "^Test($4)$" "$3" >"$1/${3##*/}.$$"
+    ' sh "$tmp/runs" "$1" <"$tmp/packages" || failed=1
+    cat "$tmp/runs/"* | "$tmp/testlog" -require "$required" -repeat "$1" || failed=1
     return "$failed"
 }
 
 if [ "$mode" = fast ]; then
-    run_required "$repeat" "$@"
+    run_required "$repeat"
     exit
 fi
 
 if [ "$repeat" -gt 1 ]; then
-    run_required "$((repeat - 1))" "$@"
+    run_required "$((repeat - 1))"
 fi
 
 failed=0

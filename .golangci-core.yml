@@ -1,0 +1,42 @@
+version: "2"
+linters:
+  default: none
+  enable:
+    - staticcheck
+    - ineffassign
+    - depguard
+    - bodyclose
+    - durationcheck
+  settings:
+    depguard:
+      rules:
+        jobs:
+          files: ["**/job/*.go", "!$test"]
+          deny:
+            - pkg: github.com/mbriggs/grail/record/sqlite
+              desc: Keep the SQLite record adapter in job/sqlite
+        sqlite:
+          files: ["**/record/core/*.go", "**/record/sqlite/*.go", "**/job/sqlite/*.go", "**/schema/sqlite/*.go", "!$test"]
+          deny:
+            - pkg: github.com/jackc/pgx
+              desc: SQLite adapters must remain independent of pgx
+        domain:
+          files: ["**/examples/**/inventory/*.go", "**/examples/campfire/chat/*.go", "**/examples/campfire/accounts/*.go", "!$test"]
+          deny:
+            - pkg: github.com/mbriggs/grail/web$
+              desc: Keep HTTP handling in the web package
+            - pkg: github.com/mbriggs/grail/actioncable
+              desc: Keep channel handling in the web package
+    staticcheck:
+      checks: ["SA*"]
+  exclusions:
+    rules:
+      # The account ID is the public channel revocation identifier.
+      - linters: [depguard]
+        path: '^examples/campfire/accounts/authentication\.go$'
+        source: 'grail/actioncable'
+
+      # coder/websocket.Dial closes the HTTP response body itself.
+      - linters: [bodyclose]
+        path: '_test\.go$'
+        source: 'websocket\.Dial\('
