@@ -265,3 +265,41 @@ func TestCheckpointProcess(t *testing.T) {
 		}
 	}
 }
+
+func TestWriterWaitHonorsTransactionDeadline(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "locked.db")
+	if err := os.WriteFile(path, nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	db, err := Open(t.Context(), path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(2)
+	if _, err := db.Exec("CREATE TABLE items(id INTEGER)"); err != nil {
+		t.Fatal(err)
+	}
+	// Pre-open a second connection so cancellation must interrupt BEGIN
+	// IMMEDIATE, not connection setup or pool admission.
+	reserved, err := db.Conn(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reserved.Close()
+	held, err := db.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Rollback()
+	if err := reserved.Close(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	_, err = Transaction(ctx, db, func(*Tx) (int, error) { t.Fatal("entered locked writer"); return 0, nil })
+	if !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > 2*time.Second {
+		t.Fatal(err, time.Since(start))
+	}
+}
