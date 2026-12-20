@@ -4,6 +4,7 @@ package mailbox
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"crypto/subtle"
 	"errors"
 	"io"
@@ -31,7 +32,8 @@ func serveRelay(w http.ResponseWriter, r *http.Request, configured bool, secret 
 		return
 	}
 	user, password, ok := r.BasicAuth()
-	if len(r.Header.Values("Authorization")) != 1 || !ok || user != "actionmailbox" || subtle.ConstantTimeCompare([]byte(password), []byte(secret)) != 1 {
+	passwordHash, secretHash := sha256.Sum256([]byte(password)), sha256.Sum256([]byte(secret))
+	if len(r.Header.Values("Authorization")) != 1 || !ok || user != "actionmailbox" || subtle.ConstantTimeCompare(passwordHash[:], secretHash[:]) != 1 {
 		w.Header().Set("WWW-Authenticate", `Basic realm="Action Mailbox"`)
 		w.WriteHeader(http.StatusUnauthorized)
 		return
@@ -53,7 +55,9 @@ func receiveRelay(w http.ResponseWriter, r *http.Request, maxBytes int64, receiv
 		w.WriteHeader(http.StatusBadRequest)
 	default:
 		if _, err := receive(r.Context(), raw); err != nil {
-			reportFailure(r.Context(), "grail.mailbox.relay", err, nil)
+			if r.Context().Err() == nil {
+				reportFailure(r.Context(), "grail.mailbox.relay", err, nil)
+			}
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}
