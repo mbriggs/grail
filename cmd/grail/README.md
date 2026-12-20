@@ -168,7 +168,12 @@ Try `bin/grail g scaffold Person email:string` followed by `bin/grail db:migrate
 
 If a scaffold write fails, Grail attempts to remove the files it created and reports cleanup errors. Fix the cause and retry. Empty directories can remain. Avoid concurrent edits to the same files during generation.
 
-SQLite request tests migrate a temporary file and exercise full CRUD. PostgreSQL tests exercise form rendering and failed submissions offline. Set `GRAIL_APP_TEST_URL` to a dedicated, migrated application test database for full CRUD. The test rolls back its transaction. PostgreSQL sequences still advance.
+The first scaffold puts `requestDB(t)` in `web/application_test.go`.
+SQLite tests use a temporary database with the shop’s migrations applied.
+PostgreSQL tests can render an anonymous form and reject invalid input
+offline. Set `GRAIL_APP_TEST_URL` to a dedicated, migrated test database
+to exercise writes. [PostgresTx](../../testdb/README.md#roll-back-a-request-test)
+rolls back each test’s writes. PostgreSQL sequences still advance.
 
 Use [webtest](../../web/webtest/README.md) to keep cookies across requests,
 submit the rendered form token and check redirects with the same handler

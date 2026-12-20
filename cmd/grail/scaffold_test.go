@@ -322,17 +322,12 @@ import (
 
  "example.com/shop/identity"
  "example.com/shop/internal/stock"
- "github.com/jackc/pgx/v5"
+ "github.com/mbriggs/grail/testdb"
 )
 
 func TestOwnership(t *testing.T) {
  ctx:=t.Context()
- db,err:=pgx.Connect(ctx,os.Getenv("GRAIL_APP_TEST_URL"))
- if err!=nil{t.Fatal(err)}
- defer db.Close(ctx)
- tx,err:=db.Begin(ctx)
- if err!=nil{t.Fatal(err)}
- defer tx.Rollback(ctx)
+ tx:=testdb.PostgresTx(t,os.Getenv("GRAIL_APP_TEST_URL"))
  owner,err:=(params.PersonInput{Email:"dev@example.org"}).Save(ctx,tx,0)
  if err!=nil{t.Fatal(err)}
  p,err:=inventory.Products.Create(ctx,tx,inventory.Products.PersonID.Set(owner.ID),inventory.Products.Name.Set("Tea"),inventory.Products.InventoryCount.Set(3))

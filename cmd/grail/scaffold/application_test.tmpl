@@ -1,10 +1,37 @@
 package web_test
 
-import(
+import (
+ <%if .SQLite%>
+ "database/sql"
  "testing"
- <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record"<%end%>
+
+ database "<%.Module%>/db"
+ _ "modernc.org/sqlite"
+ <%else%>
+ "os"
+ "testing"
+
+ "github.com/jackc/pgx/v5"
+ "github.com/mbriggs/grail/record"
+ <%end%>"github.com/mbriggs/grail/testdb"
  "github.com/mbriggs/grail/web/webtest"
 )
 
 // The authentication generator supplies a real session for resource tests.
 var resourceSession func(*testing.T,<%template "authDB" .%>,*webtest.Session)
+
+<%if .SQLite%>
+func requestDB(t *testing.T) *sql.DB {
+ t.Helper()
+ return testdb.SQLite(t,database.Migrations)
+}
+<%else%>
+// requestDB rolls back the test's writes. Without a test URL, only
+// requests that need no database can run.
+func requestDB(t *testing.T) pgx.Tx {
+ t.Helper()
+ dsn:=os.Getenv("GRAIL_APP_TEST_URL")
+ if dsn=="" { return nil }
+ return testdb.PostgresTx(t,dsn)
+}
+<%end%>

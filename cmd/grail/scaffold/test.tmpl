@@ -3,24 +3,22 @@ package web_test
 import (
  "net/http/httptest"
  "net/url"
- <%if .References%>"strings"<%end%>
- "testing"
+ <%if .References%>"strings"
+ <%end%>"testing"
 
- <%template "testImports" .%>
  "github.com/mbriggs/grail/web/webtest"
  "<%.Module%>/web"
 )
 
 func Test<%.Controller%>(t *testing.T){
- <%if not .SQLite%>ctx:=t.Context()<%end%>
- <%template "testDB" .%>
+ db:=requestDB(t)
  handler,err:=web.ServerHandler(db,"")
  if err!=nil{t.Fatal(err)}
  client:=webtest.New(t,handler,"http://shop.example")
  if resourceSession!=nil{
- <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to sign in for resource tests")}<%end%>
  resourceSession(t,db,client)
  }
+
  const base="/<%.Table%>"
  page:=client.Get(base+"/new",200)
  token:=webtest.Token(t,page)
@@ -30,12 +28,11 @@ func Test<%.Controller%>(t *testing.T){
  return client.Post(path,values,status)
  }
  post(base,url.Values{},422)
- <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}<%end%>
- post(base+"/9223372036854775807",url.Values{"_method":{"PUT"}<%if .LockType%>,"version":{"0"}<%end%>},404)
+ <%if not .SQLite%>if db==nil{t.Skip("set GRAIL_APP_TEST_URL to run the database requests")}
+ <%end%>post(base+"/9223372036854775807",url.Values{"_method":{"PUT"}<%if .LockType%>,"version":{"0"}<%end%>},404)
  values:=webtest.ExampleValues(t,page,"<%.Scope%>")
  <%range .References%>values.Set("<%$.Scope%>[<%.Column%>]","invalid")
- <%end%>
- <%if .References%>rejected:=post(base,values,422)
+ <%end%><%if .References%>rejected:=post(base,values,422)
  <%range .References%>if !strings.Contains(rejected.Body.String(),"<%$.Scope%>-<%.Column%>-error"){t.Fatal("missing <%.Column%> error")}
  <%end%>// Create parent records here and submit their IDs to exercise a successful write.
  <%else%>path:=post(base,values,303).Header().Get("Location")
@@ -46,42 +43,11 @@ func Test<%.Controller%>(t *testing.T){
  values.Set("_method","PATCH")
  <%if .LockType%>values.Set("version","0")
  post(path,values,303) // An unchanged edit keeps its version.
- <%end%>
- <%with index .Fields 0%>values.Set("<%$.Scope%>[<%.Column%>]","<%.EditValue%>")
+ <%end%><%with index .Fields 0%>values.Set("<%$.Scope%>[<%.Column%>]","<%.EditValue%>")
  post(path,values,303)
  webtest.AssertText(t,client.Get(path,200),"<%.EditedText%>")
  <%end%><%if .LockType%>post(path,values,409)
  post(path,url.Values{"_method":{"DELETE"},"version":{"0"}},409)
  <%end%>post(path,url.Values{"_method":{"DELETE"}<%if .LockType%>,"version":{"1"}<%end%>},303)
  client.Get(path,404)
- <%end%>
-}
-
-<%define "testImports"%>
- <%if .SQLite%>
- database "<%.Module%>/db"
- "github.com/mbriggs/grail/testdb"
- _ "modernc.org/sqlite"
- <%else%>
- "context"
- "os"
- "github.com/jackc/pgx/v5"
- "github.com/mbriggs/grail/record"
- <%end%>
-<%end%>
-<%define "testDB"%>
- <%if .SQLite%>
- db:=testdb.SQLite(t,database.Migrations)
- <%else%>
- var db record.DB
- if dsn:=os.Getenv("GRAIL_APP_TEST_URL");dsn!=""{
- conn,err:=pgx.Connect(ctx,dsn)
- if err!=nil{t.Fatal(err)}
- defer conn.Close(context.Background())
- tx,err:=conn.Begin(ctx)
- if err!=nil{t.Fatal(err)}
- defer tx.Rollback(context.Background())
- db=tx
- }
- <%end%>
-<%end%>
+ <%end%>}

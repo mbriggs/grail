@@ -141,12 +141,11 @@ func TestNewApp(t *testing.T) {
  })
  mux.HandleFunc("GET /ready",func(w http.ResponseWriter,r *http.Request){w.WriteHeader(204)})
  // grail:resources`)
-			if backend == "sqlite" {
-				edit("web/products_test.go", "import (", `import (
- "os"`)
-			}
 			edit("web/products_test.go", "import (", `import (
+ "os"
  "strings"`)
+			edit("web/products_test.go", "db := requestDB(t)", `ctx:=t.Context()
+ db := requestDB(t)`)
 			addStockCard(t, app, edit)
 			edit("domain/product.go", "return errs", `if in.InventoryCount < 0 { errs.Add(Products.InventoryCount, "Cannot have negative stock.") }
  return errs`)
@@ -296,7 +295,6 @@ func TestNewApp(t *testing.T) {
 			if backend == "sqlite" {
 				// Force a replacement connection before exercising the generated handlers.
 				edit("web/products_test.go", `handler, err := web.ServerHandler(db, "")`, `
- ctx:=t.Context()
  if err := db.PingContext(ctx); err != nil { t.Fatal(err) }
  db.SetMaxIdleConns(0)
  db.SetMaxIdleConns(1)
@@ -413,7 +411,7 @@ func TestNewApp(t *testing.T) {
 			// failure must never look like a guest login redirect.
 			stop := "db.Close()"
 			if backend == "postgres" {
-				stop = "db.(pgx.Tx).Rollback(ctx)"
+				stop = "db.Rollback(ctx)"
 			}
 			edit("web/sessions_test.go", `client.Post("/session", values, 429)`, `client.Post("/session", values, 429)
  if err:=`+stop+`;err!=nil{t.Fatal(err)}
@@ -490,8 +488,7 @@ func checkReviewLocks(backend string, edit func(string, string, string)) {
  native,ok:=errors.AsType[interface{error; SQLState() string}](err)
  if !ok || native.SQLState()!="55P03"{t.Errorf("expected product lock, got %v",err)}`
 	if backend == "sqlite" {
-		edit("web/reviews_test.go", `"net/url"`, `"context"; "database/sql"; "net/url"`)
-		edit("web/reviews_test.go", "app:=handler", "ctx:=t.Context();app:=handler")
+		edit("web/reviews_test.go", `"net/url"`, `"database/sql"; "net/url"; "github.com/mbriggs/grail/testdb"`)
 		open = `file:=testdb.SQLitePath(t,db)
  uri:=url.URL{Scheme:"file",Path:file,RawQuery:"mode=rw&_txlock=immediate&_pragma=foreign_keys(1)"}
  other,err:=sql.Open("sqlite",uri.String())
@@ -502,6 +499,8 @@ func checkReviewLocks(backend string, edit func(string, string, string)) {
 		remove = `_,err:=other.ExecContext(ctx,"DELETE FROM products WHERE id=?",parent.ID)
  native,ok:=errors.AsType[interface{error; Code() int}](err)
  if !ok || native.Code()!=5{t.Errorf("expected SQLite writer lock, got %v",err)}`
+	} else {
+		edit("web/reviews_test.go", `"net/url"`, `"net/url"; "os"; "github.com/jackc/pgx/v5"`)
 	}
 	edit("web/controllers/reviews_controller.go", "type ReviewsController struct", "type BeforeReviewWrite struct{}\ntype ReviewsController struct")
 	edit("web/controllers/reviews_controller.go", "return in.SaveTx(ctx, tx, id)", `if before,ok:=ctx.Value(BeforeReviewWrite{}).(func());ok{before()}
@@ -539,13 +538,15 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
 		constraint = `native,ok:=errors.AsType[interface{error; Code() int}](failure)
  if !ok || native.Code()!=787{t.Fatal("missing SQLITE_CONSTRAINT_FOREIGNKEY",failure)}`
 	}
-	edit("web/reviews_test.go", "client := webtest.New", `app:=handler
+	edit("web/reviews_test.go", "client := webtest.New", `ctx:=t.Context()
+ app:=handler
  handler=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){app.ServeHTTP(w,r.WithContext(ctx))})
  client := webtest.New`)
 	edit("web/reviews_test.go", `"example.com/shop/web"`, `"example.com/shop/web"
  "example.com/shop/web/controllers"
  "net/http"
  "example.com/shop/domain"
+ "context"
  "strconv"
  "errors"`)
 	edit("web/reviews_test.go", "// Create parent records here and submit their IDs to exercise a successful write.", `

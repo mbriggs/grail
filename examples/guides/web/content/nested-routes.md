@@ -91,7 +91,7 @@ A GET for `/products/7/reviews/42` gives `web.WithID` the product ID 7 and `web.
 
 ## Test a mismatched pair {#test}
 
-Create `web/reviews_test.go`. Use the cookie helper from the generated session tests. The request with a mismatched product also sends the correct ID in the query string. It should still get a 404.
+Create `web/reviews_test.go`. Use the shop’s [test database](/guides/testing#isolation) and the sign-in helper from the generated session tests. The request with a mismatched product also sends the correct ID in the query string. It should still get a 404.
 
 ```go
 package web_test
@@ -102,17 +102,14 @@ import (
 	"strings"
 	"testing"
 
-	"example.com/shop/db"
 	"example.com/shop/domain"
 	"example.com/shop/web"
-	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
-	_ "modernc.org/sqlite"
 )
 
 func TestReadReview(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := requestDB(t)
 	mug, err := (domain.ProductInput{Name: "Mug", InventoryCount: 2}).Save(ctx, db, 0)
 	if err != nil {
 		t.Fatal(err)
