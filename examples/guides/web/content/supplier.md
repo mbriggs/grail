@@ -4,7 +4,13 @@ A supplier publishes a daily price list. Give the download a deadline and a byte
 
 ## Bound one download {#fetch}
 
-The supplier agreed to publish prices at one HTTPS address. If it redirects the shop to a login page, importing the result would be a mistake. Use `RoundTrip` to make exactly one request. Grail checks the destination and connects to the address it checked.
+The supplier agreed to publish prices at one HTTPS address. If that
+address redirects to a login page, the shop should stop. A 200 response
+from the login page would tell you nothing about the price list.
+
+Set `MaxRedirects` to −1 and `MaxBytes` to 1 MiB. Use
+[publichttp.Options](https://pkg.go.dev/github.com/mbriggs/grail/publichttp#Options)
+to apply both limits to an ordinary Go HTTP client.
 
 Create `domain/feed.go` in the [shop](/guides/shop).
 
@@ -28,13 +34,15 @@ func Prices(ctx context.Context) ([]byte, error) {
 const maxPrices = 1 << 20
 
 func prices(ctx context.Context, transport http.RoundTripper) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
+	client := publichttp.Options{
+		Transport: transport, Timeout: 10 * time.Second,
+		MaxBytes: maxPrices, MaxRedirects: -1,
+	}.Client()
 	req, err := http.NewRequestWithContext(ctx, "GET", "https://supplier.example/prices.csv", nil)
 	if err != nil {
 		return nil, err
 	}
-	res, err := transport.RoundTrip(req)
+	res, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -42,28 +50,36 @@ func prices(ctx context.Context, transport http.RoundTripper) ([]byte, error) {
 	if res.StatusCode != http.StatusOK {
 		return nil, errors.New("supplier did not return the price list")
 	}
-	data, err := io.ReadAll(io.LimitReader(res.Body, maxPrices+1))
+	data, err := io.ReadAll(res.Body)
 	if err != nil {
 		return nil, err
-	}
-	if len(data) > maxPrices {
-		return nil, errors.New("price list exceeds 1 MiB")
 	}
 	return data, nil
 }
 ```
 
-Replace the example address with your supplier's feed when you deploy. Each read has two seconds to make progress. The ten-second deadline covers the whole download, including the address lookup. Reading one extra byte distinguishes a file exactly at the limit from a truncated file.
+Replace the example address with your supplier’s feed when you deploy.
+The transport gives each read two seconds to make progress. The ten-second
+deadline covers the whole download, including the address lookup.
+
+The client rejects an oversized `Content-Length` immediately. If the
+server omits the length, Grail counts the bytes as you read. Read to the
+end and discard any partial result on error. Otherwise the importer
+could accept half a price list.
 
 ## Exercise the boundary offline {#test}
 
-Create `domain/feed_test.go`. The first call gives the importer a resolver that returns a loopback address. The remaining calls supply responses directly. A redirect points at a second page that would return 200 if the importer followed it.
+Create `domain/feed_test.go`. The first call supplies a resolver that returns
+a loopback address. The remaining calls substitute responses for a real
+connection. The login page would return 200 if the importer followed the
+redirect.
 
 ```go
 package domain
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/netip"
@@ -74,6 +90,7 @@ import (
 )
 
 type feedResponse struct {
+	length int64
 	status int
 	size   int
 }
@@ -86,7 +103,10 @@ func (f feedResponse) RoundTrip(r *http.Request) (*http.Response, error) {
 		headers.Set("Location", "/login")
 	}
 	body := io.NopCloser(strings.NewReader(strings.Repeat("a", f.size)))
-	return &http.Response{StatusCode: f.status, Header: headers, Body: body, Request: r}, nil
+	return &http.Response{
+		StatusCode: f.status, ContentLength: f.length,
+		Header: headers, Body: body, Request: r,
+	}, nil
 }
 
 func TestPrices(t *testing.T) {
@@ -99,11 +119,19 @@ func TestPrices(t *testing.T) {
 	if _, err := prices(ctx, blocked); err == nil {
 		t.Fatal("accepted a local destination")
 	}
-	data, err := prices(ctx, feedResponse{200, maxPrices})
+	data, err := prices(ctx, feedResponse{status: 200, size: maxPrices, length: -1})
 	if err != nil || len(data) != maxPrices {
 		t.Fatal(len(data), err)
 	}
-	for _, response := range []feedResponse{{200, maxPrices + 1}, {302, 0}, {503, 0}} {
+	for _, length := range []int64{maxPrices + 1, -1, 32} {
+		response := feedResponse{status: 200, size: maxPrices + 1, length: length}
+		data, err := prices(ctx, response)
+		var limit *http.MaxBytesError
+		if data != nil || !errors.As(err, &limit) || limit.Limit != maxPrices {
+			t.Fatalf("length %d: got %d bytes and %v", length, len(data), err)
+		}
+	}
+	for _, response := range []feedResponse{{status: 302}, {status: 503}} {
 		if data, err := prices(ctx, response); err == nil || data != nil {
 			t.Fatalf("accepted response %+v", response)
 		}
@@ -115,6 +143,12 @@ func TestPrices(t *testing.T) {
 go test -count=1 -v ./domain -run '^TestPrices$'
 ```
 
+A file exactly 1 MiB long passes. One extra byte fails whether the
+supplier announces the correct size, omits it or claims the file is
+only 32 bytes. Change `MaxRedirects` to zero and rerun the test. Zero
+selects the default of five redirects, so the shop accepts the login
+page. Restore `-1`.
+
 ## Choose what to import {#policy}
 
 Finish the download before opening a write transaction. Parse the CSV, check the expected columns and validate each price. A successful HTTP response can still contain a sign-in page. Decide whether to reject a whole batch or report bad rows individually. The [transaction guide](/guides/transactions) shows how to keep a rejected batch out of the catalog.
@@ -123,6 +157,10 @@ If the supplier moves to a new host, review the destination before changing the 
 
 ## When to follow redirects {#redirects}
 
-A link preview has a different job. Readers often paste a short link and expect to see the title of its destination. If the standard Go redirect rules suit your application, [publichttp.NewClient](https://pkg.go.dev/github.com/mbriggs/grail/publichttp#NewClient) checks each destination and applies one timeout across the redirects and body reads. Keep a separate byte limit.
+A reader who pastes a short link expects to see the title of its
+destination. [publichttp.NewClient](https://pkg.go.dev/github.com/mbriggs/grail/publichttp#NewClient)
+follows up to five redirects and limits each body to 5 MiB. Pass a
+timeout for the entire request. Grail checks each destination and clears
+the original headers before following a redirect.
 
 [Campfire's previewer](https://github.com/mbriggs/grail/blob/main/examples/campfire/opengraph/fetch.go) goes further. It gives the page and its image one shared deadline. When the preview takes too long, the message still goes through.

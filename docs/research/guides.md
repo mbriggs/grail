@@ -492,8 +492,11 @@ Eight recipient cases passed with no source lookup. A copied invoice
 exposed an application decision about which address takes priority.
 The guide now asks readers to make that choice.
 
-Rails Campfire follows redirects for link previews. The shop refuses
-them for a fixed supplier feed. Following the test redirect imported a
-login page. Removing the extra byte read accepted an oversized feed.
+Rails Campfire’s Opengraph tests cover missing and inaccurate lengths.
+The supplier exercise uses the same client as Grail Campfire, with
+`MaxRedirects: -1` for one fixed address. The SQLite and PostgreSQL shops
+accepted exactly 1 MiB and discarded partial bytes on overflow. Allowing
+one extra byte accepted a bad feed. Restoring the default redirect limit
+imported the login page.
 Deleting the replacement push subscription instead of the expired one
 failed TestPushExpiry. These checks use local responses.
