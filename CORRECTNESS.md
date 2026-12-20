@@ -238,8 +238,10 @@ It runs the named pool tests and every required test in the selected
 packages. The workflow’s compile checks use two workers and the median of three warm runs.
 Nightly runs measure chat and a 32-table package. Tags also exercise
 100 tables. The workflow sets ceilings for compile time, compiler RSS,
-archive size and the Campfire executable. Run the negative controls with
-`bin/verify controls`. Each control checks the original test,
+archive size and the Campfire executable. Every pull request checks that
+each [negative control](tools/mutations/cases.json) names a required test
+and matches exactly one source location. Run `bin/verify controls` to
+execute them locally. Each control checks the original test,
 then substitutes one source change with `go test -overlay` and requires
 the expected failure message. Replay schedules by setting
 `GRAIL_SIM_SEED` to the value printed by a failing test. The record, cache, cable and job capacity

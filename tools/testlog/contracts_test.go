@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json/v2"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -289,8 +290,46 @@ func TestMain(m *testing.M) {` + tc.body + `}`
 	}
 }
 
+// Check the overlay inputs on every pull request. The nightly job also
+// runs each test before and after the substitution and checks its message.
+func mutationCounts(t *testing.T, manifest map[string]suite, required requirements) map[string]int {
+	t.Helper()
+	var cases [][5]string
+	if err := json.Unmarshal([]byte(readContract(t, "../mutations/cases.json")), &cases); err != nil {
+		t.Fatal(err)
+	}
+	if len(cases) == 0 {
+		t.Fatal("empty mutation inventory")
+	}
+	counts := map[string]int{}
+	seen := map[[3]string]bool{}
+	for _, row := range cases {
+		file, label, before, after, message := row[0], row[1], row[2], row[3], row[4]
+		pkg := filepath.ToSlash(filepath.Dir(file))
+		if !filepath.IsLocal(file) || filepath.ToSlash(filepath.Clean(file)) != file || !strings.HasSuffix(file, ".go") || manifest[pkg] == nil {
+			t.Errorf("invalid mutation source %q", file)
+			continue
+		}
+		owner, name, _ := strings.Cut(label, ".")
+		if !required.required[testKey{modulePrefix + owner, name}] {
+			t.Errorf("mutation of %s needs a required standalone test, got %q", file, label)
+		}
+		key := [3]string{file, before, after}
+		if seen[key] || before == after || strings.TrimSpace(message) == "" {
+			t.Errorf("duplicate or ineffective mutation in %s for %s", file, label)
+		}
+		seen[key] = true
+		if n := strings.Count(readContract(t, filepath.Join("../..", file)), before); n != 1 {
+			t.Errorf("%s: %s mutation matched %d times, want exactly one occurrence of %q", file, label, n, before)
+		}
+		counts[pkg]++
+	}
+	return counts
+}
+
 func checkMatrix(t *testing.T, packages []string, manifest map[string]suite, targets []string, required requirements) {
 	t.Helper()
+	controls := mutationCounts(t, manifest, required)
 	direct, live, fuzz, zero := map[string]int{}, map[string]int{}, map[string]int{}, map[string]int{}
 	for key := range required.required {
 		direct[strings.TrimPrefix(key.Package, modulePrefix)]++
@@ -318,13 +357,13 @@ func checkMatrix(t *testing.T, packages []string, manifest map[string]suite, tar
 	}
 	var b strings.Builder
 	b.WriteString("# Verification matrix\n\n")
-	fmt.Fprintf(&b, "All %d packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.\n\n", len(packages))
+	fmt.Fprintf(&b, "All %d packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). The Controls column counts [negative controls](tools/mutations/cases.json) by the package changed. Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.\n\n", len(packages))
 	b.WriteString("See [verification commands](CORRECTNESS.md) and the [evidence and limitations](docs/archive/COVERAGE-HISTORY.md). Refresh with `GRAIL_UPDATE_MATRIX=1 go test ./tools/testlog -run '^TestVerificationContracts$' -count=1`.\n\n")
 	for _, library := range []bool{true, false} {
 		if !library {
 			b.WriteString("\n<details>\n<summary>Commands, examples, internal packages and tools</summary>\n\n")
 		}
-		b.WriteString("| Package | Tests | Live | PG | SQLite | Fault | Transport | Binary | Fuzz | Leak | Model | Formal | Zero |\n|---|---:|---:|---|---|---|---|---|---:|---|---|---|---:|\n")
+		b.WriteString("| Package | Tests | Live | PG | SQLite | Fault | Transport | Binary | Fuzz | Leak | Model | Formal | Controls | Zero |\n|---|---:|---:|---|---|---|---|---:|---|---|---|---:|---:|\n")
 		for _, pkg := range packages {
 			top, _, _ := strings.Cut(pkg, "/")
 			public := top != "cmd" && top != "examples" && top != "tools" && top != "internal" && !strings.Contains(pkg, "/internal/")
@@ -342,7 +381,7 @@ func checkMatrix(t *testing.T, packages []string, manifest map[string]suite, tar
 				}
 				fmt.Fprintf(&b, " %s |", mark)
 			}
-			fmt.Fprintf(&b, " %d |\n", zero[pkg])
+			fmt.Fprintf(&b, " %d | %d |\n", controls[pkg], zero[pkg])
 		}
 	}
 	b.WriteString("\n</details>\n")
