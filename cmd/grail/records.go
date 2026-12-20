@@ -14,7 +14,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/querydescribe"
 	"github.com/mbriggs/grail/recordgen"
 	"github.com/mbriggs/grail/schema"
@@ -22,7 +21,7 @@ import (
 )
 
 func inspect(ctx context.Context, raw, namespace string) ([]schema.Table, error) {
-	conn, err := pgx.Connect(ctx, raw)
+	conn, err := connectDatabase(ctx, raw)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +43,7 @@ func outputSchema(tables []schema.Table) error {
 }
 
 func (c cli) records(ctx context.Context, raw string, check bool) error {
-	conn, err := pgx.Connect(ctx, raw)
+	conn, err := connectDatabase(ctx, raw)
 	if err != nil {
 		return err
 	}

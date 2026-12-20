@@ -50,7 +50,7 @@ func jobs(ctx context.Context, raw string, args []string, out io.Writer) error {
 	if raw == "" {
 		return errors.New("set DATABASE_URL for PostgreSQL jobs")
 	}
-	db, err := pgx.Connect(ctx, raw)
+	db, err := connectDatabase(ctx, raw)
 	if err != nil {
 		return err
 	}

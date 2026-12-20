@@ -13,7 +13,7 @@ import (
 )
 
 func (c cli) database(ctx context.Context, r migrate.Runner, op string) error {
-	cfg, err := pgx.ParseConfig(r.URL)
+	cfg, err := parseDatabaseConfig(r.URL)
 	if err != nil {
 		return err
 	}
@@ -73,7 +73,7 @@ func dropDatabase(ctx context.Context, admin *pgx.Conn, name string, r migrate.R
 }
 
 func checkDrop(ctx context.Context, r migrate.Runner) error {
-	conn, err := pgx.Connect(ctx, r.URL)
+	conn, err := connectDatabase(ctx, r.URL)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "3D000" {
 		return nil
@@ -116,13 +116,13 @@ func checkDropEnvironment(ctx context.Context, conn *pgx.Conn, environment strin
 }
 
 func (c cli) needsInitialization(ctx context.Context, r migrate.Runner) (bool, error) {
-	conn, err := pgx.Connect(ctx, r.URL)
+	conn, err := connectDatabase(ctx, r.URL)
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr.Code == "3D000" {
 		if err := c.database(ctx, r, "db:create"); err != nil {
 			return false, err
 		}
-		conn, err = pgx.Connect(ctx, r.URL)
+		conn, err = connectDatabase(ctx, r.URL)
 	}
 	if err != nil {
 		return false, err
@@ -183,4 +183,21 @@ func (c cli) seed(ctx context.Context, r migrate.Runner) error {
 		return err
 	}
 	return r.Seed(ctx, string(data))
+}
+
+// Parse errors can contain the complete connection string, including passwords.
+func parseDatabaseConfig(raw string) (*pgx.ConnConfig, error) {
+	cfg, err := pgx.ParseConfig(raw)
+	if err != nil {
+		return nil, errors.New("invalid DATABASE_URL")
+	}
+	return cfg, nil
+}
+
+func connectDatabase(ctx context.Context, raw string) (*pgx.Conn, error) {
+	cfg, err := parseDatabaseConfig(raw)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.ConnectConfig(ctx, cfg)
 }
