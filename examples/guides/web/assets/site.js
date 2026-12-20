@@ -73,13 +73,6 @@ results.onkeydown = event => {
 dialog.addEventListener("click", event => {
   if (event.target.closest("a")) dialog.close()
 })
-for (const heading of document.querySelectorAll("article :is(h2,h3)[id]")) {
-  const anchor = document.createElement("a")
-  anchor.href = "#" + heading.id
-  anchor.textContent = "#"
-  anchor.setAttribute("aria-label", "Link to " + heading.textContent)
-  heading.append(anchor)
-}
 const current = document.querySelector(".chapters [aria-current]")
 if (current) {
   const nav = current.parentElement

@@ -136,6 +136,11 @@ export async function readSite(browser, origin) {
   await page.waitForURL("**/guides/transactions#import")
   await page.locator("h2#import").waitFor()
   await page.goto(origin+"/guides/shop")
+  // A separate permalink label used to make the heading announce its title twice.
+  const section = page.getByRole("heading",{name:"Flag low stock",exact:true})
+  assert.equal(await section.count(),1,"The heading should name the section once")
+  const permalink = section.getByRole("link",{name:"Flag low stock",exact:true})
+  assert.equal(await permalink.getAttribute("href"),"#low-stock")
   const macWebKit = process.platform === "darwin" && browser.browserType().name() === "webkit"
   await page.keyboard.press(macWebKit ? "Alt+Tab" : "Tab")
   assert.equal(await page.locator(":focus").getAttribute("href"),"#main")

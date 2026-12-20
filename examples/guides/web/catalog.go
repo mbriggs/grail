@@ -113,19 +113,20 @@ func readGuide(raw []byte) (document, error) {
 		if !ok {
 			continue
 		}
-		id, _ := h.AttributeString("id")
-		name, _ := id.([]byte)
-		slug := string(name)
-		if slug == "" || seen[slug] || h.Lines().Len() == 0 {
-			return doc, fmt.Errorf("missing or duplicate heading ID %q", slug)
+		heading, err := linkHeading(h, src)
+		if err != nil {
+			return doc, err
 		}
-		seen[slug] = true
+		if seen[heading.URL] {
+			return doc, fmt.Errorf("duplicate heading ID %q", heading.URL)
+		}
+		seen[heading.URL] = true
 		if h.Level == 2 {
 			if last := len(doc.Headings) - 1; last >= 0 {
 				doc.Headings[last].Text = string(src[start:h.Lines().At(0).Start])
 			}
 			start = h.Lines().At(0).Stop
-			doc.Headings = append(doc.Headings, result{Title: string(h.Lines().Value(src)), URL: "#" + slug})
+			doc.Headings = append(doc.Headings, heading)
 		}
 	}
 	if len(doc.Headings) == 0 {
@@ -139,6 +140,43 @@ func readGuide(raw []byte) (document, error) {
 	// Only repository-authored Markdown reaches this boundary.
 	doc.HTML = template.HTML(buf.String())
 	return doc, nil
+}
+
+// Link the heading itself so its accessible name contains the title once.
+// Keep inline formatting in the article and plain text in navigation and search.
+func linkHeading(h *ast.Heading, src []byte) (result, error) {
+	id, _ := h.AttributeString("id")
+	name, _ := id.([]byte)
+	if len(name) == 0 {
+		return result{}, fmt.Errorf("missing heading ID")
+	}
+	var title strings.Builder
+	err := ast.Walk(h, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		switch part := n.(type) {
+		case *ast.Link, *ast.AutoLink:
+			return ast.WalkStop, fmt.Errorf("heading %q is already a permalink, move links into the body", name)
+		case *ast.Text:
+			title.Write(part.Value(src))
+		}
+		return ast.WalkContinue, nil
+	})
+	if err != nil {
+		return result{}, err
+	}
+	label := strings.TrimSpace(title.String())
+	if label == "" || h.Lines().Len() == 0 {
+		return result{}, fmt.Errorf("missing title for heading %q", name)
+	}
+	anchor := ast.NewLink()
+	anchor.Destination = append([]byte("#"), name...)
+	for h.HasChildren() {
+		anchor.AppendChild(anchor, h.FirstChild())
+	}
+	h.AppendChild(h, anchor)
+	return result{Title: label, URL: string(anchor.Destination)}, nil
 }
 
 // The directory, search index and meta description all reuse this paragraph.

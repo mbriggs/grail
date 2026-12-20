@@ -200,9 +200,27 @@ func checkAPIReferences(t *testing.T, refs map[string]*url.URL) {
 }
 
 func TestAnchors(t *testing.T) {
-	for _, s := range []string{"# Page\n\nSummary\n\n## Missing", "no title", "# Title\n\nSummary\n\n## First {#x}\n\n## Second {#x}"} {
+	for _, s := range []string{
+		"# Page\n\nSummary\n\n## Missing",
+		"no title",
+		"# Title\n\nSummary\n\n## First {#x}\n\n## Second {#x}",
+		"# Title\n\nSummary\n\n## {#empty}",
+		"# Title\n\nSummary\n\n## See *[the shop](/guides/shop)* {#shop}",
+	} {
 		if _, err := readGuide([]byte(s)); err == nil {
 			t.Errorf("accepted %q", s)
+		}
+	}
+	doc, err := readGuide([]byte("# Title\n\nSummary\n\n## Flag *low* stock {#low-stock}\n\n### Save one item {#save}"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Headings) != 1 || doc.Headings[0].Title != "Flag low stock" || doc.Headings[0].URL != "#low-stock" {
+		t.Fatalf("sections %v", doc.Headings)
+	}
+	for _, anchor := range []string{`<a href="#low-stock">Flag <em>low</em> stock</a>`, `<a href="#save">Save one item</a>`} {
+		if !strings.Contains(string(doc.HTML), anchor) {
+			t.Errorf("missing %s in %s", anchor, doc.HTML)
 		}
 	}
 }

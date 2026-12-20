@@ -10,8 +10,9 @@ editing Markdown, templates or assets. Restart after changing Go.
    a blank line, a short plain-text summary and another blank line.
    The summary doubles as the page description. Put links and formatting
    in the body.
-2. Add each section as `## A useful heading {#durable-id}`. Keep the ID
-   when editing the heading. Link to other guides with root-relative URLs.
+2. Add each section as `## A useful heading {#durable-id}`. The heading
+   links to its section. Keep the ID when you rename it so bookmarks
+   still work. Put links to other guides in the body, using root-relative URLs.
 3. Add the slug and section to [chapters](web/catalog.go). The list controls
    navigation, search results, the sitemap and reading order.
 4. Give each fenced example a check in [the walkthrough](web/testdata/tutorial.mjs).
