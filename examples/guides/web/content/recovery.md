@@ -10,7 +10,9 @@ The worker can lose its connection just after the warehouse accepts a request. I
 
 ## Reproduce the outage {#failure}
 
-Save this as `domain/retry_test.go`. The test drives each attempt explicitly. It needs the queue migrations installed with authentication and no running worker.
+Save this as `domain/retry_test.go`. The test needs the
+[queue migrations](/guides/restocks#install) and drives each attempt
+itself. Use `Submit` here because the test requests a review on its own.
 
 ```go
 package domain
@@ -29,14 +31,26 @@ import (
 func TestReviewRetry(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.SQLite(t, database.Migrations)
-	if err := Restocks.Enqueue(ctx, db, Restock{ProductID: 7}); err != nil {
+	if err := Restocks.Submit(ctx, db, Restock{ProductID: 7}); err != nil {
 		t.Fatal(err)
 	}
 	offline := errors.New("warehouse offline")
 	runner := sqlitejob.Runner[Restock]{Queue: Restocks, Attempts: 1}
-	poll := runner.Poll(db, func(context.Context, int64, Restock) error {
-		return offline
-	})
+	online := false
+	var delivered int64
+	poll, err := runner.Handle(func(_ context.Context, id int64, review Restock) error {
+		if !online {
+			return offline
+		}
+		if review.ProductID != 7 {
+			t.Error("wrong product", review)
+		}
+		delivered = id
+		return nil
+	}).Poll(db)
+	if err != nil {
+		t.Fatal(err)
+	}
 	fail := func() sqlitejob.FailureID {
 		t.Helper()
 		if worked, err := poll(ctx); !worked || !errors.Is(err, offline) {
@@ -59,19 +73,14 @@ func TestReviewRetry(t *testing.T) {
 	if ok, err := Restocks.Discard(ctx, db, first); ok || err != nil {
 		t.Fatal("stale discard", ok, err)
 	}
+	online = true
 	if ok, err := Restocks.Retry(ctx, db, second); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
-	recovered := runner.Poll(db, func(_ context.Context, id int64, review Restock) error {
-		if id != first.JobID || review.ProductID != 7 {
-			t.Error("wrong request", id, review)
-		}
-		return nil
-	})
-	if worked, err := recovered(ctx); !worked || err != nil {
-		t.Fatal(worked, err)
+	if worked, err := poll(ctx); !worked || err != nil || delivered != first.JobID {
+		t.Fatal("expected original request", first.JobID, delivered, err)
 	}
-	if worked, err := recovered(ctx); worked || err != nil {
+	if worked, err := poll(ctx); worked || err != nil {
 		t.Fatal("unexpected work", worked, err)
 	}
 }
@@ -129,10 +138,7 @@ func TestRecoverDelivery(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.Postgres(t, os.Getenv("GRAIL_APP_TEST_URL"), database.Migrations)
 	const queue job.Queue[string] = "stock.alert"
-	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return queue.Enqueue(ctx, tx, "Enamel mug")
-	})
-	if err != nil {
+	if err := queue.Submit(ctx, db, "Enamel mug"); err != nil {
 		t.Fatal(err)
 	}
 	stopped := errors.New("warehouse stopped")
@@ -141,18 +147,22 @@ func TestRecoverDelivery(t *testing.T) {
 			return errors.Is(err, stopped)
 		}},
 	}}
+	online := false
 	capture := func(ctx context.Context, tx pgx.Tx, id int64, product string) error {
-		return deliveries.Capture(ctx, tx, id, mailer.Message{
-			To: []mail.Address{{Address: "warehouse@example.org"}},
+		err := deliveries.Capture(ctx, tx, id, mailer.Message{
+			To:      []mail.Address{{Address: "warehouse@example.org"}},
 			Subject: "Stock review", Body: product,
 		})
-	}
-	worked, err := runner.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, product string) error {
-		if err := capture(ctx, tx, id, product); err != nil {
-			return err
+		if err == nil && !online {
+			return stopped
 		}
-		return stopped
-	})
+		return err
+	}
+	poll, err := runner.HandleTx(capture).Poll(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	worked, err := poll(ctx)
 	if !worked || !errors.Is(err, stopped) {
 		t.Fatal(worked, err)
 	}
@@ -165,12 +175,13 @@ func TestRecoverDelivery(t *testing.T) {
 	if err != nil || len(failures) != 1 {
 		t.Fatal(failures, err)
 	}
+	online = true
 	for _, want := range []int64{1, 0} {
 		if n, err := admin.Retry(ctx, db, failures[0].ID); err != nil || n != want {
 			t.Fatal(n, err)
 		}
 	}
-	if worked, err := runner.WorkOneTx(ctx, db, capture); !worked || err != nil {
+	if worked, err := poll(ctx); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
 	messages, err := deliveries.All(ctx, db)
@@ -186,4 +197,9 @@ go test -count=1 -v ./domain -run '^TestRecoverDelivery$'
 
 The first retry affects one failure. The repeated selection affects zero. On PostgreSQL, page through failures by **failure ID**. On SQLite the cursor uses the **job ID**. In both cases keep the failure identity returned by the database for the retry.
 
-Use `WorkOneTx` for short operations in the same database. A rollback cannot recall a message already accepted by SMTP. For a network call, use [PerformOne](https://pkg.go.dev/github.com/mbriggs/grail/job#Queue.PerformOne) and reconcile delivery separately.
+Use `HandleTx` for short operations in the same database. The first
+attempt captures a message, then returns an error. The transaction
+rolls back, so the retry leaves exactly one message. A rollback cannot
+recall mail already accepted by SMTP. For a network call, use
+[Handle](https://pkg.go.dev/github.com/mbriggs/grail/job#Runner.Handle)
+and reconcile delivery separately.

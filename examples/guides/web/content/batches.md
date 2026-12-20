@@ -50,10 +50,13 @@ func TestWarehouseReview(t *testing.T) {
 	}
 
 	var seen []int64
-	review := Restocks.Poll(db, func(_ context.Context, _ int64, item Restock) error {
+	review, err := Restocks.Handle(func(_ context.Context, _ int64, item Restock) error {
 		seen = append(seen, item.ProductID)
 		return nil
-	})
+	}).Poll(db)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []bool{true, true, false} {
 		if worked, err := review(ctx); err != nil || worked != want {
 			t.Fatal(worked, err)
@@ -75,10 +78,13 @@ func TestWarehouseReview(t *testing.T) {
 		t.Fatal("finish the batch", worked, err)
 	}
 	var summary job.BatchResult
-	notify := summaries.Poll(db, func(_ context.Context, _ int64, result job.BatchResult) error {
+	notify, err := summaries.Handle(func(_ context.Context, _ int64, result job.BatchResult) error {
 		summary = result
 		return nil
-	})
+	}).Poll(db)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if worked, err := notify(ctx); !worked || err != nil {
 		t.Fatal("expected a warehouse summary", worked, err)
 	}

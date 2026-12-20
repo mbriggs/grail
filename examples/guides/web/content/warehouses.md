@@ -129,10 +129,17 @@ func TestPrinterOrder(t *testing.T) {
 			t.Fatalf("worked = %v, want %v, error = %v", worked, wantWork, err)
 		}
 	}
-	nextLabel := labels.Poll(db, send)
+	nextLabel, err := labels.Handle(send).Poll(db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nextCount, err := counts.Handle(send).Poll(db)
+	if err != nil {
+		t.Fatal(err)
+	}
 	check(nextLabel, true)  // South can print.
 	check(nextLabel, false) // North is reserved.
-	check(counts.Poll(db, send), true)
+	check(nextCount, true)
 	check(nextLabel, true)
 	if !slices.Equal(printed, []string{"Tray label", "Count sheet", "Mug label"}) {
 		t.Fatal(printed)

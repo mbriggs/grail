@@ -485,6 +485,13 @@ changing the threshold to `< 5` queued a second review. Skipping batch
 maintenance left two completed reviews without a summary. Discarding
 the current failure succeeded where the older selection failed.
 
+Solid Queue’s worker claims from configured queues and posts each
+execution to a pool. The shops register typed handlers before polling.
+With `Handle` the SQLite test retried the same warehouse request after
+an outage. With `HandleTx` the PostgreSQL test rolled back a captured
+message and committed one on retry. A separate SQLite shop ran the
+receipt, router and alert test without installing authentication.
+
 Active Support and Grail agreed on the Toronto weekends of March 8 and
 November 1, 2025. Advancing one calendar day kept 09:00 after 23 and 25
 hours respectively. Substituting 24 hours failed the spring assertion

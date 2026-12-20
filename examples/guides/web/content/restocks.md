@@ -75,7 +75,10 @@ The exported field becomes part of a JSON message. Keep the queue name and field
 
 ## Prove the rollback {#rollback}
 
-Save this in `domain/sale_test.go`. A single poll lets the test observe delivery without starting a background process or guessing how long to wait.
+Save this in `domain/sale_test.go`. Give `Handle` the function that
+receives each review. Calling `Poll(db)` checks the worker configuration
+and returns a function the test can run one job at a time. The test
+needs no background process or timer.
 
 ```go
 package domain
@@ -99,12 +102,12 @@ func TestRestock(t *testing.T) {
 		t.Fatal(err)
 	}
 	var delivered []Restock
-	poll := Restocks.Poll(db, func(_ context.Context, _ int64, r Restock) error {
+	poll, err := Restocks.Handle(func(_ context.Context, _ int64, r Restock) error {
 		delivered = append(delivered, r)
 		return nil
-	})
-	if poll == nil {
-		t.Fatal("invalid queue configuration")
+	}).Poll(db)
+	if err != nil {
+		t.Fatal(err)
 	}
 	cancelled := errors.New("sale cancelled")
 	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
@@ -162,6 +165,27 @@ Try [recovering a failed review](/guides/recovery) with a simulated outage befor
 
 A single enqueue can lead to multiple attempts. A worker can stop after a supplier accepts a request but before it acknowledges the job. Use the job ID supplied to the handler as a stable reference for that supplier request. Check that the supplier can recognize a repeat before automating purchases.
 
-The generated password worker consumes its own queue. To run this poll continuously, include it in the `Queues` of a [job.Worker](https://pkg.go.dev/github.com/mbriggs/grail/job#Worker) with a real review handler. Decide what to do when a product has been removed or restocked since the sale.
+## Run a worker {#worker}
 
-On PostgreSQL, protect the read with a row lock before decrementing, or use a conditional update. Use the PostgreSQL [job.Producer](https://pkg.go.dev/github.com/mbriggs/grail/job#Producer) with the same transaction. The SQLite writer rule above is specific to the shop’s connection settings.
+Follow the [password worker](/guides/password-reset#configuration) from
+`domain/password_mailer.go` to `cmd/passwords/main.go`. Its handler sends
+one message. The command checks the configuration, puts the poll function
+in [job.Worker](https://pkg.go.dev/github.com/mbriggs/grail/job#Worker)
+and calls `Run`. It consumes only password jobs.
+
+For a review worker, replace the test’s append with a function that
+looks up the product. Agree with the warehouse on what to do if a
+delivery has already replenished the shelf.
+
+| Task | Queue call |
+| --- | --- |
+| Request a review as part of a sale | `Restocks.Enqueue(ctx, tx, item)` with the sale transaction |
+| Request a review on its own | `Restocks.Submit(ctx, db, item)` |
+| Call the warehouse over the network | `Restocks.Handle(send).Poll(db)` |
+| Write a local row and acknowledge the job together | `Restocks.HandleTx(recordReview).Poll(db)` |
+
+On PostgreSQL, declare `Restocks` as a
+[`job.Queue[Restock]`](https://pkg.go.dev/github.com/mbriggs/grail/job#Queue).
+The same four calls apply. Lock the product row before reading the count
+or use a conditional update. Two PostgreSQL writers can otherwise read
+the same count and both save four.

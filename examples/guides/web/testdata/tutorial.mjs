@@ -219,8 +219,8 @@ async function tutorial(page) {
   const [opening,runOpening,printer,runPrinter]=chapter("warehouses",4)
   writeFileSync(join(shop,"domain/opening_test.go"),opening)
   run(shop,runOpening)
-  writeFileSync(join(shop,"domain/printer_test.go"),printer)
-  run(shop,runPrinter)
+  checkTestEdit(shop,"domain/printer_test.go",[printer,runPrinter],
+    code=>code.replace('Group: "printers", ',''),/worked = true, want false/)
   writeFileSync(join(shop,"domain/sale.go"),sale)
   writeFileSync(join(shop,"domain/sale_test.go"),saleTest)
   run(shop,runSale)
@@ -253,8 +253,8 @@ async function tutorial(page) {
     writeFileSync(join(pgshop,"domain/dispatch_test.go"),dispatch)
     run(pgshop,runDispatch,shopEnv(pgshop))
   }
-  writeFileSync(join(shop,"domain/retry_test.go"),retry)
-  run(shop,runRetry)
+  checkTestEdit(shop,"domain/retry_test.go",[retry,runRetry],
+    code=>code.replace("Discard(ctx, db, first)","Discard(ctx, db, second)"),/stale discard true/)
   const [installCable,packing,packingTest,runPacking]=chapter("live-stock",4)
   run(shop,installCable)
   writeFileSync(join(shop,"domain/packing.go"),packing)

@@ -141,14 +141,18 @@ func TestDockAlert(t *testing.T) {
 	}
 
 	const team = "stock@example.org"
-	poll := domain.DockAlerts.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, jobID, receiptID int64) error {
+	capture := func(ctx context.Context, tx *sqlite.Tx, jobID, receiptID int64) error {
 		alert := mailer.Message{
 			To:      []mail.Address{{Address: team}},
 			Subject: "Check the loading dock",
 			Body:    fmt.Sprintf("Delivery notice %d arrived.", receiptID),
 		}
 		return deliveries.CaptureSQLite(ctx, tx, jobID, alert)
-	})
+	}
+	poll, err := domain.DockAlerts.HandleTx(capture).Poll(db)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, want := range []bool{true, false} {
 		if worked, err := poll(ctx); err != nil || worked != want {
 			t.Fatalf("handled %v, want %v, error %v", worked, want, err)
@@ -191,4 +195,8 @@ The test uses a future cutoff to remove both processed receipts. The last call h
 
 In service, use a cutoff in the past and purge in small batches. Keep receipts long enough to cover relay retries and operator investigations. If you need one stock adjustment per shipment, enforce that separately with a verified shipment identifier and a database constraint.
 
-The test drives the router and the notification worker one job at a time. Starting the web server only accepts mail. To process it continuously, run both polls in a [worker](/guides/restocks#retry) and replace local capture with your chosen delivery service.
+The test drives the router and the notification worker one job at a time.
+The web server accepts mail. Run both polls in a
+[worker](/guides/restocks#worker) to process it continuously.
+`HandleTx` commits the captured message and the acknowledgement together.
+For SMTP, use `Handle` and plan for [repeated delivery](/guides/restocks#retry).
