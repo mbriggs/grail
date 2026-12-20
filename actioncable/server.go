@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json/v2"
 	"errors"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -146,10 +147,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// transport before joining it, and unregister only after it exits.
 	var reader sync.WaitGroup
 	defer reader.Wait()
-	defer ws.CloseNow()
+	defer func() { logClose(ctx, ws.CloseNow()) }()
 	if ws.Subprotocol() != Protocol {
 		if setDeadlineErr := up.conn.SetDeadline(time.Now().Add(closeGrace)); setDeadlineErr == nil {
-			ws.Close(websocket.StatusProtocolError, "expected "+Protocol)
+			logClose(ctx, ws.Close(websocket.StatusProtocolError, "expected "+Protocol))
 		}
 		return
 	}
@@ -164,7 +165,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// the in-flight write on the transport so a final disconnect can follow.
 	stop := context.AfterFunc(ctx, func() {
 		if setWriteDeadlineErr := up.conn.SetWriteDeadline(time.Now().Add(closeGrace)); setWriteDeadlineErr != nil {
-			up.conn.Close()
+			logClose(ctx, up.conn.Close())
 		}
 	})
 	defer stop()
@@ -173,7 +174,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		period = 3 * time.Second
 	}
 	commands := make(chan command)
-	reader.Go(func() { c.read(commands) })
+	reader.Go(func() { c.read(ctx, commands) })
 	c.probe = make(chan struct{})
 	reader.Go(c.monitorPongs)
 	err = c.serve(r.WithContext(ctx), connect, s.connectTimeout(), period, commands)
@@ -181,7 +182,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errDeadline := up.conn.SetDeadline(time.Now().Add(closeGrace)); errDeadline == nil {
-		c.disconnect(disconnectCause(err, context.Cause(ctx)))
+		c.disconnect(ctx, disconnectCause(err, context.Cause(ctx)))
+	}
+}
+
+// A peer may have closed before the final handshake or the deferred
+// transport close. Only unexpected errors need a diagnostic.
+func logClose(ctx context.Context, err error) {
+	if err != nil && !errors.Is(err, net.ErrClosed) {
+		slog.DebugContext(ctx, "actioncable: closing WebSocket", "error", err)
 	}
 }
 
@@ -284,7 +293,7 @@ func (c *session) write(v any) error {
 	return err
 }
 
-func (c *session) disconnect(err error) {
+func (c *session) disconnect(parent context.Context, err error) {
 	reason, reconnect := "remote", true
 	switch {
 	case errors.Is(err, errStop), errors.Is(err, errCallbackPanic):
@@ -298,12 +307,14 @@ func (c *session) disconnect(err error) {
 	}
 	// Channel contexts have already stopped. Only the final protocol
 	// notification gets a separate, bounded lifetime.
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(c.ctx), closeGrace)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), closeGrace)
 	defer cancel()
 	data, _ := json.Marshal(map[string]any{"type": "disconnect", "reason": reason, "reconnect": reconnect})
-	if c.ws.Write(ctx, websocket.MessageText, data) == nil {
-		c.ws.Close(websocket.StatusNormalClosure, "")
+	if writeErr := c.ws.Write(ctx, websocket.MessageText, data); writeErr != nil {
+		logClose(ctx, writeErr)
+		return
 	}
+	logClose(ctx, c.ws.Close(websocket.StatusNormalClosure, ""))
 }
 
 func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection, error), timeout, period time.Duration, commands <-chan command) (err error) {
@@ -320,7 +331,7 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 	stop := context.AfterFunc(authCtx, func() {
 		if errors.Is(authCtx.Err(), context.DeadlineExceeded) {
 			c.cancel(context.DeadlineExceeded)
-			_ = c.ws.CloseNow()
+			logClose(authCtx, c.ws.CloseNow())
 		}
 	})
 	defer stop()
@@ -355,17 +366,17 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 	// A disconnect issued after authentication but before Remote subscribed
 	// is behind its cursor. Recheck while the monitor covers new commands.
 	if conn.Remote != nil && conn.Check != nil {
-		if err := conn.Check(c.ctx); err != nil {
+		if err = conn.Check(r.Context()); err != nil {
 			return err
 		}
-	}
-	if err = c.write(map[string]string{"type": "welcome"}); err != nil {
-		return err
 	}
 	//nolint:contextcheck // The socket owns c.ctx. The authentication deadline has already been canceled.
 	return c.eventLoop(conn, period, commands)
 }
 func (c *session) eventLoop(conn Connection, period time.Duration, commands <-chan command) error {
+	if err := c.write(map[string]string{"type": "welcome"}); err != nil {
+		return err
+	}
 	checked := time.Now()
 	tick := time.NewTicker(period)
 	defer tick.Stop()
@@ -449,11 +460,12 @@ func decodeCommand(kind websocket.MessageType, data []byte) (command, bool) {
 	return cmd, true
 }
 
-func (c *session) read(out chan<- command) {
+func (c *session) read(ctx context.Context, out chan<- command) {
+	reader := context.WithoutCancel(ctx)
 	for {
 		// The handler closes the socket on exit. A separate read lifetime lets
 		// shutdown send its disconnect frame after canceling channel contexts.
-		kind, data, err := c.ws.Read(context.Background())
+		kind, data, err := c.ws.Read(reader)
 		if err != nil {
 			c.cancel(err)
 			return
@@ -465,7 +477,7 @@ func (c *session) read(out chan<- command) {
 		}
 		select {
 		case out <- cmd:
-		case <-c.ctx.Done():
+		case <-ctx.Done():
 			return
 		}
 	}

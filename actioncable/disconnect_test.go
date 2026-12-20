@@ -100,7 +100,11 @@ func TestRetiredSourceEvents(t *testing.T) {
 		if err := c.respond(s, StreamChange{Name: "room", Stream: next}); err != nil {
 			t.Fatal(err)
 		}
-		defer s.stop("room")
+		defer func() {
+			if err := s.stop("room"); err != nil {
+				t.Error(err)
+			}
+		}()
 		// Force the select branch where a detached send finishes encoding
 		// after replacement and wins the rendezvous despite cancellation.
 		// A canceled writer makes any attempted write return an error.

@@ -3,6 +3,8 @@ package actioncable_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -22,6 +24,13 @@ type client struct {
 	ws  *websocket.Conn
 }
 
+func closeSocket(t *testing.T, ws *websocket.Conn) {
+	t.Helper()
+	if err := ws.CloseNow(); err != nil && !errors.Is(err, net.ErrClosed) {
+		t.Errorf("close client WebSocket: %v", err)
+	}
+}
+
 func open(t *testing.T, s http.Handler) client {
 	t.Helper()
 	server := httptest.NewServer(s)
@@ -30,7 +39,7 @@ func open(t *testing.T, s http.Handler) client {
 	t.Cleanup(func() {
 		cancel()
 		if ws != nil {
-			ws.CloseNow()
+			closeSocket(t, ws)
 		}
 		server.Close()
 	})
@@ -122,7 +131,7 @@ func TestLifecycle(t *testing.T) {
 	c.send("subscribe", other, "")
 	c.expect("confirm_subscription", other)
 	c.expect("", other)
-	c.ws.CloseNow()
+	closeSocket(t, c.ws)
 	select {
 	case <-done:
 	case <-c.ctx.Done():
@@ -146,7 +155,7 @@ func TestOriginAndProtocol(t *testing.T) {
 	for _, origins := range [][]string{nil, {"null"}, {"https://elsewhere.test"}, {server.URL, server.URL}, {strings.Replace(server.URL, "http:", "https:", 1)}} {
 		ws, res, err := websocket.Dial(ctx, server.URL, &websocket.DialOptions{HTTPHeader: http.Header{"Origin": origins}, Subprotocols: []string{actioncable.Protocol}})
 		if ws != nil {
-			ws.CloseNow()
+			closeSocket(t, ws)
 		}
 		if err == nil || res == nil || res.StatusCode != 403 {
 			t.Fatal(origins, res, err)
@@ -156,7 +165,7 @@ func TestOriginAndProtocol(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ws.CloseNow()
+	defer closeSocket(t, ws)
 	if _, _, err := ws.Read(ctx); websocket.CloseStatus(err) != websocket.StatusProtocolError || calls.Load() != 0 {
 		t.Fatal(err, calls.Load())
 	}
@@ -271,7 +280,7 @@ func TestBlockedStreamShutdown(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- s.Shutdown(c.ctx) }()
 	c.expect("disconnect", "")
-	c.ws.CloseNow()
+	closeSocket(t, c.ws)
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
@@ -292,7 +301,7 @@ func TestInvalidInput(t *testing.T) {
 		if f := c.expect("disconnect", ""); f.Reason != "invalid_request" || f.Reconnect == nil || *f.Reconnect {
 			t.Fatal(f)
 		}
-		c.ws.CloseNow()
+		closeSocket(t, c.ws)
 	}
 }
 
@@ -352,7 +361,7 @@ func TestProxyLiteralOrigin(t *testing.T) {
 	}{{origin, true}, {"https://1:8443", false}} {
 		ws, res, err := websocket.Dial(t.Context(), srv.URL, &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {tc.value}}, Subprotocols: []string{actioncable.Protocol}})
 		if ws != nil {
-			ws.CloseNow()
+			closeSocket(t, ws)
 		}
 		if res != nil && res.Body != nil {
 			if closeErr := res.Body.Close(); closeErr != nil {

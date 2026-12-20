@@ -74,7 +74,13 @@ func TestBrowserStreamRevocation(t *testing.T) {
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("<!doctype html>")) })
 	site := httptest.NewServer(mux)
 	defer site.Close()
-	defer server.Shutdown(ctx)
+	defer func() {
+		cleanup, stop := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer stop()
+		if shutdownErr := server.Shutdown(cleanup); shutdownErr != nil {
+			t.Error(shutdownErr)
+		}
+	}()
 
 	lock, err := db.Begin(ctx)
 	if err != nil {

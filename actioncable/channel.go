@@ -302,11 +302,18 @@ func (c *session) message(sub *subscription, value any) error {
 }
 
 func (c *session) deliver(e event) error {
-	if c.subs[e.sub.id] != e.sub || (e.err == nil && e.source.Err() != nil) {
+	if c.subs[e.sub.id] != e.sub {
 		return nil
 	}
 	if e.err != nil {
 		return c.failed(e.sub, e.err)
+	}
+	// A canceled source may have lost the race with a replacement.
+	// Its payload must never reach the new subscription.
+	select {
+	case <-e.source.Done():
+		return nil
+	default:
 	}
 	err := c.message(e.sub, e.data)
 	e.written <- err

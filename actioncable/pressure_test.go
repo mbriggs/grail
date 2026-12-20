@@ -104,7 +104,7 @@ func pipeClient(t *testing.T, srv *actioncable.Server, path, id string) client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { ws.CloseNow() })
+	t.Cleanup(func() { closeSocket(t, ws) })
 	c := client{t, t.Context(), ws}
 	c.expect("welcome", "")
 	c.send("subscribe", id, "")
@@ -249,7 +249,7 @@ func TestReplyPressure(t *testing.T) {
 					if f := c.expect("disconnect", ""); f.Reason != "server_restart" {
 						t.Fatal(f)
 					}
-					c.ws.CloseNow()
+					closeSocket(t, c.ws)
 					if err := <-done; err != nil {
 						t.Fatal(err)
 					}

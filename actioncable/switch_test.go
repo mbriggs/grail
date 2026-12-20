@@ -162,7 +162,7 @@ func TestSwitchRevocation(t *testing.T) {
 			old := func(ctx context.Context, send actioncable.Transmit) error {
 				// A detached send must unblock while the writer joins this source.
 				<-sending
-				if err := send(context.Background(), "obsolete"); !errors.Is(err, context.Canceled) {
+				if err := send(context.WithoutCancel(ctx), "obsolete"); !errors.Is(err, context.Canceled) {
 					t.Errorf("send: %v", err)
 				}
 				closed.Add(1)

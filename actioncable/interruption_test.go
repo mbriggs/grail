@@ -146,7 +146,7 @@ func TestShutdownDuringCallback(t *testing.T) {
 			if f.Reason != "server_restart" || f.Reconnect == nil || !*f.Reconnect {
 				t.Fatal(f)
 			}
-			c.ws.CloseNow()
+			closeSocket(t, c.ws)
 			if err := <-done; err != nil {
 				t.Fatal(err)
 			}
@@ -279,7 +279,7 @@ func TestCallbackPanic(t *testing.T) {
 					t.Fatal("disconnect before connection cleanup")
 				}
 			}
-			c.ws.CloseNow()
+			closeSocket(t, c.ws)
 			if err := s.Shutdown(c.ctx); err != nil {
 				t.Fatal(err)
 			}

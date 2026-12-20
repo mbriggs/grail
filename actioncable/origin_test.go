@@ -24,7 +24,7 @@ func handshake(t *testing.T, server *httptest.Server, headers http.Header, want 
 	defer cancel()
 	ws, res, err := websocket.Dial(ctx, server.URL, &websocket.DialOptions{HTTPHeader: headers, Subprotocols: []string{actioncable.Protocol}})
 	if ws != nil {
-		defer ws.CloseNow()
+		defer closeSocket(t, ws)
 	}
 	if want == "forbidden" {
 		if err == nil || res == nil || res.StatusCode != http.StatusForbidden {
@@ -209,7 +209,7 @@ func TestAuthenticationOccupiesBoundedConnectionSlot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = first.CloseNow() }()
+	defer closeSocket(t, first)
 	select {
 	case <-entered:
 	case <-ctx.Done():
@@ -217,7 +217,7 @@ func TestAuthenticationOccupiesBoundedConnectionSlot(t *testing.T) {
 	}
 	second, res, err := websocket.Dial(ctx, s.URL, opts)
 	if second != nil {
-		_ = second.CloseNow()
+		closeSocket(t, second)
 	}
 	if err == nil || res == nil || res.StatusCode != http.StatusServiceUnavailable {
 		t.Fatal(res, err)
