@@ -26,10 +26,10 @@ func ImportHistory(ctx context.Context, db *sql.DB, creator int64, plan imports.
 }
 
 type history struct {
-	plan    imports.Plan
 	claim   *ImportRun
 	db      *sql.DB
 	fetch   func(context.Context, string, imports.File) (*storage.Upload, error)
+	plan    imports.Plan
 	creator int64
 	limit   int64
 }

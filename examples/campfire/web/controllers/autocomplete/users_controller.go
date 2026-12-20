@@ -13,8 +13,8 @@ import (
 )
 
 type UsersController struct {
-	controllers.ApplicationController
 	format string
+	controllers.ApplicationController
 }
 
 const mentionPrompt web.View[*UsersController, []chat.Suggestion] = "autocomplete/users/index.html.grail"

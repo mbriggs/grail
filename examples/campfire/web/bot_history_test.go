@@ -72,19 +72,19 @@ func TestBotHistory(t *testing.T) {
 			t.Fatal("unexpected pagination or content headers")
 		}
 		var posts []struct {
-			Creator struct {
-				Name, Role string
-				Avatar     string `json:"avatar_url"`
-				ID         int64
-			}
 			Body struct {
 				Plain string `json:"plain_text"`
 				HTML  string
 			}
 			Created string `json:"created_at"`
 			URL     string
-			ID      int64
-			Room    struct{ ID int64 }
+			Creator struct {
+				Name, Role string
+				Avatar     string `json:"avatar_url"`
+				ID         int64
+			}
+			ID   int64
+			Room struct{ ID int64 }
 		}
 		if decodeErr := json.Unmarshal(w.Body.Bytes(), &posts); decodeErr != nil || len(posts) != last-first+1 {
 			t.Fatal(len(posts), decodeErr)

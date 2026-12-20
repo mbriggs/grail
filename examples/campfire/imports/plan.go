@@ -19,12 +19,12 @@ type Plan struct {
 
 type Room struct {
 	ID, Name, Creator string
-	General           bool `json:"is_general"`
+	Kind              string `json:"-"`
+	Parent            string `json:"-"`
 	Members           []string
-	Kind              string   `json:"-"`
-	Thread            bool     `json:"-"`
-	Parent            string   `json:"-"`
 	Files             []string `json:"-"`
+	General           bool     `json:"is_general"`
+	Thread            bool     `json:"-"`
 }
 
 // Inspect discovers rooms before any database writes. The caller keeps src

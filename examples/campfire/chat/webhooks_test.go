@@ -143,19 +143,19 @@ func TestWebhookDelivery(t *testing.T) {
 	}
 	var got struct {
 		User struct {
-			ID   int64
 			Name string
+			ID   int64
 		}
 		Room struct {
-			ID   int64
 			Name *string
 			Path string
 			API  string `json:"api_path"`
+			ID   int64
 		}
 		Message struct {
-			ID   int64
-			Path string
 			Body struct{ HTML, Plain string }
+			Path string
+			ID   int64
 		}
 	}
 	if decodeErr := json.Unmarshal(<-requests, &got); decodeErr != nil {
@@ -249,36 +249,36 @@ func TestWebhookCancellation(t *testing.T) {
 func TestWebhookReplies(t *testing.T) {
 	for _, tc := range []struct {
 		name, media, body string
-		code              int
 		want              string
+		code              int
 	}{
-		{"text", "text/plain; charset=utf-8", "Hello back!", 200, "Hello back!"},
-		{"empty text", "text/html; charset=utf-8", "", 200, ""},
-		{"blank", "text/html", " \r\n", 200, ""},
-		{"long blank text", "text/plain", strings.Repeat(" ", 70<<10), 200, ""},
-		{"late text", "text/html", strings.Repeat(" ", 70<<10) + "x", 200, "Failed to respond"},
-		{"stripped", "text/html", "<script>ignored()</script>", 200, ""},
-		{"empty", "image/jpeg", "", 200, ""},
-		{"blank file", "image/jpeg", " \t\n\v\f\r", 200, ""},
-		{"long blank file", "image/jpeg", strings.Repeat(" ", 12), 200, ""},
-		{"leading whitespace", "image/jpeg", " \r\nabc ", 200, "attachment.jpeg"},
-		{"non-ASCII bytes", "image/jpeg", "\u00a0", 200, "attachment.jpeg"},
-		{"late data", "image/jpeg", strings.Repeat(" ", 12) + "a", 200, "Failed to respond with a file larger than 10 Bytes"},
-		{"ignored", "text/plain", "error", 500, ""},
-		{"unknown", "application/x-grail-test", "unknown", 200, "attachment.bin"},
-		{"missing type", "", "unknown", 200, ""},
-		{"invalid type", "bad", "unknown", 200, ""},
-		{"markdown", "text/markdown; charset=utf-8", "hello", 200, "attachment.md"},
-		{"audio", "audio/mpeg", "song", 200, "attachment.mp3"},
-		{"video", "video/mp4", "clip", 200, "attachment.mp4"},
-		{"alias", "application/problem+json", "{}", 200, "attachment.json"},
-		{"large unknown", "application/x-grail-test", "12345678901", 200, "Failed to respond with a file larger than 10 Bytes"},
-		{"large untyped", "", "12345678901", 200, "Failed to respond with a file larger than 10 Bytes"},
-		{"accepted", "text/plain", "wait", 202, ""},
-		{"redirect", "text/plain", "redirect", 307, ""},
-		{"file", "image/jpeg", "1234567890", 200, "attachment.jpeg"},
-		{"large", "image/jpeg", "12345678901", 200, "Failed to respond with a file larger than 10 Bytes"},
-		{"encoded", "text/plain", "\xff", 200, "Failed to respond"},
+		{name: "text", media: "text/plain; charset=utf-8", body: "Hello back!", code: 200, want: "Hello back!"},
+		{name: "empty text", media: "text/html; charset=utf-8", body: "", code: 200, want: ""},
+		{name: "blank", media: "text/html", body: " \r\n", code: 200, want: ""},
+		{name: "long blank text", media: "text/plain", body: strings.Repeat(" ", 70<<10), code: 200, want: ""},
+		{name: "late text", media: "text/html", body: strings.Repeat(" ", 70<<10) + "x", code: 200, want: "Failed to respond"},
+		{name: "stripped", media: "text/html", body: "<script>ignored()</script>", code: 200, want: ""},
+		{name: "empty", media: "image/jpeg", body: "", code: 200, want: ""},
+		{name: "blank file", media: "image/jpeg", body: " \t\n\v\f\r", code: 200, want: ""},
+		{name: "long blank file", media: "image/jpeg", body: strings.Repeat(" ", 12), code: 200, want: ""},
+		{name: "leading whitespace", media: "image/jpeg", body: " \r\nabc ", code: 200, want: "attachment.jpeg"},
+		{name: "non-ASCII bytes", media: "image/jpeg", body: "\u00a0", code: 200, want: "attachment.jpeg"},
+		{name: "late data", media: "image/jpeg", body: strings.Repeat(" ", 12) + "a", code: 200, want: "Failed to respond with a file larger than 10 Bytes"},
+		{name: "ignored", media: "text/plain", body: "error", code: 500, want: ""},
+		{name: "unknown", media: "application/x-grail-test", body: "unknown", code: 200, want: "attachment.bin"},
+		{name: "missing type", media: "", body: "unknown", code: 200, want: ""},
+		{name: "invalid type", media: "bad", body: "unknown", code: 200, want: ""},
+		{name: "markdown", media: "text/markdown; charset=utf-8", body: "hello", code: 200, want: "attachment.md"},
+		{name: "audio", media: "audio/mpeg", body: "song", code: 200, want: "attachment.mp3"},
+		{name: "video", media: "video/mp4", body: "clip", code: 200, want: "attachment.mp4"},
+		{name: "alias", media: "application/problem+json", body: "{}", code: 200, want: "attachment.json"},
+		{name: "large unknown", media: "application/x-grail-test", body: "12345678901", code: 200, want: "Failed to respond with a file larger than 10 Bytes"},
+		{name: "large untyped", media: "", body: "12345678901", code: 200, want: "Failed to respond with a file larger than 10 Bytes"},
+		{name: "accepted", media: "text/plain", body: "wait", code: 202, want: ""},
+		{name: "redirect", media: "text/plain", body: "redirect", code: 307, want: ""},
+		{name: "file", media: "image/jpeg", body: "1234567890", code: 200, want: "attachment.jpeg"},
+		{name: "large", media: "image/jpeg", body: "12345678901", code: 200, want: "Failed to respond with a file larger than 10 Bytes"},
+		{name: "encoded", media: "text/plain", body: "\xff", code: 200, want: "Failed to respond"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()

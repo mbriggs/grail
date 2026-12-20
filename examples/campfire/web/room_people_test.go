@@ -226,10 +226,10 @@ func TestPingSuggestions(t *testing.T) {
 		}
 		body := res.Body.Bytes()
 		var rows []struct {
-			Value  int64  `json:"value"`
 			Name   string `json:"name"`
 			Avatar string `json:"avatar_url"`
 			Token  string `json:"sgid"`
+			Value  int64  `json:"value"`
 		}
 		if err := json.Unmarshal(body, &rows); err != nil || rows == nil || len(rows) != tc.count {
 			t.Fatalf("%s: %v %s", tc.query, err, body)

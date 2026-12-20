@@ -12,11 +12,11 @@ import (
 )
 
 type AccessController struct {
-	MailLinks accounts.MailLinks
-	controllers.ApplicationController
+	MailLinks    accounts.MailLinks
 	SupportEmail string
 	Brand        accounts.LoginPage
-	Joining      bool
+	controllers.ApplicationController
+	Joining bool
 }
 
 func (c *AccessController) loginPage(ctx context.Context) (web.Response, error) {
