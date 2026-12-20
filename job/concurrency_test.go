@@ -48,7 +48,7 @@ func TestConcurrencyAdmission(t *testing.T) {
 	stats, err := q.Admin().Stats(ctx, db)
 	check(t, err)
 	if stats.Ready != 3 || stats.Blocked != 3 {
-		t.Fatal(stats)
+		t.Fatalf("admission counts %+v, want 3 ready and 3 blocked", stats)
 	}
 	var got []int
 	for {
