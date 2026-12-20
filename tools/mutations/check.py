@@ -9,6 +9,11 @@ ROOT = Path(__file__).resolve().parents[2]
 # Each replacement must match once. A compile failure, skip or unrelated failure
 # is never evidence that the regression was detected.
 CASES = [
+    ("tools/testlog/layouts_test.go", "TestVerificationContracts", "got := layoutFields(t, file, name)", "got := layoutFields(t, file, name); slices.Reverse(got)", "cable/messages.go Message field order changed from"),
+    ("examples/campfire/web/controllers/navigation.go", "TestValidationMessage", "return known.Error(), true", "return err.Error(), true", "private detail:"),
+    ("examples/campfire/web/controllers/navigation.go", "TestInvalidInput", "err != nil && !report.Single(err)", "err != nil && false", "lost cleanup error"),
+    ("cmd/grail/new.go", "TestCompactSkeleton", '"compact": true', '"compact": false', "unexpected compact records"),
+    ("examples/sqlite/sheet.go", "TestLabelSheetFailures", 'http.Error(w, "Unable to render labels.",', 'http.Error(w, page.String()+"Unable to render labels.",', "printed a partial sheet or private error"),
     ("web/session_cookie.go", "TestSessionCookie", "SameSite: http.SameSiteLaxMode", "SameSite: http.SameSiteStrictMode", "incorrect host cookie attributes"),
     ("web/error_pages.go", "TestErrorPageDelivery", "n != len(page)", "n > len(page)", "error page delivery reports"),
     ("web/upload.go", "TestMultipartCleanupFailure", "defer free()", "if r.MultipartForm == nil { defer free() }", "failed cleanup kept the upload slot"),

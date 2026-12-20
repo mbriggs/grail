@@ -28,7 +28,7 @@ func TestCompactSkeleton(t *testing.T) {
 			}
 			domain := settings.Records[0]
 			if !domain.Compact || domain.Package != "domain" || domain.Output != "domain/records.gen.go" {
-				t.Fatal(domain)
+				t.Fatalf("unexpected compact records configuration: %+v", domain)
 			}
 			wrapper, err := root.ReadFile("bin/grail")
 			if err != nil || bytes.Contains(wrapper, []byte(" --sqlite ")) != app.SQLite || bytes.Contains(wrapper, []byte("unset GRAIL_SQLITE_PATH")) == app.SQLite {
