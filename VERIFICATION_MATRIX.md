@@ -11,8 +11,8 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `cable` | 37 | 1 | ✓ | ✓ | ✓ | ✓ | — | — | — | 1 | ✓ | ✓ | ✓ | 0 | 0 |
 | `cache` | 106 | 7 | ✓ | ✓ | ✓ | ✓ | — | — | — | 3 | ✓ | ✓ | ✓ | 1 | 0 |
 | `cache/memory` | 2 | 0 | — | ✓ | — | ✓ | — | — | — | 0 | — | — | — | 1 | 0 |
-| `calendar` | 24 | 8 | — | — | — | — | — | — | — | 5 | — | — | — | 0 | 0 |
-| `job` | 287 | 15 | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | ✓ | 3 | 0 |
+| `calendar` | 32 | 8 | — | — | — | — | — | — | — | 5 | — | — | — | 0 | 0 |
+| `job` | 290 | 15 | ✓ | ✓ | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | ✓ | 3 | 0 |
 | `job/sqlite` | 104 | 6 | — | ✓ | — | ✓ | — | — | — | 0 | — | ✓ | — | 0 | 0 |
 | `mailbox` | 40 | 5 | ✓ | ✓ | ✓ | ✓ | — | ✓ | — | 3 | ✓ | — | — | 5 | 0 |
 | `mailer` | 44 | 6 | — | — | — | ✓ | — | ✓ | — | 2 | ✓ | — | — | 0 | 0 |
@@ -105,9 +105,9 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `internal/sqlitefile` | 2 | 0 | — | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
 | `internal/sqlitejob` | 15 | 0 | — | ✓ | — | ✓ | — | — | — | 0 | — | — | ✓ | 0 | 0 |
 | `internal/sqlrow` | 3 | 0 | — | ✓ | — | ✓ | — | — | — | 0 | — | — | — | 1 | 0 |
-| `internal/testcases` | 9 | 0 | — | — | — | — | — | — | — | 0 | — | — | — | 5 | 0 |
+| `internal/testcases` | 10 | 0 | — | — | — | — | — | — | — | 0 | — | — | — | 5 | 0 |
 | `internal/testdb` | 13 | 0 | ✓ | ✓ | ✓ | ✓ | — | — | — | 0 | — | — | — | 2 | 0 |
-| `internal/view` | 45 | 5 | — | — | — | — | — | — | — | 4 | — | — | — | 2 | 0 |
+| `internal/view` | 49 | 5 | — | — | — | — | — | — | — | 4 | — | — | — | 2 | 0 |
 | `internal/wirejson` | 1 | 0 | — | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
 | `record/internal/assoc` | 5 | 0 | — | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
 | `record/internal/batch` | 7 | 0 | — | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |

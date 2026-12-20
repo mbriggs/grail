@@ -12,13 +12,7 @@ import (
 // Keep the Go fixture runnable even without the Rails checkout.
 func actionView(t *testing.T, ruby string) string {
 	t.Helper()
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("Action View: %v: %s", err, out)
-	}
-	return string(out)
+	return string(testcases.RailsFixture(t, []string{"actionview", "activesupport", "actionpack"}, nil, "-e", ruby))
 }
 
 func TestRailsPartialScope(t *testing.T) {

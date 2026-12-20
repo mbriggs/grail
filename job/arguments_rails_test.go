@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -17,21 +16,13 @@ import (
 
 func railsArguments(t *testing.T, input []byte, script string) []byte {
 	t.Helper()
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	ctx := t.Context()
-	cmd := testcases.Ruby(ctx, "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
+	return testcases.RailsFixture(t, []string{"activesupport", "activejob"}, bytes.NewReader(input), "-e", `
 require "active_job"
 require "active_job/arguments"
 require "globalid"
 require "json"
 GlobalID.app="test"
 `+script)
-	cmd.Stdin = bytes.NewReader(input)
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatal(err, string(out))
-	}
-	return out
 }
 
 // Compare reference semantics after a JSON boundary. The applications use

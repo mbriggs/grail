@@ -1,0 +1,3 @@
+before=prefix[beforeinsideafter]suffix
+before,inside=prefix[beforeinsideafter]suffix
+before,inside,after=prefix[beforeinsideafter]suffix

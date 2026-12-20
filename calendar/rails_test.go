@@ -3,7 +3,6 @@ package calendar
 import (
 	"bytes"
 	"encoding/json"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -12,20 +11,13 @@ import (
 
 func railsResults(t *testing.T, input []byte, script string) []byte {
 	t.Helper()
-	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
-	cmd := testcases.Ruby(t.Context(), "-I"+filepath.Join(root, "activesupport/lib"), "-I"+filepath.Join(root, "activejob/lib"), "-e", `
+	return testcases.RailsFixture(t, []string{"activesupport", "activejob"}, bytes.NewReader(input), "-e", `
 require "active_job"
 require "active_job/arguments"
 require "globalid"
 require "active_support/time"
 require "json"
 `+script)
-	cmd.Stdin = bytes.NewReader(input)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatal(err, string(output))
-	}
-	return output
 }
 
 // Compare both Duration#since and TimeWithZone#+ after the corresponding
@@ -55,6 +47,14 @@ func TestRailsDurations(t *testing.T) {
 		{"America/Toronto", "2048-12-31T01:30:00-05:00"},
 		{"America/Toronto", "2051-01-06T01:30:00-05:00"},
 		{"Australia/Sydney", "2040-12-07T02:30:00+11:00"},
+		{"Pacific/Auckland", "2025-04-06T02:30:00+13:00"},
+		{"Pacific/Auckland", "2025-04-06T02:30:00+12:00"},
+		{"Pacific/Auckland", "2025-09-27T02:30:00+12:00"},
+		{"America/New_York", "2025-11-02T01:30:00-04:00"},
+		{"America/New_York", "2025-11-02T01:30:00-05:00"},
+		{"America/Sao_Paulo", "2018-11-03T00:30:00-03:00"},
+		{"UTC", "2000-02-29T00:00:00Z"},
+		{"UTC", "2100-02-28T00:00:00Z"},
 	} {
 		for _, d := range []Duration{
 			{}, Months(2), Months(-2), Months(4), Days(60), Years(1), Years(-1).Add(Months(1)), Months(1), Months(-1), Months(1).Add(Days(1)), Days(1).Add(Months(1)), Months(1).Add(Days(1)).Add(Months(1)), Weeks(1), Days(1), Days(-1), Days(1).Add(Hours(2)), Hours(2).Add(Days(1)), Days(1).Add(Hours(-24)), Hours(24), Minutes(-90), Elapsed(2 * time.Second), Weeks(1).Add(Days(-6)).Add(Minutes(37)),

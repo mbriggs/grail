@@ -34,9 +34,12 @@ func TestVerificationInventory(t *testing.T) {
 	}
 	checkCampfireCutover(t, "campfire.txt", 68, required)
 	declared := make(map[string]bool)
+	live := requirements{required: make(map[testKey]bool)}
+	live.requireReferences(true)
 
 	for _, pkg := range standard.list(t) {
 		checkExampleImports(t, pkg)
+		checkRecordedComparisons(t, pkg, req, live)
 		if pkg.ImportPath == "github.com/mbriggs/grail/mailer" {
 			checkMailImports(t, pkg.Deps)
 		}
@@ -59,6 +62,33 @@ func TestVerificationInventory(t *testing.T) {
 	for name := range declared {
 		if !required[name] {
 			t.Errorf("unregistered test %s%s", modulePrefix, name)
+		}
+	}
+}
+
+// Each recorded Rails result backs a mandatory Go test and a live
+// comparison. Losing either could leave an old recording unchallenged.
+func checkRecordedComparisons(t *testing.T, pkg listedPackage, standalone, live requirements) {
+	t.Helper()
+	dir := filepath.Join(pkg.Dir, "testdata", "rails")
+	entries, err := os.ReadDir(dir)
+	if os.IsNotExist(err) {
+		return
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		test, ok := strings.CutSuffix(entry.Name(), ".out")
+		if !ok {
+			continue
+		}
+		key := testKey{pkg.ImportPath, test}
+		if !standalone.required[key] || !live.references[referenceUse{key, "GRAIL_RAILS_ROOT"}] {
+			t.Errorf("%s has a recording but is missing from required.txt or references.txt", localName(key))
 		}
 	}
 }
