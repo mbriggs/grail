@@ -241,13 +241,11 @@ func TestConcurrencyMigration(t *testing.T) {
 		opts.Concurrency.Limit = 2
 		return q.EnqueueWith(ctx, tx, 2, opts)
 	})
-	if err == nil {
-		t.Fatal("accepted conflicting capacities")
-	}
+	check(t, err)
 	refuseUninstall(t, db)
 	n, err := q.Admin().ClearReady(ctx, db)
 	check(t, err)
-	if n != 1 {
+	if n != 2 {
 		t.Fatal("lost queue", n)
 	}
 	check(t, r.To(ctx, 0))

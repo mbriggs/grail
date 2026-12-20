@@ -328,7 +328,7 @@ func batchTime(ms *int64) *time.Time {
 
 // ClearBatches removes successful history. Callback payloads are independent.
 func ClearBatches(ctx context.Context, db sqlite.Execer, before time.Time, size int) (int64, error) {
-	if size <= 0 {
+	if before.IsZero() || size <= 0 {
 		return 0, engine.ErrSchedule
 	}
 	res, err := db.ExecContext(ctx, "DELETE FROM grail_jobs_batches WHERE id IN (SELECT id FROM grail_jobs_batches WHERE failed=0 AND finished_at<? ORDER BY finished_at,id LIMIT ?)", before.UnixMilli(), size)

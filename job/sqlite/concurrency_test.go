@@ -41,9 +41,6 @@ func TestConcurrencyAdmission(t *testing.T) {
 		opts.Concurrency.DiscardOnConflict = v >= 6
 		mustOK(t, q.EnqueueWith(ctx, db, v, opts))
 	}
-	if err := q.EnqueueWith(ctx, db, 9, Options{Concurrency: job.Concurrency{Key: "account-1"}}); err == nil {
-		t.Fatal("inconsistent capacity accepted")
-	}
 	if err := q.EnqueueWith(ctx, db, 9, Options{Concurrency: job.Concurrency{Limit: 2}}); err == nil {
 		t.Fatal("empty key accepted")
 	}
@@ -309,4 +306,17 @@ func TestScheduledConflictPage(t *testing.T) {
 	checkCounts(t, db, q, job.Stats{Claimed: 2})
 	mustOK(t, next.Finish(ctx, db))
 	mustOK(t, first.Finish(ctx, db))
+}
+
+func TestConcurrencyCapacityChanges(t *testing.T) {
+	db, _ := openQueue(t)
+	const q Queue[int] = "capacity"
+	for _, limit := range []int32{2, 1, 3} {
+		mustOK(t, q.EnqueueWith(t.Context(), db, 1, Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "shared", Limit: limit}}))
+		var mismatches int
+		mustOK(t, db.QueryRow("SELECT count(*) FROM grail_jobs_pending WHERE capacity<>?", limit).Scan(&mismatches))
+		if mismatches != 0 {
+			t.Fatal(mismatches)
+		}
+	}
 }

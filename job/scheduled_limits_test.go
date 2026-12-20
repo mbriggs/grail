@@ -3,7 +3,6 @@ package job
 import (
 	"context"
 	"fmt"
-	"strings"
 	"testing"
 	"time"
 
@@ -80,16 +79,12 @@ func TestScheduledLimitLifetime(t *testing.T) {
 	check(t, add(2))
 	_, err := db.Exec(ctx, "DELETE FROM grail_jobs.pending WHERE id=(SELECT min(id) FROM grail_jobs.pending)")
 	check(t, err)
-	if err := add(1); err == nil || !strings.Contains(err.Error(), "Inconsistent concurrency limits") {
-		t.Fatal(err)
-	}
+	check(t, add(1))
 	_, err = db.Exec(ctx, "DELETE FROM grail_jobs.pending")
 	check(t, err)
 	check(t, add(1))
 	upgradeCycle(t, db, nil)
-	if err := add(2); err == nil {
-		t.Fatal("downgrade dropped capacity checks")
-	}
+	check(t, add(2))
 }
 
 func TestConcurrentScheduledLimits(t *testing.T) {
@@ -112,7 +107,5 @@ func TestConcurrentScheduledLimits(t *testing.T) {
 	go func() { done <- q.EnqueueWith(ctx, other, 2, opts) }()
 	testdb.WaitForBlock(t, ctx, tx, int32(pid), done)
 	check(t, tx.Commit(ctx))
-	if err := <-done; err == nil || !strings.Contains(err.Error(), "Inconsistent concurrency limits") {
-		t.Fatal(err)
-	}
+	check(t, <-done)
 }

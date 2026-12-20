@@ -383,3 +383,9 @@ func TestBatchEventRollback(t *testing.T) {
 		checkCounts(t, db, name, job.Stats{Ready: 1})
 	}
 }
+
+func TestClearBatchesRequiresCutoff(t *testing.T) {
+	if _, err := ClearBatches(t.Context(), nil, time.Time{}, 1); err == nil {
+		t.Fatal("zero cutoff accepted")
+	}
+}

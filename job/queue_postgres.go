@@ -5,7 +5,9 @@ package job
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -60,6 +62,9 @@ func (q Queue[T]) EnqueueWith(ctx context.Context, tx pgx.Tx, value T, opts Opti
 }
 
 func (q Queue[T]) enqueue(ctx context.Context, tx pgx.Tx, value T, opts Options) error {
+	if err := validateQueueName(string(q)); err != nil {
+		return err
+	}
 	if opts.Batch != 0 {
 		return q.copyAll(ctx, tx, []T{value}, opts)
 	}
@@ -100,6 +105,9 @@ func (q Queue[T]) EnqueueAllWith(ctx context.Context, tx pgx.Tx, values []T, opt
 }
 
 func (q Queue[T]) copyAll(ctx context.Context, tx pgx.Tx, values []T, opts Options) error {
+	if err := validateQueueName(string(q)); err != nil {
+		return err
+	}
 	if len(values) == 0 {
 		return nil
 	}
@@ -147,6 +155,9 @@ func (q Queue[T]) copyAll(ctx context.Context, tx pgx.Tx, values []T, opts Optio
 // EnqueueBatch submits different schedules, priorities and concurrency keys
 // in one COPY. PostgreSQL admits all keys in a consistent lock order.
 func (q Queue[T]) EnqueueBatch(ctx context.Context, tx pgx.Tx, entries []Entry[T]) (err error) {
+	if err := validateQueueName(string(q)); err != nil {
+		return err
+	}
 	if len(entries) == 0 {
 		return nil
 	}
@@ -318,4 +329,11 @@ func (c Concurrency) columns(queue string) ([]any, error) {
 		return nil, err
 	}
 	return []any{c.digest(queue), c.Limit, waitInterval(c.Duration), c.DiscardOnConflict}, nil
+}
+
+func validateQueueName(name string) error {
+	if name == "" || strings.TrimSpace(name) != name || strings.ContainsAny(name, "*\x00") || !utf8.ValidString(name) {
+		return errors.New("job: invalid queue name")
+	}
+	return nil
 }
