@@ -9,6 +9,7 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/migrate"
 )
 
@@ -51,11 +53,11 @@ type pooledDB struct {
 
 type migrationPool struct {
 	tmplErr  error
-	meta     dbMeta
 	rawURL   string
 	key      string
 	tmplName string
 	sources  []fs.FS
+	meta     dbMeta
 	tmplOnce sync.Once
 	cloneMu  sync.Mutex
 }
@@ -126,7 +128,7 @@ func getAdminState(ctx context.Context, raw string) (*adminState, error) {
 		return nil, err
 	}
 	cfg.MaxConns = 6
-	p, err := pgxpool.NewWithConfig(context.Background(), cfg)
+	p, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -146,7 +148,11 @@ func getAdminState(ctx context.Context, raw string) (*adminState, error) {
 
 func (st *adminState) ensureSharedTables(ctx context.Context) error {
 	st.sharedOnce.Do(func() {
-		st.sharedError = initSharedTables(context.Background(), st.pool)
+		// A single test timing out must not poison initialization for all
+		// later users of this shared pool.
+		setup, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+		defer cancel()
+		st.sharedError = initSharedTables(setup, st.pool)
 	})
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -184,26 +190,39 @@ CREATE UNLOGGED TABLE IF NOT EXISTS grail_testdb_idle (
 CREATE INDEX IF NOT EXISTS grail_testdb_idle_key_idx ON grail_testdb_idle (key, id DESC);
 `
 
-func withAdvisoryLock(ctx context.Context, admin *pgxpool.Pool, lockKey string, fn func(*pgxpool.Conn) error) error {
+var errLockLost = errors.New("testdb: advisory lock lost before release")
+
+func withAdvisoryLock(ctx context.Context, admin *pgxpool.Pool, lockKey string, fn func(*pgxpool.Conn) error) (failure error) {
 	conn, err := admin.Acquire(ctx)
 	if err != nil {
 		return err
 	}
+	defer conn.Release()
 	if _, err := conn.Exec(ctx, "SELECT pg_advisory_lock(hashtextextended($1, 0))", lockKey); err != nil {
 		// A canceled read can hide a successful session-level lock.
-		_ = conn.Conn().Close(context.WithoutCancel(ctx))
-		conn.Release()
+		errtree.Append(&err, closeAdmin(ctx, conn.Conn()))
 		return err
 	}
 	defer func() {
-		unlockCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		unlockCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 		defer cancel()
-		if _, err := conn.Exec(unlockCtx, "SELECT pg_advisory_unlock(hashtextextended($1, 0))", lockKey); err != nil {
-			_ = conn.Conn().Close(unlockCtx)
+		var unlocked bool
+		unlockErr := conn.QueryRow(unlockCtx, "SELECT pg_advisory_unlock(hashtextextended($1, 0))", lockKey).Scan(&unlocked)
+		if unlockErr == nil && !unlocked {
+			unlockErr = errLockLost
 		}
-		conn.Release()
+		if unlockErr != nil {
+			errtree.Append(&failure, unlockErr)
+			errtree.Append(&failure, closeAdmin(ctx, conn.Conn()))
+		}
 	}()
 	return fn(conn)
+}
+
+func closeAdmin(ctx context.Context, conn *pgx.Conn) error {
+	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+	defer cancel()
+	return conn.Close(cleanup)
 }
 
 type queryRower interface {
@@ -249,9 +268,9 @@ func popIdleDB(ctx context.Context, q queryRower, base *url.URL, key string) (*p
 
 // Return only a successfully reset database to the shared pool. A reset
 // timeout must not consume the time available to discard the database.
-func releaseDB(t testing.TB, admin *pgxpool.Pool, key string, entry *pooledDB, clean bool) {
+func releaseDB(parent context.Context, t testing.TB, admin *pgxpool.Pool, key string, entry *pooledDB, clean bool) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 10*time.Second)
 	defer cancel()
 	if !clean {
 		if _, err := admin.Exec(ctx, "DROP DATABASE "+pgx.Identifier{entry.name}.Sanitize()+" WITH (FORCE)"); err != nil {
@@ -340,7 +359,11 @@ func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS, template st
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer admin.Close(context.Background())
+	defer func() {
+		if closeErr := closeAdmin(ctx, admin); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	adminConfig := admin.Config()
 	ident := pgx.Identifier{name}.Sanitize()
 	create := "CREATE DATABASE " + ident
@@ -351,14 +374,18 @@ func fresh(t testing.TB, raw string, base *url.URL, sources []fs.FS, template st
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		dropCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		dropCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
 		admin, err := pgx.ConnectConfig(dropCtx, adminConfig)
 		if err != nil {
 			t.Error(err)
 			return
 		}
-		defer admin.Close(dropCtx)
+		defer func() {
+			if closeErr := closeAdmin(dropCtx, admin); closeErr != nil {
+				t.Error(closeErr)
+			}
+		}()
 		if _, err := admin.Exec(dropCtx, "DROP DATABASE "+ident+" WITH (FORCE)"); err != nil {
 			t.Error(err)
 		}
@@ -406,9 +433,9 @@ func leaseEmpty(t testing.TB, raw string, base *url.URL) *pgxpool.Pool {
 		}
 	}
 	t.Cleanup(func() {
-		releaseCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		releaseCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
-		releaseDB(t, st.pool, "", entry, resetEmptyDatabase(releaseCtx, entry))
+		releaseDB(ctx, t, st.pool, "", entry, resetEmptyDatabase(releaseCtx, entry))
 	})
 	return openPool(t, entry.url, entry.name)
 }
@@ -422,12 +449,16 @@ func connectReset(ctx context.Context, dbURL string) (*pgx.Conn, error) {
 	return pgx.ConnectConfig(ctx, cfg)
 }
 
-func resetEmptyDatabase(ctx context.Context, entry *pooledDB) bool {
+func resetEmptyDatabase(ctx context.Context, entry *pooledDB) (clean bool) {
 	conn, err := connectReset(ctx, entry.url)
 	if err != nil {
 		return false
 	}
-	defer func() { _ = conn.Close(ctx) }()
+	defer func() {
+		if closeAdmin(ctx, conn) != nil {
+			clean = false
+		}
+	}()
 	if !terminateAndCheckSafe(ctx, conn) {
 		return false
 	}
@@ -435,20 +466,20 @@ func resetEmptyDatabase(ctx context.Context, entry *pooledDB) bool {
 	return err == nil
 }
 
-func terminateAndCheckSafe(ctx context.Context, conn *pgx.Conn) bool {
+func terminateAndCheckSafe(ctx context.Context, conn *pgx.Conn) (clean bool) {
 	var b pgx.Batch
 	b.Queue(terminateOthersSQL)
 	b.Queue(emptySafetySQL)
 	br := conn.SendBatch(ctx, &b)
-	defer br.Close()
+	defer func() {
+		if br.Close() != nil {
+			clean = false
+		}
+	}()
 	if err := checkTerminated(br.QueryRow()); err != nil {
 		return false
 	}
-	var clean bool
-	if err := br.QueryRow().Scan(&clean); err != nil || !clean {
-		return false
-	}
-	return br.Close() == nil
+	return br.QueryRow().Scan(&clean) == nil && clean
 }
 
 func checkTerminated(row pgx.Row) error {
@@ -506,9 +537,9 @@ func leaseMigrated(t testing.TB, raw string, base *url.URL, sources []fs.FS) *pg
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		resetCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 		defer cancel()
-		releaseDB(t, st.pool, mp.key, entry, mp.resetDatabase(ctx, entry))
+		releaseDB(ctx, t, st.pool, mp.key, entry, mp.resetDatabase(resetCtx, entry))
 	})
 	return openPool(t, entry.url, entry.name)
 }
@@ -519,12 +550,14 @@ func sourcesKey(sources []fs.FS) (string, error) {
 		if err := hashFS(h, fsys); err != nil {
 			return "", err
 		}
-		h.Write([]byte{0})
+		if _, err := h.Write([]byte{0}); err != nil {
+			return "", err
+		}
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func hashFS(h interface{ Write([]byte) (int, error) }, fsys fs.FS) error {
+func hashFS(h io.Writer, fsys fs.FS) error {
 	return fs.WalkDir(fsys, ".", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
@@ -533,10 +566,15 @@ func hashFS(h interface{ Write([]byte) (int, error) }, fsys fs.FS) error {
 		if err != nil {
 			return err
 		}
-		h.Write([]byte(path))
-		h.Write([]byte{0})
-		h.Write(data)
-		h.Write([]byte{0})
+		for _, part := range [][]byte{[]byte(path), {0}, data, {0}} {
+			n, writeErr := h.Write(part)
+			if writeErr != nil {
+				return writeErr
+			}
+			if n != len(part) {
+				return io.ErrShortWrite
+			}
+		}
 		return nil
 	})
 }
@@ -555,7 +593,10 @@ func getMigrationPool(raw, key string, sources []fs.FS) *migrationPool {
 
 func (mp *migrationPool) ensureTemplate(ctx context.Context, st *adminState, base *url.URL) error {
 	mp.tmplOnce.Do(func() {
-		mp.tmplErr = mp.buildOrLoadTemplate(st, base)
+		// The template belongs to every test using this migration set.
+		setup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+		defer cancel()
+		mp.tmplErr = mp.buildOrLoadTemplate(setup, st, base)
 	})
 	if ctx.Err() != nil {
 		return ctx.Err()
@@ -563,8 +604,7 @@ func (mp *migrationPool) ensureTemplate(ctx context.Context, st *adminState, bas
 	return mp.tmplErr
 }
 
-func (mp *migrationPool) buildOrLoadTemplate(st *adminState, base *url.URL) error {
-	ctx := context.Background()
+func (mp *migrationPool) buildOrLoadTemplate(ctx context.Context, st *adminState, base *url.URL) error {
 	return withAdvisoryLock(ctx, st.pool, "grail_tmpl:"+mp.key, func(conn *pgxpool.Conn) error {
 		var name string
 		var rawMeta []byte
@@ -611,7 +651,7 @@ func (mp *migrationPool) createTemplate(ctx context.Context, conn *pgxpool.Conn,
 	published := false
 	defer func() {
 		if !published {
-			drop, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			drop, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 			defer cancel()
 			_, cleanup := conn.Exec(drop, "DROP DATABASE "+ident+" WITH (FORCE)")
 			err = errors.Join(err, cleanup)
@@ -695,17 +735,12 @@ func (mp *migrationPool) resetDatabase(ctx context.Context, entry *pooledDB) boo
 		return mp.rebuildDatabase(ctx, conn, entry)
 	}
 	fp, dirtyTables, dirtySeqs, err := checkState(ctx, conn, entry.meta.checkSQL)
-	if err == nil && fp == entry.meta.Fingerprint {
-		ok := clearState(ctx, conn, &entry.meta, dirtyTables, dirtySeqs) == nil
-		_ = conn.Close(ctx)
-		return ok
+	if err == nil && fp != entry.meta.Fingerprint && cleanupAddedObjects(ctx, conn, entry.meta.MaxOID) {
+		err = conn.QueryRow(ctx, "SELECT "+fingerprintExpr).Scan(&fp)
 	}
-	if err == nil && cleanupAddedObjects(ctx, conn, entry.meta.MaxOID) {
-		if err := conn.QueryRow(ctx, "SELECT "+fingerprintExpr).Scan(&fp); err == nil && fp == entry.meta.Fingerprint {
-			ok := clearState(ctx, conn, &entry.meta, dirtyTables, dirtySeqs) == nil
-			_ = conn.Close(ctx)
-			return ok
-		}
+	if err == nil && fp == entry.meta.Fingerprint {
+		clean := clearState(ctx, conn, &entry.meta, dirtyTables, dirtySeqs) == nil
+		return closeAdmin(ctx, conn) == nil && clean
 	}
 	return mp.rebuildDatabase(ctx, conn, entry)
 }
@@ -719,7 +754,9 @@ func (mp *migrationPool) rebuildDatabase(ctx context.Context, conn *pgx.Conn, en
 		_ = conn.Close(ctx)
 		return false
 	}
-	_ = conn.Close(ctx)
+	if closeAdmin(ctx, conn) != nil {
+		return false
+	}
 
 	runner := migrate.Runner{URL: entry.url, Environment: "test", Sources: mp.sources}
 	if err := runner.Migrate(ctx); err != nil {
@@ -832,25 +869,30 @@ BEGIN
   END LOOP;
 END $$;`
 
-func checkState(ctx context.Context, conn *pgx.Conn, checkSQL string) (string, []bool, []bool, error) {
+func closeBatch(br pgx.BatchResults, failure *error) {
+	// pgx may return the same query error again when draining the batch.
+	if err := br.Close(); err != nil && !errors.Is(*failure, err) {
+		errtree.Append(failure, err)
+	}
+}
+
+func checkState(ctx context.Context, conn *pgx.Conn, checkSQL string) (fp string, dirtyTables, dirtySeqs []bool, failure error) {
 	var b pgx.Batch
 	b.Queue(terminateOthersSQL)
 	b.Queue(checkSQL)
 	br := conn.SendBatch(ctx, &b)
-	defer br.Close()
+	defer closeBatch(br, &failure)
 
 	if err := checkTerminated(br.QueryRow()); err != nil {
 		return "", nil, nil, err
 	}
-	var fp string
-	var dirtyTables, dirtySeqs []bool
 	if err := br.QueryRow().Scan(&fp, &dirtyTables, &dirtySeqs); err != nil {
 		return "", nil, nil, err
 	}
-	return fp, dirtyTables, dirtySeqs, br.Close()
+	return fp, dirtyTables, dirtySeqs, nil
 }
 
-func clearState(ctx context.Context, conn *pgx.Conn, meta *dbMeta, dirtyTables, dirtySeqs []bool) error {
+func clearState(ctx context.Context, conn *pgx.Conn, meta *dbMeta, dirtyTables, dirtySeqs []bool) (failure error) {
 	var b pgx.Batch
 	truncSet := make(map[string]bool)
 	var trunc []string
@@ -881,21 +923,21 @@ func clearState(ctx context.Context, conn *pgx.Conn, meta *dbMeta, dirtyTables, 
 		return nil
 	}
 	br := conn.SendBatch(ctx, &b)
-	defer br.Close()
+	defer closeBatch(br, &failure)
 	for range b.Len() {
 		if _, err := br.Exec(); err != nil {
 			return err
 		}
 	}
-	return br.Close()
+	return nil
 }
 
-func inspectDatabase(ctx context.Context, dbURL string) (dbMeta, error) {
+func inspectDatabase(ctx context.Context, dbURL string) (_ dbMeta, failure error) {
 	conn, err := connectReset(ctx, dbURL)
 	if err != nil {
 		return dbMeta{}, err
 	}
-	defer func() { _ = conn.Close(ctx) }()
+	defer func() { errtree.Append(&failure, closeAdmin(ctx, conn)) }()
 
 	tables, err := listUserTables(ctx, conn)
 	if err != nil {

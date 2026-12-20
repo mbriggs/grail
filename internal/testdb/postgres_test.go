@@ -3,6 +3,8 @@ package testdb
 import (
 	"context"
 	"crypto/rand"
+	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"testing"
@@ -10,8 +12,66 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testcases"
 )
+
+func TestAdvisoryCleanup(t *testing.T) {
+	db := Postgres(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	key := rand.Text()
+	err := withAdvisoryLock(ctx, db, key, func(*pgxpool.Conn) error {
+		cancel()
+		return ctx.Err()
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	// The canceled caller must not leave a session lock behind.
+	checkLock := func() {
+		t.Helper()
+		var held bool
+		if lockErr := db.QueryRow(t.Context(), `SELECT EXISTS (
+ SELECT FROM pg_locks WHERE locktype='advisory' AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+ AND granted)`).Scan(&held); lockErr != nil || held {
+			t.Fatal("advisory lock survived callback", held, lockErr)
+		}
+	}
+	checkLock()
+	work := errors.New("failed setup")
+	var owner *pgx.Conn
+	err = withAdvisoryLock(t.Context(), db, key, func(conn *pgxpool.Conn) error {
+		owner = conn.Conn()
+		if _, unlockErr := conn.Exec(t.Context(), "SELECT pg_advisory_unlock_all()"); unlockErr != nil {
+			return unlockErr
+		}
+		return work
+	})
+	if !errors.Is(err, work) || !errors.Is(err, errLockLost) || !owner.IsClosed() {
+		t.Fatalf("missing unlock was hidden or connection reused: %v", err)
+	}
+	checkLock()
+}
+
+type shortHash struct{ remaining int }
+
+func (h *shortHash) Write(data []byte) (int, error) {
+	if h.remaining == 0 {
+		return len(data) - 1, nil
+	}
+	h.remaining--
+	return len(data), nil
+}
+
+func TestMigrationKeyWrites(t *testing.T) {
+	tree := fstest.MapFS{"1.sql": {Data: []byte("SELECT 1")}}
+	for index := range 4 {
+		if err := hashFS(&shortHash{index}, tree); !errors.Is(err, io.ErrShortWrite) {
+			t.Fatalf("short write %d produced a partial migration key: %v", index, err)
+		}
+	}
+}
 
 func TestClosePools(t *testing.T) {
 	raw := os.Getenv("GRAIL_TEST_URL")
@@ -486,7 +546,7 @@ func TestDiscardFailedDatabases(t *testing.T) {
 			db := Postgres(t, sources...)
 			name = db.Config().ConnConfig.Database
 			names = append(names, name)
-			if _, err := db.Exec(ctx, "ALTER DATABASE "+pgx.Identifier{name}.Sanitize()+" SET work_mem='8MB'"); err != nil {
+			if _, err := db.Exec(t.Context(), "ALTER DATABASE "+pgx.Identifier{name}.Sanitize()+" SET work_mem='8MB'"); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -509,7 +569,7 @@ func TestDiscardFailedDatabases(t *testing.T) {
 	name := "grail_tmpl_" + key[:16]
 	names = append(names, name)
 	mp := migrationPool{sources: bad, key: key}
-	if err := mp.buildOrLoadTemplate(st, base); err == nil {
+	if err := mp.buildOrLoadTemplate(ctx, st, base); err == nil {
 		t.Fatal("accepted bad migration")
 	}
 	checkDropped(t, name)
