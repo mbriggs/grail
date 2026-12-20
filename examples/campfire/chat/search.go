@@ -82,28 +82,18 @@ func ReindexMessages(ctx context.Context, db *sql.DB) error {
 
 func reindexPage(ctx context.Context, tx *sqlite.Tx, after int64) (int64, error) {
 	const size = 100
-	type entry struct {
-		id             int64
-		body, filename string
-	}
-	page, err := sqlite.Collect(ctx, tx, `SELECT m.id,m.body,coalesce(f.filename,'')
- FROM messages m LEFT JOIN message_files f ON f.message_id=m.id
- WHERE m.id>? ORDER BY m.id LIMIT ?`, []any{after, size}, func(row sqlite.Row) (entry, error) {
-		var e entry
-		err := row.Scan(&e.id, &e.body, &e.filename)
-		return e, err
-	})
+	page, err := ReindexPage(ctx, tx, after, size)
 	if err != nil || len(page) == 0 {
 		return 0, err
 	}
 	sources := make([]string, len(page))
 	for i, e := range page {
-		sources[i] = e.body
+		sources[i] = e.Body
 	}
 	a := attachments{previews: previews{}}
 	docs, err := a.scan(ctx, tx, sources)
 	if bad, ok := errors.AsType[*richtext.ScanError](err); ok {
-		return 0, fmt.Errorf("reindex message %d: %w", page[bad.Index].id, bad.Err)
+		return 0, fmt.Errorf("reindex message %d: %w", page[bad.Index].ID, bad.Err)
 	}
 	if err != nil {
 		return 0, err
@@ -113,13 +103,13 @@ func reindexPage(ctx context.Context, tx *sqlite.Tx, after int64) (int64, error)
 		// Keep attachment boundaries without persisting a revocable label.
 		plain, err := docs[i].Display(nil, "@")
 		if err != nil {
-			return 0, fmt.Errorf("reindex message %d: %w", e.id, err)
+			return 0, fmt.Errorf("reindex message %d: %w", e.ID, err)
 		}
-		args = append(args, e.id, plainTextBody(plain.Text, e.filename))
+		args = append(args, e.ID, plainTextBody(plain.Text, e.Filename))
 	}
 	_, err = tx.ExecContext(ctx, writeIndex+strings.Repeat(",(?,?)", len(page)-1), args...)
 	if len(page) < size {
 		return 0, err
 	}
-	return page[len(page)-1].id, err
+	return page[len(page)-1].ID, err
 }

@@ -7,6 +7,68 @@ compares generated Go source. Changes to defaults, indexes and keys can
 change that source. Schema differences that emit identical Go pass.
 For custom tooling see [schema inspection](../schema/README.md).
 
+## Generate typed SQL queries
+
+Put `queries.sql` beside the configured records output, then run
+`bin/grail db:generate` against the migrated database. Grail prepares
+each statement and emits functions in the same Go file as the records.
+Commit the SQL and the generated file. Run `bin/grail db:generate --check`
+in CI to prepare the SQL again and detect stale output, including queries
+you removed.
+
+For example, [Campfire](../examples/campfire/chat/queries.sql) uses SQLite
+to read a page for search indexing.
+
+```sql
+-- name: ReindexPage :many
+-- params: after int64, size int
+-- result: id int64, body string, filename string
+SELECT m.id, m.body, coalesce(f.filename, '') AS filename
+FROM messages m LEFT JOIN message_files f ON f.message_id = m.id
+WHERE m.id > :after ORDER BY m.id LIMIT :size;
+```
+
+Call `page, err := ReindexPage(ctx, tx, after, 100)`. Each
+`ReindexPageRow` has ID, Body and Filename fields. Pass a pool,
+connection or transaction directly. Generated reads use `sqlite.DB` or
+`record.DB` and scan by position. Commands use the engine's `Execer`.
+
+Start each statement with a separate `-- name:` line, an exported Go
+name and one of these modes. Put optional parameter and result lines
+immediately below it. Give computed columns stable aliases and select
+columns in the order you want them in the result.
+
+| Mode | Return values |
+| --- | --- |
+| `:one` | First value and error. No match gives `sql.ErrNoRows` or `pgx.ErrNoRows`. |
+| `:many` | Slice and error. No matches give an empty slice. |
+| `:exec` | Error only. |
+| `:execrows` | Affected row count as `int64` and error. |
+
+Use a row mode for writes with `RETURNING`. One column produces a scalar.
+Multiple columns produce a struct named after the function with a
+`Row` suffix. Treat these as projections. Use record operations when
+you need revision tracking or lifecycle hooks.
+
+- SQLite uses `:name` bindings. Declare each parameter once with a Go
+  type. The declaration controls argument order. SQL can reuse bindings.
+- PostgreSQL uses `$1`, `$2` and so on. List parameter names in that
+  order. Grail infers types from PostgreSQL. See
+  [Stockroom](../examples/store/inventory/queries.sql) for an example.
+- Result types default to pointers because a join can introduce NULL
+  even for a required column. Use `-- result: id int64` to assert a
+  non-null ID. Use `*int64` for a nullable integer. You can list only
+  the fields that need declarations.
+- Grail checks declared Go types against known database types. SQLite
+  expressions such as `count(*)` often have no declared type. Give them
+  an alias and an explicit type. These declarations and non-null
+  assertions are checked when scanning actual rows. Test the NULL cases.
+
+The Go compiler checks callers against generated signatures. The
+generation step checks SQL against the database. It cannot establish
+uniqueness, authorization or the values an expression will return.
+Keep dynamic scopes in arel when the query changes with user input.
+
 ## Choose the domain packages
 
 Without configuration the CLI generates `domain/records.gen.go`. Stockroom sets [grail.json](../examples/store/grail.json) to place records alongside its inventory behavior. The scaffold reads the same configuration. Files in `web/` own HTTP handlers, templates and routes.

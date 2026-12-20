@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/examples/store/web"
+	"github.com/mbriggs/grail/internal/querydescribe"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
@@ -46,6 +47,17 @@ var (
 	storeRecordsCheckErr  error
 )
 
+func storeSource(ctx context.Context, db *pgx.Conn, tables []schema.Table) ([]byte, error) {
+	text, err := os.ReadFile("inventory/queries.sql")
+	if err != nil {
+		return nil, err
+	}
+	return recordgen.PostgreSQL.SourceWithQueries("inventory", tables, recordgen.QueryFile{
+		Text:     string(text),
+		Describe: func(sql string) (recordgen.Description, error) { return querydescribe.Postgres(ctx, db, sql) },
+	})
+}
+
 func storeDB(t *testing.T) *pgx.Conn {
 	t.Helper()
 	ctx := t.Context()
@@ -60,7 +72,7 @@ func storeDB(t *testing.T) *pgx.Conn {
 			storeRecordsCheckErr = err
 			return
 		}
-		want, err := recordgen.Source("inventory", tables)
+		want, err := storeSource(ctx, db, tables)
 		if err != nil {
 			storeRecordsCheckErr = err
 			return
@@ -916,7 +928,7 @@ func TestSchemaSnapshotRoundTrip(t *testing.T) {
 	defer conn.Release()
 	tables, err := schema.Inspect(ctx, conn.Conn(), "public")
 	check(t, err)
-	want, err := recordgen.Source("inventory", tables)
+	want, err := storeSource(ctx, conn.Conn(), tables)
 	check(t, err)
 	got, err := os.ReadFile("inventory/records.gen.go")
 	check(t, err)

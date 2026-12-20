@@ -3,6 +3,7 @@ package chat
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
@@ -2823,4 +2824,19 @@ func (a childAssociation[P, T]) For(owner P) childRows[T] { return a.ForPtr(&own
 func (a childAssociation[P, T]) ForPtr(owner *P) childRows[T] {
 	q := a.Association.ForPtr(owner)
 	return childRows[T]{q, a.store.ForOwner(q.Query(), a.plan)}
+}
+
+type ReindexPageRow struct {
+	ID       int64
+	Body     string
+	Filename string
+}
+
+func ReindexPage(ctx context.Context, db sqlite.DB, after int64, size int) ([]ReindexPageRow, error) {
+	const querySQL = "SELECT m.id, m.body, coalesce(f.filename, '') AS filename\nFROM messages m LEFT JOIN message_files f ON f.message_id = m.id\nWHERE m.id > :after ORDER BY m.id LIMIT :size;"
+	return sqlite.Collect(ctx, db, querySQL, []any{sql.Named("after", after), sql.Named("size", size)}, func(row sqlite.Row) (ReindexPageRow, error) {
+		var result ReindexPageRow
+		err := row.Scan(&result.ID, &result.Body, &result.Filename)
+		return result, err
+	})
 }

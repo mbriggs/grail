@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/querydescribe"
 	"github.com/mbriggs/grail/recordgen"
 	"github.com/mbriggs/grail/schema"
 	"github.com/mbriggs/grail/schema/sqlite"
@@ -44,11 +45,16 @@ func outputSchema(tables []schema.Table) error {
 }
 
 func (c cli) records(ctx context.Context, raw string, check bool) error {
-	tables, err := inspect(ctx, raw, "public")
+	conn, err := pgx.Connect(ctx, raw)
 	if err != nil {
 		return err
 	}
-	return c.generateRecords(recordgen.PostgreSQL, tables, check)
+	defer conn.Close(context.Background())
+	tables, err := schema.Inspect(ctx, conn, "public")
+	if err != nil {
+		return err
+	}
+	return c.generateRecords(recordgen.PostgreSQL, tables, check, func(q string) (recordgen.Description, error) { return querydescribe.Postgres(ctx, conn, q) })
 }
 
 func (c cli) sqliteRecords(ctx context.Context, path, op string, check bool) error {
@@ -59,10 +65,10 @@ func (c cli) sqliteRecords(ctx context.Context, path, op string, check bool) err
 	if op == "db:inspect" {
 		return outputSchema(tables)
 	}
-	return c.generateRecords(recordgen.SQLite, tables, check)
+	return c.generateRecords(recordgen.SQLite, tables, check, func(q string) (recordgen.Description, error) { return querydescribe.SQLite(path, q) })
 }
 
-func (c cli) generateRecords(engine recordgen.Target, tables []schema.Table, check bool) error {
+func (c cli) generateRecords(engine recordgen.Target, tables []schema.Table, check bool, describe func(string) (recordgen.Description, error)) error {
 	cfg, err := c.readPackages()
 	if err != nil {
 		return err
@@ -89,7 +95,12 @@ func (c cli) generateRecords(engine recordgen.Target, tables []schema.Table, che
 	// Validate every destination and render every package before replacing any files.
 	pending := make([][]byte, len(groups))
 	for i, target := range cfg.Records {
-		data, err := engine.Source(target.Package, groups[i], target.Through...)
+		queryPath := filepath.Join(filepath.Dir(target.Output), "queries.sql")
+		sql, err := os.ReadFile(c.path(queryPath))
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		data, err := engine.SourceWithQueries(target.Package, groups[i], recordgen.QueryFile{Text: string(sql), Describe: describe}, target.Through...)
 		if err != nil {
 			return fmt.Errorf("%s: %w", target.Output, err)
 		}
@@ -108,6 +119,9 @@ func (c cli) generateRecords(engine recordgen.Target, tables []schema.Table, che
 			return err
 		}
 		if check {
+			if len(sql) > 0 {
+				return fmt.Errorf("%s is missing or stale for the schema and %s; run grail db:generate", target.Output, queryPath)
+			}
 			return fmt.Errorf("%s is missing or stale; run grail db:generate", target.Output)
 		}
 		pending[i] = data

@@ -216,6 +216,11 @@ func Source(pkg string, tables []schema.Table, paths ...Through) ([]byte, error)
 }
 
 func (target Target) Source(pkg string, tables []schema.Table, paths ...Through) ([]byte, error) {
+	return target.SourceWithQueries(pkg, tables, QueryFile{}, paths...)
+}
+
+// SourceWithQueries validates named SQL against the same database as the records.
+func (target Target) SourceWithQueries(pkg string, tables []schema.Table, file QueryFile, paths ...Through) ([]byte, error) {
 	if !token.IsIdentifier(pkg) || pkg == "_" {
 		return nil, fmt.Errorf("invalid package name %q", pkg)
 	}
@@ -282,6 +287,9 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 		g.body.WriteString(g.helpers[name])
 	}
 	if err := g.registerTypes(extra, extensions); err != nil {
+		return nil, err
+	}
+	if err := g.typedQueries(target, file); err != nil {
 		return nil, err
 	}
 	var src strings.Builder

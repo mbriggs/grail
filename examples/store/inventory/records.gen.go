@@ -4,6 +4,7 @@ package inventory
 import (
 	"context"
 	"errors"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
@@ -423,4 +424,24 @@ func (a childAssociation[P, T]) For(owner P) childRows[T] { return a.ForPtr(&own
 func (a childAssociation[P, T]) ForPtr(owner *P) childRows[T] {
 	q := a.Association.ForPtr(owner)
 	return childRows[T]{q, a.store.ForOwner(q.Query(), a.plan)}
+}
+
+type ListProductSummariesRow struct {
+	ID              int64
+	Name            string
+	InventoryCount  int32
+	SubscriberCount int64
+}
+
+func ListProductSummaries(ctx context.Context, db record.DB, pattern string) ([]ListProductSummariesRow, error) {
+	const querySQL = "SELECT p.id, p.name, p.inventory_count, count(s.id) AS subscriber_count\nFROM products p LEFT JOIN subscribers s ON s.product_id = p.id\nWHERE p.name ILIKE $1\nGROUP BY p.id\nORDER BY p.name, p.id;"
+	rows, err := db.Query(ctx, querySQL, pattern)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ListProductSummariesRow, error) {
+		var result ListProductSummariesRow
+		err := row.Scan(&result.ID, &result.Name, &result.InventoryCount, &result.SubscriberCount)
+		return result, err
+	})
 }
