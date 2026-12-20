@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Each replacement must match once. A compile failure, skip or unrelated failure
 # is never evidence that the regression was detected.
 CASES = [
+    ("job/admin_postgres.go", "TestDispatchShutdown", "errtree.Only(err, context.Canceled)", "(errtree.Only(err, context.Canceled) || errors.Is(err, context.Canceled))", "events [], want [dispatch_scheduled]"),
     ("cache/sqlite.go", "TestSQLiteBatchCleanup", "errtree.Append(&failure, stmt.Close())", "errtree.Append(new(error), stmt.Close())", "statement cleanup was lost"),
     ("internal/errtree/cleanup.go", "TestCleanupCauses", "errors.Join(*result, cleanup)", "errors.Join(*result, nil)", "cleanup hid an independent cause"),
     ("internal/sqlrow/rollback.go", "TestRollbackReply", "OpErr: *result,", "OpErr: nil,", "lost rollback isolation"),

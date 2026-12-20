@@ -82,34 +82,40 @@ func TestDispatcherServices(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
 	defer cancel()
 	const q Queue[int] = "reports"
-	batch := make([]Entry[int], 15)
+	const pageSize, jobs = 2, 16
+	batch := make([]Entry[int], jobs)
 	for i := range batch {
 		batch[i] = Entry[int]{Value: i, Options: Options{At: time.Now().Add(time.Hour), Concurrency: Concurrency{Key: fmt.Sprint(i)}}}
 	}
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueBatch(ctx, tx, batch) }))
 	_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 	check(t, err)
-	d := Dispatcher{BatchSize: 2, Interval: time.Hour, DisableBatchMaintenance: true}
+	d := Dispatcher{BatchSize: pageSize, Interval: time.Hour, DisableBatchMaintenance: true}
 	other := d
 	other.DisableBatchMaintenance = false
 	other.DisableConcurrencyMaintenance = true
 	var admitted, blocks, batches, starts, exits atomic.Int64
-	observed := WithObserver(ctx, func(_ context.Context, e Event) {
-		switch e.Kind {
-		case DispatchScheduled:
-			if e.Err != nil || e.Count != 2 || e.Affected > 2 || e.ProcessID == 0 {
+	observed := WithObserver(ctx, func(service context.Context, e Event) {
+		if e.Kind == DispatchScheduled {
+			if e.Err != nil || e.Count != pageSize || e.Affected != pageSize || e.ProcessID == 0 {
 				t.Error(e)
 			}
-			admitted.Add(e.Affected)
-		case ReleaseManyBlocked:
+			// Hold each dispatcher after its last committed page. Both must
+			// participate, and shutdown cannot race a new idle transaction.
+			if admitted.Add(e.Affected) >= jobs-pageSize {
+				<-service.Done()
+			}
+		}
+		if e.Kind == ReleaseManyBlocked {
 			blocks.Add(1)
-		case SweepStalledBatches:
+		}
+		if e.Kind == SweepStalledBatches {
 			batches.Add(1)
 		}
 	})
 	hook := func(n *atomic.Int64) ProcessHook {
 		return func(_ context.Context, p ProcessInfo) error {
-			if p.Kind != "dispatcher" || p.ID == 0 || p.Concurrency != 1 || p.BatchSize != 2 {
+			if p.Kind != "dispatcher" || p.ID == 0 || p.Concurrency != 1 || p.BatchSize != pageSize {
 				t.Error(p)
 			}
 			n.Add(1)
@@ -121,7 +127,7 @@ func TestDispatcherServices(t *testing.T) {
 	done := make(chan error, 1)
 	go func() { done <- (Supervisor{}).Run(observed, db, d.Process("one"), other.Process("two")) }()
 	rows := waitProcesses(t, db, func(rows []ProcessStatus) bool {
-		return len(rows) == 2 && admitted.Load() == 15 && blocks.Load() > 0 && batches.Load() > 0
+		return len(rows) == 2 && admitted.Load() == jobs && blocks.Load() > 0 && batches.Load() > 0
 	})
 	for i, settings := range []DispatcherStatus{d.settings(), other.settings()} {
 		if rows[i].Kind != "dispatcher" || rows[i].Dispatcher == nil || *rows[i].Dispatcher != settings {
@@ -135,7 +141,7 @@ func TestDispatcherServices(t *testing.T) {
 	}
 	stats, err := q.Admin().Stats(t.Context(), db)
 	check(t, err)
-	if stats.Ready != 15 || stats.Scheduled != 0 {
+	if stats.Ready != jobs || stats.Scheduled != 0 {
 		t.Fatal(stats)
 	}
 }
@@ -289,16 +295,14 @@ func TestDispatcherMaintenanceDoesNotBlockAdmission(t *testing.T) {
 	finished := make(chan struct{})
 	admitted := make(chan struct{})
 	observed := WithObserver(ctx, func(ctx context.Context, e Event) {
-		switch e.Kind {
-		case SweepStalledBatches:
+		if e.Kind == SweepStalledBatches {
 			// Keep the maintenance goroutine occupied until the service is stopped.
 			close(started)
 			<-ctx.Done()
 			close(finished)
-		case DispatchScheduled:
-			if e.Affected == 1 {
-				close(admitted)
-			}
+		}
+		if e.Kind == DispatchScheduled && e.Affected == 1 {
+			close(admitted)
 		}
 	})
 	d := Dispatcher{Interval: time.Millisecond, DisableConcurrencyMaintenance: true}

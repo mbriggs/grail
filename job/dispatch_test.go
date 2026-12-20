@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestDispatchBounds(t *testing.T) {
@@ -249,6 +250,39 @@ func TestDispatchMigration(t *testing.T) {
 	check(t, err)
 	if stats.Claimed != 1 || stats.Blocked != 1 {
 		t.Fatal(stats)
+	}
+}
+
+type failedDispatchRow struct{ failure error }
+
+func (r failedDispatchRow) QueryRow(context.Context, string, ...any) pgx.Row { return r }
+func (r failedDispatchRow) Scan(...any) error                                { return r.failure }
+
+func TestDispatchShutdown(t *testing.T) {
+	t.Parallel()
+	cleanup := errors.New("dispatch cleanup")
+	idle := fmt.Errorf("poll: %w", context.Canceled)
+	for _, failure := range []error{
+		idle,
+		errors.Join(context.Canceled, cleanup),
+		&record.RollbackError{OpErr: context.Canceled, RollbackErr: cleanup},
+		&record.RollbackError{OpErr: cleanup, RollbackErr: context.Canceled},
+	} {
+		observed, events := captureEvents(t)
+		ctx, cancel := context.WithCancel(observed)
+		cancel()
+		n, err := (Dispatcher{}).DispatchNext(ctx, failedDispatchRow{failure})
+		if n != 0 || !errors.Is(err, failure) {
+			t.Fatalf("dispatch returned %d, %v for %v", n, err, failure)
+		}
+		if errors.Is(failure, idle) {
+			checkKinds(t, *events)
+			continue
+		}
+		checkKinds(t, *events, DispatchScheduled)
+		if event := (*events)[0]; event.Affected != 0 || !errors.Is(event.Err, failure) {
+			t.Fatalf("lost dispatch failure %v in %+v", failure, event)
+		}
 	}
 }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -139,9 +140,9 @@ func dispatchPage(ctx context.Context, db queryRow, q Admin, size int, query str
 	err := promotionQuery(ctx, db, func(db queryRow) error {
 		return db.QueryRow(ctx, query, args...).Scan(&n)
 	})
-	// An idle service poll can be canceled by normal shutdown. Preserve
-	// cancellation for the caller without reporting a failed dispatch.
-	if n == 0 && (err == nil || errors.Is(err, context.Canceled) && ctx.Err() == context.Canceled) {
+	// An idle service poll can be canceled by normal shutdown. A separate
+	// cleanup or rollback failure must still reach the observer.
+	if n == 0 && (err == nil || errtree.Only(err, context.Canceled) && errors.Is(ctx.Err(), context.Canceled)) {
 		return 0, err
 	}
 	// The count may have been scanned before a deferred constraint failed.
