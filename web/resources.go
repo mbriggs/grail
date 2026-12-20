@@ -17,11 +17,16 @@ import (
 // Before filters have run. Missing or invalid IDs return the same error
 // as ID without calling the action. The result can also feed Page.
 func WithID[P controller, D any](action func(P, context.Context, int64) (D, error)) func(P, context.Context) (D, error) {
-	if action == nil {
-		panic("web: nil action in WithID")
+	return WithPathID("id", action)
+}
+
+// WithPathID passes a named positive path ID to an action after filters run.
+func WithPathID[P controller, D any](name string, action func(P, context.Context, int64) (D, error)) func(P, context.Context) (D, error) {
+	if name == "" || action == nil {
+		panic("web: WithPathID requires a path name and action")
 	}
 	return func(c P, ctx context.Context) (D, error) {
-		id, err := ID(c.currentRequest())
+		id, err := PathID(c.currentRequest(), name)
 		if err != nil {
 			var zero D
 			return zero, err

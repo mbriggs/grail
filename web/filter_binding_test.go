@@ -190,7 +190,7 @@ func TestFilterBypass(t *testing.T) {
 			m.Custom = map[string]func(*catalogActions, context.Context) (Response, error){"Index": m.Show}
 			BindActions(catalogActions{}, m)
 		},
-		"wrappers": func() { BindActions(catalogActions{}, methods, wrap, wrap) },
+		"wrappers": func() { BindActions(catalogActions{}, methods, wrap, nil) },
 		"pointer":  func() { type broken struct{ *SessionBase }; BindActions(broken{}, Methods[*broken]{}) },
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -150,3 +150,31 @@ func TestWithIDNil(t *testing.T) {
 	}()
 	WithID[*memberActions, Response](nil)
 }
+
+func TestNamedMemberMiddleware(t *testing.T) {
+	var trace []string
+	wrap := func(label string) func(http.HandlerFunc) http.HandlerFunc {
+		return func(next http.HandlerFunc) http.HandlerFunc {
+			return func(w http.ResponseWriter, r *http.Request) {
+				trace = append(trace, label)
+				next(w, r)
+				trace = append(trace, "/"+label)
+			}
+		}
+	}
+	actions := BindActions(productActions{}, Methods[*productActions]{Show: WithPathID("room", (*productActions).read)}, wrap("outer"), wrap("inner"))
+	for _, tc := range []struct {
+		room   string
+		status int
+	}{{"42", 200}, {"0", 404}, {"", 404}} {
+		trace = nil
+		r := httptest.NewRequestWithContext(t.Context(), "GET", "/?room=3", nil)
+		r.SetPathValue("id", "9")
+		r.SetPathValue("room", tc.room)
+		w := httptest.NewRecorder()
+		actions.Show(w, r)
+		if w.Code != tc.status || tc.status == 200 && w.Body.String() != "42" || !slices.Equal(trace, []string{"outer", "inner", "/inner", "/outer"}) {
+			t.Fatal(w.Code, w.Body.String(), trace)
+		}
+	}
+}

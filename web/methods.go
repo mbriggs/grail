@@ -18,14 +18,16 @@ type Methods[P any] struct {
 }
 
 // BindActions prepares a controller's filters once for all its actions.
-// Invalid declarations panic at registration. The optional HTTP wrapper
-// runs before dispatch, for example to negotiate the response format.
+// Invalid declarations panic at registration. HTTP wrappers run in the
+// order supplied, before controller filters and action dispatch.
 func BindActions[C any, P controllerPointer[C]](base C, methods Methods[P], wrap ...func(http.HandlerFunc) http.HandlerFunc) Actions {
 	if err := checkController[C](); err != nil {
 		panic(err)
 	}
-	if len(wrap) > 1 {
-		panic("web: expected one action wrapper")
+	for _, middleware := range wrap {
+		if middleware == nil {
+			panic("web: nil action wrapper")
+		}
 	}
 	var actions Actions
 	standard := []struct {
@@ -60,8 +62,11 @@ func BindActions[C any, P controllerPointer[C]](base C, methods Methods[P], wrap
 	}
 	bind := func(name string, fn controllerAction[P]) http.HandlerFunc {
 		h := handler(base, bindFiltered(chains, name, fn))
-		if len(wrap) > 0 {
-			return wrap[0](h)
+		for _, middleware := range slices.Backward(wrap) {
+			h = middleware(h)
+			if h == nil {
+				panic("web: action wrapper returned nil")
+			}
 		}
 		return h
 	}
