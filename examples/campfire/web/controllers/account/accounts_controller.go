@@ -121,7 +121,7 @@ func (c *AccountsController) Update(ctx context.Context) (web.Response, error) {
 	}
 	edit, err := web.Permitted(c.Request, accountFields)
 	if err != nil {
-		return web.Head(400), nil
+		return controllers.InvalidInput(err)
 	}
 	if edit.VerifyEmailAddresses != nil && !c.mailEnabled {
 		return web.Head(404), nil

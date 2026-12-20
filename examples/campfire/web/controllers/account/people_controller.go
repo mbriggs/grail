@@ -65,7 +65,7 @@ var roleFields = params.Permit(accounts.Users.Role).Must()
 func (c *PeopleController) Update(ctx context.Context, id int64) (web.Response, error) {
 	user, err := web.Permitted(c.Request, roleFields)
 	if err != nil {
-		return web.Head(400), nil
+		return controllers.InvalidInput(err)
 	}
 	return c.moderated(paths.EditAccount, accounts.ChangeRole(ctx, c.DB, c.UserID, id, user.Role))
 }

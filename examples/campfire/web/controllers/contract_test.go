@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"testing"
 
@@ -24,6 +26,23 @@ func TestValidationMessage(t *testing.T) {
 	joined := errors.Join(accounts.ErrForbidden, errors.New("rollback"))
 	if page, err := PermissionResult(nil, joined); page != nil || !errors.Is(err, joined) {
 		t.Fatal("lost rollback failure", err)
+	}
+}
+
+func TestInvalidInput(t *testing.T) {
+	for _, cause := range []error{nil, errors.New("bad field")} {
+		page, err := InvalidInput(cause)
+		if err != nil || page == nil {
+			t.Fatal("expected a client error response", err)
+		}
+		res := httptest.NewRecorder()
+		if sendErr := page(res); sendErr != nil || res.Code != http.StatusBadRequest || res.Body.Len() != 0 {
+			t.Fatal(sendErr, res.Code, res.Body.String())
+		}
+	}
+	joined := errors.Join(errors.New("bad field"), errors.New("cleanup failed"))
+	if page, err := InvalidInput(joined); page != nil || !errors.Is(err, joined) {
+		t.Fatal("lost cleanup error", err)
 	}
 }
 

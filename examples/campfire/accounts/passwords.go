@@ -30,9 +30,15 @@ type resetDelivery struct {
 
 const resets sqlitejob.Queue[resetDelivery] = "passwords.reset"
 
+func resetAddress(raw string) (string, bool) {
+	address, err := NormalizeEmail(raw)
+	return address, err == nil && address != ""
+}
+
+// RequestReset gives the same response for unknown and invalid addresses.
 func RequestReset(ctx context.Context, db *sql.DB, email string) error {
-	address, err := NormalizeEmail(email)
-	if err != nil || address == "" {
+	address, ok := resetAddress(email)
+	if !ok {
 		return nil
 	}
 	user, err := activePeople().Where(Users.EmailAddress.Eq(address)).First(ctx, db)
@@ -95,8 +101,8 @@ func (m MailLinks) Reset(ctx context.Context, db *sql.DB, token, password string
 // AdminResetPassword is for operators with direct database access only.
 // It never creates a login session or requires a working mail service.
 func AdminResetPassword(ctx context.Context, db *sql.DB, email, password string) error {
-	address, err := NormalizeEmail(email)
-	if err != nil || address == "" {
+	address, ok := resetAddress(email)
+	if !ok {
 		return ErrUnauthorized
 	}
 	user, err := activePeople().Where(Users.EmailAddress.Eq(address)).First(ctx, db)

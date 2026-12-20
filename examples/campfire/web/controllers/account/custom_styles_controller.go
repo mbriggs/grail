@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/web"
 )
@@ -45,7 +46,7 @@ func (c *CustomStylesController) Edit(ctx context.Context) (stylePage, error) {
 func (c *CustomStylesController) Update(ctx context.Context) (web.Response, error) {
 	css, err := web.ParamText(c.Request, "account[custom_styles]")
 	if err != nil {
-		return web.Head(400), nil
+		return controllers.InvalidInput(err)
 	}
 	if err := accounts.SetStyles(ctx, c.DB, c.UserID, css); err != nil {
 		return c.moderated(c.EditStylesPath(), err)

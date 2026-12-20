@@ -99,7 +99,7 @@ func (c *BotsController) Create(ctx context.Context) (web.Response, error) {
 func (c *BotsController) save(ctx context.Context, id int64) (web.Response, error) {
 	input, err := web.Permitted(c.Request, botFields)
 	if err != nil {
-		return web.Head(400), nil
+		return controllers.InvalidInput(err)
 	}
 	edit := input.BotEdit
 	path := c.Paths.Form(id).EditorPath()

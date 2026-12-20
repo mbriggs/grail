@@ -26,6 +26,11 @@ func (c UsersController) actions() web.Actions {
 	return web.BindActions(c, web.Methods[*UsersController]{Index: (*UsersController).Index})
 }
 
+func roomFilter(ids []string) (int64, bool) {
+	id, err := params.Scalar[int64](ids)
+	return id, err == nil && id > 0
+}
+
 func (c *UsersController) Index(ctx context.Context) (web.Response, error) {
 	format := c.format
 	if format == "" {
@@ -45,8 +50,8 @@ func (c *UsersController) Index(ctx context.Context) (web.Response, error) {
 	}
 	search := chat.UserSearch{Query: query, Page: number, Count: format == web.JSON}
 	if ids := q["room_id"]; len(ids) > 1 || strings.TrimSpace(q.Get("room_id")) != "" {
-		room, invalid := params.Scalar[int64](ids)
-		if invalid != nil || room <= 0 {
+		room, ok := roomFilter(ids)
+		if !ok {
 			return web.Head(404), nil
 		}
 		search.RoomID = room

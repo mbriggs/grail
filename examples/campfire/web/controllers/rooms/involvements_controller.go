@@ -31,7 +31,7 @@ func (c *InvolvementsController) Show(ctx context.Context) (chat.Involvement, er
 func (c *InvolvementsController) Update(ctx context.Context) (web.Response, error) {
 	mode, err := web.ParamText(c.Request, "involvement")
 	if err != nil {
-		return web.Head(400), nil
+		return controllers.InvalidInput(err)
 	}
 	err = chat.ChangeInvolvement(ctx, c.DB, c.UserID, c.RoomID, mode)
 	if errors.Is(err, chat.ErrRoomInput) {

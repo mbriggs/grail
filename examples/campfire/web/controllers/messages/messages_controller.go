@@ -158,7 +158,7 @@ func (c *MessagesController) withDraft(ctx context.Context, save controllers.Sav
 	r := c.Request
 	input, detach, err := readMessage(r)
 	if err != nil || len(input.ClientID) > 128 || emptyMessage(input) && !detach {
-		return web.Head(400), nil
+		return controllers.InvalidInput(err)
 	}
 	draft := chat.Draft{ClientMessageID: input.ClientID, Detach: detach}
 	if input.Body != nil {

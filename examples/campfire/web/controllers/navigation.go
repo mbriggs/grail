@@ -33,6 +33,15 @@ func RoomPath(id int64, err error) (string, error) {
 	return paths.Room(id), nil
 }
 
+// InvalidInput rejects malformed fields without echoing their contents.
+// A second failure must still reach the application error handler.
+func InvalidInput(err error) (web.Response, error) {
+	if err != nil && !report.Single(err) {
+		return nil, err
+	}
+	return web.Head(http.StatusBadRequest), nil
+}
+
 // ValidationMessage returns only the known user-facing text. A wrapper
 // can contain private details and a second error must still be reported.
 func ValidationMessage(err error, allowed ...error) (string, bool) {

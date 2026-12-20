@@ -79,7 +79,7 @@ var profileFields = controllers.UserFieldsWithAvatar(
 func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 	input, err := web.Permitted(c.Request, profileFields)
 	if err != nil {
-		return web.Head(400), nil
+		return controllers.InvalidInput(err)
 	}
 	edit := input.ProfileEdit
 	if edit.Challenge != "" {
