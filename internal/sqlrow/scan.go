@@ -5,6 +5,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 type Queryer interface {
@@ -13,7 +15,7 @@ type Queryer interface {
 
 // Scan uses the native single-row path when available. A managed savepoint
 // checks its lifetime in QueryContext before consulting the parent.
-func Scan(ctx context.Context, db Queryer, query string, args []any, dest ...any) error {
+func Scan(ctx context.Context, db Queryer, query string, args []any, dest ...any) (failure error) {
 	if native, ok := db.(interface {
 		QueryRowContext(context.Context, string, ...any) *sql.Row
 	}); ok {
@@ -28,7 +30,7 @@ func Scan(ctx context.Context, db Queryer, query string, args []any, dest ...any
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	if !rows.Next() {
 		if err := rows.Err(); err != nil {
 			return err
@@ -38,5 +40,5 @@ func Scan(ctx context.Context, db Queryer, query string, args []any, dest ...any
 	if err := rows.Scan(dest...); err != nil {
 		return err
 	}
-	return rows.Close()
+	return nil
 }

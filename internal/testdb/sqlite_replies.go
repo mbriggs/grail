@@ -11,6 +11,7 @@ import (
 type SQLiteReplies struct {
 	Base             driver.Driver
 	Commit, Rollback func(error) error
+	StatementClose   func(error) error
 	DSN              string
 }
 
@@ -46,6 +47,31 @@ type sqliteReplyConn struct {
 	sqliteDriverConn
 	replies SQLiteReplies
 }
+
+type sqliteDriverStmt interface {
+	driver.Stmt
+	driver.StmtExecContext
+	driver.StmtQueryContext
+}
+
+type sqliteReplyStmt struct {
+	sqliteDriverStmt
+	reply func(error) error
+}
+
+func (c sqliteReplyConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
+	stmt, err := c.sqliteDriverConn.PrepareContext(ctx, query)
+	if err != nil || c.replies.StatementClose == nil {
+		return stmt, err
+	}
+	prepared, ok := stmt.(sqliteDriverStmt)
+	if !ok {
+		return nil, errors.Join(errors.New("testdb: SQLite driver lacks context-aware statements"), stmt.Close())
+	}
+	return sqliteReplyStmt{prepared, c.replies.StatementClose}, nil
+}
+
+func (s sqliteReplyStmt) Close() error { return s.reply(s.sqliteDriverStmt.Close()) }
 
 func (c sqliteReplyConn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
 	tx, err := c.sqliteDriverConn.BeginTx(ctx, opts)

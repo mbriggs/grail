@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
@@ -78,7 +79,7 @@ type taskPage struct {
 
 // Freeze both bounds on the first read. Close rows before waiting for
 // the writer, even when the connection pool holds just one connection.
-func (s Scheduler) page(ctx context.Context, db sqlite.DB, after, end, cutoff int64, size int) (taskPage, error) {
+func (s Scheduler) page(ctx context.Context, db sqlite.DB, after, end, cutoff int64, size int) (_ taskPage, failure error) {
 	var page taskPage
 	const first = `SELECT id,next_at,task_key,schedule,queue,` + engine.NowSQL + `,(SELECT max(id) FROM grail_jobs_recurring_tasks)
  FROM grail_jobs_recurring_tasks WHERE next_at<=` + engine.NowSQL + ` AND (? OR NOT dynamic) ORDER BY id LIMIT ?`
@@ -94,7 +95,7 @@ func (s Scheduler) page(ctx context.Context, db sqlite.DB, after, end, cutoff in
 	if err != nil {
 		return page, err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	for rows.Next() {
 		var o occurrence
 		if err := rows.Scan(&o.id, &o.at, &o.key, &o.spec, &o.queue, &page.cutoff, &page.end); err != nil {

@@ -4,6 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/v2"
+
+	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/sqlrow"
 )
 
 const dueSchedules = " FROM grail_jobs_pending WHERE admission='scheduled' AND available_at<=" + now
@@ -102,12 +105,12 @@ func schedulePage(ctx context.Context, db *sql.DB, queue string, cutoff int64, s
  ) ORDER BY priority,id`, cutoff, queue, size)
 }
 
-func selectIDs(ctx context.Context, db *sql.DB, query string, args ...any) ([]int64, error) {
+func selectIDs(ctx context.Context, db *sql.DB, query string, args ...any) (_ []int64, failure error) {
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	var ids []int64
 	for rows.Next() {
 		var id int64
@@ -121,7 +124,7 @@ func selectIDs(ctx context.Context, db *sql.DB, query string, args ...any) ([]in
 
 // Recheck both sides of the handoff under the writer. A renewal, a
 // cleared waiter or another dispatcher can invalidate the entire page.
-func (p page) apply(ctx context.Context, db *sql.DB) (int, int64, error) {
+func (p page) apply(ctx context.Context, db *sql.DB) (_ int, _ int64, failure error) {
 	if len(p.holders)+len(p.scheduled) == 0 {
 		return 0, 0, nil
 	}
@@ -137,7 +140,7 @@ func (p page) apply(ctx context.Context, db *sql.DB) (int, int64, error) {
 	if err != nil {
 		return 0, 0, err
 	}
-	defer tx.Rollback()
+	defer sqlrow.Rollback(tx, &failure)
 	if p.promote != nil {
 		if watchPromotionsErr := WatchPromotions(ctx, tx); watchPromotionsErr != nil {
 			return 0, 0, watchPromotionsErr
@@ -167,7 +170,7 @@ func (p page) apply(ctx context.Context, db *sql.DB) (int, int64, error) {
 	return n, released, nil
 }
 
-func (p page) admit(ctx context.Context, tx *sql.Tx) (int, error) {
+func (p page) admit(ctx context.Context, tx *sql.Tx) (_ int, failure error) {
 	if len(p.scheduled) == 0 {
 		return 0, nil
 	}
@@ -176,7 +179,7 @@ func (p page) admit(ctx context.Context, tx *sql.Tx) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	defer stmt.Close()
+	defer func() { errtree.Append(&failure, stmt.Close()) }()
 	var n int
 	for _, id := range p.scheduled {
 		result, err := stmt.ExecContext(ctx, id, p.cutoff, p.queue)
@@ -220,12 +223,12 @@ func WatchPromotions(ctx context.Context, tx writer) error {
 func ReadPromotions(ctx context.Context, tx interface {
 	writer
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}) ([]Promotion, error) {
+}) (_ []Promotion, failure error) {
 	rows, err := tx.QueryContext(ctx, "SELECT id,queue,digest FROM temp.grail_job_promotions ORDER BY rowid")
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	var out []Promotion
 	for rows.Next() {
 		var p Promotion

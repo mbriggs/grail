@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/wirejson"
 )
@@ -93,13 +94,13 @@ func (s Supervisor) RunSQLite(ctx context.Context, db *sql.DB, children ...Proce
 }
 
 // SQLiteProcesses lists active and expired registrations at database time.
-func SQLiteProcesses(ctx context.Context, db *sql.DB) ([]ProcessStatus, error) {
+func SQLiteProcesses(ctx context.Context, db *sql.DB) (processes []ProcessStatus, failure error) {
 	rows, err := db.QueryContext(ctx, `SELECT id,supervisor,name,kind,hostname,pid,concurrency,active,
  started_at,heartbeat_at,expires_at,dispatcher,expires_at<=`+jobrun.SQLiteNow+` FROM grail_jobs_processes ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	out := []ProcessStatus{}
 	for rows.Next() {
 		var p ProcessStatus

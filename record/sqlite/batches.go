@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/internal/batch"
 )
@@ -42,7 +43,7 @@ func (q Relation[T]) InBatches(ctx context.Context, db DB, opts core.BatchOption
 	if visit == nil {
 		return errors.New("record: missing batch visitor")
 	}
-	read := func(keys arel.Select[*T], width int) ([][]any, error) {
+	read := func(keys arel.Select[*T], width int) (_ [][]any, failure error) {
 		text, args, err := keys.BuildFor(arel.SQLite)
 		if err != nil {
 			return nil, err
@@ -51,7 +52,7 @@ func (q Relation[T]) InBatches(ctx context.Context, db DB, opts core.BatchOption
 		if err != nil {
 			return nil, err
 		}
-		defer rows.Close()
+		defer func() { errtree.Append(&failure, rows.Close()) }()
 		var tuples [][]any
 		dest := make([]any, width)
 		for rows.Next() {

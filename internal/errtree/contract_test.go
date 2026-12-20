@@ -30,6 +30,25 @@ func TestRollbackCause(t *testing.T) {
 	}
 }
 
+func TestCleanupCauses(t *testing.T) {
+	operation, cleanup := errors.New("read"), errors.New("close")
+	var result error
+	Append(&result, nil)
+	if result != nil {
+		t.Fatal(result)
+	}
+	Append(&result, cleanup)
+	Append(&result, nil)
+	if !Exact(result, cleanup) {
+		t.Fatal("single cleanup error lost its identity")
+	}
+	result = operation
+	Append(&result, cleanup)
+	if !errors.Is(result, operation) || !errors.Is(result, cleanup) || Only(result, operation) {
+		t.Fatalf("cleanup hid an independent cause: %v", result)
+	}
+}
+
 func TestRollbackDiagnostics(t *testing.T) {
 	write := errors.New("write")
 	rollback := errors.New("disconnect")

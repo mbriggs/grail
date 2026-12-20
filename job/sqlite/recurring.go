@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/internal/sqlrow"
@@ -177,15 +178,15 @@ func syncTasks(ctx context.Context, tx *sql.Tx, names string, tasks []Task) erro
 }
 
 // RecurringTasks lists task metadata without arguments or concurrency keys.
-func RecurringTasks(ctx context.Context, db sqlite.DB) ([]job.TaskStatus, error) {
+func RecurringTasks(ctx context.Context, db sqlite.DB) (tasks []job.TaskStatus, failure error) {
 	rows, err := db.QueryContext(ctx, `SELECT task_key,dynamic,schedule,queue,priority,next_at,
  (SELECT max(run_at) FROM grail_jobs_recurring_executions e WHERE e.task_key=t.task_key)
  FROM grail_jobs_recurring_tasks t ORDER BY task_key`)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	tasks := []job.TaskStatus{}
+	defer func() { errtree.Append(&failure, rows.Close()) }()
+	tasks = []job.TaskStatus{}
 	for rows.Next() {
 		var t job.TaskStatus
 		var next int64

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/sqlrow"
 	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/internal/assoc"
@@ -179,7 +180,7 @@ func scanEach[T any](ctx context.Context, db DB, query Statement, dest func(*T) 
 	})
 }
 
-func scanRows(ctx context.Context, db DB, query Statement, scan func(*sql.Rows) error) error {
+func scanRows(ctx context.Context, db DB, query Statement, scan func(*sql.Rows) error) (failure error) {
 	text, args, err := query.BuildFor(arel.SQLite)
 	if err != nil {
 		return err
@@ -188,7 +189,7 @@ func scanRows(ctx context.Context, db DB, query Statement, scan func(*sql.Rows) 
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	for rows.Next() {
 		if err = scan(rows); err != nil {
 			return err
@@ -197,7 +198,7 @@ func scanRows(ctx context.Context, db DB, query Statement, scan func(*sql.Rows) 
 	if err = rows.Err(); err != nil {
 		return err
 	}
-	return rows.Close()
+	return nil
 }
 
 func (q Relation[T]) Count(ctx context.Context, db DB) (int64, error) {

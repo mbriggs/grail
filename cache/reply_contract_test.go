@@ -9,11 +9,58 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/cache"
+	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	appdb "github.com/mbriggs/grail/testdb"
 	modernc "modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
 )
+
+func TestSQLiteBatchCleanup(t *testing.T) {
+	db := appdb.SQLite(t, cache.SQLiteMigrations())
+	healthy := cache.SQLite{DB: db}
+	ctx := t.Context()
+	check(t, healthy.Set(ctx, "one", []byte("original"), 0))
+	lost := errors.New("lost statement close")
+	var rollback error
+	conn := sql.OpenDB(testdb.SQLiteReplies{
+		Base: db.Driver(),
+		DSN:  appdb.SQLitePath(t, db),
+		StatementClose: func(err error) error {
+			if err != nil {
+				return err
+			}
+			return lost
+		},
+		Rollback: func(err error) error {
+			if err != nil {
+				return err
+			}
+			return rollback
+		},
+	})
+	defer testcases.Close(t, conn)
+	store := cache.SQLite{DB: conn}
+	values := map[string][]byte{"one": []byte("replacement"), "two": []byte("new")}
+	if err := store.SetMulti(ctx, values, 0); !errtree.Exact(err, lost) {
+		t.Fatalf("statement cleanup was lost: %v", err)
+	}
+	if got, err := store.GetMulti(ctx, "one", "two"); got != nil || !errtree.Exact(err, lost) {
+		t.Fatalf("read returned partial data: %v, %v", got, err)
+	}
+	rollback = io.ErrUnexpectedEOF
+	err := store.SetMulti(ctx, values, 0)
+	failure, ok := errors.AsType[*errtree.RollbackError](err)
+	if !ok || !errors.Is(err, rollback) || errors.Is(err, lost) || !errors.Is(failure.OpErr, lost) {
+		t.Fatalf("batch rollback was hidden: %v", err)
+	}
+	got, err := healthy.GetMulti(ctx, "one", "two")
+	if err != nil || len(got) != 1 || string(got["one"]) != "original" {
+		t.Fatalf("batch committed before statement cleanup: %v, %v", got, err)
+	}
+	check(t, healthy.SetMulti(ctx, values, 0))
+}
 
 // A failed acknowledgement does not mean that the insert failed. A
 // conditional retry from another request must preserve the original value.

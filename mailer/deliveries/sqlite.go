@@ -8,12 +8,13 @@ import (
 	"io"
 	"net/mail"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // CaptureSQLite records one local message in the SQLite job transaction.
-// Use inside a PollTx handler. A retry keeps the first committed message.
+// Use inside a HandleTx callback. A retry keeps the first committed message.
 func CaptureSQLite(ctx context.Context, tx *sqlite.Tx, jobID int64, m mailer.Message) error {
 	if err := m.CheckCapture(); err != nil {
 		return err
@@ -29,15 +30,15 @@ func CaptureSQLite(ctx context.Context, tx *sqlite.Tx, jobID int64, m mailer.Mes
 }
 
 // AllSQLite reads local deliveries in job order, including private Bcc addresses and attachment bytes.
-func AllSQLite(ctx context.Context, db sqlite.DB) ([]mailer.Message, error) {
+func AllSQLite(ctx context.Context, db sqlite.DB) (messages []mailer.Message, failure error) {
 	rows, err := db.QueryContext(ctx, `SELECT recipient,subject,body,recipient_name,from_name,reply_to,reply_to_name,
  sender,message_id,html,attachments,to_addresses,cc_addresses,bcc_addresses,in_reply_to,reference_ids,auto_reply
  FROM grail_jobs_deliveries ORDER BY job_id`)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	messages := []mailer.Message{}
+	defer func() { errtree.Append(&failure, rows.Close()) }()
+	messages = []mailer.Message{}
 	for rows.Next() {
 		var single mail.Address
 		var m mailer.Message
@@ -58,14 +59,14 @@ func AllSQLite(ctx context.Context, db sqlite.DB) ([]mailer.Message, error) {
 }
 
 // WriteMailboxSQLite streams visible recipients, subjects and text alternatives in job order.
-func WriteMailboxSQLite(ctx context.Context, db sqlite.DB, out io.Writer) error {
+func WriteMailboxSQLite(ctx context.Context, db sqlite.DB, out io.Writer) (failure error) {
 	rows, err := db.QueryContext(ctx, `SELECT recipient,to_addresses,cc_addresses,subject,
  CASE WHEN body='' AND html<>'' THEN '[HTML only]' ELSE body END
  FROM grail_jobs_deliveries ORDER BY job_id`)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	for rows.Next() {
 		var recipient, subject, body string
 		var to, cc jsonList[mail.Address]

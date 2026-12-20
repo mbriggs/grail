@@ -5,6 +5,7 @@ import (
 	"database/sql"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/sqlrow"
 	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/internal/assoc"
@@ -55,12 +56,12 @@ func (q Relation[T]) fetchBatch(ctx context.Context, db DB, query arel.Select[*T
 	return q.scanIndexed(ctx, db, text, args, emit)
 }
 
-func (q Relation[T]) scanIndexed(ctx context.Context, db DB, text string, args []any, emit func(int, T)) error {
+func (q Relation[T]) scanIndexed(ctx context.Context, db DB, text string, args []any, emit func(int, T)) (failure error) {
 	rows, err := db.QueryContext(ctx, text, args...)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	for rows.Next() {
 		var index int
 		var row T
@@ -77,7 +78,7 @@ func NewThrough[T, M, R any](base Association[T, R], middle Relation[M], alias s
 }
 
 func NewLinks[T, M, R any](path Through[T, M, R], store core.StoreFor[M, DB], targetKey func(*R) []arel.Argument) Links[T, M, R] {
-	return assoc.NewLinks(path, targetKey, store.Create, func(ctx context.Context, db LinkWriter, filters []arel.Predicate[*M]) (int64, error) {
+	return assoc.NewLinks(path, targetKey, store.Create, func(ctx context.Context, db LinkWriter, filters []arel.Predicate[*M]) (_ int64, failure error) {
 		matches := store.Table().Where(filters...)
 		conn, ok := db.(interface {
 			BeginTx(context.Context, *sql.TxOptions) (*sql.Tx, error)
@@ -89,7 +90,7 @@ func NewLinks[T, M, R any](path Through[T, M, R], store core.StoreFor[M, DB], ta
 		if err != nil {
 			return 0, err
 		}
-		defer tx.Rollback()
+		defer sqlrow.Rollback(tx, &failure)
 		n, err := deleteLink(ctx, tx, matches)
 		if err != nil {
 			return 0, err

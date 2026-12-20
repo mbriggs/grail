@@ -6,6 +6,9 @@ import (
 	"database/sql/driver"
 	"errors"
 	"time"
+
+	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/sqlrow"
 )
 
 // SQLite shares values and fixed-window counters in a SQLite file.
@@ -98,7 +101,7 @@ func (p SQLite) SetIfAbsent(ctx context.Context, key string, value []byte, ttl t
 	if err != nil {
 		return false, err
 	}
-	defer tx.Rollback()
+	defer sqlrow.Rollback(tx, &failure)
 	if _, execErr := tx.ExecContext(ctx, sqliteReserveWriter); execErr != nil {
 		return false, execErr
 	}
@@ -127,26 +130,31 @@ func (p SQLite) affected(ctx context.Context, query string, args ...any) (int64,
 // Reuse one prepared statement per batch in a single snapshot. SQLite runs
 // in-process, so this avoids both a bind limit and variable-sized SQL.
 // Read-only batches must not reserve the writer on immediate-mode pools.
-func (p SQLite) batch(ctx context.Context, opts *sql.TxOptions, query string, run func(*sql.Stmt) error) error {
+func (p SQLite) batch(ctx context.Context, opts *sql.TxOptions, query string, run func(*sql.Stmt) error) (failure error) {
 	tx, err := p.DB.BeginTx(ctx, opts)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer sqlrow.Rollback(tx, &failure)
 	if query == sqliteSet {
 		if _, execErr := tx.ExecContext(ctx, sqliteReserveWriter); execErr != nil {
 			return execErr
 		}
 	}
+	if err := runPrepared(ctx, tx, query, run); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// Close the statement while a close failure can still abort the batch.
+func runPrepared(ctx context.Context, tx *sql.Tx, query string, run func(*sql.Stmt) error) (failure error) {
 	stmt, err := tx.PrepareContext(ctx, query)
 	if err != nil {
 		return err
 	}
-	defer stmt.Close()
-	if err := run(stmt); err != nil {
-		return err
-	}
-	return tx.Commit()
+	defer func() { errtree.Append(&failure, stmt.Close()) }()
+	return run(stmt)
 }
 
 func (p SQLite) SetMulti(ctx context.Context, values map[string][]byte, ttl time.Duration) (failure error) {

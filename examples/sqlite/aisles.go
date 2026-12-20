@@ -24,11 +24,12 @@ func AssignAisles(ctx context.Context, db *sql.DB, warehouse inventory.Warehouse
 			return fmt.Errorf("product %d has a blank aisle", id)
 		}
 	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
+	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		return assignAisles(ctx, tx, warehouse, aisles, ids)
+	})
+}
+
+func assignAisles(ctx context.Context, tx *sqlite.Tx, warehouse inventory.Warehouse, aisles map[int64]string, ids []int64) error {
 	p := inventory.Placements
 	opts := sqlite.UpsertOptions[inventory.Placement]{
 		CreateFrom:  inventory.Warehouses.Placements.For(&warehouse),
@@ -54,5 +55,5 @@ func AssignAisles(ctx context.Context, db *sql.DB, warehouse inventory.Warehouse
 			return fmt.Errorf("assigned %d of %d aisles in batch", written, len(batch))
 		}
 	}
-	return tx.Commit()
+	return nil
 }

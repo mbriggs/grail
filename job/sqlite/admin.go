@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -31,13 +32,13 @@ func (q Queue[T]) Resume(ctx context.Context, db sqlite.Execer) error {
 }
 
 // Queues lists queues with pending work or an active pause in name order.
-func Queues(ctx context.Context, db *sql.DB) ([]string, error) {
+func Queues(ctx context.Context, db *sql.DB) (names []string, failure error) {
 	rows, err := db.QueryContext(ctx, "SELECT queue FROM grail_jobs_pending UNION SELECT queue FROM grail_jobs_pauses ORDER BY queue")
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	names := []string{}
+	defer func() { errtree.Append(&failure, rows.Close()) }()
+	names = []string{}
 	for rows.Next() {
 		var name string
 		if err := rows.Scan(&name); err != nil {

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/sqlrow"
 )
 
@@ -46,7 +47,7 @@ func (p SQLite) Head(ctx context.Context, topic string) (int64, error) {
 	return pos, err
 }
 
-func (p SQLite) Read(ctx context.Context, topic string, after int64, limit int) ([]Message, error) {
+func (p SQLite) Read(ctx context.Context, topic string, after int64, limit int) (messages []Message, failure error) {
 	if err := validateRead(topic, after, limit); err != nil {
 		return nil, err
 	}
@@ -59,7 +60,7 @@ func (p SQLite) Read(ctx context.Context, topic string, after int64, limit int) 
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	return collect(rows, after, limit)
 }
 
@@ -182,7 +183,7 @@ func packedInput(batch []Broadcast, size int64) (string, []any, error) {
 
 // A bounded primary-key range per cursor avoids ranking the entire backlog.
 // Any missing position within the range is a retention gap.
-func (p SQLite) readMany(ctx context.Context, cursors []cursor, limit int) ([]readResult, error) {
+func (p SQLite) readMany(ctx context.Context, cursors []cursor, limit int) (_ []readResult, failure error) {
 	args := make([]any, 0, len(cursors)*3)
 	var sql strings.Builder
 	sql.WriteString("WITH input(ord,topic,pos,last) AS (VALUES ")
@@ -203,6 +204,6 @@ func (p SQLite) readMany(ctx context.Context, cursors []cursor, limit int) ([]re
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	return collectMany(rows, cursors, limit)
 }

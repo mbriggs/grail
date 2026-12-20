@@ -6,6 +6,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -28,7 +29,7 @@ type Failure struct {
 // Failures lists parked jobs without decoding their payloads. Start at zero
 // and pass the last JobID for the next page. Restart to see older jobs
 // that failed after their page was read.
-func (q Queue[T]) Failures(ctx context.Context, db *sql.DB, afterJobID int64, limit int) ([]Failure, error) {
+func (q Queue[T]) Failures(ctx context.Context, db *sql.DB, afterJobID int64, limit int) (failures []Failure, failure error) {
 	if q == "" || afterJobID < 0 || limit < 1 {
 		return nil, errors.New("sqlitejob: expected a queue, nonnegative cursor and positive limit")
 	}
@@ -37,7 +38,7 @@ func (q Queue[T]) Failures(ctx context.Context, db *sql.DB, afterJobID int64, li
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	var out []Failure
 	for rows.Next() {
 		var f Failure

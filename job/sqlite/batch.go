@@ -10,6 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/internal/wirejson"
@@ -265,7 +266,7 @@ func sweepPage(ctx context.Context, db *sql.DB, size int) (n int64, full bool, e
 	if err != nil {
 		return 0, false, err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&err, rows.Close()) }()
 	var ids []job.BatchID
 	for rows.Next() {
 		var id job.BatchID
@@ -299,13 +300,13 @@ func BatchMaintenance(db *sql.DB) job.Poll {
 }
 
 // BatchStatus reads the logical counts, including resolved discards.
-func BatchStatus(ctx context.Context, db sqlite.DB, id job.BatchID) (job.BatchStatus, error) {
+func BatchStatus(ctx context.Context, db sqlite.DB, id job.BatchID) (status job.BatchStatus, failure error) {
 	var b job.BatchStatus
 	rows, err := db.QueryContext(ctx, "SELECT id,description,metadata,total,pending,total-pending-failed,failed,started_at,finished_at,callback_error,"+awaitingProducer+" FROM grail_jobs_batches WHERE id=?", id)
 	if err != nil {
 		return b, err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	if !rows.Next() {
 		if rowsErr := rows.Err(); rowsErr != nil {
 			return b, rowsErr
@@ -340,7 +341,7 @@ func ClearBatches(ctx context.Context, db sqlite.Execer, before time.Time, size 
 
 // Batches pages through history newest first without exposing application data.
 // Pass zero to start, then the last ID received to continue.
-func Batches(ctx context.Context, db sqlite.DB, before job.BatchID, size int) ([]job.BatchSummary, error) {
+func Batches(ctx context.Context, db sqlite.DB, before job.BatchID, size int) (summaries []job.BatchSummary, failure error) {
 	if before < 0 || size <= 0 {
 		return nil, engine.ErrSchedule
 	}
@@ -349,7 +350,7 @@ func Batches(ctx context.Context, db sqlite.DB, before job.BatchID, size int) ([
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	page := []job.BatchSummary{}
 	for rows.Next() {
 		var b job.BatchSummary

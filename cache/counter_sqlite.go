@@ -6,6 +6,8 @@ import (
 	"database/sql"
 	"errors"
 	"time"
+
+	"github.com/mbriggs/grail/internal/sqlrow"
 )
 
 func (p SQLite) Increment(ctx context.Context, key string, ttl time.Duration) (int64, error) {
@@ -53,13 +55,13 @@ func (p SQLite) DeleteCounter(ctx context.Context, key string) (removed bool, fa
 	return n == 1, err
 }
 
-func (p SQLite) changeCounter(ctx context.Context, key string, amount int64, ttl time.Duration, change counterChange) (int64, bool, error) {
+func (p SQLite) changeCounter(ctx context.Context, key string, amount int64, ttl time.Duration, change counterChange) (_ int64, _ bool, failure error) {
 	digest := sha256.Sum256([]byte(key))
 	tx, err := p.DB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, false, err
 	}
-	defer tx.Rollback()
+	defer sqlrow.Rollback(tx, &failure)
 	_, err = tx.ExecContext(ctx, `DELETE FROM grail_cache_counters WHERE (namespace,key) IN
  (SELECT namespace,key FROM grail_cache_counters WHERE expires_at<=? ORDER BY expires_at LIMIT 8)`, sqliteNow{})
 	if err != nil {

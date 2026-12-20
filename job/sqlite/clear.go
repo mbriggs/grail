@@ -7,6 +7,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -106,7 +107,7 @@ func (q Queue[T]) ClearReadyInBatches(ctx context.Context, db *sql.DB, size int)
 	return total, nil
 }
 
-func clearPage(ctx context.Context, db *sql.DB, queue string, cutoff, after, last, generation int64, size int) (int64, int64, error) {
+func clearPage(ctx context.Context, db *sql.DB, queue string, cutoff, after, last, generation int64, size int) (_, _ int64, failure error) {
 	n, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int64, error) {
 		work := func() (int64, error) {
 			rows, err := tx.QueryContext(ctx, `DELETE FROM grail_jobs_pending WHERE id IN (
@@ -115,7 +116,7 @@ func clearPage(ctx context.Context, db *sql.DB, queue string, cutoff, after, las
 			if err != nil {
 				return 0, err
 			}
-			defer rows.Close()
+			defer func() { errtree.Append(&failure, rows.Close()) }()
 			var n int64
 			for rows.Next() {
 				var id int64

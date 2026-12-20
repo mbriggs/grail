@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/sqlrow"
 )
 
@@ -73,12 +74,12 @@ func ForEach(ctx context.Context, db DB, query string, args, dest []any, visit f
 	})
 }
 
-func visitRows(ctx context.Context, db DB, query string, args []any, visit func(Row) error) error {
+func visitRows(ctx context.Context, db DB, query string, args []any, visit func(Row) error) (failure error) {
 	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	for rows.Next() {
 		if err := visit(rows); err != nil {
 			return err
