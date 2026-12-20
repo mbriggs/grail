@@ -35,6 +35,7 @@ func Postgres(ctx context.Context, conn *pgx.Conn, query string) (recordgen.Desc
 	return d, nil
 }
 
+// SQLite describes a statement without running it.
 // database/sql hides metadata until Query, which can execute RETURNING writes.
 // Use the driver's SQLite library directly. Never step the statement.
 func SQLite(path, query string) (recordgen.Description, error) {

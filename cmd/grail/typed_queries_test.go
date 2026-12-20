@@ -13,7 +13,7 @@ import (
 func queryApp(t *testing.T) (cli, func(string), func() string) {
 	t.Helper()
 	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "store"), 0755); err != nil {
+	if err := os.Mkdir(filepath.Join(dir, "store"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	write := func(name, data string) {
@@ -24,6 +24,7 @@ func queryApp(t *testing.T) (cli, func(string), func() string) {
 	}
 	write("grail.json", `{"records":[{"package":"store","output":"store/records.gen.go"}]}`)
 	return cli{dir: dir}, func(src string) { write("store/queries.sql", src) }, func() string {
+		//nolint:gosec // Read the generated file in the test directory.
 		b, err := os.ReadFile(filepath.Join(dir, "store/records.gen.go"))
 		if err != nil {
 			t.Fatal(err)
@@ -39,8 +40,12 @@ func TestSQLiteQueryGeneration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	if _, err = db.Exec("CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT NOT NULL)"); err != nil {
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	if _, err = db.ExecContext(t.Context(), "CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT NOT NULL)"); err != nil {
 		t.Fatal(err)
 	}
 	generate := func(check bool) error { return app.sqliteRecords(t.Context(), path, "db:generate", check) }
@@ -73,17 +78,17 @@ INSERT INTO items(name) VALUES ('abc');`
 		t.Fatalf("SQL edit missed or overwritten: %v", err)
 	}
 	write(queries)
-	if _, err := db.Exec("ALTER TABLE items RENAME COLUMN name TO title"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "ALTER TABLE items RENAME COLUMN name TO title"); err != nil {
 		t.Fatal(err)
 	}
 	if err := generate(true); err == nil || !strings.Contains(err.Error(), "ListItems") || read() != old {
 		t.Fatalf("invalidated query: %v", err)
 	}
-	if _, err := db.Exec("ALTER TABLE items RENAME COLUMN title TO name"); err != nil {
+	if _, err := db.ExecContext(t.Context(), "ALTER TABLE items RENAME COLUMN title TO name"); err != nil {
 		t.Fatal(err)
 	}
 	var n int
-	if err := db.QueryRow("SELECT count(*) FROM items").Scan(&n); err != nil || n != 0 {
+	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM items").Scan(&n); err != nil || n != 0 {
 		t.Fatalf("generation executed inserts: %d, %v", n, err)
 	}
 	for _, tc := range []struct{ src, want string }{
@@ -138,5 +143,137 @@ DELETE FROM items WHERE id=$1;`)
 	write("-- name: Bad :one\n-- params: id string\nSELECT name FROM items WHERE id=$1")
 	if err := generate(); err == nil || !strings.Contains(err.Error(), "int64") {
 		t.Fatalf("parameter mismatch: %v", err)
+	}
+}
+
+func TestServerQueryRefresh(t *testing.T) {
+	app, write, read := queryApp(t)
+	app.env = map[string]string{"GRAIL_SQLITE_PATH": "shop.db", "GRAIL_ENV": "development"}
+	path := app.path("shop.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(t.Context(), "CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT NOT NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	refresh := func() error { return app.refreshQueries(t.Context()) }
+	write("-- name: lookupLabel :one\nSELECT name FROM items")
+	if err := refresh(); err != nil {
+		t.Fatal(err)
+	}
+	old := read()
+	if !strings.Contains(old, "func lookupLabel(") {
+		t.Fatal("missing private query")
+	}
+	app.env["GRAIL_SQLITE_PATH"] = "absent.db"
+	if err := refresh(); err != nil {
+		t.Fatalf("unchanged queries needed the database: %v", err)
+	}
+	app.env["GRAIL_SQLITE_PATH"] = "shop.db"
+	write("-- name: lookupLabel :one\nSELECT missing FROM items")
+	app.env["GRAIL_ENV"] = "production"
+	if err := refresh(); err != nil || read() != old {
+		t.Fatalf("production attempted generation: %v", err)
+	}
+	app.env["GRAIL_ENV"] = "development"
+	if err := refresh(); err == nil || !strings.Contains(err.Error(), "missing") || read() != old {
+		t.Fatalf("invalid edit: %v", err)
+	}
+	write("-- name: lookupLabel :one\nSELECT id FROM items")
+	if err := refresh(); err != nil || read() == old {
+		t.Fatalf("fresh edit: %v", err)
+	}
+	if err := os.Remove(app.path("store/queries.sql")); err != nil {
+		t.Fatal(err)
+	}
+	if err := refresh(); err != nil || strings.Contains(read(), "func lookupLabel(") {
+		t.Fatalf("deleted SQL: %v", err)
+	}
+}
+
+func TestQueryResultStructs(t *testing.T) {
+	app, write, read := queryApp(t)
+	path := app.path("shop.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	if _, err := db.ExecContext(t.Context(), "CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT NOT NULL)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(app.path("store/report.go"), []byte("package store\ntype Summary struct {Count int64; Title string `db:\"name\"`}\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	generate := func() error { return app.sqliteRecords(t.Context(), path, "db:generate", false) }
+	write(`-- name: itemReport :many
+-- into: Summary
+SELECT name,count(*) AS count FROM items GROUP BY name;
+-- name: findItem :one
+-- into: Item
+SELECT name,id FROM items WHERE id=1;`)
+	if err := generate(); err != nil {
+		t.Fatal(err)
+	}
+	src := read()
+	for _, want := range []string{"row.Scan(&result.Title, &result.Count)", "snapshotItem(&result)"} {
+		if !strings.Contains(src, want) {
+			t.Fatalf("missing %s", want)
+		}
+	}
+	for _, tc := range []struct{ statement, want string }{
+		{"-- into: Summary\nSELECT name FROM items", "Count"},
+		{"-- into: Item\nSELECT id FROM items", "Name"},
+		{"-- into: Summary\nSELECT name,name FROM items", "duplicate"},
+		{"-- into: Summary\nSELECT id AS name, name AS count FROM items", "int64"},
+		{"-- into: Missing\nSELECT id FROM items", "Missing"},
+	} {
+		write("-- name: itemReport :many\n" + tc.statement)
+		if err := generate(); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("%s: %v", tc.statement, err)
+		}
+	}
+}
+
+func TestQueryOnlyPackage(t *testing.T) {
+	app, write, read := queryApp(t)
+	if err := os.WriteFile(app.path("grail.json"), []byte(`{"records":[{"package":"main","output":"store/records.gen.go","tables":[]},{"package":"inventory","output":"inventory/records.gen.go"}]}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	path := app.path("example.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	if _, err = db.ExecContext(t.Context(), "CREATE TABLE items(id INTEGER PRIMARY KEY)"); err != nil {
+		t.Fatal(err)
+	}
+	generate := func(check bool) error { return app.sqliteRecords(t.Context(), path, "db:generate", check) }
+	if err := generate(false); err == nil || !strings.Contains(err.Error(), "store/queries.sql") {
+		t.Fatalf("missing query source: %v", err)
+	}
+	write("-- name: itemCount :one\n-- result: total int64\nSELECT count(*) AS total FROM items;")
+	if err := generate(false); err != nil {
+		t.Fatal(err)
+	}
+	src := read()
+	if !strings.Contains(src, "package main") || !strings.Contains(src, "func itemCount(") || strings.Contains(src, "type Item struct") {
+		t.Fatal(src)
+	}
+	if err := generate(true); err != nil {
+		t.Fatal(err)
 	}
 }

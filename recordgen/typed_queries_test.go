@@ -10,9 +10,11 @@ import (
 	"github.com/mbriggs/grail/internal/querydescribe"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/recordgen"
+	"github.com/mbriggs/grail/schema"
+	"github.com/mbriggs/grail/schema/sqlite"
 )
 
-const querySchema = "CREATE TABLE items(id BIGINT PRIMARY KEY, label TEXT NOT NULL)"
+const querySchema = "CREATE TABLE items(id BIGINT PRIMARY KEY NOT NULL, label TEXT NOT NULL)"
 const queryFile = `-- name: InsertItem :one
 -- params: id int64, label string
 -- result: id int64
@@ -25,8 +27,22 @@ SELECT a.id,b.label FROM items a LEFT JOIN items b ON b.id=a.id+1 ORDER BY a.id;
 DELETE FROM items WHERE id=:id OR id=:id;
 -- name: ClearItems :exec
 DELETE FROM items;
+-- name: findItem :one
+-- params: id int64
+-- into: Item
+SELECT label,id FROM items WHERE id=:id;
+-- name: allItems :many
+-- into: Item
+SELECT id,label FROM items ORDER BY id;
+-- name: visitItems :each
+-- into: Item
+SELECT id,label FROM items ORDER BY id;
 -- name: FirstLabel :one
-SELECT label FROM items ORDER BY id LIMIT 1;`
+SELECT label FROM items ORDER BY id LIMIT 1;
+-- name: matchingLabels :many
+-- params: ids []int64
+-- result: label string
+SELECT label FROM items WHERE id IN (SELECT value FROM json_each(:ids)) ORDER BY id;`
 
 func TestSQLiteTypedQueries(t *testing.T) {
 	dir := t.TempDir()
@@ -35,15 +51,23 @@ func TestSQLiteTypedQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	if _, err := db.Exec(querySchema); err != nil {
-		t.Fatal(err)
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	if _, execErr := db.ExecContext(t.Context(), querySchema); execErr != nil {
+		t.Fatal(execErr)
 	}
 	file := recordgen.QueryFile{Text: queryFile, Describe: func(s string) (recordgen.Description, error) { return querydescribe.SQLite(path, s) }}
-	runTypedQueries(t, dir, recordgen.SQLite, file, `
+	tables, err := sqlite.Inspect(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runTypedQueries(t, dir, recordgen.SQLite, tables, file, `
  db,err:=sql.Open("sqlite","catalog.db")
  if err!=nil{t.Fatal(err)}
- defer db.Close()
+ defer func(){if closeErr:=db.Close();closeErr!=nil{t.Error(closeErr)}}()
  tx,err:=db.BeginTx(ctx,nil)
  if err!=nil{t.Fatal(err)}
  rollback:=tx.Rollback
@@ -62,9 +86,14 @@ func TestPostgresTypedQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Release()
-	text := strings.NewReplacer(":id", "$1", ":label", "$2").Replace(queryFile)
+	text := strings.Replace(queryFile, "IN (SELECT value FROM json_each(:ids))", "= ANY(@ids::bigint[])", 1)
+	text = strings.NewReplacer(":id", "@id", ":label", "@label").Replace(text)
 	file := recordgen.QueryFile{Text: text, Describe: func(s string) (recordgen.Description, error) { return querydescribe.Postgres(ctx, conn.Conn(), s) }}
-	runTypedQueries(t, t.TempDir(), recordgen.PostgreSQL, file, `
+	tables, err := schema.Inspect(ctx, conn.Conn(), "public")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runTypedQueries(t, t.TempDir(), recordgen.PostgreSQL, tables, file, `
  db,err:=pgx.Connect(ctx,os.Getenv("QUERY_TEST_URL"))
  if err!=nil{t.Fatal(err)}
  defer db.Close(ctx)
@@ -75,9 +104,9 @@ func TestPostgresTypedQueries(t *testing.T) {
  "github.com/jackc/pgx/v5"`, db.Config().ConnString())
 }
 
-func runTypedQueries(t *testing.T, dir string, target recordgen.Target, file recordgen.QueryFile, setup, imports, url string) {
+func runTypedQueries(t *testing.T, dir string, target recordgen.Target, tables []schema.Table, file recordgen.QueryFile, setup, imports, url string) {
 	t.Helper()
-	src, err := target.SourceWithQueries("models", nil, file)
+	src, err := target.SourceWithQueries("models", tables, file)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,6 +122,21 @@ func TestQueries(t *testing.T){
  id,err:=InsertItem(ctx,tx,int64(i+1),label)
  if err!=nil||id!=int64(i+1){t.Fatal(id,err)}
  }
+ if labels,err:=matchingLabels(ctx,tx,[]int64{2,2});err!=nil||len(labels)!=1||labels[0]!="second"{t.Fatal(labels,err)}
+ if labels,err:=matchingLabels(ctx,tx,nil);err!=nil||len(labels)!=0{t.Fatal(labels,err)}
+ stop:=errors.New("stop")
+ var visited []Item
+ err=visitItems(ctx,tx,func(item Item)error{visited=append(visited,item);return stop})
+ if err!=stop || len(visited)!=1 || visited[0].ID!=1 {t.Fatal(visited,err)}
+ if original,ok:=Items.Original(visited[0]);!ok||original.Label!="first"{t.Fatal("lost revision",original)}
+ if err:=visitItems(ctx,tx,func(item Item)error{visited=append(visited,item);return nil});err!=nil||len(visited)!=3||visited[2].ID!=2{t.Fatal(visited,err)}
+ item,err:=findItem(ctx,tx,1)
+ if err!=nil||item.ID!=1||item.Label!="first"{t.Fatal(item,err)}
+ item.Label="edited"
+ if original,ok:=Items.Original(item);!ok||original.Label!="first"{t.Fatal("lost revision",original)}
+ all,err:=allItems(ctx,tx)
+ if err!=nil||len(all)!=2{t.Fatal(all,err)}
+ if original,ok:=Items.Original(all[1]);!ok||original.Label!="second"{t.Fatal("lost revision",original)}
  rows,err:=ReadItems(ctx,tx)
  if err!=nil||len(rows)!=2||rows[0].ID!=1||rows[0].Label==nil||*rows[0].Label!="second"||rows[1].Label!=nil{t.Fatal(rows,err)}
  if n,err:=RemoveItems(ctx,tx,1);err!=nil||n!=1{t.Fatal(n,err)}

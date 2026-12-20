@@ -14,7 +14,8 @@ Put `queries.sql` beside the configured records output, then run
 each statement and emits functions in the same Go file as the records.
 Commit the SQL and the generated file. Run `bin/grail db:generate --check`
 in CI to prepare the SQL again and detect stale output, including queries
-you removed.
+you removed. In development, `bin/grail server` regenerates changed SQL
+before compiling. Schema changes still need migration and regeneration.
 
 For example, [Campfire](../examples/campfire/chat/queries.sql) uses SQLite
 to read a page for search indexing.
@@ -33,8 +34,8 @@ Call `page, err := ReindexPage(ctx, tx, after, 100)`. Each
 connection or transaction directly. Generated reads use `sqlite.DB` or
 `record.DB` and scan by position. Commands use the engine's `Execer`.
 
-Start each statement with a separate `-- name:` line, an exported Go
-name and one of these modes. Put optional parameter and result lines
+Start each statement with a separate `-- name:` line, a Go function
+name and one of these modes. Lowercase names keep queries private. Put optional parameter and result lines
 immediately below it. Give computed columns stable aliases and select
 columns in the order you want them in the result.
 
@@ -42,19 +43,35 @@ columns in the order you want them in the result.
 | --- | --- |
 | `:one` | First value and error. No match gives `sql.ErrNoRows` or `pgx.ErrNoRows`. |
 | `:many` | Slice and error. No matches give an empty slice. |
+| `:each` | Pass each row to a final `func(Row) error` argument. The first error stops iteration and closes the rows. |
 | `:exec` | Error only. |
 | `:execrows` | Affected row count as `int64` and error. |
 
 Use a row mode for writes with `RETURNING`. One column produces a scalar.
 Multiple columns produce a struct named after the function with a
-`Row` suffix. Treat these as projections. Use record operations when
-you need revision tracking or lifecycle hooks.
+`Row` suffix. Treat these as projections. To share a result type, put
+`-- into: ProductSummary` where you would put `-- result:`. Grail checks
+each column against a field of a local struct. Use an SQL alias or a
+`db` tag for different names and `db:"-"` to ignore a field. All exported
+fields must match. Keep the struct in an ordinary Go file in the package.
+
+You can also use `-- into: Product` to load a complete generated record.
+Select every database column exactly once. Grail takes the same revision
+snapshot as a record read. SQL writes run directly, so use record methods
+for lifecycle hooks.
 
 - SQLite uses `:name` bindings. Declare each parameter once with a Go
   type. The declaration controls argument order. SQL can reuse bindings.
-- PostgreSQL uses `$1`, `$2` and so on. List parameter names in that
-  order. Grail infers types from PostgreSQL. See
+- PostgreSQL accepts `@name` or positional `$1`, `$2` bindings. Choose one
+  style per query. Grail rewrites named parameters with pgx during
+  generation. Declare parameters in Go argument order and repeat a name
+  in SQL as needed. Grail infers types from PostgreSQL. See
   [Stockroom](../examples/store/inventory/queries.sql) for an example.
+- For a list, declare `-- params: ids []int64`. Use
+  `WHERE id = ANY(@ids::bigint[])` on PostgreSQL or
+  `WHERE id IN (SELECT value FROM json_each(:ids))` on SQLite.
+  SQLite binds supported scalar slices as one JSON argument. A
+  `[]byte` parameter remains a blob.
 - Result types default to pointers because a join can introduce NULL
   even for a required column. Use `-- result: id int64` to assert a
   non-null ID. Use `*int64` for a nullable integer. You can list only
@@ -84,7 +101,31 @@ For a split application, put a file named `grail.json` at the application root b
 }
 ```
 
-List each public table or view in exactly one package. One package may omit `tables` to receive everything unassigned. Explicit lists may include tables awaiting migration. Each output needs its own directory and a local path ending in `.gen.go`. The CLI renders and checks all destinations before replacing files. Each file is replaced atomically.
+List each public table or view in one package or in the top-level
+`sql_only` list. For example, `"sql_only": ["chat_directory"]` keeps the
+view available to checked SQL and skips its Go record and relation.
+The entry overrides a catch-all package. Naming a table in both lists
+is an error. To scaffold that table, move it to a records package first.
+
+One package may omit `tables` to receive everything unassigned. Explicit lists may include tables awaiting migration. Each output needs its own directory and a local path ending in `.gen.go`. The CLI renders and checks all destinations before replacing files. Each file is replaced atomically.
+
+Use `"tables": []` for a package that owns queries alone. For example,
+[Campfire’s demo command](../examples/campfire/cmd/demo/queries.sql) seeds
+data in tables owned by two other packages.
+
+```json
+{"package": "main", "output": "cmd/demo/queries.gen.go", "tables": []}
+```
+
+This entry requires a sibling `queries.sql` and takes no associations.
+The other packages still own every table. Omit `tables` only for the
+package that should receive all unassigned tables.
+
+Set `"associations": false` on a records package if it only uses explicit
+queries and scopes. This skips generated association fields and helpers
+while keeping foreign keys in the database. Remove any `through` paths
+from that package. [Campfire](../examples/campfire/grail.json) uses this
+option for both domains.
 
 Within a package, foreign keys generate typed direct associations and inverse loading. Across packages, the database still enforces the foreign key and Grail generates the ID column. A caller importing both packages can use `identity.People.Find(ctx, tx, product.PersonID)` for a non-null key. Pass the same transaction to both operations. Keep tables together when bidirectional traversal matters. For an uncountable table such as `fish`, the type is `Fish` and the relation is `FishTable`.
 

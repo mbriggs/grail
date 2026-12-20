@@ -4,6 +4,7 @@ package recordgen
 import (
 	"fmt"
 	"go/format"
+	"go/parser"
 	"go/token"
 	"maps"
 	"slices"
@@ -99,6 +100,7 @@ const (
 )
 
 type generator struct {
+	models       map[string]queryModel
 	helpers      map[string]string
 	backend      backend
 	body         strings.Builder
@@ -156,6 +158,8 @@ func (g *generator) record(t schema.Table, overloads map[string]int) error {
 	if tracks(t) {
 		fmt.Fprintf(&g.body, "revision *%s `db:\"-\" json:\"-\"`\n", model)
 	}
+	m := queryModel{fields: map[string]SQLField{}, snapshot: tracks(t)}
+	g.models[model] = m
 	fields := map[string]string{}
 	for _, c := range t.Columns {
 		name := GoName(c.Name)
@@ -173,6 +177,7 @@ func (g *generator) record(t schema.Table, overloads map[string]int) error {
 		if g.pointerField(c) {
 			field = "*" + field
 		}
+		m.fields[name] = SQLField{name, field}
 		fmt.Fprintf(&g.body, "%s %s \x60db:%q\x60\n", name, field, c.Name)
 	}
 	for _, a := range g.associations[id(t)] {
@@ -221,10 +226,26 @@ func (target Target) Source(pkg string, tables []schema.Table, paths ...Through)
 
 // SourceWithQueries validates named SQL against the same database as the records.
 func (target Target) SourceWithQueries(pkg string, tables []schema.Table, file QueryFile, paths ...Through) ([]byte, error) {
+	return target.Generate(pkg, tables, Options{Queries: file, Through: paths})
+}
+
+// Options selects additional query functions and association generation.
+type Options struct {
+	Queries          QueryFile
+	Through          []Through
+	SkipAssociations bool
+}
+
+// Generate renders one records package and its SQL functions.
+func (target Target) Generate(pkg string, tables []schema.Table, opts Options) ([]byte, error) {
+	file, paths := opts.Queries, opts.Through
+	if opts.SkipAssociations && len(paths) > 0 {
+		return nil, fmt.Errorf("through requires generated associations")
+	}
 	if !token.IsIdentifier(pkg) || pkg == "_" {
 		return nil, fmt.Errorf("invalid package name %q", pkg)
 	}
-	g := generator{helpers: map[string]string{}, names: map[string]string{}, enums: map[string]bool{}, imports: map[string]bool{}}
+	g := generator{models: map[string]queryModel{}, helpers: map[string]string{}, names: map[string]string{}, enums: map[string]bool{}, imports: map[string]bool{}}
 	switch target {
 	case PostgreSQL:
 		g.backend = postgresBackend{}
@@ -237,28 +258,42 @@ func (target Target) SourceWithQueries(pkg string, tables []schema.Table, file Q
 	if err != nil {
 		return nil, err
 	}
-	g.associations = associations(tables)
-	extra := map[string]bool{}
-	extensions := map[string]string{}
+	if !opts.SkipAssociations {
+		g.associations = associations(tables)
+	}
+	if err := g.writeTables(tables, paths); err != nil {
+		return nil, err
+	}
+	if err := g.typedQueries(target, file); err != nil {
+		return nil, err
+	}
+	return g.formatSource(target, pkg, file)
+}
+func (g *generator) writeTables(tables []schema.Table, paths []Through) error {
 	overloads := map[string]int{}
 	for _, t := range tables {
 		if err := g.resolveNames(t); err != nil {
-			return nil, err
+			return err
 		}
 		for _, f := range t.Functions {
 			overloads[f.Name]++
 		}
 	}
 	if err := g.addThrough(tables, paths); err != nil {
-		return nil, err
+		return err
 	}
 	if len(paths) > 0 {
 		for _, t := range tables {
 			if err := g.resolveNames(t); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
+	return g.writeRecords(tables, overloads)
+}
+func (g *generator) writeRecords(tables []schema.Table, overloads map[string]int) error {
+	extra := map[string]bool{}
+	extensions := map[string]string{}
 	for _, t := range tables {
 		cols := slices.Clip(t.Columns)
 		for _, f := range t.Functions {
@@ -276,24 +311,21 @@ func (target Target) SourceWithQueries(pkg string, tables []schema.Table, file Q
 				continue
 			}
 			if err := g.enum(c); err != nil {
-				return nil, err
+				return err
 			}
 		}
 		if err := g.record(t, overloads); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	for _, name := range slices.Sorted(maps.Keys(g.helpers)) {
 		g.body.WriteString(g.helpers[name])
 	}
-	if err := g.registerTypes(extra, extensions); err != nil {
-		return nil, err
-	}
-	if err := g.typedQueries(target, file); err != nil {
-		return nil, err
-	}
+	return g.registerTypes(extra, extensions)
+}
+func (g *generator) formatSource(target Target, pkg string, file QueryFile) ([]byte, error) {
 	var src strings.Builder
-	src.WriteString(Header + "package " + pkg + "\n\n")
+	src.WriteString(Header + queryStamp([]byte(file.Text)) + "package " + pkg + "\n\n")
 	if len(g.imports) > 0 {
 		src.WriteString("import (\n")
 		for _, path := range slices.Sorted(maps.Keys(g.imports)) {
@@ -305,7 +337,14 @@ func (target Target) SourceWithQueries(pkg string, tables []schema.Table, file Q
 		}
 		src.WriteString(")\n\n")
 	}
-	return format.Source([]byte(src.String() + g.body.String()))
+	data := []byte(src.String() + g.body.String())
+	if file.Text != "" {
+		// A private query can collide with generated helpers such as storeProduct.
+		if _, err := parser.ParseFile(token.NewFileSet(), "records.gen.go", data, parser.DeclarationErrors); err != nil {
+			return nil, err
+		}
+	}
+	return format.Source(data)
 }
 
 // Bind hand-built tables to the requested engine without modifying caller metadata.

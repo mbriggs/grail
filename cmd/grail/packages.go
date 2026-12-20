@@ -3,21 +3,26 @@ package main
 import (
 	"encoding/json/v2"
 	"fmt"
-	"github.com/mbriggs/grail/recordgen"
 	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/mbriggs/grail/recordgen"
 )
 
 type recordPackage struct {
-	Through []recordgen.Through `json:"through"`
-	Package string              `json:"package"`
-	Output  string              `json:"output"`
-	Tables  []string            `json:"tables"`
+	Associations *bool               `json:"associations"`
+	Through      []recordgen.Through `json:"through"`
+	Package      string              `json:"package"`
+	Output       string              `json:"output"`
+	Tables       []string            `json:"tables"`
 }
 
+const sqlOnlyOwner = -1
+
 type packages struct {
+	SQLOnly []string        `json:"sql_only,omitempty"`
 	Records []recordPackage `json:"records"`
 	owners  map[string]int
 }
@@ -32,32 +37,40 @@ func (c cli) readPackages() (packages, error) {
 		return p, fmt.Errorf("grail.json needs at least one records package")
 	}
 	p.owners = make(map[string]int)
+	for _, table := range p.SQLOnly {
+		if _, dup := p.owners[table]; dup || table == "" {
+			return p, fmt.Errorf("invalid or duplicate sql_only table %q", table)
+		}
+		p.owners[table] = sqlOnlyOwner
+	}
 	dirs := map[string]bool{"web": true, ".": true}
 	for i, r := range p.Records {
-		dir := filepath.Dir(r.Output)
-		if !token.IsIdentifier(r.Package) || r.Package == "_" || r.Package == "main" {
-			return p, fmt.Errorf("invalid records package %q", r.Package)
+		if err := r.claimDirectory(dirs); err != nil {
+			return p, err
 		}
-		if !filepath.IsLocal(r.Output) || filepath.Clean(r.Output) != r.Output || !strings.HasSuffix(r.Output, ".gen.go") || dirs[dir] || strings.HasPrefix(filepath.Base(r.Output), ".") || strings.HasPrefix(filepath.Base(r.Output), "_") {
-			return p, fmt.Errorf("invalid or conflicting records output %q", r.Output)
-		}
-		dirs[dir] = true
-		if r.Tables == nil {
-			if _, ok := p.owners[""]; ok {
-				return p, fmt.Errorf("only one records package may omit tables")
-			}
-			p.owners[""] = i
-		} else if len(r.Tables) == 0 {
-			return p, fmt.Errorf("empty tables list for %s", r.Package)
-		}
-		for _, table := range r.Tables {
-			if _, ok := p.owners[table]; ok || table == "" {
-				return p, fmt.Errorf("invalid or duplicate table %q", table)
-			}
-			p.owners[table] = i
+		if claimErr := r.claimTables(p.owners, i); claimErr != nil {
+			return p, claimErr
 		}
 	}
 	return p, nil
+}
+
+func (r recordPackage) claimTables(owners map[string]int, i int) error {
+	if r.Tables == nil {
+		if _, ok := owners[""]; ok {
+			return fmt.Errorf("only one records package may omit tables")
+		}
+		owners[""] = i
+	} else if len(r.Tables) == 0 && (len(r.Through) != 0 || r.Associations != nil) {
+		return fmt.Errorf("query-only package %s cannot declare associations", r.Package)
+	}
+	for _, table := range r.Tables {
+		if _, ok := owners[table]; ok || table == "" {
+			return fmt.Errorf("invalid or duplicate table %q", table)
+		}
+		owners[table] = i
+	}
+	return nil
 }
 
 func (c cli) loadPackages() (packages, error) {
@@ -78,10 +91,27 @@ func (c cli) loadPackages() (packages, error) {
 
 func (p packages) owner(table string) (int, error) {
 	if i, ok := p.owners[table]; ok {
+		if i == sqlOnlyOwner {
+			return 0, fmt.Errorf("table %q is listed in sql_only and has no generated record", table)
+		}
 		return i, nil
 	}
 	if i, ok := p.owners[""]; ok {
 		return i, nil
 	}
 	return 0, fmt.Errorf("assign table %q to a records package in grail.json", table)
+}
+
+func (r recordPackage) queriesOnly() bool { return r.Tables != nil && len(r.Tables) == 0 }
+
+func (r recordPackage) claimDirectory(dirs map[string]bool) error {
+	dir := filepath.Dir(r.Output)
+	if !token.IsIdentifier(r.Package) || r.Package == "_" || r.Package == "main" && !r.queriesOnly() {
+		return fmt.Errorf("invalid records package %q", r.Package)
+	}
+	if !filepath.IsLocal(r.Output) || filepath.Clean(r.Output) != r.Output || !strings.HasSuffix(r.Output, ".gen.go") || dirs[dir] || strings.HasPrefix(filepath.Base(r.Output), ".") || strings.HasPrefix(filepath.Base(r.Output), "_") {
+		return fmt.Errorf("invalid or conflicting records output %q", r.Output)
+	}
+	dirs[dir] = true
+	return nil
 }

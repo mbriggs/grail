@@ -26,7 +26,7 @@ func inspect(ctx context.Context, raw, namespace string) ([]schema.Table, error)
 	if err != nil {
 		return nil, err
 	}
-	defer conn.Close(context.Background())
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 	return schema.Inspect(ctx, conn, namespace)
 }
 
@@ -48,7 +48,7 @@ func (c cli) records(ctx context.Context, raw string, check bool) error {
 	if err != nil {
 		return err
 	}
-	defer conn.Close(context.Background())
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 	tables, err := schema.Inspect(ctx, conn, "public")
 	if err != nil {
 		return err
@@ -72,59 +72,41 @@ func (c cli) generateRecords(engine recordgen.Target, tables []schema.Table, che
 	if err != nil {
 		return err
 	}
-	groups := make([][]schema.Table, len(cfg.Records))
-	for _, table := range tables {
-		// SQLite shares main with application tables. Keep framework storage
-		// visible to inspection and allow explicit opt-in via grail.json.
-		if _, explicit := cfg.owners[table.Name]; engine == recordgen.SQLite && !explicit {
-			switch table.Name {
-			case "grail_mailbox_inbound_emails", "grail_jobs_deliveries", "grail_jobs_processes", "grail_jobs_batches", "grail_jobs_pending", "grail_jobs_pauses", "grail_jobs_clears", "grail_jobs_recurring_tasks", "grail_jobs_recurring_executions", "grail_cache_entries", "grail_cache_counters", "grail_cable_messages", "grail_cable_topics":
-				continue
-			}
-		}
-		i, err := cfg.owner(table.Name)
-		if err != nil {
-			return err
-		}
-		if err := recordgen.CheckLockVersion(table); err != nil {
-			fmt.Fprintln(os.Stderr, "warning:", err)
-		}
-		groups[i] = append(groups[i], table)
+	groups, err := cfg.groupTables(engine, tables)
+	if err != nil {
+		return err
 	}
 	// Validate every destination and render every package before replacing any files.
 	pending := make([][]byte, len(groups))
 	for i, target := range cfg.Records {
-		queryPath := filepath.Join(filepath.Dir(target.Output), "queries.sql")
-		sql, err := os.ReadFile(c.path(queryPath))
-		if err != nil && !os.IsNotExist(err) {
+		queryPath, sql, err := c.readQueries(target.Output)
+		if err != nil {
 			return err
 		}
-		data, err := engine.SourceWithQueries(target.Package, groups[i], recordgen.QueryFile{Text: string(sql), Describe: describe}, target.Through...)
+		if target.queriesOnly() && len(bytes.TrimSpace(sql)) == 0 {
+			return fmt.Errorf("%s: empty tables list requires %s", target.Output, queryPath)
+		}
+		data, err := engine.Generate(target.Package, groups[i], recordgen.Options{
+			Queries:          recordgen.QueryFile{Dir: filepath.Dir(c.path(target.Output)), Text: string(sql), Describe: describe},
+			Through:          target.Through,
+			SkipAssociations: target.Associations != nil && !*target.Associations,
+		})
 		if err != nil {
 			return fmt.Errorf("%s: %w", target.Output, err)
 		}
-		outPath := c.path(target.Output)
-		if err := checkRecordNames(outPath, data); err != nil {
-			return fmt.Errorf("%s: %w", target.Output, err)
-		}
-		old, err := os.ReadFile(outPath)
-		if bytes.Equal(old, data) {
-			continue
-		}
-		if err == nil && !strings.HasPrefix(string(old), recordgen.Header) {
-			return fmt.Errorf("refusing to overwrite %s", target.Output)
-		}
-		if err != nil && !os.IsNotExist(err) {
+		changed, err := c.checkRecordOutput(target.Output, data, check, queryPath, len(sql) > 0)
+		if err != nil {
 			return err
 		}
-		if check {
-			if len(sql) > 0 {
-				return fmt.Errorf("%s is missing or stale for the schema and %s; run grail db:generate", target.Output, queryPath)
-			}
-			return fmt.Errorf("%s is missing or stale; run grail db:generate", target.Output)
+		if !changed {
+			continue
 		}
 		pending[i] = data
 	}
+	return c.writeRecords(cfg, pending)
+}
+
+func (c cli) writeRecords(cfg packages, pending [][]byte) error {
 	for i, data := range pending {
 		if data == nil {
 			continue
@@ -184,6 +166,11 @@ func checkRecordNames(path string, data []byte) error {
 	for _, id := range packageNames(generated) {
 		names[id.Name] = true
 	}
+	return checkSiblingNames(path, files, fset, generated.Name.Name, names)
+}
+
+func checkSiblingNames(path string, files []os.DirEntry, fset *token.FileSet, pkg string, names map[string]bool) error {
+	dir := filepath.Dir(path)
 	for _, entry := range files {
 		name := entry.Name()
 		if entry.IsDir() || name == filepath.Base(path) || !strings.HasSuffix(name, ".go") {
@@ -200,7 +187,7 @@ func checkRecordNames(path string, data []byte) error {
 		if err != nil {
 			return err
 		}
-		if f.Name.Name != generated.Name.Name {
+		if f.Name.Name != pkg {
 			continue
 		}
 		for _, id := range packageNames(f) {
@@ -232,4 +219,55 @@ func packageNames(f *ast.File) []*ast.Ident {
 		}
 	}
 	return names
+}
+
+func (p packages) groupTables(engine recordgen.Target, tables []schema.Table) ([][]schema.Table, error) {
+	groups := make([][]schema.Table, len(p.Records))
+	for _, table := range tables {
+		if p.owners[table.Name] == sqlOnlyOwner {
+			continue
+		}
+		// SQLite shares main with application tables. Keep framework storage
+		// visible to inspection and allow explicit opt-in via grail.json.
+		if _, explicit := p.owners[table.Name]; engine == recordgen.SQLite && !explicit {
+			switch table.Name {
+			case "grail_mailbox_inbound_emails", "grail_jobs_deliveries", "grail_jobs_processes", "grail_jobs_batches", "grail_jobs_pending", "grail_jobs_pauses", "grail_jobs_clears", "grail_jobs_recurring_tasks", "grail_jobs_recurring_executions", "grail_cache_entries", "grail_cache_counters", "grail_cable_messages", "grail_cable_topics":
+				continue
+			}
+		}
+		i, err := p.owner(table.Name)
+		if err != nil {
+			return nil, err
+		}
+		if err := recordgen.CheckLockVersion(table); err != nil {
+			fmt.Fprintln(os.Stderr, "warning:", err)
+		}
+		groups[i] = append(groups[i], table)
+	}
+	return groups, nil
+}
+
+func (c cli) checkRecordOutput(output string, data []byte, check bool, queryPath string, hasSQL bool) (bool, error) {
+	outPath := c.path(output)
+	if err := checkRecordNames(outPath, data); err != nil {
+		return false, fmt.Errorf("%s: %w", output, err)
+	}
+	//nolint:gosec // The configured generation destination must be checked before replacement.
+	old, err := os.ReadFile(outPath)
+	if bytes.Equal(old, data) {
+		return false, nil
+	}
+	if err == nil && !strings.HasPrefix(string(old), recordgen.Header) {
+		return false, fmt.Errorf("refusing to overwrite %s", output)
+	}
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
+	}
+	if check {
+		if hasSQL {
+			return false, fmt.Errorf("%s is missing or stale for the schema and %s; run grail db:generate", output, queryPath)
+		}
+		return false, fmt.Errorf("%s is missing or stale; run grail db:generate", output)
+	}
+	return true, nil
 }
