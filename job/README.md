@@ -11,6 +11,35 @@ The CLI includes [local delivery capture](../mailer/deliveries/README.md).
 Programmatic installations must include its migrations explicitly.
 Stop services and drain or archive data before a downgrade.
 
+## Register a typed queue
+
+Declare a queue once, using `job.Queue[Restock]` on PostgreSQL or
+`sqlitejob.Queue[Restock]` on SQLite. The same calls work on either engine.
+
+```go
+// Write the job alongside an inventory update in the same transaction.
+if err := restocks.Enqueue(ctx, tx, Restock{ProductID: id}); err != nil {
+    return err
+}
+```
+
+Use `restocks.Submit(ctx, db, item)` for an independent submission.
+It opens a transaction, or a savepoint when given an active transaction.
+The outer transaction still decides whether the job commits.
+
+```go
+poll, err := restocks.Handle(sendNotice).Poll(db)
+if err != nil {
+    return err
+}
+return (job.Worker{Queues: []job.Poll{poll}}).Run(ctx)
+```
+
+`sendNotice` takes a context, job ID and typed payload. For short database
+work, use `HandleTx` and take the transaction immediately after the context.
+Its writes commit with the acknowledgement. A configured `Runner` offers
+the same two methods for custom retry rules.
+
 ## Claim consistency
 
 Workers claim a job and read its submission metadata in one transaction.
@@ -76,6 +105,9 @@ policies on every replica.
 
 A worker rotates pollers for fairness. Use separate workers when queues
 need independent capacity or latency guarantees.
+To take the highest priority job across several queues in one claim,
+use `Select(db, nil, first.Handle(send), second.HandleTx(update))` in
+the queue's package. See [Campfire's mail worker](../examples/campfire/accounts/account_mailer.go).
 
 ## Concurrency across workers
 

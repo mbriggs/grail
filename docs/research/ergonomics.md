@@ -13,7 +13,7 @@ as open. A passing generator test alone cannot establish developer productivity.
 | No unchecked application SQL in Campfire | 119 checked statements across accounts (40), chat (68), demo (7) and database maintenance (4). All four views have SQL callers. Settings use a named struct plus a separate user ID. | The race suite passed for compact records. Browser tests for the subsequent settings change passed in Chromium. Keep checking for new inline SQL. |
 | No defensive controller guards | 26 matches removed. Stockroom and Campfire fault injection still distinguish failed cleanup from a normal rejection. | Keep scanning generated controllers and applications. |
 | Consistent adapters, transactions, logging and JSON | Both transaction adapters expose the same rollback error. SQLite scaffolds use sqlite.ErrStale. No handwritten production Go files in Campfire or the SQLite example import record/core. Generated apps and Stockroom use web.App for browser requests. JSON v2 adoption landed in `0e674a8e`. The development server can show database codes with `--debug-errors` (`053e5598`). | Verify driver isolation and serialization, logging and transaction contracts across packages. |
-| Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. [Photo storage](#photo-storage) fell from 831 to 600 lines of Go. The [gallery editor](#gallery-editor) fell from 684 to 422 lines of Go. Measure job setup separately. |
+| Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. Both password workers now submit and register jobs with the same two calls. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. [Photo storage](#photo-storage) fell from 831 to 600 lines of Go. The [gallery editor](#gallery-editor) fell from 684 to 422 lines of Go. See [job registration](#job-registration). |
 | First working extension in under five minutes | [Cold application caches](#first-application) took 53.33–84.10 s on SQLite and 46.15–87.33 s on PostgreSQL, including an extension and error recovery. The Guides ranking report in `967b1441` bound a struct and scalar on both engines and caught a deliberately changed count. | The scripted exercise excludes human typing, public internet downloads and database provisioning. |
 | Independent review at least 9/10 | The external reviewer rated the working tree 7.5–8/10 before nullable fields and adapter changes. | Reassess after production build speed and application wiring improve. |
 
@@ -118,6 +118,25 @@ The browser tests reopen a real Trix document and exercise uploads to disk
 and a private HTTP fixture. The Rails comparison covers figure rendering.
 The library tests cover duplicate references, revocation, untrusted editor
 previews, malformed attributes and the size limits.
+
+## Job registration
+
+The generated password mailers use `resets.Submit(ctx, db, payload)`
+and `resets.Handle(send).Poll(db)` on both engines. Campfire's mail worker
+selects two handlers in one priority-ordered claim. The SQLite inbox uses
+`HandleTx` so the reply and receipt commit alongside the acknowledgement.
+The two `TestQueueRegistration` tests check invalid configurations,
+rollback of a standalone submission inside a transaction, and a second
+job enqueued by a transactional handler.
+
+```sh
+GOMAXPROCS=2 go test -race -p 1 -count=1 ./job ./job/sqlite -run '^Test(QueueRegistration|SelectedClaims)$' -v
+```
+
+Older SQLite `Poll` and `PollTx` calls can still return nil on invalid
+settings. Use the checked registration call in new code. Keep the
+transaction explicit with `queue.Enqueue(ctx, tx, value)` for a job
+that must commit with a record change.
 
 ## Outbound requests
 

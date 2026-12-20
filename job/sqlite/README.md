@@ -7,9 +7,12 @@ queue with `bin/grail g install job` in a SQLite app and run
 when recording mail locally.
 
 Keep queue names and JSON payloads compatible across deployments.
-Enqueue with the application's transaction to commit the job and its data
-together. Give `job.Worker` a `PollTx` handler for database-only work.
-Use `Poll` for external calls and make them safe to retry after a crash.
+Follow the [same registration steps as PostgreSQL](../README.md#register-a-typed-queue).
+Pass a `*sqlite.Tx` to `Enqueue` to commit the job with its data. Use
+`Submit` for a standalone job. Register `queue.HandleTx(fn).Poll(db)`
+for database-only work and `queue.Handle(fn).Poll(db)` for external
+calls. Check the returned error at startup. The older `queue.Poll`
+and `queue.PollTx` helpers return nil on invalid settings.
 SQLite allows one writer at a time. Keep write transactions short.
 
 See [job](../) for the worker lifecycle and [SQLite inventory](../../examples/sqlite/)

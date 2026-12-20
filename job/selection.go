@@ -22,6 +22,22 @@ type Handler struct {
 	batch    int
 }
 
+// Handle registers external work with the default retry policy.
+func (q Queue[T]) Handle(fn func(context.Context, int64, T) error) Handler {
+	return Runner[T]{Queue: q}.Handle(fn)
+}
+
+// HandleTx registers short database work committed with its acknowledgement.
+func (q Queue[T]) HandleTx(fn func(context.Context, pgx.Tx, int64, T) error) Handler {
+	return Runner[T]{Queue: q}.HandleTx(fn)
+}
+
+// Poll validates one handler before the worker starts. Use Select when
+// several handlers should compete for a single priority-ordered claim.
+func (h Handler) Poll(pool *pgxpool.Pool) (Poll, error) {
+	return Select(pool, nil, h)
+}
+
 func (r Runner[T]) handler() Handler {
 	size := r.DispatchBatchSize
 	if size == 0 {

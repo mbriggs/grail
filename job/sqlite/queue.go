@@ -30,6 +30,15 @@ func Migrations() fs.FS {
 // A decoding error parks the claim before the handler runs.
 type Queue[T any] string
 
+// Submit opens a transaction for a standalone job or a savepoint inside
+// a transaction. Use Enqueue for a job that accompanies a record write.
+func (q Queue[T]) Submit(ctx context.Context, db sqlite.Execer, value T) error {
+	return Producer[T]{Queue: q}.Enqueue(ctx, db, value)
+}
+
+// Enqueue uses the caller's transaction. Pass a *sqlite.Tx to couple a
+// record write with the job. Older applications can pass a database
+// directly for a standalone insert.
 func (q Queue[T]) Enqueue(ctx context.Context, tx sqlite.Execer, value T) error {
 	return q.EnqueueAt(ctx, tx, value, time.Time{})
 }
@@ -68,9 +77,9 @@ func (q Queue[T]) enqueue(ctx context.Context, tx sqlite.Execer, value T, opts O
 // Runner sets the retry policy at the consumer. Zero selects five attempts
 // including the first, with a fixed three-second wait between failures.
 //
-// Poll and PollTx return a nil poller for an empty queue name, nil database
-// or handler, invalid rules or negative retry setting. job.Worker rejects nil pollers at
-// startup. Check for nil before calling a poller directly.
+// To validate settings at startup, use Handle(fn).Poll(db) for external
+// work or HandleTx(fn).Poll(db) for transactional work. The older Poll
+// and PollTx methods return nil for an invalid configuration.
 type Runner[T any] struct {
 	Queue    Queue[T]
 	Attempts int

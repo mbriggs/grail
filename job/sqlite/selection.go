@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
@@ -13,12 +14,31 @@ import (
 )
 
 // Handler binds a queue to its payload type, retry policy and execution mode.
-type Handler struct{ worker engine.Handler }
+type Handler struct {
+	err    error
+	worker engine.Handler
+}
+
+// Handle registers external work with the default retry policy.
+func (q Queue[T]) Handle(fn func(context.Context, int64, T) error) Handler {
+	return Runner[T]{Queue: q}.Handle(fn)
+}
+
+// HandleTx registers short database work committed with its acknowledgement.
+func (q Queue[T]) HandleTx(fn func(context.Context, *sqlite.Tx, int64, T) error) Handler {
+	return Runner[T]{Queue: q}.HandleTx(fn)
+}
+
+// Poll validates one handler before the worker starts. Use Select when
+// several handlers should compete for a single priority-ordered claim.
+func (h Handler) Poll(db *sql.DB) (job.Poll, error) {
+	return Select(db, nil, h)
+}
 
 // Handle registers an external handler with Poll semantics.
 func (r Runner[T]) Handle(fn func(context.Context, int64, T) error) Handler {
 	if fn == nil {
-		return Handler{}
+		return Handler{err: fmt.Errorf("job: invalid handler for %q", r.Queue)}
 	}
 	return r.bind(false, func(ctx context.Context, _ *sqlite.Tx, id int64, value T) error { return fn(ctx, id, value) })
 }
@@ -26,7 +46,7 @@ func (r Runner[T]) Handle(fn func(context.Context, int64, T) error) Handler {
 // HandleTx registers a transactional handler with PollTx semantics.
 func (r Runner[T]) HandleTx(fn func(context.Context, *sqlite.Tx, int64, T) error) Handler {
 	if fn == nil {
-		return Handler{}
+		return Handler{err: fmt.Errorf("job: invalid handler for %q", r.Queue)}
 	}
 	return r.bind(true, fn)
 }
@@ -60,6 +80,9 @@ func Select(db *sql.DB, patterns []string, handlers ...Handler) (job.Poll, error
 	names := make([]string, 0, len(handlers))
 	byName := make(map[string]Handler, len(handlers))
 	for _, h := range handlers {
+		if h.err != nil {
+			return nil, h.err
+		}
 		if h.worker.Run == nil {
 			return nil, engine.ErrSchedule
 		}

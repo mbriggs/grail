@@ -43,5 +43,5 @@ func RequestVerification(ctx context.Context, db *sql.DB, code, raw string) erro
 	if err != nil {
 		return err
 	}
-	return verifications.Enqueue(ctx, db, verificationDelivery{verification{address, code}, rand.Text()})
+	return verifications.Submit(ctx, db, verificationDelivery{verification{address, code}, rand.Text()})
 }

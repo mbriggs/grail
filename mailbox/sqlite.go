@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/mail"
 	"strconv"
@@ -113,7 +114,7 @@ func (r Router) ProcessOneSQLite(ctx context.Context, db *sql.DB, handle func(co
 		{Match: bounceOnly, Discard: true, Handle: terminalSQLite("bounced")},
 		{Name: "delivery", Match: func(error) bool { return true }, Attempts: r.Attempts, Wait: r.Wait, Handle: terminalSQLite("failed")},
 	}}
-	poll := runner.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, id int64) error {
+	poll, err := runner.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, id int64) error {
 		var raw []byte
 		if err := tx.QueryRowContext(ctx, `UPDATE grail_mailbox_inbound_emails SET status='processing' WHERE id=? AND status='pending' RETURNING source`, id).Scan(&raw); err != nil {
 			return err
@@ -122,9 +123,9 @@ func (r Router) ProcessOneSQLite(ctx context.Context, db *sql.DB, handle func(co
 			return err
 		}
 		return finishSQLite(ctx, tx, id, "processing", "delivered")
-	})
-	if poll == nil {
-		return false, errors.New("mailbox: invalid SQLite router configuration")
+	}).Poll(db)
+	if err != nil {
+		return false, fmt.Errorf("mailbox: %w", err)
 	}
 	return poll(ctx)
 }

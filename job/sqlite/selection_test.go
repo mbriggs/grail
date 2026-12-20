@@ -157,3 +157,56 @@ func TestInvalidSelection(t *testing.T) {
 		t.Fatal("empty registry")
 	}
 }
+
+func TestQueueRegistration(t *testing.T) {
+	ctx := t.Context()
+	db, _ := openQueue(t)
+	const inventory Queue[int] = "inventory"
+	const notify Queue[string] = "notify"
+	var sent string
+	send := func(_ context.Context, _ int64, name string) error { sent = name; return nil }
+	for _, h := range []Handler{
+		{}, notify.Handle(nil), inventory.HandleTx(nil), Queue[string]("").Handle(send), Queue[string]("bad*").Handle(send),
+		Runner[string]{Queue: notify, Rules: []Rule[string]{{}}}.Handle(send),
+		Runner[string]{Queue: notify, Resume: &ResumePolicy[string]{MaxResumptions: -1}}.Handle(send),
+		Runner[string]{Queue: notify, Attempts: -1}.Handle(send),
+	} {
+		if poll, err := h.Poll(db); err == nil || poll != nil {
+			t.Fatal("invalid registration", err)
+		}
+	}
+	if poll, err := notify.Handle(send).Poll(nil); err == nil || poll != nil {
+		t.Fatal("missing database", err)
+	}
+	notifyPoll, err := notify.Handle(send).Poll(db)
+	mustOK(t, err)
+	reserve, err := inventory.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, n int) error {
+		if n != 5 {
+			return errors.New("unexpected amount")
+		}
+		return notify.Enqueue(ctx, tx, "reserved")
+	}).Poll(db)
+	mustOK(t, err)
+	abort := errors.New("cancel")
+	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		if submitErr := inventory.Submit(ctx, tx, 9); submitErr != nil {
+			return submitErr
+		}
+		return abort
+	})
+	if !errors.Is(err, abort) {
+		t.Fatal(err)
+	}
+	if worked, err := reserve(ctx); worked || err != nil {
+		t.Fatal("job escaped rollback", worked, err)
+	}
+	mustOK(t, inventory.Submit(ctx, db, 5))
+	for _, poll := range []job.Poll{reserve, notifyPoll} {
+		if worked, err := poll(ctx); !worked || err != nil {
+			t.Fatal("missing work", worked, err)
+		}
+	}
+	if sent != "reserved" {
+		t.Fatal(sent)
+	}
+}

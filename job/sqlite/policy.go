@@ -3,6 +3,7 @@ package sqlitejob
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -48,14 +49,17 @@ func (r Rule[T]) policy() jobrun.Rule {
 }
 
 func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx, int64, T) error) Handler {
-	if r.Queue == "" || r.Attempts < 0 || r.Wait < 0 || jobrun.ValidateRules(r.Rules, Rule[T].policy) != nil {
-		return Handler{}
+	if r.Queue == "" || r.Attempts < 0 || r.Wait < 0 {
+		return Handler{err: fmt.Errorf("job: invalid queue or retry settings for %q", r.Queue)}
+	}
+	if err := jobrun.ValidateRules(r.Rules, Rule[T].policy); err != nil {
+		return Handler{err: fmt.Errorf("job: retry rules for %q: %w", r.Queue, err)}
 	}
 	worker := engine.Runner{Queue: string(r.Queue), Attempts: r.Attempts, Wait: r.Wait}
 	if p := r.Resume; p != nil {
 		queue := string(p.Queue)
 		if p.MaxResumptions < 0 || !utf8.ValidString(queue) || strings.ContainsRune(queue, 0) {
-			return Handler{}
+			return Handler{err: fmt.Errorf("job: invalid resume policy for %q", r.Queue)}
 		}
 		worker.Resume = &jobrun.Resume{MaxResumptions: p.MaxResumptions, Wait: p.Wait, Queue: queue, Priority: p.Priority, DisableResumeOnError: p.DisableResumeOnError}
 	}
@@ -89,7 +93,7 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 	}
 	callbacks := r.OnStop != nil || slices.ContainsFunc(r.Rules, func(rule Rule[T]) bool { return rule.Handle != nil })
 	shared := build(false)
-	return Handler{engine.Handler{Queue: worker.Queue, Run: func(ctx context.Context, db *sql.DB, c engine.Claim, polled time.Time) error {
+	return Handler{worker: engine.Handler{Queue: worker.Queue, Run: func(ctx context.Context, db *sql.DB, c engine.Claim, polled time.Time) error {
 		if active, _ := ctx.Value(jobrun.ActiveKey{}).(*atomic.Int32); active != nil {
 			active.Add(1)
 			defer active.Add(-1)

@@ -42,6 +42,12 @@ func (o Options) due() *time.Time {
 	return &o.At
 }
 
+// Submit opens a transaction for a standalone job or a savepoint inside
+// a transaction. Use Enqueue for a job that accompanies a record write.
+func (q Queue[T]) Submit(ctx context.Context, db record.DB, value T) error {
+	return Producer[T]{Queue: q}.Enqueue(ctx, db, value)
+}
+
 // Enqueue uses the caller's transaction. A rollback removes the job too.
 func (q Queue[T]) Enqueue(ctx context.Context, tx pgx.Tx, value T) error {
 	return q.EnqueueAt(ctx, tx, value, time.Time{})

@@ -12,8 +12,8 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `cache` | 25 | 7 | ✓ | ✓ | ✓ | — | — | 3 | ✓ | ✓ | ✓ | 0 |
 | `cache/memory` | 2 | 0 | — | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `calendar` | 9 | 8 | — | — | — | — | — | 5 | — | — | — | 0 |
-| `job` | 63 | 15 | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | ✓ | 0 |
-| `job/sqlite` | 88 | 6 | — | ✓ | ✓ | — | — | 0 | — | ✓ | — | 0 |
+| `job` | 64 | 15 | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | ✓ | 0 |
+| `job/sqlite` | 89 | 6 | — | ✓ | ✓ | — | — | 0 | — | ✓ | — | 0 |
 | `mailbox` | 30 | 5 | ✓ | ✓ | ✓ | ✓ | — | 3 | ✓ | — | — | 0 |
 | `mailer` | 31 | 6 | — | — | — | ✓ | — | 2 | ✓ | — | — | 0 |
 | `mailer/deliveries` | 1 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |

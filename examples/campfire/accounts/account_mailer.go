@@ -154,7 +154,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 		return send(ctx, join, account, page, v.MessageID, v.Address, "Finish joining "+account.Name)
 	}
 	return sqlitejob.Select(db, nil,
-		sqlitejob.Runner[resetDelivery]{Queue: resets}.Handle(reset),
-		sqlitejob.Runner[verificationDelivery]{Queue: verifications}.Handle(verify),
+		resets.Handle(reset),
+		verifications.Handle(verify),
 	)
 }

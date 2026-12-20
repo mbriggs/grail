@@ -42,7 +42,7 @@ func RequestReset(ctx context.Context, db *sql.DB, email string) error {
 	if err != nil {
 		return err
 	}
-	return resets.Enqueue(ctx, db, resetDelivery{resetFor(*user), rand.Text()})
+	return resets.Submit(ctx, db, resetDelivery{resetFor(*user), rand.Text()})
 }
 
 func (req resetRequest) owner(ctx context.Context, db *sql.DB) (User, error) {
