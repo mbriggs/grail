@@ -18,7 +18,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `mailer` | 42 | 6 | — | — | — | ✓ | — | 2 | ✓ | — | — | 0 | 0 |
 | `mailer/deliveries` | 1 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 | 0 |
 | `mailer/preview` | 6 | 2 | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
-| `migrate` | 57 | 0 | ✓ | ✓ | ✓ | — | ✓ | 4 | — | ✓ | — | 5 | 0 |
+| `migrate` | 59 | 0 | ✓ | ✓ | ✓ | — | ✓ | 4 | — | ✓ | — | 5 | 0 |
 | `model` | 11 | 1 | — | — | — | — | — | 0 | — | — | — | 2 | 0 |
 | `params` | 21 | 0 | — | — | — | — | — | 1 | — | — | — | 3 | 0 |
 | `publichttp` | 14 | 0 | — | — | ✓ | ✓ | — | 1 | ✓ | — | — | 1 | 0 |

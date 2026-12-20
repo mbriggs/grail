@@ -2317,3 +2317,5 @@ github.com/mbriggs/grail/web.TestWrappedFilterReports
 github.com/mbriggs/grail/web/webtest.TestAssertText
 github.com/mbriggs/grail/web/webtest.TestMultipartTokenFirst
 github.com/mbriggs/grail/webpush.TestPaddedSubscriptionKeys
+github.com/mbriggs/grail/migrate.TestSQLiteMigrationCrash
+github.com/mbriggs/grail/migrate.TestPostgresMigrationCrash
