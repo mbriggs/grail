@@ -29,7 +29,10 @@ func TestRoomCleanupDependentFailure(t *testing.T) {
 			attempts = append(attempts, job.CurrentEnvironment(ctx).RequestID)
 		}
 	})
-	poll := chat.RoomCleanup(db)
+	poll, registerErr := chat.RoomCleanup(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	var constraint interface{ Code() int }
 	const foreignKey = 787 // SQLITE_CONSTRAINT_FOREIGNKEY
 	if ok, err := poll(worker); !ok || !errors.As(err, &constraint) || constraint.Code() != foreignKey {

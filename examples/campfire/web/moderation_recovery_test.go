@@ -37,7 +37,11 @@ func TestModerationRecovery(t *testing.T) {
 				}
 			}
 		})
-		ok, err := chat.BannedContent(db, web.LoadMessageStreams().Remove)(ctx)
+		poll, registerErr := chat.BannedContent(db, web.LoadMessageStreams().Remove)
+		if registerErr != nil {
+			t.Fatal(registerErr)
+		}
+		ok, err := poll(ctx)
 		t.Fatalf("missed %s: worked=%v err=%v", stop, ok, err)
 	}
 
@@ -78,7 +82,11 @@ func TestModerationRecovery(t *testing.T) {
 	}
 	crash(job.Completed)
 	check(50, 1, 0)
-	if ok, err := chat.BannedContent(db, web.LoadMessageStreams().Remove)(ctx); !ok || err != nil {
+	poll, registerErr := chat.BannedContent(db, web.LoadMessageStreams().Remove)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
+	if ok, err := poll(ctx); !ok || err != nil {
 		t.Fatal(ok, err)
 	}
 	check(51, 0, 0)

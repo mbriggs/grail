@@ -38,7 +38,7 @@ func TestRoomPush(t *testing.T) {
  UPDATE memberships SET involvement='everything' WHERE user_id=2`)
 	var mu sync.Mutex
 	var sent []notification
-	poll := PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, p []byte) error {
+	poll, registerErr := PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, p []byte) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if s.UserID != 1 {
@@ -51,6 +51,9 @@ func TestRoomPush(t *testing.T) {
 		sent = append(sent, n)
 		return nil
 	})
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	drain := func(work bool, want int) {
 		t.Helper()
 		sent = nil
@@ -184,7 +187,7 @@ func TestDeviceExpiry(t *testing.T) {
 	_, err := db.ExecContext(t.Context(), "UPDATE push_subscriptions SET updated_at=1")
 	check(err)
 	var attempts atomic.Int32
-	poll := PushMessages(db, func(ctx context.Context, device accounts.PushSubscription, p []byte) error {
+	poll, registerErr := PushMessages(db, func(ctx context.Context, device accounts.PushSubscription, p []byte) error {
 		var n notification
 		if decodeErr := json.Unmarshal(p, &n); decodeErr != nil || n.Title != "Campfire Test" || n.Options.Body == "" || n.Options.Data.Path != "/users/me/push_subscriptions" || device.ID != 1 {
 			t.Error("test payload", n, decodeErr)
@@ -197,6 +200,9 @@ func TestDeviceExpiry(t *testing.T) {
 		}
 		return webpush.ErrExpired
 	})
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	// A queued test must observe the same account suspension as a room post.
 	check(TestNotification(ctx, db, 1, 1))
 	_, err = db.ExecContext(t.Context(), "UPDATE users SET status='banned' WHERE id=1")
@@ -294,7 +300,7 @@ func checkFanoutDelivery(t *testing.T, db *sql.DB, recipients int) {
 	seen := make(map[int64]bool)
 	last := int64(recipients + 1)
 	revoke := recipients > pushConcurrency
-	poll := PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, _ []byte) error {
+	poll, registerErr := PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, _ []byte) error {
 		mu.Lock()
 		defer mu.Unlock()
 		if len(seen) == 0 && revoke {
@@ -308,6 +314,9 @@ func checkFanoutDelivery(t *testing.T, db *sql.DB, recipients int) {
 		seen[s.UserID] = true
 		return nil
 	})
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	if revoke {
 		recipients--
 	}
@@ -351,7 +360,7 @@ func TestPushRevocation(t *testing.T) {
 	var remove sync.Once
 	var mu sync.Mutex
 	seen := make(map[int64]string)
-	poll := PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, payload []byte) error {
+	poll, registerErr := PushMessages(db, func(ctx context.Context, s accounts.PushSubscription, payload []byte) error {
 		remove.Do(func() {
 			if _, err := db.ExecContext(ctx, "DELETE FROM memberships WHERE room_id=1 AND user_id=1"); err != nil {
 				t.Error(err)
@@ -369,6 +378,9 @@ func TestPushRevocation(t *testing.T) {
 		seen[s.ID] = n.Options.Body
 		return nil
 	})
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	if ok, err := poll(ctx); !ok || err != nil {
 		t.Fatalf("processed=%v err=%v", ok, err)
 	}
@@ -398,13 +410,16 @@ func TestPushWorkerShutdown(t *testing.T) {
 	parent, stop := context.WithTimeout(ctx, 10*time.Second)
 	defer stop()
 	started := false
-	interrupted := PushMessages(db, func(work context.Context, _ accounts.PushSubscription, _ []byte) error {
+	interrupted, registerErr := PushMessages(db, func(work context.Context, _ accounts.PushSubscription, _ []byte) error {
 		started = true
 		stop()
 		<-work.Done()
 		// Resolution redacts its underlying error, including cancellation.
 		return accounts.ErrPushEndpoint
 	})
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	worker := job.Worker{Queues: []job.Poll{interrupted}, Grace: time.Millisecond, OnError: func(err error) {
 		if !errors.Is(err, context.Canceled) {
 			t.Error(err)
@@ -424,10 +439,13 @@ func TestPushWorkerShutdown(t *testing.T) {
 	// A provider deadline while the worker is healthy is a device failure.
 	// Retrying that failure would also replay successful devices.
 	calls := 0
-	restarted := PushMessages(db, func(context.Context, accounts.PushSubscription, []byte) error {
+	restarted, registerErr := PushMessages(db, func(context.Context, accounts.PushSubscription, []byte) error {
 		calls++
 		return context.DeadlineExceeded
 	})
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	for _, want := range []bool{true, false} {
 		if ok, err := restarted(ctx); ok != want || err != nil || calls != 1 {
 			t.Fatalf("after restart: worked=%v, deliveries=%d, err=%v", ok, calls, err)
@@ -454,7 +472,7 @@ VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(1,'
 			if _, err := (Draft{Body: "hello"}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return []byte("post"), nil }); err != nil {
 				t.Fatal(err)
 			}
-			poll := PushMessages(db, func(_ context.Context, s accounts.PushSubscription, _ []byte) error {
+			poll, registerErr := PushMessages(db, func(_ context.Context, s accounts.PushSubscription, _ []byte) error {
 				if s.Endpoint == "ok" {
 					successful.Add(1)
 					return nil
@@ -467,6 +485,9 @@ VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(1,'
 				}
 				return accounts.ErrPushEndpoint
 			})
+			if registerErr != nil {
+				t.Fatal(registerErr)
+			}
 			for _, want := range []bool{true, false} {
 				if ok, err := poll(ctx); ok != want || err != nil {
 					t.Fatal(ok, err)
@@ -521,7 +542,7 @@ func TestPushPayloadSize(t *testing.T) {
 		return nil
 	}
 	var got notification
-	poll := PushMessages(db, func(ctx context.Context, _ accounts.PushSubscription, payload []byte) error {
+	poll, registerErr := PushMessages(db, func(ctx context.Context, _ accounts.PushSubscription, payload []byte) error {
 		err := sender.Send(ctx, services, webpush.Notification{
 			Endpoint: "https://web.push.apple.com/one", P256dh: public, Auth: "AAAAAAAAAAAAAAAAAAAAAA", Payload: payload,
 		})
@@ -533,6 +554,9 @@ func TestPushPayloadSize(t *testing.T) {
 		}
 		return nil
 	})
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	check := func(room int64, body, title, want string) {
 		t.Helper()
 		got = notification{}
@@ -577,7 +601,10 @@ VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
 		if err := TestNotification(ctx, db, 1, 1); err != nil {
 			t.Fatal(err)
 		}
-		poll := PushMessages(db, func(context.Context, accounts.PushSubscription, []byte) error { return result })
+		poll, registerErr := PushMessages(db, func(context.Context, accounts.PushSubscription, []byte) error { return result })
+		if registerErr != nil {
+			t.Fatal(registerErr)
+		}
 		if worked, err := poll(ctx); !worked || err != nil {
 			t.Fatal(result, worked, err)
 		}

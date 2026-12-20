@@ -70,7 +70,10 @@ func TestBrowserPushDelivery(t *testing.T) {
 		}
 		return nil
 	}
-	poll := push.poll(db)
+	poll, registerErr := push.poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	// The browser owns the private key. Only its public subscription and
 	// the provider's encrypted request cross this test boundary.
 	mux := http.NewServeMux()

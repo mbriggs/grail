@@ -92,8 +92,8 @@ func loadWebhook(ctx context.Context, db sqlite.DB, id int64) (webhookRequest, e
 	return req, nil
 }
 
-func Webhooks(db *sql.DB, limit AttachmentLimit, render AppendPost) job.Poll {
-	return hooks.Poll(db, func(ctx context.Context, _ int64, id int64) error {
+func Webhooks(db *sql.DB, limit AttachmentLimit, render AppendPost) (job.Poll, error) {
+	return hooks.Handle(func(ctx context.Context, _ int64, id int64) error {
 		req, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (webhookRequest, error) { return loadWebhook(ctx, reader, id) })
 		if report.IsOnly(err, sql.ErrNoRows) {
 			return nil
@@ -109,7 +109,7 @@ func Webhooks(db *sql.DB, limit AttachmentLimit, render AppendPost) job.Poll {
 			defer reply.File.Close()
 		}
 		return finishWebhook(ctx, db, id, reply, render)
-	})
+	}).Poll(db)
 }
 
 // Consume the delivery and publish the reply together. A cancellation

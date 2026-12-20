@@ -152,7 +152,10 @@ func TestLabelReport(t *testing.T) {
 		}
 	}
 	const staff = "printer@example.org"
-	poll := CaptureLabelReports(db, staff)
+	poll, registerErr := CaptureLabelReports(db, staff)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	expect := func(want ...mailer.Message) {
 		t.Helper()
 		worked, err := poll(ctx)

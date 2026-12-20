@@ -435,7 +435,11 @@ func TestRoomManagement(t *testing.T) {
 		t.Fatal(got)
 	}
 	staleRoom(t, creator, "/rooms/4")
-	if worked, err := chat.RoomCleanup(db)(ctx); err != nil || !worked {
+	poll, registerErr := chat.RoomCleanup(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
+	if worked, err := poll(ctx); err != nil || !worked {
 		t.Fatal(worked, err)
 	}
 	if _, err := chat.Rooms.Find(ctx, db, 4); !errors.Is(err, sql.ErrNoRows) {

@@ -31,7 +31,11 @@ echo '{"streams":[{}]}'
 	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := PrepareMedia(db, render)(ctx); err != nil || !ok {
+	poll, registerErr := PrepareMedia(db, render)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
+	if ok, err := poll(ctx); err != nil || !ok {
 		t.Fatalf("failed codec should finish the job: %v, %v", ok, err)
 	}
 	if n, skipped, err := RepairPreviews(ctx, db); err != nil || n != 0 || skipped != 1 {

@@ -12,8 +12,8 @@ import (
 
 // BannedContent deletes one page per transaction. A later page, the
 // broadcasts and acknowledgement commit together with the deletions.
-func BannedContent(db *sql.DB, render RemovePost) job.Poll {
-	return accounts.Removals.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, _ int64, task accounts.Removal) error {
+func BannedContent(db *sql.DB, render RemovePost) (job.Poll, error) {
+	return accounts.Removals.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, task accounts.Removal) error {
 		const limit = 50
 		removed, err := deleteBannedPage(ctx, tx, task.User, task.Through, limit)
 		if err != nil {
@@ -34,5 +34,5 @@ func BannedContent(db *sql.DB, render RemovePost) job.Poll {
 			return accounts.Removals.Enqueue(ctx, tx, task)
 		}
 		return nil
-	})
+	}).Poll(db)
 }

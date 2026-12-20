@@ -91,7 +91,10 @@ func TestBackupRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testcases.Close(t, restored)
-	poll := chat.ImportJobs(restored, 1024)
+	poll, registerErr := chat.ImportJobs(restored, 1024)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	if ok, pollErr := poll(ctx); !ok || pollErr != nil {
 		t.Fatal(ok, pollErr)
 	}

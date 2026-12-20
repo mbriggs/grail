@@ -127,10 +127,14 @@ selects two handlers in one priority-ordered claim. The SQLite inbox uses
 `HandleTx` so the reply and receipt commit alongside the acknowledgement.
 The two `TestQueueRegistration` tests check invalid configurations,
 rollback of a standalone submission inside a transaction, and a second
-job enqueued by a transactional handler.
+job enqueued by a transactional handler. Campfire validates setup for
+cleanup, moderation, media, webhooks, imports and push delivery before
+starting the worker. Cleanup and moderation rotate with cable maintenance.
+Media, webhooks and imports still run as separate serial processes.
 
 ```sh
 GOMAXPROCS=2 go test -race -p 1 -count=1 ./job ./job/sqlite -run '^Test(QueueRegistration|SelectedClaims)$' -v
+GOMAXPROCS=2 go test -race -tags grail_sqlite -p 1 -count=1 ./examples/campfire/cmd/worker ./examples/campfire/web ./examples/sqlite -run '^Test(WorkerCheck|ModerationRecovery|LabelReport)$' -v
 ```
 
 Older SQLite `Poll` and `PollTx` calls can still return nil on invalid

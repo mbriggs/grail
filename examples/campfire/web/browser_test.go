@@ -86,7 +86,10 @@ func TestBrowserModeration(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := roomMembers(t, "Grace")
 	// Only the test process can advance worker queues.
-	cleanup := chat.BannedContent(db, web.LoadMessageStreams().Remove)
+	cleanup, registerErr := chat.BannedContent(db, web.LoadMessageStreams().Remove)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	jobs := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "POST" && r.URL.Path == "/moderation" {
 			if ok, err := cleanup(r.Context()); !ok || err != nil {
@@ -482,7 +485,10 @@ func uploadFailures(t *testing.T) {
 func TestBrowserMessageMedia(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
-	poll := chat.PrepareMedia(db, web.LoadMessageStreams().Replace)
+	poll, registerErr := chat.PrepareMedia(db, web.LoadMessageStreams().Replace)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if ok, err := poll(r.Context()); err != nil || !ok {
 			t.Errorf("prepare media: %v %v", ok, err)

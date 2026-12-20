@@ -27,7 +27,11 @@ func TestBrowserRestartPing(t *testing.T) {
 	db, ada, david := roomMembers(t, "David")
 	db.SetMaxOpenConns(4)
 	runRoomBrowser(t, db, "restart-ping", ada, david)
-	if worked, err := chat.RoomCleanup(db)(t.Context()); !worked || err != nil {
+	poll, registerErr := chat.RoomCleanup(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
+	if worked, err := poll(t.Context()); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
 	var old, members, messages int

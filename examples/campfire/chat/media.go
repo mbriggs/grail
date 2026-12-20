@@ -22,10 +22,10 @@ func backgroundMedia(kind string, size int64) bool {
 		media.StillImage(kind) && size <= previewLimit
 }
 
-func PrepareMedia(db *sql.DB, render ReplacePost) job.Poll {
-	return mediaJobs.Poll(db, func(ctx context.Context, _ int64, id int64) error {
+func PrepareMedia(db *sql.DB, render ReplacePost) (job.Poll, error) {
+	return mediaJobs.Handle(func(ctx context.Context, _ int64, id int64) error {
 		return prepareMedia(ctx, db, id, render, media.Prepare)
-	})
+	}).Poll(db)
 }
 
 // Pin the original across replacement. Run codecs without a transaction or a pool slot.

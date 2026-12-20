@@ -172,7 +172,11 @@ func TestRoomCleanupDuringRejoin(t *testing.T) {
 				}
 				room, members, messages = 0, 0, 0
 			}
-			if worked, err := RoomCleanup(h.db)(ctx); !worked || err != nil {
+			poll, registerErr := RoomCleanup(h.db)
+			if registerErr != nil {
+				t.Fatal(registerErr)
+			}
+			if worked, err := poll(ctx); !worked || err != nil {
 				t.Fatal(worked, err)
 			}
 			checkHistory(t, h.db, map[string]int{

@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"runtime"
@@ -26,7 +26,8 @@ import (
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
-		log.Fatal(err)
+		slog.Error("Campfire worker stopped", "error", err)
+		os.Exit(1)
 	}
 }
 
@@ -54,9 +55,17 @@ func runQueues(ctx context.Context, db *sql.DB, concurrency int, check bool) err
 		return err
 	}
 	streams := web.LoadMessageStreams()
+	cleanup, cleanupErr := chat.RoomCleanup(db)
+	moderation, moderationErr := chat.BannedContent(db, streams.Remove)
+	media, mediaErr := chat.PrepareMedia(db, streams.Replace)
+	hooks, hooksErr := chat.Webhooks(db, config.FileLimit, streams.Append)
+	imports, importsErr := chat.ImportJobs(db, config.FileLimit)
+	if err := errors.Join(cleanupErr, moderationErr, mediaErr, hooksErr, importsErr); err != nil {
+		return err
+	}
 	worker := job.Worker{
 		Concurrency: concurrency,
-		Queues:      []job.Poll{chat.RoomCleanup(db), chat.BannedContent(db, streams.Remove), trimCable(db)},
+		Queues:      []job.Poll{cleanup, moderation, trimCable(db)},
 	}
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" || os.Getenv("VAPID_PRIVATE_KEY") != "" {
 		push, err := newProvider(key, os.Getenv("VAPID_PRIVATE_KEY"), os.Getenv("VAPID_CONTACT"))
@@ -64,7 +73,11 @@ func runQueues(ctx context.Context, db *sql.DB, concurrency int, check bool) err
 			return err
 		}
 		defer push.sender.CloseIdleConnections()
-		worker.Queues = append(worker.Queues, push.poll(db))
+		poll, err := push.poll(db)
+		if err != nil {
+			return err
+		}
+		worker.Queues = append(worker.Queues, poll)
 	}
 	if config.MailLinks.Enabled() {
 		outbox, err := mailer.OpenDelivery(os.Getenv, "RESET_OUTBOX")
@@ -82,9 +95,9 @@ func runQueues(ctx context.Context, db *sql.DB, concurrency int, check bool) err
 	supervisor := job.Supervisor{}
 	processes := []job.Process{
 		worker.Process("default"),
-		serial("transcoding", chat.PrepareMedia(db, streams.Replace)),
-		serial("webhooks", chat.Webhooks(db, config.FileLimit, streams.Append)),
-		serial("imports", chat.ImportJobs(db, config.FileLimit)),
+		serial("transcoding", media),
+		serial("webhooks", hooks),
+		serial("imports", imports),
 	}
 	if check {
 		if err := supervisor.CheckSQLite(processes...); err != nil {

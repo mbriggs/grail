@@ -65,7 +65,10 @@ func TestPushDeliveryAddress(t *testing.T) {
 		}
 		return nil
 	}
-	poll := push.poll(db)
+	poll, registerErr := push.poll(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	for _, tc := range []struct {
 		addr           netip.Addr
 		endpoint       string

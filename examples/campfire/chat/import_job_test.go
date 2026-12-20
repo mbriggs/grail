@@ -65,7 +65,10 @@ func TestQueuedImport(t *testing.T) {
 		}
 	}
 	checkHistory(t, db, map[string]int{"import_runs": 1, "import_parts": 1, "grail_jobs_pending": 1})
-	poll := ImportJobs(db, 1024)
+	poll, registerErr := ImportJobs(db, 1024)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	if ok, err := poll(ctx); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
@@ -161,7 +164,11 @@ func TestImportFailures(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := ImportJobs(db, 1024)(ctx); err != nil || !ok {
+	poll, registerErr := ImportJobs(db, 1024)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
+	if ok, err := poll(ctx); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 	checkHistory(t, db, map[string]int{"import_parts": 1, "import_runs WHERE failure='unreadable'": 1, "grail_jobs_pending": 0})
@@ -289,7 +296,10 @@ func TestImportRedelivery(t *testing.T) {
  BEGIN SELECT RAISE(ABORT,'lost completion'); END`); err != nil {
 		t.Fatal(err)
 	}
-	poll := ImportJobs(db, 1024)
+	poll, registerErr := ImportJobs(db, 1024)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	if ok, err := poll(ctx); !ok || err == nil || !strings.Contains(err.Error(), "lost completion") {
 		t.Fatalf("expected failed completion, worked=%v err=%v", ok, err)
 	}
@@ -345,7 +355,10 @@ func TestImportStorageFailure(t *testing.T) {
 			if err := db.QueryRowContext(t.Context(), "DELETE FROM import_parts WHERE position=? RETURNING data", pos).Scan(&data); err != nil {
 				t.Fatal(err)
 			}
-			poll := ImportJobs(db, 3*partSize)
+			poll, registerErr := ImportJobs(db, 3*partSize)
+			if registerErr != nil {
+				t.Fatal(registerErr)
+			}
 			if ok, err := poll(ctx); !ok || !errors.Is(err, sql.ErrNoRows) {
 				t.Fatal(ok, err)
 			}

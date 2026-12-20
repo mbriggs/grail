@@ -110,7 +110,10 @@ func TestRoomCleanup(t *testing.T) {
 	// Abort the second delete. A single transaction or a cascading room
 	// delete would have rolled back the first message as well.
 	exec("CREATE TRIGGER interrupt BEFORE DELETE ON messages WHEN OLD.id=2 BEGIN SELECT RAISE(ABORT,'interrupt'); END")
-	poll := chat.RoomCleanup(db)
+	poll, registerErr := chat.RoomCleanup(db)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	if ok, err := poll(ctx); !ok || err == nil {
 		t.Fatalf("interruption: %v %v", ok, err)
 	}

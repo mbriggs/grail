@@ -179,13 +179,13 @@ func LabelReportProducer() sqlitejob.CallbackProducer {
 
 // CaptureLabelReports stores a local staff notice when the worker
 // acknowledges the report. Use a separate external worker for SMTP.
-func CaptureLabelReports(db *sql.DB, staff string) job.Poll {
-	return LabelReports.PollTx(db, func(ctx context.Context, tx *sqlite.Tx, id int64, r job.BatchResult) error {
+func CaptureLabelReports(db *sql.DB, staff string) (job.Poll, error) {
+	return LabelReports.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, r job.BatchResult) error {
 		return deliveries.CaptureSQLite(ctx, tx, id, mailer.Message{
 			To: []mail.Address{{Address: staff}}, Subject: fmt.Sprintf("Label run %d", r.ID),
 			Body: fmt.Sprintf("%d printed, %d failed.", r.Completed, r.Failed),
 		})
-	})
+	}).Poll(db)
 }
 
 // SheetOrder keeps one reference per copy. Unlike a stock change, a sheet

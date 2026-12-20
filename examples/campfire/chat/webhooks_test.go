@@ -84,7 +84,11 @@ func TestBlankWebhook(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if ok, err := Webhooks(db, 1024, hookRender)(t.Context()); err != nil || ok {
+	poll, registerErr := Webhooks(db, 1024, hookRender)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
+	if ok, err := poll(t.Context()); err != nil || ok {
 		t.Fatal("queued webhook with no URL", ok, err)
 	}
 }
@@ -113,7 +117,10 @@ func TestWebhookDelivery(t *testing.T) {
 			t.Fatal(publishErr)
 		}
 	}
-	poll := Webhooks(db, 1024, hookRender)
+	poll, registerErr := Webhooks(db, 1024, hookRender)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	drain := func(want bool) {
 		t.Helper()
 		if ok, pollErr := poll(ctx); ok != want || pollErr != nil {
@@ -220,7 +227,10 @@ func TestWebhookCancellation(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			poll := Webhooks(db, 1024, hookRender)
+			poll, registerErr := Webhooks(db, 1024, hookRender)
+			if registerErr != nil {
+				t.Fatal(registerErr)
+			}
 			for range 2 {
 				if ok, err := poll(ctx); !ok || err != nil {
 					t.Fatal(ok, err)
@@ -287,7 +297,10 @@ func TestWebhookReplies(t *testing.T) {
 			if _, err := (Draft{Body: "hi"}).Publish(ctx, db, room, 1, hookRender); err != nil {
 				t.Fatal(err)
 			}
-			poll := Webhooks(db, 10, hookRender)
+			poll, registerErr := Webhooks(db, 10, hookRender)
+			if registerErr != nil {
+				t.Fatal(registerErr)
+			}
 			if ok, err := poll(ctx); !ok || err != nil {
 				t.Fatal(ok, err)
 			}
@@ -474,7 +487,10 @@ func TestWebhookRecovery(t *testing.T) {
 	if _, err := (Draft{Body: "ping"}).Publish(ctx, db, room, 1, hookRender); err != nil {
 		t.Fatal(err)
 	}
-	poll := Webhooks(db, 1024, hookRender)
+	poll, registerErr := Webhooks(db, 1024, hookRender)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	fail := func(q string) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, q); err != nil {

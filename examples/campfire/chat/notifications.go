@@ -122,8 +122,8 @@ func (m Message) destinations(ctx context.Context, db sqlite.DB, after pushCurso
 
 type pushDelivery func(context.Context, accounts.PushSubscription, []byte) error
 
-func PushMessages(db *sql.DB, deliver pushDelivery) job.Poll {
-	return pushes.Poll(db, func(ctx context.Context, _ int64, j pushJob) error {
+func PushMessages(db *sql.DB, deliver pushDelivery) (job.Poll, error) {
+	return pushes.Handle(func(ctx context.Context, _ int64, j pushJob) error {
 		var after pushCursor
 		for {
 			batch, err := sqlite.Snapshot(ctx, db, func(db sqlite.DB) (pushBatch, error) { return j.notifications(ctx, db, after) })
@@ -142,7 +142,7 @@ func PushMessages(db *sql.DB, deliver pushDelivery) job.Poll {
 				return nil
 			}
 		}
-	})
+	}).Poll(db)
 }
 
 // Each device runs outside the queue worker's panic handler. Report its

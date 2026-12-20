@@ -105,7 +105,10 @@ func TestVideoPublication(t *testing.T) {
 	if err := db.QueryRowContext(t.Context(), "SELECT count(*) FROM message_video_parts").Scan(&n); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	poll := PrepareMedia(db, reject)
+	poll, registerErr := PrepareMedia(db, reject)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	for _, want := range []bool{true, true, false} {
 		if ran, err := poll(ctx); err != nil || ran != want {
 			t.Fatal(ran, err)
@@ -142,7 +145,10 @@ esac`,
 	if _, err := d.Publish(ctx, db, 1, 1, func(Post) ([]byte, error) { return []byte("posted"), nil }); err != nil {
 		t.Fatal(err)
 	}
-	poll := PrepareMedia(db, func(Post) ([]byte, error) { return []byte("replace"), nil })
+	poll, registerErr := PrepareMedia(db, func(Post) ([]byte, error) { return []byte("replace"), nil })
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	exec("DELETE FROM message_file_parts WHERE message_id=1")
 	if ok, err := poll(ctx); !ok || !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Fatalf("missing original chunk: %v %v", ok, err)

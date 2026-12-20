@@ -64,7 +64,10 @@ func TestImportAdministration(t *testing.T) {
 	if p := client.Get(show, 200); !strings.Contains(p.Body.String(), "Reading the export") || p.Header().Get("Refresh") != "60" {
 		t.Fatal(p.Body.String())
 	}
-	poll := chat.ImportJobs(db, 1024)
+	poll, registerErr := chat.ImportJobs(db, 1024)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	if worked, pollErr := poll(ctx); !worked || pollErr != nil {
 		t.Fatal(worked, pollErr)
 	}
@@ -168,7 +171,11 @@ func TestImportUpload(t *testing.T) {
 	client.Post(importsPath, url.Values{"authenticity_token": {csrf}, "export": {archive}}, 413)
 	submit(importsPath, csrf, 302, true)
 	submit(importsPath, csrf, 302, false)
-	if worked, err := chat.ImportJobs(db, 1024)(t.Context()); !worked || err != nil {
+	poll, registerErr := chat.ImportJobs(db, 1024)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
+	if worked, err := poll(t.Context()); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
 	client.SetCookie(&http.Cookie{Name: "last_room", Value: "2"})
@@ -270,7 +277,10 @@ func TestOverlappingImports(t *testing.T) {
 func TestBrowserImports(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, admin, _ := twoReaders(t)
-	poll := chat.ImportJobs(db, 1024)
+	poll, registerErr := chat.ImportJobs(db, 1024)
+	if registerErr != nil {
+		t.Fatal(registerErr)
+	}
 	worker := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if ok, err := poll(r.Context()); !ok || err != nil {
 			t.Errorf("import poll %v %v", ok, err)
