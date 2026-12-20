@@ -64,7 +64,7 @@ func (c *SearchesController) Index(ctx context.Context) (results, error) {
 func (c *SearchesController) Create(ctx context.Context) (web.Response, error) {
 	raw, err := web.ParamText(c.Request, "q")
 	if err != nil {
-		return InvalidInput(err)
+		return web.InvalidInput(err)
 	}
 	query := chat.SearchQuery(raw)
 	if err := accounts.RecordSearch(ctx, c.DB, c.UserID, query); err != nil {

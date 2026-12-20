@@ -202,6 +202,34 @@ Embed `Controller` by value. Keep request state on the request's controller.
 Return typed data or an error. Use ordinary HTTP handlers for streams and
 other responses that must own their commit point.
 
+### Client errors
+
+Return an error to let `web.Failure` handle it. A missing row becomes a
+404. Unknown failures reach the error reporter. For a custom response
+body, switch on `web.ErrorStatus(err)` and return the original error in
+the default case. See [Stockroom's JSON edit](../examples/store/web/controllers/product_updates_controller.go).
+
+Map application errors once when several actions use the same responses.
+
+```go
+var rejected = web.ClientErrors{
+    inventory.ErrStale: http.StatusConflict,
+    accounts.ErrForbidden: http.StatusForbidden,
+}
+
+// Inside an action after the write
+if err != nil {
+    return rejected.Respond(err)
+}
+```
+
+`Respond` sends an empty response for a mapped error. Use
+`rejected.Status(err)` to select a redirect or a page yourself. For a
+malformed field, `web.InvalidInput(err)` returns a bare 400. For an alert,
+`web.ValidationMessage(err, allowed...)` selects only the text of a
+known error, even if the wrapper includes private details. These helpers
+leave failed rollbacks and errors with multiple causes unhandled.
+
 ### Controller filters
 
 Use `BindActions` to apply shared preparation. A redirect or rejection

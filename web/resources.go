@@ -10,8 +10,6 @@ import (
 	"syscall"
 
 	"github.com/mbriggs/grail/internal/errtree"
-	"github.com/mbriggs/grail/params"
-	"github.com/mbriggs/grail/report"
 )
 
 // WithID passes a positive {id} path parameter to an action after its
@@ -60,7 +58,7 @@ func Failure(w http.ResponseWriter, r *http.Request, err error) {
 // Only cancellation of the original request signals a disconnected client.
 // A filter may cancel a child operation while the client is still waiting.
 func failure(w http.ResponseWriter, r, current *http.Request, err error) {
-	single := report.Single(err)
+	single := errtree.Single(err, nil)
 	if single && errors.Is(r.Context().Err(), context.Canceled) && errors.Is(err, context.Canceled) {
 		return
 	}
@@ -81,7 +79,7 @@ func failure(w http.ResponseWriter, r, current *http.Request, err error) {
 		reportRequest(r, current, err)
 		return
 	}
-	if single && clientError(w, r, err) {
+	if single && clientError(w, r, clientStatus(err)) {
 		return
 	}
 	reportRequest(r, current, err)
@@ -90,29 +88,20 @@ func failure(w http.ResponseWriter, r, current *http.Request, err error) {
 	}
 }
 
-func clientError(w http.ResponseWriter, r *http.Request, err error) bool {
-	if errors.Is(err, ErrInvalidJSON) || errors.Is(err, params.ErrIndexed) {
-		w.WriteHeader(http.StatusBadRequest)
-		return true
-	}
-	if errors.Is(err, params.ErrRowConflict) {
-		http.Error(w, "The collection changed. Reload before editing.", http.StatusConflict)
-		return true
-	}
-	if errors.Is(err, ErrUnsupportedMediaType) {
-		w.WriteHeader(http.StatusUnsupportedMediaType)
-		return true
-	}
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		http.Error(w, "Request too large.", http.StatusRequestEntityTooLarge)
-		return true
-	}
-	if errors.Is(err, sql.ErrNoRows) {
-		if !writeErrorPage(w, r, http.StatusNotFound) {
+func clientError(w http.ResponseWriter, r *http.Request, status int) bool {
+	switch status {
+	case 0:
+		return false
+	case http.StatusConflict:
+		http.Error(w, "The collection changed. Reload before editing.", status)
+	case http.StatusRequestEntityTooLarge:
+		http.Error(w, "Request too large.", status)
+	case http.StatusNotFound:
+		if !writeErrorPage(w, r, status) {
 			http.NotFound(w, r)
 		}
-		return true
+	default:
+		w.WriteHeader(status)
 	}
-	return false
+	return true
 }

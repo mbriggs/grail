@@ -3,7 +3,6 @@ package bots
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -12,9 +11,9 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/record/sqlite"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -54,7 +53,7 @@ func (c *AccessController) authorize(ctx context.Context, db sqlite.DB) (web.Res
 			continue
 		}
 		id, err := accounts.AuthenticateBot(ctx, db, key)
-		if report.IsOnly(err, accounts.ErrUnauthorized) {
+		if controllers.AccountStatus(err) == http.StatusUnauthorized {
 			continue
 		}
 		if err != nil {
@@ -100,15 +99,12 @@ func readText(r *http.Request) (string, web.Response) {
 	return string(text), nil
 }
 
-func failure(err error) (web.Response, error) {
-	switch {
-	case errors.Is(err, chat.ErrBody), errors.Is(err, chat.ErrBoost):
-		return web.Head(422), nil
-	case errors.Is(err, accounts.ErrUnauthorized), errors.Is(err, accounts.ErrForbidden):
-		return web.Head(403), nil
-	}
-	return nil, err
-}
+var failure = web.ClientErrors{
+	chat.ErrBody:             http.StatusUnprocessableEntity,
+	chat.ErrBoost:            http.StatusUnprocessableEntity,
+	accounts.ErrUnauthorized: http.StatusForbidden,
+	accounts.ErrForbidden:    http.StatusForbidden,
+}.Respond
 
 const apiTime = "2006-01-02T15:04:05.000Z"
 

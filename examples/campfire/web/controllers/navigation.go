@@ -8,7 +8,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/params"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -24,7 +23,7 @@ func PageNumber(q url.Values) (int32, error) {
 }
 
 func RoomPath(id int64, err error) (string, error) {
-	if report.IsOnly(err, sql.ErrNoRows) {
+	if web.ErrorStatus(err) == http.StatusNotFound {
 		return "/", nil
 	}
 	if err != nil {
@@ -33,30 +32,17 @@ func RoomPath(id int64, err error) (string, error) {
 	return paths.Room(id), nil
 }
 
-// InvalidInput rejects malformed fields without echoing their contents.
-// A second failure must still reach the application error handler.
-func InvalidInput(err error) (web.Response, error) {
-	if err != nil && !report.Single(err) {
-		return nil, err
-	}
-	return web.Head(http.StatusBadRequest), nil
-}
-
-// ValidationMessage returns only the known user-facing text. A wrapper
-// can contain private details and a second error must still be reported.
-func ValidationMessage(err error, allowed ...error) (string, bool) {
-	for _, known := range allowed {
-		if report.IsOnly(err, known) {
-			return known.Error(), true
-		}
-	}
-	return "", false
-}
+// AccountStatus gives browser controllers a common response for account failures.
+var AccountStatus = web.ClientErrors{
+	accounts.ErrForbidden:    http.StatusForbidden,
+	accounts.ErrUnauthorized: http.StatusUnauthorized,
+	accounts.ErrRegistered:   http.StatusConflict,
+}.Status
 
 // PermissionResult handles a domain denial even after a controller filter
 // passes. It preserves other errors, including rollback failures.
 func PermissionResult(response web.Response, err error) (web.Response, error) {
-	if report.IsOnly(err, accounts.ErrForbidden) {
+	if AccountStatus(err) == http.StatusForbidden {
 		return web.Head(http.StatusForbidden), nil
 	}
 	if err != nil {

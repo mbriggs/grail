@@ -2,6 +2,8 @@ package users
 
 import (
 	"context"
+	"errors"
+	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
@@ -9,7 +11,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/model"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -79,7 +80,7 @@ var profileFields = controllers.UserFieldsWithAvatar(
 func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 	input, err := web.Permitted(c.Request, profileFields)
 	if err != nil {
-		return controllers.InvalidInput(err)
+		return web.InvalidInput(err)
 	}
 	edit := input.ProfileEdit
 	if edit.Challenge != "" {
@@ -111,15 +112,16 @@ func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 }
 
 func (c *ProfilesController) rejected(edit accounts.ProfileEdit, err error) (web.Response, error) {
-	switch {
-	case report.IsOnly(err, accounts.ErrUnauthorized):
+	switch controllers.AccountStatus(err) {
+	case http.StatusUnauthorized:
 		return web.RedirectTo(c.SignInPath(), 302), nil
-	case report.IsOnly(err, accounts.ErrChallenge) && edit.Challenge == "":
-		return c.RedirectAlert(paths.ProfilePath, "Enter your current password to change your email address or password.")
-	case report.IsOnly(err, accounts.ErrRegistered):
+	case http.StatusConflict:
 		return c.RedirectAlert(paths.ProfilePath, "That email address is already in use.")
 	}
-	if message, ok := controllers.ValidationMessage(err, accounts.ErrChallenge, accounts.ErrProfile, accounts.ErrPassword); ok {
+	if message, ok := web.ValidationMessage(err, accounts.ErrChallenge, accounts.ErrProfile, accounts.ErrPassword); ok {
+		if edit.Challenge == "" && errors.Is(err, accounts.ErrChallenge) {
+			message = "Enter your current password to change your email address or password."
+		}
 		return c.RedirectAlert(paths.ProfilePath, message)
 	}
 	return nil, err

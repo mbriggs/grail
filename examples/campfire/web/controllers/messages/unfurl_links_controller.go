@@ -26,7 +26,7 @@ func (c *UnfurlLinksController) Create(ctx context.Context) (web.Response, error
 	}
 	address, err := web.ParamText(input, "url")
 	if err != nil || strings.TrimSpace(address) == "" {
-		return controllers.InvalidInput(err)
+		return web.InvalidInput(err)
 	}
 	preview := opengraph.Fetch(ctx, address)
 	if preview == nil {

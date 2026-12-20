@@ -310,7 +310,17 @@ func (ref MessageRef) lookup(ctx context.Context, db sqlite.DB) (MessageDetail, 
 // Find returns the authorized card with ErrBody when only the stored
 // text is unreadable. Callers that need the actual body must reject it.
 func (ref MessageRef) Find(ctx context.Context, db *sql.DB) (MessageDetail, error) {
-	detail, err := sqlite.Snapshot(ctx, db, func(db sqlite.DB) (MessageDetail, error) {
+	detail, err := ref.Card(ctx, db)
+	if err == nil && detail.Post.Unreadable {
+		return detail, ErrBody
+	}
+	return detail, err
+}
+
+// Card preserves an authorized message with an unreadable-text placeholder.
+// Call Find when the caller requires a readable body.
+func (ref MessageRef) Card(ctx context.Context, db *sql.DB) (MessageDetail, error) {
+	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (MessageDetail, error) {
 		detail, source, err := ref.lookup(ctx, db)
 		if err != nil {
 			return MessageDetail{}, err
@@ -320,10 +330,6 @@ func (ref MessageRef) Find(ctx context.Context, db *sql.DB) (MessageDetail, erro
 		detail.Post = posts[0]
 		return detail, err
 	})
-	if err == nil && detail.Post.Unreadable {
-		return detail, ErrBody
-	}
-	return detail, err
 }
 
 // Editor checks permission before reading rich text. File messages offer

@@ -99,7 +99,7 @@ func (c *BotsController) Create(ctx context.Context) (web.Response, error) {
 func (c *BotsController) save(ctx context.Context, id int64) (web.Response, error) {
 	input, err := web.Permitted(c.Request, botFields)
 	if err != nil {
-		return controllers.InvalidInput(err)
+		return web.InvalidInput(err)
 	}
 	edit := input.BotEdit
 	path := c.Paths.Form(id).EditorPath()
@@ -111,7 +111,7 @@ func (c *BotsController) save(ctx context.Context, id int64) (web.Response, erro
 	} else {
 		err = accounts.UpdateBot(ctx, c.DB, c.UserID, id, edit)
 	}
-	if message, ok := controllers.ValidationMessage(err, accounts.ErrBot); ok {
+	if message, ok := web.ValidationMessage(err, accounts.ErrBot); ok {
 		return c.RedirectAlert(path, message)
 	}
 	return c.moderated(c.BotsPath(), err)

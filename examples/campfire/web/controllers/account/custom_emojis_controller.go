@@ -6,7 +6,6 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
-	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
@@ -83,7 +82,7 @@ func (c *CustomEmojisController) Create(ctx context.Context) (web.Response, erro
 	} else {
 		err = c.add(ctx, input.Name)
 	}
-	if message, ok := controllers.ValidationMessage(err, chat.ErrEmojiName, chat.ErrEmojiImage, chat.ErrEmojiSize, chat.ErrEmojiTaken); ok {
+	if message, ok := web.ValidationMessage(err, chat.ErrEmojiName, chat.ErrEmojiImage, chat.ErrEmojiSize, chat.ErrEmojiTaken); ok {
 		if format == web.TurboStream {
 			return web.RenderTurboView(c, emojiFailure, message, 422), nil
 		}

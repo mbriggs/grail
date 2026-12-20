@@ -33,6 +33,8 @@ github.com/mbriggs/grail/web.TestUserAgentInfo
 github.com/mbriggs/grail/web.TestDirectReport
 github.com/mbriggs/grail/web.TestDeliveryFailure
 github.com/mbriggs/grail/web.TestErrorPages
+github.com/mbriggs/grail/web.TestErrorStatus
+github.com/mbriggs/grail/web.TestClientErrors
 github.com/mbriggs/grail/web.TestErrorPagesPreserveHandler
 github.com/mbriggs/grail/web.TestErrorPageAfterCommit
 github.com/mbriggs/grail/web.TestFilterReports

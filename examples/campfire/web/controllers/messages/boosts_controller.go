@@ -52,7 +52,7 @@ func (c *BoostsController) New(ctx context.Context) (chat.Reaction, error) {
 func (c *BoostsController) Create(ctx context.Context) (web.Response, error) {
 	input, err := web.Permitted(c.Request, boostFields)
 	if err != nil {
-		return controllers.InvalidInput(err)
+		return web.InvalidInput(err)
 	}
 	_, err = c.target.Add(ctx, c.DB, input.Content, web.Renderer(c, helpers.AppendBoost))
 	if errors.Is(err, chat.ErrBoost) {

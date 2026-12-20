@@ -51,7 +51,7 @@ func (c *PushSubscriptionsController) Create(ctx context.Context) (web.Response,
 	}
 	sub, err := web.Permitted(input, pushFields)
 	if err != nil {
-		return controllers.InvalidInput(err)
+		return web.InvalidInput(err)
 	}
 	sub.UserAgent = r.UserAgent()
 	err = sub.Register(ctx, c.DB, controllers.SessionCookie.Token(r), c.lookup)

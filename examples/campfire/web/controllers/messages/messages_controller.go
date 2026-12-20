@@ -14,7 +14,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/params"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -124,11 +123,7 @@ func (c *MessagesController) Index(ctx context.Context) (web.Response, error) {
 }
 
 func (c *MessagesController) Show(ctx context.Context) (chat.MessageDetail, error) {
-	detail, err := c.ref.Find(ctx, c.DB)
-	if report.IsOnly(err, chat.ErrBody) && detail.Post.Unreadable {
-		return detail, nil
-	}
-	return detail, err
+	return c.ref.Card(ctx, c.DB)
 }
 
 func (c *MessagesController) editor(ctx context.Context) (chat.MessageDetail, error) {
@@ -158,7 +153,7 @@ func (c *MessagesController) withDraft(ctx context.Context, save controllers.Sav
 	r := c.Request
 	input, detach, err := readMessage(r)
 	if err != nil || len(input.ClientID) > 128 || emptyMessage(input) && !detach {
-		return controllers.InvalidInput(err)
+		return web.InvalidInput(err)
 	}
 	draft := chat.Draft{ClientMessageID: input.ClientID, Detach: detach}
 	if input.Body != nil {
