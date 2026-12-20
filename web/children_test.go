@@ -19,12 +19,12 @@ func TestChildForms(t *testing.T) {
 	}
 	items := web.ChildForms[item]{ID: func(v item) int64 { return v.ID }, Rows: params.Indexed{Limit: 3, Fields: []string{"id", "_destroy", "name", "active"}}}
 	old := []item{{ID: 7, Name: "tea"}, {ID: 5, Name: "coffee"}}
-	parsed, err := items.Parse("items", old, url.Values{
+	parsed, bindErr := items.Parse("items", old, url.Values{
 		"items[1][name]": {"milk"},
 		"items[3][id]":   {"7"},
 	})
-	if err != nil || len(parsed) != 3 || parsed[0].Existing() == nil || *parsed[0].Existing() != old[0] || parsed[2].Existing() != nil {
-		t.Fatal(parsed, err)
+	if bindErr != nil || len(parsed) != 3 || parsed[0].Existing() == nil || *parsed[0].Existing() != old[0] || parsed[2].Existing() != nil {
+		t.Fatal(parsed, bindErr)
 	}
 	if _, parseErr := items.Parse("items", old, url.Values{"items[1][unknown]": {"milk"}}); !errors.Is(parseErr, params.ErrIndexed) {
 		t.Fatal(parseErr)

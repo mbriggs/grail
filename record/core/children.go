@@ -74,7 +74,7 @@ func (w ChildWrites[T, D]) Sync(ctx context.Context, db D, original *T, remove b
 		return zero, errors.New("record: missing association scope")
 	}
 	q := w.scope.Project()
-	if _, err := q.LookupFields(s.schema, s.table); err != nil {
+	if _, err = q.LookupFields(s.schema, s.table); err != nil {
 		return zero, err
 	}
 	filter, err := s.writeKey(keys)

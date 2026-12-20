@@ -38,8 +38,8 @@ var packForms = web.ChildRecordForm[inventory.Pack, packFields](web.ChildOptions
 })
 
 type packRow struct {
-	web.ChildRecord[inventory.Pack, packFields]
 	Barcodes []web.ChildRecord[inventory.Barcode, barcodeFields]
+	web.ChildRecord[inventory.Pack, packFields]
 }
 
 func (page *locationPage) bindPacks(product inventory.Product, r *http.Request, issues *model.Errors[inventory.Product]) error {
@@ -53,7 +53,7 @@ func (page *locationPage) bindPacks(product inventory.Product, r *http.Request, 
 		if err != nil {
 			return err
 		}
-		page.Packs = append(page.Packs, packRow{pack, codes})
+		page.Packs = append(page.Packs, packRow{ChildRecord: pack, Barcodes: codes})
 	}
 	return nil
 }

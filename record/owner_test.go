@@ -89,17 +89,17 @@ func exerciseOwner[D any](t *testing.T, db D, store record.StoreFor[ownedMessage
 	if _, err := messages.Update(ctx, db, m, body.Set("stale")); !errors.Is(err, record.ErrStale) {
 		t.Fatal(err)
 	}
-	if _, err := messages.Sync(ctx, db, &m, true); !errors.Is(err, record.ErrStale) {
+	if _, err = messages.Sync(ctx, db, &m, true); !errors.Is(err, record.ErrStale) {
 		t.Fatal("deleted a stale version", err)
 	}
-	if _, err := messages.Sync(ctx, db, nil, true); err == nil {
+	if _, err = messages.Sync(ctx, db, nil, true); err == nil {
 		t.Fatal("removed an unsaved row")
 	}
 	added, err := messages.Sync(ctx, db, nil, false, id.Set(2), body.Set("second"))
 	if err != nil || added.RoomID != 1 || added.LockVersion != 0 {
 		t.Fatal(added, err)
 	}
-	if _, err := messages.Sync(ctx, db, &added, false, room.Set(2)); err == nil {
+	if _, err = messages.Sync(ctx, db, &added, false, room.Set(2)); err == nil {
 		t.Fatal("reassigned the owner")
 	}
 	changed, err := messages.Sync(ctx, db, &added, false, body.Set("updated"))
@@ -110,13 +110,13 @@ func exerciseOwner[D any](t *testing.T, db D, store record.StoreFor[ownedMessage
 	if err != nil || deleted != changed {
 		t.Fatal(deleted, err)
 	}
-	if _, err := messages.Sync(ctx, db, &changed, true); !errors.Is(err, record.ErrStale) {
+	if _, err = messages.Sync(ctx, db, &changed, true); !errors.Is(err, record.ErrStale) {
 		t.Fatal("missing child", err)
 	}
 	// Deliberately keep the version unchanged. Only the owner filter can
 	// prevent a stale writer from modifying or even refreshing the moved row.
 	move(ctx)
-	if _, err := messages.Sync(ctx, db, &saved, true); !errors.Is(err, record.ErrStale) {
+	if _, err = messages.Sync(ctx, db, &saved, true); !errors.Is(err, record.ErrStale) {
 		t.Fatal("deleted a moved row", err)
 	}
 

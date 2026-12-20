@@ -14,17 +14,17 @@ import (
 )
 
 type childItem struct {
+	Limit    *int32 `db:"limit"`
+	Name     string `db:"name"`
 	ID       int64  `db:"id"`
 	ParentID int64  `db:"parent_id"`
-	Name     string `db:"name"`
 	Active   bool   `db:"active"`
-	Limit    *int32 `db:"limit"`
 }
 
 type childInput struct {
+	Limit  *int32 `form:"limit" label:"Limit"`
 	Name   string `form:"name" label:"Name"`
 	Active bool   `form:"active" label:"Active"`
-	Limit  *int32 `form:"limit" label:"Limit"`
 }
 
 func (in *childInput) Validate() model.Errors[childItem] {
@@ -60,7 +60,7 @@ func TestChildRecordForm(t *testing.T) {
 	if err != nil || len(rows) != 2 || rows[0].Changed || rows[0].Input.Name != "tea" || !rows[0].Input.Active || *rows[0].Input.Limit != limit {
 		t.Fatal(err, rows)
 	}
-	if !rows[1].Changed || !rows[1].Input.Active || !rows[1].Form.Fields[1].Checked || rows[1].Form.Fields[2].Value != "a" || issues.Len() != 2 || issues.First("items[1].limit") == "" || issues.First("items[1].name") != "Enter a name." {
+	if !rows[1].Changed || !rows[1].Input.Active || !rows[1].Form.Fields[2].Checked || rows[1].Form.Fields[0].Value != "a" || issues.Len() != 2 || issues.First("items[1].limit") == "" || issues.First("items[1].name") != "Enter a name." {
 		t.Fatal(issues, rows[1])
 	}
 	issues = model.Errors[parent]{}

@@ -12,26 +12,26 @@ import (
 // of submitted rows per parent. A nonempty Remove label permits _destroy.
 // Nested maps each wire key to the corresponding child collection's Rows.
 type ChildOptions struct {
-	Name   string
-	Limit  int
-	Remove string
 	Nested map[string]params.Indexed
+	Name   string
+	Remove string
+	Limit  int
 }
 
 // ChildRecord keeps the authorized original separate from editable input.
 // Check the parent's errors before saving any rows.
 type ChildRecord[T, I any] struct {
+	Input I
 	Child[T]
-	Input   I
 	Changed bool
 }
 
 // ChildRecords is the reusable binding plan built by ChildRecordForm.
 type ChildRecords[T, I any] struct {
-	forms    ChildForms[T]
-	fields   recordFields[T]
 	validate func(*I) model.Errors[T]
 	remove   string
+	fields   recordFields[T]
+	forms    ChildForms[T]
 }
 
 // ChildRecordForm derives the permitted controls and labels from the same

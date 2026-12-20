@@ -47,7 +47,7 @@ func TestRoleAndRevert(t *testing.T) {
 	r := migrate.Runner{URL: raw, Sources: []fs.FS{os.DirFS(dir)}}
 	for i, name := range []string{"first", "second"} {
 		body := "CREATE TABLE " + name + "(id int);" + split + "DROP TABLE " + name + ";"
-		must(t, os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d_%s.sql", i+1, name)), []byte(body), 0644))
+		must(t, os.WriteFile(filepath.Join(dir, fmt.Sprintf("%d_%s.sql", i+1, name)), []byte(body), 0600))
 	}
 	must(t, r.Migrate(ctx))
 	_, err := migrate.Revert(dir, 1, 2)
