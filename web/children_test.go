@@ -81,7 +81,7 @@ func TestIndexedFailure(t *testing.T) {
 		{errors.Join(params.ErrRowConflict, errors.New("cleanup")), 500},
 	} {
 		w := httptest.NewRecorder()
-		web.Failure(w, httptest.NewRequest("POST", "/", nil), tc.err)
+		web.Failure(w, httptest.NewRequestWithContext(t.Context(), "POST", "/", nil), tc.err)
 		if w.Code != tc.status {
 			t.Errorf("%v: got %d, want %d", tc.err, w.Code, tc.status)
 		}
@@ -89,7 +89,7 @@ func TestIndexedFailure(t *testing.T) {
 }
 
 func TestTextValues(t *testing.T) {
-	r := httptest.NewRequest("POST", "/?item=outside", nil)
+	r := httptest.NewRequestWithContext(t.Context(), "POST", "/?item=outside", nil)
 	r.MultipartForm = &multipart.Form{
 		Value: map[string][]string{"item[name]": {"tea"}},
 		File:  map[string][]*multipart.FileHeader{"items[0][photo]": {{}}},
