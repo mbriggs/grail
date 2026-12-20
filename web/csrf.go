@@ -43,6 +43,7 @@ func FormsWithLimit(next http.Handler, maxBytes int64) http.Handler {
 func csrfCookie(r *http.Request, value string, age int) *http.Cookie {
 	// Keep the secret on top-level links from other sites. Replacing it
 	// during that GET would invalidate forms still open in other tabs.
+	// #nosec G124 -- hostCookie applies the same attributes as the session cookie.
 	cookie := hostCookie(r, tokenCookie)
 	cookie.Value, cookie.MaxAge = value, age
 	return cookie

@@ -67,6 +67,7 @@ func renderedMeta(t *testing.T, data documentTokens) [][2]string {
 }
 
 func TestDocumentMetadata(t *testing.T) {
+	// #nosec G101 -- The fixture checks the rendered meta attribute.
 	const token = `x"><script>bad()</script>&`
 	const nonce = "iyhD0Yc0W+c="
 	for _, data := range []documentTokens{{}, {Token: token}, {Nonce: nonce}, {token, nonce}} {

@@ -12,7 +12,12 @@ type SessionCookie string
 
 func (s SessionCookie) valid() bool {
 	name := string(s)
-	return name != tokenCookie && !strings.HasPrefix(name, "__") && (&http.Cookie{Name: name}).Valid() == nil
+	return name != tokenCookie && validHostCookieName(name)
+}
+
+func validHostCookieName(name string) bool {
+	// #nosec G124 -- This validates the name only. No cookie is sent.
+	return !strings.HasPrefix(name, "__") && (&http.Cookie{Name: name}).Valid() == nil
 }
 
 // Token returns the untrusted token or "" when absent. Authenticate it
@@ -34,6 +39,7 @@ func (s SessionCookie) Set(w HeaderWriter, r *http.Request, token string) error 
 	if !s.valid() {
 		return errors.New("web: invalid or reserved session cookie name")
 	}
+	// #nosec G124 -- hostCookie applies the session cookie policy for the request scheme.
 	cookie := hostCookie(r, string(s))
 	cookie.Value = token
 	if token == "" {
@@ -47,6 +53,7 @@ func (s SessionCookie) Set(w HeaderWriter, r *http.Request, token string) error 
 }
 
 func hostCookie(r *http.Request, name string) *http.Cookie {
+	// #nosec G124 -- TestSessionCookie checks Secure and the host prefix on HTTPS and HTTP.
 	return &http.Cookie{Name: HostCookieName(r, name), Path: "/", HttpOnly: true, Secure: IsHTTPS(r), SameSite: http.SameSiteLaxMode}
 }
 

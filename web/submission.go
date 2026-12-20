@@ -46,6 +46,7 @@ func (f FormHelpers) Submission(action, method string) (Submission, error) {
 		override = `<input name="_method" type="hidden" value="` + method + `">`
 	}
 	hidden := `<input type="hidden" name="authenticity_token" value="` + hiddenValue(f.Token) + `">` + override
+	// #nosec G203 -- hiddenValue escapes the token. The method is one of the literals above.
 	return Submission{Action: action, Method: "post", Hidden: template.HTML(hidden)}, nil
 }
 
@@ -69,6 +70,7 @@ func (f FormHelpers) ButtonTo(label, action, method string) (template.HTML, erro
 	}{Submission: submit, Label: label}); err != nil {
 		return "", err
 	}
+	// #nosec G203 -- html/template rendered the entire buffer.
 	return template.HTML(out.String()), nil
 }
 
@@ -100,6 +102,7 @@ func (c *Controller) LoginSubmission(action, fallback string) (Submission, error
 		return Submission{}, err
 	}
 	if path, supplied := c.returnPath(fallback); supplied {
+		// #nosec G203 -- hiddenValue escapes the return path for this quoted attribute.
 		form.Hidden += template.HTML(`<input type="hidden" name="return_to" value="` + hiddenValue(path) + `">`)
 	}
 	return form, nil

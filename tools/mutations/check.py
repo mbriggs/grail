@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Each replacement must match once. A compile failure, skip or unrelated failure
 # is never evidence that the regression was detected.
 CASES = [
+    ("web/session_cookie.go", "TestSessionCookie", "SameSite: http.SameSiteLaxMode", "SameSite: http.SameSiteStrictMode", "incorrect host cookie attributes"),
     ("web/error_pages.go", "TestErrorPageDelivery", "n != len(page)", "n > len(page)", "error page delivery reports"),
     ("web/upload.go", "TestMultipartCleanupFailure", "defer free()", "if r.MultipartForm == nil { defer free() }", "failed cleanup kept the upload slot"),
     ("record/sqlite/backup.go", "TestBackupFaults", "errtree.Append(&failure, os.Remove", "errtree.Append(new(error), os.Remove", "lost backup failure or cleanup cause"),

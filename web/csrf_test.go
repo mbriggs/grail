@@ -36,6 +36,7 @@ func TestMaskedSessionToken(t *testing.T) {
 			r.AddCookie(c)
 		}
 		if session != "" {
+			// #nosec G124 -- Request pairs have no response attributes.
 			r.AddCookie(&http.Cookie{Name: "session", Value: session})
 		}
 		w := httptest.NewRecorder()
@@ -143,7 +144,7 @@ func FuzzFormProtection(f *testing.F) {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		r.Header.Set("X-CSRF-Token", header)
-		r.AddCookie(&http.Cookie{Name: "grail_csrf", Value: base64.RawURLEncoding.EncodeToString(secret)})
+		r.Header.Set("Cookie", "grail_csrf="+base64.RawURLEncoding.EncodeToString(secret))
 		w := httptest.NewRecorder()
 		method := ""
 		web.FormsWithLimit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -188,7 +189,7 @@ func TestSessionCookie(t *testing.T) {
 		}
 		r := httptest.NewRequestWithContext(t.Context(), "GET", origin, nil)
 		if secure {
-			r.AddCookie(&http.Cookie{Name: "login", Value: "untrusted"})
+			r.Header.Set("Cookie", "login=untrusted")
 		}
 		if session.Token(r) != "" {
 			t.Fatal("accepted an unprefixed session over HTTPS")
@@ -204,7 +205,7 @@ func TestSessionCookie(t *testing.T) {
 			}
 			for _, c := range cookies {
 				if c.Secure != secure || !c.HttpOnly || c.Domain != "" || c.Path != "/" || c.SameSite != http.SameSiteLaxMode {
-					t.Fatal(c)
+					t.Fatalf("incorrect host cookie attributes for %q on %s", c.Name, origin)
 				}
 			}
 			if token != "" {

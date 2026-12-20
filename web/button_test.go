@@ -39,6 +39,7 @@ func boostViews(t testing.TB, custom bool) *view.Snapshot {
 func TestBoostButtons(t *testing.T) {
 	for _, custom := range []bool{false, true} {
 		snapshot := boostViews(t, custom)
+		// #nosec G101 -- Literal punctuation tests attribute escaping.
 		forms := web.FormHelpers{Token: `x"><img src=x>`}
 		body, err := boostList.Render(snapshot, forms, []string{"/boosts/1", "/boosts/2"})
 		if err != nil || strings.Contains(string(body), "<img") || strings.Count(string(body), "Delete this boost") != 2 {

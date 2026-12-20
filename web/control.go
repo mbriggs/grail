@@ -47,5 +47,6 @@ func (f Field) Control() (template.HTML, error) {
 	if err := t.Execute(&out, f); err != nil {
 		return "", err
 	}
+	// #nosec G203 -- html/template rendered the entire buffer.
 	return template.HTML(out.String()), nil
 }

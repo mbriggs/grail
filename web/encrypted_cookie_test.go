@@ -55,7 +55,7 @@ func TestEncryptedCookie(t *testing.T) {
 	}
 	check := func(codec *EncryptedCookie[string], scheme, name, value string) {
 		r := httptest.NewRequestWithContext(t.Context(), "GET", scheme+"://store/", nil)
-		r.AddCookie(&http.Cookie{Name: name, Value: value})
+		r.Header.Set("Cookie", name+"="+value)
 		if got, rotated, err := codec.GetWithRotation(r); !errtree.Exact(err, http.ErrNoCookie) || rotated || got != "" {
 			t.Fatal(got, err)
 		}
@@ -72,13 +72,14 @@ func TestEncryptedCookie(t *testing.T) {
 
 // Action Dispatch passes JSON bytes through MessageEncryptor::NullSerializer.
 func TestRailsCookie(t *testing.T) {
+	// #nosec G101 -- Fixed Rails fixture generated with the test key below.
 	const token = "FuL3m5E4GMYUvZHw0CV717+wdC4xabocMNIXra51xR3dosmr8MtXDZYkZrOR5JXOK3PMga1P1Z6ToRFl1HKbKfTAktSS4Ka0ydlUCn3DNc53sngz6ewY6q2LUcwtBN23rjbu--m8iqLswLop+XdU80--Nt2ojMC05Jrv4AiDaaaz7Q=="
 	c, err := NewEncryptedCookie[string]("notice", bytes.Repeat([]byte("x"), 32))
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := httptest.NewRequestWithContext(t.Context(), "GET", "https://store/", nil)
-	r.AddCookie(&http.Cookie{Name: "__Host-notice", Value: url.QueryEscape(token)})
+	r.Header.Set("Cookie", "__Host-notice="+url.QueryEscape(token))
 	if got, err := c.Get(r); err != nil || got != "private" {
 		t.Fatal(got, err)
 	}

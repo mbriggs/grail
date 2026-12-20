@@ -97,8 +97,11 @@ func TestFlashStore(t *testing.T) {
 	}
 	f.Keep("notice")
 	f.Now("other", "now")
-	c = commit(both, r, f)[0]
-	r = request(c)
+	rotated := commit(both, r, f)
+	if len(rotated) != 1 || !rotated[0].Secure || !rotated[0].HttpOnly || rotated[0].SameSite != http.SameSiteLaxMode {
+		t.Fatal("lost flash cookie attributes during rotation", rotated)
+	}
+	r = request(rotated[0])
 	f = current.Load(r)
 	if !maps.Equal(f.All(), map[string]string{"notice": "saved"}) || len(old.Load(r).All()) != 0 {
 		t.Fatal("rotation", f)
@@ -106,8 +109,8 @@ func TestFlashStore(t *testing.T) {
 	if gone := commit(current, r, f)[0]; gone.MaxAge != -1 {
 		t.Fatal("not expired", gone)
 	}
-	c.Value += "x"
-	r = request(c)
+	r = request(nil)
+	r.Header.Set("Cookie", rotated[0].Name+"="+rotated[0].Value+"x")
 	f = current.Load(r)
 	if len(f.All()) != 0 || commit(current, r, f)[0].MaxAge != -1 {
 		t.Fatal("tampered")

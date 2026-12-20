@@ -5,7 +5,6 @@ import (
 	"math"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/signed"
@@ -22,7 +21,7 @@ type EncryptedCookie[T any] struct {
 
 // NewEncryptedCookie takes distinct AES-256 keys, oldest first.
 func NewEncryptedCookie[T any](name string, keys ...[]byte) (*EncryptedCookie[T], error) {
-	if (&http.Cookie{Name: name}).Valid() != nil || strings.HasPrefix(name, "__") {
+	if !validHostCookieName(name) {
 		return nil, errors.New("web: invalid or reserved cookie name")
 	}
 	plain, err := signed.NewEncryptor[T]("cookie."+name, keys...)
@@ -50,6 +49,7 @@ func (c *EncryptedCookie[T]) Set(w HeaderWriter, r *http.Request, value T, expir
 	if err != nil {
 		return err
 	}
+	// #nosec G124 -- hostCookie applies the same attributes for setting and expiring cookies.
 	cookie := hostCookie(r, c.name)
 	cookie.Value = url.QueryEscape(token)
 	cookie.Expires = expiresAt.UTC()
@@ -90,6 +90,7 @@ func (c *EncryptedCookie[T]) GetWithRotation(r *http.Request) (T, bool, error) {
 }
 
 func (c *EncryptedCookie[T]) Delete(w HeaderWriter, r *http.Request) {
+	// #nosec G124 -- hostCookie applies the same attributes for setting and expiring cookies.
 	cookie := hostCookie(r, c.name)
 	cookie.MaxAge = -1
 	w.Header().Add("Set-Cookie", cookie.String())
