@@ -41,7 +41,7 @@ func TestSubscribers(t *testing.T) {
 	if Record(ctx, err) != err {
 		t.Fatal("changed error")
 	}
-	if len(events) != 1 {
+	if len(events) != 2 {
 		t.Fatal(len(events))
 	}
 	e := events[0]
@@ -56,7 +56,7 @@ func TestSubscribers(t *testing.T) {
 	Send(disabled, errors.New("ignored"), Options{})
 	Record(Scope(ctx), cause)
 	Send(ctx, nil, Options{})
-	if len(events) != 2 || events[1].Handled || events[1].Severity != Error || events[1].Source != "application" || events[1].Fields["request"] != "parent!" {
+	if len(events) != 3 || events[2].Handled || events[2].Severity != Error || events[2].Source != "application" || events[2].Fields["request"] != "parent!" {
 		t.Fatal(events)
 	}
 }
@@ -82,7 +82,7 @@ func TestScopeConcurrency(t *testing.T) {
 	wg.Wait()
 	Record(ctx, a)
 	Record(ctx, b)
-	if count.Load() != 1 {
+	if count.Load() != 3 {
 		t.Fatal(count.Load())
 	}
 	for range 6 {
@@ -91,7 +91,7 @@ func TestScopeConcurrency(t *testing.T) {
 	wg.Wait()
 	Record(ctx, sliceError{"non-comparable"})
 	Record(ctx, &circular{})
-	if count.Load() != 9 {
+	if count.Load() != 11 {
 		t.Fatal(count.Load())
 	}
 }
@@ -231,5 +231,25 @@ func TestSingle(t *testing.T) {
 	}
 	if !Single(err) || Single(errors.Join(err)) {
 		t.Fatal("expected a 64-node limit")
+	}
+}
+
+func TestCanceledDeliveryEscalation(t *testing.T) {
+	type key struct{}
+	var events []Event
+	ctx := WithSubscriber(context.WithValue(t.Context(), key{}, "kept"), "capture", func(ctx context.Context, e Event) {
+		if ctx.Err() != nil || ctx.Value(key{}) != "kept" {
+			t.Errorf("delivery context: %v", ctx.Err())
+		}
+		events = append(events, e)
+	})
+	ctx, cancel := context.WithCancel(Scope(ctx))
+	cancel()
+	err := errors.New("failure")
+	Send(ctx, err, Options{})
+	Record(ctx, err)
+	Record(ctx, err)
+	if len(events) != 2 || !events[0].Handled || events[1].Handled {
+		t.Fatalf("events: %+v", events)
 	}
 }

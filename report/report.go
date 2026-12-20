@@ -144,8 +144,9 @@ func Enabled(ctx context.Context) bool {
 }
 
 type scope struct {
-	mu   sync.Mutex
-	seen map[error]bool // true for reported roots, false for their causes
+	mu        sync.Mutex
+	seen      map[error]bool // true for reported roots, false for their causes
+	unhandled *scope
 }
 
 // Scope isolates duplicate suppression. Subscriber registrations and fields
@@ -188,7 +189,8 @@ func (s *scope) first(err error) bool {
 	return true
 }
 
-// Send reports err once per scope. Options.Fields override inherited fields.
+// Send suppresses duplicate reports within a scope. An unhandled occurrence
+// still reports after a handled occurrence. Options.Fields override inherited fields.
 // A nil error, absent subscriber or recursive report is a no-op.
 func Send(ctx context.Context, err error, opts Options) {
 	if err == nil || ctx.Value(deliveringKey{}) != nil {
@@ -204,10 +206,20 @@ func Send(ctx context.Context, err error, opts Options) {
 		}
 	}()
 	s, _ := ctx.Value(scopeKey{}).(*scope)
+	if s != nil && opts.Unhandled {
+		s.first(err)
+		s.mu.Lock()
+		if s.unhandled == nil {
+			s.unhandled = &scope{}
+		}
+		next := s.unhandled
+		s.mu.Unlock()
+		s = next
+	}
 	if !s.first(err) {
 		return
 	}
-	ctx = context.WithValue(ctx, deliveringKey{}, true)
+	ctx = context.WithValue(context.WithoutCancel(ctx), deliveringKey{}, true)
 	if opts.Source == "" {
 		opts.Source = "application"
 	}

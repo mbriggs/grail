@@ -436,10 +436,17 @@ func TestFilterReports(t *testing.T) {
 				}
 				return
 			}
-			if len(events) != 1 {
+			want := 1
+			if mode == "direct" {
+				want = 2
+			}
+			if len(events) != want {
 				t.Fatalf("%d reports", len(events))
 			}
-			e := events[0]
+			if mode == "direct" && (!events[0].Handled || events[1].Handled) {
+				t.Fatalf("expected handled warning then unhandled failure: %+v", events)
+			}
+			e := events[len(events)-1]
 			id := w.Header().Get("X-Request-ID")
 			if mode == "child" {
 				failure = context.Canceled
@@ -447,7 +454,7 @@ func TestFilterReports(t *testing.T) {
 			if !errors.Is(e.Err, failure) || e.Fields["area"] != "orders" || id == "" || e.Fields["request_id"] != id || e.Fields["private"] != "" {
 				t.Fatalf("wrong report fields %v", e.Fields)
 			}
-			if mode != "direct" && e.Fields["route"] != "GET /orders/{id}" {
+			if e.Fields["route"] != "GET /orders/{id}" {
 				t.Fatalf("route %q", e.Fields["route"])
 			}
 			if !panics && w.Code != 500 {
