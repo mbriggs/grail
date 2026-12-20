@@ -127,7 +127,11 @@ func TestMediaJobRecovery(t *testing.T) {
 	t.Setenv("PATH", dir)
 	for name, script := range map[string]string{
 		"ffprobe": `echo '{"streams":[{"codec_type":"video","codec_name":"h264","pix_fmt":"yuv420p"}]}'`,
-		"ffmpeg": `printf poster`,
+		"ffmpeg": `for out do :; done
+case "$out" in
+ */playable.mp4) printf playback > "$out" ;;
+ *) printf poster ;;
+esac`,
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+script), 0700); err != nil {
 			t.Fatal(err)
@@ -149,7 +153,7 @@ func TestMediaJobRecovery(t *testing.T) {
 	if ok, err := poll(ctx); !ok || err == nil || !strings.Contains(err.Error(), "lost ack") {
 		t.Fatal(ok, err)
 	}
-	checkHistory(t, db, map[string]int{"message_files WHERE preview=CAST('poster' AS BLOB)": 1, "grail_jobs_pending WHERE queue='messages.media'": 1})
+	checkHistory(t, db, map[string]int{"message_files WHERE preview=CAST('poster' AS BLOB) AND playable_size=8": 1, "grail_jobs_pending WHERE queue='messages.media'": 1})
 	exec("DROP TRIGGER interrupt")
 	exec("UPDATE grail_jobs_pending SET available_at=0")
 	t.Setenv("PATH", t.TempDir()) // Redelivery must not need the codecs.

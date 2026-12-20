@@ -39,7 +39,7 @@ func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
 	if err := ctx.Err(); err != nil {
 		return Result{}, err
 	}
-	if src == nil {
+	if src == nil || !supportedMedia(media) {
 		return Result{}, ErrMedia
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Minute)
@@ -61,6 +61,16 @@ func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
 	}
 	return prepareVideo(ctx, path, dir, media)
 }
+
+func supportedMedia(kind string) bool {
+	switch kind {
+	case "audio/aac", "audio/mp4", "audio/mpeg", "audio/ogg", "audio/webm", "audio/wav", "audio/x-wav", "audio/wave", "audio/flac", "audio/x-flac", "audio/x-m4a",
+		"video/mp4", "video/webm", "video/quicktime", "video/ogg", "video/x-matroska", "video/avi", "video/x-msvideo", "video/mpeg":
+		return true
+	}
+	return StillImage(kind)
+}
+
 func prepareVideo(ctx context.Context, path, dir, media string) (Result, error) {
 	plan, err := inspect(ctx, path, media)
 	if err != nil {
@@ -144,11 +154,11 @@ func stage(path string, src io.Reader) error {
 }
 
 func fit(w, h int) string {
-	return scale(w, h) + ":force_divisible_by=2"
+	return scale(w, h) + ":force_divisible_by=2,pad=ceil(iw/2)*2:ceil(ih/2)*2"
 }
 
 func scale(w, h int) string {
-	return "scale=w='min(" + strconv.Itoa(w) + ",iw)':h='min(" + strconv.Itoa(h) + ",ih)':force_original_aspect_ratio=decrease"
+	return "scale=w='min(" + strconv.Itoa(w) + ",max(2,iw))':h='min(" + strconv.Itoa(h) + ",max(2,ih))':force_original_aspect_ratio=decrease"
 }
 
 type stream struct {
@@ -197,11 +207,8 @@ func playback(streams []stream, media string) ([]string, error) {
 	if videos == 0 {
 		return nil, ErrMedia
 	}
-	args := []string{"-map", "0:V:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1"}
+	args := []string{"-map", "0:V:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_metadata:s", "-1", "-map_chapters", "-1"}
 	if videos == 1 && compatible {
-		if media == "video/mp4" {
-			return nil, nil
-		}
 		return append(args, "-c", "copy"), nil
 	}
 	return append(args, "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-vf", fit(1920, 1920), "-c:a", "aac", "-b:a", "128k"), nil

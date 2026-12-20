@@ -34,7 +34,7 @@ return publish(ctx, messageID, result.Poster, result.MP4)
 ```
 
 Pass a reader positioned at the start and the detected media type.
-For an `audio/` type, Prepare returns the duration in seconds from
+For a supported audio type, Prepare returns the duration in seconds from
 the first audio stream or, for formats such as WebM, the container.
 An absent audio stream or unknown duration returns `media.ErrMedia`.
 Audio probing requires only ffprobe.
@@ -42,9 +42,9 @@ Audio probing requires only ffprobe.
 For video, Prepare attempts a PNG poster up to 1200 × 800. It uses
 the next keyframe, scene change or frame at five seconds,
 falling back to the first frame on short clips. Cover art is ignored.
-For 8-bit 4:2:0 H.264 (`yuv420p`) with optional AAC
-already in MP4, the player can use the original. Other containers with
-those codecs get a new MP4 without re-encoding. Other videos get an
+For 8-bit 4:2:0 H.264 (`yuv420p`) with optional AAC, Prepare writes a
+new MP4 without re-encoding, even for MP4 inputs. This strips source
+metadata from the playback copy. Other videos get an
 H.264 copy up to 1920 × 1920 with AAC when audio is present. Copies
 use the first video and first audio track. Use `storage.Preview` and
 `storage.ServeMP4` for authorized requests for these generated files.

@@ -21,8 +21,8 @@ func TestPlayback(t *testing.T) {
 		tracks []stream
 		want   string
 	}{
-		{"video/mp4", []stream{h264, aac}, ""},
-		{"video/mp4", []stream{h264}, ""},
+		{"video/mp4", []stream{h264, aac}, "copy"},
+		{"video/mp4", []stream{h264}, "copy"},
 		{"video/quicktime", []stream{h264}, "copy"},
 		{"video/quicktime", []stream{h264, aac}, "copy"},
 		{"video/mp4", []stream{h264, h264}, "libx264"},
@@ -66,8 +66,11 @@ func TestPrepare(t *testing.T) {
  esac`)
 	prepare := func(kind string) (Result, error) { return Prepare(t.Context(), strings.NewReader("input"), kind) }
 	plain, err := prepare("video/mp4")
-	if err != nil || plain.Warning != nil || plain.MP4 != nil || string(plain.Poster) != "poster" {
+	if err != nil || plain.Warning != nil || plain.MP4 == nil || string(plain.Poster) != "poster" {
 		t.Fatal(plain, err)
+	}
+	if plain.MP4 != nil {
+		defer plain.MP4.Close()
 	}
 	copy, err := prepare("video/quicktime")
 	if err != nil || copy.Warning != nil || copy.MP4 == nil {
@@ -200,3 +203,16 @@ func TestPreviewDeadline(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestPrepareRejectsUnknownMediaBeforeReading(t *testing.T) {
+	for _, kind := range []string{"application/octet-stream", "text/plain", "image/svg+xml", "audio/unknown", "video/unknown", ""} {
+		_, err := Prepare(t.Context(), unreadableMedia{}, kind)
+		if !errors.Is(err, ErrMedia) {
+			t.Fatalf("%q: %v", kind, err)
+		}
+	}
+}
+
+type unreadableMedia struct{}
+
+func (unreadableMedia) Read([]byte) (int, error) { panic("unsupported input read") }
