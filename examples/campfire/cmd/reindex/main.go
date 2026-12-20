@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
@@ -16,7 +17,7 @@ func main() {
 		log.Fatal(err)
 	}
 	err = chat.ReindexMessages(ctx, db)
-	db.Close()
+	err = errors.Join(err, db.Close())
 	if err != nil {
 		log.Fatal(err)
 	}

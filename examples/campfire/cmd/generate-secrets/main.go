@@ -30,6 +30,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
+	// #nosec G703 -- NEW_FILE is a local operator path. O_EXCL refuses existing files and symlinks.
 	file, err := os.OpenFile(args[0], os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil {
 		return err

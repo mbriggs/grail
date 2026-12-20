@@ -24,7 +24,7 @@ func main() {
 	fmt.Println("Password has been reset")
 }
 
-func run(ctx context.Context, args []string, in io.Reader) error {
+func run(ctx context.Context, args []string, in io.Reader) (result error) {
 	if len(args) != 1 {
 		return errors.New("usage: reset-password EMAIL < password-file")
 	}
@@ -45,6 +45,6 @@ func run(ctx context.Context, args []string, in io.Reader) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() { result = errors.Join(result, db.Close()) }()
 	return accounts.AdminResetPassword(ctx, db, args[0], password)
 }

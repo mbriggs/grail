@@ -67,11 +67,12 @@ func demoPath() (string, error) {
 	return path, nil
 }
 
-func populate(ctx context.Context, users, rooms, messages int, password string) error {
+func populate(ctx context.Context, users, rooms, messages int, password string) (result error) {
 	path, err := demoPath()
 	if err != nil {
 		return err
 	}
+	// #nosec G304 -- The operator selects a new disposable development database. O_EXCL refuses existing files.
 	file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
 		return err
@@ -87,7 +88,7 @@ func populate(ctx context.Context, users, rooms, messages int, password string) 
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() { result = errors.Join(result, db.Close()) }()
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Demo Admin", Email: "admin@example.test", Password: password}); err != nil {
 		return err
 	}
@@ -120,7 +121,7 @@ func history(ctx context.Context, tx *sqlite.Tx, users, rooms, messages int) err
 	return seedMessages(ctx, tx, messages, users, time.Now().UnixMicro()-int64(messages))
 }
 
-func post(ctx context.Context, room int64, count int, interval time.Duration) error {
+func post(ctx context.Context, room int64, count int, interval time.Duration) (result error) {
 	path, err := demoPath()
 	if err != nil {
 		return err
@@ -133,7 +134,7 @@ func post(ctx context.Context, room int64, count int, interval time.Duration) er
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() { result = errors.Join(result, db.Close()) }()
 	ready, err := demoReady(ctx, db)
 	if err != nil {
 		return err
@@ -163,6 +164,7 @@ func postMessages(ctx context.Context, db *sql.DB, room int64, count int, interv
 				return ctx.Err()
 			}
 		}
+		// #nosec G404 -- Choose a synthetic speaker in a development database.
 		user := users[random.IntN(len(users))]
 		draft := chat.Draft{Body: fmt.Sprintf("%04d Live message", n)}
 		if _, err := draft.Publish(ctx, db, room, user, render); err != nil {

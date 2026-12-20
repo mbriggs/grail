@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 
@@ -17,7 +18,7 @@ func main() {
 		log.Fatal(err)
 	}
 	repaired, skipped, err := chat.RepairPreviews(ctx, db)
-	db.Close()
+	err = errors.Join(err, db.Close())
 	fmt.Printf("Repaired %d previews, skipped %d.\n", repaired, skipped)
 	if err != nil {
 		log.Fatal(err)

@@ -31,7 +31,7 @@ func main() {
 	}
 }
 
-func run(args []string) error {
+func run(args []string) (result error) {
 	check := len(args) == 1 && args[0] == "check"
 	if len(args) != 0 && !check {
 		return errors.New("usage: worker [check]")
@@ -46,10 +46,11 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() { result = errors.Join(result, db.Close()) }()
 	return runQueues(ctx, db, concurrency, check)
 }
-func runQueues(ctx context.Context, db *sql.DB, concurrency int, check bool) error {
+
+func runQueues(ctx context.Context, db *sql.DB, concurrency int, check bool) (result error) {
 	config, err := settings.Load()
 	if err != nil {
 		return err
@@ -84,7 +85,7 @@ func runQueues(ctx context.Context, db *sql.DB, concurrency int, check bool) err
 		if err != nil {
 			return err
 		}
-		defer outbox.Close()
+		defer func() { result = errors.Join(result, outbox.Close()) }()
 		delivery := accounts.AccountMailer{Origin: mailOrigin(), From: os.Getenv("MAILER_FROM_ADDRESS"), Deliver: outbox.Send}
 		poll, err := delivery.Poll(db, config.MailLinks)
 		if err != nil {

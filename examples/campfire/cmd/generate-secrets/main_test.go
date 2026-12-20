@@ -15,7 +15,8 @@ func TestDeploymentKeys(t *testing.T) {
 	t.Setenv("GRAIL_ENV", "production")
 	var previous string
 	for _, pushOnly := range []bool{false, true} {
-		path := filepath.Join(t.TempDir(), "campfire.env")
+		dir := t.TempDir()
+		path := filepath.Join(dir, "campfire.env")
 		args := []string{path}
 		if pushOnly {
 			args = []string{"--push-only", path}
@@ -30,7 +31,7 @@ func TestDeploymentKeys(t *testing.T) {
 		if err != nil || info.Mode().Perm()&0077 != 0 {
 			t.Fatal("expected private deployment file")
 		}
-		raw, err := os.ReadFile(path)
+		raw, err := os.ReadFile(filepath.Join(dir, "campfire.env"))
 		if err != nil {
 			t.Fatal(err)
 		}

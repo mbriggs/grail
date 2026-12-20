@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -23,7 +24,7 @@ func main() {
 	}
 }
 
-func run() error {
+func run() (result error) {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	server, err := serverConfig()
@@ -34,7 +35,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	defer db.Close()
+	defer func() { result = errors.Join(result, db.Close()) }()
 	// Let room and search reads overlap posts on the WAL database.
 	db.SetMaxOpenConns(4)
 	db.SetMaxIdleConns(4)
