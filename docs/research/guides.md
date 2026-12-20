@@ -21,6 +21,36 @@ the API page does not count as a guide.
 | Deliver live updates | cable, actioncable, webpush, publichttp | SQLite sales publish in the write transaction. The packing desk checks rollback, reconnect and a trimmed position. Check a sale and two-tab logout with native WebSocket and Rails clients. Exercise expiry against a replacement subscription and bound a supplier download offline. |
 | Run and upgrade the service | testdb, report, CLI | Test with isolated databases, verify request IDs and route patterns on failures, check trusted proxy responses and compiled web and worker configuration on both engines, restore SQLite and PostgreSQL stock (verified) and check module resolution, migrations, regeneration and tests on both engines. TestReleasedShop changes versions with queued work on a local module proxy. |
 
+## Comparing the Rails index
+
+The [Rails index at 72fd525d9c](https://github.com/rails/rails/blob/72fd525d9c012ecfe8177eeeb7988000a7cd873b/guides/source/documents.yaml)
+lists 54 topics before its release notes. The table groups them by the
+decision a reader faces. Names in backticks are Grail chapter slugs.
+The [capability map](../parity.md#v01-capability-map) distinguishes
+public APIs from application code.
+
+| Rails topics | What the Grail reader does differently |
+| --- | --- |
+| Installation, Getting Started | Build a blog first. Choose a database for the shop. Introduce the worker when sending mail. |
+| Active Record Basics, Migrations | Inspect generated fields, save a draft, lose an update and rehearse a rollback in `records` and `reviews`. SQL owns defaults and constraints. |
+| Active Model, Validations, Callbacks | `forms` puts validation on the input. `transactions` and `restocks` distinguish a callback from a job that must survive a crash. There is no implicit model callback chain. |
+| Associations, Querying, Composite Primary Keys | `reviews` preloads children. `queries` tests ambiguous results. `composite-keys` identifies one count. `review-report` uses SQL for a custom projection. |
+| PostgreSQL, Multiple Databases, Active Record Encryption | `migrations` and `postgres-restore` cover setup and recovery. The [generator reference](../../recordgen/README.md) covers type mappings. [Stockroom](../../examples/store/README.md#reading-from-a-standby) chooses the pool for each read. The [offline cutover](../../record/encrypted_cutover_test.go) supplies no transparent column encryption API. |
+| Routing, Action Controller overview and advanced topics, API apps | `routing` starts with the visible handlers. `nested-routes` combines lookup scope and format negotiation. `partial-updates` tests omitted and empty fields. The same server can serve HTML and JSON. |
+| Action View, Layouts and Rendering, View Helpers, Form Helpers | Break and repair a typed page in `templates`. Share the form, change its layout for a frame and preserve invalid input in `forms`. Formatting is ordinary Go. |
+| Assets, JavaScript, Hotwire | `assets` follows one stylesheet to its cache headers. `templates` and `stock-channel` show frames and live updates. The app chooses its JavaScript dependencies. |
+| Active Support extensions, I18n | `calendar` tests elapsed and civil time across a clock change. `forms` translates a validation error. Applications choose a locale and supply translations. |
+| Action Mailer, Action Mailbox | Follow a reset through preview and delivery in `password-reset`. Replay one relay request in `inbound`. Provider configuration stays outside the sample. |
+| Action Text, Active Storage | Follow a reference from a note to an authorized rendering in `notes` and `photo-gallery`. `portrait`, its cleanup and mirror exercises and `product-video` separate file publication from retention. |
+| Active Job, Action Cable, Caching | `recovery` retries a failed job. `live-stock` handles a missing message before `stock-channel` adds sockets. `cache-operations` takes one shard offline. |
+| Testing, Debugging, Error Reporting, Instrumentation | `testing` reproduces a wrong response. `reporting` follows an error by request ID. [SQL tracing](../../testdb/README.md#count-sqlite-calls) and package observers cover specific operations without a global event bus. |
+| Configuration, CLI, Initialization, Autoloading, Generators | `application-layout` traces one request across generated files. Edits exercise process replacement and view refresh separately. Go imports determine what loads. |
+| Rack, Threading, Performance Tuning | Trace standard HTTP middleware in `routing` and `reporting`. `deployment` exercises the server and worker separately. Size the pool and worker count against the application workload. |
+| Security | `authentication`, `packing-links` and `supplier` test access, expiry and outbound requests where those decisions arise. |
+| Plugins, Engines | `stock-view` and `application-layout` teach package ownership. Grail has no engine loader or equivalent of Rails generator hooks. |
+| Contributing, API documentation, Guide authoring, Development dependencies | Keep contributor instructions with [the site](../../examples/guides) and [verification](../../CORRECTNESS.md). Use Go documentation for symbols. |
+| Maintenance, Upgrading, Release notes | `upgrades` rehearses a version change. A pre-release checkout has no stable maintenance series or historical editions to publish. |
+
 ## First reading path
 
 Rails uses `guides/source/documents.yaml` for the index and navigation.
@@ -308,18 +338,18 @@ all 21 measured Guides functions had coverage. The highest CRAP score
 was 14.7 against a ceiling of 15. Adding a cookie only on revalidation
 of `syntax.js` failed TestPublishedPages.
 
-At `38d2ac52`, Chromium, WebKit and Firefox checked 50 pages, including themes with
-scripts disabled. Chromium ran axe-core in light desktop and dark mobile
+With the composite key exercise, Chromium, WebKit and Firefox checked
+52 pages, including themes with scripts disabled. Chromium ran axe-core in light desktop and dark mobile
 layouts. At 125% text size, a 761-pixel window exposed a navigation
 overflow. The regression checks the header bounds. At 360 pixels,
 allowing breaks after directory separators kept `products_controller.go`
 on one line. Removing the breaks split it in two. The reading check
 compares inline and fenced code with the original HTML. Chromium also
-copied all 201 blocks by keyboard.
+copied all 214 blocks by keyboard.
 
 Chromium's accessibility tree repeated 199 section titles because each
 heading contained a second label for its link. Like Rails Guides, Grail
-now links the title itself. All 220 article headings had the
+now links the title itself. All 233 article headings had the
 expected accessible name and fragment. Bookmarks work without JavaScript. Manual
 screen reader and hosted checks remain open.
 
@@ -443,6 +473,20 @@ breaking ties by ID. All six cases passed, but `go doc arel.Number.Desc`
 missed the promoted method. The guide and `Number` now point to
 `Column.Desc`. The reader verified both entries, caught the reversed
 tie-breaker and passed the restored tests and lint.
+
+## Composite primary keys
+
+The Rails guide moves from one key to a list of tuples. In the
+[warehouse exercise](../../examples/guides/web/content/composite-keys.md)
+the warehouse and product ID identify one count. On PostgreSQL and
+SQLite, Rails `72fd525d9c` inferred both key columns from the same
+table definition, returned south and north in the requested order
+with counts of five and three, and left five in south after deleting
+north. Grail takes separate typed arguments for one key and groups
+each pair with `Key` for `FindMany`. Both generated shops matched
+the counts and preserved the product’s listed stock. Switching the
+correction to south failed the test on both engines. This covers
+record access. The shop still uses single IDs in scaffold routes.
 
 ## Application layout and routing
 

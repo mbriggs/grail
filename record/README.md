@@ -48,6 +48,8 @@ Queries can branch and run repeatedly. First defaults to ascending primary key o
 
 Last, Nth, FirstN, LastN and Count respect the current page. Use `sql, args, err := recent.Query().Build()` to inspect a query without executing it. Treat the generated relation variables and any mutable argument values as read-only.
 
+For a [composite primary key](../examples/guides/web/content/composite-keys.md), pass each key column to Find, Update and Destroy in primary key order. Use the table’s Key method to group each row’s values for FindMany. An unordered relation returns the rows in the order you requested.
+
 ### Reading in batches
 
 Regenerate records with `grail db:generate` to include cursor metadata. Use FindEach for one record at a time or FindInBatches when a downstream operation can process a page. The [Stockroom restock handler](../examples/store/inventory/restock.go) sends one COPY per page in a single transaction.

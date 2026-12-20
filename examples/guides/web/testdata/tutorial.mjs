@@ -341,6 +341,7 @@ function checkProducts() {
     run(app,command,shopEnv(app))
   }
   checkQueries(openPG)
+  checkStockChecks(openPG)
 }
 
 function checkQueries(openPG) {
@@ -815,15 +816,30 @@ function checkReviews() {
   }
 }
 
+function writeMigration(app,generate,suffix,sql) {
+  run(app,generate,shopEnv(app))
+  const dir=join(app,"db/migrate")
+  const files=readdirSync(dir).filter(name=>name.endsWith(suffix))
+  assert.equal(files.length,1,suffix)
+  writeFileSync(join(dir,files[0]),sql)
+}
+
+function checkStockChecks(openPG) {
+  const [generate,sql,apply,source,command]=chapter("composite-keys",5)
+  for (const app of shops) {
+    writeMigration(app,generate,"_create_stock_checks.sql",sql)
+    run(app,apply,shopEnv(app))
+    checkTestEdit(app,"domain/stock_checks_test.go",[shopTest(app,source,openPG),command],
+      s=>s.replace('checks.Update(ctx, db, "north"','checks.Update(ctx, db, "south"'),
+      /expected south 5 and north 3/)
+  }
+}
+
 function checkStockView() {
   const [generate,sql,config,apply,source,check,openPG,testPG]=chapter("stock-view",8)
   for (const app of shops) {
     const env=shopEnv(app)
-    run(app,generate,env)
-    const dir=join(app,"db/migrate")
-    const files=readdirSync(dir).filter(name=>name.endsWith("_publish_available_items.sql"))
-    assert.equal(files.length,1)
-    writeFileSync(join(dir,files[0]),sql)
+    writeMigration(app,generate,"_publish_available_items.sql",sql)
     writeFileSync(join(app,"grail.json"),config)
     const steps=apply.trim().split("\n")
     assert.equal(steps.length,3)

@@ -25,6 +25,8 @@ A label says **Jar**. There might be no jar in the catalog, or there might be tw
 
 `First` and `Take` both respect an explicit order. Without one, `First` uses the generated table’s primary key. `Take` leaves the choice to the database.
 
+If two columns identify a row, pass both to `Find`. See how the shop [counts the same product at two warehouses](/guides/composite-keys).
+
 Save this as `domain/lookup_test.go` in the SQLite shop. For [PostgreSQL](#postgresql), change the test setup first.
 
 ```go
