@@ -997,7 +997,7 @@ async function checkMailPreview(page,preview) {
       const open=async name=>{
         await page.goto(address)
         await page.getByText("Password reset").waitFor()
-        await page.getByRole("link",{name,exact:true}).click()
+        await page.getByRole("link",{name:name+" for Password reset",exact:true}).click()
         return page.locator("body").innerText()
       }
       const sample="https://shop.example.org/passwords/preview/edit"

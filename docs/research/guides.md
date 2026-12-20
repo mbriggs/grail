@@ -146,6 +146,13 @@ field in the terminal and recovered on refresh. The delivery exercise
 still requires a real reset. Removing the worker’s custom header failed
 the separate SQLite receiving test after the recipient check passed.
 
+A fresh reader previewed both parts before creating a seller. That
+prerequisite now appears at delivery. Rails links to the name of each
+mailer action. Grail links directly to each part, so a list of three
+messages repeated “HTML” three times. The browser test now finds “HTML
+for Tea & coffee + milk” by accessible name, opens it by keyboard and
+checks the tap targets at 320 px. The old list failed the name check.
+
 ## Standalone migration checks
 
 The packing-list test could import `example.com/shop/db` on SQLite.

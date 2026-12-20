@@ -419,23 +419,19 @@ and serves the requested part in `Rails::MailersController`.
 
 [Campfire](../../examples/campfire/cmd/mailers/main.go) and
 [Stockroom](../../examples/store/cmd/mailers/main.go) supply sample data.
-The [index](../../mailer/preview/index.go) owns part selection and the
-loopback server. Both apps can omit route registration, listener setup
-and a second copy of the email layout. A new Campfire example pairs a
-template name with the same page builder the worker uses. Keeping those
-inputs explicit lets us use inert links without a database or signing key.
-As in D99 the browser sees bodies only. Stockroom separately supports
-MIME export.
+The [catalog](../../mailer/preview/index.go) owns the loopback server,
+links and part selection. Both apps reuse the worker’s page builders
+with inert links. Unlike the original body-only trial, the browser can
+read encoded headers. The SMTP envelope, blind copies and attachment
+downloads stay private. Stockroom also supports MIME export.
 
-Chromium followed all eight links with empty process environments and
-loaded Campfire’s 192 px icon inline. Pointing the plain-text link at
-HTML broke the browser test. Importing the web package for that
-file grew the preview command’s race build from 44 to 96 MiB. Reading
-the icon from the example directory restored 44 MiB (warm build 2.0 s).
-The standalone commands add 41 lines across both apps. Shared preview
-code grew by 83 lines, with 78 additional test lines. No generated code
-or database statements changed. Allocations and cold build times remain
-unmeasured.
+Chromium followed all twelve links with empty process environments.
+It loaded Campfire’s 192 px icon inline, checked the Stockroom unsubscribe
+header and made no external requests. A broken reset template left
+the existing account preview usable. Both applications recovered on
+refresh. Using the web package just to load the icon had doubled the
+command’s race build from 44 to 96 MiB. Reading it from the example
+directory avoided that dependency.
 
 ### Room and message controllers
 

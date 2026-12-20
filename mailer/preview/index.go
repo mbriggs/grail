@@ -13,15 +13,30 @@ import (
 )
 
 var list = template.Must(template.New("mail").Parse(`<!doctype html>
-<meta charset="utf-8"><title>Mail previews</title>
-<h1>Mail previews</h1>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mail previews</title>
+<style>
+  :root { color-scheme: light dark; font: 100%/1.5 system-ui, sans-serif }
+  body { margin: 0 auto; max-width: 48rem; padding: 2rem 5%; color: light-dark(#093b2d,#fcf9ed); background: light-dark(#fcf9ed,#093b2d) }
+  h1 { font: bold 2rem Optima, serif }
+  h2 { flex: 1 1 14rem; font-size: 1rem; margin: 0; overflow-wrap: anywhere }
+  ul { list-style: none; padding: 0 }
+  li { border-top: 1px solid light-dark(#ccd5c8,#467061); padding: .8rem 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: 1rem }
+  div { display: flex; flex-wrap: wrap; column-gap: 1.25rem }
+  a { color: light-dark(#76500c,#f1c25d); display: grid; align-items: center; min-height: 44px; text-underline-offset: .25em }
+  a:focus-visible { outline: 2px solid; outline-offset: 2px }
+</style>
+<main><h1>Mail previews</h1>
 <ul>{{range $name, $parts := .}}
-<li>{{$name}}
+<li><h2>{{$name}}</h2><div>
 {{if $parts.Broken}}Preview unavailable. Check the server log and refresh.{{end}}
-{{if $parts.HTML}}<a href="?message={{$name}}&amp;part=text/html">HTML</a>{{end}}
-{{if $parts.Text}}<a href="?message={{$name}}&amp;part=text/plain">Plain text</a>{{end}}
-{{if $parts.Headers}}<a href="?message={{$name}}&amp;part=headers">Headers</a>{{end}}
-</li>{{end}}</ul>`))
+{{if $parts.HTML}}<a href="?message={{$name}}&amp;part=text/html" aria-label="HTML for {{$name}}">HTML</a>{{end}}
+{{if $parts.Text}}<a href="?message={{$name}}&amp;part=text/plain" aria-label="Plain text for {{$name}}">Plain text</a>{{end}}
+{{if $parts.Headers}}<a href="?message={{$name}}&amp;part=headers" aria-label="Headers for {{$name}}">Headers</a>{{end}}
+</div></li>{{else}}<li>No sample messages.</li>{{end}}</ul></main>
+</html>`))
 
 // Index prepares a fixed snapshot of named synthetic messages.
 // Mount it on a single development-only path. Labels are independent of headers.

@@ -4,8 +4,8 @@ Run the shop and its first background worker together. Capture a real message on
 
 ## Preview a reset email {#preview}
 
-Finish [sign-in](/guides/authentication#seller) first. You can check what a
-seller will receive before you start a worker. Run this from either shop.
+[Generate authentication](/guides/authentication#install) in either shop.
+You can preview the message before you create a seller or start a worker.
 
 ```bash
 go run ./cmd/mailers
@@ -44,7 +44,8 @@ To preview a second message, add a named function to
 in `cmd/mailers/main.go`. Keep the examples fictional. Restart the
 command after editing Go code.
 
-Stop the preview with Ctrl+C. Continue in the SQLite shop to check a real delivery.
+Stop the preview with Ctrl+C. To check a real delivery, return to the SQLite
+shop and [create the seller account](/guides/authentication#seller) if you haven’t already.
 
 ## Prepare the worker {#configuration}
 
