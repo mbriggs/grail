@@ -54,7 +54,9 @@ func TestPinnedRedirect(t *testing.T) {
 	}
 	res, err := client.Do(req)
 	if res != nil {
-		testcases.Close(t, res.Body)
+		if closeErr := res.Body.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
 	}
 	if !errors.Is(err, errDestination) || dials.Load() != 1 || lookups.Load() != 2 {
 		t.Fatalf("got %v after %d lookups and %d dials", err, lookups.Load(), dials.Load())
@@ -80,7 +82,9 @@ func TestDestinations(t *testing.T) {
 		}
 		res, err := tr.roundTrip(r, func(context.Context, string, string) (net.Conn, error) { return nil, io.ErrUnexpectedEOF })
 		if res != nil {
-			testcases.Close(t, res.Body)
+			if closeErr := res.Body.Close(); closeErr != nil {
+				t.Error(closeErr)
+			}
 		}
 		if !errors.Is(err, errDestination) {
 			t.Fatal(raw, err)
@@ -101,7 +105,9 @@ func TestStalledResponse(t *testing.T) {
 		start := time.Now()
 		res, err := tr.roundTrip(r, func(context.Context, string, string) (net.Conn, error) { return a, nil })
 		if res != nil {
-			testcases.Close(t, res.Body)
+			if closeErr := res.Body.Close(); closeErr != nil {
+				t.Error(closeErr)
+			}
 		}
 		var timeout net.Error
 		if !errors.As(err, &timeout) || !timeout.Timeout() || time.Since(start) != time.Second {
@@ -169,7 +175,11 @@ func TestTricklingResponse(t *testing.T) {
 				tr := Transport{Timeout: 500 * time.Millisecond}
 				res, err := tr.roundTrip(r, func(context.Context, string, string) (net.Conn, error) { return a, nil })
 				if res != nil {
-					defer testcases.Close(t, res.Body)
+					defer func() {
+						if closeErr := res.Body.Close(); closeErr != nil {
+							t.Error(closeErr)
+						}
+					}()
 					_, err = io.Copy(io.Discard, res.Body)
 				}
 				if (res != nil) != (name == "body") || !errors.Is(err, context.DeadlineExceeded) || time.Since(start) != time.Second {

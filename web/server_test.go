@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -42,8 +41,8 @@ func TestShutdownDrainsActiveRequest(t *testing.T) {
 		cancel()
 		select {
 		case <-draining:
-			if _, err := io.WriteString(w, "finished"); err != nil {
-				t.Error(err)
+			if _, writeErr := io.WriteString(w, "finished"); writeErr != nil {
+				t.Error(writeErr)
 			}
 		case <-r.Context().Done():
 		}
@@ -70,7 +69,11 @@ func TestShutdownDrainsActiveRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, resp.Body)
+	defer func() {
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	if b, err := io.ReadAll(resp.Body); err != nil || string(b) != "finished" {
 		t.Fatalf("response %q: %v", b, err)
 	}

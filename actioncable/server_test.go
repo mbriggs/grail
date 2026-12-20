@@ -13,7 +13,6 @@ import (
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 	"github.com/mbriggs/grail/actioncable"
-	"github.com/mbriggs/grail/internal/testcases"
 )
 
 type client struct {
@@ -355,7 +354,9 @@ func TestProxyLiteralOrigin(t *testing.T) {
 			ws.CloseNow()
 		}
 		if res != nil && res.Body != nil {
-			testcases.Close(t, res.Body)
+			if closeErr := res.Body.Close(); closeErr != nil {
+				t.Error(closeErr)
+			}
 		}
 		if tc.allow != (err == nil) {
 			t.Errorf("origin %q: %v", tc.value, err)
@@ -383,7 +384,11 @@ func TestHTTP2RequiresUpgrade(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, resp.Body)
+	defer func() {
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	if resp.ProtoMajor != 2 || resp.StatusCode != http.StatusUpgradeRequired || connected.Load() {
 		t.Fatalf("%s %s, connected=%v", resp.Proto, resp.Status, connected.Load())
 	}

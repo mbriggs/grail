@@ -14,7 +14,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer/deliveries"
@@ -127,7 +126,9 @@ func TestRelayHeaderMultiplicity(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		testcases.Close(t, resp.Body)
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
 		if resp.StatusCode != tc.status {
 			t.Errorf("%s: got %d, want %d", tc.header, resp.StatusCode, tc.status)
 		}

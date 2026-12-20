@@ -136,12 +136,20 @@ func TestSQLiteQueries(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, put)
+	defer func() {
+		if closeErr := put.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	get, err := db.PrepareContext(t.Context(), "SELECT count(*) FROM orders")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer testcases.Close(t, get)
+	defer func() {
+		if closeErr := get.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	check(0)
 	for _, id := range []int{1, 2, 1} {
 		if _, err := put.ExecContext(ctx, id); (err != nil) != (id == 2) {

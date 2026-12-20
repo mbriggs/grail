@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -140,7 +139,9 @@ func TestBufferedHeaders(t *testing.T) {
 				t.Fatal(err)
 			}
 			body, err := io.ReadAll(res.Body)
-			testcases.Close(t, res.Body)
+			if closeErr := res.Body.Close(); closeErr != nil {
+				t.Error(closeErr)
+			}
 			want := 200
 			if explicit {
 				want = 201
@@ -223,7 +224,9 @@ func TestHeadRequest(t *testing.T) {
 			t.Fatal(err)
 		}
 		body, err := io.ReadAll(resp.Body)
-		testcases.Close(t, resp.Body)
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
 		if err != nil || resp.ProtoMajor != protocol || resp.StatusCode != 200 || resp.ContentLength != 5 || len(body) != 0 {
 			t.Errorf("HTTP/%d HEAD: %s %s length=%d body=%q err=%v", protocol, resp.Proto, resp.Status, resp.ContentLength, body, err)
 		}
