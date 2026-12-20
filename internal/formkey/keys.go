@@ -3,6 +3,7 @@ package formkey
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -12,7 +13,7 @@ import (
 var component = regexp.MustCompile(`\([0-9]+[if]?\)$`)
 
 // Alternates adds fields with nested, suffixed or component keys to bad.
-func Alternates[V any](root string, parts map[string]V, bad map[string]bool) map[string]bool {
+func Alternates[V any](root string, parts map[string]V, bad map[string]bool, allowed ...string) map[string]bool {
 	for key := range parts {
 		raw, ok := strings.CutPrefix(key, root+"[")
 		if !ok {
@@ -24,6 +25,9 @@ func Alternates[V any](root string, parts map[string]V, bad map[string]bool) map
 		}
 		base := component.ReplaceAllString(name, "")
 		if rest != "" || name != base {
+			if !slices.Contains(allowed, base) {
+				continue
+			}
 			if bad == nil {
 				bad = make(map[string]bool)
 			}

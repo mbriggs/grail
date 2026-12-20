@@ -1,6 +1,7 @@
 package web
 
 import (
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -71,8 +72,8 @@ type Form[T any] struct {
 	partial    bool
 	denied     bool
 	submitted  url.Values
-	alternate  map[string]bool
-	files      map[string]bool
+
+	files map[string][]*multipart.FileHeader
 }
 
 // Method is the intended submission method before HTML method override.
@@ -87,7 +88,7 @@ func (f FormTarget) formTarget() FormTarget { return f }
 
 // NewForm binds standalone controls to prepared text values. Use Bind for HTTP submissions.
 func NewForm[T any](scope string, paths Paths, id int64, values url.Values) Form[T] {
-	return Form[T]{FormTarget: paths.Form(id), scope: scope, submitted: values, alternate: formkey.Alternates(scope, values, nil)}
+	return Form[T]{FormTarget: paths.Form(id), scope: scope, submitted: values}
 }
 
 // Bind restricts controls to the selection. Pass nil for display or a
@@ -108,18 +109,9 @@ func bindTarget[T any](selection params.Selection[T], target FormTarget, r *http
 			values = url.Values{}
 		}
 	}
-	f := Form[T]{FormTarget: target, scope: selection.Root(), submitted: values, alternate: formkey.Alternates(selection.Root(), values, nil)}
+	f := Form[T]{FormTarget: target, scope: selection.Root(), submitted: values}
 	if r != nil && r.MultipartForm != nil && len(r.MultipartForm.File) != 0 {
-		files := r.MultipartForm.File
-		f.files = make(map[string]bool, len(files))
-		for key, parts := range files {
-			if len(parts) > 0 {
-				f.files[key] = true
-			}
-		}
-		for name := range formkey.Alternates(f.scope, files, nil) {
-			f.files[f.scope+"["+name+"]"] = true
-		}
+		f.files = r.MultipartForm.File
 	}
 	f.denied = selection.Err() != nil
 	f.key = selection.Key
@@ -141,7 +133,7 @@ func (f *Form[T]) field(col model.Attribute[T], label, kind, display string) *Fi
 	}
 	f.Fields = append(f.Fields, Field{column: name, Name: key, ID: f.scope + "-" + name, Label: label, Kind: kind, Value: display})
 	field := &f.Fields[len(f.Fields)-1]
-	if f.alternate[name] {
+	if formkey.Alternates(f.scope, f.submitted, nil, name)[name] {
 		field.reject("invalid", "Submit a single flat value.")
 	}
 	return field
@@ -259,7 +251,7 @@ func (f *Form[T]) Valid(errs model.Errors[T]) bool {
 	}
 	for i := range f.Fields {
 		field := &f.Fields[i]
-		if f.files[field.Name] && f.input.First(field.column) == "" {
+		if (len(f.files[field.Name]) > 0 || formkey.Alternates(f.scope, f.files, nil, field.column)[field.column]) && f.input.First(field.column) == "" {
 			field.reject("unexpected_file", "Expected a text value.")
 		}
 		if field.parseCode != "" {

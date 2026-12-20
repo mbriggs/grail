@@ -10,7 +10,7 @@ func FuzzNestedFields(f *testing.F) {
 		if strings.ContainsAny(s, "](") {
 			return
 		}
-		bad := Alternates("user", map[string]int{"user[" + s + "][]": 1}, nil)
+		bad := Alternates("user", map[string]int{"user[" + s + "][]": 1}, nil, s)
 		if !bad[s] {
 			t.Fatal(bad)
 		}
