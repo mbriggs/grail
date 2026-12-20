@@ -3,6 +3,7 @@ package recordgen_test
 import (
 	"database/sql"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -191,6 +192,29 @@ func TestQueries(t *testing.T){
 				t.Fatal(err)
 			}
 			runGeneratedTest(t, "example.com/querytest", dir, "QUERY_TEST_URL="+url)
+			checkQueryDriver(t, dir, target)
 		})
+	}
+}
+
+// These generated modules live outside the checkout's dependency inventory.
+// Inspect the models alone, excluding the drivers registered by query_test.go.
+func checkQueryDriver(t *testing.T, dir string, target recordgen.Target) {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", ".")
+	cmd.Dir = dir
+	cmd.Env = append(cmd.Environ(), "GOWORK=off")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("list generated imports: %v\n%s", err, out)
+	}
+	forbidden := "modernc.org/sqlite"
+	if target == recordgen.SQLite {
+		forbidden = "github.com/jackc/pgx"
+	}
+	for _, path := range strings.Fields(string(out)) {
+		if path == forbidden || strings.HasPrefix(path, forbidden+"/") {
+			t.Fatalf("%s generated models import %s", target, path)
+		}
 	}
 }

@@ -571,6 +571,8 @@ github.com/mbriggs/grail/recordgen.TestLockVersionDiagnostic
 github.com/mbriggs/grail/recordgen.TestValueDefaults
 github.com/mbriggs/grail/recordgen.TestCustomNullDefaults
 github.com/mbriggs/grail/recordgen.TestRecordScan
+github.com/mbriggs/grail/recordgen.TestPostgresTypedQueries
+github.com/mbriggs/grail/recordgen.TestSQLiteTypedQueries
 github.com/mbriggs/grail/recordgen.TestSQLiteFunctionTarget
 github.com/mbriggs/grail/recordgen.TestExtensionIdentity
 github.com/mbriggs/grail/record.TestDiffValueClasses

@@ -84,7 +84,7 @@ record/internal/finder
 record/internal/identity
 record/internal/txhooks
 record/sqlite sqlite=TestRelationSQL fault=TestDeferredCommitReply fuzz leak
-recordgen fuzz
+recordgen pg=TestPostgresTypedQueries sqlite=TestSQLiteTypedQueries fuzz
 report
 richtext fuzz
 schema pg=TestInspect sqlite=schema/sqlite.TestInspectManagedSavepoint fault=TestInspectCancellation
