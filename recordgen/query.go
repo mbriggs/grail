@@ -102,7 +102,7 @@ var sums = map[string][2]string{
 
 func reserved(field string) bool {
 	switch field {
-	case "Collection", "WithSnapshot", "Key", "Diff", "Changes", "Original", "New", "Save", "Create", "Find", "Update", "Destroy",
+	case "Collection", "WithSnapshot", "Key", "Diff", "Changes", "Original", "New", "IsNew", "IsPersisted", "Save", "Create", "Find", "Update", "Destroy",
 		"Touch", "TouchWhere", "UpdateCounters", "UpdateCountersWhere",
 		"BuildInsert", "BuildUpsert", "InsertAll", "UpsertAll", "FindOrCreate", "CreateOrFind":
 		return true

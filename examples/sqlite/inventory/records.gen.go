@@ -137,6 +137,11 @@ func (opsBarcode) New() Barcode {
 	return row
 }
 
+func (opsBarcode) IsNew(row Barcode) bool { return row.revision == &draftBarcode }
+func (opsBarcode) IsPersisted(row Barcode) bool {
+	return row.revision != nil && row.revision != &draftBarcode
+}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsBarcode) Changes(row Barcode) record.Diff[Barcode] {
@@ -336,6 +341,11 @@ func (opsCategory) New() Category {
 	return row
 }
 
+func (opsCategory) IsNew(row Category) bool { return row.revision == &draftCategory }
+func (opsCategory) IsPersisted(row Category) bool {
+	return row.revision != nil && row.revision != &draftCategory
+}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsCategory) Changes(row Category) record.Diff[Category] {
@@ -526,6 +536,11 @@ func (opsGalleryPhoto) New() GalleryPhoto {
 	return row
 }
 
+func (opsGalleryPhoto) IsNew(row GalleryPhoto) bool { return row.revision == &draftGalleryPhoto }
+func (opsGalleryPhoto) IsPersisted(row GalleryPhoto) bool {
+	return row.revision != nil && row.revision != &draftGalleryPhoto
+}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsGalleryPhoto) Changes(row GalleryPhoto) record.Diff[GalleryPhoto] {
@@ -700,6 +715,11 @@ func (opsOriginalUpload) New() OriginalUpload {
 	row := defaultsOriginalUpload()
 	row.revision = &draftOriginalUpload
 	return row
+}
+
+func (opsOriginalUpload) IsNew(row OriginalUpload) bool { return row.revision == &draftOriginalUpload }
+func (opsOriginalUpload) IsPersisted(row OriginalUpload) bool {
+	return row.revision != nil && row.revision != &draftOriginalUpload
 }
 
 // Changes reports edits to writable fields since New or the last full read.
@@ -894,6 +914,9 @@ func (opsPack) New() Pack {
 	row.revision = &draftPack
 	return row
 }
+
+func (opsPack) IsNew(row Pack) bool       { return row.revision == &draftPack }
+func (opsPack) IsPersisted(row Pack) bool { return row.revision != nil && row.revision != &draftPack }
 
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
@@ -1091,6 +1114,11 @@ func (opsPlacement) New() Placement {
 	return row
 }
 
+func (opsPlacement) IsNew(row Placement) bool { return row.revision == &draftPlacement }
+func (opsPlacement) IsPersisted(row Placement) bool {
+	return row.revision != nil && row.revision != &draftPlacement
+}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsPlacement) Changes(row Placement) record.Diff[Placement] {
@@ -1277,6 +1305,11 @@ func (opsProductPhoto) New() ProductPhoto {
 	row := defaultsProductPhoto()
 	row.revision = &draftProductPhoto
 	return row
+}
+
+func (opsProductPhoto) IsNew(row ProductPhoto) bool { return row.revision == &draftProductPhoto }
+func (opsProductPhoto) IsPersisted(row ProductPhoto) bool {
+	return row.revision != nil && row.revision != &draftProductPhoto
 }
 
 // Changes reports edits to writable fields since New or the last full read.
@@ -1550,6 +1583,11 @@ func (opsProduct) New() Product {
 	return row
 }
 
+func (opsProduct) IsNew(row Product) bool { return row.revision == &draftProduct }
+func (opsProduct) IsPersisted(row Product) bool {
+	return row.revision != nil && row.revision != &draftProduct
+}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsProduct) Changes(row Product) record.Diff[Product] {
@@ -1730,6 +1768,11 @@ func (opsWarehouse) New() Warehouse {
 	row := defaultsWarehouse()
 	row.revision = &draftWarehouse
 	return row
+}
+
+func (opsWarehouse) IsNew(row Warehouse) bool { return row.revision == &draftWarehouse }
+func (opsWarehouse) IsPersisted(row Warehouse) bool {
+	return row.revision != nil && row.revision != &draftWarehouse
 }
 
 // Changes reports edits to writable fields since New or the last full read.

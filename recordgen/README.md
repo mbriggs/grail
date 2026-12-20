@@ -247,6 +247,14 @@ var productParams = params.Permit(inventory.Products.Name, inventory.Products.In
 product, err := productParams.Apply(inventory.Products.New(), r.PostForm)
 ```
 
+For tables with a primary key, `Products.IsNew(row)` recognizes a draft
+from `Products.New()`, even if you assigned the key. `Products.IsPersisted(row)`
+recognizes a tracked row from a full read or a successful write. Neither
+method queries the database or checks whether a later transaction deleted
+the row. Both return false for struct literals and the copy from
+`Products.Original(row)`. Keep the value returned by `Save`. Its input
+keeps its previous state.
+
 For an edit, pass the loaded product instead of the draft. Check `err`
 before saving. Unknown keys are ignored. Missing fields retain their values.
 Repeated scalars, malformed values and submissions without a permitted

@@ -137,6 +137,7 @@ func TestQueries(t *testing.T){
  if err:=visitItems(ctx,tx,func(item Item)error{visited=append(visited,item);return nil});err!=nil||len(visited)!=3||visited[2].ID!=2{t.Fatal(visited,err)}
  item,err:=findItem(ctx,tx,1)
  if err!=nil||item.ID!=1||item.Label!="first"{t.Fatal(item,err)}
+ if Items.IsNew(item)||!Items.IsPersisted(item){t.Fatal("lost SQL revision")}
  item.Label="edited"
  if original,ok:=Items.Original(item);!ok||original.Label!="first"{t.Fatal("lost revision",original)}
  all,err:=allItems(ctx,tx)
@@ -150,10 +151,14 @@ func TestQueries(t *testing.T){
  draft:=Entries.New()
  if draft.Label!="entry"{t.Fatal(draft)}
  draft.SiteID=2;draft.ID=5;draft.Day=time.Date(2026,12,20,0,0,0,0,time.UTC)
+ if !Entries.IsNew(draft)||Entries.IsPersisted(draft){t.Fatal("primary key changed draft state")}
+ if row:=(Entry{ID:5}); Entries.IsNew(row)||Entries.IsPersisted(row){t.Fatal("tracked a literal")}
  text:="hello"
  draft.Note=&text
  initial,err:=Entries.Save(ctx,tx,draft)
  if err!=nil||initial.Note==nil||*initial.Note!="hello"{t.Fatal(initial,err)}
+ if Entries.IsNew(initial)||!Entries.IsPersisted(initial)||!Entries.IsNew(draft){t.Fatal("wrong state after save")}
+ if original,ok:=Entries.Original(initial); !ok||Entries.IsNew(original)||Entries.IsPersisted(original){t.Fatal("tracked a baseline")}
  *initial.Note="new"
  if !Entries.Changes(initial).Changed(Entries.Note){t.Fatal("missed nullable change")}
  initial.Note=nil

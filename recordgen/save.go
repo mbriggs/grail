@@ -20,6 +20,9 @@ func (ops%[1]s) New() %[1]s {
  return row
 }
 
+func (ops%[1]s) IsNew(row %[1]s) bool {return row.revision==&draft%[1]s}
+func (ops%[1]s) IsPersisted(row %[1]s) bool {return row.revision!=nil && row.revision!=&draft%[1]s}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table ops%[1]s) Changes(row %[1]s) record.Diff[%[1]s] {

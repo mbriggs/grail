@@ -168,6 +168,11 @@ func (opsProduct) New() Product {
 	return row
 }
 
+func (opsProduct) IsNew(row Product) bool { return row.revision == &draftProduct }
+func (opsProduct) IsPersisted(row Product) bool {
+	return row.revision != nil && row.revision != &draftProduct
+}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsProduct) Changes(row Product) record.Diff[Product] {
@@ -355,6 +360,11 @@ func (opsSubscriber) New() Subscriber {
 	row := defaultsSubscriber()
 	row.revision = &draftSubscriber
 	return row
+}
+
+func (opsSubscriber) IsNew(row Subscriber) bool { return row.revision == &draftSubscriber }
+func (opsSubscriber) IsPersisted(row Subscriber) bool {
+	return row.revision != nil && row.revision != &draftSubscriber
 }
 
 // Changes reports edits to writable fields since New or the last full read.

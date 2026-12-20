@@ -122,6 +122,11 @@ func (opsAccount) New() Account {
 	return row
 }
 
+func (opsAccount) IsNew(row Account) bool { return row.revision == &draftAccount }
+func (opsAccount) IsPersisted(row Account) bool {
+	return row.revision != nil && row.revision != &draftAccount
+}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsAccount) Changes(row Account) record.Diff[Account] {
@@ -267,6 +272,11 @@ func (opsAvatar) New() Avatar {
 	return row
 }
 
+func (opsAvatar) IsNew(row Avatar) bool { return row.revision == &draftAvatar }
+func (opsAvatar) IsPersisted(row Avatar) bool {
+	return row.revision != nil && row.revision != &draftAvatar
+}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsAvatar) Changes(row Avatar) record.Diff[Avatar] {
@@ -405,6 +415,9 @@ func (opsBan) New() Ban {
 	row.revision = &draftBan
 	return row
 }
+
+func (opsBan) IsNew(row Ban) bool       { return row.revision == &draftBan }
+func (opsBan) IsPersisted(row Ban) bool { return row.revision != nil && row.revision != &draftBan }
 
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
@@ -551,6 +564,11 @@ func (opsBotCredential) New() BotCredential {
 	return row
 }
 
+func (opsBotCredential) IsNew(row BotCredential) bool { return row.revision == &draftBotCredential }
+func (opsBotCredential) IsPersisted(row BotCredential) bool {
+	return row.revision != nil && row.revision != &draftBotCredential
+}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsBotCredential) Changes(row BotCredential) record.Diff[BotCredential] {
@@ -689,6 +707,11 @@ func (opsInvitation) New() Invitation {
 	row := defaultsInvitation()
 	row.revision = &draftInvitation
 	return row
+}
+
+func (opsInvitation) IsNew(row Invitation) bool { return row.revision == &draftInvitation }
+func (opsInvitation) IsPersisted(row Invitation) bool {
+	return row.revision != nil && row.revision != &draftInvitation
 }
 
 // Changes reports edits to writable fields since New or the last full read.
@@ -838,6 +861,9 @@ func (opsLogo) New() Logo {
 	return row
 }
 
+func (opsLogo) IsNew(row Logo) bool       { return row.revision == &draftLogo }
+func (opsLogo) IsPersisted(row Logo) bool { return row.revision != nil && row.revision != &draftLogo }
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsLogo) Changes(row Logo) record.Diff[Logo] {
@@ -974,6 +1000,11 @@ func (opsMentionKey) New() MentionKey {
 	row := defaultsMentionKey()
 	row.revision = &draftMentionKey
 	return row
+}
+
+func (opsMentionKey) IsNew(row MentionKey) bool { return row.revision == &draftMentionKey }
+func (opsMentionKey) IsPersisted(row MentionKey) bool {
+	return row.revision != nil && row.revision != &draftMentionKey
 }
 
 // Changes reports edits to writable fields since New or the last full read.
@@ -1147,6 +1178,13 @@ func (opsPushSubscription) New() PushSubscription {
 	return row
 }
 
+func (opsPushSubscription) IsNew(row PushSubscription) bool {
+	return row.revision == &draftPushSubscription
+}
+func (opsPushSubscription) IsPersisted(row PushSubscription) bool {
+	return row.revision != nil && row.revision != &draftPushSubscription
+}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsPushSubscription) Changes(row PushSubscription) record.Diff[PushSubscription] {
@@ -1295,6 +1333,11 @@ func (opsSearch) New() Search {
 	row := defaultsSearch()
 	row.revision = &draftSearch
 	return row
+}
+
+func (opsSearch) IsNew(row Search) bool { return row.revision == &draftSearch }
+func (opsSearch) IsPersisted(row Search) bool {
+	return row.revision != nil && row.revision != &draftSearch
 }
 
 // Changes reports edits to writable fields since New or the last full read.
@@ -1462,6 +1505,11 @@ func (opsSession) New() Session {
 	row := defaultsSession()
 	row.revision = &draftSession
 	return row
+}
+
+func (opsSession) IsNew(row Session) bool { return row.revision == &draftSession }
+func (opsSession) IsPersisted(row Session) bool {
+	return row.revision != nil && row.revision != &draftSession
 }
 
 // Changes reports edits to writable fields since New or the last full read.
@@ -1662,6 +1710,9 @@ func (opsUser) New() User {
 	row.revision = &draftUser
 	return row
 }
+
+func (opsUser) IsNew(row User) bool       { return row.revision == &draftUser }
+func (opsUser) IsPersisted(row User) bool { return row.revision != nil && row.revision != &draftUser }
 
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.

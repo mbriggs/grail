@@ -10,6 +10,8 @@ import (
 func TestCollectionColumns(t *testing.T) {
 	columns := []schema.Column{
 		{Name: "collection", Type: "text"},
+		{Name: "is_new", Type: "bool"},
+		{Name: "is_persisted", Type: "bool"},
 		{Name: "labels", Type: "text", Array: true},
 		{Name: "total", Type: "numeric"},
 		{Name: "payload", Type: "json"},
@@ -25,7 +27,7 @@ func TestCollectionColumns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"CollectionColumn:", "arel.BindText[*Event]", "arel.BindField[*Event, []string]", "arel.BindOrdered[*Event, pgtype.Numeric]", "arel.BindField[*Event, []byte]", "BinaryEquality:", "record.WallTimeField("} {
+	for _, name := range []string{"CollectionColumn:", "IsNewColumn:", "IsPersistedColumn:", "arel.BindText[*Event]", "arel.BindField[*Event, []string]", "arel.BindOrdered[*Event, pgtype.Numeric]", "arel.BindField[*Event, []byte]", "BinaryEquality:", "record.WallTimeField("} {
 		if !strings.Contains(string(src), name) {
 			t.Errorf("missing %q", name)
 		}

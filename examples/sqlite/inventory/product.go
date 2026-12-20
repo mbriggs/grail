@@ -38,7 +38,7 @@ func (in ProductInput) Update(ctx context.Context, db sqlite.DB, old Product) (P
 	if err := in.Validate().Err(); err != nil {
 		return Product{}, err
 	}
-	if old.revision == nil || old.revision == &draftProduct || Products.Changes(old).Any() {
+	if !Products.IsPersisted(old) || Products.Changes(old).Any() {
 		return Product{}, errors.New("update requires an unmodified loaded product")
 	}
 	old.Name, old.InventoryCount = strings.TrimSpace(in.Name), in.InventoryCount

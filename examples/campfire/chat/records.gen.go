@@ -119,6 +119,11 @@ func (opsBoost) New() Boost {
 	return row
 }
 
+func (opsBoost) IsNew(row Boost) bool { return row.revision == &draftBoost }
+func (opsBoost) IsPersisted(row Boost) bool {
+	return row.revision != nil && row.revision != &draftBoost
+}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsBoost) Changes(row Boost) record.Diff[Boost] {
@@ -278,6 +283,11 @@ func (opsCustomEmoji) New() CustomEmoji {
 	row := defaultsCustomEmoji()
 	row.revision = &draftCustomEmoji
 	return row
+}
+
+func (opsCustomEmoji) IsNew(row CustomEmoji) bool { return row.revision == &draftCustomEmoji }
+func (opsCustomEmoji) IsPersisted(row CustomEmoji) bool {
+	return row.revision != nil && row.revision != &draftCustomEmoji
 }
 
 // Changes reports edits to writable fields since New or the last full read.
@@ -440,6 +450,11 @@ func (opsImportOrigin) New() ImportOrigin {
 	return row
 }
 
+func (opsImportOrigin) IsNew(row ImportOrigin) bool { return row.revision == &draftImportOrigin }
+func (opsImportOrigin) IsPersisted(row ImportOrigin) bool {
+	return row.revision != nil && row.revision != &draftImportOrigin
+}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsImportOrigin) Changes(row ImportOrigin) record.Diff[ImportOrigin] {
@@ -584,6 +599,11 @@ func (opsImportPart) New() ImportPart {
 	row := defaultsImportPart()
 	row.revision = &draftImportPart
 	return row
+}
+
+func (opsImportPart) IsNew(row ImportPart) bool { return row.revision == &draftImportPart }
+func (opsImportPart) IsPersisted(row ImportPart) bool {
+	return row.revision != nil && row.revision != &draftImportPart
 }
 
 // Changes reports edits to writable fields since New or the last full read.
@@ -774,6 +794,11 @@ func (opsImportRun) New() ImportRun {
 	return row
 }
 
+func (opsImportRun) IsNew(row ImportRun) bool { return row.revision == &draftImportRun }
+func (opsImportRun) IsPersisted(row ImportRun) bool {
+	return row.revision != nil && row.revision != &draftImportRun
+}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsImportRun) Changes(row ImportRun) record.Diff[ImportRun] {
@@ -939,6 +964,11 @@ func (opsMembership) New() Membership {
 	row := defaultsMembership()
 	row.revision = &draftMembership
 	return row
+}
+
+func (opsMembership) IsNew(row Membership) bool { return row.revision == &draftMembership }
+func (opsMembership) IsPersisted(row Membership) bool {
+	return row.revision != nil && row.revision != &draftMembership
 }
 
 // Changes reports edits to writable fields since New or the last full read.
@@ -1140,6 +1170,11 @@ func (opsMessageFile) New() MessageFile {
 	return row
 }
 
+func (opsMessageFile) IsNew(row MessageFile) bool { return row.revision == &draftMessageFile }
+func (opsMessageFile) IsPersisted(row MessageFile) bool {
+	return row.revision != nil && row.revision != &draftMessageFile
+}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsMessageFile) Changes(row MessageFile) record.Diff[MessageFile] {
@@ -1303,6 +1338,11 @@ func (opsMessage) New() Message {
 	row := defaultsMessage()
 	row.revision = &draftMessage
 	return row
+}
+
+func (opsMessage) IsNew(row Message) bool { return row.revision == &draftMessage }
+func (opsMessage) IsPersisted(row Message) bool {
+	return row.revision != nil && row.revision != &draftMessage
 }
 
 // Changes reports edits to writable fields since New or the last full read.
@@ -1497,6 +1537,9 @@ func (opsRoom) New() Room {
 	return row
 }
 
+func (opsRoom) IsNew(row Room) bool       { return row.revision == &draftRoom }
+func (opsRoom) IsPersisted(row Room) bool { return row.revision != nil && row.revision != &draftRoom }
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsRoom) Changes(row Room) record.Diff[Room] {
@@ -1661,6 +1704,11 @@ func (opsVisit) New() Visit {
 	return row
 }
 
+func (opsVisit) IsNew(row Visit) bool { return row.revision == &draftVisit }
+func (opsVisit) IsPersisted(row Visit) bool {
+	return row.revision != nil && row.revision != &draftVisit
+}
+
 // Changes reports edits to writable fields since New or the last full read.
 // Untracked values have no baseline and Save rejects them.
 func (table opsVisit) Changes(row Visit) record.Diff[Visit] {
@@ -1812,6 +1860,13 @@ func (opsWebhookDelivery) New() WebhookDelivery {
 	row := defaultsWebhookDelivery()
 	row.revision = &draftWebhookDelivery
 	return row
+}
+
+func (opsWebhookDelivery) IsNew(row WebhookDelivery) bool {
+	return row.revision == &draftWebhookDelivery
+}
+func (opsWebhookDelivery) IsPersisted(row WebhookDelivery) bool {
+	return row.revision != nil && row.revision != &draftWebhookDelivery
 }
 
 // Changes reports edits to writable fields since New or the last full read.
