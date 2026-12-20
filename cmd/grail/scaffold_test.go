@@ -317,11 +317,14 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 const ownershipTest = `package main
 
 import (
+ "errors"
  "os"
  "testing"
 
  "example.com/shop/identity"
+ "example.com/shop/identity/review"
  "example.com/shop/internal/stock"
+ "github.com/mbriggs/grail/model"
  "github.com/mbriggs/grail/testdb"
 )
 
@@ -335,6 +338,16 @@ func TestOwnership(t *testing.T) {
  if !p.Owned(){t.Fatal("missing foreign key")}
  got,err:=params.People.Find(ctx,tx,*p.PersonID)
  if err!=nil||got.Email!="dev@example.org"{t.Fatal(got,err)}
+ // A local and an external parent are checked together, including outside HTTP.
+ input:=review.Input{ProductID:p.ID,PersonID:owner.ID}
+ row,err:=input.Save(ctx,tx,0,0)
+ if err!=nil{t.Fatal(err)}
+ input.ProductID,input.PersonID=0,0
+ _,err=input.SaveTx(ctx,tx,row.ID,row.LockVersion)
+ issues,ok:=errors.AsType[model.Errors[params.Review]](err)
+ if !ok || !issues.Has(params.Reviews.ProductID) || !issues.Has(params.Reviews.PersonID){t.Fatal("missing parent errors",err)}
+ saved,err:=params.Reviews.Find(ctx,tx,row.ID)
+ if err!=nil||saved.ProductID!=p.ID||saved.PersonID!=owner.ID||saved.LockVersion!=row.LockVersion{t.Fatal("invalid reassignment",saved,err)}
 }
 `
 

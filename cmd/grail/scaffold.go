@@ -107,18 +107,23 @@ func parseModulePath(data []byte) string {
 	return ""
 }
 
-// Keep each compact resource in its own packages. A change to one
-// validator should leave the other inputs and controllers in Go's cache.
+// Keep a validator that checks another package out of both record packages.
+// Two resources can then reference each other without an import cycle.
+func (r resource) SeparateInput() bool { return r.Compact || len(r.Parents) > 0 }
+
 func (r resource) sources(cfg packages) (string, string, error) {
 	filename := naming.Snake(r.Controller+"Controller") + ".go"
-	if !r.Compact {
-		return filepath.Join(r.Domain, r.Scope+".go"), filepath.Join("web/controllers", filename), nil
+	controller := "web/controllers"
+	if r.Compact {
+		controller = filepath.Join(controller, r.ControllerPackage())
+	}
+	if !r.SeparateInput() {
+		return filepath.Join(r.Domain, r.Scope+".go"), filepath.Join(controller, filename), nil
 	}
 	input := filepath.Join(filepath.FromSlash(r.Domain), r.InputPackage())
-	controller := filepath.Join("web/controllers", r.ControllerPackage())
 	for _, other := range cfg.Records {
 		if dir := filepath.Dir(other.Output); dir == input || dir == controller {
-			return "", "", fmt.Errorf("compact scaffold needs %s, but it contains %s", dir, other.Output)
+			return "", "", fmt.Errorf("scaffold needs %s, but it contains %s", dir, other.Output)
 		}
 	}
 	return filepath.Join(input, "input.go"), filepath.Join(controller, filename), nil
@@ -169,12 +174,12 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 		Scope: scope, Table: table, Model: recordgen.GoName(scope),
 		Controller: recordgen.GoName(table), Relation: recordgen.RelationName(table),
 	}
+	if bindFieldsErr := r.bindFields(args, cfg); bindFieldsErr != nil {
+		return bindFieldsErr
+	}
 	input, controller, err := r.sources(cfg)
 	if err != nil {
 		return err
-	}
-	if bindFieldsErr := r.bindFields(args, cfg); bindFieldsErr != nil {
-		return bindFieldsErr
 	}
 	r.Module, err = c.applicationModule()
 	if err != nil {
@@ -525,7 +530,15 @@ func (r *resource) bindFields(args []string, cfg packages) error {
 	return nil
 }
 
-// Resolve the parent in the controller so domain packages remain independent.
+// A same-package input uses the relation directly. A separate input
+// imports its own records as domain and other parents by package number.
+func (r resource) ParentTable(f resourceField) string {
+	if r.SeparateInput() {
+		return f.Parent
+	}
+	return strings.TrimPrefix(f.Parent, "domain.")
+}
+
 func (r *resource) parentRelation(cfg packages, table string) (string, error) {
 	i, err := cfg.owner(table)
 	if err != nil {

@@ -5,24 +5,19 @@
 <%if .Compact%>
 <%$base = "controllers.ApplicationController"%>
 <%$action = "Actions"%>
-<%$input = printf "%s.Input" .InputPackage%>
 <%end%>
+<%if .SeparateInput%><%$input = printf "%s.Input" .InputPackage%><%end%>
 package <%.ControllerPackage%>
 
 import (
  "context"
- <%if and .LockType (not .References)%>
+ <%if .LockType%>
  <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/mbriggs/grail/record"<%end%><%end%>
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
- <%if .Compact%>"<%.Module%>/<%.Domain%>/<%.InputPackage%>"
- "<%.Module%>/web/controllers"<%end%>
- <%range $alias,$dir:=.Parents%><%$alias%> "<%$.Module%>/<%$dir%>"
- <%end%>
+ <%if .SeparateInput%>"<%.Module%>/<%.Domain%>/<%.InputPackage%>"<%end%>
+ <%if .Compact%>"<%.Module%>/web/controllers"<%end%>
  "github.com/mbriggs/grail/web"
- <%if .References%>"github.com/mbriggs/grail/model"
- <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
- "github.com/mbriggs/grail/record"<%end%><%end%>
 )
 
 type <%$controller%> struct { <%$base%> }
@@ -60,15 +55,8 @@ func(c *<%$controller%>) save(ctx context.Context,id int64<%if .LockType%>,versi
  if !f.Valid(in.Validate()){
   return <%.Scope%>Forms.Invalid(c,ctx,f)
  }
- <%if .References%>row,err:=<%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,c.DB,func(tx <%template "inputTx" .%>)(domain.<%.Model%>,error){
-  refs:=model.References[domain.<%.Model%>,<%if .SQLite%>sqlite<%else%>record<%end%>.DB]{
-   <%range .References%>{Field:domain.<%$.Relation%>.<%.Query%>,Message:"<%.Label%> does not exist.",Exists:<%.Parent%>.Where(<%.Parent%>.ID.Eq(in.<%.Name%>)).<%if not $.SQLite%>ForKeyShare().<%end%>Exists},
-   <%end%>}
-  if err:=refs.Validate(ctx,tx);err!=nil{return domain.<%.Model%>{},err}
-  return in.SaveTx(ctx,tx,id<%if .LockType%>,version<%end%>)
- })
- <%else%>row,err:=in.Save(ctx,c.DB,id<%if .LockType%>,version<%end%>)
- <%end%>return <%.Scope%>Forms.AfterSave(c,ctx,f,c.Redirect(c.Paths.Show(row.ID)),err)
+ row,err:=in.Save(ctx,c.DB,id<%if .LockType%>,version<%end%>)
+ return <%.Scope%>Forms.AfterSave(c,ctx,f,c.Redirect(c.Paths.Show(row.ID)),err)
 }
 
 func(c *<%$controller%>) Destroy(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){

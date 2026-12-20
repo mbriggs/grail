@@ -32,6 +32,9 @@ func TestControllerSize(t *testing.T) {
 			{"order:references", "body:text", "lock_version:integer"},
 			{"product:belongs_to", "person:references", "lock_version:integer"},
 			{"product:references", "person:references", "room:references", "lock_version:integer"},
+			{"order:references", "product:references:uniq", "room:references", "person:belongs_to",
+				"company:references", "supplier:references", "country:references", "warehouse:references",
+				"address:references", "route:references", "shelf:references", "parcel:references", "lock_version:integer"},
 			{"active:boolean", "email:string", "delivery_on:date", "bio:text", "lock_version:integer"},
 		} {
 			r := resource{SQLite: sqlite, Compact: compact, Module: "example.org/shop", Package: "domain", Domain: "domain", Scope: "item", Table: "items", Model: "Item", Controller: "Items", Relation: "Items"}
@@ -47,7 +50,31 @@ func TestControllerSize(t *testing.T) {
 			if lines >= 75 {
 				t.Errorf("expected fewer than 75 controller lines, got %d\n%s", lines, src)
 			}
+			if len(r.References) != 0 {
+				checkReferenceInput(t, r, src)
+			}
 		}
+	}
+}
+
+func checkReferenceInput(t *testing.T, r resource, controller []byte) {
+	t.Helper()
+	input, err := r.render("model")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(controller, []byte("model.References")) || !bytes.Contains(controller, []byte("in.Save(ctx, c.DB,")) {
+		t.Fatalf("parent checks leaked into the controller:\n%s", controller)
+	}
+	if !bytes.Contains(input, []byte("refs.Validate(ctx, tx)")) || bytes.Count(input, []byte("does not exist.")) != len(r.References) {
+		t.Fatalf("missing parent checks in the write transaction:\n%s", input)
+	}
+	locks := 0
+	if !r.SQLite {
+		locks = len(r.References)
+	}
+	if got := bytes.Count(input, []byte("ForKeyShare()")); got != locks {
+		t.Fatalf("got %d parent locks, want %d\n%s", got, locks, input)
 	}
 }
 

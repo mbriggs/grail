@@ -549,9 +549,9 @@ func checkReviewLocks(backend string, edit func(string, string, string)) {
 	} else {
 		edit("web/reviews_test.go", `"net/url"`, `"net/url"; "os"; "github.com/jackc/pgx/v5"`)
 	}
-	edit("web/controllers/reviews_controller.go", "type ReviewsController struct", "type BeforeReviewWrite struct{}\ntype ReviewsController struct")
-	edit("web/controllers/reviews_controller.go", "return in.SaveTx(ctx, tx, id)", `if before,ok:=ctx.Value(BeforeReviewWrite{}).(func());ok{before()}
- return in.SaveTx(ctx, tx, id)`)
+	edit("domain/review.go", "type ReviewInput struct", "type BeforeReviewWrite struct{}\ntype ReviewInput struct")
+	edit("domain/review.go", "if id == 0 {", `if before,ok:=ctx.Value(BeforeReviewWrite{}).(func());ok{before()}
+ if id == 0 {`)
 	edit("web/reviews_test.go", "// competing deletion", open+`
  var review string
  for _,name:=range []string{"Race create","Race update"}{
@@ -566,7 +566,7 @@ func checkReviewLocks(backend string, edit func(string, string, string)) {
     target:=base
     if review!=""{target=review;form.Set("_method","PATCH")}
     original:=ctx
-    ctx=context.WithValue(ctx,controllers.BeforeReviewWrite{},before)
+    ctx=context.WithValue(ctx,domain.BeforeReviewWrite{},before)
     w:=post(target,form,303)
     ctx=original
     if submissions!=1{t.Fatal("missed write",submissions)}
@@ -590,7 +590,7 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
  handler=http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){app.ServeHTTP(w,r.WithContext(ctx))})
  client := webtest.New`)
 	edit("web/reviews_test.go", `"example.com/shop/web"`, `"example.com/shop/web"
- "example.com/shop/web/controllers"
+ "github.com/mbriggs/grail/model"
  "net/http"
  "example.com/shop/domain"
  "context"
@@ -635,8 +635,12 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
  post(path,url.Values{"_method":{"DELETE"}},303)
  client.Get(path,404)
  // competing deletion
- // Bypass controller validation. The database still enforces the relationship.
- _,failure:=(domain.ReviewInput{ProductID:9223372036854775807,Body:"Missing"}).Save(ctx,db,0)
+ const missing = 9223372036854775807
+ _,invalid:=(domain.ReviewInput{ProductID:missing,Body:"Missing"}).Save(ctx,db,0)
+ issues,validErr:=errors.AsType[model.Errors[domain.Review]](invalid)
+ if !validErr || !issues.Has(domain.Reviews.ProductID){t.Fatal("missing product was not a validation failure",invalid)}
+ // Bypass input validation. The database still enforces the relationship.
+ _,failure:=domain.Reviews.Create(ctx,db,domain.Reviews.ProductID.Set(missing),domain.Reviews.Body.Set("Missing"))
  `+constraint)
 	checkReviewLocks(backend, edit)
 }
