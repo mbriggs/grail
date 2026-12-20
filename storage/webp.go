@@ -71,10 +71,6 @@ func uint24(p []byte) int {
 
 // Wrap the frame as a still WebP. The decoder checks the compressed dimensions
 // against VP8X before allocating, including for a separate alpha plane.
-func webpFrame(frame []byte, canvas image.Config, budget *int) (image.Image, error) {
-	return webpFrameDecode(frame, canvas, budget, true)
-}
-
 func webpFrameDecode(frame []byte, canvas image.Config, budget *int, decode bool) (image.Image, error) {
 	x, y := 2*uint24(frame), 2*uint24(frame[3:])
 	w, h := 1+uint24(frame[6:]), 1+uint24(frame[9:])

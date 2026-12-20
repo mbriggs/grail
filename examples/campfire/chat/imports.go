@@ -102,18 +102,18 @@ func StartImport(ctx context.Context, db *sql.DB, actor int64, upload *storage.U
 	buf := make([]byte, min(upload.Size, partSize))
 	for off := int64(0); off < upload.Size; {
 		part := buf[:min(upload.Size-off, partSize)]
-		if n, err := upload.ReadAt(part, off); n != len(part) || err != nil && !errors.Is(err, io.EOF) {
-			if err == nil {
-				err = io.ErrUnexpectedEOF
+		if n, readErr := upload.ReadAt(part, off); n != len(part) || readErr != nil && !errors.Is(readErr, io.EOF) {
+			if readErr == nil {
+				readErr = io.ErrUnexpectedEOF
 			}
-			return cleanup(err)
+			return cleanup(readErr)
 		}
-		err := accounts.Administer(ctx, db, actor, func(tx *sqlite.Tx) error {
-			if err := writeImportPart(ctx, tx, id, off/partSize, part); err != nil {
-				return err
+		err = accounts.Administer(ctx, db, actor, func(tx *sqlite.Tx) error {
+			if writeErr := writeImportPart(ctx, tx, id, off/partSize, part); writeErr != nil {
+				return writeErr
 			}
-			_, err := ImportRuns.Where(ImportRuns.ID.Eq(id)).UpdateAll(ctx, tx, ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()))
-			return err
+			_, updateErr := ImportRuns.Where(ImportRuns.ID.Eq(id)).UpdateAll(ctx, tx, ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()))
+			return updateErr
 		})
 		if err != nil {
 			return cleanup(err)
@@ -121,8 +121,8 @@ func StartImport(ctx context.Context, db *sql.DB, actor int64, upload *storage.U
 		off += int64(len(part))
 	}
 	err = accounts.Administer(ctx, db, actor, func(tx *sqlite.Tx) error {
-		if _, err := ImportRuns.Update(ctx, tx, id, ImportRuns.Status.Set("pending"), ImportRuns.Failure.Set("")); err != nil {
-			return err
+		if _, updateErr := ImportRuns.Update(ctx, tx, id, ImportRuns.Status.Set("pending"), ImportRuns.Failure.Set("")); updateErr != nil {
+			return updateErr
 		}
 		return importQueue.Enqueue(ctx, tx, id)
 	})

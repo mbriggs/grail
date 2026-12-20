@@ -70,7 +70,11 @@ func TestPrepare(t *testing.T) {
 		t.Fatal(plain, err)
 	}
 	if plain.MP4 != nil {
-		defer plain.MP4.Close()
+		defer func() {
+			if closeErr := plain.MP4.Close(); closeErr != nil {
+				t.Error(closeErr)
+			}
+		}()
 	}
 	copy, err := prepare("video/quicktime")
 	if err != nil || copy.Warning != nil || copy.MP4 == nil {

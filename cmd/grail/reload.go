@@ -119,15 +119,18 @@ func (c cli) watchServer(ctx context.Context, dir, addr, worker string, files so
 				replacement.stop()
 				return err
 			}
-			if slot == "b" {
-				slot = "a"
-			} else {
-				slot = "b"
-			}
+			slot = nextBuildSlot(slot)
 			current = replacement
 			current.start()
 		}
 	}
+}
+
+func nextBuildSlot(current string) string {
+	if current == "b" {
+		return "a"
+	}
+	return "b"
 }
 
 func buildInput(name string) bool {

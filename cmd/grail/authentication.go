@@ -146,6 +146,10 @@ func appFormsPosition(fn *ast.FuncDecl, name string) token.Pos {
 	if !ok {
 		return token.NoPos
 	}
+	return formsInsertion(app, name)
+}
+
+func formsInsertion(app *ast.CompositeLit, name string) token.Pos {
 	typ, ok := app.Type.(*ast.SelectorExpr)
 	if !ok || typ.Sel.Name != "App" {
 		return token.NoPos

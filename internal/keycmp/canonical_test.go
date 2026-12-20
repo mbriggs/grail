@@ -31,15 +31,15 @@ func TestCanonicalKeys(t *testing.T) {
 
 func TestCompositeKeys(t *testing.T) {
 	type opaque struct {
-		label    string
-		active   bool
-		number   uint64
 		metadata map[string]string
 		callback func()
 		target   *int
+		label    string
+		number   uint64
+		active   bool
 	}
 	n := 3
-	x := opaque{"label", true, 42, map[string]string{"a": "b"}, nil, &n}
+	x := opaque{label: "label", active: true, number: 42, metadata: map[string]string{"a": "b"}, target: &n}
 	y := x
 	if !keycmp.Equal(x, y) || keycmp.Hash([]opaque{x}) != keycmp.Hash([]opaque{y}) {
 		t.Fatal("copied key differs")

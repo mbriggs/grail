@@ -30,6 +30,7 @@ func Open(path string, readOnly bool) (*sql.DB, error) {
 	if path == "" {
 		return nil, errors.New("sqlite: empty database path")
 	}
+	//nolint:gosec // The database path is application configuration. O_EXCL prevents replacing an existing file.
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
 	if err != nil && !errors.Is(err, os.ErrExist) {
 		return nil, err

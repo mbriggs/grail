@@ -13,8 +13,12 @@ func TestNoneAggregateHasNoRows(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	if _, err := db.Exec("CREATE TABLE items(id INTEGER)"); err != nil {
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	if _, err := db.ExecContext(t.Context(), "CREATE TABLE items(id INTEGER)"); err != nil {
 		t.Fatal(err)
 	}
 	q := arel.From[item]("", "items").Project(arel.Count[item]())
@@ -28,7 +32,7 @@ func TestNoneAggregateHasNoRows(t *testing.T) {
 			t.Fatal(err)
 		}
 		var exists bool
-		if err := db.QueryRow(query, args...).Scan(&exists); err != nil || exists == none {
+		if err := db.QueryRowContext(t.Context(), query, args...).Scan(&exists); err != nil || exists == none {
 			t.Fatal(query, exists, err)
 		}
 	}

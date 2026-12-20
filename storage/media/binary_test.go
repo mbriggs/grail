@@ -45,6 +45,7 @@ func TestVideoTools(t *testing.T) {
 func TestThinVideoPlayback(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
+	//nolint:gosec // The filter and input dimensions are fixed by this fixture.
 	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc=size=1x17:rate=2:duration=1", "-vf", fit(1920, 1920), "-frames:v", "1", "-pix_fmt", "yuv420p", "-c:v", "libx264", "-threads", "1", "-f", "null", "-")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatal(err, string(out))

@@ -106,7 +106,7 @@ func TestSchedulerSyncPagesAtomic(t *testing.T) {
 	b, err := Recurring("b", "@daily", Queue[int]("dynamic"), 2, Options{})
 	check(t, err)
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return b.Schedule(ctx, tx) }))
-	if err := (Scheduler{CatchUp: true, Static: []Task{a, b}, BatchSize: 1}).Sync(ctx, db); err == nil {
+	if err = (Scheduler{CatchUp: true, Static: []Task{a, b}, BatchSize: 1}).Sync(ctx, db); err == nil {
 		t.Fatal("dynamic conflict")
 	}
 	tasks, err := RecurringTasks(ctx, db)

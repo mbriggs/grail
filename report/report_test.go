@@ -247,8 +247,11 @@ func TestCanceledDeliveryEscalation(t *testing.T) {
 	cancel()
 	err := errors.New("failure")
 	Send(ctx, err, Options{})
-	Record(ctx, err)
-	Record(ctx, err)
+	for range 2 {
+		if got := Record(ctx, err); !errors.Is(got, err) {
+			t.Fatal(got)
+		}
+	}
 	if len(events) != 2 || !events[0].Handled || events[1].Handled {
 		t.Fatalf("events: %+v", events)
 	}

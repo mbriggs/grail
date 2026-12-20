@@ -155,7 +155,7 @@ func (q Queue[T]) copyAll(ctx context.Context, tx pgx.Tx, values []T, opts Optio
 // EnqueueBatch submits different schedules, priorities and concurrency keys
 // in one COPY. PostgreSQL admits all keys in a consistent lock order.
 func (q Queue[T]) EnqueueBatch(ctx context.Context, tx pgx.Tx, entries []Entry[T]) (err error) {
-	if err := validateQueueName(string(q)); err != nil {
+	if err = validateQueueName(string(q)); err != nil {
 		return err
 	}
 	if len(entries) == 0 {

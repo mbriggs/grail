@@ -391,10 +391,10 @@ func TestImportClaimWaitsForCompleteStage(t *testing.T) {
 	if err != nil || run.ID != 0 {
 		t.Fatalf("claimed incomplete stage: %#v %v", run, err)
 	}
-	if err := writeImportPart(ctx, db, id, 0, []byte("abc")); err != nil {
+	if err = writeImportPart(ctx, db, id, 0, []byte("abc")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ImportRuns.Update(ctx, db, id, ImportRuns.Status.Set("pending"), ImportRuns.Failure.Set("")); err != nil {
+	if _, err = ImportRuns.Update(ctx, db, id, ImportRuns.Status.Set("pending"), ImportRuns.Failure.Set("")); err != nil {
 		t.Fatal(err)
 	}
 	run, err = claimImport(ctx, db, id, 1)

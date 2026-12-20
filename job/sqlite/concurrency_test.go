@@ -314,7 +314,7 @@ func TestConcurrencyCapacityChanges(t *testing.T) {
 	for _, limit := range []int32{2, 1, 3} {
 		mustOK(t, q.EnqueueWith(t.Context(), db, 1, Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "shared", Limit: limit}}))
 		var mismatches int
-		mustOK(t, db.QueryRow("SELECT count(*) FROM grail_jobs_pending WHERE capacity<>?", limit).Scan(&mismatches))
+		mustOK(t, db.QueryRowContext(t.Context(), "SELECT count(*) FROM grail_jobs_pending WHERE capacity<>?", limit).Scan(&mismatches))
 		if mismatches != 0 {
 			t.Fatal(mismatches)
 		}

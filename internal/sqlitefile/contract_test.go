@@ -32,8 +32,12 @@ func TestCreationPermissionsAndEmptyPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
-	if err := db.Ping(); err != nil {
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
+	if err = db.PingContext(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(path)

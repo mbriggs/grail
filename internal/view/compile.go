@@ -348,5 +348,5 @@ func (p *program) literal(s string) {
 	if strings.HasSuffix(p.String(), "{") && strings.HasPrefix(s, "{") {
 		reject("template action delimiter crosses a source boundary")
 	}
-	p.WriteString(s)
+	_, _ = p.WriteString(s)
 }

@@ -52,11 +52,15 @@ func (g *generator) batchColumn(model string, c schema.Column) {
 	fmt.Fprintf(&g.body, "return %s},\n", keyValue(c, field))
 }
 
+func batchIndex(idx schema.Index) bool {
+	return idx.Valid && idx.Unique && !idx.Partial && idx.Predicate == "" && len(idx.Columns) > 0 && !slices.Contains(idx.Columns, "")
+}
+
 func (g *generator) batchKeys(t schema.Table) {
 	primaryIndex := false
 	for _, idx := range t.Indexes {
 		primaryIndex = primaryIndex || idx.Primary
-		if !idx.Valid || !idx.Unique || idx.Partial || idx.Predicate != "" || len(idx.Columns) == 0 || slices.Contains(idx.Columns, "") {
+		if !batchIndex(idx) {
 			continue
 		}
 		// Deferred uniqueness may be violated between statements. Nonstandard

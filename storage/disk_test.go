@@ -152,7 +152,11 @@ func TestSweepCleansOldFilesInRecentReservation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer f.Close()
+	defer func() {
+		if closeErr := f.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	data, err := io.ReadAll(f)
 	if err != nil || string(data) != "new" {
 		t.Fatalf("recent variant: %q %v", data, err)

@@ -11,7 +11,11 @@ func TestManagedScanRejectsRawBytes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	}()
 	managed := struct{ Queryer }{db}
 	var raw sql.RawBytes
 	if err := Scan(t.Context(), managed, "SELECT 'hello'", nil, &raw); err == nil {
