@@ -309,6 +309,7 @@ if [ "$repeat" -gt 1 ]; then
 fi
 
 failed=0
+go test -count=1 -tags=grail_sqlite ./migrate || failed=1
 GRAIL_VERIFY_REQUIRED="$required" bin/crap || failed=1
 if ! wait "$pid_vet"; then
     cat "$tmp/vet.log" >&2
