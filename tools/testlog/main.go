@@ -186,21 +186,25 @@ func (c *checker) handle(e testEvent) {
 	case "output":
 		c.handleOutput(e)
 	case "pass":
-		delete(c.buffered, e.testKey)
-		for variable := range c.live[e.testKey] {
-			c.comparisons[referenceUse{e.testKey, variable}]++
-		}
-		if e.Test == "" {
-			c.passed++
-			return
-		}
-		if c.req.required[e.testKey] {
-			c.seen[e.testKey]++
-		}
+		c.handlePass(e)
 	case "skip":
 		c.handleSkip(e)
 	case "fail":
 		c.handleFail(e)
+	}
+}
+
+func (c *checker) handlePass(e testEvent) {
+	delete(c.buffered, e.testKey)
+	for variable := range c.live[e.testKey] {
+		c.comparisons[referenceUse{e.testKey, variable}]++
+	}
+	if e.Test == "" {
+		c.passed++
+		return
+	}
+	if c.req.required[e.testKey] {
+		c.seen[e.testKey]++
 	}
 }
 

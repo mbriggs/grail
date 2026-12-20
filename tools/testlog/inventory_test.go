@@ -14,8 +14,8 @@ import (
 )
 
 type listedPackage struct {
-	Dir, ImportPath                          string
-	Imports, Deps, TestGoFiles, XTestGoFiles []string
+	Dir, ImportPath                                   string
+	Imports, Deps, GoFiles, TestGoFiles, XTestGoFiles []string
 }
 
 // Check the independent inventory against packages included by Go. In
@@ -60,7 +60,10 @@ func TestVerificationInventory(t *testing.T) {
 			checkMailImports(t, pkg.Deps)
 		}
 		files := append(pkg.TestGoFiles, pkg.XTestGoFiles...)
-		if len(files) > 0 && !covered[pkg.ImportPath] {
+		if len(files) == 0 {
+			t.Errorf("%s needs a direct test file", pkg.ImportPath)
+		}
+		if !covered[pkg.ImportPath] {
 			t.Errorf("%s has tests but no required regression", pkg.ImportPath)
 		}
 		for _, file := range files {

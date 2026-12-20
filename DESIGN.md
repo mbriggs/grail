@@ -81,6 +81,7 @@ Domain packages never import HTTP handlers.
 | `signed`, `report`, `richtext`, `storage`, `calendar` | Protect messages, report errors, sanitize markup, process images and calculate calendar durations | No database required |
 | `job`, `job/sqlite`, `mailer`, `mailbox` | [Mailbox](mailbox/README.md) commits receipts with routing jobs. `job` parses recurring schedules and uses `calendar` to format queue latency. [Mailer](mailer/README.md) composes MIME and captures local deliveries | PostgreSQL and SQLite for queues, receipts and capture. Encoding needs no database |
 | `cache` | Store entries independently of record persistence | Memory, PostgreSQL and SQLite |
+| `cache/memory` | Open an isolated cache for tests and development | In-memory SQLite |
 | `cable`, `actioncable` | Retain broadcasts and serve WebSocket clients over cable streams | PostgreSQL and SQLite for retained messages |
 | `mailer/deliveries`, `mailer/preview` | Capture mail inside a job transaction or display synthetic previews | PostgreSQL and SQLite for capture |
 | `publichttp`, `webpush` | Check public destinations and send push notifications | No database required |
@@ -198,7 +199,7 @@ changes and link to it from the other relevant documents.
   Show public imports, a runnable example, expected results and recovery.
   A reader should be able to finish without opening a study or test file.
 - **Verification** belongs beside the implementation in executable tests.
-  Declare required suites in `tools/testlog/required.txt` and regenerate
+  Declare required suites in `tools/testlog/contracts.txt` and regenerate
   `VERIFICATION_MATRIX.md`. Use `CORRECTNESS.md` for reusable verification techniques.
 - **Research** goes in `docs/research/<topic>.md` when measurements,
   fault experiments or rejected designs need a longer explanation. Link

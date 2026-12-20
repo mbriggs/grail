@@ -1,0 +1,100 @@
+actioncable transport=TestHTTP2RequiresUpgrade fault=TestBlockedStreamShutdown formal=Socket,Switch fuzz leak
+arel pg=TestOperatorResults sqlite=TestForeignKeyAffinity fuzz
+cable pg=TestPostgresLog sqlite=TestSQLiteLog fault=TestCloseDuringRead model=TestCursorSchedule fuzz leak
+cache pg=TestPostgresShards sqlite=TestSQLiteShards fault=TestConditionalWriteReply model=TestVersionSchedule fuzz leak
+cache/memory sqlite=TestPrivateConnections fault=TestCanceledOpen
+calendar fuzz
+cmd/grail pg=TestSchemaOutput fuzz leak
+examples/campfire
+examples/campfire/accounts
+examples/campfire/chat leak
+examples/campfire/cmd/demo
+examples/campfire/cmd/generate-secrets
+examples/campfire/cmd/mailers
+examples/campfire/cmd/reindex
+examples/campfire/cmd/repair-previews
+examples/campfire/cmd/reset-password
+examples/campfire/cmd/worker
+examples/campfire/db
+examples/campfire/imports fuzz
+examples/campfire/internal/boot
+examples/campfire/internal/paths
+examples/campfire/internal/rendercache
+examples/campfire/internal/settings
+examples/campfire/opengraph fuzz
+examples/campfire/web
+examples/campfire/web/channels
+examples/campfire/web/controllers
+examples/campfire/web/controllers/account
+examples/campfire/web/controllers/authentication
+examples/campfire/web/controllers/autocomplete
+examples/campfire/web/controllers/bots
+examples/campfire/web/controllers/messages
+examples/campfire/web/controllers/rooms
+examples/campfire/web/controllers/users
+examples/campfire/web/helpers
+examples/campfire/web/internal/controllertest
+examples/guides
+examples/guides/web
+examples/sqlite fuzz
+examples/sqlite/inventory
+examples/store
+examples/store/cmd/mailers
+examples/store/inventory
+examples/store/locale
+examples/store/web
+examples/store/web/controllers
+internal/errtree fuzz
+internal/formkey fuzz
+internal/forwarded fuzz
+internal/jobrun leak
+internal/keycmp fuzz
+internal/keyring fuzz
+internal/lint
+internal/localpath fuzz
+internal/mailid fuzz
+internal/naming
+internal/querydescribe sqlite=TestDescribeWithoutExecuting
+internal/requestid
+internal/sim model=TestReplayAndShrink
+internal/sqlitefile
+internal/sqlitejob sqlite=TestBusyAcknowledgement fault=TestLostFailure formal=Lease
+internal/sqlrow
+internal/testcases
+internal/testdb pg=TestEphemeralPoolIsolation sqlite=TestSQLiteReplyDriver
+internal/view fuzz
+internal/wirejson
+job pg=TestTransactionalPerformHook sqlite=job/sqlite.TestTransactionalPerformHook fault=TestJobCommitReply model=TestLeaseSchedule fuzz leak
+job/sqlite sqlite=TestTransactionalDelivery
+mailbox pg=TestReceiptLifecycle sqlite=TestSQLiteReceiptLifecycle fault=TestRelayCommitReply transport=TestRelayHeaderMultiplicity fuzz leak
+mailer transport=TestRelaySubmission fuzz leak
+mailer/deliveries pg=mailer.TestCapture sqlite=mailer.TestSQLiteCapture fault=mailer.TestSQLiteDeliveryAck
+mailer/preview
+migrate pg=TestRestoreBookkeeping sqlite=TestSQLiteRestoreBookkeeping binary=TestSnapshotConnectionOptions fuzz fault=TestSQLiteAtomicityAndLocking
+model
+params fuzz
+publichttp transport=TestPinnedRedirect fault=TestStalledResponse fuzz leak
+record pg=TestPostgresHistories sqlite=TestSQLiteHistories fault=TestTransactionReply model=TestEditorSchedule
+record/core fault=TestLookupFailures
+record/internal/assoc
+record/internal/batch
+record/internal/finder
+record/internal/identity
+record/internal/txhooks
+record/sqlite sqlite=TestRelationSQL fault=TestDeferredCommitReply fuzz leak
+recordgen fuzz
+report
+richtext fuzz
+schema pg=TestInspect sqlite=schema/sqlite.TestInspectManagedSavepoint fault=TestInspectCancellation
+schema/sqlite sqlite=TestInspectManagedSavepoint fuzz
+signed fuzz
+storage fuzz
+storage/internal/dimensions
+storage/media binary=TestVideoTools
+examples/campfire/internal/webp
+testdb pg=TestPostgresFixture sqlite=TestSQLiteFixture
+tools/crap
+tools/testlog
+web transport=TestServePublicListener fuzz leak
+web/webtest
+webpush transport=TestDeliveryProtocols fuzz leak

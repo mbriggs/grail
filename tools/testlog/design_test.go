@@ -71,6 +71,7 @@ func TestDocumentationPaths(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, path := range paths {
+			//nolint:gosec // Only checked-in documentation globs are used.
 			data, err := os.ReadFile(path)
 			if err != nil {
 				t.Fatal(err)
@@ -86,6 +87,7 @@ func TestDocumentationPaths(t *testing.T) {
 					t.Errorf("%s links outside the checkout to %s", path, target)
 					continue
 				}
+				//nolint:gosec // The relative path passed IsLocal above.
 				if _, err := os.Stat(resolved); err != nil {
 					t.Errorf("%s: %v", path, err)
 				}

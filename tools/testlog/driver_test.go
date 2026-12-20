@@ -37,6 +37,7 @@ func TestDriverDependencies(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			args := append([]string{"list", "-deps"}, tc.args...)
+			//nolint:gosec // All go list arguments are literals from this test.
 			cmd := exec.CommandContext(t.Context(), "go", args...)
 			cmd.Dir = "../.."
 			out, err := cmd.CombinedOutput()
