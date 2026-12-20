@@ -77,10 +77,7 @@ type boundedTransport struct {
 
 func (t boundedTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	if !validRequest(r) || !webPort(r.URL) {
-		if r.Body != nil {
-			_ = r.Body.Close()
-		}
-		return nil, errDestination
+		return reject(r, errDestination)
 	}
 	response, err := t.base.RoundTrip(r)
 	if err != nil || response == nil || response.Body == nil {

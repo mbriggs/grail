@@ -18,6 +18,43 @@ type clientBody struct {
 
 func (b *clientBody) Close() error { b.closed = true; return nil }
 
+type failedClose struct {
+	io.Reader
+	calls int
+}
+
+func (b *failedClose) Close() error {
+	b.calls++
+	return io.ErrClosedPipe
+}
+
+func TestRejectedBodyClose(t *testing.T) {
+	for _, tc := range []struct {
+		transport http.RoundTripper
+		url       string
+	}{
+		{Transport{}, "ftp://docs.example/"},
+		{Transport{}, "http://127.0.0.1/"},
+		{boundedTransport{}, "https://docs.example:81/"},
+	} {
+		body := &failedClose{Reader: strings.NewReader("draft")}
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, tc.url, body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := tc.transport.RoundTrip(req)
+		if res != nil {
+			if closeErr := res.Body.Close(); closeErr != nil {
+				t.Error(closeErr)
+			}
+			t.Fatal("accepted rejected destination", tc.url)
+		}
+		if body.calls != 1 || !errors.Is(err, errDestination) || !errors.Is(err, io.ErrClosedPipe) {
+			t.Fatalf("%s closed %d times: %v", tc.url, body.calls, err)
+		}
+	}
+}
+
 func TestClientLimits(t *testing.T) {
 	if client := NewClient(0); client.Timeout != 7*time.Second {
 		t.Fatal(client.Timeout)

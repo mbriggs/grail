@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/mbriggs/grail/internal/errtree"
 )
 
 func validRequest(r *http.Request) bool {
@@ -21,19 +23,22 @@ func (t Transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	return t.roundTrip(r, (&net.Dialer{Timeout: t.timeout()}).DialContext)
 }
 
+// A rejected request never reaches net/http's transport, which normally
+// owns closing the body. Keep both the rejection and any close failure.
+func reject(r *http.Request, cause error) (*http.Response, error) {
+	if r.Body != nil {
+		errtree.Append(&cause, r.Body.Close())
+	}
+	return nil, cause
+}
+
 func (t Transport) roundTrip(r *http.Request, dial func(context.Context, string, string) (net.Conn, error)) (*http.Response, error) {
 	if !validRequest(r) {
-		if r.Body != nil {
-			r.Body.Close()
-		}
-		return nil, errDestination
+		return reject(r, errDestination)
 	}
 	ip, err := t.Resolve(r.Context(), r.URL.Hostname())
 	if err != nil {
-		if r.Body != nil {
-			r.Body.Close()
-		}
-		return nil, err
+		return reject(r, err)
 	}
 	// A fresh transport prevents retries on stale connections and reuse of a
 	// connection to an address selected by a previous DNS answer.
