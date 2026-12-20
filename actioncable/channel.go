@@ -220,6 +220,16 @@ func streamPriority(err error) int {
 
 func (c *session) respond(sub *subscription, reply any) error {
 	switch change := reply.(type) {
+	case *StopAllStreams:
+		if change == nil {
+			return nil
+		}
+		return c.respond(sub, *change)
+	case *StreamChange:
+		if change == nil {
+			return nil
+		}
+		return c.respond(sub, *change)
 	case StopAllStreams:
 		if err := sub.stopAll(); err != nil {
 			return c.failed(sub, err)

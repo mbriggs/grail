@@ -41,6 +41,8 @@ type Server struct {
 	// ConnectNative opts in to requests with neither Origin nor Cookie.
 	// Authenticate these clients independently, e.g. with bearer credentials.
 	ConnectNative    func(*http.Request) (Connection, error)
+	MaxConnections   int           // Defaults to 1024, including authenticating sockets.
+	ConnectTimeout   time.Duration // Defaults to ten seconds; Connect must honor its request context.
 	Heartbeat        time.Duration // Defaults to three seconds.
 	MaxSubscriptions int           // Defaults to 64 per connection.
 	ReadLimit        int64         // Maximum bytes per command. Defaults to 32 KiB.
@@ -172,13 +174,20 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	commands := make(chan command)
 	reader.Go(func() { c.read(commands) })
-	err = c.serve(r.WithContext(ctx), connect, period, commands)
+	err = c.serve(r.WithContext(ctx), connect, s.connectTimeout(), period, commands)
 	if err == nil || c.writeFailed || websocket.CloseStatus(err) != -1 {
 		return
 	}
 	if errDeadline := up.conn.SetDeadline(time.Now().Add(closeGrace)); errDeadline == nil {
 		c.disconnect(disconnectCause(err, context.Cause(ctx)))
 	}
+}
+
+func (s *Server) connectTimeout() time.Duration {
+	if s.ConnectTimeout == 0 {
+		return 10 * time.Second
+	}
+	return s.ConnectTimeout
 }
 
 func disconnectCause(err, cause error) error {
@@ -197,7 +206,11 @@ func disconnectCause(err, cause error) error {
 func (s *Server) register(c *session) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.stopped {
+	limit := s.MaxConnections
+	if limit == 0 {
+		limit = 1024
+	}
+	if s.stopped || len(s.clients) >= limit {
 		return false
 	}
 	if s.clients == nil {
@@ -290,7 +303,7 @@ func (c *session) disconnect(err error) {
 	}
 }
 
-func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection, error), period time.Duration, commands <-chan command) (err error) {
+func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection, error), timeout, period time.Duration, commands <-chan command) (err error) {
 	// Include Connect and deferred Connection.Close in the same terminal
 	// policy as channel cleanup and stream callbacks.
 	defer func() {
@@ -299,7 +312,21 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 			c.cancel(err)
 		}
 	}()
-	conn, err := connect(r)
+	authCtx, cancel := context.WithTimeout(r.Context(), timeout)
+	defer cancel()
+	stop := context.AfterFunc(authCtx, func() {
+		if errors.Is(authCtx.Err(), context.DeadlineExceeded) {
+			c.cancel(context.DeadlineExceeded)
+			c.ws.CloseNow()
+		}
+	})
+	defer stop()
+	conn, err := connect(r.WithContext(authCtx))
+	stop()
+	if err == nil {
+		err = authCtx.Err()
+	}
+	cancel()
 	if conn.Close != nil {
 		defer conn.Close()
 	}
@@ -347,6 +374,12 @@ func (c *session) eventLoop(conn Connection, period time.Duration, commands <-ch
 				return cause
 			}
 			if err := conn.checkSession(c.ctx, &checked); err != nil {
+				return err
+			}
+			pingCtx, pingCancel := context.WithTimeout(c.ctx, 5*time.Second)
+			err := c.ws.Ping(pingCtx)
+			pingCancel()
+			if err != nil {
 				return err
 			}
 			if err := c.write(map[string]any{"type": "ping", "message": now.Unix()}); err != nil {
@@ -407,7 +440,7 @@ func (c *session) read(out chan<- command) {
 }
 
 func (s *Server) connector(w http.ResponseWriter, r *http.Request) (func(*http.Request) (Connection, error), string) {
-	if s.Origin != "" && s.AllowOrigin != nil || s.Heartbeat < 0 || s.MaxSubscriptions < 0 || s.ReadLimit < 0 {
+	if s.Origin != "" && s.AllowOrigin != nil || s.Heartbeat < 0 || s.MaxSubscriptions < 0 || s.ReadLimit < 0 || s.MaxConnections < 0 || s.ConnectTimeout < 0 {
 		http.Error(w, "Unavailable", http.StatusServiceUnavailable)
 		return nil, ""
 	}

@@ -192,3 +192,43 @@ func TestBrowserCableOrigins(t *testing.T) {
 		t.Fatalf("browser: %v (%d authentications) %s", err, calls.Load(), out)
 	}
 }
+
+func TestAuthenticationOccupiesBoundedConnectionSlot(t *testing.T) {
+	entered := make(chan struct{}, 2)
+	expired := make(chan error, 2)
+	s := httptest.NewServer(&actioncable.Server{MaxConnections: 1, ConnectTimeout: time.Second, ConnectNative: func(r *http.Request) (actioncable.Connection, error) {
+		entered <- struct{}{}
+		<-r.Context().Done()
+		expired <- r.Context().Err()
+		return actioncable.Connection{}, r.Context().Err()
+	}})
+	defer s.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	opts := &websocket.DialOptions{Subprotocols: []string{actioncable.Protocol}}
+	first, _, err := websocket.Dial(ctx, s.URL, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer first.CloseNow()
+	select {
+	case <-entered:
+	case <-ctx.Done():
+		t.Fatal("connect did not start")
+	}
+	second, res, err := websocket.Dial(ctx, s.URL, opts)
+	if second != nil {
+		second.CloseNow()
+	}
+	if err == nil || res == nil || res.StatusCode != http.StatusServiceUnavailable {
+		t.Fatal(res, err)
+	}
+	select {
+	case err := <-expired:
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+	case <-ctx.Done():
+		t.Fatal("connect did not expire")
+	}
+}
