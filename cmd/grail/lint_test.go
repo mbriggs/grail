@@ -13,7 +13,7 @@ func TestLint(t *testing.T) {
 	c := cli{dir: t.TempDir()}
 	write := func(name, src string) {
 		t.Helper()
-		if err := os.MkdirAll(filepath.Dir(c.path(name)), 0755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(c.path(name)), 0700); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(c.path(name), []byte(src), 0600); err != nil {
@@ -75,7 +75,7 @@ func TestLintGo(t *testing.T) {
 		"domain/invalid.go":        "package domain\nfunc (",
 		"card.grail":               "{{view.DB.Query(data.Statement)}}",
 	} {
-		if err := os.MkdirAll(filepath.Dir(c.path(path)), 0755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(c.path(path)), 0700); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(c.path(path), []byte(src), 0600); err != nil {
@@ -175,7 +175,7 @@ import (
 func pay(r *h.Request) { controllers.Handle(r) }
 func notify(client *h.Client) {}`,
 	} {
-		if err := os.MkdirAll(filepath.Dir(c.path(path)), 0755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(c.path(path)), 0700); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(c.path(path), []byte(src), 0600); err != nil {
@@ -260,7 +260,7 @@ func (*avatars) Destroy() {}`,
 func TestLintControllerModuleBoundary(t *testing.T) {
 	root := t.TempDir()
 	child := filepath.Join(root, "plugin")
-	if err := os.Mkdir(child, 0755); err != nil {
+	if err := os.Mkdir(child, 0700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(child, "go.mod"), []byte("module plugin\n"), 0600); err != nil {
@@ -305,7 +305,7 @@ func TestLintPartialLayout(t *testing.T) {
 	write := func(name, body string) {
 		t.Helper()
 		p := c.path("web/views/" + name)
-		if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
+		if err := os.MkdirAll(filepath.Dir(p), 0700); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.WriteFile(p, []byte(body), 0600); err != nil {

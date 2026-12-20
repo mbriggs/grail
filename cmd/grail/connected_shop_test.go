@@ -59,12 +59,12 @@ func connectedShop(t *testing.T, lite bool) {
 	must(err)
 	app := cli{dir: t.TempDir(), env: map[string]string{"DATABASE_URL": "", "GRAIL_SQLITE_PATH": "", "GOWORK": "off"}}
 	writeTestModule(t, app.dir, "example.com/shop", root)
-	write := func(path, src string) { t.Helper(); must(os.WriteFile(app.path(path), []byte(src), 0644)) }
+	write := func(path, src string) { t.Helper(); must(os.WriteFile(app.path(path), []byte(src), 0600)) }
 	write("grail.json", `{"records":[{"package":"accounts","output":"accounts/records.gen.go","tables":["customers"]},
  {"package":"catalog","output":"catalog/records.gen.go","tables":["products"]},
  {"package":"fulfillment","output":"fulfillment/records.gen.go"}]}`)
 	dir := app.path("db/migrate")
-	must(os.MkdirAll(dir, 0755))
+	must(os.MkdirAll(dir, 0700))
 	runner := migrate.Runner{Sources: []fs.FS{os.DirFS(dir)}, Environment: "test"}
 	tables := "CREATE EXTENSION citext;" + shopTables
 	views := summarySQL + notesSQL
@@ -130,7 +130,7 @@ func connectedShop(t *testing.T, lite bool) {
 	// A changed predicate can change visibility without changing Go types.
 	snapshot := app.path("db/schema.sql")
 	must(runner.Dump(ctx, snapshot))
-	before, err := os.ReadFile(snapshot)
+	before, err := readSource(app.dir, "db/schema.sql")
 	must(err)
 	if bytes.Contains(before, []byte("314159")) {
 		t.Fatal("unexpected predicate before migration")
@@ -142,7 +142,7 @@ func connectedShop(t *testing.T, lite bool) {
 	must(runner.Migrate(ctx))
 	must(generate("--check"))
 	must(runner.Dump(ctx, snapshot))
-	definition, err := os.ReadFile(snapshot)
+	definition, err := readSource(app.dir, "db/schema.sql")
 	must(err)
 	if !bytes.Contains(definition, []byte("314159")) {
 		t.Fatal("snapshot ignored a changed view predicate")

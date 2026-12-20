@@ -53,7 +53,7 @@ func TestSeed(t *testing.T) {
 					return func() { must(tx.Rollback()) }
 				}
 			}
-			must(os.MkdirAll(app.path("db/migrate"), 0755))
+			must(os.MkdirAll(app.path("db/migrate"), 0700))
 			write := func(path, body string) { t.Helper(); must(os.WriteFile(app.path(path), []byte(body), 0600)) }
 			write("db/migrate/001_create.sql", "CREATE TABLE seeds(id integer)")
 			must(app.run(ctx, []string{"db:migrate"}))
@@ -84,7 +84,7 @@ func TestSeed(t *testing.T) {
 			if err := seed(insert); !errors.Is(err, migrate.ErrPending) {
 				t.Errorf("pending: %v", err)
 			}
-			must(os.Mkdir(app.path("extra"), 0755))
+			must(os.Mkdir(app.path("extra"), 0700))
 			write("extra/003_pending.sql", "SELECT 1")
 			if err := app.run(ctx, []string{"db:seed", "--path", "extra"}); !errors.Is(err, migrate.ErrPending) {
 				t.Errorf("pending custom migration: %v", err)

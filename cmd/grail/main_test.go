@@ -64,11 +64,11 @@ func TestStore(t *testing.T) {
 		})
 	}
 	grail("db:create")
-	check(os.MkdirAll(filepath.Join(appDir, "db"), 0755))
+	check(os.MkdirAll(filepath.Join(appDir, "db"), 0700))
 	original := []byte("-- snapshot awaiting prepare\n")
-	check(os.WriteFile(filepath.Join(appDir, "db/schema.sql"), original, 0644))
+	check(os.WriteFile(filepath.Join(appDir, "db/schema.sql"), original, 0600))
 	grail("db:migrate")
-	if body, err := os.ReadFile(filepath.Join(appDir, "db/schema.sql")); err != nil || !bytes.Equal(body, original) {
+	if body, err := readSource(appDir, "db/schema.sql"); err != nil || !bytes.Equal(body, original) {
 		t.Fatal("empty migration overwrote pending snapshot", err)
 	}
 	grail("g", "model", "Person", "email:string:uniq")
@@ -84,7 +84,7 @@ func TestStore(t *testing.T) {
 	}
 	read := func(p string) []byte {
 		t.Helper()
-		b, err := os.ReadFile(filepath.Join(appDir, p))
+		b, err := readSource(appDir, p)
 		check(err)
 		return b
 	}
@@ -160,7 +160,7 @@ func TestRevert(t *testing.T) {
 	if err != nil || len(entries) != 2 {
 		t.Fatalf("migration files %v, %v", entries, err)
 	}
-	body, err := os.ReadFile(filepath.Join(dir, "db/migrate", entries[1].Name()))
+	body, err := readSource(dir, filepath.Join("db/migrate", entries[1].Name()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,11 +190,12 @@ func TestCommandValidation(t *testing.T) {
 
 func writeTestModule(t *testing.T, dir, modPath, root string) {
 	t.Helper()
-	rawMod, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	source, target := sourceRoot(t, root), sourceRoot(t, dir)
+	rawMod, err := source.ReadFile("go.mod")
 	if err != nil {
 		t.Fatal(err)
 	}
-	rawSum, err := os.ReadFile(filepath.Join(root, "go.sum"))
+	rawSum, err := source.ReadFile("go.sum")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,10 +205,10 @@ func writeTestModule(t *testing.T, dir, modPath, root string) {
 	}
 	body := strings.Replace(string(rawMod), "module github.com/mbriggs/grail\n", "module "+modPath+"\n", 1) +
 		"\nrequire github.com/mbriggs/grail v0.0.0\n\nreplace github.com/mbriggs/grail => " + replaceTarget + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(body), 0644); err != nil {
+	if err := target.WriteFile("go.mod", []byte(body), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "go.sum"), rawSum, 0644); err != nil {
+	if err := target.WriteFile("go.sum", rawSum, 0600); err != nil {
 		t.Fatal(err)
 	}
 }

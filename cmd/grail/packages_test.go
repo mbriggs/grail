@@ -21,7 +21,7 @@ func TestInvalidOwnership(t *testing.T) {
 		`{"package":"shop","output":"shop/records.gen.go","tables":["products"]},{"package":"people","output":"people/records.gen.go","tables":["products"]}`,
 		`{"package":"shop","output":"shop/records.gen.go","tables":["products"]},{"package":"people","output":"shop/other.gen.go"}`,
 	} {
-		if err := os.WriteFile(filepath.Join(dir, "grail.json"), []byte(`{"records":[`+targets+`]}`), 0644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "grail.json"), []byte(`{"records":[`+targets+`]}`), 0600); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := app.readPackages(); err == nil {

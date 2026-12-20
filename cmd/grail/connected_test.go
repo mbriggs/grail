@@ -107,7 +107,7 @@ func connectedPackages(t *testing.T, sqlite bool) {
 		app := cli{dir: t.TempDir(), env: env}
 		layouts = append(layouts, app)
 		writeTestModule(t, app.dir, "example.com/roster", root)
-		write := func(name string, data []byte) { must(os.WriteFile(app.path(name), data, 0644)) }
+		write := func(name string, data []byte) { must(os.WriteFile(app.path(name), data, 0600)) }
 		const feature = `{"owner":"rooms","via":"RoomFeature","source":"Channel"}`
 		records := `{"package":"rooms","output":"rooms/records.gen.go","through":[` + feature + `,
     {"owner":"rooms","via":"Memberships","source":"User"},

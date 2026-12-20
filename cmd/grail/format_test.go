@@ -26,7 +26,7 @@ func TestFormatCommand(t *testing.T) {
 	}
 	check := func(want string) {
 		t.Helper()
-		got, err := os.ReadFile(path)
+		got, err := readSource(c.dir, "page.grail")
 		if err != nil || string(got) != want {
 			t.Fatalf("file = %q, %v", got, err)
 		}

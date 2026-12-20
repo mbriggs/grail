@@ -43,8 +43,8 @@ func TestSQLiteGeneration(t *testing.T) {
 	if err := app.run(t.Context(), check); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(dir, "domain/records.gen.go")
-	old, err := os.ReadFile(file)
+	const file = "domain/records.gen.go"
+	old, err := readSource(dir, file)
 	if err != nil || !bytes.Contains(old, []byte("sqlite.Relation[Product]")) {
 		t.Fatal(err, string(old))
 	}
@@ -52,7 +52,7 @@ func TestSQLiteGeneration(t *testing.T) {
 	if err := app.run(t.Context(), check); err == nil {
 		t.Fatal("missed schema drift")
 	}
-	if got, err := os.ReadFile(file); err != nil || !bytes.Equal(old, got) {
+	if got, err := readSource(dir, file); err != nil || !bytes.Equal(old, got) {
 		t.Fatal("check modified source")
 	}
 	if err := app.run(t.Context(), []string{"db:inspect", "--namespace", "public", "--sqlite", path}); err == nil {
@@ -82,7 +82,7 @@ CREATE TABLE memberships(id INTEGER PRIMARY KEY,
 		data := `{"records":[
 			{"package":"rooms","output":"rooms/records.gen.go","tables":["rooms"]},
 			{"package":"people","output":"people/records.gen.go"` + extra + `}]}`
-		if err := os.WriteFile(app.path("grail.json"), []byte(data), 0644); err != nil {
+		if err := os.WriteFile(app.path("grail.json"), []byte(data), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -156,7 +156,7 @@ CREATE TABLE memberships(id INTEGER PRIMARY KEY,
 	// the second package before publishing changes to the first.
 	code := func(source string) {
 		t.Helper()
-		if err := os.WriteFile(app.path("people/local.go"), []byte("package people\n"+source), 0644); err != nil {
+		if err := os.WriteFile(app.path("people/local.go"), []byte("package people\n"+source), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -178,7 +178,7 @@ CREATE TABLE memberships(id INTEGER PRIMARY KEY,
 		"other_test.go": "package people_test\ntype User int",
 		"inactive.go":   "//go:build grail_unused && !grail_unused\n\npackage people\ntype User int",
 	} {
-		if err := os.WriteFile(app.path("people/"+name), []byte(src), 0644); err != nil {
+		if err := os.WriteFile(app.path("people/"+name), []byte(src), 0600); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -221,14 +221,14 @@ func TestSQLiteCLI(t *testing.T) {
 	}
 	env["GRAIL_SQLITE_PATH"] = ""
 	grail("g", "migration", "--sqlite", "AddStockToProducts", "stock:integer:index")
-	if err := os.WriteFile(filepath.Join(dir, "db/seeds.sql"), []byte("INSERT INTO products(name,created_at,updated_at) VALUES('Mug',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "db/seeds.sql"), []byte("INSERT INTO products(name,created_at,updated_at) VALUES('Mug',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	grail("db:prepare")
 	grail("db:prepare")
 	grail("db:check")
 	grail("db:generate", "--check")
-	data, err := os.ReadFile(filepath.Join(dir, "db/schema.sql"))
+	data, err := readSource(dir, "db/schema.sql")
 	if err != nil || !bytes.Contains(data, []byte("INTEGER PRIMARY KEY AUTOINCREMENT")) || !bytes.Contains(data, []byte("BLOB")) || bytes.Contains(data, []byte("Mug")) {
 		t.Fatal(string(data), err)
 	}
@@ -258,10 +258,10 @@ func TestSQLiteEmptyMigration(t *testing.T) {
 	app := cli{dir: dir, env: map[string]string{"GRAIL_ENV": "development", "GRAIL_SQLITE_PATH": "shop.sqlite"}}
 	snapshot := filepath.Join(dir, "db/schema.sql")
 	body := []byte("CREATE TABLE products(id INTEGER PRIMARY KEY);")
-	if err := os.MkdirAll(filepath.Dir(snapshot), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(snapshot), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(snapshot, body, 0644); err != nil {
+	if err := os.WriteFile(snapshot, body, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := app.run(ctx, []string{"db:migrate"}); err != nil {
@@ -270,13 +270,13 @@ func TestSQLiteEmptyMigration(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "shop.sqlite")); !os.IsNotExist(err) {
 		t.Fatalf("empty plan created a database: %v", err)
 	}
-	if got, err := os.ReadFile(snapshot); err != nil || !bytes.Equal(got, body) {
+	if got, err := readSource(dir, "db/schema.sql"); err != nil || !bytes.Equal(got, body) {
 		t.Fatalf("pending snapshot changed: %q, %v", got, err)
 	}
 	if err := app.run(ctx, []string{"db:prepare"}); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := os.ReadFile(filepath.Join(dir, "domain/records.gen.go")); err != nil || !bytes.Contains(got, []byte("type Product struct")) {
+	if got, err := readSource(dir, "domain/records.gen.go"); err != nil || !bytes.Contains(got, []byte("type Product struct")) {
 		t.Fatalf("prepare did not generate products from the snapshot: %v", err)
 	}
 }

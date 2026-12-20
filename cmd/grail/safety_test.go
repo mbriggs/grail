@@ -45,7 +45,7 @@ func main(){if err:=os.WriteFile("listen",[]byte(os.Getenv("GRAIL_ADDR")),0600);
 		if err := app.run(t.Context(), append([]string{"s"}, tc.args...)); err != nil {
 			t.Fatal(err)
 		}
-		got, err := os.ReadFile(filepath.Join(dir, "listen"))
+		got, err := readSource(dir, "listen")
 		if err != nil || string(got) != tc.want {
 			t.Errorf("%v: %q, %v", tc.args, got, err)
 		}

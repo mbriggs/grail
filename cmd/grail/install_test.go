@@ -25,7 +25,7 @@ func TestInstall(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(dir, "001_job_baseline.sql")
-	if err := os.WriteFile(path, original, 0644); err != nil {
+	if err := os.WriteFile(path, original, 0600); err != nil {
 		t.Fatal(err)
 	}
 	expected := 0
@@ -45,7 +45,7 @@ func TestInstall(t *testing.T) {
 			t.Fatal(entries, err)
 		}
 	}
-	if err := os.WriteFile(path, []byte("SELECT 1;"), 0644); err != nil {
+	if err := os.WriteFile(path, []byte("SELECT 1;"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := generate(dir, []string{"install", "job"}); err == nil {
@@ -58,7 +58,7 @@ func TestInstallPackageConflict(t *testing.T) {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			dir := t.TempDir()
 			const name = "001_create_cable.sql"
-			if err := os.WriteFile(filepath.Join(dir, name), []byte("SELECT 1;"), 0644); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, name), []byte("SELECT 1;"), 0600); err != nil {
 				t.Fatal(err)
 			}
 			before := migrationContents(t, dir)
@@ -97,7 +97,7 @@ func TestStoreInstall(t *testing.T) {
 			t.Fatal(entries, err)
 		}
 		for i, want := range tc.want {
-			sql, err := os.ReadFile(filepath.Join(dir, entries[i].Name()))
+			sql, err := readSource(dir, entries[i].Name())
 			if err != nil || !strings.Contains(string(sql), want) {
 				t.Fatal(string(sql), err)
 			}
@@ -110,10 +110,10 @@ func TestSQLiteStoreRecords(t *testing.T) {
 	dir := t.TempDir()
 	app := cli{dir: dir}
 	migDir := filepath.Join(dir, "db/migrate")
-	if err := os.MkdirAll(migDir, 0755); err != nil {
+	if err := os.MkdirAll(migDir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(migDir, "001_products.sql"), []byte("CREATE TABLE products(id INTEGER PRIMARY KEY);"), 0644); err != nil {
+	if err := os.WriteFile(filepath.Join(migDir, "001_products.sql"), []byte("CREATE TABLE products(id INTEGER PRIMARY KEY);"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 {
@@ -129,14 +129,14 @@ func TestSQLiteStoreRecords(t *testing.T) {
 	for _, explicit := range []bool{false, true} {
 		if explicit {
 			cfg := `{"records":[{"package":"domain","output":"domain/records.gen.go","tables":["products","grail_cache_entries"]}]}`
-			if err := os.WriteFile(filepath.Join(dir, "grail.json"), []byte(cfg), 0644); err != nil {
+			if err := os.WriteFile(filepath.Join(dir, "grail.json"), []byte(cfg), 0600); err != nil {
 				t.Fatal(err)
 			}
 		}
 		if err := app.sqliteRecords(t.Context(), path, "db:generate", false); err != nil {
 			t.Fatal(err)
 		}
-		src, err := os.ReadFile(filepath.Join(dir, "domain/records.gen.go"))
+		src, err := readSource(dir, "domain/records.gen.go")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -194,7 +194,7 @@ func migrationContents(t *testing.T, dir string) map[string]string {
 	}
 	contents := make(map[string]string, len(files))
 	for _, file := range files {
-		body, err := os.ReadFile(filepath.Join(dir, file.Name()))
+		body, err := readSource(dir, file.Name())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -231,7 +231,7 @@ func checkInstallLimit(t *testing.T, args []string, extra int) {
 		last := time.Now().UTC().Add(24*time.Hour - time.Duration(total-1)*time.Second)
 		path := filepath.Join(dir, last.Format("20060102150405")+"_create_counters.cache.sql")
 		const local = "-- local change"
-		if err := os.WriteFile(path, []byte(local), 0644); err != nil {
+		if err := os.WriteFile(path, []byte(local), 0600); err != nil {
 			t.Fatal(err)
 		}
 		for range 2 {
@@ -251,7 +251,7 @@ func checkInstallLimit(t *testing.T, args []string, extra int) {
 		if entries, err := os.ReadDir(dir); err != nil || len(entries) != total {
 			t.Fatal(len(entries), err)
 		}
-		if body, err := os.ReadFile(path); err != nil || string(body) != local {
+		if body, err := readSource(dir, filepath.Base(path)); err != nil || string(body) != local {
 			t.Fatal(string(body), err)
 		}
 	})

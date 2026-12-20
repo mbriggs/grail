@@ -168,7 +168,7 @@ func TestScaffoldWriteConflict(t *testing.T) {
 		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
 			t.Fatalf("%s conflict left files: %v, %v", collide, entries, err)
 		}
-		if data, err := os.ReadFile(occupied); err != nil || string(data) != "existing" {
+		if data, err := root.ReadFile("occupied.go"); err != nil || string(data) != "existing" {
 			t.Fatalf("lost existing file: %q, %v", data, err)
 		}
 	}
@@ -225,19 +225,20 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 	}
 	args := []string{"g", "scaffold", "Product", "name:string", "inventory_count:integer"}
 	check(app.run(ctx, args))
-	file := filepath.Join(appDir, dir, "product.go")
-	b, err := os.ReadFile(file)
+	shop := sourceRoot(t, appDir)
+	file := filepath.Join(dir, "product.go")
+	b, err := shop.ReadFile(file)
 	check(err)
 	edited := strings.Replace(string(b), "return errs", `if in.InventoryCount < 0 {
  errs.Add(Products.InventoryCount, "Stock cannot be negative.")
  }
  return errs`, 1)
-	check(os.WriteFile(file, []byte(edited), 0600))
+	check(shop.WriteFile(file, []byte(edited), 0600))
 	if app.run(ctx, args) == nil {
 		t.Fatal("duplicate scaffold succeeded")
 	}
 	check(app.run(ctx, []string{"g", "scaffold", "Person", "delivery_on:date", "email", "count:integer"}))
-	b, err = os.ReadFile(file)
+	b, err = shop.ReadFile(file)
 	check(err)
 	if string(b) != edited {
 		t.Fatal("overwrote product")
@@ -270,7 +271,7 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 				t.Error(connectErr)
 				return
 			}
-			defer admin.Close(context.Background())
+			defer testcases.CloseContext(t, admin)
 			if _, execErr := admin.Exec(context.Background(), "DROP DATABASE "+name); execErr != nil {
 				t.Error(execErr)
 			}
@@ -291,7 +292,7 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 	}
 	subTest = append(subTest, "-gcflags=-N -l -dwarf=false", "-ldflags=-s -w", "./...")
 	goCmd(subTest...)
-	b, err = os.ReadFile(file)
+	b, err = shop.ReadFile(file)
 	check(err)
 	if !strings.Contains(string(b), "Stock cannot be negative.") {
 		t.Fatal("lost model changes")
