@@ -37,6 +37,8 @@ can outlive a deleted record or a permission change.
 
 ## Rails interoperability
 
+Signing and encryption return `ErrTooLarge` if the encoded token would exceed 1 MiB. Readers reject longer tokens with `ErrInvalid` before trying any key.
+
 The default wire format matches Active Support MessageVerifier configured with `digest: "SHA256", serializer: JSON`. Supply the actual verifier secret on each side. The verifier uses the supplied bytes directly. `Sign` emits padded Base64 and `SignURL` emits unpadded URL-safe Base64. Verification accepts either and authenticates the bytes before decoding. Expiry has millisecond precision. The reader supports the current JSON metadata format and the legacy nested Base64 JSON envelope. Unsigned, expired, malformed and wrong-purpose messages return `ErrInvalid`.
 
 Use JSON representations both runtimes understand. Choose a concrete Go type and validate domain constraints after decoding. The Go type name is absent from the token. Unscoped messages without expiration reserve the top-level `_rails` key for metadata. Rails Marshal, MessagePack and AES-CBC are outside this package.

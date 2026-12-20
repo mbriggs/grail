@@ -3,6 +3,7 @@ package signed
 import (
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOversizedTokensRejectedBeforeKeyProcessing(t *testing.T) {
@@ -15,5 +16,22 @@ func TestOversizedTokensRejectedBeforeKeyProcessing(t *testing.T) {
 	e := &Encryptor[string]{}
 	if _, _, err := e.DecryptWithRotation(token); err != ErrInvalid {
 		t.Fatal(err)
+	}
+}
+
+func TestWritersRejectUnreadableTokens(t *testing.T) {
+	key := make([]byte, 32)
+	v, err := New[string]("test", key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, err := NewEncryptor[string]("test", key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, write := range []func(string, time.Time) (string, error){v.Sign, v.SignURL, e.Encrypt, e.EncryptURL, e.EncryptLegacy} {
+		if token, err := write(strings.Repeat("x", MaxTokenLength), time.Time{}); err != ErrTooLarge || token != "" {
+			t.Fatal(len(token), err)
+		}
 	}
 }

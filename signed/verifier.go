@@ -21,6 +21,7 @@ import (
 // MaxTokenLength bounds token processing across all rotated keys (1 MiB).
 const MaxTokenLength = 1 << 20
 
+var ErrTooLarge = errors.New("signed: encoded token exceeds 1 MiB")
 var ErrInvalid = errors.New("signed: invalid or expired message")
 var ErrKey = errors.New("signed: supply distinct key and digest pairs with at least 32 key bytes")
 
@@ -120,8 +121,12 @@ func (v *Verifier[T]) sign(value T, expiresAt time.Time, encoding *base64.Encodi
 	if err != nil {
 		return "", err
 	}
+	key := v.keys[len(v.keys)-1]
+	if encoding.EncodedLen(len(data))+2+hex.EncodedLen(key.Digest.Size()) > MaxTokenLength {
+		return "", ErrTooLarge
+	}
 	body := encoding.EncodeToString(data)
-	return body + "--" + v.keys[len(v.keys)-1].digest(body), nil
+	return body + "--" + key.digest(body), nil
 }
 
 func marshal(value any, purpose string, expiresAt time.Time, legacy bool) ([]byte, error) {

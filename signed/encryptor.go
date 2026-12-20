@@ -56,6 +56,9 @@ func (e *Encryptor[T]) encrypt(value T, expiresAt time.Time, enc *base64.Encodin
 	if err != nil {
 		return "", err
 	}
+	if enc.EncodedLen(len(data))+enc.EncodedLen(ivSize)+enc.EncodedLen(tagSize)+4 > MaxTokenLength {
+		return "", ErrTooLarge
+	}
 	_, key := e.keys.Active()
 	// NewGCMWithRandomNonce prepends the IV. Rails puts it after the ciphertext.
 	sealed := key.Seal(nil, nil, data, nil)
