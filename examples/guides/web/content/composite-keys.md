@@ -40,7 +40,7 @@ Open `domain/records.gen.go` and find `opsStockCheck`. Grail reads the columns i
 
 ## Correct one count {#correct}
 
-Save this test as `domain/stock_checks_test.go`. For PostgreSQL, make the [three test setup changes](/guides/records#postgresql) before running it.
+Save this test as `domain/stock_checks_test.go`. The same file works in both shops. On PostgreSQL, [check the test role](/guides/records#postgresql) first.
 
 The clerk updates north, then asks for south first. `Key` groups the two values for each row. With no explicit sort, `FindMany` returns the rows in the order you requested.
 
@@ -52,14 +52,12 @@ import (
 	"errors"
 	"testing"
 
-	database "example.com/shop/db"
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
+	"example.com/shop/internal/testapp"
 )
 
 func TestStockChecks(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	mug, err := (ProductInput{Name: "Mug", InventoryCount: 9}).Save(ctx, db, 0)
 	if err != nil {
 		t.Fatal(err)

@@ -88,15 +88,13 @@ import (
 	"errors"
 	"testing"
 
-	"example.com/shop/db"
+	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/record/sqlite"
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
 )
 
 func TestRestock(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	mug, err := (ProductInput{Name: "Mug", InventoryCount: 5}).Save(ctx, db, 0)
 	if err != nil {
 		t.Fatal(err)

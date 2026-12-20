@@ -59,16 +59,14 @@ import (
 	"testing"
 	"time"
 
-	"example.com/shop/db"
+	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/record/sqlite"
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
 )
 
 func TestPackingDesk(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	log := cable.SQLite{DB: db}
 	mug, err := (ProductInput{Name: "Mug", InventoryCount: 5}).Save(ctx, db, 0)
 	if err != nil {

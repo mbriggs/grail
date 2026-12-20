@@ -87,10 +87,18 @@ to any domain calls that set up or check the data.
   `nil`. The generated test can still open an anonymous form. It skips
   requests that need the database. Run `go test -v ./web` to see why.
 
-A worker with its own PostgreSQL connection can’t see the uncommitted
-rows. For a [test that runs a worker](/guides/recovery), use
-[testdb.Postgres](https://pkg.go.dev/github.com/mbriggs/grail/testdb#Postgres)
-to create a private database where the request can commit.
+A worker with its own PostgreSQL connection can’t see uncommitted
+rows. For a [test that runs a worker](/guides/recovery), import
+`example.com/shop/internal/testapp` and use `db := testapp.Database(t)`.
+The [same call](/guides/records#draft) works in any test package in
+the shop. It applies the embedded migrations to a fresh database
+and removes that database at cleanup.
+
+On SQLite this is the helper behind `requestDB(t)`. On PostgreSQL it
+calls [testdb.Postgres](https://pkg.go.dev/github.com/mbriggs/grail/testdb#Postgres)
+and requires a direct `GRAIL_APP_TEST_URL` with permission to create
+databases. Use a dedicated test server. If the URL is missing, the
+private database test fails immediately.
 
 ## Try the same quote in two browsers {#two-clients}
 

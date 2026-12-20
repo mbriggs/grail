@@ -255,7 +255,8 @@ export async function readSite(browser, origin) {
     ["password reset","password-reset"], ["cache","cache"], ["json","partial-updates"],
     ["rollback","reviews#rollback"], ["SQL","review-report#generate"], ["CSRF","testing#handler"],
     ["webtest","testing"], ["github.com/mbriggs/grail/web/webtest","testing"],
-    ["webtest.AssertValue","testing#limits"], ["testdb.PostgresTx","testing#isolation"],
+    ["webtest.AssertValue","testing#limits"], ["testapp.Database","records#draft"],
+    ["testdb.PostgresTx","testing#isolation"],
   ]) {
     await box.fill(term)
     assert.equal(await links.first().getAttribute("href"),"/guides/"+target,term)

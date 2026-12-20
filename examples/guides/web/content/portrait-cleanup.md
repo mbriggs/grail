@@ -99,16 +99,14 @@ import (
 	"testing"
 	"time"
 
-	"example.com/shop/db"
+	"example.com/shop/internal/testapp"
 	"example.com/shop/domain"
 	"github.com/mbriggs/grail/storage"
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
 )
 
 func TestPortraitSweep(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	root, err := os.OpenRoot(t.TempDir())
 	if err != nil {
 		t.Fatal(err)

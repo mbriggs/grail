@@ -35,13 +35,6 @@ function shopEnv(app) {
   return {...process.env,DATABASE_URL:process.env.GUIDE_DEV_URL,GRAIL_APP_TEST_URL:process.env.GUIDE_TEST_URL}
 }
 
-function shopTest(app,source,openPG) {
-  if (app===shop) return source
-  return source.replaceAll("example.com/shop/","example.com/pgshop/")
-    .replace('_ "modernc.org/sqlite"','"os"')
-    .replaceAll("db := testdb.SQLite(t, database.Migrations)",openPG.trim())
-}
-
 function run(cwd,script,env=process.env) {
   const output=execFileSync("sh", ["-ec",script], {cwd,env,encoding:"utf8",stdio:["ignore","pipe","inherit"]})
   process.stdout.write(output)
@@ -198,13 +191,12 @@ async function tutorial(page) {
   checkProducts()
   checkReviews()
   checkStockView()
-  const [batch,runBatch,imports,open]=chapter("transactions",4)
+  const [batch,runBatch,imports]=chapter("transactions",3)
   writeFileSync(join(shop,"domain/import_test.go"),batch)
   run(shop,runBatch)
   if (process.env.GRAIL_TEST_URL) {
     const source=batch.replace(/import \([^]*?\n\)/,imports.trim())
       .replaceAll("*sqlite.Tx","pgx.Tx").replaceAll("sqlite.","record.")
-      .replace("db := testdb.SQLite(t, database.Migrations)",open.trim())
     writeFileSync(join(pgshop,"domain/import_test.go"),source)
     run(pgshop,runBatch,shopEnv(pgshop))
   }
@@ -325,14 +317,13 @@ async function tutorial(page) {
 }
 
 function checkProducts() {
-  const [initial,command,edit,update,form,openPG]=chapter("records",6)
+  const [initial,command,edit,update,form]=chapter("records",5)
   const path="domain/records_test.go"
   const save="updated, err := p.Save(ctx, db, edit)"
   const stale=/got "Enamel mug" with 5 in stock/
   for (const app of shops) {
-    const first=shopTest(app,initial,openPG)
-    checkTestEdit(app,path,[first,command],s=>s.replace("draft := p.New()","draft := Product{}"),/cannot save untracked Product/)
-    const source=first.replace("if _, err := p.Destroy",edit+"\nif _, err := p.Destroy")
+    checkTestEdit(app,path,[initial,command],s=>s.replace("draft := p.New()","draft := Product{}"),/cannot save untracked Product/)
+    const source=initial.replace("if _, err := p.Destroy",edit+"\nif _, err := p.Destroy")
     const write=body=>source.replace(save,body)
     checkTestEdit(app,path,[source,command],()=>write(update),stale)
     const rename=write(update.replace(/.*p\.InventoryCount\.Set\(edit\.InventoryCount\).*/, ""))
@@ -340,21 +331,21 @@ function checkProducts() {
     writeFileSync(join(app,path),source)
     run(app,command,shopEnv(app))
   }
-  checkQueries(openPG)
-  checkStockChecks(openPG)
+  checkQueries()
+  checkStockChecks()
 }
 
-function checkQueries(openPG) {
+function checkQueries() {
   const [index,lookup,runLookup,low,lowTest,runLow]=chapter("queries",6)
   for (const app of shops) {
     const controller=readFileSync(join(app,"web/controllers/products_controller.go"),"utf8")
     assert.ok(controller.includes(index.trim()),"Index no longer matches the generated controller")
-    checkTestEdit(app,"domain/lookup_test.go",[shopTest(app,lookup,openPG),runLookup],
+    checkTestEdit(app,"domain/lookup_test.go",[lookup,runLookup],
       s=>s.replace("jars.Sole(ctx, db); !errors.Is(err, core.","jars.Limit(1).Sole(ctx, db); !errors.Is(err, core."),
       /ambiguous label: <nil>/)
     const query=app===shop ? low : low.replace("/record/sqlite","/record").replaceAll("sqlite.","record.")
     writeFileSync(join(app,"domain/low.go"),query)
-    const test=[shopTest(app,lowTest,openPG),runLow]
+    const test=[lowTest,runLow]
     checkTestEdit(app,"domain/low_test.go",test,
       s=>s.replace("Products.ID.Asc()","Products.ID.Desc()"),/got Bowl, want Mug/)
     checkTestEdit(app,"domain/low_test.go",test,
@@ -410,8 +401,11 @@ function checkCompactRecords() {
   checkCompactController(pgdepot)
   addRule(pgdepot)
   const file=join(pgdepot,path)
-  const source=readFileSync(file,"utf8").replace('database "example.com/depot/db"','"os"')
-    .replace('_ "modernc.org/sqlite"',"").replace("db := testdb.SQLite(t, database.Migrations)",open.trim())
+  run(pgdepot,verify,env)
+  const source=readFileSync(file,"utf8")
+    .replace('"example.com/depot/internal/testapp"','"os"\n"github.com/mbriggs/grail/testdb"')
+    .replace("db := testapp.Database(t)",open.trim())
+  assert.ok(source.includes(open.trim()),"Use a rollback transaction for the second stocktake")
   writeFileSync(file,source)
   run(pgdepot,verify,env)
 }
@@ -737,7 +731,7 @@ function checkNestedRoutes() {
 }
 
 function checkReviews() {
-  const [generate,ownership,apply,status,rollback,pending,forward,source,check,third,filter,openPG]=chapter("reviews",12)
+  const [generate,ownership,apply,status,rollback,pending,forward,code,check,third,filter]=chapter("reviews",11)
   const [sql,generateReport,report,runReport,bowl,tie,imports,relation,band,candidates,shortlist]=chapter("review-report",11)
   for (const app of shops) {
     const env=shopEnv(app)
@@ -764,7 +758,6 @@ function checkReviews() {
     run(app,forward,env)
     assert.equal(readFileSync(records,"utf8"),expected)
     const test=join(app,"domain/reviews_test.go")
-    const code=shopTest(app,source,openPG)
     writeFileSync(test,code)
     run(app,check,env)
     const more=code.replace(/.*r.Body.Set\("Keeps tea warm"\).*/,line=>line+"\n\t\t"+third.trim())
@@ -824,19 +817,19 @@ function writeMigration(app,generate,suffix,sql) {
   writeFileSync(join(dir,files[0]),sql)
 }
 
-function checkStockChecks(openPG) {
+function checkStockChecks() {
   const [generate,sql,apply,source,command]=chapter("composite-keys",5)
   for (const app of shops) {
     writeMigration(app,generate,"_create_stock_checks.sql",sql)
     run(app,apply,shopEnv(app))
-    checkTestEdit(app,"domain/stock_checks_test.go",[shopTest(app,source,openPG),command],
+    checkTestEdit(app,"domain/stock_checks_test.go",[source,command],
       s=>s.replace('checks.Update(ctx, db, "north"','checks.Update(ctx, db, "south"'),
       /expected south 5 and north 3/)
   }
 }
 
 function checkStockView() {
-  const [generate,sql,config,apply,source,check,openPG,testPG]=chapter("stock-view",8)
+  const [generate,sql,config,apply,source,check,testPG]=chapter("stock-view",7)
   for (const app of shops) {
     const env=shopEnv(app)
     writeMigration(app,generate,"_publish_available_items.sql",sql)
@@ -850,8 +843,7 @@ function checkStockView() {
     assert.equal(view?.Kind,"view")
     assert.deepEqual(view.Columns.map(c=>c.Name),["id","name"])
     run(app,generateCheck,env)
-    const code=shopTest(app,source,openPG)
-    writeFileSync(join(app,"packing/stock_test.go"),code)
+    writeFileSync(join(app,"packing/stock_test.go"),source)
     run(app,app===shop ? check : testPG,env)
   }
 }
@@ -1111,15 +1103,14 @@ async function checkPasswordMail(page) {
 async function checkPortrait(page,serve,app,password,blocks) {
   const [migrate,store,controller,route,limits,form,check]=blocks
   const env=shopEnv(app)
-  const module=app===shop ? "example.com/shop" : "example.com/pgshop"
   run(app,migrate,env)
   mkdirSync(join(app,"photos"))
   writeFileSync(join(app,"photos/store.go"),store)
   mkdirSync(join(app,"web/controllers/users"))
-  writeFileSync(join(app,"web/controllers/users/portrait_controller.go"),controller.replaceAll("example.com/shop/",module+"/"))
+  writeFileSync(join(app,"web/controllers/users/portrait_controller.go"),controller)
   const routes=join(app,"web/routes.go")
   writeFileSync(routes,readFileSync(routes,"utf8")
-    .replace("import (",`import (\n"${module}/photos"\n"${module}/web/controllers/users"`)
+    .replace("import (",'import (\n"example.com/shop/photos"\n"example.com/shop/web/controllers/users"')
     .replace("// grail:resources",route+"\n// grail:resources")
     .replace("web.FormProtection{SessionCookie: controllers.SessionCookie}",limits.trim()))
   const show=join(app,"web/views/session/show.html.grail")

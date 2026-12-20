@@ -74,15 +74,13 @@ package domain
 import (
 	"testing"
 
-	"example.com/shop/db"
+	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/record/core"
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
 )
 
 func TestReviewOwnership(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	mug, err := (ProductInput{Name: "Mug", InventoryCount: 5}).Save(ctx, db, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -100,7 +98,7 @@ func TestReviewOwnership(t *testing.T) {
 
 func TestProductReviews(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	mug, err := (ProductInput{Name: "Mug", InventoryCount: 5}).Save(ctx, db, 0)
 	if err != nil {
 		t.Fatal(err)
@@ -164,13 +162,7 @@ Keep the third review for [the ranking report](/guides/review-report). It counts
 
 ## Run on PostgreSQL {#postgresql}
 
-In the [PostgreSQL shop](/guides/migrations#postgresql), repeat the migration steps and prepare the request test database. Copy the test, change `example.com/shop/db` to `example.com/pgshop/db`, replace the SQLite driver import with `"os"` and open the test database as follows in both tests.
-
-```go
-db := testdb.Postgres(t, os.Getenv("GRAIL_APP_TEST_URL"), database.Migrations)
-```
-
-Use a dedicated server with database creation privileges. Run the same test command.
+In the [PostgreSQL shop](/guides/migrations#postgresql), repeat the migration steps and prepare the request test database. Copy `domain/reviews_test.go` unchanged and run the same test command. Each call to `testapp.Database(t)` creates a [private database](/guides/records#postgresql), so both tests can use the same product name.
 
 ## Reach a second table through a join {#through}
 

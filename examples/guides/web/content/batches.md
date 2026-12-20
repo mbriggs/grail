@@ -17,17 +17,15 @@ import (
 	"testing"
 	"time"
 
-	"example.com/shop/db"
+	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record/sqlite"
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
 )
 
 func TestWarehouseReview(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	const summaries sqlitejob.Queue[job.BatchResult] = "stock.summary"
 	opts := sqlitejob.BatchOptions{
 		Description: "Evening stock check",

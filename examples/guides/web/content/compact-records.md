@@ -76,16 +76,14 @@ package domain_test
 import (
 	"testing"
 
-	database "example.com/depot/db"
+	"example.com/depot/internal/testapp"
 	"example.com/depot/domain"
 	"example.com/depot/domain/product"
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
 )
 
 func TestStocktake(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	check := func(products, units int64) {
 		t.Helper()
 		got, err := domain.StockTotals(ctx, db)
@@ -166,11 +164,15 @@ DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:prepare
 cp ../depot/domain/stock_test.go domain/
 ```
 
-The two projects share a module name so the imports in the test still
-work. In the new project, repeat the validation edit in
-`domain/product/input.go`. In `domain/stock_test.go`, remove the
-`example.com/depot/db` and `modernc.org/sqlite` imports and import
-`"os"`. Replace the line that calls `testdb.SQLite` with this one.
+The projects share a module name. Repeat the validation edit in
+`domain/product/input.go`. Run the same stocktake test in either project.
+The generated `testapp.Database(t)` opens a private database for each run.
+
+This test needs only one connection. You can also run it in a
+[rollback transaction](/guides/testing#isolation) on PostgreSQL. In
+`domain/stock_test.go`, replace the `example.com/depot/internal/testapp`
+import with `"os"` and `"github.com/mbriggs/grail/testdb"`. Replace
+the line that calls `testapp.Database` with this one.
 
 ```go
 db := testdb.PostgresTx(t, os.Getenv("GRAIL_APP_TEST_URL"))

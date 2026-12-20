@@ -6,7 +6,9 @@ One clerk corrects a product name while another counts two more mugs. Save both 
 
 Open `domain/records.gen.go` in the [shop](/guides/shop). A `Product` holds the values of one row. The table handle `Products` knows how to read and write those rows. You can try both in a test without starting the server.
 
-Create `domain/records_test.go`. This test adds a mug to a private SQLite database, removes it and checks that the same ID no longer finds a product. If you use [PostgreSQL](#postgresql), make the three setup changes below before running the test.
+Create `domain/records_test.go`. The test adds a mug, removes it and checks that the same ID no longer finds a product.
+
+`testapp.Database(t)` creates a private database from the shop’s migrations in `db/migrate` and removes it after the test. The products in your development database stay untouched. If you use [PostgreSQL](#postgresql), check your test role first.
 
 ```go
 package domain
@@ -16,14 +18,12 @@ import (
 	"errors"
 	"testing"
 
-	database "example.com/shop/db"
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
+	"example.com/shop/internal/testapp"
 )
 
 func TestProductEdits(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	p := Products
 	draft := p.New()
 	draft.Name = "Mug"
@@ -120,14 +120,6 @@ For a rename screen, accept only the name and update only that column. For a ful
 
 ## Try PostgreSQL {#postgresql}
 
-Start in the [PostgreSQL shop](/guides/migrations#postgresql) with `GRAIL_APP_TEST_URL` set. [testdb.Postgres](https://pkg.go.dev/github.com/mbriggs/grail/testdb#Postgres) creates a private database and drops it after the test. The test role needs `CREATEDB`.
+Run the same file in the [PostgreSQL shop](/guides/migrations#postgresql). Set `GRAIL_APP_TEST_URL` to a direct connection on a dedicated test server. The test role needs `CREATEDB`.
 
-1. Change `example.com/shop/db` to `example.com/pgshop/db`.
-2. Replace the whole import `_ "modernc.org/sqlite"` with `"os"`.
-3. Replace the line that calls `testdb.SQLite` with this one.
-
-```go
-db := testdb.Postgres(t, os.Getenv("GRAIL_APP_TEST_URL"), database.Migrations)
-```
-
-Run the same test from the PostgreSQL shop directory. Repeat the lost update and restore `Save`. Both engines preserve the count when you write just the name.
+Open `internal/testapp/database.go` in each shop. The SQLite version opens a temporary file. The PostgreSQL version calls [testdb.Postgres](https://pkg.go.dev/github.com/mbriggs/grail/testdb#Postgres) to create a database for this test. Both let the code under test commit changes. For a request test that can roll back instead, see [test isolation](/guides/testing#isolation).

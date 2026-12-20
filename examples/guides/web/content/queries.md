@@ -27,7 +27,7 @@ A label says **Jar**. There might be no jar in the catalog, or there might be tw
 
 If two columns identify a row, pass both to `Find`. See how the shop [counts the same product at two warehouses](/guides/composite-keys).
 
-Save this as `domain/lookup_test.go` in the SQLite shop. For [PostgreSQL](#postgresql), change the test setup first.
+Save this as `domain/lookup_test.go` in either shop. For [PostgreSQL](#postgresql), check the test role before running it.
 
 ```go
 package domain
@@ -37,15 +37,13 @@ import (
 	"errors"
 	"testing"
 
-	database "example.com/shop/db"
+	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/record/core"
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
 )
 
 func TestJarLabel(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	jars := Products.Where(Products.Name.Eq("Jar"))
 	if _, err := jars.Sole(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("empty catalog: %v", err)
@@ -138,14 +136,12 @@ import (
 	"slices"
 	"testing"
 
-	database "example.com/shop/db"
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
+	"example.com/shop/internal/testapp"
 )
 
 func TestLowStock(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	for _, in := range []ProductInput{
 		{Name: "Mug", InventoryCount: 3},
 		{Name: "Tray", InventoryCount: 5},
@@ -209,4 +205,4 @@ Inside a transaction, pass the transaction handle to every query that must see t
 
 ## Try PostgreSQL {#postgresql}
 
-In both test files, make the three [PostgreSQL setup changes](/guides/records#postgresql). In `domain/low.go`, replace the `github.com/mbriggs/grail/record/sqlite` import with `github.com/mbriggs/grail/record`. Change `sqlite.Relation` to `record.Relation` and `sqlite.DB` to `record.DB`. Keep `core.BatchOptions`. Run both tests again from the PostgreSQL shop.
+Both test files run unchanged in the [PostgreSQL shop](/guides/records#postgresql). The relation itself uses the database adapter. In `domain/low.go`, replace the `github.com/mbriggs/grail/record/sqlite` import with `github.com/mbriggs/grail/record`. Change `sqlite.Relation` to `record.Relation` and `sqlite.DB` to `record.DB`. Keep `core.BatchOptions`. Run both tests again from the PostgreSQL shop.

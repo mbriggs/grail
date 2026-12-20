@@ -22,15 +22,13 @@ import (
 	"errors"
 	"testing"
 
-	"example.com/shop/db"
+	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/job/sqlite"
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
 )
 
 func TestReviewRetry(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	if err := Restocks.Submit(ctx, db, Restock{ProductID: 7}); err != nil {
 		t.Fatal(err)
 	}
@@ -123,20 +121,18 @@ import (
 	"context"
 	"errors"
 	"net/mail"
-	"os"
 	"testing"
 
-	"example.com/pgshop/db"
+	"example.com/shop/internal/testapp"
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
-	"github.com/mbriggs/grail/testdb"
 )
 
 func TestRecoverDelivery(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.Postgres(t, os.Getenv("GRAIL_APP_TEST_URL"), database.Migrations)
+	db := testapp.Database(t)
 	const queue job.Queue[string] = "stock.alert"
 	if err := queue.Submit(ctx, db, "Enamel mug"); err != nil {
 		t.Fatal(err)

@@ -29,10 +29,8 @@ import (
 	"context"
 	"testing"
 
-	"example.com/shop/db"
+	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/record/sqlite"
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
 )
 
 func importProduct(ctx context.Context, db sqlite.DB, in ProductInput, count func()) error {
@@ -45,7 +43,7 @@ func importProduct(ctx context.Context, db sqlite.DB, in ProductInput, count fun
 }
 
 func TestImport(t *testing.T) {
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	ctx := t.Context()
 	imported := 0
 	batch := func(names ...string) error {
@@ -97,21 +95,15 @@ In the [PostgreSQL shop](/guides/migrations#postgresql), copy the test and repla
 ```go
 import (
 	"context"
-	"os"
 	"testing"
 
-	"example.com/pgshop/db"
+	"example.com/shop/internal/testapp"
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/testdb"
 )
 ```
 
-Change both `*sqlite.Tx` arguments to `pgx.Tx`. Change each remaining `sqlite.` prefix to `record.`. Replace the database setup with this call, using a dedicated test server where the test role may create databases. Run the same test command.
-
-```go
-db := testdb.Postgres(t, os.Getenv("GRAIL_APP_TEST_URL"), database.Migrations)
-```
+Change both `*sqlite.Tx` arguments to `pgx.Tx`. Change each remaining `sqlite.` prefix to `record.`. Keep `testapp.Database(t)` and run the same test command with [a role that can create databases](/guides/records#postgresql).
 
 ## Handle an uncertain outcome {#rollback}
 

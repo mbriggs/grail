@@ -23,10 +23,8 @@ import (
 	"testing"
 	"time"
 
-	"example.com/shop/db"
+	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/job/sqlite"
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
 )
 
 func TestOpeningCount(t *testing.T) {
@@ -43,7 +41,7 @@ func TestOpeningCount(t *testing.T) {
 	}
 
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	scheduler := sqlitejob.Scheduler{Static: []sqlitejob.Task{task}}
 	if err := scheduler.Sync(ctx, db); err != nil {
 		t.Fatal(err)
@@ -95,16 +93,14 @@ import (
 	"slices"
 	"testing"
 
-	"example.com/shop/db"
+	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
 )
 
 func TestPrinterOrder(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	const counts sqlitejob.Queue[string] = "stock.counts"
 	const labels sqlitejob.Queue[string] = "stock.labels"
 	submit := func(q sqlitejob.Queue[string], printer, page string) {

@@ -6,7 +6,7 @@ Let sellers upload a portrait, preview it and download the original. Two sellers
 
 When a seller visits `/portrait`, the server looks up the file using the account in the session.
 
-Start with the [authenticated SQLite shop](/guides/authentication#seller). For the PostgreSQL shop, substitute `example.com/pgshop` for `example.com/shop` in the imports and set `GRAIL_APP_TEST_URL` to your test database. Stop the server. Run these commands in the shop directory. Only the server should write to the private directory. Use a filesystem that supports hard links.
+Start with the [authenticated shop](/guides/authentication#seller). On PostgreSQL, set `GRAIL_APP_TEST_URL` to your test database. Stop the server. Run these commands in the shop directory. Only the server should write to the private directory. Use a filesystem that supports hard links.
 
 ```bash
 mkdir -m 700 private

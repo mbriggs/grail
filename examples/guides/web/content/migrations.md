@@ -227,10 +227,12 @@ can round a value as it stores it.
 
 ## Start on PostgreSQL {#postgresql}
 
-For a separate shop, use a local PostgreSQL role that can create databases and install matching client tools. From the Grail checkout, choose unused development and test database names.
+Use a local PostgreSQL role that can create databases and install matching client tools. Choose unused development and test database names. Run these commands from the Grail checkout.
+
+The PostgreSQL shop lives in `pgshop`. Both shops use the module name `example.com/shop` so you can copy tests between them. Keep the projects in separate directories and run commands inside the shop you want to use.
 
 ```bash
-go run ./cmd/grail new --module example.com/pgshop --source "$PWD" ../pgshop
+go run ./cmd/grail new --module example.com/shop --source "$PWD" ../pgshop
 cd ../pgshop
 export DATABASE_URL=postgres:///pgshop_development
 export GRAIL_APP_TEST_URL=postgres:///pgshop_test

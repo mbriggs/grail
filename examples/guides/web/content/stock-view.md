@@ -66,7 +66,7 @@ Find `available_items` in the catalog. Check its kind and the columns `id` and `
 
 ## Test the boundary {#test}
 
-In the SQLite shop, save this as `packing/stock_test.go`. The external test package deliberately knows about both sides. It uses the normal product operation to change stock, then asks packing what is available.
+In either shop, save this as `packing/stock_test.go`. The external test package deliberately knows about both sides. It uses the normal product operation to change stock, then asks packing what is available.
 
 ```go
 package packing_test
@@ -74,16 +74,14 @@ package packing_test
 import (
 	"testing"
 
-	database "example.com/shop/db"
+	"example.com/shop/internal/testapp"
 	"example.com/shop/domain"
 	"example.com/shop/packing"
-	"github.com/mbriggs/grail/testdb"
-	_ "modernc.org/sqlite"
 )
 
 func TestPackingList(t *testing.T) {
 	ctx := t.Context()
-	db := testdb.SQLite(t, database.Migrations)
+	db := testapp.Database(t)
 	input := domain.ProductInput{Name: "Tea", InventoryCount: 1}
 	tea, err := input.Save(ctx, db, 0)
 	if err != nil {
@@ -115,13 +113,7 @@ Try changing `input.InventoryCount = 0` to `input.InventoryCount = 1` and run th
 
 ## Try PostgreSQL {#postgresql}
 
-In the separate [PostgreSQL shop](/guides/migrations#postgresql), repeat the migration and configuration steps. Copy the test, change the three `example.com/shop` imports to `example.com/pgshop` and replace the SQLite driver import with `"os"`. Use this line to open a fresh database for the test.
-
-```go
-db := testdb.Postgres(t, os.Getenv("GRAIL_APP_TEST_URL"), database.Migrations)
-```
-
-Use a direct `GRAIL_APP_TEST_URL` on a dedicated test server where the test role can create databases. The helper connects there to create a private database and drops that copy after the test. Keep the scaffold's separate request test database in sync too.
+In the [PostgreSQL shop](/guides/migrations#postgresql), repeat the migration and configuration steps. Copy `packing/stock_test.go` unchanged. The packing test uses a [private database](/guides/records#postgresql). Prepare the existing test database too so the scaffold’s request tests see the same schema.
 
 ```bash
 DATABASE_URL="${GRAIL_APP_TEST_URL:?Set the test database URL}" bin/grail db:prepare
