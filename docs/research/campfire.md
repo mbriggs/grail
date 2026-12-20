@@ -564,19 +564,22 @@ saved two lines there and required regeneration. Keep one binding model.
 
 ## Verification across revisions
 
-At `af6c3fc6`, all 994 Rails cases in 146 files reconciled against the
-[case maps](../../examples/campfire/testdata). The [cutover](../archive/COVERAGE-HISTORY.md#campfire-case-inventory)
-preserved the PostgreSQL prototype’s useful regressions. Rails Campfire
-remains the behavioral reference. The independent change above exposed
-two guide gaps. Both documented profile test commands passed in place.
+At `8c926efc` the [inventory](../../examples/campfire/testdata/inventory.rb)
+loaded 994 cases from 146 test files in Rails Campfire `8a58768a38d3`.
+It checked the [case maps](../../examples/campfire/testdata) against the
+external run and confirmed that all 310 mapped Go tests passed. When
+we replayed the same results without the `TestBrowserComposer` pass,
+the inventory named the missing test. Rails Campfire defines the behavior.
+The [cutover](../archive/COVERAGE-HISTORY.md#campfire-case-inventory)
+preserved the PostgreSQL prototype’s useful regressions.
 
-Full verification passed 1,085 required tests. Maximum CRAP was 29.2
-across 4,845 functions with no exemptions. External verification passed
-1,140 required tests, including 310 Campfire checks and 71 Playwright
-cases. The run exercised Rails and all three Solid repositories. All 49
-fuzz targets passed. Formatting, Grail lint and golangci-lint passed.
-No example imported framework internals directly. Only documentation
-changed between the tested revision and this audit.
+The full run passed 1,198 required tests, formatting and both linters.
+Across 5,229 functions, the highest CRAP score was 15 with no exemptions.
+Eight `main` functions had zero coverage. The external run passed 1,253 required
+tests and exercised 72 Playwright checks, 158 Rails comparisons and all
+three Solid repositories. All 60 fuzz targets passed. The independent
+review above exposed two guide gaps. Both documented profile test
+commands passed in place.
 
 The [device checks](../roadmap.md#campfire-replacement) remain open.
 Simulated browser input cannot establish phone keyboard or native sharing

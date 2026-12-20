@@ -277,8 +277,8 @@ a framework source lookup. The warehouse guide separates application
 policy from shared job mechanics, following the Active Job guide and
 Solid Queue's recurring task implementation.
 
-The full run at b708bfd8 passed 1,197 required tests. At 82fb9964
-TestBrowserTutorial passed on fresh PostgreSQL and SQLite applications.
+TestBrowserTutorial passed on fresh PostgreSQL and SQLite applications
+both at 82fb9964 and in the [shared verification run](campfire.md#verification-across-revisions).
 All 21 measured Guides functions had coverage. The highest CRAP score
 was 14.7 against a ceiling of 15 with no exemptions. Adding a cookie
 only on revalidation of `syntax.js` failed TestPublishedPages.
