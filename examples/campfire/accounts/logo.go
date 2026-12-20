@@ -33,7 +33,8 @@ func LogoImage(ctx context.Context, db *sql.DB, small bool) ([]byte, error) {
 
 var ErrLogo = errors.New("Logo is too large or can't be read")
 
-// Publish both PNGs in one statement. Do all decoding before taking the writer lock.
+// SetLogo decodes the image before taking the writer lock and publishes both
+// PNGs in one statement.
 func SetLogo(ctx context.Context, db *sql.DB, actor int64, data []byte) error {
 	source, err := storage.DecodeImage(data)
 	if err != nil {

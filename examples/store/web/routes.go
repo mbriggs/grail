@@ -1,3 +1,4 @@
+// Package web routes Store requests to the catalog and subscription controllers.
 package web
 
 import (

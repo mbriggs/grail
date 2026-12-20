@@ -12,8 +12,9 @@ import (
 
 const NoLayout = "-"
 
-// Empty choices inherit. A named choice must exist. Only a missing
-// conventional layout allows us to try the next controller.
+// ControllerLayout inherits empty choices and requires named layouts to
+// exist. Only a missing conventional layout allows a search on the next
+// controller.
 func ControllerLayout[C, Base any](lookup func(string) error, defaultName, override string) (string, error) {
 	chain, err := ControllerChain(reflect.TypeFor[C](), reflect.TypeFor[Base]())
 	if err != nil {

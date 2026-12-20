@@ -13,8 +13,9 @@ import (
 
 const presenceLifetime = time.Minute
 
-// Each subscription owns its row. A late close cannot disconnect another
-// tab, and a removed membership cannot be renewed after the user rejoins.
+// Enter gives each subscription its own presence row. A late close cannot
+// disconnect another tab, and a removed membership cannot be renewed after
+// the user rejoins.
 func Enter(ctx context.Context, db *sql.DB, token string, room int64) (Visit, error) {
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (Visit, error) {
 		now := time.Now()
@@ -55,8 +56,8 @@ func (v Visit) Present(ctx context.Context, db *sql.DB) error {
 	})
 }
 
-// Heartbeats extend presence without acknowledging unread messages.
-// An absent tab must explicitly return before it can renew.
+// Refresh extends presence without acknowledging unread messages. An absent
+// tab must explicitly return before it can renew.
 func (v Visit) Refresh(ctx context.Context, db *sql.DB) error {
 	return v.renew(ctx, db, false)
 }

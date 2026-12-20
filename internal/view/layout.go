@@ -2,8 +2,8 @@ package view
 
 import "path"
 
-// Resolve the wrapper alongside its page on every reload. Candidate names
-// are logical paths. A failed read must reach the selection policy.
+// Page resolves its layout on every reload. Candidate names are logical
+// paths. Read failures reach the selection policy.
 type Page struct {
 	entryBinding
 	selectName func(func(string) error) (string, error)

@@ -12,7 +12,8 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-// The route supplies the room type. A form cannot promote a direct room.
+// RoomFormsController takes the room type from the route. A form cannot
+// promote a direct room.
 type RoomFormsController struct {
 	Kind string
 	BaseController

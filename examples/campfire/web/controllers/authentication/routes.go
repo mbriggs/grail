@@ -1,3 +1,4 @@
+// Package authentication handles Campfire sign-in, account registration and password recovery.
 package authentication
 
 import (

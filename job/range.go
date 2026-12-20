@@ -23,8 +23,8 @@ type rangeArgument struct {
 	ExcludeEnd *bool          `json:"exclude_end"`
 }
 
-// Distinguish a missing endpoint from an explicitly unbounded endpoint.
-// A malformed payload must not silently widen a worker's query.
+// UnmarshalJSON distinguishes a missing endpoint from an explicitly unbounded
+// one so a malformed payload cannot silently widen a query.
 func (r *Range[T]) UnmarshalJSON(data []byte) error {
 	var wire rangeArgument
 	if err := json.Unmarshal(data, &wire, wirejson.Stored()); err != nil {

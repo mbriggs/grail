@@ -300,7 +300,8 @@ func Name[T any](field Target[T]) string { return field.target(nil) }
 // Name returns the database column name.
 func (col Column[T, V]) Name() string { return string(col) }
 
-// With a *Row tag, FieldName and FieldType satisfy model.TypedField[Row, V].
+// FieldName and FieldType implement model.TypedField[Row, V] when the row tag
+// is *Row.
 func (col Column[T, V]) FieldName(T) string { return string(col) }
 func (Column[T, V]) FieldType(V)            {}
 

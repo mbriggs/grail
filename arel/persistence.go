@@ -73,8 +73,9 @@ func (q Select[T]) FilteredUpdateFor(schema, table string, fields ...Assignment[
 	return Mutation[T]{core: core}, err
 }
 
-// Filtered writes accept only a table and WHERE. Dropping a join or limit
-// could widen a write. Use an explicit mutation for more complex shapes.
+// FilteredUpdate accepts only a table and a WHERE clause. Dropping a join or
+// limit could widen the write. Use an explicit mutation for more complex
+// queries.
 func (q Select[T]) FilteredUpdate(fields ...Assignment[T]) (Mutation[T], error) {
 	core, err := q.core.filteredUpdate(unwrapAssigns(fields))
 	return Mutation[T]{core: core}, err

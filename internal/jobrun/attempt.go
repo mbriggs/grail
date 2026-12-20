@@ -27,8 +27,9 @@ func AttemptContext(ctx context.Context, queue string, id int64, attempt int, re
 	return report.WithFields(report.Scope(ctx), fields)
 }
 
-// An attempt owns its reporting policy, including intentionally quiet
-// retries. The worker still calls OnError for every failure.
+// AttemptError carries the reporting decision for an attempt, including
+// intentionally quiet retries. The worker still calls OnError for every
+// failure.
 type AttemptError struct {
 	error
 	Recorded bool

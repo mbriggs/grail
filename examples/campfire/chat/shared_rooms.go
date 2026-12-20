@@ -93,7 +93,8 @@ type Ping struct {
 
 func (p Ping) FirstName() string { return accounts.FirstName(p.Name) }
 
-// A new direct must not appear alongside a suggestion for the same person.
+// SidebarFor reads one snapshot so a new direct room cannot appear alongside
+// a suggestion for the same person.
 func SidebarFor(ctx context.Context, db *sql.DB, viewer int64) (Sidebar, error) {
 	return sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (Sidebar, error) {
 		rooms, err := Directory(ctx, reader, viewer)

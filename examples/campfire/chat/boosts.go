@@ -27,8 +27,8 @@ func (r *Reaction) setText(text string) {
 	r.Body.HTML = template.HTML(template.HTMLEscapeString(text))
 }
 
-// Boosts have shallow URLs. Resolve the room through the viewer's membership
-// again inside each write transaction.
+// BoostTarget identifies a boost from its shallow URL. Each write transaction
+// resolves the room through the viewer's current membership.
 type BoostTarget struct {
 	bot               *BotMessage
 	MessageID, Viewer int64

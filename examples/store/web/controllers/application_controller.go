@@ -1,3 +1,4 @@
+// Package controllers handles Store product edits and notification subscriptions.
 package controllers
 
 import (

@@ -15,7 +15,8 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-// Reserve space for multipart framing. Only browser uploads carry a caption.
+// MessageFormLimit reserves space for multipart framing. Only browser uploads
+// carry a caption.
 func MessageFormLimit(limit chat.AttachmentLimit, caption int64) int64 {
 	if limit == 0 {
 		return math.MaxInt64

@@ -11,8 +11,8 @@ import (
 	"unicode/utf8"
 )
 
-// A nil field leaves that setting alone, including when another
-// administrator changed it since the form was rendered.
+// Settings describes an account edit. Nil fields keep their current values,
+// including changes another administrator made since the form was rendered.
 type Settings struct {
 	VoiceNotesEnabled    *bool   `db:"voice_notes_enabled"`
 	RestrictEmoji        *bool   `db:"restrict_custom_emoji_to_administrators"`
@@ -23,7 +23,8 @@ type Settings struct {
 
 var ErrAccountName = errors.New("Enter a single-line account name of up to 200 bytes.")
 
-// The account name also appears in verification email subjects.
+// UpdateSettings validates the account name before saving it. The name also
+// appears in verification email subjects.
 func UpdateSettings(ctx context.Context, db *sql.DB, user int64, edit Settings) error {
 	if edit.Name != nil {
 		name := *edit.Name

@@ -1,3 +1,4 @@
+// Package messages handles room messages, attachments, link previews and boosts.
 package messages
 
 import (

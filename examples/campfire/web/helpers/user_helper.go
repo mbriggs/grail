@@ -83,7 +83,8 @@ func (UserHelper) JoinCodePath() string     { return "/" + paths.JoinCode }
 func (UserHelper) ProfilePath() string      { return paths.ProfilePath }
 func (UserHelper) UserPath(id int64) string { return web.Paths(paths.UsersPath).Show(id) }
 
-// A question mark in an address must not start a mail header list.
+// MailTo escapes the address so a question mark cannot start a mail header
+// list.
 func (UserHelper) MailTo(address string) string {
 	return "mailto:" + url.PathEscape(address)
 }

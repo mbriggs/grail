@@ -5,8 +5,8 @@ import (
 	"log/slog"
 )
 
-// A broken notification hook must not take down the heartbeat goroutine or
-// prevent cleanup of a process that the supervisor needs to replace.
+// ErrorHandler isolates notification failures so a broken hook cannot stop
+// heartbeats or prevent the supervisor from replacing a process.
 func ErrorHandler(service string, handle func(error)) func(error) {
 	if handle == nil {
 		return func(err error) { slog.Error("job "+service, "error_type", fmt.Sprintf("%T", err)) }

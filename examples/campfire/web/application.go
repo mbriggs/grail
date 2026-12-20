@@ -1,3 +1,4 @@
+// Package web serves Campfire pages, forms and live room updates.
 package web
 
 import (

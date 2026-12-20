@@ -13,8 +13,9 @@ import (
 	"github.com/mbriggs/grail/richtext"
 )
 
-// Once replaces each non-word character with a space, including punctuation
-// between words. Keep the spelling and spacing for recent searches.
+// SearchQuery follows Once by replacing each non-word character with a space,
+// including punctuation between words. It preserves spelling and spacing for
+// recent searches.
 func SearchQuery(raw string) string {
 	return strings.Map(func(r rune) rune {
 		if unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsNumber(r) || unicode.Is(unicode.Pc, r) {

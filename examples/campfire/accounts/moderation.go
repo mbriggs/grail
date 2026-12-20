@@ -15,7 +15,8 @@ import (
 type deviceKey struct{}
 type device struct{ address, agent string }
 
-// Retain only public addresses. Private networks can share an address.
+// WithDevice records the user agent and a public address. Private addresses
+// may be shared across networks.
 func WithDevice(ctx context.Context, address, agent string) context.Context {
 	d := device{address: publicAddress(address), agent: strings.ToValidUTF8(strings.ReplaceAll(agent, "\x00", ""), "")}
 	return context.WithValue(ctx, deviceKey{}, d)
@@ -92,8 +93,8 @@ func banSessions(ctx context.Context, tx *sqlite.Tx, user int64) error {
 	return banAddresses(ctx, tx, user, addresses)
 }
 
-// Check privileges inside the same transaction as the change. Concurrent
-// demotions must leave at least one active administrator.
+// Administer checks privileges in the same transaction as the change.
+// Concurrent demotions must leave at least one active administrator.
 func Administer(ctx context.Context, db *sql.DB, actor int64, change func(*sqlite.Tx) error) error {
 	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		admins := activePeople().Where(Users.Role.Eq("administrator"))

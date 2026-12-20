@@ -11,7 +11,7 @@ type Queryer interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
 }
 
-// Use the native single-row path when available. A managed savepoint
+// Scan uses the native single-row path when available. A managed savepoint
 // checks its lifetime in QueryContext before consulting the parent.
 func Scan(ctx context.Context, db Queryer, query string, args []any, dest ...any) error {
 	if native, ok := db.(interface {

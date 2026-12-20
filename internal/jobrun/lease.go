@@ -20,8 +20,8 @@ func Interrupted(ctx context.Context, err error) bool {
 	return errtree.Exact(context.Cause(ctx), ErrGraceExpired) && errtree.Only(err, context.Canceled)
 }
 
-// Cancellation asks the handler to unwind. Keep renewing until it actually
-// returns, even if the worker's grace period has already elapsed.
+// Guard renews the lease until the handler returns. Cancellation asks the
+// handler to unwind, even if the worker's grace period has elapsed.
 func Guard(ctx context.Context, polled time.Time, renew func(context.Context) error, run func(context.Context)) error {
 	if time.Since(polled) >= Lease {
 		return ErrClaimLost

@@ -1,3 +1,4 @@
+// Package boot opens the Campfire database and loads application keys.
 package boot
 
 import (

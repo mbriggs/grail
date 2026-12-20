@@ -38,8 +38,8 @@ func DestroyRoom(ctx context.Context, db *sql.DB, user, id int64, namespace stri
 	})
 }
 
-// Release the writer between messages. A retry after interruption resumes
-// from the remaining rows, including after a lost acknowledgement.
+// RoomCleanup releases the writer between messages. A retry resumes from the
+// remaining rows, including after a lost acknowledgement.
 func RoomCleanup(db *sql.DB) job.Poll {
 	// A Discord import can restore membership while the job waits or
 	// between commits. Check inside each DELETE, including the cascade.

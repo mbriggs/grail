@@ -33,8 +33,8 @@ func RoomPath(id int64, err error) (string, error) {
 	return paths.Room(id), nil
 }
 
-// A domain permission check can fail even after a controller filter passes.
-// Preserve other failures, including a failed rollback alongside a denial.
+// PermissionResult handles a domain denial even after a controller filter
+// passes. It preserves other errors, including rollback failures.
 func PermissionResult(response web.Response, err error) (web.Response, error) {
 	if errors.Is(err, accounts.ErrForbidden) {
 		return web.Head(http.StatusForbidden), nil

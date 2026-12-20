@@ -1,3 +1,4 @@
+// Package rooms handles room settings, access and membership.
 package rooms
 
 import (

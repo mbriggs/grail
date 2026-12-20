@@ -2,8 +2,8 @@ package record
 
 import "github.com/mbriggs/grail/arel"
 
-// Record APIs name the value type. The underlying arel row tag is *T.
-// No row pointer is required to compose or execute a query.
+// Column names the value type T in record APIs. The underlying arel row tag
+// is *T. Queries can be composed and executed without a row pointer.
 type Column[T, V any] = arel.Column[*T, V]
 type Ordered[T, V any] = arel.Ordered[*T, V]
 type Predicate[T any] = arel.Predicate[*T]

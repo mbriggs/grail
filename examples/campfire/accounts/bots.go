@@ -14,7 +14,8 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
-// A nil name preserves the current name on update. A missing webhook clears it.
+// BotEdit preserves the current name when Name is nil. An empty WebhookURL
+// clears the webhook.
 type BotEdit struct {
 	Name       *string `db:"name"`
 	WebhookURL string  `db:"webhook_url"`
