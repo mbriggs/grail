@@ -273,6 +273,63 @@ func TestServerQueryRefresh(t *testing.T) {
 	}
 }
 
+func TestServerQueryStructRefresh(t *testing.T) {
+	app, write, read := queryApp(t)
+	app.env = map[string]string{"GRAIL_SQLITE_PATH": "shop.db", "GRAIL_ENV": "development"}
+	db, err := sql.Open("sqlite", app.path("shop.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(t.Context(), "CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT, unit TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	write(`-- name: editItem :one
+-- params: edit Input, id int64
+-- into: Summary
+UPDATE items SET name=:name, unit=:unit WHERE id=:id RETURNING name,unit;`)
+	edit := func(types string) {
+		t.Helper()
+		if err := os.WriteFile(app.path("store/edit.go"), []byte("package store\n"+types), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const input = "type Input struct { A string `db:\"name\"`; B string `db:\"unit\"` }\n"
+	const result = "type Summary struct { Name, Unit string }\n"
+	edit(input + result)
+	refresh := func() error { return app.refreshQueries(t.Context()) }
+	if err := refresh(); err != nil {
+		t.Fatal(err)
+	}
+	initial := read()
+	app.env["GRAIL_SQLITE_PATH"] = "unavailable.db"
+	edit(strings.Replace(input, `db:"name"`, `db:"name" form:"display"`, 1) + result + "func unrelated() {}\n")
+	if err := refresh(); err != nil || read() != initial {
+		t.Fatalf("unrelated edit refreshed SQL: %v", err)
+	}
+	app.env["GRAIL_SQLITE_PATH"] = "shop.db"
+	edit(result)
+	if err := refresh(); err == nil || !strings.Contains(err.Error(), "Input") || read() != initial {
+		t.Fatalf("accepted deletion of a bound type: %v", err)
+	}
+	const swapped = "type Input struct { A string `db:\"unit\"`; B string `db:\"name\"` }\n"
+	edit(swapped + result)
+	if err := refresh(); err != nil || !strings.Contains(read(), `sql.Named("name", edit.B)`) {
+		t.Fatalf("missed a tag-only edit: %v", err)
+	}
+	old := read()
+	edit(swapped + "type Summary struct { Name string }\n")
+	if err := refresh(); err == nil || !strings.Contains(err.Error(), "unit") || read() != old {
+		t.Fatalf("lost the working scanner: %v", err)
+	}
+	edit(swapped + "type Summary struct { Name string; Pack string `db:\"unit\"` }\n")
+	if err := refresh(); err != nil || !strings.Contains(read(), "&result.Pack") {
+		t.Fatalf("missed repaired scanner: %v", err)
+	}
+}
+
 func TestQueryResultStructs(t *testing.T) {
 	app, write, read := queryApp(t)
 	path := app.path("shop.db")

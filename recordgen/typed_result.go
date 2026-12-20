@@ -34,38 +34,66 @@ func (g *generator) queryModel(file QueryFile, name string) (queryModel, error) 
 	if model, ok := g.models[name]; ok {
 		return model, nil
 	}
-	if file.Dir == "" {
+	if g.localTypes == nil && file.Dir != "" {
+		types, err := readQueryTypes(file.Dir)
+		if err != nil {
+			return queryModel{}, err
+		}
+		g.localTypes = types
+	}
+	spec := g.localTypes[name]
+	if spec == nil {
 		return queryModel{}, fmt.Errorf("unknown query struct %s", name)
 	}
-	files, err := os.ReadDir(file.Dir)
+	st, ok := spec.Type.(*ast.StructType)
+	if !ok || spec.TypeParams != nil {
+		return queryModel{}, fmt.Errorf("%s must be a concrete struct", name)
+	}
+	model, err := resultStruct(st)
 	if err != nil {
 		return queryModel{}, err
 	}
+	g.models[name] = model
+	return model, nil
+}
+
+// Read each source file once, even if several queries use the same types.
+type queryTypes map[string]*ast.TypeSpec
+
+func readQueryTypes(dir string) (queryTypes, error) {
+	files, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	types := queryTypes{}
 	for _, entry := range files {
 		path := entry.Name()
 		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, ".gen.go") {
 			continue
 		}
-		match, err := build.Default.MatchFile(file.Dir, path)
+		match, err := build.Default.MatchFile(dir, path)
 		if err != nil {
-			return queryModel{}, err
+			return nil, err
 		}
 		if !match {
 			continue
 		}
-		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(file.Dir, path), nil, parser.SkipObjectResolution)
+		f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(dir, path), nil, parser.SkipObjectResolution)
 		if err != nil {
-			return queryModel{}, err
+			return nil, err
 		}
-		if spec := findResultType(f, name); spec != nil {
-			m, err := concreteResult(spec, name)
-			if err == nil {
-				g.models[name] = m
+		for _, decl := range f.Decls {
+			group, ok := decl.(*ast.GenDecl)
+			if !ok || group.Tok != token.TYPE {
+				continue
 			}
-			return m, err
+			for _, spec := range group.Specs {
+				t := spec.(*ast.TypeSpec)
+				types[t.Name.Name] = t
+			}
 		}
 	}
-	return queryModel{}, fmt.Errorf("unknown query struct %s", name)
+	return types, nil
 }
 
 func resultStruct(st *ast.StructType) (queryModel, error) {
@@ -129,29 +157,4 @@ func (g *generator) into(target Target, file QueryFile, q *namedQuery, columns [
 		return fmt.Errorf("missing %s.%s", q.into, f.Name)
 	}
 	return g.emitQuery(target, q)
-}
-
-func findResultType(f *ast.File, name string) *ast.TypeSpec {
-	for _, decl := range f.Decls {
-		group, ok := decl.(*ast.GenDecl)
-		if !ok || group.Tok != token.TYPE {
-			continue
-		}
-		for _, spec := range group.Specs {
-			t := spec.(*ast.TypeSpec)
-			if t.Name.Name != name {
-				continue
-			}
-			return t
-		}
-	}
-	return nil
-}
-
-func concreteResult(spec *ast.TypeSpec, name string) (queryModel, error) {
-	st, ok := spec.Type.(*ast.StructType)
-	if !ok || spec.TypeParams != nil {
-		return queryModel{}, fmt.Errorf("%s must be a concrete struct", name)
-	}
-	return resultStruct(st)
 }

@@ -7,10 +7,10 @@ as open. A passing generator test alone cannot establish developer productivity.
 | Goal | Evidence so far | Remaining check |
 | --- | --- | --- |
 | 40-table warm edit and test below 2 s and 500 MB | [Five production edits per engine](query-builds.md#production-compact-records) with compact records in a separate package passed on PostgreSQL (1.229 s median, 373 MB peak) and SQLite (1.141 s, 331 MB). Each edit tests all 40 tables against the database. | Recompiling generated records in the edited package remains expensive. Campfire chat compiled in 2.166 s at 805 MB. Keep cold builds and same-package edits separate. |
-| Automatic reload | Go rebuilds, query refresh and development view snapshots retain the last good app on invalid edits. | Both fresh shops served the last good page during broken template, SQL and Go edits. HTTP checks then saw all three repairs, including a SQL-only save. Startup failures are separate. Windows cross-compiles, but process termination and restart need a Windows runtime test. |
+| Automatic reload | Go rebuilds, query refresh and development view snapshots retain the last good app on invalid edits. SQL regeneration also checks referenced Go fields, including a swap of two same-type `db` tags. | Both fresh shops served the last good page during broken template, SQL and Go edits. HTTP checks then saw all three repairs, including a SQL-only save. Startup failures are separate. Windows cross-compiles, but process termination and restart need a Windows runtime test. |
 | Add a column in at most three files, controller under 75 lines | Sixteen formatted controllers across both engines measured 56 lines for basic CRUD, 58 with locking, 66–68 with one reference and 71–72 with three parents in separate packages. Adding stock required the migration, domain input and detail page. | Both shops passed request tests after the migration. The count covers scalar columns and controllers with up to three references. Each additional parent package requires an import and a check. |
 | Nested location form under 60 lines | The dynamic pack and barcode form takes 59 nonblank Go lines including validation and parent wiring. Both database adapters enforce owner and version on Sync. | Browser edits and three Rails comparisons passed. The fixed warehouse slots have separate concurrency rules. |
-| No unchecked application SQL in Campfire | 119 checked statements across accounts (40), chat (68), demo (7) and database maintenance (4). All four views have SQL callers. | Retain the migration replay in `db/counts.go` and check for new inline SQL on every change. |
+| No unchecked application SQL in Campfire | 119 checked statements across accounts (40), chat (68), demo (7) and database maintenance (4). All four views have SQL callers. Settings use a named struct plus a separate user ID. | The race suite passed for compact records. Browser tests for the subsequent settings change passed in Chromium. Keep checking for new inline SQL. |
 | No defensive controller guards | 26 matches removed. Stockroom and Campfire fault injection still distinguish failed cleanup from a normal rejection. | Keep scanning generated controllers and applications. |
 | Consistent adapters, transactions, logging and JSON | Both transaction adapters expose the same rollback error. SQLite scaffolds use sqlite.ErrStale. No handwritten production Go files in Campfire or the SQLite example import record/core. Generated apps and Stockroom use web.App for browser requests. JSON v2 adoption landed in 0e674a8e. | Verify driver isolation and serialization, logging and transaction contracts across packages. |
 | Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. Measure remaining attachment and job glue. |
@@ -47,8 +47,9 @@ The SQLite [shelf exercise](../../examples/guides/web/content/migrations.md)
 also covers assigning and clearing a nullable field in a browser.
 
 Run from the repository root with a disposable PostgreSQL test database
-configured in `GRAIL_TEST_URL`. Run compiler measurements separately on
-an idle machine.
+configured in `GRAIL_TEST_URL`. For browser tests set `GRAIL_PLAYWRIGHT`
+to the installed Playwright package path and `GRAIL_BROWSER_CHANNEL` to
+`chromium`. Run compiler measurements separately on an idle machine.
 
 ```sh
 go test -tags=editloop -p 1 -count=1 -timeout 12m ./cmd/grail -run '^TestShopEditLoop$' -v
@@ -64,6 +65,8 @@ go test -p 1 ./examples/sqlite -run 'Test(BrowserLocations|RailsLocations|RailsI
 go test -p 1 ./cmd/grail -run 'Test(DevelopmentReload|ServerQueryRefresh|SQLiteQueryGeneration|PostgresQueryGeneration|Scaffold)$'
 go test -p 1 ./mailbox ./mailer -run '^(Test(MIME.*|Ticket.*|SQLiteTicketThread|Inline.*)|Fuzz(IncomingMIME|Attachment))$'
 go test -p 1 ./recordgen -run 'Test(SQLite|Postgres)TypedQueries$'
+go test -p 1 ./cmd/grail -run '^Test(ServerQueryStructRefresh|QueryInputStructs)$'
+go test -p 1 ./examples/campfire/web -run '^Test(AccountSwitches|BrowserAccountSettings|BrowserVerificationRetry)$'
 go test -p 1 ./examples/campfire/chat -run 'Test(ImportTakeover|MediaJobRecovery)$'
 go test -p 1 ./examples/store -run 'Test(UnsubscribeErrorReporting|RestockTrace)$'
 go test -p 1 ./examples/store/web ./examples/campfire/web ./record/sqlite -run 'Test(ProductRollbackFailure|MessageEditRollback|FailedSavepointCleanup)$'

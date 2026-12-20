@@ -102,6 +102,7 @@ const (
 type generator struct {
 	compact      bool
 	models       map[string]queryModel
+	localTypes   queryTypes
 	helpers      map[string]string
 	backend      backend
 	body         strings.Builder
@@ -333,7 +334,7 @@ func (g *generator) writeRecords(tables []schema.Table, overloads map[string]int
 }
 func (g *generator) formatSource(target Target, pkg string, file QueryFile) ([]byte, error) {
 	var src strings.Builder
-	src.WriteString(Header + queryStamp([]byte(file.Text)) + "package " + pkg + "\n\n")
+	src.WriteString(Header + queryStamp([]byte(file.Text)) + g.structStamp() + "package " + pkg + "\n\n")
 	if len(g.imports) > 0 {
 		src.WriteString("import (\n")
 		for _, path := range slices.Sorted(maps.Keys(g.imports)) {

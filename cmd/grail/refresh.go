@@ -72,7 +72,12 @@ func (c cli) staleQueries() (string, error) {
 		if err != nil && !os.IsNotExist(err) {
 			return "", err
 		}
-		if recordgen.QueriesCurrent(generated, src) {
+		file := recordgen.QueryFile{Dir: c.path(filepath.Dir(p.Output)), Text: string(src)}
+		current, err := file.Current(generated)
+		if err != nil {
+			return "", fmt.Errorf("check %s: %w", path, err)
+		}
+		if current {
 			continue
 		}
 		return path, nil

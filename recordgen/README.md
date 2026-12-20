@@ -14,8 +14,10 @@ Put `queries.sql` beside the configured records output, then run
 each statement and emits functions in the same Go file as the records.
 Commit the SQL and the generated file. Run `bin/grail db:generate --check`
 in CI to prepare the SQL again and detect stale output, including queries
-you removed. In development, `bin/grail server` regenerates changed SQL
-before compiling. Schema changes still need migration and regeneration.
+you removed. In development, `bin/grail server` regenerates queries when
+the SQL or a bound Go struct's fields, types or `db` tags change. Editing
+an unrelated method needs no database connection. Schema changes still
+need migration and regeneration.
 
 For example, [Campfire](../examples/campfire/chat/queries.sql) uses SQLite
 to read a page for search indexing.

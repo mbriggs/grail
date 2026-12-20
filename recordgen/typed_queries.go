@@ -6,7 +6,9 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"go/token"
+	"maps"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -16,6 +18,7 @@ import (
 )
 
 const stampPrefix = "// queries.sql sha256: "
+const structPrefix = "// query structs sha256: "
 
 func queryStamp(src []byte) string {
 	if len(src) == 0 {
@@ -30,6 +33,49 @@ func QueriesCurrent(generated, src []byte) bool {
 		return !bytes.HasPrefix(generated, []byte(Header+stampPrefix))
 	}
 	return bytes.HasPrefix(generated, []byte(Header+queryStamp(src)))
+}
+
+// Record only the fields used by SQL. A method edit or an unrelated form
+// tag should not make the development server reconnect to the database.
+func (g *generator) structStamp() string {
+	var names []string
+	var fields strings.Builder
+	for _, name := range slices.Sorted(maps.Keys(g.models)) {
+		if g.localTypes[name] == nil {
+			continue
+		}
+		names = append(names, name)
+		model := g.models[name]
+		for _, key := range slices.Sorted(maps.Keys(model.fields)) {
+			field := model.fields[key]
+			fmt.Fprintf(&fields, "%s %s %q %q\n", name, field.Name, field.bind, field.Type)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("%s%x %s\n", structPrefix, sha256.Sum256([]byte(fields.String())), strings.Join(names, " "))
+}
+
+// Current checks SQL and its local Go structs without preparing any queries.
+// Schema changes still require generation against the migrated database.
+func (file QueryFile) Current(generated []byte) (bool, error) {
+	if !QueriesCurrent(generated, []byte(file.Text)) {
+		return false, nil
+	}
+	lines := bytes.SplitN(generated, []byte("\n"), 4)
+	if len(lines) < 3 || !bytes.HasPrefix(lines[2], []byte(structPrefix)) {
+		return true, nil
+	}
+	line := string(lines[2])
+	_, names, _ := strings.Cut(strings.TrimPrefix(line, structPrefix), " ")
+	g := generator{models: make(map[string]queryModel)}
+	for name := range strings.FieldsSeq(names) {
+		if _, err := g.queryModel(file, name); err != nil {
+			return false, err
+		}
+	}
+	return line+"\n" == g.structStamp(), nil
 }
 
 // QueryFile contains annotated SQL and a prepare-only description callback.
