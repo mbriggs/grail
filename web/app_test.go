@@ -25,7 +25,14 @@ func TestApp(t *testing.T) {
 		host, method string
 		status       int
 	}{
-		{"SHOP.example", "GET", 204}, {"[::1]:4000", "GET", 204}, {"shop.example", "POST", 403}, {"changed.example", "GET", 403}, {"shop.example:4000", "GET", 403}, {"shop.example.evil", "GET", 403},
+		{"SHOP.example", "GET", 204},
+		{"[::1]:4000", "GET", 204},
+		{"shop.example", "POST", 403},
+		{"changed.example", "GET", 403},
+		{"shop.example:4000", "GET", 204},
+		{"[::1]:4001", "GET", 403},
+		{"shop.example:bad", "GET", 403},
+		{"shop.example.evil", "GET", 403},
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), tc.method, "/", nil)
 		r.Host = tc.host

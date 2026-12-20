@@ -21,7 +21,7 @@ return web.App{
 ```
 
 An empty host list leaves filtering to the front end. When configured,
-each host must match the request authority including an explicit port.
+each host must match exactly. An entry with a port accepts only that port.
 Only configure trusted proxies once. The generated `ServerHandler` already
 calls `TrustProxies` for the deployment. Leave Scripts nil to set your own
 policy. Check the returned error before serving. Pass the assembled
