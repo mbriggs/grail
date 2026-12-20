@@ -17,7 +17,7 @@ the API page does not count as a guide.
 | Send and receive mail | mailer, mailer/preview, mailer/deliveries, mailbox | Preview both parts on both engines. On SQLite route, bounce, capture, deduplicate and purge a receipt. Rollback and retry PostgreSQL capture. TestSMTP covers refusal and uncertain delivery with a local peer. |
 | Schedule a restock | job, job/sqlite, calendar | Check sale rollback and delivery. Compare a Toronto reminder with elapsed time, round-trip its zone and measure the 169-hour trading week. Retry a SQLite job and reject a stale discard. Check batch priority, a scheduled review and PostgreSQL failure recovery. TestConcurrencyAdmission and TestWorkerShutdown cover admission and drain. |
 | Handle customer content | storage, storage/media, richtext | Test private portraits on both engines. Verify PNG previews and original bytes in Chromium. Repair a missing preview and retry a mirror copy. Check signed mentions, search text and withdrawn visibility. Check 206 and 416 ranges, a rejected replacement, offline reservation cleanup and a generated MP4 with a PNG poster. |
-| Refresh a busy catalog | cache | Verify quote hits and revision changes on both engines. Verify fragment invalidation. Verify counters, sharding, encryption and an unavailable shard. Cache tests cover lease coordination, expiry and capacity separately in TestFetchLeaseEvents, TestCacheLifetime and TestCapacityVictims. |
+| Refresh a busy catalog | cache, cache/memory | Verify quote hits and revision changes on both engines. Verify fragment invalidation. Verify counters, sharding, encryption and an unavailable shard. Cache tests cover lease coordination, expiry and capacity separately in TestFetchLeaseEvents, TestCacheLifetime and TestCapacityVictims. |
 | Deliver live updates | cable, actioncable, webpush, publichttp | SQLite sales publish in the write transaction. The packing desk checks rollback, reconnect and a trimmed position. Check a sale and two-tab logout with native WebSocket and Rails clients. Exercise expiry against a replacement subscription and bound a supplier download offline. |
 | Run and upgrade the service | testdb, report, CLI | Test with isolated databases, verify request IDs and route patterns on failures, check trusted proxy responses and compiled web and worker configuration on both engines, restore SQLite and PostgreSQL stock (verified) and check module resolution, migrations, regeneration and tests on both engines. TestReleasedShop changes versions with queued work on a local module proxy. |
 
@@ -291,23 +291,33 @@ a framework source lookup. The warehouse guide separates application
 policy from shared job mechanics, following the Active Job guide and
 Solid Queue's recurring task implementation.
 
-TestBrowserTutorial passed on fresh PostgreSQL and SQLite applications
-both at 82fb9964 and in the [shared verification run](campfire.md#verification-across-revisions).
-All 21 measured Guides functions had coverage. The highest CRAP score
-was 14.7 against a ceiling of 15 with no exemptions. Adding a cookie
-only on revalidation of `syntax.js` failed TestPublishedPages.
+TestBrowserTutorial passed at `b469281c` with a SQLite blog and
+PostgreSQL and SQLite shops and depots. At the earlier
+[shared verification run](campfire.md#verification-across-revisions),
+all 21 measured Guides functions had coverage. The highest CRAP score
+was 14.7 against a ceiling of 15. Adding a cookie only on revalidation
+of `syntax.js` failed TestPublishedPages.
 
 Chromium, WebKit and Firefox checked 50 pages, including themes with
 scripts disabled. Chromium ran axe-core in light desktop and dark mobile
 layouts. At 125% text size, a 761-pixel window exposed a navigation
-overflow. The regression checks the header bounds. Font metrics vary
-by platform. Keyboard copies matched all 198 original code blocks.
+overflow. The regression checks the header bounds. At 360 pixels,
+allowing breaks after directory separators kept `products_controller.go`
+on one line. Removing the breaks split it in two. The reading check
+compares inline and fenced code with the original HTML. Chromium also
+copied all 201 blocks by keyboard.
 
 Chromium's accessibility tree repeated 199 section titles because each
 heading contained a second label for its link. Like Rails Guides, Grail
-now links the title itself. All 219 current article headings had the
+now links the title itself. All 220 article headings had the
 expected accessible name and fragment. Bookmarks work without JavaScript. Manual
 screen reader and hosted checks remain open.
+
+An independent blog reader found the routing chapter 21st for `web`
+and no match for `webtest.Session`. Search now indexes rendered text
+and public package ownership. The reader reached the correct section
+for all six queries on retry and ran the guest test verbatim. The
+browser check also covers the plural `request tests`.
 
 ## First application and request tests
 

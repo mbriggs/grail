@@ -40,8 +40,9 @@ GRAIL_BROWSER_ENGINE=webkit go test -count=1 -v ./web -run '^TestBrowserReading$
 Each run serves the embedded site on a temporary local port. It visits
 every page in the sitemap and checks heading links, keyboard access,
 package searches, themes, responsive layouts and syntax highlighting.
-Chromium also copies each example and compares it with the original
-text. These checks leave the tutorial commands alone.
+The test compares inline code and code blocks with the original HTML.
+Chromium also copies each example by keyboard and checks the clipboard.
+These checks leave the tutorial commands alone.
 
 ## Run the examples
 

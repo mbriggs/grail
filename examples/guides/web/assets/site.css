@@ -78,6 +78,7 @@ article :is(h2,h3)>a{color:inherit;text-decoration:none}
 article :is(h2,h3)>a:hover{text-decoration:underline}
 article :is(h2,h3)>a::after{content:"#" / "";font:1.15rem var(--mono);padding-inline-start:.5rem;color:var(--muted)}
 code{font: .86em/1.7 var(--mono);background:var(--tint);padding:.14em .3em;border-radius:4px}
+article :not(pre)>code{box-decoration-break:clone}
 pre,.codebar{
  background:light-dark(#f0f2e7,#062c22);border:1px solid light-dark(#d2dacb,#315b49);
  border-radius:.7rem;padding:1.1rem 1.35rem;overflow:auto;

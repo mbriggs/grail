@@ -60,22 +60,23 @@ const samples = {
 }
 
 async function checkCode(page, path, response) {
+  const source = await page.evaluate(html => {
+    const doc = new DOMParser().parseFromString(html,"text/html")
+    const text = selector => Array.from(doc.querySelectorAll(selector),code=>code.textContent)
+    return {inline:text("article :not(pre) > code"),blocks:text("article pre code")}
+  },await response.text())
+  const inline = await page.locator("article :not(pre) > code").allTextContents()
+  assert.deepEqual(inline,source.inline,"Wrapping changed inline code in "+path)
   const blocks = await page.locator("article pre code").allTextContents()
-  if (blocks.length) {
-    const source = await page.evaluate(html => {
-      const doc = new DOMParser().parseFromString(html,"text/html")
-      return Array.from(doc.querySelectorAll("article pre code"),code=>code.textContent)
-    },await response.text())
-    assert.deepEqual(blocks,source,"Highlighting changed the source in "+path)
-    if (page.context().browser().browserType().name()==="chromium") {
-      const bars = page.locator("article .codebar")
-      assert.equal(await bars.count(),source.length,path)
-      for (const [i, example] of source.entries()) {
-        const button = bars.nth(i).getByRole("button",{name:"Copy",exact:true})
-        await button.press("Enter")
-        await bars.nth(i).getByRole("button",{name:"Copied",exact:true}).waitFor()
-        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),example,path+" example "+(i+1))
-      }
+  assert.deepEqual(blocks,source.blocks,"Highlighting changed the source in "+path)
+  if (page.context().browser().browserType().name()==="chromium") {
+    const bars = page.locator("article .codebar")
+    assert.equal(await bars.count(),source.blocks.length,path)
+    for (const [i, example] of source.blocks.entries()) {
+      const button = bars.nth(i).getByRole("button",{name:"Copy",exact:true})
+      await button.press("Enter")
+      await bars.nth(i).getByRole("button",{name:"Copied",exact:true}).waitFor()
+      assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),example,path+" example "+(i+1))
     }
   }
   for (const [language,tokens] of Object.entries(samples[path] || {})) {
@@ -242,6 +243,17 @@ export async function readSite(browser, origin) {
   await page.locator("summary").click()
   await page.locator('details a[href="#low-stock"]').click()
   await page.waitForURL("**#low-stock")
+  await page.goto(origin+"/guides/templates#frames")
+  await page.evaluate(()=>document.fonts.ready)
+  const file = page.locator("#frames ~ p code").filter({hasText:"products_controller.go"})
+  assert.equal(await file.textContent(),"web/controllers/products_controller.go","Keep the path copyable")
+  const lines = await file.evaluate(el=>{
+    const range = document.createRange()
+    range.selectNodeContents(el.lastChild)
+    range.setStart(el.lastChild,el.lastChild.length-"products_controller.go".length)
+    return range.getClientRects().length
+  })
+  assert.equal(lines,1,"Keep the filename on one line")
   await page.goto(origin+"/guides/restocks#sale")
   const code = page.locator("#sale ~ pre").first()
   assert.match(await code.textContent(), /func SellOne\(/)

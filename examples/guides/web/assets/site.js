@@ -16,6 +16,18 @@ function allowScrolling(block) {
 const sizes = new ResizeObserver(entries => {
   for (const entry of entries) allowScrolling(entry.target)
 })
+
+// Let a narrow paragraph break at a directory boundary before it splits
+// a filename. A word break adds no characters to a copied path.
+for (const code of document.querySelectorAll("article :not(pre) > code")) {
+  const path = code.textContent
+  if (!/^[\w./-]+$/.test(path)) continue
+  const parts = path.split(/(?<=\/)(?=[\w.])/)
+  if (parts.length === 1) continue
+  code.replaceChildren(parts[0])
+  for (const part of parts.slice(1)) code.append(document.createElement("wbr"), part)
+}
+
 for (const code of document.querySelectorAll("pre code")) {
   const language = code.className.replace("language-", "")
   const grammar = highlight.getLanguage(language)
