@@ -53,6 +53,17 @@ func TestSoak(t *testing.T) {
 			if err := testcases.KillChild(ctx, "TestSoak", "GRAIL_KILL_STORE_WORKER="+db.Config().ConnString()); err != nil {
 				return err
 			}
+			// Process exit can precede PostgreSQL dropping the writer's row
+			// lock. Wait within this round's deadline, then require the very
+			// first SKIP LOCKED poll to reclaim the original untouched job.
+			var ready bool
+			if err := db.QueryRow(ctx, `SELECT claim_token IS NULL AND attempts=0 AND NOT blocked AND failed_at IS NULL
+                FROM grail_jobs.pending WHERE queue=$1 AND payload=to_jsonb($2::bigint) FOR UPDATE`, string(jobs), sequence).Scan(&ready); err != nil {
+				return fmt.Errorf("waiting for job %d rollback: %w", sequence, err)
+			}
+			if !ready {
+				return fmt.Errorf("job %d retained its attempted claim after rollback", sequence)
+			}
 			if _, found, readErr := values.Get(ctx, key); readErr != nil {
 				return readErr
 			} else if found {

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -27,6 +28,50 @@ type crashWorker struct {
 	expire  func() error
 	state   func() (int64, int, int, error)
 	target  string
+}
+
+// A worker can die while its PostgreSQL backend still has the row locked.
+// Reproduce that interval without depending on backend or process scheduling.
+func TestRecoveryBeforeBackendExit(t *testing.T) {
+	db := fixtures.Postgres(t, job.Migrations())
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	const q job.Queue[int] = "refresh"
+	if err := q.SubmitWith(ctx, db, 7, job.Options{Concurrency: job.Concurrency{Key: "refresh", Limit: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer fixtures.RollbackContext(ctx, t, tx)
+	var first, retry int64
+	ran, err := q.WorkOneTx(ctx, tx, func(ctx context.Context, _ pgx.Tx, id int64, n int) error {
+		first = id
+		if n != 7 {
+			return fmt.Errorf("first payload %d", n)
+		}
+		return nil
+	})
+	if err != nil || !ran || first == 0 {
+		t.Fatal(ran, first, err)
+	}
+	recoverJob := func(_ context.Context, _ pgx.Tx, id int64, n int) error {
+		retry = id
+		if n != 7 {
+			return fmt.Errorf("retry payload %d", n)
+		}
+		return nil
+	}
+	if worked, pollErr := q.WorkOneTx(ctx, db, recoverJob); worked || pollErr != nil || retry != 0 {
+		t.Fatal("locked job", worked, retry, pollErr)
+	}
+	if err = tx.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if worked, pollErr := q.WorkOneTx(ctx, db, recoverJob); !worked || pollErr != nil || retry != first {
+		t.Fatal("rolled back job", worked, first, retry, pollErr)
+	}
 }
 
 const receipts = "CREATE TABLE receipts(job_id bigint PRIMARY KEY, item integer UNIQUE NOT NULL)"
@@ -137,7 +182,11 @@ func openCrashWorker(t *testing.T, engine, target string) crashWorker {
 			state: func() (int64, int, int, error) {
 				var id int64
 				var pending, done int
-				err := db.QueryRow(ctx, "SELECT coalesce(min(id),0),count(*),(SELECT count(*) FROM receipts) FROM grail_jobs.pending").Scan(&id, &pending, &done)
+				// Wait for the killed backend before the next SKIP LOCKED poll.
+				read, cancel := context.WithTimeout(ctx, 5*time.Second)
+				defer cancel()
+				err := db.QueryRow(read, `SELECT coalesce(min(id),0),count(*),(SELECT count(*) FROM receipts)
+                 FROM (SELECT id FROM grail_jobs.pending FOR UPDATE) ready`).Scan(&id, &pending, &done)
 				return id, pending, done, err
 			},
 		}
