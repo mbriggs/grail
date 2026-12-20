@@ -352,6 +352,11 @@ stock warning check in Chromium. The clipboard kept the exact source.
   the generated column and issue code with `Issue.Matches`. A nil field now
   records a base issue. The previous implementation panicked in
   `TestNilFieldsAddBaseIssues`.
+- Rails’ uniqueness validation still needs a unique index. In the
+  [parcel exercise](../../examples/guides/web/content/migrations.md)
+  the generated model translates that index conflict. On both databases,
+  the browser got 422 on duplicate creation and on an edit. The form kept
+  the unsaved weight. A reload showed the original barcode.
 - Action View Overview and Layouts and Rendering explain which data
   a partial receives. Follow the shop’s product, form, submission and
   rendered page through their templates. Campfire’s three frame IDs
@@ -365,10 +370,9 @@ stock warning check in Chromium. The clipboard kept the exact source.
   root handle.
 - Campfire analyzes an avatar on upload. Rails can process a variant on
   demand. The shop makes its preview before reserving storage and uses
-  the same function to repair one offline. The SQLite browser walkthrough
-  checked byte-for-byte recovery and rejected invalid images without
-  leaving a directory. Both generated shops exercised the controller in
-  `TestNewApp`.
+  the same function to repair one offline. The PostgreSQL and SQLite
+  walkthroughs checked byte-for-byte recovery and rejected invalid images
+  without leaving a directory. The abandoned upload sweep runs on SQLite.
 - Rails’ `MirrorService#mirror` skips an existing key. In the SQLite
   inventory race both workers tried the PUT and neither checked the
   winner. `Bucket.Copy` verifies size and checksum on conflict. The
@@ -377,7 +381,7 @@ stock warning check in Chromium. The clipboard kept the exact source.
   The 64 KiB disk-to-transport trial went from 41 allocations (140,485 B)
   to 42 (140,660 B). A retry took 57 allocations and one HEAD. Storage
   archive size rose from 1,207,718 to 1,225,126 bytes. Concurrent edit
-  rebuilds took 188 and 171 ms respectively. The SQLite shop caught a
+  rebuilds took 188 and 171 ms respectively. Both shops caught a
   different four-byte object behind the same ETag on a local TLS
   endpoint. Provider signing and retention policy stay with the app.
 - Action Text’s `Content` test resolves a gallery in one query. Campfire

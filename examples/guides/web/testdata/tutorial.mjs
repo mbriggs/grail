@@ -28,6 +28,7 @@ const workspace = join(tmpdir(), "grail-tutorial-"+createHash("sha256").update(r
 const shop = join(workspace,"shop")
 const pgshop = join(workspace,"pgshop")
 const shops = process.env.GRAIL_TEST_URL ? [shop,pgshop] : [shop]
+const sellerPassword = "shop test passphrase"
 
 function shopEnv(app) {
   if (app===shop) return process.env
@@ -132,7 +133,7 @@ async function tutorial(page) {
   writeFileSync(join(shop,"domain/low.go"),low)
   writeFileSync(join(shop,"domain/low_test.go"),lowTest)
   run(shop,runLow)
-  const [migration,apply,field,createShelf,moveShelf,assertShelf,testShelf,postgres]=chapter("migrations",8)
+  const [migration,apply,field,createShelf,moveShelf,assertShelf,testShelf,parcels,postgres]=chapter("migrations",9)
   for (const [script,state] of [[migration,"down"],[apply,"up"]]) {
     const output=execFileSync("sh",["-ec",script],{cwd:shop,encoding:"utf8"})
     assert.ok(output.split("\n").some(line=>line.startsWith(state+" ") && line.endsWith("_add_shelf_to_products.sql")),output)
@@ -185,6 +186,11 @@ async function tutorial(page) {
     run(app,upgrade,env)
     run(app,"go doc github.com/mbriggs/grail/web.Controller >/dev/null",env)
   }
+  for (const app of shops) {
+    const env=shopEnv(app)
+    run(app,parcels,env)
+    await withServer("exec "+serve,origin=>checkParcels(page,origin),app,env)
+  }
   checkReviews()
   checkStockView()
   const [batch,runBatch,imports,open]=chapter("transactions",4)
@@ -220,10 +226,11 @@ async function tutorial(page) {
   await checkDeployment(page)
   checkNestedRoutes()
   const password=await checkPasswordMail(page)
-  await checkPortrait(page,serve,password)
+  const portrait=chapter("portrait",7)
   const mirror=chapter("portrait-mirror",2)
   const [repair,verifyRepair,sweep,verifySweep]=chapter("portrait-cleanup",4)
   for (const app of shops) {
+    await checkPortrait(page,serve,app,app===shop?password:sellerPassword,portrait)
     checkTestEdit(app,"photos/mirror_test.go",mirror,
       code=>code.replace('sha256.Sum256([]byte("blue"))','sha256.Sum256([]byte("gold"))'),
       /stored size or checksum does not match/)
@@ -309,6 +316,38 @@ async function tutorial(page) {
   checkCapacity()
   await checkRecovery(page,serve,password)
   await checkStockChannel(page,serve,password)
+}
+
+async function checkParcels(page,origin) {
+  const fill = async (barcode,weight) => {
+    await page.goto(origin+"/parcels/new")
+    await page.getByLabel("Barcode").fill(barcode)
+    await page.getByLabel("Depot").fill("West")
+    await page.getByLabel("Manifest").fill("4294967296")
+    await page.getByLabel("Weight").fill(weight)
+  }
+  const submit = async status => {
+    const sent=page.waitForResponse(r=>r.request().method()==="POST")
+    await page.getByRole("button",{name:"Save Parcel"}).click()
+    assert.equal((await sent).status(),status)
+  }
+  await fill("0071","0.25")
+  await submit(303)
+  await page.getByText("4294967296",{exact:true}).waitFor()
+  await fill("0071","0.75")
+  await submit(422)
+  await page.getByText("Barcode is already in use.",{exact:true}).waitFor()
+  assert.equal(await page.getByLabel("Weight").inputValue(),"0.75")
+  await page.getByLabel("Barcode").fill("0072")
+  await submit(303)
+  await page.getByText("0072",{exact:true}).waitFor()
+  const saved=page.url()
+  await page.getByRole("link",{name:"Edit Parcel"}).click()
+  await page.getByLabel("Barcode").fill("0071")
+  await submit(422)
+  await page.goto(saved)
+  await page.getByText("0072",{exact:true}).waitFor()
+  await page.getByText("0.75",{exact:true}).waitFor()
 }
 
 function checkShelf(move,assertions,command) {
@@ -617,7 +656,7 @@ async function checkValidation(page,serve) {
 
 async function checkSessions(page,serve) {
   const [install,preparePG,tests,createUser,filters]=chapter("authentication",5)
-  const password="shop test passphrase"
+  const password=sellerPassword
   async function signIn() {
     await page.getByLabel("Email address").fill("seller@example.org")
     await page.getByLabel("Password").fill(password)
@@ -688,7 +727,7 @@ async function checkDeployment(page) {
       assert.equal((await page.request.get(origin+"/up")).status(),200)
       await page.goto(origin+"/session/new")
       await page.getByLabel("Email address").fill("seller@example.org")
-      await page.getByLabel("Password").fill("shop test passphrase")
+      await page.getByLabel("Password").fill(sellerPassword)
       await page.getByRole("button",{name:"Sign in"}).click()
       await page.goto(origin+"/products")
       await page.getByText("Enamel mug").waitFor()
@@ -766,27 +805,28 @@ async function checkPasswordMail(page) {
   return updated
 }
 
-async function checkPortrait(page,serve,password) {
-  const [migrate,store,controller,route,limits,form,check]=chapter("portrait",7)
-  run(shop,migrate)
-  for (const app of shops) {
-    mkdirSync(join(app,"photos"))
-    writeFileSync(join(app,"photos/store.go"),store)
-  }
-  mkdirSync(join(shop,"web/controllers/users"))
-  writeFileSync(join(shop,"web/controllers/users/portrait_controller.go"),controller)
-  const routes=join(shop,"web/routes.go")
+async function checkPortrait(page,serve,app,password,blocks) {
+  const [migrate,store,controller,route,limits,form,check]=blocks
+  const env=shopEnv(app)
+  const module=app===shop ? "example.com/shop" : "example.com/pgshop"
+  run(app,migrate,env)
+  mkdirSync(join(app,"photos"))
+  writeFileSync(join(app,"photos/store.go"),store)
+  mkdirSync(join(app,"web/controllers/users"))
+  writeFileSync(join(app,"web/controllers/users/portrait_controller.go"),controller.replaceAll("example.com/shop/",module+"/"))
+  const routes=join(app,"web/routes.go")
   writeFileSync(routes,readFileSync(routes,"utf8")
-    .replace("import (",'import (\n"example.com/shop/photos"\n"example.com/shop/web/controllers/users"')
+    .replace("import (",`import (\n"${module}/photos"\n"${module}/web/controllers/users"`)
     .replace("// grail:resources",route+"\n// grail:resources")
     .replace("web.FormProtection{SessionCookie: controllers.SessionCookie}",limits.trim()))
-  const show=join(shop,"web/views/session/show.html.grail")
+  const show=join(app,"web/views/session/show.html.grail")
   writeFileSync(show,readFileSync(show,"utf8")+"\n"+form)
   assert.ok(check.endsWith(serve))
   const config=check.indexOf("export PORTRAIT_DIR=")
   assert.ok(config>0)
-  run(shop,check.slice(0,config))
+  run(app,check.slice(0,config),env)
   const setup=check.slice(config,-serve.length)
+  await page.context().clearCookies()
   await withShop(serve,async products=>{
     await page.goto(new URL("/session/new",products).href)
     await page.getByLabel("Email address").fill("seller@example.org")
@@ -816,17 +856,17 @@ async function checkPortrait(page,serve,password) {
     assert.equal((await rejected).status(),422)
     await page.getByText("Choose a readable image. Your portrait is unchanged.").waitFor()
     assert.deepEqual(await (await page.request.get(url)).body(),buffer)
-    assert.equal(readdirSync(join(shop,"private")).length,1,"Rejected upload reserved a portrait key")
+    assert.equal(readdirSync(join(app,"private")).length,1,"Rejected upload reserved a portrait key")
     const preview=await page.goto(new URL("/portrait?small",products).href)
     assert.equal(preview.headers()["content-type"],"image/png")
     assert.ok(await page.locator("img").evaluate(img=>img.naturalWidth>0 && img.naturalWidth<=256))
-    const dir=join(shop,"private")
+    const dir=join(app,"private")
     const key=readdirSync(dir).find(k=>readdirSync(join(dir,k)).includes("small.png"))
     assert.ok(key)
     rmSync(join(dir,key,"small.png"))
     assert.equal((await page.request.get(url+"?small")).status(),404)
     assert.deepEqual(await (await page.request.get(url)).body(),buffer)
-  },shop,process.env,setup)
+  },app,env,setup)
 }
 
 async function firstDelivery(page,products,app,edit) {

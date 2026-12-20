@@ -104,6 +104,55 @@ Once a teammate has applied this migration, give the next change its own file. G
 
 You can [rehearse a rollback](/guides/reviews#rollback) on a disposable database. For a production change that removes data, plan how to restore the rows before you apply it.
 
+## Give each parcel a unique barcode {#barcodes}
+
+Two packers can scan the same parcel before either of them saves it.
+Even if both forms check that the barcode is available, one of those
+writes must fail. Put the rule in the database with a unique index.
+
+Try this in either shop. Stop the server first. For PostgreSQL, keep
+`DATABASE_URL` and `GRAIL_APP_TEST_URL` set as in
+[Start on PostgreSQL](#postgresql).
+
+```bash
+bin/grail generate scaffold Parcel barcode:string:uniq depot:string:index manifest:bigint weight:float lock_version:integer
+bin/grail db:migrate
+if [ -n "$GRAIL_APP_TEST_URL" ]; then
+    DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:prepare
+fi
+go test -count=1 -v ./web -run '^TestParcels$'
+```
+
+Open the file ending in `_create_parcels.sql` in `db/migrate`. Look for
+`CREATE UNIQUE INDEX` on the barcode and `CREATE INDEX` on the depot.
+Many parcels can pass through the same depot. The second index helps
+the database find them.
+
+Start [the server](/guides/shop#first-delivery) and open
+[/parcels/new](http://127.0.0.1:3000/parcels/new). Save a parcel with
+these values.
+
+| Field | Value | Why this type fits |
+| --- | --- | --- |
+| Barcode | `0071` | A string keeps the leading zeros. |
+| Depot | `West` | A string identifies the same location on many parcels. |
+| Manifest | `4294967296` | A `bigint` fits a whole number beyond the range of a PostgreSQL `integer`. |
+| Weight | `0.25` | A `float` suits an approximate measurement in kilograms. |
+
+Open the new parcel form again. Use the same values with a weight of
+`0.75`. When you save, look for **Barcode is already in use.** The form
+keeps the new weight. Change just the barcode to `0072` and save.
+
+Now edit the second parcel. Change its barcode back to `0071`. After the
+error, open the parcel again from the list. Its barcode is still `0072`.
+The generated `parcelResult` function in `domain/parcel.go` recognizes this
+index conflict and adds the error to the barcode field. The controller
+redisplays the form with status 422. Other database errors still reach
+the [request logger](/guides/reporting).
+
+The version field answers a different question. If two packers edit the
+**same** parcel, it lets the shop detect an edit based on an older version.
+
 ## Start on PostgreSQL {#postgresql}
 
 For a separate shop, use a local PostgreSQL role that can create databases and install matching client tools. From the Grail checkout, choose unused development and test database names.
