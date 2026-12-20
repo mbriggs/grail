@@ -6,11 +6,11 @@ as open. A passing generator test alone cannot establish developer productivity.
 
 | Goal | Evidence so far | Remaining check |
 | --- | --- | --- |
-| 40-table warm edit and test below 2 s and 500 MB | [Five edits per engine](query-builds.md#cost-of-restoring-operations) with compact records in a separate package passed on PostgreSQL (1.602 s median, 420 MB peak) and SQLite (1.410 s, 410 MB). The generated packages include lookup, bulk write, counter and timestamp helpers. Each edit tests all 40 tables against the database. | Earlier runs alongside race tests exceeded two seconds. Recompiling generated records in the edited package remains expensive. Campfire chat compiled in 2.166 s at 805 MB before counters. |
+| 40-table warm edit and test below 2 s and 500 MB | [Five edits per engine](query-builds.md#a-request-in-a-forty-resource-shop) changed a bound value and exercised all 40 tables with compact records in a separate package. PostgreSQL measured 1.919 s median and 420 MB peak. SQLite measured 1.515 s and 404 MB. | A validation edit through 40 scaffolded resources took 14.661 s and 2999 MB on PostgreSQL and 14.684 s and 2945 MB on SQLite. Recompiling Campfire chat took 2.712 s and 941 MB. |
 | Automatic reload | Both fresh shops kept serving during broken template, SQL and Go edits. HTTP checks saw all three repairs, including a SQL-only save. SQL regeneration also checks referenced Go fields, including a swap of two same-type `db` tags. | `TestDevelopmentReload` repairs invalid SQL and Go before the first launch, then checks a rejected edit and a graceful restart with a worker. A child process failure still stops the pair. Windows cross-compiles, but termination and restart need a Windows runtime test. |
 | Add a column in at most three files, controller under 75 lines | Forty-four formatted controllers across both engines and package layouts measured 56–57 lines for basic CRUD, 58–59 with locking (including unique decimal and UUID fields and an indexed bigint), 66–69 with one reference and 71–73 with three parents in separate packages. Adding stock, an exact decimal and a UUID changed only the migration, domain input and detail page. | Both shops passed request tests after the migration. The count covers scalar columns and controllers with up to three references. Each additional parent package requires an import and a check. |
 | Nested location form under 60 lines | The dynamic pack and barcode form takes 59 nonblank Go lines including validation and parent wiring. Both database adapters enforce owner and version on Sync. | Browser edits and three Rails comparisons passed. The fixed warehouse slots have separate concurrency rules. |
-| No unchecked application SQL in Campfire | 119 checked statements across accounts (40), chat (68), demo (7) and database maintenance (4). All four views have SQL callers. Settings use a named struct plus a separate user ID. | The race suite passed for compact records. Browser tests for the subsequent settings change passed in Chromium. Keep checking for new inline SQL. |
+| No unchecked application SQL in Campfire | 119 checked statements across accounts (40), chat (68), demo (7) and database maintenance (4). All four views have SQL callers. Startup repair replays the embedded trigger migration. Settings use a named struct plus a separate user ID. | The race suite passed for compact records. Browser tests for the subsequent settings change passed in Chromium. Keep checking for new inline SQL. |
 | No defensive controller guards | 26 matches removed. Stockroom and Campfire fault injection still distinguish failed cleanup from a normal rejection. | Keep scanning generated controllers and applications. |
 | Consistent adapters, transactions, logging and JSON | Both transaction adapters expose the same rollback error. SQLite scaffolds use sqlite.ErrStale. No handwritten production Go files in Campfire or the SQLite example import record/core. Generated apps and Stockroom use web.App for browser requests. JSON v2 adoption landed in `0e674a8e`. The development server can show database codes with `--debug-errors` (`053e5598`). | Verify driver isolation and serialization, logging and transaction contracts across packages. |
 | Advanced workflows | Campfire exercises attachments and jobs. Stockroom exercises inbound mail. The ticket handler uses public MIME.Walk for transactional attachment storage. Both password workers now submit and register jobs with the same two calls. | Cache batch loading passed on PostgreSQL, SQLite and the in-memory SQLite adapter. [Photo storage](#photo-storage) fell from 831 to 600 lines of Go. The [gallery editor](#gallery-editor) fell from 684 to 422 lines of Go. See [job registration](#job-registration). |
@@ -63,6 +63,28 @@ generated test suites passed.
 ```sh
 GOMAXPROCS=2 go test -p 1 -tags=editloop -count=1 ./cmd/grail -run '^TestShopEditLoop$/^(sqlite|postgres)-compact$' -v
 ```
+
+### Installing authentication
+
+At `f528066f` both compact shops ran the following sequence after extending
+Product, exercising the reload loop and adding Review and Offer.
+
+```sh
+bin/grail g authentication
+bin/grail db:prepare
+bin/grail db:generate --check
+go mod tidy -diff
+go test -count=1 ./...
+```
+
+The generator installs missing job and delivery migrations and runs
+`go mod tidy` before it publishes the sign-in filter and routes. The
+`-diff` check fails if another module edit would be needed. From shop
+creation through the last test the scripted run took 29.15 seconds on
+SQLite and 28.47 seconds on PostgreSQL with warm caches.
+`TestAuthenticationPublication` also forces a module error on a fresh
+project and one with jobs installed. Both keep their previous routes
+and job migrations and succeed on retry.
 
 ## Exact fields on both engines
 

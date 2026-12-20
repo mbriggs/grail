@@ -1,5 +1,45 @@
 # Query generation and compiler cost
 
+## A request in a forty-resource shop
+
+The separate request benchmark scaffolds 40 distinct models, each with
+six editable fields and a lock version. It creates the database, loads
+all the routes and runs the generated Product request test once to warm
+the cache. Each timed edit changes a validation message in Go and runs
+the test with `-count=1`. The test checks the changed text in the 422
+response and exercises the rest of the generated CRUD workflow.
+
+```sh
+GOMAXPROCS=2 go test -tags editloop -run '^$' -p 1 -parallel 1 -count=1 -v \
+  -timeout=15m -bench '^BenchmarkShopEdit$' -benchtime=5x ./cmd/grail
+```
+
+This includes building, linking and running the request test. It excludes
+creating the application and the first compile. Each process uses normal
+Go flags. The peak is the largest observed child RSS in decimal MB.
+
+At `b0e09fd8`, the shop shared one package for all 40 input models and
+one for all 40 resource controllers. Both databases missed the target.
+
+| Engine | Warm edits in seconds | Median | Peak warm RSS |
+| --- | --- | ---: | ---: |
+| SQLite | 14.684, 14.525, 15.150, 14.035, 17.151 | 14.684 s | 2945 MB |
+| PostgreSQL | 14.727, 14.874, 14.381, 14.529, 14.661 | 14.661 s | 2999 MB |
+
+In the same session the separate 40-table database test passed its
+median and memory thresholds. One of five PostgreSQL edits took more
+than two seconds.
+
+| Engine | Warm-up | Warm edits in seconds | Median | Peak warm RSS |
+| --- | ---: | --- | ---: | ---: |
+| PostgreSQL | 9.724 s | 1.683, 1.675, 1.945, 1.919, 2.215 | 1.919 s | 420 MB |
+| SQLite | 10.478 s | 1.501, 1.456, 1.580, 1.685, 1.515 | 1.515 s | 404 MB |
+
+The [Campfire chat compilation](../../bin/bench-compile) took 2.726,
+2.704 and 2.712 seconds. Peak RSS was 941 MB. The archive contained
+137,464 symbols in 65.4 MB. That measurement recompiles the entire
+package, including its generated records, without linking or running tests.
+
 ## Production compact records
 
 The [compact generator](../../recordgen/README.md#choose-the-records-api)
