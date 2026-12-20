@@ -153,8 +153,7 @@ func occurrence(at time.Time, day time.Weekday, direction int) (time.Time, error
 // NextWeekday selects the next Monday through Friday at the same local
 // clock time. It skips weekends before resolving zone gaps, ignoring holidays.
 func NextWeekday(at time.Time) (time.Time, error) {
-	switch at.Weekday() {
-	case time.Friday, time.Saturday:
+	if day := at.Weekday(); day == time.Friday || day == time.Saturday {
 		return NextOccurrence(at, time.Monday)
 	}
 	return Days(1).Since(at)
@@ -163,8 +162,7 @@ func NextWeekday(at time.Time) (time.Time, error) {
 // PreviousWeekday selects the preceding Monday through Friday, ignoring
 // holidays. As with PreviousOccurrence, a skipped date can resolve to at.
 func PreviousWeekday(at time.Time) (time.Time, error) {
-	switch at.Weekday() {
-	case time.Monday, time.Sunday:
+	if day := at.Weekday(); day == time.Monday || day == time.Sunday {
 		return PreviousOccurrence(at, time.Friday)
 	}
 	return Days(1).Ago(at)

@@ -92,12 +92,12 @@ func exerciseSheet(t *testing.T, sharded bool) {
 	mux.Handle("GET /labels", LabelSheet(reader, backend))
 	var generated, reads, batchHits int
 	observed := cache.WithObserver(ctx, func(_ context.Context, event cache.Event) {
-		switch event.Kind {
-		case cache.Generate:
+		switch {
+		case event.Kind == cache.Generate:
 			generated++
-		case cache.ReadMulti:
+		case event.Kind == cache.ReadMulti:
 			batchHits += event.Hits
-		case cache.Read:
+		case event.Kind == cache.Read:
 			reads++
 		}
 	})

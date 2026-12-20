@@ -91,6 +91,8 @@ func plain(value string) string {
 			return strings.TrimSpace(brokenText.ReplaceAllString(text, ""))
 		case html.TextToken:
 			b.Write(z.Text())
+		case html.StartTagToken, html.EndTagToken, html.SelfClosingTagToken, html.CommentToken, html.DoctypeToken:
+			// Only text contributes to the preview.
 		}
 	}
 }
