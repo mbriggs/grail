@@ -200,6 +200,19 @@ export async function readSite(browser, origin) {
   const wrap = page.locator("#sale ~ .codebar").first().getByRole("button",{name:"Wrap",exact:true})
   const fits = () => code.evaluate(el=>el.scrollWidth<=el.clientWidth)
   assert.ok(await fits())
+  // The signature wraps farther in than the first statement in its body.
+  const [first,continuation,statement] = await code.evaluate(el=>{
+    const words = [...el.querySelectorAll(".hljs-keyword")]
+    const find = value => words.find(word=>word.textContent===value)
+    const start = find("func"), next = find("return")
+    const signature = document.createRange()
+    signature.setStartBefore(start)
+    signature.setEndBefore(next)
+    const first = start.getBoundingClientRect()
+    const continuation = [...signature.getClientRects()].find(rect=>rect.top>=first.bottom && rect.width>0)
+    return [first.left,continuation?.left,next.getBoundingClientRect().left]
+  })
+  assert.ok(first < statement && statement < continuation,"distinguish a wrapped line from the next statement")
   await wrap.click()
   assert.equal(await wrap.getAttribute("aria-pressed"),"false")
   assert.equal(await fits(),false)

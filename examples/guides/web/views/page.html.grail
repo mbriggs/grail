@@ -2,7 +2,7 @@
 	<section class="hero">
 		<div>
 			<h1>A web framework for Go.</h1>
-			<p class="lede">Grail generates Go types from your PostgreSQL or SQLite schema. You write the queries in Go and render HTML on the server.</p>
+			<p class="lede">Grail generates Go types from your PostgreSQL or SQLite schema. Write queries in Go or SQL and render HTML on the server.</p>
 			<a class="button" href="/guides/getting-started">Build a blog <svg aria-hidden="true" width="22" height="20" viewBox="0 0 22 20"><path d="M1 10h19m-7-7 7 7-7 7"/></svg></a>
 		</div>
 		<div class="figure" aria-hidden="true">

@@ -88,6 +88,8 @@ pre,.codebar{
 .codebar button:hover,.codebar button[aria-pressed=true]{background:light-dark(#dbe5d5,#315b49);color:var(--ink)}
 .codebar + pre{margin:0 0 1.6rem;border-radius:0 0 .7rem .7rem;border-top:0}
 pre code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.91rem;background:none;padding:0;tab-size:4}
+/* Indent soft wraps and leave the source indentation alone. */
+pre code{text-indent:min(5ch,16%) hanging each-line}
 @media(width > 760px){.codebar + pre code{white-space:pre}}
 .hljs-keyword,.hljs-name{color:light-dark(#874300,#ffd77e);font-weight:600}
 .hljs-title,.hljs-built_in{color:light-dark(#006064,#77e6d4)}
