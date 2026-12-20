@@ -1,6 +1,6 @@
 # Load products with their reviews
 
-Display the latest reviews under each product, including products that nobody has reviewed yet.
+The mug has two reviews. The plate has none. Show both products, put the newest comment first and keep database calls out of the loop that displays them.
 
 ## Add a foreign key {#schema}
 
@@ -62,7 +62,11 @@ bin/grail db:generate --check
 
 ## Load both sides {#preload}
 
-Create `domain/reviews_test.go`. Insert two reviews for the mug and leave the plate alone. Ask for products by name and reviews by descending ID. With these sequential inserts, the larger ID belongs to the second review.
+Suppose you load ten products, then query for reviews inside a loop. That takes eleven queries, including one for every product with no reviews. This is the N+1 problem. In Grail the extra queries would be explicit. Reading `product.Reviews` never fetches anything.
+
+Use `Preload` to fetch the reviews together. For this small list, Grail can load the products in one query and their reviews in a second. Each review points back to the product Grail already loaded.
+
+Create `domain/reviews_test.go`. The first test checks what happens when you delete a product. The second checks the list. It orders products by name and reviews by descending ID. With these sequential inserts, the second review has the larger ID.
 
 ```go
 package domain
@@ -114,7 +118,7 @@ func TestProductReviews(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	latest := p.Reviews.Order(r.ID.Desc()).Preload(r.Product)
+	latest := p.Reviews.Order(r.ID.Desc())
 	rows, err := p.Order(p.Name.Asc()).Preload(latest).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
@@ -134,23 +138,29 @@ go test -count=1 -v ./domain -run '^TestReviewOwnership$'
 go test -count=1 -v ./domain -run '^TestProductReviews$'
 ```
 
-The product query determines which products appear. Grail then fetches the reviews for those product IDs together. The nested preload can reuse the product already in the result. Reading a field in the rendering loop never issues SQL.
+The length checks tell you that the mug has two reviews and the plate has none. The pointer check tells you where Grail got the product for the first review. For this direct foreign key, Grail fills in the reverse link as it attaches reviews to products. You only have to request the reviews.
+
+Try replacing `r.ID.Desc()` with `r.ID.Asc()`. The mug now starts with “Great handle”, and the last assertion fails. Restore descending order before continuing.
 
 ## Change the question {#scope}
 
-To show only reviews with a comment, filter the review collection before ordering it. Replace the `latest` declaration with this one.
-
-```go
-latest := p.Reviews.Where(r.Body.IsNotNull()).Order(r.ID.Desc()).Preload(r.Product)
-```
-
-Add a third review with a null body and run the test again. The bulk rows must have matching columns, so keep the body assignment explicit.
+Add this third row after “Keeps tea warm” in the call to `InsertAll`. The bulk rows must have matching columns, so keep the body assignment explicit.
 
 ```go
 {r.ProductID.Set(mug.ID), r.Body.Null()},
 ```
 
-The mug still has two displayed comments. The plate still appears. Filtering a preload changes the related rows you receive. If the page should contain only reviewed products, filter the product query itself.
+Run `TestProductReviews` again. It should fail with “unexpected product list” because the mug now has three reviews. One of them has no comment.
+
+To show only reviews with a comment, filter the review collection before ordering it. Replace the `latest` declaration with this one and run the test again.
+
+```go
+latest := p.Reviews.Where(r.Body.IsNotNull()).Order(r.ID.Desc())
+```
+
+The mug now has three reviews in the database and two comments on the page. The plate still appears. A filter on `p.Reviews` chooses which reviews to attach. To omit the plate, put a condition on the product query itself.
+
+Keep the third review for [the ranking report](/guides/review-report). It counts every review, including the one without a comment.
 
 ## Run on PostgreSQL {#postgresql}
 

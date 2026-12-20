@@ -352,3 +352,19 @@ all return 404 for different reasons.
   `chat_directory`, `room_presences` and `active_push_devices`.
   Accounts reads `shared_rooms`. Those reads do not exercise the
   generated Go relations for the views.
+- *Active Record Migrations* and *Active Record Querying* introduce
+  migration status, batching, preloads and left joins. The shop checks
+  shelf migration status and reopens the mug after migrating. A direct
+  review preload already fills the product pointer. Removing the nested
+  preload kept both engine tests green. Adding the third row before
+  filtering exposed the distinction between reviews and comments.
+- The ranking report uses the [typed SQL generator](typed-sql.md).
+  One query file produced the same rows as the Arel projection in
+  fresh PostgreSQL and SQLite shops. On both engines, switching to
+  `rank()` tripped the stale-file check and then ranked the cup and
+  plate third after regeneration. Applying the stock filter only to
+  the relation removed the mug before ranking.
+- *Active Record Callbacks* and Campfire’s password changes put local
+  work on the transaction that commits it. Counting immediately in the
+  SQLite import test left a count of one after rollback. Restoring
+  `AfterCommit` kept it at zero.

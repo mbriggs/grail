@@ -1,16 +1,26 @@
 # Count only committed imports
 
-A buyer sends a list of products. The shop accepts the whole list or rejects it. A progress counter should count only the products that made it into the catalog.
+A buyer sends two products. The first saves successfully. The second has no name, so the shop rejects the whole batch. What should the progress counter show?
+
+Zero. The first insert succeeded, but the transaction rolled back. You’ll test that case before trying a batch that succeeds.
 
 ## Choose when to count {#boundary}
 
 If your code owns the outer transaction, update the counter when the transaction returns successfully. A helper that can also run inside someone else's transaction has a harder job. Its write can succeed and still be undone later.
 
-Use `AfterCommit` for a local effect you can afford to lose if the process exits. For work that must survive a restart, [enqueue a job in the transaction](/guides/restocks#sale).
+Choose where to do the work by asking what would happen if the process stopped just after the commit.
+
+| Work | Where to do it |
+| --- | --- |
+| Write a product and its supplier ID | Save both in the same transaction. |
+| Advance a progress counter in memory | Register `AfterCommit` on the transaction. The counter can disappear on restart. |
+| Schedule a message to the buyer | [Enqueue a job](/guides/restocks#sale) in the transaction so a worker can find it after restart. |
+
+[Campfire](https://github.com/mbriggs/grail/blob/main/examples/campfire/accounts/authentication.go) makes the same choice when a user changes their password. It removes sessions in the database and asks open sockets to disconnect after commit. If that notification fails, the sockets still check the session before delivering messages.
 
 ## Import two products {#import}
 
-In the [SQLite shop](/guides/shop), create `domain/import_test.go`. Pass the transaction handle down to both the generated input and the callback. The pool would run a commit callback immediately.
+In the [SQLite shop](/guides/shop), create `domain/import_test.go`. Pass the same transaction handle to `Save` and `AfterCommit`. A callback registered on the pool runs immediately because the pool has no way to know which transaction you mean.
 
 ```go
 package domain
@@ -71,7 +81,12 @@ func TestImport(t *testing.T) {
 go test -count=1 -v ./domain -run '^TestImport$'
 ```
 
-The inner transaction creates a savepoint. When it succeeds, the outer transaction takes responsibility for its callbacks. A blank name on the second row rolls back the first insert and drops its callback. On the second attempt both callbacks run before the outer call returns.
+Follow the two calls to `TransactionFunc`. The outer call receives the pool and starts a transaction. The inner call receives `tx` and creates a savepoint. Releasing a savepoint passes its callbacks to the enclosing transaction.
+
+1. In the first batch, the cup’s savepoint succeeds. The blank name returns an error. The outer transaction rolls back the cup and discards its callback.
+2. In the second batch, both savepoints succeed. The counter still reads zero inside the transaction. Both callbacks run after the commit, before `batch` returns.
+
+Try replacing `return sqlite.AfterCommit(tx, count)` with a call to `count()` followed by `return nil`. Run the test. The cup disappears from the database on rollback, but the counter reads one. Restore `AfterCommit` before continuing.
 
 This small batch demonstrates per-row validation. For a large import, validate the input in chunks and consider a bulk insert with one callback for the batch.
 

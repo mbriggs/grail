@@ -1,26 +1,50 @@
 # Change the schema
 
-Add a shelf location without losing the products already in your database.
+The warehouse wants to record where each product lives. The [shop](/guides/shop) already has five enamel mugs, and nobody has assigned them a shelf yet. Add a place to store the location and check that the mugs survive the change.
 
 ## Add a column {#column}
 
-In the shop, generate a migration and open the new file in `db/migrate`.
+Stop the SQLite shop server. From the shop directory, generate a migration and check its status.
 
 ```bash
 bin/grail generate migration AddShelfToProducts shelf:string
+bin/grail db:migrate:status
 ```
 
-Read both directions before applying the file. Grail generated a nullable text column. That lets the warehouse record a location later, without inventing shelf numbers for existing products. The down direction drops the column and any locations you’ve entered.
+Look for `down` beside the file ending in `_add_shelf_to_products.sql`. The generator wrote a file. The database still has its original columns.
+
+Open the new file in `db/migrate`. Read both directions before applying it.
+
+- Above the separator, `ADD COLUMN` gives each product a nullable text field. Existing products will have NULL for their shelf.
+- Below it, `DROP COLUMN` removes the field. Rolling back would erase every shelf location entered since the migration.
+
+If you see other pending migrations, read those too. The next command applies all pending migrations in version order.
 
 ## Apply and inspect {#apply}
 
 ```bash
 bin/grail db:migrate
+bin/grail db:migrate:status
 bin/grail db:generate --check
 go test ./...
 ```
 
-Look for `Shelf` on the generated product. A pointer lets you distinguish a missing location from the empty string. The existing form still accepts only name and inventory count. Add a field to the input and form together when you are ready to let people edit the location.
+The migration should now say `up`. In development, `db:migrate` also refreshes two files. Open them side by side.
+
+| File | What changed |
+| --- | --- |
+| `db/schema.sql` | The definition of `products` includes a `shelf` column. |
+| `domain/records.gen.go` | The `Product` struct has a `Shelf *string` field. A nil pointer represents SQL NULL. |
+
+The check compares the generated code with what Grail would generate now. It leaves the files untouched. Commit the migration, snapshot and generated records together.
+
+Restart the server with `bin/grail server`. Open [the product list](http://127.0.0.1:3000/products), choose **Enamel mug** and check that the count is still five. Choose **Edit Product**. You should still see only the name and count. Adding a database column leaves the [form’s list of editable fields](/guides/forms) alone. Stop the server before continuing.
+
+## Change a migration that already ran {#history}
+
+Once a teammate has applied this migration, give the next change its own file. Grail records the applied version. Editing the SQL for that version can leave a new database and your teammate’s database with different columns even though both report `up`.
+
+You can [rehearse a rollback](/guides/reviews#rollback) on a disposable database. For a production change that removes data, plan how to restore the rows before you apply it.
 
 ## Start on PostgreSQL {#postgresql}
 

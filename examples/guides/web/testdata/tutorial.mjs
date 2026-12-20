@@ -112,8 +112,19 @@ async function tutorial(page) {
   writeFileSync(join(shop,"domain/low_test.go"),lowTest)
   run(shop,runLow)
   const [migration, apply, postgres] = chapter("migrations",3)
-  run(shop,migration+apply)
+  for (const [script,state] of [[migration,"down"],[apply,"up"]]) {
+    const output=execFileSync("sh",["-ec",script],{cwd:shop,encoding:"utf8"})
+    assert.ok(output.split("\n").some(line=>line.startsWith(state+" ") && line.endsWith("_add_shelf_to_products.sql")),output)
+  }
   assert.match(readFileSync(join(shop,"domain/records.gen.go"),"utf8"),/Shelf\s+\*string/)
+  await withShop(serve,async products=>{
+    await page.goto(products)
+    await page.getByText("Enamel mug").click()
+    await page.getByText("5",{exact:true}).waitFor()
+    await page.getByText("Edit Product").click()
+    await page.getByLabel("Name").waitFor()
+    assert.equal(await page.getByLabel(/shelf/i).count(),0)
+  })
   if (process.env.GRAIL_TEST_URL) {
     assert.ok(process.env.GUIDE_DEV_URL && process.env.GUIDE_TEST_URL)
     process.env.PGSHOP=pgshop
@@ -313,8 +324,8 @@ function checkNestedRoutes() {
 }
 
 function checkReviews() {
-  const [generate,ownership,apply,status,rollback,pending,forward,source,check,filter,third,openPG]=chapter("reviews",12)
-  const [imports,report,runReport,bowl,tie]=chapter("review-report",5)
+  const [generate,ownership,apply,status,rollback,pending,forward,source,check,third,filter,openPG]=chapter("reviews",12)
+  const [sql,generateReport,report,runReport,bowl,tie,imports,relation]=chapter("review-report",8)
   for (const app of shops) {
     const env=shopEnv(app)
     run(app,generate,env)
@@ -345,18 +356,28 @@ function checkReviews() {
     run(app,check,env)
     const more=code.replace(/.*r.Body.Set\("Keeps tea warm"\).*/,line=>line+"\n\t\t"+third.trim())
     assert.notEqual(more,code)
+    writeFileSync(test,more)
+    const unfiltered=spawnSync("sh",["-ec",runReport],{cwd:app,env,encoding:"utf8"})
+    assert.equal(unfiltered.status,1)
+    assert.match(unfiltered.stdout,/unexpected product list/)
     const scoped=more.replace(/latest := .*/,filter.trim())
     assert.notEqual(scoped,more)
     writeFileSync(test,scoped)
     run(app,check,env)
-    const packages=app===shop?imports:imports.replace('"github.com/mbriggs/grail/record/sqlite"',"")
-    const query=app===shop?report:report.replace("sqlite.Pluck","record.Pluck")
-    const rank=scoped.replace("import (","import (\n"+packages).trimEnd().slice(0,-1)+query+"\n}"
+    writeFileSync(join(app,"domain/queries.sql"),sql)
+    run(app,generateReport,env)
+    const rank=scoped.trimEnd().slice(0,-1)+report+"\n}"
     writeFileSync(test,rank)
     run(app,runReport,env)
-    const tied=rank.replace("type standing",bowl+"\ntype standing").replace(/if len\(table\)[^]*?\n}/,tie)
-    assert.ok(tied.includes(tie))
+    const call="table, err := RankProducts(ctx, db)"
+    const tied=rank.replace(call,bowl+"\n"+call).replace(/if len\(table\)[^]*?\n}/,tie)
+    assert.ok(tied.includes(tie) && tied.includes(bowl))
     writeFileSync(test,tied)
+    run(app,runReport,env)
+    const packages=app===shop?imports:imports.replace('"github.com/mbriggs/grail/record/sqlite"',"")
+    const query=app===shop?relation:relation.replace("sqlite.Pluck","record.Pluck")
+    const compare=tied.replace("import (","import (\n"+packages).trimEnd().slice(0,-1)+query+"\n}"
+    writeFileSync(test,compare)
     run(app,runReport,env)
   }
 }

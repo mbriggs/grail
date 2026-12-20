@@ -1,20 +1,27 @@
 # Read products
 
-Return a predictable list of products using the column types generated from your schema.
+The packing team wants to see the products closest to selling out. The nightly export needs the same products in a different order. You’ll write one filter and test both uses. The shop’s index page will keep its original order.
 
 ## Follow the index {#index}
 
-Open the products controller and find the body of Index. The scaffold orders rows by ID so the first product stays first between requests.
+In the [shop](/guides/shop), open the products controller and find the body of `Index`. The scaffold orders rows by ID so the first product stays first between requests.
 
 ```go
 return domain.Products.Order(domain.Products.ID.Asc()).All(ctx, c.DB)
 ```
 
-The relation describes the query. Calling `All` executes it using the supplied context and database. The returned slice belongs to the caller.
+Read the line from left to right. `domain.Products` gives you the generated table and its columns. `Order` returns a relation that describes which rows to read and in what order. Up to this point, Grail has sent nothing to the database. `All` runs the query and returns a slice of products and an error.
 
 ## Find low stock {#low-stock}
 
-The packing page needs the most urgent items first. A nightly export needs the same set of products, but it should read a page at a time. Share the filter and choose an order for each task.
+For this shop, low stock means fewer than five units. A product with five units should stay off both lists. Here’s how the same four products should appear.
+
+| Product in creation order | Units | Packing position | Export batch |
+| --- | ---: | ---: | ---: |
+| Mug | 3 | 2 | 1 |
+| Tray | 5 | — | — |
+| Cup | 1 | 1 | 1 |
+| Bowl | 3 | 3 | 2 |
 
 Save this as `domain/low.go` in the [SQLite shop](/guides/shop). The package name gives us direct access to `Products`. A `sqlite.DB` argument lets the caller supply the pool or a transaction.
 
@@ -41,7 +48,9 @@ func WalkLowStock(ctx context.Context, db sqlite.DB, size int, visit func([]Prod
 }
 ```
 
-Order by ID last to settle ties on the packing page. A relation is immutable. Calling `low.Order` without keeping its return value leaves the original order unchanged. Run `bin/grail lint` to catch discarded relations.
+The mug and bowl tie at three units. Ordering by ID after the count puts the mug first because you created it earlier. Without that second column, the database can return the tied products in either order.
+
+Relations are immutable. Calling `lowStock().Order(Products.ID.Asc())` and discarding the result loses the ordering. Run `bin/grail lint` to catch discarded relations.
 
 ## Walk a large result {#batches}
 
@@ -109,7 +118,9 @@ func TestLowStock(t *testing.T) {
 go test -count=1 -v ./domain -run '^TestLowStock$'
 ```
 
-The tray has exactly five units. It should appear in neither result. The mug and bowl tie on stock, so the earlier product comes first. The export takes two queries for three matches at a batch size of two.
+The packing page starts with the cup. The first export batch contains the mug and cup, in that order. The second contains just the bowl.
+
+Try changing the batch size from two to three in the call to `WalkLowStock`. The packing assertion still passes. The export now reports a single batch of three, with the names in the same order. Restore the batch size to two.
 
 ## Keep a transaction together {#transaction}
 
