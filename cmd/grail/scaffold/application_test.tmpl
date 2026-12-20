@@ -5,15 +5,15 @@ import (
  "database/sql"
  "testing"
 
- database "<%.Module%>/db"
- _ "modernc.org/sqlite"
+ "<%.Module%>/internal/testapp"
  <%else%>
  "os"
  "testing"
 
  "github.com/jackc/pgx/v5"
  "github.com/mbriggs/grail/record"
- <%end%>"github.com/mbriggs/grail/testdb"
+ "github.com/mbriggs/grail/testdb"
+ <%end%>
  "github.com/mbriggs/grail/web/webtest"
 )
 
@@ -23,7 +23,7 @@ var resourceSession func(*testing.T,<%template "authDB" .%>,*webtest.Session)
 <%if .SQLite%>
 func requestDB(t *testing.T) *sql.DB {
  t.Helper()
- return testdb.SQLite(t,database.Migrations)
+ return testapp.Database(t)
 }
 <%else%>
 // requestDB rolls back the test's writes. Without a test URL, only

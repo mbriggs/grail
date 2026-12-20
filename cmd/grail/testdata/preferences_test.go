@@ -3,11 +3,10 @@ package domain
 import (
 	"encoding/json"
 	"errors"
-	"os"
 	"testing"
 
+	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/testdb"
 )
 
 func mustPreference[T any](v T, err error) T {
@@ -19,7 +18,7 @@ func mustPreference[T any](v T, err error) T {
 
 func TestOrderPreferences(t *testing.T) {
 	ctx := t.Context()
-	// open shop
+	db := testapp.Database(t)
 	prefs := OrderPreferences
 	order := mustPreference(Orders.Create(ctx, db, Orders.Number.Set("gift")))
 	row := mustPreference(prefs.Create(ctx, db, prefs.OrderID.Set(order.ID)))

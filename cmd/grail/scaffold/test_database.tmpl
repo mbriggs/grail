@@ -1,0 +1,28 @@
+// Package testapp prepares private databases for application tests.
+package testapp
+
+import (
+ <%if .SQLite%>"database/sql"<%else%>"os"<%end%>
+ "testing"
+
+ database "<%.Module%>/db"
+ <%if .SQLite%>_ "modernc.org/sqlite"<%else%>"github.com/jackc/pgx/v5/pgxpool"<%end%>
+ "github.com/mbriggs/grail/testdb"
+)
+
+<%if .SQLite%>
+// Database migrates a temporary SQLite file and cleans it up after the test.
+func Database(t testing.TB) *sql.DB {
+ t.Helper()
+ return testdb.SQLite(t,database.Migrations)
+}
+<%else%>
+// Database migrates a private PostgreSQL database and drops it after the test.
+// Use a dedicated test server and a role with CREATEDB.
+func Database(t testing.TB) *pgxpool.Pool {
+ t.Helper()
+ url:=os.Getenv("GRAIL_APP_TEST_URL")
+ if url==""{t.Fatal("set GRAIL_APP_TEST_URL to create a private test database")}
+ return testdb.Postgres(t,url,database.Migrations)
+}
+<%end%>

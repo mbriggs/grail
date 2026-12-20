@@ -2,11 +2,10 @@ package domain
 
 import (
 	"encoding/json/v2"
-	"os"
 	"testing"
 
+	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/arel"
-	"github.com/mbriggs/grail/testdb"
 )
 
 var stages = map[string]int64{"packed": 10, "shipped": 30}
@@ -36,7 +35,7 @@ func label[V comparable](labels map[string]V, stored *V) string {
 
 func TestOrderStates(t *testing.T) {
 	ctx := t.Context()
-	// open shop
+	db := testapp.Database(t)
 	o := Orders.New()
 	o.Number = "A"
 	trace := []any{label(stages, o.Stage), label(carriers, o.Carrier)}

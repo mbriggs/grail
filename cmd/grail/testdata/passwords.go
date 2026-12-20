@@ -17,11 +17,11 @@ import (
 	"testing"
 
 	"example.com/shop/domain"
+	"example.com/shop/internal/testapp"
 	"example.com/shop/web"
 	"example.com/shop/web/controllers"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
-	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -32,7 +32,7 @@ func TestPasswordReset(t *testing.T) {
 		t.Fatalf("reset token must occupy one segment, got %q", path)
 	}
 	ctx := t.Context()
-	// open shop
+	db := testapp.Database(t)
 	t.Setenv("RESET_KEY", strings.Repeat("ab", 32))
 	links, err := domain.NewPasswords(os.Getenv("RESET_KEY"))
 	if err != nil {

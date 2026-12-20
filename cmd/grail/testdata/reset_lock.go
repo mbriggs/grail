@@ -8,20 +8,16 @@ import (
 	"testing"
 	"time"
 
+	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/signed"
-	// database import
 )
 
 // Start from the verified account snapshot immediately after hashing.
 func TestResetWait(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	// open shop
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := testapp.Database(t)
 	user, err := Users.Create(ctx, db, Users.EmailAddress.Set("blocked@example.org"), Users.PasswordDigest.Set("original"))
 	if err != nil {
 		t.Fatal(err)

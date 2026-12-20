@@ -3,17 +3,17 @@ package web_test
 import (
 	"encoding/json/v2"
 	"errors"
-	"os"
 	"testing"
 
 	"example.com/shop/domain"
-	"github.com/mbriggs/grail/testdb"
+	"example.com/shop/internal/testapp"
 	"golang.org/x/crypto/bcrypt"
 )
 
 func TestEmailIdentity(t *testing.T) {
 	ctx := t.Context()
-	// open identity database
+	db := testapp.Database(t)
+	// query pending jobs
 	users := domain.Users
 	hash, err := bcrypt.GenerateFromPassword([]byte("phrase"), bcrypt.MinCost)
 	if err != nil {

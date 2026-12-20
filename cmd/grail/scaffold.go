@@ -228,6 +228,7 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 	for file, key := range map[string]string{
 		"db/migrations.go":                         "migrations",
 		"internal/boot/database.go":                "database",
+		"internal/testapp/database.go":             "test_database",
 		"web/application_test.go":                  "application_test",
 		applicationController:                      "views",
 		"web/views.go":                             "files",

@@ -176,13 +176,19 @@ func writeSkeleton(stage *os.Root, r resource) error {
 			return err
 		}
 	}
-	for _, dir := range []string{"bin", "db/migrate", "internal/boot", "web"} {
+	for _, dir := range []string{"bin", "db/migrate", "internal/boot", "internal/testapp", "web"} {
 		if err := stage.MkdirAll(dir, 0755); err != nil {
 			return err
 		}
 	}
-	files := map[string]string{"main.go": "main", "internal/boot/database.go": "database", "web/routes.go": "routes", "web/routes_test.go": "routes_test"}
-	files["db/migrations.go"] = "migrations"
+	files := map[string]string{
+		"main.go":                      "main",
+		"db/migrations.go":             "migrations",
+		"internal/boot/database.go":    "database",
+		"internal/testapp/database.go": "test_database",
+		"web/routes.go":                "routes",
+		"web/routes_test.go":           "routes_test",
+	}
 	for file, name := range files {
 		data, err := r.render(name)
 		if err != nil {

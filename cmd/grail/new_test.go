@@ -37,7 +37,7 @@ func TestCompactSkeleton(t *testing.T) {
 		})
 	}
 	// Each destination must be writable before the staging tree can be published.
-	for _, path := range []string{"grail.json", "web", "main.go", "bin/grail", "db/migrate/.keep", ".gitignore"} {
+	for _, path := range []string{"grail.json", "web", "internal/testapp/database.go", "main.go", "bin/grail", "db/migrate/.keep", ".gitignore"} {
 		t.Run("blocked/"+path, func(t *testing.T) {
 			root := sourceRoot(t, t.TempDir())
 			if path == "web" {
@@ -773,25 +773,20 @@ func (c ApplicationController) StockCard(p domain.Product)(string,error){
 func checkOrderFields(t *testing.T, app, backend string, edit func(string, string, string)) {
 	t.Helper()
 	integer, settings := "BIGINT", "JSONB"
-	open := `db := testdb.Postgres(t, os.Getenv("GRAIL_TEST_URL"), os.DirFS("../db/migrate"))`
 	if backend == "sqlite" {
 		integer, settings = "INTEGER", "TEXT"
 		edit("domain/preferences.go", "new(jsontext.Value(after))", "new(string(after))")
-		open = `db := testdb.SQLite(t, os.DirFS("../db/migrate"))`
 	}
 	sql := "ALTER TABLE orders ADD COLUMN stage " + integer + " DEFAULT 10;\nALTER TABLE orders ADD COLUMN carrier TEXT DEFAULT 'P';"
 	sql += "\nCREATE TABLE order_preferences (order_id " + integer + " PRIMARY KEY REFERENCES orders(id), note TEXT NOT NULL DEFAULT '', settings " + settings + ", lock_version " + integer + " NOT NULL DEFAULT 0);"
 	if _, err := migrate.Create(filepath.Join(app, "db/migrate"), "add_order_fields", sql, ""); err != nil {
 		t.Fatal(err)
 	}
-	edit("domain/order_states_test.go", "// open shop", open)
-	edit("domain/preferences_test.go", "// open shop", open)
 }
 
 func checkEmailIdentity(backend string, edit func(string, string, string)) {
 	if backend == "sqlite" {
-		edit("web/email_test.go", "// open identity database", `db:=testdb.SQLite(t,os.DirFS("../db/migrate"))
- query,pending:=db.QueryRowContext,"grail_jobs_pending"`)
+		edit("web/email_test.go", "// query pending jobs", `query,pending:=db.QueryRowContext,"grail_jobs_pending"`)
 		edit("web/email_test.go", "// acquire writers", `db.SetMaxOpenConns(2)
 a,err:=db.Conn(ctx)
  if err!=nil{t.Fatal(err)}
@@ -800,8 +795,7 @@ a,err:=db.Conn(ctx)
  if err!=nil{t.Fatal(err)}
  defer b.Close()`)
 	} else {
-		edit("web/email_test.go", "// open identity database", `db:=testdb.Postgres(t,os.Getenv("GRAIL_TEST_URL"),os.DirFS("../db/migrate"))
- query,pending:=db.QueryRow,"grail_jobs.pending"`)
+		edit("web/email_test.go", "// query pending jobs", `query,pending:=db.QueryRow,"grail_jobs.pending"`)
 		edit("web/email_test.go", "// acquire writers", `a,err:=db.Acquire(ctx)
  if err!=nil{t.Fatal(err)}
  defer a.Release()
@@ -814,8 +808,6 @@ a,err:=db.Conn(ctx)
 // PostgreSQL blocks the second write. An immediate SQLite transaction
 // must acquire the writer before its first statement.
 func checkResetWait(backend string, edit func(string, string, string)) {
-	imports := `"github.com/jackc/pgx/v5/pgxpool"`
-	open := `db,err:=pgxpool.New(ctx,os.Getenv("GRAIL_APP_TEST_URL"))`
 	hold := `
  writer,err:=db.Acquire(ctx)
  if err!=nil{t.Fatal(err)}
@@ -832,32 +824,20 @@ func checkResetWait(backend string, edit func(string, string, string)) {
  return blocked
  }`
 	if backend == "sqlite" {
-		imports = `"database/sql"
- _ "modernc.org/sqlite"`
-		open = `db,err:=sql.Open("sqlite","file:../db/development.sqlite3?_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_txlock=immediate")`
 		hold = `
+ db.SetMaxOpenConns(2)
  writer:=db
  tx,err:=db.BeginTx(ctx,nil)
  if err!=nil{t.Fatal(err)}
  release:=tx.Rollback
  defer release()
  waiting:=func()bool{return db.Stats().InUse==2}`
-	}
-	if backend == "sqlite" {
 		edit("web/passwords_test.go", "// release retry", `var retryID int64
  if err:=db.QueryRowContext(ctx,"UPDATE grail_jobs_pending SET available_at=1 WHERE queue='passwords.reset' AND attempts=1 RETURNING id").Scan(&retryID);err!=nil{t.Fatal(err)}`)
-		edit("web/passwords_test.go", "// open shop", `db:=testdb.SQLite(t,os.DirFS("../db/migrate"))`)
 	} else {
 		edit("web/passwords_test.go", "// release retry", `var retryID int64
  if err:=db.QueryRow(ctx,"UPDATE grail_jobs.pending SET available_at=now() WHERE queue='passwords.reset' AND attempts=1 RETURNING id").Scan(&retryID);err!=nil{t.Fatal(err)}`)
-		edit("web/passwords_test.go", "// open shop", `db:=testdb.Postgres(t,os.Getenv("GRAIL_TEST_URL"),os.DirFS("../db/migrate"))`)
 	}
-	if backend == "postgres" {
-		imports += `
- "os"`
-	}
-	edit("domain/reset_lock_test.go", "// database import", imports)
-	edit("domain/reset_lock_test.go", "// open shop", open)
 	edit("domain/reset_lock_test.go", "// hold writer", hold)
 }
 
