@@ -43,6 +43,7 @@ func TestPinnedPush(t *testing.T) {
 		case "/missing":
 			w.WriteHeader(404)
 		case "/limited":
+			w.Header().Set("Retry-After", "120")
 			http.Error(w, "secret", 429)
 		case "/gone":
 			w.WriteHeader(410)
@@ -98,11 +99,15 @@ func TestPinnedPush(t *testing.T) {
 			t.Fatal(path, err)
 		}
 	}
-	for path, status := range map[string]StatusError{"missing": 404, "limited": 429} {
-		if err := send(path, second); !errors.Is(err, status) || strings.Contains(err.Error(), "secret") || errors.Is(err, ErrExpired) {
-			t.Fatal(path, err)
-		}
+	if err := send("missing", second); !errors.Is(err, ErrExpired) {
+		t.Fatal(err)
 	}
+	err = send("limited", second)
+	var retry *RetryError
+	if !errors.Is(err, StatusError(429)) || !errors.As(err, &retry) || retry.RetryAfter != "120" {
+		t.Fatalf("retry: %v", err)
+	}
+
 	if calls.Load() != 8 || dials.Load() != 2 {
 		t.Fatal(calls.Load(), dials.Load())
 	}

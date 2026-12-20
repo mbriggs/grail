@@ -7,7 +7,9 @@ import (
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base64"
 	"errors"
+	"strings"
 )
 
 // ErrSubscription indicates an unusable browser key or authentication secret.
@@ -18,7 +20,7 @@ func encrypt(p256dh, auth string, payload []byte) ([]byte, error) {
 	if len(payload) > 4096-86-1-16 {
 		return nil, errors.New("webpush: payload too large")
 	}
-	raw, err := encoding.DecodeString(p256dh)
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(p256dh, "="))
 	if err != nil {
 		return nil, ErrSubscription
 	}
@@ -26,7 +28,7 @@ func encrypt(p256dh, auth string, payload []byte) ([]byte, error) {
 	if err != nil {
 		return nil, ErrSubscription
 	}
-	secret, err := encoding.DecodeString(auth)
+	secret, err := base64.RawURLEncoding.DecodeString(strings.TrimRight(auth, "="))
 	if err != nil || len(secret) != 16 {
 		return nil, ErrSubscription
 	}

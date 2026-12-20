@@ -12,10 +12,10 @@ import (
 	"time"
 )
 
-// ErrExpired means the provider returned HTTP 410 for this subscription.
+// ErrExpired means the provider returned HTTP 404 or 410 for this subscription.
 var ErrExpired = errors.New("webpush: subscription expired")
 
-// StatusError is a provider's non-success HTTP status other than 410.
+// StatusError is a provider's non-success HTTP status other than 404 or 410.
 // The response body and subscription URL are deliberately omitted.
 type StatusError int
 
@@ -118,11 +118,23 @@ func (s *Sender) Send(ctx context.Context, providers Providers, n Notification) 
 	}
 	defer res.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
-	if res.StatusCode == http.StatusGone {
+	if res.StatusCode == http.StatusGone || res.StatusCode == http.StatusNotFound {
 		return ErrExpired
 	}
 	if res.StatusCode/100 != 2 {
+		if retry := res.Header.Get("Retry-After"); retry != "" {
+			return &RetryError{Status: StatusError(res.StatusCode), RetryAfter: retry}
+		}
 		return StatusError(res.StatusCode)
 	}
 	return nil
 }
+
+// RetryError preserves the provider retry guidance without retaining its response.
+type RetryError struct {
+	Status     StatusError
+	RetryAfter string
+}
+
+func (e *RetryError) Error() string { return e.Status.Error() }
+func (e *RetryError) Unwrap() error { return e.Status }

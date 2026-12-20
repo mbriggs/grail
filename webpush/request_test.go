@@ -148,3 +148,13 @@ func BenchmarkPushRequest(b *testing.B) {
 		})
 	}
 }
+
+// Browsers may serialize subscription keys using padded base64url.
+func TestPaddedSubscriptionKeys(t *testing.T) {
+	for _, keys := range [][2]string{{browserKey, authKey}, {browserKey + "=", authKey + "=="}} {
+		body, err := encrypt(keys[0], keys[1], []byte("hello"))
+		if err != nil || len(body) != 108 {
+			t.Fatalf("encrypted body len=%d error=%v", len(body), err)
+		}
+	}
+}
