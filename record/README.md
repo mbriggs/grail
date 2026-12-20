@@ -8,7 +8,7 @@ for choosing domain packages and [migrations](../migrate/README.md) for rollback
 
 ## Try the persistence layer
 
-Use Go 1.27 or newer, a PostgreSQL server, and matching PostgreSQL client tools on PATH. Run the first command from this checkout. Choose a new development database.
+Use Go 1.27.5 or newer, a PostgreSQL server, and matching PostgreSQL client tools on PATH. Run the first command from this checkout. Choose a new development database.
 
 ```sh
 GRAIL_ROOT="$PWD"

@@ -231,9 +231,7 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	run("bin/grail", "g", "authentication")
 	run("bin/grail", "db:prepare")
 	run("go", "mod", "tidy")
-	if backend == "sqlite" {
-		checkSQLiteBinaries(t, run)
-	}
+	checkShopBinaries(t, backend, run)
 	installGuide(t, dir, backend)
 	checkVersion(secondRelease)
 	if got, err := os.ReadFile(controller); err != nil || string(got) != edited {
@@ -250,13 +248,18 @@ func releasedShop(t *testing.T, backend string, env []string) {
 	}
 }
 
-// Compile the actual code blocks so a stale example fails the rehearsal.
 // Check what ships after authentication installs the password worker.
 // Module requirements also include the dual-engine CLI and test helpers.
-func checkSQLiteBinaries(t *testing.T, run func(...string) string) {
+func checkShopBinaries(t *testing.T, backend string, run func(...string) string) {
 	t.Helper()
 	bin := t.TempDir()
-	run("go", "build", "-tags=grail_sqlite", "-o", bin, ".", "./cmd/...")
+	args := []string{"go", "build", "-o", bin}
+	driver, excluded := "github.com/jackc/pgx/", "modernc.org/sqlite"
+	if backend == "sqlite" {
+		args = append(args, "-tags=grail_sqlite")
+		driver, excluded = excluded, driver
+	}
+	run(append(args, ".", "./cmd/...")...)
 	files, err := os.ReadDir(bin)
 	if err != nil {
 		t.Fatal(err)
@@ -265,11 +268,11 @@ func checkSQLiteBinaries(t *testing.T, run func(...string) string) {
 	for _, file := range files {
 		info := run("go", "version", "-m", filepath.Join(bin, file.Name()))
 		name := strings.TrimSuffix(file.Name(), ".exe")
-		if want[name] && !strings.Contains(info, "modernc.org/sqlite") {
-			t.Errorf("%s is missing the SQLite driver", file.Name())
+		if want[name] && !strings.Contains(info, driver) {
+			t.Errorf("%s is missing %s", file.Name(), driver)
 		}
 		delete(want, name)
-		for _, mod := range []string{"github.com/jackc/pgx/", "golang.org/x/tools", "github.com/yuin/goldmark", "github.com/skip2/go-qrcode", "github.com/mayahiro/go-webp"} {
+		for _, mod := range []string{excluded, "golang.org/x/tools", "go.uber.org/goleak", "github.com/yuin/goldmark", "github.com/skip2/go-qrcode", "github.com/mayahiro/go-webp"} {
 			if strings.Contains(info, mod) {
 				t.Errorf("%s links %s", file.Name(), mod)
 			}
@@ -280,6 +283,7 @@ func checkSQLiteBinaries(t *testing.T, run func(...string) string) {
 	}
 }
 
+// Compile the actual code blocks so a stale example fails the rehearsal.
 func installGuide(t *testing.T, dir, backend string) {
 	t.Helper()
 	if backend == "sqlite" {

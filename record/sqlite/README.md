@@ -4,6 +4,12 @@ Run `bin/grail db:prepare` before starting the application. Generated
 apps check the schema in `internal/boot/database.go`, then open the
 file with the same settings as `testdb.SQLite`.
 
+For batch options, write settings and shared errors, import
+[`record/core`](../core/). Importing the PostgreSQL `record` package
+for those types also adds pgx to the binary. SQLite records work without
+build tags. For a server using shared services such as jobs or cable, use
+the [SQLite deployment build](../../README.md).
+
 ```go
 import (
     "context"
