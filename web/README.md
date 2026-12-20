@@ -78,9 +78,20 @@ when binding individual fields. Plain `time.Time` still means a calendar day.
 
 `web.FormPages("products", (*ProductsController).Show, productFields)`
 uses the same lookup for editing and for checking access before redisplay.
-Load its New and Edit pages with the controller's other views. Use
-`Invalid` to render a rejected submission and `AfterWrite` to return
-the redirect or propagate a write error.
+Load its New and Edit pages with the controller's other views.
+
+* If `f.Valid(in.Validate())` fails, return `pages.Invalid(c, ctx, f)`.
+* After creating or updating a record, return
+  `pages.AfterSave(c, ctx, f, redirect, err)`. A write can reveal a
+  validation error, such as a duplicate barcode. Return it as
+  `model.Errors[T]` from the model. The form keeps the submitted values
+  and shows the issue with status 422.
+* After a deletion, use `pages.AfterWrite(redirect, err)`. There is no
+  form to redisplay.
+
+Both methods return the redirect on success. Set
+`pages = pages.WithConflict(stale)` to return 409 on a stale write.
+Database and cleanup failures still reach the error handler.
 
 ## Nested collections
 
