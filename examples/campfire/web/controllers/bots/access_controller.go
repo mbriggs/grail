@@ -22,11 +22,11 @@ import (
 type AccessController struct {
 	web.Controller
 	DB       *sql.DB
+	target   chat.BotMessage
 	total    int64
 	actor    int64
 	canEdit  bool
 	byHeader bool
-	target   chat.BotMessage
 }
 
 func headerKey(r *http.Request) string {

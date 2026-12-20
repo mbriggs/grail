@@ -46,8 +46,8 @@ func (c *PeopleController) Index(ctx context.Context) (accounts.PeoplePage, erro
 }
 
 type personPage struct {
-	accounts.Person
 	Transfer helpers.SharedLink
+	accounts.Person
 }
 
 func (c *PeopleController) Show(ctx context.Context, id int64) (personPage, error) {

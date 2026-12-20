@@ -171,9 +171,9 @@ func bootFailure(t *testing.T, cmd *exec.Cmd, want string) {
 }
 
 type bootLog struct {
-	data  bytes.Buffer
-	match string
 	ready chan string
+	match string
+	data  bytes.Buffer
 }
 
 func (l *bootLog) Write(p []byte) (int, error) {

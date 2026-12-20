@@ -562,11 +562,11 @@ func TestFilteredCategoryPage(t *testing.T) {
 	stocked := c.Products.Where(p.InventoryCount.Gt(0))
 	page := c.Join(stocked.Join("stocked")).Distinct().Order(c.ID.Asc()).Limit(2)
 	for _, tc := range []struct {
-		load orm.Association[inv.Category, inv.Product]
 		want []string
+		load orm.Association[inv.Category, inv.Product]
 	}{
-		{c.Products.Order(p.ID.Asc()), []string{"Green", "Black", "Empty"}},
-		{stocked.Order(p.ID.Asc()), []string{"Green", "Black"}},
+		{load: c.Products.Order(p.ID.Asc()), want: []string{"Green", "Black", "Empty"}},
+		{load: stocked.Order(p.ID.Asc()), want: []string{"Green", "Black"}},
 	} {
 		db.binds = nil
 		rows, err := page.Preload(tc.load).All(ctx, db)

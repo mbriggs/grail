@@ -57,8 +57,8 @@ func lastRoomQuery(user, preferred int64) arel.Projection[int64] {
 
 type Timeline struct {
 	Name, Type                  string
-	Involvement                 Involvement
 	Posts                       []Post
+	Involvement                 Involvement
 	HasEmoji, VoiceNotesEnabled bool
 }
 

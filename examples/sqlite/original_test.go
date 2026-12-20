@@ -76,17 +76,17 @@ func TestPrivateOriginal(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		method, span string
-		status       int
-		want         []byte
 		fetch        string
+		want         []byte
+		status       int
 	}{
-		{"GET", "", 200, data, "GET"},
-		{"HEAD", "", 200, nil, ""},
-		{"GET", "bytes=19-21", 206, data[19:22], "GETbytes=19-21"},
-		{"GET", "bytes=-2", 206, data[len(data)-2:], fmt.Sprintf("GETbytes=%d-%d", len(data)-2, len(data)-1)},
-		{"GET", "bytes=2-999", 206, data[2:], fmt.Sprintf("GETbytes=2-%d", len(data)-1)},
-		{"GET", "bytes=999-", 416, nil, ""},
-		{"GET", "bytes=1-2,4-5", 416, nil, ""},
+		{method: "GET", span: "", status: 200, want: data, fetch: "GET"},
+		{method: "HEAD", span: "", status: 200, want: nil, fetch: ""},
+		{method: "GET", span: "bytes=19-21", status: 206, want: data[19:22], fetch: "GETbytes=19-21"},
+		{method: "GET", span: "bytes=-2", status: 206, want: data[len(data)-2:], fetch: fmt.Sprintf("GETbytes=%d-%d", len(data)-2, len(data)-1)},
+		{method: "GET", span: "bytes=2-999", status: 206, want: data[2:], fetch: fmt.Sprintf("GETbytes=2-%d", len(data)-1)},
+		{method: "GET", span: "bytes=999-", status: 416, want: nil, fetch: ""},
+		{method: "GET", span: "bytes=1-2,4-5", status: 416, want: nil, fetch: ""},
 	} {
 		w := originalRequest(t.Context(), h, tc.method, link, tc.span)
 		if w.Code != tc.status || tc.status != 416 && !bytes.Equal(w.Body.Bytes(), tc.want) {

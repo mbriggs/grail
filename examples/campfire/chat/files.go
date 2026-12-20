@@ -116,8 +116,8 @@ func (ref MessageRef) Attachment(fileID string) AttachmentRef {
 }
 
 type AttachmentRef struct {
-	message MessageRef
 	fileID  string
+	message MessageRef
 }
 
 func (ref AttachmentRef) Preview(ctx context.Context, db sqlite.DB) ([]byte, error) {

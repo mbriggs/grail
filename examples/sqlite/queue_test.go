@@ -260,8 +260,8 @@ func TestStockJobs(t *testing.T) {
 func raceForStockJob(t *testing.T, workers []*sql.DB) sqlitejob.Claim {
 	t.Helper()
 	type result struct {
-		claim sqlitejob.Claim
 		err   error
+		claim sqlitejob.Claim
 	}
 	start := make(chan struct{})
 	results := make(chan result, len(workers))
@@ -269,7 +269,7 @@ func raceForStockJob(t *testing.T, workers []*sql.DB) sqlitejob.Claim {
 		go func() {
 			<-start
 			c, err := sqlitejob.Take(t.Context(), db, string(Labels))
-			results <- result{c, err}
+			results <- result{claim: c, err: err}
 		}()
 	}
 	close(start)

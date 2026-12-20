@@ -17,8 +17,8 @@ import (
 
 // Synchronize with the server's actual rejection, before the CLI retries.
 type dropTrace struct {
-	attempts int
 	onBusy   func()
+	attempts int
 }
 
 func (d *dropTrace) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q pgx.TraceQueryStartData) context.Context {

@@ -196,9 +196,9 @@ func TestBlockedRecoveryPlan(t *testing.T) {
 	check(t, err)
 	type node struct {
 		Alias string
+		Plans []node
 		Loops int     `json:"Actual Loops"`
 		Rows  float64 `json:"Actual Rows"`
-		Plans []node
 	}
 	var plan []struct{ Plan node }
 	check(t, tx.QueryRow(ctx, "EXPLAIN (ANALYZE, TIMING OFF, FORMAT JSON) EXECUTE recovery(2)").Scan(&plan))

@@ -14,12 +14,12 @@ func TestMaterializationSQL(t *testing.T) {
 	second := arel.Named("other", q.Where(id.Eq(2)))
 	for _, d := range []arel.Dialect{arel.PostgreSQL, arel.SQLite} {
 		for _, tc := range []struct {
-			src  arel.CTE
 			hint string
+			src  arel.CTE
 		}{
-			{base.Materialized(), "MATERIALIZED "},
-			{base.Materialized().NotMaterialized(), "NOT MATERIALIZED "},
-			{base, ""},
+			{src: base.Materialized(), hint: "MATERIALIZED "},
+			{src: base.Materialized().NotMaterialized(), hint: "NOT MATERIALIZED "},
+			{src: base, hint: ""},
 		} {
 			stmt, args, err := q.With(tc.src, second).Where(id.Eq(3)).BuildFor(d)
 			if err != nil || !strings.HasPrefix(stmt, `WITH "a""b" AS `+tc.hint+"(") ||

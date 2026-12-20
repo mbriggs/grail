@@ -55,8 +55,8 @@ type Sidebar struct {
 }
 
 type SidebarRoom struct {
-	DirectoryEntry
 	Members []Ping
+	DirectoryEntry
 }
 
 func (r SidebarRoom) Portraits() []Ping {
@@ -118,7 +118,7 @@ func SidebarFor(ctx context.Context, db *sql.DB, viewer int64) (Sidebar, error) 
 			}
 		}
 		for _, room := range rooms {
-			entry := SidebarRoom{room, members[room.ID]}
+			entry := SidebarRoom{DirectoryEntry: room, Members: members[room.ID]}
 			if room.Shared() {
 				sidebar.Shared = append(sidebar.Shared, entry)
 			} else {

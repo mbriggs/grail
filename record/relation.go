@@ -26,8 +26,8 @@ type DB interface {
 type Relation[T any] struct {
 	batches *batch.Schema[T]
 	decode  pgx.RowToFunc[T]
-	query   arel.Select[*T]
 	loading assoc.Loading[T, DB]
+	query   arel.Select[*T]
 }
 
 func From[T any](schema, name string) Relation[T] {

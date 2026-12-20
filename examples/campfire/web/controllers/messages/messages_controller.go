@@ -19,10 +19,10 @@ import (
 
 type MessagesController struct {
 	helpers.MessageHelper
-	ref       chat.MessageRef
 	format    string
 	EditError string
 	controllers.RoomScopedController
+	ref       chat.MessageRef
 	FileLimit chat.AttachmentLimit
 }
 

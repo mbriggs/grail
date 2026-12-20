@@ -61,8 +61,8 @@ func main() {
 }
 
 type cli struct {
-	dir string
 	env map[string]string
+	dir string
 }
 
 func (c cli) getenv(key string) string {

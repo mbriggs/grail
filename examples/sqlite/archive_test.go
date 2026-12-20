@@ -29,12 +29,12 @@ const sessionID = "part+a/=b"
 // The Ruby SDK can send parts in parallel. Assemble only the tags named
 // in the completion request, in manifest order.
 type archiveBucket struct {
-	mu                                sync.Mutex
-	fault                             string
 	parts                             map[int][]byte
+	cancel                            context.CancelFunc
+	fault                             string
 	object                            []byte
 	starts, aborts, completions, puts int
-	cancel                            context.CancelFunc
+	mu                                sync.Mutex
 }
 
 func (b *archiveBucket) serve(t *testing.T, w http.ResponseWriter, r *http.Request) {
@@ -112,8 +112,8 @@ func (b *archiveBucket) finish(t *testing.T, w http.ResponseWriter, r *http.Requ
 	b.completions++
 	var doc struct {
 		Parts []struct {
-			PartNumber           int
 			ETag, ChecksumSHA256 string
+			PartNumber           int
 		} `xml:"Part"`
 	}
 	if xml.Unmarshal(data, &doc) != nil || len(doc.Parts) != len(b.parts) {

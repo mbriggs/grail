@@ -19,15 +19,15 @@ func TestLockTargets(t *testing.T) {
 	both := joined.ForUpdate().LockOf("left", more...).SkipLocked()
 	more[0] = "unknown"
 	for _, tc := range []struct {
-		q      arel.Select[item]
 		suffix string
+		q      arel.Select[item]
 	}{
-		{both, ` FOR UPDATE OF "left", "peer""row" SKIP LOCKED`},
-		{both.LockOf(alias).NoWait(), ` FOR UPDATE OF "peer""row" NOWAIT`},
-		{joined.ForShare().LockOf("left"), ` FOR SHARE OF "left"`},
-		{joined.ForNoKeyUpdate().LockOf(alias), ` FOR NO KEY UPDATE OF "peer""row"`},
-		{base.ForKeyShare().LockOf("items"), ` FOR KEY SHARE OF "items"`},
-		{joined.ForUpdate(), " FOR UPDATE"},
+		{q: both, suffix: ` FOR UPDATE OF "left", "peer""row" SKIP LOCKED`},
+		{q: both.LockOf(alias).NoWait(), suffix: ` FOR UPDATE OF "peer""row" NOWAIT`},
+		{q: joined.ForShare().LockOf("left"), suffix: ` FOR SHARE OF "left"`},
+		{q: joined.ForNoKeyUpdate().LockOf(alias), suffix: ` FOR NO KEY UPDATE OF "peer""row"`},
+		{q: base.ForKeyShare().LockOf("items"), suffix: ` FOR KEY SHARE OF "items"`},
+		{q: joined.ForUpdate(), suffix: " FOR UPDATE"},
 	} {
 		sql, _, err := tc.q.Build()
 		if err != nil || !strings.HasSuffix(sql, tc.suffix) {

@@ -11,10 +11,10 @@ import (
 )
 
 type Plan struct {
-	Source  string
 	Members map[string]Person
-	Rooms   []Room
 	files   archive
+	Source  string
+	Rooms   []Room
 }
 
 type Room struct {

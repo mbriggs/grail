@@ -346,16 +346,16 @@ func TestOwnership(t *testing.T) {
 func TestScaffoldRoutePreflight(t *testing.T) {
 	for _, tc := range []struct {
 		name                       string
-		sqliteApp, sqliteGenerator bool
 		marker                     string
 		want                       string
+		sqliteApp, sqliteGenerator bool
 	}{
-		{"SQLite routes", true, false, "// grail:resources", "SQLite"},
-		{"PostgreSQL routes", false, true, "// grail:resources", "PostgreSQL"},
-		{"string literal", false, false, "`// grail:resources`", "marker"},
-		{"trailing comment", false, false, "_ = mux // grail:resources", "marker"},
-		{"longer comment", false, false, "// grail:resources elsewhere", "marker"},
-		{"duplicate", false, false, "// grail:resources\n // grail:resources", "marker"},
+		{name: "SQLite routes", sqliteApp: true, sqliteGenerator: false, marker: "// grail:resources", want: "SQLite"},
+		{name: "PostgreSQL routes", sqliteApp: false, sqliteGenerator: true, marker: "// grail:resources", want: "PostgreSQL"},
+		{name: "string literal", sqliteApp: false, sqliteGenerator: false, marker: "`// grail:resources`", want: "marker"},
+		{name: "trailing comment", sqliteApp: false, sqliteGenerator: false, marker: "_ = mux // grail:resources", want: "marker"},
+		{name: "longer comment", sqliteApp: false, sqliteGenerator: false, marker: "// grail:resources elsewhere", want: "marker"},
+		{name: "duplicate", sqliteApp: false, sqliteGenerator: false, marker: "// grail:resources\n // grail:resources", want: "marker"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

@@ -24,8 +24,8 @@ func resetFor(user User) resetRequest {
 }
 
 type resetDelivery struct {
-	resetRequest
 	MessageID string
+	resetRequest
 }
 
 const resets sqlitejob.Queue[resetDelivery] = "passwords.reset"
@@ -42,7 +42,7 @@ func RequestReset(ctx context.Context, db *sql.DB, email string) error {
 	if err != nil {
 		return err
 	}
-	return resets.Submit(ctx, db, resetDelivery{resetFor(*user), rand.Text()})
+	return resets.Submit(ctx, db, resetDelivery{resetRequest: resetFor(*user), MessageID: rand.Text()})
 }
 
 func (req resetRequest) owner(ctx context.Context, db *sql.DB) (User, error) {

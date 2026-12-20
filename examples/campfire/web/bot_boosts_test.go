@@ -72,18 +72,18 @@ INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'origina
 	send("POST", "/rooms/2/bot/messages/2/boosts", "revoked", 404)
 	result := client.Do(httptest.NewRequestWithContext(t.Context(), "POST", path, strings.NewReader("👀")), 201)
 	var boost struct {
-		ID        int64
-		Content   string
 		CreatedAt time.Time `json:"created_at"`
 		Booster   struct {
-			ID         int64
 			Name, Role string
 			Avatar     string `json:"avatar_url"`
+			ID         int64
 		}
+		Content string
 		Message struct {
 			URL string
 			ID  int64
 		}
+		ID int64
 	}
 	if decodeErr := json.Unmarshal(result.Body.Bytes(), &boost); decodeErr != nil || boost.ID != 2 || boost.CreatedAt.IsZero() || boost.Content != "👀" || boost.Booster.ID != 3 || boost.Booster.Name != "Bender" || boost.Booster.Role != "bot" || boost.Message.ID != 1 || boost.Message.URL != origin+"/rooms/1/messages/1" {
 		t.Fatal(boost, decodeErr)

@@ -55,9 +55,9 @@ func TestBrowserDirectPhoto(t *testing.T) {
 }
 
 type blobInfo struct {
-	Size     int64  `json:"byte_size"`
 	Checksum string `json:"checksum"`
 	Media    string `json:"content_type"`
+	Size     int64  `json:"byte_size"`
 }
 
 type reservation struct {
@@ -131,7 +131,7 @@ func (c photoClient) save(user, id, token string, want int) string {
 
 func photoInfo(data []byte) blobInfo {
 	sum := sha256.Sum256(data)
-	return blobInfo{int64(len(data)), "sha256:" + base64.StdEncoding.EncodeToString(sum[:]), "image/png"}
+	return blobInfo{Size: int64(len(data)), Checksum: "sha256:" + base64.StdEncoding.EncodeToString(sum[:]), Media: "image/png"}
 }
 
 func TestPhotoReservation(t *testing.T) {
@@ -166,7 +166,7 @@ func TestDirectPhoto(t *testing.T) {
 	missing := c
 	missing.csrf = ""
 	missing.reserve(info, 403)
-	for _, bad := range []blobInfo{{0, info.Checksum, info.Media}, {photoLimit + 1, info.Checksum, info.Media}, {info.Size, "bogus", info.Media}, {info.Size, info.Checksum, "text/html"}} {
+	for _, bad := range []blobInfo{{Size: 0, Checksum: info.Checksum, Media: info.Media}, {Size: photoLimit + 1, Checksum: info.Checksum, Media: info.Media}, {Size: info.Size, Checksum: "bogus", Media: info.Media}, {Size: info.Size, Checksum: info.Checksum, Media: "text/html"}} {
 		c.reserve(bad, 422)
 	}
 	oversized := info

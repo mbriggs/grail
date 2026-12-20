@@ -423,9 +423,9 @@ func (a attachments) displayAttachment(ref richtext.Inline) (template.HTML, erro
 type messageBody struct {
 	cards   previews
 	images  map[string]inlineImage
-	doc     richtext.Document
 	labels  map[string]string
 	content Body
+	doc     richtext.Document
 }
 
 // Push and import quotes need no HTML rendering or shortcode lookup.

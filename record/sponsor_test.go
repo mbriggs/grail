@@ -83,8 +83,8 @@ func TestSponsor(t *testing.T) {
 	}
 	type club struct{ ID int32 }
 	type member struct {
-		id    int32
 		clubs []club
+		id    int32
 	}
 	type sponsor struct{ ID int32 }
 	members := record.From[member]("", "members")

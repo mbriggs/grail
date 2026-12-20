@@ -21,11 +21,11 @@ type DB interface {
 }
 
 type Relation[T any] struct {
-	query   arel.Select[*T]
-	loading assoc.Loading[T, DB]
 	batches *batch.Schema[T]
 	dest    func(*T) []any
+	loading assoc.Loading[T, DB]
 	columns []arel.Term[*T]
+	query   arel.Select[*T]
 }
 
 // From pins projection order to the generated scan destinations, including

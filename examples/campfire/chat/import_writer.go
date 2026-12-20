@@ -41,9 +41,9 @@ func (h history) download(ctx context.Context, channel string, file imports.File
 }
 
 type importedFile struct {
-	draft   Draft
 	missing string
 	file    MessageFile
+	draft   Draft
 }
 
 // Skip known messages before downloads. Recheck under BEGIN IMMEDIATE:

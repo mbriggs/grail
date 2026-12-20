@@ -25,8 +25,8 @@ type association struct {
 }
 
 type through struct {
-	source association
 	middle schema.Table
+	source association
 	write  bool
 }
 

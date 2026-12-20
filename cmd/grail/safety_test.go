@@ -31,15 +31,15 @@ func main(){if err:=os.WriteFile("listen",[]byte(os.Getenv("GRAIL_ADDR")),0600);
 	}
 	for _, tc := range []struct {
 		addr string
-		args []string
 		want string
+		args []string
 	}{
-		{"", nil, "127.0.0.1:3000"},
-		{"localhost:4567", nil, "localhost:4567"},
-		{"localhost:4567", []string{"-p", "8000"}, "localhost:8000"},
-		{"localhost:4567", []string{"-b", "::1"}, "[::1]:4567"},
-		{":3000", nil, ":3000"},
-		{":3000", []string{"-b", "127.0.0.1"}, "127.0.0.1:3000"},
+		{addr: "", args: nil, want: "127.0.0.1:3000"},
+		{addr: "localhost:4567", args: nil, want: "localhost:4567"},
+		{addr: "localhost:4567", args: []string{"-p", "8000"}, want: "localhost:8000"},
+		{addr: "localhost:4567", args: []string{"-b", "::1"}, want: "[::1]:4567"},
+		{addr: ":3000", args: nil, want: ":3000"},
+		{addr: ":3000", args: []string{"-b", "127.0.0.1"}, want: "127.0.0.1:3000"},
 	} {
 		app.env["GRAIL_ADDR"] = tc.addr
 		if err := app.run(t.Context(), append([]string{"s"}, tc.args...)); err != nil {

@@ -17,9 +17,9 @@ import (
 )
 
 type MessagesController struct {
-	AccessController
-	limit   chat.AttachmentLimit
 	uploads *web.UploadLimit
+	AccessController
+	limit chat.AttachmentLimit
 }
 
 func (*MessagesController) Filters() web.Filters[*MessagesController] {

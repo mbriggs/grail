@@ -22,10 +22,10 @@ import (
 
 type bucket struct {
 	t                  *testing.T
-	mu                 sync.Mutex
 	objects            map[string][]byte
-	loseReply, corrupt bool
 	puts               int
+	mu                 sync.Mutex
+	loseReply, corrupt bool
 }
 
 func (b *bucket) count() (int, int) {

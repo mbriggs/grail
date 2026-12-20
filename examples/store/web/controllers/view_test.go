@@ -66,10 +66,10 @@ func TestEditorBlock(t *testing.T) {
 }
 
 type editorFixture struct {
-	productEditor
-	Paths        web.Paths
 	Request      *http.Request
+	Paths        web.Paths
 	Token, Alert string
+	productEditor
 }
 
 func (p editorFixture) controller() *ProductsController {

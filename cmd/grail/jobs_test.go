@@ -93,10 +93,10 @@ func TestJobsCLI(t *testing.T) {
 		t.Fatal("unexpected failure page")
 	}
 	var row struct {
-		ID                      string
-		JobID                   int64
-		LastError               string
 		EnqueuedAt, ScheduledAt time.Time
+		ID                      string
+		LastError               string
+		JobID                   int64
 	}
 	if decodeErr := json.Unmarshal([]byte(run("jobs:failures", "example", "failure-100")), &row); decodeErr != nil {
 		t.Fatal(decodeErr)
@@ -127,14 +127,14 @@ func TestJobDispatchCLI(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tc := range []struct {
-		args []string
 		want string
+		args []string
 	}{
-		{[]string{"jobs:dispatch", "digest", "3"}, "3"},
-		{[]string{"jobs:clear-ready", "digest", "1"}, "1"},
-		{[]string{"jobs:dispatch-all", "1"}, "1"},
-		{[]string{"jobs:dispatch", "digest"}, "1"},
-		{[]string{"jobs:dispatch-all"}, "0"},
+		{args: []string{"jobs:dispatch", "digest", "3"}, want: "3"},
+		{args: []string{"jobs:clear-ready", "digest", "1"}, want: "1"},
+		{args: []string{"jobs:dispatch-all", "1"}, want: "1"},
+		{args: []string{"jobs:dispatch", "digest"}, want: "1"},
+		{args: []string{"jobs:dispatch-all"}, want: "0"},
 	} {
 		var buf bytes.Buffer
 		if jobsErr := jobs(ctx, db.Config().ConnString(), tc.args, &buf); jobsErr != nil || strings.TrimSpace(buf.String()) != tc.want {
@@ -181,8 +181,8 @@ func TestJobsStatusLatency(t *testing.T) {
 		t.Fatal(err)
 	}
 	var status struct {
-		job.Stats
 		HumanLatency string
+		job.Stats
 	}
 	if err := json.Unmarshal(buf.Bytes(), &status); err != nil {
 		t.Fatal(err)

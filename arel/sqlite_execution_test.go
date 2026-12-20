@@ -38,22 +38,22 @@ func TestSQLiteExecution(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name string
-		q    arel.Select[post]
 		want []int
+		q    arel.Select[post]
 	}{
-		{"cross_with_predicates", paired, []int{2}},
-		{"cross_original", q.Join(cross), []int{1, 1, 2, 2, 3, 3}},
-		{"union", a.Union(b), []int{1, 2, 3}},
-		{"union_all", a.UnionAll(b), []int{1, 2, 2, 3}},
-		{"intersect", a.Intersect(b), []int{2}},
-		{"except", a.Except(b), []int{1}},
-		{"pages", a.Order(id.Desc()).Limit(1).UnionAll(b.Order(id.Asc()).Offset(1)), []int{2, 3}},
-		{"recursive", walk.WithRecursive(arel.Recursive("walk", q.Project(id).Where(id.Eq(1)), step)), []int{1, 2, 3}},
-		{"recursive_join", walk.WithRecursive(arel.Recursive("walk", q.Where(id.Eq(1)), q.Join(arel.JoinOn(walk, id.Expr().EqExpr(arel.Ref[post]("walk", id).Add(1)))))), []int{1, 2, 3}},
-		{"lower_literal", q.Where(title.Lower().Like(arel.EscapeLike(`a%_\`))), []int{1}},
-		{"upper_prefix", q.Where(title.Upper().Like(arel.EscapeLike("A%") + "%")), []int{1}},
-		{"wildcards", q.Where(title.Lower().Like("a__%")), []int{1, 2}},
-		{"literal", q.Where(title.Like(arel.EscapeLike(`a%_\`))), []int{1}},
+		{name: "cross_with_predicates", q: paired, want: []int{2}},
+		{name: "cross_original", q: q.Join(cross), want: []int{1, 1, 2, 2, 3, 3}},
+		{name: "union", q: a.Union(b), want: []int{1, 2, 3}},
+		{name: "union_all", q: a.UnionAll(b), want: []int{1, 2, 2, 3}},
+		{name: "intersect", q: a.Intersect(b), want: []int{2}},
+		{name: "except", q: a.Except(b), want: []int{1}},
+		{name: "pages", q: a.Order(id.Desc()).Limit(1).UnionAll(b.Order(id.Asc()).Offset(1)), want: []int{2, 3}},
+		{name: "recursive", q: walk.WithRecursive(arel.Recursive("walk", q.Project(id).Where(id.Eq(1)), step)), want: []int{1, 2, 3}},
+		{name: "recursive_join", q: walk.WithRecursive(arel.Recursive("walk", q.Where(id.Eq(1)), q.Join(arel.JoinOn(walk, id.Expr().EqExpr(arel.Ref[post]("walk", id).Add(1)))))), want: []int{1, 2, 3}},
+		{name: "lower_literal", q: q.Where(title.Lower().Like(arel.EscapeLike(`a%_\`))), want: []int{1}},
+		{name: "upper_prefix", q: q.Where(title.Upper().Like(arel.EscapeLike("A%") + "%")), want: []int{1}},
+		{name: "wildcards", q: q.Where(title.Lower().Like("a__%")), want: []int{1, 2}},
+		{name: "literal", q: q.Where(title.Like(arel.EscapeLike(`a%_\`))), want: []int{1}},
 	} {
 		runCase(tc.name, func(t *testing.T) {
 			query, args, err := tc.q.Project(id).Order(id.Asc()).BuildFor(arel.SQLite)
@@ -271,14 +271,14 @@ func TestSQLiteCalendarDate(t *testing.T) {
 			arel.Scalar[post](arel.Maximum(q.Where(id.Eq(0)), d)).IsNotDistinctFrom(nil),
 		)
 		for _, tc := range []struct {
-			query arel.Select[post]
 			want  string
+			query arel.Select[post]
 		}{
-			{match, "2"}, {expr, "2"}, {qualified, "2"}, {grouped, "2"}, {order, "3,2,1"}, {q.InOrderOf(arel.Values(e, prev, at, next)), "1,2,3"},
-			{conditional, "2"}, {mixed.Order(id.Asc()), "1,3"},
-			{mixedFallback.Order(id.Asc()), "1,3"}, {dateFallback, "2"},
-			{q.Where(first.Eq(at), middle.Eq(at)), "1"},
-			{scalar, "2"},
+			{query: match, want: "2"}, {query: expr, want: "2"}, {query: qualified, want: "2"}, {query: grouped, want: "2"}, {query: order, want: "3,2,1"}, {query: q.InOrderOf(arel.Values(e, prev, at, next)), want: "1,2,3"},
+			{query: conditional, want: "2"}, {query: mixed.Order(id.Asc()), want: "1,3"},
+			{query: mixedFallback.Order(id.Asc()), want: "1,3"}, {query: dateFallback, want: "2"},
+			{query: q.Where(first.Eq(at), middle.Eq(at)), want: "1"},
+			{query: scalar, want: "2"},
 		} {
 			stmt, args, err := tc.query.BuildFor(arel.SQLite)
 			if err != nil {

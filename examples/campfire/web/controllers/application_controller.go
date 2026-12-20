@@ -24,22 +24,22 @@ import (
 )
 
 type ApplicationController struct {
-	web.Controller
-	web.ViewContent
-	web.Paths
 	helpers.UserHelper
-	accounts.Viewer
-	DB          *sql.DB
+	web.Controller
+	Limits      web.Counter
 	Files       fs.FS
+	Upgrade     *web.ViewSet
+	DB          *sql.DB
 	Assets      *web.Assets
 	Alerts      *web.FlashStore[Feedback]
 	Destination *web.EncryptedCookie[string]
-	Limits      web.Counter
-	Upgrade     *web.ViewSet
-	Heading     string
-	Scheme      string
-	Version     string
-	Revision    string
+	web.ViewContent
+	Heading string
+	web.Paths
+	Scheme   string
+	Version  string
+	Revision string
+	accounts.Viewer
 }
 
 // NewApplicationController prepares the shared browser filters before

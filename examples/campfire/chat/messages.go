@@ -279,8 +279,8 @@ func presentPosts(ctx context.Context, db sqlite.DB, viewer int64, posts []Post,
 
 // MessageRef always resolves through the viewer's active room membership.
 type MessageRef struct {
-	Viewer   accounts.Viewer
 	Host     string
+	Viewer   accounts.Viewer
 	Room, ID int64
 }
 
@@ -366,8 +366,8 @@ func (ref MessageRef) Update(ctx context.Context, db sqlite.DB, d Draft, render 
 }
 
 type renderedPost struct {
-	post    Post
 	payload []byte
+	post    Post
 }
 
 // A replacement renders only the new presentation. An unreadable import
@@ -419,7 +419,7 @@ func (p Post) broadcast(ctx context.Context, tx *sqlite.Tx, render func(Post) ([
 	if err != nil {
 		return renderedPost{}, err
 	}
-	return renderedPost{p, payload}, broadcastChange(ctx, tx, p.RoomID, payload)
+	return renderedPost{post: p, payload: payload}, broadcastChange(ctx, tx, p.RoomID, payload)
 }
 
 func (ref MessageRef) Destroy(ctx context.Context, db sqlite.DB, render RemovePost) ([]byte, error) {

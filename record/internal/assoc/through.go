@@ -11,10 +11,10 @@ import (
 // Through loads R for each T via intermediate rows M. Both scopes stay
 // independent until execution so callers can branch a generated path.
 type Through[T, M, R, D, Q any] struct {
-	middle               arel.Select[*M]
-	base                 Association[T, R, D, Q]
 	targetTable          string
 	owner, local, remote []string
+	base                 Association[T, R, D, Q]
+	middle               arel.Select[*M]
 	reverse              bool
 }
 

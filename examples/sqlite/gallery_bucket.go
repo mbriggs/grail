@@ -18,8 +18,8 @@ import (
 // Presign must bind the exact URL, method, headers and content length.
 // Return only a query-signed URL. The reader uses the same private bucket.
 type GalleryBucket struct {
-	Originals
 	Presign func(*http.Request, time.Duration) (string, error)
+	Originals
 }
 
 func (e photoEditor) reserveRemote(w http.ResponseWriter, r *http.Request, edit photoEdit, upload storage.DirectUpload) {

@@ -30,8 +30,8 @@ func parseDestination(raw string) (destination, error) {
 }
 
 type shortLink struct {
-	ID          int64
 	Target      *string
+	ID          int64
 	LockVersion int64 `db:"lock_version"`
 }
 

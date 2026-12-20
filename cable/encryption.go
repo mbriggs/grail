@@ -20,10 +20,10 @@ var (
 
 // Encryption configures retained payloads. Configure a copy before sharing it.
 type Encryption struct {
-	ring         keyring.Ring
-	legacyWrites bool
 	legacy       map[string]int64
-	MaxBytes     int  // Maximum uncompressed payload size, initially 16 MiB.
+	ring         keyring.Ring
+	MaxBytes     int // Maximum uncompressed payload size, initially 16 MiB.
+	legacyWrites bool
 	Compress     bool // Try zlib for payloads larger than 140 bytes.
 }
 

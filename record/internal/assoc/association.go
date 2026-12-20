@@ -107,10 +107,10 @@ func (l Loading[T, D]) Populate(ctx context.Context, db D, rows []T) error {
 // Target keeps driver handles, scanning and relation construction at the adapter.
 type Target[R, D, Q any] struct {
 	Schema  *batch.Schema[R]
-	Query   arel.Select[*R]
-	Loading Loading[R, D]
 	Build   func(arel.Select[*R], Loading[R, D]) Q
 	Batch   func(context.Context, D, arel.Select[*R], string, []string, [][]arel.Argument, func(int, R)) error
+	Loading Loading[R, D]
+	Query   arel.Select[*R]
 	Dialect arel.Dialect
 }
 

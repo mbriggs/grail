@@ -13,8 +13,8 @@ import (
 
 type BoostsController struct {
 	helpers.MessageHelper
-	target chat.BoostTarget
 	controllers.ApplicationController
+	target chat.BoostTarget
 }
 
 var boostFields = params.Permit(chat.Boosts.Content).Must()

@@ -58,9 +58,9 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 	defer testcases.Close(t, b)
 	c := inv.Categories
 	type result struct {
+		err     error
 		row     inv.Category
 		created bool
-		err     error
 	}
 	ready := make(chan struct{})
 	results := make(chan result, 2)
@@ -68,7 +68,7 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 		go func() {
 			<-ready
 			row, created, err := inv.Categories.FindOrCreate(ctx, conn, record.Lookup[inv.Category]{Match: c.Where(c.Name.Eq("New").And(c.ParentID.IsNull()))})
-			results <- result{row, created, err}
+			results <- result{row: row, created: created, err: err}
 		}()
 	}
 	close(ready)
