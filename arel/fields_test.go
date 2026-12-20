@@ -16,7 +16,7 @@ func TestBoundFields(t *testing.T) {
 	users := arel.From[*author]("data", "authors").As("a")
 	values := []int64{1, 2}
 	q := arel.Query(posts.Where(
-		id.InQuery(owner.SelectFrom(users.Where(owner.In(values...)))),
+		id.InQuery(owner.SelectFrom(users.Where(owner.In(values...).Or(owner.Eq(5))))),
 		title.Like("a%").Or(title.ILike("b%")),
 		id.Lt(4).And(id.Lte(4)).And(id.Gt(0)).And(id.Gte(1)),
 		id.Between(1, 3).And(id.Ne(2)).And(id.NotIn(7)),
@@ -29,7 +29,7 @@ func TestBoundFields(t *testing.T) {
 	userID := arel.Ordered[*post, int64]{Column: "author_id"}
 	name := arel.TextColumn[*post]("title")
 	wantSQL, wantArgs, err := posts.Where(
-		userID.InQuery(uid.SelectFrom(users.Where(uid.In(1, 2)))),
+		userID.InQuery(uid.SelectFrom(users.Where(uid.In(1, 2).Or(uid.Eq(5))))),
 		name.Like("a%").Or(name.ILike("b%")),
 		userID.Lt(4).And(userID.Lte(4)).And(userID.Gt(0)).And(userID.Gte(1)),
 		userID.Between(1, 3).And(userID.Ne(2)).And(userID.NotIn(7)),
