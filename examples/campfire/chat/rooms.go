@@ -9,11 +9,11 @@ import (
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
-func activeMemberships(user int64) sqlite.Relation[Membership] {
+func activeMemberships(user int64) sqlite.Collection[Membership] {
 	return Memberships.Join(activeUser()).Where(Memberships.UserID.Eq(user))
 }
 
-func accessibleRoom(user, id int64) sqlite.Relation[Room] {
+func accessibleRoom(user, id int64) sqlite.Collection[Room] {
 	access := activeMemberships(user).Where(Memberships.RoomID.Eq(id))
 	return Rooms.Where(Rooms.ID.InQuery(Memberships.RoomID.SelectFrom(access)))
 }
@@ -23,7 +23,7 @@ func RoomFor(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
 	return loadRoom(ctx, db, accessibleRoom(user, id))
 }
 
-func loadRoom(ctx context.Context, db sqlite.DB, rooms sqlite.Relation[Room]) (Room, error) {
+func loadRoom(ctx context.Context, db sqlite.DB, rooms sqlite.Collection[Room]) (Room, error) {
 	room, err := rooms.Take(ctx, db)
 	if err != nil {
 		return Room{}, err
@@ -52,7 +52,7 @@ func lastRoomQuery(user, preferred int64) arel.Projection[int64] {
 	id := Memberships.RoomID
 	visit := Memberships.Where(Memberships.UserID.Eq(user), id.Eq(preferred))
 	first := activeMemberships(user).Order(id.Asc())
-	return arel.Scalar[*Membership](id.SelectFrom(visit)).Coalesce(id).SelectFrom(first)
+	return arel.Scalar[*Membership](id.SelectFrom(visit)).Coalesce(arel.ColumnOf(id)).SelectFrom(arel.Query(first))
 }
 
 type Timeline struct {
@@ -92,5 +92,5 @@ func Member(ctx context.Context, db sqlite.DB, user, room int64) (bool, error) {
 
 func activeUser() arel.Join[*Membership] {
 	active, id := accounts.ActiveUsers()
-	return arel.On(Memberships.UserID, active, id)
+	return arel.On(arel.ColumnOf(Memberships.UserID), active, id)
 }

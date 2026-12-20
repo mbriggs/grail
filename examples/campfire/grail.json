@@ -5,7 +5,7 @@
     {"package": "main", "output": "cmd/demo/queries.gen.go", "tables": []},
     {
       "package": "accounts",
-      "associations": false,
+      "compact": true,
       "output": "accounts/records.gen.go",
       "tables": [
         "accounts", "avatars", "bans", "bot_credentials",
@@ -15,7 +15,7 @@
     },
     {
       "package": "chat",
-      "associations": false,
+      "compact": true,
       "output": "chat/records.gen.go",
       "tables": [
         "boosts", "custom_emojis", "import_origins", "import_parts",

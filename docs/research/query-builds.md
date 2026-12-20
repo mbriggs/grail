@@ -1,6 +1,79 @@
 # Query generation and compiler cost
 
+## Production compact records
+
+The [compact generator](../../recordgen/README.md#choose-the-records-api)
+in `527162da` ran five warm edits on each database. Each edit changed a
+bound ID in the application package and ran `go test -count=1`. Each run
+built 40 typed queries and exercised create, update, ordered read, find,
+delete and missing-row lookup on **every table**. The test uses temporary
+tables and rolls back the transaction. SQLite runs in memory. PostgreSQL
+uses a local Unix socket. Checked SQL generation and migration time are
+outside this edit loop.
+
+| Engine | First compile and test | Five warm edits in seconds | Median | Peak warm RSS |
+| --- | ---: | --- | ---: | ---: |
+| PostgreSQL | 6.431 s, 1821 MB | 1.229, 1.210, 1.220, 1.254, 1.267 | 1.229 s | 373 MB |
+| SQLite | 6.404 s, 1719 MB | 1.123, 1.119, 1.144, 1.141, 1.162 | 1.141 s | 331 MB |
+
+Use Go 1.27.5 on darwin/arm64, default compiler settings, two workers
+and a disposable database in `GRAIL_TEST_URL`. The measured host was
+an Apple M5 Pro. `--check` requires the median below two seconds and
+the largest observed process RSS below 500,000,000 bytes across all
+timed runs. Memory is measured by `wait4`. It excludes the separate
+database server and does not sum overlapping processes.
+
+```sh
+GOMAXPROCS=2 bin/bench-edit --compact --layout split --tables 40 --runs 5 --check
+GOMAXPROCS=2 bin/bench-edit --compact --sqlite --layout split --tables 40 --runs 5 --check
+```
+
+**Package layout matters.** The application imports the generated
+package, allowing Go to reuse that archive. The earlier full API took
+20.205 s and 4258 MB in this layout even without the database writes.
+Editing a package that also declares the generated records recompiles
+those records. During development a 40-table same-package run on
+PostgreSQL still took 7.784 and 8.025 s with a peak of 1773 MB.
+Repeat with `--layout same` when changing the generated declarations.
+
+In one intermediate build, exporting the full Arel select through bulk
+options pushed edits to 3.748 s and 702 MB. Using an Arel scope there
+brought the median to 1.297 s and the peak to 364 MB. Both versions
+supported scoped inserts and upserts. The compact adapters share the
+existing write policies, cursor walker and locking rules. Go still checks
+row and value types at the call site.
+
+### Runtime cost
+
+The 100-row benchmark uses the same sort order, nullable data, schema
+projection and snapshot capture in each pair. Three 300 ms runs per
+adapter gave the following medians. Shared-host timings vary.
+
+| Engine and mapping | Time per read | Bytes per read | Allocations |
+| --- | ---: | ---: | ---: |
+| PostgreSQL relation | 57.4 µs | 38405 | 723 |
+| PostgreSQL collection | 49.5 µs | 31387 | 527 |
+| SQLite relation | 37.4 µs | 37570 | 742 |
+| SQLite collection | 34.6 µs | 33757 | 646 |
+
+```sh
+GOMAXPROCS=2 go test ./record -run '^TestCompactTable$' -bench '^BenchmarkCollectionRead$' -benchmem -benchtime=300ms -count=3
+```
+
 ## Campfire
+
+With compact records in accounts and chat, three fresh compilations of
+the chat package took 2.173, 2.087 and 2.166 s. The compiler peaked at
+805 MB. The 54.19 MB archive contained 115,750 symbols. This measure
+includes the handwritten files and generated records in one package.
+It excludes linking and test execution. The four views still have SQL
+callers.
+
+```sh
+GOMAXPROCS=2 GRAIL_BENCH_RUNS=3 bin/bench-compile chat
+```
+
+### Earlier association experiment
 
 In two paired chat compilations, disabling generated associations cut
 archive size by 20%. All Campfire packages and their tests compiled with
@@ -113,5 +186,5 @@ The final run changed both the worker count and the compiler settings on
 a busy host. It cannot isolate the effect of inlining. The prototype only
 supports the fixed benchmark schema. It returns pointers, assumes a single
 integer primary key and omits dirty saves, optimistic locking, bulk writes,
-associations and SQLite. It lives under testdata. Existing applications
-still use the full generator.
+associations and SQLite. It lives under testdata. The production
+measurements above use the normal generator with the compact option.

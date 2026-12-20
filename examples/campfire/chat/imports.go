@@ -20,7 +20,7 @@ const MaxImportBytes int64 = 256 << 20
 
 const stalledAfter = 10 * time.Minute
 
-func recentImports() sqlite.Relation[ImportRun] {
+func recentImports() sqlite.Collection[ImportRun] {
 	return ImportRuns.Where(ImportRuns.UpdatedAt.Gte(time.Now().Add(-stalledAfter).UnixMicro()))
 }
 

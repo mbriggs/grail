@@ -32,7 +32,7 @@ case "$#:${1-}" in
         imports=$(go list -f '{{join .Imports " "}}' "$tmp/scale.go")
         set -- "$tmp/scale.go"
         ;;
-    *) echo 'usage: bin/bench-compile [chat|scale [--tables N] [--associations=false]]' >&2; exit 2 ;;
+    *) echo 'usage: bin/bench-compile [chat|scale [--tables N] [--associations=false] [--compact]]' >&2; exit 2 ;;
 esac
 
 go version
@@ -72,7 +72,7 @@ print(f"peak child RSS bytes {rss}")
 # Sum the sizes reported by nm. These exclude export data and do not
 # attribute compiler time. Keep the total line count for older comparisons.
 counts, sizes = collections.Counter(), collections.Counter()
-family = re.compile(r"/(arel|record|sqlite|assoc|batch|chat)\.(\w+)\[")
+family = re.compile(r"/(arel|record|core|sqlite|assoc|batch|collection|chat)\.(\w+)\[")
 symbols = 0
 with subprocess.Popen(["go", "tool", "nm", "-size", out_archive], stdout=subprocess.PIPE, text=True) as nm:
     for line in nm.stdout:

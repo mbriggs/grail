@@ -126,7 +126,8 @@ package that should receive all unassigned tables.
 When you compose collections of records, use typed scopes. When you need
 one database operation with its own result shape, use
 [checked SQL](#generate-typed-sql-queries). A package that follows this
-pattern can select a smaller generated API.
+pattern can select a smaller generated API. [Campfire](../examples/campfire/grail.json)
+uses it for accounts and chat alongside checked SQL.
 
 ```json
 {

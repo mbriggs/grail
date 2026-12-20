@@ -50,7 +50,7 @@ func optionalEmail(address string) *string {
 	return &address
 }
 
-func activePeople() sqlite.Relation[User] {
+func activePeople() sqlite.Collection[User] {
 	return Users.Where(Users.Status.Eq("active"), Users.Role.Ne("bot"))
 }
 
@@ -272,5 +272,5 @@ func CanAddEmoji(ctx context.Context, db sqlite.DB, actor int64) (bool, error) {
 
 // ActiveUsers includes bots but excludes banned and deactivated members.
 func ActiveUsers() (arel.Select[*User], arel.Field[*User, int64]) {
-	return Users.Where(Users.Status.Eq("active")).As("viewer").Query(), Users.ID
+	return arel.Query(Users.Where(Users.Status.Eq("active")).As("viewer")), arel.ColumnOf(Users.ID)
 }

@@ -38,90 +38,61 @@ func (opsBoost) Original(row Boost) (Boost, bool) {
 
 type opsBoost struct{}
 
-var batchesBoost = record.BatchSchema[Boost]{Keys: []record.BatchKey{
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*Boost) any{
-	"id":         func(row *Boost) any { return row.ID },
-	"message_id": func(row *Boost) any { return row.MessageID },
-	"booster_id": func(row *Boost) any { return row.BoosterID },
-	"content":    func(row *Boost) any { return row.Content },
-	"created_at": func(row *Boost) any { return row.CreatedAt },
-}}
-
-func relationBoost() sqlite.Relation[Boost] {
-	return sqlite.From[Boost]("", "boosts", []string{"id", "message_id", "booster_id", "content", "created_at"}, func(row *Boost) []any {
-		return []any{&row.ID, &row.MessageID, &row.BoosterID, &row.Content, &row.CreatedAt}
-	}).WithBatchSchema(&batchesBoost).WithSnapshot(snapshotBoost)
-}
+var storeBoost = sqlite.NewTable(sqlite.Definition[Boost]{Schema: "", Name: "boosts", Columns: []string{"id", "message_id", "booster_id", "content", "created_at"},
+	Dest:     func(r *Boost) []any { return []any{&r.ID, &r.MessageID, &r.BoosterID, &r.Content, &r.CreatedAt} },
+	Snapshot: snapshotBoost,
+	Keys:     []string{"id"}, Writable: []string{"id", "message_id", "booster_id", "content", "created_at"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"id"}, Primary: true},
+	},
+	Cursors: map[string]func(*Boost) any{
+		"id":         func(row *Boost) any { return row.ID },
+		"message_id": func(row *Boost) any { return row.MessageID },
+		"booster_id": func(row *Boost) any { return row.BoosterID },
+		"content":    func(row *Boost) any { return row.Content },
+		"created_at": func(row *Boost) any { return row.CreatedAt },
+	},
+})
 
 type tableBoost struct {
-	sqlite.Relation[Boost]
+	sqlite.Collection[Boost]
 	opsBoost
-	ID        arel.Number[*Boost, int64, int64, float64]
-	MessageID arel.Number[*Boost, int64, int64, float64]
-	BoosterID arel.Number[*Boost, int64, int64, float64]
-	Content   arel.SQLiteText[*Boost]
-	CreatedAt arel.Number[*Boost, int64, int64, float64]
+	ID        arel.OrderedField[*Boost, int64]
+	MessageID arel.OrderedField[*Boost, int64]
+	BoosterID arel.OrderedField[*Boost, int64]
+	Content   arel.SQLiteStringField[*Boost]
+	CreatedAt arel.OrderedField[*Boost, int64]
 }
 
-var Boosts = tableBoost{
-	Relation:  relationBoost(),
-	ID:        arel.NumericColumn[*Boost, int64, int64, float64]("id"),
-	MessageID: arel.NumericColumn[*Boost, int64, int64, float64]("message_id"),
-	BoosterID: arel.NumericColumn[*Boost, int64, int64, float64]("booster_id"),
-	Content:   arel.SQLiteTextColumn[*Boost]("content"),
-	CreatedAt: arel.NumericColumn[*Boost, int64, int64, float64]("created_at"),
+var Boosts = tableBoost{Collection: storeBoost.Collection,
+	ID:        arel.BindOrdered[*Boost, int64]("id"),
+	MessageID: arel.BindOrdered[*Boost, int64]("message_id"),
+	BoosterID: arel.BindOrdered[*Boost, int64]("booster_id"),
+	Content:   arel.BindSQLiteText[*Boost]("content"),
+	CreatedAt: arel.BindOrdered[*Boost, int64]("created_at"),
 }
 
 func (opsBoost) Diff(before, after *Boost) record.Diff[Boost] {
 	var d record.Diff[Boost]
-	record.Compare(&d, &Boosts.ID, before.ID, after.ID)
-	record.Compare(&d, &Boosts.MessageID, before.MessageID, after.MessageID)
-	record.Compare(&d, &Boosts.BoosterID, before.BoosterID, after.BoosterID)
-	record.Compare(&d, &Boosts.Content, before.Content, after.Content)
-	record.Compare(&d, &Boosts.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, Boosts.ID, before.ID, after.ID)
+	record.Compare(&d, Boosts.MessageID, before.MessageID, after.MessageID)
+	record.Compare(&d, Boosts.BoosterID, before.BoosterID, after.BoosterID)
+	record.Compare(&d, Boosts.Content, before.Content, after.Content)
+	record.Compare(&d, Boosts.CreatedAt, before.CreatedAt, after.CreatedAt)
 	return d
 }
 func defaultsBoost() Boost {
 	return Boost{}
 }
 
-var storeBoost = sqlite.NewStore[Boost]("", "boosts", []string{"id"}, []string{"id", "message_id", "booster_id", "content", "created_at"}, []string(nil), relationBoost()).WithCounterColumns([]string{"created_at"}...)
-
-func (opsBoost) BuildInsert(rows []record.Row[Boost], opts record.InsertOptions[Boost]) (arel.Mutation[*Boost], error) {
-	return storeBoost.BuildInsert(rows, opts)
-}
-
 func (opsBoost) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Boost], opts record.InsertOptions[Boost]) ([]Boost, error) {
 	return storeBoost.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsBoost) BuildUpsert(rows []record.Row[Boost], opts record.UpsertOptions[Boost]) (arel.Mutation[*Boost], error) {
-	return storeBoost.BuildUpsert(rows, opts)
-}
-
 func (opsBoost) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Boost], opts record.UpsertOptions[Boost]) ([]Boost, error) {
 	return storeBoost.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsBoost) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Boost]) (Boost, bool, error) {
-	return storeBoost.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsBoost) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Boost]) (Boost, bool, error) {
-	return storeBoost.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsBoost) Key(keyID int64) record.Key[Boost] {
 	return record.NewKey[Boost](arel.Arg("", "INTEGER", keyID))
-}
-
-func (opsBoost) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Boost]) (Boost, error) {
-	return storeBoost.UpdateCounters(ctx, db, []any{keyID}, updates...)
-}
-
-func (opsBoost) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Boost], updates ...record.CounterUpdate[Boost]) ([]Boost, error) {
-	return storeBoost.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsBoost) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Boost]) (Boost, error) {
@@ -181,12 +152,12 @@ func (opsBoost) writePlan(row Boost, collect bool) ([]any, record.Row[Boost], er
 	var fields record.Row[Boost]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &Boosts.ID, before.ID, row.ID, false)
+			record.AppendChange(&fields, Boosts.ID, before.ID, row.ID, false)
 		}
-		record.AppendChange(&fields, &Boosts.MessageID, before.MessageID, row.MessageID, insert)
-		record.AppendChange(&fields, &Boosts.BoosterID, before.BoosterID, row.BoosterID, insert)
-		record.AppendChange(&fields, &Boosts.Content, before.Content, row.Content, insert)
-		record.AppendChange(&fields, &Boosts.CreatedAt, before.CreatedAt, row.CreatedAt, insert)
+		record.AppendChange(&fields, Boosts.MessageID, before.MessageID, row.MessageID, insert)
+		record.AppendChange(&fields, Boosts.BoosterID, before.BoosterID, row.BoosterID, insert)
+		record.AppendChange(&fields, Boosts.Content, before.Content, row.Content, insert)
+		record.AppendChange(&fields, Boosts.CreatedAt, before.CreatedAt, row.CreatedAt, insert)
 	}
 	if insert {
 		return nil, fields, nil
@@ -225,82 +196,62 @@ func (opsCustomEmoji) Original(row CustomEmoji) (CustomEmoji, bool) {
 
 type opsCustomEmoji struct{}
 
-var batchesCustomEmoji = record.BatchSchema[CustomEmoji]{Keys: []record.BatchKey{
-	{Columns: []string{"name"}, Collations: []string{"BINARY"}},
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*CustomEmoji) any{
-	"id":           func(row *CustomEmoji) any { return row.ID },
-	"name":         func(row *CustomEmoji) any { return row.Name },
-	"image":        func(row *CustomEmoji) any { return row.Image },
-	"content_type": func(row *CustomEmoji) any { return row.ContentType },
-}}
-
-func relationCustomEmoji() sqlite.Relation[CustomEmoji] {
-	return sqlite.From[CustomEmoji]("", "custom_emojis", []string{"id", "creator_id", "name", "image", "content_type"}, func(row *CustomEmoji) []any {
-		return []any{&row.ID, &row.CreatorID, &row.Name, &row.Image, &row.ContentType}
-	}).WithBatchSchema(&batchesCustomEmoji).WithSnapshot(snapshotCustomEmoji)
-}
+var storeCustomEmoji = sqlite.NewTable(sqlite.Definition[CustomEmoji]{Schema: "", Name: "custom_emojis", Columns: []string{"id", "creator_id", "name", "image", "content_type"},
+	Dest:     func(r *CustomEmoji) []any { return []any{&r.ID, &r.CreatorID, &r.Name, &r.Image, &r.ContentType} },
+	Snapshot: snapshotCustomEmoji,
+	Keys:     []string{"id"}, Writable: []string{"id", "creator_id", "name", "image", "content_type"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Indexes: []record.UniqueIndex{
+		record.UniqueIndex{Name: "sqlite_autoindex_custom_emojis_1", Columns: []string{"name"}, Dialect: arel.SQLite, TargetSQL: "(\"name\" COLLATE \"BINARY\")"},
+	},
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"name"}, Collations: []string{"BINARY"}},
+		{Columns: []string{"id"}, Primary: true},
+	},
+	Cursors: map[string]func(*CustomEmoji) any{
+		"id":           func(row *CustomEmoji) any { return row.ID },
+		"name":         func(row *CustomEmoji) any { return row.Name },
+		"image":        func(row *CustomEmoji) any { return row.Image },
+		"content_type": func(row *CustomEmoji) any { return row.ContentType },
+	},
+})
 
 type tableCustomEmoji struct {
-	sqlite.Relation[CustomEmoji]
+	sqlite.Collection[CustomEmoji]
 	opsCustomEmoji
-	ID          arel.Number[*CustomEmoji, int64, int64, float64]
-	CreatorID   arel.Number[*CustomEmoji, int64, int64, float64]
-	Name        arel.SQLiteText[*CustomEmoji]
-	Image       arel.Column[*CustomEmoji, []byte]
-	ContentType arel.SQLiteText[*CustomEmoji]
+	ID          arel.OrderedField[*CustomEmoji, int64]
+	CreatorID   arel.OrderedField[*CustomEmoji, int64]
+	Name        arel.SQLiteStringField[*CustomEmoji]
+	Image       arel.ScalarField[*CustomEmoji, []byte]
+	ContentType arel.SQLiteStringField[*CustomEmoji]
 }
 
-var CustomEmojis = tableCustomEmoji{
-	Relation:    relationCustomEmoji(),
-	ID:          arel.NumericColumn[*CustomEmoji, int64, int64, float64]("id"),
-	CreatorID:   arel.NumericColumn[*CustomEmoji, int64, int64, float64]("creator_id"),
-	Name:        arel.SQLiteTextColumn[*CustomEmoji]("name"),
-	Image:       "image",
-	ContentType: arel.SQLiteTextColumn[*CustomEmoji]("content_type"),
+var CustomEmojis = tableCustomEmoji{Collection: storeCustomEmoji.Collection,
+	ID:          arel.BindOrdered[*CustomEmoji, int64]("id"),
+	CreatorID:   arel.BindOrdered[*CustomEmoji, int64]("creator_id"),
+	Name:        arel.BindSQLiteText[*CustomEmoji]("name"),
+	Image:       arel.BindField[*CustomEmoji, []byte]("image"),
+	ContentType: arel.BindSQLiteText[*CustomEmoji]("content_type"),
 }
 
 func (opsCustomEmoji) Diff(before, after *CustomEmoji) record.Diff[CustomEmoji] {
 	var d record.Diff[CustomEmoji]
-	record.Compare(&d, &CustomEmojis.ID, before.ID, after.ID)
-	record.CompareNullable(&d, &CustomEmojis.CreatorID, before.CreatorID, after.CreatorID)
-	record.Compare(&d, &CustomEmojis.Name, before.Name, after.Name)
-	record.Compare(&d, &CustomEmojis.Image, before.Image, after.Image)
-	record.Compare(&d, &CustomEmojis.ContentType, before.ContentType, after.ContentType)
+	record.Compare(&d, CustomEmojis.ID, before.ID, after.ID)
+	record.CompareNullable(&d, CustomEmojis.CreatorID, before.CreatorID, after.CreatorID)
+	record.Compare(&d, CustomEmojis.Name, before.Name, after.Name)
+	record.Compare(&d, CustomEmojis.Image, before.Image, after.Image)
+	record.Compare(&d, CustomEmojis.ContentType, before.ContentType, after.ContentType)
 	return d
 }
 func defaultsCustomEmoji() CustomEmoji {
 	return CustomEmoji{}
 }
 
-var storeCustomEmoji = sqlite.NewStore[CustomEmoji]("", "custom_emojis", []string{"id"}, []string{"id", "creator_id", "name", "image", "content_type"}, []string(nil), relationCustomEmoji()).WithUniqueIndexes(
-	record.UniqueIndex{Name: "sqlite_autoindex_custom_emojis_1", Columns: []string{"name"}, Dialect: arel.SQLite, TargetSQL: "(\"name\" COLLATE \"BINARY\")"},
-)
-
-func (opsCustomEmoji) BuildInsert(rows []record.Row[CustomEmoji], opts record.InsertOptions[CustomEmoji]) (arel.Mutation[*CustomEmoji], error) {
-	return storeCustomEmoji.BuildInsert(rows, opts)
-}
-
 func (opsCustomEmoji) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[CustomEmoji], opts record.InsertOptions[CustomEmoji]) ([]CustomEmoji, error) {
 	return storeCustomEmoji.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsCustomEmoji) BuildUpsert(rows []record.Row[CustomEmoji], opts record.UpsertOptions[CustomEmoji]) (arel.Mutation[*CustomEmoji], error) {
-	return storeCustomEmoji.BuildUpsert(rows, opts)
-}
-
 func (opsCustomEmoji) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[CustomEmoji], opts record.UpsertOptions[CustomEmoji]) ([]CustomEmoji, error) {
 	return storeCustomEmoji.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsCustomEmoji) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[CustomEmoji]) (CustomEmoji, bool, error) {
-	return storeCustomEmoji.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsCustomEmoji) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[CustomEmoji]) (CustomEmoji, bool, error) {
-	return storeCustomEmoji.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsCustomEmoji) Key(keyID int64) record.Key[CustomEmoji] {
 	return record.NewKey[CustomEmoji](arel.Arg("", "INTEGER", keyID))
 }
@@ -362,12 +313,12 @@ func (opsCustomEmoji) writePlan(row CustomEmoji, collect bool) ([]any, record.Ro
 	var fields record.Row[CustomEmoji]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &CustomEmojis.ID, before.ID, row.ID, false)
+			record.AppendChange(&fields, CustomEmojis.ID, before.ID, row.ID, false)
 		}
-		record.AppendNullableChange(&fields, &CustomEmojis.CreatorID, before.CreatorID, row.CreatorID)
-		record.AppendChange(&fields, &CustomEmojis.Name, before.Name, row.Name, insert)
-		record.AppendChange(&fields, &CustomEmojis.Image, before.Image, row.Image, insert)
-		record.AppendChange(&fields, &CustomEmojis.ContentType, before.ContentType, row.ContentType, insert)
+		record.AppendNullableChange(&fields, CustomEmojis.CreatorID, before.CreatorID, row.CreatorID)
+		record.AppendChange(&fields, CustomEmojis.Name, before.Name, row.Name, insert)
+		record.AppendChange(&fields, CustomEmojis.Image, before.Image, row.Image, insert)
+		record.AppendChange(&fields, CustomEmojis.ContentType, before.ContentType, row.ContentType, insert)
 	}
 	if insert {
 		return nil, fields, nil
@@ -412,73 +363,55 @@ func (opsImportOrigin) Original(row ImportOrigin) (ImportOrigin, bool) {
 
 type opsImportOrigin struct{}
 
-var batchesImportOrigin = record.BatchSchema[ImportOrigin]{Keys: []record.BatchKey{
-	{Columns: []string{"key"}, Primary: true, Collations: []string{"BINARY"}},
-}, Columns: map[string]func(*ImportOrigin) any{
-	"key": func(row *ImportOrigin) any { return row.Key },
-}}
-
-func relationImportOrigin() sqlite.Relation[ImportOrigin] {
-	return sqlite.From[ImportOrigin]("", "import_origins", []string{"key", "user_id", "room_id", "message_id"}, func(row *ImportOrigin) []any { return []any{&row.Key, &row.UserID, &row.RoomID, &row.MessageID} }).WithBatchSchema(&batchesImportOrigin).WithSnapshot(snapshotImportOrigin)
-}
+var storeImportOrigin = sqlite.NewTable(sqlite.Definition[ImportOrigin]{Schema: "", Name: "import_origins", Columns: []string{"key", "user_id", "room_id", "message_id"},
+	Dest:     func(r *ImportOrigin) []any { return []any{&r.Key, &r.UserID, &r.RoomID, &r.MessageID} },
+	Snapshot: snapshotImportOrigin,
+	Keys:     []string{"key"}, Writable: []string{"key", "user_id", "room_id", "message_id"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Indexes: []record.UniqueIndex{
+		record.UniqueIndex{Name: "sqlite_autoindex_import_origins_1", Columns: []string{"key"}, Dialect: arel.SQLite, TargetSQL: "(\"key\" COLLATE \"BINARY\")"},
+	},
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"key"}, Primary: true, Collations: []string{"BINARY"}},
+	},
+	Cursors: map[string]func(*ImportOrigin) any{
+		"key": func(row *ImportOrigin) any { return row.Key },
+	},
+})
 
 type tableImportOrigin struct {
-	sqlite.Relation[ImportOrigin]
+	sqlite.Collection[ImportOrigin]
 	opsImportOrigin
-	KeyColumn arel.SQLiteText[*ImportOrigin]
-	UserID    arel.Number[*ImportOrigin, int64, int64, float64]
-	RoomID    arel.Number[*ImportOrigin, int64, int64, float64]
-	MessageID arel.Number[*ImportOrigin, int64, int64, float64]
+	KeyColumn arel.SQLiteStringField[*ImportOrigin]
+	UserID    arel.OrderedField[*ImportOrigin, int64]
+	RoomID    arel.OrderedField[*ImportOrigin, int64]
+	MessageID arel.OrderedField[*ImportOrigin, int64]
 }
 
-var ImportOrigins = tableImportOrigin{
-	Relation:  relationImportOrigin(),
-	KeyColumn: arel.SQLiteTextColumn[*ImportOrigin]("key"),
-	UserID:    arel.NumericColumn[*ImportOrigin, int64, int64, float64]("user_id"),
-	RoomID:    arel.NumericColumn[*ImportOrigin, int64, int64, float64]("room_id"),
-	MessageID: arel.NumericColumn[*ImportOrigin, int64, int64, float64]("message_id"),
+var ImportOrigins = tableImportOrigin{Collection: storeImportOrigin.Collection,
+	KeyColumn: arel.BindSQLiteText[*ImportOrigin]("key"),
+	UserID:    arel.BindOrdered[*ImportOrigin, int64]("user_id"),
+	RoomID:    arel.BindOrdered[*ImportOrigin, int64]("room_id"),
+	MessageID: arel.BindOrdered[*ImportOrigin, int64]("message_id"),
 }
 
 func (opsImportOrigin) Diff(before, after *ImportOrigin) record.Diff[ImportOrigin] {
 	var d record.Diff[ImportOrigin]
-	record.Compare(&d, &ImportOrigins.KeyColumn, before.Key, after.Key)
-	record.CompareNullable(&d, &ImportOrigins.UserID, before.UserID, after.UserID)
-	record.CompareNullable(&d, &ImportOrigins.RoomID, before.RoomID, after.RoomID)
-	record.CompareNullable(&d, &ImportOrigins.MessageID, before.MessageID, after.MessageID)
+	record.Compare(&d, ImportOrigins.KeyColumn, before.Key, after.Key)
+	record.CompareNullable(&d, ImportOrigins.UserID, before.UserID, after.UserID)
+	record.CompareNullable(&d, ImportOrigins.RoomID, before.RoomID, after.RoomID)
+	record.CompareNullable(&d, ImportOrigins.MessageID, before.MessageID, after.MessageID)
 	return d
 }
 func defaultsImportOrigin() ImportOrigin {
 	return ImportOrigin{}
 }
 
-var storeImportOrigin = sqlite.NewStore[ImportOrigin]("", "import_origins", []string{"key"}, []string{"key", "user_id", "room_id", "message_id"}, []string(nil), relationImportOrigin()).WithUniqueIndexes(
-	record.UniqueIndex{Name: "sqlite_autoindex_import_origins_1", Columns: []string{"key"}, Dialect: arel.SQLite, TargetSQL: "(\"key\" COLLATE \"BINARY\")"},
-)
-
-func (opsImportOrigin) BuildInsert(rows []record.Row[ImportOrigin], opts record.InsertOptions[ImportOrigin]) (arel.Mutation[*ImportOrigin], error) {
-	return storeImportOrigin.BuildInsert(rows, opts)
-}
-
 func (opsImportOrigin) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportOrigin], opts record.InsertOptions[ImportOrigin]) ([]ImportOrigin, error) {
 	return storeImportOrigin.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsImportOrigin) BuildUpsert(rows []record.Row[ImportOrigin], opts record.UpsertOptions[ImportOrigin]) (arel.Mutation[*ImportOrigin], error) {
-	return storeImportOrigin.BuildUpsert(rows, opts)
-}
-
 func (opsImportOrigin) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportOrigin], opts record.UpsertOptions[ImportOrigin]) ([]ImportOrigin, error) {
 	return storeImportOrigin.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsImportOrigin) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportOrigin]) (ImportOrigin, bool, error) {
-	return storeImportOrigin.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsImportOrigin) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportOrigin]) (ImportOrigin, bool, error) {
-	return storeImportOrigin.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsImportOrigin) Key(keyKey string) record.Key[ImportOrigin] {
 	return record.NewKey[ImportOrigin](arel.Arg("", "TEXT", keyKey))
 }
@@ -540,11 +473,11 @@ func (opsImportOrigin) writePlan(row ImportOrigin, collect bool) ([]any, record.
 	var fields record.Row[ImportOrigin]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &ImportOrigins.KeyColumn, before.Key, row.Key, insert)
+			record.AppendChange(&fields, ImportOrigins.KeyColumn, before.Key, row.Key, insert)
 		}
-		record.AppendNullableChange(&fields, &ImportOrigins.UserID, before.UserID, row.UserID)
-		record.AppendNullableChange(&fields, &ImportOrigins.RoomID, before.RoomID, row.RoomID)
-		record.AppendNullableChange(&fields, &ImportOrigins.MessageID, before.MessageID, row.MessageID)
+		record.AppendNullableChange(&fields, ImportOrigins.UserID, before.UserID, row.UserID)
+		record.AppendNullableChange(&fields, ImportOrigins.RoomID, before.RoomID, row.RoomID)
+		record.AppendNullableChange(&fields, ImportOrigins.MessageID, before.MessageID, row.MessageID)
 	}
 	if insert {
 		return nil, fields, nil
@@ -577,72 +510,54 @@ func (opsImportPart) Original(row ImportPart) (ImportPart, bool) {
 
 type opsImportPart struct{}
 
-var batchesImportPart = record.BatchSchema[ImportPart]{Keys: []record.BatchKey{
-	{Columns: []string{"import_run_id", "position"}, Primary: true, Collations: []string{"BINARY", "BINARY"}},
-}, Columns: map[string]func(*ImportPart) any{
-	"import_run_id": func(row *ImportPart) any { return row.ImportRunID },
-	"position":      func(row *ImportPart) any { return row.Position },
-	"data":          func(row *ImportPart) any { return row.Data },
-}}
-
-func relationImportPart() sqlite.Relation[ImportPart] {
-	return sqlite.From[ImportPart]("", "import_parts", []string{"import_run_id", "position", "data"}, func(row *ImportPart) []any { return []any{&row.ImportRunID, &row.Position, &row.Data} }).WithBatchSchema(&batchesImportPart).WithSnapshot(snapshotImportPart)
-}
+var storeImportPart = sqlite.NewTable(sqlite.Definition[ImportPart]{Schema: "", Name: "import_parts", Columns: []string{"import_run_id", "position", "data"},
+	Dest:     func(r *ImportPart) []any { return []any{&r.ImportRunID, &r.Position, &r.Data} },
+	Snapshot: snapshotImportPart,
+	Keys:     []string{"import_run_id", "position"}, Writable: []string{"import_run_id", "position", "data"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Indexes: []record.UniqueIndex{
+		record.UniqueIndex{Name: "sqlite_autoindex_import_parts_1", Columns: []string{"import_run_id", "position"}, Dialect: arel.SQLite, TargetSQL: "(\"import_run_id\" COLLATE \"BINARY\", \"position\" COLLATE \"BINARY\")"},
+	},
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"import_run_id", "position"}, Primary: true, Collations: []string{"BINARY", "BINARY"}},
+	},
+	Cursors: map[string]func(*ImportPart) any{
+		"import_run_id": func(row *ImportPart) any { return row.ImportRunID },
+		"position":      func(row *ImportPart) any { return row.Position },
+		"data":          func(row *ImportPart) any { return row.Data },
+	},
+})
 
 type tableImportPart struct {
-	sqlite.Relation[ImportPart]
+	sqlite.Collection[ImportPart]
 	opsImportPart
-	ImportRunID arel.Number[*ImportPart, int64, int64, float64]
-	Position    arel.Number[*ImportPart, int64, int64, float64]
-	Data        arel.Column[*ImportPart, []byte]
+	ImportRunID arel.OrderedField[*ImportPart, int64]
+	Position    arel.OrderedField[*ImportPart, int64]
+	Data        arel.ScalarField[*ImportPart, []byte]
 }
 
-var ImportParts = tableImportPart{
-	Relation:    relationImportPart(),
-	ImportRunID: arel.NumericColumn[*ImportPart, int64, int64, float64]("import_run_id"),
-	Position:    arel.NumericColumn[*ImportPart, int64, int64, float64]("position"),
-	Data:        "data",
+var ImportParts = tableImportPart{Collection: storeImportPart.Collection,
+	ImportRunID: arel.BindOrdered[*ImportPart, int64]("import_run_id"),
+	Position:    arel.BindOrdered[*ImportPart, int64]("position"),
+	Data:        arel.BindField[*ImportPart, []byte]("data"),
 }
 
 func (opsImportPart) Diff(before, after *ImportPart) record.Diff[ImportPart] {
 	var d record.Diff[ImportPart]
-	record.Compare(&d, &ImportParts.ImportRunID, before.ImportRunID, after.ImportRunID)
-	record.Compare(&d, &ImportParts.Position, before.Position, after.Position)
-	record.Compare(&d, &ImportParts.Data, before.Data, after.Data)
+	record.Compare(&d, ImportParts.ImportRunID, before.ImportRunID, after.ImportRunID)
+	record.Compare(&d, ImportParts.Position, before.Position, after.Position)
+	record.Compare(&d, ImportParts.Data, before.Data, after.Data)
 	return d
 }
 func defaultsImportPart() ImportPart {
 	return ImportPart{}
 }
 
-var storeImportPart = sqlite.NewStore[ImportPart]("", "import_parts", []string{"import_run_id", "position"}, []string{"import_run_id", "position", "data"}, []string(nil), relationImportPart()).WithUniqueIndexes(
-	record.UniqueIndex{Name: "sqlite_autoindex_import_parts_1", Columns: []string{"import_run_id", "position"}, Dialect: arel.SQLite, TargetSQL: "(\"import_run_id\" COLLATE \"BINARY\", \"position\" COLLATE \"BINARY\")"},
-)
-
-func (opsImportPart) BuildInsert(rows []record.Row[ImportPart], opts record.InsertOptions[ImportPart]) (arel.Mutation[*ImportPart], error) {
-	return storeImportPart.BuildInsert(rows, opts)
-}
-
 func (opsImportPart) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportPart], opts record.InsertOptions[ImportPart]) ([]ImportPart, error) {
 	return storeImportPart.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsImportPart) BuildUpsert(rows []record.Row[ImportPart], opts record.UpsertOptions[ImportPart]) (arel.Mutation[*ImportPart], error) {
-	return storeImportPart.BuildUpsert(rows, opts)
-}
-
 func (opsImportPart) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportPart], opts record.UpsertOptions[ImportPart]) ([]ImportPart, error) {
 	return storeImportPart.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsImportPart) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportPart]) (ImportPart, bool, error) {
-	return storeImportPart.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsImportPart) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportPart]) (ImportPart, bool, error) {
-	return storeImportPart.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsImportPart) Key(keyImportRunID int64, keyPosition int64) record.Key[ImportPart] {
 	return record.NewKey[ImportPart](arel.Arg("", "INTEGER", keyImportRunID), arel.Arg("", "INTEGER", keyPosition))
 }
@@ -707,12 +622,12 @@ func (opsImportPart) writePlan(row ImportPart, collect bool) ([]any, record.Row[
 	var fields record.Row[ImportPart]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &ImportParts.ImportRunID, before.ImportRunID, row.ImportRunID, insert)
+			record.AppendChange(&fields, ImportParts.ImportRunID, before.ImportRunID, row.ImportRunID, insert)
 		}
 		if insert {
-			record.AppendChange(&fields, &ImportParts.Position, before.Position, row.Position, insert)
+			record.AppendChange(&fields, ImportParts.Position, before.Position, row.Position, insert)
 		}
-		record.AppendChange(&fields, &ImportParts.Data, before.Data, row.Data, insert)
+		record.AppendChange(&fields, ImportParts.Data, before.Data, row.Data, insert)
 	}
 	if insert {
 		return nil, fields, nil
@@ -752,114 +667,87 @@ func (opsImportRun) Original(row ImportRun) (ImportRun, bool) {
 
 type opsImportRun struct{}
 
-var batchesImportRun = record.BatchSchema[ImportRun]{Keys: []record.BatchKey{
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*ImportRun) any{
-	"id":             func(row *ImportRun) any { return row.ID },
-	"creator_id":     func(row *ImportRun) any { return row.CreatorID },
-	"byte_size":      func(row *ImportRun) any { return row.ByteSize },
-	"status":         func(row *ImportRun) any { return row.Status },
-	"source":         func(row *ImportRun) any { return row.Source },
-	"failure":        func(row *ImportRun) any { return row.Failure },
-	"rooms_total":    func(row *ImportRun) any { return row.RoomsTotal },
-	"rooms_imported": func(row *ImportRun) any { return row.RoomsImported },
-	"attempt":        func(row *ImportRun) any { return row.Attempt },
-	"updated_at":     func(row *ImportRun) any { return row.UpdatedAt },
-	"job_id":         func(row *ImportRun) any { return row.JobID },
-}}
-
-func relationImportRun() sqlite.Relation[ImportRun] {
-	return sqlite.From[ImportRun]("", "import_runs", []string{"id", "creator_id", "byte_size", "status", "source", "failure", "rooms_total", "rooms_imported", "attempt", "updated_at", "job_id"}, func(row *ImportRun) []any {
-		return []any{&row.ID, &row.CreatorID, &row.ByteSize, &row.Status, &row.Source, &row.Failure, &row.RoomsTotal, &row.RoomsImported, &row.Attempt, &row.UpdatedAt, &row.JobID}
-	}).WithBatchSchema(&batchesImportRun).WithSnapshot(snapshotImportRun)
-}
+var storeImportRun = sqlite.NewTable(sqlite.Definition[ImportRun]{Schema: "", Name: "import_runs", Columns: []string{"id", "creator_id", "byte_size", "status", "source", "failure", "rooms_total", "rooms_imported", "attempt", "updated_at", "job_id"},
+	Dest: func(r *ImportRun) []any {
+		return []any{&r.ID, &r.CreatorID, &r.ByteSize, &r.Status, &r.Source, &r.Failure, &r.RoomsTotal, &r.RoomsImported, &r.Attempt, &r.UpdatedAt, &r.JobID}
+	},
+	Snapshot: snapshotImportRun,
+	Keys:     []string{"id"}, Writable: []string{"id", "creator_id", "byte_size", "status", "source", "failure", "rooms_total", "rooms_imported", "attempt", "updated_at", "job_id"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"id"}, Primary: true},
+	},
+	Cursors: map[string]func(*ImportRun) any{
+		"id":             func(row *ImportRun) any { return row.ID },
+		"creator_id":     func(row *ImportRun) any { return row.CreatorID },
+		"byte_size":      func(row *ImportRun) any { return row.ByteSize },
+		"status":         func(row *ImportRun) any { return row.Status },
+		"source":         func(row *ImportRun) any { return row.Source },
+		"failure":        func(row *ImportRun) any { return row.Failure },
+		"rooms_total":    func(row *ImportRun) any { return row.RoomsTotal },
+		"rooms_imported": func(row *ImportRun) any { return row.RoomsImported },
+		"attempt":        func(row *ImportRun) any { return row.Attempt },
+		"updated_at":     func(row *ImportRun) any { return row.UpdatedAt },
+		"job_id":         func(row *ImportRun) any { return row.JobID },
+	},
+})
 
 type tableImportRun struct {
-	sqlite.Relation[ImportRun]
+	sqlite.Collection[ImportRun]
 	opsImportRun
-	ID            arel.Number[*ImportRun, int64, int64, float64]
-	CreatorID     arel.Number[*ImportRun, int64, int64, float64]
-	ByteSize      arel.Number[*ImportRun, int64, int64, float64]
-	Status        arel.SQLiteText[*ImportRun]
-	Source        arel.SQLiteText[*ImportRun]
-	Failure       arel.SQLiteText[*ImportRun]
-	RoomsTotal    arel.Number[*ImportRun, int64, int64, float64]
-	RoomsImported arel.Number[*ImportRun, int64, int64, float64]
-	Attempt       arel.Number[*ImportRun, int64, int64, float64]
-	UpdatedAt     arel.Number[*ImportRun, int64, int64, float64]
-	JobID         arel.Number[*ImportRun, int64, int64, float64]
+	ID            arel.OrderedField[*ImportRun, int64]
+	CreatorID     arel.OrderedField[*ImportRun, int64]
+	ByteSize      arel.OrderedField[*ImportRun, int64]
+	Status        arel.SQLiteStringField[*ImportRun]
+	Source        arel.SQLiteStringField[*ImportRun]
+	Failure       arel.SQLiteStringField[*ImportRun]
+	RoomsTotal    arel.OrderedField[*ImportRun, int64]
+	RoomsImported arel.OrderedField[*ImportRun, int64]
+	Attempt       arel.OrderedField[*ImportRun, int64]
+	UpdatedAt     arel.OrderedField[*ImportRun, int64]
+	JobID         arel.OrderedField[*ImportRun, int64]
 }
 
-var ImportRuns = tableImportRun{
-	Relation:      relationImportRun(),
-	ID:            arel.NumericColumn[*ImportRun, int64, int64, float64]("id"),
-	CreatorID:     arel.NumericColumn[*ImportRun, int64, int64, float64]("creator_id"),
-	ByteSize:      arel.NumericColumn[*ImportRun, int64, int64, float64]("byte_size"),
-	Status:        arel.SQLiteTextColumn[*ImportRun]("status"),
-	Source:        arel.SQLiteTextColumn[*ImportRun]("source"),
-	Failure:       arel.SQLiteTextColumn[*ImportRun]("failure"),
-	RoomsTotal:    arel.NumericColumn[*ImportRun, int64, int64, float64]("rooms_total"),
-	RoomsImported: arel.NumericColumn[*ImportRun, int64, int64, float64]("rooms_imported"),
-	Attempt:       arel.NumericColumn[*ImportRun, int64, int64, float64]("attempt"),
-	UpdatedAt:     arel.NumericColumn[*ImportRun, int64, int64, float64]("updated_at"),
-	JobID:         arel.NumericColumn[*ImportRun, int64, int64, float64]("job_id"),
+var ImportRuns = tableImportRun{Collection: storeImportRun.Collection,
+	ID:            arel.BindOrdered[*ImportRun, int64]("id"),
+	CreatorID:     arel.BindOrdered[*ImportRun, int64]("creator_id"),
+	ByteSize:      arel.BindOrdered[*ImportRun, int64]("byte_size"),
+	Status:        arel.BindSQLiteText[*ImportRun]("status"),
+	Source:        arel.BindSQLiteText[*ImportRun]("source"),
+	Failure:       arel.BindSQLiteText[*ImportRun]("failure"),
+	RoomsTotal:    arel.BindOrdered[*ImportRun, int64]("rooms_total"),
+	RoomsImported: arel.BindOrdered[*ImportRun, int64]("rooms_imported"),
+	Attempt:       arel.BindOrdered[*ImportRun, int64]("attempt"),
+	UpdatedAt:     arel.BindOrdered[*ImportRun, int64]("updated_at"),
+	JobID:         arel.BindOrdered[*ImportRun, int64]("job_id"),
 }
 
 func (opsImportRun) Diff(before, after *ImportRun) record.Diff[ImportRun] {
 	var d record.Diff[ImportRun]
-	record.Compare(&d, &ImportRuns.ID, before.ID, after.ID)
-	record.Compare(&d, &ImportRuns.CreatorID, before.CreatorID, after.CreatorID)
-	record.Compare(&d, &ImportRuns.ByteSize, before.ByteSize, after.ByteSize)
-	record.Compare(&d, &ImportRuns.Status, before.Status, after.Status)
-	record.Compare(&d, &ImportRuns.Source, before.Source, after.Source)
-	record.Compare(&d, &ImportRuns.Failure, before.Failure, after.Failure)
-	record.Compare(&d, &ImportRuns.RoomsTotal, before.RoomsTotal, after.RoomsTotal)
-	record.Compare(&d, &ImportRuns.RoomsImported, before.RoomsImported, after.RoomsImported)
-	record.Compare(&d, &ImportRuns.Attempt, before.Attempt, after.Attempt)
-	record.Compare(&d, &ImportRuns.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
-	record.Compare(&d, &ImportRuns.JobID, before.JobID, after.JobID)
+	record.Compare(&d, ImportRuns.ID, before.ID, after.ID)
+	record.Compare(&d, ImportRuns.CreatorID, before.CreatorID, after.CreatorID)
+	record.Compare(&d, ImportRuns.ByteSize, before.ByteSize, after.ByteSize)
+	record.Compare(&d, ImportRuns.Status, before.Status, after.Status)
+	record.Compare(&d, ImportRuns.Source, before.Source, after.Source)
+	record.Compare(&d, ImportRuns.Failure, before.Failure, after.Failure)
+	record.Compare(&d, ImportRuns.RoomsTotal, before.RoomsTotal, after.RoomsTotal)
+	record.Compare(&d, ImportRuns.RoomsImported, before.RoomsImported, after.RoomsImported)
+	record.Compare(&d, ImportRuns.Attempt, before.Attempt, after.Attempt)
+	record.Compare(&d, ImportRuns.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, ImportRuns.JobID, before.JobID, after.JobID)
 	return d
 }
 func defaultsImportRun() ImportRun {
 	return ImportRun{Status: "pending", Source: "", Failure: "", RoomsTotal: 0, RoomsImported: 0, Attempt: 0, JobID: 0}
 }
 
-var storeImportRun = sqlite.NewStore[ImportRun]("", "import_runs", []string{"id"}, []string{"id", "creator_id", "byte_size", "status", "source", "failure", "rooms_total", "rooms_imported", "attempt", "updated_at", "job_id"}, []string(nil), relationImportRun()).WithCounterColumns([]string{"byte_size", "rooms_total", "rooms_imported", "attempt", "updated_at", "job_id"}...)
-
-func (opsImportRun) BuildInsert(rows []record.Row[ImportRun], opts record.InsertOptions[ImportRun]) (arel.Mutation[*ImportRun], error) {
-	return storeImportRun.BuildInsert(rows, opts)
-}
-
 func (opsImportRun) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportRun], opts record.InsertOptions[ImportRun]) ([]ImportRun, error) {
 	return storeImportRun.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsImportRun) BuildUpsert(rows []record.Row[ImportRun], opts record.UpsertOptions[ImportRun]) (arel.Mutation[*ImportRun], error) {
-	return storeImportRun.BuildUpsert(rows, opts)
-}
-
 func (opsImportRun) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[ImportRun], opts record.UpsertOptions[ImportRun]) ([]ImportRun, error) {
 	return storeImportRun.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsImportRun) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportRun]) (ImportRun, bool, error) {
-	return storeImportRun.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsImportRun) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[ImportRun]) (ImportRun, bool, error) {
-	return storeImportRun.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsImportRun) Key(keyID int64) record.Key[ImportRun] {
 	return record.NewKey[ImportRun](arel.Arg("", "INTEGER", keyID))
-}
-
-func (opsImportRun) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[ImportRun]) (ImportRun, error) {
-	return storeImportRun.UpdateCounters(ctx, db, []any{keyID}, updates...)
-}
-
-func (opsImportRun) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*ImportRun], updates ...record.CounterUpdate[ImportRun]) ([]ImportRun, error) {
-	return storeImportRun.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsImportRun) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[ImportRun]) (ImportRun, error) {
@@ -919,18 +807,18 @@ func (opsImportRun) writePlan(row ImportRun, collect bool) ([]any, record.Row[Im
 	var fields record.Row[ImportRun]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &ImportRuns.ID, before.ID, row.ID, false)
+			record.AppendChange(&fields, ImportRuns.ID, before.ID, row.ID, false)
 		}
-		record.AppendChange(&fields, &ImportRuns.CreatorID, before.CreatorID, row.CreatorID, insert)
-		record.AppendChange(&fields, &ImportRuns.ByteSize, before.ByteSize, row.ByteSize, insert)
-		record.AppendChange(&fields, &ImportRuns.Status, before.Status, row.Status, false)
-		record.AppendChange(&fields, &ImportRuns.Source, before.Source, row.Source, false)
-		record.AppendChange(&fields, &ImportRuns.Failure, before.Failure, row.Failure, false)
-		record.AppendChange(&fields, &ImportRuns.RoomsTotal, before.RoomsTotal, row.RoomsTotal, false)
-		record.AppendChange(&fields, &ImportRuns.RoomsImported, before.RoomsImported, row.RoomsImported, false)
-		record.AppendChange(&fields, &ImportRuns.Attempt, before.Attempt, row.Attempt, false)
-		record.AppendChange(&fields, &ImportRuns.UpdatedAt, before.UpdatedAt, row.UpdatedAt, insert)
-		record.AppendChange(&fields, &ImportRuns.JobID, before.JobID, row.JobID, false)
+		record.AppendChange(&fields, ImportRuns.CreatorID, before.CreatorID, row.CreatorID, insert)
+		record.AppendChange(&fields, ImportRuns.ByteSize, before.ByteSize, row.ByteSize, insert)
+		record.AppendChange(&fields, ImportRuns.Status, before.Status, row.Status, false)
+		record.AppendChange(&fields, ImportRuns.Source, before.Source, row.Source, false)
+		record.AppendChange(&fields, ImportRuns.Failure, before.Failure, row.Failure, false)
+		record.AppendChange(&fields, ImportRuns.RoomsTotal, before.RoomsTotal, row.RoomsTotal, false)
+		record.AppendChange(&fields, ImportRuns.RoomsImported, before.RoomsImported, row.RoomsImported, false)
+		record.AppendChange(&fields, ImportRuns.Attempt, before.Attempt, row.Attempt, false)
+		record.AppendChange(&fields, ImportRuns.UpdatedAt, before.UpdatedAt, row.UpdatedAt, insert)
+		record.AppendChange(&fields, ImportRuns.JobID, before.JobID, row.JobID, false)
 	}
 	if insert {
 		return nil, fields, nil
@@ -968,91 +856,65 @@ func (opsMembership) Original(row Membership) (Membership, bool) {
 
 type opsMembership struct{}
 
-var batchesMembership = record.BatchSchema[Membership]{Keys: []record.BatchKey{
-	{Columns: []string{"room_id", "user_id"}, Primary: true, Collations: []string{"BINARY", "BINARY"}},
-}, Columns: map[string]func(*Membership) any{
-	"room_id":     func(row *Membership) any { return row.RoomID },
-	"user_id":     func(row *Membership) any { return row.UserID },
-	"involvement": func(row *Membership) any { return row.Involvement },
-	"access_id":   func(row *Membership) any { return row.AccessID },
-}}
-
-func relationMembership() sqlite.Relation[Membership] {
-	return sqlite.From[Membership]("", "memberships", []string{"room_id", "user_id", "involvement", "unread_at", "access_id"}, func(row *Membership) []any {
-		return []any{&row.RoomID, &row.UserID, &row.Involvement, &row.UnreadAt, &row.AccessID}
-	}).WithBatchSchema(&batchesMembership).WithSnapshot(snapshotMembership)
-}
+var storeMembership = sqlite.NewTable(sqlite.Definition[Membership]{Schema: "", Name: "memberships", Columns: []string{"room_id", "user_id", "involvement", "unread_at", "access_id"},
+	Dest: func(r *Membership) []any {
+		return []any{&r.RoomID, &r.UserID, &r.Involvement, &r.UnreadAt, &r.AccessID}
+	},
+	Snapshot: snapshotMembership,
+	Keys:     []string{"room_id", "user_id"}, Writable: []string{"room_id", "user_id", "involvement", "unread_at", "access_id"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Indexes: []record.UniqueIndex{
+		record.UniqueIndex{Name: "sqlite_autoindex_memberships_1", Columns: []string{"room_id", "user_id"}, Dialect: arel.SQLite, TargetSQL: "(\"room_id\" COLLATE \"BINARY\", \"user_id\" COLLATE \"BINARY\")"},
+	},
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"room_id", "user_id"}, Primary: true, Collations: []string{"BINARY", "BINARY"}},
+	},
+	Cursors: map[string]func(*Membership) any{
+		"room_id":     func(row *Membership) any { return row.RoomID },
+		"user_id":     func(row *Membership) any { return row.UserID },
+		"involvement": func(row *Membership) any { return row.Involvement },
+		"access_id":   func(row *Membership) any { return row.AccessID },
+	},
+})
 
 type tableMembership struct {
-	sqlite.Relation[Membership]
+	sqlite.Collection[Membership]
 	opsMembership
-	RoomID      arel.Number[*Membership, int64, int64, float64]
-	UserID      arel.Number[*Membership, int64, int64, float64]
-	Involvement arel.SQLiteText[*Membership]
-	UnreadAt    arel.Number[*Membership, int64, int64, float64]
-	AccessID    arel.SQLiteText[*Membership]
+	RoomID      arel.OrderedField[*Membership, int64]
+	UserID      arel.OrderedField[*Membership, int64]
+	Involvement arel.SQLiteStringField[*Membership]
+	UnreadAt    arel.OrderedField[*Membership, int64]
+	AccessID    arel.SQLiteStringField[*Membership]
 }
 
-var Memberships = tableMembership{
-	Relation:    relationMembership(),
-	RoomID:      arel.NumericColumn[*Membership, int64, int64, float64]("room_id"),
-	UserID:      arel.NumericColumn[*Membership, int64, int64, float64]("user_id"),
-	Involvement: arel.SQLiteTextColumn[*Membership]("involvement"),
-	UnreadAt:    arel.NumericColumn[*Membership, int64, int64, float64]("unread_at"),
-	AccessID:    arel.SQLiteTextColumn[*Membership]("access_id"),
+var Memberships = tableMembership{Collection: storeMembership.Collection,
+	RoomID:      arel.BindOrdered[*Membership, int64]("room_id"),
+	UserID:      arel.BindOrdered[*Membership, int64]("user_id"),
+	Involvement: arel.BindSQLiteText[*Membership]("involvement"),
+	UnreadAt:    arel.BindOrdered[*Membership, int64]("unread_at"),
+	AccessID:    arel.BindSQLiteText[*Membership]("access_id"),
 }
 
 func (opsMembership) Diff(before, after *Membership) record.Diff[Membership] {
 	var d record.Diff[Membership]
-	record.Compare(&d, &Memberships.RoomID, before.RoomID, after.RoomID)
-	record.Compare(&d, &Memberships.UserID, before.UserID, after.UserID)
-	record.Compare(&d, &Memberships.Involvement, before.Involvement, after.Involvement)
-	record.CompareNullable(&d, &Memberships.UnreadAt, before.UnreadAt, after.UnreadAt)
-	record.Compare(&d, &Memberships.AccessID, before.AccessID, after.AccessID)
+	record.Compare(&d, Memberships.RoomID, before.RoomID, after.RoomID)
+	record.Compare(&d, Memberships.UserID, before.UserID, after.UserID)
+	record.Compare(&d, Memberships.Involvement, before.Involvement, after.Involvement)
+	record.CompareNullable(&d, Memberships.UnreadAt, before.UnreadAt, after.UnreadAt)
+	record.Compare(&d, Memberships.AccessID, before.AccessID, after.AccessID)
 	return d
 }
 func defaultsMembership() Membership {
 	return Membership{Involvement: "mentions"}
 }
 
-var storeMembership = sqlite.NewStore[Membership]("", "memberships", []string{"room_id", "user_id"}, []string{"room_id", "user_id", "involvement", "unread_at", "access_id"}, []string(nil), relationMembership()).WithUniqueIndexes(
-	record.UniqueIndex{Name: "sqlite_autoindex_memberships_1", Columns: []string{"room_id", "user_id"}, Dialect: arel.SQLite, TargetSQL: "(\"room_id\" COLLATE \"BINARY\", \"user_id\" COLLATE \"BINARY\")"},
-).WithCounterColumns([]string{"unread_at"}...)
-
-func (opsMembership) BuildInsert(rows []record.Row[Membership], opts record.InsertOptions[Membership]) (arel.Mutation[*Membership], error) {
-	return storeMembership.BuildInsert(rows, opts)
-}
-
 func (opsMembership) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Membership], opts record.InsertOptions[Membership]) ([]Membership, error) {
 	return storeMembership.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsMembership) BuildUpsert(rows []record.Row[Membership], opts record.UpsertOptions[Membership]) (arel.Mutation[*Membership], error) {
-	return storeMembership.BuildUpsert(rows, opts)
-}
-
 func (opsMembership) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Membership], opts record.UpsertOptions[Membership]) ([]Membership, error) {
 	return storeMembership.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsMembership) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Membership]) (Membership, bool, error) {
-	return storeMembership.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsMembership) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Membership]) (Membership, bool, error) {
-	return storeMembership.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsMembership) Key(keyRoomID int64, keyUserID int64) record.Key[Membership] {
 	return record.NewKey[Membership](arel.Arg("", "INTEGER", keyRoomID), arel.Arg("", "INTEGER", keyUserID))
-}
-
-func (opsMembership) UpdateCounters(ctx context.Context, db sqlite.DB, keyRoomID int64, keyUserID int64, updates ...record.CounterUpdate[Membership]) (Membership, error) {
-	return storeMembership.UpdateCounters(ctx, db, []any{keyRoomID, keyUserID}, updates...)
-}
-
-func (opsMembership) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Membership], updates ...record.CounterUpdate[Membership]) ([]Membership, error) {
-	return storeMembership.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsMembership) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Membership]) (Membership, error) {
@@ -1115,14 +977,14 @@ func (opsMembership) writePlan(row Membership, collect bool) ([]any, record.Row[
 	var fields record.Row[Membership]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &Memberships.RoomID, before.RoomID, row.RoomID, insert)
+			record.AppendChange(&fields, Memberships.RoomID, before.RoomID, row.RoomID, insert)
 		}
 		if insert {
-			record.AppendChange(&fields, &Memberships.UserID, before.UserID, row.UserID, insert)
+			record.AppendChange(&fields, Memberships.UserID, before.UserID, row.UserID, insert)
 		}
-		record.AppendChange(&fields, &Memberships.Involvement, before.Involvement, row.Involvement, false)
-		record.AppendNullableChange(&fields, &Memberships.UnreadAt, before.UnreadAt, row.UnreadAt)
-		record.AppendChange(&fields, &Memberships.AccessID, before.AccessID, row.AccessID, false)
+		record.AppendChange(&fields, Memberships.Involvement, before.Involvement, row.Involvement, false)
+		record.AppendNullableChange(&fields, Memberships.UnreadAt, before.UnreadAt, row.UnreadAt)
+		record.AppendChange(&fields, Memberships.AccessID, before.AccessID, row.AccessID, false)
 	}
 	if insert {
 		return nil, fields, nil
@@ -1174,110 +1036,84 @@ func (opsMessageFile) Original(row MessageFile) (MessageFile, bool) {
 
 type opsMessageFile struct{}
 
-var batchesMessageFile = record.BatchSchema[MessageFile]{Keys: []record.BatchKey{
-	{Columns: []string{"file_id"}, Collations: []string{"BINARY"}},
-	{Columns: []string{"message_id"}, Primary: true},
-}, Columns: map[string]func(*MessageFile) any{
-	"message_id":     func(row *MessageFile) any { return row.MessageID },
-	"filename":       func(row *MessageFile) any { return row.Filename },
-	"media_type":     func(row *MessageFile) any { return row.MediaType },
-	"byte_size":      func(row *MessageFile) any { return row.ByteSize },
-	"file_id":        func(row *MessageFile) any { return row.FileID },
-	"preview_width":  func(row *MessageFile) any { return row.PreviewWidth },
-	"preview_height": func(row *MessageFile) any { return row.PreviewHeight },
-}}
-
-func relationMessageFile() sqlite.Relation[MessageFile] {
-	return sqlite.From[MessageFile]("", "message_files", []string{"message_id", "filename", "preview", "media_type", "byte_size", "playable_size", "file_id", "duration", "preview_width", "preview_height"}, func(row *MessageFile) []any {
-		return []any{&row.MessageID, &row.Filename, &row.Preview, &row.MediaType, &row.ByteSize, &row.PlayableSize, &row.FileID, &row.Duration, &row.PreviewWidth, &row.PreviewHeight}
-	}).WithBatchSchema(&batchesMessageFile).WithSnapshot(snapshotMessageFile)
-}
+var storeMessageFile = sqlite.NewTable(sqlite.Definition[MessageFile]{Schema: "", Name: "message_files", Columns: []string{"message_id", "filename", "preview", "media_type", "byte_size", "playable_size", "file_id", "duration", "preview_width", "preview_height"},
+	Dest: func(r *MessageFile) []any {
+		return []any{&r.MessageID, &r.Filename, &r.Preview, &r.MediaType, &r.ByteSize, &r.PlayableSize, &r.FileID, &r.Duration, &r.PreviewWidth, &r.PreviewHeight}
+	},
+	Snapshot: snapshotMessageFile,
+	Keys:     []string{"message_id"}, Writable: []string{"message_id", "filename", "preview", "media_type", "byte_size", "playable_size", "file_id", "duration", "preview_width", "preview_height"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Indexes: []record.UniqueIndex{
+		record.UniqueIndex{Name: "sqlite_autoindex_message_files_1", Columns: []string{"file_id"}, Dialect: arel.SQLite, TargetSQL: "(\"file_id\" COLLATE \"BINARY\")"},
+	},
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"file_id"}, Collations: []string{"BINARY"}},
+		{Columns: []string{"message_id"}, Primary: true},
+	},
+	Cursors: map[string]func(*MessageFile) any{
+		"message_id":     func(row *MessageFile) any { return row.MessageID },
+		"filename":       func(row *MessageFile) any { return row.Filename },
+		"media_type":     func(row *MessageFile) any { return row.MediaType },
+		"byte_size":      func(row *MessageFile) any { return row.ByteSize },
+		"file_id":        func(row *MessageFile) any { return row.FileID },
+		"preview_width":  func(row *MessageFile) any { return row.PreviewWidth },
+		"preview_height": func(row *MessageFile) any { return row.PreviewHeight },
+	},
+})
 
 type tableMessageFile struct {
-	sqlite.Relation[MessageFile]
+	sqlite.Collection[MessageFile]
 	opsMessageFile
-	MessageID     arel.Number[*MessageFile, int64, int64, float64]
-	Filename      arel.SQLiteText[*MessageFile]
-	Preview       arel.Column[*MessageFile, []byte]
-	MediaType     arel.SQLiteText[*MessageFile]
-	ByteSize      arel.Number[*MessageFile, int64, int64, float64]
-	PlayableSize  arel.Number[*MessageFile, int64, int64, float64]
-	FileID        arel.SQLiteText[*MessageFile]
-	Duration      arel.Number[*MessageFile, float64, float64, float64]
-	PreviewWidth  arel.Number[*MessageFile, int64, int64, float64]
-	PreviewHeight arel.Number[*MessageFile, int64, int64, float64]
+	MessageID     arel.OrderedField[*MessageFile, int64]
+	Filename      arel.SQLiteStringField[*MessageFile]
+	Preview       arel.ScalarField[*MessageFile, []byte]
+	MediaType     arel.SQLiteStringField[*MessageFile]
+	ByteSize      arel.OrderedField[*MessageFile, int64]
+	PlayableSize  arel.OrderedField[*MessageFile, int64]
+	FileID        arel.SQLiteStringField[*MessageFile]
+	Duration      arel.OrderedField[*MessageFile, float64]
+	PreviewWidth  arel.OrderedField[*MessageFile, int64]
+	PreviewHeight arel.OrderedField[*MessageFile, int64]
 }
 
-var MessageFiles = tableMessageFile{
-	Relation:      relationMessageFile(),
-	MessageID:     arel.NumericColumn[*MessageFile, int64, int64, float64]("message_id"),
-	Filename:      arel.SQLiteTextColumn[*MessageFile]("filename"),
-	Preview:       "preview",
-	MediaType:     arel.SQLiteTextColumn[*MessageFile]("media_type"),
-	ByteSize:      arel.NumericColumn[*MessageFile, int64, int64, float64]("byte_size"),
-	PlayableSize:  arel.NumericColumn[*MessageFile, int64, int64, float64]("playable_size"),
-	FileID:        arel.SQLiteTextColumn[*MessageFile]("file_id"),
-	Duration:      arel.NumericColumn[*MessageFile, float64, float64, float64]("duration"),
-	PreviewWidth:  arel.NumericColumn[*MessageFile, int64, int64, float64]("preview_width"),
-	PreviewHeight: arel.NumericColumn[*MessageFile, int64, int64, float64]("preview_height"),
+var MessageFiles = tableMessageFile{Collection: storeMessageFile.Collection,
+	MessageID:     arel.BindOrdered[*MessageFile, int64]("message_id"),
+	Filename:      arel.BindSQLiteText[*MessageFile]("filename"),
+	Preview:       arel.BindField[*MessageFile, []byte]("preview"),
+	MediaType:     arel.BindSQLiteText[*MessageFile]("media_type"),
+	ByteSize:      arel.BindOrdered[*MessageFile, int64]("byte_size"),
+	PlayableSize:  arel.BindOrdered[*MessageFile, int64]("playable_size"),
+	FileID:        arel.BindSQLiteText[*MessageFile]("file_id"),
+	Duration:      arel.BindOrdered[*MessageFile, float64]("duration"),
+	PreviewWidth:  arel.BindOrdered[*MessageFile, int64]("preview_width"),
+	PreviewHeight: arel.BindOrdered[*MessageFile, int64]("preview_height"),
 }
 
 func (opsMessageFile) Diff(before, after *MessageFile) record.Diff[MessageFile] {
 	var d record.Diff[MessageFile]
-	record.Compare(&d, &MessageFiles.MessageID, before.MessageID, after.MessageID)
-	record.Compare(&d, &MessageFiles.Filename, before.Filename, after.Filename)
-	record.CompareNullable(&d, &MessageFiles.Preview, before.Preview, after.Preview)
-	record.Compare(&d, &MessageFiles.MediaType, before.MediaType, after.MediaType)
-	record.Compare(&d, &MessageFiles.ByteSize, before.ByteSize, after.ByteSize)
-	record.CompareNullable(&d, &MessageFiles.PlayableSize, before.PlayableSize, after.PlayableSize)
-	record.Compare(&d, &MessageFiles.FileID, before.FileID, after.FileID)
-	record.CompareNullable(&d, &MessageFiles.Duration, before.Duration, after.Duration)
-	record.Compare(&d, &MessageFiles.PreviewWidth, before.PreviewWidth, after.PreviewWidth)
-	record.Compare(&d, &MessageFiles.PreviewHeight, before.PreviewHeight, after.PreviewHeight)
+	record.Compare(&d, MessageFiles.MessageID, before.MessageID, after.MessageID)
+	record.Compare(&d, MessageFiles.Filename, before.Filename, after.Filename)
+	record.CompareNullable(&d, MessageFiles.Preview, before.Preview, after.Preview)
+	record.Compare(&d, MessageFiles.MediaType, before.MediaType, after.MediaType)
+	record.Compare(&d, MessageFiles.ByteSize, before.ByteSize, after.ByteSize)
+	record.CompareNullable(&d, MessageFiles.PlayableSize, before.PlayableSize, after.PlayableSize)
+	record.Compare(&d, MessageFiles.FileID, before.FileID, after.FileID)
+	record.CompareNullable(&d, MessageFiles.Duration, before.Duration, after.Duration)
+	record.Compare(&d, MessageFiles.PreviewWidth, before.PreviewWidth, after.PreviewWidth)
+	record.Compare(&d, MessageFiles.PreviewHeight, before.PreviewHeight, after.PreviewHeight)
 	return d
 }
 func defaultsMessageFile() MessageFile {
 	return MessageFile{MediaType: "", ByteSize: 0, PreviewWidth: 0, PreviewHeight: 0}
 }
 
-var storeMessageFile = sqlite.NewStore[MessageFile]("", "message_files", []string{"message_id"}, []string{"message_id", "filename", "preview", "media_type", "byte_size", "playable_size", "file_id", "duration", "preview_width", "preview_height"}, []string(nil), relationMessageFile()).WithUniqueIndexes(
-	record.UniqueIndex{Name: "sqlite_autoindex_message_files_1", Columns: []string{"file_id"}, Dialect: arel.SQLite, TargetSQL: "(\"file_id\" COLLATE \"BINARY\")"},
-).WithCounterColumns([]string{"byte_size", "playable_size", "duration", "preview_width", "preview_height"}...)
-
-func (opsMessageFile) BuildInsert(rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) (arel.Mutation[*MessageFile], error) {
-	return storeMessageFile.BuildInsert(rows, opts)
-}
-
 func (opsMessageFile) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MessageFile], opts record.InsertOptions[MessageFile]) ([]MessageFile, error) {
 	return storeMessageFile.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsMessageFile) BuildUpsert(rows []record.Row[MessageFile], opts record.UpsertOptions[MessageFile]) (arel.Mutation[*MessageFile], error) {
-	return storeMessageFile.BuildUpsert(rows, opts)
-}
-
 func (opsMessageFile) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MessageFile], opts record.UpsertOptions[MessageFile]) ([]MessageFile, error) {
 	return storeMessageFile.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsMessageFile) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[MessageFile]) (MessageFile, bool, error) {
-	return storeMessageFile.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsMessageFile) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[MessageFile]) (MessageFile, bool, error) {
-	return storeMessageFile.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsMessageFile) Key(keyMessageID int64) record.Key[MessageFile] {
 	return record.NewKey[MessageFile](arel.Arg("", "INTEGER", keyMessageID))
-}
-
-func (opsMessageFile) UpdateCounters(ctx context.Context, db sqlite.DB, keyMessageID int64, updates ...record.CounterUpdate[MessageFile]) (MessageFile, error) {
-	return storeMessageFile.UpdateCounters(ctx, db, []any{keyMessageID}, updates...)
-}
-
-func (opsMessageFile) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*MessageFile], updates ...record.CounterUpdate[MessageFile]) ([]MessageFile, error) {
-	return storeMessageFile.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsMessageFile) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[MessageFile]) (MessageFile, error) {
@@ -1337,17 +1173,17 @@ func (opsMessageFile) writePlan(row MessageFile, collect bool) ([]any, record.Ro
 	var fields record.Row[MessageFile]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &MessageFiles.MessageID, before.MessageID, row.MessageID, false)
+			record.AppendChange(&fields, MessageFiles.MessageID, before.MessageID, row.MessageID, false)
 		}
-		record.AppendChange(&fields, &MessageFiles.Filename, before.Filename, row.Filename, insert)
-		record.AppendNullableChange(&fields, &MessageFiles.Preview, before.Preview, row.Preview)
-		record.AppendChange(&fields, &MessageFiles.MediaType, before.MediaType, row.MediaType, false)
-		record.AppendChange(&fields, &MessageFiles.ByteSize, before.ByteSize, row.ByteSize, false)
-		record.AppendNullableChange(&fields, &MessageFiles.PlayableSize, before.PlayableSize, row.PlayableSize)
-		record.AppendChange(&fields, &MessageFiles.FileID, before.FileID, row.FileID, false)
-		record.AppendNullableChange(&fields, &MessageFiles.Duration, before.Duration, row.Duration)
-		record.AppendChange(&fields, &MessageFiles.PreviewWidth, before.PreviewWidth, row.PreviewWidth, false)
-		record.AppendChange(&fields, &MessageFiles.PreviewHeight, before.PreviewHeight, row.PreviewHeight, false)
+		record.AppendChange(&fields, MessageFiles.Filename, before.Filename, row.Filename, insert)
+		record.AppendNullableChange(&fields, MessageFiles.Preview, before.Preview, row.Preview)
+		record.AppendChange(&fields, MessageFiles.MediaType, before.MediaType, row.MediaType, false)
+		record.AppendChange(&fields, MessageFiles.ByteSize, before.ByteSize, row.ByteSize, false)
+		record.AppendNullableChange(&fields, MessageFiles.PlayableSize, before.PlayableSize, row.PlayableSize)
+		record.AppendChange(&fields, MessageFiles.FileID, before.FileID, row.FileID, false)
+		record.AppendNullableChange(&fields, MessageFiles.Duration, before.Duration, row.Duration)
+		record.AppendChange(&fields, MessageFiles.PreviewWidth, before.PreviewWidth, row.PreviewWidth, false)
+		record.AppendChange(&fields, MessageFiles.PreviewHeight, before.PreviewHeight, row.PreviewHeight, false)
 	}
 	if insert {
 		return nil, fields, nil
@@ -1382,94 +1218,67 @@ func (opsMessage) Original(row Message) (Message, bool) {
 
 type opsMessage struct{}
 
-var batchesMessage = record.BatchSchema[Message]{Keys: []record.BatchKey{
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*Message) any{
-	"id":                func(row *Message) any { return row.ID },
-	"room_id":           func(row *Message) any { return row.RoomID },
-	"creator_id":        func(row *Message) any { return row.CreatorID },
-	"body":              func(row *Message) any { return row.Body },
-	"client_message_id": func(row *Message) any { return row.ClientMessageID },
-	"created_at":        func(row *Message) any { return row.CreatedAt },
-}}
-
-func relationMessage() sqlite.Relation[Message] {
-	return sqlite.From[Message]("", "messages", []string{"id", "room_id", "creator_id", "body", "client_message_id", "created_at"}, func(row *Message) []any {
-		return []any{&row.ID, &row.RoomID, &row.CreatorID, &row.Body, &row.ClientMessageID, &row.CreatedAt}
-	}).WithBatchSchema(&batchesMessage).WithSnapshot(snapshotMessage)
-}
+var storeMessage = sqlite.NewTable(sqlite.Definition[Message]{Schema: "", Name: "messages", Columns: []string{"id", "room_id", "creator_id", "body", "client_message_id", "created_at"},
+	Dest: func(r *Message) []any {
+		return []any{&r.ID, &r.RoomID, &r.CreatorID, &r.Body, &r.ClientMessageID, &r.CreatedAt}
+	},
+	Snapshot: snapshotMessage,
+	Keys:     []string{"id"}, Writable: []string{"id", "room_id", "creator_id", "body", "client_message_id", "created_at"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"id"}, Primary: true},
+	},
+	Cursors: map[string]func(*Message) any{
+		"id":                func(row *Message) any { return row.ID },
+		"room_id":           func(row *Message) any { return row.RoomID },
+		"creator_id":        func(row *Message) any { return row.CreatorID },
+		"body":              func(row *Message) any { return row.Body },
+		"client_message_id": func(row *Message) any { return row.ClientMessageID },
+		"created_at":        func(row *Message) any { return row.CreatedAt },
+	},
+})
 
 type tableMessage struct {
-	sqlite.Relation[Message]
+	sqlite.Collection[Message]
 	opsMessage
-	ID              arel.Number[*Message, int64, int64, float64]
-	RoomID          arel.Number[*Message, int64, int64, float64]
-	CreatorID       arel.Number[*Message, int64, int64, float64]
-	Body            arel.SQLiteText[*Message]
-	ClientMessageID arel.SQLiteText[*Message]
-	CreatedAt       arel.Number[*Message, int64, int64, float64]
+	ID              arel.OrderedField[*Message, int64]
+	RoomID          arel.OrderedField[*Message, int64]
+	CreatorID       arel.OrderedField[*Message, int64]
+	Body            arel.SQLiteStringField[*Message]
+	ClientMessageID arel.SQLiteStringField[*Message]
+	CreatedAt       arel.OrderedField[*Message, int64]
 }
 
-var Messages = tableMessage{
-	Relation:        relationMessage(),
-	ID:              arel.NumericColumn[*Message, int64, int64, float64]("id"),
-	RoomID:          arel.NumericColumn[*Message, int64, int64, float64]("room_id"),
-	CreatorID:       arel.NumericColumn[*Message, int64, int64, float64]("creator_id"),
-	Body:            arel.SQLiteTextColumn[*Message]("body"),
-	ClientMessageID: arel.SQLiteTextColumn[*Message]("client_message_id"),
-	CreatedAt:       arel.NumericColumn[*Message, int64, int64, float64]("created_at"),
+var Messages = tableMessage{Collection: storeMessage.Collection,
+	ID:              arel.BindOrdered[*Message, int64]("id"),
+	RoomID:          arel.BindOrdered[*Message, int64]("room_id"),
+	CreatorID:       arel.BindOrdered[*Message, int64]("creator_id"),
+	Body:            arel.BindSQLiteText[*Message]("body"),
+	ClientMessageID: arel.BindSQLiteText[*Message]("client_message_id"),
+	CreatedAt:       arel.BindOrdered[*Message, int64]("created_at"),
 }
 
 func (opsMessage) Diff(before, after *Message) record.Diff[Message] {
 	var d record.Diff[Message]
-	record.Compare(&d, &Messages.ID, before.ID, after.ID)
-	record.Compare(&d, &Messages.RoomID, before.RoomID, after.RoomID)
-	record.Compare(&d, &Messages.CreatorID, before.CreatorID, after.CreatorID)
-	record.Compare(&d, &Messages.Body, before.Body, after.Body)
-	record.Compare(&d, &Messages.ClientMessageID, before.ClientMessageID, after.ClientMessageID)
-	record.Compare(&d, &Messages.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, Messages.ID, before.ID, after.ID)
+	record.Compare(&d, Messages.RoomID, before.RoomID, after.RoomID)
+	record.Compare(&d, Messages.CreatorID, before.CreatorID, after.CreatorID)
+	record.Compare(&d, Messages.Body, before.Body, after.Body)
+	record.Compare(&d, Messages.ClientMessageID, before.ClientMessageID, after.ClientMessageID)
+	record.Compare(&d, Messages.CreatedAt, before.CreatedAt, after.CreatedAt)
 	return d
 }
 func defaultsMessage() Message {
 	return Message{}
 }
 
-var storeMessage = sqlite.NewStore[Message]("", "messages", []string{"id"}, []string{"id", "room_id", "creator_id", "body", "client_message_id", "created_at"}, []string(nil), relationMessage()).WithCounterColumns([]string{"created_at"}...)
-
-func (opsMessage) BuildInsert(rows []record.Row[Message], opts record.InsertOptions[Message]) (arel.Mutation[*Message], error) {
-	return storeMessage.BuildInsert(rows, opts)
-}
-
 func (opsMessage) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Message], opts record.InsertOptions[Message]) ([]Message, error) {
 	return storeMessage.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsMessage) BuildUpsert(rows []record.Row[Message], opts record.UpsertOptions[Message]) (arel.Mutation[*Message], error) {
-	return storeMessage.BuildUpsert(rows, opts)
-}
-
 func (opsMessage) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Message], opts record.UpsertOptions[Message]) ([]Message, error) {
 	return storeMessage.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsMessage) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Message]) (Message, bool, error) {
-	return storeMessage.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsMessage) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Message]) (Message, bool, error) {
-	return storeMessage.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsMessage) Key(keyID int64) record.Key[Message] {
 	return record.NewKey[Message](arel.Arg("", "INTEGER", keyID))
-}
-
-func (opsMessage) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Message]) (Message, error) {
-	return storeMessage.UpdateCounters(ctx, db, []any{keyID}, updates...)
-}
-
-func (opsMessage) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Message], updates ...record.CounterUpdate[Message]) ([]Message, error) {
-	return storeMessage.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsMessage) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Message]) (Message, error) {
@@ -1529,13 +1338,13 @@ func (opsMessage) writePlan(row Message, collect bool) ([]any, record.Row[Messag
 	var fields record.Row[Message]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &Messages.ID, before.ID, row.ID, false)
+			record.AppendChange(&fields, Messages.ID, before.ID, row.ID, false)
 		}
-		record.AppendChange(&fields, &Messages.RoomID, before.RoomID, row.RoomID, insert)
-		record.AppendChange(&fields, &Messages.CreatorID, before.CreatorID, row.CreatorID, insert)
-		record.AppendChange(&fields, &Messages.Body, before.Body, row.Body, insert)
-		record.AppendChange(&fields, &Messages.ClientMessageID, before.ClientMessageID, row.ClientMessageID, insert)
-		record.AppendChange(&fields, &Messages.CreatedAt, before.CreatedAt, row.CreatedAt, insert)
+		record.AppendChange(&fields, Messages.RoomID, before.RoomID, row.RoomID, insert)
+		record.AppendChange(&fields, Messages.CreatorID, before.CreatorID, row.CreatorID, insert)
+		record.AppendChange(&fields, Messages.Body, before.Body, row.Body, insert)
+		record.AppendChange(&fields, Messages.ClientMessageID, before.ClientMessageID, row.ClientMessageID, insert)
+		record.AppendChange(&fields, Messages.CreatedAt, before.CreatedAt, row.CreatedAt, insert)
 	}
 	if insert {
 		return nil, fields, nil
@@ -1552,38 +1361,26 @@ type RoomPresence struct {
 
 type opsRoomPresence struct{}
 
-var batchesRoomPresence = record.BatchSchema[RoomPresence]{Keys: []record.BatchKey{}, Columns: map[string]func(*RoomPresence) any{}}
-
-func relationRoomPresence() sqlite.Relation[RoomPresence] {
-	return sqlite.FromView[RoomPresence]("", "room_presences", []string{"room_id", "user_id", "present_until", "expires_at"}, func(row *RoomPresence) []any {
-		return []any{&row.RoomID, &row.UserID, &row.PresentUntil, &row.ExpiresAt}
-	}).WithBatchSchema(&batchesRoomPresence)
-}
+var storeRoomPresence = sqlite.NewTable(sqlite.Definition[RoomPresence]{Schema: "", Name: "room_presences", Columns: []string{"room_id", "user_id", "present_until", "expires_at"},
+	Dest:      func(r *RoomPresence) []any { return []any{&r.RoomID, &r.UserID, &r.PresentUntil, &r.ExpiresAt} },
+	View:      true,
+	BatchKeys: []record.BatchKey{},
+})
 
 type tableRoomPresence struct {
-	sqlite.Relation[RoomPresence]
+	sqlite.Collection[RoomPresence]
 	opsRoomPresence
-	RoomID       arel.Number[*RoomPresence, int64, int64, float64]
-	UserID       arel.Number[*RoomPresence, int64, int64, float64]
-	PresentUntil arel.Number[*RoomPresence, int64, int64, float64]
-	ExpiresAt    arel.Number[*RoomPresence, int64, int64, float64]
+	RoomID       arel.OrderedField[*RoomPresence, int64]
+	UserID       arel.OrderedField[*RoomPresence, int64]
+	PresentUntil arel.OrderedField[*RoomPresence, int64]
+	ExpiresAt    arel.OrderedField[*RoomPresence, int64]
 }
 
-var RoomPresences = tableRoomPresence{
-	Relation:     relationRoomPresence(),
-	RoomID:       arel.NumericColumn[*RoomPresence, int64, int64, float64]("room_id"),
-	UserID:       arel.NumericColumn[*RoomPresence, int64, int64, float64]("user_id"),
-	PresentUntil: arel.NumericColumn[*RoomPresence, int64, int64, float64]("present_until"),
-	ExpiresAt:    arel.NumericColumn[*RoomPresence, int64, int64, float64]("expires_at"),
-}
-
-func (opsRoomPresence) Diff(before, after *RoomPresence) record.Diff[RoomPresence] {
-	var d record.Diff[RoomPresence]
-	record.CompareNullable(&d, &RoomPresences.RoomID, before.RoomID, after.RoomID)
-	record.CompareNullable(&d, &RoomPresences.UserID, before.UserID, after.UserID)
-	record.CompareNullable(&d, &RoomPresences.PresentUntil, before.PresentUntil, after.PresentUntil)
-	record.CompareNullable(&d, &RoomPresences.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
-	return d
+var RoomPresences = tableRoomPresence{Collection: storeRoomPresence.Collection,
+	RoomID:       arel.BindOrdered[*RoomPresence, int64]("room_id"),
+	UserID:       arel.BindOrdered[*RoomPresence, int64]("user_id"),
+	PresentUntil: arel.BindOrdered[*RoomPresence, int64]("present_until"),
+	ExpiresAt:    arel.BindOrdered[*RoomPresence, int64]("expires_at"),
 }
 
 type Room struct {
@@ -1613,94 +1410,67 @@ func (opsRoom) Original(row Room) (Room, bool) {
 
 type opsRoom struct{}
 
-var batchesRoom = record.BatchSchema[Room]{Keys: []record.BatchKey{
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*Room) any{
-	"id":             func(row *Room) any { return row.ID },
-	"name":           func(row *Room) any { return row.Name },
-	"type":           func(row *Room) any { return row.Type },
-	"creator_id":     func(row *Room) any { return row.CreatorID },
-	"updated_at":     func(row *Room) any { return row.UpdatedAt },
-	"messages_count": func(row *Room) any { return row.MessagesCount },
-}}
-
-func relationRoom() sqlite.Relation[Room] {
-	return sqlite.From[Room]("", "rooms", []string{"id", "name", "type", "creator_id", "updated_at", "messages_count"}, func(row *Room) []any {
-		return []any{&row.ID, &row.Name, &row.Type, &row.CreatorID, &row.UpdatedAt, &row.MessagesCount}
-	}).WithBatchSchema(&batchesRoom).WithSnapshot(snapshotRoom)
-}
+var storeRoom = sqlite.NewTable(sqlite.Definition[Room]{Schema: "", Name: "rooms", Columns: []string{"id", "name", "type", "creator_id", "updated_at", "messages_count"},
+	Dest: func(r *Room) []any {
+		return []any{&r.ID, &r.Name, &r.Type, &r.CreatorID, &r.UpdatedAt, &r.MessagesCount}
+	},
+	Snapshot: snapshotRoom,
+	Keys:     []string{"id"}, Writable: []string{"id", "name", "type", "creator_id", "updated_at", "messages_count"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"id"}, Primary: true},
+	},
+	Cursors: map[string]func(*Room) any{
+		"id":             func(row *Room) any { return row.ID },
+		"name":           func(row *Room) any { return row.Name },
+		"type":           func(row *Room) any { return row.Type },
+		"creator_id":     func(row *Room) any { return row.CreatorID },
+		"updated_at":     func(row *Room) any { return row.UpdatedAt },
+		"messages_count": func(row *Room) any { return row.MessagesCount },
+	},
+})
 
 type tableRoom struct {
-	sqlite.Relation[Room]
+	sqlite.Collection[Room]
 	opsRoom
-	ID            arel.Number[*Room, int64, int64, float64]
-	Name          arel.SQLiteText[*Room]
-	Type          arel.SQLiteText[*Room]
-	CreatorID     arel.Number[*Room, int64, int64, float64]
-	UpdatedAt     arel.Number[*Room, int64, int64, float64]
-	MessagesCount arel.Number[*Room, int64, int64, float64]
+	ID            arel.OrderedField[*Room, int64]
+	Name          arel.SQLiteStringField[*Room]
+	Type          arel.SQLiteStringField[*Room]
+	CreatorID     arel.OrderedField[*Room, int64]
+	UpdatedAt     arel.OrderedField[*Room, int64]
+	MessagesCount arel.OrderedField[*Room, int64]
 }
 
-var Rooms = tableRoom{
-	Relation:      relationRoom(),
-	ID:            arel.NumericColumn[*Room, int64, int64, float64]("id"),
-	Name:          arel.SQLiteTextColumn[*Room]("name"),
-	Type:          arel.SQLiteTextColumn[*Room]("type"),
-	CreatorID:     arel.NumericColumn[*Room, int64, int64, float64]("creator_id"),
-	UpdatedAt:     arel.NumericColumn[*Room, int64, int64, float64]("updated_at"),
-	MessagesCount: arel.NumericColumn[*Room, int64, int64, float64]("messages_count"),
+var Rooms = tableRoom{Collection: storeRoom.Collection,
+	ID:            arel.BindOrdered[*Room, int64]("id"),
+	Name:          arel.BindSQLiteText[*Room]("name"),
+	Type:          arel.BindSQLiteText[*Room]("type"),
+	CreatorID:     arel.BindOrdered[*Room, int64]("creator_id"),
+	UpdatedAt:     arel.BindOrdered[*Room, int64]("updated_at"),
+	MessagesCount: arel.BindOrdered[*Room, int64]("messages_count"),
 }
 
 func (opsRoom) Diff(before, after *Room) record.Diff[Room] {
 	var d record.Diff[Room]
-	record.Compare(&d, &Rooms.ID, before.ID, after.ID)
-	record.Compare(&d, &Rooms.Name, before.Name, after.Name)
-	record.Compare(&d, &Rooms.Type, before.Type, after.Type)
-	record.Compare(&d, &Rooms.CreatorID, before.CreatorID, after.CreatorID)
-	record.Compare(&d, &Rooms.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
-	record.Compare(&d, &Rooms.MessagesCount, before.MessagesCount, after.MessagesCount)
+	record.Compare(&d, Rooms.ID, before.ID, after.ID)
+	record.Compare(&d, Rooms.Name, before.Name, after.Name)
+	record.Compare(&d, Rooms.Type, before.Type, after.Type)
+	record.Compare(&d, Rooms.CreatorID, before.CreatorID, after.CreatorID)
+	record.Compare(&d, Rooms.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, Rooms.MessagesCount, before.MessagesCount, after.MessagesCount)
 	return d
 }
 func defaultsRoom() Room {
 	return Room{UpdatedAt: 0, MessagesCount: 0}
 }
 
-var storeRoom = sqlite.NewStore[Room]("", "rooms", []string{"id"}, []string{"id", "name", "type", "creator_id", "updated_at", "messages_count"}, []string(nil), relationRoom()).WithCounterColumns([]string{"updated_at", "messages_count"}...)
-
-func (opsRoom) BuildInsert(rows []record.Row[Room], opts record.InsertOptions[Room]) (arel.Mutation[*Room], error) {
-	return storeRoom.BuildInsert(rows, opts)
-}
-
 func (opsRoom) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Room], opts record.InsertOptions[Room]) ([]Room, error) {
 	return storeRoom.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsRoom) BuildUpsert(rows []record.Row[Room], opts record.UpsertOptions[Room]) (arel.Mutation[*Room], error) {
-	return storeRoom.BuildUpsert(rows, opts)
-}
-
 func (opsRoom) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Room], opts record.UpsertOptions[Room]) ([]Room, error) {
 	return storeRoom.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsRoom) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Room]) (Room, bool, error) {
-	return storeRoom.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsRoom) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Room]) (Room, bool, error) {
-	return storeRoom.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsRoom) Key(keyID int64) record.Key[Room] {
 	return record.NewKey[Room](arel.Arg("", "INTEGER", keyID))
-}
-
-func (opsRoom) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Room]) (Room, error) {
-	return storeRoom.UpdateCounters(ctx, db, []any{keyID}, updates...)
-}
-
-func (opsRoom) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Room], updates ...record.CounterUpdate[Room]) ([]Room, error) {
-	return storeRoom.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsRoom) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Room]) (Room, error) {
@@ -1760,13 +1530,13 @@ func (opsRoom) writePlan(row Room, collect bool) ([]any, record.Row[Room], error
 	var fields record.Row[Room]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &Rooms.ID, before.ID, row.ID, false)
+			record.AppendChange(&fields, Rooms.ID, before.ID, row.ID, false)
 		}
-		record.AppendChange(&fields, &Rooms.Name, before.Name, row.Name, insert)
-		record.AppendChange(&fields, &Rooms.Type, before.Type, row.Type, insert)
-		record.AppendChange(&fields, &Rooms.CreatorID, before.CreatorID, row.CreatorID, insert)
-		record.AppendChange(&fields, &Rooms.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
-		record.AppendChange(&fields, &Rooms.MessagesCount, before.MessagesCount, row.MessagesCount, false)
+		record.AppendChange(&fields, Rooms.Name, before.Name, row.Name, insert)
+		record.AppendChange(&fields, Rooms.Type, before.Type, row.Type, insert)
+		record.AppendChange(&fields, Rooms.CreatorID, before.CreatorID, row.CreatorID, insert)
+		record.AppendChange(&fields, Rooms.UpdatedAt, before.UpdatedAt, row.UpdatedAt, false)
+		record.AppendChange(&fields, Rooms.MessagesCount, before.MessagesCount, row.MessagesCount, false)
 	}
 	if insert {
 		return nil, fields, nil
@@ -1805,93 +1575,66 @@ func (opsVisit) Original(row Visit) (Visit, bool) {
 
 type opsVisit struct{}
 
-var batchesVisit = record.BatchSchema[Visit]{Keys: []record.BatchKey{
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*Visit) any{
-	"id":         func(row *Visit) any { return row.ID },
-	"room_id":    func(row *Visit) any { return row.RoomID },
-	"user_id":    func(row *Visit) any { return row.UserID },
-	"session_id": func(row *Visit) any { return row.SessionID },
-	"retire_at":  func(row *Visit) any { return row.RetireAt },
-}}
-
-func relationVisit() sqlite.Relation[Visit] {
-	return sqlite.From[Visit]("", "visits", []string{"id", "room_id", "user_id", "session_id", "present_until", "retire_at"}, func(row *Visit) []any {
-		return []any{&row.ID, &row.RoomID, &row.UserID, &row.SessionID, &row.PresentUntil, &row.RetireAt}
-	}).WithBatchSchema(&batchesVisit).WithSnapshot(snapshotVisit)
-}
+var storeVisit = sqlite.NewTable(sqlite.Definition[Visit]{Schema: "", Name: "visits", Columns: []string{"id", "room_id", "user_id", "session_id", "present_until", "retire_at"},
+	Dest: func(r *Visit) []any {
+		return []any{&r.ID, &r.RoomID, &r.UserID, &r.SessionID, &r.PresentUntil, &r.RetireAt}
+	},
+	Snapshot: snapshotVisit,
+	Keys:     []string{"id"}, Writable: []string{"id", "room_id", "user_id", "session_id", "present_until", "retire_at"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"id"}, Primary: true},
+	},
+	Cursors: map[string]func(*Visit) any{
+		"id":         func(row *Visit) any { return row.ID },
+		"room_id":    func(row *Visit) any { return row.RoomID },
+		"user_id":    func(row *Visit) any { return row.UserID },
+		"session_id": func(row *Visit) any { return row.SessionID },
+		"retire_at":  func(row *Visit) any { return row.RetireAt },
+	},
+})
 
 type tableVisit struct {
-	sqlite.Relation[Visit]
+	sqlite.Collection[Visit]
 	opsVisit
-	ID           arel.Number[*Visit, int64, int64, float64]
-	RoomID       arel.Number[*Visit, int64, int64, float64]
-	UserID       arel.Number[*Visit, int64, int64, float64]
-	SessionID    arel.Number[*Visit, int64, int64, float64]
-	PresentUntil arel.Number[*Visit, int64, int64, float64]
-	RetireAt     arel.Number[*Visit, int64, int64, float64]
+	ID           arel.OrderedField[*Visit, int64]
+	RoomID       arel.OrderedField[*Visit, int64]
+	UserID       arel.OrderedField[*Visit, int64]
+	SessionID    arel.OrderedField[*Visit, int64]
+	PresentUntil arel.OrderedField[*Visit, int64]
+	RetireAt     arel.OrderedField[*Visit, int64]
 }
 
-var Visits = tableVisit{
-	Relation:     relationVisit(),
-	ID:           arel.NumericColumn[*Visit, int64, int64, float64]("id"),
-	RoomID:       arel.NumericColumn[*Visit, int64, int64, float64]("room_id"),
-	UserID:       arel.NumericColumn[*Visit, int64, int64, float64]("user_id"),
-	SessionID:    arel.NumericColumn[*Visit, int64, int64, float64]("session_id"),
-	PresentUntil: arel.NumericColumn[*Visit, int64, int64, float64]("present_until"),
-	RetireAt:     arel.NumericColumn[*Visit, int64, int64, float64]("retire_at"),
+var Visits = tableVisit{Collection: storeVisit.Collection,
+	ID:           arel.BindOrdered[*Visit, int64]("id"),
+	RoomID:       arel.BindOrdered[*Visit, int64]("room_id"),
+	UserID:       arel.BindOrdered[*Visit, int64]("user_id"),
+	SessionID:    arel.BindOrdered[*Visit, int64]("session_id"),
+	PresentUntil: arel.BindOrdered[*Visit, int64]("present_until"),
+	RetireAt:     arel.BindOrdered[*Visit, int64]("retire_at"),
 }
 
 func (opsVisit) Diff(before, after *Visit) record.Diff[Visit] {
 	var d record.Diff[Visit]
-	record.Compare(&d, &Visits.ID, before.ID, after.ID)
-	record.Compare(&d, &Visits.RoomID, before.RoomID, after.RoomID)
-	record.Compare(&d, &Visits.UserID, before.UserID, after.UserID)
-	record.Compare(&d, &Visits.SessionID, before.SessionID, after.SessionID)
-	record.CompareNullable(&d, &Visits.PresentUntil, before.PresentUntil, after.PresentUntil)
-	record.Compare(&d, &Visits.RetireAt, before.RetireAt, after.RetireAt)
+	record.Compare(&d, Visits.ID, before.ID, after.ID)
+	record.Compare(&d, Visits.RoomID, before.RoomID, after.RoomID)
+	record.Compare(&d, Visits.UserID, before.UserID, after.UserID)
+	record.Compare(&d, Visits.SessionID, before.SessionID, after.SessionID)
+	record.CompareNullable(&d, Visits.PresentUntil, before.PresentUntil, after.PresentUntil)
+	record.Compare(&d, Visits.RetireAt, before.RetireAt, after.RetireAt)
 	return d
 }
 func defaultsVisit() Visit {
 	return Visit{RetireAt: 0}
 }
 
-var storeVisit = sqlite.NewStore[Visit]("", "visits", []string{"id"}, []string{"id", "room_id", "user_id", "session_id", "present_until", "retire_at"}, []string(nil), relationVisit()).WithCounterColumns([]string{"present_until", "retire_at"}...)
-
-func (opsVisit) BuildInsert(rows []record.Row[Visit], opts record.InsertOptions[Visit]) (arel.Mutation[*Visit], error) {
-	return storeVisit.BuildInsert(rows, opts)
-}
-
 func (opsVisit) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Visit], opts record.InsertOptions[Visit]) ([]Visit, error) {
 	return storeVisit.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsVisit) BuildUpsert(rows []record.Row[Visit], opts record.UpsertOptions[Visit]) (arel.Mutation[*Visit], error) {
-	return storeVisit.BuildUpsert(rows, opts)
-}
-
 func (opsVisit) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Visit], opts record.UpsertOptions[Visit]) ([]Visit, error) {
 	return storeVisit.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsVisit) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Visit]) (Visit, bool, error) {
-	return storeVisit.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsVisit) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Visit]) (Visit, bool, error) {
-	return storeVisit.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsVisit) Key(keyID int64) record.Key[Visit] {
 	return record.NewKey[Visit](arel.Arg("", "INTEGER", keyID))
-}
-
-func (opsVisit) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Visit]) (Visit, error) {
-	return storeVisit.UpdateCounters(ctx, db, []any{keyID}, updates...)
-}
-
-func (opsVisit) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Visit], updates ...record.CounterUpdate[Visit]) ([]Visit, error) {
-	return storeVisit.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsVisit) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Visit]) (Visit, error) {
@@ -1951,13 +1694,13 @@ func (opsVisit) writePlan(row Visit, collect bool) ([]any, record.Row[Visit], er
 	var fields record.Row[Visit]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &Visits.ID, before.ID, row.ID, false)
+			record.AppendChange(&fields, Visits.ID, before.ID, row.ID, false)
 		}
-		record.AppendChange(&fields, &Visits.RoomID, before.RoomID, row.RoomID, insert)
-		record.AppendChange(&fields, &Visits.UserID, before.UserID, row.UserID, insert)
-		record.AppendChange(&fields, &Visits.SessionID, before.SessionID, row.SessionID, insert)
-		record.AppendNullableChange(&fields, &Visits.PresentUntil, before.PresentUntil, row.PresentUntil)
-		record.AppendChange(&fields, &Visits.RetireAt, before.RetireAt, row.RetireAt, false)
+		record.AppendChange(&fields, Visits.RoomID, before.RoomID, row.RoomID, insert)
+		record.AppendChange(&fields, Visits.UserID, before.UserID, row.UserID, insert)
+		record.AppendChange(&fields, Visits.SessionID, before.SessionID, row.SessionID, insert)
+		record.AppendNullableChange(&fields, Visits.PresentUntil, before.PresentUntil, row.PresentUntil)
+		record.AppendChange(&fields, Visits.RetireAt, before.RetireAt, row.RetireAt, false)
 	}
 	if insert {
 		return nil, fields, nil
@@ -1990,77 +1733,59 @@ func (opsWebhookDelivery) Original(row WebhookDelivery) (WebhookDelivery, bool) 
 
 type opsWebhookDelivery struct{}
 
-var batchesWebhookDelivery = record.BatchSchema[WebhookDelivery]{Keys: []record.BatchKey{
-	{Columns: []string{"message_id", "bot_id"}, Collations: []string{"BINARY", "BINARY"}},
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*WebhookDelivery) any{
-	"id":         func(row *WebhookDelivery) any { return row.ID },
-	"message_id": func(row *WebhookDelivery) any { return row.MessageID },
-	"room_id":    func(row *WebhookDelivery) any { return row.RoomID },
-	"bot_id":     func(row *WebhookDelivery) any { return row.BotID },
-}}
-
-func relationWebhookDelivery() sqlite.Relation[WebhookDelivery] {
-	return sqlite.From[WebhookDelivery]("", "webhook_deliveries", []string{"id", "message_id", "room_id", "bot_id"}, func(row *WebhookDelivery) []any { return []any{&row.ID, &row.MessageID, &row.RoomID, &row.BotID} }).WithBatchSchema(&batchesWebhookDelivery).WithSnapshot(snapshotWebhookDelivery)
-}
+var storeWebhookDelivery = sqlite.NewTable(sqlite.Definition[WebhookDelivery]{Schema: "", Name: "webhook_deliveries", Columns: []string{"id", "message_id", "room_id", "bot_id"},
+	Dest:     func(r *WebhookDelivery) []any { return []any{&r.ID, &r.MessageID, &r.RoomID, &r.BotID} },
+	Snapshot: snapshotWebhookDelivery,
+	Keys:     []string{"id"}, Writable: []string{"id", "message_id", "room_id", "bot_id"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Indexes: []record.UniqueIndex{
+		record.UniqueIndex{Name: "sqlite_autoindex_webhook_deliveries_1", Columns: []string{"message_id", "bot_id"}, Dialect: arel.SQLite, TargetSQL: "(\"message_id\" COLLATE \"BINARY\", \"bot_id\" COLLATE \"BINARY\")"},
+	},
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"message_id", "bot_id"}, Collations: []string{"BINARY", "BINARY"}},
+		{Columns: []string{"id"}, Primary: true},
+	},
+	Cursors: map[string]func(*WebhookDelivery) any{
+		"id":         func(row *WebhookDelivery) any { return row.ID },
+		"message_id": func(row *WebhookDelivery) any { return row.MessageID },
+		"room_id":    func(row *WebhookDelivery) any { return row.RoomID },
+		"bot_id":     func(row *WebhookDelivery) any { return row.BotID },
+	},
+})
 
 type tableWebhookDelivery struct {
-	sqlite.Relation[WebhookDelivery]
+	sqlite.Collection[WebhookDelivery]
 	opsWebhookDelivery
-	ID        arel.Number[*WebhookDelivery, int64, int64, float64]
-	MessageID arel.Number[*WebhookDelivery, int64, int64, float64]
-	RoomID    arel.Number[*WebhookDelivery, int64, int64, float64]
-	BotID     arel.Number[*WebhookDelivery, int64, int64, float64]
+	ID        arel.OrderedField[*WebhookDelivery, int64]
+	MessageID arel.OrderedField[*WebhookDelivery, int64]
+	RoomID    arel.OrderedField[*WebhookDelivery, int64]
+	BotID     arel.OrderedField[*WebhookDelivery, int64]
 }
 
-var WebhookDeliveries = tableWebhookDelivery{
-	Relation:  relationWebhookDelivery(),
-	ID:        arel.NumericColumn[*WebhookDelivery, int64, int64, float64]("id"),
-	MessageID: arel.NumericColumn[*WebhookDelivery, int64, int64, float64]("message_id"),
-	RoomID:    arel.NumericColumn[*WebhookDelivery, int64, int64, float64]("room_id"),
-	BotID:     arel.NumericColumn[*WebhookDelivery, int64, int64, float64]("bot_id"),
+var WebhookDeliveries = tableWebhookDelivery{Collection: storeWebhookDelivery.Collection,
+	ID:        arel.BindOrdered[*WebhookDelivery, int64]("id"),
+	MessageID: arel.BindOrdered[*WebhookDelivery, int64]("message_id"),
+	RoomID:    arel.BindOrdered[*WebhookDelivery, int64]("room_id"),
+	BotID:     arel.BindOrdered[*WebhookDelivery, int64]("bot_id"),
 }
 
 func (opsWebhookDelivery) Diff(before, after *WebhookDelivery) record.Diff[WebhookDelivery] {
 	var d record.Diff[WebhookDelivery]
-	record.Compare(&d, &WebhookDeliveries.ID, before.ID, after.ID)
-	record.Compare(&d, &WebhookDeliveries.MessageID, before.MessageID, after.MessageID)
-	record.Compare(&d, &WebhookDeliveries.RoomID, before.RoomID, after.RoomID)
-	record.Compare(&d, &WebhookDeliveries.BotID, before.BotID, after.BotID)
+	record.Compare(&d, WebhookDeliveries.ID, before.ID, after.ID)
+	record.Compare(&d, WebhookDeliveries.MessageID, before.MessageID, after.MessageID)
+	record.Compare(&d, WebhookDeliveries.RoomID, before.RoomID, after.RoomID)
+	record.Compare(&d, WebhookDeliveries.BotID, before.BotID, after.BotID)
 	return d
 }
 func defaultsWebhookDelivery() WebhookDelivery {
 	return WebhookDelivery{}
 }
 
-var storeWebhookDelivery = sqlite.NewStore[WebhookDelivery]("", "webhook_deliveries", []string{"id"}, []string{"id", "message_id", "room_id", "bot_id"}, []string(nil), relationWebhookDelivery()).WithUniqueIndexes(
-	record.UniqueIndex{Name: "sqlite_autoindex_webhook_deliveries_1", Columns: []string{"message_id", "bot_id"}, Dialect: arel.SQLite, TargetSQL: "(\"message_id\" COLLATE \"BINARY\", \"bot_id\" COLLATE \"BINARY\")"},
-)
-
-func (opsWebhookDelivery) BuildInsert(rows []record.Row[WebhookDelivery], opts record.InsertOptions[WebhookDelivery]) (arel.Mutation[*WebhookDelivery], error) {
-	return storeWebhookDelivery.BuildInsert(rows, opts)
-}
-
 func (opsWebhookDelivery) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[WebhookDelivery], opts record.InsertOptions[WebhookDelivery]) ([]WebhookDelivery, error) {
 	return storeWebhookDelivery.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsWebhookDelivery) BuildUpsert(rows []record.Row[WebhookDelivery], opts record.UpsertOptions[WebhookDelivery]) (arel.Mutation[*WebhookDelivery], error) {
-	return storeWebhookDelivery.BuildUpsert(rows, opts)
-}
-
 func (opsWebhookDelivery) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[WebhookDelivery], opts record.UpsertOptions[WebhookDelivery]) ([]WebhookDelivery, error) {
 	return storeWebhookDelivery.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsWebhookDelivery) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[WebhookDelivery]) (WebhookDelivery, bool, error) {
-	return storeWebhookDelivery.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsWebhookDelivery) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[WebhookDelivery]) (WebhookDelivery, bool, error) {
-	return storeWebhookDelivery.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsWebhookDelivery) Key(keyID int64) record.Key[WebhookDelivery] {
 	return record.NewKey[WebhookDelivery](arel.Arg("", "INTEGER", keyID))
 }
@@ -2122,11 +1847,11 @@ func (opsWebhookDelivery) writePlan(row WebhookDelivery, collect bool) ([]any, r
 	var fields record.Row[WebhookDelivery]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &WebhookDeliveries.ID, before.ID, row.ID, false)
+			record.AppendChange(&fields, WebhookDeliveries.ID, before.ID, row.ID, false)
 		}
-		record.AppendChange(&fields, &WebhookDeliveries.MessageID, before.MessageID, row.MessageID, insert)
-		record.AppendChange(&fields, &WebhookDeliveries.RoomID, before.RoomID, row.RoomID, insert)
-		record.AppendChange(&fields, &WebhookDeliveries.BotID, before.BotID, row.BotID, insert)
+		record.AppendChange(&fields, WebhookDeliveries.MessageID, before.MessageID, row.MessageID, insert)
+		record.AppendChange(&fields, WebhookDeliveries.RoomID, before.RoomID, row.RoomID, insert)
+		record.AppendChange(&fields, WebhookDeliveries.BotID, before.BotID, row.BotID, insert)
 	}
 	if insert {
 		return nil, fields, nil

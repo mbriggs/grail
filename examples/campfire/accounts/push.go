@@ -42,11 +42,11 @@ func (s PushSubscription) Register(ctx context.Context, db *sql.DB, token string
 	})
 }
 
-func Devices(user int64) sqlite.Relation[PushSubscription] {
+func Devices(user int64) sqlite.Collection[PushSubscription] {
 	return PushSubscriptions.Where(PushSubscriptions.UserID.Eq(user))
 }
 
-func Device(user, id int64) sqlite.Relation[PushSubscription] {
+func Device(user, id int64) sqlite.Collection[PushSubscription] {
 	return Devices(user).Where(PushSubscriptions.ID.Eq(id))
 }
 

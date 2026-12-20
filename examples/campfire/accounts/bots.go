@@ -39,7 +39,7 @@ func (edit *BotEdit) prepare() error {
 	return nil
 }
 
-func activeBots() sqlite.Relation[User] {
+func activeBots() sqlite.Collection[User] {
 	return Users.Where(Users.Role.Eq("bot"), Users.Status.Eq("active"))
 }
 

@@ -6,7 +6,7 @@ as open. A passing generator test alone cannot establish developer productivity.
 
 | Goal | Evidence so far | Remaining check |
 | --- | --- | --- |
-| 40-table warm edit and test below 2 s and 500 MB | [Warm edit samples](query-builds.md) took 20.21 s and 4.26 GB with generated records in a separate package. The limited PostgreSQL CRUD probe reached 2.33 s and 350 MB with two workers, or 1.87 s and 289 MB with four workers and fixture inlining disabled. | The shipped generator still misses the target. Measure equivalent lifecycle coverage and both adapters. |
+| 40-table warm edit and test below 2 s and 500 MB | [Five production edits per engine](query-builds.md#production-compact-records) with compact records in a separate package passed on PostgreSQL (1.229 s median, 373 MB peak) and SQLite (1.141 s, 331 MB). Each edit tests all 40 tables against the database. | Recompiling generated records in the edited package remains expensive. Campfire chat compiled in 2.166 s at 805 MB. Keep cold builds and same-package edits separate. |
 | Automatic reload | Go rebuilds, query refresh and development view snapshots retain the last good app on invalid edits. | Both fresh shops served the last good page during broken template, SQL and Go edits. HTTP checks then saw all three repairs, including a SQL-only save. Startup failures are separate. Windows cross-compiles, but process termination and restart need a Windows runtime test. |
 | Add a column in at most three files, controller under 75 lines | Ten formatted controllers on both engines measured 56 lines for basic CRUD, 58 with locking and 72–74 with one reference. A scalar column changed only the domain input and detail page in addition to the migration. The test reads the rendered form. | Both shops reran migrations and passed request tests after adding stock. RecordForm handles nullable scalars and finite floats. Multiple references remain unmeasured. |
 | Nested location form under 60 lines | The dynamic pack and barcode form takes 59 nonblank Go lines including validation and parent wiring. Both database adapters enforce owner and version on Sync. | Browser edits and three Rails comparisons passed. The fixed warehouse slots have separate concurrency rules. |
@@ -69,8 +69,10 @@ go test -p 1 ./examples/store/web ./examples/campfire/web ./record/sqlite -run '
 rg 'report\.(Single|IsOnly)\(' examples/*/web/controllers cmd/grail/scaffold/{controller,password_controller,sessions}.tmpl
 rg -c '^-- name:' examples/campfire -g queries.sql
 rg -ni '\b(select |insert into |delete from |update .+ set )' examples/campfire -g '*.go' -g '!*.gen.go' -g '!*_test.go'
-bin/bench-edit --layout split --tables 40
-GRAIL_BENCH_RUNS=3 bin/bench-compile scale --tables 40
+go test -p 1 ./record ./recordgen -run 'Test(CompactTable|CollectionColumns|QueryTypeErrors)$'
+GOMAXPROCS=2 bin/bench-edit --compact --layout split --tables 40 --runs 5 --check
+GOMAXPROCS=2 bin/bench-edit --compact --sqlite --layout split --tables 40 --runs 5 --check
+GOMAXPROCS=2 GRAIL_BENCH_RUNS=3 bin/bench-compile chat
 ```
 
 The controller search should return no matches. The SQL search locates

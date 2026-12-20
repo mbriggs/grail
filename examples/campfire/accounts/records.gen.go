@@ -39,80 +39,61 @@ func (opsAccount) Original(row Account) (Account, bool) {
 
 type opsAccount struct{}
 
-var batchesAccount = record.BatchSchema[Account]{Keys: []record.BatchKey{
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*Account) any{
-	"id":   func(row *Account) any { return row.ID },
-	"name": func(row *Account) any { return row.Name },
-}}
-
-func relationAccount() sqlite.Relation[Account] {
-	return sqlite.From[Account]("", "accounts", []string{"id", "name", "verify_email_addresses", "restrict_room_creation", "restrict_custom_emoji_to_administrators", "voice_notes_enabled"}, func(row *Account) []any {
-		return []any{&row.ID, &row.Name, &row.VerifyEmailAddresses, &row.RestrictRoomCreation, &row.RestrictCustomEmojiToAdministrators, &row.VoiceNotesEnabled}
-	}).WithBatchSchema(&batchesAccount).WithSnapshot(snapshotAccount)
-}
+var storeAccount = sqlite.NewTable(sqlite.Definition[Account]{Schema: "", Name: "accounts", Columns: []string{"id", "name", "verify_email_addresses", "restrict_room_creation", "restrict_custom_emoji_to_administrators", "voice_notes_enabled"},
+	Dest: func(r *Account) []any {
+		return []any{&r.ID, &r.Name, &r.VerifyEmailAddresses, &r.RestrictRoomCreation, &r.RestrictCustomEmojiToAdministrators, &r.VoiceNotesEnabled}
+	},
+	Snapshot: snapshotAccount,
+	Keys:     []string{"id"}, Writable: []string{"id", "name", "verify_email_addresses", "restrict_room_creation", "restrict_custom_emoji_to_administrators", "voice_notes_enabled"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"id"}, Primary: true},
+	},
+	Cursors: map[string]func(*Account) any{
+		"id":   func(row *Account) any { return row.ID },
+		"name": func(row *Account) any { return row.Name },
+	},
+})
 
 type tableAccount struct {
-	sqlite.Relation[Account]
+	sqlite.Collection[Account]
 	opsAccount
-	ID                                  arel.Number[*Account, int64, int64, float64]
-	Name                                arel.SQLiteText[*Account]
-	VerifyEmailAddresses                arel.Column[*Account, bool]
-	RestrictRoomCreation                arel.Column[*Account, bool]
-	RestrictCustomEmojiToAdministrators arel.Column[*Account, bool]
-	VoiceNotesEnabled                   arel.Column[*Account, bool]
+	ID                                  arel.OrderedField[*Account, int64]
+	Name                                arel.SQLiteStringField[*Account]
+	VerifyEmailAddresses                arel.ScalarField[*Account, bool]
+	RestrictRoomCreation                arel.ScalarField[*Account, bool]
+	RestrictCustomEmojiToAdministrators arel.ScalarField[*Account, bool]
+	VoiceNotesEnabled                   arel.ScalarField[*Account, bool]
 }
 
-var Accounts = tableAccount{
-	Relation:                            relationAccount(),
-	ID:                                  arel.NumericColumn[*Account, int64, int64, float64]("id"),
-	Name:                                arel.SQLiteTextColumn[*Account]("name"),
-	VerifyEmailAddresses:                "verify_email_addresses",
-	RestrictRoomCreation:                "restrict_room_creation",
-	RestrictCustomEmojiToAdministrators: "restrict_custom_emoji_to_administrators",
-	VoiceNotesEnabled:                   "voice_notes_enabled",
+var Accounts = tableAccount{Collection: storeAccount.Collection,
+	ID:                                  arel.BindOrdered[*Account, int64]("id"),
+	Name:                                arel.BindSQLiteText[*Account]("name"),
+	VerifyEmailAddresses:                arel.BindField[*Account, bool]("verify_email_addresses"),
+	RestrictRoomCreation:                arel.BindField[*Account, bool]("restrict_room_creation"),
+	RestrictCustomEmojiToAdministrators: arel.BindField[*Account, bool]("restrict_custom_emoji_to_administrators"),
+	VoiceNotesEnabled:                   arel.BindField[*Account, bool]("voice_notes_enabled"),
 }
 
 func (opsAccount) Diff(before, after *Account) record.Diff[Account] {
 	var d record.Diff[Account]
-	record.Compare(&d, &Accounts.ID, before.ID, after.ID)
-	record.Compare(&d, &Accounts.Name, before.Name, after.Name)
-	record.Compare(&d, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, after.VerifyEmailAddresses)
-	record.Compare(&d, &Accounts.RestrictRoomCreation, before.RestrictRoomCreation, after.RestrictRoomCreation)
-	record.Compare(&d, &Accounts.RestrictCustomEmojiToAdministrators, before.RestrictCustomEmojiToAdministrators, after.RestrictCustomEmojiToAdministrators)
-	record.Compare(&d, &Accounts.VoiceNotesEnabled, before.VoiceNotesEnabled, after.VoiceNotesEnabled)
+	record.Compare(&d, Accounts.ID, before.ID, after.ID)
+	record.Compare(&d, Accounts.Name, before.Name, after.Name)
+	record.Compare(&d, Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, after.VerifyEmailAddresses)
+	record.Compare(&d, Accounts.RestrictRoomCreation, before.RestrictRoomCreation, after.RestrictRoomCreation)
+	record.Compare(&d, Accounts.RestrictCustomEmojiToAdministrators, before.RestrictCustomEmojiToAdministrators, after.RestrictCustomEmojiToAdministrators)
+	record.Compare(&d, Accounts.VoiceNotesEnabled, before.VoiceNotesEnabled, after.VoiceNotesEnabled)
 	return d
 }
 func defaultsAccount() Account {
 	return Account{VerifyEmailAddresses: false, RestrictRoomCreation: false, RestrictCustomEmojiToAdministrators: false, VoiceNotesEnabled: true}
 }
 
-var storeAccount = sqlite.NewStore[Account]("", "accounts", []string{"id"}, []string{"id", "name", "verify_email_addresses", "restrict_room_creation", "restrict_custom_emoji_to_administrators", "voice_notes_enabled"}, []string(nil), relationAccount())
-
-func (opsAccount) BuildInsert(rows []record.Row[Account], opts record.InsertOptions[Account]) (arel.Mutation[*Account], error) {
-	return storeAccount.BuildInsert(rows, opts)
-}
-
 func (opsAccount) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Account], opts record.InsertOptions[Account]) ([]Account, error) {
 	return storeAccount.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsAccount) BuildUpsert(rows []record.Row[Account], opts record.UpsertOptions[Account]) (arel.Mutation[*Account], error) {
-	return storeAccount.BuildUpsert(rows, opts)
-}
-
 func (opsAccount) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Account], opts record.UpsertOptions[Account]) ([]Account, error) {
 	return storeAccount.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsAccount) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Account]) (Account, bool, error) {
-	return storeAccount.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsAccount) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Account]) (Account, bool, error) {
-	return storeAccount.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsAccount) Key(keyID int64) record.Key[Account] {
 	return record.NewKey[Account](arel.Arg("", "INTEGER", keyID))
 }
@@ -174,13 +155,13 @@ func (opsAccount) writePlan(row Account, collect bool) ([]any, record.Row[Accoun
 	var fields record.Row[Account]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &Accounts.ID, before.ID, row.ID, false)
+			record.AppendChange(&fields, Accounts.ID, before.ID, row.ID, false)
 		}
-		record.AppendChange(&fields, &Accounts.Name, before.Name, row.Name, insert)
-		record.AppendChange(&fields, &Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, row.VerifyEmailAddresses, false)
-		record.AppendChange(&fields, &Accounts.RestrictRoomCreation, before.RestrictRoomCreation, row.RestrictRoomCreation, false)
-		record.AppendChange(&fields, &Accounts.RestrictCustomEmojiToAdministrators, before.RestrictCustomEmojiToAdministrators, row.RestrictCustomEmojiToAdministrators, false)
-		record.AppendChange(&fields, &Accounts.VoiceNotesEnabled, before.VoiceNotesEnabled, row.VoiceNotesEnabled, false)
+		record.AppendChange(&fields, Accounts.Name, before.Name, row.Name, insert)
+		record.AppendChange(&fields, Accounts.VerifyEmailAddresses, before.VerifyEmailAddresses, row.VerifyEmailAddresses, false)
+		record.AppendChange(&fields, Accounts.RestrictRoomCreation, before.RestrictRoomCreation, row.RestrictRoomCreation, false)
+		record.AppendChange(&fields, Accounts.RestrictCustomEmojiToAdministrators, before.RestrictCustomEmojiToAdministrators, row.RestrictCustomEmojiToAdministrators, false)
+		record.AppendChange(&fields, Accounts.VoiceNotesEnabled, before.VoiceNotesEnabled, row.VoiceNotesEnabled, false)
 	}
 	if insert {
 		return nil, fields, nil
@@ -213,80 +194,53 @@ func (opsAvatar) Original(row Avatar) (Avatar, bool) {
 
 type opsAvatar struct{}
 
-var batchesAvatar = record.BatchSchema[Avatar]{Keys: []record.BatchKey{
-	{Columns: []string{"user_id"}, Primary: true},
-}, Columns: map[string]func(*Avatar) any{
-	"user_id": func(row *Avatar) any { return row.UserID },
-	"data":    func(row *Avatar) any { return row.Data },
-	"version": func(row *Avatar) any { return row.Version },
-}}
-
-func relationAvatar() sqlite.Relation[Avatar] {
-	return sqlite.From[Avatar]("", "avatars", []string{"user_id", "data", "version"}, func(row *Avatar) []any { return []any{&row.UserID, &row.Data, &row.Version} }).WithBatchSchema(&batchesAvatar).WithSnapshot(snapshotAvatar)
-}
+var storeAvatar = sqlite.NewTable(sqlite.Definition[Avatar]{Schema: "", Name: "avatars", Columns: []string{"user_id", "data", "version"},
+	Dest:     func(r *Avatar) []any { return []any{&r.UserID, &r.Data, &r.Version} },
+	Snapshot: snapshotAvatar,
+	Keys:     []string{"user_id"}, Writable: []string{"user_id", "data", "version"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"user_id"}, Primary: true},
+	},
+	Cursors: map[string]func(*Avatar) any{
+		"user_id": func(row *Avatar) any { return row.UserID },
+		"data":    func(row *Avatar) any { return row.Data },
+		"version": func(row *Avatar) any { return row.Version },
+	},
+})
 
 type tableAvatar struct {
-	sqlite.Relation[Avatar]
+	sqlite.Collection[Avatar]
 	opsAvatar
-	UserID  arel.Number[*Avatar, int64, int64, float64]
-	Data    arel.Column[*Avatar, []byte]
-	Version arel.Number[*Avatar, int64, int64, float64]
+	UserID  arel.OrderedField[*Avatar, int64]
+	Data    arel.ScalarField[*Avatar, []byte]
+	Version arel.OrderedField[*Avatar, int64]
 }
 
-var Avatars = tableAvatar{
-	Relation: relationAvatar(),
-	UserID:   arel.NumericColumn[*Avatar, int64, int64, float64]("user_id"),
-	Data:     "data",
-	Version:  arel.NumericColumn[*Avatar, int64, int64, float64]("version"),
+var Avatars = tableAvatar{Collection: storeAvatar.Collection,
+	UserID:  arel.BindOrdered[*Avatar, int64]("user_id"),
+	Data:    arel.BindField[*Avatar, []byte]("data"),
+	Version: arel.BindOrdered[*Avatar, int64]("version"),
 }
 
 func (opsAvatar) Diff(before, after *Avatar) record.Diff[Avatar] {
 	var d record.Diff[Avatar]
-	record.Compare(&d, &Avatars.UserID, before.UserID, after.UserID)
-	record.Compare(&d, &Avatars.Data, before.Data, after.Data)
-	record.Compare(&d, &Avatars.Version, before.Version, after.Version)
+	record.Compare(&d, Avatars.UserID, before.UserID, after.UserID)
+	record.Compare(&d, Avatars.Data, before.Data, after.Data)
+	record.Compare(&d, Avatars.Version, before.Version, after.Version)
 	return d
 }
 func defaultsAvatar() Avatar {
 	return Avatar{Version: 0}
 }
 
-var storeAvatar = sqlite.NewStore[Avatar]("", "avatars", []string{"user_id"}, []string{"user_id", "data", "version"}, []string(nil), relationAvatar()).WithCounterColumns([]string{"version"}...)
-
-func (opsAvatar) BuildInsert(rows []record.Row[Avatar], opts record.InsertOptions[Avatar]) (arel.Mutation[*Avatar], error) {
-	return storeAvatar.BuildInsert(rows, opts)
-}
-
 func (opsAvatar) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Avatar], opts record.InsertOptions[Avatar]) ([]Avatar, error) {
 	return storeAvatar.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsAvatar) BuildUpsert(rows []record.Row[Avatar], opts record.UpsertOptions[Avatar]) (arel.Mutation[*Avatar], error) {
-	return storeAvatar.BuildUpsert(rows, opts)
-}
-
 func (opsAvatar) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Avatar], opts record.UpsertOptions[Avatar]) ([]Avatar, error) {
 	return storeAvatar.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsAvatar) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Avatar]) (Avatar, bool, error) {
-	return storeAvatar.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsAvatar) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Avatar]) (Avatar, bool, error) {
-	return storeAvatar.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsAvatar) Key(keyUserID int64) record.Key[Avatar] {
 	return record.NewKey[Avatar](arel.Arg("", "INTEGER", keyUserID))
-}
-
-func (opsAvatar) UpdateCounters(ctx context.Context, db sqlite.DB, keyUserID int64, updates ...record.CounterUpdate[Avatar]) (Avatar, error) {
-	return storeAvatar.UpdateCounters(ctx, db, []any{keyUserID}, updates...)
-}
-
-func (opsAvatar) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Avatar], updates ...record.CounterUpdate[Avatar]) ([]Avatar, error) {
-	return storeAvatar.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsAvatar) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Avatar]) (Avatar, error) {
@@ -346,10 +300,10 @@ func (opsAvatar) writePlan(row Avatar, collect bool) ([]any, record.Row[Avatar],
 	var fields record.Row[Avatar]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &Avatars.UserID, before.UserID, row.UserID, false)
+			record.AppendChange(&fields, Avatars.UserID, before.UserID, row.UserID, false)
 		}
-		record.AppendChange(&fields, &Avatars.Data, before.Data, row.Data, insert)
-		record.AppendChange(&fields, &Avatars.Version, before.Version, row.Version, false)
+		record.AppendChange(&fields, Avatars.Data, before.Data, row.Data, insert)
+		record.AppendChange(&fields, Avatars.Version, before.Version, row.Version, false)
 	}
 	if insert {
 		return nil, fields, nil
@@ -380,68 +334,50 @@ func (opsBan) Original(row Ban) (Ban, bool) {
 
 type opsBan struct{}
 
-var batchesBan = record.BatchSchema[Ban]{Keys: []record.BatchKey{
-	{Columns: []string{"user_id", "ip_address"}, Primary: true, Collations: []string{"BINARY", "BINARY"}},
-}, Columns: map[string]func(*Ban) any{
-	"user_id":    func(row *Ban) any { return row.UserID },
-	"ip_address": func(row *Ban) any { return row.IPAddress },
-}}
-
-func relationBan() sqlite.Relation[Ban] {
-	return sqlite.From[Ban]("", "bans", []string{"user_id", "ip_address"}, func(row *Ban) []any { return []any{&row.UserID, &row.IPAddress} }).WithBatchSchema(&batchesBan).WithSnapshot(snapshotBan)
-}
+var storeBan = sqlite.NewTable(sqlite.Definition[Ban]{Schema: "", Name: "bans", Columns: []string{"user_id", "ip_address"},
+	Dest:     func(r *Ban) []any { return []any{&r.UserID, &r.IPAddress} },
+	Snapshot: snapshotBan,
+	Keys:     []string{"user_id", "ip_address"}, Writable: []string{"user_id", "ip_address"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Indexes: []record.UniqueIndex{
+		record.UniqueIndex{Name: "sqlite_autoindex_bans_1", Columns: []string{"user_id", "ip_address"}, Dialect: arel.SQLite, TargetSQL: "(\"user_id\" COLLATE \"BINARY\", \"ip_address\" COLLATE \"BINARY\")"},
+	},
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"user_id", "ip_address"}, Primary: true, Collations: []string{"BINARY", "BINARY"}},
+	},
+	Cursors: map[string]func(*Ban) any{
+		"user_id":    func(row *Ban) any { return row.UserID },
+		"ip_address": func(row *Ban) any { return row.IPAddress },
+	},
+})
 
 type tableBan struct {
-	sqlite.Relation[Ban]
+	sqlite.Collection[Ban]
 	opsBan
-	UserID    arel.Number[*Ban, int64, int64, float64]
-	IPAddress arel.SQLiteText[*Ban]
+	UserID    arel.OrderedField[*Ban, int64]
+	IPAddress arel.SQLiteStringField[*Ban]
 }
 
-var Bans = tableBan{
-	Relation:  relationBan(),
-	UserID:    arel.NumericColumn[*Ban, int64, int64, float64]("user_id"),
-	IPAddress: arel.SQLiteTextColumn[*Ban]("ip_address"),
+var Bans = tableBan{Collection: storeBan.Collection,
+	UserID:    arel.BindOrdered[*Ban, int64]("user_id"),
+	IPAddress: arel.BindSQLiteText[*Ban]("ip_address"),
 }
 
 func (opsBan) Diff(before, after *Ban) record.Diff[Ban] {
 	var d record.Diff[Ban]
-	record.Compare(&d, &Bans.UserID, before.UserID, after.UserID)
-	record.Compare(&d, &Bans.IPAddress, before.IPAddress, after.IPAddress)
+	record.Compare(&d, Bans.UserID, before.UserID, after.UserID)
+	record.Compare(&d, Bans.IPAddress, before.IPAddress, after.IPAddress)
 	return d
 }
 func defaultsBan() Ban {
 	return Ban{}
 }
 
-var storeBan = sqlite.NewStore[Ban]("", "bans", []string{"user_id", "ip_address"}, []string{"user_id", "ip_address"}, []string(nil), relationBan()).WithUniqueIndexes(
-	record.UniqueIndex{Name: "sqlite_autoindex_bans_1", Columns: []string{"user_id", "ip_address"}, Dialect: arel.SQLite, TargetSQL: "(\"user_id\" COLLATE \"BINARY\", \"ip_address\" COLLATE \"BINARY\")"},
-)
-
-func (opsBan) BuildInsert(rows []record.Row[Ban], opts record.InsertOptions[Ban]) (arel.Mutation[*Ban], error) {
-	return storeBan.BuildInsert(rows, opts)
-}
-
 func (opsBan) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Ban], opts record.InsertOptions[Ban]) ([]Ban, error) {
 	return storeBan.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsBan) BuildUpsert(rows []record.Row[Ban], opts record.UpsertOptions[Ban]) (arel.Mutation[*Ban], error) {
-	return storeBan.BuildUpsert(rows, opts)
-}
-
 func (opsBan) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Ban], opts record.UpsertOptions[Ban]) ([]Ban, error) {
 	return storeBan.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsBan) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Ban]) (Ban, bool, error) {
-	return storeBan.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsBan) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Ban]) (Ban, bool, error) {
-	return storeBan.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsBan) Key(keyUserID int64, keyIPAddress string) record.Key[Ban] {
 	return record.NewKey[Ban](arel.Arg("", "INTEGER", keyUserID), arel.Arg("", "TEXT", keyIPAddress))
 }
@@ -506,10 +442,10 @@ func (opsBan) writePlan(row Ban, collect bool) ([]any, record.Row[Ban], error) {
 	var fields record.Row[Ban]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &Bans.UserID, before.UserID, row.UserID, insert)
+			record.AppendChange(&fields, Bans.UserID, before.UserID, row.UserID, insert)
 		}
 		if insert {
-			record.AppendChange(&fields, &Bans.IPAddress, before.IPAddress, row.IPAddress, insert)
+			record.AppendChange(&fields, Bans.IPAddress, before.IPAddress, row.IPAddress, insert)
 		}
 	}
 	if insert {
@@ -542,70 +478,51 @@ func (opsBotCredential) Original(row BotCredential) (BotCredential, bool) {
 
 type opsBotCredential struct{}
 
-var batchesBotCredential = record.BatchSchema[BotCredential]{Keys: []record.BatchKey{
-	{Columns: []string{"user_id"}, Primary: true},
-}, Columns: map[string]func(*BotCredential) any{
-	"user_id":     func(row *BotCredential) any { return row.UserID },
-	"token":       func(row *BotCredential) any { return row.Token },
-	"webhook_url": func(row *BotCredential) any { return row.WebhookURL },
-}}
-
-func relationBotCredential() sqlite.Relation[BotCredential] {
-	return sqlite.From[BotCredential]("", "bot_credentials", []string{"user_id", "token", "webhook_url"}, func(row *BotCredential) []any { return []any{&row.UserID, &row.Token, &row.WebhookURL} }).WithBatchSchema(&batchesBotCredential).WithSnapshot(snapshotBotCredential)
-}
+var storeBotCredential = sqlite.NewTable(sqlite.Definition[BotCredential]{Schema: "", Name: "bot_credentials", Columns: []string{"user_id", "token", "webhook_url"},
+	Dest:     func(r *BotCredential) []any { return []any{&r.UserID, &r.Token, &r.WebhookURL} },
+	Snapshot: snapshotBotCredential,
+	Keys:     []string{"user_id"}, Writable: []string{"user_id", "token", "webhook_url"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"user_id"}, Primary: true},
+	},
+	Cursors: map[string]func(*BotCredential) any{
+		"user_id":     func(row *BotCredential) any { return row.UserID },
+		"token":       func(row *BotCredential) any { return row.Token },
+		"webhook_url": func(row *BotCredential) any { return row.WebhookURL },
+	},
+})
 
 type tableBotCredential struct {
-	sqlite.Relation[BotCredential]
+	sqlite.Collection[BotCredential]
 	opsBotCredential
-	UserID     arel.Number[*BotCredential, int64, int64, float64]
-	Token      arel.SQLiteText[*BotCredential]
-	WebhookURL arel.SQLiteText[*BotCredential]
+	UserID     arel.OrderedField[*BotCredential, int64]
+	Token      arel.SQLiteStringField[*BotCredential]
+	WebhookURL arel.SQLiteStringField[*BotCredential]
 }
 
-var BotCredentials = tableBotCredential{
-	Relation:   relationBotCredential(),
-	UserID:     arel.NumericColumn[*BotCredential, int64, int64, float64]("user_id"),
-	Token:      arel.SQLiteTextColumn[*BotCredential]("token"),
-	WebhookURL: arel.SQLiteTextColumn[*BotCredential]("webhook_url"),
+var BotCredentials = tableBotCredential{Collection: storeBotCredential.Collection,
+	UserID:     arel.BindOrdered[*BotCredential, int64]("user_id"),
+	Token:      arel.BindSQLiteText[*BotCredential]("token"),
+	WebhookURL: arel.BindSQLiteText[*BotCredential]("webhook_url"),
 }
 
 func (opsBotCredential) Diff(before, after *BotCredential) record.Diff[BotCredential] {
 	var d record.Diff[BotCredential]
-	record.Compare(&d, &BotCredentials.UserID, before.UserID, after.UserID)
-	record.Compare(&d, &BotCredentials.Token, before.Token, after.Token)
-	record.Compare(&d, &BotCredentials.WebhookURL, before.WebhookURL, after.WebhookURL)
+	record.Compare(&d, BotCredentials.UserID, before.UserID, after.UserID)
+	record.Compare(&d, BotCredentials.Token, before.Token, after.Token)
+	record.Compare(&d, BotCredentials.WebhookURL, before.WebhookURL, after.WebhookURL)
 	return d
 }
 func defaultsBotCredential() BotCredential {
 	return BotCredential{WebhookURL: ""}
 }
 
-var storeBotCredential = sqlite.NewStore[BotCredential]("", "bot_credentials", []string{"user_id"}, []string{"user_id", "token", "webhook_url"}, []string(nil), relationBotCredential())
-
-func (opsBotCredential) BuildInsert(rows []record.Row[BotCredential], opts record.InsertOptions[BotCredential]) (arel.Mutation[*BotCredential], error) {
-	return storeBotCredential.BuildInsert(rows, opts)
-}
-
 func (opsBotCredential) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[BotCredential], opts record.InsertOptions[BotCredential]) ([]BotCredential, error) {
 	return storeBotCredential.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsBotCredential) BuildUpsert(rows []record.Row[BotCredential], opts record.UpsertOptions[BotCredential]) (arel.Mutation[*BotCredential], error) {
-	return storeBotCredential.BuildUpsert(rows, opts)
-}
-
 func (opsBotCredential) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[BotCredential], opts record.UpsertOptions[BotCredential]) ([]BotCredential, error) {
 	return storeBotCredential.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsBotCredential) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[BotCredential]) (BotCredential, bool, error) {
-	return storeBotCredential.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsBotCredential) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[BotCredential]) (BotCredential, bool, error) {
-	return storeBotCredential.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsBotCredential) Key(keyUserID int64) record.Key[BotCredential] {
 	return record.NewKey[BotCredential](arel.Arg("", "INTEGER", keyUserID))
 }
@@ -667,10 +584,10 @@ func (opsBotCredential) writePlan(row BotCredential, collect bool) ([]any, recor
 	var fields record.Row[BotCredential]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &BotCredentials.UserID, before.UserID, row.UserID, false)
+			record.AppendChange(&fields, BotCredentials.UserID, before.UserID, row.UserID, false)
 		}
-		record.AppendChange(&fields, &BotCredentials.Token, before.Token, row.Token, insert)
-		record.AppendChange(&fields, &BotCredentials.WebhookURL, before.WebhookURL, row.WebhookURL, false)
+		record.AppendChange(&fields, BotCredentials.Token, before.Token, row.Token, insert)
+		record.AppendChange(&fields, BotCredentials.WebhookURL, before.WebhookURL, row.WebhookURL, false)
 	}
 	if insert {
 		return nil, fields, nil
@@ -701,69 +618,51 @@ func (opsInvitation) Original(row Invitation) (Invitation, bool) {
 
 type opsInvitation struct{}
 
-var batchesInvitation = record.BatchSchema[Invitation]{Keys: []record.BatchKey{
-	{Columns: []string{"code"}, Collations: []string{"BINARY"}},
-	{Columns: []string{"account_id"}, Primary: true},
-}, Columns: map[string]func(*Invitation) any{
-	"account_id": func(row *Invitation) any { return row.AccountID },
-	"code":       func(row *Invitation) any { return row.Code },
-}}
-
-func relationInvitation() sqlite.Relation[Invitation] {
-	return sqlite.From[Invitation]("", "invitations", []string{"account_id", "code"}, func(row *Invitation) []any { return []any{&row.AccountID, &row.Code} }).WithBatchSchema(&batchesInvitation).WithSnapshot(snapshotInvitation)
-}
+var storeInvitation = sqlite.NewTable(sqlite.Definition[Invitation]{Schema: "", Name: "invitations", Columns: []string{"account_id", "code"},
+	Dest:     func(r *Invitation) []any { return []any{&r.AccountID, &r.Code} },
+	Snapshot: snapshotInvitation,
+	Keys:     []string{"account_id"}, Writable: []string{"account_id", "code"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Indexes: []record.UniqueIndex{
+		record.UniqueIndex{Name: "sqlite_autoindex_invitations_1", Columns: []string{"code"}, Dialect: arel.SQLite, TargetSQL: "(\"code\" COLLATE \"BINARY\")"},
+	},
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"code"}, Collations: []string{"BINARY"}},
+		{Columns: []string{"account_id"}, Primary: true},
+	},
+	Cursors: map[string]func(*Invitation) any{
+		"account_id": func(row *Invitation) any { return row.AccountID },
+		"code":       func(row *Invitation) any { return row.Code },
+	},
+})
 
 type tableInvitation struct {
-	sqlite.Relation[Invitation]
+	sqlite.Collection[Invitation]
 	opsInvitation
-	AccountID arel.Number[*Invitation, int64, int64, float64]
-	Code      arel.SQLiteText[*Invitation]
+	AccountID arel.OrderedField[*Invitation, int64]
+	Code      arel.SQLiteStringField[*Invitation]
 }
 
-var Invitations = tableInvitation{
-	Relation:  relationInvitation(),
-	AccountID: arel.NumericColumn[*Invitation, int64, int64, float64]("account_id"),
-	Code:      arel.SQLiteTextColumn[*Invitation]("code"),
+var Invitations = tableInvitation{Collection: storeInvitation.Collection,
+	AccountID: arel.BindOrdered[*Invitation, int64]("account_id"),
+	Code:      arel.BindSQLiteText[*Invitation]("code"),
 }
 
 func (opsInvitation) Diff(before, after *Invitation) record.Diff[Invitation] {
 	var d record.Diff[Invitation]
-	record.Compare(&d, &Invitations.AccountID, before.AccountID, after.AccountID)
-	record.Compare(&d, &Invitations.Code, before.Code, after.Code)
+	record.Compare(&d, Invitations.AccountID, before.AccountID, after.AccountID)
+	record.Compare(&d, Invitations.Code, before.Code, after.Code)
 	return d
 }
 func defaultsInvitation() Invitation {
 	return Invitation{}
 }
 
-var storeInvitation = sqlite.NewStore[Invitation]("", "invitations", []string{"account_id"}, []string{"account_id", "code"}, []string(nil), relationInvitation()).WithUniqueIndexes(
-	record.UniqueIndex{Name: "sqlite_autoindex_invitations_1", Columns: []string{"code"}, Dialect: arel.SQLite, TargetSQL: "(\"code\" COLLATE \"BINARY\")"},
-)
-
-func (opsInvitation) BuildInsert(rows []record.Row[Invitation], opts record.InsertOptions[Invitation]) (arel.Mutation[*Invitation], error) {
-	return storeInvitation.BuildInsert(rows, opts)
-}
-
 func (opsInvitation) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Invitation], opts record.InsertOptions[Invitation]) ([]Invitation, error) {
 	return storeInvitation.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsInvitation) BuildUpsert(rows []record.Row[Invitation], opts record.UpsertOptions[Invitation]) (arel.Mutation[*Invitation], error) {
-	return storeInvitation.BuildUpsert(rows, opts)
-}
-
 func (opsInvitation) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Invitation], opts record.UpsertOptions[Invitation]) ([]Invitation, error) {
 	return storeInvitation.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsInvitation) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Invitation]) (Invitation, bool, error) {
-	return storeInvitation.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsInvitation) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Invitation]) (Invitation, bool, error) {
-	return storeInvitation.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsInvitation) Key(keyAccountID int64) record.Key[Invitation] {
 	return record.NewKey[Invitation](arel.Arg("", "INTEGER", keyAccountID))
 }
@@ -825,9 +724,9 @@ func (opsInvitation) writePlan(row Invitation, collect bool) ([]any, record.Row[
 	var fields record.Row[Invitation]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &Invitations.AccountID, before.AccountID, row.AccountID, false)
+			record.AppendChange(&fields, Invitations.AccountID, before.AccountID, row.AccountID, false)
 		}
-		record.AppendChange(&fields, &Invitations.Code, before.Code, row.Code, insert)
+		record.AppendChange(&fields, Invitations.Code, before.Code, row.Code, insert)
 	}
 	if insert {
 		return nil, fields, nil
@@ -862,74 +761,55 @@ func (opsLogo) Original(row Logo) (Logo, bool) {
 
 type opsLogo struct{}
 
-var batchesLogo = record.BatchSchema[Logo]{Keys: []record.BatchKey{
-	{Columns: []string{"account_id"}, Primary: true},
-}, Columns: map[string]func(*Logo) any{
-	"account_id": func(row *Logo) any { return row.AccountID },
-	"version":    func(row *Logo) any { return row.Version },
-	"large":      func(row *Logo) any { return row.Large },
-	"small":      func(row *Logo) any { return row.Small },
-}}
-
-func relationLogo() sqlite.Relation[Logo] {
-	return sqlite.From[Logo]("", "logos", []string{"account_id", "version", "large", "small"}, func(row *Logo) []any { return []any{&row.AccountID, &row.Version, &row.Large, &row.Small} }).WithBatchSchema(&batchesLogo).WithSnapshot(snapshotLogo)
-}
+var storeLogo = sqlite.NewTable(sqlite.Definition[Logo]{Schema: "", Name: "logos", Columns: []string{"account_id", "version", "large", "small"},
+	Dest:     func(r *Logo) []any { return []any{&r.AccountID, &r.Version, &r.Large, &r.Small} },
+	Snapshot: snapshotLogo,
+	Keys:     []string{"account_id"}, Writable: []string{"account_id", "version", "large", "small"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"account_id"}, Primary: true},
+	},
+	Cursors: map[string]func(*Logo) any{
+		"account_id": func(row *Logo) any { return row.AccountID },
+		"version":    func(row *Logo) any { return row.Version },
+		"large":      func(row *Logo) any { return row.Large },
+		"small":      func(row *Logo) any { return row.Small },
+	},
+})
 
 type tableLogo struct {
-	sqlite.Relation[Logo]
+	sqlite.Collection[Logo]
 	opsLogo
-	AccountID arel.Number[*Logo, int64, int64, float64]
-	Version   arel.SQLiteText[*Logo]
-	Large     arel.Column[*Logo, []byte]
-	Small     arel.Column[*Logo, []byte]
+	AccountID arel.OrderedField[*Logo, int64]
+	Version   arel.SQLiteStringField[*Logo]
+	Large     arel.ScalarField[*Logo, []byte]
+	Small     arel.ScalarField[*Logo, []byte]
 }
 
-var Logos = tableLogo{
-	Relation:  relationLogo(),
-	AccountID: arel.NumericColumn[*Logo, int64, int64, float64]("account_id"),
-	Version:   arel.SQLiteTextColumn[*Logo]("version"),
-	Large:     "large",
-	Small:     "small",
+var Logos = tableLogo{Collection: storeLogo.Collection,
+	AccountID: arel.BindOrdered[*Logo, int64]("account_id"),
+	Version:   arel.BindSQLiteText[*Logo]("version"),
+	Large:     arel.BindField[*Logo, []byte]("large"),
+	Small:     arel.BindField[*Logo, []byte]("small"),
 }
 
 func (opsLogo) Diff(before, after *Logo) record.Diff[Logo] {
 	var d record.Diff[Logo]
-	record.Compare(&d, &Logos.AccountID, before.AccountID, after.AccountID)
-	record.Compare(&d, &Logos.Version, before.Version, after.Version)
-	record.Compare(&d, &Logos.Large, before.Large, after.Large)
-	record.Compare(&d, &Logos.Small, before.Small, after.Small)
+	record.Compare(&d, Logos.AccountID, before.AccountID, after.AccountID)
+	record.Compare(&d, Logos.Version, before.Version, after.Version)
+	record.Compare(&d, Logos.Large, before.Large, after.Large)
+	record.Compare(&d, Logos.Small, before.Small, after.Small)
 	return d
 }
 func defaultsLogo() Logo {
 	return Logo{}
 }
 
-var storeLogo = sqlite.NewStore[Logo]("", "logos", []string{"account_id"}, []string{"account_id", "version", "large", "small"}, []string(nil), relationLogo())
-
-func (opsLogo) BuildInsert(rows []record.Row[Logo], opts record.InsertOptions[Logo]) (arel.Mutation[*Logo], error) {
-	return storeLogo.BuildInsert(rows, opts)
-}
-
 func (opsLogo) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Logo], opts record.InsertOptions[Logo]) ([]Logo, error) {
 	return storeLogo.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsLogo) BuildUpsert(rows []record.Row[Logo], opts record.UpsertOptions[Logo]) (arel.Mutation[*Logo], error) {
-	return storeLogo.BuildUpsert(rows, opts)
-}
-
 func (opsLogo) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Logo], opts record.UpsertOptions[Logo]) ([]Logo, error) {
 	return storeLogo.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsLogo) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Logo]) (Logo, bool, error) {
-	return storeLogo.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsLogo) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Logo]) (Logo, bool, error) {
-	return storeLogo.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsLogo) Key(keyAccountID int64) record.Key[Logo] {
 	return record.NewKey[Logo](arel.Arg("", "INTEGER", keyAccountID))
 }
@@ -991,11 +871,11 @@ func (opsLogo) writePlan(row Logo, collect bool) ([]any, record.Row[Logo], error
 	var fields record.Row[Logo]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &Logos.AccountID, before.AccountID, row.AccountID, false)
+			record.AppendChange(&fields, Logos.AccountID, before.AccountID, row.AccountID, false)
 		}
-		record.AppendChange(&fields, &Logos.Version, before.Version, row.Version, insert)
-		record.AppendChange(&fields, &Logos.Large, before.Large, row.Large, insert)
-		record.AppendChange(&fields, &Logos.Small, before.Small, row.Small, insert)
+		record.AppendChange(&fields, Logos.Version, before.Version, row.Version, insert)
+		record.AppendChange(&fields, Logos.Large, before.Large, row.Large, insert)
+		record.AppendChange(&fields, Logos.Small, before.Small, row.Small, insert)
 	}
 	if insert {
 		return nil, fields, nil
@@ -1027,66 +907,47 @@ func (opsMentionKey) Original(row MentionKey) (MentionKey, bool) {
 
 type opsMentionKey struct{}
 
-var batchesMentionKey = record.BatchSchema[MentionKey]{Keys: []record.BatchKey{
-	{Columns: []string{"account_id"}, Primary: true},
-}, Columns: map[string]func(*MentionKey) any{
-	"account_id": func(row *MentionKey) any { return row.AccountID },
-	"secret":     func(row *MentionKey) any { return row.Secret },
-}}
-
-func relationMentionKey() sqlite.Relation[MentionKey] {
-	return sqlite.From[MentionKey]("", "mention_keys", []string{"account_id", "secret"}, func(row *MentionKey) []any { return []any{&row.AccountID, &row.Secret} }).WithBatchSchema(&batchesMentionKey).WithSnapshot(snapshotMentionKey)
-}
+var storeMentionKey = sqlite.NewTable(sqlite.Definition[MentionKey]{Schema: "", Name: "mention_keys", Columns: []string{"account_id", "secret"},
+	Dest:     func(r *MentionKey) []any { return []any{&r.AccountID, &r.Secret} },
+	Snapshot: snapshotMentionKey,
+	Keys:     []string{"account_id"}, Writable: []string{"account_id", "secret"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"account_id"}, Primary: true},
+	},
+	Cursors: map[string]func(*MentionKey) any{
+		"account_id": func(row *MentionKey) any { return row.AccountID },
+		"secret":     func(row *MentionKey) any { return row.Secret },
+	},
+})
 
 type tableMentionKey struct {
-	sqlite.Relation[MentionKey]
+	sqlite.Collection[MentionKey]
 	opsMentionKey
-	AccountID arel.Number[*MentionKey, int64, int64, float64]
-	Secret    arel.Column[*MentionKey, []byte]
+	AccountID arel.OrderedField[*MentionKey, int64]
+	Secret    arel.ScalarField[*MentionKey, []byte]
 }
 
-var MentionKeys = tableMentionKey{
-	Relation:  relationMentionKey(),
-	AccountID: arel.NumericColumn[*MentionKey, int64, int64, float64]("account_id"),
-	Secret:    "secret",
+var MentionKeys = tableMentionKey{Collection: storeMentionKey.Collection,
+	AccountID: arel.BindOrdered[*MentionKey, int64]("account_id"),
+	Secret:    arel.BindField[*MentionKey, []byte]("secret"),
 }
 
 func (opsMentionKey) Diff(before, after *MentionKey) record.Diff[MentionKey] {
 	var d record.Diff[MentionKey]
-	record.Compare(&d, &MentionKeys.AccountID, before.AccountID, after.AccountID)
-	record.Compare(&d, &MentionKeys.Secret, before.Secret, after.Secret)
+	record.Compare(&d, MentionKeys.AccountID, before.AccountID, after.AccountID)
+	record.Compare(&d, MentionKeys.Secret, before.Secret, after.Secret)
 	return d
 }
 func defaultsMentionKey() MentionKey {
 	return MentionKey{}
 }
 
-var storeMentionKey = sqlite.NewStore[MentionKey]("", "mention_keys", []string{"account_id"}, []string{"account_id", "secret"}, []string(nil), relationMentionKey())
-
-func (opsMentionKey) BuildInsert(rows []record.Row[MentionKey], opts record.InsertOptions[MentionKey]) (arel.Mutation[*MentionKey], error) {
-	return storeMentionKey.BuildInsert(rows, opts)
-}
-
 func (opsMentionKey) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MentionKey], opts record.InsertOptions[MentionKey]) ([]MentionKey, error) {
 	return storeMentionKey.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsMentionKey) BuildUpsert(rows []record.Row[MentionKey], opts record.UpsertOptions[MentionKey]) (arel.Mutation[*MentionKey], error) {
-	return storeMentionKey.BuildUpsert(rows, opts)
-}
-
 func (opsMentionKey) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[MentionKey], opts record.UpsertOptions[MentionKey]) ([]MentionKey, error) {
 	return storeMentionKey.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsMentionKey) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[MentionKey]) (MentionKey, bool, error) {
-	return storeMentionKey.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsMentionKey) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[MentionKey]) (MentionKey, bool, error) {
-	return storeMentionKey.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsMentionKey) Key(keyAccountID int64) record.Key[MentionKey] {
 	return record.NewKey[MentionKey](arel.Arg("", "INTEGER", keyAccountID))
 }
@@ -1148,9 +1009,9 @@ func (opsMentionKey) writePlan(row MentionKey, collect bool) ([]any, record.Row[
 	var fields record.Row[MentionKey]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &MentionKeys.AccountID, before.AccountID, row.AccountID, false)
+			record.AppendChange(&fields, MentionKeys.AccountID, before.AccountID, row.AccountID, false)
 		}
-		record.AppendChange(&fields, &MentionKeys.Secret, before.Secret, row.Secret, insert)
+		record.AppendChange(&fields, MentionKeys.Secret, before.Secret, row.Secret, insert)
 	}
 	if insert {
 		return nil, fields, nil
@@ -1187,105 +1048,79 @@ func (opsPushSubscription) Original(row PushSubscription) (PushSubscription, boo
 
 type opsPushSubscription struct{}
 
-var batchesPushSubscription = record.BatchSchema[PushSubscription]{Keys: []record.BatchKey{
-	{Columns: []string{"user_id", "endpoint", "p256dh_key", "auth_key"}, Collations: []string{"BINARY", "BINARY", "BINARY", "BINARY"}},
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*PushSubscription) any{
-	"id":         func(row *PushSubscription) any { return row.ID },
-	"user_id":    func(row *PushSubscription) any { return row.UserID },
-	"endpoint":   func(row *PushSubscription) any { return row.Endpoint },
-	"p256dh_key": func(row *PushSubscription) any { return row.P256dhKey },
-	"auth_key":   func(row *PushSubscription) any { return row.AuthKey },
-	"user_agent": func(row *PushSubscription) any { return row.UserAgent },
-	"created_at": func(row *PushSubscription) any { return row.CreatedAt },
-	"updated_at": func(row *PushSubscription) any { return row.UpdatedAt },
-}}
-
-func relationPushSubscription() sqlite.Relation[PushSubscription] {
-	return sqlite.From[PushSubscription]("", "push_subscriptions", []string{"id", "user_id", "endpoint", "p256dh_key", "auth_key", "user_agent", "created_at", "updated_at"}, func(row *PushSubscription) []any {
-		return []any{&row.ID, &row.UserID, &row.Endpoint, &row.P256dhKey, &row.AuthKey, &row.UserAgent, &row.CreatedAt, &row.UpdatedAt}
-	}).WithBatchSchema(&batchesPushSubscription).WithSnapshot(snapshotPushSubscription)
-}
+var storePushSubscription = sqlite.NewTable(sqlite.Definition[PushSubscription]{Schema: "", Name: "push_subscriptions", Columns: []string{"id", "user_id", "endpoint", "p256dh_key", "auth_key", "user_agent", "created_at", "updated_at"},
+	Dest: func(r *PushSubscription) []any {
+		return []any{&r.ID, &r.UserID, &r.Endpoint, &r.P256dhKey, &r.AuthKey, &r.UserAgent, &r.CreatedAt, &r.UpdatedAt}
+	},
+	Snapshot: snapshotPushSubscription,
+	Keys:     []string{"id"}, Writable: []string{"id", "user_id", "endpoint", "p256dh_key", "auth_key", "user_agent", "created_at", "updated_at"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Indexes: []record.UniqueIndex{
+		record.UniqueIndex{Name: "sqlite_autoindex_push_subscriptions_1", Columns: []string{"user_id", "endpoint", "p256dh_key", "auth_key"}, Dialect: arel.SQLite, TargetSQL: "(\"user_id\" COLLATE \"BINARY\", \"endpoint\" COLLATE \"BINARY\", \"p256dh_key\" COLLATE \"BINARY\", \"auth_key\" COLLATE \"BINARY\")"},
+	},
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"user_id", "endpoint", "p256dh_key", "auth_key"}, Collations: []string{"BINARY", "BINARY", "BINARY", "BINARY"}},
+		{Columns: []string{"id"}, Primary: true},
+	},
+	Cursors: map[string]func(*PushSubscription) any{
+		"id":         func(row *PushSubscription) any { return row.ID },
+		"user_id":    func(row *PushSubscription) any { return row.UserID },
+		"endpoint":   func(row *PushSubscription) any { return row.Endpoint },
+		"p256dh_key": func(row *PushSubscription) any { return row.P256dhKey },
+		"auth_key":   func(row *PushSubscription) any { return row.AuthKey },
+		"user_agent": func(row *PushSubscription) any { return row.UserAgent },
+		"created_at": func(row *PushSubscription) any { return row.CreatedAt },
+		"updated_at": func(row *PushSubscription) any { return row.UpdatedAt },
+	},
+})
 
 type tablePushSubscription struct {
-	sqlite.Relation[PushSubscription]
+	sqlite.Collection[PushSubscription]
 	opsPushSubscription
-	ID        arel.Number[*PushSubscription, int64, int64, float64]
-	UserID    arel.Number[*PushSubscription, int64, int64, float64]
-	Endpoint  arel.SQLiteText[*PushSubscription]
-	P256dhKey arel.SQLiteText[*PushSubscription]
-	AuthKey   arel.SQLiteText[*PushSubscription]
-	UserAgent arel.SQLiteText[*PushSubscription]
-	CreatedAt arel.Number[*PushSubscription, int64, int64, float64]
-	UpdatedAt arel.Number[*PushSubscription, int64, int64, float64]
+	ID        arel.OrderedField[*PushSubscription, int64]
+	UserID    arel.OrderedField[*PushSubscription, int64]
+	Endpoint  arel.SQLiteStringField[*PushSubscription]
+	P256dhKey arel.SQLiteStringField[*PushSubscription]
+	AuthKey   arel.SQLiteStringField[*PushSubscription]
+	UserAgent arel.SQLiteStringField[*PushSubscription]
+	CreatedAt arel.OrderedField[*PushSubscription, int64]
+	UpdatedAt arel.OrderedField[*PushSubscription, int64]
 }
 
-var PushSubscriptions = tablePushSubscription{
-	Relation:  relationPushSubscription(),
-	ID:        arel.NumericColumn[*PushSubscription, int64, int64, float64]("id"),
-	UserID:    arel.NumericColumn[*PushSubscription, int64, int64, float64]("user_id"),
-	Endpoint:  arel.SQLiteTextColumn[*PushSubscription]("endpoint"),
-	P256dhKey: arel.SQLiteTextColumn[*PushSubscription]("p256dh_key"),
-	AuthKey:   arel.SQLiteTextColumn[*PushSubscription]("auth_key"),
-	UserAgent: arel.SQLiteTextColumn[*PushSubscription]("user_agent"),
-	CreatedAt: arel.NumericColumn[*PushSubscription, int64, int64, float64]("created_at"),
-	UpdatedAt: arel.NumericColumn[*PushSubscription, int64, int64, float64]("updated_at"),
+var PushSubscriptions = tablePushSubscription{Collection: storePushSubscription.Collection,
+	ID:        arel.BindOrdered[*PushSubscription, int64]("id"),
+	UserID:    arel.BindOrdered[*PushSubscription, int64]("user_id"),
+	Endpoint:  arel.BindSQLiteText[*PushSubscription]("endpoint"),
+	P256dhKey: arel.BindSQLiteText[*PushSubscription]("p256dh_key"),
+	AuthKey:   arel.BindSQLiteText[*PushSubscription]("auth_key"),
+	UserAgent: arel.BindSQLiteText[*PushSubscription]("user_agent"),
+	CreatedAt: arel.BindOrdered[*PushSubscription, int64]("created_at"),
+	UpdatedAt: arel.BindOrdered[*PushSubscription, int64]("updated_at"),
 }
 
 func (opsPushSubscription) Diff(before, after *PushSubscription) record.Diff[PushSubscription] {
 	var d record.Diff[PushSubscription]
-	record.Compare(&d, &PushSubscriptions.ID, before.ID, after.ID)
-	record.Compare(&d, &PushSubscriptions.UserID, before.UserID, after.UserID)
-	record.Compare(&d, &PushSubscriptions.Endpoint, before.Endpoint, after.Endpoint)
-	record.Compare(&d, &PushSubscriptions.P256dhKey, before.P256dhKey, after.P256dhKey)
-	record.Compare(&d, &PushSubscriptions.AuthKey, before.AuthKey, after.AuthKey)
-	record.Compare(&d, &PushSubscriptions.UserAgent, before.UserAgent, after.UserAgent)
-	record.Compare(&d, &PushSubscriptions.CreatedAt, before.CreatedAt, after.CreatedAt)
-	record.Compare(&d, &PushSubscriptions.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
+	record.Compare(&d, PushSubscriptions.ID, before.ID, after.ID)
+	record.Compare(&d, PushSubscriptions.UserID, before.UserID, after.UserID)
+	record.Compare(&d, PushSubscriptions.Endpoint, before.Endpoint, after.Endpoint)
+	record.Compare(&d, PushSubscriptions.P256dhKey, before.P256dhKey, after.P256dhKey)
+	record.Compare(&d, PushSubscriptions.AuthKey, before.AuthKey, after.AuthKey)
+	record.Compare(&d, PushSubscriptions.UserAgent, before.UserAgent, after.UserAgent)
+	record.Compare(&d, PushSubscriptions.CreatedAt, before.CreatedAt, after.CreatedAt)
+	record.Compare(&d, PushSubscriptions.UpdatedAt, before.UpdatedAt, after.UpdatedAt)
 	return d
 }
 func defaultsPushSubscription() PushSubscription {
 	return PushSubscription{}
 }
 
-var storePushSubscription = sqlite.NewStore[PushSubscription]("", "push_subscriptions", []string{"id"}, []string{"id", "user_id", "endpoint", "p256dh_key", "auth_key", "user_agent", "created_at", "updated_at"}, []string(nil), relationPushSubscription()).WithUniqueIndexes(
-	record.UniqueIndex{Name: "sqlite_autoindex_push_subscriptions_1", Columns: []string{"user_id", "endpoint", "p256dh_key", "auth_key"}, Dialect: arel.SQLite, TargetSQL: "(\"user_id\" COLLATE \"BINARY\", \"endpoint\" COLLATE \"BINARY\", \"p256dh_key\" COLLATE \"BINARY\", \"auth_key\" COLLATE \"BINARY\")"},
-).WithCounterColumns([]string{"created_at", "updated_at"}...)
-
-func (opsPushSubscription) BuildInsert(rows []record.Row[PushSubscription], opts record.InsertOptions[PushSubscription]) (arel.Mutation[*PushSubscription], error) {
-	return storePushSubscription.BuildInsert(rows, opts)
-}
-
 func (opsPushSubscription) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[PushSubscription], opts record.InsertOptions[PushSubscription]) ([]PushSubscription, error) {
 	return storePushSubscription.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsPushSubscription) BuildUpsert(rows []record.Row[PushSubscription], opts record.UpsertOptions[PushSubscription]) (arel.Mutation[*PushSubscription], error) {
-	return storePushSubscription.BuildUpsert(rows, opts)
-}
-
 func (opsPushSubscription) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[PushSubscription], opts record.UpsertOptions[PushSubscription]) ([]PushSubscription, error) {
 	return storePushSubscription.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsPushSubscription) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[PushSubscription]) (PushSubscription, bool, error) {
-	return storePushSubscription.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsPushSubscription) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[PushSubscription]) (PushSubscription, bool, error) {
-	return storePushSubscription.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsPushSubscription) Key(keyID int64) record.Key[PushSubscription] {
 	return record.NewKey[PushSubscription](arel.Arg("", "INTEGER", keyID))
-}
-
-func (opsPushSubscription) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[PushSubscription]) (PushSubscription, error) {
-	return storePushSubscription.UpdateCounters(ctx, db, []any{keyID}, updates...)
-}
-
-func (opsPushSubscription) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*PushSubscription], updates ...record.CounterUpdate[PushSubscription]) ([]PushSubscription, error) {
-	return storePushSubscription.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsPushSubscription) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[PushSubscription]) (PushSubscription, error) {
@@ -1345,15 +1180,15 @@ func (opsPushSubscription) writePlan(row PushSubscription, collect bool) ([]any,
 	var fields record.Row[PushSubscription]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &PushSubscriptions.ID, before.ID, row.ID, false)
+			record.AppendChange(&fields, PushSubscriptions.ID, before.ID, row.ID, false)
 		}
-		record.AppendChange(&fields, &PushSubscriptions.UserID, before.UserID, row.UserID, insert)
-		record.AppendChange(&fields, &PushSubscriptions.Endpoint, before.Endpoint, row.Endpoint, insert)
-		record.AppendChange(&fields, &PushSubscriptions.P256dhKey, before.P256dhKey, row.P256dhKey, insert)
-		record.AppendChange(&fields, &PushSubscriptions.AuthKey, before.AuthKey, row.AuthKey, insert)
-		record.AppendChange(&fields, &PushSubscriptions.UserAgent, before.UserAgent, row.UserAgent, insert)
-		record.AppendChange(&fields, &PushSubscriptions.CreatedAt, before.CreatedAt, row.CreatedAt, insert)
-		record.AppendChange(&fields, &PushSubscriptions.UpdatedAt, before.UpdatedAt, row.UpdatedAt, insert)
+		record.AppendChange(&fields, PushSubscriptions.UserID, before.UserID, row.UserID, insert)
+		record.AppendChange(&fields, PushSubscriptions.Endpoint, before.Endpoint, row.Endpoint, insert)
+		record.AppendChange(&fields, PushSubscriptions.P256dhKey, before.P256dhKey, row.P256dhKey, insert)
+		record.AppendChange(&fields, PushSubscriptions.AuthKey, before.AuthKey, row.AuthKey, insert)
+		record.AppendChange(&fields, PushSubscriptions.UserAgent, before.UserAgent, row.UserAgent, insert)
+		record.AppendChange(&fields, PushSubscriptions.CreatedAt, before.CreatedAt, row.CreatedAt, insert)
+		record.AppendChange(&fields, PushSubscriptions.UpdatedAt, before.UpdatedAt, row.UpdatedAt, insert)
 	}
 	if insert {
 		return nil, fields, nil
@@ -1385,73 +1220,55 @@ func (opsSearch) Original(row Search) (Search, bool) {
 
 type opsSearch struct{}
 
-var batchesSearch = record.BatchSchema[Search]{Keys: []record.BatchKey{
-	{Columns: []string{"user_id", "query"}, Collations: []string{"BINARY", "BINARY"}},
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*Search) any{
-	"id":      func(row *Search) any { return row.ID },
-	"user_id": func(row *Search) any { return row.UserID },
-	"query":   func(row *Search) any { return row.Query },
-}}
-
-func relationSearch() sqlite.Relation[Search] {
-	return sqlite.From[Search]("", "searches", []string{"id", "user_id", "query"}, func(row *Search) []any { return []any{&row.ID, &row.UserID, &row.Query} }).WithBatchSchema(&batchesSearch).WithSnapshot(snapshotSearch)
-}
+var storeSearch = sqlite.NewTable(sqlite.Definition[Search]{Schema: "", Name: "searches", Columns: []string{"id", "user_id", "query"},
+	Dest:     func(r *Search) []any { return []any{&r.ID, &r.UserID, &r.Query} },
+	Snapshot: snapshotSearch,
+	Keys:     []string{"id"}, Writable: []string{"id", "user_id", "query"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Indexes: []record.UniqueIndex{
+		record.UniqueIndex{Name: "sqlite_autoindex_searches_1", Columns: []string{"user_id", "query"}, Dialect: arel.SQLite, TargetSQL: "(\"user_id\" COLLATE \"BINARY\", \"query\" COLLATE \"BINARY\")"},
+	},
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"user_id", "query"}, Collations: []string{"BINARY", "BINARY"}},
+		{Columns: []string{"id"}, Primary: true},
+	},
+	Cursors: map[string]func(*Search) any{
+		"id":      func(row *Search) any { return row.ID },
+		"user_id": func(row *Search) any { return row.UserID },
+		"query":   func(row *Search) any { return row.Query },
+	},
+})
 
 type tableSearch struct {
-	sqlite.Relation[Search]
+	sqlite.Collection[Search]
 	opsSearch
-	ID          arel.Number[*Search, int64, int64, float64]
-	UserID      arel.Number[*Search, int64, int64, float64]
-	QueryColumn arel.SQLiteText[*Search]
+	ID          arel.OrderedField[*Search, int64]
+	UserID      arel.OrderedField[*Search, int64]
+	QueryColumn arel.SQLiteStringField[*Search]
 }
 
-var Searches = tableSearch{
-	Relation:    relationSearch(),
-	ID:          arel.NumericColumn[*Search, int64, int64, float64]("id"),
-	UserID:      arel.NumericColumn[*Search, int64, int64, float64]("user_id"),
-	QueryColumn: arel.SQLiteTextColumn[*Search]("query"),
+var Searches = tableSearch{Collection: storeSearch.Collection,
+	ID:          arel.BindOrdered[*Search, int64]("id"),
+	UserID:      arel.BindOrdered[*Search, int64]("user_id"),
+	QueryColumn: arel.BindSQLiteText[*Search]("query"),
 }
 
 func (opsSearch) Diff(before, after *Search) record.Diff[Search] {
 	var d record.Diff[Search]
-	record.Compare(&d, &Searches.ID, before.ID, after.ID)
-	record.Compare(&d, &Searches.UserID, before.UserID, after.UserID)
-	record.Compare(&d, &Searches.QueryColumn, before.Query, after.Query)
+	record.Compare(&d, Searches.ID, before.ID, after.ID)
+	record.Compare(&d, Searches.UserID, before.UserID, after.UserID)
+	record.Compare(&d, Searches.QueryColumn, before.Query, after.Query)
 	return d
 }
 func defaultsSearch() Search {
 	return Search{}
 }
 
-var storeSearch = sqlite.NewStore[Search]("", "searches", []string{"id"}, []string{"id", "user_id", "query"}, []string(nil), relationSearch()).WithUniqueIndexes(
-	record.UniqueIndex{Name: "sqlite_autoindex_searches_1", Columns: []string{"user_id", "query"}, Dialect: arel.SQLite, TargetSQL: "(\"user_id\" COLLATE \"BINARY\", \"query\" COLLATE \"BINARY\")"},
-)
-
-func (opsSearch) BuildInsert(rows []record.Row[Search], opts record.InsertOptions[Search]) (arel.Mutation[*Search], error) {
-	return storeSearch.BuildInsert(rows, opts)
-}
-
 func (opsSearch) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Search], opts record.InsertOptions[Search]) ([]Search, error) {
 	return storeSearch.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsSearch) BuildUpsert(rows []record.Row[Search], opts record.UpsertOptions[Search]) (arel.Mutation[*Search], error) {
-	return storeSearch.BuildUpsert(rows, opts)
-}
-
 func (opsSearch) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Search], opts record.UpsertOptions[Search]) ([]Search, error) {
 	return storeSearch.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsSearch) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Search]) (Search, bool, error) {
-	return storeSearch.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsSearch) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Search]) (Search, bool, error) {
-	return storeSearch.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsSearch) Key(keyID int64) record.Key[Search] {
 	return record.NewKey[Search](arel.Arg("", "INTEGER", keyID))
 }
@@ -1513,10 +1330,10 @@ func (opsSearch) writePlan(row Search, collect bool) ([]any, record.Row[Search],
 	var fields record.Row[Search]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &Searches.ID, before.ID, row.ID, false)
+			record.AppendChange(&fields, Searches.ID, before.ID, row.ID, false)
 		}
-		record.AppendChange(&fields, &Searches.UserID, before.UserID, row.UserID, insert)
-		record.AppendChange(&fields, &Searches.QueryColumn, before.Query, row.Query, insert)
+		record.AppendChange(&fields, Searches.UserID, before.UserID, row.UserID, insert)
+		record.AppendChange(&fields, Searches.QueryColumn, before.Query, row.Query, insert)
 	}
 	if insert {
 		return nil, fields, nil
@@ -1552,101 +1369,75 @@ func (opsSession) Original(row Session) (Session, bool) {
 
 type opsSession struct{}
 
-var batchesSession = record.BatchSchema[Session]{Keys: []record.BatchKey{
-	{Columns: []string{"token_digest"}, Collations: []string{"BINARY"}},
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*Session) any{
-	"id":             func(row *Session) any { return row.ID },
-	"user_id":        func(row *Session) any { return row.UserID },
-	"token_digest":   func(row *Session) any { return row.TokenDigest },
-	"expires_at":     func(row *Session) any { return row.ExpiresAt },
-	"ip_address":     func(row *Session) any { return row.IPAddress },
-	"last_active_at": func(row *Session) any { return row.LastActiveAt },
-	"user_agent":     func(row *Session) any { return row.UserAgent },
-}}
-
-func relationSession() sqlite.Relation[Session] {
-	return sqlite.From[Session]("", "sessions", []string{"id", "user_id", "token_digest", "expires_at", "ip_address", "last_active_at", "user_agent"}, func(row *Session) []any {
-		return []any{&row.ID, &row.UserID, &row.TokenDigest, &row.ExpiresAt, &row.IPAddress, &row.LastActiveAt, &row.UserAgent}
-	}).WithBatchSchema(&batchesSession).WithSnapshot(snapshotSession)
-}
+var storeSession = sqlite.NewTable(sqlite.Definition[Session]{Schema: "", Name: "sessions", Columns: []string{"id", "user_id", "token_digest", "expires_at", "ip_address", "last_active_at", "user_agent"},
+	Dest: func(r *Session) []any {
+		return []any{&r.ID, &r.UserID, &r.TokenDigest, &r.ExpiresAt, &r.IPAddress, &r.LastActiveAt, &r.UserAgent}
+	},
+	Snapshot: snapshotSession,
+	Keys:     []string{"id"}, Writable: []string{"id", "user_id", "token_digest", "expires_at", "ip_address", "last_active_at", "user_agent"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Indexes: []record.UniqueIndex{
+		record.UniqueIndex{Name: "sqlite_autoindex_sessions_1", Columns: []string{"token_digest"}, Dialect: arel.SQLite, TargetSQL: "(\"token_digest\" COLLATE \"BINARY\")"},
+	},
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"token_digest"}, Collations: []string{"BINARY"}},
+		{Columns: []string{"id"}, Primary: true},
+	},
+	Cursors: map[string]func(*Session) any{
+		"id":             func(row *Session) any { return row.ID },
+		"user_id":        func(row *Session) any { return row.UserID },
+		"token_digest":   func(row *Session) any { return row.TokenDigest },
+		"expires_at":     func(row *Session) any { return row.ExpiresAt },
+		"ip_address":     func(row *Session) any { return row.IPAddress },
+		"last_active_at": func(row *Session) any { return row.LastActiveAt },
+		"user_agent":     func(row *Session) any { return row.UserAgent },
+	},
+})
 
 type tableSession struct {
-	sqlite.Relation[Session]
+	sqlite.Collection[Session]
 	opsSession
-	ID           arel.Number[*Session, int64, int64, float64]
-	UserID       arel.Number[*Session, int64, int64, float64]
-	TokenDigest  arel.SQLiteText[*Session]
-	ExpiresAt    arel.Number[*Session, int64, int64, float64]
-	IPAddress    arel.SQLiteText[*Session]
-	LastActiveAt arel.Number[*Session, int64, int64, float64]
-	UserAgent    arel.SQLiteText[*Session]
+	ID           arel.OrderedField[*Session, int64]
+	UserID       arel.OrderedField[*Session, int64]
+	TokenDigest  arel.SQLiteStringField[*Session]
+	ExpiresAt    arel.OrderedField[*Session, int64]
+	IPAddress    arel.SQLiteStringField[*Session]
+	LastActiveAt arel.OrderedField[*Session, int64]
+	UserAgent    arel.SQLiteStringField[*Session]
 }
 
-var Sessions = tableSession{
-	Relation:     relationSession(),
-	ID:           arel.NumericColumn[*Session, int64, int64, float64]("id"),
-	UserID:       arel.NumericColumn[*Session, int64, int64, float64]("user_id"),
-	TokenDigest:  arel.SQLiteTextColumn[*Session]("token_digest"),
-	ExpiresAt:    arel.NumericColumn[*Session, int64, int64, float64]("expires_at"),
-	IPAddress:    arel.SQLiteTextColumn[*Session]("ip_address"),
-	LastActiveAt: arel.NumericColumn[*Session, int64, int64, float64]("last_active_at"),
-	UserAgent:    arel.SQLiteTextColumn[*Session]("user_agent"),
+var Sessions = tableSession{Collection: storeSession.Collection,
+	ID:           arel.BindOrdered[*Session, int64]("id"),
+	UserID:       arel.BindOrdered[*Session, int64]("user_id"),
+	TokenDigest:  arel.BindSQLiteText[*Session]("token_digest"),
+	ExpiresAt:    arel.BindOrdered[*Session, int64]("expires_at"),
+	IPAddress:    arel.BindSQLiteText[*Session]("ip_address"),
+	LastActiveAt: arel.BindOrdered[*Session, int64]("last_active_at"),
+	UserAgent:    arel.BindSQLiteText[*Session]("user_agent"),
 }
 
 func (opsSession) Diff(before, after *Session) record.Diff[Session] {
 	var d record.Diff[Session]
-	record.Compare(&d, &Sessions.ID, before.ID, after.ID)
-	record.Compare(&d, &Sessions.UserID, before.UserID, after.UserID)
-	record.Compare(&d, &Sessions.TokenDigest, before.TokenDigest, after.TokenDigest)
-	record.Compare(&d, &Sessions.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
-	record.Compare(&d, &Sessions.IPAddress, before.IPAddress, after.IPAddress)
-	record.Compare(&d, &Sessions.LastActiveAt, before.LastActiveAt, after.LastActiveAt)
-	record.Compare(&d, &Sessions.UserAgent, before.UserAgent, after.UserAgent)
+	record.Compare(&d, Sessions.ID, before.ID, after.ID)
+	record.Compare(&d, Sessions.UserID, before.UserID, after.UserID)
+	record.Compare(&d, Sessions.TokenDigest, before.TokenDigest, after.TokenDigest)
+	record.Compare(&d, Sessions.ExpiresAt, before.ExpiresAt, after.ExpiresAt)
+	record.Compare(&d, Sessions.IPAddress, before.IPAddress, after.IPAddress)
+	record.Compare(&d, Sessions.LastActiveAt, before.LastActiveAt, after.LastActiveAt)
+	record.Compare(&d, Sessions.UserAgent, before.UserAgent, after.UserAgent)
 	return d
 }
 func defaultsSession() Session {
 	return Session{IPAddress: "", LastActiveAt: 0, UserAgent: ""}
 }
 
-var storeSession = sqlite.NewStore[Session]("", "sessions", []string{"id"}, []string{"id", "user_id", "token_digest", "expires_at", "ip_address", "last_active_at", "user_agent"}, []string(nil), relationSession()).WithUniqueIndexes(
-	record.UniqueIndex{Name: "sqlite_autoindex_sessions_1", Columns: []string{"token_digest"}, Dialect: arel.SQLite, TargetSQL: "(\"token_digest\" COLLATE \"BINARY\")"},
-).WithCounterColumns([]string{"expires_at", "last_active_at"}...)
-
-func (opsSession) BuildInsert(rows []record.Row[Session], opts record.InsertOptions[Session]) (arel.Mutation[*Session], error) {
-	return storeSession.BuildInsert(rows, opts)
-}
-
 func (opsSession) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Session], opts record.InsertOptions[Session]) ([]Session, error) {
 	return storeSession.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsSession) BuildUpsert(rows []record.Row[Session], opts record.UpsertOptions[Session]) (arel.Mutation[*Session], error) {
-	return storeSession.BuildUpsert(rows, opts)
-}
-
 func (opsSession) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[Session], opts record.UpsertOptions[Session]) ([]Session, error) {
 	return storeSession.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsSession) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[Session]) (Session, bool, error) {
-	return storeSession.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsSession) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[Session]) (Session, bool, error) {
-	return storeSession.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsSession) Key(keyID int64) record.Key[Session] {
 	return record.NewKey[Session](arel.Arg("", "INTEGER", keyID))
-}
-
-func (opsSession) UpdateCounters(ctx context.Context, db sqlite.DB, keyID int64, updates ...record.CounterUpdate[Session]) (Session, error) {
-	return storeSession.UpdateCounters(ctx, db, []any{keyID}, updates...)
-}
-
-func (opsSession) UpdateCountersWhere(ctx context.Context, db sqlite.DB, scope arel.Source[*Session], updates ...record.CounterUpdate[Session]) ([]Session, error) {
-	return storeSession.UpdateCountersWhere(ctx, db, scope, updates...)
 }
 
 func (opsSession) Create(ctx context.Context, db sqlite.DB, fields ...record.Assignment[Session]) (Session, error) {
@@ -1706,14 +1497,14 @@ func (opsSession) writePlan(row Session, collect bool) ([]any, record.Row[Sessio
 	var fields record.Row[Session]
 	if collect {
 		if insert {
-			record.AppendChange(&fields, &Sessions.ID, before.ID, row.ID, false)
+			record.AppendChange(&fields, Sessions.ID, before.ID, row.ID, false)
 		}
-		record.AppendChange(&fields, &Sessions.UserID, before.UserID, row.UserID, insert)
-		record.AppendChange(&fields, &Sessions.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
-		record.AppendChange(&fields, &Sessions.ExpiresAt, before.ExpiresAt, row.ExpiresAt, insert)
-		record.AppendChange(&fields, &Sessions.IPAddress, before.IPAddress, row.IPAddress, false)
-		record.AppendChange(&fields, &Sessions.LastActiveAt, before.LastActiveAt, row.LastActiveAt, false)
-		record.AppendChange(&fields, &Sessions.UserAgent, before.UserAgent, row.UserAgent, false)
+		record.AppendChange(&fields, Sessions.UserID, before.UserID, row.UserID, insert)
+		record.AppendChange(&fields, Sessions.TokenDigest, before.TokenDigest, row.TokenDigest, insert)
+		record.AppendChange(&fields, Sessions.ExpiresAt, before.ExpiresAt, row.ExpiresAt, insert)
+		record.AppendChange(&fields, Sessions.IPAddress, before.IPAddress, row.IPAddress, false)
+		record.AppendChange(&fields, Sessions.LastActiveAt, before.LastActiveAt, row.LastActiveAt, false)
+		record.AppendChange(&fields, Sessions.UserAgent, before.UserAgent, row.UserAgent, false)
 	}
 	if insert {
 		return nil, fields, nil
@@ -1728,30 +1519,22 @@ type SharedRoom struct {
 
 type opsSharedRoom struct{}
 
-var batchesSharedRoom = record.BatchSchema[SharedRoom]{Keys: []record.BatchKey{}, Columns: map[string]func(*SharedRoom) any{}}
-
-func relationSharedRoom() sqlite.Relation[SharedRoom] {
-	return sqlite.FromView[SharedRoom]("", "shared_rooms", []string{"id", "name"}, func(row *SharedRoom) []any { return []any{&row.ID, &row.Name} }).WithBatchSchema(&batchesSharedRoom)
-}
+var storeSharedRoom = sqlite.NewTable(sqlite.Definition[SharedRoom]{Schema: "", Name: "shared_rooms", Columns: []string{"id", "name"},
+	Dest:      func(r *SharedRoom) []any { return []any{&r.ID, &r.Name} },
+	View:      true,
+	BatchKeys: []record.BatchKey{},
+})
 
 type tableSharedRoom struct {
-	sqlite.Relation[SharedRoom]
+	sqlite.Collection[SharedRoom]
 	opsSharedRoom
-	ID   arel.Number[*SharedRoom, int64, int64, float64]
-	Name arel.SQLiteText[*SharedRoom]
+	ID   arel.OrderedField[*SharedRoom, int64]
+	Name arel.SQLiteStringField[*SharedRoom]
 }
 
-var SharedRooms = tableSharedRoom{
-	Relation: relationSharedRoom(),
-	ID:       arel.NumericColumn[*SharedRoom, int64, int64, float64]("id"),
-	Name:     arel.SQLiteTextColumn[*SharedRoom]("name"),
-}
-
-func (opsSharedRoom) Diff(before, after *SharedRoom) record.Diff[SharedRoom] {
-	var d record.Diff[SharedRoom]
-	record.CompareNullable(&d, &SharedRooms.ID, before.ID, after.ID)
-	record.CompareNullable(&d, &SharedRooms.Name, before.Name, after.Name)
-	return d
+var SharedRooms = tableSharedRoom{Collection: storeSharedRoom.Collection,
+	ID:   arel.BindOrdered[*SharedRoom, int64]("id"),
+	Name: arel.BindSQLiteText[*SharedRoom]("name"),
 }
 
 type User struct {
@@ -1786,90 +1569,72 @@ func (opsUser) Original(row User) (User, bool) {
 
 type opsUser struct{}
 
-var batchesUser = record.BatchSchema[User]{Keys: []record.BatchKey{
-	{Columns: []string{"email_address"}, Collations: []string{"BINARY"}},
-	{Columns: []string{"id"}, Primary: true},
-}, Columns: map[string]func(*User) any{
-	"name":            func(row *User) any { return row.Name },
-	"role":            func(row *User) any { return row.Role },
-	"id":              func(row *User) any { return row.ID },
-	"password_digest": func(row *User) any { return row.PasswordDigest },
-	"status":          func(row *User) any { return row.Status },
-	"bio":             func(row *User) any { return row.Bio },
-}}
-
-func relationUser() sqlite.Relation[User] {
-	return sqlite.From[User]("", "users", []string{"name", "role", "id", "email_address", "password_digest", "status", "bio"}, func(row *User) []any {
-		return []any{&row.Name, &row.Role, &row.ID, &row.EmailAddress, &row.PasswordDigest, &row.Status, &row.Bio}
-	}).WithBatchSchema(&batchesUser).WithSnapshot(snapshotUser)
-}
+var storeUser = sqlite.NewTable(sqlite.Definition[User]{Schema: "", Name: "users", Columns: []string{"name", "role", "id", "email_address", "password_digest", "status", "bio"},
+	Dest: func(r *User) []any {
+		return []any{&r.Name, &r.Role, &r.ID, &r.EmailAddress, &r.PasswordDigest, &r.Status, &r.Bio}
+	},
+	Snapshot: snapshotUser,
+	Keys:     []string{"id"}, Writable: []string{"name", "role", "id", "email_address", "password_digest", "status", "bio"}, Timestamps: []string(nil), UpdateOnly: []string(nil), Dates: []string(nil), Versioned: false,
+	Indexes: []record.UniqueIndex{
+		record.UniqueIndex{Name: "sqlite_autoindex_users_1", Columns: []string{"email_address"}, Dialect: arel.SQLite, TargetSQL: "(\"email_address\" COLLATE \"BINARY\")"},
+	},
+	BatchKeys: []record.BatchKey{
+		{Columns: []string{"email_address"}, Collations: []string{"BINARY"}},
+		{Columns: []string{"id"}, Primary: true},
+	},
+	Cursors: map[string]func(*User) any{
+		"name":            func(row *User) any { return row.Name },
+		"role":            func(row *User) any { return row.Role },
+		"id":              func(row *User) any { return row.ID },
+		"password_digest": func(row *User) any { return row.PasswordDigest },
+		"status":          func(row *User) any { return row.Status },
+		"bio":             func(row *User) any { return row.Bio },
+	},
+})
 
 type tableUser struct {
-	sqlite.Relation[User]
+	sqlite.Collection[User]
 	opsUser
-	Name           arel.SQLiteText[*User]
-	Role           arel.SQLiteText[*User]
-	ID             arel.Number[*User, int64, int64, float64]
-	EmailAddress   arel.SQLiteText[*User]
-	PasswordDigest arel.SQLiteText[*User]
-	Status         arel.SQLiteText[*User]
-	Bio            arel.SQLiteText[*User]
+	Name           arel.SQLiteStringField[*User]
+	Role           arel.SQLiteStringField[*User]
+	ID             arel.OrderedField[*User, int64]
+	EmailAddress   arel.SQLiteStringField[*User]
+	PasswordDigest arel.SQLiteStringField[*User]
+	Status         arel.SQLiteStringField[*User]
+	Bio            arel.SQLiteStringField[*User]
 }
 
-var Users = tableUser{
-	Relation:       relationUser(),
-	Name:           arel.SQLiteTextColumn[*User]("name"),
-	Role:           arel.SQLiteTextColumn[*User]("role"),
-	ID:             arel.NumericColumn[*User, int64, int64, float64]("id"),
-	EmailAddress:   arel.SQLiteTextColumn[*User]("email_address"),
-	PasswordDigest: arel.SQLiteTextColumn[*User]("password_digest"),
-	Status:         arel.SQLiteTextColumn[*User]("status"),
-	Bio:            arel.SQLiteTextColumn[*User]("bio"),
+var Users = tableUser{Collection: storeUser.Collection,
+	Name:           arel.BindSQLiteText[*User]("name"),
+	Role:           arel.BindSQLiteText[*User]("role"),
+	ID:             arel.BindOrdered[*User, int64]("id"),
+	EmailAddress:   arel.BindSQLiteText[*User]("email_address"),
+	PasswordDigest: arel.BindSQLiteText[*User]("password_digest"),
+	Status:         arel.BindSQLiteText[*User]("status"),
+	Bio:            arel.BindSQLiteText[*User]("bio"),
 }
 
 func (opsUser) Diff(before, after *User) record.Diff[User] {
 	var d record.Diff[User]
-	record.Compare(&d, &Users.Name, before.Name, after.Name)
-	record.Compare(&d, &Users.Role, before.Role, after.Role)
-	record.Compare(&d, &Users.ID, before.ID, after.ID)
-	record.CompareNullable(&d, &Users.EmailAddress, before.EmailAddress, after.EmailAddress)
-	record.Compare(&d, &Users.PasswordDigest, before.PasswordDigest, after.PasswordDigest)
-	record.Compare(&d, &Users.Status, before.Status, after.Status)
-	record.Compare(&d, &Users.Bio, before.Bio, after.Bio)
+	record.Compare(&d, Users.Name, before.Name, after.Name)
+	record.Compare(&d, Users.Role, before.Role, after.Role)
+	record.Compare(&d, Users.ID, before.ID, after.ID)
+	record.CompareNullable(&d, Users.EmailAddress, before.EmailAddress, after.EmailAddress)
+	record.Compare(&d, Users.PasswordDigest, before.PasswordDigest, after.PasswordDigest)
+	record.Compare(&d, Users.Status, before.Status, after.Status)
+	record.Compare(&d, Users.Bio, before.Bio, after.Bio)
 	return d
 }
 func defaultsUser() User {
 	return User{Name: "", Role: "member", Status: "active", Bio: ""}
 }
 
-var storeUser = sqlite.NewStore[User]("", "users", []string{"id"}, []string{"name", "role", "id", "email_address", "password_digest", "status", "bio"}, []string(nil), relationUser()).WithUniqueIndexes(
-	record.UniqueIndex{Name: "sqlite_autoindex_users_1", Columns: []string{"email_address"}, Dialect: arel.SQLite, TargetSQL: "(\"email_address\" COLLATE \"BINARY\")"},
-)
-
-func (opsUser) BuildInsert(rows []record.Row[User], opts record.InsertOptions[User]) (arel.Mutation[*User], error) {
-	return storeUser.BuildInsert(rows, opts)
-}
-
 func (opsUser) InsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[User], opts record.InsertOptions[User]) ([]User, error) {
 	return storeUser.InsertAll(ctx, db, rows, opts)
 }
-
-func (opsUser) BuildUpsert(rows []record.Row[User], opts record.UpsertOptions[User]) (arel.Mutation[*User], error) {
-	return storeUser.BuildUpsert(rows, opts)
-}
-
 func (opsUser) UpsertAll(ctx context.Context, db sqlite.DB, rows []record.Row[User], opts record.UpsertOptions[User]) ([]User, error) {
 	return storeUser.UpsertAll(ctx, db, rows, opts)
 }
-
-func (opsUser) FindOrCreate(ctx context.Context, db sqlite.DB, lookup record.Lookup[User]) (User, bool, error) {
-	return storeUser.FindOrCreate(ctx, db, lookup)
-}
-
-func (opsUser) CreateOrFind(ctx context.Context, db sqlite.DB, lookup record.Lookup[User]) (User, bool, error) {
-	return storeUser.CreateOrFind(ctx, db, lookup)
-}
-
 func (opsUser) Key(keyID int64) record.Key[User] {
 	return record.NewKey[User](arel.Arg("", "INTEGER", keyID))
 }
@@ -1930,15 +1695,15 @@ func (opsUser) writePlan(row User, collect bool) ([]any, record.Row[User], error
 	insert := before == &draftUser
 	var fields record.Row[User]
 	if collect {
-		record.AppendChange(&fields, &Users.Name, before.Name, row.Name, false)
-		record.AppendChange(&fields, &Users.Role, before.Role, row.Role, false)
+		record.AppendChange(&fields, Users.Name, before.Name, row.Name, false)
+		record.AppendChange(&fields, Users.Role, before.Role, row.Role, false)
 		if insert {
-			record.AppendChange(&fields, &Users.ID, before.ID, row.ID, false)
+			record.AppendChange(&fields, Users.ID, before.ID, row.ID, false)
 		}
-		record.AppendNullableChange(&fields, &Users.EmailAddress, before.EmailAddress, row.EmailAddress)
-		record.AppendChange(&fields, &Users.PasswordDigest, before.PasswordDigest, row.PasswordDigest, insert)
-		record.AppendChange(&fields, &Users.Status, before.Status, row.Status, false)
-		record.AppendChange(&fields, &Users.Bio, before.Bio, row.Bio, false)
+		record.AppendNullableChange(&fields, Users.EmailAddress, before.EmailAddress, row.EmailAddress)
+		record.AppendChange(&fields, Users.PasswordDigest, before.PasswordDigest, row.PasswordDigest, insert)
+		record.AppendChange(&fields, Users.Status, before.Status, row.Status, false)
+		record.AppendChange(&fields, Users.Bio, before.Bio, row.Bio, false)
 	}
 	if insert {
 		return nil, fields, nil
