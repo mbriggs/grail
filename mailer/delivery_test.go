@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http/httptest"
 	"net/mail"
@@ -131,15 +132,20 @@ func runRelay(t *testing.T, ctx context.Context, cancel context.CancelFunc, l ne
 		}
 	}
 	const hello = "EHLO app.example.org"
-	if mode == "cancel" {
-		cancel()
-		if err := <-done; !errors.Is(err, context.Canceled) {
-			t.Fatal(err)
-		}
-		return
-	}
 	if mode != "implicit" {
 		expect("220 ready", hello)
+		if mode == "cancel" {
+			// Accept can precede the return from DialContext. EHLO proves
+			// cancellation must interrupt an established SMTP exchange.
+			cancel()
+			if line, err := reader.ReadLine(); line != "" || !errors.Is(err, io.EOF) {
+				t.Fatalf("after cancellation got %q, %v, want EOF", line, err)
+			}
+			if err := <-done; !errors.Is(err, context.Canceled) {
+				t.Fatal(err)
+			}
+			return
+		}
 		expect("250-localhost\r\n250 STARTTLS", "STARTTLS")
 		if mode == "downgrade" {
 			if _, err := fmt.Fprint(conn, "454 private\r\n"); err != nil {
