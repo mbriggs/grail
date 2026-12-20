@@ -46,7 +46,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `cmd/grail` | 60 | 9 | ✓ | — | — | — | — | 1 | ✓ | — | — | 1 | 0 |
 | `examples/campfire` | 5 | 0 | — | — | — | — | — | 0 | — | — | — | 0 | 1 |
 | `examples/campfire/accounts` | 34 | 0 | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
-| `examples/campfire/chat` | 121 | 1 | — | — | — | — | — | 0 | ✓ | — | — | 0 | 0 |
+| `examples/campfire/chat` | 122 | 1 | — | — | — | — | — | 0 | ✓ | ✓ | — | 1 | 0 |
 | `examples/campfire/cmd/demo` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 | 1 |
 | `examples/campfire/cmd/generate-secrets` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 | 1 |
 | `examples/campfire/cmd/mailers` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 | 1 |

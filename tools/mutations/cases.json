@@ -4,6 +4,7 @@
   ["cache/memory/memory.go", "cache/memory.TestPrivateConnections", "db.SetMaxOpenConns(1)", "db.SetMaxOpenConns(2)", "memory store must use one connection"],
   ["cache/sqlite.go", "cache.TestSQLiteBatchCleanup", "errtree.Append(&failure, stmt.Close())", "errtree.Append(new(error), stmt.Close())", "statement cleanup was lost"],
   ["cmd/grail/new.go", "cmd/grail.TestCompactSkeleton", "\"compact\": true", "\"compact\": false", "unexpected compact records"],
+  ["examples/campfire/chat/shared_rooms.go", "examples/campfire/chat.TestRoomSchedule", "accounts.RemoteUser(user).DisconnectCommand(true)", "accounts.RemoteUser(user).DisconnectCommand(false)", "room disconnect:"],
   ["examples/campfire/imports/archive.go", "examples/campfire/imports.TestArchiveBounds", "err != nil || closeErr != nil", "err != nil || false && closeErr != nil", "failed close returned"],
   ["examples/campfire/web/controllers/navigation.go", "examples/campfire/web/controllers.TestValidationMessage", "if AccountStatus(err) == http.StatusForbidden {", "if AccountStatus(err) == http.StatusForbidden || AccountStatus(err) == 500 {", "lost rollback failure"],
   ["examples/sqlite/sheet.go", "examples/sqlite.TestLabelSheetFailures", "http.Error(w, \"Unable to render labels.\",", "http.Error(w, page.String()+\"Unable to render labels.\",", "printed a partial sheet or private error"],

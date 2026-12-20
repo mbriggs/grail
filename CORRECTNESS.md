@@ -245,7 +245,7 @@ execute them locally. Each control checks the original test,
 then substitutes one source change with `go test -overlay` and requires
 the expected failure message. Replay schedules by setting
 `GRAIL_SIM_SEED` to the value printed by a failing test and `GRAIL_SIM_RUNS=1`.
-The record, cache, cable, Action Cable, migration and job capacity models
+The record, cache, cable, Action Cable, migration, Campfire and job capacity models
 replay shorter schedules to isolate the same failure. The lease test prints
 its full trace.
 
@@ -256,8 +256,9 @@ Record, cable, cache and migrations exercise SQLite and PostgreSQL. The
 and number of committed scripts after every step, including cancellations,
 constraint failures and lost progress writes. The [stream model](actioncable/schedule_test.go)
 holds back acknowledgments while two clients switch, revoke and reconnect.
-The
-[job capacity model](job/capacity_schedule_test.go) checks both engines
+[Campfire](examples/campfire/chat/schedule_test.go) checks room grants,
+account state, queued removals and disconnect messages across edits and rollbacks.
+The [job capacity model](job/capacity_schedule_test.go) checks both engines
 after every enqueue, completion, failure and retry while limits change.
 The lease schedule exercises PostgreSQL.
 
