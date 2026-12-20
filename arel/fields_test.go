@@ -62,6 +62,36 @@ func TestBoundSQLiteFields(t *testing.T) {
 		!reflect.DeepEqual(args, []any{"2026-01-01", "a*"}) || day.Set(at).Value() != "2026-01-01" {
 		t.Fatalf("%s %v", sql, args)
 	}
+	if day.SetPtr(nil).Value() != nil || day.SetPtr(&at).Value() != "2026-01-01" {
+		t.Fatal("lost pointer date encoding")
+	}
+	later := at.AddDate(0, 0, 2)
+	full := arel.SQLiteDateColumn[*post]("day")
+	// Compare the bound field and the expression builder in both dialects.
+	type comparisons interface {
+		Eq(time.Time) arel.Predicate[*post]
+		Ne(time.Time) arel.Predicate[*post]
+		Lt(time.Time) arel.Predicate[*post]
+		Lte(time.Time) arel.Predicate[*post]
+		Gt(time.Time) arel.Predicate[*post]
+		Gte(time.Time) arel.Predicate[*post]
+		In(...time.Time) arel.Predicate[*post]
+		NotIn(...time.Time) arel.Predicate[*post]
+		Between(time.Time, time.Time) arel.Predicate[*post]
+	}
+	compare := func(d comparisons) arel.Select[*post] {
+		return arel.From[*post]("", "posts").Where(d.Eq(at), d.Ne(later), d.Lt(later), d.Lte(later), d.Gt(at), d.Gte(at),
+			d.Between(at, later), d.In(at, later), d.NotIn(later))
+	}
+	for _, dialect := range []arel.Dialect{arel.SQLite, arel.PostgreSQL} {
+		want, expected, buildErr := compare(full).BuildFor(dialect)
+		must(t, buildErr)
+		got, values, buildErr := compare(day).BuildFor(dialect)
+		must(t, buildErr)
+		if got != want || !reflect.DeepEqual(values, expected) {
+			t.Fatalf("%s %v, want %s %v", got, values, want, expected)
+		}
+	}
 }
 
 func TestBoundNumber(t *testing.T) {

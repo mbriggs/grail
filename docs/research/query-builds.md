@@ -40,6 +40,31 @@ The [Campfire chat compilation](../../bin/bench-compile) took 2.726,
 137,464 symbols in 65.4 MB. That measurement recompiles the entire
 package, including its generated records, without linking or running tests.
 
+### Diagnosing the shop rebuild
+
+A diagnostic SQLite edit with Go's action graph enabled attributed
+9.974 seconds to `web/controllers`, 2.038 to `domain/inputs` and 1.005
+to linking. The records archive was cached. Isolating each controller
+and input in its own package dropped the request median to 2.338
+seconds but kept peak memory at 1284 MB. The compiled controller
+archives totaled 475 MB and the inputs 256 MB.
+
+The generated domain also affects the link. These individual compiler
+runs used the same 40 SQLite shop tables, two workers and warm imports.
+The rows marked as probes changed a disposable fixture to measure costs.
+
+| Domain source | Compile | Archive | Lines of `go tool nm` |
+| --- | ---: | ---: | ---: |
+| Generated at `b0e09fd8` | 11.748 s | 266 MB | 573,809 |
+| Probe without bulk writes, counters, touches and creation finders | 11.175 s | 256 MB | 556,041 |
+| Probe replacing calendar dates with timestamps | 8.384 s | 192 MB | 385,773 |
+| All methods and dates, with a shared date expression builder | 9.518 s | 199 MB | 404,167 |
+
+The compact SQLite field now delegates calendar operations to one
+`SQLiteDate[any]` and returns typed predicates and assignments. The full
+`SQLiteDate[T]` API is unchanged. `TestBoundSQLiteFields` compares both
+builders on both dialects, including a day that would change in UTC.
+
 ## Production compact records
 
 The [compact generator](../../recordgen/README.md#choose-the-records-api)

@@ -181,11 +181,37 @@ func (c stringAttribute[T]) Like(s string) Predicate[T] {
 	return Predicate[T](Column[any, any](c.Name()).compare(" LIKE ", value(s)))
 }
 
-type calendar[T any] struct{ SQLiteDate[T] }
+// Keep the full date expression builder out of every compact record's
+// method set. Only the literals and assigned values need date encoding.
+type calendar[T any] struct{ attribute[T, time.Time] }
 
 // BindSQLiteDate binds a calendar day with SQLite literal encoding.
 func BindSQLiteDate[T any](name string) OrderedField[T, time.Time] {
-	return calendar[T]{SQLiteDateColumn[T](name)}
+	return calendar[T]{attribute[T, time.Time](name)}
+}
+
+func (d calendar[T]) date() SQLiteDate[any] { return SQLiteDateColumn[any](d.Name()) }
+
+func (d calendar[T]) Set(at time.Time) Assignment[T] {
+	return Assignment[T](d.date().Set(at))
+}
+
+func (d calendar[T]) SetPtr(at *time.Time) Assignment[T] {
+	return Assignment[T](d.date().SetPtr(at))
+}
+
+func (d calendar[T]) Eq(at time.Time) Predicate[T]  { return Predicate[T](d.date().Eq(at)) }
+func (d calendar[T]) Ne(at time.Time) Predicate[T]  { return Predicate[T](d.date().Ne(at)) }
+func (d calendar[T]) Gt(at time.Time) Predicate[T]  { return Predicate[T](d.date().Gt(at)) }
+func (d calendar[T]) Gte(at time.Time) Predicate[T] { return Predicate[T](d.date().Gte(at)) }
+func (d calendar[T]) Lt(at time.Time) Predicate[T]  { return Predicate[T](d.date().Lt(at)) }
+func (d calendar[T]) Lte(at time.Time) Predicate[T] { return Predicate[T](d.date().Lte(at)) }
+func (d calendar[T]) Between(lo, hi time.Time) Predicate[T] {
+	return Predicate[T](d.date().Between(lo, hi))
+}
+func (d calendar[T]) In(days ...time.Time) Predicate[T] { return Predicate[T](d.date().In(days...)) }
+func (d calendar[T]) NotIn(days ...time.Time) Predicate[T] {
+	return Predicate[T](d.date().NotIn(days...))
 }
 
 func (d calendar[T]) SelectFrom(src Scope[T]) Projection[time.Time] {
