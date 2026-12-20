@@ -22,7 +22,7 @@ func TestBrowserFormAcrossTabs(t *testing.T) {
 		}
 		w.Header().Set("X-Observed-Site", r.Header.Get("Sec-Fetch-Site"))
 		w.Header().Set("Content-Type", "text/html")
-		fmt.Fprintf(w, `<form method="post"><input name="authenticity_token" value="%s"><button>Save</button></form>`, web.Token(r))
+		testcases.WriteString(t, w, fmt.Sprintf(`<form method="post"><input name="authenticity_token" value="%s"><button>Save</button></form>`, web.Token(r)))
 	})))
 	defer app.Close()
 	runFormBrowser(t, "forms", app.URL)
@@ -48,14 +48,14 @@ func TestBrowserTextArea(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.WriteHeader(status)
-		fmt.Fprintf(w, `<form method="post" action="%s">`, f.Action)
+		testcases.WriteString(t, w, fmt.Sprintf(`<form method="post" action="%s">`, f.Action))
 		if err := tokenField(w, web.Token(r)); err != nil {
 			t.Error(err)
 		}
 		if err := renderFields(w, f, true); err != nil {
 			t.Error(err)
 		}
-		fmt.Fprint(w, "<button>Save</button></form>")
+		testcases.WriteString(t, w, "<button>Save</button></form>")
 	})))
 	defer app.Close()
 	runFormBrowser(t, "textarea", app.URL)
@@ -82,17 +82,17 @@ func TestBrowserTaggedEdit(t *testing.T) {
 			}
 			w.WriteHeader(http.StatusUnprocessableEntity)
 		} else if submission != nil {
-			fmt.Fprintf(w, "<output>%d %t</output>", next.Quantity, next.Active)
+			testcases.WriteString(t, w, fmt.Sprintf("<output>%d %t</output>", next.Quantity, next.Active))
 			return
 		}
-		fmt.Fprintf(w, `<form method="post" action="%s" enctype="multipart/form-data">`, form.Action)
+		testcases.WriteString(t, w, fmt.Sprintf(`<form method="post" action="%s" enctype="multipart/form-data">`, form.Action))
 		if err := tokenField(w, web.Token(r)); err != nil {
 			t.Error(err)
 		}
 		if err := renderFields(w, form, true); err != nil {
 			t.Error(err)
 		}
-		fmt.Fprint(w, "<button>Save</button></form>")
+		testcases.WriteString(t, w, "<button>Save</button></form>")
 	})))
 	defer app.Close()
 	runFormBrowser(t, "tagged-edit", app.URL)

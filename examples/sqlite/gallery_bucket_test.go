@@ -20,7 +20,7 @@ import (
 // Stand in for a provider signer and enforce its contract across origins.
 func galleryStorage(t *testing.T, g *Gallery) *bucket {
 	t.Helper()
-	b := &bucket{objects: map[string][]byte{}}
+	b := &bucket{t: t, objects: map[string][]byte{}}
 	signature := func(r *http.Request) string {
 		mac := hmac.New(sha256.New, []byte("test bucket"))
 		fmt.Fprintln(mac, r.Method, r.URL.Path, r.ContentLength, r.Header.Get("Content-Type"), r.Header.Get("If-None-Match"), r.Header.Get("X-Amz-Checksum-Sha256"))

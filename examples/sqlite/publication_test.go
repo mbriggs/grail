@@ -21,6 +21,7 @@ import (
 )
 
 type bucket struct {
+	t                  *testing.T
 	mu                 sync.Mutex
 	objects            map[string][]byte
 	loseReply, corrupt bool
@@ -38,11 +39,11 @@ func (b *bucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer b.mu.Unlock()
 	key := strings.TrimPrefix(r.URL.Path, "/")
 	if key == "" && r.Method == "GET" {
-		io.WriteString(w, "<ListBucketResult>")
+		testcases.WriteString(b.t, w, "<ListBucketResult>")
 		for name := range b.objects {
-			fmt.Fprintf(w, "<Contents><Key>%s</Key></Contents>", name)
+			testcases.WriteString(b.t, w, fmt.Sprintf("<Contents><Key>%s</Key></Contents>", name))
 		}
-		io.WriteString(w, "</ListBucketResult>")
+		testcases.WriteString(b.t, w, "</ListBucketResult>")
 		return
 	}
 	data, ok := b.objects[key]
@@ -108,7 +109,7 @@ func remoteShop(t *testing.T, handler http.Handler) (Originals, Originals) {
 func TestOriginalPublication(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	store := &bucket{objects: map[string][]byte{}, loseReply: true, corrupt: true}
+	store := &bucket{t: t, objects: map[string][]byte{}, loseReply: true, corrupt: true}
 	a, b := remoteShop(t, store)
 	data := samplePNG(t, 32)
 	upload, err := a.Reserve(ctx, sha256.Sum256(data))
@@ -192,7 +193,7 @@ func TestOriginalPublication(t *testing.T) {
 func TestAbandonedOriginal(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
-	store := &bucket{objects: map[string][]byte{}}
+	store := &bucket{t: t, objects: map[string][]byte{}}
 	started, resume := make(chan struct{}), make(chan struct{})
 	a, b := remoteShop(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "PUT" {
@@ -276,7 +277,7 @@ end`
 	if err != nil {
 		t.Fatal(err, string(want))
 	}
-	store := &bucket{objects: map[string][]byte{}}
+	store := &bucket{t: t, objects: map[string][]byte{}}
 	shop, _ := remoteShop(t, store)
 	upload, err := shop.Reserve(t.Context(), sha256.Sum256(data))
 	if err != nil {

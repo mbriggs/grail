@@ -1260,6 +1260,7 @@ github.com/mbriggs/grail/cache/memory.TestCanceledOpen
 github.com/mbriggs/grail/internal/catalogsql.TestConflictTargetRetainsPartialIndexPredicate
 github.com/mbriggs/grail/internal/testcases.TestCrashBarrier
 github.com/mbriggs/grail/internal/testcases.TestReferenceCommand
+github.com/mbriggs/grail/internal/testcases.TestFixtureWrite
 github.com/mbriggs/grail/internal/testcases.TestSoakLimits
 github.com/mbriggs/grail/job.TestWorkerCrashRecovery
 github.com/mbriggs/grail/internal/testdb.TestCleanupErrors

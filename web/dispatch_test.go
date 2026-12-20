@@ -157,7 +157,9 @@ func TestDispatchFailure(t *testing.T) {
 				if step == "nested" {
 					return nested.Execute(out, nil)
 				}
-				io.WriteString(out, "body")
+				if _, writeErr := io.WriteString(out, "body"); writeErr != nil {
+					return writeErr
+				}
 				if step == "panic" {
 					panic(failure)
 				}

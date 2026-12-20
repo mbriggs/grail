@@ -75,7 +75,7 @@ func TestButtonTo(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					w.Write([]byte(form))
+					testcases.WriteString(t, w, string(form))
 					return
 				}
 				if r.Method != method {

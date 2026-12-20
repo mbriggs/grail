@@ -21,6 +21,7 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
@@ -98,7 +99,7 @@ func TestWebhookDelivery(t *testing.T) {
 		}
 		requests <- b
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		io.WriteString(w, "<strong>Hi!</strong>")
+		testcases.WriteString(t, w, "<strong>Hi!</strong>")
 	}))
 	defer server.Close()
 	db, direct, mention := webhookRoom(t, server.URL)
@@ -203,7 +204,7 @@ func TestWebhookCancellation(t *testing.T) {
 					t.Error(err)
 				}
 				w.Header().Set("Content-Type", "text/plain")
-				io.WriteString(w, "late")
+				testcases.WriteString(t, w, "late")
 			}))
 			defer server.Close()
 			if err := accounts.UpdateBot(ctx, db, 1, 3, accounts.BotEdit{Name: new("Bender"), WebhookURL: server.URL}); err != nil {
@@ -279,7 +280,7 @@ func TestWebhookReplies(t *testing.T) {
 				w.Header().Set("Content-Type", tc.media)
 				w.Header().Set("Location", "/other")
 				w.WriteHeader(tc.code)
-				io.WriteString(w, tc.body)
+				testcases.WriteString(t, w, tc.body)
 			}))
 			defer server.Close()
 			db, room, _ := webhookRoom(t, server.URL)
@@ -466,7 +467,7 @@ func TestWebhookRecovery(t *testing.T) {
 		}
 		calls.Add(1)
 		w.Header().Set("Content-Type", "text/plain")
-		io.WriteString(w, "pong")
+		testcases.WriteString(t, w, "pong")
 	}))
 	defer server.Close()
 	db, room, _ := webhookRoom(t, server.URL)

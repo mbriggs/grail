@@ -39,18 +39,18 @@ func TestPhotoMirrorRecovery(t *testing.T) {
 			if q.Get("prefix") != "inventory/" || q.Get("list-type") != "2" {
 				t.Error(q)
 			}
-			io.WriteString(w, "<ListBucketResult>")
+			testcases.WriteString(t, w, "<ListBucketResult>")
 			switch q.Get("continuation-token") {
 			case "":
-				fmt.Fprintf(w, "<Contents><Key>other/%s</Key></Contents><Contents><Key>inventory/notes</Key></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>a+/=</NextContinuationToken>", photo.key)
+				testcases.WriteString(t, w, fmt.Sprintf("<Contents><Key>other/%s</Key></Contents><Contents><Key>inventory/notes</Key></Contents><IsTruncated>true</IsTruncated><NextContinuationToken>a+/=</NextContinuationToken>", photo.key))
 			case "a+/=":
 				if stored != nil {
-					fmt.Fprintf(w, "<Contents><Key>%s</Key></Contents>", key)
+					testcases.WriteString(t, w, fmt.Sprintf("<Contents><Key>%s</Key></Contents>", key))
 				}
 			default:
 				t.Error(q)
 			}
-			io.WriteString(w, "</ListBucketResult>")
+			testcases.WriteString(t, w, "</ListBucketResult>")
 		case r.Method == "PUT" && r.URL.Path == "/bucket/"+key:
 			puts++
 			if puts == 1 {
@@ -132,7 +132,9 @@ func TestPhotoMirrorLateWrite(t *testing.T) {
 			stored := false
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if r.Method == "PUT" {
-					io.Copy(io.Discard, r.Body)
+					if _, err := io.Copy(io.Discard, r.Body); err != nil {
+						t.Error(err)
+					}
 					close(started)
 					<-release
 					mu.Lock()
@@ -145,11 +147,11 @@ func TestPhotoMirrorLateWrite(t *testing.T) {
 				defer mu.Unlock()
 				switch r.Method {
 				case "GET":
-					io.WriteString(w, "<ListBucketResult>")
+					testcases.WriteString(t, w, "<ListBucketResult>")
 					if stored {
-						fmt.Fprintf(w, "<Contents><Key>inventory/%s</Key></Contents>", photo.key)
+						testcases.WriteString(t, w, fmt.Sprintf("<Contents><Key>inventory/%s</Key></Contents>", photo.key))
 					}
-					io.WriteString(w, "</ListBucketResult>")
+					testcases.WriteString(t, w, "</ListBucketResult>")
 				case "DELETE":
 					stored = false
 				default:
@@ -230,10 +232,10 @@ func TestPhotoMirrorInventory(t *testing.T) {
 			n := lists
 			mu.Unlock()
 			if n <= 2 {
-				io.WriteString(w, "<ListBucketResult/>")
+				testcases.WriteString(t, w, "<ListBucketResult/>")
 				return
 			}
-			fmt.Fprint(w, "<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>same</NextContinuationToken><Contents><Key>inventory/photo-ABCDEFGHIJKLMNOPQRSTUVWXYZ</Key></Contents></ListBucketResult>")
+			testcases.WriteString(t, w, "<ListBucketResult><IsTruncated>true</IsTruncated><NextContinuationToken>same</NextContinuationToken><Contents><Key>inventory/photo-ABCDEFGHIJKLMNOPQRSTUVWXYZ</Key></Contents></ListBucketResult>")
 		case "PUT":
 			if r.Header.Get("If-None-Match") != "*" {
 				t.Error("missing create condition")

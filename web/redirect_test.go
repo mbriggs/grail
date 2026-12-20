@@ -3,7 +3,6 @@ package web_test
 import (
 	"cmp"
 	"context"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -97,9 +96,9 @@ func TestBrowserRedirect(t *testing.T) {
 		switch r.URL.Path {
 		case "/":
 			w.Header().Set("Content-Type", "text/html")
-			fmt.Fprint(w, "<p>redirect</p>")
+			testcases.WriteString(t, w, "<p>redirect</p>")
 		case "/arrived":
-			fmt.Fprint(w, r.Method)
+			testcases.WriteString(t, w, r.Method)
 		case "/staged":
 			target := r.URL.Query().Get("to")
 			err := web.Dispatch(w, r, web.Controller{}, func(c *web.Controller, _ context.Context) (web.Response, error) {

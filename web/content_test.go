@@ -88,7 +88,9 @@ func TestPrivateFailure(t *testing.T) {
 	r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	fault := errors.New("template failed")
 	broken := func(out io.Writer) error {
-		io.WriteString(out, "partial")
+		if _, writeErr := io.WriteString(out, "partial"); writeErr != nil {
+			return writeErr
+		}
 		return fault
 	}
 	for i, response := range []web.Response{

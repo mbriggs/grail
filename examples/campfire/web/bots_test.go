@@ -3,7 +3,6 @@ package web_test
 import (
 	"errors"
 	"html"
-	"io"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -209,7 +208,7 @@ func TestBrowserBots(t *testing.T) {
 		switch r.URL.Path {
 		case "/chat":
 			w.Header().Set("Content-Type", "text/plain")
-			io.WriteString(w, "Ready for deployment")
+			testcases.WriteString(t, w, "Ready for deployment")
 		case "/poll":
 			if ok, err := poll(r.Context()); err != nil || !ok {
 				http.Error(w, "no pending webhook", 500)

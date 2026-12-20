@@ -108,7 +108,7 @@ func TestBrowserBoostButton(t *testing.T) {
 			return
 		}
 		if r.Method == "DELETE" {
-			fmt.Fprint(w, r.RequestURI)
+			testcases.WriteString(t, w, r.RequestURI)
 			return
 		}
 		forms := web.FormHelpers{Token: web.Token(r)}
@@ -118,7 +118,7 @@ func TestBrowserBoostButton(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html")
-		fmt.Fprint(w, body)
+		testcases.WriteString(t, w, fmt.Sprint(body))
 	})), "127.0.0.1/32")
 	if err != nil {
 		t.Fatal(err)

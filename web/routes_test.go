@@ -52,10 +52,10 @@ var requests = []struct{ method, path, action string }{
 	{"DELETE", "/rooms/3/abc/messages/7/boosts/8", "messages/boosts/by_bots#destroy"},
 }
 
-func routeFixture(m *http.ServeMux) {
+func routeFixture(t *testing.T, m *http.ServeMux) {
 	r := web.NewRoutes(m)
 	action := func(name string) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, name) }
+		return func(w http.ResponseWriter, r *http.Request) { testcases.WriteString(t, w, name) }
 	}
 	session := r.Resource("session", web.Actions{New: action("sessions#new"), Create: action("sessions#create"), Destroy: action("sessions#destroy")})
 	session.Resources("password_resets", "token", web.Actions{Create: action("sessions/password_resets#create"), Show: action("sessions/password_resets#show"), Update: action("sessions/password_resets#update")})
@@ -86,7 +86,7 @@ func routeFixture(m *http.ServeMux) {
 func TestResourceRoutes(t *testing.T) {
 	runCase := testcases.Expect(t, 30)
 	mux := http.NewServeMux()
-	routeFixture(mux)
+	routeFixture(t, mux)
 	for _, tc := range requests {
 		runCase(tc.method+strings.ReplaceAll(tc.path, "/", "_"), func(t *testing.T) {
 			w := httptest.NewRecorder()
@@ -120,7 +120,9 @@ func TestResourceRoutes(t *testing.T) {
 func TestResourceExposure(t *testing.T) {
 	mux := http.NewServeMux()
 	routes := web.NewRoutes(mux)
-	show := func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, r.PathValue("id")) }
+	show := func(w http.ResponseWriter, r *http.Request) {
+		testcases.WriteString(t, w, r.PathValue("id"))
+	}
 	write := func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }
 	all := web.Actions{Show: show, Create: write, Update: write, Destroy: write}
 	routes.Scope("staff").Resources("products", "id", all)
@@ -169,7 +171,7 @@ func TestResourcePaths(t *testing.T) {
 	bot := rooms.Scope("{key}")
 	messages := bot.Resources("messages", "message", web.Actions{})
 	boosts := messages.Resource("boost", web.Actions{Show: func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, r.PathValue("room"), " ", r.PathValue("key"), " ", r.PathValue("message"))
+		testcases.WriteString(t, w, fmt.Sprint(r.PathValue("room"), " ", r.PathValue("key"), " ", r.PathValue("message")))
 	}})
 	path, err := boosts.Path("42", "a/b?x#%", "m 1")
 	if err != nil || path != "/rooms/42/a%2Fb%3Fx%23%25/messages/m%201/boost" {
@@ -372,7 +374,7 @@ func TestOrderedRoutes(t *testing.T) {
 func TestRouteGroupProtection(t *testing.T) {
 	shop, api := http.NewServeMux(), http.NewServeMux()
 	shop.HandleFunc("GET /products/{id}", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintf(w, `<form><input type="hidden" name="authenticity_token" value="%s"></form>`, web.Token(r))
+		testcases.WriteString(t, w, fmt.Sprintf(`<form><input type="hidden" name="authenticity_token" value="%s"></form>`, web.Token(r)))
 	})
 	shop.HandleFunc("POST /products/{id}", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
 	api.HandleFunc("POST /{merchant}/sync", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(201) })

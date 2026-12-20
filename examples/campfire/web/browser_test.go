@@ -309,7 +309,7 @@ func TestBrowserPresence(t *testing.T) {
 			http.Error(w, err.Error(), 500)
 			return
 		}
-		fmt.Fprint(w, n)
+		testcases.WriteString(t, w, fmt.Sprint(n))
 	}))
 	defer probe.Close()
 	runRoomBrowser(t, db, "presence", token, second, probe.URL)

@@ -88,7 +88,7 @@ func TestBrowserPushDelivery(t *testing.T) {
 		}
 		select {
 		case b := <-captured:
-			w.Write(b)
+			testcases.WriteString(t, w, string(b))
 		default:
 			http.Error(w, "no delivery", 500)
 		}

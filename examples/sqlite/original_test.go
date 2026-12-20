@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -151,9 +150,9 @@ func TestOriginalFailures(t *testing.T) {
 				if mode != "ignored" {
 					w.WriteHeader(206)
 				}
-				io.WriteString(w, "secret")
+				testcases.WriteString(t, w, "secret")
 				if mode != "truncated" {
-					io.WriteString(w, "data")
+					testcases.WriteString(t, w, "data")
 				}
 			})
 			w := originalRequest(t.Context(), h, "GET", link, "bytes=0-9")
@@ -184,12 +183,12 @@ func TestOriginalInFlight(t *testing.T) {
 					return
 				}
 				defer close(stopped)
-				io.WriteString(w, "secret")
+				testcases.WriteString(t, w, "secret")
 				w.(http.Flusher).Flush()
 				close(started)
 				select {
 				case <-release:
-					io.WriteString(w, "data")
+					testcases.WriteString(t, w, "data")
 				case <-r.Context().Done():
 				}
 			})

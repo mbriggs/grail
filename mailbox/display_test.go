@@ -75,7 +75,7 @@ func ticketHTML(body []byte, ticket int64, ids []string) (string, error) {
 
 // The authenticated agent is fixed by the test server. Each resource
 // checks current assignment independently, including after a page load.
-func ticketDesk(db record.DB, agent int64) http.HandlerFunc {
+func ticketDesk(t *testing.T, db record.DB, agent int64) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		ticket, err := strconv.ParseInt(r.PathValue("ticket"), 10, 64)
@@ -115,7 +115,7 @@ func ticketDesk(db record.DB, agent int64) http.HandlerFunc {
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; base-uri 'none'; form-action 'none'")
-		fmt.Fprint(w, page)
+		testcases.WriteString(t, w, page)
 	}
 }
 
@@ -185,7 +185,7 @@ func TestBrowserTicketImages(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, ids := assignedTickets(t)
 	mux := http.NewServeMux()
-	desk := ticketDesk(db, 1)
+	desk := ticketDesk(t, db, 1)
 	mux.Handle("GET /tickets/{ticket}", desk)
 	mux.Handle("GET /tickets/{ticket}/images/{id}", desk)
 	mux.HandleFunc("POST /reassign", func(w http.ResponseWriter, r *http.Request) {

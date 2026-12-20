@@ -11,13 +11,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web"
 )
 
 func TestMaskedSessionToken(t *testing.T) {
 	h := web.FormProtection{SessionCookie: "session"}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
-			io.WriteString(w, web.Token(r))
+			testcases.WriteString(t, w, web.Token(r))
 			return
 		}
 		if r.Header.Get("Content-Type") == "application/json" {
@@ -104,7 +105,7 @@ func TestMaskedSessionToken(t *testing.T) {
 func TestDeleteForm(t *testing.T) {
 	h := web.Forms(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
-			io.WriteString(w, web.Token(r))
+			testcases.WriteString(t, w, web.Token(r))
 			return
 		}
 		if r.Method != "DELETE" || r.PostForm.Get("reason") != "done" {

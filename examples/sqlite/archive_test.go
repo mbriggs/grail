@@ -37,7 +37,7 @@ type archiveBucket struct {
 	cancel                            context.CancelFunc
 }
 
-func (b *archiveBucket) serve(w http.ResponseWriter, r *http.Request) {
+func (b *archiveBucket) serve(t *testing.T, w http.ResponseWriter, r *http.Request) {
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
 		return
@@ -52,11 +52,11 @@ func (b *archiveBucket) serve(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(404)
 			return
 		}
-		w.Write(b.object)
+		testcases.WriteString(t, w, string(b.object))
 	case r.Method == "POST" && q.Has("uploads"):
 		b.starts++
 		b.parts = make(map[int][]byte)
-		fmt.Fprintf(w, "<InitiateMultipartUploadResult><UploadId>%s</UploadId></InitiateMultipartUploadResult>", sessionID)
+		testcases.WriteString(t, w, fmt.Sprintf("<InitiateMultipartUploadResult><UploadId>%s</UploadId></InitiateMultipartUploadResult>", sessionID))
 	case r.Method == "PUT" && !q.Has("uploadId"):
 		b.puts++
 		if b.object != nil {
@@ -84,7 +84,7 @@ func (b *archiveBucket) serve(w http.ResponseWriter, r *http.Request) {
 			switch b.fault {
 			case "fail-part", "abort":
 				w.WriteHeader(400)
-				io.WriteString(w, "<Error><Code>InvalidPart</Code></Error>")
+				testcases.WriteString(t, w, "<Error><Code>InvalidPart</Code></Error>")
 				return
 			case "interrupted":
 				panic(http.ErrAbortHandler)
@@ -102,13 +102,13 @@ func (b *archiveBucket) serve(w http.ResponseWriter, r *http.Request) {
 		b.parts[n] = data
 		w.Header().Set("ETag", fmt.Sprintf(`"p%d"`, n))
 	case r.Method == "POST":
-		b.finish(w, r, data)
+		b.finish(t, w, r, data)
 	default:
 		w.WriteHeader(400)
 	}
 }
 
-func (b *archiveBucket) finish(w http.ResponseWriter, r *http.Request, data []byte) {
+func (b *archiveBucket) finish(t *testing.T, w http.ResponseWriter, r *http.Request, data []byte) {
 	b.completions++
 	var doc struct {
 		Parts []struct {
@@ -122,11 +122,11 @@ func (b *archiveBucket) finish(w http.ResponseWriter, r *http.Request, data []by
 	}
 	if b.fault == "fail-complete" {
 		w.WriteHeader(400)
-		io.WriteString(w, "<Error><Code>InvalidPart</Code></Error>")
+		testcases.WriteString(t, w, "<Error><Code>InvalidPart</Code></Error>")
 		return
 	}
 	if b.fault == "embedded" {
-		io.WriteString(w, "  <Error><Code>InternalError</Code></Error>")
+		testcases.WriteString(t, w, "  <Error><Code>InternalError</Code></Error>")
 		return
 	}
 	if b.object != nil && r.Header.Get("If-None-Match") == "*" {
@@ -148,12 +148,12 @@ func (b *archiveBucket) finish(w http.ResponseWriter, r *http.Request, data []by
 	if b.fault == "lost" {
 		panic(http.ErrAbortHandler)
 	}
-	io.WriteString(w, `<CompleteMultipartUploadResult><ETag>"done"</ETag></CompleteMultipartUploadResult>`)
+	testcases.WriteString(t, w, `<CompleteMultipartUploadResult><ETag>"done"</ETag></CompleteMultipartUploadResult>`)
 }
 
 func archiveServer(t *testing.T, b *archiveBucket) Archives {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(b.serve))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.serve(t, w, r) }))
 	t.Cleanup(srv.Close)
 	return Archives{Transport: srv.Client().Transport, Bucket: srv.URL + "/shop"}
 }
@@ -292,7 +292,7 @@ func TestRailsArchive(t *testing.T) {
 			w.WriteHeader(404)
 			return
 		}
-		b.serve(w, r)
+		b.serve(t, w, r)
 	}))
 	defer server.Close()
 	script, err := filepath.Abs("testdata/archive.rb")

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"mime"
 	"mime/multipart"
 	"net/http/httptest"
@@ -21,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
@@ -213,7 +215,7 @@ func TestTicketBoundaries(t *testing.T) {
 			if err != nil || len(parts) != 2 || len(parts[1].Data) != n-1 {
 				t.Fatalf("at limit: %d %v", len(parts), err)
 			}
-		} else if err != ErrBounce || len(parts) != 1 {
+		} else if !errtree.Exact(err, ErrBounce) || len(parts) != 1 {
 			t.Fatalf("over limit: %d %v", len(parts), err)
 		}
 	}
@@ -223,7 +225,7 @@ func TestTicketBoundaries(t *testing.T) {
 	first := bytes.LastIndex(raw, []byte("\r\n\r\n")) + 4
 	for cut := first; cut < len(raw)-2; cut++ {
 		parts, err := readTicket(raw[:cut])
-		if err != ErrBounce || len(parts) < 3 {
+		if !errtree.Exact(err, ErrBounce) || len(parts) < 3 {
 			t.Fatalf("cut %d: %d staged, %v", cut, len(parts), err)
 		}
 	}
@@ -234,7 +236,7 @@ func TestTicketBoundaries(t *testing.T) {
 		"Content-Type: multipart/alternative; boundary=missing",
 		"Content-Type: text/plain\r\nContent-Type: text/html",
 	} {
-		if _, err := readTicket([]byte(h + "\r\n\r\n!")); err != ErrBounce {
+		if _, err := readTicket([]byte(h + "\r\n\r\n!")); !errtree.Exact(err, ErrBounce) {
 			t.Errorf("%q: %v", h, err)
 		}
 	}
@@ -347,14 +349,14 @@ func TestRailsTicketParts(t *testing.T) {
 			want = append(want, parts)
 		}
 	}
-	fixture, err := os.ReadFile(root + "/actionmailbox/test/fixtures/files/invalid_utf.eml")
+	fixture, err := fs.ReadFile(os.DirFS(root), "actionmailbox/test/fixtures/files/invalid_utf.eml")
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Rails' relay fixture omits the inner closing boundary. Retain our
 	// strict bounce, then compare the same text with complete framing.
-	if _, err := readTicket(fixture); err != ErrBounce {
-		t.Fatal("missing boundary", err)
+	if _, bounceErr := readTicket(fixture); !errtree.Exact(bounceErr, ErrBounce) {
+		t.Fatal("missing boundary", bounceErr)
 	}
 
 	last := bytes.LastIndex(fixture, []byte("------=_NextPart_000"))
@@ -448,7 +450,7 @@ func TestTicketCharset(t *testing.T) {
 	for _, tc := range append(cases, ticketCharsets...) {
 		parts, err := readTicket(ticketText(tc.header, tc.encoding, tc.body))
 		if tc.want == "" {
-			if err != ErrBounce || len(parts) != 0 {
+			if !errtree.Exact(err, ErrBounce) || len(parts) != 0 {
 				t.Errorf("accepted %s body (%d bytes)", tc.header, len(tc.body))
 			}
 		} else if err != nil || len(parts) != 1 || string(parts[0].Data) != tc.want {
@@ -480,7 +482,7 @@ func TestTicketImages(t *testing.T) {
 		req := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 		req.SetPathValue("ticket", fmt.Sprint(ticket))
 		w := httptest.NewRecorder()
-		ticketDesk(db, int64(i+1))(w, req)
+		ticketDesk(t, db, int64(i+1))(w, req)
 		want := fmt.Sprintf(`<!doctype html><meta charset=utf-8><main>Tea &amp; 茶 &lt;img src=/track&gt;<br><img src="/tickets/%d/images/photo@shop.test" alt=""></main>`, ticket)
 		if w.Code != 200 || w.Body.String() != want {
 			t.Fatalf("ticket page %d: %s", w.Code, w.Body.String())

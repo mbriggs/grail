@@ -25,7 +25,7 @@ import (
 func TestMultipartForms(t *testing.T) {
 	handler := web.FormsWithLimit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
-			w.Write([]byte(web.Token(r)))
+			testcases.WriteString(t, w, web.Token(r))
 			return
 		}
 		if r.Method != "PATCH" || r.PostForm.Get("name") != "Tea" || r.MultipartForm == nil || len(r.MultipartForm.File["photo"]) != 1 {
@@ -187,7 +187,7 @@ func TestUploadSlots(t *testing.T) {
 	var calls atomic.Int32
 	handler := web.FormProtection{MaxUploads: 2}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
-			w.Write([]byte(web.Token(r)))
+			testcases.WriteString(t, w, web.Token(r))
 			return
 		}
 		calls.Add(1)
@@ -393,7 +393,7 @@ func TestReadUpload(t *testing.T) {
 func TestMultipartLimit(t *testing.T) {
 	h := web.FormProtection{MaxBytes: 128, MaxMultipartBytes: 2048}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
-			w.Write([]byte(web.Token(r)))
+			testcases.WriteString(t, w, web.Token(r))
 			return
 		}
 		w.WriteHeader(204)
@@ -673,7 +673,7 @@ func TestStreamLimits(t *testing.T) {
 	limits := map[string]int64{"POST /shops/{id}/imports": 12, "POST /shops/demo/imports": 6, "POST /files/": 12}
 	app := web.FormProtection{MaxBytes: 4, StreamLimits: limits}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == "GET" {
-			w.Write([]byte(web.Token(r)))
+			testcases.WriteString(t, w, web.Token(r))
 			return
 		}
 		if r.Pattern != "" || r.PathValue("id") != "" {

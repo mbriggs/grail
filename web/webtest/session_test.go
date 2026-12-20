@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -19,9 +20,9 @@ func TestSessions(t *testing.T) {
 			t.Fatal("wrong origin or query")
 		}
 		if r.Method == "GET" {
-			fmt.Fprintf(w, `<script>var decoy='name="authenticity_token" value="bad"'</script>
+			testcases.WriteString(t, w, fmt.Sprintf(`<script>var decoy='name="authenticity_token" value="bad"'</script>
    <form><input value="ignored" name="authenticity_token"><input value='%[1]s' name=authenticity_token TYPE=HIDDEN></form>
-   <form><input type=hidden name=authenticity_token value='%[1]s'></form>`, web.Token(r))
+   <form><input type=hidden name=authenticity_token value='%[1]s'></form>`, web.Token(r)))
 			return
 		}
 		if r.Method != "PATCH" || !slices.Equal(r.PostForm["active"], []string{"0", "1"}) {
@@ -90,7 +91,7 @@ func TestCookieScope(t *testing.T) {
 			return
 		}
 		for _, c := range r.Cookies() {
-			fmt.Fprint(w, c.Value)
+			testcases.WriteString(t, w, c.Value)
 		}
 	})
 	for _, scheme := range []string{"http", "https"} {

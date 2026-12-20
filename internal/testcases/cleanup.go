@@ -37,3 +37,16 @@ func Rollback(t testing.TB, tx *sql.Tx) {
 		t.Errorf("rollback: %v", err)
 	}
 }
+
+// WriteString reports a partial fixture response, including failures on
+// an HTTP handler goroutine where calling Fatal would stop the wrong goroutine.
+func WriteString(t testing.TB, dst io.Writer, body string) {
+	t.Helper()
+	n, err := io.WriteString(dst, body)
+	if err == nil && n != len(body) {
+		err = io.ErrShortWrite
+	}
+	if err != nil {
+		t.Errorf("write %T (%d/%d bytes): %v", dst, n, len(body), err)
+	}
+}
