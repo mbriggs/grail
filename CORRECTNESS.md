@@ -300,10 +300,11 @@ configured checkout with a broken runtime cannot excuse a skip.
 pull requests that change more than Markdown, nightly and on manual dispatch. It runs all packages with the race
 detector and rejects skipped tests and skipped packages. Go also emits a
 package skip for directories with no test files. The checker distinguishes
-these by Go's `[no test files]` diagnostic. The runner requires
-[minimum counts](tools/testlog/reference.go) of distinct passing tests
-that reported each live dependency. Repeated lookups, nested checks and
-repeat runs cannot inflate a count. Counts alone can hide a deleted test.
+these by Go's `[no test files]` diagnostic. The [live comparison inventory](tools/testlog/references.txt)
+names every test and each dependency it must exercise. The runner rejects
+missing and unlisted comparisons. A dependency used in several subtests
+counts once per passing top-level test per run. The inventory test checks
+names against the Go sources and enforces [independent minimum counts](tools/testlog/reference.go).
 The external run also requires each named target in the [Campfire
 comparison list](tools/testlog/testdata/campfire-reference.txt) to pass on
 every run. Without Playwright it excludes only the browser targets.
@@ -323,10 +324,8 @@ The [Campfire media test](examples/campfire/web/testdata/media.mjs) also needs
 `ffmpeg` with libx264 and `ffprobe` on PATH.
 The [gallery form](examples/sqlite/testdata/gallery_form.mjs) uses Trix from
 that directory's sibling package. Without `GRAIL_PLAYWRIGHT`, the command excludes
-`TestBrowser*` and `TestLiveBrowsers`. The Rails minimum then excludes only the
-[comparisons using both dependencies](tools/testlog/reference.go).
-With a browser, the runner also requires each of those tests by name
-and checks that each exercised both dependencies. [TestNewApp](cmd/grail/new_test.go)
+`TestBrowser*` and `TestLiveBrowsers`. With Playwright, each test that uses both
+Rails and a browser must report both dependencies. [TestNewApp](cmd/grail/new_test.go)
 also runs a browser subtest inside each generated shop when Playwright
 is configured, checks its pass line and rejects skips in both the initial
 and edited shop's child test output.

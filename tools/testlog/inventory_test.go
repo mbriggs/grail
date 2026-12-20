@@ -33,7 +33,7 @@ func TestVerificationInventory(t *testing.T) {
 		required[localName(key)] = true
 	}
 	checkCampfireCutover(t, "campfire.txt", 68, required)
-	references := make(map[string]bool)
+	declared := make(map[string]bool)
 
 	for _, pkg := range standard.list(t) {
 		checkExampleImports(t, pkg)
@@ -48,10 +48,35 @@ func TestVerificationInventory(t *testing.T) {
 			t.Errorf("%s has tests but no required regression", pkg.ImportPath)
 		}
 		for _, file := range files {
-			checkHistories(t, req, pkg.ImportPath, filepath.Join(pkg.Dir, file), references)
+			checkHistories(t, req, pkg.ImportPath, filepath.Join(pkg.Dir, file), declared)
 		}
 	}
-	checkCampfireCutover(t, "campfire-reference.txt", 137, references)
+	checkCampfireCutover(t, "campfire-reference.txt", 137, declared)
+	checkReferenceInventory(t, declared)
+}
+
+func checkReferenceInventory(t *testing.T, tests map[string]bool) {
+	t.Helper()
+	counts := make(map[string]int)
+	var last string
+	for line := range strings.Lines(references) {
+		fields := strings.Fields(line)
+		if len(fields) < 2 || !tests[fields[0]] || fields[0] <= last {
+			t.Fatalf("references.txt needs sorted unique package.Test names and dependencies, got %q", line)
+		}
+		last = fields[0]
+		for i, name := range fields[1:] {
+			if referenceMinimum[name] == 0 || i > 0 && name <= fields[i] {
+				t.Fatalf("references.txt: invalid or unsorted dependencies for %s: %v", last, fields[1:])
+			}
+			counts[name]++
+		}
+	}
+	for name, minTests := range referenceMinimum {
+		if counts[name] < minTests {
+			t.Errorf("references.txt lists %d tests for %s, want at least %d", counts[name], name, minTests)
+		}
+	}
 }
 
 func localName(key testKey) string {
@@ -66,12 +91,9 @@ func campfireFixture(name string) bool {
 // 516acf76. Only the first column names a historical test.
 func checkCampfireCutover(t *testing.T, file string, cases int, tests map[string]bool) {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("testdata", file))
-	if err != nil {
-		t.Fatal(err)
-	}
+	data := readContract(t, filepath.Join("testdata", file))
 	seen := make(map[string]bool)
-	for i, line := range strings.Split(string(data), "\n") {
+	for i, line := range strings.Split(data, "\n") {
 		names := strings.Fields(line)
 		if len(names) == 0 || names[0] == "#" {
 			continue
@@ -94,7 +116,7 @@ func checkCampfireCutover(t *testing.T, file string, cases int, tests map[string
 	}
 }
 
-func checkHistories(t *testing.T, req requirements, pkg, path string, references map[string]bool) {
+func checkHistories(t *testing.T, req requirements, pkg, path string, declared map[string]bool) {
 	t.Helper()
 	file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.SkipObjectResolution)
 	if err != nil {
@@ -107,7 +129,7 @@ func checkHistories(t *testing.T, req requirements, pkg, path string, references
 		}
 		key := testKey{pkg, fn.Name.Name}
 		if fn.Recv == nil && key.Test != "TestMain" {
-			references[localName(key)] = true
+			declared[localName(key)] = true
 		}
 		if req.required[key] {
 			continue

@@ -35,36 +35,44 @@ func browserTest(name string) bool {
 	return strings.HasPrefix(name, "TestBrowser") || strings.HasPrefix(name, "TestLiveBrowsers")
 }
 
-// Count passing top-level tests that actually used each reference. One
-// comparison can need multiple dependencies or consult one several times.
+// Each line names a passing top-level test and every live dependency it
+// must exercise, including comparisons reported from its subtests.
+//
+//go:embed references.txt
+var references string
+
+// Keep the reviewed floors independent of edits to the inventory. Only
+// these dependencies may excuse skips when absent outside external runs.
 var referenceMinimum = map[string]int{
 	"GRAIL_ACTIVE_SUPPORT_LIB": 12,
-	"GRAIL_RAILS_ROOT":         152,
+	"GRAIL_RAILS_ROOT":         158,
 	"GRAIL_SOLID_CABLE_ROOT":   1,
 	"GRAIL_SOLID_CACHE_ROOT":   3,
 	"GRAIL_SOLID_QUEUE_ROOT":   8,
 	"GRAIL_PLAYWRIGHT":         72,
 }
 
-// These browser tests also use the Rails checkout. Excluding browser
-// tests must leave the full set of standalone Rails checks required.
-var railsBrowsers = []testKey{
-	{"github.com/mbriggs/grail/actioncable", "TestBrowserCableOrigins"},
-	{"github.com/mbriggs/grail/actioncable", "TestBrowserStreamRevocation"},
-	{"github.com/mbriggs/grail/examples/campfire/web", "TestBrowserRoomResubscription"},
-	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserDirectPhoto"},
-	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserGalleryForm"},
-	{"github.com/mbriggs/grail/examples/sqlite", "TestBrowserGalleryUpload"},
-}
-
-func referenceCounts(browser bool) map[string]int {
-	counts := maps.Clone(referenceMinimum)
-	if browser {
-		counts["GRAIL_RAILS_ROOT"] += len(railsBrowsers)
-	} else {
-		delete(counts, "GRAIL_PLAYWRIGHT")
+func (req *requirements) requireReferences(browser bool) {
+	req.references = make(map[referenceUse]bool)
+	for line := range strings.Lines(references) {
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		pkg, name, _ := strings.Cut(fields[0], ".")
+		if !browser && browserTest(name) {
+			continue
+		}
+		key := testKey{"github.com/mbriggs/grail/" + pkg, name}
+		for _, variable := range fields[1:] {
+			// TestNewApp always runs, with browser subtests when configured.
+			if !browser && variable == "GRAIL_PLAYWRIGHT" {
+				continue
+			}
+			req.required[key] = true
+			req.references[referenceUse{key, variable}] = true
+		}
 	}
-	return counts
 }
 
 type referenceUse struct {
@@ -89,34 +97,34 @@ func (c *checker) attribute(e testEvent) {
 }
 
 func (c *checker) checkReferences() error {
+	if c.req.references == nil {
+		return nil
+	}
 	counts := map[string]int{}
-	for use, n := range c.comparisons {
-		if n == c.req.repeat {
-			counts[use.variable]++
-		}
-	}
-	failed := false
-	if c.req.references["GRAIL_PLAYWRIGHT"] > 0 && c.req.references["GRAIL_RAILS_ROOT"] > 0 {
-		for _, test := range railsBrowsers {
-			for _, name := range []string{"GRAIL_PLAYWRIGHT", "GRAIL_RAILS_ROOT"} {
-				if c.comparisons[referenceUse{test, name}] != c.req.repeat {
-					fmt.Fprintf(c.out, "testlog: %s.%s missing %s comparison\n", test.Package, test.Test, name)
-					failed = true
-				}
-			}
-		}
-	}
-	for _, name := range slices.Sorted(maps.Keys(c.req.references)) {
-		want := c.req.references[name]
-		if counts[name] < want {
-			fmt.Fprintf(c.out, "testlog: %s exercised by %d tests, expected at least %d per run\n", name, counts[name], want)
-			failed = true
+	var failures []string
+	for use := range c.req.references {
+		if n := c.comparisons[use]; n != c.req.repeat {
+			failures = append(failures, fmt.Sprintf("%s.%s exercised %s %d times, expected %d",
+				use.Package, use.Test, use.variable, n, c.req.repeat))
 			continue
 		}
-		fmt.Fprintf(c.out, "%s exercised by %d tests per run\n", name, counts[name])
+		counts[use.variable]++
 	}
-	if failed {
-		return fmt.Errorf("testlog: missing live comparisons")
+	for use := range c.comparisons {
+		if !c.req.references[use] {
+			failures = append(failures, fmt.Sprintf("%s.%s exercised %s but is missing from references.txt",
+				use.Package, use.Test, use.variable))
+		}
+	}
+	slices.Sort(failures)
+	for _, failure := range failures {
+		c.report("testlog: %s\n", failure)
+	}
+	for _, name := range slices.Sorted(maps.Keys(counts)) {
+		c.report("%s exercised by %d tests per run\n", name, counts[name])
+	}
+	if len(failures) > 0 {
+		return fmt.Errorf("testlog: missing live comparisons or stale reference inventory")
 	}
 	return nil
 }

@@ -14,9 +14,9 @@ import (
 
 type requirements struct {
 	required   map[testKey]bool
+	references map[referenceUse]bool
 	repeat     int
 	noSkips    bool
-	references map[string]int
 }
 
 type testKey struct{ Package, Test string }
@@ -28,8 +28,8 @@ type testEvent struct {
 
 type checker struct {
 	out         io.Writer
+	writeErr    error
 	getenv      func(string) string
-	req         requirements
 	noFiles     map[string]bool
 	missing     map[testKey]string
 	live        map[testKey]map[string]bool
@@ -39,6 +39,7 @@ type checker struct {
 	running    map[testKey]bool
 	seeds      map[string]string
 	seen       map[testKey]int
+	req        requirements
 	passed     int
 	failed     int
 	unexpected int
@@ -68,7 +69,7 @@ func run(args []string, in io.Reader, out, diagnostics io.Writer) int {
 	}
 	if fuzz {
 		if err := listFuzz(in, out); err != nil {
-			fmt.Fprintln(diagnostics, err)
+			_, _ = fmt.Fprintln(diagnostics, err)
 			return 1
 		}
 		return 0
@@ -76,20 +77,17 @@ func run(args []string, in io.Reader, out, diagnostics io.Writer) int {
 
 	req, err := parseRequirements(requireFlag, repeat)
 	if err != nil {
-		fmt.Fprintln(diagnostics, err)
+		_, _ = fmt.Fprintln(diagnostics, err)
 		return 2
 	}
 	req.noSkips = noSkips || external
 	if external {
 		browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
-		req.references = referenceCounts(browser)
+		req.requireReferences(browser)
 		req.requireCampfire(browser)
-		if browser {
-			req.required[testKey{"github.com/mbriggs/grail/examples/guides/web", "TestBrowserTutorial"}] = true
-		}
 	}
 	if err := checkWith(in, diagnostics, os.Getenv, req); err != nil {
-		fmt.Fprintln(diagnostics, err)
+		_, _ = fmt.Fprintln(diagnostics, err)
 		return 1
 	}
 	return 0
@@ -156,7 +154,13 @@ func checkWith(in io.Reader, out io.Writer, getenv func(string) string, req requ
 	if err := c.checkReferences(); err != nil {
 		return err
 	}
-	return verifyRequirements(out, req, c.seen)
+	return c.verifyRequirements()
+}
+
+func (c *checker) report(format string, args ...any) {
+	if c.writeErr == nil {
+		_, c.writeErr = fmt.Fprintf(c.out, format, args...)
+	}
 }
 
 func (c *checker) handle(e testEvent) {
@@ -180,7 +184,7 @@ func (c *checker) handle(e testEvent) {
 	case "attr":
 		c.attribute(e)
 	case "build-output":
-		fmt.Fprint(c.out, e.Output)
+		c.report("%s", e.Output)
 	case "build-fail":
 		c.failed++
 	case "output":
@@ -214,7 +218,7 @@ func (c *checker) incomplete(key testKey) {
 	if key.Test != "" {
 		name += "." + key.Test
 	}
-	fmt.Fprintf(c.out, "INCOMPLETE %s\n", name)
+	c.report("INCOMPLETE %s\n", name)
 	c.handleFail(testEvent{testKey: key})
 }
 
@@ -239,16 +243,16 @@ func (c *checker) handlePackageOutput(pkg, output string) {
 		return
 	}
 	if seed := c.seeds[pkg]; seed != "" && (strings.HasPrefix(output, "ok ") || strings.HasPrefix(output, "FAIL\t")) {
-		fmt.Fprintf(c.out, "%s\tshuffle=%s\n", strings.TrimRight(output, "\r\n"), seed)
+		c.report("%s\tshuffle=%s\n", strings.TrimRight(output, "\r\n"), seed)
 		return
 	}
-	fmt.Fprint(c.out, output)
+	c.report("%s", output)
 }
 
 func (c *checker) handleSkip(e testEvent) {
 	if e.Test == "" {
 		if !c.noFiles[e.Package] {
-			fmt.Fprintf(c.out, "SKIP %s (package)\n", e.Package)
+			c.report("SKIP %s (package)\n", e.Package)
 			c.unexpected++
 		}
 		return
@@ -257,13 +261,13 @@ func (c *checker) handleSkip(e testEvent) {
 	delete(c.buffered, e.testKey)
 	name := c.missing[e.testKey]
 	if !c.req.noSkips && !c.req.required[e.root()] && referenceMinimum[name] > 0 && c.getenv(name) == "" {
-		fmt.Fprintf(c.out, "SKIP %s.%s missing %s\n", e.Package, e.Test, name)
+		c.report("SKIP %s.%s missing %s\n", e.Package, e.Test, name)
 		return
 	}
 	c.unexpected++
-	fmt.Fprintf(c.out, "UNEXPECTED SKIP %s.%s\n", e.Package, e.Test)
+	c.report("UNEXPECTED SKIP %s.%s\n", e.Package, e.Test)
 	for _, line := range lines {
-		fmt.Fprint(c.out, line)
+		c.report("%s", line)
 	}
 }
 
@@ -273,10 +277,10 @@ func (c *checker) handleFail(e testEvent) {
 		return
 	}
 	if seed := c.seeds[e.Package]; seed != "" {
-		fmt.Fprintf(c.out, "FAIL %s.%s (shuffle=%s)\n", e.Package, e.Test, seed)
+		c.report("FAIL %s.%s (shuffle=%s)\n", e.Package, e.Test, seed)
 	}
 	for _, line := range c.buffered[e.testKey] {
-		fmt.Fprint(c.out, line)
+		c.report("%s", line)
 	}
 	delete(c.buffered, e.testKey)
 }
@@ -286,20 +290,21 @@ func (k testKey) root() testKey {
 	return k
 }
 
-func verifyRequirements(out io.Writer, req requirements, seen map[testKey]int) error {
+func (c *checker) verifyRequirements() error {
+	req, seen := c.req, c.seen
 	if len(req.required) == 0 {
-		return nil
+		return c.writeErr
 	}
 	failed := false
 	for key := range req.required {
 		if seen[key] != req.repeat {
-			fmt.Fprintf(out, "%s.%s passed %d times, expected %d\n", key.Package, key.Test, seen[key], req.repeat)
+			c.report("%s.%s passed %d times, expected %d\n", key.Package, key.Test, seen[key], req.repeat)
 			failed = true
 		}
 	}
 	if failed {
 		return fmt.Errorf("testlog: required verification checks failed")
 	}
-	fmt.Fprintf(out, "%d required tests passed per run, %d run(s)\n", len(req.required), req.repeat)
-	return nil
+	c.report("%d required tests passed per run, %d run(s)\n", len(req.required), req.repeat)
+	return c.writeErr
 }

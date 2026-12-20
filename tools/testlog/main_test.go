@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"strings"
 	"testing"
 )
@@ -57,12 +58,17 @@ func TestReferenceCounts(t *testing.T) {
 {"Action":"pass","Package":"p"}
 `
 	other := strings.ReplaceAll(run, `"Package":"p"`, `"Package":"q"`)
-	req := requirements{repeat: 2, references: map[string]int{"GRAIL_RAILS_ROOT": 2}}
+	req := requirements{repeat: 2, references: map[referenceUse]bool{
+		{testKey{"p", "TestA"}, "GRAIL_RAILS_ROOT"}: true,
+		{testKey{"q", "TestA"}, "GRAIL_RAILS_ROOT"}: true,
+	}}
 	for _, tc := range []struct {
 		stream string
 		ok     bool
 	}{
 		{run + run + other + other, true},
+		{run + run + strings.ReplaceAll(other+other, "TestA", "TestB"), false},
+		{run + run + other + other + strings.ReplaceAll(other, "TestA", "TestB"), false},
 		{run + run, false},
 		{run + run + other, false},
 		{run + run + other + strings.ReplaceAll(other, "grail.reference", "unrelated"), false},
@@ -77,9 +83,9 @@ func TestReferenceCounts(t *testing.T) {
 }
 
 func TestRequirements(t *testing.T) {
-	req, err := parseRequirements("p.TestAlpha p.TestBeta", 1)
-	if err != nil {
-		t.Fatal(err)
+	req, parseErr := parseRequirements("p.TestAlpha p.TestBeta", 1)
+	if parseErr != nil {
+		t.Fatal(parseErr)
 	}
 	if _, err := parseRequirements("p.TestAlpha=0", 1); err == nil {
 		t.Fatal("accepted obsolete case count")
@@ -287,19 +293,28 @@ func TestCommandModes(t *testing.T) {
 	t.Setenv("GRAIL_PLAYWRIGHT", "")
 	const ok = `{"Action":"pass","Package":"p"}`
 	const targets = `{"Action":"output","Package":"p","Output":"FuzzA"}`
+	_, closed := io.Pipe()
+	if err := closed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if code := run(nil, strings.NewReader(`{"Action":"output","Package":"p","Output":"PASS output"}`+"\n"+ok), io.Discard, closed); code != 1 {
+		t.Fatalf("wrote to a closed diagnostic stream, exit status %d", code)
+	}
+	if code := run([]string{"-list-fuzz"}, strings.NewReader(targets), closed, io.Discard); code != 1 {
+		t.Fatalf("wrote to a closed target list, exit status %d", code)
+	}
 	for _, tc := range []struct {
-		args, input string
-		code        int
-		want        string
+		args, input, want string
+		code              int
 	}{
-		{"", ok, 0, ""},
-		{"-external", ok, 1, "missing live comparisons"},
-		{"-repeat 0", ok, 2, "positive"},
-		{"-require p.TestA", ok, 1, "p.TestA passed 0 times"},
-		{"-list-fuzz", targets, 0, "p\tFuzzA"},
-		{"-list-fuzz", "{", 1, "EOF"},
-		{"-list-fuzz -external", ok, 2, "Usage"},
-		{"-unknown", ok, 2, "flag provided"},
+		{"", ok, "", 0},
+		{"-external", ok, "missing live comparisons", 1},
+		{"-repeat 0", ok, "positive", 2},
+		{"-require p.TestA", ok, "p.TestA passed 0 times", 1},
+		{"-list-fuzz", targets, "p\tFuzzA", 0},
+		{"-list-fuzz", "{", "EOF", 1},
+		{"-list-fuzz -external", ok, "Usage", 2},
+		{"-unknown", ok, "flag provided", 2},
 	} {
 		var out, log bytes.Buffer
 		code := run(strings.Fields(tc.args), strings.NewReader(tc.input), &out, &log)
@@ -310,30 +325,40 @@ func TestCommandModes(t *testing.T) {
 }
 
 func checkBrowserReferences(t *testing.T) {
-	local, all := referenceCounts(false), referenceCounts(true)
-	if local["GRAIL_PLAYWRIGHT"] != 0 || all["GRAIL_PLAYWRIGHT"] == 0 || all["GRAIL_RAILS_ROOT"] != local["GRAIL_RAILS_ROOT"]+len(railsBrowsers) {
-		t.Fatal(local, all)
-	}
-	var log bytes.Buffer
-	req := requirements{repeat: 1, references: map[string]int{
-		"GRAIL_PLAYWRIGHT": len(railsBrowsers),
-		"GRAIL_RAILS_ROOT": len(railsBrowsers),
-	}}
-	c := checker{out: &log, req: req, comparisons: map[referenceUse]int{}}
-	for _, test := range railsBrowsers {
-		for name := range c.req.references {
-			c.comparisons[referenceUse{test, name}] = 1
+	for _, browser := range []bool{false, true} {
+		req := requirements{repeat: 1, required: make(map[testKey]bool)}
+		req.requireReferences(browser)
+		var log bytes.Buffer
+		c := checker{out: &log, req: req, comparisons: map[referenceUse]int{}}
+		for use := range req.references {
+			if !req.required[use.testKey] {
+				t.Fatal("untracked reference test", use)
+			}
+			if !browser && (browserTest(use.Test) || use.variable == "GRAIL_PLAYWRIGHT") {
+				t.Fatal("standalone run requires browser", use)
+			}
+			c.comparisons[use] = 1
 		}
-	}
-	if err := c.checkReferences(); err != nil {
-		t.Fatal(log.String())
-	}
-	for name := range c.req.references {
-		delete(c.comparisons, referenceUse{railsBrowsers[0], name})
-		c.comparisons[referenceUse{testKey{"other", "TestExtra"}, name}] = 1
-		if err := c.checkReferences(); err == nil {
-			t.Fatal("unrelated comparison masked missing", name)
+		if err := c.checkReferences(); err != nil {
+			t.Fatal(log.String())
 		}
-		c.comparisons[referenceUse{railsBrowsers[0], name}] = 1
+		for _, use := range []referenceUse{
+			{testKey{modulePrefix + "actioncable", "TestBrowserStreamRevocation"}, "GRAIL_PLAYWRIGHT"},
+			{testKey{modulePrefix + "actioncable", "TestBrowserStreamRevocation"}, "GRAIL_RAILS_ROOT"},
+			{testKey{modulePrefix + "cmd/grail", "TestNewApp"}, "GRAIL_PLAYWRIGHT"},
+			{testKey{modulePrefix + "examples/guides/web", "TestBrowserTutorial"}, "GRAIL_PLAYWRIGHT"},
+		} {
+			if req.references[use] != browser {
+				t.Fatalf("browser=%t, wrong requirement for %v", browser, use)
+			}
+			if browser {
+				log.Reset()
+				delete(c.comparisons, use)
+				if err := c.checkReferences(); err == nil || !strings.Contains(log.String(), use.Test+" exercised "+use.variable) {
+					t.Fatalf("lost dependency %v: %s", use, log.String())
+				}
+				c.comparisons[use] = 1
+			}
+		}
 	}
 }
