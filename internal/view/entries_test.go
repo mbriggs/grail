@@ -2,7 +2,6 @@ package view_test
 
 import (
 	"html/template"
-	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -134,30 +133,27 @@ func TestPinnedEntryTree(t *testing.T) {
 		t.Fatal(err)
 	}
 	entered, resume := make(chan struct{}), make(chan struct{})
-	response := httptest.NewRecorder()
-	done := make(chan error, 1)
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/edit?name=%3CA%3E", nil)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
 		s := set.Snapshot()
 		p := &products{snapshot: s, wait: func() { close(entered); <-resume }}
 		body, renderErr := rejection.Render(s, p, r.FormValue("name"))
-		if renderErr == nil {
-			_, renderErr = w.Write([]byte(body))
+		if renderErr != nil || body != "old [old old <b>&lt;A&gt;</b> old &lt;A&gt;]" {
+			t.Error(body, renderErr)
 		}
-		done <- renderErr
-	})
-	go handler.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), "GET", "/edit?name=%3CA%3E", nil))
+	}()
 	select {
 	case <-entered:
-	case doneErr := <-done:
-		t.Fatal("missed helper", doneErr)
+	case <-done:
+		t.Fatal("missed helper")
 	}
 	err = set.Reload(tree("new"))
 	close(resume)
+	<-done
 	if err != nil {
 		t.Fatal(err)
-	}
-	if doneErr := <-done; doneErr != nil || response.Body.String() != "old [old old <b>&lt;A&gt;</b> old &lt;A&gt;]" {
-		t.Fatal(response.Body, doneErr)
 	}
 	next := set.Snapshot()
 	got, err := rejection.Render(next, &products{snapshot: next, wait: func() {}}, "<A>")

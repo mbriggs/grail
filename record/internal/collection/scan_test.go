@@ -58,8 +58,8 @@ func TestScanSnapshots(t *testing.T) {
 
 func TestCompactUpdatePolicy(t *testing.T) {
 	type stock struct {
-		units   int64
 		updated time.Time
+		units   int64
 	}
 	ctx := t.Context()
 	def := sqlite.Definition[stock]{Name: "stock", Keys: []string{"id"}, Writable: []string{"units", "updated"},

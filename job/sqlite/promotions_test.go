@@ -22,11 +22,11 @@ func TestAutomaticPromotions(t *testing.T) {
 			var id int64
 			mustOK(t, db.QueryRowContext(t.Context(), "SELECT id FROM grail_jobs_pending WHERE admission='blocked'").Scan(&id))
 			var events []job.Event
-			ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) {
+			ctx := job.WithObserver(t.Context(), func(eventCtx context.Context, e job.Event) {
 				events = append(events, e)
 				if e.Kind == job.ReleaseBlocked {
 					var state string
-					if err := other.QueryRowContext(t.Context(), "SELECT admission FROM grail_jobs_pending WHERE id=?", e.JobID).Scan(&state); err != nil || state != "ready" {
+					if err := other.QueryRowContext(eventCtx, "SELECT admission FROM grail_jobs_pending WHERE id=?", e.JobID).Scan(&state); err != nil || state != "ready" {
 						t.Errorf("uncommitted release %s %v", state, err)
 					}
 				}
