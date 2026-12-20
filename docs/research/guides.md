@@ -35,7 +35,7 @@ public APIs from application code.
 | Active Record Basics, Migrations | Inspect generated fields, save a draft, lose an update and rehearse a rollback in `records` and `reviews`. SQL owns defaults and constraints. |
 | Active Model, Validations, Callbacks | `forms` puts validation on the input. `transactions` and `restocks` distinguish a callback from a job that must survive a crash. There is no implicit model callback chain. |
 | Associations, Querying, Composite Primary Keys | `reviews` preloads children. `queries` tests ambiguous results. `composite-keys` identifies one count. `review-report` uses SQL for a custom projection. |
-| PostgreSQL, Multiple Databases, Active Record Encryption | `migrations` and `postgres-restore` cover setup and recovery. The [generator reference](../../recordgen/README.md) covers type mappings. [Stockroom](../../examples/store/README.md#reading-from-a-standby) chooses the pool for each read. The [offline cutover](../../record/encrypted_cutover_test.go) supplies no transparent column encryption API. |
+| PostgreSQL, Multiple Databases, Active Record Encryption | `migrations` and `postgres-restore` cover setup and recovery. The [generator reference](../../recordgen/README.md) covers type mappings. `replicas` chooses the pool for a conflict reload. The [offline cutover](../../record/encrypted_cutover_test.go) supplies no transparent column encryption API. |
 | Routing, Action Controller overview and advanced topics, API apps | `routing` starts with the visible handlers. `nested-routes` combines lookup scope and format negotiation. `partial-updates` tests omitted and empty fields. The same server can serve HTML and JSON. |
 | Action View, Layouts and Rendering, View Helpers, Form Helpers | Break and repair a typed page in `templates`. Share the form, change its layout for a frame and preserve invalid input in `forms`. Formatting is ordinary Go. |
 | Assets, JavaScript, Hotwire | `assets` follows one stylesheet to its cache headers. `templates` and `stock-channel` show frames and live updates. The app chooses its JavaScript dependencies. |
@@ -189,8 +189,8 @@ The packing-list test could import `example.com/shop/db` on SQLite.
 The PostgreSQL equivalent failed to compile. Rails reads the application's
 migration paths. A Go server may ship as one executable. PostgreSQL now
 shares SQLite's generated `database.Migrations` and checkout check.
-The same test uses `testdb.Postgres(t, os.Getenv("GRAIL_APP_TEST_URL"),
-database.Migrations)` without a relative directory or extra URL setting.
+The [generated test helper](#private-databases) passes that source to
+`testdb.Postgres` without a relative directory or extra URL setting.
 
 Generated PostgreSQL boot replaces a ping and a separate
 `Runner.Check` connection with `migrate.CheckPostgres` on the existing
@@ -331,25 +331,25 @@ a framework source lookup. The warehouse guide separates application
 policy from shared job mechanics, following the Active Job guide and
 Solid Queue's recurring task implementation.
 
-TestBrowserTutorial passed at `38d2ac52` with a SQLite blog and
-PostgreSQL and SQLite shops and depots. At the earlier
+TestBrowserTutorial passed at `8ceca3d5` in 736 seconds with a SQLite
+blog and PostgreSQL and SQLite shops and depots. At the earlier
 [shared verification run](campfire.md#verification-across-revisions),
 all 21 measured Guides functions had coverage. The highest CRAP score
 was 14.7 against a ceiling of 15. Adding a cookie only on revalidation
 of `syntax.js` failed TestPublishedPages.
 
-With the composite key exercise, Chromium, WebKit and Firefox checked
-52 pages, including themes with scripts disabled. Chromium ran axe-core in light desktop and dark mobile
+At `bd15a1f3`, Chromium, WebKit and Firefox checked 53 pages, including
+themes with scripts disabled. Chromium ran axe-core in light desktop and dark mobile
 layouts. At 125% text size, a 761-pixel window exposed a navigation
 overflow. The regression checks the header bounds. At 360 pixels,
 allowing breaks after directory separators kept `products_controller.go`
 on one line. Removing the breaks split it in two. The reading check
 compares inline and fenced code with the original HTML. Chromium also
-copied all 214 blocks by keyboard.
+copied all 215 blocks by keyboard.
 
 Chromium's accessibility tree repeated 199 section titles because each
 heading contained a second label for its link. Like Rails Guides, Grail
-now links the title itself. All 233 article headings had the
+now links the title itself. All 237 article headings had the
 expected accessible name and fragment. Bookmarks work without JavaScript. Manual
 screen reader and hosted checks remain open.
 
@@ -441,6 +441,64 @@ binaries were 35,279,090 bytes. The HTTP and HTTPS tests caught a shared
 jar, lost original cookies and a changed origin. The guest exercise
 caught a signed-in reader and a request carrying the author’s form token.
 
+### Private databases
+
+Rails’ generated `test/test_helper.rb` loads application test support
+once. Campfire shares setup there too. In Grail, replacing
+`testdb.SQLite(t, database.Migrations)` with `testapp.Database(t)` in
+[a domain test](../../examples/guides/web/content/records.md) removes
+driver registration and two imports. The same code works on PostgreSQL.
+Use the private database when another connection must see a commit.
+The cheaper `requestDB` still rolls back PostgreSQL request tests.
+
+At `15983fff` the generator gained seven net Go lines and a 28-line
+template. Its test and fixture changes removed 26 net lines. The
+application owns one internal package. No public framework API changed.
+The walkthrough lost four fences and 42 lines of guide text.
+
+| Trial with three domain tests | Test lines / bytes | Added helper lines / bytes | Warm test build | Test binary growth |
+| --- | --- | --- | --- | --- |
+| SQLite | 160 / 3,930 → 154 / 3,714 | 17 / 393 | 4.97 → 5.45 s | 64 B |
+| PostgreSQL | 160 / 3,987 → 154 / 3,720 | 22 / 597 | 4.84 → 4.72 s | 16,576 B |
+
+Four alternating edits on Go 1.27.5 with two CPUs gave overlapping
+build times on a shared host. The table reports medians. PostgreSQL
+still needs `CREATEDB`. The SQLite password reset race now pays for
+a private database instead of using development data.
+
+Campfire repeated the same setup in 66 tests and a benchmark. Sharing
+it removed 36 lines across 41 files and added a 19-line helper and a
+20-line isolation test. Omitting the migration source failed on the
+missing accounts table. The schema repair test still migrates from
+scratch.
+
+Rails reconstructs a schema per parallel worker. At `bd15a1f3`,
+[SQLiteTemplate](../../testdb/testdb.go) runs migrations once per test
+process, checkpoints the WAL and keeps the file in memory. Every call
+opens a private copy. This shares the existing seeded fixture code.
+Use `testdb.SQLite` for time-dependent migrations or large databases.
+
+| SQLite setup, median | Migrate each time | Build template and open first copy | Open another copy |
+| --- | --- | --- | --- |
+| Two migrations | 2.04 ms, 52,734 B | 2.75 ms, 109,877 B | 0.70 ms, 12,072 B |
+| Shop, 22 migrations | 26.22 ms, 484,319 B | 26.32 ms, 705,663 B | 0.80 ms, 12,066 B |
+| Campfire, 62 migrations | 77.25 ms, 1,308,803 B | 83.35 ms, 1,730,956 B | 1.32 ms, 12,072 B |
+
+Five eight-operation runs included pool close. Campfire allocations
+fell from 24,614 per migration run to 187 per additional copy. The
+first copy took 24,848. Each template adds one checkpoint and avoids
+subsequent migration queries. Application statements are unchanged.
+The framework gained 21 Go lines and 74 test lines. Generated SQLite
+setup gained two lines and 39 bytes. Six alternating edits rebuilt
+the Campfire helper test in 0.772 s before and 0.763 s after. Its binary
+grew by 51,408 bytes. The server imports no test helper.
+
+The race tests exercise parallel copies, committed WAL data, cleanup
+after an interrupted seed and a fresh template after a schema change.
+Forcing a remigration on every call or bypassing the seed failed
+`TestSQLiteFixture`. Both engines passed the default and compact edit
+loops and the local module release rehearsal.
+
 ## Saving one record
 
 Rails’ Active Record Basics walks through creation, retrieval, updates
@@ -487,6 +545,29 @@ each pair with `Key` for `FindMany`. Both generated shops matched
 the counts and preserved the product’s listed stock. Switching the
 correction to south failed the test on both engines. This covers
 record access. The shop still uses single IDs in scaffold routes.
+
+A new reader added west in a fresh SQLite shop, corrected one count
+and checked the two other warehouses and a second product. The guide
+now points to one method among 24 generated matches. The reader saw
+the incorrect counts by name after editing the wrong warehouse, then
+restored the tests. All seven tests, regeneration check and lint passed.
+
+## Reading from a replica
+
+Rails’ Multiple Databases guide and `DatabaseSelectorTest` use the
+last write in the current session. With Rails `72fd525d9c` and two
+SQLite files, the author read East from the writer at zero and one
+second. At two and 30 seconds the resolver chose the stale copy and
+returned West. A separate session saw West throughout. Updating the
+old version raised `StaleObjectError`.
+
+Grail already lets the caller pass the writer to the conflict reload.
+The [parcel test](../../examples/guides/web/content/replicas.md) holds
+the copy one edit behind. Both generated shops detected a reload
+from the stale copy. A fresh SQLite reader saw West again, restored
+the writer and confirmed East. [Stockroom](../../examples/store/replica_test.go)
+pauses and resumes PostgreSQL replay. The [inventory printer](../../examples/sqlite/snapshot_test.go)
+uses a read-only SQLite backup.
 
 ## Application layout and routing
 
@@ -692,6 +773,12 @@ Inventory’s label test opts into replay. In the shop, replacing 09:00
 Toronto with 14:00 UTC missed Sunday’s opening by an hour.
 
 ## A channel with a fixed topic
+
+Solid Cable’s listener polls for committed messages. The shop sells
+from a separate command, so its web server must poll too. Campfire
+can also wake local listeners on commit. In the [desk exercise](../../examples/guides/web/content/live-stock.md),
+a rollback left the listener quiet and two sales took one refresh
+signal. Removing the hub from the writer’s context failed the check.
 
 Rails Campfire selects a room from subscriber input. Rails
 `Channel::Streams#stream_from` waits for a working subscription before
