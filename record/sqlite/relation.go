@@ -190,17 +190,14 @@ func scanRows(ctx context.Context, db DB, query Statement, scan func(*sql.Rows) 
 	}
 	defer rows.Close()
 	for rows.Next() {
-		if err := scan(rows); err != nil {
+		if err = scan(rows); err != nil {
 			return err
 		}
 	}
 	if err = rows.Err(); err != nil {
 		return err
 	}
-	if err := rows.Close(); err != nil {
-		return err
-	}
-	return nil
+	return rows.Close()
 }
 
 func (q Relation[T]) Count(ctx context.Context, db DB) (int64, error) {

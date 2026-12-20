@@ -21,8 +21,8 @@ import (
 type shipment struct {
 	Revision *shipment `db:"-"`
 	Note     *string
-	Number   int64 `db:"id"`
 	Label    string
+	Number   int64 `db:"id"`
 	Version  int64 `db:"lock_version"`
 }
 
@@ -51,28 +51,42 @@ const shipmentsDDL = `CREATE TABLE shipments(
 	extra TEXT, lock_version BIGINT NOT NULL DEFAULT 0
 )`
 
+func sqliteShipments(t testing.TB, setup string) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if closeErr := db.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	db.SetMaxOpenConns(1)
+	if _, err = db.ExecContext(t.Context(), setup); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
 func TestCompactTable(t *testing.T) {
 	t.Run("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t)
 		if _, err := db.Exec(t.Context(), shipmentsDDL); err != nil {
 			t.Fatal(err)
 		}
-		checkTable[record.DB, record.Execer](t, db, db, record.NewTable(shipments()), pgx.ErrNoRows)
+		table := record.NewTable(shipments())
+		checkTable[record.DB, record.Execer](t, db, db, table, pgx.ErrNoRows)
+		checkLocks(t, table.Collection, true)
 		view := shipments()
 		view.View = true
 		checkView(t, record.NewTable(view), record.DB(db), record.Execer(db))
 	})
 	t.Run("sqlite", func(t *testing.T) {
-		db, err := sql.Open("sqlite", ":memory:")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer db.Close()
-		db.SetMaxOpenConns(1)
-		if _, err := db.ExecContext(t.Context(), shipmentsDDL); err != nil {
-			t.Fatal(err)
-		}
-		checkTable[sqlite.DB, sqlite.Execer](t, db, db, sqlite.NewTable(shipments()), sql.ErrNoRows)
+		db := sqliteShipments(t, shipmentsDDL)
+		table := sqlite.NewTable(shipments())
+		checkTable[sqlite.DB, sqlite.Execer](t, db, db, table, sql.ErrNoRows)
+		checkLocks(t, table.Collection, false)
 		view := shipments()
 		view.View = true
 		checkView(t, sqlite.NewTable(view), sqlite.DB(db), sqlite.Execer(db))
@@ -100,34 +114,34 @@ func checkTable[D, E any](t *testing.T, db D, write E, table collection.Store[sh
 		t.Fatal(row, err)
 	}
 	loaded, err := table.Find(ctx, db, row.Number)
-	if err != nil || loaded.Revision == nil || *loaded.Note != "early" {
+	if err != nil || loaded.Revision == nil || loaded.Note == nil || *loaded.Note != "early" {
 		t.Fatal(loaded, err)
 	}
 	updated, err := table.Update(ctx, db, []any{row.Number, row.Version}, note.Null())
 	if err != nil || updated.Revision == nil || updated.Version != 1 || updated.Note != nil {
 		t.Fatal(updated, err)
 	}
-	if _, err := table.Update(ctx, db, []any{row.Number, row.Version}, label.Set("late")); !errors.Is(err, record.ErrStale) {
+	if _, err = table.Update(ctx, db, []any{row.Number, row.Version}, label.Set("late")); !errors.Is(err, record.ErrStale) {
 		t.Fatalf("stale update: %v", err)
 	}
-	if _, err := table.Destroy(ctx, db, row.Number, row.Version); !errors.Is(err, sqlite.ErrStale) {
+	if _, err = table.Destroy(ctx, db, row.Number, row.Version); !errors.Is(err, sqlite.ErrStale) {
 		t.Fatalf("stale delete: %v", err)
 	}
 	checkBulkRows(t, db, table)
 	q := table.Collection
 	checkFinders(t, db, q, missing)
 	checkBatchVisits(t, db, q)
-	checkLocks(t, q, missing == pgx.ErrNoRows)
-	if _, err := q.UpdateAll(ctx, write, label.Set("unsafe")); err == nil {
+	if _, err = q.UpdateAll(ctx, write, label.Set("unsafe")); err == nil {
 		t.Fatal("unfiltered update")
 	}
-	if _, err := q.DeleteAll(ctx, write); err == nil {
+	if _, err = q.DeleteAll(ctx, write); err == nil {
 		t.Fatal("unfiltered delete")
 	}
-	if n, err := q.Where(number.Gte(2)).UpdateAll(ctx, write, label.Set("sent")); err != nil || n != 2 {
+	n, err := q.Where(number.Gte(2)).UpdateAll(ctx, write, label.Set("sent"))
+	if err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
-	if n, err := q.Where(label.Eq("sent")).DeleteAll(ctx, write); err != nil || n != 2 {
+	if n, err = q.Where(label.Eq("sent")).DeleteAll(ctx, write); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
 	if _, err = table.Destroy(ctx, db, updated.Number, updated.Version); err != nil {
@@ -143,13 +157,13 @@ func checkBulkRows[D, E any](t *testing.T, db D, table collection.Store[shipment
 	ctx := t.Context()
 	opts := record.InsertOptions[shipment]{CreateFrom: table.Collection.Where(label.Eq("beans")).CreateWith(note.Set("box"))}
 	rows, err := table.InsertAll(ctx, db, []record.Row[shipment]{{number.Set(1)}, {number.Set(2)}, {number.Set(3)}}, opts)
-	if err != nil || len(rows) != 2 || rows[0].Revision == nil || rows[0].Label != "beans" || *rows[0].Note != "box" {
+	if err != nil || len(rows) != 2 || rows[0].Revision == nil || rows[0].Label != "beans" || rows[0].Note == nil || *rows[0].Note != "box" {
 		t.Fatal(rows, err)
 	}
 	in := []record.Row[shipment]{{number.Set(2), label.Set("fruit"), note.Set("bag")}}
 	opts2 := record.UpsertOptions[shipment]{UniqueBy: record.Targets[shipment]{number}, UpdateOnly: record.Targets[shipment]{label}}
 	rows, err = table.UpsertAll(ctx, db, in, opts2)
-	if err != nil || len(rows) != 1 || rows[0].Revision == nil || rows[0].Label != "fruit" || *rows[0].Note != "box" {
+	if err != nil || len(rows) != 1 || rows[0].Revision == nil || rows[0].Label != "fruit" || rows[0].Note == nil || *rows[0].Note != "box" {
 		t.Fatal(rows, err)
 	}
 	for _, keys := range []record.Targets[shipment]{{}, {nil}, {number, number}} {
@@ -230,9 +244,9 @@ func checkBatchVisits[D, E any](t *testing.T, db D, q collection.Collection[ship
 	}
 	ids = nil
 	err = q.InBatches(ctx, db, opts, func(page collection.Collection[shipment, D, E]) error {
-		s, err := page.Sole(ctx, db)
-		if err != nil {
-			return err
+		s, readErr := page.Sole(ctx, db)
+		if readErr != nil {
+			return readErr
 		}
 		ids = append(ids, s.Number)
 		return nil
@@ -272,14 +286,7 @@ func BenchmarkCollectionRead(b *testing.B) {
 		measureReads(b, record.DB(db), full.Order(number.Asc()).All, small.Order(number.Asc()).All)
 	})
 	b.Run("sqlite", func(b *testing.B) {
-		db, err := sql.Open("sqlite", ":memory:")
-		if err != nil {
-			b.Fatal(err)
-		}
-		defer db.Close()
-		if _, err := db.ExecContext(b.Context(), seed); err != nil {
-			b.Fatal(err)
-		}
+		db := sqliteShipments(b, seed)
 		full := sqlite.From("", d.Name, d.Columns, d.Dest).WithSnapshot(d.Snapshot)
 		small := sqlite.NewTable(d).Collection
 		measureReads(b, sqlite.DB(db), full.Order(number.Asc()).All, small.Order(number.Asc()).All)
@@ -288,9 +295,9 @@ func BenchmarkCollectionRead(b *testing.B) {
 
 func measureReads[D any](b *testing.B, db D, full, compact func(context.Context, D) ([]shipment, error)) {
 	for _, tc := range []struct {
-		name string
 		read func(context.Context, D) ([]shipment, error)
-	}{{"relation", full}, {"collection", compact}} {
+		name string
+	}{{full, "relation"}, {compact, "collection"}} {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {

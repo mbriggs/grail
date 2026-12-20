@@ -14,14 +14,14 @@ type Definition[T any] struct {
 	Schema, Name                  string
 	Columns, Keys, Writable       []string
 	Timestamps, UpdateOnly, Dates []string
-	Versioned, View               bool
 
-	Dest           func(*T) []any
-	Snapshot       func(*T)
-	BatchKeys      []batch.Key
-	Cursors        map[string]func(*T) any
-	Indexes        []core.UniqueIndex
-	BinaryEquality map[string]string
+	Dest            func(*T) []any
+	Snapshot        func(*T)
+	BatchKeys       []batch.Key
+	Cursors         map[string]func(*T) any
+	BinaryEquality  map[string]string
+	Indexes         []core.UniqueIndex
+	Versioned, View bool
 }
 
 func Batches(d Definition[any]) *batch.Schema[any] {
