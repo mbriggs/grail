@@ -28,6 +28,7 @@ func (s *sessionHandoff) QueryContext(ctx context.Context, query string, args ..
  UPDATE users SET name='After',role='administrator',status='active' WHERE id=1;
  COMMIT`)
 	if err != nil {
+		//nolint:sqlclosecheck // On success the caller owns rows. Close only on handoff failure.
 		return nil, errors.Join(err, rows.Close())
 	}
 	s.committed = true

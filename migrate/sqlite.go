@@ -49,6 +49,7 @@ func sqliteVersions(ctx context.Context, c *sql.Conn) (map[Version]bool, error) 
 	if exists, err := sqliteExists(ctx, c, "schema_migrations"); err != nil || !exists {
 		return map[Version]bool{}, err
 	}
+	//nolint:rowserrcheck // recordedVersions checks rows.Err after iteration.
 	rows, err := c.QueryContext(ctx, "SELECT version FROM main.schema_migrations")
 	if err != nil {
 		return nil, err

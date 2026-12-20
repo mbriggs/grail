@@ -5,6 +5,8 @@ linters:
     - staticcheck
     - ineffassign
     - depguard
+    - sqlclosecheck
+    - rowserrcheck
     - bodyclose
     - durationcheck
   settings:

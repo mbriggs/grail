@@ -238,7 +238,8 @@ func TestFailedSavepointCleanup(t *testing.T) {
 			rows, err := tx.QueryContext(ctx, "SELECT id FROM items")
 			check("query", err)
 			if rows != nil {
-				rows.Close()
+				defer func() { must(t, rows.Close()) }()
+				t.Errorf("unexpected rows after rollback failure: %v", rows.Err())
 			}
 			row := tx.QueryRowContext(ctx, "INSERT INTO items VALUES (3) RETURNING id")
 			check("row", row.Err())

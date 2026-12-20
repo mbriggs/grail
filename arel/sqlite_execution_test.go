@@ -339,6 +339,7 @@ func TestSQLiteMatchKeysAlias(t *testing.T) {
 		must(t, err)
 		rows, err := db.QueryContext(ctx, query, args...)
 		must(t, err)
+		defer func() { must(t, rows.Close()) }()
 		got := map[int]int{}
 		for rows.Next() {
 			var pos, key int

@@ -50,6 +50,7 @@ func (p SQLite) Read(ctx context.Context, topic string, after int64, limit int) 
 	if err := validateRead(topic, after, limit); err != nil {
 		return nil, err
 	}
+	//nolint:rowserrcheck // collect checks rows.Err after iteration.
 	rows, err := p.DB.QueryContext(ctx, `SELECT h.position,m.position,m.payload
  FROM (SELECT coalesce((SELECT position FROM grail_cable_topics WHERE topic=?1),0) AS position) h
  LEFT JOIN (SELECT position,payload FROM grail_cable_messages
@@ -197,6 +198,7 @@ func (p SQLite) readMany(ctx context.Context, cursors []cursor, limit int) ([]re
  FROM input i LEFT JOIN grail_cable_topics t ON t.topic=i.topic
  LEFT JOIN grail_cable_messages m ON m.topic=i.topic AND m.position>i.pos AND m.position<=i.last
  ORDER BY i.ord,m.position`)
+	//nolint:rowserrcheck // collectMany checks rows.Err after iteration.
 	rows, err := p.DB.QueryContext(ctx, sql.String(), args...)
 	if err != nil {
 		return nil, err
