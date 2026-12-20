@@ -9,7 +9,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -106,9 +105,6 @@ func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 }
 
 func (c *ProfilesController) rejected(edit accounts.ProfileEdit, err error) (web.Response, error) {
-	if !report.Single(err) {
-		return nil, err
-	}
 	switch {
 	case errors.Is(err, accounts.ErrUnauthorized):
 		return web.RedirectTo(c.SignInPath(), 302), nil

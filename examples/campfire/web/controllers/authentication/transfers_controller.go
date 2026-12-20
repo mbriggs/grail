@@ -2,11 +2,11 @@ package authentication
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -31,7 +31,7 @@ func (c *TransfersController) Show(context.Context) (web.Submission, error) {
 func (c *TransfersController) Update(ctx context.Context) (web.Response, error) {
 	r := c.Request
 	token, err := accounts.AcceptTransfer(ctx, c.DB, r.PathValue(tokenParam), controllers.SessionCookie.Token(r))
-	if report.IsOnly(err, accounts.ErrUnauthorized) {
+	if errors.Is(err, accounts.ErrUnauthorized) {
 		return web.Head(http.StatusBadRequest), nil
 	}
 	if err != nil {

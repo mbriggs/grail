@@ -9,7 +9,6 @@ import(
 
  domain "<%.Module%>/<%.Domain%>"
  "github.com/mbriggs/grail/cache"
- "github.com/mbriggs/grail/report"
  "github.com/mbriggs/grail/web"
 )
 
@@ -47,7 +46,7 @@ func Authentication(app ApplicationController)(web.Actions,*web.Actions,error){
 func requireAuthentication(c *ApplicationController, ctx context.Context)(web.Response,error){
  r:=c.Request
  id,err:=domain.Resume(ctx,c.DB,SessionCookie.Token(r))
- if report.IsOnly(err,domain.ErrUnauthorized){
+ if errors.Is(err,domain.ErrUnauthorized){
  return c.RedirectToLogin("/session/new","/session"),nil
  }
  if err!=nil{return nil,err}
@@ -81,7 +80,7 @@ func(c *SessionsController) Create(ctx context.Context)(web.Response,error){
  const rejection="Check your email address and password."
  if emailErr!=nil||passwordErr!=nil{return signInPage.Render(c,rejection,http.StatusBadRequest),nil}
  token,err:=domain.SignIn(ctx,c.DB,email,password,SessionCookie.Token(r))
- if report.IsOnly(err,domain.ErrUnauthorized){return signInPage.Render(c,rejection,http.StatusUnauthorized),nil}
+ if errors.Is(err,domain.ErrUnauthorized){return signInPage.Render(c,rejection,http.StatusUnauthorized),nil}
  if err!=nil{return nil,err}
  return c.Redirect(c.ReturnTo("/session")),SessionCookie.Set(c,c.Request,token)
 }

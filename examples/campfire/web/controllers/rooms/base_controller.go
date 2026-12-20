@@ -3,6 +3,7 @@ package rooms
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -10,7 +11,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -31,7 +31,7 @@ func (c *BaseController) destroyRoom(ctx context.Context, id int64, namespace st
 // A stale room link takes the reader home. Nested requests for messages
 // and files keep their own error responses.
 func (c *BaseController) roomResult(page web.Response, err error) (web.Response, error) {
-	if report.IsOnly(err, sql.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) {
 		return c.missingRoom()
 	}
 	return controllers.PermissionResult(page, err)

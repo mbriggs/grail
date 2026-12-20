@@ -3,6 +3,7 @@ package rooms
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"html/template"
 	"time"
 
@@ -10,7 +11,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
@@ -57,7 +57,7 @@ func (c *RoomsController) Welcome(ctx context.Context) (web.Response, error) {
 }
 
 func (c *RoomsController) openRoom(ctx context.Context, id int64, err error) (web.Response, error) {
-	if report.IsOnly(err, sql.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) {
 		c.Heading = "No rooms yet"
 		return emptyRooms.Run(c, ctx)
 	}

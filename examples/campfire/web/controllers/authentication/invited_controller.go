@@ -2,10 +2,10 @@ package authentication
 
 import (
 	"context"
+	"errors"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -24,7 +24,7 @@ func (c *InvitedController) requireGuest(ctx context.Context) (web.Response, err
 	if err == nil {
 		return web.RedirectTo("/", 302), nil
 	}
-	if report.IsOnly(err, accounts.ErrUnauthorized) {
+	if errors.Is(err, accounts.ErrUnauthorized) {
 		return nil, nil
 	}
 	return nil, err

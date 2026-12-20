@@ -2,12 +2,12 @@ package authentication
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
@@ -93,7 +93,7 @@ func (c *PasswordResetsController) edit(ctx context.Context, message string, sta
 }
 
 func (c *PasswordResetsController) linkFailure(err error) (web.Response, error) {
-	if report.IsOnly(err, signed.ErrInvalid) {
+	if errors.Is(err, signed.ErrInvalid) {
 		return c.reject("That link has expired. Ask for a new one.")
 	}
 	return nil, err
@@ -105,7 +105,7 @@ func (c *PasswordResetsController) Update(ctx context.Context) (web.Response, er
 		return c.edit(ctx, "Enter a password.", http.StatusUnprocessableEntity)
 	}
 	session, err := c.MailLinks.Reset(ctx, c.DB, c.Request.PathValue(tokenParam), password)
-	if report.IsOnly(err, accounts.ErrPassword) {
+	if errors.Is(err, accounts.ErrPassword) {
 		return c.edit(ctx, err.Error(), http.StatusUnprocessableEntity)
 	}
 	if err != nil {

@@ -1,10 +1,10 @@
 package authentication
 
 import (
+	"errors"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -44,10 +44,10 @@ func (c *RegistrationController) register(create func(accounts.Registration) (st
 		return response, err
 	}
 	token, err := create(input.Registration)
-	if report.IsOnly(err, accounts.ErrRegistered) {
+	if errors.Is(err, accounts.ErrRegistered) {
 		return web.RedirectTo(paths.SignInFor(input.Email), 302), nil
 	}
-	if report.IsOnly(err, accounts.ErrRegistration) {
+	if errors.Is(err, accounts.ErrRegistration) {
 		return c.RedirectAlert(c.FormPath(), err.Error())
 	}
 	if err != nil {

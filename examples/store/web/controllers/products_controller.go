@@ -2,6 +2,7 @@ package controllers
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -10,7 +11,6 @@ import (
 	"github.com/mbriggs/grail/examples/store/locale"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/params"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -170,7 +170,7 @@ func (c *ProductsController) save(ctx context.Context, id, version int64) (web.R
 		return nil, err
 	}
 	product, err := input.SaveIfCurrent(ctx, c.DB, id, version)
-	if report.IsOnly(err, inventory.ErrStale) {
+	if errors.Is(err, inventory.ErrStale) {
 		p.Form = form
 		c.Alert = c.Copy.Text("This product changed. Reload the latest version before saving.")
 		return c.editPage(&p, http.StatusConflict), nil
@@ -194,7 +194,7 @@ func (c *ProductsController) Destroy(ctx context.Context, id int64) (web.Respons
 		return web.RenderText("Invalid edit version.\n", http.StatusBadRequest), nil
 	}
 	product, err := inventory.Products.Destroy(ctx, c.DB, id, version)
-	if report.IsOnly(err, inventory.ErrStale) {
+	if errors.Is(err, inventory.ErrStale) {
 		return web.RenderText("This product changed. Reload before deleting.\n", http.StatusConflict), nil
 	}
 	if err != nil {

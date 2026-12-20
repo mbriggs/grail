@@ -2,12 +2,12 @@ package messages
 
 import (
 	"context"
+	"errors"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/params"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -55,7 +55,7 @@ func (c *BoostsController) Create(ctx context.Context) (web.Response, error) {
 		return web.Head(400), nil
 	}
 	_, err = c.target.Add(ctx, c.DB, input.Content, web.Renderer(c, helpers.AppendBoost))
-	if report.IsOnly(err, chat.ErrBoost) {
+	if errors.Is(err, chat.ErrBoost) {
 		return web.Head(422), nil
 	}
 	if err != nil {

@@ -2,12 +2,12 @@ package users
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/params"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -55,10 +55,10 @@ func (c *PushSubscriptionsController) Create(ctx context.Context) (web.Response,
 	}
 	sub.UserAgent = r.UserAgent()
 	err = sub.Register(ctx, c.DB, controllers.SessionCookie.Token(r), c.lookup)
-	if report.IsOnly(err, accounts.ErrUnauthorized) {
+	if errors.Is(err, accounts.ErrUnauthorized) {
 		return web.Head(401), nil
 	}
-	if report.IsOnly(err, accounts.ErrPushEndpoint) {
+	if errors.Is(err, accounts.ErrPushEndpoint) {
 		return web.Head(422), nil
 	}
 	return web.Head(http.StatusOK), err

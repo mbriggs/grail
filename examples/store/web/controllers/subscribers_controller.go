@@ -8,7 +8,6 @@ import (
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -36,20 +35,18 @@ func (c *SubscribersController) Create(ctx context.Context, id int64) (web.Respo
 	path := c.Paths.Show(id)
 	restocked := c.Redirect(path)
 	form, email := subscriptionForm(c.Paths, id, c.Request)
-	var invalid model.Errors[inventory.Subscriber]
-	if form.Valid(invalid) {
+	if form.OK() {
+		var invalid model.Errors[inventory.Subscriber]
 		err := inventory.Subscribe(ctx, c.DB, id, email)
 		switch {
 		case err == nil:
 			return c.notices.Redirect(c.Request, path, 0, "You’ll get an email when this product is back in stock."), nil
-		case !report.Single(err):
-			return nil, err
 		case errors.Is(err, inventory.ErrStale):
 			return restocked, nil
 		case !errors.As(err, &invalid):
 			return nil, err
 		}
-		form.Valid(invalid)
+		form.AddErrors(invalid)
 	}
 	product, err := inventory.Products.Find(ctx, c.DB, id)
 	if err != nil {

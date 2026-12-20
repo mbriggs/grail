@@ -47,36 +47,29 @@ and validated positions. See the [inventory example](../examples/sqlite/README.m
 
 ## Shared responses
 
-A handler can use a local interface to process any model's issues. This
+Use `model.Issues` to handle validation errors from any model. This
 example returns ordered issues with codes in JSON, or an escaped HTML
 summary. Use `web.Send` for the response and pass any remaining error to
-`web.Failure`. A joined rollback failure must reach the error reporter.
+`web.Failure`. A rollback failure must reach the error reporter.
+`model.Issues` also declines joined failures with multiple causes.
 
 ```go
 package input
 
 import (
     "encoding/json"
-    "errors"
     "fmt"
     "html"
-    "iter"
     "net/http"
     "slices"
 
     "github.com/mbriggs/grail/model"
-    "github.com/mbriggs/grail/report"
     "github.com/mbriggs/grail/web"
 )
 
-type validation interface {
-    error
-    All() iter.Seq[model.Issue]
-}
-
 func Invalid(r *http.Request, err error) (web.Response, error) {
-    var issues validation
-    if !report.Single(err) || !errors.As(err, &issues) {
+    issues, ok := model.Issues(err)
+    if !ok {
         return nil, err
     }
     return func(w http.ResponseWriter) error {
@@ -85,11 +78,11 @@ func Invalid(r *http.Request, err error) (web.Response, error) {
         case web.JSON:
             w.Header().Set("Content-Type", web.JSON)
             w.WriteHeader(422)
-            return json.NewEncoder(w).Encode(slices.Collect(issues.All()))
+            return json.NewEncoder(w).Encode(slices.Collect(issues))
         case web.HTML:
             w.Header().Set("Content-Type", "text/html; charset=utf-8")
             w.WriteHeader(422)
-            for issue := range issues.All() {
+            for issue := range issues {
                 if _, err := fmt.Fprintf(w, "<p>%s</p>", html.EscapeString(issue.String())); err != nil {
                     return err
                 }

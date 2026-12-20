@@ -2,12 +2,12 @@ package authentication
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -61,7 +61,7 @@ func (c *SessionsController) Create(ctx context.Context) (web.Response, error) {
 		return c.rejectLogin(ctx, http.StatusBadRequest, email)
 	}
 	token, err := accounts.SignIn(ctx, c.DB, email, password, controllers.SessionCookie.Token(r))
-	if report.IsOnly(err, accounts.ErrUnauthorized) {
+	if errors.Is(err, accounts.ErrUnauthorized) {
 		return c.rejectLogin(ctx, http.StatusUnauthorized, email)
 	}
 	if err != nil {

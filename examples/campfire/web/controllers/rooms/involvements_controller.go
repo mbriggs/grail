@@ -2,11 +2,11 @@ package rooms
 
 import (
 	"context"
+	"errors"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -34,7 +34,7 @@ func (c *InvolvementsController) Update(ctx context.Context) (web.Response, erro
 		return web.Head(400), nil
 	}
 	err = chat.ChangeInvolvement(ctx, c.DB, c.UserID, c.RoomID, mode)
-	if report.IsOnly(err, chat.ErrRoomInput) {
+	if errors.Is(err, chat.ErrRoomInput) {
 		return web.Head(422), nil
 	}
 	if err != nil {

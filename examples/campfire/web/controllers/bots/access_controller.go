@@ -14,7 +14,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/record/sqlite"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -101,13 +100,11 @@ func readText(r *http.Request) (string, web.Response) {
 }
 
 func failure(err error) (web.Response, error) {
-	if report.Single(err) {
-		switch {
-		case errors.Is(err, chat.ErrBody), errors.Is(err, chat.ErrBoost):
-			return web.Head(422), nil
-		case errors.Is(err, accounts.ErrUnauthorized), errors.Is(err, accounts.ErrForbidden):
-			return web.Head(403), nil
-		}
+	switch {
+	case errors.Is(err, chat.ErrBody), errors.Is(err, chat.ErrBoost):
+		return web.Head(422), nil
+	case errors.Is(err, accounts.ErrUnauthorized), errors.Is(err, accounts.ErrForbidden):
+		return web.Head(403), nil
 	}
 	return nil, err
 }

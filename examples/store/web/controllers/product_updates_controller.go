@@ -8,7 +8,6 @@ import (
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -48,9 +47,6 @@ func (c *ProductUpdatesController) Update(ctx context.Context, id int64) (web.Re
 	}
 	_, err = inventory.PatchProduct(ctx, c.DB, id, version, web.Edit(input, productFields))
 	if err != nil {
-		if !report.Single(err) {
-			return nil, err
-		}
 		var issues model.Errors[inventory.Product]
 		if errors.As(err, &issues) {
 			return patchFailure(format, 422, issues), nil

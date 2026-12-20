@@ -9,7 +9,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -144,7 +143,7 @@ func (c *RoomFormsController) Save(ctx context.Context) (web.Response, error) {
 		return web.Head(400), nil
 	}
 	room, err := change.Save(ctx, c.DB, c.UserID, c.roomID)
-	if report.IsOnly(err, chat.ErrRoomInput) {
+	if errors.Is(err, chat.ErrRoomInput) {
 		return c.rejected(ctx, change, err)
 	}
 	if err != nil {

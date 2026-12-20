@@ -3,6 +3,7 @@ package messages
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"html/template"
 	"mime/multipart"
 	"net/http"
@@ -12,7 +13,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
 	"github.com/mbriggs/grail/params"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -188,7 +188,7 @@ func (c *MessagesController) Create(ctx context.Context) (web.Response, error) {
 func (c *MessagesController) publish(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	draft.Host = c.Request.Host
 	payload, err := draft.Publish(ctx, c.DB, c.RoomID, c.UserID, web.Renderer(c, helpers.AppendPost))
-	if report.IsOnly(err, sql.ErrNoRows) {
+	if errors.Is(err, sql.ErrNoRows) {
 		return c.unavailable(), nil
 	}
 	return c.respond(payload, err, c.Redirect(paths.Room(c.RoomID)))
@@ -211,7 +211,7 @@ func (c *MessagesController) Update(ctx context.Context) (web.Response, error) {
 
 func (c *MessagesController) replace(ctx context.Context, draft chat.Draft) (web.Response, error) {
 	payload, err := c.ref.Update(ctx, c.DB, draft, web.Renderer(c, helpers.ReplacePost))
-	if c.format == web.HTML && report.IsOnly(err, chat.ErrBody) {
+	if c.format == web.HTML && errors.Is(err, chat.ErrBody) {
 		detail, err := c.editor(ctx)
 		if err != nil {
 			return controllers.PermissionResult(nil, err)
@@ -229,7 +229,7 @@ func (c *MessagesController) Destroy(ctx context.Context) (web.Response, error) 
 }
 
 func (c *MessagesController) respond(payload []byte, err error, html web.Response) (web.Response, error) {
-	if report.IsOnly(err, chat.ErrBody) {
+	if errors.Is(err, chat.ErrBody) {
 		return web.Head(422), nil
 	}
 	if err != nil || c.format == web.HTML {

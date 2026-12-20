@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io/fs"
 	"mime/multipart"
@@ -17,7 +18,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -102,7 +102,7 @@ func (c *ApplicationController) requireAuthentication(ctx context.Context) (web.
 		return web.Head(http.StatusForbidden), nil
 	}
 	viewer, err := accounts.CurrentViewer(ctx, c.DB, SessionCookie.Token(r))
-	if report.IsOnly(err, accounts.ErrUnauthorized) {
+	if errors.Is(err, accounts.ErrUnauthorized) {
 		return c.RedirectToLogin(c.SignInPath(), "/"), c.rememberDestination()
 	}
 	if err != nil {
