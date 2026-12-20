@@ -2,7 +2,7 @@
 
 Find the Go method that handles a URL, then move the product pages without editing their links one by one.
 
-## Read the route map {#map}
+## Read the product routes {#map}
 
 Open `web/routes.go` in the [shop](/guides/shop). Find the two lines that register products.
 

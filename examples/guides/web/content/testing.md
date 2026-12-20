@@ -2,7 +2,7 @@
 
 The warehouse has room for 500 mugs. Teach the shop to reject 501 and show that the failed edit leaves 500 on the shelf.
 
-## Exercise the handler {#handler}
+## Follow the form and its CSRF token {#handler}
 
 Start with the [shop](/guides/shop) and its [stock validation](/guides/forms). Run the generated request test from the shop directory. On PostgreSQL, [set up the test database](/guides/migrations#postgresql) first.
 
@@ -20,8 +20,10 @@ Look for `--- PASS: TestProducts`. Open `web/products_test.go` and follow the re
 When you have the form response, [webtest.Token(t, page)](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Token)
 reads the token without another request. If you only need the token,
 [client.GetToken("/products/new")](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Session.GetToken)
-opens the form and reads it in one call. Use the same client to submit
-the form so the cookie travels with the token.
+opens the form and reads it in one call. Grail checks the token against
+the client’s cookie to prevent cross-site request forgery (CSRF).
+Submit the form with the same client. If you send one client’s token
+with another client’s cookie, the request fails with 403.
 
 Once you add [authentication](/guides/authentication), the generated test signs in before it opens the form. In your own `web_test` tests, call `signInForTest(t, db, client)` to start with a signed-in user. The helper creates a session in the test database and calls [SetSession](https://pkg.go.dev/github.com/mbriggs/grail/web/webtest#Session.SetSession) to set the client’s cookie. Open the form **after** signing in so its token belongs to the new session.
 

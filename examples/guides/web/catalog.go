@@ -2,8 +2,10 @@ package web
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"html/template"
+	"io"
 	"io/fs"
 	"maps"
 	"slices"
@@ -14,11 +16,13 @@ import (
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/text"
+	"golang.org/x/net/html"
 )
 
 type link struct{ Title, URL string }
 type result struct {
 	Title, URL, Text string
+	Packages         []string `json:",omitempty"`
 }
 
 type document struct {
@@ -107,7 +111,6 @@ func readGuide(raw []byte) (document, error) {
 	}
 	root := md.Parser().Parse(text.NewReader(src))
 	seen := map[string]bool{}
-	start := 0
 	for n := root.FirstChild(); n != nil; n = n.NextSibling() {
 		h, ok := n.(*ast.Heading)
 		if !ok {
@@ -122,24 +125,51 @@ func readGuide(raw []byte) (document, error) {
 		}
 		seen[heading.URL] = true
 		if h.Level == 2 {
-			if last := len(doc.Headings) - 1; last >= 0 {
-				doc.Headings[last].Text = string(src[start:h.Lines().At(0).Start])
-			}
-			start = h.Lines().At(0).Stop
 			doc.Headings = append(doc.Headings, heading)
 		}
 	}
 	if len(doc.Headings) == 0 {
 		return doc, fmt.Errorf("expected a section heading")
 	}
-	doc.Headings[len(doc.Headings)-1].Text = string(src[start:])
 	var buf bytes.Buffer
 	if err := md.Renderer().Render(&buf, src, root); err != nil {
+		return doc, err
+	}
+	if err := indexText(buf.Bytes(), doc.Headings); err != nil {
 		return doc, err
 	}
 	// #nosec G203 -- Goldmark renders repository Markdown with raw HTML disabled.
 	doc.HTML = template.HTML(buf.String())
 	return doc, nil
+}
+
+// Index the words and code a reader sees. Link destinations, Markdown
+// delimiters and heading IDs would otherwise match unrelated searches.
+func indexText(page []byte, headings []result) error {
+	tokens := html.NewTokenizer(bytes.NewReader(page))
+	sections := make([][]byte, 0, len(headings))
+	for kind := tokens.Next(); kind != html.ErrorToken; kind = tokens.Next() {
+		if kind == html.StartTagToken {
+			if name, _ := tokens.TagName(); string(name) == "h2" {
+				sections = append(sections, nil)
+			}
+		}
+		if kind == html.TextToken && len(sections) > 0 {
+			i := len(sections) - 1
+			sections[i] = append(sections[i], tokens.Text()...)
+		}
+	}
+	if err := tokens.Err(); !errors.Is(err, io.EOF) {
+		return err
+	}
+	if len(sections) != len(headings) {
+		return fmt.Errorf("rendered %d sections for %d headings", len(sections), len(headings))
+	}
+	for i, h := range headings {
+		body := strings.TrimPrefix(string(sections[i]), h.Title)
+		headings[i].Text = strings.Join(strings.Fields(body), " ")
+	}
+	return nil
 }
 
 // Link the heading itself so its accessible name contains the title once.
@@ -167,7 +197,7 @@ func linkHeading(h *ast.Heading, src []byte) (result, error) {
 		return result{}, err
 	}
 	label := strings.TrimSpace(title.String())
-	if label == "" || h.Lines().Len() == 0 {
+	if label == "" {
 		return result{}, fmt.Errorf("missing title for heading %q", name)
 	}
 	anchor := ast.NewLink()
@@ -194,11 +224,19 @@ func plainSummary(md goldmark.Markdown, summary string) bool {
 }
 
 func searchIndex(docs []document) []result {
+	packages := make(map[string][]string)
+	for _, name := range slices.Sorted(maps.Keys(packageGuides)) {
+		url := "/guides/" + packageGuides[name]
+		packages[url] = append(packages[url], name)
+	}
 	var rows []result
 	for _, d := range docs {
-		rows = append(rows, result{d.Title, d.URL, d.Summary})
+		rows = append(rows, result{Title: d.Title, URL: d.URL, Text: d.Summary, Packages: packages[d.URL]})
 		for _, h := range d.Headings {
-			rows = append(rows, result{d.Title + " / " + h.Title, d.URL + h.URL, h.Text})
+			h.Title = d.Title + " / " + h.Title
+			h.URL = d.URL + h.URL
+			h.Packages = packages[h.URL]
+			rows = append(rows, h)
 		}
 	}
 	return rows
@@ -211,20 +249,20 @@ var packageGuides = map[string]string{
 	"arel":              "review-report",
 	"cable":             "live-stock",
 	"cache":             "cache",
-	"cache/memory":      "cache",
+	"cache/memory":      "cache#local",
 	"calendar":          "calendar",
 	"job":               "restocks",
 	"job/sqlite":        "recovery",
 	"mailbox":           "inbound",
 	"mailer":            "inbound",
-	"mailer/deliveries": "inbound",
-	"mailer/preview":    "password-reset",
+	"mailer/deliveries": "inbound#duplicate",
+	"mailer/preview":    "password-reset#preview",
 	"migrate":           "migrations",
 	"model":             "forms",
 	"params":            "partial-updates",
 	"publichttp":        "supplier",
 	"record":            "reviews",
-	"record/core":       "transactions",
+	"record/core":       "transactions#stale",
 	"record/sqlite":     "transactions",
 	"recordgen":         "stock-view",
 	"report":            "reporting",
@@ -234,7 +272,7 @@ var packageGuides = map[string]string{
 	"signed":            "packing-links",
 	"storage":           "portrait",
 	"storage/media":     "product-video",
-	"testdb":            "reviews",
+	"testdb":            "testing#isolation",
 	"web":               "nested-routes",
 	"web/webtest":       "testing",
 	"webpush":           "push",
@@ -250,6 +288,10 @@ func (l *layout) Packages() ([]reference, error) {
 	for _, group := range l.Sections {
 		for _, doc := range group.Chapters {
 			guides[doc.URL] = doc.link
+			for _, h := range doc.Headings {
+				path := doc.URL + h.URL
+				guides[path] = link{h.Title, path}
+			}
 		}
 	}
 	var refs []reference

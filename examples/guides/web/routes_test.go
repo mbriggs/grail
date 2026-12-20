@@ -110,7 +110,7 @@ func TestPublishedPages(t *testing.T) {
 			t.Errorf("broken link %s", dest)
 		}
 	}
-	for _, name := range []string{"site.css", "syntax.js", "highlight.min.js"} {
+	for _, name := range []string{"site.css", "search.js", "syntax.js", "highlight.min.js"} {
 		publicGet(t, client, "/assets/"+name, "public, no-cache")
 	}
 	index := client.Get("/blog", 200).Body.String()
@@ -223,6 +223,19 @@ func TestAnchors(t *testing.T) {
 			t.Errorf("missing %s in %s", anchor, doc.HTML)
 		}
 	}
+	t.Run("search the rendered section", func(t *testing.T) {
+		const source = "# Guide\n\nSummary.\n\n## Flag *low* stock {#low-stock}\n\n" +
+			"See [the shop](/guides/shop).\n\n### Save one item {#save}\n\n" +
+			"```go\nif n < 5 && open {\n}\n```\n\n## Order more {#order}\n\nBuy two."
+		page, readErr := readGuide([]byte(source))
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		if len(page.Headings) != 2 || page.Headings[0].Text != "See the shop. Save one item if n < 5 && open { }" ||
+			page.Headings[1].Text != "Buy two." {
+			t.Errorf("indexed sections %#v", page.Headings)
+		}
+	})
 }
 
 func TestGuideSummary(t *testing.T) {

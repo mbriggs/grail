@@ -28,7 +28,7 @@ The left join keeps the plate. Its joined review ID is NULL, so `count(r.id)` re
 
 The window orders the groups by review count alone. The final `ORDER BY` puts tied products in name order and uses the ID to settle a shared name. Moving the name into the window would give equally popular products different ranks.
 
-## Generate the query {#generate}
+## Generate a checked SQL query {#generate}
 
 Grail reads the two comments above the query. `:many` asks it to generate a function that returns a slice and an error. The `-- result:` line gives each column a Go type. SQLite often leaves the type of a computed column unspecified, so give each expression a name and a type.
 

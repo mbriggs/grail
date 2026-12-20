@@ -2,7 +2,7 @@
 
 Make the stock list public while keeping the create, edit and delete actions behind a session.
 
-## Install the session flow {#install}
+## Generate the login form and session code {#install}
 
 Stop the [shop](/guides/shop) server. Start with a shop that has no users
 or sessions. Run these commands once from the shop directory.

@@ -1,6 +1,6 @@
 # Nest a review under a product
 
-Let a signed-in seller read one review as JSON or plain text. A review of a mug must never appear at a plate's URL.
+Build a small HTTP API that serves a review as JSON or plain text. The seller must sign in, and a review of a mug must never appear at a plate’s URL.
 
 ## Constrain the lookup {#owner}
 

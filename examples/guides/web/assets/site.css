@@ -103,9 +103,19 @@ pre code{text-indent:min(5ch,16%) hanging each-line}
 .pager{margin-top:4rem}.pager [rel=next],footer a:last-child{margin-left:auto}
 footer{color:var(--muted);margin-top:3rem}footer a:first-child{font-weight:600}
 dialog{color:var(--ink);background:var(--bg);width:min(92%,620px);padding:1.3rem;border:1px solid var(--rule);border-radius:.9rem;margin:10vh auto;max-height:75vh}
-dialog::backdrop{background:#04271ec2}.query{gap:1rem}input{min-width:0;flex:1;background:none;border:0;padding:.55rem}
-dialog a{display:block;padding:.75rem;border-top:1px solid var(--rule)}
-dialog a:hover{background:var(--tint)}small{display:block;color:var(--muted)}
+dialog[open]{display:flex;flex-direction:column;max-height:78dvh;margin-top:8dvh}
+dialog::backdrop{background:#04271ec2}.query{gap:1rem}
+dialog input{min-width:0;flex:1;border:0;border-radius:.4rem;background:var(--tint);padding:.55rem .7rem}
+dialog input:focus-visible{outline-width:2px;outline-offset:1px}
+dialog [role=status]{font-size:.9rem;color:var(--muted);margin:.75rem .55rem}
+dialog nav{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+dialog a{display:block;padding:.75rem;border-top:1px solid var(--rule);overflow-wrap:anywhere;font-weight:600;line-height:1.35}
+dialog a:is(:hover,:focus-visible){background:var(--tint);outline-offset:-3px}
+dialog a span{display:block;font-size:.84rem;color:var(--muted);font-weight:400;margin-bottom:.12rem}
+small{display:block;color:var(--muted)}
+dialog small{margin-top:.18rem;font-size:.9rem;line-height:1.45;font-weight:400}
+dialog mark{background:none;color:var(--ink);font-weight:600;text-decoration:underline var(--gold) 2px;text-underline-offset:3px}
+@media(max-height:450px){dialog[open]{margin-top:3dvh;max-height:94dvh;padding:.7rem}dialog [role=status]{margin:.45rem .55rem}}
 @media(max-width:1050px){
  .reader{grid-template-columns:22% minmax(0,1fr);gap:6%}aside{display:none}details{display:block;color:var(--accent);font-size:1rem}
 }

@@ -67,6 +67,16 @@ async function checkCode(page, path, response) {
       return Array.from(doc.querySelectorAll("article pre code"),code=>code.textContent)
     },await response.text())
     assert.deepEqual(blocks,source,"Highlighting changed the source in "+path)
+    if (page.context().browser().browserType().name()==="chromium") {
+      const bars = page.locator("article .codebar")
+      assert.equal(await bars.count(),source.length,path)
+      for (const [i, example] of source.entries()) {
+        const button = bars.nth(i).getByRole("button",{name:"Copy",exact:true})
+        await button.press("Enter")
+        await bars.nth(i).getByRole("button",{name:"Copied",exact:true}).waitFor()
+        assert.equal(await page.evaluate(()=>navigator.clipboard.readText()),example,path+" example "+(i+1))
+      }
+    }
   }
   for (const [language,tokens] of Object.entries(samples[path] || {})) {
     const colors = await page.locator("code.language-"+language).evaluateAll((examples,tokens) =>
@@ -86,7 +96,8 @@ export async function readSite(browser, origin) {
   await checkInitialTheme(browser, origin)
   await checkWithoutScripts(browser, origin)
   if (process.env.GRAIL_VERIFY_ALL_EXTERNAL==="1") assert.ok(process.env.GRAIL_AXE,"Set GRAIL_AXE to axe.min.js")
-  const page = await browser.newPage({colorScheme:"dark"})
+  const permissions = browser.browserType().name()==="chromium" ? ["clipboard-read","clipboard-write"] : []
+  const page = await browser.newPage({colorScheme:"dark", permissions})
   page.setDefaultTimeout(6000)
   const examples = new Map()
   const errors = []
@@ -100,6 +111,12 @@ export async function readSite(browser, origin) {
     assert.equal(await page.locator("h1").count(),1,path)
     assert.equal(await page.locator("html").getAttribute("data-theme"),"dark",path)
     assert.equal(await page.locator("pre code:not(.hljs)").count(),0,path)
+    for (const heading of await page.locator("article :is(h2,h3,h4)[id]").all()) {
+      const name = (await heading.textContent()).replace(/\s+/g," ").trim()
+      assert.equal(await heading.and(page.getByRole("heading",{name,exact:true})).count(),1,path+" "+name)
+      const link = heading.getByRole("link",{name,exact:true})
+      assert.equal(decodeURIComponent(await link.getAttribute("href")),"#"+await heading.getAttribute("id"))
+    }
     const blocks = await checkCode(page,path,response)
     if (blocks.length) examples.set(path,blocks)
     for (const width of [320,360,768,1280]) {
@@ -145,6 +162,10 @@ export async function readSite(browser, origin) {
     }
   }
   await page.goto(origin+"/api")
+  const packages = await page.locator(".packages section").evaluateAll(rows => rows.map(row => [
+    row.querySelector("h2 a").href.split("github.com/mbriggs/grail/")[1],
+    row.querySelector(":scope > a").getAttribute("href"),
+  ]))
   const webtest=page.locator(".packages section").filter({has:page.getByRole("heading",{name:/^web\/webtest /})})
   assert.equal(await webtest.locator(":scope > a").getAttribute("href"),"/guides/testing")
   const arel=page.locator(".packages section").filter({has:page.getByRole("heading",{name:/^arel /})})
@@ -172,19 +193,39 @@ export async function readSite(browser, origin) {
   const search = page.locator("#search")
   await search.focus()
   await page.keyboard.press("Enter")
-  await page.getByRole("searchbox").fill("stock")
+  const box = page.getByRole("searchbox")
+  await box.fill("stock")
   const results = page.getByRole("navigation",{name:"Search results"})
   const links = results.getByRole("link")
   await links.nth(1).waitFor()
+  for (const [name,guide] of packages) {
+    await box.fill(name)
+    assert.equal(await links.first().getAttribute("href"),guide,name)
+  }
   for (const [term,target] of [
     ["test a change","testing"], ["authentication","authentication"],
+    ["background jobs","restocks#install"], ["login","authentication#install"], ["routes","routing#map"],
     ["password reset","password-reset"], ["cache","cache"], ["json","partial-updates"],
-    ["rollback","reviews#rollback"],
+    ["rollback","reviews#rollback"], ["SQL","review-report#generate"], ["CSRF","testing#handler"],
+    ["webtest","testing"], ["github.com/mbriggs/grail/web/webtest","testing"],
+    ["webtest.AssertValue","testing#limits"], ["testdb.PostgresTx","testing#isolation"],
   ]) {
-    await page.getByRole("searchbox").fill(term)
+    await box.fill(term)
     assert.equal(await links.first().getAttribute("href"),"/guides/"+target,term)
   }
-  await page.getByRole("searchbox").fill("stock")
+  assert.equal(await links.first().locator("mark").textContent(),"testdb.PostgresTx")
+  for (const term of ["##","](/guides/"]) {
+    await box.fill(term)
+    assert.equal(await links.count(),0,term)
+  }
+  await box.fill("stock")
+  await page.setViewportSize({width:320,height:640})
+  await results.evaluate(nav => nav.scrollTop=nav.scrollHeight)
+  assert.ok(await results.evaluate(nav => nav.scrollTop>0 && nav.scrollWidth<=nav.clientWidth))
+  assert.ok(await box.evaluate(el => el.getBoundingClientRect().top>=0))
+  await box.fill("flag low")
+  assert.equal(await results.evaluate(nav=>nav.scrollTop),0)
+  await box.fill("stock")
   if (process.env.GRAIL_AXE) await checkAccessibility(page,"search results","dark")
   for (const [key,index] of [["ArrowDown",0],["ArrowDown",1],["ArrowUp",0]]) {
     await page.keyboard.press(key)

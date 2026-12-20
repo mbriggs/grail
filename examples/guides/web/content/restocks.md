@@ -2,7 +2,7 @@
 
 Sell one mug. When inventory falls from five units to four, queue a stock review. If the sale rolls back, the review should disappear too.
 
-## Install the queue {#install}
+## Set up background jobs {#install}
 
 Start with the [SQLite shop](/guides/shop). If you already [installed authentication](/guides/authentication#install), the job tables are ready. Otherwise stop the shop server and run these commands from the shop directory.
 

@@ -15,6 +15,9 @@ editing Markdown, templates or assets. Restart after changing Go.
    still work. Put links to other guides in the body, using root-relative URLs.
 3. Add the slug and section to [chapters](web/catalog.go). The list controls
    navigation, search results, the sitemap and reading order.
+   If the chapter introduces a package, point its entry in `packageGuides`
+   at the chapter or a specific section, such as `testing#isolation` for
+   `testdb`. The API directory and package searches use the same link.
 4. Give each fenced example a check in [the walkthrough](web/testdata/tutorial.mjs).
    Use `chapter(slug, count)` to read the rendered blocks in order.
    The walkthrough rejects an untested chapter or a changed block count.
@@ -35,9 +38,10 @@ GRAIL_BROWSER_ENGINE=webkit go test -count=1 -v ./web -run '^TestBrowserReading$
 ```
 
 Each run serves the embedded site on a temporary local port. It visits
-every page in the sitemap and checks navigation, keyboard access,
-themes, responsive layouts and syntax highlighting. It leaves the
-tutorial commands alone.
+every page in the sitemap and checks heading links, keyboard access,
+package searches, themes, responsive layouts and syntax highlighting.
+Chromium also copies each example and compares it with the original
+text. These checks leave the tutorial commands alone.
 
 ## Run the examples
 
