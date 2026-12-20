@@ -64,7 +64,9 @@ func TestDocumentationPaths(t *testing.T) {
 		}
 	}()
 	docs := root.FS()
-	link := regexp.MustCompile(`\]\(([^()#?[:space:]]+\.(?:md|go|mod|work|sql|rb|txt)|(?:\.{1,2}/)+[[:alnum:]_./-]+)?(?:#([^)]*))?\)`)
+	// A generic call such as errors.AsType[T](err) looks like a link.
+	code := regexp.MustCompile("(?ms)^```.*?^```|`[^`\\n]*`")
+	link := regexp.MustCompile(`\]\(([^()#?\s]*)(?:\?[^#)\s]*)?(?:#([^)\s]+))?\)`)
 	anchors := map[string]map[string]bool{}
 	for _, pattern := range []string{"*.md", "docs/*.md", "docs/research/*.md", "*/README.md", "*/*/README.md"} {
 		files, err := fs.Glob(docs, pattern)
@@ -76,7 +78,7 @@ func TestDocumentationPaths(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, parts := range link.FindAllStringSubmatch(string(data), -1) {
+			for _, parts := range link.FindAllStringSubmatch(code.ReplaceAllString(string(data), ""), -1) {
 				target, fragment := parts[1], parts[2]
 				if strings.Contains(target, ":") || strings.HasPrefix(target, "/") {
 					continue
