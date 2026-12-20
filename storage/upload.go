@@ -49,7 +49,7 @@ func SpoolUpload(src io.Reader, filename, declaredType string, maxBytes int64) (
 	}
 	// Unlink before copying so cancellation and process exit leave no data.
 	if removeErr := os.Remove(f.Name()); removeErr != nil {
-		return nil, errors.Join(removeErr, f.Close())
+		return nil, closeSpool(f, removeErr)
 	}
 	if maxBytes < math.MaxInt64 {
 		src = io.LimitReader(src, maxBytes+1)
@@ -62,9 +62,18 @@ func SpoolUpload(src io.Reader, filename, declaredType string, maxBytes int64) (
 		_, err = f.Seek(0, io.SeekStart)
 	}
 	if err != nil {
-		return nil, errors.Join(err, f.Close())
+		return nil, closeSpool(f, err)
 	}
 	return &Upload{File: f, Filename: filename, DeclaredType: declaredType, Size: n}, nil
+}
+
+// Preserve the source error itself, including context.Canceled, unless
+// closing the failed upload introduces another error.
+func closeSpool(f *os.File, cause error) error {
+	if err := f.Close(); err != nil {
+		return errors.Join(cause, err)
+	}
+	return cause
 }
 
 // MediaType identifies the first 512 bytes without moving the file offset.

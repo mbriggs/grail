@@ -101,6 +101,14 @@ func TestSpoolUpload(t *testing.T) {
 	if files, err := os.ReadDir(os.TempDir()); err != nil || len(files) != 0 {
 		t.Fatal(files, err)
 	}
+	closed, err := os.CreateTemp(t.TempDir(), "closed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	testcases.Close(t, closed)
+	if failure := closeSpool(closed, broken); !errors.Is(failure, broken) || !errors.Is(failure, os.ErrClosed) {
+		t.Fatal("expected both read and close failures", failure)
+	}
 }
 
 func TestStillMediaType(t *testing.T) {
