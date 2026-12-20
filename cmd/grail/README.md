@@ -222,8 +222,9 @@ submit the rendered form token and check redirects with the same handler
 as the server. The generated resource and authentication tests use it.
 
 When a worker needs committed rows, call `testapp.Database(t)` from
-the generated `internal/testapp` package. Each call applies the app’s
-embedded migrations to a private database. On PostgreSQL, the role in
+the generated `internal/testapp` package. Each call gives you a private
+database. SQLite runs the embedded migrations once per test process
+and copies the result for each call. On PostgreSQL, the role in
 `GRAIL_APP_TEST_URL` needs `CREATEDB` for this helper. The
 [mail delivery test](../../testdb/README.md) shows how to use a
 separate role and check delivery on either engine.

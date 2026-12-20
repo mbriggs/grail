@@ -2,9 +2,9 @@
 
 Use a private database when a test needs to commit. A worker on a second
 connection cannot see the uncommitted rows of a request wrapped in a
-rollback transaction. Each call below applies the application's SQL
-migrations and registers cleanup with the test. Stop workers and return
-borrowed connections before cleanup.
+rollback transaction. Each call below opens a private database with
+the application's schema and registers cleanup with the test. Stop
+workers and return borrowed connections before cleanup.
 
 Start with a [generated shop](../README.md#scaffold-a-web-app) using
 module path `example.com/shop` and the default `domain` package. If your
@@ -57,10 +57,19 @@ another connection needs the private database from the mail example.
 
 ## SQLite
 
-The generated helper registers the SQLite driver and calls
-`testdb.SQLite(t, database.Migrations)`. It returns a `*sql.DB` backed
-by a temporary file with foreign keys, WAL, a five-second busy timeout
-and immediate transactions. It opens one connection at a time by
+The generated helper registers the SQLite driver and creates a
+`testdb.SQLiteTemplate(database.Migrations)`. The first call in each
+test process runs the migrations. Each call, including the first, returns
+a `*sql.DB` backed by its own temporary copy. Changes in one copy
+never reach the others.
+
+The template keeps the migrated file in memory. Use
+`testdb.SQLite(t, database.Migrations)` instead for a large database or
+a test that needs to run migrations again. If a migration inserts rows
+with the current time, every copy starts with the same timestamps.
+
+Both helpers enable foreign keys, WAL, a five-second busy timeout and
+immediate transactions. The pool opens one connection at a time by
 default. Finish the request before polling for its jobs.
 
 To start a worker on the same test data, pass

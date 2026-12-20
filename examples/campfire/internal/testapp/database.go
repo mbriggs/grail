@@ -10,8 +10,10 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// Database migrates a temporary SQLite file and cleans it up after the test.
+var copyDatabase = testdb.SQLiteTemplate(database.Migrations)
+
+// Database gives each test a private copy of the migrated SQLite database.
 func Database(t testing.TB) *sql.DB {
 	t.Helper()
-	return testdb.SQLite(t, database.Migrations)
+	return copyDatabase(t)
 }

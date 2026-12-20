@@ -331,11 +331,17 @@ func TestSQLitePlan(t *testing.T) {
 }
 
 func TestSQLiteFixture(t *testing.T) {
+	t.Run("unseeded", checkSQLiteTemplate)
+	t.Run("failed setup", checkSQLiteRetry)
 	var calls atomic.Int32
 	fixture := testdb.SQLiteFixture(func(t testing.TB, db *sql.DB) int {
 		calls.Add(1)
 		if _, err := db.ExecContext(t.Context(), "INSERT INTO items VALUES (41)"); err != nil {
 			t.Fatal(err)
+		}
+		wal, err := os.Stat(testdb.SQLitePath(t, db) + "-wal")
+		if err != nil || wal.Size() <= 32 {
+			t.Fatalf("expected a WAL frame before copying, file %v, error %v", wal, err)
 		}
 		return 41
 	}, migrations)
@@ -367,6 +373,74 @@ func TestSQLiteFixture(t *testing.T) {
 	t.Run("later", check)
 	if calls.Load() != 1 {
 		t.Fatal("seed calls", calls.Load())
+	}
+}
+
+func checkSQLiteTemplate(t *testing.T) {
+	files := fstest.MapFS{"001_items.sql": migrations["001_items.sql"]}
+	open := testdb.SQLiteTemplate(files)
+	// A template takes its snapshot on first use, even when declared at init.
+	files["002_orders.sql"] = migrations["002_orders.sql"]
+	var path string
+	t.Run("writer", func(t *testing.T) {
+		db := open(t)
+		path = testdb.SQLitePath(t, db)
+		if _, err := db.ExecContext(t.Context(), "INSERT INTO items VALUES (1)"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.ExecContext(t.Context(), "INSERT INTO orders VALUES (1)"); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("copy survived test cleanup", err)
+	}
+	files["003_stock.sql"] = &fstest.MapFile{Data: []byte("ALTER TABLE items ADD COLUMN stock INTEGER")}
+	check := func(t *testing.T, db *sql.DB, columns int) {
+		t.Helper()
+		var items, fields int
+		err := db.QueryRowContext(t.Context(),
+			"SELECT (SELECT count(*) FROM items), count(*) FROM pragma_table_info('items')").Scan(&items, &fields)
+		if err != nil || items != 0 || fields != columns {
+			t.Fatalf("got %d items and %d columns, want 0 and %d, error %v", items, fields, columns, err)
+		}
+		if _, err := db.ExecContext(t.Context(), "INSERT INTO orders VALUES (1)"); err == nil {
+			t.Fatal("copy accepted an order without an item")
+		}
+	}
+	check(t, open(t), 1)
+	check(t, testdb.SQLiteTemplate(files)(t), 2)
+	check(t, testdb.SQLite(t, files), 2)
+}
+
+func checkSQLiteRetry(t *testing.T) {
+	var failed *sql.DB
+	var path string
+	const stop = "seed interrupted"
+	open := testdb.SQLiteFixture(func(t testing.TB, db *sql.DB) int {
+		if failed == nil {
+			failed, path = db, testdb.SQLitePath(t, db)
+			panic(stop)
+		}
+		return 42
+	}, migrations)
+	t.Run("first use", func(t *testing.T) {
+		defer func() {
+			if got := recover(); got != stop {
+				t.Fatalf("expected interrupted seed, got %v", got)
+			}
+		}()
+		open(t)
+	})
+	if err := failed.PingContext(t.Context()); err == nil {
+		t.Fatal("interrupted seed left a pool open")
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("interrupted seed left a file", err)
+	}
+	db, value := open(t)
+	if err := db.PingContext(t.Context()); err != nil || value != 42 {
+		t.Fatalf("retry returned %d, error %v", value, err)
 	}
 }
 

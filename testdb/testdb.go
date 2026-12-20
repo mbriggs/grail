@@ -42,36 +42,57 @@ func migrateSQLite(t testing.TB, path string, sources []fs.FS) *sql.DB {
 	return openSQLite(t, path)
 }
 
+// SQLiteTemplate migrates once on first use and opens a private copy per
+// call. Keep the returned function for tests that share a small, stable
+// schema. It retains the migrated database in memory. Use SQLite instead
+// when migrations must run for every test.
+func SQLiteTemplate(sources ...fs.FS) func(testing.TB) *sql.DB {
+	return sqliteCopies(nil, sources)
+}
+
 // SQLiteFixture returns a test helper that migrates and seeds once, then
 // opens a private copy per call. Use it for small, stable fixtures. The
 // helper keeps the database image in memory and copies T by value, so
 // return immutable data such as IDs. Finish all writes and release all
 // connections before seed returns. Use SQLite for time-sensitive setup.
 func SQLiteFixture[T any](seed func(testing.TB, *sql.DB) T, sources ...fs.FS) func(testing.TB) (*sql.DB, T) {
+	var value T
+	open := sqliteCopies(func(t testing.TB, db *sql.DB) {
+		t.Helper()
+		value = seed(t, db)
+	}, sources)
+	return func(t testing.TB) (*sql.DB, T) {
+		t.Helper()
+		db := open(t)
+		return db, value
+	}
+}
+
+func sqliteCopies(seed func(testing.TB, *sql.DB), sources []fs.FS) func(testing.TB) *sql.DB {
 	var mu sync.Mutex
 	var image []byte
-	var value T
-	load := func(t testing.TB) ([]byte, T) {
+	load := func(t testing.TB) []byte {
 		t.Helper()
 		mu.Lock()
 		defer mu.Unlock()
 		if image == nil {
 			path := sqliteFile(t)
 			db := migrateSQLite(t, path, sources)
-			v := seed(t, db)
+			if seed != nil {
+				seed(t, db)
+			}
 			image = sqliteImage(t, db, path)
-			value = v
 		}
-		return image, value
+		return image
 	}
-	return func(t testing.TB) (*sql.DB, T) {
+	return func(t testing.TB) *sql.DB {
 		t.Helper()
-		data, v := load(t)
+		data := load(t)
 		path := sqliteFile(t)
 		if err := os.WriteFile(path, data, 0600); err != nil {
 			t.Fatal(err)
 		}
-		return openSQLite(t, path), v
+		return openSQLite(t, path)
 	}
 }
 
