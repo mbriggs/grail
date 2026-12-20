@@ -235,16 +235,16 @@ then 200. The remaining review matched its owner and
 
 ## Deployment rehearsal
 
-A Go 1.27.5 darwin/arm64 build with `-trimpath` measured 17,018,034
-bytes. From outside the checkout the first health response
-took 172 ms, then 26, 26 and 26 ms on repeated process starts on the
-same machine. All four processes exited cleanly on SIGTERM. These are
-local observations, not latency budgets.
+At 82fb9964 a Go 1.27.5 darwin/arm64 build with `-trimpath` measured
+17,202,962 bytes. Outside the checkout the first health response took
+379 ms. Three more starts on the same machine took 21, 22 and 23 ms.
+All four processes exited cleanly on SIGTERM.
 
-The 46 HTML responses totalled 502,432 bytes. The search index added
-181,940 bytes only on demand. Offline gzip of the responses individually
-gave 184,447 and 54,310 bytes respectively. Startup rendering keeps
-the published routes, fingerprinted assets and catalog in one binary.
+The 47 HTML responses totalled 610,842 bytes. The browser fetched the
+249,675-byte search index on demand. Compressing each response separately
+with gzip gave 220,317 bytes of HTML and 75,068 bytes of JSON.
+
+Startup rendering keeps the routes, assets and catalog in one binary.
 A static export would need a second deployment path for caching,
 redirects and content types. Per-request rendering would repeat work
 for identical responses. Revisit that choice if the site needs
@@ -277,22 +277,23 @@ a framework source lookup. The warehouse guide separates application
 policy from shared job mechanics, following the Active Job guide and
 Solid Queue's recurring task implementation.
 
-At c34d536e the full run passed 1,090 required tests and 49 fuzz targets.
-The complexity check measured 4,866 functions, maximum 29.2 with no
-exemptions. External verification passed 1,146 required tests including
-72 Playwright cases and 158 Rails checks. All three Solid references,
-formatting and both linters passed at that revision.
+The full run at b708bfd8 passed 1,197 required tests. At 82fb9964
+TestBrowserTutorial passed on fresh PostgreSQL and SQLite applications.
+All 21 measured Guides functions had coverage. The highest CRAP score
+was 14.7 against a ceiling of 15 with no exemptions. Adding a cookie
+only on revalidation of `syntax.js` failed TestPublishedPages.
 
-The Grail Modern layout uses installed fonts. Actual fallback metrics
-vary by platform. Chromium, WebKit and Firefox checked the light and
-dark artwork, chapter links, search and keyboard navigation. Enlarging
-text to 125% exposed an overflowing navigation row at 761 pixels.
-The regression checks the header bounds. Seven representative pages
-at seven widths passed after the fix. The two-engine browser tutorial
-passed at 8780840b. At ec8849f8 the three browsers checked 172 examples
-across 47 pages. Chromium ran axe-core in light desktop and dark mobile
-layouts. A cookie added only on revalidation of `syntax.js` failed
-TestPublishedPages. Manual screen reader and hosted checks remain open.
+Chromium, WebKit and Firefox checked 47 pages, including themes with
+scripts disabled. Chromium ran axe-core in light desktop and dark mobile
+layouts. At 125% text size, a 761-pixel window exposed a navigation
+overflow. The regression checks the header bounds. Font metrics vary
+by platform. Keyboard copies matched all 172 original code blocks.
+
+Chromium's accessibility tree repeated 199 section titles because each
+heading contained a second label for its link. Like Rails Guides, Grail
+now links the title itself. All 199 accessible names matched the original
+headings and every bookmark still worked without JavaScript. Manual
+screen reader and hosted checks remain open.
 
 ## First application and request tests
 
