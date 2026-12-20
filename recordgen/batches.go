@@ -12,25 +12,7 @@ import (
 func (g *generator) batchSchema(t schema.Table, model string) {
 	g.imports["github.com/mbriggs/grail/record"] = true
 	fmt.Fprintf(&g.body, "var batches%s = record.BatchSchema[%s]{Keys:[]record.BatchKey{\n", model, model)
-	primaryIndex := false
-	for _, idx := range t.Indexes {
-		primaryIndex = primaryIndex || idx.Primary
-		if !idx.Valid || !idx.Unique || idx.Partial || idx.Predicate != "" || idx.NonstandardOrder || len(idx.Columns) == 0 || slices.Contains(idx.Columns, "") {
-			continue
-		}
-		fmt.Fprintf(&g.body, "{Columns:%#v,", idx.Columns)
-		if idx.Primary {
-			fmt.Fprint(&g.body, "Primary:true,")
-		}
-		if len(idx.Collations) > 0 {
-			fmt.Fprintf(&g.body, "Collations:%#v,", idx.Collations)
-		}
-		fmt.Fprintln(&g.body, "},")
-	}
-	// SQLite INTEGER PRIMARY KEY aliases rowid without a separate index.
-	if !primaryIndex && len(t.PrimaryKey) > 0 {
-		fmt.Fprintf(&g.body, "{Columns:%#v,Primary:true},\n", t.PrimaryKey)
-	}
+	g.batchKeys(t)
 	fmt.Fprintf(&g.body, "},Columns:map[string]func(*%s)any{\n", model)
 	var identity []schema.Column
 	for _, c := range t.Columns {
@@ -68,4 +50,27 @@ func (g *generator) batchColumn(model string, c schema.Column) {
 		field = "v"
 	}
 	fmt.Fprintf(&g.body, "return %s},\n", keyValue(c, field))
+}
+
+func (g *generator) batchKeys(t schema.Table) {
+	primaryIndex := false
+	for _, idx := range t.Indexes {
+		primaryIndex = primaryIndex || idx.Primary
+		if !idx.Valid || !idx.Unique || idx.Partial || idx.Predicate != "" || idx.NonstandardOrder || len(idx.Columns) == 0 || slices.Contains(idx.Columns, "") {
+			continue
+		}
+		fmt.Fprintf(&g.body, "{Columns:%#v,", idx.Columns)
+		if idx.Primary {
+			fmt.Fprint(&g.body, "Primary:true,")
+		}
+		if len(idx.Collations) > 0 {
+			fmt.Fprintf(&g.body, "Collations:%#v,", idx.Collations)
+		}
+		fmt.Fprintln(&g.body, "},")
+	}
+	// SQLite INTEGER PRIMARY KEY aliases rowid without a separate index.
+	if !primaryIndex && len(t.PrimaryKey) > 0 {
+		fmt.Fprintf(&g.body, "{Columns:%#v,Primary:true},\n", t.PrimaryKey)
+	}
+
 }

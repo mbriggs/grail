@@ -139,47 +139,7 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 		if err != nil {
 			return err
 		}
-		column := fmt.Sprintf("arel.Column[%s,%s]", tag, typ)
-		literal := fmt.Sprintf("%q", c.Name)
-		native := g.backend.column(c)
-		subtype := rangeTypes[rangeName(c.Type)].subtype
-		switch {
-		case c.Array:
-			column = fmt.Sprintf("arel.Array[%s,%s]", tag, scalar(c))
-			literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
-		case native.sum != "":
-			if native.average == "pgtype.Numeric" {
-				g.imports[importPaths["pgtype"]] = true
-			}
-			params := strings.Join([]string{tag, typ, native.sum, native.average}, ", ")
-			column = "arel.Number[" + params + "]"
-			literal = fmt.Sprintf("arel.NumericColumn[%s](%q)", params, c.Name)
-		case c.TypeSchema == "pg_catalog" && c.Type == "interval":
-			column = fmt.Sprintf("arel.Interval[%s,%s]", tag, typ)
-			literal = fmt.Sprintf("%s{Ordered:arel.Ordered[%s,%s]{Column:%q}}", column, tag, typ, c.Name)
-		case c.TypeSchema == "pg_catalog" && subtype != "":
-			bound := goTypes[subtype]
-			if pkg, _, ok := strings.Cut(bound, "."); ok {
-				g.imports[importPaths[pkg]] = true
-			}
-			column = fmt.Sprintf("arel.Range[%s,%s,%s]", tag, typ, bound)
-			literal = fmt.Sprintf("%s{Column:%q,Subtype:%q}", column, c.Name, subtype)
-		case c.TypeSchema == "pg_catalog" && c.Type == "jsonb":
-			column = fmt.Sprintf("arel.JSONB[%s,%s]", tag, typ)
-			literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
-		case c.TypeSchema == "pg_catalog" && c.Type == "tsvector":
-			column = fmt.Sprintf("arel.TSVector[%s,%s]", tag, typ)
-			literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
-		case native.textColumn != "":
-			column = fmt.Sprintf("arel.%s[%s]", native.textColumn, tag)
-			literal = fmt.Sprintf("arel.%sColumn[%s](%q)", native.textColumn, tag, c.Name)
-		case native.date && g.backend.runtime() == "sqlite":
-			column = fmt.Sprintf("arel.SQLiteDate[%s]", tag)
-			literal = fmt.Sprintf("arel.SQLiteDateColumn[%s](%q)", tag, c.Name)
-		case native.ordered:
-			column = fmt.Sprintf("arel.Ordered[%s,%s]", tag, typ)
-			literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
-		}
+		column, literal := g.queryColumn(c, tag, typ)
 		fmt.Fprintf(&fields, "%s %s\n", field, column)
 		fmt.Fprintf(&values, "%s: %s,\n", field, literal)
 	}
@@ -315,23 +275,8 @@ func (g *generator) writePolicy(t schema.Table) writePolicy {
 		if native.sum != "" && !c.Array && !foreign[c.Name] && !slices.Contains(t.PrimaryKey, c.Name) {
 			policy.counters = append(policy.counters, c.Name)
 		}
-		if c.Array || (!native.timestamp && !native.date) || native.scalar != "time.Time" {
-			continue
-		}
-		if native.date {
-			policy.dates = append(policy.dates, c.Name)
-		}
-		if !slices.Contains(t.PrimaryKey, c.Name) {
-			policy.touchable = append(policy.touchable, c.Name)
-		}
-		switch c.Name {
-		case "created_at", "created_on", "updated_at", "updated_on":
-			if !hasValueDefault(c) {
-				policy.stamps = append(policy.stamps, c.Name)
-			} else if c.Name == "updated_at" || c.Name == "updated_on" {
-				policy.updateOnly = append(policy.updateOnly, c.Name)
-			}
-		}
+		policy.addTimestamp(t, c, native)
+
 	}
 	return policy
 }
@@ -534,4 +479,77 @@ func (g *generator) diff(t schema.Table, model, relation string) {
 		fmt.Fprintf(&g.body, "record.%s(&d,%s,before.%s,after.%s)\n", op, g.comparisonField(relation, c), field, field)
 	}
 	fmt.Fprintln(&g.body, "return d\n}")
+}
+
+func (g *generator) queryColumn(c schema.Column, tag, typ string) (string, string) {
+	column := fmt.Sprintf("arel.Column[%s,%s]", tag, typ)
+	literal := fmt.Sprintf("%q", c.Name)
+	native := g.backend.column(c)
+	subtype := rangeTypes[rangeName(c.Type)].subtype
+	switch {
+	case c.Array:
+		column = fmt.Sprintf("arel.Array[%s,%s]", tag, scalar(c))
+		literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
+	case native.sum != "":
+		if native.average == "pgtype.Numeric" {
+			g.imports[importPaths["pgtype"]] = true
+		}
+		params := strings.Join([]string{tag, typ, native.sum, native.average}, ", ")
+		column = "arel.Number[" + params + "]"
+		literal = fmt.Sprintf("arel.NumericColumn[%s](%q)", params, c.Name)
+	case c.TypeSchema == "pg_catalog" && (c.Type == "interval" || subtype != "" || c.Type == "jsonb" || c.Type == "tsvector"):
+		return g.catalogColumn(c, tag, typ, subtype)
+	case native.textColumn != "":
+		column = fmt.Sprintf("arel.%s[%s]", native.textColumn, tag)
+		literal = fmt.Sprintf("arel.%sColumn[%s](%q)", native.textColumn, tag, c.Name)
+	case native.date && g.backend.runtime() == "sqlite":
+		column = fmt.Sprintf("arel.SQLiteDate[%s]", tag)
+		literal = fmt.Sprintf("arel.SQLiteDateColumn[%s](%q)", tag, c.Name)
+	case native.ordered:
+		column = fmt.Sprintf("arel.Ordered[%s,%s]", tag, typ)
+		literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
+	}
+	return column, literal
+}
+
+func (g *generator) catalogColumn(c schema.Column, tag, typ, subtype string) (column, literal string) {
+	switch {
+	case c.Type == "interval":
+		column = fmt.Sprintf("arel.Interval[%s,%s]", tag, typ)
+		literal = fmt.Sprintf("%s{Ordered:arel.Ordered[%s,%s]{Column:%q}}", column, tag, typ, c.Name)
+	case subtype != "":
+		bound := goTypes[subtype]
+		if pkg, _, ok := strings.Cut(bound, "."); ok {
+			g.imports[importPaths[pkg]] = true
+		}
+		column = fmt.Sprintf("arel.Range[%s,%s,%s]", tag, typ, bound)
+		literal = fmt.Sprintf("%s{Column:%q,Subtype:%q}", column, c.Name, subtype)
+	case c.Type == "jsonb":
+		column = fmt.Sprintf("arel.JSONB[%s,%s]", tag, typ)
+		literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
+	case c.Type == "tsvector":
+		column = fmt.Sprintf("arel.TSVector[%s,%s]", tag, typ)
+		literal = fmt.Sprintf("%s{Column:%q}", column, c.Name)
+	}
+	return column, literal
+}
+
+func (policy *writePolicy) addTimestamp(t schema.Table, c schema.Column, native columnType) {
+	if c.Array || (!native.timestamp && !native.date) || native.scalar != "time.Time" {
+		return
+	}
+	if native.date {
+		policy.dates = append(policy.dates, c.Name)
+	}
+	if !slices.Contains(t.PrimaryKey, c.Name) {
+		policy.touchable = append(policy.touchable, c.Name)
+	}
+	switch c.Name {
+	case "created_at", "created_on", "updated_at", "updated_on":
+		if !hasValueDefault(c) {
+			policy.stamps = append(policy.stamps, c.Name)
+		} else if c.Name == "updated_at" || c.Name == "updated_on" {
+			policy.updateOnly = append(policy.updateOnly, c.Name)
+		}
+	}
 }

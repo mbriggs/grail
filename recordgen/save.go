@@ -52,6 +52,26 @@ func (ops%[1]s) writePlan(row %[1]s, collect bool)([]any,record.Row[%[1]s],error
  if collect {
 `, model, g.backend.runtime())
 
+	g.writeChanges(t, policy)
+	fmt.Fprintln(&g.body, "}; if insert{return nil,fields,nil}")
+	var args []string
+	for _, name := range t.PrimaryKey {
+		value := "before." + GoName(name)
+		if policy.columns[name].Nullable {
+			fmt.Fprintf(&g.body, "if %s==nil{return nil,nil,errors.New(%q)}\n", value, "cannot save "+model+" with a NULL primary key")
+			if g.pointerField(policy.columns[name]) {
+				value = "*" + value
+			}
+		}
+		args = append(args, g.canonicalKey(policy.columns[name], value))
+	}
+	if policy.versionType != "" {
+		args = append(args, "before.LockVersion")
+	}
+	fmt.Fprintf(&g.body, "return []any{%s},fields,nil\n}\n", strings.Join(args, ","))
+}
+
+func (g *generator) writeChanges(t schema.Table, policy writePolicy) {
 	for _, name := range policy.writable {
 		c := policy.columns[name]
 		key := slices.Contains(t.PrimaryKey, name)
@@ -69,20 +89,5 @@ func (ops%[1]s) writePlan(row %[1]s, collect bool)([]any,record.Row[%[1]s],error
 			fmt.Fprintln(&g.body, "}")
 		}
 	}
-	fmt.Fprintln(&g.body, "}; if insert{return nil,fields,nil}")
-	var args []string
-	for _, name := range t.PrimaryKey {
-		value := "before." + GoName(name)
-		if policy.columns[name].Nullable {
-			fmt.Fprintf(&g.body, "if %s==nil{return nil,nil,errors.New(%q)}\n", value, "cannot save "+model+" with a NULL primary key")
-			if g.pointerField(policy.columns[name]) {
-				value = "*" + value
-			}
-		}
-		args = append(args, g.canonicalKey(policy.columns[name], value))
-	}
-	if policy.versionType != "" {
-		args = append(args, "before.LockVersion")
-	}
-	fmt.Fprintf(&g.body, "return []any{%s},fields,nil\n}\n", strings.Join(args, ","))
+
 }

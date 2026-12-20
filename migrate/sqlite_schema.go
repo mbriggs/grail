@@ -36,14 +36,8 @@ func (r Runner) sqliteDump(ctx context.Context, path string, onlyInitialized boo
 		if err != nil || !exists && onlyInitialized {
 			return err
 		}
-		if old, err := os.Stat(path); err == nil {
-			db, err := os.Stat(r.SQLitePath)
-			if err != nil {
-				return err
-			}
-			if os.SameFile(old, db) {
-				return errors.New("snapshot destination is the SQLite database")
-			}
+		if pathErr := r.checkSnapshotPath(path); pathErr != nil {
+			return pathErr
 		}
 		rows, err := c.QueryContext(ctx, sqliteDDL)
 		if err != nil {
@@ -132,4 +126,17 @@ func (r Runner) sqliteLoad(ctx context.Context, path string) error {
 		}
 		return r.sqliteEnvironment(ctx, c)
 	})
+}
+
+func (r Runner) checkSnapshotPath(path string) error {
+	if old, err := os.Stat(path); err == nil {
+		db, err := os.Stat(r.SQLitePath)
+		if err != nil {
+			return err
+		}
+		if os.SameFile(old, db) {
+			return errors.New("snapshot destination is the SQLite database")
+		}
+	}
+	return nil
 }

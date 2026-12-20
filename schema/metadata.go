@@ -51,7 +51,7 @@ type ForeignKey struct {
 	Deferrable, InitiallyDeferred, Validated bool
 }
 
-// Index.Keys includes expressions in key order and excludes INCLUDE columns.
+// Index lists expressions in key order in Keys and excludes INCLUDE columns.
 type Index struct {
 	Name, Method           string
 	Primary, Unique, Valid bool

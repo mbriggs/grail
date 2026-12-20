@@ -14,22 +14,8 @@ import (
 func Inspect(ctx context.Context, conn *pgx.Conn, namespace string) ([]Table, error) {
 	tables := []Table{}
 	err := pgx.BeginTxFunc(ctx, conn, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
-		// Keep deparsed literals independent of session defaults.
-		if _, err := tx.Exec(ctx, `SET LOCAL search_path = pg_catalog;
- SET LOCAL extra_float_digits = 3;
- SET LOCAL bytea_output = 'hex';
- SET LOCAL DateStyle = 'ISO, YMD';
- SET LOCAL IntervalStyle = 'postgres';
- SET LOCAL TIME ZONE 'UTC';
- SET LOCAL standard_conforming_strings = on`); err != nil {
+		if err := prepareInspection(ctx, tx, namespace); err != nil {
 			return err
-		}
-		var exists bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_namespace WHERE nspname=$1)", namespace).Scan(&exists); err != nil {
-			return err
-		}
-		if !exists {
-			return fmt.Errorf("unknown schema %q", namespace)
 		}
 		rows, err := tx.Query(ctx, `
  SELECT c.oid,c.relname,CASE c.relkind WHEN 'v' THEN 'view' WHEN 'm' THEN 'materialized view' ELSE 'table' END,coalesce(obj_description(c.oid,'pg_class'),'')
@@ -55,20 +41,7 @@ func Inspect(ctx context.Context, conn *pgx.Conn, namespace string) ([]Table, er
 		if err := rows.Err(); err != nil || len(ids) == 0 {
 			return err
 		}
-		byID := make(map[uint32]*Table, len(ids))
-		for i, id := range ids {
-			byID[id] = &tables[i]
-		}
-		if err := columns(ctx, tx, ids, byID); err != nil {
-			return fmt.Errorf("columns: %w", err)
-		}
-		if err := constraints(ctx, tx, ids, byID); err != nil {
-			return fmt.Errorf("constraints: %w", err)
-		}
-		if err := indexes(ctx, tx, ids, byID); err != nil {
-			return fmt.Errorf("indexes: %w", err)
-		}
-		return functions(ctx, tx, namespace, ids, byID)
+		return loadDetails(ctx, tx, namespace, ids, tables)
 	})
 	if err != nil {
 		return nil, fmt.Errorf("inspect %q: %w", namespace, err)
@@ -140,4 +113,42 @@ func columns(ctx context.Context, tx pgx.Tx, ids []uint32, tables map[uint32]*Ta
 		tables[id].Columns = append(tables[id].Columns, c)
 	}
 	return rows.Err()
+}
+
+func loadDetails(ctx context.Context, tx pgx.Tx, namespace string, ids []uint32, tables []Table) error {
+	byID := make(map[uint32]*Table, len(ids))
+	for i, id := range ids {
+		byID[id] = &tables[i]
+	}
+	if err := columns(ctx, tx, ids, byID); err != nil {
+		return fmt.Errorf("columns: %w", err)
+	}
+	if err := constraints(ctx, tx, ids, byID); err != nil {
+		return fmt.Errorf("constraints: %w", err)
+	}
+	if err := indexes(ctx, tx, ids, byID); err != nil {
+		return fmt.Errorf("indexes: %w", err)
+	}
+	return functions(ctx, tx, namespace, ids, byID)
+}
+
+func prepareInspection(ctx context.Context, tx pgx.Tx, namespace string) error {
+	// Keep deparsed literals independent of session defaults.
+	if _, err := tx.Exec(ctx, `SET LOCAL search_path = pg_catalog;
+ SET LOCAL extra_float_digits = 3;
+ SET LOCAL bytea_output = 'hex';
+ SET LOCAL DateStyle = 'ISO, YMD';
+ SET LOCAL IntervalStyle = 'postgres';
+ SET LOCAL TIME ZONE 'UTC';
+ SET LOCAL standard_conforming_strings = on`); err != nil {
+		return err
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM pg_namespace WHERE nspname=$1)", namespace).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return fmt.Errorf("unknown schema %q", namespace)
+	}
+	return nil
 }

@@ -115,6 +115,9 @@ func TestAssociations(t *testing.T) {
 			}
 		}
 	}
+	if _, throughErr := recordgen.Source("models", tables, recordgen.Through{Owner: "missing_people", Via: "Memberships", Source: "Team"}); throughErr == nil || !strings.Contains(throughErr.Error(), "unknown owner table") {
+		t.Fatalf("missing through owner: %v", throughErr)
+	}
 	data, err := recordgen.Source("models", tables,
 		recordgen.Through{Owner: "people", Via: "Memberships", Source: "Team"},
 		recordgen.Through{Owner: "teams", Via: "Memberships", Source: "Person"},

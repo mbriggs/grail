@@ -78,21 +78,7 @@ func (g *generator) newRecord(t schema.Table, model string) {
 		if !ok {
 			continue
 		}
-		if typ == "pgtype.Hstore" {
-			g.helpers["hstoreValue"] = "func hstoreValue(s string)*string{return &s}\n"
-		}
-		if c.Type == "bpchar" && strings.Contains(value, `strings.Repeat(" ",`) {
-			g.imports["strings"] = true
-		}
-		if strings.Contains(typ, "pgtype.Numeric") && strings.Contains(value, "big.") {
-			g.imports["math/big"] = true
-		}
-		if strings.Contains(typ, "pgtype.Range[") && strings.Contains(value, "time.Date(") {
-			g.imports["time"] = true
-		}
-		if (typ == "float32" || typ == "float64") && strings.Contains(value, "math.") {
-			g.imports["math"] = true
-		}
+		g.defaultImports(c, typ, value)
 		if c.Array {
 			typ = "[]" + typ
 		}
@@ -104,6 +90,24 @@ func (g *generator) newRecord(t schema.Table, model string) {
 		fields = append(fields, field+":"+value)
 	}
 	fmt.Fprintf(&g.body, "return %s{%s}\n}\n\n", model, strings.Join(fields, ","))
+}
+
+func (g *generator) defaultImports(c schema.Column, typ, value string) {
+	if typ == "pgtype.Hstore" {
+		g.helpers["hstoreValue"] = "func hstoreValue(s string)*string{return &s}\n"
+	}
+	if c.Type == "bpchar" && strings.Contains(value, `strings.Repeat(" ",`) {
+		g.imports["strings"] = true
+	}
+	if strings.Contains(typ, "pgtype.Numeric") && strings.Contains(value, "big.") {
+		g.imports["math/big"] = true
+	}
+	if strings.Contains(typ, "pgtype.Range[") && strings.Contains(value, "time.Date(") {
+		g.imports["time"] = true
+	}
+	if (typ == "float32" || typ == "float64") && strings.Contains(value, "math.") {
+		g.imports["math"] = true
+	}
 }
 
 func literalDefault(c schema.Column, typ string) (string, bool) {
@@ -125,42 +129,46 @@ func scalarDefault(c schema.Column, typ, decl, sql string) (string, bool) {
 		return typedDefault(c, decl, sql)
 	}
 	if c.TypeSchema == "pg_catalog" {
-		if rangeTypes[rangeName(c.Type)].wrapper != "" {
-			return typedDefault(c, decl, sql)
-		}
-		// pg_get_expr can include the result type even for a literal.
-		switch c.Type {
-		case "interval", "bit", "varbit", "bytea", "uuid", "json", "jsonb", "inet", "cidr", "macaddr", "macaddr8":
-			return typedDefault(c, decl, sql)
-		case "numeric":
-			return numericLiteral(decl, sql)
-		case "float4", "float8":
-			return floatDefault(typ, sql)
-		case "int2", "int4", "int8":
-			value := numberText(sql, "smallint", "integer", "bigint", "numeric")
-			// PostgreSQL rounds numeric assignments before checking the
-			// integer width. A float conversion would lose bigint ties.
-			if strings.Contains(value, ".") && decimalText.MatchString(value) {
-				value = roundDecimal(value, 0)
-			}
-			return integerDefault(typ, value)
-		case "text", "varchar", "bpchar":
-			if c.Type == "bpchar" {
-				sql = strings.TrimSuffix(sql, "::bpchar")
-			}
-			sql = strings.TrimSuffix(strings.TrimSuffix(sql, "::character varying"), "::text")
-			value, ok := quotedLiteral(sql)
-			if !ok {
-				return "", false
-			}
-			return postgresLiteral(c, decl, value)
-		case "bool":
-			return sql, sql == "true" || sql == "false"
-		default:
-			return "", false
-		}
+		return catalogDefault(c, typ, decl, sql)
 	}
 	return sqliteValueDefault(sql, typ, c.Type != "" && typ != "string" && typ != "[]byte")
+}
+
+func catalogDefault(c schema.Column, typ, decl, sql string) (string, bool) {
+	if rangeTypes[rangeName(c.Type)].wrapper != "" {
+		return typedDefault(c, decl, sql)
+	}
+	// pg_get_expr can include the result type even for a literal.
+	switch c.Type {
+	case "interval", "bit", "varbit", "bytea", "uuid", "json", "jsonb", "inet", "cidr", "macaddr", "macaddr8":
+		return typedDefault(c, decl, sql)
+	case "numeric":
+		return numericLiteral(decl, sql)
+	case "float4", "float8":
+		return floatDefault(typ, sql)
+	case "int2", "int4", "int8":
+		value := numberText(sql, "smallint", "integer", "bigint", "numeric")
+		// PostgreSQL rounds numeric assignments before checking the
+		// integer width. A float conversion would lose bigint ties.
+		if strings.Contains(value, ".") && decimalText.MatchString(value) {
+			value = roundDecimal(value, 0)
+		}
+		return integerDefault(typ, value)
+	case "text", "varchar", "bpchar":
+		if c.Type == "bpchar" {
+			sql = strings.TrimSuffix(sql, "::bpchar")
+		}
+		sql = strings.TrimSuffix(strings.TrimSuffix(sql, "::character varying"), "::text")
+		value, ok := quotedLiteral(sql)
+		if !ok {
+			return "", false
+		}
+		return postgresLiteral(c, decl, value)
+	case "bool":
+		return sql, sql == "true" || sql == "false"
+	default:
+		return "", false
+	}
 }
 
 func byteaDefault(value string) (string, bool) {
@@ -219,6 +227,9 @@ func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 	if rangeTypes[rangeName(c.Type)].wrapper != "" {
 		return rangeLiteral(c, value)
 	}
+	return catalogLiteral(c, decl, value)
+}
+func catalogLiteral(c schema.Column, decl, value string) (string, bool) {
 	switch c.Type {
 	case "text", "varchar", "bpchar":
 		return postgresText(decl, value)
@@ -236,6 +247,11 @@ func postgresLiteral(c schema.Column, decl, value string) (string, bool) {
 		return calendarLiteral(c, decl, decl, value)
 	case "numeric":
 		return numericLiteral(decl, value)
+	}
+	return encodedLiteral(c, value)
+}
+func encodedLiteral(c schema.Column, value string) (string, bool) {
+	switch c.Type {
 	case "bytea":
 		return byteaDefault(value)
 	case "inet", "cidr", "macaddr", "macaddr8":

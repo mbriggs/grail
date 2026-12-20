@@ -58,17 +58,9 @@ func planChanges(files []Status, r request) ([]change, error) {
 			selected = f
 		}
 	}
-	switch r.action {
-	case up, down, redoOne, target:
-		if selected.Path == "" && !(r.action == target && r.version == 0) {
-			return nil, fmt.Errorf("unknown migration version %d", r.version)
-		}
-	case forward, rollback, redo:
-		if r.steps <= 0 {
-			return nil, fmt.Errorf("steps must be positive")
-		}
+	if err := r.validate(selected); err != nil {
+		return nil, err
 	}
-
 	var changes []change
 	switch r.action {
 	case up, down, redoOne:
@@ -81,6 +73,26 @@ func planChanges(files []Status, r request) ([]change, error) {
 		return changes, nil
 	}
 
+	return planRange(files, r, current)
+}
+func (r request) validate(selected Status) error {
+	switch r.action {
+	case latest:
+		return nil
+	case up, down, redoOne, target:
+		if selected.Path == "" && !(r.action == target && r.version == 0) {
+			return fmt.Errorf("unknown migration version %d", r.version)
+		}
+	case forward, rollback, redo:
+		if r.steps <= 0 {
+			return fmt.Errorf("steps must be positive")
+		}
+	}
+
+	return nil
+}
+func planRange(files []Status, r request, current Version) ([]change, error) {
+	var changes []change
 	// Like Rails, a target selects exactly one direction. Only redo
 	// continues into the forward pass after rolling back.
 	if r.action == rollback || r.action == redo || r.action == target && r.version < current {
@@ -90,6 +102,9 @@ func planChanges(files []Status, r request) ([]change, error) {
 			return changes, err
 		}
 	}
+	return appendForward(changes, files, r), nil
+}
+func appendForward(changes []change, files []Status, r request) []change {
 	for _, f := range files {
 		if r.action == target && f.Version > r.version {
 			break
@@ -102,7 +117,7 @@ func planChanges(files []Status, r request) ([]change, error) {
 			break
 		}
 	}
-	return changes, nil
+	return changes
 }
 
 // A redo plans its forward steps against a private copy of the rolled-back history.

@@ -24,7 +24,7 @@ func (r Runner) Status(ctx context.Context) ([]Status, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer conn.Close(context.Background())
+	defer func() { _ = conn.Close(context.WithoutCancel(ctx)) }()
 	return r.status(ctx, conn)
 }
 
@@ -42,7 +42,7 @@ func (r Runner) Seed(ctx context.Context, body string) error {
 	if err != nil {
 		return err
 	}
-	defer releaseLock(conn)
+	defer releaseLock(ctx, conn)
 	if err := checkPending(r.status(ctx, conn)); err != nil {
 		return err
 	}
@@ -109,7 +109,7 @@ func (r Runner) acquire(ctx context.Context) (*pgx.Conn, error) {
 	var acquired bool
 	err = conn.QueryRow(ctx, "SELECT pg_try_advisory_lock($1)", migrationLockID).Scan(&acquired)
 	if err != nil || !acquired {
-		conn.Close(context.Background())
+		_ = conn.Close(context.WithoutCancel(ctx))
 		if err != nil {
 			return nil, err
 		}
@@ -118,14 +118,14 @@ func (r Runner) acquire(ctx context.Context) (*pgx.Conn, error) {
 	// Check before handing out the locked session. Every participant in
 	// MigrateAll must pass this check before the first schema write.
 	if err := r.checkEnvironment(ctx, conn); err != nil {
-		releaseLock(conn)
+		releaseLock(ctx, conn)
 		return nil, err
 	}
 	return conn, nil
 }
 
-func releaseLock(conn *pgx.Conn) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+func releaseLock(parent context.Context, conn *pgx.Conn) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 5*time.Second)
 	defer cancel()
 	if conn.PgConn().TxStatus() != 'I' {
 		_, _ = conn.Exec(ctx, "ROLLBACK")
@@ -157,9 +157,9 @@ func MigrateAll(ctx context.Context, databases ...Runner) error {
 
 func run(ctx context.Context, databases []Runner, req request) error {
 	type step struct {
-		change
 		conn *pgx.Conn
 		log  io.Writer
+		change
 	}
 	var steps []step
 	type session struct {
@@ -172,7 +172,7 @@ func run(ctx context.Context, databases []Runner, req request) error {
 		if err != nil {
 			return err
 		}
-		defer releaseLock(conn)
+		defer releaseLock(ctx, conn)
 		files, err := r.status(ctx, conn)
 		if err != nil {
 			return err
@@ -185,7 +185,7 @@ func run(ctx context.Context, databases []Runner, req request) error {
 			pending = append(pending, session{r, conn})
 		}
 		for _, c := range changes {
-			steps = append(steps, step{c, conn, r.Log})
+			steps = append(steps, step{change: c, conn: conn, log: r.Log})
 		}
 	}
 	// All databases must be locked and planned before any bookkeeping writes.
@@ -207,7 +207,7 @@ func run(ctx context.Context, databases []Runner, req request) error {
 			return fmt.Errorf("%s: %s %s: %w", c.conn.Config().Database, direction, c.file.Path, err)
 		}
 		if c.log != nil {
-			fmt.Fprintf(c.log, "%s %s (%s)\n", direction, c.file.Path, time.Since(start).Round(time.Microsecond))
+			_, _ = fmt.Fprintf(c.log, "%s %s (%s)\n", direction, c.file.Path, time.Since(start).Round(time.Microsecond))
 		}
 	}
 	return nil
@@ -222,7 +222,7 @@ func (r Runner) Initialize(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	defer releaseLock(conn)
+	defer releaseLock(ctx, conn)
 	return r.initialize(ctx, conn)
 }
 
@@ -295,6 +295,9 @@ func (c change) execute(ctx context.Context, db executor) error {
 	if tx, ok := db.(pgx.Tx); ok && tx.Conn().PgConn().TxStatus() != 'T' {
 		return errors.New("migration ended the runner transaction; inspect schema before retry")
 	}
+	return c.recordVersion(ctx, db)
+}
+func (c change) recordVersion(ctx context.Context, db executor) error {
 	// Record with the same role and settings that initialized history.
 	// RESET leaves the session advisory lock held.
 	if _, err := db.Exec(ctx, "RESET ROLE; RESET ALL"); err != nil {
@@ -304,7 +307,7 @@ func (c change) execute(ctx context.Context, db executor) error {
 	if c.down {
 		record = "DELETE FROM public.schema_migrations WHERE version::bigint=$1"
 	}
-	tag, err = db.Exec(ctx, record, int64(c.file.Version))
+	tag, err := db.Exec(ctx, record, int64(c.file.Version))
 	if err != nil {
 		return fmt.Errorf("record version: %w", err)
 	}

@@ -55,7 +55,7 @@ func associationIndexes(t schema.Table) []schema.Index {
 	primary := false
 	for _, idx := range t.Indexes {
 		primary = primary || idx.Primary
-		if !idx.Valid || !idx.Unique || idx.Partial || idx.Predicate != "" || idx.Deferrable || idx.NonstandardEquality {
+		if !associationIndex(idx) {
 			continue
 		}
 		if idx.Columns == nil {
@@ -124,4 +124,8 @@ func sqliteKeyType(t schema.Table, name string) string {
 		return sqliteType(c)
 	}
 	return ""
+}
+
+func associationIndex(idx schema.Index) bool {
+	return idx.Valid && idx.Unique && !idx.Partial && idx.Predicate == "" && !idx.Deferrable && !idx.NonstandardEquality
 }

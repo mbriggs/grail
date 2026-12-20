@@ -65,6 +65,9 @@ func sqliteValueDefault(literal, typ string, numeric bool) (string, bool) {
 		}
 		return strconv.FormatBool(b.V), true
 	}
+	return sqliteConstant(value, typ)
+}
+func sqliteConstant(value any, typ string) (string, bool) {
 	switch v := value.(type) {
 	case string:
 		if typ == "any" || typ == "string" {
@@ -134,18 +137,7 @@ func sqliteNumber(sql string, numeric bool) any {
 		sign, sql = sql[:1], strings.TrimLeft(sql[1:], " \t\n\v\f\r")
 	}
 	if strings.HasPrefix(sql, "0x") || strings.HasPrefix(sql, "0X") {
-		bits, err := strconv.ParseUint(sql, 0, 64)
-		// Go also permits an underscore immediately after the prefix.
-		if err != nil || strings.HasPrefix(sql[2:], "_") {
-			return nil
-		}
-		if sign == "-" {
-			if bits == 1<<63 {
-				return nil
-			}
-			return -int64(bits)
-		}
-		return int64(bits)
+		return sqliteHex(sql, sign)
 	}
 	sql = sign + sql
 	if strings.Contains(sql, "_") {
@@ -208,4 +200,21 @@ func (sqliteBackend) relation(g *generator, t schema.Table, model, name, fields,
 	// table here would introduce initialization cycles for inverse edges.
 	fmt.Fprintf(&g.body, "func relation%s() sqlite.Relation[%s]{return sqlite.%s[%s](%q,%q,%#v,func(row *%s) []any{return []any{%s}}).WithBatchSchema(&batches%s)%s}\n", model, model, sourceConstructor(t), model, t.Schema, t.Name, names, model, strings.Join(dest, ","), model, snapshotOption(t))
 	fmt.Fprintf(&g.body, "type table%s struct {\nsqlite.Relation[%s]\n%s}\nvar %s = table%s{\nRelation:relation%s(),\n%s}\n\n", model, model, fields, name, model, model, values)
+}
+
+func sqliteHex(sql, sign string) any {
+	bits, err := strconv.ParseUint(sql, 0, 64)
+	// Go also permits an underscore immediately after the prefix.
+	if err != nil || strings.HasPrefix(sql[2:], "_") {
+		return nil
+	}
+	if sign == "-" {
+		if bits == 1<<63 {
+			return nil
+		}
+		//nolint:gosec // SQLite interprets hexadecimal literals as signed bit patterns.
+		return -int64(bits)
+	}
+	//nolint:gosec // SQLite interprets hexadecimal literals as signed bit patterns.
+	return int64(bits)
 }

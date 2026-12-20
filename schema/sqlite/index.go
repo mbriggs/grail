@@ -74,63 +74,78 @@ func indexToken(s string) (string, int) {
 
 // Split a catalog CREATE INDEX at the outer list delimiters.
 func indexTerms(ddl string) ([]string, string) {
-	var terms []string
-	var buf strings.Builder
-	depth := 0
-	closed := false
+	var state indexList
 	for len(ddl) > 0 {
 		token, n := indexToken(ddl)
 		if n == 0 {
 			return nil, ""
 		}
 		ddl = ddl[n:]
-		switch token {
-		case ";":
-			if !closed || depth != 0 || !onlyTrivia(ddl) {
+		if token == ";" {
+			if !onlyTrivia(ddl) {
 				return nil, ""
 			}
-			ddl = ""
-			continue
-		case "(":
-			depth++
-			if depth == 1 && !closed {
-				buf.Reset()
-				continue
-			}
-		case ",", ")":
-			if depth == 1 && !closed {
-				key := strings.Trim(buf.String(), sqlSpace)
-				if key == "" {
-					return nil, ""
-				}
-				terms = append(terms, key)
-				buf.Reset()
-				if token == ")" {
-					closed = true
-					depth = 0
-				}
-				continue
-			}
-			if token == ")" {
-				depth--
-				if depth < 0 {
-					return nil, ""
-				}
-			}
+			break
 		}
-		buf.WriteString(token)
+		if !state.consume(token) {
+			return nil, ""
+		}
 	}
-	if !closed || depth != 0 {
+	if !state.closed || state.depth != 0 {
 		return nil, ""
 	}
-	tail := strings.Trim(buf.String(), sqlSpace)
+	return state.result()
+}
+
+type indexList struct {
+	terms  []string
+	buf    strings.Builder
+	depth  int
+	closed bool
+}
+
+func (state *indexList) consume(token string) bool {
+	switch token {
+	case "(":
+		state.depth++
+		if state.depth == 1 && !state.closed {
+			state.buf.Reset()
+			return true
+		}
+	case ",", ")":
+		if state.depth == 1 && !state.closed {
+			key := strings.Trim(state.buf.String(), sqlSpace)
+			if key == "" {
+				return false
+			}
+			state.terms = append(state.terms, key)
+			state.buf.Reset()
+			if token == ")" {
+				state.closed = true
+				state.depth = 0
+			}
+			return true
+		}
+		if token == ")" {
+			state.depth--
+			if state.depth < 0 {
+				return false
+			}
+		}
+	}
+	state.buf.WriteString(token)
+	return true
+}
+
+func (state *indexList) result() ([]string, string) {
+	tail := strings.Trim(state.buf.String(), sqlSpace)
 	if tail == "" {
-		return terms, ""
+		return state.terms, ""
 	}
 	if len(tail) <= 5 || !strings.EqualFold(tail[:5], "where") || identifierByte(tail[5]) {
 		return nil, ""
 	}
-	return terms, strings.TrimLeft(tail[5:], sqlSpace)
+	return state.terms, strings.TrimLeft(tail[5:], sqlSpace)
 }
 
 func onlyTrivia(s string) bool {

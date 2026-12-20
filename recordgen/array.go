@@ -16,18 +16,7 @@ func arrayDefault(c schema.Column, typ, sql string) (string, bool) {
 	if !ok {
 		return "", false
 	}
-	cast := c.SQLType
-	if c.TypeSchema == "pg_catalog" {
-		cast = typeModifier.ReplaceAllString(cast, "")
-		switch c.Type {
-		case "bpchar":
-			cast = "bpchar[]"
-		case "bit":
-			cast = `"bit"[]`
-		case "interval":
-			cast = "interval[]"
-		}
-	}
+	cast := arrayCast(c)
 	literal, ok := strings.CutSuffix(sql, "::"+cast)
 	if !ok {
 		if body, ok := strings.CutPrefix(sql, "ARRAY["); ok && strings.HasSuffix(body, "]") {
@@ -98,4 +87,20 @@ func arrayConstructor(c schema.Column, typ, decl, body string) (string, bool) {
 		return "", false
 	}
 	return "[]" + typ + "{" + strings.Join(values, ",") + "}", true
+}
+
+func arrayCast(c schema.Column) string {
+	cast := c.SQLType
+	if c.TypeSchema == "pg_catalog" {
+		cast = typeModifier.ReplaceAllString(cast, "")
+		switch c.Type {
+		case "bpchar":
+			cast = "bpchar[]"
+		case "bit":
+			cast = `"bit"[]`
+		case "interval":
+			cast = "interval[]"
+		}
+	}
+	return cast
 }

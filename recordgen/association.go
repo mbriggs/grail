@@ -114,7 +114,7 @@ func (g *generator) addThrough(tables []schema.Table, paths []Through) error {
 		if !ok {
 			return fmt.Errorf("through %v: unknown association %s on %s", key, p.Source, first.target.Name)
 		}
-		if !first.forward && second.forward && id(second.target) == id(owner) && slices.Equal(first.remote, second.local) && slices.Equal(first.local, second.remote) {
+		if reverses(owner, first, second) {
 			return fmt.Errorf("through %v: %s reverses %s", key, p.Source, p.Via)
 		}
 		many := first.many || second.many
@@ -347,4 +347,8 @@ func (a childAssociation[P,T]) For(owner *P) childRows[T]{
  return childRows[T]{q,a.store.ForOwner(q.Query(),a.plan)}
 }
 `, g.backend.runtime())
+}
+
+func reverses(owner schema.Table, first, second association) bool {
+	return !first.forward && second.forward && id(second.target) == id(owner) && slices.Equal(first.remote, second.local) && slices.Equal(first.local, second.remote)
 }

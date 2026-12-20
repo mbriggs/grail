@@ -65,42 +65,7 @@ func decode(data []byte) ([]schema.Table, error) {
 	}
 	tables := make([]schema.Table, len(raw))
 	for i, r := range raw {
-		t := &tables[i]
-		t.Engine = schema.SQLite
-		t.Name, t.Kind = r.Name, r.Kind
-		t.Definition, t.Strict, t.WithoutRowID = r.Definition, r.Strict == 1, r.WithoutRowID == 1
-		hasPKIndex := false
-		for _, idx := range r.Indexes {
-			primary := idx.Origin == "pk"
-			hasPKIndex = hasPKIndex || primary
-			index := schema.Index{Name: idx.Name, Method: "btree", Definition: idx.Definition, Primary: primary, Unique: idx.IsUnique == 1, Valid: true, Partial: idx.Partial == 1, Columns: idx.Columns, Collations: idx.Collations, Keys: slices.Clone(idx.Columns)}
-			indexTarget(&index)
-			t.Indexes = append(t.Indexes, index)
-		}
-		for _, c := range r.Columns {
-			if c.Position > 0 {
-				for len(t.PrimaryKey) < c.Position {
-					t.PrimaryKey = append(t.PrimaryKey, "")
-				}
-				t.PrimaryKey[c.Position-1] = c.Name
-			}
-		}
-		for _, c := range r.Columns {
-			typ := strings.ToUpper(strings.TrimSpace(c.SQLType))
-			col := schema.Column{Name: c.Name, SQLType: c.SQLType, DeclaredType: c.SQLType, Type: typ, Nullable: c.Required == 0, Default: c.Default}
-			// INTEGER PRIMARY KEY DESC and WITHOUT ROWID tables have a separate PK index.
-			if c.Position == 1 && len(t.PrimaryKey) == 1 && typ == "INTEGER" && !hasPKIndex {
-				col.Identity = "by default"
-				col.Nullable = false
-			}
-			switch c.Hidden {
-			case 2:
-				col.Generated = "virtual"
-			case 3:
-				col.Generated = "stored"
-			}
-			t.Columns = append(t.Columns, col)
-		}
+		tables[i] = r.describe()
 	}
 	byName := make(map[string]*schema.Table, len(tables))
 	for i := range tables {
@@ -118,25 +83,7 @@ func decode(data []byte) ([]schema.Table, error) {
 			f.Columns = append(f.Columns, ref.Local)
 			f.ReferencedColumns = append(f.ReferencedColumns, ref.Remote)
 		}
-		for j := range t.ForeignKeys {
-			f := &t.ForeignKeys[j]
-			parent := byName[identifier(f.ReferencedTable)]
-			if parent == nil {
-				continue
-			}
-			f.ReferencedTable = parent.Name
-			if f.ReferencedColumns[0] == "" && len(parent.PrimaryKey) == len(f.Columns) {
-				f.ReferencedColumns = slices.Clone(parent.PrimaryKey)
-			}
-			for i, name := range f.ReferencedColumns {
-				for _, col := range parent.Columns {
-					if identifier(name) == identifier(col.Name) {
-						f.ReferencedColumns[i] = col.Name
-						break
-					}
-				}
-			}
-		}
+		resolveReferences(t, byName)
 	}
 	return tables, nil
 }
@@ -150,4 +97,66 @@ func identifier(name string) string {
 		}
 		return r
 	}, name)
+}
+
+func (r table) describe() schema.Table {
+	var t schema.Table
+	t.Engine = schema.SQLite
+	t.Name, t.Kind = r.Name, r.Kind
+	t.Definition, t.Strict, t.WithoutRowID = r.Definition, r.Strict == 1, r.WithoutRowID == 1
+	hasPKIndex := false
+	for _, idx := range r.Indexes {
+		primary := idx.Origin == "pk"
+		hasPKIndex = hasPKIndex || primary
+		index := schema.Index{Name: idx.Name, Method: "btree", Definition: idx.Definition, Primary: primary, Unique: idx.IsUnique == 1, Valid: true, Partial: idx.Partial == 1, Columns: idx.Columns, Collations: idx.Collations, Keys: slices.Clone(idx.Columns)}
+		indexTarget(&index)
+		t.Indexes = append(t.Indexes, index)
+	}
+	for _, c := range r.Columns {
+		if c.Position > 0 {
+			for len(t.PrimaryKey) < c.Position {
+				t.PrimaryKey = append(t.PrimaryKey, "")
+			}
+			t.PrimaryKey[c.Position-1] = c.Name
+		}
+	}
+	for _, c := range r.Columns {
+		typ := strings.ToUpper(strings.TrimSpace(c.SQLType))
+		col := schema.Column{Name: c.Name, SQLType: c.SQLType, DeclaredType: c.SQLType, Type: typ, Nullable: c.Required == 0, Default: c.Default}
+		// INTEGER PRIMARY KEY DESC and WITHOUT ROWID tables have a separate PK index.
+		if c.Position == 1 && len(t.PrimaryKey) == 1 && typ == "INTEGER" && !hasPKIndex {
+			col.Identity = "by default"
+			col.Nullable = false
+		}
+		switch c.Hidden {
+		case 2:
+			col.Generated = "virtual"
+		case 3:
+			col.Generated = "stored"
+		}
+		t.Columns = append(t.Columns, col)
+	}
+	return t
+}
+
+func resolveReferences(t *schema.Table, byName map[string]*schema.Table) {
+	for j := range t.ForeignKeys {
+		f := &t.ForeignKeys[j]
+		parent := byName[identifier(f.ReferencedTable)]
+		if parent == nil {
+			continue
+		}
+		f.ReferencedTable = parent.Name
+		if f.ReferencedColumns[0] == "" && len(parent.PrimaryKey) == len(f.Columns) {
+			f.ReferencedColumns = slices.Clone(parent.PrimaryKey)
+		}
+		for i, name := range f.ReferencedColumns {
+			for _, col := range parent.Columns {
+				if identifier(name) == identifier(col.Name) {
+					f.ReferencedColumns[i] = col.Name
+					break
+				}
+			}
+		}
+	}
 }

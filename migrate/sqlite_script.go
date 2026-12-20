@@ -41,15 +41,15 @@ func rollbackTo(rest string) bool {
 	return word == "TO"
 }
 
-func (step change) validateSQLite() error {
-	if step.rebuild && step.outsideTx {
+func (c change) validateSQLite() error {
+	if c.rebuild && c.outsideTx {
 		return errors.New("sqlite-rebuild requires a transaction")
 	}
 	empty := errors.New("empty up migration")
-	if step.down {
+	if c.down {
 		empty = ErrIrreversible
 	}
-	return validateSQLiteScript(step.sql, empty)
+	return validateSQLiteScript(c.sql, empty)
 }
 
 func validateSQLiteScript(rest string, empty error) error {
