@@ -353,7 +353,10 @@ function checkQueries(openPG) {
       /ambiguous label: <nil>/)
     const query=app===shop ? low : low.replace("/record/sqlite","/record").replaceAll("sqlite.","record.")
     writeFileSync(join(app,"domain/low.go"),query)
-    checkTestEdit(app,"domain/low_test.go",[shopTest(app,lowTest,openPG),runLow],
+    const test=[shopTest(app,lowTest,openPG),runLow]
+    checkTestEdit(app,"domain/low_test.go",test,
+      s=>s.replace("Products.ID.Asc()","Products.ID.Desc()"),/got Bowl, want Mug/)
+    checkTestEdit(app,"domain/low_test.go",test,
       s=>s.replace("WalkLowStock(ctx, db, 2,","WalkLowStock(ctx, db, 3,"),/in batches \[3\]/)
   }
 }

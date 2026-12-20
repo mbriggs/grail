@@ -195,7 +195,8 @@ func (e Expr[T, V]) InQuery(p Projection[V]) Predicate[T] {
 	return Predicate[T]{core: inQueryPred(e.write, p.projectedQuery)}
 }
 
-// Ordered adds inequalities and inclusive ranges.
+// Ordered adds inequalities and inclusive ranges to [Column].
+// Use [Column.Asc] or [Column.Desc] to order the results.
 type Ordered[T, V any] struct{ Column[T, V] }
 
 func (col Ordered[T, V]) Gt(v V) Predicate[T]                  { return col.compare(" > ", value(v)) }
@@ -258,9 +259,15 @@ type orderCore struct {
 
 type Order[T any] struct{ core orderCore }
 
+// Asc sorts by this column in ascending order.
 func (col Column[T, V]) Asc() Order[T] {
 	return Order[T]{core: orderCore{write: columnNode(string(col)), dir: " ASC", column: string(col)}}
 }
+
+// Desc sorts by this column in descending order. Pass another column to
+// Order to break ties.
+//
+//	Products.Order(Products.InventoryCount.Desc(), Products.ID.Asc())
 func (col Column[T, V]) Desc() Order[T] {
 	return Order[T]{core: orderCore{write: columnNode(string(col)), dir: " DESC", column: string(col)}}
 }

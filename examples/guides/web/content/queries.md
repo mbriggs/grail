@@ -113,7 +113,9 @@ func WalkLowStock(ctx context.Context, db sqlite.DB, size int, visit func([]Prod
 }
 ```
 
-The mug and bowl tie at three units. Ordering by ID after the count puts the mug first because you created it earlier. Without that second column, the database can return the tied products in either order.
+`Asc()` puts the lowest count first. The mug and bowl tie at three units. Ordering by ID after the count puts the mug first because you created it earlier. Without that second column, the database can return the tied products in either order.
+
+To find the highest count below five, use `Products.InventoryCount.Desc()` and keep the ID order. The mug still wins the tie. The test below uses `First` to read just that product. You’ll find [Desc](https://pkg.go.dev/github.com/mbriggs/grail/arel#Column.Desc) on `arel.Column`, which supplies the ordering methods for the generated number column.
 
 Relations are immutable. Calling `lowStock().Order(Products.ID.Asc())` and discarding the result loses the ordering. Run `bin/grail lint` to catch discarded relations.
 
@@ -134,7 +136,7 @@ import (
 	"slices"
 	"testing"
 
-	"example.com/shop/db"
+	database "example.com/shop/db"
 	"github.com/mbriggs/grail/testdb"
 	_ "modernc.org/sqlite"
 )
@@ -161,6 +163,16 @@ func TestLowStock(t *testing.T) {
 		t.Fatalf("packing order %v", rows)
 	}
 
+	highest, err := lowStock().
+		Order(Products.InventoryCount.Desc(), Products.ID.Asc()).
+		First(ctx, db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if highest.Name != "Mug" {
+		t.Fatalf("highest count below five: got %s, want Mug", highest.Name)
+	}
+
 	var batches []int
 	var names []string
 	err = WalkLowStock(ctx, db, 2, func(page []Product) error {
@@ -183,7 +195,9 @@ func TestLowStock(t *testing.T) {
 go test -count=1 -v ./domain -run '^TestLowStock$'
 ```
 
-The packing list starts with the cup. The first export batch contains the mug and cup, in that order. The second contains just the bowl.
+The packing list starts with the cup. Try changing only `Products.ID.Asc()` in the test to `Products.ID.Desc()`. The bowl now wins the tie. Restore `Asc()`.
+
+The first export batch contains the mug and cup, in that order. The second contains just the bowl.
 
 Try changing the batch size from two to three in the call to `WalkLowStock`. The packing assertion still passes. The export now reports a single batch of three, with the names in the same order. Restore the batch size to two.
 

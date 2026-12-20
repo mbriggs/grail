@@ -435,7 +435,14 @@ Rails’ querying guide distinguishes `first` from `take`. Campfire’s
 calls `take(2)`. On SQLite and PostgreSQL, Rails and Grail agreed on
 zero, one and two jars. With two jars and a limit of one, Rails still
 reported ambiguity. Grail kept the requested page. The [label exercise](../../examples/guides/web/content/queries.md#one)
-failed on that limit. Changing the export batch size also failed on both engines.
+failed on that limit. Reversing the ID tie-breaker and changing the export
+batch size failed separately on both engines.
+
+A fresh SQLite reader extended the lookup to choose the highest count,
+breaking ties by ID. All six cases passed, but `go doc arel.Number.Desc`
+missed the promoted method. The guide and `Number` now point to
+`Column.Desc`. The reader verified both entries, caught the reversed
+tie-breaker and passed the restored tests and lint.
 
 ## Application layout and routing
 
