@@ -32,13 +32,8 @@ func TestCursorSchedule(t *testing.T) {
 				trial++
 				return replayLog(t.Context(), store, trial, trace)
 			}
-			invariant, err := replay(ops)
-			if err != nil {
-				trace := sim.Shrink(ops, func(trace []logOp) bool {
-					failure, _ := replay(trace)
-					return failure == invariant
-				})
-				t.Fatalf("GRAIL_SIM_SEED=%d %s: %v, reduced trace %+v", seed, invariant, err, trace)
+			if err := sim.Check(seed, ops, replay); err != nil {
+				t.Fatal(err)
 			}
 		}
 	}

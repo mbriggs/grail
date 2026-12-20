@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # Each replacement must match once. A compile failure, skip or unrelated failure
 # is never evidence that the regression was detected.
 CASES = [
+    ("internal/sim/schedule.go", "TestReplayAndShrink", "failure != nil && kind == invariant", 'failure != nil && kind != ""', "wrong replay diagnostic"),
     ("tools/testlog/layouts_test.go", "TestVerificationContracts", "got := layoutFields(t, file, name)", "got := layoutFields(t, file, name); slices.Reverse(got)", "cable/messages.go Message field order changed from"),
     ("examples/campfire/web/controllers/navigation.go", "TestValidationMessage", "return known.Error(), true", "return err.Error(), true", "private detail:"),
     ("examples/campfire/web/controllers/navigation.go", "TestInvalidInput", "err != nil && !report.Single(err)", "err != nil && false", "lost cleanup error"),

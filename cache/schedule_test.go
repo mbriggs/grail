@@ -90,13 +90,7 @@ func versionSchedule(t *testing.T, seed uint64, ops []cacheOp, clients [2]func()
 		}
 		return "", nil
 	}
-	failed, err := replay(ops)
-	if err == nil {
-		return
+	if err := sim.Check(seed, ops, replay); err != nil {
+		t.Fatal(err)
 	}
-	minimal := sim.Shrink(ops, func(trace []cacheOp) bool {
-		invariant, _ := replay(trace)
-		return invariant == failed
-	})
-	t.Fatalf("GRAIL_SIM_SEED=%d: %v; reduced %s trace: %+v", seed, err, failed, minimal)
 }

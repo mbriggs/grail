@@ -1,8 +1,10 @@
 package sim
 
 import (
+	"errors"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -28,6 +30,24 @@ func TestReplayAndShrink(t *testing.T) {
 		t.Fatal("invalid seed accepted")
 	}
 	ops[3], ops[47] = -1, -2
+	write := errors.New("lost write")
+	check := func(trace []int) (string, error) {
+		i := slices.Index(trace, -1)
+		switch {
+		case i >= 0 && slices.Index(trace, -2) > i:
+			return "ordering", write
+		case i >= 0:
+			return "other", errors.New("missing second operation")
+		}
+		return "", nil
+	}
+	if err := Check(913, replay, check); err != nil {
+		t.Fatal(err)
+	}
+	failure := Check(913, ops, check)
+	if !errors.Is(failure, write) || !strings.Contains(failure.Error(), "GRAIL_SIM_SEED=913 GRAIL_SIM_RUNS=1 ordering:") || !strings.HasSuffix(failure.Error(), "reduced trace [-1 -2]") {
+		t.Fatalf("wrong replay diagnostic: %v", failure)
+	}
 	got := Shrink(ops, func(trace []int) bool {
 		i := slices.Index(trace, -1)
 		return i >= 0 && slices.Index(trace, -2) > i

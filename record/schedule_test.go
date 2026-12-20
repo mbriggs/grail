@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/sim"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -57,7 +58,7 @@ func editorSchedule[D any](t *testing.T, s record.StoreFor[tally, D], db D, begi
 						want.Version++
 						seen[op.actor] = want.Version
 					}
-					if !errors.Is(writeErr, expected) {
+					if expected == nil && writeErr != nil || expected != nil && !errtree.Only(writeErr, expected) {
 						invariant = "write"
 						return fmt.Errorf("step %d editor %d got %s want %s", i, op.actor, fmt.Sprint(writeErr), fmt.Sprint(expected))
 					}
@@ -73,7 +74,10 @@ func editorSchedule[D any](t *testing.T, s record.StoreFor[tally, D], db D, begi
 			}
 			return errAbortScope
 		})
-		if !errors.Is(err, errAbortScope) {
+		if err == nil {
+			return "transaction", errors.New("outer transaction dropped its abort")
+		}
+		if !errtree.Only(err, errAbortScope) {
 			if invariant == "" {
 				invariant = "transaction"
 			}
@@ -90,9 +94,8 @@ func editorSchedule[D any](t *testing.T, s record.StoreFor[tally, D], db D, begi
 	}
 	for _, seed := range seeds {
 		ops := sim.Schedule(seed, 50, func(r *rand.Rand) editorOp { return editorOp{r.IntN(2), r.IntN(4)} })
-		if failure, err := replay(ops); err != nil {
-			reduced := sim.Shrink(ops, func(trace []editorOp) bool { kind, _ := replay(trace); return kind == failure })
-			t.Fatalf("GRAIL_SIM_SEED=%d %s: %v, reduced trace %+v", seed, failure, err, reduced)
+		if err := sim.Check(seed, ops, replay); err != nil {
+			t.Fatal(err)
 		}
 	}
 }

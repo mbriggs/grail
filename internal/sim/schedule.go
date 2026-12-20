@@ -45,6 +45,21 @@ func Schedule[T any](seed uint64, steps int, draw func(*rand.Rand) T) []T {
 	return ops
 }
 
+// Check replays a schedule and reduces a failure to the same invariant.
+// Each replay starts from clean state and reports a stable invariant name
+// separately from its step-specific error.
+func Check[T any](seed uint64, ops []T, replay func([]T) (string, error)) error {
+	invariant, err := replay(ops)
+	if err == nil {
+		return nil
+	}
+	short := Shrink(ops, func(candidate []T) bool {
+		kind, failure := replay(candidate)
+		return failure != nil && kind == invariant
+	})
+	return fmt.Errorf("GRAIL_SIM_SEED=%d GRAIL_SIM_RUNS=1 %s: %w, reduced trace %+v", seed, invariant, err, short)
+}
+
 // Shrink removes contiguous chunks, then individual operations until no
 // single deletion reproduces the failure. Each replay must start clean.
 func Shrink[T any](ops []T, reproduces func([]T) bool) []T {
