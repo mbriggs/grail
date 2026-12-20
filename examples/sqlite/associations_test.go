@@ -235,8 +235,10 @@ func TestSQLiteThroughBindBudget(t *testing.T) {
 	if !slices.Equal(db.binds, []int{900, 3}) {
 		t.Fatal(db.binds)
 	}
-	for i, code := range []string{"B", "A", "B"} {
-		rows := owners[897+i].WarehousesThroughPlacements
+	want := [...]string{"B", "A", "B"}
+	for i, owner := range owners[897:] {
+		code := want[i]
+		rows := owner.WarehousesThroughPlacements
 		if len(rows) != 1 || rows[0].Code != code {
 			t.Fatal(i, rows)
 		}

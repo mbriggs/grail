@@ -5,10 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"html/template"
-	"io"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -186,7 +184,7 @@ func TestRailsProductGallery(t *testing.T) {
 		}
 		figures = append(figures, figure)
 	}
-	cmd := exec.CommandContext(ctx, "ruby", "-I"+root+"/activesupport/lib", "-I"+root+"/actiontext/lib", "-I"+root+"/activemodel/lib", "testdata/gallery.rb")
+	cmd := testcases.Ruby(ctx, "-I"+root+"/activesupport/lib", "-I"+root+"/actiontext/lib", "-I"+root+"/activemodel/lib", "testdata/gallery.rb")
 	quoted := "<div>Between</div><blockquote><div>" + figures[1] + figures[2] + "</div></blockquote>"
 	// A nested preview is not an independent reference.
 	withPreview := strings.Replace(figures[2], "</figure>", figures[0]+"</figure>", 1)
@@ -229,7 +227,7 @@ func TestBrowserProductGallery(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.Handle("GET /photos/{token}", a)
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		io.WriteString(w, `<!doctype html><input id="body" type="hidden"><trix-editor input="body"></trix-editor>`)
+		testcases.WriteString(t, w, `<!doctype html><input id="body" type="hidden"><trix-editor input="body"></trix-editor>`)
 	})
 	server := httptest.NewServer(mux)
 	defer server.Close()
@@ -261,7 +259,7 @@ func TestBrowserProductGallery(t *testing.T) {
 		}
 		timeout, cancel := context.WithTimeout(ctx, 20*time.Second)
 		defer cancel()
-		cmd := exec.CommandContext(timeout, "node", "testdata/gallery.mjs", server.URL, mode)
+		cmd := testcases.Node(timeout, "testdata/gallery.mjs", server.URL, mode)
 		cmd.Stdin = strings.NewReader(edit)
 		data, findErr := cmd.CombinedOutput()
 		if findErr != nil {
@@ -414,12 +412,14 @@ func TestGalleryEditorAttachment(t *testing.T) {
 		if ref.InLink {
 			return "", nil
 		}
+		// #nosec G203 -- The fixture uses a constant link around an HTML-escaped label.
 		return template.HTML(`<a href="/products/1">` + template.HTMLEscapeString(ref.Label) + `</a>`), nil
 	})
 	if err != nil || display.HTML != `<a href="https://example.org/">Tea</a><a href="/products/1">Tea</a>` {
 		t.Fatal(display, err)
 	}
 	editor, err := doc.EditorWith(labels, "?", func(_, label string) (string, template.HTML, error) {
+		// #nosec G203 -- The test editor inserts only an escaped label inside a constant bold tag.
 		return "application/vnd.catalog.photo", template.HTML("<b>" + template.HTMLEscapeString(label) + "</b>"), nil
 	})
 	if err != nil || editor.Text != "Tea" || !strings.Contains(string(editor.HTML), `content="&lt;b&gt;Tea&lt;/b&gt;"`) || strings.Contains(string(editor.HTML), "untrusted") {

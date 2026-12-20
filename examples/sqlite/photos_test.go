@@ -95,7 +95,12 @@ func (p Photos) attach(t testing.TB, id int64, photo Photo) string {
 func TestRailsPhotoOrientation(t *testing.T) {
 	root := testcases.Reference(t, "GRAIL_RAILS_ROOT")
 	a, b := photoShop(t)
-	raw, err := os.ReadFile(filepath.Join(root, "activestorage/test/fixtures/files/racecar_mirrored_rotated.jpg"))
+	rails, openErr := os.OpenRoot(root)
+	if openErr != nil {
+		t.Fatal(openErr)
+	}
+	defer testcases.Close(t, rails)
+	raw, err := rails.ReadFile("activestorage/test/fixtures/files/racecar_mirrored_rotated.jpg")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -56,7 +55,7 @@ func browserGalleryUpload(t *testing.T, remote bool) {
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "node", "testdata/gallery_upload.mjs", server.URL+galleryPath, base64.StdEncoding.EncodeToString(samplePNG(t, 256))).CombinedOutput()
+	out, err := testcases.Node(ctx, "testdata/gallery_upload.mjs", server.URL+galleryPath, base64.StdEncoding.EncodeToString(samplePNG(t, 256))).CombinedOutput()
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
@@ -64,7 +63,7 @@ func browserGalleryUpload(t *testing.T, remote bool) {
 	if err != nil || row.LockVersion != 2 || strings.Contains(row.Gallery, "upload:") || strings.Contains(row.Gallery, "/preview/") {
 		t.Fatal(row, err)
 	}
-	cmd := exec.CommandContext(ctx, "ruby", "-I"+rails+"/activesupport/lib", "-I"+rails+"/actiontext/lib", "-I"+rails+"/activemodel/lib", "testdata/gallery.rb", "form")
+	cmd := testcases.Ruby(ctx, "-I"+rails+"/activesupport/lib", "-I"+rails+"/actiontext/lib", "-I"+rails+"/activemodel/lib", "testdata/gallery.rb", "form")
 	cmd.Stdin = strings.NewReader(string(out))
 	converted, err := cmd.CombinedOutput()
 	var ruby [3]string
@@ -225,7 +224,7 @@ func TestGalleryMigration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer testcases.Close(t, db)
 	m := migrate.Runner{SQLitePath: path, Sources: []fs.FS{migrations}}
 	const version = 20261216060000
 	if _, err := db.ExecContext(ctx, `INSERT INTO products(name,inventory_count) VALUES('Tea',1);

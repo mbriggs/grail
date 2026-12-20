@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -23,7 +24,7 @@ func galleryStorage(t *testing.T, g *Gallery) *bucket {
 	b := &bucket{t: t, objects: map[string][]byte{}}
 	signature := func(r *http.Request) string {
 		mac := hmac.New(sha256.New, []byte("test bucket"))
-		fmt.Fprintln(mac, r.Method, r.URL.Path, r.ContentLength, r.Header.Get("Content-Type"), r.Header.Get("If-None-Match"), r.Header.Get("X-Amz-Checksum-Sha256"))
+		_, _ = fmt.Fprintln(mac, r.Method, r.URL.Path, r.ContentLength, r.Header.Get("Content-Type"), r.Header.Get("If-None-Match"), r.Header.Get("X-Amz-Checksum-Sha256"))
 		return hex.EncodeToString(mac.Sum(nil))
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -66,7 +67,9 @@ func verifyGalleryUpload(t *testing.T, c photoClient, b *bucket, grant reservati
 	b.loseReply = true
 	b.mu.Unlock()
 	if resp, err := putGallery(t, grant, photo); err == nil {
-		resp.Body.Close()
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
 		t.Fatal("expected lost reply")
 	}
 	unverified()
@@ -74,7 +77,9 @@ func verifyGalleryUpload(t *testing.T, c photoClient, b *bucket, grant reservati
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	if closeErr := resp.Body.Close(); closeErr != nil {
+		t.Error(closeErr)
+	}
 	if resp.StatusCode != 412 {
 		t.Fatal(resp.Status)
 	}
@@ -167,7 +172,9 @@ func TestRemoteGalleryChangeDuringVerification(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	resp.Body.Close()
+	if closeErr := resp.Body.Close(); closeErr != nil {
+		t.Error(closeErr)
+	}
 	if resp.StatusCode != 200 {
 		t.Fatal(resp.Status)
 	}

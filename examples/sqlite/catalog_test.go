@@ -136,7 +136,12 @@ func TestSQLiteSchemaSnapshot(t *testing.T) {
 	if dumpErr := (migrate.Runner{SQLitePath: migratedPath}).Dump(ctx, dumpedPath); dumpErr != nil {
 		t.Fatal(dumpErr)
 	}
-	want, err := os.ReadFile(dumpedPath)
+	output, openErr := os.OpenRoot(dir)
+	if openErr != nil {
+		t.Fatal(openErr)
+	}
+	defer testcases.Close(t, output)
+	want, err := output.ReadFile("dumped.sql")
 	if err != nil {
 		t.Fatal(err)
 	}

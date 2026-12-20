@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -137,7 +136,7 @@ func TestBrowserGalleryForm(t *testing.T) {
 	})
 	server := httptest.NewServer(web.FormsWithLimit(mux, GalleryFormLimit))
 	defer server.Close()
-	cmd := exec.CommandContext(ctx, "node", "testdata/gallery_form.mjs", server.URL+galleryPath)
+	cmd := testcases.Node(ctx, "testdata/gallery_form.mjs", server.URL+galleryPath)
 	var browser struct{ Editor, Display string }
 	out, err := cmd.CombinedOutput()
 	if err != nil || json.Unmarshal(out, &browser) != nil {
@@ -150,7 +149,7 @@ func TestBrowserGalleryForm(t *testing.T) {
 	if err != nil || row.LockVersion != 2 || strings.Contains(row.Gallery, "/photos/") {
 		t.Fatal(row, err)
 	}
-	cmd = exec.CommandContext(ctx, "ruby", "-I"+root+"/activesupport/lib", "-I"+root+"/actiontext/lib", "-I"+root+"/activemodel/lib", "testdata/gallery.rb", "form")
+	cmd = testcases.Ruby(ctx, "-I"+root+"/activesupport/lib", "-I"+root+"/actiontext/lib", "-I"+root+"/activemodel/lib", "testdata/gallery.rb", "form")
 	cmd.Stdin = strings.NewReader(<-submitted)
 	out, err = cmd.CombinedOutput()
 	var ruby [3]string
