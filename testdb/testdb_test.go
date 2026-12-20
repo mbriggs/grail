@@ -120,6 +120,49 @@ func TestPostgres(t *testing.T) {
 	}
 }
 
+func TestPostgresTx(t *testing.T) {
+	raw := os.Getenv("GRAIL_TEST_URL")
+	if raw == "" {
+		t.Skip("set GRAIL_TEST_URL for PostgreSQL integration tests")
+	}
+	db := testdb.Postgres(t, raw, migrations)
+	for _, end := range []string{"open", "aborted", "rolled back"} {
+		var tx pgx.Tx
+		t.Run(end, func(t *testing.T) {
+			tx = testdb.PostgresTx(t, db.Config().ConnString())
+			ctx := t.Context()
+			const insert = "INSERT INTO items VALUES (1)"
+			if _, err := tx.Exec(ctx, insert); err != nil {
+				t.Fatal(err)
+			}
+			var count int
+			if err := db.QueryRow(ctx, "SELECT count(*) FROM items").Scan(&count); err != nil || count != 0 {
+				t.Fatal("another connection could see the write", count, err)
+			}
+			switch end {
+			case "aborted":
+				if _, err := tx.Exec(ctx, insert); err == nil || tx.Conn().PgConn().TxStatus() != 'E' {
+					t.Fatal("expected a failed transaction", err)
+				}
+			case "rolled back":
+				if err := tx.Rollback(ctx); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+		if tx == nil || !tx.Conn().IsClosed() {
+			t.Fatal("test connection still open after", end)
+		}
+		if _, err := tx.Exec(t.Context(), "SELECT 1"); !errors.Is(err, pgx.ErrTxClosed) {
+			t.Fatal("test transaction still open after", end, err)
+		}
+	}
+	var count int
+	if err := db.QueryRow(t.Context(), "SELECT count(*) FROM items").Scan(&count); err != nil || count != 0 {
+		t.Fatal("test writes survived cleanup", count, err)
+	}
+}
+
 func TestSQLiteQueries(t *testing.T) {
 	t.Run("statements", checkSQLiteStatements)
 	ctx := t.Context()

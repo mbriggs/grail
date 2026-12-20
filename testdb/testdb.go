@@ -1,9 +1,10 @@
-// Package testdb provisions a private database per test for application
-// workflows that need committed data. Stop workers before test cleanup.
+// Package testdb isolates tests with private databases or PostgreSQL
+// transactions. Stop workers before test cleanup.
 package testdb
 
 import (
 	"database/sql"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -29,7 +30,11 @@ func Postgres(t testing.TB, adminURL string, sources ...fs.FS) *pgxpool.Pool {
 // the test program. Cleanup closes the pool and removes the directory.
 func SQLite(t testing.TB, sources ...fs.FS) *sql.DB {
 	t.Helper()
-	path := sqliteFile(t)
+	return migrateSQLite(t, sqliteFile(t), sources)
+}
+
+func migrateSQLite(t testing.TB, path string, sources []fs.FS) *sql.DB {
+	t.Helper()
 	runner := migrate.Runner{SQLitePath: path, Environment: "test", Sources: sources}
 	if err := runner.Migrate(t.Context()); err != nil {
 		t.Fatal(err)
@@ -51,9 +56,10 @@ func SQLiteFixture[T any](seed func(testing.TB, *sql.DB) T, sources ...fs.FS) fu
 		mu.Lock()
 		defer mu.Unlock()
 		if image == nil {
-			db := SQLite(t, sources...)
+			path := sqliteFile(t)
+			db := migrateSQLite(t, path, sources)
 			v := seed(t, db)
-			image = sqliteImage(t, db)
+			image = sqliteImage(t, db, path)
 			value = v
 		}
 		return image, value
@@ -69,9 +75,8 @@ func SQLiteFixture[T any](seed func(testing.TB, *sql.DB) T, sources ...fs.FS) fu
 	}
 }
 
-func sqliteImage(t testing.TB, db *sql.DB) []byte {
+func sqliteImage(t testing.TB, db *sql.DB, path string) []byte {
 	t.Helper()
-	path := SQLitePath(t, db)
 	// A copy of the main file alone must include every committed WAL page.
 	var busy, pages, written int
 	if err := db.QueryRowContext(t.Context(), "PRAGMA main.wal_checkpoint(TRUNCATE)").Scan(&busy, &pages, &written); err != nil {
@@ -83,9 +88,13 @@ func sqliteImage(t testing.TB, db *sql.DB) []byte {
 	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(path)
+	dir, err := os.OpenRoot(filepath.Dir(path))
 	if err != nil {
 		t.Fatal(err)
+	}
+	data, err := dir.ReadFile(filepath.Base(path))
+	if readErr := errors.Join(err, dir.Close()); readErr != nil {
+		t.Fatal(readErr)
 	}
 	return data
 }

@@ -33,7 +33,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `signed` | 1 | 4 | — | — | — | — | — | 3 | — | — | — | 0 |
 | `storage` | 25 | 1 | — | — | — | — | — | 2 | — | — | — | 0 |
 | `storage/media` | 8 | 0 | — | — | — | — | ✓ | 0 | — | — | — | 0 |
-| `testdb` | 7 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
+| `testdb` | 8 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
 | `web` | 114 | 25 | — | — | — | ✓ | — | 8 | ✓ | — | — | 0 |
 | `web/webtest` | 8 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `webpush` | 14 | 0 | — | — | — | ✓ | — | 1 | ✓ | — | — | 0 |

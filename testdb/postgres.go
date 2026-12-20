@@ -5,12 +5,47 @@ import (
 	"io/fs"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
 )
+
+// PostgresTx starts a transaction on a dedicated connection to an existing,
+// migrated test database. Cleanup rolls back the transaction and closes the
+// connection. Pass the transaction to each request. Do not commit it.
+// PostgreSQL sequences still advance. Use Postgres for tests that need to
+// commit or observe changes from a second connection.
+func PostgresTx(t testing.TB, testURL string) pgx.Tx {
+	t.Helper()
+	if strings.TrimSpace(testURL) == "" {
+		t.Fatal("testdb: supply a migrated PostgreSQL test database URL")
+	}
+	ctx := t.Context()
+	config, err := pgx.ParseConfig(testURL)
+	if err != nil {
+		t.Fatal("testdb: invalid PostgreSQL test database URL")
+	}
+	conn, err := pgx.ConnectConfig(ctx, config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if closeErr := conn.Close(cleanup); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
+	tx, err := conn.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { testdb.Rollback(t, tx) })
+	return tx
+}
 
 // PostgresFixture seeds one private database owned by parent. Call the
 // returned function in subtests to clone its committed rows. Release all

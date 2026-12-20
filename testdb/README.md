@@ -36,9 +36,7 @@ PostgreSQL URL such as `postgres:///postgres` on a dedicated test server.
 Use a role with CREATEDB and permission to apply your migrations.
 The helper creates a randomly named database, closes its pool and drops
 that database at cleanup. It never uses `DATABASE_URL` as a fallback.
-An interrupted test process can leave a database behind. For ordinary
-generated CRUD tests, `GRAIL_APP_TEST_URL` still selects a pre-migrated
-test database with rollback per test and requires no CREATEDB privilege.
+An interrupted test process can leave a database behind.
 
 ```go
 package web_test
@@ -57,6 +55,19 @@ func privateDB(t *testing.T) *pgxpool.Pool {
     return testdb.Postgres(t, os.Getenv("SHOP_TEST_ADMIN_URL"), database.Migrations)
 }
 ```
+
+### Roll back a request test
+
+When every request uses the same connection, call
+`tx := testdb.PostgresTx(t, os.Getenv("GRAIL_APP_TEST_URL"))`. Pass
+`tx` to the handler and to each domain call. Use a dedicated test
+database with the migrations already applied. The test role can run
+without CREATEDB.
+
+Cleanup rolls back the transaction and closes its connection. Leave
+the commit to tests that use a private database. Sequences advance
+even on rollback, so use the IDs your inserts return. A worker on
+another connection needs the private database from the mail example.
 
 ## SQLite
 
