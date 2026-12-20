@@ -78,7 +78,7 @@ func (p linePlan) apply(current map[int64]int64) (map[int64]int64, error) {
 
 type orderEditor[D any] struct {
 	load   func(context.Context, D, int64) ([]editLine, error)
-	begin  func(func(D) error) error
+	begin  func(context.Context, func(D) error) error
 	orders record.StoreFor[editOrder, D]
 	lines  record.StoreFor[editLine, D]
 }
@@ -97,7 +97,7 @@ func (e orderEditor[D]) saveAssigned(ctx context.Context, id, version, actor int
 }
 
 func (e orderEditor[D]) saveWithin(ctx context.Context, id, version int64, plan linePlan, authorized func(editLine) bool) error {
-	return e.begin(func(tx D) error {
+	return e.begin(ctx, func(tx D) error {
 		rows, err := e.load(ctx, tx, id)
 		if err != nil {
 			return err
@@ -186,7 +186,6 @@ func (e orderEditor[D]) checkTransfer(t *testing.T, db D, expected editLine, tot
 }
 
 func TestNestedHistories(t *testing.T) {
-	ctx := t.Context()
 	const ddl = `CREATE TABLE orders(id INTEGER PRIMARY KEY,total INTEGER NOT NULL,lock_version INTEGER NOT NULL);
  CREATE TABLE lines(id INTEGER %s PRIMARY KEY,order_id INTEGER NOT NULL REFERENCES orders,units INTEGER NOT NULL CONSTRAINT allowed_units CHECK(units<>13),assignee INTEGER NOT NULL DEFAULT 0);`
 	ok, ow := []string{"id"}, []string{"total"}
@@ -196,6 +195,7 @@ func TestNestedHistories(t *testing.T) {
 	key := func(o *orderForm) []arel.Argument { return []arel.Argument{arel.Arg("pg_catalog", "int4", o.id)} }
 	attach := func(o *orderForm, rows []editLine) { o.lines = rows }
 	t.Run("postgres", func(t *testing.T) {
+		ctx := t.Context()
 		db := testdb.Postgres(t)
 		exec := func(s string) {
 			if _, err := db.Exec(ctx, s); err != nil {
@@ -209,7 +209,7 @@ func TestNestedHistories(t *testing.T) {
 			load: func(ctx context.Context, tx record.DB, id int64) ([]editLine, error) {
 				return record.From[editLine]("", "lines").Where(parent.Eq(id)).All(ctx, tx)
 			},
-			begin: func(f func(record.DB) error) error {
+			begin: func(ctx context.Context, f func(record.DB) error) error {
 				return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error { return f(tx) })
 			},
 		}
@@ -247,6 +247,7 @@ func TestNestedHistories(t *testing.T) {
 		nestedHistories[record.DB](t, e, db, exec, record.Callbacks, func(forms []orderForm) error { return record.Preload(ctx, db, forms, edge) })
 	})
 	t.Run("sqlite", func(t *testing.T) {
+		ctx := t.Context()
 		path := "file:" + filepath.Join(t.TempDir(), "orders.db") + "?_pragma=foreign_keys(1)"
 		db, err := sql.Open("sqlite", path+"&_pragma=busy_timeout(5000)&_txlock=immediate")
 		if err != nil {
@@ -268,7 +269,7 @@ func TestNestedHistories(t *testing.T) {
 			load: func(ctx context.Context, tx sqlite.DB, id int64) ([]editLine, error) {
 				return lines.Where(parent.Eq(id)).All(ctx, tx)
 			},
-			begin: func(f func(sqlite.DB) error) error {
+			begin: func(ctx context.Context, f func(sqlite.DB) error) error {
 				_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) { return 0, f(tx) })
 				return err
 			},

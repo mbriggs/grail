@@ -12,9 +12,9 @@ import (
 
 type applicationController struct{ web.Controller }
 type CatalogController struct{ applicationController }
-type layoutHelper struct{}
+type LayoutHelper struct{}
 type APIItemsController struct {
-	layoutHelper
+	LayoutHelper
 	CatalogController
 }
 type settingsController struct{ web.Controller }

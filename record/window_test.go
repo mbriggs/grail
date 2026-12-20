@@ -103,8 +103,8 @@ puts JSON.generate(result.map { |row| %w[Previous Next Current Earlier LastThree
 }
 
 func TestInventoryWindows(t *testing.T) {
-	ctx := t.Context()
 	t.Run("postgres", func(t *testing.T) {
+		ctx := t.Context()
 		db, err := testdb.Postgres(t).Acquire(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -118,6 +118,7 @@ func TestInventoryWindows(t *testing.T) {
 		checkFrames(t, func(p arel.Projection[int64]) ([]int64, error) { return record.Pluck(ctx, db, p) })
 	})
 	t.Run("sqlite", func(t *testing.T) {
+		ctx := t.Context()
 		db, err := sql.Open("sqlite", ":memory:")
 		if err != nil {
 			t.Fatal(err)

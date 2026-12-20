@@ -115,10 +115,10 @@ func (db *sponsorSQLite) QueryContext(ctx context.Context, query string, args ..
 }
 
 func TestMixedSponsors(t *testing.T) {
-	ctx := t.Context()
 	id := arel.Column[*sponsorship, int32]("id")
 	keys := []string{"id"}
 	t.Run("postgres", func(t *testing.T) {
+		ctx := t.Context()
 		c, err := testdb.Postgres(t).Acquire(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -137,6 +137,7 @@ func TestMixedSponsors(t *testing.T) {
 		checkSponsors(t, rows, &db.binds, func() error { return record.Preload(ctx, db, rows, teams, members) })
 	})
 	t.Run("sqlite", func(t *testing.T) {
+		ctx := t.Context()
 		conn, err := sql.Open("sqlite", ":memory:")
 		if err != nil {
 			t.Fatal(err)

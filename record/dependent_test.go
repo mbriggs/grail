@@ -68,7 +68,7 @@ func (e orderEditor[D]) destroy(ctx context.Context, db D, callbacks func(D) rec
 			return err
 		}
 		for _, line := range lines {
-			err := e.begin(func(tx D) error { return remove(tx, line.ID) })
+			err := e.begin(ctx, func(tx D) error { return remove(tx, line.ID) })
 			// A veto joined with a rollback failure must still stop the loop.
 			if err != nil && !errtree.Exact(err, destroyVeto(stop)) {
 				return err
@@ -76,7 +76,7 @@ func (e orderEditor[D]) destroy(ctx context.Context, db D, callbacks func(D) rec
 		}
 		return nil
 	}
-	return e.begin(func(tx D) error {
+	return e.begin(ctx, func(tx D) error {
 		lines, err := load(tx)
 		if err != nil {
 			return err

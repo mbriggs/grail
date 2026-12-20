@@ -25,7 +25,6 @@ var associationWriteSurvivors = []string{"edited", "b", "c", "d"}
 // caller filter. Keep witnesses that fail each condition separately.
 func TestAssociationWrites(t *testing.T) {
 	runCase := testcases.Expect(t, 2)
-	ctx := t.Context()
 	type folder struct{ ID int64 }
 	type note struct{ Title string }
 	key := func(f *folder) []arel.Argument { return []arel.Argument{arel.Arg("pg_catalog", "int8", f.ID)} }
@@ -39,6 +38,7 @@ func TestAssociationWrites(t *testing.T) {
 		}
 	}
 	runCase("SQLite", func(t *testing.T) {
+		ctx := t.Context()
 		db, err := sql.Open("sqlite", ":memory:")
 		if err != nil {
 			t.Fatal(err)
@@ -61,6 +61,7 @@ func TestAssociationWrites(t *testing.T) {
 		}
 	})
 	runCase("PostgreSQL", func(t *testing.T) {
+		ctx := t.Context()
 		tx, err := testdb.Postgres(t).Begin(ctx)
 		if err != nil {
 			t.Fatal(err)

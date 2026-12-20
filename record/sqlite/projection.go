@@ -102,9 +102,9 @@ func Pluck[R any](ctx context.Context, db DB, p arel.Selection[R]) ([]R, error) 
 // Pick reads at most one projected row in query order. No match returns sql.ErrNoRows.
 func Pick[R any](ctx context.Context, db DB, p arel.Selection[R]) (R, error) {
 	var row R
-	text, args, err := p.BuildFirstFor(arel.SQLite)
-	if err != nil {
-		return row, err
+	text, args, buildErr := p.BuildFirstFor(arel.SQLite)
+	if buildErr != nil {
+		return row, buildErr
 	}
 	if rows, known, err := arel.KnownRows(p); known {
 		if err != nil {
@@ -115,7 +115,7 @@ func Pick[R any](ctx context.Context, db DB, p arel.Selection[R]) (R, error) {
 		}
 		return rows[0], nil
 	}
-	err = sqlrow.Scan(ctx, db, text, args, scanDestinations(p.Destinations(&row))...)
+	err := sqlrow.Scan(ctx, db, text, args, scanDestinations(p.Destinations(&row))...)
 	if err != nil {
 		var zero R
 		return zero, err

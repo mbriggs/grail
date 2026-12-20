@@ -37,9 +37,9 @@ func (item catalogItem) insertFields() record.Row[catalogItem] {
 
 func TestCreationDefaults(t *testing.T) {
 	runCase := testcases.Expect(t, 2)
-	ctx := t.Context()
 	keys, writable := []string{"id"}, []string{"stock", "delivery", "cost"}
 	runCase("postgres", func(t *testing.T) {
+		ctx := t.Context()
 		db := testdb.Postgres(t)
 		if _, err := db.Exec(ctx, "CREATE TABLE items(id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY"+itemDefaults); err != nil {
 			t.Fatal(err)
@@ -47,6 +47,7 @@ func TestCreationDefaults(t *testing.T) {
 		checkCreation(t, record.DB(db), record.NewStore[catalogItem]("", "items", keys, writable, nil))
 	})
 	runCase("sqlite", func(t *testing.T) {
+		ctx := t.Context()
 		db, err := sql.Open("sqlite", ":memory:")
 		if err != nil {
 			t.Fatal(err)

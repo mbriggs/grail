@@ -218,14 +218,14 @@ func walk[T any](ctx context.Context, q arel.Select[*T], d arel.Dialect, s *Sche
 			continue
 		}
 		endpoints++
-		v, err := values(parts, endpoint)
-		if err != nil {
-			return err
+		v, boundErr := values(parts, endpoint)
+		if boundErr != nil {
+			return boundErr
 		}
 		q = q.Where(q.BatchBound(v, i == 1, true))
 	}
 	if q.IsNone() || remaining == 0 {
-		_, _, err := q.BuildFor(d)
+		_, _, err = q.BuildFor(d)
 		return err
 	}
 	target, err := scope.BatchTarget(opts.UseRanges)

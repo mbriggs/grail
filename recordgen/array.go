@@ -19,7 +19,7 @@ func arrayDefault(c schema.Column, typ, sql string) (string, bool) {
 	cast := arrayCast(c)
 	literal, ok := strings.CutSuffix(sql, "::"+cast)
 	if !ok {
-		if body, ok := strings.CutPrefix(sql, "ARRAY["); ok && strings.HasSuffix(body, "]") {
+		if body, constructor := strings.CutPrefix(sql, "ARRAY["); constructor && strings.HasSuffix(body, "]") {
 			return arrayConstructor(c, typ, decl, body[:len(body)-1])
 		}
 		return "", false

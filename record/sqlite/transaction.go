@@ -202,8 +202,8 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 	if tx.rollbackOnly != nil {
 		return zero, tx.rollbackOnly
 	}
-	if err := ctx.Err(); err != nil {
-		return zero, err
+	if cancelErr := ctx.Err(); cancelErr != nil {
+		return zero, cancelErr
 	}
 	err = raw.Commit()
 	tx.closed = true
@@ -228,12 +228,12 @@ func TransactionTx[T any](ctx context.Context, db *sql.DB, opts *sql.TxOptions, 
 // transfers callbacks to the parent in registration order.
 func savepoint[T any](ctx context.Context, parent *Tx, run func(*Tx) (T, error)) (result T, err error) {
 	var zero T
-	if err := parent.check(); err != nil {
+	if err = parent.check(); err != nil {
 		return zero, err
 	}
 	parent.sequence++
 	name := "grail_sp_" + strconv.FormatUint(parent.sequence, 10)
-	if _, err := parent.ExecContext(ctx, "SAVEPOINT "+name); err != nil {
+	if _, err = parent.ExecContext(ctx, "SAVEPOINT "+name); err != nil {
 		return zero, err
 	}
 	tx := &Tx{transactionState: parent.transactionState, hooks: parent.hooks.Child()}
@@ -264,8 +264,8 @@ func savepoint[T any](ctx context.Context, parent *Tx, run func(*Tx) (T, error))
 	if tx.rollbackOnly != nil {
 		return zero, tx.rollbackOnly
 	}
-	if err := ctx.Err(); err != nil {
-		return zero, err
+	if cancelErr := ctx.Err(); cancelErr != nil {
+		return zero, cancelErr
 	}
 	if _, err := tx.ExecContext(ctx, "RELEASE "+name); err != nil {
 		return zero, err

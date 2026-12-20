@@ -159,9 +159,9 @@ func TestFieldResolution(t *testing.T) {
 	type field = model.Field[APIKey, string]
 	sel := Permit(field("display_name"))
 	input := url.Values{"api_key[display_name]": {"new"}}
-	before := APIKey{Display: "old"}
+	before := APIKey{Display: "old", private: "unchanged"}
 	got, err := sel.Apply(before, input)
-	if err != nil || got.Display != "new" || sel.Root() != "api_key" {
+	if err != nil || got.Display != "new" || got.private != before.private || sel.Root() != "api_key" {
 		t.Fatal(got, err)
 	}
 	for _, name := range []field{"private", "-", "duplicate", "missing"} {

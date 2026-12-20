@@ -73,9 +73,9 @@ puts JSON.generate(rows)
 }
 
 func TestMaterialization(t *testing.T) {
-	ctx := t.Context()
 	want := []decline{{4, 5}, {4, 6}}
 	t.Run("postgres", func(t *testing.T) {
+		ctx := t.Context()
 		db, err := testdb.Postgres(t).Acquire(ctx)
 		if err != nil {
 			t.Fatal(err)
@@ -106,6 +106,7 @@ func TestMaterialization(t *testing.T) {
 		}
 	})
 	t.Run("sqlite", func(t *testing.T) {
+		ctx := t.Context()
 		db, err := sql.Open("sqlite", ":memory:")
 		if err != nil {
 			t.Fatal(err)
