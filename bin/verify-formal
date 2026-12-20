@@ -45,6 +45,11 @@ while read -r spec; do
     dir="$tmp/$spec"
     mkdir -p "$dir"
     cp "$spec.tla" "$spec.cfg" "$dir"
+    if [ "$model" = Replay ]; then
+        cp "${spec%/*}/Admission.tla" "$dir"
+        bin/verify traces >"$dir/events"
+        python3 "${spec%/*}/observations.py" <"$dir/events" >"$dir/Observations.tla"
+    fi
     if [ "$model" = Socket ]; then
         cp "${spec%/*}/EarlyClose.cfg" "${spec%/*}/EarlyReturn.cfg" "$dir"
     fi
@@ -72,6 +77,8 @@ while read -r spec; do
                 control gap WithinCapacity Fault
                 control unfenced Fenced Fault
                 control recount BatchBalanced Fault ;;
+            Replay)
+                control gap Matches Fault ;;
             Refresh)
                 control steal OneLoader Fault
                 control unfenced TokenFence Fault

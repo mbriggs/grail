@@ -5,11 +5,11 @@ cd "$(dirname "$0")/.."
 mode=${1:-fast}
 shift || true
 usage() {
-    echo 'usage: bin/verify [fast|full|minimum|controls|drivers|bench|report [--zero-cov]|fuzz|browsers|external]' >&2
+    echo 'usage: bin/verify [fast|full|minimum|controls|traces|drivers|bench|report [--zero-cov]|fuzz|browsers|external]' >&2
     exit 2
 }
 case "$mode" in
-    fast|full|minimum|controls|drivers|bench|fuzz|browsers|external)
+    fast|full|minimum|controls|traces|drivers|bench|fuzz|browsers|external)
         [ "$#" -eq 0 ] || usage
         ;;
     report)
@@ -162,7 +162,7 @@ if [ "$mode" = external ] || [ "$mode" = browsers ]; then
 fi
 
 # Populate the file proxy used by the isolated shop with verified dependencies.
-if [ "$mode" != fast ] && [ "$mode" != browsers ]; then
+if [ "$mode" != fast ] && [ "$mode" != browsers ] && [ "$mode" != traces ]; then
     for mod in go.mod examples/*/go.mod; do
         [ -f "$mod" ] || continue
         (cd "$(dirname "$mod")" && GOWORK=off go mod tidy -diff)
@@ -236,6 +236,17 @@ EOF
 fi
 
 start_postgres
+
+if [ "$mode" = traces ]; then
+    # Reserve stdout for the model checker's JSON input. Reject an
+    # empty -run match and require both engine subtests to pass.
+    failed=0
+    GRAIL_SIM_RUNS=1 go test -race -json -count=1 -run '^TestCapacitySchedule$' ./job >"$tmp/traces" || failed=1
+    go run ./tools/testlog -no-skips -require github.com/mbriggs/grail/job.TestCapacitySchedule <"$tmp/traces" >&2 || failed=1
+    if [ "$failed" -ne 0 ]; then exit 1; fi
+    cat "$tmp/traces"
+    exit 0
+fi
 
 if [ "$mode" = controls ]; then
     python3 tools/mutations/check.py

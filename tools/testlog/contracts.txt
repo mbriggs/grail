@@ -69,7 +69,7 @@ internal/testcases
 internal/testdb pg=TestEphemeralPoolIsolation sqlite=TestSQLiteReplyDriver parity=TestCommitParity fault=TestAdvisoryCleanup
 internal/view fuzz
 internal/wirejson
-job pg=TestTransactionalPerformHook sqlite=job/sqlite.TestTransactionalPerformHook parity=TestWorkerCrashRecovery,TestCapacitySchedule fault=TestJobCommitReply crash=TestWorkerCrashRecovery model=TestLeaseSchedule formal=Admission fuzz leak
+job pg=TestTransactionalPerformHook sqlite=job/sqlite.TestTransactionalPerformHook parity=TestWorkerCrashRecovery,TestCapacitySchedule fault=TestJobCommitReply crash=TestWorkerCrashRecovery model=TestLeaseSchedule formal=Admission,Replay fuzz leak
 job/sqlite sqlite=TestTransactionalDelivery fault=job.TestWorkerCrashRecovery model=job.TestCapacitySchedule
 mailbox pg=TestReceiptLifecycle sqlite=TestSQLiteReceiptLifecycle parity=TestReceiptParity fault=TestRelayCommitReply transport=TestRelayHeaderMultiplicity fuzz leak
 mailer transport=TestRelaySubmission fault=TestRelayHandshakeCancellation fuzz leak

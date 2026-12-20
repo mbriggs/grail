@@ -4,6 +4,7 @@ package job_test
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"math/rand/v2"
@@ -156,6 +157,31 @@ func (q capacityStore) replay(ctx context.Context, ops []byte) error {
 	return nil
 }
 
+// Record what the adapter actually returned, independent of replay's
+// reference counters. TLC checks the bounded schedules against Admission.
+func (q capacityStore) trace(t *testing.T, ops string) {
+	t.Helper()
+	var result struct {
+		Ops    string
+		Counts [][3]int64
+	}
+	result.Ops = ops
+	stats := q.stats
+	q.stats = func(ctx context.Context) (job.Stats, error) {
+		got, err := stats(ctx)
+		result.Counts = append(result.Counts, [3]int64{got.Ready, got.Blocked, got.Failed})
+		return got, err
+	}
+	if err := q.replay(t.Context(), []byte(ops)); err != nil {
+		t.Fatal(err)
+	}
+	data, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Attr("grail.admission", string(data))
+}
+
 func TestCapacitySchedule(t *testing.T) {
 	seeds, err := sim.Seeds()
 	if err != nil {
@@ -164,7 +190,13 @@ func TestCapacitySchedule(t *testing.T) {
 	for name, open := range map[string]func(*testing.T) capacityStore{"postgres": postgresCapacity, "sqlite": sqliteCapacity} {
 		t.Run(name, func(t *testing.T) {
 			store := open(t)
-			for _, trace := range []string{"221P", "221F", "3332P", "112", "1F2R", "1113"} {
+			for _, prefix := range []string{"111", "112", "121", "122", "211", "212", "221", "222"} {
+				store.trace(t, prefix+"PPP")
+				store.trace(t, prefix+"FRPPP")
+			}
+			store.trace(t, "1F2RPP")
+			store.trace(t, "221FPRPP")
+			for _, trace := range []string{"3332P", "1113"} {
 				if err := store.replay(t.Context(), []byte(trace)); err != nil {
 					t.Error(err)
 				}

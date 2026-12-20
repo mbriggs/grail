@@ -7,7 +7,8 @@ below. The [runner](../bin/verify-formal) reads the same [package
 contracts](../tools/testlog/contracts.txt) as the verification matrix.
 It requires an exhausted state space, then changes individual assumptions.
 Each negative control must exit 12 on its named invariant. A syntax error
-or the wrong counterexample fails the check.
+or the wrong counterexample fails the check. Replay also needs Go, Python 3.10
+or newer and the PostgreSQL server tools on PATH.
 
 | Model | What the finite model checks | Negative controls |
 | --- | --- | --- |
@@ -15,6 +16,7 @@ or the wrong counterexample fails the check.
 | [Switch](../actioncable/testdata/formal/Switch.tla) | Two stream generations, authorization and successful handoff | Omit the generation check, filter errors, ignore a denied change |
 | [Lease](../internal/sqlitejob/testdata/formal/Lease.tla) | SQLite ownership during retry, expiry, drain and reclaim | Use attempts, the token alone or the deadline alone |
 | [Admission](../job/testdata/formal/Admission.tla) | Three jobs, one key, two limits, two claims per job and one batch | Fill a low slot after a limit cut, accept an old claim, count a retried failure twice |
+| [Replay](../job/testdata/formal/Replay.tla) | Admission transitions that implement 18 schedules on PostgreSQL and SQLite | Refill a slot too early and disagree with measured counts |
 | [Refresh](../cache/testdata/formal/Refresh.tla) | Two refreshers, expiry, direct replacement and pruning of a single key | Steal a live lease, let a superseded loader publish or release, prune a live refresh |
 | [Retention](../cable/testdata/formal/Retention.tla) | Three appends, arbitrary message removal and two listener registrations | Drop an empty topic’s head, skip a gap, wake a replacement listener |
 
@@ -24,8 +26,15 @@ uses the token, so a replacement write takes precedence. In the job model
 a limit cut preserves existing reservations. The next release must reduce
 the excess before any new admission. The same error appeared in both live
 engines under the [capacity schedule](../job/capacity_schedule_test.go).
-These models check bounded transitions. The Go suites separately exercise
-database isolation, transport behavior and real cleanup.
+Run `bin/verify traces` to inspect the JSON from both adapters. Each
+`grail.admission` attribute lists the operations and the measured counts
+of ready, blocked and parked jobs after each operation. The
+[converter](../job/testdata/formal/observations.py) requires all schedules
+on both adapters and checks that they agree. Replay then checks those
+counts against every enabled choice of job and slot in Admission. An
+operation with no enabled transition fails deadlock checking. Replay
+covers counts for up to three jobs, leaving lease expiry and stale
+acknowledgements to the full Admission model.
 
 ## Rails calibration
 
