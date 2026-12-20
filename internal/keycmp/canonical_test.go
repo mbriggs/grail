@@ -14,6 +14,14 @@ func TestCanonicalKeys(t *testing.T) {
 	now := time.Now()
 	for _, tc := range []struct{ a, b any }{
 		{now, now.Round(0).In(time.FixedZone("other", 3600))},
+		{uintptr(17), uintptr(17)},
+		{pgtype.Numeric{}, pgtype.Numeric{}},
+		{pgtype.Numeric{Valid: true, NaN: true}, pgtype.Numeric{Valid: true, NaN: true}},
+		{pgtype.Numeric{Valid: true, InfinityModifier: pgtype.Infinity}, pgtype.Numeric{Valid: true, InfinityModifier: pgtype.Infinity}},
+		{pgtype.Numeric{Valid: true}, pgtype.Numeric{Valid: true, Int: big.NewInt(0), Exp: -8}},
+		{struct{ Value any }{17.25}, struct{ Value any }{17.25}},
+		{big.NewInt(121), big.NewInt(121)},
+		{complex(3, -4), complex(3, -4)},
 		{pgtype.Numeric{Int: big.NewInt(120), Exp: -2, Valid: true}, pgtype.Numeric{Int: big.NewInt(12), Exp: -1, Valid: true}},
 		{[][]float64{{math.NaN()}}, [][]float64{{math.Float64frombits(0xfff8000000000002)}}},
 	} {
@@ -23,6 +31,9 @@ func TestCanonicalKeys(t *testing.T) {
 		if keycmp.Hash([]any{tc.a}) != keycmp.Hash([]any{tc.b}) {
 			t.Fatalf("equivalent %T hashes differ", tc.a)
 		}
+	}
+	if keycmp.Equal(pgtype.Numeric{Valid: true, InfinityModifier: pgtype.NegativeInfinity}, pgtype.Numeric{Valid: true, InfinityModifier: pgtype.Infinity}) {
+		t.Fatal("opposite infinities matched")
 	}
 	if keycmp.Hash([]string{"ab", "c"}) == keycmp.Hash([]string{"a", "bc"}) {
 		t.Fatal("component boundaries lost")

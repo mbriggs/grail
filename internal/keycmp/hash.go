@@ -182,7 +182,7 @@ func hashKind(h *maphash.Hash, v reflect.Value, depth int) {
 		_, _ = h.WriteString(v.String())
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		maphash.WriteComparable(h, v.Int())
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
 		maphash.WriteComparable(h, v.Uint())
 	case reflect.Float32, reflect.Float64:
 		// Go randomizes NaN hashes, even for identical payloads.
@@ -193,6 +193,8 @@ func hashKind(h *maphash.Hash, v reflect.Value, depth int) {
 		}
 	case reflect.Bool:
 		maphash.WriteComparable(h, v.Bool())
+	case reflect.Invalid, reflect.Complex64, reflect.Complex128, reflect.Chan, reflect.Func, reflect.Map, reflect.UnsafePointer:
+		// These values share a bucket. Equal checks them without following pointer graphs.
 	}
 }
 
