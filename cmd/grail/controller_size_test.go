@@ -52,6 +52,10 @@ func TestScaffoldColumnEdits(t *testing.T) {
 		for _, name := range []string{"model", "controller", "test", "index.html", "new.html", "edit.html", "show.html", "fields.html", "routes"} {
 			before := render(name, "name:string", "lock_version:integer")
 			after := render(name, "name:string", "lock_version:integer", "stock:integer")
+			if sqlite && (name == "model" || name == "controller") &&
+				(bytes.Contains(after, []byte("record/core")) || !bytes.Contains(after, []byte("sqlite.ErrStale"))) {
+				t.Fatalf("%s should use the SQLite adapter for stale writes", name)
+			}
 			changed := !bytes.Equal(before, after)
 			if changed != (name == "model" || name == "show.html") {
 				t.Errorf("sqlite=%v: %s changed=%v", sqlite, name, changed)

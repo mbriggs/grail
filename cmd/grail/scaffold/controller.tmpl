@@ -2,8 +2,8 @@ package controllers
 
 import (
  "context"
- <%if .LockType%>
- <%if .SQLite%>record "github.com/mbriggs/grail/record/core"<%else if not .References%>"github.com/mbriggs/grail/record"<%end%><%end%>
+ <%if and .LockType (not .References)%>
+ <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/mbriggs/grail/record"<%end%><%end%>
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
  <%range $alias,$dir:=.Parents%><%$alias%> "<%$.Module%>/<%$dir%>"
@@ -16,7 +16,7 @@ import (
 type <%.Controller%>Controller struct { ApplicationController }
 
 var <%.Scope%>Fields=web.RecordForm[domain.<%.Model%>,domain.<%.Model%>Input]("<%.Scope%>")
-var <%.Scope%>Forms = web.FormPages("<%.Table%>", (*<%.Controller%>Controller).Show, <%.Scope%>Fields)<%if .LockType%>.WithConflict(record.ErrStale)<%end%>
+var <%.Scope%>Forms = web.FormPages("<%.Table%>", (*<%.Controller%>Controller).Show, <%.Scope%>Fields)<%if .LockType%>.WithConflict(<%if .SQLite%>sqlite<%else%>record<%end%>.ErrStale)<%end%>
 
 func <%.Controller%>(app ApplicationController, collection string) web.Actions {
  c:=<%.Controller%>Controller{ApplicationController:app}
