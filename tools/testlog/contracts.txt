@@ -78,7 +78,7 @@ mailer/preview
 migrate pg=TestRestoreBookkeeping sqlite=TestSQLiteRestoreBookkeeping binary=TestSnapshotConnectionOptions fuzz parity=TestMigrationParity fault=TestSQLiteAtomicityAndLocking crash=TestPostgresMigrationCrash,TestSQLiteMigrationCrash model=TestPostgresMigrationSchedule,TestSQLiteMigrationSchedule
 model
 params fuzz
-publichttp transport=TestPinnedRedirect fault=TestStalledResponse,TestRequestHandshakeCancellation fuzz leak
+publichttp transport=TestPinnedRedirect,TestPinnedProtocols fault=TestStalledResponse,TestRequestHandshakeCancellation fuzz leak
 record pg=TestPostgresHistories sqlite=TestSQLiteHistories parity=TestEditorSchedule fault=TestTransactionReply,TestInterruptedCommit,TestServerTimeoutRecovery model=TestEditorSchedule leak
 record/core fault=TestLookupFailures
 record/internal/assoc
@@ -101,6 +101,6 @@ examples/campfire/internal/webp
 testdb pg=TestPostgresFixture sqlite=TestSQLiteFixture
 tools/crap
 tools/testlog
-web transport=TestServePublicListener fault=TestShutdownDrainsActiveRequest,TestStalledRequestBody fuzz leak
+web transport=TestServePublicListener,TestHeadRequest fault=TestShutdownDrainsActiveRequest,TestStalledRequestBody fuzz leak
 web/webtest
 webpush transport=TestDeliveryProtocols fault=TestProviderHandshakeCancellation fuzz leak

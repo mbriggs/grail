@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -40,10 +41,20 @@ func (t Transport) roundTrip(r *http.Request, dial func(context.Context, string,
 	if err != nil {
 		return reject(r, err)
 	}
-	// A fresh transport prevents retries on stale connections and reuse of a
-	// connection to an address selected by a previous DNS answer.
-	tr := http.Transport{
-		DisableKeepAlives:   true,
+	tr := t.pinned(ip, dial)
+	// A dial may outlive the request context in net/http. This transport
+	// has only one caller, so cancel any outstanding handshake on return.
+	defer tr.CloseIdleConnections()
+	return tr.RoundTrip(r)
+}
+
+// A fresh transport prevents retries on stale connections and reuse of a
+// connection to an address selected by a previous DNS answer.
+func (t Transport) pinned(ip netip.Addr, dial func(context.Context, string, string) (net.Conn, error)) *http.Transport {
+	return &http.Transport{
+		DisableKeepAlives: true,
+		// A custom dialer otherwise disables HTTP/2 negotiation.
+		ForceAttemptHTTP2:   true,
 		TLSHandshakeTimeout: t.timeout(),
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			_, port, err := net.SplitHostPort(address)
@@ -57,10 +68,6 @@ func (t Transport) roundTrip(r *http.Request, dial func(context.Context, string,
 			return &timedConn{Conn: conn, timeout: t.timeout()}, nil
 		},
 	}
-	// A dial may outlive the request context in net/http. This transport
-	// has only one caller, so cancel any outstanding handshake on return.
-	defer tr.CloseIdleConnections()
-	return tr.RoundTrip(r)
 }
 
 func (t Transport) timeout() time.Duration {

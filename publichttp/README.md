@@ -5,8 +5,9 @@ The transport checks each destination and dials one public IP directly.
 It prefers IPv4 when both families are available and preserves the
 original HTTP host and TLS server name. For the well-known NAT64 prefix,
 the embedded IPv4 address must also pass the public address checks.
-Each redirect goes through the same check. Environment proxies and
-connection reuse are disabled.
+Each redirect goes through the same check. HTTPS requests negotiate
+HTTP/2 when the server supports it. Environment proxies and connection
+reuse are disabled for both HTTP/1.1 and HTTP/2.
 
 The client accepts ports 80 and 443, follows up to five redirects and
 rejects a move from HTTPS to HTTP. It clears all headers on each hop,

@@ -51,6 +51,8 @@
   ["params/indexed.go", "params.TestIndexedCollections", "rest == \"\" && slices.Contains", "slices.Contains", "accepted \"packs[7][id][]\""],
   ["params/indexed.go", "params.TestIndexedCollections", "slices.Contains(spec.Fields, name)", "true", "accepted \"packs[7][name]\""],
   ["publichttp/address.go", "publichttp.TestAddressPolicy", "\"192.0.2.0/24\",", "\"192.0.2.0/24\", \"8.8.8.8/32\",", "blocked \"8.8.8.8\""],
+  ["publichttp/transport.go", "publichttp.TestPinnedProtocols", "DisableKeepAlives: true,", "DisableKeepAlives: false,", "expected two independent TLS dials"],
+  ["publichttp/transport.go", "publichttp.TestPinnedProtocols", "ForceAttemptHTTP2:   true,", "ForceAttemptHTTP2:   false,", "pinned request got HTTP/1.1"],
   ["publichttp/transport.go", "publichttp.TestRequestHandshakeCancellation", "defer tr.CloseIdleConnections()", "", "peer did not receive EOF after cancellation"],
   ["record/core/diff.go", "record/core.TestTemporalDiff", "return identity.DateField(field)", "return identity.WallTimeField(field)", "clock changed a date"],
   ["record/core/diff.go", "record/core.TestTemporalDiff", "return identity.WallTimeField(field)", "return identity.DateField(field)", "lost wall time edit"],
