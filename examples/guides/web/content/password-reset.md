@@ -48,7 +48,11 @@ Follow the request into `domain.RequestReset`. It enqueues a job for the seller.
 
 ## Use the link locally {#local-link}
 
-Open the file in a mail reader to decode the wrapped lines. Copy the link without following it. For this local example only, replace `https://shop.example.org` with `http://127.0.0.1:3000`. Leave the entire path intact. Open that address, enter the new password twice and choose **Update password**.
+Open the file in a mail reader to decode the wrapped lines. Copy the link without following it. For this local example only, replace `https://shop.example.org` with `http://127.0.0.1:3000`. Leave the entire path intact.
+
+Open that address. Choose a new password with at least 12 characters and at most 72 bytes. Enter it twice and choose **Update password**.
+
+The email link carries a token so the server can check it before showing the form. The form sends the token back in a hidden field. The update goes to `/passwords` and the server checks the token again. The original link still contains the token, so keep that URL out of access logs.
 
 Sign in with the new password. Open the same reset link again. You should see a request for a new link. Changing the password invalidates previously issued links and ends existing sessions.
 

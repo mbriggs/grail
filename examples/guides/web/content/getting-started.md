@@ -113,7 +113,7 @@ go mod tidy
 go test ./...
 ```
 
-Create an author. At the password prompt, type a password you use only for this local blog. The terminal won’t display it.
+Create an author. Choose a password you use only for this local blog. Use at least 12 characters and at most 72 bytes. The terminal won’t display it as you type.
 
 ```bash
 go run ./cmd/create-user author@example.org

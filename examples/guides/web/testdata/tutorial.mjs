@@ -685,9 +685,16 @@ async function checkPasswordMail(page) {
     assert.ok(links?.length===2 && links[0]===links[1],"expected matching reset links in both parts")
     const local=new URL(new URL(links[0]).pathname,products).href
     await page.goto(local)
+    assert.equal(await page.getByLabel("New password").getAttribute("minlength"),"12")
     await page.getByLabel("New password").fill(updated)
     await page.getByLabel("Confirm password").fill(updated)
+    const submitted=page.waitForRequest(req=>req.method()==="POST")
     await page.getByRole("button",{name:"Update password"}).click()
+    const request=await submitted
+    assert.ok(request.url()===new URL("/passwords",products).href,"unexpected reset address")
+    const payload=new URLSearchParams(request.postData())
+    assert.equal(payload.get("_method"),"PATCH")
+    assert.ok(payload.get("token")===new URL(local).pathname.split("/")[2],"missing reset token")
     await page.getByLabel("Email address").fill("seller@example.org")
     await page.getByLabel("Password").fill(updated)
     await page.getByRole("button",{name:"Sign in"}).click()

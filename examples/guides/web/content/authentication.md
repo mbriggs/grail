@@ -29,7 +29,7 @@ The authentication generator adds session and password reset handlers. Reset del
 
 ## Create your first seller {#seller}
 
-Run the generated command in the shop directory. At the hidden prompt, enter a new password for this local account. Use a single line with at most 72 bytes.
+Run the generated command in the shop directory. At the hidden prompt, enter a password you use only for this local account. Use at least 12 characters and at most 72 bytes. A character such as `é` takes more than one byte in UTF-8.
 
 ```bash
 go run ./cmd/create-user seller@example.org
