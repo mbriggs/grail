@@ -19,7 +19,11 @@ import (
 
 func ProductReview(ctx context.Context, db sqlite.DB, product, review int64) (Review, error) {
 	r := Reviews
-	return r.Where(r.ProductID.Eq(product), r.ID.Eq(review)).First(ctx, db)
+	row, err := r.Where(r.ProductID.Eq(product), r.ID.Eq(review)).First(ctx, db)
+	if err != nil {
+		return Review{}, err
+	}
+	return *row, nil
 }
 ```
 
