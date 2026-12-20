@@ -29,7 +29,7 @@ func (p Plan) Download(ctx context.Context, channel string, file File, limit int
 			return nil, ctx.Err()
 		}
 		defer func() {
-			if err := r.Close(); err != nil {
+			if closeErr := r.Close(); closeErr != nil {
 				report.Send(ctx, errors.New("closing bundled attachment"), report.Options{Source: "campfire.import"})
 			}
 		}()
@@ -79,7 +79,7 @@ func download(ctx context.Context, tr http.RoundTripper, file File, limit int64)
 		return nil
 	}
 	defer func() {
-		if err := res.Body.Close(); err != nil {
+		if closeErr := res.Body.Close(); closeErr != nil {
 			report.Send(ctx, errors.New("closing remote attachment"), report.Options{Source: "campfire.import"})
 		}
 	}()

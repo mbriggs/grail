@@ -47,7 +47,7 @@ func (w webhookRequest) post(ctx context.Context, limit AttachmentLimit) (Draft,
 	defer func() {
 		// A completed reply is authoritative. Report cleanup separately,
 		// without including the webhook URL or replaying the POST.
-		if err := res.Body.Close(); err != nil {
+		if closeErr := res.Body.Close(); closeErr != nil {
 			report.Send(ctx, errors.New("closing webhook response"), report.Options{Source: "campfire.webhook"})
 		}
 	}()

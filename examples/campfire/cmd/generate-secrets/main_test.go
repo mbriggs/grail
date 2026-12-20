@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/internal/boot"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/webpush"
 )
 
@@ -31,7 +32,12 @@ func TestDeploymentKeys(t *testing.T) {
 		if err != nil || info.Mode().Perm()&0077 != 0 {
 			t.Fatal("expected private deployment file")
 		}
-		raw, err := os.ReadFile(filepath.Join(dir, "campfire.env"))
+		root, err := os.OpenRoot(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, err := root.ReadFile("campfire.env")
+		testcases.Close(t, root)
 		if err != nil {
 			t.Fatal(err)
 		}
