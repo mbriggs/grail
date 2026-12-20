@@ -70,10 +70,7 @@ func (c cli) runServer(ctx context.Context, addr, worker string, reload bool) er
 	defer os.RemoveAll(tmp)
 	var files sourceTree
 	if reload {
-		if refreshErr := c.refreshQueries(ctx); refreshErr != nil {
-			return refreshErr
-		}
-		files, err = c.serverSources()
+		files, err = c.refreshedSources(ctx)
 		if err != nil {
 			return err
 		}

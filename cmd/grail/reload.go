@@ -63,7 +63,6 @@ type serverBuild struct {
 
 func (b serverBuild) start() {
 	for _, cmd := range b.processes {
-
 		go func() {
 			err := serveProcess(cmd)
 			b.stop()
@@ -143,14 +142,9 @@ func buildInput(name string) bool {
 
 // Both binaries must build before the healthy pair is interrupted.
 func (c cli) rebuildServer(ctx context.Context, dir, addr, worker string) (serverBuild, sourceTree, bool) {
-	if err := c.refreshQueries(ctx); err != nil {
-		fmt.Fprintln(os.Stderr, "keeping previous build:", err)
-		return serverBuild{}, nil, false
-	}
-	// Account for generated Go without losing saves during compilation.
-	snapshot, err := c.serverSources()
+	snapshot, err := c.refreshedSources(ctx)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, "keeping previous build:", err)
 		return serverBuild{}, nil, false
 	}
 	replacement, err := c.compileServer(ctx, dir, addr, worker, true)

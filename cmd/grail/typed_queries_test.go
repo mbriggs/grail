@@ -175,6 +175,9 @@ func TestServerQueryRefresh(t *testing.T) {
 	}
 	app.env["GRAIL_SQLITE_PATH"] = "shop.db"
 	write("-- name: lookupLabel :one\nSELECT missing FROM items")
+	if files, err := app.checkedSources(); files != nil || err == nil || !strings.Contains(err.Error(), "changed during generation") {
+		t.Fatalf("accepted snapshot for newer SQL: %v", err)
+	}
 	app.env["GRAIL_ENV"] = "production"
 	if err := refresh(); err != nil || read() != old {
 		t.Fatalf("production attempted generation: %v", err)

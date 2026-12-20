@@ -23,26 +23,59 @@ func (c cli) refreshQueries(ctx context.Context) error {
 	if env := c.getenv("GRAIL_ENV"); env != "" && env != "development" {
 		return nil
 	}
+	path, err := c.staleQueries()
+	if err != nil || path == "" {
+		return err
+	}
+	if err := c.command(ctx, []string{"db:generate"}); err != nil {
+		return fmt.Errorf("refresh %s: %w", path, err)
+	}
+	return nil
+}
+
+// Snapshot generated Go first, then verify its SQL inputs. An edit that
+// landed during generation must trigger another build even if the Go
+// compiler never saw a changed file.
+func (c cli) refreshedSources(ctx context.Context) (sourceTree, error) {
+	if err := c.refreshQueries(ctx); err != nil {
+		return nil, err
+	}
+	return c.checkedSources()
+}
+
+func (c cli) checkedSources() (sourceTree, error) {
+	files, err := c.serverSources()
+	if err != nil {
+		return nil, err
+	}
+	path, err := c.staleQueries()
+	if err != nil {
+		return nil, err
+	}
+	if path != "" {
+		return nil, fmt.Errorf("%s changed during generation", path)
+	}
+	return files, nil
+}
+
+func (c cli) staleQueries() (string, error) {
 	cfg, err := c.readPackages()
 	if err != nil {
-		return err
+		return "", err
 	}
 	for _, p := range cfg.Records {
 		path, src, err := c.readQueries(p.Output)
 		if err != nil {
-			return err
+			return "", err
 		}
 		generated, err := os.ReadFile(c.path(p.Output))
 		if err != nil && !os.IsNotExist(err) {
-			return err
+			return "", err
 		}
 		if recordgen.QueriesCurrent(generated, src) {
 			continue
 		}
-		if err := c.command(ctx, []string{"db:generate"}); err != nil {
-			return fmt.Errorf("refresh %s: %w", path, err)
-		}
-		return nil
+		return path, nil
 	}
-	return nil
+	return "", nil
 }
