@@ -179,7 +179,8 @@ func TestResetDelivery(t *testing.T) {
         t.Fatal("missing or inconsistent reset link")
     }
     path := strings.TrimPrefix(link, origin)
-    client.Post(strings.TrimSuffix(path, "/edit"), url.Values{
+    client.Post("/passwords", url.Values{
+        "token":                 {strings.TrimSuffix(strings.TrimPrefix(path, "/passwords/"), "/edit")},
         "_method":               {"PATCH"},
         "authenticity_token":    {token(path)},
         "password":              {"new password"},
