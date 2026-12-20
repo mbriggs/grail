@@ -31,7 +31,7 @@ func UpdateSettings(ctx context.Context, db *sql.DB, user int64, edit Settings) 
 			return ErrAccountName
 		}
 	}
-	return accountChange(updateSettings(ctx, db, edit.Name, edit.VerifyEmailAddresses, edit.VoiceNotesEnabled, edit.RestrictRoomCreation, edit.RestrictEmoji, user))
+	return accountChange(updateSettings(ctx, db, edit, user))
 }
 
 func accountChange(n int64, err error) error {

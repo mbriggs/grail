@@ -35,7 +35,7 @@ func QueriesCurrent(generated, src []byte) bool {
 // QueryFile contains annotated SQL and a prepare-only description callback.
 type QueryFile struct {
 	Describe func(string) (Description, error)
-	Dir      string // Directory containing handwritten result structs.
+	Dir      string // Directory containing handwritten parameter and result structs.
 	Text     string
 }
 
@@ -51,7 +51,7 @@ type namedQuery struct {
 	into            string
 	name, mode, sql string
 	params, columns []SQLField
-	bindOrder       []int
+	bindings        []queryBinding
 	snapshot        bool
 }
 
@@ -106,12 +106,8 @@ func (g *generator) query(target Target, file QueryFile, q *namedQuery, lines []
 	if err != nil {
 		return err
 	}
-	if q.mode == ":each" {
-		for _, param := range q.params {
-			if param.Name == "visit" {
-				return fmt.Errorf("reserved parameter name %q", param.Name)
-			}
-		}
+	if err := g.parameters(file, q); err != nil {
+		return err
 	}
 	return g.describeQuery(target, file, q, results)
 }
@@ -119,7 +115,7 @@ func (g *generator) describeQuery(target Target, file QueryFile, q *namedQuery, 
 	if file.Describe == nil {
 		return fmt.Errorf("missing SQL description callback")
 	}
-	if target == PostgreSQL && len(q.params) > 0 && strings.Contains(q.sql, "@") {
+	if target == PostgreSQL && len(q.bindings) > 0 {
 		if err := q.rewritePostgres(); err != nil {
 			return err
 		}
@@ -128,17 +124,7 @@ func (g *generator) describeQuery(target Target, file QueryFile, q *namedQuery, 
 	if err != nil {
 		return err
 	}
-	if len(q.bindOrder) > 0 {
-		if len(q.bindOrder) != len(desc.Params) {
-			return fmt.Errorf("named parameter count differs from statement description")
-		}
-		fields := make([]SQLField, len(desc.Params))
-		for i, index := range q.bindOrder {
-			fields[index] = desc.Params[i]
-		}
-		desc.Params = fields
-	}
-	if err := g.bindParams(target, q.params, desc.Params); err != nil {
+	if err := g.bindParams(target, q, desc.Params); err != nil {
 		return err
 	}
 	return g.resolveColumns(target, file, q, desc.Columns, results)
@@ -150,25 +136,33 @@ var positionalBind = regexp.MustCompile(`\$[0-9]+`)
 // once at generation time while keeping the declared Go argument order.
 func (q *namedQuery) rewritePostgres() error {
 	args := pgx.NamedArgs{}
-	for i, p := range q.params {
-		args[p.Name] = i
+	for _, b := range q.bindings {
+		args[b.name] = b
 	}
 	sql, order, err := args.RewriteQuery(context.Background(), nil, q.sql, nil)
-	if err != nil || len(order) == 0 {
+	if err != nil {
 		return err
+	}
+	if len(order) == 0 {
+		for _, b := range q.bindings {
+			if b.field.Name != "" {
+				return fmt.Errorf("struct parameter %s requires named bindings such as @%s", q.params[b.index].Name, b.name)
+			}
+		}
+		return nil
 	}
 	if positionalBind.MatchString(q.sql) {
 		return fmt.Errorf("use either named or positional PostgreSQL parameters")
 	}
-	if len(order) != len(q.params) {
+	if len(order) != len(q.bindings) {
 		return fmt.Errorf("named bindings do not match -- params")
 	}
-	for _, v := range order {
-		index, ok := v.(int)
+	for i, v := range order {
+		b, ok := v.(queryBinding)
 		if !ok {
 			return fmt.Errorf("undeclared named PostgreSQL parameter")
 		}
-		q.bindOrder = append(q.bindOrder, index)
+		q.bindings[i] = b
 	}
 	q.sql = sql
 	return nil
@@ -271,7 +265,7 @@ func (g *generator) resolveColumns(target Target, file QueryFile, q *namedQuery,
 	return g.emitQuery(target, q)
 }
 
-func (g *generator) bindParams(target Target, params, fields []SQLField) error {
+func (g *generator) bindParams(target Target, q *namedQuery, fields []SQLField) error {
 	named := map[string]SQLField{}
 	if target == SQLite {
 		for _, f := range fields {
@@ -281,37 +275,35 @@ func (g *generator) bindParams(target Target, params, fields []SQLField) error {
 			named[strings.TrimPrefix(f.Name, ":")] = f
 		}
 	}
-	seen := map[string]bool{}
-	for i, p := range params {
-		if err := validateParameter(p, seen); err != nil {
-			return err
-		}
-		seen[p.Name] = true
+	for i, b := range q.bindings {
 		var f SQLField
 		if target == SQLite {
 			var found bool
-			f, found = named[p.Name]
+			f, found = named[b.name]
 			if !found {
-				return fmt.Errorf("unused parameter %q", p.Name)
+				return fmt.Errorf("unused parameter %q", b.name)
 			}
-			delete(named, p.Name)
+			delete(named, b.name)
 		} else {
 			if i >= len(fields) {
-				return fmt.Errorf("unused parameter %q", p.Name)
+				return fmt.Errorf("unused parameter %q", b.name)
 			}
 			f = fields[i]
 		}
-		typ, err := g.queryType(target, f, p.Type, false, true)
+		scalar := b.field.Name == ""
+		typ, err := g.queryType(target, f, b.argument(q).Type, false, scalar)
 		if err != nil {
-			return err
+			return fmt.Errorf("%s: %w", b.argument(q).Name, err)
 		}
-		params[i].Type = typ
+		if scalar {
+			q.params[b.index].Type = typ
+		}
 	}
 	for name := range named {
 		return fmt.Errorf("missing -- params: declaration for :%s", name)
 	}
-	if len(fields) > len(params) {
-		return fmt.Errorf("missing -- params: declaration for %s", fields[len(params)].Name)
+	if len(fields) > len(q.bindings) {
+		return fmt.Errorf("missing -- params: declaration for %s", fields[len(q.bindings)].Name)
 	}
 	return nil
 }
@@ -347,7 +339,6 @@ func (g *generator) queryType(target Target, f SQLField, decl string, result, im
 	return g.validateQueryType(target, f, typ, decl, result, importType)
 }
 func (g *generator) validateQueryType(target Target, f SQLField, typ, decl string, result, importType bool) (string, error) {
-	allowed := typ == "int"
 	element := typ
 	if strings.HasPrefix(typ, "[]") && typ != "[]byte" {
 		if target == SQLite {
@@ -361,13 +352,7 @@ func (g *generator) validateQueryType(target Target, f SQLField, typ, decl strin
 		}
 		element = typ[2:]
 	}
-	for _, t := range goTypes {
-		if t == element {
-			allowed = true
-			break
-		}
-	}
-	if !allowed {
+	if !queryScalar(element) {
 		return "", fmt.Errorf("%s: unsupported type %q", f.Name, decl)
 	}
 	if pkg, _, ok := strings.Cut(element, "."); ok && importType {

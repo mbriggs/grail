@@ -35,20 +35,19 @@ func (q *namedQuery) arguments(target Target) (args, params string) {
 	var bound []string
 	for _, p := range q.params {
 		params += ", " + p.Name + " " + p.Type
+	}
+	for _, b := range q.bindings {
+		p := b.argument(q)
 		arg := p.Name
 		if target == SQLite {
 			if strings.HasPrefix(p.Type, "[]") && p.Type != "[]byte" {
 				arg = "sqlite.JSON(" + arg + ")"
 			}
-			arg = fmt.Sprintf("sql.Named(%q,%s)", p.Name, arg)
+			arg = fmt.Sprintf("sql.Named(%q,%s)", b.name, arg)
 		}
 		bound = append(bound, arg)
 	}
-	if len(q.bindOrder) != 0 {
-		for _, index := range q.bindOrder {
-			args += ", " + bound[index]
-		}
-	} else if len(bound) != 0 {
+	if len(bound) != 0 {
 		args = ", " + strings.Join(bound, ", ")
 	}
 	return args, params

@@ -14,13 +14,20 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+
+	"github.com/mbriggs/grail/internal/naming"
 )
 
-// queryModel describes only scanned fields. A full generated record also
+// queryModel describes the fields shared with SQL. A full generated record also
 // needs a snapshot before it can participate in change tracking.
 type queryModel struct {
-	fields   map[string]SQLField
+	fields   map[string]queryField
 	snapshot bool
+}
+
+type queryField struct {
+	SQLField
+	bind string
 }
 
 func (g *generator) queryModel(file QueryFile, name string) (queryModel, error) {
@@ -28,7 +35,7 @@ func (g *generator) queryModel(file QueryFile, name string) (queryModel, error) 
 		return model, nil
 	}
 	if file.Dir == "" {
-		return queryModel{}, fmt.Errorf("unknown result struct %s", name)
+		return queryModel{}, fmt.Errorf("unknown query struct %s", name)
 	}
 	files, err := os.ReadDir(file.Dir)
 	if err != nil {
@@ -51,16 +58,18 @@ func (g *generator) queryModel(file QueryFile, name string) (queryModel, error) 
 			return queryModel{}, err
 		}
 		if spec := findResultType(f, name); spec != nil {
-			return concreteResult(spec, name)
-
+			m, err := concreteResult(spec, name)
+			if err == nil {
+				g.models[name] = m
+			}
+			return m, err
 		}
-
 	}
-	return queryModel{}, fmt.Errorf("unknown result struct %s", name)
+	return queryModel{}, fmt.Errorf("unknown query struct %s", name)
 }
 
 func resultStruct(st *ast.StructType) (queryModel, error) {
-	m := queryModel{fields: map[string]SQLField{}}
+	m := queryModel{fields: map[string]queryField{}}
 	for _, field := range st.Fields.List {
 		var tag string
 		if field.Tag != nil {
@@ -74,24 +83,24 @@ func resultStruct(st *ast.StructType) (queryModel, error) {
 			continue
 		}
 		if len(field.Names) == 0 {
-			return m, fmt.Errorf("embedded result fields require db:\"-\"")
+			return m, fmt.Errorf("embedded query fields require db:\"-\"")
 		}
 		for _, id := range field.Names {
 			if !id.IsExported() {
 				continue
 			}
-			key := id.Name
+			key, bind := id.Name, naming.Snake(id.Name)
 			if tag != "" {
-				key = GoName(tag)
+				key, bind = GoName(tag), tag
 			}
 			if _, ok := m.fields[key]; ok {
-				return m, fmt.Errorf("duplicate result field %s", key)
+				return m, fmt.Errorf("duplicate query field %s", key)
 			}
 			var typ bytes.Buffer
 			if err := format.Node(&typ, token.NewFileSet(), field.Type); err != nil {
 				return m, err
 			}
-			m.fields[key] = SQLField{id.Name, typ.String()}
+			m.fields[key] = queryField{SQLField{id.Name, typ.String()}, bind}
 		}
 	}
 	return m, nil
@@ -113,7 +122,7 @@ func (g *generator) into(target Target, file QueryFile, q *namedQuery, columns [
 		if _, err := g.queryType(target, col, field.Type, true, false); err != nil {
 			return err
 		}
-		q.columns[i] = field
+		q.columns[i] = field.SQLField
 		delete(fields, key)
 	}
 	for _, f := range fields {

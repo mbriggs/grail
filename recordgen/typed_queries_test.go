@@ -35,6 +35,18 @@ SELECT a.id,b.label FROM items a LEFT JOIN items b ON b.id=a.id+1 ORDER BY a.id;
 DELETE FROM items WHERE id=:id OR id=:id;
 -- name: ClearItems :exec
 DELETE FROM items;
+-- name: editItem :execrows
+-- params: edit Rename, owner int64
+UPDATE items SET label=coalesce(:label,label)
+WHERE id=:owner AND label=:current_label AND id=:owner;
+-- name: lookupItem :one
+-- params: item Item
+-- result: id int64
+SELECT id FROM items WHERE label=:label AND id=:id;
+-- name: selected :many
+-- params: filter selection
+-- result: label string
+SELECT label FROM items WHERE id IN (SELECT value FROM json_each(:ids)) ORDER BY id;
 -- name: findItem :one
 -- params: id int64
 -- into: Item
@@ -94,8 +106,8 @@ func TestPostgresTypedQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Release()
-	text := strings.Replace(queryFile, "IN (SELECT value FROM json_each(:ids))", "= ANY(@ids::bigint[])", 1)
-	text = strings.NewReplacer(":id", "@id", ":label", "@label").Replace(text)
+	text := strings.ReplaceAll(queryFile, "IN (SELECT value FROM json_each(:ids))", "= ANY(@ids::bigint[])")
+	text = strings.NewReplacer(":id", "@id", ":label", "@label", ":owner", "@owner", ":current_label", "@current_label").Replace(text)
 	file := recordgen.QueryFile{Text: text, Describe: func(s string) (recordgen.Description, error) { return querydescribe.Postgres(ctx, conn.Conn(), s) }}
 	tables, err := schema.Inspect(ctx, conn.Conn(), "public")
 	if err != nil {
@@ -114,6 +126,11 @@ func TestPostgresTypedQueries(t *testing.T) {
 
 func runTypedQueries(t *testing.T, dir string, target recordgen.Target, tables []schema.Table, file recordgen.QueryFile, setup, imports, url string) {
 	t.Helper()
+	file.Dir = dir
+	input := "package models\ntype Rename struct { CurrentLabel string; Replacement *string `db:\"label\"`; Ignored bool `db:\"-\"`; local int }\ntype selection struct { IDs []int64 `db:\"ids\"` }\n"
+	if err := os.WriteFile(filepath.Join(dir, "input.go"), []byte(input), 0600); err != nil {
+		t.Fatal(err)
+	}
 	adapter := "github.com/mbriggs/grail/record"
 	if target == recordgen.SQLite {
 		adapter += "/sqlite"
@@ -129,6 +146,16 @@ func TestQueries(t *testing.T){
  }
  if labels,err:=matchingLabels(ctx,tx,[]int64{2,2});err!=nil||len(labels)!=1||labels[0]!="second"{t.Fatal(labels,err)}
  if labels,err:=matchingLabels(ctx,tx,nil);err!=nil||len(labels)!=0{t.Fatal(labels,err)}
+ if labels,err:=selected(ctx,tx,selection{IDs:[]int64{1}});err!=nil||len(labels)!=1||labels[0]!="first"{t.Fatal(labels,err)}
+ if id,err:=lookupItem(ctx,tx,Item{ID:1,Label:"first"});err!=nil||id!=1{t.Fatal(id,err)}
+ rename:=Rename{CurrentLabel:"first"}
+ if n,err:=editItem(ctx,tx,rename,1);err!=nil||n!=1{t.Fatal(n,err)}
+ replacement:="temporary"
+ rename.Replacement=&replacement
+ if n,err:=editItem(ctx,tx,rename,2);err!=nil||n!=0{t.Fatal(n,err)}
+ if n,err:=editItem(ctx,tx,rename,1);err!=nil||n!=1{t.Fatal(n,err)}
+ first:="first"
+ if n,err:=editItem(ctx,tx,Rename{CurrentLabel:replacement,Replacement:&first},1);err!=nil||n!=1{t.Fatal(n,err)}
  stop:=errors.New("stop")
  var visited []Item
  err=visitItems(ctx,tx,func(item Item)error{visited=append(visited,item);return stop})

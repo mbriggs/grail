@@ -159,7 +159,7 @@ func (g *generator) record(t schema.Table, overloads map[string]int) error {
 	if tracks(t) {
 		fmt.Fprintf(&g.body, "revision *%s `db:\"-\" json:\"-\"`\n", model)
 	}
-	m := queryModel{fields: map[string]SQLField{}, snapshot: tracks(t)}
+	m := queryModel{fields: map[string]queryField{}, snapshot: tracks(t)}
 	g.models[model] = m
 	fields := map[string]string{}
 	for _, c := range t.Columns {
@@ -178,7 +178,7 @@ func (g *generator) record(t schema.Table, overloads map[string]int) error {
 		if g.pointerField(c) {
 			field = "*" + field
 		}
-		m.fields[name] = SQLField{name, field}
+		m.fields[name] = queryField{SQLField{name, field}, c.Name}
 		fmt.Fprintf(&g.body, "%s %s \x60db:%q\x60\n", name, field, c.Name)
 	}
 	for _, a := range g.associations[id(t)] {

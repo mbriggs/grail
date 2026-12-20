@@ -144,6 +144,81 @@ DELETE FROM items WHERE id=$1;`)
 	if err := generate(); err == nil || !strings.Contains(err.Error(), "int64") {
 		t.Fatalf("parameter mismatch: %v", err)
 	}
+	for _, tc := range []struct{ sql, want string }{
+		{"UPDATE items SET name=$1 WHERE id=$2", "requires named bindings"},
+		{"UPDATE items SET name=@id WHERE id=@name", "edit.ID"},
+		{"UPDATE items SET name=@wrong WHERE id=@id", "undeclared"},
+		{"UPDATE items SET name=@name", "bindings"},
+		{"UPDATE items SET name=@name WHERE id=$1", "either named or positional"},
+	} {
+		write("-- name: changeItem :exec\n-- params: edit Item\n" + tc.sql)
+		if err := generate(); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want %q, got %v", tc.sql, tc.want, err)
+		}
+	}
+}
+
+func TestQueryInputStructs(t *testing.T) {
+	app, write, read := queryApp(t)
+	path := app.path("example.db")
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := db.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if _, err := db.ExecContext(t.Context(), "CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	const defs = "package store\n" +
+		"type Input struct { Title *string `db:\"name\"`; Skip bool `db:\"-\"` }\n" +
+		"type Conflict struct { Name string; ID int64 }\n" +
+		"type Duplicate struct { Label string `db:\"name\"`; Name string }\n" +
+		"type BadTag struct { Title string `db:\"bad name\"` }\n" +
+		"type Unsupported struct { Name chan int }\n" +
+		"type Empty struct { ignored string }\n" +
+		"type Embedded struct { Input }\n" +
+		"type Scalar string\n"
+	if err := os.WriteFile(app.path("store/input.go"), []byte(defs), 0600); err != nil {
+		t.Fatal(err)
+	}
+	generate := func(params string) error {
+		write("-- name: editItem :execrows\n-- params: " + params + "\nUPDATE items SET name=:name WHERE id=:id;")
+		return app.sqliteRecords(t.Context(), path, "db:generate", false)
+	}
+	if err := generate("edit Input, id int64"); err != nil {
+		t.Fatal(err)
+	}
+	old := read()
+	for _, want := range []string{"edit Input, id int64", `sql.Named("name", edit.Title)`, `sql.Named("id", id)`} {
+		if !strings.Contains(old, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	for _, tc := range []struct{ params, want string }{
+		{"edit Conflict, id int64", "edit.ID and id"},
+		{"edit Input, other Input", "edit.Title and other.Title"},
+		{"edit Input, edit int64", "duplicate parameter"},
+		{"edit BadTag", "invalid SQL parameter"},
+		{"edit Missing", "Missing"},
+		{"edit Duplicate", "duplicate query field"},
+		{"edit Empty", "no fields"},
+		{"edit Embedded", "embedded"},
+		{"edit Scalar", "concrete struct"},
+		{"edit Unsupported, id int64", "edit.Name"},
+		{"edit Input, owner int64", "unused parameter"},
+		{"edit Input", "declaration for :id"},
+	} {
+		if err := generate(tc.params); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: want %q, got %v", tc.params, tc.want, err)
+		}
+		if read() != old {
+			t.Fatalf("%s replaced the working query", tc.params)
+		}
+	}
 }
 
 func TestServerQueryRefresh(t *testing.T) {

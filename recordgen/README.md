@@ -60,6 +60,31 @@ Select every database column exactly once. Grail takes the same revision
 snapshot as a record read. SQL writes run directly, so use record methods
 for lifecycle hooks.
 
+### Bind a struct by name
+
+When several arguments share a type, bind a local struct and keep trusted
+values like the signed-in user's ID separate. For example, [Campfire's
+settings update](../examples/campfire/accounts/queries.sql) takes
+`-- params: edit Settings, user int64`. The Go call is
+`updateSettings(ctx, db, edit, user)`. The SQL checks the user's role
+and uses `coalesce` to leave omitted settings alone.
+
+```go
+type Settings struct {
+    VoiceNotesEnabled *bool
+    RestrictEmoji     *bool `db:"restrict_custom_emoji_to_administrators"`
+}
+```
+
+Each exported field supplies one named parameter. Use
+`:voice_notes_enabled` on SQLite or `@voice_notes_enabled` on PostgreSQL.
+A `db` tag overrides the name. Use `db:"-"` to skip a field. Grail rejects
+unused fields, duplicate bindings and positional parameters for structs.
+The same rules work for a generated record with all its columns. The
+generated function reads fields directly and passes nil pointers as NULL.
+
+### Parameter and result types
+
 - SQLite uses `:name` bindings. Declare each parameter once with a Go
   type. The declaration controls argument order. SQL can reuse bindings.
 - PostgreSQL accepts `@name` or positional `$1`, `$2` bindings. Choose one

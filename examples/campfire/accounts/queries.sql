@@ -17,12 +17,14 @@ INSERT INTO rooms(name,type,creator_id) VALUES('All Talk','Rooms::Open',:user) R
 INSERT INTO memberships(user_id,room_id) VALUES(:user,:room);
 
 -- name: updateSettings :execrows
--- params: name *string, verify *bool, voice *bool, creation *bool, emoji *bool, user int64
+-- params: edit Settings, user int64
 UPDATE accounts SET
- name=coalesce(:name,name), verify_email_addresses=coalesce(:verify,verify_email_addresses),
- voice_notes_enabled=coalesce(:voice,voice_notes_enabled),
- restrict_room_creation=coalesce(:creation,restrict_room_creation),
- restrict_custom_emoji_to_administrators=coalesce(:emoji,restrict_custom_emoji_to_administrators) WHERE id=1
+ name=coalesce(:name,name),
+ verify_email_addresses=coalesce(:verify_email_addresses,verify_email_addresses),
+ voice_notes_enabled=coalesce(:voice_notes_enabled,voice_notes_enabled),
+ restrict_room_creation=coalesce(:restrict_room_creation,restrict_room_creation),
+ restrict_custom_emoji_to_administrators=coalesce(:restrict_custom_emoji_to_administrators,restrict_custom_emoji_to_administrators)
+WHERE id=1
  AND EXISTS(SELECT 1 FROM users WHERE id=:user AND role='administrator' AND status='active');
 
 -- name: upsertStyles :execrows
