@@ -36,7 +36,7 @@ bin/grail db:migrate
 bin/grail db:generate --check
 ```
 
-Open `domain/records.gen.go` and find `opsStockCheck`. Grail reads the columns in the order you gave in `PRIMARY KEY`. For `Find`, `Update` and `Destroy`, pass the warehouse name first and the product ID second. Go checks the types of both arguments.
+Open `domain/records.gen.go` and search for `func (opsStockCheck) Find(`. Look at the last two arguments. Grail uses the column order you gave in `PRIMARY KEY`. For `Find`, `Update` and `Destroy`, pass the warehouse name first and the product ID second. Go checks the types of both arguments.
 
 ## Correct one count {#correct}
 
@@ -84,10 +84,13 @@ func TestStockChecks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 2 ||
-		rows[0].Warehouse != "south" || rows[0].Units != 5 ||
+	if len(rows) != 2 {
+		t.Fatalf("got %d counts, want 2", len(rows))
+	}
+	if rows[0].Warehouse != "south" || rows[0].Units != 5 ||
 		rows[1].Warehouse != "north" || rows[1].Units != 3 {
-		t.Fatalf("expected south 5 and north 3, got %v", rows)
+		t.Fatalf("expected south 5 and north 3, got %s %d and %s %d",
+			rows[0].Warehouse, rows[0].Units, rows[1].Warehouse, rows[1].Units)
 	}
 
 	if _, err := checks.Destroy(ctx, db, "north", mug.ID); err != nil {
@@ -98,11 +101,11 @@ func TestStockChecks(t *testing.T) {
 	}
 	south, err := checks.Find(ctx, db, "south", mug.ID)
 	if err != nil || south.Units != 5 {
-		t.Fatalf("south after deletion: %v, %v", south, err)
+		t.Fatalf("south after deletion: %d mugs, error %v", south.Units, err)
 	}
 	product, err := Products.Find(ctx, db, mug.ID)
 	if err != nil || product.InventoryCount != 9 {
-		t.Fatalf("shop stock changed: %v, %v", product, err)
+		t.Fatalf("shop stock: %d mugs, error %v", product.InventoryCount, err)
 	}
 }
 ```

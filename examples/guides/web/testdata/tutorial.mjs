@@ -177,10 +177,11 @@ async function tutorial(page) {
     run(app,upgrade,env)
     run(app,"go doc github.com/mbriggs/grail/web.Controller >/dev/null",env)
   }
+  const lag=chapter("replicas",2)
   for (const app of shops) {
     const env=shopEnv(app)
     run(app,parcels,env)
-    checkTestEdit(app,"domain/replica_test.go",chapter("replicas",2),
+    checkTestEdit(app,"domain/replica_test.go",lag,
       s=>s.replace("Parcels.Find(ctx, writer, shown.ID)","Parcels.Find(ctx, replica, shown.ID)"),
       /reload: depot "West"/)
     checkScanner(app,scan,readScan,runScan)
@@ -830,9 +831,11 @@ function checkStockChecks() {
   for (const app of shops) {
     writeMigration(app,generate,"_create_stock_checks.sql",sql)
     run(app,apply,shopEnv(app))
+    const records=readFileSync(join(app,"domain/records.gen.go"),"utf8")
+    assert.ok(records.includes("func (opsStockCheck) Find("))
     checkTestEdit(app,"domain/stock_checks_test.go",[source,command],
       s=>s.replace('checks.Update(ctx, db, "north"','checks.Update(ctx, db, "south"'),
-      /expected south 5 and north 3/)
+      /expected south 5 and north 3, got south 3 and north 4/)
   }
 }
 
