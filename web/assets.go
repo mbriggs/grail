@@ -63,7 +63,9 @@ func LoadAssets(source fs.FS, dir string) (*Assets, error) {
 		digest := fmt.Sprintf("%x", sha256.Sum256(body))
 		version := strings.TrimSuffix(name, ext) + "-" + digest + ext
 		// ReadDir sorts by name. Quote each fingerprint to delimit unusual names.
-		fmt.Fprintf(manifest, "%q\n", version)
+		if _, writeErr := fmt.Fprintf(manifest, "%q\n", version); writeErr != nil {
+			return nil, writeErr
+		}
 		media := mime.TypeByExtension(ext)
 		if media == "" {
 			media = "application/octet-stream"

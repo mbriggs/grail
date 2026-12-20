@@ -95,9 +95,10 @@ func Negotiate(r *http.Request, offers ...string) string {
 	}
 	var best preference
 	var selected string
-	for i, match := range matches[:len(offers)] {
+	for i, offer := range offers {
+		match := matches[i]
 		if match.rank > 0 && match.q > 0 && match.precedes(best) {
-			best, selected = match, offers[i]
+			best, selected = match, offer
 		}
 	}
 	return selected

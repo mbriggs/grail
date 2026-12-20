@@ -50,7 +50,16 @@ func writeErrorPage(w http.ResponseWriter, r *http.Request, status int) bool {
 	h.Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 	if r.Method != http.MethodHead {
-		_, _ = io.WriteString(w, page)
+		// #nosec G705 -- ErrorPages supplies a trusted static document with no substitutions.
+		n, err := io.WriteString(w, page)
+		if err == nil && n != len(page) {
+			err = io.ErrShortWrite
+		}
+		if err != nil {
+			// The status is committed. Reuse the disconnect policy for
+			// controller delivery errors without rendering a second page.
+			failure(w, r, r, &deliveryError{err})
+		}
 	}
 	return true
 }

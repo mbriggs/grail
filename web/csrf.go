@@ -6,6 +6,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/base64"
 	"errors"
 	"io"
@@ -17,7 +18,7 @@ import (
 
 type csrfKey struct{}
 
-const tokenCookie = "grail_csrf"
+const tokenCookie = "grail_csrf" // #nosec G101 -- Cookie name only. Each secret is random.
 
 // FormProtection protects browser routes. SessionCookie names an opaque,
 // per-session cookie before HostCookieName applies its HTTPS prefix.
@@ -65,9 +66,7 @@ func (p FormProtection) authenticator(r *http.Request, secret []byte) []byte {
 func mask(token []byte) string {
 	var buf [2 * sha256.Size]byte
 	rand.Read(buf[:sha256.Size])
-	for i, b := range token {
-		buf[i+sha256.Size] = buf[i] ^ b
-	}
+	subtle.XORBytes(buf[sha256.Size:], buf[:sha256.Size], token)
 	return base64.RawURLEncoding.EncodeToString(buf[:])
 }
 
@@ -133,7 +132,7 @@ func (p FormProtection) Handler(next http.Handler) http.Handler {
 		}
 		err := p.parseBrowserForm(w, r, streams, token)
 		if r.MultipartForm != nil {
-			defer r.MultipartForm.RemoveAll()
+			defer removeUploads(r, r.MultipartForm)
 		}
 		if err != nil {
 			formParseError(w, err)

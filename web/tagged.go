@@ -1,6 +1,7 @@
 package web
 
 import (
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"reflect"
@@ -8,7 +9,6 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/formvalue"
-	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 )
 
@@ -44,8 +44,8 @@ func TaggedForm[T any](root string) func(*http.Request, Paths, int64, T) (Form[T
 		if r != nil {
 			var err error
 			next, err = Edit(r, selection)(old)
-			if err != nil {
-				form.input = err.(model.Errors[T])
+			if err != nil && !errors.As(err, &form.input) {
+				panic(err)
 			}
 		}
 		row := reflect.ValueOf(old)
@@ -91,17 +91,17 @@ func (f *Field) setInitial(value reflect.Value) {
 		return
 	}
 	f.Kind = "text"
-	switch value.Kind() {
-	case reflect.String:
+	switch {
+	case value.Kind() == reflect.String:
 		f.Value = value.String()
-	case reflect.Float64:
+	case value.Kind() == reflect.Float64:
 		f.Kind = "decimal"
 		f.Value = strconv.FormatFloat(value.Float(), 'g', -1, 64)
-	case reflect.Int, reflect.Int16, reflect.Int32, reflect.Int64:
+	case value.CanInt():
 		f.Kind, f.Value = "integer", strconv.FormatInt(value.Int(), 10)
-	case reflect.Bool:
+	case value.Kind() == reflect.Bool:
 		f.Kind, f.Value, f.Checked = "checkbox", "1", value.Bool()
-	case reflect.Struct:
+	case value.Type() == reflect.TypeFor[time.Time]():
 		f.Kind = "date"
 		if day := value.Interface().(time.Time); !day.IsZero() {
 			f.Value = day.Format(time.DateOnly)

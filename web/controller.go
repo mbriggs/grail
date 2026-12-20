@@ -279,8 +279,8 @@ func (b *buffer) send(ctx context.Context, w http.ResponseWriter, response Respo
 	return nil
 }
 
-// Only Send's final write can mark a failure as committed. The same error
-// from a renderer still needs a response.
+// Only a final write can mark a failure as committed. The same error from
+// a renderer still needs a response.
 type deliveryError struct{ error }
 
 func (e *deliveryError) Unwrap() error { return e.error }

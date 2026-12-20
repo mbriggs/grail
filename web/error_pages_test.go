@@ -1,14 +1,54 @@
 package web
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"syscall"
 	"testing"
+
+	"github.com/mbriggs/grail/report"
 )
+
+func TestErrorPageDelivery(t *testing.T) {
+	pages := ErrorPages{NotFound: "<title>Missing</title>"}
+	for _, tc := range []struct {
+		failure error
+		want    error
+		method  string
+	}{
+		{io.ErrClosedPipe, io.ErrClosedPipe, http.MethodGet},
+		{nil, io.ErrShortWrite, http.MethodGet},
+		{syscall.EPIPE, nil, http.MethodGet},
+		{io.ErrClosedPipe, nil, http.MethodHead},
+	} {
+		var reports []error
+		ctx := report.WithSubscriber(t.Context(), "capture", func(_ context.Context, event report.Event) {
+			reports = append(reports, event.Err)
+		})
+		w := &interruptedWriter{header: make(http.Header), failure: tc.failure}
+		r := httptest.NewRequestWithContext(ctx, tc.method, "/unknown", nil)
+		r.Header.Set("Accept", HTML)
+		pages.Handler(http.NewServeMux()).ServeHTTP(w, r)
+		if len(w.statuses) != 1 || w.statuses[0] != http.StatusNotFound {
+			t.Fatalf("attempted a second status: %v", w.statuses)
+		}
+		if (w.body.Len() == 0) != (tc.method == http.MethodHead) {
+			t.Fatal("wrong error page body", tc.method, w.body.String())
+		}
+		if tc.want == nil {
+			if len(reports) != 0 {
+				t.Fatal("unexpected error page reports", reports)
+			}
+		} else if len(reports) != 1 || !errors.Is(reports[0], tc.want) {
+			t.Fatalf("error page delivery reports %v, want %v", reports, tc.want)
+		}
+	}
+}
 
 func TestErrorPages(t *testing.T) {
 	const missing = "<title>Gone</title>"

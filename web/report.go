@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"sync/atomic"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -37,10 +38,10 @@ func ReportErrors(next http.Handler) http.Handler {
 			if v == nil {
 				return
 			}
-			if v == http.ErrAbortHandler {
+			err, ok := v.(error)
+			if errtree.Exact(err, http.ErrAbortHandler) {
 				panic(v)
 			}
-			err, ok := v.(error)
 			if !ok {
 				err = fmt.Errorf("web: panic of type %T", v)
 			}

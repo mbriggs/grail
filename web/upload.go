@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/params"
 )
 
@@ -176,7 +177,7 @@ func SingleFile(r *http.Request, name string, maxBytes int64) (*multipart.FileHe
 // ReadUpload reads a small file accepted by SingleFile during this request.
 // It closes the file before returning and rejects incomplete reads.
 // For streaming, use header.Open directly.
-func ReadUpload(header *multipart.FileHeader) ([]byte, error) {
+func ReadUpload(header *multipart.FileHeader) (data []byte, failure error) {
 	if header == nil || header.Size < 0 {
 		return nil, http.ErrMissingFile
 	}
@@ -184,8 +185,13 @@ func ReadUpload(header *multipart.FileHeader) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, header.Size+1))
+	defer func() {
+		if closeErr := file.Close(); closeErr != nil {
+			data = nil
+			errtree.Append(&failure, closeErr)
+		}
+	}()
+	data, err = io.ReadAll(io.LimitReader(file, header.Size+1))
 	if err != nil {
 		return nil, err
 	}
@@ -245,7 +251,7 @@ func (l *UploadLimit) Multipart(r *http.Request, maxBytes int64, tooLarge Respon
 	cleanup := func() {
 		defer free()
 		if r.MultipartForm != nil {
-			r.MultipartForm.RemoveAll()
+			removeUploads(r, r.MultipartForm)
 		}
 	}
 	defer func() {
@@ -264,9 +270,16 @@ func (l *UploadLimit) Multipart(r *http.Request, maxBytes int64, tooLarge Respon
 	return cleanup, nil
 }
 
+func removeUploads(r *http.Request, form *multipart.Form) {
+	if err := form.RemoveAll(); err != nil {
+		reportRequest(r, nil, err)
+	}
+}
+
 // ParseMultipartForm stops at the closing boundary. Read the epilogue
 // through MaxBytesReader too, including any error buffered with that boundary.
 func parseMultipart(r *http.Request, limit int64) error {
+	// #nosec G120 -- Both callers install MaxBytesReader and own temporary file removal.
 	if err := r.ParseMultipartForm(min(limit, 1<<20)); err != nil {
 		return err
 	}
@@ -281,7 +294,7 @@ func (l *UploadLimit) Handler(next http.Handler) http.Handler {
 		if r.MultipartForm != nil && len(r.MultipartForm.File) != 0 {
 			release, busy := l.Try()
 			if busy != nil {
-				busy(w)
+				_ = busy(w) // uploadsBusy writes the rejection and always returns nil.
 				return
 			}
 			defer release()

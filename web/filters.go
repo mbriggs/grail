@@ -120,14 +120,13 @@ func filtered[P any](chain []Filter[P], action controllerAction[P]) controllerAc
 	}
 	return func(c P, ctx context.Context) (Response, error) {
 		return func(w http.ResponseWriter) error {
-			call := filterCall[P]{ctx: ctx, controller: c, w: w, chain: chain, action: action}
-			return call.run()
+			call := filterCall[P]{controller: c, w: w, chain: chain, action: action}
+			return call.run(ctx)
 		}, nil
 	}
 }
 
 type filterCall[P any] struct {
-	ctx        context.Context
 	controller P
 	w          http.ResponseWriter
 	action     controllerAction[P]
@@ -135,8 +134,8 @@ type filterCall[P any] struct {
 	completed  bool
 }
 
-func (call *filterCall[P]) run() error {
-	c, ctx := call.controller, filterContext(call.controller, call.ctx)
+func (call *filterCall[P]) run(parent context.Context) error {
+	c, ctx := call.controller, filterContext(call.controller, parent)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -160,15 +159,17 @@ func (call *filterCall[P]) run() error {
 		if response != nil {
 			return stage(ctx, call.w, response)
 		}
-		return call.run()
+		return call.run(parent)
 	case f.After != nil:
 		// A before filter can successfully render without running the action.
-		if err := call.run(); err != nil || !call.completed {
+		if err := call.run(parent); err != nil || !call.completed {
 			return err
 		}
 		return f.After(c, filterContext(c, ctx))
 	default:
-		return runAround(func(next func() error) error { return f.Around(c, ctx, next) }, call.run)
+		return runAround(func(next func() error) error { return f.Around(c, ctx, next) }, func() error {
+			return call.run(parent)
+		})
 	}
 }
 

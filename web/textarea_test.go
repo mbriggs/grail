@@ -38,13 +38,13 @@ func textareaValue(t *testing.T, source string) string {
 	}
 	var field *html.Node
 	for n := range doc.Descendants() {
-		switch n.DataAtom {
-		case atom.Textarea:
+		if n.DataAtom == atom.Textarea {
 			if field != nil {
 				t.Fatal("extra textarea")
 			}
 			field = n
-		case atom.Script:
+		}
+		if n.DataAtom == atom.Script {
 			t.Fatal("unescaped body")
 		}
 	}

@@ -373,7 +373,15 @@ func TestFilterContinuation(t *testing.T) {
 	if err := runAround(func(next func() error) error { _ = next(); return cleanup }, inner); !errors.Is(err, failure) || !errors.Is(err, cleanup) {
 		t.Fatal(err)
 	}
-	if err := runAround(func(next func() error) error { defer func() { recover() }(); return next() }, func() error { panic("render") }); !errors.Is(err, errFilterNext) {
+	catch := func(next func() error) error {
+		defer func() {
+			if v := recover(); v != "render" {
+				t.Errorf("caught %v, want render", v)
+			}
+		}()
+		return next()
+	}
+	if err := runAround(catch, func() error { panic("render") }); !errors.Is(err, errFilterNext) {
 		t.Fatal(err)
 	}
 
@@ -400,7 +408,11 @@ func TestFilterEarlyReturn(t *testing.T) {
 		started, release := make(chan struct{}), make(chan struct{})
 		out := make(chan error, 1)
 		act := filtered([]testFilter{{Around: func(_ *filterController, _ context.Context, next func() error) error {
-			go next()
+			go func() {
+				if err := next(); err != nil {
+					t.Error(err)
+				}
+			}()
 			<-started
 			return nil
 		}}}, func(*filterController, context.Context) (Response, error) {

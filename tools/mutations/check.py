@@ -9,6 +9,8 @@ ROOT = Path(__file__).resolve().parents[2]
 # Each replacement must match once. A compile failure, skip or unrelated failure
 # is never evidence that the regression was detected.
 CASES = [
+    ("web/error_pages.go", "TestErrorPageDelivery", "n != len(page)", "n > len(page)", "error page delivery reports"),
+    ("web/upload.go", "TestMultipartCleanupFailure", "defer free()", "if r.MultipartForm == nil { defer free() }", "failed cleanup kept the upload slot"),
     ("record/sqlite/backup.go", "TestBackupFaults", "errtree.Append(&failure, os.Remove", "errtree.Append(new(error), os.Remove", "lost backup failure or cleanup cause"),
     ("internal/testdb/postgres.go", "TestAdvisoryCleanup", "unlockErr == nil && !unlocked", "unlockErr != nil && !unlocked", "missing unlock was hidden"),
     ("internal/testdb/postgres.go", "TestMigrationKeyWrites", "if n != len(part) {", "if n > len(part) {", "produced a partial migration key"),

@@ -68,6 +68,7 @@ func failure(w http.ResponseWriter, r, current *http.Request, err error) {
 	// cannot be replaced with a second status or an error page.
 	causes, _, complete := errtree.Inspect(err)
 	for _, cause := range causes {
+		//nolint:errorlint // Inspect only this node so cycles and depth stay bounded by Inspect.
 		if delivery, ok := cause.(*deliveryError); ok {
 			if single && (errors.Is(delivery, syscall.EPIPE) || errors.Is(delivery, syscall.ECONNRESET)) {
 				return

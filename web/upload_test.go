@@ -2,13 +2,17 @@ package web_test
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -18,9 +22,17 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
+
+func cleanupForm(t *testing.T, form *multipart.Form) {
+	t.Helper()
+	if err := form.RemoveAll(); err != nil {
+		t.Error(err)
+	}
+}
 
 func TestMultipartForms(t *testing.T) {
 	handler := web.FormsWithLimit(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -49,22 +61,30 @@ func TestMultipartForms(t *testing.T) {
 	} {
 		var data bytes.Buffer
 		parts := multipart.NewWriter(&data)
-		parts.WriteField("authenticity_token", tc.token)
-		parts.WriteField("_method", "PATCH")
+		write := func(key, value string) {
+			t.Helper()
+			if err := parts.WriteField(key, value); err != nil {
+				t.Fatal(err)
+			}
+		}
+		write("authenticity_token", tc.token)
+		write("_method", "PATCH")
 		switch tc.extra {
 		case "scalar":
-			parts.WriteField("_method", "DELETE")
+			write("_method", "DELETE")
 		case "file":
 			if _, err := parts.CreateFormFile("_method", "file"); err != nil {
 				t.Fatal(err)
 			}
 		}
-		parts.WriteField("name", "Tea")
+		write("name", "Tea")
 		file, err := parts.CreateFormFile("photo", "tea.png")
 		if err != nil {
 			t.Fatal(err)
 		}
-		file.Write(make([]byte, tc.size))
+		if n, writeErr := file.Write(make([]byte, tc.size)); writeErr != nil || n != tc.size {
+			t.Fatalf("uploaded %d of %d bytes: %v", n, tc.size, writeErr)
+		}
 		testcases.Close(t, parts)
 		r := httptest.NewRequestWithContext(t.Context(), "POST", "/?name=ignored&_method=DELETE", &data)
 		r.Header.Set("Content-Type", parts.FormDataContentType())
@@ -159,7 +179,7 @@ func TestMultipartEdit(t *testing.T) {
 		if err := r.ParseMultipartForm(1024); err != nil {
 			t.Fatal(err)
 		}
-		defer r.MultipartForm.RemoveAll()
+		defer cleanupForm(t, r.MultipartForm)
 		f := web.Bind(selection, "/items", 1, r)
 		title := web.Text(&f, name, "Name", old.Name)
 		flag := web.Checkbox(&f, active, "Active", old.Active)
@@ -335,7 +355,7 @@ func TestSingleFile(t *testing.T) {
 			if err := r.ParseMultipartForm(0); err != nil {
 				t.Fatal(err)
 			}
-			defer r.MultipartForm.RemoveAll()
+			defer cleanupForm(t, r.MultipartForm)
 			part, ok := web.SingleFile(r, "photo", 4)
 			wantFile := tc.valid && len(tc.files) == 1 && tc.files[0].Name != ""
 			if ok != tc.valid || (part != nil) != wantFile {
@@ -360,7 +380,7 @@ func TestReadUpload(t *testing.T) {
 		if err := r.ParseMultipartForm(memory); err != nil {
 			t.Fatal(err)
 		}
-		defer r.MultipartForm.RemoveAll()
+		defer cleanupForm(t, r.MultipartForm)
 		if _, ok := web.SingleFile(r, "photo", 3); ok {
 			t.Fatal("oversized file")
 		}
@@ -442,6 +462,54 @@ func TestMultipartLimit(t *testing.T) {
 	}
 }
 
+func TestMultipartCleanupFailure(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
+		t.Setenv(name, dir)
+	}
+	var reports []error
+	ctx := report.WithSubscriber(t.Context(), "capture", func(_ context.Context, e report.Event) {
+		reports = append(reports, e.Err)
+	})
+	slots := web.NewUploadLimit(1)
+	r := webtest.Multipart(t, "/", nil, webtest.File{Field: "photo", Name: "a.png", Data: make([]byte, (1<<20)+1)})
+	release, halt := slots.Multipart(r.WithContext(ctx), 2<<20, nil)
+	if halt != nil {
+		t.Fatal("upload rejected")
+	}
+	// Replace the spooled file with a nonempty directory so removal fails
+	// even when the test runner can override directory permissions.
+	files, err := os.ReadDir(dir)
+	if err != nil || len(files) != 1 {
+		t.Fatal("expected one spooled upload", files, err)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer testcases.Close(t, root)
+	name := files[0].Name()
+	if err := root.Remove(name); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Mkdir(name, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.WriteFile(filepath.Join(name, "marker"), nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	var pathErr *os.PathError
+	if len(reports) != 1 || !errors.As(reports[0], &pathErr) || filepath.Base(pathErr.Path) != name {
+		t.Fatalf("upload cleanup reports %v", reports)
+	}
+	free, busy := slots.Try()
+	if busy != nil {
+		t.Fatal("failed cleanup kept the upload slot")
+	}
+	free()
+}
+
 func TestMultipartAdmission(t *testing.T) {
 	slots := web.NewUploadLimit(1)
 	request := func() *http.Request {
@@ -512,7 +580,7 @@ func TestSharedUploadLimit(t *testing.T) {
 		if err := r.ParseMultipartForm(1024); err != nil {
 			t.Fatal(err)
 		}
-		defer r.MultipartForm.RemoveAll()
+		defer cleanupForm(t, r.MultipartForm)
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, r)
 		return w.Code
@@ -739,7 +807,7 @@ func TestRailsOptionalFile(t *testing.T) {
 		if err := r.ParseMultipartForm(4096); err != nil {
 			t.Fatal(err)
 		}
-		defer r.MultipartForm.RemoveAll()
+		defer cleanupForm(t, r.MultipartForm)
 		next, err := web.Edit(r, fields)(old)
 		if err != nil || next.Name != "Ada" || next.Avatar == nil {
 			t.Fatal(next, err)
