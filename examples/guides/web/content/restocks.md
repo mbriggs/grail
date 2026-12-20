@@ -181,11 +181,12 @@ delivery has already replenished the shelf.
 | --- | --- |
 | Request a review as part of a sale | `Restocks.Enqueue(ctx, tx, item)` with the sale transaction |
 | Request a review on its own | `Restocks.Submit(ctx, db, item)` |
+| Schedule a [separate review for later](/guides/batches#timeline) | `Restocks.SubmitWith(ctx, db, item, job.Options{At: when})` |
 | Call the warehouse over the network | `Restocks.Handle(send).Poll(db)` |
 | Write a local row and acknowledge the job together | `Restocks.HandleTx(recordReview).Poll(db)` |
 
 On PostgreSQL, declare `Restocks` as a
 [`job.Queue[Restock]`](https://pkg.go.dev/github.com/mbriggs/grail/job#Queue).
-The same four calls apply. Lock the product row before reading the count
+The same calls apply. Lock the product row before reading the count
 or use a conditional update. Two PostgreSQL writers can otherwise read
 the same count and both save four.

@@ -110,7 +110,7 @@ func TestPrinterOrder(t *testing.T) {
 	submit := func(q sqlitejob.Queue[string], printer, page string) {
 		t.Helper()
 		limit := job.Concurrency{Group: "printers", Key: printer}
-		if err := q.EnqueueWith(ctx, db, page, sqlitejob.Options{Concurrency: limit}); err != nil {
+		if err := q.SubmitWith(ctx, db, page, job.Options{Concurrency: limit}); err != nil {
 			t.Fatal(err)
 		}
 	}

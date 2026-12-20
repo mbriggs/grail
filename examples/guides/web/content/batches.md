@@ -34,18 +34,18 @@ func TestWarehouseReview(t *testing.T) {
 		OnFinish: sqlitejob.BatchCallback{Queue: summaries},
 	}
 	id, err := sqlitejob.StartBatch(ctx, db, opts, func(tx *sqlite.Tx, id job.BatchID) error {
-		normal := sqlitejob.Options{Batch: id, Priority: 10}
+		normal := job.Options{Batch: id, Priority: 10}
 		if err := Restocks.EnqueueWith(ctx, tx, Restock{ProductID: 7}, normal); err != nil {
 			return err
 		}
-		urgent := sqlitejob.Options{Batch: id, Priority: 1}
+		urgent := job.Options{Batch: id, Priority: 1}
 		return Restocks.EnqueueWith(ctx, tx, Restock{ProductID: 8}, urgent)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	later := sqlitejob.Options{At: time.Now().Add(24 * time.Hour)}
-	if err := Restocks.EnqueueWith(ctx, db, Restock{ProductID: 9}, later); err != nil {
+	later := job.Options{At: time.Now().Add(24 * time.Hour)}
+	if err := Restocks.SubmitWith(ctx, db, Restock{ProductID: 9}, later); err != nil {
 		t.Fatal(err)
 	}
 
@@ -57,13 +57,13 @@ func TestWarehouseReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []bool{true, true, false} {
+	for i, want := range []bool{true, true, false} {
 		if worked, err := review(ctx); err != nil || worked != want {
-			t.Fatal(worked, err)
+			t.Fatalf("review poll %d worked = %v, want %v, error = %v", i+1, worked, want, err)
 		}
 	}
 	if !slices.Equal(seen, []int64{8, 7}) {
-		t.Fatal(seen)
+		t.Fatalf("review order = %v, want [8 7]", seen)
 	}
 	stats, err := Restocks.Stats(ctx, db)
 	if err != nil || stats.Scheduled != 1 {
@@ -113,7 +113,12 @@ Why is `FinishedAt` still nil when both reviews have completed? The test runs th
 
 Try skipping the maintenance call. The summary poll finds no work even though the reviews succeeded. Restore the call before continuing.
 
-Priority determines which ready job a worker takes next. With multiple workers, it cannot guarantee which finishes first. Product 9 has a future time and no batch ID. The summary can arrive while that review is still scheduled.
+Priority determines which ready job a worker takes next. With multiple workers, it cannot guarantee which finishes first.
+
+`EnqueueWith` adds products 7 and 8 in the batch transaction. If the
+second enqueue fails, the first rolls back too. `SubmitWith` schedules
+product 9 separately. It has a future time and no batch ID. The summary
+can arrive while that review is still scheduled.
 
 The test uses 24 elapsed hours. To schedule the same local time tomorrow, follow the [calendar guide](/guides/calendar). Do not wait for tomorrow in the test. The scheduled count tells you the job is still waiting.
 
