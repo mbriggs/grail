@@ -38,7 +38,62 @@ The migration should now say `up`. In development, `db:migrate` also refreshes t
 
 The check compares the generated code with what Grail would generate now. It leaves the files untouched. Commit the migration, snapshot and generated records together.
 
-Restart the server with `bin/grail server`. Open [the product list](http://127.0.0.1:3000/products), choose **Enamel mug** and check that the count is still five. Choose **Edit Product**. You should still see only the name and count. Adding a database column leaves the [form’s list of editable fields](/guides/forms) alone. Stop the server before continuing.
+Start `bin/grail server`. Open [the product list](http://127.0.0.1:3000/products), choose **Enamel mug** and check that the count is still five. Choose **Edit Product**. You should still see only the name and count. Adding a database column leaves the [form’s list of editable fields](/guides/forms) alone.
+
+## Let a seller assign a shelf {#edit}
+
+The warehouse has found a spot for the mugs. Make three changes in `domain/product.go`. First, add this field to `ProductInput`. Both New and Edit use the same input.
+
+```go
+Shelf *string `form:"shelf" label:"Shelf"`
+```
+
+Next, find `Products.Create` in `ProductInput.Save`. Add this argument after the inventory count. `SetPtr` writes the text when the seller supplies a shelf and SQL NULL when the pointer is nil.
+
+```go
+Products.Shelf.SetPtr(in.Shelf),
+```
+
+Finally, find the line that assigns `row.InventoryCount`. Add this line immediately below it so a seller can move an existing product.
+
+```go
+row.Shelf = in.Shelf
+```
+
+Save the file. Once the server rebuilds, refresh the edit page. Enter **A7** in **Shelf**, save and open the edit page again. You should see **A7**. Clear the field, save and reopen it. The box is empty. Stop the server with Ctrl+C.
+
+## Check what an empty box saved {#clear}
+
+An empty string and a missing location look the same in the browser. For this shop, clearing the box should remove the location. The `*string` input tells the form to turn an empty submission into nil. A plain `string` would keep the empty string.
+
+Open `web/products_test.go`. Add `"example.com/shop/domain"` to the imports. In `TestProducts`, add `values.Set("product[shelf]", "A7")` just after the call to `webtest.ExampleValues`. The test now creates a product on shelf A7 and edits its name.
+
+After the assertion that checks for `"42"`, read the one product in the test database. Clear the field through the same form and read the product again.
+
+```go
+shelf := func() *string {
+	t.Helper()
+	row, err := domain.Products.First(t.Context(), db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return row.Shelf
+}
+if got := shelf(); got == nil || *got != "A7" {
+	t.Fatal("expected shelf A7")
+}
+values.Set("product[shelf]", "")
+post(path, values, 303)
+if shelf() != nil {
+	t.Fatal("expected SQL NULL after clearing the shelf")
+}
+```
+
+```bash
+go test -count=1 -v ./web -run '^TestProducts$'
+```
+
+Try removing just the assignment to `row.Shelf` and run the test again. Creation still works. The edit leaves A7 in place, so the last assertion fails. Put the line back, run the test and commit the input change with its test.
 
 ## Change a migration that already ran {#history}
 

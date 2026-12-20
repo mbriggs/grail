@@ -115,20 +115,40 @@ async function tutorial(page) {
   writeFileSync(join(shop,"domain/low.go"),low)
   writeFileSync(join(shop,"domain/low_test.go"),lowTest)
   run(shop,runLow)
-  const [migration, apply, postgres] = chapter("migrations",3)
+  const [migration,apply,field,createShelf,moveShelf,assertShelf,testShelf,postgres]=chapter("migrations",8)
   for (const [script,state] of [[migration,"down"],[apply,"up"]]) {
     const output=execFileSync("sh",["-ec",script],{cwd:shop,encoding:"utf8"})
     assert.ok(output.split("\n").some(line=>line.startsWith(state+" ") && line.endsWith("_add_shelf_to_products.sql")),output)
   }
   assert.match(readFileSync(join(shop,"domain/records.gen.go"),"utf8"),/Shelf\s+\*string/)
-  await withShop(serve,async products=>{
+  await withShop(serve,async (products,nextBuild)=>{
     await page.goto(products)
     await page.getByText("Enamel mug").click()
     await page.getByText("5",{exact:true}).waitFor()
     await page.getByText("Edit Product").click()
     await page.getByLabel("Name").waitFor()
     assert.equal(await page.getByLabel(/shelf/i).count(),0)
+    const edit=new URL(page.url()).pathname
+    const model=join(shop,"domain/product.go")
+    const change=readFileSync(model,"utf8")
+      .replace("type ProductInput struct {",line=>line+"\n"+field)
+      .replace("Products.InventoryCount.Set(in.InventoryCount),",line=>line+"\n"+createShelf)
+      .replace("row.InventoryCount = in.InventoryCount",line=>line+"\n"+moveShelf)
+    for (const part of [field,createShelf,moveShelf]) assert.ok(change.includes(part),part)
+    writeFileSync(model,change)
+    const address=await nextBuild()
+    await page.goto(address+"/new")
+    const shelf=page.getByLabel("Shelf",{exact:true})
+    assert.equal(await shelf.getAttribute("name"),"product[shelf]")
+    await page.goto(new URL(edit,address).href)
+    for (const value of ["A7",""]) {
+      await shelf.fill(value)
+      await page.getByText("Save Product").click()
+      await page.getByText("Edit Product").click()
+      assert.equal(await shelf.inputValue(),value)
+    }
   })
+  checkShelf(moveShelf,assertShelf,testShelf)
   if (process.env.GRAIL_TEST_URL) {
     assert.ok(process.env.GUIDE_DEV_URL && process.env.GUIDE_TEST_URL)
     process.env.PGSHOP=pgshop
@@ -259,6 +279,25 @@ async function tutorial(page) {
   checkCapacity()
   await checkRecovery(page,serve,password)
   await checkStockChannel(page,serve,password)
+}
+
+function checkShelf(move,assertions,command) {
+  const test=join(shop,"web/products_test.go")
+  const source=readFileSync(test,"utf8")
+    .replace("import (",'import (\n"example.com/shop/domain"')
+    .replace(/values := webtest.ExampleValues.*/,line=>line+'\nvalues.Set("product[shelf]", "A7")')
+    .replace('webtest.AssertText(t, client.Get(path, 200), "42")',line=>line+"\n"+assertions)
+  assert.ok(source.includes(assertions))
+  writeFileSync(test,source)
+  run(shop,command)
+  const model=join(shop,"domain/product.go")
+  const product=readFileSync(model,"utf8")
+  writeFileSync(model,product.replace(move,""))
+  const broken=spawnSync("sh",["-ec",command],{cwd:shop,encoding:"utf8"})
+  assert.equal(broken.status,1,broken.stderr)
+  assert.match(broken.stdout,/expected SQL NULL after clearing the shelf/)
+  writeFileSync(model,product)
+  run(shop,command)
 }
 
 function checkCapacity() {
