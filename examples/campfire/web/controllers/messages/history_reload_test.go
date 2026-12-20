@@ -17,11 +17,13 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/examples/campfire/db"
 	accountweb "github.com/mbriggs/grail/examples/campfire/web/controllers/account"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/rooms"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
-	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
+	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web"
+	_ "modernc.org/sqlite"
 )
 
 var files = os.DirFS("../..")
@@ -75,7 +77,7 @@ func TestDocumentHead(t *testing.T) {
 
 func timelineDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db := controllertest.New(t).DB
+	db := testdb.SQLite(t, database.Migrations)
 	if _, err := accounts.SetUp(t.Context(), db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
 	}

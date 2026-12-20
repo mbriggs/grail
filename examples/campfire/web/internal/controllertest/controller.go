@@ -2,6 +2,7 @@
 package controllertest
 
 import (
+	"net/http"
 	"os"
 	"testing"
 
@@ -31,4 +32,13 @@ func New(t testing.TB) controllers.ApplicationController {
 		t.Fatal(err)
 	}
 	return base
+}
+
+// Routes applies Campfire's form protection to a feature's browser routes.
+// Register direct endpoints such as public images on the returned mux.
+func Routes() (web.Routes, *http.ServeMux) {
+	browser, mux := http.NewServeMux(), http.NewServeMux()
+	forms := web.FormProtection{SessionCookie: controllers.SessionCookie}
+	mux.Handle("/", forms.Handler(browser))
+	return web.NewRoutes(browser), mux
 }

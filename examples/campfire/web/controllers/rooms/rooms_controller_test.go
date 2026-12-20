@@ -1,7 +1,6 @@
 package rooms_test
 
 import (
-	"net/http"
 	"strings"
 	"testing"
 
@@ -10,7 +9,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/rooms"
 	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
 	"github.com/mbriggs/grail/signed"
-	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -24,10 +22,9 @@ func TestRoomTimelineInheritsSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux := http.NewServeMux()
-	web.NewRoutes(mux).Resources("rooms", "room", rooms.Timeline(app, streams, 0, ""))
-	forms := web.FormProtection{SessionCookie: controllers.SessionCookie}
-	client := webtest.New(t, forms.Handler(mux), "http://campfire.example")
+	routes, mux := controllertest.Routes()
+	routes.Resources("rooms", "room", rooms.Timeline(app, streams, 0, ""))
+	client := webtest.New(t, mux, "http://campfire.example")
 	client.Get("/rooms/1", 302)
 	client.SetSession(controllers.SessionCookie, token)
 	page := client.Get("/rooms/1", 200).Body.String()

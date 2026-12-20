@@ -11,7 +11,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/users"
 	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
-	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -22,11 +21,9 @@ func profileClient(t *testing.T) (*webtest.Session, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	private, direct := http.NewServeMux(), http.NewServeMux()
-	users.Register(web.NewRoutes(private), direct, base, nil, false)
-	forms := web.FormProtection{SessionCookie: controllers.SessionCookie}
-	direct.Handle("/", forms.Handler(private))
-	return webtest.New(t, direct, "http://campfire.example"), token
+	routes, mux := controllertest.Routes()
+	users.Register(routes, mux, base, nil, false)
+	return webtest.New(t, mux, "http://campfire.example"), token
 }
 
 func TestProfileInheritsSession(t *testing.T) {

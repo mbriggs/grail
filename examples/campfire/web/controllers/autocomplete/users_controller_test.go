@@ -10,7 +10,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/autocomplete"
 	"github.com/mbriggs/grail/examples/campfire/web/internal/controllertest"
-	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -20,8 +19,8 @@ func TestPickerFormats(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux := http.NewServeMux()
-	autocomplete.Register(web.NewRoutes(mux), base)
+	routes, mux := controllertest.Routes()
+	autocomplete.Register(routes, base)
 	client := webtest.New(t, mux, "http://campfire.example")
 	const path = "/autocompletable/users"
 	client.Get(path+".json", 302)

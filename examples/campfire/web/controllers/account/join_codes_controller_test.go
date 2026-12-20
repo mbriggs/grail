@@ -1,7 +1,6 @@
 package account_test
 
 import (
-	"net/http"
 	"net/url"
 	"testing"
 
@@ -35,11 +34,9 @@ func TestJoinCodeRotation(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	private, public := http.NewServeMux(), http.NewServeMux()
-	accountweb.Register(web.NewRoutes(private), public, base, web.NewUploadLimit(1), false)
-	forms := web.FormProtection{SessionCookie: controllers.SessionCookie}
-	public.Handle("/", forms.Handler(private))
-	client := webtest.New(t, public, "https://campfire.example")
+	routes, mux := controllertest.Routes()
+	accountweb.Register(routes, mux, base, web.NewUploadLimit(1), false)
+	client := webtest.New(t, mux, "https://campfire.example")
 	if h := client.Get(paths.LogoPath, 200).Header(); h.Get("Set-Cookie") != "" {
 		t.Fatal("public logo started a session")
 	}

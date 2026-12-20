@@ -21,10 +21,9 @@ func TestPasswordResetRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	client := func(links accounts.MailLinks) *webtest.Session {
-		mux := http.NewServeMux()
-		authentication.Register(web.NewRoutes(mux), authentication.AccessController{ApplicationController: base, MailLinks: links})
-		forms := web.FormProtection{SessionCookie: controllers.SessionCookie}
-		return webtest.New(t, forms.Handler(mux), "https://campfire.example")
+		routes, mux := controllertest.Routes()
+		authentication.Register(routes, authentication.AccessController{ApplicationController: base, MailLinks: links})
+		return webtest.New(t, mux, "https://campfire.example")
 	}
 
 	disabled := client(accounts.MailLinks{})
