@@ -47,13 +47,15 @@ func (c *Controller) Header() http.Header {
 
 func (c *Controller) currentRequest() *http.Request { return c.Request }
 
-func (c *Controller) setRequest(r *http.Request, query url.Values, out *buffer) {
+func (c *Controller) setRequest(r *http.Request, query url.Values, out *buffer) bool {
 	c.out = out
 	c.Request = r
 	c.Query = query
 	if c.Views != nil {
 		c.snapshot = c.Views.Snapshot()
+		return c.snapshot != nil
 	}
+	return true
 }
 
 // Response writes a buffered HTTP result. Return an error to discard it.
@@ -61,7 +63,7 @@ func (c *Controller) setRequest(r *http.Request, query url.Values, out *buffer) 
 type Response func(http.ResponseWriter) error
 
 type requestSetter interface {
-	setRequest(*http.Request, url.Values, *buffer)
+	setRequest(*http.Request, url.Values, *buffer) bool
 }
 
 type controller interface {
@@ -158,7 +160,12 @@ func dispatch[P controller](w http.ResponseWriter, r *http.Request, controller P
 	}
 	out := newBuffer(w)
 	out.head = r.Method == http.MethodHead
-	controller.setRequest(r, query, out)
+	if !controller.setRequest(r, query, out) {
+		// A broken initial development template must not allow an action
+		// to commit a change that cannot be rendered.
+		out.Header().Set("Cache-Control", "no-store")
+		return out.send(ctx, w, RenderText("Fix the template error in the server log, then reload this page.", http.StatusServiceUnavailable))
+	}
 	response, err := action(controller, ctx)
 	if err != nil {
 		return err

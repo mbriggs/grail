@@ -174,7 +174,12 @@ three writes. Compact shops use `products.Actions` in
 layout. See `web/routes.go` for the URL. Run `go test ./web -run '^TestProducts$'`
 to exercise the resource through the router.
 
-Edit `web/views/products/show.html.grail` to change the product page. Shared helpers live in `web/controllers/application_controller.go` and the layout in `web/views/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes. A failed edit leaves the previous page available and prints the diagnostic in the server terminal. The development server watches application Go files and `queries.sql`. It
+Edit `web/views/products/show.html.grail` to change the product page. Shared helpers live in `web/controllers/application_controller.go` and the layout in `web/views/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes.
+If a template fails on the first load, controllers using the affected views
+return 503 before running actions. Read the error in the terminal, fix the
+file and refresh. Later failed edits leave the last working page available.
+
+The development server watches application Go files and `queries.sql`. It
 regenerates changed SQL and builds the app and optional worker before
 interrupting the running processes. If a SQL or Go error prevents the first
 build, the terminal shows the error and waits for a source edit. Fix the

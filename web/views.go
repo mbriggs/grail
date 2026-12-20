@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"io/fs"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 
@@ -31,13 +31,14 @@ type ViewHandler = view.Handler
 
 // MustLoadApplicationViews loads the embedded views directory and
 // panics on startup errors. With GRAIL_RELOAD_VIEWS=1, grail server
-// loads web/views from disk and logs rejected edits instead.
+// loads web/views from disk and logs rejected edits. Before the first
+// successful compilation, controllers using the set respond with 503.
 func MustLoadApplicationViews(files fs.FS, entries ...ViewBinding) *ViewSet {
 	var views *ViewSet
 	var err error
 	if os.Getenv("GRAIL_RELOAD_VIEWS") == "1" {
-		views, err = LoadDevelopmentViews(os.DirFS("web/views"), func(err error) {
-			log.Printf("view reload: %v", err)
+		views, err = view.WatchApplication(os.DirFS("web/views"), func(err error) {
+			slog.Error("view reload: template rejected", "error", err)
 		}, entries...)
 	} else {
 		files, err = fs.Sub(files, "views")

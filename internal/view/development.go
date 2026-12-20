@@ -8,16 +8,20 @@ import (
 // watch tracks the last attempt, including failed reads. A missing
 // conventional layout can become the preferred layout on the next edit.
 type watch struct {
-	files   fs.FS
-	checked map[string]source
-	report  func(error)
+	files          fs.FS
+	checked        map[string]source
+	report         func(error)
+	recoverStartup bool
 }
 
 func LoadDevelopment(files fs.FS, report func(error), entries ...Binding) (*Set, error) {
-	if report == nil {
-		return nil, errors.New("view: development reload needs an error reporter")
-	}
 	return load(files, &watch{report: report}, entries)
+}
+
+// WatchApplication keeps a failed first compilation observable to the
+// development server. Snapshot stays nil until a source edit fixes it.
+func WatchApplication(files fs.FS, report func(error), entries ...Binding) (*Set, error) {
+	return load(files, &watch{report: report, recoverStartup: true}, entries)
 }
 
 // Serialize checks with manual reloads. Report outside the lock. Compare

@@ -1,7 +1,9 @@
 package web_test
 
 import (
+	"bytes"
 	"context"
+	"log/slog"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -48,6 +50,18 @@ func TestBrowserDevelopmentViews(t *testing.T) {
 }
 
 func TestApplicationViews(t *testing.T) {
+	t.Run("repair first template", repairFirstTemplate)
+	t.Run("binding errors still fail at startup", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		t.Setenv("GRAIL_RELOAD_VIEWS", "1")
+		defer func() {
+			err, ok := recover().(error)
+			if !ok || !strings.Contains(err.Error(), "duplicate binding") {
+				t.Fatalf("expected duplicate binding before missing file, got %v", err)
+			}
+		}()
+		web.MustLoadApplicationViews(fstest.MapFS{}, itemCard, itemCard)
+	})
 	t.Chdir(t.TempDir())
 	if err := os.MkdirAll("web/views/catalog", 0700); err != nil {
 		t.Fatal(err)
@@ -81,6 +95,58 @@ func TestApplicationViews(t *testing.T) {
 		}
 	}()
 	web.MustLoadApplicationViews(fstest.MapFS{}, itemCard)
+}
+
+func repairFirstTemplate(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GRAIL_RELOAD_VIEWS", "1")
+	var logs bytes.Buffer
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	if err := os.MkdirAll("web/views/catalog", 0700); err != nil {
+		t.Fatal(err)
+	}
+	const path = "web/views/catalog/save.html.grail"
+	write := func(src string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls := 0
+	save := web.Page("catalog/save", func(*catalogController, context.Context) (string, error) {
+		calls++
+		return "updated", nil
+	})
+	write("{{ data.MissingAtBoot }}")
+	if _, err := web.LoadDevelopmentViews(os.DirFS("web/views"), func(error) {}, save); err == nil {
+		t.Fatal("explicit development load accepted broken source")
+	}
+	var c catalogController
+	c.Views = web.MustLoadApplicationViews(fstest.MapFS{}, save)
+	run := web.Action(c, save.Run)
+	post := func() *httptest.ResponseRecorder {
+		w := httptest.NewRecorder()
+		run(w, httptest.NewRequestWithContext(t.Context(), "POST", "/catalog", nil))
+		return w
+	}
+	for range 2 {
+		w := post()
+		if w.Code != 503 || calls != 0 || w.Header().Get("Cache-Control") != "no-store" || strings.Contains(w.Body.String(), "MissingAtBoot") {
+			t.Fatalf("broken startup ran a write or revealed the template: %d %d %v %q", calls, w.Code, w.Header(), w.Body.String())
+		}
+	}
+	if strings.Count(logs.String(), "view reload:") != 1 || !strings.Contains(logs.String(), "MissingAtBoot") {
+		t.Fatal(logs.String())
+	}
+	write("saved {{ data }}")
+	if w := post(); w.Code != 200 || w.Body.String() != "saved updated" || calls != 1 {
+		t.Fatal(w.Code, w.Body.String(), calls)
+	}
+	write("{{ data.BadAgain }}")
+	if w := post(); w.Code != 200 || w.Body.String() != "saved updated" || calls != 2 || !strings.Contains(logs.String(), "BadAgain") {
+		t.Fatal(w.Code, w.Body.String(), calls, logs.String())
+	}
 }
 
 func TestDevelopmentViews(t *testing.T) {

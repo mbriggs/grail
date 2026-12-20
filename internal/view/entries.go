@@ -86,7 +86,11 @@ func Load(files fs.FS, entries ...Binding) (*Set, error) {
 }
 
 func load(files fs.FS, dev *watch, entries []Binding) (*Set, error) {
+	if dev != nil && dev.report == nil {
+		return nil, fmt.Errorf("view: development reload needs an error reporter")
+	}
 	s := &Set{watch: dev}
+	seen := make(map[key]bool, len(entries))
 	for _, binding := range entries {
 		if h, ok := binding.(Handler); ok {
 			if err := s.register(h); err != nil {
@@ -98,19 +102,38 @@ func load(files fs.FS, dev *watch, entries []Binding) (*Set, error) {
 		if !ok {
 			return nil, fmt.Errorf("invalid view binding %T", binding)
 		}
-		k := entry.key()
-		if !fs.ValidPath(k.name) || !strings.HasSuffix(k.name, suffix(k.plain)) {
-			return nil, fmt.Errorf("%q: expected a view path ending in %s", k.name, suffix(k.plain))
-		}
-		if k.receiver.Kind() == reflect.Interface || k.data.Kind() == reflect.Interface {
-			return nil, fmt.Errorf("%s: views require concrete receiver and data types", k.name)
+		if err := validateEntry(entry, seen); err != nil {
+			return nil, err
 		}
 		s.entries = append(s.entries, entry)
 	}
 	if err := s.Reload(files); err != nil {
-		return nil, err
+		if dev == nil || !dev.recoverStartup || len(dev.checked) == 0 {
+			return nil, err
+		}
+		dev.report(err)
 	}
 	return s, nil
+}
+
+// Reject invalid declarations before reading any files. A source edit can
+// repair the first template compilation, but cannot change these bindings.
+func validateEntry(entry entryBinding, seen map[key]bool) error {
+	k := entry.key()
+	if !fs.ValidPath(k.name) || !strings.HasSuffix(k.name, suffix(k.plain)) {
+		return fmt.Errorf("%q: expected a view path ending in %s", k.name, suffix(k.plain))
+	}
+	if k.receiver.Kind() == reflect.Interface || k.data.Kind() == reflect.Interface {
+		return fmt.Errorf("%s: views require concrete receiver and data types", k.name)
+	}
+	if seen[k] {
+		return fmt.Errorf("duplicate binding for %s (view %v, data %v)", k.name, k.receiver, k.data)
+	}
+	seen[k] = true
+	if f, ok := entry.(interface{ revision() string }); ok && (f.revision() == "" || k.receiver.Kind() != reflect.Struct || k.receiver.Size() != 0) {
+		return fmt.Errorf("%s: shared fragments need a stateless helper and explicit revision", k.name)
+	}
+	return nil
 }
 
 func (s *Set) Snapshot() *Snapshot {
@@ -131,13 +154,11 @@ func (s *Set) Reload(files fs.FS) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sources := make(map[string]source)
-	if err := s.compile(files, sources); err != nil {
-		return err
-	}
-	if s.watch != nil {
+	err := s.compile(files, sources)
+	if s.watch != nil && (err == nil || s.current.Load() == nil) {
 		s.watch.files, s.watch.checked = files, sources
 	}
-	return nil
+	return err
 }
 
 func (s *Set) compile(files fs.FS, sources map[string]source) error {
@@ -160,15 +181,9 @@ func (s *Set) compile(files fs.FS, sources map[string]source) error {
 	}
 	for _, entry := range s.entries {
 		k := entry.key()
-		if _, ok := next.templates[k]; ok {
-			return fmt.Errorf("duplicate binding for %s (view %v, data %v)", k.name, k.receiver, k.data)
-		}
 		var tree renderTree
 		sourceFor := read
 		if f, ok := entry.(interface{ revision() string }); ok {
-			if f.revision() == "" || k.receiver.Kind() != reflect.Struct || k.receiver.Size() != 0 {
-				return fmt.Errorf("%s: shared fragments need a stateless helper and explicit revision", k.name)
-			}
 			var err error
 			sourceFor, err = tree.dependencies(k, f.revision(), read)
 			if err != nil {

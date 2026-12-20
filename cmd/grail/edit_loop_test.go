@@ -154,6 +154,14 @@ func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root
 			t.Error(closeErr)
 		}
 	}()
+	const view = "web/views/products/index.html.grail"
+	original, err := files.ReadFile(view)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = files.WriteFile(view, []byte("{{ data.BrokenAtBoot }}"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	cmd := exec.CommandContext(ctx, "./bin/grail", "server")
 	cmd.Dir, cmd.Env, cmd.Stdout, cmd.Stderr = app.dir, app.environ(), log, log
 	if err = cmd.Start(); err != nil {
@@ -173,7 +181,7 @@ func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root
 	}
 	client := http.Client{Timeout: time.Second}
 	defer client.CloseIdleConnections()
-	expect := func(marker, diagnostic string) {
+	waitFor := func(status int, marker, diagnostic string) {
 		t.Helper()
 		deadline := time.Now().Add(time.Minute)
 		var last string
@@ -188,7 +196,7 @@ func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root
 					t.Error(closeErr)
 				}
 				last = string(data)
-				if readErr == nil && resp.StatusCode == 200 && strings.Contains(last, marker) {
+				if readErr == nil && resp.StatusCode == status && strings.Contains(last, marker) {
 					if diagnostic == "" {
 						return
 					}
@@ -203,9 +211,14 @@ func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root
 		output, _ := files.ReadFile(logPath)
 		t.Fatalf("missing %q / %q, response %s\n%s", marker, diagnostic, last, output)
 	}
+	expect := func(marker, diagnostic string) {
+		t.Helper()
+		waitFor(http.StatusOK, marker, diagnostic)
+	}
+	waitFor(http.StatusServiceUnavailable, "template error", "BrokenAtBoot")
+	write(view, string(original))
 	expect("No records yet", "")
 	expect("Product layout", "")
-	const view = "web/views/products/index.html.grail"
 	write(view, "<p>live template</p>")
 	expect("live template", "")
 	write(view, "{{ data.MissingField }}")
