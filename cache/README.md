@@ -4,7 +4,16 @@ PostgreSQL and SQLite share cached bytes and fixed-window counters across proces
 
 ## Typed values
 
-Use `cache.Typed` with a PostgreSQL, SQLite, sharded or request-local store. Use a dedicated namespace for each family of compatible values. Configure the view before sharing it among goroutines.
+Pass a `cache.Store` to `cache.Typed` to share application code across
+PostgreSQL, SQLite, sharded and request-local stores. Call `cards.Local()`
+once per request to keep the configured codec, encryption and version
+while starting a fresh request cache.
+
+For tests and development, `memory.Open(ctx)` from
+[`cache/memory`](memory) opens a private in-memory SQLite store. Close
+`store.DB` when done. It uses a single connection and keeps data until
+expiry, deletion or shutdown. Use the bounded string LRU for a fixed
+memory budget. Use a dedicated namespace for each family of compatible values. Configure the view before sharing it among goroutines.
 
 ```go
 type Card struct {
@@ -257,6 +266,20 @@ Use the options only inside the loader.
 ### Bulk reads and refreshes
 
 Use `SetVersions(ctx, map[string]cache.VersionedValue{...}, ttl)` and `GetVersions(ctx, map[string]string{...})` for a distinct revision per key in a single batch. These explicit revisions take precedence over a shared `WithVersion` view.
+
+For a typed cache, use `FetchBatch` when one query can load all
+missing keys. It calls the loader at most once, with distinct claimed
+misses in sorted order. Return exactly those keys. A loader or encoding
+failure publishes nothing. Writes publish independently, so a database
+failure during publication can leave earlier entries cached. Allow enough
+lease time for the whole batch.
+
+```go
+found, err := cards.FetchBatch(ctx, keys, cache.FetchOptions{TTL: time.Hour},
+    func(ctx context.Context, missing []string) (map[string]Card, error) {
+        return loadCards(ctx, db, missing)
+    })
+```
 
 `FetchMulti(ctx, keys, options, load)` and `FetchVersions(ctx, revisions, options, load)` call `load(ctx, key)` for each distinct miss. The former visits misses in input order. The latter accepts a map and has no ordering guarantee. Both read hits together, then publish each miss independently using the same lease protection as `Fetch`. If a loader fails, previous successful loads remain cached. A reader can use `StaleFor` only for a matching revision. A loader that fails to replace an existing value leaves its original version intact.
 

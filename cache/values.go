@@ -25,8 +25,7 @@ type valueStore interface {
 // Size limits apply to serialized bytes before compression.
 type Values[T any] struct {
 	ring              *Keyring
-	store             valueStore
-	scoped            func(string) valueStore
+	store             Store
 	codec             Codec[T]
 	formatID          uint8
 	readers           map[uint8]Format[T]
@@ -39,24 +38,20 @@ type Values[T any] struct {
 // Typed accepts a Postgres, SQLite, Sharded or Local store. Keep typed data in its own
 // namespace. A nil codec selects JSON. The compression threshold defaults
 // to 1 KiB and the uncompressed size limit defaults to 16 MiB.
-func Typed[T any, S interface {
-	valueStore
-	WithVersion(string) S
-}](store S, codec Codec[T]) Values[T] {
+func Typed[T any, S Store](store S, codec Codec[T]) Values[T] {
 	if codec == nil {
 		codec = JSON[T]{}
 	}
 	return Values[T]{
 		store:             store,
 		codec:             codec,
-		scoped:            func(version string) valueStore { return store.WithVersion(version) },
 		MaxBytes:          16 << 20,
 		CompressThreshold: 1024,
 	}
 }
 
 func (v Values[T]) WithVersion(version string) Values[T] {
-	v.store = v.scoped(version)
+	v.store = v.store.versioned(version)
 	return v
 }
 

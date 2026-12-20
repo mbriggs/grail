@@ -448,3 +448,5 @@ func (p Postgres) insertEntry(ctx context.Context, key string, data []byte, expi
 func (p Postgres) binding() (string, version) { return p.Namespace, p.version }
 
 func (p Postgres) shard() (string, version, bool) { return p.Namespace, p.version, isNil(p.DB) }
+
+func (s Postgres) versioned(key string) Store { return s.WithVersion(key) }
