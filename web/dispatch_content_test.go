@@ -19,8 +19,8 @@ import (
 
 type storiesController struct {
 	web.Controller
-	view.Content
 	wait func()
+	view.Content
 }
 
 func (c *storiesController) Pause() string         { c.wait(); return "" }

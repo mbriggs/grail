@@ -27,9 +27,9 @@ type Tx struct {
 // A failed ROLLBACK TO can mean SQLite already ended the transaction.
 // Even a retained outer handle would then execute new SQL in autocommit.
 type transactionState struct {
+	rollbackOnly error
 	native       *sql.Tx
 	sequence     uint64
-	rollbackOnly error
 }
 
 func (tx *Tx) check() error {

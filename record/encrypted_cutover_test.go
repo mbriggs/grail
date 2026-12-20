@@ -16,8 +16,8 @@ import (
 // This bounded import assumes Rails writers are drained before the final
 // attempt. A table lock protects the rewrite. Old writers must stay offline after commit.
 type exportedLink struct {
-	ID, Version     int64
 	Ciphertext, URL *string
+	ID, Version     int64
 }
 
 func cutoverLinks(ctx context.Context, db *pgx.Conn, keys *signed.Encryptor[destination], rows []exportedLink) error {

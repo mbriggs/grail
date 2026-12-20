@@ -17,14 +17,14 @@ func TestDeferredCommitReply(t *testing.T) {
 	var unrelated error
 	unknown := errors.New("commit outcome unavailable")
 	for _, tc := range []struct {
-		name            string
 		reply           func(error) error
+		name            string
 		rollbacks, rows int
 	}{
-		{"wrapped", func(err error) error { return fmt.Errorf("commit: %w", err) }, 1, 0},
-		{"opaque", func(error) error { return unknown }, 0, 0},
-		{"joined", func(err error) error { return errors.Join(unknown, err) }, 0, 0},
-		{"joined after commit", func(err error) error { return errors.Join(unknown, unrelated, err) }, 0, 1},
+		{name: "wrapped", reply: func(err error) error { return fmt.Errorf("commit: %w", err) }, rollbacks: 1, rows: 0},
+		{name: "opaque", reply: func(error) error { return unknown }, rollbacks: 0, rows: 0},
+		{name: "joined", reply: func(err error) error { return errors.Join(unknown, err) }, rollbacks: 0, rows: 0},
+		{name: "joined after commit", reply: func(err error) error { return errors.Join(unknown, unrelated, err) }, rollbacks: 0, rows: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx := t.Context()

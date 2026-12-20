@@ -19,16 +19,16 @@ func TestPlayback(t *testing.T) {
 	aac := stream{Kind: "audio", Codec: "aac"}
 	for _, tc := range []struct {
 		kind   string
-		tracks []stream
 		want   string
+		tracks []stream
 	}{
-		{"video/mp4", []stream{h264, aac}, "copy"},
-		{"video/mp4", []stream{h264}, "copy"},
-		{"video/quicktime", []stream{h264}, "copy"},
-		{"video/quicktime", []stream{h264, aac}, "copy"},
-		{"video/mp4", []stream{h264, h264}, "libx264"},
-		{"video/mp4", []stream{h264, {Kind: "audio", Codec: "opus"}}, "libx264"},
-		{"video/quicktime", []stream{{Kind: "video", Codec: "hevc"}, aac}, "libx264"},
+		{kind: "video/mp4", tracks: []stream{h264, aac}, want: "copy"},
+		{kind: "video/mp4", tracks: []stream{h264}, want: "copy"},
+		{kind: "video/quicktime", tracks: []stream{h264}, want: "copy"},
+		{kind: "video/quicktime", tracks: []stream{h264, aac}, want: "copy"},
+		{kind: "video/mp4", tracks: []stream{h264, h264}, want: "libx264"},
+		{kind: "video/mp4", tracks: []stream{h264, {Kind: "audio", Codec: "opus"}}, want: "libx264"},
+		{kind: "video/quicktime", tracks: []stream{{Kind: "video", Codec: "hevc"}, aac}, want: "libx264"},
 	} {
 		args, err := playback(tc.tracks, tc.kind)
 		if err != nil || tc.want == "" && len(args) != 0 || tc.want != "" && !slices.Contains(args, tc.want) {
@@ -173,12 +173,12 @@ func TestVideoTracks(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
 	for _, tc := range []struct {
-		name, tracks string
 		want         error
+		name, tracks string
 	}{
-		{"oversized", `{"codec_type":"video","width":4000,"height":4001}`, ErrMedia},
-		{"cover only", `{"codec_type":"video","codec_name":"mjpeg","disposition":{"attached_pic":1}}`, ErrMedia},
-		{"4:4:4", `{"codec_type":"video","codec_name":"h264","pix_fmt":"yuv444p"}`, nil},
+		{name: "oversized", tracks: `{"codec_type":"video","width":4000,"height":4001}`, want: ErrMedia},
+		{name: "cover only", tracks: `{"codec_type":"video","codec_name":"mjpeg","disposition":{"attached_pic":1}}`, want: ErrMedia},
+		{name: "4:4:4", tracks: `{"codec_type":"video","codec_name":"h264","pix_fmt":"yuv444p"}`, want: nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			script := "#!/bin/sh\necho '{\"streams\":[" + tc.tracks + "]}'"

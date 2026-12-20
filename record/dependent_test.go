@@ -22,14 +22,14 @@ func (v destroyVeto) Error() string { return "cannot delete " + string(v) }
 // The parent guard follows the dependent association. A child that ran its
 // after-destroy work can still lose its commit callback to a later veto.
 var destroyCases = []struct {
-	stop, trace string
 	err         error
+	stop, trace string
 }{
-	{"line1", "line1", destroyVeto("line1")},
-	{"line2", "line1 deleted1 line2", destroyVeto("line2")},
-	{"order", "line1 deleted1 line2 deleted2 order", destroyVeto("order")},
-	{"stale", "line1 deleted1 line2 deleted2 order", record.ErrStale},
-	{"success", "line1 deleted1 line2 deleted2 order deleted committed1 committed2", nil},
+	{stop: "line1", trace: "line1", err: destroyVeto("line1")},
+	{stop: "line2", trace: "line1 deleted1 line2", err: destroyVeto("line2")},
+	{stop: "order", trace: "line1 deleted1 line2 deleted2 order", err: destroyVeto("order")},
+	{stop: "stale", trace: "line1 deleted1 line2 deleted2 order", err: record.ErrStale},
+	{stop: "success", trace: "line1 deleted1 line2 deleted2 order deleted committed1 committed2", err: nil},
 }
 
 var collectionCases = []struct {

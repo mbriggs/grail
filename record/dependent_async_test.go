@@ -29,16 +29,16 @@ import (
 
 type destruction struct {
 	Target        string
-	Tenant, Owner int
 	IDs           []int
+	Tenant, Owner int
 }
 
 // The fixtures use the same transaction and queue adapters.
 type destructionTx struct {
-	forUpdate string
 	exec      func(string, ...any) error
 	ids       func(string, ...any) ([]int, error)
 	enqueue   func(destruction) error
+	forUpdate string
 }
 
 // Line IDs are never reused. There is no immediate FK to the retired order.
@@ -189,9 +189,9 @@ func sqliteDestruction(t *testing.T, name sqlitejob.Queue[destruction]) destruct
 
 type destroyTrace struct {
 	Batches            [][]int
-	Blocked            int
 	Partial, Remaining []int
 	Owners             []int // negative ID denotes a retired owner
+	Blocked            int
 }
 
 func expectedDestruction() map[string]destroyTrace {
@@ -200,15 +200,15 @@ func expectedDestruction() map[string]destroyTrace {
 	live := []int{1, 2}
 	deleted := []int{2}
 	return map[string]destroyTrace{
-		"rollback": {[][]int{}, 0, []int{}, all, live},
-		"empty":    {[][]int{}, 0, []int{}, []int{4}, deleted},
-		"hard":     {batches, 0, []int{}, []int{4}, deleted},
-		"soft":     {batches, 0, []int{}, []int{4}, []int{-1, 2}},
-		"restore":  {batches, 2, []int{}, all, live},
-		"recreate": {batches, 2, []int{}, all, live},
-		"move":     {batches, 0, []int{}, []int{2, 4}, deleted},
-		"late":     {batches, 0, []int{}, []int{4, 5}, deleted},
-		"retry":    {batches, 0, all, []int{4}, deleted},
+		"rollback": {Batches: [][]int{}, Blocked: 0, Partial: []int{}, Remaining: all, Owners: live},
+		"empty":    {Batches: [][]int{}, Blocked: 0, Partial: []int{}, Remaining: []int{4}, Owners: deleted},
+		"hard":     {Batches: batches, Blocked: 0, Partial: []int{}, Remaining: []int{4}, Owners: deleted},
+		"soft":     {Batches: batches, Blocked: 0, Partial: []int{}, Remaining: []int{4}, Owners: []int{-1, 2}},
+		"restore":  {Batches: batches, Blocked: 2, Partial: []int{}, Remaining: all, Owners: live},
+		"recreate": {Batches: batches, Blocked: 2, Partial: []int{}, Remaining: all, Owners: live},
+		"move":     {Batches: batches, Blocked: 0, Partial: []int{}, Remaining: []int{2, 4}, Owners: deleted},
+		"late":     {Batches: batches, Blocked: 0, Partial: []int{}, Remaining: []int{4, 5}, Owners: deleted},
+		"retry":    {Batches: batches, Blocked: 0, Partial: all, Remaining: []int{4}, Owners: deleted},
 	}
 }
 

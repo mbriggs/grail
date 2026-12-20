@@ -12,8 +12,8 @@ import (
 // CounterUpdate is a delta, an association recount or a timestamp touch.
 type CounterUpdate[T any] struct {
 	field arel.Assignment[any]
-	touch string
 	at    *time.Time
+	touch string
 }
 
 // Add applies a signed delta to the database value, treating NULL as zero.

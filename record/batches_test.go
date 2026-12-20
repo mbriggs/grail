@@ -13,8 +13,8 @@ import (
 // The last page must be checked even when no continuation query is needed.
 func TestBatchNullBoundary(t *testing.T) {
 	type item struct {
-		ID   int64
 		Code []byte
+		ID   int64
 	}
 	ctx := t.Context()
 	db := testdb.Postgres(t)

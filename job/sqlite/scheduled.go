@@ -21,10 +21,10 @@ type ScheduledProducer struct {
 }
 
 type scheduledEntry struct {
+	payload []byte
 	occurrence
-	payload  []byte
-	priority int32
 	inserted int64
+	priority int32
 }
 
 // Scheduled wraps static and dynamic tasks. Call next once synchronously

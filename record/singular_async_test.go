@@ -54,8 +54,8 @@ var singularChanges = map[string][2]string{
 
 type singularTrace struct {
 	Target             string
-	Blocked            bool
 	Partial, Remaining [][]int // stories, covers, authors, studios
+	Blocked            bool
 }
 
 func singularCases(rails bool) map[string]singularTrace {
@@ -67,23 +67,23 @@ func singularCases(rails bool) map[string]singularTrace {
 		moved, adopted, replacedStudio = gone, author, [][]int{{2}, {}, {7}, {}}
 	}
 	return map[string]singularTrace{
-		"reuse":        {"Cover", false, [][]int{}, moved},
-		"retry-reuse":  {"Cover", false, kept, moved},
-		"reuse-author": {"Author", false, [][]int{}, adopted},
-		"reuse-studio": {"Studio", false, [][]int{}, replacedStudio},
-		"cover":        {"Cover", false, [][]int{}, gone},
-		"rollback":     {"", false, [][]int{}, [][]int{{1, 2}, {7}, {7}, {7}}},
-		"recreate":     {"Cover", true, [][]int{}, [][]int{{1, 2}, {7}, {7}, {7}}},
-		"move":         {"Cover", false, [][]int{}, moved},
-		"late":         {"Cover", false, [][]int{}, [][]int{{2}, {8}, {7}, {7}}},
-		"retry":        {"Cover", false, kept, gone},
-		"retry-move":   {"Cover", false, kept, moved},
-		"author":       {"Author", false, [][]int{}, author},
-		"studio":       {"Studio", false, [][]int{}, [][]int{{2}, {}, {7}, {}}},
-		"adopt":        {"Author", false, [][]int{}, adopted},
-		"collision":    {"Author", false, [][]int{}, author},
-		"replace":      {"Studio", true, [][]int{}, [][]int{{1, 2}, {}, {7}, {7}}},
-		"missing":      {"", false, [][]int{}, [][]int{{2}, {}, {7, 8}, {7}}},
+		"reuse":        {Target: "Cover", Blocked: false, Partial: [][]int{}, Remaining: moved},
+		"retry-reuse":  {Target: "Cover", Blocked: false, Partial: kept, Remaining: moved},
+		"reuse-author": {Target: "Author", Blocked: false, Partial: [][]int{}, Remaining: adopted},
+		"reuse-studio": {Target: "Studio", Blocked: false, Partial: [][]int{}, Remaining: replacedStudio},
+		"cover":        {Target: "Cover", Blocked: false, Partial: [][]int{}, Remaining: gone},
+		"rollback":     {Target: "", Blocked: false, Partial: [][]int{}, Remaining: [][]int{{1, 2}, {7}, {7}, {7}}},
+		"recreate":     {Target: "Cover", Blocked: true, Partial: [][]int{}, Remaining: [][]int{{1, 2}, {7}, {7}, {7}}},
+		"move":         {Target: "Cover", Blocked: false, Partial: [][]int{}, Remaining: moved},
+		"late":         {Target: "Cover", Blocked: false, Partial: [][]int{}, Remaining: [][]int{{2}, {8}, {7}, {7}}},
+		"retry":        {Target: "Cover", Blocked: false, Partial: kept, Remaining: gone},
+		"retry-move":   {Target: "Cover", Blocked: false, Partial: kept, Remaining: moved},
+		"author":       {Target: "Author", Blocked: false, Partial: [][]int{}, Remaining: author},
+		"studio":       {Target: "Studio", Blocked: false, Partial: [][]int{}, Remaining: [][]int{{2}, {}, {7}, {}}},
+		"adopt":        {Target: "Author", Blocked: false, Partial: [][]int{}, Remaining: adopted},
+		"collision":    {Target: "Author", Blocked: false, Partial: [][]int{}, Remaining: author},
+		"replace":      {Target: "Studio", Blocked: true, Partial: [][]int{}, Remaining: [][]int{{1, 2}, {}, {7}, {7}}},
+		"missing":      {Target: "", Blocked: false, Partial: [][]int{}, Remaining: [][]int{{2}, {}, {7, 8}, {7}}},
 	}
 }
 
@@ -102,7 +102,7 @@ func TestRailsAsyncSingular(t *testing.T) {
 		t.Fatalf("%v %s", err, data)
 	}
 	expected := singularCases(true)
-	expected["overlap"] = singularTrace{"Cover", false, [][]int{}, [][]int{{1, 2}, {}, {7}, {7}}}
+	expected["overlap"] = singularTrace{Target: "Cover", Blocked: false, Partial: [][]int{}, Remaining: [][]int{{1, 2}, {}, {7}, {7}}}
 	if len(got) != len(expected) {
 		t.Fatal("unexpected Rails histories", len(got))
 	}

@@ -27,13 +27,13 @@ puts JSON.generate([q.excluding,q.excluding(a),q.excluding(a,b,a),q.excluding(sc
 		t.Fatal(err)
 	}
 	type seat struct {
-		ID    int32
 		Label string
+		ID    int32
 	}
 	q := record.From[seat]("", "seats").WithBatchSchema(&record.BatchSchema[seat]{Keys: []record.BatchKey{{Primary: true, Columns: []string{"id"}}}, Columns: map[string]func(*seat) any{"id": func(s *seat) any { return s.ID }}})
 	id := arel.Column[*seat, int32]("id")
 	label := arel.TextColumn[*seat]("label")
-	a, b := seat{1, "changed"}, seat{4, ""}
+	a, b := seat{ID: 1, Label: "changed"}, seat{ID: 4, Label: ""}
 	scope := q.As("inner").Where(label.Eq("B"))
 	var got [][]int32
 	for _, s := range []record.Relation[seat]{q.Excluding(), q.Excluding(a), q.Excluding(a, b, a), q.ExcludingQuery(scope), q.Excluding(a).ExcludingQuery(scope), scope.Excluding(b), q.ExcludingQuery(q.Order(id.Desc()).Limit(2).Offset(1))} {

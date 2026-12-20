@@ -83,25 +83,25 @@ func (c *compiler) names(names []string) {
 }
 
 type mutationCore struct {
-	kind         string
-	table        source
-	ctes         []CTE
-	recursive    bool
 	constraint   *string
-	indexSQL     *string
-	indexDialect Dialect
-	indexWhere   []predCore
-	rows         []assignList
-	defaults     bool
 	source       *CTE
+	indexSQL     *string
+	kind         string
+	rows         []assignList
 	columns      []string
-	conflict     bool
-	keys         []string
-	assignments  assignList
+	output       []node
+	indexWhere   []predCore
+	ctes         []CTE
 	filters      []predCore
+	assignments  assignList
+	keys         []string
+	table        source
+	conflict     bool
+	recursive    bool
+	defaults     bool
 	all          bool
 	returning    bool
-	output       []node
+	indexDialect Dialect
 }
 
 // Mutation compiles INSERT, UPDATE and DELETE. Build validates the shape before

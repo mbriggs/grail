@@ -342,8 +342,8 @@ func (col Text[T]) MatchesFold(pattern string) Predicate[T] {
 }
 
 type Cases[T, V any] struct {
-	branches []node
 	literal  func(V) node
+	branches []node
 }
 
 func Case[T, V any](p Predicate[T], v V) Cases[T, V]       { return Cases[T, V]{}.When(p, v) }

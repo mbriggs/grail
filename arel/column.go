@@ -15,19 +15,19 @@ type Field[T, V any] interface {
 func (c Column[T, V]) column() Column[T, V] { return c }
 
 type assignCore struct {
-	name       string
 	value      any
 	expression node
+	name       string
 }
 
 type predCore struct {
 	write node
 	// Creation uses only conjunctive literal equalities.
 	eachEquality func(func(assignCore)) bool
+	partial      node
 	// A grouped write can recheck comparisons on the target row after a
 	// lock wait. A mixed AND can still contribute some of its conjuncts.
-	local   bool
-	partial node
+	local bool
 }
 
 //go:noinline

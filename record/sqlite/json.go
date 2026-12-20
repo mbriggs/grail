@@ -10,12 +10,12 @@ import (
 // Encoding errors surface when database/sql binds the argument.
 func JSON(v any) driver.Valuer {
 	data, err := json.Marshal(v)
-	return jsonArgument{string(data), err}
+	return jsonArgument{text: string(data), err: err}
 }
 
 type jsonArgument struct {
-	text string
 	err  error
+	text string
 }
 
 func (a jsonArgument) Value() (driver.Value, error) {

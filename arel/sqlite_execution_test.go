@@ -315,11 +315,11 @@ func TestCalendarDateDialect(t *testing.T) {
 	posts := arel.From[post]("", "posts")
 	q := posts.Where(p, p, instant.Eq(at), arel.Scalar[post](arel.Maximum(posts, day)).Eq(&at))
 	for _, tc := range []struct {
-		dialect    arel.Dialect
 		day, stamp any
+		dialect    arel.Dialect
 	}{
-		{arel.PostgreSQL, at, at},
-		{arel.SQLite, "2025-01-01", "2024-12-31 15:30:00"},
+		{dialect: arel.PostgreSQL, day: at, stamp: at},
+		{dialect: arel.SQLite, day: "2025-01-01", stamp: "2024-12-31 15:30:00"},
 	} {
 		stmt, args, err := q.BuildFor(tc.dialect)
 		if err != nil || !slices.Equal(args, []any{tc.day, tc.stamp, tc.day}) {

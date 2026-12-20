@@ -10,18 +10,18 @@ import (
 func TestTruncate(t *testing.T) {
 	for _, tc := range []struct {
 		text         string
-		limit        int
 		marker, want string
+		limit        int
 	}{
-		{"unchanged", 9, "...", "unchanged"},
-		{"茶🍵", 2, "…", "茶🍵"},
-		{"茶🍵🥄", 2, "…", "茶…"},
-		{"Hello World!", 10, "[...]", "Hello[...]"},
-		{"Hello", 2, "茶🍵🥄", "茶🍵"},
-		{"Hello", 0, "...", ""},
-		{"Hello", -1, "...", ""},
-		{"A\u0301B", 1, "", "A"},
-		{strings.Repeat("茶", 100000), 3, "…", "茶茶…"},
+		{text: "unchanged", limit: 9, marker: "...", want: "unchanged"},
+		{text: "茶🍵", limit: 2, marker: "…", want: "茶🍵"},
+		{text: "茶🍵🥄", limit: 2, marker: "…", want: "茶…"},
+		{text: "Hello World!", limit: 10, marker: "[...]", want: "Hello[...]"},
+		{text: "Hello", limit: 2, marker: "茶🍵🥄", want: "茶🍵"},
+		{text: "Hello", limit: 0, marker: "...", want: ""},
+		{text: "Hello", limit: -1, marker: "...", want: ""},
+		{text: "A\u0301B", limit: 1, marker: "", want: "A"},
+		{text: strings.Repeat("茶", 100000), limit: 3, marker: "…", want: "茶茶…"},
 	} {
 		if got := richtext.Truncate(tc.text, tc.limit, tc.marker); got != tc.want {
 			t.Errorf("limit %d, marker %q got %q want %q", tc.limit, tc.marker, got, tc.want)

@@ -7,10 +7,10 @@ import (
 
 // CTE defines a named query for With or WithRecursive.
 type CTE struct {
-	mutates bool
+	write   func(*compiler)
 	hint    string
 	name    string
-	write   func(*compiler)
+	mutates bool
 }
 
 func Named[T any](name string, src Source[T]) CTE {

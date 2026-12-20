@@ -19,24 +19,24 @@ func requiredSource[T any](src Source[T]) Select[T] {
 func missingSource(c *compiler) { missingOperand(c, "") }
 
 type selectCore struct {
-	from                 source
 	derived              func(*compiler)
-	projects, distinctOn []node
-	group                []groupTerm
-	distinct, fullRecord bool
-	having               []predCore
-	ctes                 []CTE
-	recursive            bool
-	lock, wait           string
-	lockOf               []string
-	alias                string
-	joins                []joinCore
-	filters              []predCore
-	createWith           []assignCore
-	incompleteKey        bool
-	none, omitOrder      bool
-	order                []orderCore
 	limit, offset        *int
+	lock, wait           string
+	alias                string
+	filters              []predCore
+	order                []orderCore
+	ctes                 []CTE
+	projects, distinctOn []node
+	having               []predCore
+	lockOf               []string
+	group                []groupTerm
+	joins                []joinCore
+	createWith           []assignCore
+	from                 source
+	distinct, fullRecord bool
+	none, omitOrder      bool
+	incompleteKey        bool
+	recursive            bool
 }
 
 // Select is an immutable SELECT. Branches share only read-only data.
@@ -267,8 +267,8 @@ func (q Select[T]) DistinctOn(items ...Term[T]) Select[T] {
 }
 
 type groupTerm struct {
-	column string
 	write  node
+	column string
 }
 
 func (q Select[T]) GroupBy(items ...Term[T]) Select[T] {

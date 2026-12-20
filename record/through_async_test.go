@@ -47,9 +47,9 @@ func TestRailsAsyncThrough(t *testing.T) {
 }
 
 type throughTrace struct {
-	Blocked              bool
 	Posts, Tags, Partial [][2]int
 	Links                [][3]int
+	Blocked              bool
 }
 
 func throughCases(orphansOnly bool) map[string]throughTrace {

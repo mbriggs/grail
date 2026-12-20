@@ -12,8 +12,8 @@ var ErrEncryptionKey = keyring.ErrKeys
 
 // Encryptor protects JSON with Rails MessageEncryptor's AES-256-GCM format.
 type Encryptor[T any] struct {
-	keys    keyring.Ring
 	purpose string
+	keys    keyring.Ring
 }
 
 // NewEncryptor accepts distinct 32-byte keys, oldest to newest.

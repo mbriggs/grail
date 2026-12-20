@@ -113,8 +113,8 @@ puts JSON.generate(results.take(2))
 		Visible   bool
 	}
 	type section struct {
-		ID       int32
 		Articles []article `db:"-"`
+		ID       int32
 	}
 	articles := record.NewAssociation("Articles", record.From[article]("", "articles"), []string{"section_id"},
 		func(s *section) []arel.Argument { return []arel.Argument{arel.Arg("pg_catalog", "int4", s.ID)} },

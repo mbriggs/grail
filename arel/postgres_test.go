@@ -77,12 +77,12 @@ func TestExpressions(t *testing.T) {
 	ids(t, db, q.Where(expr.Eq(true)), 1, 2)
 	label := arel.Case(score.Gt(5), "high").When(score.Eq(2), "low").Else("middle")
 	type result struct {
-		ID             int32
 		Label, Display string
+		ID             int32
 	}
 	rows, err := record.Scan[result](t.Context(), db, q.Project(id, label.As("label"), title.Coalesce(arel.Bind[item]("n/a")).As("display")).Order(title.Asc().NullsFirst()))
 	must(t, err)
-	if len(rows) != 3 || rows[0] != (result{3, "low", "n/a"}) {
+	if len(rows) != 3 || rows[0] != (result{ID: 3, Label: "low", Display: "n/a"}) {
 		t.Fatalf("case: %v", rows)
 	}
 }
@@ -90,10 +90,10 @@ func TestExpressions(t *testing.T) {
 func TestReports(t *testing.T) {
 	db, _, q := fixture(t)
 	type summary struct {
-		Team                   int32
-		Total, Matches, Unique int64
-		Min, Max               int32
 		Mean                   pgtype.Numeric
+		Total, Matches, Unique int64
+		Team                   int32
+		Min, Max               int32
 	}
 	report := q.Project(group, score.Sum().As("total"), id.Count().Filter(score.Gt(4)).As("matches"),
 		title.CountDistinct().As("unique"), score.Min().As("min"), score.Max().As("max"), score.Avg().As("mean")).

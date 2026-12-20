@@ -13,8 +13,8 @@ import (
 )
 
 type item struct {
-	ID   int
 	Body []byte
+	ID   int
 }
 
 func TestCursorBoundsStayConstant(t *testing.T) {

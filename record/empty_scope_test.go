@@ -39,12 +39,12 @@ func TestEmptyScopeCompilation(t *testing.T) {
 				p, s = p.GroupBy(id).Limit(0), s.GroupBy(id).Limit(0)
 			}
 			for _, test := range []struct {
-				name   string
 				pg, sq arel.Predicate[*row]
+				name   string
 			}{
-				{"valid", id.Gt(1), id.Gt(1)},
-				{"invalid", arel.InvalidPredicate[*row](bad), arel.InvalidPredicate[*row](bad)},
-				{"dialect", arel.SQLiteTextColumn[*row]("title").Glob("*"), arel.TextColumn[*row]("title").ILike("%")},
+				{name: "valid", pg: id.Gt(1), sq: id.Gt(1)},
+				{name: "invalid", pg: arel.InvalidPredicate[*row](bad), sq: arel.InvalidPredicate[*row](bad)},
+				{name: "dialect", pg: arel.SQLiteTextColumn[*row]("title").Glob("*"), sq: arel.TextColumn[*row]("title").ILike("%")},
 			} {
 				t.Run(test.name, func(t *testing.T) {
 					a, b := p.Where(test.pg), s.Where(test.sq)

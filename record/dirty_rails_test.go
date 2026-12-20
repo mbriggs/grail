@@ -47,14 +47,14 @@ puts JSON.generate([same, r.changed])
 		t.Fatal(err)
 	}
 	type reading struct {
-		ID      int64
-		Single  float32
-		Value   float64
-		Samples []float64
-		TakenAt []time.Time `db:"taken_at"`
 		Day     time.Time
 		Price   pgtype.Numeric
+		Samples []float64
+		TakenAt []time.Time `db:"taken_at"`
 		Amounts []pgtype.Numeric
+		ID      int64
+		Value   float64
+		Single  float32
 	}
 	old, err := record.From[reading]("", "readings").Sole(ctx, db)
 	if err != nil {
@@ -217,10 +217,10 @@ puts JSON.generate([before, changed, p.reload.changed])
 	}
 	db.TypeMap().RegisterType(array)
 	type profile struct {
-		ID       int64
 		Settings pgtype.Hstore
 		Tags     *pgtype.Hstore
 		Payload  []pgtype.Hstore
+		ID       int64
 	}
 	id := arel.Column[*profile, int64]("id")
 	rows, err := record.From[profile]("public", "profiles").Order(id.Asc()).All(ctx, db)

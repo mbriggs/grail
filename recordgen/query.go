@@ -213,9 +213,9 @@ func (g *generator) function(t schema.Table, model string, f schema.Function, ov
 }
 
 type writePolicy struct {
-	writable, stamps, updateOnly, touchable, dates, counters []string
 	columns                                                  map[string]schema.Column
 	versionType                                              string
+	writable, stamps, updateOnly, touchable, dates, counters []string
 }
 
 // CheckLockVersion reports a lock_version column that will not protect

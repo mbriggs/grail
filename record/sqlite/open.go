@@ -64,9 +64,9 @@ func openPool(ctx context.Context, path string, background bool) (*sql.DB, error
 // database/sql closes the connector with the pool. The checkpointer never
 // waits for an application connection, even with MaxOpenConns set to one.
 type walConnector struct {
-	dsn         string
 	maintenance *sql.DB
 	stop, done  chan struct{}
+	dsn         string
 }
 
 func (c *walConnector) Driver() driver.Driver { return c.maintenance.Driver() }

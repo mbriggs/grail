@@ -16,10 +16,10 @@ import (
 )
 
 type tally struct {
+	Updated *time.Time `db:"updated_at"`
 	ID      int64
 	Hits    int64
-	Updated *time.Time `db:"updated_at"`
-	Version int64      `db:"lock_version"`
+	Version int64 `db:"lock_version"`
 }
 
 func TestCounterHistories(t *testing.T) {

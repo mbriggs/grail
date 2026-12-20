@@ -83,8 +83,8 @@ func pointers[T any](rows []T) []*T {
 // Loading travels with an immutable relation. Inverse is set by For.
 type Loading[T, D any] struct {
 	Snapshot func(*T)
-	loaders  []Preloader[T, D]
 	inverse  func(context.Context, D, []*T, []Preloader[T, D]) error
+	loaders  []Preloader[T, D]
 }
 
 func (l Loading[T, D]) With(loaders ...Preloader[T, D]) Loading[T, D] {
@@ -117,18 +117,18 @@ type Target[R, D, Q any] struct {
 // Association describes one directed foreign-key edge. Generated accessors
 // read complete keys and assign either a pointer or a collection.
 type Association[T, R, D, Q any] struct {
-	name       string
+	assign     func(*T, []R)
 	scope      *scopeID
+	attach     func(*R, *T)
+	key        func(*T) []arel.Argument
 	target     Target[R, D, Q]
-	columns    []string
+	name       string
 	source     string
 	parent     string
-	parentKeys []string
-	childKeys  []string
-	key        func(*T) []arel.Argument
-	assign     func(*T, []R)
 	inverse    string
-	attach     func(*R, *T)
+	columns    []string
+	childKeys  []string
+	parentKeys []string
 	scoped     bool
 }
 
@@ -420,9 +420,9 @@ func (a Association[T, R, D, Q]) backref(back *loaded[R]) ([]Preloader[R, D], bo
 // Walking an inverse swaps the two sides and consumes one preload level.
 // Re-querying the forward edge would populate copies discarded on assignment.
 type loaded[T any] struct {
+	forward *scopeID
 	name    string
 	rows    []*T
-	forward *scopeID
 	// A scoped load supplies its own inverse. Attach the original owners
 	// only if the last request along this path leaves them in effect.
 	replaced bool

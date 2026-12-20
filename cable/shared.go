@@ -31,11 +31,11 @@ type readResult struct {
 }
 
 type poll struct {
-	result   readResult
 	done     chan struct{}
 	listener *Listener
 	batch    *readBatch
 	cursor
+	result  readResult
 	readers int
 }
 

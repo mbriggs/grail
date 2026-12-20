@@ -53,10 +53,10 @@ func (p projectedQuery) BuildFirstFor(d Dialect) (string, []any, error) {
 
 // Projection selects one column or expression, preserving its result type.
 type Projection[V any] struct {
-	projectedQuery
 	literal func(V) node // retained for comparisons on Scalar
 	// A scalar calculation over an empty page still returns a single row.
 	constant func() (V, error)
+	projectedQuery
 }
 
 // KnownRows reports the local result of a selection over None or Limit(0). Call after

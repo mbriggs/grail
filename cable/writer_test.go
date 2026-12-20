@@ -102,8 +102,8 @@ func TestWriterBackpressureAndFailure(t *testing.T) {
 }
 
 type stalledTrim struct {
-	recorder
 	started chan struct{}
+	recorder
 }
 
 func (s *stalledTrim) Trim(ctx context.Context, _ time.Time, _ int) (int64, error) {

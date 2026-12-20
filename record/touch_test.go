@@ -37,10 +37,10 @@ snapshot
 		t.Fatal(err)
 	}
 	type visit struct {
-		ID          int64
 		UpdatedAt   *time.Time `db:"updated_at"`
 		SeenAt      *time.Time `db:"seen_at"`
-		LockVersion int64      `db:"lock_version"`
+		ID          int64
+		LockVersion int64 `db:"lock_version"`
 	}
 	s := record.NewStore[visit]("", "visits", []string{"id"}, []string{"updated_at", "seen_at"}, []string{"updated_at"}).WithLockVersion()
 	id := arel.Column[*visit, int64]("id")

@@ -11,11 +11,11 @@ import (
 // Through loads R for each T via intermediate rows M. Both scopes stay
 // independent until execution so callers can branch a generated path.
 type Through[T, M, R, D, Q any] struct {
-	base                 Association[T, R, D, Q]
 	middle               arel.Select[*M]
+	base                 Association[T, R, D, Q]
+	targetTable          string
 	owner, local, remote []string
 	reverse              bool
-	targetTable          string
 }
 
 // NewThrough pairs the middle table's local columns with target columns in
@@ -138,14 +138,14 @@ func (p Through[T, M, R, D, Q]) load(ctx context.Context, db D, owners []*T) err
 // Links adds explicit middle-table writes to an unscoped path with two
 // independent foreign keys. Applying a scope returns a read-only Through.
 type Links[T, M, R, D, Q, E any] struct {
-	Through[T, M, R, D, Q]
 	create    func(context.Context, D, ...arel.Assignment[*M]) (M, error)
 	remove    func(context.Context, E, []arel.Predicate[*M]) (int64, error)
 	targetKey func(*R) []arel.Argument
+	Through[T, M, R, D, Q]
 }
 
 func NewLinks[T, M, R, D, Q, E any](path Through[T, M, R, D, Q], targetKey func(*R) []arel.Argument, create func(context.Context, D, ...arel.Assignment[*M]) (M, error), remove func(context.Context, E, []arel.Predicate[*M]) (int64, error)) Links[T, M, R, D, Q, E] {
-	return Links[T, M, R, D, Q, E]{path, create, remove, targetKey}
+	return Links[T, M, R, D, Q, E]{Through: path, create: create, remove: remove, targetKey: targetKey}
 }
 
 func (p Links[T, M, R, D, Q, E]) linkKeys(owner T, target R) ([]arel.Argument, []arel.Argument, error) {

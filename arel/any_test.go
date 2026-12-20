@@ -77,12 +77,12 @@ func BenchmarkMembershipBinds(b *testing.B) {
 		values[i] = int32(i + 1)
 	}
 	for _, tc := range []struct {
-		name  string
 		build func() arel.Predicate[item]
+		name  string
 		binds int
 	}{
-		{"expanded", func() arel.Predicate[item] { return id.In(values...) }, len(values)},
-		{"array", func() arel.Predicate[item] { return arel.EqAny(id, values) }, 1},
+		{name: "expanded", build: func() arel.Predicate[item] { return id.In(values...) }, binds: len(values)},
+		{name: "array", build: func() arel.Predicate[item] { return arel.EqAny(id, values) }, binds: 1},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
 			b.ReportAllocs()

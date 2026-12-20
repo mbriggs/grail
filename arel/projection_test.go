@@ -23,8 +23,8 @@ func TestProjectionBuild(t *testing.T) {
 		t.Fatal("SQLite accepted a row lock")
 	}
 	type summary struct {
-		ID    int64
 		Title *string
+		ID    int64
 	}
 	outputs := []arel.Output[post, summary]{arel.IntoNull(title, func(s *summary) **string { return &s.Title })}
 	rows := arel.SelectInto(src, arel.Into(id, func(s *summary) *int64 { return &s.ID }), outputs...)

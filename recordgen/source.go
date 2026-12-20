@@ -100,16 +100,16 @@ const (
 )
 
 type generator struct {
-	compact      bool
+	backend      backend
 	models       map[string]queryModel
 	localTypes   queryTypes
 	helpers      map[string]string
-	backend      backend
-	body         strings.Builder
 	associations map[tableID][]association
 	names        map[string]string
 	enums        map[string]bool
 	imports      map[string]bool
+	body         strings.Builder
+	compact      bool
 }
 
 func (g *generator) declare(name, origin string) error {

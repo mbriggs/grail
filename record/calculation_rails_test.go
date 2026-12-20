@@ -75,9 +75,9 @@ puts JSON.generate([results,g.sum(:amount).to_a,g.average(:amount).map { |k,v| [
 		results = append(results, []any{count, sum, number(mean), lo, hi})
 	}
 	type group struct {
+		Mean    *pgtype.Numeric
 		Station string
 		Total   int64
-		Mean    *pgtype.Numeric
 	}
 	g := src.GroupBy(station).Order(station.Asc()).Limit(2).Offset(1)
 	groups, err := record.Pluck(ctx, db, arel.SelectInto(g,

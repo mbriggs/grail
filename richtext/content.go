@@ -25,11 +25,11 @@ type Content struct {
 type slot struct {
 	label    string
 	index    string
-	hasIndex bool
-	retain   bool
 	fragment template.HTML
 	kind     string
 	content  template.HTML
+	hasIndex bool
+	retain   bool
 }
 
 type resolveSlot func(token string, at Inline) (slot, error)
@@ -102,12 +102,12 @@ func (w *writer) parseFragment(source string) (Content, error) {
 }
 
 type writer struct {
-	links      LinkPolicy
 	importer   func(Attachment) (string, error)
 	attachment resolveSlot
 	markup     strings.Builder
-	preStart   int
 	text       []byte
+	preStart   int
+	links      LinkPolicy
 }
 
 // List numbering counts element siblings, even inside a non-list wrapper.

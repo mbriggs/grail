@@ -56,10 +56,10 @@ snapshot
 		t.Fatal(err)
 	}
 	type tally struct {
+		UpdatedAt      *time.Time `db:"updated_at"`
 		ID             int64
 		Likes, Replies int64
-		LockVersion    int64      `db:"lock_version"`
-		UpdatedAt      *time.Time `db:"updated_at"`
+		LockVersion    int64 `db:"lock_version"`
 	}
 	store := record.NewStore[tally]("", "tallies", []string{"id"}, []string{"likes", "replies", "updated_at"}, []string{"updated_at"}).WithLockVersion()
 	likes := arel.NumericColumn[*tally, int64, int64, int64]("likes")

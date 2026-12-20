@@ -15,8 +15,8 @@ import (
 
 // Keyring holds AES-256 keys for cached values. Copies share immutable state.
 type Keyring struct {
-	ring         keyring.Ring
 	masters      map[[16]byte][]byte
+	ring         keyring.Ring
 	legacyWrites bool
 }
 

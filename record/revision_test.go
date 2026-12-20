@@ -16,8 +16,8 @@ import (
 // Two independent readers, one committed rename, then a second save.
 // Exercise the store operations a generated revision would use.
 type revisionItem struct {
-	ID          int64
 	Name        string
+	ID          int64
 	Stock       int64
 	LockVersion int64 `db:"lock_version"`
 }

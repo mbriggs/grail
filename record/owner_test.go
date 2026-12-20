@@ -16,9 +16,9 @@ import (
 
 type roomOwner struct{ ID int64 }
 type ownedMessage struct {
+	Body        string
 	ID          int64
 	RoomID      int64 `db:"room_id"`
-	Body        string
 	LockVersion int64 `db:"lock_version"`
 }
 

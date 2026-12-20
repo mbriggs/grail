@@ -48,12 +48,12 @@ func BenchmarkJSONArgument(b *testing.B) {
 	db := open(b)
 	ctx := b.Context()
 	for _, input := range []struct {
-		name string
 		ids  any
+		name string
 		ok   bool
 	}{
-		{"room", []int64{1, 3, 5, 7}, true},
-		{"invalid", []string{"\xff"}, false},
+		{name: "room", ids: []int64{1, 3, 5, 7}, ok: true},
+		{name: "invalid", ids: []string{"\xff"}, ok: false},
 	} {
 		for _, bind := range []bool{false, true} {
 			name := input.name + "/manual"

@@ -56,19 +56,19 @@ end
 }
 
 type sponsorMember struct {
-	ID   int32
 	Name string
+	ID   int32
 }
 type sponsorTeam struct {
-	ID    int32
 	Title string
+	ID    int32
 }
 type sponsorship struct {
-	ID     int32
 	Kind   *string        `db:"sponsorable_type"`
 	Target *int32         `db:"sponsorable_id"`
 	Member *sponsorMember `db:"-"`
 	Team   *sponsorTeam   `db:"-"`
+	ID     int32
 }
 
 func sponsorKey(kind string) func(*sponsorship) []arel.Argument {

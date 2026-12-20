@@ -97,13 +97,13 @@ print JSON.generate(loaded)
 	}
 	type tag struct{ ID int32 }
 	type post struct {
+		Tags     []tag `db:"-"`
 		ID       int32
 		AuthorID int32 `db:"author_id"`
-		Tags     []tag `db:"-"`
 	}
 	type author struct {
-		ID    int32
 		Posts []post `db:"-"`
+		ID    int32
 	}
 	type tagging struct{}
 	key := func(id int32) []arel.Argument { return []arel.Argument{arel.Arg("pg_catalog", "int4", id)} }

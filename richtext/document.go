@@ -11,12 +11,12 @@ import (
 // Document pins each verified ID to its slot in an immutable source.
 // Visibility belongs to the caller and can change between renders.
 type Document struct {
-	links    LinkPolicy
-	source   string
-	ordinary Content
-	ids      []string
 	missing  func(string) string
 	plain    func(id, label string) string
+	ordinary Content
+	source   string
+	ids      []string
+	links    LinkPolicy
 }
 
 func (Document) String() string     { return "richtext.Document[redacted]" }

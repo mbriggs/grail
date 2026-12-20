@@ -52,8 +52,8 @@ type table struct {
 		IsUnique, Partial        int
 	}
 	References []struct {
-		ID                                        int
 		Target, Local, Remote, OnDelete, OnUpdate string
+		ID                                        int
 	}
 	Strict, WithoutRowID int
 }

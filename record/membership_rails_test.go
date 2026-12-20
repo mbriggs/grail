@@ -72,8 +72,8 @@ puts JSON.generate(scopes.map { |s| rows.map { |r| s.include?(r) } })
 	}
 	type seat struct {
 		Aisle  string
-		Number int32
 		Label  string
+		Number int32
 	}
 	q := record.From[seat]("", "seats").WithBatchSchema(&record.BatchSchema[seat]{
 		Keys:    []record.BatchKey{{Columns: []string{"aisle", "number"}, Primary: true}},
@@ -127,8 +127,8 @@ end)
 		t.Fatal(err)
 	}
 	type seat struct {
-		ID    int32
 		Label string
+		ID    int32
 	}
 	q := record.From[seat]("", "seats").WithBatchSchema(&record.BatchSchema[seat]{Keys: []record.BatchKey{{Primary: true, Columns: []string{"id"}}}})
 	ordered := q.Order(arel.Column[*seat, string]("label").Asc())
@@ -191,8 +191,8 @@ puts JSON.generate([hits,updated,deleted,Author.order(:id).pluck(:name)])
 		t.Fatal(err)
 	}
 	type author struct {
-		ID   int32
 		Name string
+		ID   int32
 	}
 	type post struct{}
 	id := arel.Column[*author, int32]("id")

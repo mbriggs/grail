@@ -15,18 +15,18 @@ func id(t schema.Table) tableID      { return tableID{t.Schema, t.Name} }
 func singular(t schema.Table) string { return GoName(inflection.Singular(t.Name)) }
 
 type association struct {
+	via           *through
 	name          string
 	target        schema.Table
 	local, remote []string
+	inverse       int
 	many          bool
 	forward       bool
-	via           *through
-	inverse       int
 }
 
 type through struct {
-	middle schema.Table
 	source association
+	middle schema.Table
 	write  bool
 }
 
@@ -128,7 +128,7 @@ func (g *generator) addThrough(tables []schema.Table, paths []Through) error {
 				name = GoName(second.target.Name)
 			}
 		}
-		a := association{name: name + "Through" + first.name, target: second.target, local: first.local, remote: first.remote, many: many, forward: first.forward, via: &through{first.target, second, p.Writable}}
+		a := association{name: name + "Through" + first.name, target: second.target, local: first.local, remote: first.remote, many: many, forward: first.forward, via: &through{middle: first.target, source: second, write: p.Writable}}
 		if p.Writable && !a.canWrite(owner) {
 			return fmt.Errorf("through %v: writes require independent writable foreign keys whose union is a primary or unconditional unique key with matching equality on %s", key, first.target.Name)
 		}

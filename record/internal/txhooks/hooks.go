@@ -9,10 +9,10 @@ var ErrUnmanaged = errors.New("record: cannot observe the outer transaction")
 var ErrNil = errors.New("record: nil transaction callback")
 
 type Hooks struct {
+	rollbackOnly     error
 	parent           *Hooks
 	commit, rollback []func()
 	closed           bool
-	rollbackOnly     error
 }
 
 func (h *Hooks) CommitError() error { return h.rollbackOnly }

@@ -33,8 +33,8 @@ puts JSON.generate([
 	}
 	type sample struct{}
 	type result struct {
-		Label string
 		Score *int64
+		Label string
 	}
 	label := arel.TextColumn[*sample]("label")
 	id := arel.NumericColumn[*sample, int64, int64, float64]("id")

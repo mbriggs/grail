@@ -47,11 +47,11 @@ func TestFrameParameters(t *testing.T) {
 	w := base.Running().RowsBetween(arel.Preceding(0), arel.Following(3))
 	stmt := q.Project(score.Sum().Over(w), score.Sum().Over(base.Entire()), score.Sum().Over(base)).Where(id.Eq(7))
 	for _, tc := range []struct {
-		dialect arel.Dialect
 		frame   string
+		dialect arel.Dialect
 	}{
-		{arel.PostgreSQL, "ROWS BETWEEN $1 PRECEDING AND $2 FOLLOWING"},
-		{arel.SQLite, "ROWS BETWEEN ?1 PRECEDING AND ?2 FOLLOWING"},
+		{dialect: arel.PostgreSQL, frame: "ROWS BETWEEN $1 PRECEDING AND $2 FOLLOWING"},
+		{dialect: arel.SQLite, frame: "ROWS BETWEEN ?1 PRECEDING AND ?2 FOLLOWING"},
 	} {
 		sql, args, err := stmt.BuildFor(tc.dialect)
 		if err != nil || !reflect.DeepEqual(args, []any{0, 3, int32(7)}) || !strings.Contains(sql, tc.frame) || !strings.Contains(sql, "ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING") || strings.Count(sql, " BETWEEN ") != 2 {

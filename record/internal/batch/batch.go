@@ -17,9 +17,9 @@ import (
 const defaultSize = 1000
 
 type Options[T any] struct {
-	Size          int
-	Order         []arel.Order[*T]
 	Start, Finish *T
+	Order         []arel.Order[*T]
+	Size          int
 	UseRanges     bool // InBatches only. Include matching keys between page boundaries.
 }
 
@@ -30,11 +30,11 @@ type Key struct {
 }
 
 type Schema[T any] struct {
-	Keys    []Key
 	Columns map[string]func(*T) any
 	// IdentityColumns supplements Columns for keys that support equality
 	// but cannot be used as batch cursors.
 	IdentityColumns map[string]func(*T) any
+	Keys            []Key
 }
 
 func (s *Schema[T]) Primary() Key {
@@ -76,8 +76,8 @@ func KeyExpr[T any](k Key, i int) arel.Expr[*T, any] {
 }
 
 type part[T any] struct {
-	expr arel.Expr[*T, any]
 	read func(*T) any
+	expr arel.Expr[*T, any]
 	desc bool
 }
 
@@ -101,7 +101,7 @@ func (s *Schema[T]) cursor(order []arel.Order[*T]) ([]part[T], error) {
 			return nil, fmt.Errorf("record: repeated batch column %q", name)
 		}
 		pos[name] = i
-		parts[i] = part[T]{arel.ColumnExpr[*T](name), s.Columns[name], desc}
+		parts[i] = part[T]{expr: arel.ColumnExpr[*T](name), read: s.Columns[name], desc: desc}
 	}
 keys:
 	for _, k := range s.Keys {
