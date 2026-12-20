@@ -169,9 +169,9 @@ func TestGalleryLimits(t *testing.T) {
 			t.Fatalf("accepted invalid caption: %v", err)
 		}
 	}
-	verified, err := doc.Verify(func(token string) (string, error) { return token, nil })
-	if err != nil {
-		t.Fatal(err)
+	verified, verifyErr := doc.Verify(func(token string) (string, error) { return token, nil })
+	if verifyErr != nil {
+		t.Fatal(verifyErr)
 	}
 	for _, url := range []string{"", "/disabled", "//site", "mailto:a@example.org", "javascript:alert(1)", "https://user@site/"} {
 		previews := map[string]Preview{"one": {URL: url}}

@@ -75,13 +75,14 @@ type Store[T, D, E any] struct {
 }
 
 type Engine[D, E any] struct {
-	stmt   arel.Select[*any]
 	reader func(arel.Select[*any]) Reader[D, E]
 	store  *core.StoreFor[any, D]
+	stmt   arel.Select[*any]
 }
 
 func New[T, D, E any](def Definition[T], engine Engine[D, E]) Store[T, D, E] {
-	return Store[T, D, E]{query[T, D, E]{engine.stmt, engine.reader, &def}, engine.store}
+	q := query[T, D, E]{reader: engine.reader, def: &def, stmt: engine.stmt}
+	return Store[T, D, E]{Collection: q, store: engine.store}
 }
 
 func Connect[D, E any](def Definition[any], stmt arel.Select[*any], reader func(arel.Select[*any]) Reader[D, E], store core.StoreFor[any, D]) Engine[D, E] {
@@ -94,7 +95,7 @@ func Connect[D, E any](def Definition[any], stmt arel.Select[*any], reader func(
 	if def.Versioned {
 		store = store.WithLockVersion()
 	}
-	return Engine[D, E]{stmt, reader, &store}
+	return Engine[D, E]{reader: reader, store: &store, stmt: stmt}
 }
 
 func (s Store[T, D, E]) Create(ctx context.Context, db D, fields ...arel.Assignment[*T]) (T, error) {

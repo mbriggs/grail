@@ -64,9 +64,9 @@ type Reader[D, E any] interface {
 }
 
 type query[T, D, E any] struct {
-	stmt   arel.Select[*any]
 	reader func(arel.Select[*any]) Reader[D, E]
 	def    *Definition[T]
+	stmt   arel.Select[*any]
 }
 
 func (q query[T, D, E]) definition() *Definition[T] { return q.def }
