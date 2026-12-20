@@ -7,8 +7,8 @@ import "context"
 // transaction to Validate so a check and the following save use one handle.
 type References[T, DB any] []struct {
 	Field   Attribute[T]
-	Message string
 	Exists  func(context.Context, DB) (bool, error)
+	Message string
 }
 
 // Validate collects all missing references. A failed lookup takes precedence

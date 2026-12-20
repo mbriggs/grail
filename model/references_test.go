@@ -35,7 +35,7 @@ func TestReferences(t *testing.T) {
 		t.Fatal(err, db.queries)
 	}
 	refs[1].Exists = check("author", false, fail)
-	if err := refs.Validate(t.Context(), db); err != fail {
+	if err := refs.Validate(t.Context(), db); !errors.Is(err, fail) {
 		t.Fatal(err)
 	}
 	refs[0].Exists = check("product", true, nil)
