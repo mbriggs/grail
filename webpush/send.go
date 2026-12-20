@@ -69,6 +69,7 @@ func (p *connections) transport(ip netip.Addr) *http.Transport {
 			}
 			return p.dial(ctx, network, net.JoinHostPort(ip.String(), port))
 		},
+		ForceAttemptHTTP2: true, ResponseHeaderTimeout: 10 * time.Second,
 		MaxIdleConns: perAddress, MaxIdleConnsPerHost: perAddress,
 		IdleConnTimeout: 30 * time.Second, TLSHandshakeTimeout: 5 * time.Second,
 	}
@@ -86,7 +87,8 @@ type Notification struct {
 }
 
 // Send checks the current provider address before preparing the request,
-// even when reusing a connection. Set a deadline on ctx to bound delivery.
+// even when reusing a connection. The default transport allows ten seconds
+// for response headers. Set a deadline on ctx to bound the entire delivery.
 func (s *Sender) Send(ctx context.Context, providers Providers, n Notification) error {
 	ip, err := providers.Resolve(ctx, n.Endpoint)
 	if err != nil {

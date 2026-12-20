@@ -113,3 +113,20 @@ func TestStillMediaType(t *testing.T) {
 		}
 	}
 }
+
+func TestMediaContainerBrands(t *testing.T) {
+	const unknown = "application/octet-stream"
+	for _, tc := range []struct{ data, hint, want string }{
+		{"\x00\x00\x00\x10ftypqt  \x00\x00\x00\x00", "", "video/quicktime"},
+		{"\x00\x00\x00\x10ftypM4A \x00\x00\x00\x00", "", "audio/mp4"},
+		{"\x00\x00\x00\x10ftypiso5\x00\x00\x00\x00", "audio/mp4; codecs=mp4a", "audio/mp4"},
+		{"\x00\x00\x00\x10ftypiso5\x00\x00\x00\x00", "", unknown},
+		{"\x00\x00\x00\x14ftypiso5\x00\x00\x00\x00", "audio/mp4", unknown},
+		{"\x00\x00\x00\x0cftypiso5", "audio/mp4", unknown},
+		{"\x00\x00\x00\x11ftypiso5\x00\x00\x00\x00\x00", "audio/mp4", unknown},
+	} {
+		if got := mediaType([]byte(tc.data), tc.hint); got != tc.want {
+			t.Errorf("%q with %q: got %s want %s", tc.data, tc.hint, got, tc.want)
+		}
+	}
+}

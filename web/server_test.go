@@ -138,3 +138,52 @@ func TestHealthPreferences(t *testing.T) {
 		}
 	}
 }
+
+func TestServePublicListener(t *testing.T) {
+	for _, hook := range []bool{false, true} {
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		addr := make(chan string, 1)
+		//nolint:gosec // Test that Serve installs the default header timeout.
+		srv := &http.Server{Addr: "127.0.0.1:0", Handler: WithHealth(http.NotFoundHandler()), BaseContext: func(ln net.Listener) context.Context { addr <- ln.Addr().String(); return ctx }}
+		done := make(chan error, 1)
+		drained := errors.New("drain")
+		go func() {
+			if hook {
+				done <- ServeWithShutdown(ctx, srv, func(context.Context) error { return drained })
+			} else {
+				done <- Serve(ctx, srv)
+			}
+		}()
+		select {
+		case err := <-done:
+			t.Fatal(err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case host := <-addr:
+			req, err := http.NewRequestWithContext(ctx, "HEAD", "http://"+host+"/up", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := http.DefaultClient.Do(req)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := io.ReadAll(res.Body)
+			if closeErr := res.Body.Close(); closeErr != nil {
+				t.Fatal(closeErr)
+			}
+			if err != nil || len(data) != 0 || res.StatusCode != 200 {
+				t.Fatal(res.Status, data, err)
+			}
+		}
+		cancel()
+		err := <-done
+		if hook && !errors.Is(err, drained) || !hook && err != nil {
+			t.Fatal(err)
+		}
+		if srv.ReadHeaderTimeout != 5*time.Second || srv.IdleTimeout != time.Minute {
+			t.Fatal("missing server deadlines")
+		}
+	}
+}

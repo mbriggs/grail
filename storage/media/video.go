@@ -59,6 +59,9 @@ func Prepare(ctx context.Context, src io.Reader, media string) (Result, error) {
 	if strings.HasPrefix(media, "image/") {
 		return still(ctx, path, media)
 	}
+	return prepareVideo(ctx, path, dir, media)
+}
+func prepareVideo(ctx context.Context, path, dir, media string) (Result, error) {
 	plan, err := inspect(ctx, path, media)
 	if err != nil {
 		return Result{}, err

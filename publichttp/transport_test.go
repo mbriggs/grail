@@ -180,9 +180,15 @@ func TestClientRejectsLocalDestination(t *testing.T) {
 	}))
 	defer server.Close()
 	client := NewClient(time.Second)
-	resp, err := client.Get(server.URL)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, server.URL, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := client.Do(req)
 	if resp != nil {
-		resp.Body.Close()
+		if closeErr := resp.Body.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
 	}
 	if !errors.Is(err, errDestination) {
 		t.Fatalf("expected local destination rejection, got %v", err)

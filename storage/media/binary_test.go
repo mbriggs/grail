@@ -1,0 +1,43 @@
+package media
+
+import (
+	"bytes"
+	"context"
+	"image/png"
+	"os/exec"
+	"testing"
+	"time"
+)
+
+func TestVideoTools(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=blue:s=64x32:r=2:d=1", "-c:v", "mpeg4", "-f", "matroska", "pipe:1")
+	var diagnostic bytes.Buffer
+	cmd.Stderr = &diagnostic
+	input, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("ffmpeg fixture: %v %s", err, diagnostic.String())
+	}
+	result, err := Prepare(ctx, bytes.NewReader(input), "video/x-matroska")
+	if result.MP4 != nil {
+		defer func() {
+			if closeErr := result.MP4.Close(); closeErr != nil {
+				t.Error(closeErr)
+			}
+		}()
+	}
+	if err != nil || result.Warning != nil || result.MP4 == nil {
+		t.Fatal(err, result.Warning)
+	}
+	config, err := png.DecodeConfig(bytes.NewReader(result.Poster))
+	if err != nil || config.Width != 64 || config.Height != 32 {
+		t.Fatal(config, err)
+	}
+	probe := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name,width,height", "-of", "csv=p=0", "pipe:0")
+	probe.Stdin = result.MP4
+	output, err := probe.CombinedOutput()
+	if err != nil || string(bytes.TrimSpace(output)) != "h264,64,32" {
+		t.Fatalf("playback: %s %v", output, err)
+	}
+}

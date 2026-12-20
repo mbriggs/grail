@@ -99,10 +99,8 @@ func (d Disk) Sweep(before time.Time, visit func(key string) error, retired ...s
 	if !d.valid() || visit == nil {
 		return fs.ErrInvalid
 	}
-	for _, name := range retired {
-		if name == "original" || !diskName.MatchString(name) {
-			return fs.ErrInvalid
-		}
+	if err := validateRetired(retired); err != nil {
+		return err
 	}
 	entries, err := fs.ReadDir(d.Root.FS(), ".")
 	if err != nil {
@@ -155,6 +153,15 @@ func (d Disk) clean(key string, before time.Time, retired []string) error {
 			if err := d.Root.Remove(key + "/" + file.Name()); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+func validateRetired(retired []string) error {
+	for _, name := range retired {
+		if name == "original" || !diskName.MatchString(name) {
+			return fs.ErrInvalid
 		}
 	}
 	return nil

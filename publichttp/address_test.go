@@ -84,3 +84,16 @@ func TestLookupDeadline(t *testing.T) {
 		}
 	})
 }
+
+func TestResolveCanceledReply(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	transport := Transport{LookupNetIP: func(context.Context, string, string) ([]netip.Addr, error) {
+		cancel()
+		return []netip.Addr{netip.MustParseAddr("93.184.216.34")}, nil
+	}}
+	addr, err := transport.Resolve(ctx, "example.org")
+	if addr.IsValid() || !errors.Is(err, context.Canceled) {
+		t.Fatal(addr, err)
+	}
+}

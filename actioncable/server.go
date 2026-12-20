@@ -115,23 +115,8 @@ func (s *Server) allows(origin string, r *http.Request) bool {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if s.Origin != "" && s.AllowOrigin != nil || s.Heartbeat < 0 || s.MaxSubscriptions < 0 || s.ReadLimit < 0 {
-		http.Error(w, "Unavailable", http.StatusServiceUnavailable)
-		return
-	}
-	connect := s.Connect
-	var origin string
-	switch origins := r.Header.Values("Origin"); {
-	case len(origins) == 1 && s.allows(origins[0], r):
-		origin = origins[0]
-	case len(origins) == 0 && s.ConnectNative != nil && len(r.Header.Values("Cookie")) == 0:
-		connect = s.ConnectNative
-	default:
-		http.Error(w, "Forbidden", http.StatusForbidden)
-		return
-	}
+	connect, origin := s.connector(w, r)
 	if connect == nil {
-		http.Error(w, "Unavailable", http.StatusServiceUnavailable)
 		return
 	}
 	ctx, cancel := context.WithCancelCause(context.WithoutCancel(r.Context()))
@@ -347,6 +332,9 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 	if err = c.write(map[string]string{"type": "welcome"}); err != nil {
 		return err
 	}
+	return c.eventLoop(conn, period, commands)
+}
+func (c *session) eventLoop(conn Connection, period time.Duration, commands <-chan command) error {
 	checked := time.Now()
 	tick := time.NewTicker(period)
 	defer tick.Stop()
@@ -416,4 +404,27 @@ func (c *session) read(out chan<- command) {
 			return
 		}
 	}
+}
+
+func (s *Server) connector(w http.ResponseWriter, r *http.Request) (func(*http.Request) (Connection, error), string) {
+	if s.Origin != "" && s.AllowOrigin != nil || s.Heartbeat < 0 || s.MaxSubscriptions < 0 || s.ReadLimit < 0 {
+		http.Error(w, "Unavailable", http.StatusServiceUnavailable)
+		return nil, ""
+	}
+	connect := s.Connect
+	var origin string
+	switch origins := r.Header.Values("Origin"); {
+	case len(origins) == 1 && s.allows(origins[0], r):
+		origin = origins[0]
+	case len(origins) == 0 && s.ConnectNative != nil && len(r.Header.Values("Cookie")) == 0:
+		connect = s.ConnectNative
+	default:
+		http.Error(w, "Forbidden", http.StatusForbidden)
+		return nil, ""
+	}
+	if connect == nil {
+		http.Error(w, "Unavailable", http.StatusServiceUnavailable)
+		return nil, ""
+	}
+	return connect, origin
 }

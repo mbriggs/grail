@@ -126,32 +126,7 @@ func (c *session) execute(conn Connection, cmd command) error {
 		if sub != nil {
 			return nil
 		}
-		var params struct {
-			Channel string `json:"channel"`
-		}
-		raw := jsontext.Value(cmd.Identifier)
-		if json.Unmarshal(raw, &params) != nil {
-			return c.reject(cmd.Identifier)
-		}
-		handler := conn.Channels[params.Channel]
-		if handler == nil || len(c.subs) >= c.max {
-			return c.reject(cmd.Identifier)
-		}
-		ctx, cancel := context.WithCancel(c.ctx)
-		sub = &subscription{id: cmd.Identifier, ctx: ctx, cancel: cancel}
-		c.subs[sub.id] = sub
-		channel, err := handler(ctx, raw)
-		sub.channel = channel
-		if err != nil {
-			return c.failed(sub, err)
-		}
-		if err := c.write(map[string]string{"type": "confirm_subscription", "identifier": sub.id}); err != nil {
-			return err
-		}
-		if channel.Stream != nil {
-			sub.start("", channel.Stream, c.events)
-			sub.channel.Stream = nil
-		}
+		return c.subscribe(conn, cmd.Identifier)
 	case "unsubscribe":
 		if sub != nil {
 			return c.remove(sub)
@@ -371,4 +346,34 @@ func (s *subscription) run(source context.Context, stream Stream, out chan<- eve
 		}
 	}()
 	return stream(source, send)
+}
+
+func (c *session) subscribe(conn Connection, identifier string) error {
+	var params struct {
+		Channel string `json:"channel"`
+	}
+	raw := jsontext.Value(identifier)
+	if json.Unmarshal(raw, &params) != nil {
+		return c.reject(identifier)
+	}
+	handler := conn.Channels[params.Channel]
+	if handler == nil || len(c.subs) >= c.max {
+		return c.reject(identifier)
+	}
+	ctx, cancel := context.WithCancel(c.ctx)
+	sub := &subscription{id: identifier, ctx: ctx, cancel: cancel}
+	c.subs[sub.id] = sub
+	channel, err := handler(ctx, raw)
+	sub.channel = channel
+	if err != nil {
+		return c.failed(sub, err)
+	}
+	if err := c.write(map[string]string{"type": "confirm_subscription", "identifier": sub.id}); err != nil {
+		return err
+	}
+	if channel.Stream != nil {
+		sub.start("", channel.Stream, c.events)
+		sub.channel.Stream = nil
+	}
+	return nil
 }

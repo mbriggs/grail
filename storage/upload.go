@@ -102,19 +102,24 @@ func mediaType(data []byte, hint string) string {
 		}
 		return "audio/ogg"
 	case "application/octet-stream":
-		if len(data) >= 12 {
-			switch string(data[4:12]) {
-			case "ftypqt  ":
-				return "video/quicktime"
-			case "ftypM4A ":
-				return "audio/mp4"
-			case "ftypiso5":
-				// WebKit records fragmented MP4 without an mp4* brand.
-				// ISO5 alone does not distinguish audio from video.
-				size := binary.BigEndian.Uint32(data)
-				if declared == "audio/mp4" && size >= 16 && size%4 == 0 && size <= uint32(len(data)) {
-					return declared
-				}
+		return containerType(data, declared, detected)
+	}
+	return detected
+}
+
+func containerType(data []byte, declared, detected string) string {
+	if len(data) >= 12 {
+		switch string(data[4:12]) {
+		case "ftypqt  ":
+			return "video/quicktime"
+		case "ftypM4A ":
+			return "audio/mp4"
+		case "ftypiso5":
+			// WebKit records fragmented MP4 without an mp4* brand.
+			// ISO5 alone does not distinguish audio from video.
+			size := binary.BigEndian.Uint32(data)
+			if declared == "audio/mp4" && size >= 16 && size%4 == 0 && uint64(size) <= uint64(len(data)) {
+				return declared
 			}
 		}
 	}
