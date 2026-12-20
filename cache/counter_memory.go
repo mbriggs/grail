@@ -74,6 +74,8 @@ func (m *MemoryCounters) changeCounter(ctx context.Context, key string, value in
 		switch change {
 		case initializeCounter:
 			return 0, false, nil
+		case replaceCounter:
+			// Install a new entry below, with a fresh expiration.
 		case adjustCounter:
 			if (value > 0 && current.value > math.MaxInt64-value) || (value < 0 && current.value < math.MinInt64-value) {
 				return 0, false, errors.New("cache: counter overflow")

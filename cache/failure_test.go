@@ -65,9 +65,17 @@ func TestPostgresCacheFailures(t *testing.T) {
 				}
 				_, err = conn.Exec(ctx, "SET "+setting+"='20ms'")
 				check(t, err)
-				defer conn.Exec(ctx, "RESET "+setting)
+				defer func() {
+					if _, resetErr := conn.Exec(ctx, "RESET "+setting); resetErr != nil {
+						t.Error(resetErr)
+					}
+				}()
 			}
-			for _, kind := range []cache.EventKind{cache.Read, cache.ReadMulti, cache.Write, cache.WriteMulti, cache.Delete, cache.DeleteMulti, cache.Clear, cache.Increment, cache.Fetch} {
+			for _, kind := range []cache.EventKind{
+				cache.Read, cache.ReadMulti, cache.Exists, cache.Write, cache.WriteMulti,
+				cache.Delete, cache.DeleteMulti, cache.Clear, cache.Increment, cache.Decrement,
+				cache.Prune, cache.Fetch, cache.FetchMulti,
+			} {
 				t.Run(string(kind), func(t *testing.T) {
 					var events []cache.Event
 					observed := cache.WithObserver(work, func(_ context.Context, e cache.Event) { events = append(events, e) })
@@ -90,6 +98,8 @@ func TestPostgresCacheFailures(t *testing.T) {
 					want, during := kind, cache.EventKind("")
 					if kind == cache.Fetch {
 						want, during = cache.Read, cache.Fetch
+					} else if kind == cache.FetchMulti {
+						want, during = cache.ReadMulti, cache.FetchMulti
 					}
 					if len(events) != 1 || !events[0].Failed || events[0].Kind != want || events[0].During != during || events[0].Affected != 0 || events[0].Hits != 0 {
 						t.Fatal(events)
@@ -107,6 +117,12 @@ func TestPostgresCacheFailures(t *testing.T) {
 func cacheFailure(t *testing.T, ctx context.Context, p cache.Postgres, kind cache.EventKind) error {
 	t.Helper()
 	switch kind {
+	case cache.Exists:
+		hit, err := p.Exists(ctx, "k")
+		if hit {
+			t.Fatal("reported a hit despite failed lookup")
+		}
+		return err
 	case cache.Read:
 		value, hit, err := p.Get(ctx, "k")
 		if hit || value != nil {
@@ -147,12 +163,35 @@ func cacheFailure(t *testing.T, ctx context.Context, p cache.Postgres, kind cach
 			t.Fatal(n)
 		}
 		return err
+	case cache.Decrement:
+		n, err := p.Decrement(ctx, "k", time.Hour)
+		if n != 0 {
+			t.Fatal(n)
+		}
+		return err
+	case cache.Prune:
+		n, err := p.Prune(ctx, cache.Limits{MaxAge: time.Hour}, 1)
+		if n != 0 {
+			t.Fatal(n)
+		}
+		return err
 	case cache.Fetch:
 		_, err := p.Fetch(ctx, "k", cache.FetchOptions{}, func(context.Context) ([]byte, error) {
 			t.Error("loader ran despite failed read")
 			return nil, nil
 		})
 		return err
+	case cache.FetchMulti:
+		values, err := p.FetchMulti(ctx, []string{"k", "b"}, cache.FetchOptions{}, func(context.Context, string) ([]byte, error) {
+			t.Error("loader ran despite failed multi-read")
+			return nil, nil
+		})
+		if len(values) != 0 {
+			t.Fatal(values)
+		}
+		return err
+	case cache.FetchHit, cache.Generate, cache.LeaseWait:
+		t.Fatalf("%s is an internal fetch event", kind)
 	}
 	t.Fatal(kind)
 	return nil

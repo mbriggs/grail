@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"slices"
 	"time"
 )
 
@@ -241,13 +242,11 @@ func (v Values[T]) refresh(ctx context.Context, during EventKind, key string, op
 
 func isNil(value any) bool {
 	r := reflect.ValueOf(value)
-	switch r.Kind() {
-	case reflect.Invalid:
+	if !r.IsValid() {
 		return true
-	case reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.Slice, reflect.Interface:
-		return r.IsNil()
 	}
-	return false
+	nilable := []reflect.Kind{reflect.Chan, reflect.Func, reflect.Map, reflect.Pointer, reflect.Slice, reflect.Interface}
+	return slices.Contains(nilable, r.Kind()) && r.IsNil()
 }
 
 func (v Values[T]) FetchMulti(ctx context.Context, keys []string, options FetchOptions, load func(context.Context, string) (T, error)) (map[string]T, error) {

@@ -130,8 +130,9 @@ func TestFetchLeaseEvents(t *testing.T) {
 	ctx := cache.WithObserver(t.Context(), func(_ context.Context, e cache.Event) { events = append(events, e) })
 	v := cache.Typed[string](p, nil)
 	check(t, p.Set(t.Context(), "x", []byte("bad frame"), 0))
-	_, err := v.Fetch(ctx, "x", cache.FetchOptions{}, func(context.Context) (string, error) {
-		return "lost", q.Set(t.Context(), "x", nil, 0)
+	_, err := v.Fetch(ctx, "x", cache.FetchOptions{}, func(load context.Context) (string, error) {
+		// Keep the other writer's event out of the observed fetch.
+		return "lost", q.Set(cache.WithObserver(load, nil), "x", nil, 0)
 	})
 	check(t, err)
 	if len(events) != 3 || events[0].Hits != 0 || events[2].Kind != cache.Write || events[2].Affected != 0 || events[2].Failed {

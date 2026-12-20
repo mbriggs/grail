@@ -109,6 +109,7 @@ func (r Keyring) seal(namespace, key string, revision version, frame []byte) ([]
 		return nil, err
 	}
 	header = append(header, salt...)
+	// #nosec G407 -- NewGCMWithRandomNonce generates the nonce and requires a nil argument.
 	return aead.Seal(header, nil, frame, associatedData(header, namespace, key)), nil
 }
 

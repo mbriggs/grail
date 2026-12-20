@@ -36,6 +36,7 @@ func TestMemory(t *testing.T) {
 			t.Fatal(k)
 		}
 	}
+	// #nosec G203 -- This fixed string exercises the byte limit for a named string type.
 	if c.Set("a", template.HTML(strings.Repeat("a", 1000)), 0) || c.Delete("a") {
 		t.Fatal("oversized replacement")
 	}
@@ -68,8 +69,9 @@ func TestMemoryPrune(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
 		keys := []string{"a", "b", "c", "d"}
+		reads := append(slices.Clone(keys), "") // Also exercise eviction without a read.
 		for mask := range 16 {
-			for read := -1; read < len(keys); read++ {
+			for read, key := range reads {
 				c := cache.NewMemory[string](1000)
 				var live []string
 				for i, k := range keys {
@@ -84,12 +86,12 @@ func TestMemoryPrune(t *testing.T) {
 						t.Fatal(k)
 					}
 				}
-				if read >= 0 {
-					if _, ok := c.Get(keys[read]); !ok {
+				if key != "" {
+					if _, ok := c.Get(key); !ok {
 						t.Fatal(read)
 					}
 					if mask&(1<<read) == 0 {
-						live = append(live, keys[read])
+						live = append(live, key)
 					}
 				}
 				time.Sleep(time.Minute)
