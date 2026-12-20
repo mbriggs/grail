@@ -230,7 +230,11 @@ after query and compilation failures.
 
 The [nightly workflow](.github/workflows/maturity.yml) runs PostgreSQL
 15 through 18, transaction pooling, longer fuzz runs, three TLC models
-and selected Firefox and WebKit scenarios. Its compile checks use two workers and the median of three warm runs.
+and selected Firefox and WebKit scenarios, including voice notes. The
+[database check](bin/verify-postgres) verifies the server major, TLS,
+durability settings, time zone and collation before starting PgBouncer.
+It runs the named pool tests and every required test in the selected
+packages. The workflow’s compile checks use two workers and the median of three warm runs.
 Nightly runs measure chat and a 32-table package. Tags also exercise
 100 tables. The workflow sets ceilings for compile time, compiler RSS,
 archive size and the Campfire executable. Run the negative controls with

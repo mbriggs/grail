@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: maturity-${{ github.ref }}
   cancel-in-progress: false
@@ -144,7 +148,7 @@ jobs:
       - name: Exercise durable TCP and transaction pooling
         env:
           GRAIL_SIM_RUNS: "250"
-          GRAIL_SIM_SHARD: ${{ matrix.version }}
+          GRAIL_PG_MAJOR: ${{ matrix.version }}
         run: bin/verify-postgres
 
   fuzz:
@@ -213,5 +217,5 @@ jobs:
           npm --prefix "$RUNNER_TEMP/pw" install --ignore-scripts --no-save playwright-core@1.65.1 trix@2.0.5
           "$RUNNER_TEMP/pw/node_modules/.bin/playwright-core" install --with-deps "$ONCE_MEDIA_BROWSER"
           export GRAIL_PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright-core"
-          go test -json -race -count=1 -run '^TestBrowser(Message(Media|Files|Code)|Login|SetupRetry|Delivery)$' ./examples/campfire/web |
-            go run ./tools/testlog -no-skips -require "$(printf 'github.com/mbriggs/grail/examples/campfire/web.TestBrowser%s\n' MessageMedia MessageFiles MessageCode Login SetupRetry Delivery)"
+          go test -json -race -count=1 -run '^TestBrowser(Message(Media|Files|Code)|Login|SetupRetry|Delivery|VoiceNotes)$' ./examples/campfire/web |
+            go run ./tools/testlog -no-skips -require "$(printf 'github.com/mbriggs/grail/examples/campfire/web.TestBrowser%s\n' MessageMedia MessageFiles MessageCode Login SetupRetry Delivery VoiceNotes)"
