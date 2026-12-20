@@ -1,0 +1,64 @@
+// Package sim generates reproducible operation sequences for model tests.
+package sim
+
+import (
+	"fmt"
+	"math/rand/v2"
+	"os"
+	"slices"
+	"strconv"
+)
+
+// Seeds selects one reproducible schedule by default. Nightly jobs can
+// advance from that seed without rebuilding or restarting the test binary.
+func Seeds() ([]uint64, error) {
+	seed, count := uint64(1), uint64(1)
+	if value, ok := os.LookupEnv("GRAIL_SIM_SEED"); ok {
+		n, err := strconv.ParseUint(value, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("GRAIL_SIM_SEED: %w", err)
+		}
+		seed = n
+	}
+	if value, ok := os.LookupEnv("GRAIL_SIM_RUNS"); ok {
+		n, err := strconv.ParseUint(value, 10, 16)
+		if err != nil || n == 0 {
+			return nil, fmt.Errorf("GRAIL_SIM_RUNS must be between 1 and 65535")
+		}
+		count = n
+	}
+	seeds := make([]uint64, count)
+	for i := range count {
+		seeds[i] = seed + i
+	}
+	return seeds, nil
+}
+
+// Schedule draws independent operations from a deterministic stream.
+func Schedule[T any](seed uint64, steps int, draw func(*rand.Rand) T) []T {
+	//nolint:gosec // Model tests need a repeatable sequence.
+	rng := rand.New(rand.NewPCG(seed, 17))
+	ops := make([]T, steps)
+	for i := range ops {
+		ops[i] = draw(rng)
+	}
+	return ops
+}
+
+// Shrink removes contiguous chunks, then individual operations until no
+// single deletion reproduces the failure. Each replay must start clean.
+func Shrink[T any](ops []T, reproduces func([]T) bool) []T {
+	result := slices.Clone(ops)
+	for width := len(result); width > 0; width /= 2 {
+		for i := 0; i+width <= len(result); {
+			candidate := slices.Concat(result[:i], result[i+width:])
+			if reproduces(candidate) {
+				result = candidate
+				i = 0
+			} else {
+				i += width
+			}
+		}
+	}
+	return result
+}

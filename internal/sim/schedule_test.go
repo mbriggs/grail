@@ -1,0 +1,38 @@
+package sim
+
+import (
+	"math/rand/v2"
+	"slices"
+	"testing"
+)
+
+func TestReplayAndShrink(t *testing.T) {
+	draw := func(r *rand.Rand) int { return r.IntN(1000) }
+	t.Setenv("GRAIL_SIM_SEED", "913")
+	t.Setenv("GRAIL_SIM_RUNS", "2")
+	seeds, err := Seeds()
+	if err != nil || !slices.Equal(seeds, []uint64{913, 914}) {
+		t.Fatal("wrong seed sequence", seeds, err)
+	}
+	ops := Schedule(seeds[0], 50, draw)
+	replay := Schedule(seeds[0], 50, draw)
+	if len(ops) != 50 || !slices.Equal(ops, replay) || slices.Equal(ops, Schedule(seeds[1], 50, draw)) {
+		t.Fatal(ops, replay)
+	}
+	t.Setenv("GRAIL_SIM_RUNS", "0")
+	if _, err := Seeds(); err == nil {
+		t.Fatal("zero runs accepted")
+	}
+	t.Setenv("GRAIL_SIM_SEED", "invalid")
+	if _, err := Seeds(); err == nil {
+		t.Fatal("invalid seed accepted")
+	}
+	ops[3], ops[47] = -1, -2
+	got := Shrink(ops, func(trace []int) bool {
+		i := slices.Index(trace, -1)
+		return i >= 0 && slices.Index(trace, -2) > i
+	})
+	if !slices.Equal(got, []int{-1, -2}) || ops[3] != -1 || ops[47] != -2 {
+		t.Fatal(got, ops)
+	}
+}
