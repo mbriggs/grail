@@ -14,3 +14,7 @@ for PostgreSQL. Both adapters use the same write option types. Check
 `errors.Is(err, core.ErrStale)` after a versioned update or destroy.
 Touch a row explicitly inside the transaction, using the lock version
 returned by the last successful write.
+
+To run a callback after two SQLite transactions commit, pass both handles
+to `core.AfterAllTransactionsCommit(refresh, sqlite.Callbacks(left), sqlite.Callbacks(right))`.
+If either rolls back, Grail skips the callback. Each database commits independently.

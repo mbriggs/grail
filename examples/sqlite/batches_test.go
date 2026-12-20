@@ -8,7 +8,7 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
-	"github.com/mbriggs/grail/record"
+	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -26,7 +26,7 @@ func TestWarehouseCursor(t *testing.T) {
 		row.Region = "ZZ"
 		return nil
 	}
-	opts := record.BatchOptions[inv.Warehouse]{Size: 1, Order: []record.Order[inv.Warehouse]{w.Region.Asc(), w.Code.Desc()}, Start: &inv.Warehouse{Region: "ca", Code: "B"}, Finish: &inv.Warehouse{Region: "Us", Code: "B"}}
+	opts := record.BatchOptions[inv.Warehouse]{Size: 1, Order: []arel.Order[*inv.Warehouse]{w.Region.Asc(), w.Code.Desc()}, Start: &inv.Warehouse{Region: "ca", Code: "B"}, Finish: &inv.Warehouse{Region: "Us", Code: "B"}}
 	if err := w.As("warehouse").FindEach(ctx, db, opts, walk); err != nil || !slices.Equal(got, []string{"CAB", "CAA", "mxZ", "USB"}) {
 		t.Fatal(got, err)
 	}
@@ -42,7 +42,7 @@ func TestSQLiteBatchScope(t *testing.T) {
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
 	var ids []int64
-	err := c.Preload(c.Products.Preload(p.Category)).FindEach(ctx, db, record.BatchOptions[inv.Category]{Size: 2, Order: []record.Order[inv.Category]{c.Name.Desc()}}, func(row *inv.Category) error {
+	err := c.Preload(c.Products.Preload(p.Category)).FindEach(ctx, db, record.BatchOptions[inv.Category]{Size: 2, Order: []arel.Order[*inv.Category]{c.Name.Desc()}}, func(row *inv.Category) error {
 		ids = append(ids, row.ID)
 		for _, prod := range row.Products {
 			if prod.Category != row {
@@ -74,7 +74,7 @@ func TestBatchErrors(t *testing.T) {
 	ctx, db := catalog(t)
 	p := inv.Products
 	visit := func(row *inv.Product) error { t.Fatal("unexpected visit"); return nil }
-	for _, order := range [][]record.Order[inv.Product]{{p.Name.Asc()}, {p.CategoryID.Asc(), p.ID.Asc()}, {p.ID.Desc(), p.ID.Asc()}, {p.Name.Lower().Asc(), p.ID.Asc()}, {p.CreatedAt.Asc(), p.ID.Asc()}} {
+	for _, order := range [][]arel.Order[*inv.Product]{{p.Name.Asc()}, {p.CategoryID.Asc(), p.ID.Asc()}, {p.ID.Desc(), p.ID.Asc()}, {p.Name.Lower().Asc(), p.ID.Asc()}, {p.CreatedAt.Asc(), p.ID.Asc()}} {
 		if err := p.FindEach(ctx, db, record.BatchOptions[inv.Product]{Order: order}, visit); err == nil {
 			t.Fatal("unsafe order")
 		}
@@ -108,7 +108,7 @@ func TestWarehouseBatchDelete(t *testing.T) {
 			t.Fatal(err)
 		}
 		w := inv.Warehouses
-		opts := record.BatchOptions[inv.Warehouse]{Size: 2, UseRanges: ranges, Order: []record.Order[inv.Warehouse]{w.Region.Asc(), w.Code.Desc()}, Finish: &inv.Warehouse{Region: "us", Code: "B"}}
+		opts := record.BatchOptions[inv.Warehouse]{Size: 2, UseRanges: ranges, Order: []arel.Order[*inv.Warehouse]{w.Region.Asc(), w.Code.Desc()}, Finish: &inv.Warehouse{Region: "us", Code: "B"}}
 		var counts []int64
 		err = w.Offset(1).InBatches(ctx, db, opts, func(page sqlite.Relation[inv.Warehouse]) error {
 			n, err := page.DeleteAll(ctx, db)

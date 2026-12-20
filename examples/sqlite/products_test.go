@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
-	"github.com/mbriggs/grail/record"
+	record "github.com/mbriggs/grail/record/core"
 )
 
 func TestProductEditIdentity(t *testing.T) {

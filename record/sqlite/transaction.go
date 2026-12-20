@@ -71,16 +71,13 @@ func (tx *Tx) QueryRowContext(ctx context.Context, query string, args ...any) Ro
 	return tx.native.QueryRowContext(ctx, query, args...)
 }
 
-// TransactionCallbacks exposes this managed scope to shared record writes.
-func (tx *Tx) TransactionCallbacks() core.TransactionCallbacks { return Callbacks(tx) }
-
 // AfterCommit runs f after outer commit, or immediately for a pool.
 func AfterCommit(db DB, f func()) error { return Callbacks(db).AfterCommit(f) }
 
 // AfterRollback runs f if this savepoint or an enclosing transaction rolls back.
 func AfterRollback(db DB, f func()) error { return Callbacks(db).AfterRollback(f) }
 
-// Callbacks selects a SQLite handle for record.AfterAllTransactionsCommit.
+// Callbacks selects a SQLite handle for [core.AfterAllTransactionsCommit].
 func Callbacks(db DB) core.TransactionCallbacks {
 	var hooks *txhooks.Hooks
 	switch db := db.(type) {

@@ -9,7 +9,7 @@ import (
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/cable"
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
-	"github.com/mbriggs/grail/record"
+	record "github.com/mbriggs/grail/record/core"
 )
 
 func TestAdjustStock(t *testing.T) {

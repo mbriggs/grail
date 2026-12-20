@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
 )
@@ -44,7 +44,7 @@ func TestSavepointCallbacks(t *testing.T) {
 	got, err := sqlite.TransactionTx(ctx, db, &sql.TxOptions{}, func(tx *sqlite.Tx) (int, error) {
 		root = tx
 		must(t, sqlite.AfterRollback(tx, add("never")))
-		must(t, tx.TransactionCallbacks().AfterCommit(add("outer")))
+		must(t, sqlite.Callbacks(tx).AfterCommit(add("outer")))
 		_, err := tx.ExecContext(ctx, "INSERT INTO items VALUES(1)")
 		must(t, err)
 		val, err := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (int, error) {
@@ -106,7 +106,7 @@ func TestSavepointCallbacks(t *testing.T) {
 	native, err := db.BeginTx(ctx, nil)
 	must(t, err)
 	defer native.Rollback()
-	if !errors.Is(sqlite.AfterCommit(native, add("never")), record.ErrUnmanagedTransaction) {
+	if !errors.Is(sqlite.AfterCommit(native, add("never")), core.ErrUnmanagedTransaction) {
 		t.Fatal("unmanaged transaction")
 	}
 }
@@ -300,8 +300,8 @@ func TestTransactionHandles(t *testing.T) {
 		db   sqlite.DB
 		want error
 	}{
-		{raw, record.ErrUnmanagedTransaction},
-		{nil, record.ErrUnmanagedTransaction},
+		{raw, core.ErrUnmanagedTransaction},
+		{nil, core.ErrUnmanagedTransaction},
 		{(*sql.DB)(nil), sql.ErrConnDone},
 		{(*sqlite.Tx)(nil), sql.ErrTxDone},
 		{new(sqlite.Tx), sql.ErrTxDone},

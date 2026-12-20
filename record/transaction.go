@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/internal/txhooks"
 )
 
@@ -18,7 +19,7 @@ type RollbackError = errtree.RollbackError
 
 // ErrUnmanagedTransaction means the caller owns a transaction whose
 // final outcome Grail cannot observe.
-var ErrUnmanagedTransaction = txhooks.ErrUnmanaged
+var ErrUnmanagedTransaction = core.ErrUnmanagedTransaction
 
 // AfterCommit calls f after the outermost commit, or immediately outside
 // a transaction. Pass the handle received from Transaction or TransactionTx.
@@ -30,7 +31,7 @@ func AfterCommit(db DB, f func()) error { return Callbacks(db).AfterCommit(f) }
 func AfterRollback(db DB, f func()) error { return Callbacks(db).AfterRollback(f) }
 
 // TransactionCallbacks represents a managed transaction or an idle handle.
-type TransactionCallbacks = txhooks.Scope
+type TransactionCallbacks = core.TransactionCallbacks
 
 // Callbacks selects the callbacks for an explicit PostgreSQL handle.
 func Callbacks(db DB) TransactionCallbacks {
@@ -44,10 +45,9 @@ func Callbacks(db DB) TransactionCallbacks {
 }
 
 // AfterAllTransactionsCommit runs f once after all supplied transactions
-// commit. A rollback prevents delivery. With no open transactions f runs
-// immediately. This does not provide atomic commit across databases.
+// commit. A rollback prevents delivery. See [core.AfterAllTransactionsCommit].
 func AfterAllTransactionsCommit(f func(), scopes ...TransactionCallbacks) error {
-	return txhooks.AfterAll(f, scopes...)
+	return core.AfterAllTransactionsCommit(f, scopes...)
 }
 
 // A wrapper embedding DB may hide a native pgx.Tx. Only infer a
@@ -82,8 +82,6 @@ type transaction struct {
 	pgx.Tx
 	hooks txhooks.Hooks
 }
-
-func (tx *transaction) TransactionCallbacks() TransactionCallbacks { return Callbacks(tx) }
 
 func (tx *transaction) Begin(ctx context.Context) (pgx.Tx, error) {
 	sp, err := tx.Tx.Begin(ctx)

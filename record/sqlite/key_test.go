@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/arel"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -15,17 +15,17 @@ func TestSQLiteKeyBoundaries(t *testing.T) {
 	ctx := t.Context()
 	_, err := db.ExecContext(ctx, "CREATE TABLE blobs(k BLOB UNIQUE);INSERT INTO blobs VALUES(NULL),(x'01'),(x'02')")
 	must(t, err)
-	q := sqlite.From("", "blobs", []string{"k"}, func(r *row) []any { return []any{&r.Key} }).WithBatchSchema(&record.BatchSchema[row]{
-		Keys:    []record.BatchKey{{Primary: true, Columns: []string{"k"}}},
+	q := sqlite.From("", "blobs", []string{"k"}, func(r *row) []any { return []any{&r.Key} }).WithBatchSchema(&core.BatchSchema[row]{
+		Keys:    []core.BatchKey{{Primary: true, Columns: []string{"k"}}},
 		Columns: map[string]func(*row) any{"k": func(r *row) any { return r.Key }},
 	})
 	called := false
-	err = q.FindInBatches(ctx, db, record.BatchOptions[row]{Size: 1}, func([]row) error { called = true; return nil })
+	err = q.FindInBatches(ctx, db, core.BatchOptions[row]{Size: 1}, func([]row) error { called = true; return nil })
 	if err == nil || called {
 		t.Errorf("NULL cursor reached visitor: %v, %v", called, err)
 	}
 	for _, ranges := range []bool{false, true} {
-		err := q.InBatches(ctx, db, record.BatchOptions[row]{Size: 1, UseRanges: ranges}, func(sqlite.Relation[row]) error {
+		err := q.InBatches(ctx, db, core.BatchOptions[row]{Size: 1, UseRanges: ranges}, func(sqlite.Relation[row]) error {
 			t.Fatal("NULL cursor reached relation visitor")
 			return nil
 		})
@@ -64,9 +64,9 @@ func TestSQLiteKeyBoundaries(t *testing.T) {
 		}
 		got = nil
 	}
-	check(q.FindInBatches(ctx, db, record.BatchOptions[row]{Size: 1}, collect))
+	check(q.FindInBatches(ctx, db, core.BatchOptions[row]{Size: 1}, collect))
 	for _, ranges := range []bool{false, true} {
-		check(q.InBatches(ctx, db, record.BatchOptions[row]{Size: 1, UseRanges: ranges}, func(page sqlite.Relation[row]) error {
+		check(q.InBatches(ctx, db, core.BatchOptions[row]{Size: 1, UseRanges: ranges}, func(page sqlite.Relation[row]) error {
 			rows, err := page.All(ctx, db)
 			if err != nil {
 				return err
@@ -91,21 +91,21 @@ func TestGroupedKeyCollation(t *testing.T) {
 	if _, err := grouped.DeleteAll(ctx, nil); err == nil {
 		t.Fatal("accepted keyless write")
 	}
-	schema := &record.BatchSchema[item]{Keys: []record.BatchKey{{Columns: []string{"code"}, Collations: []string{"BINARY"}, Primary: true}}}
+	schema := &core.BatchSchema[item]{Keys: []core.BatchKey{{Columns: []string{"code"}, Collations: []string{"BINARY"}, Primary: true}}}
 	if _, err := grouped.WithBatchSchema(schema).DeleteAll(ctx, nil); err == nil {
 		t.Fatal("accepted unreadable key")
 	}
 	schema.Columns = map[string]func(*item) any{"code": func(r *item) any { return r.Code }}
 	page := base.WithBatchSchema(schema).GroupBy(code).Having(arel.Count[*item]().Gt(0)).Order(code.Asc()).Limit(1)
 	store := sqlite.NewStore("", "collated_items", []string{"code"}, []string{"stock"}, nil, base.WithBatchSchema(schema))
-	add := record.Add(arel.NumericColumn[*item, int64, int64, int64]("stock"), 1)
+	add := core.Add(arel.NumericColumn[*item, int64, int64, int64]("stock"), 1)
 	if rows, err := store.UpdateCountersWhere(ctx, db, page, add); err != nil || len(rows) != 0 {
 		t.Fatal("ambiguous group", rows, err)
 	}
 	if rows, err := store.UpdateCountersWhere(ctx, db, page.Offset(1), add); err != nil || len(rows) != 1 || rows[0].Code != "B" || rows[0].Stock != 1 {
 		t.Fatal("second page", rows, err)
 	}
-	wrong := store.WithBatchSchema(&record.BatchSchema[item]{Keys: []record.BatchKey{{Columns: []string{"stock"}, Primary: true}}, Columns: map[string]func(*item) any{"stock": func(r *item) any { return r.Stock }}})
+	wrong := store.WithBatchSchema(&core.BatchSchema[item]{Keys: []core.BatchKey{{Columns: []string{"stock"}, Primary: true}}, Columns: map[string]func(*item) any{"stock": func(r *item) any { return r.Stock }}})
 	if _, err := wrong.UpdateCountersWhere(ctx, nil, base.GroupBy(arel.Column[*item, int64]("stock")).Having(arel.Count[*item]().Gt(0)), add); err == nil {
 		t.Fatal("accepted another key")
 	}

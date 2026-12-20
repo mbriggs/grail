@@ -6,7 +6,7 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
-	"github.com/mbriggs/grail/record"
+	record "github.com/mbriggs/grail/record/core"
 	orm "github.com/mbriggs/grail/record/sqlite"
 )
 

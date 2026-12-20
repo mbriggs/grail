@@ -149,7 +149,7 @@ For a relative change use `stock.Adjust(ctx, db, productID, delta)`. A sale supp
 
 Set `Stock.OnChange` to refresh an in-process display synchronously after commit. This [transaction callback](../../docs/archive/ACTIVE_RECORD.md#transaction-callbacks) can read the saved stock through the same single-connection pool. It runs once for a changed count and never on a stale edit, failed broadcast or unchanged count. Use the retained feed for recovery across restarts.
 
-The [two-store test](stock_test.go) uses [AfterAllTransactionsCommit](../../docs/archive/ACTIVE_RECORD.md#waiting-for-several-commits) to refresh one display after separate inventory files both commit. If only one succeeds, its change persists and the combined refresh is skipped.
+The [two-store test](stock_test.go) uses [AfterAllTransactionsCommit](../../record/core/) to refresh one display after separate inventory files both commit. If only one succeeds, its change persists and the combined refresh is skipped.
 
 Create one `StockFeed(db)` per process and call `feed.Subscribe(ctx, StockTopic)` for each display. Subscribe before loading the initial inventory and ignore revisions already rendered. Each Next returns a JSON `StockChange` and a stream position. Save the position after applying the change and pass it to `feed.Resume` to reconnect. Close subscriptions when displays disconnect. The [two-display test](stock_test.go) uses a second database handle and verifies rollback on publication failure.
 

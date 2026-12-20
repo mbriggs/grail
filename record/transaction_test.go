@@ -28,10 +28,7 @@ func TestPostgresTransactionCallbacks(t *testing.T) {
 	var closed pgx.Tx
 	result, err := record.TransactionTx(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) (int, error) {
 		closed = tx
-		scope := tx.(interface {
-			TransactionCallbacks() record.TransactionCallbacks
-		}).TransactionCallbacks()
-		must(scope.AfterCommit(add("outer")))
+		must(record.Callbacks(tx).AfterCommit(add("outer")))
 		must(record.AfterRollback(tx, add("never")))
 		_, err := record.Transaction(ctx, tx, func(sp pgx.Tx) (int, error) {
 			must(record.AfterCommit(sp, add("never")))
