@@ -36,11 +36,11 @@ func TestRoomSettingsSnapshot(t *testing.T) {
 	// BEGIN, access, avatar key, people, COMMIT. A rejected editor
 	// should never reach the participant list.
 	current, err := RoomForEdit(ctx, reader, 1, 1, Closed)
-	if n := queries(); err != nil || n != 5 || current.Name != "After removal" || !current.CanAdminister || len(current.People) != 2 || current.People[1].Selected {
+	if n := queries(); err != nil || n != 5+snapshotPragmas || current.Name != "After removal" || !current.CanAdminister || len(current.People) != 2 || current.People[1].Selected {
 		t.Fatalf("administrator after removal: %d calls, %+v, %v", n, current, err)
 	}
 	_, err = RoomForEdit(ctx, reader, 2, 1, Closed)
-	if n := queries(); !errors.Is(err, sql.ErrNoRows) || n != 3 {
+	if n := queries(); !errors.Is(err, sql.ErrNoRows) || n != 3+snapshotPragmas {
 		t.Fatalf("former member: %d calls, %v", n, err)
 	}
 }

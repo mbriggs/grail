@@ -15,6 +15,9 @@ import (
 	"github.com/mbriggs/grail/testdb"
 )
 
+// A read-only snapshot reads, enables and restores PRAGMA query_only.
+const snapshotPragmas = 3
+
 func TestRoomQueries(t *testing.T) {
 	db, token, _ := twoReaders(t)
 	pool, queries := testdb.SQLiteQueries(t, db)
@@ -30,8 +33,8 @@ func TestRoomQueries(t *testing.T) {
 		for pass := range 2 {
 			queries()
 			page := client.Get(path, 200).Body.String()
-			if got := queries(); got != statements {
-				t.Errorf("%s posts %d–%d, pass %d used %d statements, want %d", path, first, last, pass, got, statements)
+			if got := queries(); got != statements+snapshotPragmas {
+				t.Errorf("%s posts %d–%d, pass %d used %d statements, want %d", path, first, last, pass, got, statements+snapshotPragmas)
 			}
 			cards := strings.Split(page, `<article class="message" id="message_`)[1:]
 			if len(cards) != last-first+1 {
@@ -91,8 +94,8 @@ func TestTimelineAccess(t *testing.T) {
 		}
 		take()
 		w := client.Do(req, status)
-		if n := take(); n != calls {
-			t.Errorf("%s (%d) used %d calls, want %d", target, status, n, calls)
+		if n := take(); n != calls+snapshotPragmas {
+			t.Errorf("%s (%d) used %d calls, want %d", target, status, n, calls+snapshotPragmas)
 		}
 		return w
 	}
@@ -457,8 +460,8 @@ func TestRoomPublication(t *testing.T) {
 		if strings.Contains(response.Body.String(), title) != want {
 			t.Errorf("status %d, expected escaped room title visible=%t", status, want)
 		}
-		if n := take(); n != 6 {
-			t.Errorf("room (%d) used %d calls, want 6", status, n)
+		if n := take(); n != 6+snapshotPragmas {
+			t.Errorf("room (%d) used %d calls, want 9", status, n)
 		}
 		var visit string
 		for _, cookie := range response.Result().Cookies() {

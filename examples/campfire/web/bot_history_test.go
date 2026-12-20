@@ -49,7 +49,7 @@ func TestBotHistory(t *testing.T) {
 	}
 	calls()
 	empty := get(path, false, 200)
-	if n := calls(); n != 5 {
+	if n := calls(); n != 5+snapshotPragmas {
 		t.Errorf("empty history used %d calls, want snapshot, credential, membership with count, page and commit", n)
 	}
 	if empty.Body.String() != "[]\n" || empty.Header().Get("X-Total-Count") != "0" || empty.Header().Get("Link") != "" {

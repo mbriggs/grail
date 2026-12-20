@@ -85,6 +85,9 @@ func TestPermalinkSnapshot(t *testing.T) {
 	}
 }
 
+// A read-only snapshot reads, enables and restores PRAGMA query_only.
+const snapshotPragmas = 3
+
 func TestRoomMessageCounts(t *testing.T) {
 	db, _ := presenceDB(t)
 	run := func(sql string) {
@@ -318,14 +321,14 @@ func TestRoomTimelineSnapshot(t *testing.T) {
 	h.Around = []int64{99}
 	page, err = h.Timeline(ctx, pool)
 	// BEGIN, header, missing anchor, latest page, boosts, COMMIT.
-	if n := calls(); err != nil || n != 6 || page.Name != "After" || len(page.Posts) != 1 || page.Posts[0].Body.Text != "new post" {
+	if n := calls(); err != nil || n != 6+snapshotPragmas || page.Name != "After" || len(page.Posts) != 1 || page.Posts[0].Body.Text != "new post" {
 		t.Fatalf("after publish: %d calls, %+v, %v", n, page, err)
 	}
 	if _, err := db.Exec("DELETE FROM memberships WHERE room_id=1 AND user_id=2"); err != nil {
 		t.Fatal(err)
 	}
 	page, err = h.Timeline(ctx, pool)
-	if n := calls(); !errors.Is(err, sql.ErrNoRows) || n != 3 || page.Name != "" || len(page.Posts) != 0 {
+	if n := calls(); !errors.Is(err, sql.ErrNoRows) || n != 3+snapshotPragmas || page.Name != "" || len(page.Posts) != 0 {
 		t.Fatalf("after removal: %d calls, %+v, %v", n, page, err)
 	}
 }

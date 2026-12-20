@@ -99,8 +99,8 @@ func TestMessagePrivileges(t *testing.T) {
 	// A plain editor needs only the authorized lookup inside its snapshot.
 	pool, calls := testdb.SQLiteQueries(t, db)
 	edit, err := ref.Editor(ctx, pool)
-	if n := calls(); err != nil || edit.Editor != "original" || n != 3 {
-		t.Fatalf("editor %q in %d calls, want original in 3: %v", edit.Editor, n, err)
+	if n := calls(); err != nil || edit.Editor != "original" || n != 3+snapshotPragmas {
+		t.Fatalf("editor %q in %d calls, want original in 6: %v", edit.Editor, n, err)
 	}
 	member := role("member")
 	denied(admin)
