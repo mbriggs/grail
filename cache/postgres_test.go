@@ -106,3 +106,17 @@ func TestCounterWindow(t *testing.T) {
 		t.Fatal(n, err)
 	}
 }
+
+func TestFetchRejectsTransactionalLease(t *testing.T) {
+	db := testdb.Postgres(t, cache.Migrations())
+	tx, err := db.Begin(t.Context())
+	check(t, err)
+	defer tx.Rollback(t.Context())
+	_, err = (cache.Postgres{DB: tx}).Fetch(t.Context(), "key", cache.FetchOptions{}, func(context.Context) ([]byte, error) {
+		t.Fatal("loader ran while transaction held the lease")
+		return nil, nil
+	})
+	if err == nil {
+		t.Fatal("accepted a transaction for refresh")
+	}
+}
