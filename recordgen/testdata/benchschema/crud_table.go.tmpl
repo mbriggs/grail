@@ -1,0 +1,14 @@
+{
+ if _,err:=tx.Exec(ctx,@ddl@);err!=nil{t.Fatal(err)}
+ items:=@table@
+ item,err:=items.Create(ctx,tx,items.Name.Set("Tea"))
+ if err!=nil||item.ID!=1||item.Name!="Tea"{t.Fatal(item,err)}
+ item,err=items.Update(ctx,tx,item.ID,items.Name.Set("Coffee"))
+ if err!=nil||item.Name!="Coffee"{t.Fatal(item,err)}
+ rows,err:=items.Where(items.ID.Eq(item.ID)).Order(items.Name.Asc()).Limit(1).All(ctx,tx)
+ if err!=nil||len(rows)!=1||rows[0].Name!="Coffee"{t.Fatal(rows,err)}
+ found,err:=items.Find(ctx,tx,item.ID)
+ if err!=nil||found.Name!="Coffee"{t.Fatal(found,err)}
+ if _,err:=items.Destroy(ctx,tx,item.ID);err!=nil{t.Fatal(err)}
+ if _,err:=items.Find(ctx,tx,item.ID);!errors.Is(err,pgx.ErrNoRows){t.Fatal(err)}
+}

@@ -3,6 +3,7 @@
 package main
 
 import (
+	"flag"
 	"fmt"
 	"os"
 
@@ -15,10 +16,19 @@ func column(name, typ string) schema.Column {
 }
 
 func main() {
+	count := flag.Int("tables", 100, "number of generated tables (1 to 128)")
+	associations := flag.Bool("associations", true, "generate foreign-key associations")
+	probe := flag.Bool("query-core", false, "probe shared read-only query compilation without persistence")
+	crud := flag.Bool("crud-core", false, "probe direct scans and writes on temporary PostgreSQL tables")
+	flag.Parse()
+	if *crud && *probe || *count < 1 || *count > 128 || flag.NArg() != 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
 	// Seven independently varying slots give each row a different layout.
 	// Every other table references its predecessor, so a larger schema
 	// adds associations without increasing the degree of any one table.
-	tables := make([]schema.Table, 100)
+	tables := make([]schema.Table, *count)
 	for i := range tables {
 		t := &tables[i]
 		t.Schema = "public"
@@ -40,9 +50,14 @@ func main() {
 			}}
 		}
 	}
-	src, err := recordgen.Source("main", tables)
+	src, err := recordgen.PostgreSQL.Generate("main", tables, recordgen.Options{SkipAssociations: !*associations})
 	if err != nil {
 		panic(err)
+	}
+	if *probe {
+		src = queryCore(tables)
+	} else if *crud {
+		src = crudCore(tables)
 	}
 	if _, err := os.Stdout.Write(src); err != nil {
 		panic(err)
