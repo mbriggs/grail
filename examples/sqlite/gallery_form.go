@@ -9,7 +9,6 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/params"
 	record "github.com/mbriggs/grail/record/core"
-	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -94,7 +93,7 @@ func (g Gallery) submit(w http.ResponseWriter, r *http.Request, id int64) error 
 	switch {
 	case err == nil:
 		return web.Redirect(w, r, "/products/"+strconv.FormatInt(id, 10)+"/gallery", 0)
-	case report.IsOnly(err, record.ErrStale):
+	case errors.Is(err, record.ErrStale):
 		http.Error(w, "The product or a photo changed. Reload before editing.", 409)
 	case errors.Is(err, errGallery):
 		http.Error(w, "Invalid gallery content.", 422)

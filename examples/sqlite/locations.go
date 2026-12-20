@@ -17,7 +17,7 @@ import (
 	"github.com/mbriggs/grail/params"
 	record "github.com/mbriggs/grail/record/core"
 	"github.com/mbriggs/grail/record/sqlite"
-	"github.com/mbriggs/grail/report"
+
 	"github.com/mbriggs/grail/web"
 )
 
@@ -41,7 +41,6 @@ type locationPage struct {
 }
 
 type locationRow struct {
-	submitted                            int
 	Scope, Region, Code, Original, Aisle string
 	Existing                             bool
 	ID                                   int64
@@ -117,10 +116,10 @@ func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 			}
 			http.Redirect(w, r, r.URL.Path, 303)
 			return
-		case report.IsOnly(err, record.ErrStale):
+		case errors.Is(err, record.ErrStale):
 			http.Error(w, "Stock, locations or packs changed. Reload before editing.", 409)
 			return
-		case report.Single(err) && errors.As(err, &issues):
+		case errors.As(err, &issues):
 			if format == web.JSON {
 				w.Header().Set("Content-Type", web.JSON)
 				w.WriteHeader(422)
@@ -179,32 +178,6 @@ func (page *locationPage) load(ctx context.Context, db sqlite.DB, id int64) (inv
 	return p, nil
 }
 
-// HTML follows the loaded rows. A JSON client still has the submitted
-// collections, including blank additions and rows marked for removal.
-func (page *locationPage) validationErrors() model.Errors[inventory.Product] {
-	var issues model.Errors[inventory.Product]
-	issues.Import("", page.Form.Issues...)
-	for i := range page.Rows {
-		row := &page.Rows[i]
-		if len(row.Form.Issues) > 0 {
-			issues.Import(fmt.Sprintf("placements[%d]", row.submitted), row.Form.Issues...)
-		}
-	}
-	for i := range page.Packs {
-		pack := &page.Packs[i]
-		if len(pack.Form.Issues) > 0 {
-			issues.Import(fmt.Sprintf("packs[%d]", pack.submitted), pack.Form.Issues...)
-		}
-		for j := range pack.Barcodes {
-			b := &pack.Barcodes[j]
-			if len(b.Form.Issues) > 0 {
-				issues.Import(fmt.Sprintf("packs[%d].barcodes[%d]", pack.submitted, b.submitted), b.Form.Issues...)
-			}
-		}
-	}
-	return issues
-}
-
 func (page *locationPage) bind(product inventory.Product, r *http.Request) error {
 	page.Form = web.Bind(stockFields, "/products", product.ID, r)
 	var values url.Values
@@ -216,97 +189,48 @@ func (page *locationPage) bind(product inventory.Product, r *http.Request) error
 	if page.count < 0 || page.count > 2147483647 {
 		issues.Add(inventory.Products.InventoryCount, "Enter a stock count from 0 to 2147483647.")
 	}
-	valid := page.Form.Valid(issues)
+	page.Form.AddErrors(issues)
 	if values != nil {
 		version, err := params.Scalar[int64](values["product[lock_version]"])
 		if err != nil || version != page.Version {
 			return record.ErrStale
 		}
 	}
-	submitted, err := page.placements(values)
+	spec := params.Indexed{IssueName: "placements", Limit: len(page.Rows), Fields: []string{"original", "aisle", "id", "_destroy"}}
+	rows, err := spec.Parse("product[placements_attributes]", values)
 	if err != nil {
-		return err
+		return record.ErrStale
 	}
-	for i := range page.Rows {
+	slots, err := params.MatchIndexed(rows, "original", page.Rows, func(row locationRow) string { return row.Original })
+	if err != nil {
+		return record.ErrStale
+	}
+	var all model.Errors[inventory.Product]
+	all.Import("", page.Form.Issues...)
+	for i, slot := range slots {
 		row := &page.Rows[i]
-		if !row.bind(submitted) {
-			valid = false
+		if slot != nil && !row.matches(slot.Values) {
+			return record.ErrStale
+		}
+		if !row.bind(slot.Scoped(row.Scope)) {
+			all.Import(slot.IssuePath(), row.Form.Issues...)
 		}
 	}
-	packsOK, err := page.bindPacks(product, values)
-	if err != nil {
+	if err := page.bindPacks(product, values, &all); err != nil {
 		return err
 	}
-	if !valid || !packsOK {
-		return page.validationErrors()
-	}
-	return nil
+	return all.Err()
 }
 
-// An index groups controls. It never selects a warehouse or sizes a slice.
-// Match the original slot against the current catalog, then re-key its
-// controls for redisplay in the current warehouse order.
-func (page *locationPage) placements(values url.Values) (url.Values, error) {
-	if values == nil {
-		return nil, nil
+func (row locationRow) matches(fields url.Values) bool {
+	if !row.Existing {
+		return !fields.Has("id") && !fields.Has("_destroy")
 	}
-	scopes := map[string]int{}
-	groups := scopeSet{}
-	for key := range values {
-		tail, ok := strings.CutPrefix(key, "product[placements_attributes]")
-		if !ok {
-			continue
-		}
-		_, field, err := groups.add(key, tail, len(page.Rows))
-		if err != nil {
-			return nil, err
-		}
-		switch field {
-		case "[original]", "[aisle]", "[id]", "[_destroy]":
-		default:
-			return nil, record.ErrStale
-		}
-	}
-	ordered := groups.ordered()
-	for i, scope := range ordered {
-		original, err := params.Scalar[string](values[scope+"[original]"])
-		if _, duplicate := scopes[original]; err != nil || duplicate {
-			return nil, record.ErrStale
-		}
-		scopes[original] = i
-	}
-	submitted := make(url.Values, len(scopes)*2)
-	for i := range page.Rows {
-		row := &page.Rows[i]
-		position, ok := scopes[row.Original]
-		if !ok {
-			continue
-		}
-		delete(scopes, row.Original)
-		row.submitted = position
-		scope := ordered[row.submitted]
-		if !row.Existing && (values.Has(scope+"[id]") || values.Has(scope+"[_destroy]")) {
-			return nil, record.ErrStale
-		}
-		submitted[row.Scope+"[aisle]"] = values[scope+"[aisle]"]
-		if row.Existing {
-			id, err := params.Scalar[int64](values[scope+"[id]"])
-			if err != nil || id != row.ID {
-				return nil, record.ErrStale
-			}
-			submitted[row.Scope+"[_destroy]"] = values[scope+"[_destroy]"]
-		}
-	}
-	if len(scopes) != 0 {
-		return nil, record.ErrStale
-	}
-	return submitted, nil
+	id, err := params.Scalar[int64](fields["id"])
+	return err == nil && id == row.ID
 }
 
 func (row *locationRow) bind(values url.Values) bool {
-	if !values.Has(row.Scope + "[aisle]") {
-		values = nil
-	}
 	row.Added = values != nil && !row.Existing
 	row.Form = web.NewForm[inventory.Placement](row.Scope, "", 0, values)
 	aisle := strings.TrimSpace(web.Text(&row.Form, inventory.Placements.Aisle, "Aisle", row.Aisle))

@@ -4,10 +4,11 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
-	"slices"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -25,8 +26,9 @@ func BenchmarkPackBinding(b *testing.B) {
 			b.ReportAllocs()
 			for b.Loop() {
 				var p locationPage
-				if ok, err := p.bindPacks(inventory.Product{}, v); err != nil || !ok || len(p.Packs) != n || len(p.Packs[n-1].Barcodes) != maxBarcodes {
-					b.Fatalf("bind %d packs: valid %v, err %v", n, ok, err)
+				var issues model.Errors[inventory.Product]
+				if err := p.bindPacks(inventory.Product{}, v, &issues); err != nil || issues.Len() != 0 || len(p.Packs) != n || len(p.Packs[n-1].Barcodes) != maxBarcodes {
+					b.Fatalf("bind %d packs: issues %v, err %v", n, issues, err)
 				}
 			}
 		})
@@ -47,7 +49,7 @@ func FuzzPackScopes(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, tail string) {
 		m := grammar.FindStringSubmatch(tail)
-		groups, err := packScopes(url.Values{packScope + tail: {"x"}})
+		groups, err := packForms.Rows.Parse(packScope, url.Values{packScope + tail: {"x"}})
 		if (err == nil) != (m != nil) {
 			t.Fatalf("tail %q match %v, err %v", tail, m, err)
 		}
@@ -55,15 +57,15 @@ func FuzzPackScopes(f *testing.F) {
 			return
 		}
 		parent := packScope + m[1]
-		children, ok := groups[parent]
-		if !ok || len(groups) != 1 {
+		if len(groups) != 1 || groups[0].Scope != parent {
 			t.Fatalf("wrong parent %v", groups)
 		}
+		children := groups[0].Children["barcodes_attributes"]
 		if m[2] == "" {
 			if len(children) != 0 {
 				t.Fatalf("extra children %v", children)
 			}
-		} else if _, ok := children[parent+m[2]]; !ok || len(children) != 1 {
+		} else if len(children) != 1 || children[0].Scope != parent+m[2] {
 			t.Fatalf("wrong children %v", children)
 		}
 	})
@@ -77,14 +79,17 @@ func TestPackScopes(t *testing.T) {
 			v.Set(barcodeInput(i, j, "code"), "")
 		}
 	}
-	groups, err := packScopes(v)
-	if err != nil || !slices.Equal(groups.ordered(), []string{packScope + "[2]", packScope + "[10]"}) {
+	groups, err := packForms.Rows.Parse(packScope, v)
+
+	ordered := func(rows []params.IndexedRow, prefix string) bool {
+		return len(rows) == 2 && rows[0].Scope == prefix+"[2]" && rows[1].Scope == prefix+"[10]"
+	}
+	if err != nil || !ordered(groups, packScope) {
 		t.Fatalf("groups %v, err %v", groups, err)
 	}
-	for parent, codes := range groups {
-		prefix := parent + "[barcodes_attributes]"
-		if !slices.Equal(codes.ordered(), []string{prefix + "[2]", prefix + "[10]"}) {
-			t.Fatalf("codes %v", codes)
+	for _, parent := range groups {
+		if !ordered(parent.Children["barcodes_attributes"], parent.Scope+"[barcodes_attributes]") {
+			t.Fatalf("codes %v", parent.Children)
 		}
 	}
 }
@@ -95,7 +100,7 @@ func TestDiscardedPackLimit(t *testing.T) {
 		v.Set(barcodeInput(2, j, "code"), "")
 	}
 	var page locationPage
-	if _, err := page.bindPacks(inventory.Product{}, v); !errors.Is(err, record.ErrStale) {
+	if err := page.bindPacks(inventory.Product{}, v, new(model.Errors[inventory.Product])); !errors.Is(err, record.ErrStale) {
 		t.Fatalf("discarded pack bypassed submitted barcode limit: %v", err)
 	}
 }

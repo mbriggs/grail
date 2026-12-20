@@ -52,6 +52,22 @@ Load its New and Edit pages with the controller's other views. Use
 `Invalid` to render a rejected submission and `AfterWrite` to return
 the redirect or propagate a write error.
 
+## Nested collections
+
+The [pack editor](../examples/sqlite/packs.go) declares permitted controls
+and a row limit for each collection with `params.Indexed`. Parse the
+request body once. Reject conflicting file fields before binding text.
+An index groups fields and determines the order of submitted errors.
+Only an ID matched against the parent's authorized rows identifies a record.
+
+Use `web.ChildForms.Bind` with the complete collection loaded in the write
+transaction. The binder keeps existing rows in display order, rejects
+unknown or repeated IDs and preserves omitted fields. Blank additions and
+deletions count toward submission limits. Bind descendants with `Nested`
+even when removing their parent so that ownership checks still run.
+The application validates domain values and saves changes in the same
+transaction.
+
 ## Scalar form fields
 
 `Bind` creates a typed form from a permitted selection. Pass nil for

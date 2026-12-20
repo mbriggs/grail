@@ -68,6 +68,7 @@ type Form[T any] struct {
 	key        func(model.Attribute[T]) (string, bool)
 	input      model.Errors[T]
 	validation model.Errors[T]
+	partial    bool
 	denied     bool
 	submitted  url.Values
 	alternate  map[string]bool
@@ -154,7 +155,7 @@ func Checkbox[T any](f *Form[T], col model.TypedField[T, bool], label string, in
 		return false
 	}
 	field.Checked = initial
-	if f.submitted != nil {
+	if f.submitted != nil && (!f.partial || f.submitted.Has(field.Name)) {
 		var err error
 		field.Checked, err = params.Checkbox(f.submitted[field.Name])
 		if err != nil {
@@ -171,7 +172,7 @@ func bindField[T any, V string | int32 | int64 | time.Time](f *Form[T], col mode
 		return zero
 	}
 	value := initial
-	if f.submitted != nil {
+	if f.submitted != nil && (!f.partial || f.submitted.Has(field.Name)) {
 		raw := f.submitted[field.Name]
 		if len(raw) == 0 {
 			raw = []string{""}

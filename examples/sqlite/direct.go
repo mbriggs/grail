@@ -306,9 +306,9 @@ func (e photoEditor) save(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/products/"+strconv.FormatInt(id, 10)+"/photo", http.StatusSeeOther)
 	case err == nil:
 		http.Redirect(w, r, "/photos/"+link, http.StatusSeeOther)
-	case report.IsOnly(err, record.ErrStale):
+	case errors.Is(err, record.ErrStale):
 		w.WriteHeader(409)
-	case report.IsOnly(err, fs.ErrNotExist):
+	case errors.Is(err, fs.ErrNotExist):
 		w.WriteHeader(422)
 	default:
 		web.Failure(w, r, err)
@@ -322,4 +322,32 @@ func (p Photos) newEditor(secret []byte, authorize func(*http.Request, int64) st
 	}
 	edits, err := signed.New[photoEdit](purpose, secret)
 	return photoEditor{Photos: p, uploads: uploads, edits: edits, authorize: authorize}, err
+}
+
+func childID(raw []string) (int64, error) {
+	if len(raw) == 0 || len(raw) == 1 && raw[0] == "" {
+		return 0, nil
+	}
+	id, err := params.Scalar[int64](raw)
+	if err != nil || id < 1 {
+		return 0, record.ErrStale
+	}
+	return id, nil
+}
+
+func destroyValue(raw []string) (bool, error) {
+	if len(raw) == 0 {
+		return false, nil
+	}
+	var remove bool
+	var err error
+	if len(raw) == 1 {
+		remove, err = params.Scalar[bool](raw)
+	} else {
+		remove, err = params.Checkbox(raw)
+	}
+	if err != nil {
+		return false, record.ErrStale
+	}
+	return remove, nil
 }
