@@ -1156,6 +1156,9 @@ github.com/mbriggs/grail/examples/guides/web.TestPackageDirectory
 github.com/mbriggs/grail/examples/guides/web.TestAuthorReload
 github.com/mbriggs/grail/internal/naming.TestAcronymBoundaries
 github.com/mbriggs/grail/internal/jobrun.TestQueuePrecedence
+github.com/mbriggs/grail/internal/sourcefile.TestPublish
+github.com/mbriggs/grail/internal/sourcefile.TestChangedParent
+github.com/mbriggs/grail/internal/sourcefile.TestInterruptedPublish
 github.com/mbriggs/grail/internal/sqlitefile.TestLiteralDatabasePath
 github.com/mbriggs/grail/internal/sqlrow.TestTimestampOffset
 github.com/mbriggs/grail/internal/requestid.TestNestedRequests

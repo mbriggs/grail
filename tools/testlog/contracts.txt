@@ -58,6 +58,7 @@ internal/naming
 internal/querydescribe sqlite=TestDescribeWithoutExecuting
 internal/requestid
 internal/sim model=TestReplayAndShrink
+internal/sourcefile fault=TestInterruptedPublish
 internal/sqlitefile
 internal/sqlitejob sqlite=TestBusyAcknowledgement fault=TestLostFailure formal=Lease
 internal/sqlrow

@@ -1,6 +1,6 @@
 # Verification matrix
 
-All 102 packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.
+All 103 packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.
 
 See [verification commands](CORRECTNESS.md) and the [evidence and limitations](docs/archive/COVERAGE-HISTORY.md). Refresh with `GRAIL_UPDATE_MATRIX=1 go test ./tools/testlog -run '^TestVerificationContracts$' -count=1`.
 
@@ -98,6 +98,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `internal/querydescribe` | 1 | 0 | — | ✓ | — | — | — | 0 | — | — | — | 0 |
 | `internal/requestid` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `internal/sim` | 1 | 0 | — | — | — | — | — | 0 | — | ✓ | — | 0 |
+| `internal/sourcefile` | 3 | 0 | — | — | ✓ | — | — | 0 | — | — | — | 0 |
 | `internal/sqlitefile` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `internal/sqlitejob` | 9 | 0 | — | ✓ | ✓ | — | — | 0 | — | — | ✓ | 0 |
 | `internal/sqlrow` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
