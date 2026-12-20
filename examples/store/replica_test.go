@@ -50,9 +50,11 @@ func stockroomPair(t *testing.T, ctx context.Context) (*pgx.Conn, *pgx.Conn) {
 			if _, err := os.Stat(filepath.Join(dir, "postmaster.pid")); err == nil {
 				shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 				defer cancel()
-				if out, err := exec.CommandContext(shutdown, "pg_ctl", "-D", dir, "-m", "immediate", "-w", "stop").CombinedOutput(); err != nil {
+				stop := exec.CommandContext(shutdown, "pg_ctl", "-D", ".", "-m", "immediate", "-w", "stop")
+				stop.Dir = dir
+				if out, stopErr := stop.CombinedOutput(); stopErr != nil {
 					retain = true
-					t.Errorf("stop %s: %v %s", dir, err, out)
+					t.Errorf("stop %s: %v %s", dir, stopErr, out)
 				}
 			}
 			if t.Failed() {

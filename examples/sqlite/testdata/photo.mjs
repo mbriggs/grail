@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
+import {readFileSync} from "node:fs"
 import {createRequire} from "node:module"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
+const editor = new URL("/products/1/photo", process.env.GRAIL_SHOP_URL).href
+const photo = readFileSync(0)
 const browser = await chromium.launch({channel: process.env.GRAIL_BROWSER_CHANNEL || "chrome"})
 try {
   const page = await browser.newPage()
@@ -15,11 +18,11 @@ try {
     console.error(dialog.message())
     await dialog.dismiss()
   })
-  await page.goto(process.argv[2] + "/products/1/photo")
+  await page.goto(editor)
   await page.getByLabel("Name").fill("Green tea")
   await page.getByLabel("Caption").fill("Green <tea> & cake")
   await page.getByLabel("Photo").setInputFiles({
-    name: "tea.png", mimeType: "image/png", buffer: Buffer.from(process.argv[3], "base64")
+    name: "tea.png", mimeType: "image/png", buffer: photo
   })
   await page.getByRole("button", {name: "Save"}).click()
   await page.waitForURL("**/photos/*")
@@ -28,7 +31,7 @@ try {
   assert.ok(new URLSearchParams(events[2][2]).get("photo"))
   assert.equal(await page.locator("img").evaluate(img => img.naturalWidth), 256)
   const preview = page.url()
-  await page.goto(process.argv[2] + "/products/1/photo")
+  await page.goto(editor)
   const caption = page.locator("figcaption")
   assert.equal(await caption.innerText(), "Green <tea> & cake")
   assert.equal(await page.locator("figure img").getAttribute("alt"), "tea.png")
