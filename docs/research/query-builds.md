@@ -107,6 +107,44 @@ current version with this command.
 GOMAXPROCS=2 go test -run '^$' -bench '^BenchmarkRecordForm$' -benchtime=400ms -count=4 -benchmem ./web
 ```
 
+### Five edits after caching form keys
+
+At `ef475713`, both database tests passed every timed edit. These runs
+used Go 1.27.5 on an Apple M5 Pro with two Go workers and the usual Go
+flags. Two Linux soak tests shared up to five CPUs on this host. A
+separate records package stayed cached while the test changed a bound
+ID, rebuilt the caller and checked all 40 tables.
+
+```sh
+GOMAXPROCS=2 bin/bench-edit --compact --layout split --tables 40 --runs 5 --check
+GOMAXPROCS=2 bin/bench-edit --compact --layout split --tables 40 --runs 5 --check --sqlite
+```
+
+| Database test | Warm-up | Warm edits in seconds | Median | Peak warm RSS |
+| --- | ---: | --- | ---: | ---: |
+| PostgreSQL | 9.770 s | 1.664, 1.584, 1.589, 1.597, 1.595 | 1.595 s | 437.9 MB |
+| SQLite | 8.855 s | 1.368, 1.371, 1.341, 1.389, 1.406 | 1.371 s | 406.0 MB |
+
+The [request benchmark](#a-request-in-a-forty-resource-shop) links all
+40 controllers. Both first edits missed two seconds. Every later edit
+finished in under 1.64 seconds. Both peaks still exceeded 500 MB.
+
+| Request test | Warm edits in seconds | Median | Peak warm RSS |
+| --- | --- | ---: | ---: |
+| SQLite | 3.247, 1.639, 1.523, 1.618, 1.532 | 1.618 s | 867.5 MB |
+| PostgreSQL | 3.145, 1.500, 1.498, 1.476, 1.569 | 1.500 s | 854.8 MB |
+
+In a separate SQLite run a `go test -toolexec` wrapper measured each
+tool with `wait4`. The linker peaked at 867.9 MB. Compiling the product
+controller peaked at 131.6 MB and its input at 82.1 MB. The archives
+listed by `go list -deps -export -test ./web` included 220 MB for the
+40 controllers, 198 MB for records and 91 MB for inputs. Archive sizes
+on disk do not measure how many pages the linker reads.
+
+On this revision `GOMAXPROCS=2 GRAIL_BENCH_RUNS=3 bin/bench-compile chat`
+took 2.838, 2.806 and 2.694 seconds and peaked at 961.8 MB. Compiling
+the whole Campfire chat package produced 137,800 symbols in 65.5 MB.
+
 ### Diagnosing the shop rebuild
 
 A diagnostic SQLite edit with Go's action graph enabled attributed
