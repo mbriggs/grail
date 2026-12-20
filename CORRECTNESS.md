@@ -294,6 +294,11 @@ the receipt and acknowledgement. The parent kills it at that point and
 checks redelivery and the final receipt count. The tests advance abandoned
 lease deadlines explicitly. They do not simulate a database power loss.
 
+[Disk upload recovery](storage/crash_test.go) kills a publisher after its
+first write. The parent verifies the incomplete bytes exist only in a
+staging file, retries publication under the same key and checks that the
+sweeper removes the abandoned file only once it reaches the cutoff.
+
 Run `bin/verify-upgrade ../previous` with a clean checkout of
 `42190d22ec60ffbf2933fad32e89fe8b04b11fcf` at that path. The two
 binaries share SQLite files and a disposable PostgreSQL cluster during the handover. Each version reads

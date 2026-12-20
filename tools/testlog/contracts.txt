@@ -92,7 +92,7 @@ richtext fuzz
 schema pg=TestInspect sqlite=schema/sqlite.TestInspectManagedSavepoint fault=TestInspectCancellation
 schema/sqlite sqlite=TestInspectManagedSavepoint fuzz
 signed fuzz
-storage fuzz
+storage fuzz crash=TestDiskUploadCrash fault=TestDiskPublication
 storage/internal/dimensions
 storage/media binary=TestVideoTools
 examples/campfire/internal/webp
