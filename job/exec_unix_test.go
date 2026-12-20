@@ -15,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 )
 
@@ -26,12 +27,15 @@ func TestExecHelper(t *testing.T) {
 	if dir == "" {
 		return
 	}
+	root, err := os.OpenRoot(dir)
+	check(t, err)
+	defer testcases.Close(t, root)
 	db, err := pgxpool.New(t.Context(), os.Getenv("GRAIL_EXEC_DB"))
 	check(t, err)
 	defer db.Close()
 	mode := os.Getenv("GRAIL_EXEC_MODE")
 	marker := func(name string) {
-		if err := os.WriteFile(filepath.Join(dir, name), nil, 0600); err != nil {
+		if err := root.WriteFile(name, nil, 0600); err != nil {
 			panic(err)
 		}
 	}
@@ -73,7 +77,7 @@ func TestExecHelper(t *testing.T) {
 				time.Sleep(15 * time.Second)
 			default:
 				for {
-					if _, err := os.Stat(filepath.Join(dir, "release")); err == nil {
+					if _, err := root.Stat("release"); err == nil {
 						break
 					}
 					select {
@@ -96,13 +100,15 @@ func TestExecHelper(t *testing.T) {
 			<-ctx.Done()
 		}
 		if mode == "boot" || mode == "early" {
-			f, err := os.OpenFile(filepath.Join(dir, "first"), os.O_EXCL|os.O_CREATE|os.O_WRONLY, 0600)
+			f, err := root.OpenFile("first", os.O_EXCL|os.O_CREATE|os.O_WRONLY, 0600)
 			if err == nil {
-				f.Close()
+				testcases.Close(t, f)
 				if mode == "early" {
 					os.Exit(23)
 				}
 				time.Sleep(15 * time.Second)
+			} else if !errors.Is(err, os.ErrExist) {
+				return err
 			}
 		}
 		return nil
@@ -127,8 +133,8 @@ func TestExecHelper(t *testing.T) {
 type execFixture struct {
 	t   *testing.T
 	db  *pgxpool.Pool
-	dir string
 	cmd *exec.Cmd
+	dir string
 }
 
 func startExec(t *testing.T, mode string) *execFixture {
@@ -138,6 +144,7 @@ func startExec(t *testing.T, mode string) *execFixture {
 	dir := t.TempDir()
 	exe, err := os.Executable()
 	check(t, err)
+	// #nosec G204 -- Run this test binary's supervisor fixture.
 	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestExecHelper$", "-test.timeout=40s")
 	// Model a terminal foreground group without signaling the test runner.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -148,7 +155,7 @@ func startExec(t *testing.T, mode string) *execFixture {
 	cmd.Env = append(os.Environ(), "GRAIL_EXEC_FIXTURE="+dir, "GRAIL_EXEC_MODE="+mode, "GRAIL_EXEC_DB="+db.Config().ConnString(), "GORACE=atexit_sleep_ms=0")
 	// Each parallel fixture has its own log. Inheriting the test process's
 	// output interleaves child panics with unrelated test results.
-	log, err := os.Create(filepath.Join(dir, "supervisor.log"))
+	log, err := os.CreateTemp(dir, "supervisor-*.log")
 	check(t, err)
 	cmd.Stdout, cmd.Stderr = log, log
 	t.Cleanup(func() {
@@ -158,14 +165,17 @@ func startExec(t *testing.T, mode string) *execFixture {
 			t.Logf("supervisor and worker output:\n%s", data)
 		}
 	})
-	defer log.Close()
+	defer testcases.Close(t, log)
 	check(t, cmd.Start())
-	f := &execFixture{t, db, dir, cmd}
+	f := &execFixture{t: t, db: db, dir: dir, cmd: cmd}
 	t.Cleanup(func() {
 		if cmd.ProcessState == nil {
-			os.WriteFile(filepath.Join(dir, "release"), nil, 0600)
-			cmd.Process.Kill()
-			cmd.Wait()
+			if err := os.WriteFile(filepath.Join(dir, "release"), nil, 0600); err != nil {
+				t.Error(err)
+			}
+			if err := testcases.KillAndWait(cmd); err != nil {
+				t.Error(err)
+			}
 		}
 	})
 	return f
@@ -192,12 +202,16 @@ func (f *execFixture) wait(name string) {
 func (f *execFixture) signal(sig os.Signal) { f.t.Helper(); check(f.t, f.cmd.Process.Signal(sig)) }
 func (f *execFixture) finish(killed bool) {
 	f.t.Helper()
-	timeout := time.AfterFunc(8*time.Second, func() { f.cmd.Process.Kill() })
-	defer timeout.Stop()
+	expired := make(chan error, 1)
+	timeout := time.AfterFunc(8*time.Second, func() { expired <- killWorker(f.cmd.Process) })
 	err := f.cmd.Wait()
+	if !timeout.Stop() {
+		f.t.Fatalf("supervisor did not exit within 8s: kill %v, wait %v", <-expired, err)
+	}
 	if killed {
-		if err == nil {
-			f.t.Fatal("expected supervisor termination")
+		var exit *exec.ExitError
+		if !errors.As(err, &exit) || exit.Sys().(syscall.WaitStatus).Signal() != syscall.SIGKILL {
+			f.t.Fatalf("expected SIGKILL, got %v", err)
 		}
 	} else {
 		check(f.t, err)

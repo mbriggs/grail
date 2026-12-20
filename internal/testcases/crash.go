@@ -53,21 +53,27 @@ func KillChild(ctx context.Context, test string, env ...string) error {
 		output.WriteString(scanner.Text())
 		output.WriteByte('\n')
 	}
-	killErr := cmd.Process.Kill()
-	waitErr := cmd.Wait()
+	stopErr := KillAndWait(cmd)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	if !reached {
 		detail := fmt.Errorf("%s exited before checkpoint\n%s%s", test, output.String(), diagnostics.String())
-		return errors.Join(detail, scanner.Err(), waitErr)
+		return errors.Join(detail, scanner.Err(), stopErr)
 	}
+	return stopErr
+}
+
+// KillAndWait reaps a started process and requires abnormal termination.
+func KillAndWait(cmd *exec.Cmd) error {
+	killErr := cmd.Process.Kill()
+	waitErr := cmd.Wait()
 	if killErr != nil {
-		return killErr
+		return errors.Join(killErr, waitErr)
 	}
 	var exit *exec.ExitError
 	if !errors.As(waitErr, &exit) || runtime.GOOS != "windows" && exit.Exited() {
-		return errors.Join(fmt.Errorf("%s was not killed", test), waitErr)
+		return errors.Join(errors.New("child was not killed"), waitErr)
 	}
 	return nil
 }

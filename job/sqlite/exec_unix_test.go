@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/migrate"
 )
@@ -40,7 +41,7 @@ func execDB(t *testing.T, path string) *sql.DB {
 	db, err := sql.Open("sqlite", path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_txlock=immediate")
 	mustOK(t, err)
 	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { db.Close() })
+	t.Cleanup(func() { testcases.Close(t, db) })
 	return db
 }
 
@@ -101,6 +102,7 @@ func runSQLiteExec(t *testing.T, mode string) {
 	mustOK(t, err)
 	exe, err := os.Executable()
 	mustOK(t, err)
+	// #nosec G204 -- Run this test binary's supervisor fixture.
 	cmd := exec.CommandContext(ctx, exe, "-test.run=^TestSQLiteExecHelper$", "-test.timeout=40s")
 	if cover := flag.Lookup("test.gocoverdir"); cover != nil && cover.Value.String() != "" {
 		cmd.Args = append(cmd.Args, "-test.gocoverdir="+cover.Value.String())
@@ -109,15 +111,16 @@ func runSQLiteExec(t *testing.T, mode string) {
 	if mode == "crash" {
 		cmd.Env = append(cmd.Env, "GRAIL_SQLITE_EXEC_CRASH=true")
 	}
-	log, err := os.Create(filepath.Join(dir, "supervisor.log"))
+	log, err := os.CreateTemp(dir, "supervisor-*.log")
 	mustOK(t, err)
-	defer log.Close()
+	defer testcases.Close(t, log)
 	cmd.Stdout, cmd.Stderr = log, log
 	mustOK(t, cmd.Start())
 	defer func() {
 		if cmd.ProcessState == nil {
-			cmd.Process.Kill()
-			cmd.Wait()
+			if stopErr := testcases.KillAndWait(cmd); stopErr != nil {
+				t.Error(stopErr)
+			}
 		}
 		if t.Failed() {
 			data, _ := os.ReadFile(log.Name())
@@ -180,10 +183,7 @@ func runSQLiteExec(t *testing.T, mode string) {
 		return false
 	})
 	if mode == "orphan" {
-		mustOK(t, cmd.Process.Kill())
-		if cmd.Wait() == nil {
-			t.Fatal("parent survived SIGKILL")
-		}
+		mustOK(t, testcases.KillAndWait(cmd))
 	} else {
 		mustOK(t, cmd.Process.Signal(syscall.SIGTERM))
 		mustOK(t, cmd.Wait())
@@ -214,7 +214,7 @@ func TestSQLiteExecStartup(t *testing.T) {
 	p := Dispatcher{}.Process("dispatch")
 	db, err := sql.Open("sqlite", ":memory:")
 	mustOK(t, err)
-	defer db.Close()
+	defer testcases.Close(t, db)
 	if runSQLiteErr := s.RunSQLite(ctx, db, p); runSQLiteErr == nil || !strings.Contains(runSQLiteErr.Error(), "file-backed") {
 		t.Fatal(runSQLiteErr)
 	}

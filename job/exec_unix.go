@@ -40,7 +40,8 @@ func (s ExecSupervisor) runExec(ctx context.Context, db processStore, children [
 	if marker, ok := os.LookupEnv(childEnv); ok {
 		return s.runChild(ctx, db, children, marker)
 	}
-	quit, release := signal.NotifyContext(context.Background(), syscall.SIGQUIT)
+	// Ordinary cancellation drains workers. Only QUIT may bypass the drain.
+	quit, release := signal.NotifyContext(context.WithoutCancel(ctx), syscall.SIGQUIT)
 	defer release()
 	stopOnQuit := context.AfterFunc(quit, stop)
 	defer stopOnQuit()
@@ -90,7 +91,7 @@ func (s ExecSupervisor) runChild(ctx context.Context, db processStore, children 
 
 // The parent keeps the write end of the control pipe. Even SIGKILL closes
 // that end, initiating a normal drain in the orphaned worker.
-func (s ExecSupervisor) child(ctx context.Context, db processStore, p Process, group string) error {
+func (s ExecSupervisor) child(ctx context.Context, db processStore, p Process, group string) (result error) {
 	// ExtraFiles are numbered from 3. Validate inherited descriptors
 	// before changing their flags or writing readiness.
 	for _, fd := range []int{3, 4} {
@@ -105,8 +106,8 @@ func (s ExecSupervisor) child(ctx context.Context, db processStore, p Process, g
 	}
 	control := os.NewFile(3, "parent")
 	ready := os.NewFile(4, "ready")
-	defer control.Close()
-	defer ready.Close()
+	defer closePipe(control, &result)
+	defer closePipe(ready, &result)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// Wait for permission to start polling. If shutdown begins during a
@@ -117,7 +118,8 @@ func (s ExecSupervisor) child(ctx context.Context, db processStore, p Process, g
 		var b [1]byte
 		if _, err := io.ReadFull(control, b[:]); err == nil && b[0] == 1 {
 			close(accepted)
-			control.Read(b[:])
+			// A byte, EOF and a broken pipe all request the same drain.
+			_, _ = control.Read(b[:])
 		}
 	}()
 	host, err := os.Hostname()
@@ -132,7 +134,9 @@ func (s ExecSupervisor) child(ctx context.Context, db processStore, p Process, g
 		if _, err := ready.Write([]byte{1}); err != nil {
 			cancel()
 		}
-		ready.Close()
+		if closeErr := ready.Close(); closeErr != nil {
+			cancel()
+		}
 		select {
 		case <-accepted:
 		case <-ctx.Done():
@@ -167,20 +171,30 @@ func (s ExecSupervisor) watch(ctx context.Context, quit <-chan struct{}, db proc
 	}
 }
 
-func (s ExecSupervisor) launch(ctx context.Context, quit <-chan struct{}, path, group, name string) (int, error) {
+// Some ends must close early to signal the peer. Still close every descriptor
+// on setup failures and propagate errors other than a second close.
+func closePipe(f *os.File, result *error) {
+	if err := f.Close(); err != nil && !errors.Is(err, os.ErrClosed) {
+		*result = errors.Join(*result, err)
+	}
+}
+
+func (s ExecSupervisor) launch(ctx context.Context, quit <-chan struct{}, path, group, name string) (pid int, result error) {
 	control, writer, err := os.Pipe()
 	if err != nil {
 		return 0, err
 	}
-	defer control.Close()
-	defer writer.Close()
+	defer closePipe(control, &result)
+	defer closePipe(writer, &result)
 	reader, ready, err := os.Pipe()
 	if err != nil {
 		return 0, err
 	}
-	defer reader.Close()
-	defer ready.Close()
-	cmd := exec.Command(path, os.Args[1:]...)
+	defer closePipe(reader, &result)
+	defer closePipe(ready, &result)
+	// monitorChild owns cancellation so TERM can drain before a forced kill.
+	// #nosec G204 G702 -- Re-exec the supervisor's own executable and original argv.
+	cmd := exec.CommandContext(context.WithoutCancel(ctx), path, os.Args[1:]...)
 	// Terminal signals belong to the supervisor. In particular, a foreground
 	// QUIT must not reach the Go runtime during child startup.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
@@ -193,10 +207,20 @@ func (s ExecSupervisor) launch(ctx context.Context, quit <-chan struct{}, path, 
 	if err := cmd.Start(); err != nil {
 		return 0, err
 	}
-	control.Close()
-	ready.Close()
+	if closeErr := errors.Join(control.Close(), ready.Close()); closeErr != nil {
+		return cmd.Process.Pid, errors.Join(closeErr, killWorker(cmd.Process), cmd.Wait())
+	}
 	return s.monitorChild(ctx, quit, cmd, reader, writer, name)
 }
+
+func killWorker(p *os.Process) error {
+	err := p.Kill()
+	if errors.Is(err, os.ErrProcessDone) {
+		return nil
+	}
+	return err
+}
+
 func (s ExecSupervisor) monitorChild(ctx context.Context, quit <-chan struct{}, cmd *exec.Cmd, reader, writer *os.File, name string) (int, error) {
 	pid := cmd.Process.Pid
 	exited := make(chan error, 1)
@@ -222,26 +246,29 @@ func (s ExecSupervisor) monitorChild(ctx context.Context, quit <-chan struct{}, 
 			booted = nil
 			if ctx.Err() == nil {
 				if _, err := writer.Write([]byte{1}); err != nil {
-					cmd.Process.Kill()
-					return pid, errors.Join(err, <-exited)
+					return pid, errors.Join(err, killWorker(cmd.Process), <-exited)
 				}
 				observer(ctx).emit(ctx, Event{Kind: ChildReady, ChildPID: pid, ProcessName: name})
 			}
 		case <-boot.C:
-			cmd.Process.Kill()
-			return pid, errors.Join(ErrBootTimeout, <-exited)
+			return pid, errors.Join(ErrBootTimeout, killWorker(cmd.Process), <-exited)
 		case <-ctx.Done():
-			writer.Close()
+			if err := writer.Close(); err != nil {
+				return pid, errors.Join(err, killWorker(cmd.Process), <-exited)
+			}
 			select {
 			case err := <-exited:
 				return pid, err
 			case <-quit:
-				cmd.Process.Kill()
-				<-exited
-				return pid, nil
+				killErr := killWorker(cmd.Process)
+				waitErr := <-exited
+				var exit *exec.ExitError
+				if errors.As(waitErr, &exit) && exit.Sys().(syscall.WaitStatus).Signal() == syscall.SIGKILL {
+					return pid, killErr
+				}
+				return pid, errors.Join(killErr, waitErr)
 			case <-time.After(s.ShutdownTimeout):
-				cmd.Process.Kill()
-				return pid, errors.Join(ErrShutdownTimeout, <-exited)
+				return pid, errors.Join(ErrShutdownTimeout, killWorker(cmd.Process), <-exited)
 			}
 		}
 	}
