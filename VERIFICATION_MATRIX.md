@@ -9,10 +9,10 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `actioncable` | 35 | 9 | — | — | ✓ | ✓ | — | 1 | ✓ | — | ✓ | 0 |
 | `arel` | 35 | 0 | ✓ | ✓ | — | — | — | 1 | — | — | — | 0 |
 | `cable` | 11 | 1 | ✓ | ✓ | ✓ | — | — | 1 | ✓ | ✓ | ✓ | 0 |
-| `cache` | 25 | 7 | ✓ | ✓ | ✓ | — | — | 3 | ✓ | ✓ | ✓ | 0 |
+| `cache` | 27 | 7 | ✓ | ✓ | ✓ | — | — | 3 | ✓ | ✓ | ✓ | 0 |
 | `cache/memory` | 2 | 0 | — | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `calendar` | 9 | 8 | — | — | — | — | — | 5 | — | — | — | 0 |
-| `job` | 64 | 15 | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | ✓ | 0 |
+| `job` | 65 | 15 | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | ✓ | 0 |
 | `job/sqlite` | 89 | 6 | — | ✓ | ✓ | — | — | 0 | — | ✓ | — | 0 |
 | `mailbox` | 30 | 5 | ✓ | ✓ | ✓ | ✓ | — | 3 | ✓ | — | — | 0 |
 | `mailer` | 31 | 6 | — | — | — | ✓ | — | 2 | ✓ | — | — | 0 |
@@ -36,7 +36,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `testdb` | 8 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
 | `web` | 114 | 25 | — | — | — | ✓ | — | 8 | ✓ | — | — | 0 |
 | `web/webtest` | 8 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `webpush` | 14 | 0 | — | — | — | ✓ | — | 1 | ✓ | — | — | 0 |
+| `webpush` | 15 | 0 | — | — | — | ✓ | — | 1 | ✓ | — | — | 0 |
 
 <details>
 <summary>Commands, examples, internal packages and tools</summary>
@@ -85,7 +85,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `examples/store/web` | 2 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/store/web/controllers` | 5 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `internal/catalogsql` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `internal/errtree` | 2 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `internal/errtree` | 3 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `internal/formkey` | 1 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `internal/formvalue` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `internal/forwarded` | 1 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
@@ -102,10 +102,10 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `internal/sourcefile` | 3 | 0 | — | — | ✓ | — | — | 0 | — | — | — | 0 |
 | `internal/sqlitefile` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `internal/sqlitejob` | 9 | 0 | — | ✓ | ✓ | — | — | 0 | — | — | ✓ | 0 |
-| `internal/sqlrow` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `internal/sqlrow` | 3 | 0 | — | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `internal/testcases` | 6 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `internal/testdb` | 8 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
-| `internal/view` | 13 | 5 | — | — | — | — | — | 4 | — | — | — | 0 |
+| `internal/view` | 14 | 5 | — | — | — | — | — | 4 | — | — | — | 0 |
 | `internal/wirejson` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `record/internal/assoc` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `record/internal/batch` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |

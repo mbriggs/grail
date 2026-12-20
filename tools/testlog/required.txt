@@ -1281,3 +1281,11 @@ github.com/mbriggs/grail/internal/testcases.TestFixtureWrite
 github.com/mbriggs/grail/internal/testcases.TestSoakLimits
 github.com/mbriggs/grail/job.TestWorkerCrashRecovery
 github.com/mbriggs/grail/internal/testdb.TestCleanupErrors
+github.com/mbriggs/grail/cache.TestSQLiteBatchCleanup
+github.com/mbriggs/grail/cache.TestSolidCacheRouting
+github.com/mbriggs/grail/internal/errtree.TestCleanupCauses
+github.com/mbriggs/grail/internal/sqlrow.TestManagedScanRejectsRawBytes
+github.com/mbriggs/grail/internal/sqlrow.TestRollbackReply
+github.com/mbriggs/grail/internal/view.TestIntegerConditions
+github.com/mbriggs/grail/job.TestDispatchShutdown
+github.com/mbriggs/grail/webpush.TestInvalidPushInputs

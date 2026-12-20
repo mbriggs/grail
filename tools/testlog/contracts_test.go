@@ -64,6 +64,7 @@ func TestVerificationContracts(t *testing.T) {
 	// last suite and regenerating the matrix must not silently drop a gate.
 	for role, members := range map[string]string{
 		"pg sqlite fault": "record job cache cable migrate schema mailbox mailer/deliveries",
+		"sqlite fault":    "internal/sqlrow internal/sqlitejob",
 		"transport leak":  "web actioncable publichttp webpush mailer mailbox",
 		"binary":          "storage/media migrate",
 		"fault":           "internal/sourcefile",

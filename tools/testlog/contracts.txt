@@ -62,7 +62,7 @@ internal/sim model=TestReplayAndShrink
 internal/sourcefile fault=TestInterruptedPublish
 internal/sqlitefile
 internal/sqlitejob sqlite=TestBusyAcknowledgement fault=TestLostFailure formal=Lease
-internal/sqlrow
+internal/sqlrow sqlite=TestManagedScanRejectsRawBytes fault=TestRollbackReply
 internal/testcases
 internal/testdb pg=TestEphemeralPoolIsolation sqlite=TestSQLiteReplyDriver
 internal/view fuzz
