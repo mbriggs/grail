@@ -77,7 +77,7 @@ func (c cli) applicationModule() (string, error) {
 
 func findModule(start string) (string, string, error) {
 	for dir := start; ; dir = filepath.Dir(dir) {
-		data, err := os.ReadFile(filepath.Join(dir, "go.mod"))
+		data, err := readSource(dir, "go.mod")
 		if err == nil {
 			if mod := parseModulePath(data); mod != "" {
 				return dir, mod, nil
@@ -132,8 +132,8 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 	if err != nil {
 		return err
 	}
-	routesPath := c.path("web/routes.go")
-	routes, err := os.ReadFile(routesPath)
+	routesPath := "web/routes.go"
+	routes, err := readSource(c.path("."), routesPath)
 	fresh := os.IsNotExist(err)
 	if fresh {
 		routes, err = r.render("routes")
@@ -164,7 +164,12 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 	return c.publishResource(r, plans, dir, migration, up, down, routesPath, routes)
 }
 
-func (c cli) publishResource(r resource, plans map[string]string, dir, migration, up, down, routesPath string, routes []byte) error {
+func (c cli) publishResource(r resource, plans map[string]string, dir, migration, up, down, routesPath string, routes []byte) (result error) {
+	root, err := os.OpenRoot(c.path("."))
+	if err != nil {
+		return err
+	}
+	defer closeResource(root, &result)
 	for file, key := range map[string]string{
 		"db/migrations.go":                         "migrations",
 		"internal/boot/database.go":                "database",
@@ -174,37 +179,40 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 		"web/views/layouts/application.html.grail": "layout.html",
 		"web/views/shared/_form.html.grail":        "form.html",
 	} {
-		if _, err := os.Lstat(c.path(file)); os.IsNotExist(err) {
+		if _, statErr := root.Lstat(file); os.IsNotExist(statErr) {
 			plans[file] = key
-		} else if err != nil {
-			return err
+		} else if statErr != nil {
+			return statErr
 		}
 	}
 	files := map[string][]byte{}
 	for rel, key := range plans {
-		path := c.path(rel)
-		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+		if _, statErr := root.Lstat(rel); !os.IsNotExist(statErr) {
 			return fmt.Errorf("refusing to overwrite %s", rel)
 		}
 		data, err := r.render(key)
 		if err != nil {
 			return fmt.Errorf("%s: %w", rel, err)
 		}
-		files[path] = data
+		files[rel] = data
 	}
 	var filter *sourceEdit
 	if plans["web/controllers/sessions_controller.go"] != "" {
-		var err error
-		filter, err = addSessionFilter(c.path(applicationController), files)
+		filter, err = addSessionFilter(root, applicationController, files)
 		if err != nil {
 			return err
 		}
+	}
+	migrationDir, err := filepath.Rel(root.Name(), dir)
+	if err != nil || !filepath.IsLocal(migrationDir) {
+		return fmt.Errorf("migration directory must be inside %s", root.Name())
 	}
 	path, err := migrate.Create(dir, migration, up, down)
 	if err != nil {
 		return err
 	}
-	return writeScaffold(path, files, routesPath, routes, filter)
+	migrationName := filepath.Join(migrationDir, filepath.Base(path))
+	return writeScaffold(root, migrationName, files, routesPath, routes, filter)
 }
 
 func (r resource) addRoute(src []byte) ([]byte, error) {
@@ -325,20 +333,20 @@ func (r resource) checkRouteDB(file *ast.File, fn *ast.FuncDecl) error {
 }
 
 // Publish the routes last. Only remove files this invocation created.
-func writeScaffold(migration string, files map[string][]byte, routesPath string, routes []byte, filter *sourceEdit) (err error) {
+func writeScaffold(root *os.Root, migration string, files map[string][]byte, routesPath string, routes []byte, filter *sourceEdit) (err error) {
 	created := []string{migration}
 	defer func() {
 		if err != nil {
 			for _, path := range created {
-				err = errors.Join(err, os.Remove(path))
+				err = errors.Join(err, root.Remove(path))
 			}
 		}
 	}()
 	for _, path := range slices.Sorted(maps.Keys(files)) {
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		if err := root.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return err
 		}
-		f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
+		f, err := root.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0644)
 		if err != nil {
 			return err
 		}
@@ -349,18 +357,18 @@ func writeScaffold(migration string, files map[string][]byte, routesPath string,
 		}
 	}
 	if filter != nil {
-		if err := filter.replace(filter.before, filter.after); err != nil {
+		if err := filter.replace(root, filter.before, filter.after); err != nil {
 			return err
 		}
 	}
-	if err := writeSource(routesPath, routes); err != nil {
+	if err := replaceFile(root, routesPath, routes, 0644); err != nil {
 		if filter != nil {
-			return errors.Join(err, filter.replace(filter.after, filter.before))
+			return errors.Join(err, filter.replace(root, filter.after, filter.before))
 		}
 		return err
 	}
 	for _, path := range created {
-		fmt.Println(path)
+		fmt.Println(filepath.Join(root.Name(), path))
 	}
 	return nil
 }

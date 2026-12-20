@@ -38,9 +38,11 @@ func TestSchemaOutput(t *testing.T) {
 }
 
 func TestReplaceGeneratedSource(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "records.gen.go")
+	dir := t.TempDir()
+	root := sourceRoot(t, dir)
+	p := filepath.Join(dir, "records.gen.go")
 	for _, v := range []string{"package inventory\nvar Old int\n", "package inventory\n"} {
-		if err := writeSource(p, []byte(v)); err != nil {
+		if err := replaceFile(root, "records.gen.go", []byte(v), 0644); err != nil {
 			t.Fatal(err)
 		}
 		//nolint:gosec // The path belongs to this test’s temporary directory.
@@ -48,4 +50,18 @@ func TestReplaceGeneratedSource(t *testing.T) {
 			t.Fatal(string(data), err)
 		}
 	}
+}
+
+func sourceRoot(t *testing.T, dir string) *os.Root {
+	t.Helper()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	})
+	return root
 }

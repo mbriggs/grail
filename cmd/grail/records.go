@@ -106,44 +106,25 @@ func (c cli) generateRecords(engine recordgen.Target, tables []schema.Table, che
 	return c.writeRecords(cfg, pending)
 }
 
-func (c cli) writeRecords(cfg packages, pending [][]byte) error {
+func (c cli) writeRecords(cfg packages, pending [][]byte) (err error) {
+	root, err := os.OpenRoot(c.path("."))
+	if err != nil {
+		return err
+	}
+	defer closeResource(root, &err)
 	for i, data := range pending {
 		if data == nil {
 			continue
 		}
-		path := c.path(cfg.Records[i].Output)
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		path := cfg.Records[i].Output
+		if err = root.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			return err
 		}
-		if err := writeSource(path, data); err != nil {
+		if err = replaceFile(root, path, data, 0644); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-func writeSource(path string, data []byte) error {
-	return replaceFile(path, data, 0644)
-}
-
-func replaceFile(path string, data []byte, mode os.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".grail-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if _, err := f.Write(data); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Chmod(mode); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), path)
 }
 
 // Check the actual output, including helpers whose names depend on the

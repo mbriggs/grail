@@ -43,7 +43,8 @@ func (c cli) lint(args []string, in io.Reader) error {
 		paths = []string{"."}
 	}
 	var sources []lint.Source
-	err := c.walkFiles(paths, func(path string, data []byte, _ os.FileMode) error {
+	err := c.walkFiles(paths, func(root *os.Root, name string, data []byte, _ os.FileMode) error {
+		path := filepath.Join(root.Name(), name)
 		if filepath.Ext(path) != ".go" {
 			return view.LintFile(path, string(data), path)
 		}

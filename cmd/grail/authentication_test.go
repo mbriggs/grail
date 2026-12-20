@@ -138,7 +138,9 @@ func (*ApplicationController) Label() string { return "shop" }
 		}
 	}
 	write(original)
-	edit, err := addSessionFilter(path, nil)
+	root := sourceRoot(t, dir)
+	name := filepath.Base(path)
+	edit, err := addSessionFilter(root, name, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,7 +158,7 @@ func (*ApplicationController) Label() string { return "shop" }
 			t.Fatal(err)
 		}
 		// Publishing routes to a directory fails after the controller update.
-		err := writeScaffold(migration, nil, dir, nil, edit)
+		err := writeScaffold(root, "migration.sql", nil, ".", nil, edit)
 		if err == nil || conflict != strings.Contains(err.Error(), "changed during generation") {
 			t.Fatal(conflict, err)
 		}
@@ -168,8 +170,8 @@ func (*ApplicationController) Label() string { return "shop" }
 		}
 	}
 	// Authentication can also be the first generator in a new application.
-	files := map[string][]byte{path: original}
-	if edit, err := addSessionFilter(path, files); err != nil || edit != nil || !bytes.Contains(files[path], []byte("Before: requireAuthentication")) {
+	files := map[string][]byte{name: original}
+	if edit, err := addSessionFilter(root, name, files); err != nil || edit != nil || !bytes.Contains(files[name], []byte("Before: requireAuthentication")) {
 		t.Fatal(edit, err)
 	}
 }

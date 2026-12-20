@@ -55,3 +55,55 @@ func TestFormatCommand(t *testing.T) {
 		check(src)
 	}
 }
+
+func TestRootedSourceUpdates(t *testing.T) {
+	dir, elsewhere := t.TempDir(), t.TempDir()
+	tree := sourceRoot(t, dir)
+	other := sourceRoot(t, elsewhere)
+	for _, root := range []*os.Root{tree, other} {
+		if err := root.Mkdir("pages", 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := root.WriteFile("pages/view.grail", []byte("original"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Replace a directory after the formatter has read the old tree.
+	called := false
+	err := walkSources(dir, func(root *os.Root, name string, data []byte, mode os.FileMode) error {
+		if string(data) != "original" || called {
+			t.Fatal(name, string(data), called)
+		}
+		called = true
+		if err := tree.Rename("pages", "saved"); err != nil {
+			t.Fatal(err)
+		}
+		if err := tree.Symlink(filepath.Join(elsewhere, "pages"), "pages"); err != nil {
+			t.Fatal(err)
+		}
+		return replaceFile(root, name, []byte("formatted"), mode.Perm())
+	}, []string{".grail"})
+	if !called || err == nil {
+		t.Fatalf("replaced a file through a changed directory, called=%v err=%v", called, err)
+	}
+	if err := tree.WriteFile("migration.sql", nil, 0600); err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{"a.go": nil, "pages/b.go": nil}
+	if err := writeScaffold(tree, "migration.sql", files, "routes.go", nil, nil); err == nil {
+		t.Fatal("generated code outside the application")
+	}
+	for _, name := range []string{"migration.sql", "a.go", "routes.go"} {
+		if _, err := tree.Lstat(name); !os.IsNotExist(err) {
+			t.Errorf("partial output %s: %v", name, err)
+		}
+	}
+	for root, name := range map[*os.Root]string{tree: "saved", other: "pages"} {
+		if got, err := root.ReadFile(name + "/view.grail"); err != nil || string(got) != "original" {
+			t.Errorf("changed %s: %q, %v", name, got, err)
+		}
+		if _, err := root.Lstat(name + "/b.go"); !os.IsNotExist(err) {
+			t.Errorf("unexpected %s/b.go: %v", name, err)
+		}
+	}
+}

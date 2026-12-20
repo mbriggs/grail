@@ -23,8 +23,8 @@ func (c cli) authentication(dir string, args []string) error {
 	if err != nil {
 		return err
 	}
-	path := c.path("web/routes.go")
-	src, err := os.ReadFile(path)
+	path := "web/routes.go"
+	src, err := readSource(c.path("."), path)
 	if err != nil {
 		return err
 	}
@@ -252,23 +252,23 @@ type sourceEdit struct {
 	before, after []byte
 }
 
-func (e sourceEdit) replace(expected, next []byte) error {
-	data, err := os.ReadFile(e.path)
+func (e sourceEdit) replace(root *os.Root, expected, next []byte) error {
+	data, err := root.ReadFile(e.path)
 	if err != nil {
 		return err
 	}
 	if !bytes.Equal(data, expected) {
 		return fmt.Errorf("%s changed during generation", e.path)
 	}
-	return writeSource(e.path, next)
+	return replaceFile(root, e.path, next, 0644)
 }
 
 // Install the inherited policy alongside ApplicationController, including
 // when the developer has already edited the scaffold.
-func addSessionFilter(path string, files map[string][]byte) (*sourceEdit, error) {
+func addSessionFilter(root *os.Root, path string, files map[string][]byte) (*sourceEdit, error) {
 	src, fresh := files[path]
 	if !fresh {
-		data, err := os.ReadFile(path)
+		data, err := root.ReadFile(path)
 		if err != nil {
 			return nil, err
 		}

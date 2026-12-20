@@ -25,7 +25,11 @@ func (c cli) format(args []string, in io.Reader, out io.Writer) error {
 	if *write && *check {
 		return errors.New("grail fmt: choose either -w or --check")
 	}
-	process := func(name string, data []byte, mode os.FileMode) error {
+	process := func(root *os.Root, path string, data []byte, mode os.FileMode) error {
+		name := path
+		if root != nil {
+			name = filepath.Join(root.Name(), path)
+		}
 		src := string(data)
 		result, err := view.Format(name, src)
 		if err != nil {
@@ -40,7 +44,7 @@ func (c cli) format(args []string, in io.Reader, out io.Writer) error {
 		case *check:
 			return fmt.Errorf("%s: needs formatting", name)
 		default:
-			return replaceFile(name, []byte(result), mode.Perm())
+			return replaceFile(root, path, []byte(result), mode.Perm())
 		}
 	}
 	if flags.NArg() == 0 {
@@ -51,7 +55,7 @@ func (c cli) format(args []string, in io.Reader, out io.Writer) error {
 		if err != nil {
 			return err
 		}
-		return process(*filename, data, 0)
+		return process(nil, *filename, data, 0)
 	}
 	if *filename != "<stdin>" {
 		return errors.New("grail fmt: --stdin-filename cannot be combined with paths")
@@ -59,42 +63,62 @@ func (c cli) format(args []string, in io.Reader, out io.Writer) error {
 	return c.walkFiles(flags.Args(), process, ".grail")
 }
 
-func (c cli) walkFiles(paths []string, process func(string, []byte, os.FileMode) error, extensions ...string) error {
+type processFile func(*os.Root, string, []byte, os.FileMode) error
+
+func (c cli) walkFiles(paths []string, process processFile, extensions ...string) error {
 	var problems []error
 	for _, arg := range paths {
-		root := c.path(arg)
-		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() {
-				if path != root && (strings.HasPrefix(d.Name(), ".") || d.Name() == "vendor" || d.Name() == "node_modules") {
-					return filepath.SkipDir
-				}
-				return nil
-			}
-			if !d.Type().IsRegular() || !slices.Contains(extensions, filepath.Ext(path)) {
-				if path == root {
-					return fmt.Errorf("%s: expected a regular %s file or directory", path, strings.Join(extensions, " or "))
-				}
-				return nil
-			}
-			info, err := d.Info()
-			if err != nil {
-				return err
-			}
-			data, err := os.ReadFile(path)
-			if err != nil {
-				return err
-			}
-			if err := process(path, data, info.Mode()); err != nil {
-				problems = append(problems, err)
-			}
-			return nil
-		})
-		if err != nil {
+		if err := walkSources(c.path(arg), process, extensions); err != nil {
 			problems = append(problems, err)
 		}
 	}
 	return errors.Join(problems...)
+}
+
+func walkSources(path string, process processFile, extensions []string) (result error) {
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	dir, start := path, "."
+	if !info.IsDir() {
+		dir, start = filepath.Dir(path), filepath.Base(path)
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer closeResource(root, &result)
+	var problems []error
+	walkErr := fs.WalkDir(root.FS(), start, func(name string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			if name != start && (strings.HasPrefix(entry.Name(), ".") || entry.Name() == "vendor" || entry.Name() == "node_modules") {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if !entry.Type().IsRegular() || !slices.Contains(extensions, filepath.Ext(name)) {
+			if name == start {
+				return fmt.Errorf("%s: expected a regular %s file or directory", path, strings.Join(extensions, " or "))
+			}
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		local := filepath.FromSlash(name)
+		data, err := root.ReadFile(local)
+		if err != nil {
+			return err
+		}
+		if err := process(root, local, data, info.Mode()); err != nil {
+			problems = append(problems, err)
+		}
+		return nil
+	})
+	return errors.Join(append(problems, walkErr)...)
 }

@@ -149,7 +149,7 @@ func TestScaffoldWriteConflict(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	migration := filepath.Join(dir, "migration.sql")
-	model := filepath.Join(dir, "model.go")
+	root := sourceRoot(t, dir)
 	occupied := filepath.Join(dir, "occupied.go")
 	if err := os.WriteFile(occupied, []byte("existing"), 0644); err != nil {
 		t.Fatal(err)
@@ -158,11 +158,11 @@ func TestScaffoldWriteConflict(t *testing.T) {
 		if err := os.WriteFile(migration, nil, 0644); err != nil {
 			t.Fatal(err)
 		}
-		files := map[string][]byte{model: nil}
+		files := map[string][]byte{"model.go": nil}
 		if collide == "model" {
-			files[occupied] = nil // Another writer won after preflight.
+			files["occupied.go"] = nil // Another writer won after preflight.
 		}
-		if err := writeScaffold(migration, files, dir, nil, nil); err == nil {
+		if err := writeScaffold(root, "migration.sql", files, ".", nil, nil); err == nil {
 			t.Fatalf("expected %s conflict", collide)
 		}
 		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
