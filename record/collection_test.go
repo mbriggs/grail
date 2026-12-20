@@ -70,6 +70,7 @@ func sqliteShipments(t testing.TB, setup string) *sql.DB {
 }
 
 func TestCompactTable(t *testing.T) {
+	isBox := arel.BindField[*parcel, string]("label").Eq("box")
 	t.Run("postgres", func(t *testing.T) {
 		db := testdb.Postgres(t)
 		if _, err := db.Exec(t.Context(), shipmentsDDL); err != nil {
@@ -78,7 +79,13 @@ func TestCompactTable(t *testing.T) {
 		table := record.NewTable(shipments())
 		checkTable[record.DB, record.Execer](t, db, db, table, pgx.ErrNoRows)
 		checkLocks(t, table.Collection, true)
-		checkIndexedDecoder(t, db)
+		checkBuiltWrites(t, record.DB(db), table, func(stmt arel.Mutation[*shipment]) (int64, error) {
+			tag, err := record.Exec(t.Context(), db, stmt)
+			return tag.RowsAffected(), err
+		})
+		parcels := record.NewTable(parcelDefinition())
+		boxes := record.RelationOf(parcels.Collection.Where(isBox))
+		checkIndexedDecoder(t, record.DB(db), boxes.FindMany, pgx.ErrNoRows)
 		view := shipments()
 		view.View = true
 		checkView(t, record.NewTable(view), record.DB(db), record.Execer(db))
@@ -88,47 +95,100 @@ func TestCompactTable(t *testing.T) {
 		table := sqlite.NewTable(shipments())
 		checkTable[sqlite.DB, sqlite.Execer](t, db, db, table, sql.ErrNoRows)
 		checkLocks(t, table.Collection, false)
+		checkBuiltWrites(t, sqlite.DB(db), table, func(stmt arel.Mutation[*shipment]) (int64, error) {
+			return sqlite.Exec(t.Context(), db, stmt)
+		})
+		parcels := sqlite.NewTable(parcelDefinition())
+		boxes := sqlite.RelationOf(parcels.Collection.Where(isBox))
+		checkIndexedDecoder(t, sqlite.DB(db), boxes.FindMany, sql.ErrNoRows)
 		view := shipments()
 		view.View = true
 		checkView(t, sqlite.NewTable(view), sqlite.DB(db), sqlite.Execer(db))
 	})
 }
 
-// A positional decoder can target fields that have no db tags. Indexed
-// reads must use the same destinations as a normal read.
-func checkIndexedDecoder(t *testing.T, db record.DB) {
+func checkBuiltWrites[D, E any](t *testing.T, db D, table collection.Store[shipment, D, E], exec func(arel.Mutation[*shipment]) (int64, error)) {
 	t.Helper()
 	ctx := t.Context()
-	type item struct {
-		Title  string
-		Number int64
+	lookup := record.Lookup[shipment]{Match: table.Collection.Where(number.Eq(24)).CreateWith(label.Set("bag"))}
+	row, created, err := table.FindOrCreate(ctx, db, lookup)
+	if err != nil || !created || row.Number != 24 || row.Revision == nil || row.Revision.Label != "bag" {
+		t.Fatal(row, created, err)
 	}
-	table := record.NewTable(record.Definition[item]{
+	apply := func(stmt arel.Mutation[*shipment], buildErr error) {
+		t.Helper()
+		if buildErr != nil {
+			t.Fatal(buildErr)
+		}
+		if n, execErr := exec(stmt); execErr != nil || n != 1 {
+			t.Fatal(n, execErr)
+		}
+	}
+	apply(table.BuildInsert([]record.Row[shipment]{{number.Set(23), label.Set("crate")}},
+		record.InsertOptions[shipment]{CreateFrom: table.Collection.CreateWith(note.Set("fragile"))}))
+	apply(table.BuildUpsert([]record.Row[shipment]{{number.Set(23), label.Set("box"), note.Set("ignored")}},
+		record.UpsertOptions[shipment]{UniqueBy: record.Targets[shipment]{number}, UpdateOnly: record.Targets[shipment]{label}}))
+	lookup.Match = table.Collection.Where(number.Eq(23)).CreateWith(label.Set("late"))
+	row, created, err = table.CreateOrFind(ctx, db, lookup)
+	if err != nil || created || row.Revision == nil || row.Revision.Label != "box" || row.Note == nil || *row.Note != "fragile" {
+		t.Fatal(row, created, err)
+	}
+}
+
+// Indexed reads must use the positional decoder even without db tags.
+type parcel struct {
+	Title  string
+	Number int64
+	Saved  bool
+}
+
+func parcelDefinition() record.Definition[parcel] {
+	return record.Definition[parcel]{
 		Name: "shipments", Columns: []string{"id", "label"},
 		Keys: []string{"id"}, Writable: []string{"id", "label"},
-		Dest:      func(r *item) []any { return []any{&r.Number, &r.Title} },
+		Dest:      func(r *parcel) []any { return []any{&r.Number, &r.Title} },
+		Snapshot:  func(r *parcel) { r.Saved = true },
 		BatchKeys: []record.BatchKey{{Columns: []string{"id"}, Primary: true}},
-		Cursors:   map[string]func(*item) any{"id": func(r *item) any { return r.Number }},
-	})
-	if _, err := db.Exec(ctx, "INSERT INTO shipments(id,label) VALUES (23,'box')"); err != nil {
-		t.Fatal(err)
+		Cursors:   map[string]func(*parcel) any{"id": func(r *parcel) any { return r.Number }},
 	}
-	key := record.NewKey[item](arel.Arg("pg_catalog", "int8", int64(23)))
-	rows, err := record.RelationOf(table.Collection).FindMany(ctx, db, key)
-	if err != nil || len(rows) != 1 || rows[0] != (item{Number: 23, Title: "box"}) {
+}
+
+func checkIndexedDecoder[D any](t *testing.T, db D, find func(context.Context, D, ...record.Key[parcel]) ([]parcel, error), missing error) {
+	t.Helper()
+	key := func(id int64) record.Key[parcel] { return record.NewKey[parcel](arel.Arg("pg_catalog", "int8", id)) }
+	rows, err := find(t.Context(), db, key(23))
+	if err != nil || len(rows) != 1 || rows[0] != (parcel{Number: 23, Title: "box", Saved: true}) {
+		t.Fatal(rows, err)
+	}
+	if rows, err = find(t.Context(), db, key(24)); !errors.Is(err, missing) || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
 }
 
 func checkView[D, E any](t *testing.T, view collection.Store[shipment, D, E], db D, write E) {
 	t.Helper()
-	if _, err := view.Collection.Where(number.Eq(2)).DeleteAll(t.Context(), write); err == nil {
+	ctx := t.Context()
+	if _, err := view.Collection.Where(number.Eq(2)).DeleteAll(ctx, write); err == nil {
 		t.Fatal("deleted from a read-only view")
 	}
-	if _, err := view.Create(t.Context(), db, number.Set(4), label.Set("late")); err == nil {
+	if _, err := view.Create(ctx, db, number.Set(4), label.Set("late")); err == nil {
 		t.Fatal("created a row through a view")
 	}
-	if _, err := view.InsertAll(t.Context(), db, nil, record.InsertOptions[shipment]{}); err == nil {
+	lookup := record.Lookup[shipment]{Match: view.Collection.Where(number.Eq(23)).CreateWith(label.Set("late"))}
+	if _, _, err := view.FindOrCreate(ctx, db, lookup); err == nil {
+		t.Fatal("allowed find or create through a view")
+	}
+	if _, _, err := view.CreateOrFind(ctx, db, lookup); err == nil {
+		t.Fatal("allowed create or find through a view")
+	}
+	rows := []record.Row[shipment]{{number.Set(4), label.Set("late")}}
+	if _, err := view.BuildInsert(rows, record.InsertOptions[shipment]{}); err == nil {
+		t.Fatal("built insert through a view")
+	}
+	if _, err := view.BuildUpsert(rows, record.UpsertOptions[shipment]{UniqueBy: record.Targets[shipment]{number}}); err == nil {
+		t.Fatal("built upsert through a view")
+	}
+	if _, err := view.InsertAll(ctx, db, nil, record.InsertOptions[shipment]{}); err == nil {
 		t.Fatal("bulk insert through a view")
 	}
 }
