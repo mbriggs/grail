@@ -3,19 +3,18 @@ package media
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestStillImage(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
-	if err := os.WriteFile(filepath.Join(dir, "ffprobe"), []byte(`#!/bin/sh
+	testcases.WriteExecutable(t, dir, "ffprobe", `#!/bin/sh
 echo '{"streams":[{}]}'
-`), 0700); err != nil {
-		t.Fatal(err)
-	}
+`)
 	// A single image should decode one frame without a video conversion.
 	const script = `#!/bin/sh
 case "$*" in
@@ -24,10 +23,7 @@ case "$*" in
 esac
 printf '%s %s' "$6" "$8"
 `
-	tool := filepath.Join(dir, "ffmpeg")
-	if err := os.WriteFile(tool, []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
+	tool := testcases.WriteExecutable(t, dir, "ffmpeg", script)
 	for kind, want := range map[string]string{
 		"image/tiff": "tiff_pipe tiff",
 		"image/heic": "mov hevc",
@@ -38,9 +34,7 @@ printf '%s %s' "$6" "$8"
 			t.Errorf("%s: %q, %v", kind, got.Poster, err)
 		}
 	}
-	if err := os.WriteFile(tool, []byte("#!/bin/sh\nprintf partial; exit 1"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	testcases.WriteExecutable(t, dir, "ffmpeg", "#!/bin/sh\nprintf partial; exit 1")
 	got, err := Prepare(t.Context(), strings.NewReader("bad"), "image/tiff")
 	if !errors.Is(err, ErrMedia) || got.Poster != nil {
 		t.Fatal(got, err)
@@ -76,9 +70,7 @@ case "$*" in
 esac
 `
 	for name, script := range map[string]string{"ffprobe": probe, "ffmpeg": decoder} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0700); err != nil {
-			t.Fatal(err)
-		}
+		testcases.WriteExecutable(t, dir, name, script)
 	}
 	for _, kind := range []string{"image/heic", "image/avif"} {
 		result, err := Prepare(t.Context(), strings.NewReader("grid"), kind)

@@ -7,11 +7,11 @@ import (
 	"errors"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage/media"
 )
@@ -136,9 +136,7 @@ case "$out" in
  *) printf poster ;;
 esac`,
 	} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+script), 0700); err != nil {
-			t.Fatal(err)
-		}
+		testcases.WriteExecutable(t, dir, name, "#!/bin/sh\n"+script)
 	}
 	raw := []byte("\x00\x00\x00\x14ftypisom\x00\x00\x00\x00mp42")
 	d := Draft{File: upload("clip.mp4", raw)}

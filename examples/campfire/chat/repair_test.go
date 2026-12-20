@@ -8,6 +8,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/testdata"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestRepairStillImage(t *testing.T) {
@@ -16,15 +17,10 @@ func TestRepairStillImage(t *testing.T) {
 	db.SetMaxOpenConns(1)
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
-	if err := os.WriteFile(filepath.Join(dir, "ffprobe"), []byte(`#!/bin/sh
+	testcases.WriteExecutable(t, dir, "ffprobe", `#!/bin/sh
 echo '{"streams":[{}]}'
-`), 0700); err != nil {
-		t.Fatal(err)
-	}
-	tool := filepath.Join(dir, "ffmpeg")
-	if err := os.WriteFile(tool, []byte("#!/bin/sh\nprintf partial; exit 1"), 0700); err != nil {
-		t.Fatal(err)
-	}
+`)
+	testcases.WriteExecutable(t, dir, "ffmpeg", "#!/bin/sh\nprintf partial; exit 1")
 	src := []byte("\x00\x00\x00\x10ftypheic\x00\x00\x00\x00")
 	d := Draft{File: upload("photo.bin", src)}
 	render := func(Post) ([]byte, error) { return []byte("posted"), nil }
@@ -45,9 +41,7 @@ echo '{"streams":[{}]}'
 	if err := os.WriteFile(filepath.Join(dir, "preview"), want, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(tool, []byte("#!/bin/sh\n/bin/cat \"${0%/*}/preview\""), 0700); err != nil {
-		t.Fatal(err)
-	}
+	testcases.WriteExecutable(t, dir, "ffmpeg", "#!/bin/sh\n/bin/cat \"${0%/*}/preview\"")
 	if n, skipped, err := RepairPreviews(ctx, db); err != nil || n != 1 || skipped != 0 {
 		t.Fatal(n, skipped, err)
 	}

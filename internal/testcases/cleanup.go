@@ -5,11 +5,27 @@ import (
 	"database/sql"
 	"errors"
 	"io"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/mbriggs/grail/internal/errtree"
 )
+
+// WriteExecutable installs a private test command under dir and returns its path.
+func WriteExecutable(t testing.TB, dir, name, script string) string {
+	t.Helper()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer Close(t, root)
+	if err := root.WriteFile(name, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	return filepath.Join(dir, name)
+}
 
 // Close reports a failed close even when called by a defer after t.Fatal.
 func Close(t testing.TB, c io.Closer) {

@@ -49,7 +49,7 @@ func TestBrowserDevelopmentViews(t *testing.T) {
 
 func TestApplicationViews(t *testing.T) {
 	t.Chdir(t.TempDir())
-	if err := os.MkdirAll("web/views/catalog", 0755); err != nil {
+	if err := os.MkdirAll("web/views/catalog", 0700); err != nil {
 		t.Fatal(err)
 	}
 	path := "web/views/" + string(itemCard)
@@ -200,13 +200,17 @@ func TestDevelopmentSnapshot(t *testing.T) {
 // The edit case also pays for writing the changed partial.
 func BenchmarkViewSnapshot(b *testing.B) {
 	dir := b.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		b.Fatal(err)
+	}
+	defer testcases.Close(b, root)
 	for name, file := range catalogFiles("a") {
-		path := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
-			b.Fatal(err)
+		if mkdirErr := root.MkdirAll(filepath.Dir(name), 0700); mkdirErr != nil {
+			b.Fatal(mkdirErr)
 		}
-		if err := os.WriteFile(path, file.Data, 0644); err != nil {
-			b.Fatal(err)
+		if writeErr := root.WriteFile(name, file.Data, 0600); writeErr != nil {
+			b.Fatal(writeErr)
 		}
 	}
 	show := web.Page("catalog/show", (*catalogController).Show)
@@ -226,9 +230,9 @@ func BenchmarkViewSnapshot(b *testing.B) {
 		{name: "fixed", views: fixed, edit: false}, {name: "development", views: dev, edit: false}, {name: "edit", views: dev, edit: true},
 	} {
 		b.Run(tc.name, func(b *testing.B) {
-			path := filepath.Join(dir, "catalog/_card.html.grail")
+			const path = "catalog/_card.html.grail"
 			prev := tc.views.Snapshot()
-			data, err := os.ReadFile(path)
+			data, err := root.ReadFile(path)
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -236,8 +240,8 @@ func BenchmarkViewSnapshot(b *testing.B) {
 			for b.Loop() {
 				if tc.edit {
 					data[0] ^= 1
-					if err := os.WriteFile(path, data, 0644); err != nil {
-						b.Fatal(err)
+					if writeErr := root.WriteFile(path, data, 0600); writeErr != nil {
+						b.Fatal(writeErr)
 					}
 				}
 				next := tc.views.Snapshot()

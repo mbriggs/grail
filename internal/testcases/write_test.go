@@ -3,6 +3,8 @@ package testcases
 import (
 	"fmt"
 	"io"
+	"os"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -23,6 +25,16 @@ type interruptedWrite struct {
 func (w interruptedWrite) Write([]byte) (int, error) { return 1, w.err }
 
 func TestFixtureWrite(t *testing.T) {
+	dir := t.TempDir()
+	path := WriteExecutable(t, dir, "fixture", "first version")
+	WriteExecutable(t, dir, "fixture", "second")
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Size() != 6 || (runtime.GOOS != "windows" && info.Mode().Perm() != 0700) {
+		t.Fatalf("replacement has size %d and mode %v", info.Size(), info.Mode())
+	}
 	var dst strings.Builder
 	WriteString(t, &dst, "café")
 	if dst.String() != "café" {

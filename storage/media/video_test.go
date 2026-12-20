@@ -7,7 +7,6 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -46,9 +45,7 @@ func TestPrepare(t *testing.T) {
 	t.Setenv("TMPDIR", dir)
 	tool := func(name, body string) {
 		t.Helper()
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"+body), 0700); err != nil {
-			t.Fatal(err)
-		}
+		testcases.WriteExecutable(t, dir, name, "#!/bin/sh\n"+body)
 	}
 	t.Setenv("RESET_KEY", "private")
 	tool("ffprobe", `[ -z "$RESET_KEY" ] || exit 1
@@ -159,9 +156,7 @@ func TestAudioDuration(t *testing.T) {
 		{"invalid", 0},
 	} {
 		script := "#!/bin/sh\ncase \"$*\" in *'-select_streams a:0'*) echo '" + tc.probe + "' ;; *) exit 1 ;; esac"
-		if err := os.WriteFile(filepath.Join(dir, "ffprobe"), []byte(script), 0700); err != nil {
-			t.Fatal(err)
-		}
+		testcases.WriteExecutable(t, dir, "ffprobe", script)
 		r, err := Prepare(t.Context(), strings.NewReader("input"), "audio/webm")
 		if r.Duration != tc.want || r.MP4 != nil || r.Poster != nil || (tc.want == 0 && !errors.Is(err, ErrMedia)) || (tc.want != 0 && err != nil) {
 			t.Fatalf("%s: %+v, %v", tc.probe, r, err)
@@ -182,9 +177,7 @@ func TestVideoTracks(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			script := "#!/bin/sh\necho '{\"streams\":[" + tc.tracks + "]}'"
-			if err := os.WriteFile(filepath.Join(dir, "ffprobe"), []byte(script), 0700); err != nil {
-				t.Fatal(err)
-			}
+			testcases.WriteExecutable(t, dir, "ffprobe", script)
 			args, err := inspect(t.Context(), "input", "video/mp4")
 			if !errors.Is(err, tc.want) || err == nil && (!slices.Contains(args, "libx264") || !slices.Contains(args, "0:V:0")) {
 				t.Fatal(args, err)
@@ -196,9 +189,7 @@ func TestVideoTracks(t *testing.T) {
 func TestPreviewDeadline(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
-	if err := os.WriteFile(filepath.Join(dir, "ffmpeg"), []byte("#!/bin/sh\nexec /bin/sleep 5"), 0700); err != nil {
-		t.Fatal(err)
-	}
+	testcases.WriteExecutable(t, dir, "ffmpeg", "#!/bin/sh\nexec /bin/sleep 5")
 	if _, err := preview(t.Context(), "clip", 50*time.Millisecond); !errors.Is(err, ErrMedia) {
 		t.Fatal(err)
 	}
