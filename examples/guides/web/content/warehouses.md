@@ -12,11 +12,66 @@ Editing several placements in a form raises a different question. Does a missing
 
 ## Schedule a count {#schedule}
 
-Choose a stable task name per warehouse. Set a local time and zone if the shift always starts at nine. Compare [the two ways to measure a day](/guides/calendar) before using a fixed interval.
+The north warehouse opens at 09:00 in Toronto, even on the Sunday when the clocks change. A scheduler puts a count on the queue at opening time. A worker picks it up. Starting another worker won’t help if the scheduler has stopped.
 
-A scheduler enqueues each occurrence. A worker runs the count. Starting another worker cannot fix a stopped scheduler. In the [SQLite schedule](https://github.com/mbriggs/grail/blob/main/examples/sqlite/README.md#schedule-recurring-work), replicas share the same static list. Each tick attempts one due occurrence per task. After downtime, decide whether older counts are still useful before processing the backlog.
+After [installing the job tables](/guides/restocks#install) in the SQLite shop, save this as `domain/opening_test.go`. Preview the next opening before you install the schedule.
 
-For PostgreSQL, see [recurring tasks](https://github.com/mbriggs/grail/blob/main/job/README.md#recurring-tasks) and [supervision](https://github.com/mbriggs/grail/blob/main/job/README.md#supervising-workers-and-schedulers). Monitor the time of the last completed count as well as process health.
+```go
+package domain
+
+import (
+	"testing"
+	"time"
+
+	"example.com/shop/db"
+	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/testdb"
+	_ "modernc.org/sqlite"
+)
+
+func TestOpeningCount(t *testing.T) {
+	const counts sqlitejob.Queue[string] = "stock.counts"
+	task, err := sqlitejob.Recurring("north.opening", "CRON_TZ=America/Toronto 0 9 * * *",
+		counts, "north", sqlitejob.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	saturday := time.Date(2025, time.March, 8, 14, 0, 0, 0, time.UTC)
+	sunday, err := task.Next(saturday)
+	if err != nil || !sunday.Equal(saturday.Add(23*time.Hour)) {
+		t.Fatalf("next opening = %v, error = %v", sunday, err)
+	}
+
+	ctx := t.Context()
+	db := testdb.SQLite(t, database.Migrations)
+	scheduler := sqlitejob.Scheduler{Static: []sqlitejob.Task{task}}
+	if err := scheduler.Sync(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	tasks, err := sqlitejob.RecurringTasks(ctx, db)
+	if err != nil || len(tasks) != 1 || tasks[0].Key != "north.opening" || tasks[0].LastRun != nil {
+		t.Fatalf("schedule = %v, error = %v", tasks, err)
+	}
+}
+```
+
+```bash
+go test -count=1 -v ./domain -run '^TestOpeningCount$'
+```
+
+Saturday’s opening is 14:00 UTC. Sunday’s is 13:00 UTC, [23 hours later](/guides/calendar#clock). Try `0 14 * * *` instead. That schedule stays at 14:00 UTC and misses Sunday’s opening by an hour. Restore the Toronto schedule.
+
+`Sync` installs the list in the test database. It leaves `LastRun` empty because nothing has gone on the queue yet. In the [running scheduler](https://github.com/mbriggs/grail/blob/main/examples/sqlite/README.md#schedule-recurring-work), every replica must supply the same complete list. Keep the task key `north.opening` stable across restarts.
+
+## Recover after a weekend offline {#downtime}
+
+Friday’s count ran. The scheduler stopped before Saturday’s opening and came back on Monday at 10:00. Three openings have passed. How many counts should the team do?
+
+One count tells you what’s on the shelves now. Leave `CatchUp` at its default. The first tick queues one count and sets the next opening to Tuesday at 09:00.
+
+A daily sales report can use the ledger to reconstruct each missed day. For those reports, set `CatchUp: true` on the scheduler. It advances one opening per tick. The task still sends the same arguments each time. To give the worker a date, read [CurrentOccurrence](https://pkg.go.dev/github.com/mbriggs/grail/job#CurrentOccurrence) in a [scheduled enqueue hook](https://pkg.go.dev/github.com/mbriggs/grail/job/sqlite#Scheduled) and include the scheduled time in the job.
+
+Check the last completed count in the warehouse records. `LastRun` tells you which scheduled time made it onto the queue, even if the worker later failed. PostgreSQL uses the same [scheduling rules](https://github.com/mbriggs/grail/blob/main/job/README.md#scheduling-a-backlog).
 
 ## Resume a shelf at a time {#resume}
 
@@ -30,7 +85,7 @@ The north printer has a count sheet waiting. Can a label worker print a mug labe
 
 Give the two queues a common `Group` and use the printer ID as the `Key`. The default limit is one job per key. A job reserves its place when it becomes ready, even before a worker picks it up.
 
-After [installing the job tables](/guides/restocks#install) in the SQLite shop, save this as `domain/printer_test.go`. Each poll gives one worker a turn. The handler records what the printers would receive.
+Save this as `domain/printer_test.go` in the same shop. Each poll gives one worker a turn. The handler records what the printers would receive.
 
 ```go
 package domain

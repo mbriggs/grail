@@ -134,8 +134,11 @@ a transaction and set `Dynamic` on the scheduler that should run it.
 
 ### Scheduling a backlog
 
-Each `Tick` attempts at most one due occurrence per task. Repeat ticks
-to advance a backlog. Inspect task failures independently of queue depth.
+Each `Tick` attempts at most one due occurrence per task. After downtime,
+the default scheduler handles the first missed occurrence and advances to
+the next time after the tick began. Set `Scheduler.CatchUp` to replay each
+missed occurrence, one per task per tick. The [warehouse guide](../examples/guides/web/content/warehouses.md#downtime)
+compares a stock count with a daily sales report.
 
 ## Bounded dispatch
 
@@ -202,11 +205,6 @@ Treat callback effects as part of terminal handling.
 Select the same database and environment as the application. Inspect
 failures before retrying, clearing or discarding work. See the
 [operations guide](../examples/guides/web/content/recovery.md).
-
-Recurring schedules coalesce missed runs after downtime. Each tick submits at
-most one occurrence per task and schedules the next occurrence after the current
-time. Historical occurrences are not replayed individually. Set `Scheduler.CatchUp` to
-replay one missed occurrence per task per tick instead.
 
 When a deployment changes a shared concurrency key's limit, the latest enqueue
 updates its capacity. Existing running jobs keep their reservations. A decrease

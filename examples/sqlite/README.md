@@ -469,7 +469,7 @@ pauses and retries. For example, schedule a daily inventory check.
 
 ```go
 checks := sqlitejob.Queue[int64]("inventory.check")
-daily, err := sqlitejob.Recurring("check.daily", "every day at 9am",
+daily, err := sqlitejob.Recurring("check.daily", "0 9 * * *",
     checks, productID, sqlitejob.Options{Priority: -2})
 if err != nil {
     return err
@@ -498,9 +498,11 @@ call `daily.Schedule(ctx, tx)` in a managed SQLite transaction and set
 to apply its zone. `sqlitejob.Unschedule(ctx, tx, key)` removes a dynamic
 registration and leaves jobs already queued intact.
 
-Each `Tick` attempts one due occurrence per task and advances from its
-scheduled time. A backlog catches up over successive ticks. Each task
-uses a separate writer transaction. When passed an application transaction,
+After downtime the scheduler queues one overdue check and resumes at
+the next opening. Set `CatchUp: true` to replay one missed run per task
+per tick, as in the [shelf label test](label_run_test.go).
+
+Each task uses a separate writer transaction. When passed an application transaction,
 `Tick` uses one savepoint per occurrence. Set a busy timeout appropriate for your other
 writers. A failed write leaves that occurrence due. `Run` reports tick
 errors and continues. Set `OnError` for application-specific handling.

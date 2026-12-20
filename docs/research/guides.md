@@ -418,6 +418,13 @@ printer too soon. A fresh shop ran this and TestRestock with only the
 queue installed. Its web files were unchanged. Adding authentication
 afterward reused all 14 job migrations.
 
+The [Active Job guide](https://guides.rubyonrails.org/active_job_basics.html#recurring-tasks)
+introduces the schedule alongside the queue. Solid Queue starts with
+`RecurringTask#next_time`. Grail retains an overdue time across restarts.
+Both engines queued one job for a year of missed ticks by default.
+Inventory’s label test opts into replay. In the shop, replacing 09:00
+Toronto with 14:00 UTC missed Sunday’s opening by an hour.
+
 ## A channel with a fixed topic
 
 Rails Campfire selects a room from subscriber input. Rails
