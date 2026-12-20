@@ -2,7 +2,6 @@ package main
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -33,16 +32,8 @@ func TestSystemMap(t *testing.T) {
 			mapped[name] = true
 		}
 	}
-	cmd := exec.CommandContext(t.Context(), "go", "list", "./...")
-	cmd.Dir = "../.."
-	cmd.Stderr = os.Stderr
-	out, err := cmd.Output()
-	if err != nil {
-		t.Fatalf("%v: %s", err, out)
-	}
-	for path := range strings.FieldsSeq(string(out)) {
-		name := strings.TrimPrefix(path, "github.com/mbriggs/grail/")
-		if strings.Contains("/"+name+"/", "/internal/") || strings.HasPrefix(name, "tools/") {
+	for name := range standard.list(t) {
+		if strings.Contains("/"+name+"/", "/internal/") || strings.HasPrefix(name, "tools/") || strings.HasPrefix(name, "examples/") {
 			continue
 		}
 		if !mapped[name] {

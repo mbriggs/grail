@@ -1,22 +1,15 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
-
-type listedPackage struct {
-	Dir, ImportPath                                   string
-	Imports, Deps, GoFiles, TestGoFiles, XTestGoFiles []string
-}
 
 // Check the independent inventory against packages included by Go. In
 // particular, adding a finite model must make it into whole-suite replays.
@@ -42,24 +35,12 @@ func TestVerificationInventory(t *testing.T) {
 	checkCampfireCutover(t, "campfire.txt", 68, required)
 	references := make(map[string]bool)
 
-	list := exec.CommandContext(t.Context(), "go", "list", "-json=Dir,ImportPath,Imports,Deps,TestGoFiles,XTestGoFiles", "github.com/mbriggs/grail/...")
-	list.Dir = "../.."
-	list.Stderr = os.Stderr
-	out, err := list.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	dec := json.NewDecoder(bytes.NewReader(out))
-	for dec.More() {
-		var pkg listedPackage
-		if err := dec.Decode(&pkg); err != nil {
-			t.Fatal(err)
-		}
+	for _, pkg := range standard.list(t) {
 		checkExampleImports(t, pkg)
 		if pkg.ImportPath == "github.com/mbriggs/grail/mailer" {
 			checkMailImports(t, pkg.Deps)
 		}
-		files := append(pkg.TestGoFiles, pkg.XTestGoFiles...)
+		files := slices.Concat(pkg.TestGoFiles, pkg.XTestGoFiles)
 		if len(files) == 0 {
 			t.Errorf("%s needs a direct test file", pkg.ImportPath)
 		}

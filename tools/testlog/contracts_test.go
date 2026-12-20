@@ -1,21 +1,16 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
 	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 )
-
-const modulePrefix = "github.com/mbriggs/grail/"
 
 func readContract(t *testing.T, name string) string {
 	t.Helper()
@@ -85,22 +80,9 @@ func TestVerificationContracts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cmd := exec.CommandContext(t.Context(), "go", "list", "-json=Dir,ImportPath,GoFiles,TestGoFiles,XTestGoFiles", "github.com/mbriggs/grail/...")
-	cmd.Dir = "../.."
-	cmd.Stderr = os.Stderr
-	data, err := cmd.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
 	var packages, targets []string
 	tests := map[string]bool{}
-	for dec.More() {
-		var pkg listedPackage
-		if err := dec.Decode(&pkg); err != nil {
-			t.Fatal(err)
-		}
-		name := strings.TrimPrefix(pkg.ImportPath, modulePrefix)
+	for name, pkg := range standard.list(t) {
 		layers, ok := manifest[name]
 		if !ok {
 			t.Fatalf("declare %s in contracts.txt", name)
