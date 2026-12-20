@@ -107,7 +107,17 @@ func (c cli) run(ctx context.Context, args []string) error {
 			c.env = env
 		}
 	}
-	err := c.command(ctx, args)
+	args, err := sqlitePosition(args)
+	if err != nil {
+		return err
+	}
+	if len(args) != 0 {
+		c.dir, err = c.applicationRoot(args[0])
+		if err != nil {
+			return err
+		}
+	}
+	err = c.command(ctx, args)
 	if errors.Is(err, flag.ErrHelp) {
 		return nil
 	}

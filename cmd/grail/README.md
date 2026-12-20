@@ -5,6 +5,12 @@ commands from the shop root. PostgreSQL users should repeat
 `DATABASE_URL="$GRAIL_APP_TEST_URL" bin/grail db:prepare` after migrations
 and before running the generated request tests.
 
+From a subdirectory, `grail generate`, `grail server`, `db:*` and `jobs:*`
+look upward for `grail.json` or `db/migrate` within the current Go module
+and repository. Relative database paths resolve from that app root.
+`new` and generators accept `--sqlite` before or after positional arguments.
+Database commands take a filename after `--sqlite`.
+
 ## Format templates
 
 Run `bin/grail fmt` on a file to preview the result. Pass a directory to
