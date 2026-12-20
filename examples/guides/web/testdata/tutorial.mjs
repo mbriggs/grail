@@ -623,7 +623,7 @@ function withShop(serve,visit,cwd=shop,env=process.env,setup="") {
     visit(address+"/products",async()=>await nextBuild()+"/products"),cwd,env)
 }
 
-async function withServer(script,visit,cwd,env,detached=false) {
+async function withServer(script,visit,cwd,env,{detached=false,firstError}={}) {
   const server=spawn("sh",["-ec",script],{cwd,env,detached,stdio:["ignore","inherit","pipe"]})
   try {
     const lines=createInterface({input:server.stderr})
@@ -632,6 +632,11 @@ async function withServer(script,visit,cwd,env,detached=false) {
       const options={signal:AbortSignal.timeout(60000),close:["close"]}
       let pkg=""
       for await (const [line] of on(lines,"line",options)) {
+        if (firstError) {
+          assert.match(line,firstError)
+          firstError=null
+          continue
+        }
         // Go prints the package and the actual compiler diagnostic on separate lines.
         if (pkg) assert.fail(pkg+"\n"+line)
         if (line.startsWith("# ")) {
@@ -666,11 +671,30 @@ async function checkFrames(page,serve) {
   writeFileSync(controller,after)
   const view=join(shop,"web/views/products/show.html.grail")
   const body=readFileSync(view,"utf8")
-  writeFileSync(view,wrapper.replace("<!-- Existing product markup -->",()=>body))
-  await withShop(serve,async products=>{
-    await page.goto(products)
+  const good=wrapper.replace("<!-- Existing product markup -->",()=>body)
+  const typo=good.replace("data.Name","data.Nmae")
+  assert.notEqual(typo,good)
+  writeFileSync(view,typo)
+  await withServer("exec "+serve,async address=>{
+    const unavailable=await page.goto(address+"/products")
+    assert.equal(unavailable.status(),503)
+    assert.equal(unavailable.headers()["cache-control"],"no-store")
+    assert.match(await page.locator("body").innerText(),/Fix the template error/)
+    assert.equal((await page.request.get(address+"/parcels")).status(),200)
+    writeFileSync(view,good)
+    assert.equal((await page.reload()).status(),200)
     await page.getByText("Enamel mug").click()
     await page.locator("main h1").waitFor()
+    writeFileSync(view,typo)
+    assert.equal((await page.reload()).status(),200)
+    await page.getByText("Enamel mug",{exact:true}).waitFor()
+    const repaired=good.replace("<dt>Name</dt>","<dt>Product name</dt>")
+    writeFileSync(view,repaired)
+    await page.reload()
+    await page.getByText("Product name",{exact:true}).waitFor()
+    writeFileSync(view,good)
+    await page.reload()
+    await page.getByText("Name",{exact:true}).waitFor()
     for (const target of ["product_panel","another_panel"]) {
       const message=page.waitForEvent("console",m=>m.type()==="log" && m.text().includes("turbo-frame"))
       const script=request.replace("product_panel",target)
@@ -681,7 +705,7 @@ async function checkFrames(page,serve) {
       assert.ok(html.includes("Enamel mug"))
       assert.equal(html.includes("<main>"),target==="another_panel")
     }
-  })
+  },shop,process.env,{firstError:/view reload: template rejected.*products\/show\.html\.grail.*Nmae/})
   return [name,partial]
 }
 
@@ -972,7 +996,7 @@ async function checkPasswordMail(page) {
       const plain=await page.locator("body").innerText()
       assert.ok(plain.includes(sample))
       assert.match(plain,/15 minutes/)
-    },app,env,true)
+    },app,env,{detached:true})
   }
   const updated="updated shop passphrase"
   const outbox=join(workspace,"mail")

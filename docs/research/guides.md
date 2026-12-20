@@ -491,6 +491,11 @@ stock warning check in Chromium. The clipboard kept the exact source.
   rendered page through their templates. Campfire’s three frame IDs
   depend on page data, so the shop’s constant ID alone does not justify
   a second frame API.
+- Rails invalidates the template cache in development. Grail checks
+  a controller’s pages together. With a misspelled field at startup,
+  Chromium got 503 on products and 200 on parcels. Correcting the field
+  restored products without a restart. Repeating the typo kept the good
+  page. The same session verified a label edit and both frame layouts.
 - Active Storage Overview’s authenticated controllers and
   `DiskService#download` separate authorization from missing files.
   Removing the shop preview used to return 500. Both generated shops

@@ -32,6 +32,10 @@ If the first build fails, leave the terminal open. Fix the Go or SQL
 error and save the file. Grail tries again. Wait for `listening` before
 opening the app.
 
+If you see `listening` but the product list returns 503, look for a
+[template error](/guides/templates#reload). Correct the field or markup
+and refresh the page.
+
 Once the server is running, a failed build leaves the last working version
 in place. If an edit seems to have no effect, check the terminal. With
 `--worker`, Grail builds both programs before replacing either one.

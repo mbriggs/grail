@@ -16,7 +16,24 @@ Use the exported Go field name even when the database column is lowercase. Grail
 
 If you use Neovim, the [Grail Tree-sitter plugin](https://github.com/mbriggs/grail/blob/main/tools/tree-sitter-grail/README.md#neovim) highlights Grail expressions alongside HTML. The editor can recognize `data.Name` as an expression. The server checks whether `Name` exists on the product.
 
-With `bin/grail server` running, change `data.Name` to `data.Nmae` and reload. The browser still shows the last working page. Look in the terminal for the rejected edit. Fix the spelling and change the label from **Name** to **Product name**. Reload to see the new label, then restore the original line. If you start the server with a broken template, there’s no working copy to fall back on and startup fails.
+## Recover from a typo {#reload}
+
+Stop the development server. Change `data.Name` to `data.Nmae` in the
+product template, save the file and run `bin/grail server`.
+
+Open [/products](http://127.0.0.1:3000/products). Even the list returns
+HTTP 503. The products controller loads its pages together, and one of
+them failed to compile. In the terminal, look for **template rejected**,
+the path to `products/show.html.grail` and the misspelling `Nmae`.
+
+Leave the server running. Correct the spelling, save and reload. Open
+the mug. Now try the same typo again. This time the server has a working
+copy of the page. It keeps serving that copy and logs the error.
+
+Fix the spelling and change the label from **Name** to **Product name**.
+Reload to see the new label, then restore the original line.
+This recovery works in [development](/guides/application-layout#reload).
+The production server checks its embedded templates at startup.
 
 ## Find the heading {#heading}
 
