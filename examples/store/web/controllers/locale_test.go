@@ -3,7 +3,6 @@ package controllers
 import (
 	"errors"
 	"io/fs"
-	"os/exec"
 	"slices"
 	"strings"
 	"testing"
@@ -151,7 +150,7 @@ cases.each do |locale, variants|
  end
 end
 `
-	cmd := exec.CommandContext(t.Context(), "ruby", "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
+	cmd := testcases.Ruby(t.Context(), "-I"+root+"/actionview/lib", "-I"+root+"/activesupport/lib", "-I"+root+"/actionpack/lib", "-e", ruby)
 	out, err := cmd.CombinedOutput()
 	if err != nil || string(out) != regionalPages(t) {
 		t.Fatalf("Rails: %s %v", out, err)

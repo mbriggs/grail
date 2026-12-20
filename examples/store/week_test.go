@@ -17,9 +17,9 @@ import (
 
 func productReports(t *testing.T, run func(*testing.T, func(time.Time) int64, func(time.Time, time.Time) []int64)) {
 	t.Helper()
-	ctx := t.Context()
 	for _, engine := range []string{"PostgreSQL", "SQLite"} {
 		t.Run(engine, func(t *testing.T) {
+			ctx := t.Context()
 			var insert func(time.Time) int64
 			var query func(time.Time, time.Time) []int64
 			if engine == "SQLite" {

@@ -8,6 +8,7 @@ import (
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -32,17 +33,16 @@ func (c *ProductUpdatesController) Update(ctx context.Context, id int64) (web.Re
 		return patchFailure(format, status, issues)
 	}
 	input, err := web.JSONOrForm(r, "")
-	switch err {
-	case web.ErrInvalidJSON:
+	switch {
+	case report.IsOnly(err, web.ErrInvalidJSON):
 		return rejectPatch(400, "Invalid product edit."), nil
-	case web.ErrUnsupportedMediaType:
+	case report.IsOnly(err, web.ErrUnsupportedMediaType):
 		return rejectPatch(415, "Expected JSON or form data."), nil
-	case nil:
-	default:
+	case err != nil:
 		return nil, err
 	}
-	version, err := web.ParamInt64(input, "version")
-	if err != nil || version < 0 {
+	version, ok := editVersion(input)
+	if !ok {
 		return rejectPatch(400, "Invalid edit version."), nil
 	}
 	_, err = inventory.PatchProduct(ctx, c.DB, id, version, web.Edit(input, productFields))

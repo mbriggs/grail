@@ -135,9 +135,14 @@ func (c *ProductsController) Create(ctx context.Context) (web.Response, error) {
 	return c.save(ctx, 0, 0)
 }
 
+func editVersion[B *http.Request | web.Input](body B) (int64, bool) {
+	version, err := web.ParamInt64(body, "version")
+	return version, err == nil && version >= 0
+}
+
 func (c *ProductsController) Update(ctx context.Context, id int64) (web.Response, error) {
-	version, err := web.ParamInt64(c.Request, "version")
-	if err != nil || version < 0 {
+	version, ok := editVersion(c.Request)
+	if !ok {
 		return web.RenderText(c.Copy.Text("Invalid edit version.")+"\n", http.StatusBadRequest), nil
 	}
 	return c.save(ctx, id, version)
@@ -189,8 +194,8 @@ func (c *ProductsController) save(ctx context.Context, id, version int64) (web.R
 }
 
 func (c *ProductsController) Destroy(ctx context.Context, id int64) (web.Response, error) {
-	version, err := web.ParamInt64(c.Request, "version")
-	if err != nil || version < 0 {
+	version, ok := editVersion(c.Request)
+	if !ok {
 		return web.RenderText("Invalid edit version.\n", http.StatusBadRequest), nil
 	}
 	product, err := inventory.Products.Destroy(ctx, c.DB, id, version)

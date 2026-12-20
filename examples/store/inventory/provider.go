@@ -42,7 +42,9 @@ func (m RestockMailer) WithProvider(endpoint, token string, transport http.Round
 			}
 			return errors.New("mail request failed")
 		}
-		defer res.Body.Close()
+		// A final 202 already accepted the message. A failure closing the
+		// unused response body cannot change the status or justify a resend.
+		_ = res.Body.Close()
 		switch res.StatusCode {
 		case http.StatusAccepted:
 			return nil

@@ -40,7 +40,7 @@ func run(args []string, out io.Writer) error {
 	}
 	raw := os.Getenv("DATABASE_URL")
 	if raw == "" {
-		return errors.New("Set DATABASE_URL to the store database and run db:prepare first.")
+		return errors.New("set DATABASE_URL to the store database and run db:prepare first")
 	}
 	cfg, err := pgxpool.ParseConfig(raw)
 	if err != nil {
@@ -72,7 +72,11 @@ func runStore(db *pgxpool.Pool, args []string, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	server := http.Server{Addr: os.Getenv("STORE_ADDR"), Handler: observeRequests(handler, slog.Default())}
+	server := http.Server{
+		Addr:              os.Getenv("STORE_ADDR"),
+		Handler:           observeRequests(handler, slog.Default()),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	return web.Serve(ctx, &server)

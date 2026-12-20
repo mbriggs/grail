@@ -25,10 +25,10 @@ const editorBody web.View[*ProductsController, *productEditor] = "products/_edit
 // The pre-migration template remains a test-only differential oracle.
 var original = template.Must(template.ParseFiles("testdata/form.html"))
 
-func fragment(t *template.Template, name string, data any) (template.HTML, error) {
+func fragment(t *template.Template, name string, data any) (string, error) {
 	var b strings.Builder
 	err := t.ExecuteTemplate(&b, name, data)
-	return template.HTML(b.String()), err
+	return b.String(), err
 }
 
 func TestEditorBlock(t *testing.T) {
@@ -46,16 +46,16 @@ func TestEditorBlock(t *testing.T) {
 						}
 						// A new form has no product zero to reload.
 						if id == 0 && stale {
-							want = template.HTML(strings.Replace(string(want), `href="/products/0/edit"`, `href="/products/new"`, 1))
+							want = strings.Replace(want, `href="/products/0/edit"`, `href="/products/new"`, 1)
 						}
 						// The wrapper now emits PATCH next to the token, ahead of the version.
 						if id != 0 {
 							old := `<input type="hidden" name="version" value="23">` + "\n\t" + `<input type="hidden" name="_method" value="PATCH">`
 							moved := `<input name="_method" type="hidden" value="PATCH">` + "\n\t" + `<input type="hidden" name="version" value="23">` + "\n\t"
-							want = template.HTML(strings.Replace(string(want), "\n\t"+old, moved, 1))
+							want = strings.Replace(want, "\n\t"+old, moved, 1)
 						}
 						got, err := editorBody.Render(tpl, p.controller(), &p.productEditor)
-						if err != nil || got != want {
+						if err != nil || string(got) != want {
 							t.Fatalf("id=%d invalid=%t stale=%t name=%q: %v\ngot %s\nwant %s", id, invalid, stale, name, err, got, want)
 						}
 					})
@@ -182,7 +182,7 @@ func TestSubscriptionControls(t *testing.T) {
 			t.Fatal(err)
 		}
 		got, err := fields.Render(snapshot, struct{}{}, form)
-		if err != nil || got != want || !strings.Contains(string(got), template.HTMLEscapeString(email)) {
+		if err != nil || string(got) != want || !strings.Contains(string(got), template.HTMLEscapeString(email)) {
 			t.Fatalf("subscriber fields: %v\ngot %s\nwant %s", err, got, want)
 		}
 	}

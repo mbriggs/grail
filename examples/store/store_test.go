@@ -820,11 +820,11 @@ func TestFlashAcrossReplicas(t *testing.T) {
 		t.Fatal("new notice lost when retiring the old secret")
 	}
 	thirdPath = create("Espresso")
-	c := b.cookies["store_flash"]
-	if c == nil {
-		t.Fatal("missing flash cookie")
+	if b.cookies["store_flash"] == nil || !b.cookies["store_flash"].HttpOnly {
+		t.Fatal("missing HTTP-only flash cookie")
 	}
-	c.Value += "x"
+	// #nosec G124 -- Corrupt only the value of the HTTP-only cookie received from the application.
+	b.cookies["store_flash"].Value += "x"
 	if strings.Contains(b.request(t, "GET", thirdPath, nil, 200).Body.String(), `role="status"`) {
 		t.Fatal("forged flash")
 	}

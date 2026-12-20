@@ -43,7 +43,7 @@ func TestProductRollbackFailure(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			conn := testdb.CancelRollback(t, db)
 			var events []report.Event
-			requestCtx := report.WithSubscriber(ctx, "test", func(_ context.Context, e report.Event) { events = append(events, e) })
+			requestCtx := report.WithSubscriber(t.Context(), "test", func(_ context.Context, e report.Event) { events = append(events, e) })
 			send := func(db record.DB) *httptest.ResponseRecorder {
 				r := httptest.NewRequestWithContext(requestCtx, "POST", tc.path, strings.NewReader(tc.form.Encode()))
 				r.Header.Set("Content-Type", "application/x-www-form-urlencoded")

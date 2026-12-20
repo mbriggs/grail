@@ -31,16 +31,29 @@ func stockroomPair(t *testing.T, ctx context.Context) (*pgx.Conn, *pgx.Conn) {
 		if retain {
 			return
 		}
-		if err := os.RemoveAll(root); err != nil {
-			t.Error(err)
+		if removeErr := os.RemoveAll(root); removeErr != nil {
+			t.Error(removeErr)
 		}
 	})
-	run := func(name string, args ...string) {
+	run := func(tool string, args ...string) {
 		t.Helper()
-		if out, err := exec.CommandContext(ctx, name, args...).CombinedOutput(); err != nil {
-			t.Fatalf("%s: %v\n%s", name, err, out)
+		if tool != "pg_ctl" && tool != "initdb" && tool != "pg_basebackup" {
+			t.Fatalf("unexpected PostgreSQL tool %q", tool)
+		}
+		// #nosec G204 -- Only the three programs above run, with private data and socket directories.
+		cmd := exec.CommandContext(ctx, tool, args...)
+		cmd.WaitDelay = 5 * time.Second
+		if out, runErr := cmd.CombinedOutput(); runErr != nil {
+			t.Fatalf("%s: %v\n%s", tool, runErr, out)
 		}
 	}
+	files, err := os.OpenRoot(root)
+	check(t, err)
+	t.Cleanup(func() {
+		if closeErr := files.Close(); closeErr != nil {
+			t.Error(closeErr)
+		}
+	})
 	start := func(dir string) *pgx.Conn {
 		t.Helper()
 		socket := dir + ".socket"
@@ -58,16 +71,22 @@ func stockroomPair(t *testing.T, ctx context.Context) (*pgx.Conn, *pgx.Conn) {
 				}
 			}
 			if t.Failed() {
-				out, _ := os.ReadFile(log)
-				t.Log(string(out))
+				out, readErr := files.ReadFile(filepath.Base(log))
+				if readErr != nil {
+					t.Log(readErr)
+				} else {
+					t.Log(string(out))
+				}
 			}
 		})
 		run("pg_ctl", "-D", dir, "-l", log, "-o", "-k "+socket+" -h '' -p 5432", "-w", "start")
 		conn, err := pgx.Connect(ctx, "postgres://grail@/postgres?port=5432&sslmode=disable&host="+socket)
 		check(t, err)
 		t.Cleanup(func() {
-			if err := conn.Close(context.Background()); err != nil {
-				t.Error(err)
+			shutdown, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			if closeErr := conn.Close(shutdown); closeErr != nil {
+				t.Error(closeErr)
 			}
 		})
 		return conn
