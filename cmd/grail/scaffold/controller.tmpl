@@ -9,7 +9,8 @@ import (
  <%range $alias,$dir:=.Parents%><%$alias%> "<%$.Module%>/<%$dir%>"
  <%end%>
  "github.com/mbriggs/grail/web"
- <%if .References%><%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
+ <%if .References%>"github.com/mbriggs/grail/model"
+ <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
  "github.com/mbriggs/grail/record"<%end%><%end%>
 )
 
@@ -48,26 +49,18 @@ func(c *<%.Controller%>Controller) Create(ctx context.Context)(web.Response,erro
 
 func(c *<%.Controller%>Controller) save(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
  f,in:=<%.Scope%>Fields(c.Form(id),domain.<%.Model%>{<%if .LockType%>LockVersion:version<%end%>},c.Request)
- <%if .References%>errs:=in.Validate()
- if f.Valid(errs){
- row,err:=<%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,c.DB,func(tx <%template "inputTx" .%>)(domain.<%.Model%>,error){
-  <%range .References%>if exists,err:=<%.Parent%>.Where(<%.Parent%>.ID.Eq(in.<%.Name%>)).<%if not $.SQLite%>ForKeyShare().<%end%>Exists(ctx,tx);err!=nil{
-   return domain.<%$.Model%>{},err
-  }else if !exists{
-   errs.Add(domain.<%$.Relation%>.<%.Query%>,"<%.Label%> does not exist.")
-  }
-  <%end%>if errs.Len()!=0{return domain.<%.Model%>{},nil}
+ if !f.Valid(in.Validate()){
+  return <%.Scope%>Forms.Invalid(c,ctx,f)
+ }
+ <%if .References%>row,err:=<%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,c.DB,func(tx <%template "inputTx" .%>)(domain.<%.Model%>,error){
+  refs:=model.References[domain.<%.Model%>,<%if .SQLite%>sqlite<%else%>record<%end%>.DB]{
+   <%range .References%>{Field:domain.<%$.Relation%>.<%.Query%>,Message:"<%.Label%> does not exist.",Exists:<%.Parent%>.Where(<%.Parent%>.ID.Eq(in.<%.Name%>)).<%if not $.SQLite%>ForKeyShare().<%end%>Exists},
+   <%end%>}
+  if err:=refs.Validate(ctx,tx);err!=nil{return domain.<%.Model%>{},err}
   return in.SaveTx(ctx,tx,id<%if .LockType%>,version<%end%>)
  })
- if errs.Len()==0||err!=nil{return <%.Scope%>Forms.AfterWrite(c.Redirect(c.Paths.Show(row.ID)),err)}
- f.AddErrors(errs)
- }
- return <%.Scope%>Forms.Invalid(c,ctx,f)
- <%else%>if !f.Valid(in.Validate()){
- return <%.Scope%>Forms.Invalid(c,ctx,f)
- }
- row,err:=in.Save(ctx,c.DB,id<%if .LockType%>,version<%end%>)
- return <%.Scope%>Forms.AfterWrite(c.Redirect(c.Paths.Show(row.ID)),err)<%end%>
+ <%else%>row,err:=in.Save(ctx,c.DB,id<%if .LockType%>,version<%end%>)
+ <%end%>return <%.Scope%>Forms.AfterSave(c,ctx,f,c.Redirect(c.Paths.Show(row.ID)),err)
 }
 
 func(c *<%.Controller%>Controller) Destroy(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){

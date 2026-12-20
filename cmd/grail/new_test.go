@@ -184,10 +184,11 @@ func TestNewApp(t *testing.T) {
 			edit("web/views/reviews/new.html.grail", "<button>Save Review</button>", `<label>Review file <input type="file" name="draft"></label>
  <label>Import key <input type="password" name="import_key"></label>
  <button>Save Review</button>`)
-			edit("web/controllers/reviews_controller.go", "errs := in.Validate()", `ok,err:=importDraft(c.Request,&in.Body)
+			edit("web/controllers/reviews_controller.go", "if !f.Valid(in.Validate()) {", `ok,err:=importDraft(c.Request,&in.Body)
  if err!=nil{return nil,err}
  errs:=in.Validate()
- if !ok {errs.Add(domain.Reviews.Body,"Check the review file and import key.")}`)
+ if !ok {errs.Add(domain.Reviews.Body,"Check the review file and import key.")}
+ if !f.Valid(errs) {`)
 			if backend == "postgres" {
 				copySource("failures", "failures_test.go")
 			}

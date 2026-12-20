@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 )
 
@@ -51,6 +52,18 @@ func (pages ResourceForms[P, T]) Invalid(c P, ctx context.Context, f Form[T]) (R
 		return nil, err
 	}
 	return pages.Edit.Render(c, f, http.StatusUnprocessableEntity), nil
+}
+
+// AfterSave redisplays validation errors returned by the write. A database
+// or cleanup failure still reaches the application's error handler.
+func (pages ResourceForms[P, T]) AfterSave(c P, ctx context.Context, f Form[T], success Response, err error) (Response, error) {
+	if err != nil && errtree.Single(err, nil) {
+		if issues, ok := errors.AsType[model.Errors[T]](err); ok && issues.Len() > 0 {
+			f.AddErrors(issues)
+			return pages.Invalid(c, ctx, f)
+		}
+	}
+	return pages.AfterWrite(success, err)
 }
 
 // WithConflict maps a stale write to 409 for this resource.

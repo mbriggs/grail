@@ -21,6 +21,21 @@ an `error` interface is non-nil. Copies can grow independently. Use
 `issues.AddBase("closed", "Shop closed.")` for an object-level issue
 and `issues.HasCode(nil, "closed")` to query it.
 
+For parent IDs, bind each existence check to the scope this user can
+reference. Run the checks in the same transaction as the write. PostgreSQL
+can lock matching keys until commit. SQLite uses the write transaction
+without `ForKeyShare()`. Keep the database foreign keys as well.
+
+```go
+refs := model.References[Review, record.DB]{
+    {Field: Reviews.ProductID, Message: "Choose an available product.",
+        Exists: availableProducts.Where(Products.ID.Eq(in.ProductID)).ForKeyShare().Exists},
+}
+if err := refs.Validate(ctx, tx); err != nil {
+    return Review{}, err
+}
+```
+
 Range over `issues.All()` to get every field, code and message in validation
 order. JSON encoding groups messages by field. For example, the two errors
 above together produce

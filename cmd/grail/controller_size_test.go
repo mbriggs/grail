@@ -6,13 +6,24 @@ import (
 )
 
 func TestControllerSize(t *testing.T) {
-	cfg := packages{Records: []recordPackage{{Package: "domain", Output: "domain/records.gen.go"}}, owners: map[string]int{"": 0}}
+	cfg := packages{
+		Records: []recordPackage{
+			{Package: "domain", Output: "domain/records.gen.go"},
+			{Package: "inventory", Output: "inventory/records.gen.go"},
+			{Package: "identity", Output: "identity/records.gen.go"},
+			{Package: "chat", Output: "chat/records.gen.go"},
+		},
+		owners: map[string]int{"": 0, "products": 1, "people": 2, "rooms": 3},
+	}
 	for _, sqlite := range []bool{false, true} {
 		for _, fields := range [][]string{
 			{"name:string", "inventory_count:integer"},
 			{"name:string", "inventory_count:integer", "lock_version:integer"},
 			{"product:references", "body:text"},
 			{"product:references", "body:text", "lock_version:integer"},
+			{"order:references", "body:text", "lock_version:integer"},
+			{"product:belongs_to", "person:references", "lock_version:integer"},
+			{"product:references", "person:references", "room:references", "lock_version:integer"},
 			{"active:boolean", "email:string", "delivery_on:date", "bio:text", "lock_version:integer"},
 		} {
 			r := resource{SQLite: sqlite, Module: "example.org/shop", Package: "domain", Domain: "domain", Scope: "item", Table: "items", Model: "Item", Controller: "Items", Relation: "Items"}
@@ -26,7 +37,7 @@ func TestControllerSize(t *testing.T) {
 			lines := bytes.Count(src, []byte("\n"))
 			t.Logf("sqlite=%v %v: %d lines", sqlite, fields, lines)
 			if lines >= 75 {
-				t.Errorf("expected fewer than 75 controller lines, got %d", lines)
+				t.Errorf("expected fewer than 75 controller lines, got %d\n%s", lines, src)
 			}
 		}
 	}

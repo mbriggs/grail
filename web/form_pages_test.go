@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 )
 
@@ -53,7 +55,21 @@ func TestFormPageAccess(t *testing.T) {
 	if finds != 2 {
 		t.Fatal(finds)
 	}
+	var invalid model.Errors[int64]
+	invalid.AddBase("missing", "Choose a product.")
+	rejected := fmt.Errorf("write: %w", invalid.Err())
+	for _, form := range []Form[int64]{create, edit} {
+		if response, err := pages.AfterSave(c, ctx, form, nil, rejected); err != nil || response == nil {
+			t.Fatal(response, err)
+		}
+	}
+	if finds != 3 {
+		t.Fatal(finds)
+	}
 	allowed = false
+	if response, err := pages.AfterSave(c, ctx, edit, nil, rejected); response != nil || !errors.Is(err, denied) {
+		t.Fatal("redisplayed a rejected write after revocation", err)
+	}
 	if response, err := pages.Invalid(c, ctx, edit); response != nil || !errors.Is(err, denied) {
 		t.Fatal("redisplayed after revocation", err)
 	}
@@ -66,7 +82,7 @@ func TestFormPageAccess(t *testing.T) {
 		failure error
 		status  int
 	}{{nil, 204}, {fmt.Errorf("save: %w", stale), 409}} {
-		response, err := pages.AfterWrite(Head(204), tc.failure)
+		response, err := pages.AfterSave(c, ctx, edit, Head(204), tc.failure)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -79,6 +95,25 @@ func TestFormPageAccess(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestFormSaveFailure(t *testing.T) {
+	ctx := t.Context()
+	pages := ResourceForms[*pageEditor, int64]{}
+	var invalid model.Errors[int64]
+	invalid.AddBase("missing", "Choose a product.")
+	var foreign model.Errors[string]
+	foreign.AddBase("missing", "Choose an author.")
+	failure := errors.New("lost connection")
+	for _, err := range []error{
+		foreign.Err(), model.Errors[int64]{}, errors.Join(invalid.Err(), failure),
+		&errtree.RollbackError{OpErr: invalid.Err(), RollbackErr: failure},
+	} {
+		if response, got := pages.AfterSave(nil, ctx, Form[int64]{}, nil, err); response != nil || !errors.Is(got, err) {
+			t.Fatal(response, got)
+		}
+	}
+}
+
 func TestVersionedAction(t *testing.T) {
 	calls := 0
 	action := WithVersion(func(_ *pageEditor, _ context.Context, id int64, v int32) (Response, error) {
