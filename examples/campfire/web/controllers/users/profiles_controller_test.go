@@ -2,6 +2,7 @@ package users_test
 
 import (
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -40,4 +41,9 @@ func TestProfileInheritsSession(t *testing.T) {
 			t.Errorf("missing %q", want)
 		}
 	}
+
+	old := httptest.NewRequestWithContext(t.Context(), "GET", paths.ProfilePath, nil)
+	old.Header.Set("User-Agent", "Mozilla/5.0 (X11; rv:114.0) Gecko/20100101 Firefox/114.0")
+	upgrade := client.Do(old, http.StatusOK)
+	webtest.AssertText(t, upgrade, "Upgrade to a supported web browser")
 }

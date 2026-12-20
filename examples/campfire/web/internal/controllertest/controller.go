@@ -4,11 +4,10 @@ package controllertest
 import (
 	"os"
 	"testing"
-	"time"
 
-	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web"
 	_ "modernc.org/sqlite"
@@ -23,18 +22,13 @@ func New(t testing.TB) controllers.ApplicationController {
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := make([]byte, 32)
-	alerts, err := web.NewFlashStore[controllers.Feedback]("alerts", time.Minute, key)
+	keys, err := signed.NewKeyGenerator(make([]byte, 32), signed.KeyOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	destination, err := web.NewEncryptedCookie[string]("sign_in_destination", key)
+	base, err := controllers.NewApplicationController(db, files, static, keys)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return controllers.ApplicationController{
-		DB: db, Files: files, Assets: static,
-		Alerts: alerts, Destination: destination,
-		Limits: cache.NewMemoryCounters(1 << 20),
-	}
+	return base
 }

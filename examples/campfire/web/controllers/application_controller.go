@@ -14,10 +14,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
+	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -38,6 +40,33 @@ type ApplicationController struct {
 	Scheme      string
 	Version     string
 	Revision    string
+}
+
+// NewApplicationController prepares the shared browser filters before
+// a feature registers its own actions and views.
+func NewApplicationController(db *sql.DB, files fs.FS, assets *web.Assets, keys signed.KeyGenerator) (ApplicationController, error) {
+	key, err := keys.GenerateKey("campfire flash", 32)
+	if err != nil {
+		return ApplicationController{}, err
+	}
+	alerts, err := web.NewFlashStore[Feedback]("alerts", 5*time.Minute, key)
+	if err != nil {
+		return ApplicationController{}, err
+	}
+	returnKey, err := keys.GenerateKey("campfire sign-in destination", 32)
+	if err != nil {
+		return ApplicationController{}, err
+	}
+	destination, err := web.NewEncryptedCookie[string]("sign_in_destination", returnKey)
+	if err != nil {
+		return ApplicationController{}, err
+	}
+	return ApplicationController{
+		DB: db, Files: files, Assets: assets,
+		Alerts: alerts, Destination: destination,
+		Limits:  cache.NewMemoryCounters(1 << 20),
+		Upgrade: web.MustLoadApplicationViews(files, web.WithLayout(UpgradePage, "layouts/application")),
+	}, nil
 }
 
 func (c *ApplicationController) LoadViews(entries ...web.ViewBinding) {

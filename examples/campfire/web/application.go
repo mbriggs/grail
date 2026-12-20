@@ -8,10 +8,8 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/mbriggs/grail/actioncable"
-	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/boot"
 	"github.com/mbriggs/grail/examples/campfire/internal/settings"
@@ -58,19 +56,7 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 	if err != nil {
 		return nil, err
 	}
-	key, err := keys.GenerateKey("campfire flash", 32)
-	if err != nil {
-		return nil, err
-	}
-	alerts, err := web.NewFlashStore[controllers.Feedback]("alerts", 5*time.Minute, key)
-	if err != nil {
-		return nil, err
-	}
-	returnKey, err := keys.GenerateKey("campfire sign-in destination", 32)
-	if err != nil {
-		return nil, err
-	}
-	destination, err := web.NewEncryptedCookie[string]("sign_in_destination", returnKey)
+	base, err := controllers.NewApplicationController(db, files, static, keys)
 	if err != nil {
 		return nil, err
 	}
@@ -88,17 +74,8 @@ func applicationWithAssets(db *sql.DB, lookup accounts.LookupIP, static *web.Ass
 		return nil, err
 	}
 	revision := os.Getenv("GIT_REVISION")
-	base := controllers.ApplicationController{
-		DB:          db,
-		Files:       files,
-		Assets:      static,
-		Alerts:      alerts,
-		Destination: destination,
-		Limits:      cache.NewMemoryCounters(1 << 20),
-		Version:     appVersion(os.Getenv("APP_VERSION"), revision),
-		Revision:    revision,
-		Upgrade:     web.MustLoadApplicationViews(files, web.WithLayout(controllers.UpgradePage, "layouts/application")),
-	}
+	base.Version = appVersion(os.Getenv("APP_VERSION"), revision)
+	base.Revision = revision
 	var pushKey string
 	if key := os.Getenv("VAPID_PUBLIC_KEY"); key != "" {
 		pushKey, err = webpush.ParsePublicKey(key)
