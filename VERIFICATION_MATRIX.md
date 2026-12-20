@@ -22,7 +22,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `model` | 5 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `params` | 14 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `publichttp` | 10 | 0 | — | — | ✓ | ✓ | — | 1 | ✓ | — | — | 0 |
-| `record` | 54 | 43 | ✓ | ✓ | ✓ | — | — | 0 | — | ✓ | — | 0 |
+| `record` | 55 | 43 | ✓ | ✓ | ✓ | — | — | 0 | — | ✓ | — | 0 |
 | `record/core` | 1 | 0 | — | — | ✓ | — | — | 0 | — | — | — | 0 |
 | `record/sqlite` | 19 | 0 | — | ✓ | ✓ | — | — | 1 | ✓ | — | — | 0 |
 | `recordgen` | 14 | 0 | ✓ | ✓ | — | — | — | 2 | — | — | — | 0 |
@@ -34,8 +34,8 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `storage` | 25 | 1 | — | — | — | — | — | 2 | — | — | — | 0 |
 | `storage/media` | 8 | 0 | — | — | — | — | ✓ | 0 | — | — | — | 0 |
 | `testdb` | 7 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
-| `web` | 111 | 25 | — | — | — | ✓ | — | 8 | ✓ | — | — | 0 |
-| `web/webtest` | 6 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
+| `web` | 112 | 25 | — | — | — | ✓ | — | 8 | ✓ | — | — | 0 |
+| `web/webtest` | 7 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `webpush` | 14 | 0 | — | — | — | ✓ | — | 1 | ✓ | — | — | 0 |
 
 <details>
@@ -43,7 +43,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 
 | Package | Tests | Live | PG | SQLite | Fault | Transport | Binary | Fuzz | Leak | Model | Formal | Zero |
 |---|---:|---:|---|---|---|---|---|---:|---|---|---|---:|
-| `cmd/grail` | 54 | 9 | ✓ | — | — | — | — | 1 | ✓ | — | — | 0 |
+| `cmd/grail` | 55 | 9 | ✓ | — | — | — | — | 1 | ✓ | — | — | 0 |
 | `examples/campfire` | 5 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |
 | `examples/campfire/accounts` | 34 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/chat` | 120 | 1 | — | — | — | — | — | 0 | ✓ | — | — | 0 |

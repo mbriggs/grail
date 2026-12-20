@@ -112,7 +112,7 @@ func recordBinding[T any](source, field reflect.StructField, name, label, kind s
 		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[T, int16])
 	case reflect.TypeFor[float64]():
 		return recordControl(name, label, kind, source.Index[0], i, nullable, func(f *Form[T], col model.TypedField[T, float64], label string, v float64) float64 {
-			return bindField(f, col, label, "text", strconv.FormatFloat(v, 'g', -1, 64), v)
+			return bindField(f, col, label, "decimal", strconv.FormatFloat(v, 'g', -1, 64), v)
 		})
 	case reflect.TypeFor[string]():
 		text := Text[T]

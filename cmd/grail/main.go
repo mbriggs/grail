@@ -25,7 +25,8 @@ grail fmt [-w | --check] [FILE|DIRECTORY ...]
 grail server [-b HOST] [-p PORT] [--no-reload] [--debug-errors] [--worker ./cmd/worker]
 grail generate migration [--sqlite] NAME [field:type[:index|uniq] ...]
 grail generate authentication [--sqlite]
-grail generate scaffold [--sqlite] NAME field[:string|text|integer|boolean|date|references|belongs_to] ...
+grail generate scaffold [--sqlite] NAME field[:type[:index|uniq]] ...
+  types: string (default), text, integer, bigint, float, boolean, date, references, belongs_to
 grail generate model [--sqlite] NAME [field:type ...]
 grail generate copy SCOPE SOURCE
 grail generate install [job] [cache] [cable] [mailbox]

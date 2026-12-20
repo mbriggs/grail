@@ -312,6 +312,7 @@ github.com/mbriggs/grail/cmd/grail.TestNewAppTidyEnvironment
 github.com/mbriggs/grail/cmd/grail.TestNewApp
 github.com/mbriggs/grail/cmd/grail.TestControllerSize
 github.com/mbriggs/grail/cmd/grail.TestScaffoldColumnEdits
+github.com/mbriggs/grail/cmd/grail.TestScaffoldReferenceFields
 github.com/mbriggs/grail/cmd/grail.TestNestedApplicationCommands
 github.com/mbriggs/grail/cmd/grail.TestSQLiteFlagPosition
 github.com/mbriggs/grail/cmd/grail.TestSQLiteQueryGeneration
@@ -557,6 +558,7 @@ github.com/mbriggs/grail/web.TestBoundForm
 github.com/mbriggs/grail/web.TestApp
 github.com/mbriggs/grail/web.TestNamedMemberMiddleware
 github.com/mbriggs/grail/web.TestRecordForm
+github.com/mbriggs/grail/web.TestNullableRecordForm
 github.com/mbriggs/grail/web.TestRecordFormMismatch
 github.com/mbriggs/grail/web.TestFormPagesJoinedConflict
 github.com/mbriggs/grail/web.TestChildForms
@@ -585,6 +587,7 @@ github.com/mbriggs/grail/record.TestTracedTransaction
 github.com/mbriggs/grail/record.TestTransactionReply
 github.com/mbriggs/grail/record.TestCommitPanic
 github.com/mbriggs/grail/record.TestCompactTable
+github.com/mbriggs/grail/record.TestUniqueConflict
 github.com/mbriggs/grail/record/sqlite.TestCommitPanic
 github.com/mbriggs/grail/record/core.TestLookupFailures
 github.com/mbriggs/grail/record/internal/assoc.TestKeyIdentity
@@ -714,6 +717,7 @@ github.com/mbriggs/grail/web/webtest.TestAssertRedirect
 github.com/mbriggs/grail/web/webtest.TestCookieScope
 github.com/mbriggs/grail/web/webtest.TestSessionTransition
 github.com/mbriggs/grail/web/webtest.TestFiles
+github.com/mbriggs/grail/web/webtest.TestExampleValues
 github.com/mbriggs/grail/web/webtest.TestFormToken
 github.com/mbriggs/grail/testdb.TestSQLite
 github.com/mbriggs/grail/testdb.TestSQLiteFixture

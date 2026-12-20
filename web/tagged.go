@@ -84,6 +84,7 @@ func (f *Field) setInitial(value reflect.Value) {
 	case reflect.String:
 		f.Value = value.String()
 	case reflect.Float64:
+		f.Kind = "decimal"
 		f.Value = strconv.FormatFloat(value.Float(), 'g', -1, 64)
 	case reflect.Int, reflect.Int16, reflect.Int32, reflect.Int64:
 		f.Kind, f.Value = "integer", strconv.FormatInt(value.Int(), 10)

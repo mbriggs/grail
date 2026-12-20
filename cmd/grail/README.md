@@ -108,7 +108,14 @@ data. Keep the default when sharing logs. The option requires development.
 
 The listener defaults to `127.0.0.1:3000`. Use `bin/grail server -b 127.0.0.1 -p 4000` to change it. Setting `GRAIL_ADDR=:3000` listens on all interfaces. Interrupt or SIGTERM allows up to ten seconds for active requests to finish. The [health endpoint](http://127.0.0.1:3000/up) and `/up.json` report process liveness without querying the database.
 
-Visit [products](http://127.0.0.1:3000/products). Edit `domain/product.go` to add rules in `ProductInput.Validate`. Scaffold fields are required. Use `:text` for a multiline textarea, `:integer` for whole numbers, `:date` for a calendar day, `:boolean` for a checkbox and `:string` (the default) for a single line. It generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Stockroom adds application-specific behavior such as nonnegative inventory, stale edit detection and restock mail by hand.
+Visit [products](http://127.0.0.1:3000/products). The scaffold generates a SQL migration, an input model, seven controller actions, embedded templates, routes and a request test. Edit `domain/product.go` to add rules in `ProductInput.Validate`. Scaffold fields are required. Use `:string` (the default) for a single line, `:text` for a textarea, `:integer` or `:bigint` for whole numbers, `:float` for approximate measurements, `:date` for a calendar day and `:boolean` for a checkbox.
+
+Add `:index` for a lookup or `:uniq` for a unique index. For example, run
+`bin/grail g scaffold Offer sku:string:uniq quantity:bigint:index rate:float lock_version:integer`
+and `bin/grail db:migrate`. The database enforces uniqueness even on concurrent
+writes. A duplicate SKU redisplays the field with a 422 response. The generated
+model checks the PostgreSQL index name or SQLite table and column on the write
+error. Other failures, including a failed rollback, still reach the error handler.
 
 For optimistic locking, include `lock_version:integer` when scaffolding,
 for example `bin/grail generate scaffold Order number:string lock_version:integer`.

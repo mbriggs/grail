@@ -39,7 +39,8 @@ func Test<%.Controller%>(t *testing.T){
  <%range .References%>if !strings.Contains(rejected.Body.String(),"<%$.Scope%>-<%.Column%>-error"){t.Fatal("missing <%.Column%> error")}
  <%end%>// Create parent records here and submit their IDs to exercise a successful write.
  <%else%>path:=post(base,values,303).Header().Get("Location")
- client.Get(base,200)
+ <%if .Unique%>post(base,values,422) // Duplicate submissions should leave the connection usable.
+ <%end%>client.Get(base,200)
  client.Get(path,200)
  client.Get(path+"/edit",200)
  values.Set("_method","PATCH")

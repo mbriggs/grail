@@ -37,7 +37,7 @@ type resource struct {
 	Model, Controller, Relation string
 	Fields                      []resourceField
 	Parents                     map[string]string
-	References                  []resourceField
+	References, Unique          []resourceField
 }
 
 func (r resource) render(name string) ([]byte, error) {
@@ -384,7 +384,10 @@ func (r *resource) bindFields(args []string, cfg packages) error {
 			}
 			continue
 		}
-		col, kind, typed := strings.Cut(arg, ":")
+		col, kind, index, err := splitColumn(arg)
+		if err != nil {
+			return err
+		}
 		if kind == "references" || kind == "belongs_to" {
 			col += "_id"
 		}
@@ -393,18 +396,18 @@ func (r *resource) bindFields(args []string, cfg packages) error {
 			return fmt.Errorf("invalid or conflicting field %q", col)
 		}
 		fields[f.Name], queries[f.Query] = true, true
-		if !typed {
-			kind = "string"
+		if addErr := r.addField(f, kind, arg, cfg); addErr != nil {
+			return addErr
 		}
-		if err := r.addField(f, kind, arg, cfg); err != nil {
-			return err
+		if index == "uniq" {
+			r.Unique = append(r.Unique, r.Fields[len(r.Fields)-1])
 		}
 	}
 	if len(r.Fields) == 0 {
 		return fmt.Errorf("expected an editable field alongside lock_version")
 	}
-	if len(r.References) != 0 && fields["SaveTx"] {
-		return fmt.Errorf("field save_tx conflicts with reference writes")
+	if (len(r.References) != 0 || len(r.Unique) != 0) && fields["SaveTx"] {
+		return fmt.Errorf("field save_tx conflicts with transactional writes")
 	}
 	return nil
 }
@@ -459,13 +462,17 @@ func (r *resource) addField(f resourceField, kind, arg string, cfg packages) err
 		f.Type, f.Binder = "time.Time", "Date"
 	case "boolean":
 		f.Type, f.Binder = "bool", "Checkbox"
+	case "bigint":
+		f.Type, f.Binder = "int64", "Integer"
+	case "float":
+		f.Type, f.Binder = "float64", "Float"
 	case "integer":
 		f.Type, f.Binder = "int32", "Integer"
 		if r.SQLite {
 			f.Type = "int64"
 		}
 	default:
-		return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, date, boolean or references", arg)
+		return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, bigint, float, date, boolean or references", arg)
 	}
 	r.Fields = append(r.Fields, f)
 	return nil

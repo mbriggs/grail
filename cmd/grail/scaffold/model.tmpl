@@ -22,28 +22,37 @@ func (in <%.Model%>Input) Validate() model.Errors[<%.Model%>] {
 }
 
 func (in <%.Model%>Input) Save(ctx context.Context,db <%if .SQLite%>sqlite<%else%>record<%end%>.DB,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%.Model%>,error){
- <%if .References%>return <%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,db,func(tx <%template "inputTx" .%>)(<%.Model%>,error){
+ <%if or .References .Unique%>return <%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,db,func(tx <%template "inputTx" .%>)(<%.Model%>,error){
  return in.SaveTx(ctx,tx,id<%if .LockType%>,version<%end%>)
  })
 }
 
-// SaveTx keeps the caller's reference checks and the write in one transaction.
+// SaveTx keeps the caller's checks and the write in one transaction.
 func (in <%.Model%>Input) SaveTx(ctx context.Context,tx <%template "inputTx" .%>,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%.Model%>,error){
  <%end%>if err:=in.Validate().Err();err!=nil{
  return <%.Model%>{},err}
  if id==0{
- return <%.Relation%>.Create(ctx,<%if .References%>tx<%else%>db<%end%>,
+ return <%if .Unique%><%.Scope%>Result(<%end%><%.Relation%>.Create(ctx,<%if or .References .Unique%>tx<%else%>db<%end%>,
  <%range .Fields%><%$.Relation%>.<%.Query%>.Set(in.<%.Name%>),
- <%end%>)
+ <%end%>)<%if .Unique%>)<%end%>
  }
- <%if not .References%>return <%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,db,func(tx <%template "inputTx" .%>)(<%.Model%>,error){<%end%>
+ <%if not (or .References .Unique)%>return <%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,db,func(tx <%template "inputTx" .%>)(<%.Model%>,error){<%end%>
  row,err:=<%.Relation%>.Where(<%.Relation%>.ID.Eq(id))<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)
  if err!=nil{return <%.Model%>{},err}
  <%if .LockType%>if row.LockVersion!=version{return <%.Model%>{},<%if .SQLite%>sqlite<%else%>record<%end%>.ErrStale}
  <%end%><%range .Fields%>row.<%.Name%>=in.<%.Name%>
  <%end%>if !<%.Relation%>.Changes(*row).Any(){return *row,nil}
- return <%.Relation%>.Save(ctx,tx,*row)
- <%if not .References%>})<%end%>
+ return <%if .Unique%><%.Scope%>Result(<%end%><%.Relation%>.Save(ctx,tx,*row)<%if .Unique%>)<%end%>
+ <%if not (or .References .Unique)%>})<%end%>
 }
 
+<%if .Unique%>func <%.Scope%>Result(row <%.Model%>,err error)(<%.Model%>,error){
+ <%range .Unique%>if <%if $.SQLite%>sqlite<%else%>record<%end%>.UniqueConflict(err,"<%$.Table%>",<%$.Relation%>.<%.Query%>){
+  var issues model.Errors[<%$.Model%>]
+  issues.AddCode(<%$.Relation%>.<%.Query%>,"taken","<%.Label%> is already in use.")
+  return row,issues.Err()
+ }
+ <%end%>return row,err
+}
+<%end%>
 <%define "inputTx"%><%if .SQLite%>*sqlite.Tx<%else%>pgx.Tx<%end%><%end%>

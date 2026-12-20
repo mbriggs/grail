@@ -74,7 +74,7 @@ func railsShop(t *testing.T, script string) []byte {
 }
 
 func TestScaffoldReferenceFields(t *testing.T) {
-	for _, args := range [][]string{{"lock_version:integer"}, {"name", "lock_version:string"}, {"name", "lock_version:integer", "lock_version:integer"}} {
+	for _, args := range [][]string{{"lock_version:integer"}, {"name", "lock_version:string"}, {"name", "lock_version:integer", "lock_version:integer"}, {""}, {"name:string:uniq:extra"}, {"code:string:"}, {"code:string:uniq", "save_tx"}} {
 		var r resource
 		if err := r.bindFields(args, packages{}); err == nil {
 			t.Fatalf("accepted %v", args)
@@ -94,7 +94,7 @@ func TestScaffoldPreflight(t *testing.T) {
 	dir := t.TempDir()
 	app := cli{dir: dir, env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
 	for _, config := range []string{"{", `{"records":[{"package":"accounts","output":"accounts/records.gen.go","tables":["users"]}]}`} {
-		if err := os.WriteFile(filepath.Join(dir, "grail.json"), []byte(config), 0644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, "grail.json"), []byte(config), 0600); err != nil {
 			t.Fatal(err)
 		}
 		if err := app.run(t.Context(), []string{"g", "scaffold", "Product", "name:string"}); err == nil {
@@ -109,7 +109,7 @@ func TestScaffoldPreflight(t *testing.T) {
 func TestScaffoldRetry(t *testing.T) {
 	t.Parallel()
 	app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
-	if err := os.WriteFile(app.path("go.mod"), []byte("module example.com/shop\n"), 0644); err != nil {
+	if err := os.WriteFile(app.path("go.mod"), []byte("module example.com/shop\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := app.run(t.Context(), []string{"g", "scaffold", "Product", "name:string"}); err != nil {
@@ -151,11 +151,11 @@ func TestScaffoldWriteConflict(t *testing.T) {
 	migration := filepath.Join(dir, "migration.sql")
 	root := sourceRoot(t, dir)
 	occupied := filepath.Join(dir, "occupied.go")
-	if err := os.WriteFile(occupied, []byte("existing"), 0644); err != nil {
+	if err := os.WriteFile(occupied, []byte("existing"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	for _, collide := range []string{"model", "routes"} {
-		if err := os.WriteFile(migration, nil, 0644); err != nil {
+		if err := os.WriteFile(migration, nil, 0600); err != nil {
 			t.Fatal(err)
 		}
 		files := map[string][]byte{"model.go": nil}
@@ -215,10 +215,10 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 	dir := "domain"
 	if split {
 		dir = "internal/stock"
-		check(os.WriteFile(filepath.Join(appDir, "grail.json"), []byte(`{"records":[{"package":"inventory","output":"internal/stock/records.gen.go","tables":["products"]},{"package":"params","output":"identity/records.gen.go"}]}`), 0644))
+		check(os.WriteFile(filepath.Join(appDir, "grail.json"), []byte(`{"records":[{"package":"inventory","output":"internal/stock/records.gen.go","tables":["products"]},{"package":"params","output":"identity/records.gen.go"}]}`), 0600))
 	}
 
-	for _, field := range []string{"id", "save", "count:integer:uniq", "created_at", "age:decimal", "a/b"} {
+	for _, field := range []string{"id", "save", "count:integer:bad", "created_at", "age:unknown", "a/b"} {
 		if app.run(ctx, []string{"g", "scaffold", "Product", field}) == nil {
 			t.Fatal(field)
 		}
@@ -232,7 +232,7 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
  errs.Add(Products.InventoryCount, "Stock cannot be negative.")
  }
  return errs`, 1)
-	check(os.WriteFile(file, []byte(edited), 0644))
+	check(os.WriteFile(file, []byte(edited), 0600))
 	if app.run(ctx, args) == nil {
 		t.Fatal("duplicate scaffold succeeded")
 	}
@@ -281,8 +281,8 @@ func runScaffoldCase(t *testing.T, root string, split bool) {
 	check(app.run(ctx, []string{"db:migrate"}))
 	check(app.run(ctx, []string{"db:generate", "--check"}))
 	if split {
-		check(os.WriteFile(filepath.Join(appDir, "internal/stock/stock.go"), []byte("package inventory\nfunc (p Product) Owned() bool {return p.PersonID!=nil}\n"), 0644))
-		check(os.WriteFile(filepath.Join(appDir, "ownership_test.go"), []byte(ownershipTest), 0644))
+		check(os.WriteFile(filepath.Join(appDir, "internal/stock/stock.go"), []byte("package inventory\nfunc (p Product) Owned() bool {return p.PersonID!=nil}\n"), 0600))
+		check(os.WriteFile(filepath.Join(appDir, "ownership_test.go"), []byte(ownershipTest), 0600))
 	}
 	env["GRAIL_APP_TEST_URL"] = u.String()
 	subTest := []string{"test", "-trimpath", "-count=1", "-shuffle=on"}
@@ -344,10 +344,10 @@ func TestScaffoldRoutePreflight(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			app := cli{dir: t.TempDir(), env: map[string]string{"GRAIL_SQLITE_PATH": ""}}
-			if err := os.WriteFile(app.path("go.mod"), []byte("module example.com/shop\n"), 0644); err != nil {
+			if err := os.WriteFile(app.path("go.mod"), []byte("module example.com/shop\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if err := os.Mkdir(app.path("web"), 0755); err != nil {
+			if err := os.Mkdir(app.path("web"), 0700); err != nil {
 				t.Fatal(err)
 			}
 			routes, err := (resource{SQLite: tc.sqliteApp}).render("routes")

@@ -66,9 +66,12 @@ func setExampleValue(t testing.TB, values url.Values, name, kind, mode string) {
 	case "number":
 		values.Set(name, "7")
 	case "", "text":
-		if mode == "numeric" {
+		switch mode {
+		case "numeric":
 			values.Set(name, "7")
-		} else {
+		case "decimal":
+			values.Set(name, "7.5")
+		default:
 			values.Set(name, "Example")
 		}
 	default:

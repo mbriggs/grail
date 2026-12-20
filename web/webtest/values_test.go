@@ -13,12 +13,12 @@ func TestExampleValues(t *testing.T) {
  <input disabled name="p[disabled]"><input type="hidden" name="p[id]">
  <textarea name="p[body]"></textarea><input type="date" name="p[start]">
  <input type="hidden" name="p[sale]" value="0"><input type="checkbox" name="p[sale]" value="1">
- <input name="p[size]" inputmode="numeric"></form>`); err != nil {
+ <input name="p[price]" inputmode="decimal"><input name="p[size]" inputmode="numeric"></form>`); err != nil {
 		t.Fatal(err)
 	}
 	before := w.Body.String()
 	got := webtest.ExampleValues(t, w, "p").Encode()
-	if got != "p%5Bbody%5D=Example&p%5Bsale%5D=0&p%5Bsale%5D=1&p%5Bsize%5D=7&p%5Bstart%5D=2024-02-29" || before != w.Body.String() {
+	if got != "p%5Bbody%5D=Example&p%5Bprice%5D=7.5&p%5Bsale%5D=0&p%5Bsale%5D=1&p%5Bsize%5D=7&p%5Bstart%5D=2024-02-29" || before != w.Body.String() {
 		t.Fatal(got)
 	}
 }

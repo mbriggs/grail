@@ -220,17 +220,22 @@ func (d ddl) tableChanges(table string, fields []string, required, create, join,
 	return strings.Join(up, "\n"), strings.Join(down, "\n"), nil
 }
 
+func splitColumn(field string) (string, string, string, error) {
+	col, spec, typed := strings.Cut(field, ":")
+	if !typed && col != "" {
+		return col, "string", "", nil
+	}
+	kind, idx, indexed := strings.Cut(spec, ":")
+	if col == "" || kind == "" || indexed && idx != "index" && idx != "uniq" {
+		return "", "", "", fmt.Errorf("invalid field %q, expected name:type[:index|uniq]", field)
+	}
+	return col, kind, idx, nil
+}
+
 func (d ddl) columnType(field string, required bool) (string, string, string, error) {
-	parts := strings.Split(field, ":")
-	if len(parts) > 3 {
-		return "", "", "", fmt.Errorf("invalid field %q", field)
-	}
-	col, kind, idx := parts[0], "string", ""
-	if len(parts) > 1 {
-		kind = parts[1]
-	}
-	if len(parts) > 2 {
-		idx = parts[2]
+	col, kind, idx, err := splitColumn(field)
+	if err != nil {
+		return "", "", "", err
 	}
 	typ := d.types[kind]
 	if kind == "references" || kind == "belongs_to" {

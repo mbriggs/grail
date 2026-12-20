@@ -15,6 +15,7 @@ func inputTemplate(attributes string) *template.Template {
 
 var textControl = inputTemplate("")
 var controls = map[string]*template.Template{
+	"decimal": inputTemplate(`inputmode="decimal"`),
 	"integer": inputTemplate(`inputmode="numeric"`),
 	"date":    inputTemplate(`type="date"`),
 	"email":   inputTemplate(`type="email"`),
