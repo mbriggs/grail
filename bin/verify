@@ -300,7 +300,16 @@ if [ "$mode" = external ]; then
 
     if [ -n "${GRAIL_CAMPFIRE_ROOT:-}" ]; then
         inventory="$PWD/examples/campfire/testdata/inventory.rb"
-        (cd "$GRAIL_CAMPFIRE_ROOT" && RAILS_ENV=test bundle exec ruby -Itest "$inventory" all --requirements) >"$tmp/campfire"
+        # bundle exec exports Grail's Gemfile and Ruby load path. The Once
+        # app needs its own locked dependencies to register its test cases.
+        (cd "$GRAIL_CAMPFIRE_ROOT" && ruby -rbundler -e '
+            Bundler.with_unbundled_env do
+              ENV.update("BUNDLE_GEMFILE" => File.expand_path("Gemfile"), "BUNDLE_FROZEN" => "true", "RAILS_ENV" => "test")
+              path = ENV["GRAIL_CAMPFIRE_BUNDLE_PATH"]
+              ENV["BUNDLE_PATH"] = path unless path.to_s.empty?
+              exec "bundle", "exec", "ruby", "-Itest", *ARGV
+            end
+        ' "$inventory" all --requirements) >"$tmp/campfire"
         [ -s "$tmp/campfire" ] || { echo "missing Campfire requirements" >&2; exit 1; }
     fi
     go build -o "$tmp/testlog" ./tools/testlog

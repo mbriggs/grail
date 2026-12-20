@@ -351,7 +351,10 @@ every run. Without Playwright it excludes only the browser targets.
 Set `GRAIL_CAMPFIRE_ROOT` to a pinned Once checkout to [check the Rails
 case maps](examples/campfire/README.md#repeat-the-rails-comparison) against
 the same Go run. This requires Playwright and the Once test bundle. The
-inventory loads test definitions without running the Rails suite.
+inventory loads test definitions without running the Rails suite. It starts
+Bundler with the Once Gemfile even under Grail's `bundle exec`. For a
+separate gem installation, set `GRAIL_CAMPFIRE_BUNDLE_PATH` to its absolute
+Bundler installation directory.
 
 Locally, set `GRAIL_PLAYWRIGHT` to the playwright-core
 package directory to include Chrome. Install the Trix version pinned in
