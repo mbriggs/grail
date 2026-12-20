@@ -7,34 +7,34 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | Package | Tests | Live | PG | SQLite | Fault | Transport | Binary | Fuzz | Leak | Model | Formal | Zero |
 |---|---:|---:|---|---|---|---|---|---:|---|---|---|---:|
 | `actioncable` | 35 | 9 | — | — | ✓ | ✓ | — | 1 | ✓ | — | ✓ | 0 |
-| `arel` | 32 | 0 | ✓ | ✓ | — | — | — | 1 | — | — | — | 0 |
+| `arel` | 35 | 0 | ✓ | ✓ | — | — | — | 1 | — | — | — | 0 |
 | `cable` | 11 | 1 | ✓ | ✓ | ✓ | — | — | 1 | ✓ | ✓ | — | 0 |
 | `cache` | 25 | 7 | ✓ | ✓ | ✓ | — | — | 3 | ✓ | ✓ | — | 0 |
 | `cache/memory` | 2 | 0 | — | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `calendar` | 9 | 8 | — | — | — | — | — | 5 | — | — | — | 0 |
 | `job` | 61 | 15 | ✓ | ✓ | ✓ | — | — | 2 | ✓ | ✓ | — | 0 |
 | `job/sqlite` | 88 | 6 | — | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
-| `mailbox` | 29 | 5 | ✓ | ✓ | ✓ | ✓ | — | 3 | ✓ | — | — | 0 |
+| `mailbox` | 30 | 5 | ✓ | ✓ | ✓ | ✓ | — | 3 | ✓ | — | — | 0 |
 | `mailer` | 31 | 6 | — | — | — | ✓ | — | 2 | ✓ | — | — | 0 |
 | `mailer/deliveries` | 1 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `mailer/preview` | 3 | 2 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `migrate` | 17 | 0 | ✓ | ✓ | ✓ | — | ✓ | 4 | — | — | — | 0 |
 | `model` | 5 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `params` | 12 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `params` | 14 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `publichttp` | 6 | 0 | — | — | ✓ | ✓ | — | 1 | ✓ | — | — | 0 |
 | `record` | 54 | 43 | ✓ | ✓ | ✓ | — | — | 0 | — | ✓ | — | 0 |
 | `record/core` | 1 | 0 | — | — | ✓ | — | — | 0 | — | — | — | 0 |
 | `record/sqlite` | 19 | 0 | — | ✓ | ✓ | — | — | 1 | ✓ | — | — | 0 |
-| `recordgen` | 13 | 0 | ✓ | ✓ | — | — | — | 2 | — | — | — | 0 |
+| `recordgen` | 14 | 0 | ✓ | ✓ | — | — | — | 2 | — | — | — | 0 |
 | `report` | 3 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `richtext` | 20 | 3 | — | — | — | — | — | 3 | — | — | — | 0 |
 | `schema` | 2 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `schema/sqlite` | 4 | 0 | — | ✓ | — | — | — | 1 | — | — | — | 0 |
 | `signed` | 1 | 4 | — | — | — | — | — | 3 | — | — | — | 0 |
-| `storage` | 15 | 1 | — | — | — | — | — | 2 | — | — | — | 0 |
+| `storage` | 24 | 1 | — | — | — | — | — | 2 | — | — | — | 0 |
 | `storage/media` | 8 | 0 | — | — | — | — | ✓ | 0 | — | — | — | 0 |
 | `testdb` | 7 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
-| `web` | 100 | 25 | — | — | — | ✓ | — | 8 | ✓ | — | — | 0 |
+| `web` | 111 | 25 | — | — | — | ✓ | — | 8 | ✓ | — | — | 0 |
 | `web/webtest` | 6 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `webpush` | 14 | 0 | — | — | — | ✓ | — | 1 | ✓ | — | — | 0 |
 
@@ -43,7 +43,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 
 | Package | Tests | Live | PG | SQLite | Fault | Transport | Binary | Fuzz | Leak | Model | Formal | Zero |
 |---|---:|---:|---|---|---|---|---|---:|---|---|---|---:|
-| `cmd/grail` | 42 | 9 | ✓ | — | — | — | — | 1 | ✓ | — | — | 0 |
+| `cmd/grail` | 53 | 9 | ✓ | — | — | — | — | 1 | ✓ | — | — | 0 |
 | `examples/campfire` | 5 | 0 | — | — | — | — | — | 0 | — | — | — | 1 |
 | `examples/campfire/accounts` | 34 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `examples/campfire/chat` | 120 | 1 | — | — | — | — | — | 0 | ✓ | — | — | 0 |
@@ -107,7 +107,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `internal/wirejson` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `record/internal/assoc` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `record/internal/batch` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `record/internal/collection` | 1 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
+| `record/internal/collection` | 2 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `record/internal/finder` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `record/internal/identity` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `record/internal/txhooks` | 1 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
