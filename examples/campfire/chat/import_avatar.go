@@ -3,6 +3,8 @@ package chat
 import (
 	"context"
 	"io"
+	"maps"
+	"slices"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/imports"
@@ -32,10 +34,6 @@ func (photos importPhotos) collect(m imports.Message) {
 	}
 }
 
-const wantedPhoto = ` FROM import_origins o JOIN users u ON u.id=o.user_id
- WHERE u.password_digest='' AND u.role<>'bot'
- AND NOT EXISTS (SELECT 1 FROM avatars WHERE user_id=u.id)`
-
 func (h history) avatars(ctx context.Context, photos importPhotos) error {
 	for _, p := range h.plan.Members {
 		photos.add("", p)
@@ -44,25 +42,12 @@ func (h history) avatars(ctx context.Context, photos importPhotos) error {
 		return nil
 	}
 	prefix := h.plan.Source + "/user/"
-	type portrait struct {
-		key string
-		id  int64
-	}
-	var pending []portrait
-	const query = "SELECT o.key, u.id" + wantedPhoto + " AND o.key GLOB ? ORDER BY o.key"
-	var p portrait
-	dest := []any{&p.key, &p.id}
-	err := sqlite.ForEach(ctx, h.db, query, []any{prefix + "*"}, dest, func() error {
-		if _, ok := photos[p.key[len(prefix):]]; ok {
-			pending = append(pending, p)
-		}
-		return nil
-	})
+	pending, err := accounts.PendingAvatars(ctx, h.db, prefix, slices.Collect(maps.Keys(photos)))
 	if err != nil {
 		return err
 	}
 	for _, p := range pending {
-		if err := h.attachPhoto(ctx, p.id, p.key, photos[p.key[len(prefix):]]); err != nil {
+		if err := h.attachPhoto(ctx, p, photos[p.SourceID]); err != nil {
 			return err
 		}
 	}
@@ -82,19 +67,12 @@ func (h history) thumbnail(ctx context.Context, photo importPhoto) ([]byte, erro
 	return accounts.PrepareAvatar(ctx, data)
 }
 
-func (h history) attachPhoto(ctx context.Context, id int64, key string, photo importPhoto) error {
+func (h history) attachPhoto(ctx context.Context, p accounts.PendingAvatar, photo importPhoto) error {
 	image, err := h.thumbnail(ctx, photo)
 	if err != nil {
 		return err
 	}
-	// A profile edit, account claim or change of origin during the
-	// download wins. Never overwrite a user's own avatar.
 	return h.change(ctx, func(tx *sqlite.Tx) error {
-		if image == nil {
-			return nil
-		}
-		_, err := tx.ExecContext(ctx, `INSERT INTO avatars(user_id,data,version)
- SELECT u.id,?,random()`+wantedPhoto+" AND o.key=? AND u.id=?", image, key, id)
-		return err
+		return p.Attach(ctx, tx, image)
 	})
 }

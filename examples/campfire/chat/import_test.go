@@ -399,6 +399,37 @@ func TestImportAvatarSize(t *testing.T) {
 	}
 }
 
+func TestImportAvatarOriginChanged(t *testing.T) {
+	h := exportHistory(t, "slack")
+	h.db.SetMaxOpenConns(1)
+	fetch := h.fetch
+	changed := false
+	h.fetch = func(ctx context.Context, path string, f imports.File) (*storage.Upload, error) {
+		if f.URL == "https://avatars.example.com/pia_72.png" {
+			return nil, nil
+		}
+		if f.URL == "https://avatars.example.com/mira_192.png" {
+			// Both accounts are eligible. The picture belongs to neither
+			// once its source identity changes during the download.
+			result, err := h.db.ExecContext(ctx, `UPDATE import_origins
+ SET user_id=(SELECT id FROM users WHERE name='Pia Guest')
+ WHERE user_id=(SELECT id FROM users WHERE name='Mira Lund')`)
+			if err != nil {
+				return nil, err
+			}
+			if n, err := result.RowsAffected(); err != nil || n != 1 {
+				t.Fatal(n, err)
+			}
+			changed = true
+		}
+		return fetch(ctx, path, f)
+	}
+	if err := h.run(t.Context()); err != nil || !changed {
+		t.Fatal(err, changed)
+	}
+	checkHistory(t, h.db, map[string]int{"avatars": 0})
+}
+
 func TestImportAvatar(t *testing.T) {
 	h := exportHistory(t, "slack")
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
