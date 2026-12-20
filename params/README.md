@@ -133,6 +133,13 @@ boolean accepts the ordered hidden and checked pair. An empty form field
 clears a nullable number, date or boolean. For a nullable string it supplies
 a pointer to the empty string. Omit the field to preserve its old value.
 
+For a timestamp, declare a `time.Time` or `*time.Time` field with
+`form:"starts_at" control:"timestamp"` in a tagged request. A browser
+`datetime-local` value uses UTC. An RFC 3339 timestamp with an explicit
+offset is converted to UTC. `params.Timestamp` applies the same rules to
+one submitted value. Omitting a field keeps its old value. A blank form
+value or JSON null clears a pointer.
+
 Use `Edit.WithCheckboxes()` when all boolean inputs in a partial form
 use a hidden `0` followed by a checkbox marked `1`. A submitted field
 must contain `0` alone or `0` followed by `1`. Omitting the field keeps

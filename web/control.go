@@ -2,6 +2,7 @@ package web
 
 import (
 	"html/template"
+	"regexp"
 	"strings"
 )
 
@@ -14,11 +15,13 @@ func inputTemplate(attributes string) *template.Template {
 }
 
 var textControl = inputTemplate("")
+var nativeTimestamp = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]{1,3})?)?$`)
 var controls = map[string]*template.Template{
-	"decimal": inputTemplate(`inputmode="decimal"`),
-	"integer": inputTemplate(`inputmode="numeric"`),
-	"date":    inputTemplate(`type="date"`),
-	"email":   inputTemplate(`type="email"`),
+	"timestamp": inputTemplate(`type="datetime-local" step="any"`),
+	"decimal":   inputTemplate(`inputmode="decimal"`),
+	"integer":   inputTemplate(`inputmode="numeric"`),
+	"date":      inputTemplate(`type="date"`),
+	"email":     inputTemplate(`type="email"`),
 	"checkbox": template.Must(template.New("checkbox").Parse(
 		`<input type="hidden" name="{{.Name}}" value="0" autocomplete="off">` +
 			inputControl + `type="checkbox"{{if .Checked}} checked{{end}}` + endInput)),
@@ -31,7 +34,9 @@ var controls = map[string]*template.Template{
 // hidden fallback. Pair it with a label for ID and put any error at ID+"-error".
 func (f Field) Control() (template.HTML, error) {
 	t := controls[f.Kind]
-	if t == nil {
+	// Browsers erase offsets, invalid dates and sub-millisecond precision
+	// from native controls. Preserve the actual value in an editable field.
+	if t == nil || f.Kind == "timestamp" && f.Value != "" && (f.Error != "" || !nativeTimestamp.MatchString(f.Value)) {
 		t = textControl
 	}
 	var out strings.Builder

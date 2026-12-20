@@ -28,9 +28,12 @@ import (
 var scaffoldFiles embed.FS
 var templates = template.Must(template.New("scaffold").Delims("<%", "%>").ParseFS(scaffoldFiles, "scaffold/*.tmpl"))
 
-type resourceField struct{ Column, Name, Query, Label, Type, Binder, Parent string }
+type resourceField struct {
+	Column, Name, Query, Label, Type, Control, Parent string
+	Display, EditValue, EditedText                    string
+}
+
 type resource struct {
-	SQLite, Dates               bool
 	LockType                    string
 	Module, Package, Domain     string
 	Scope, Table                string
@@ -38,6 +41,7 @@ type resource struct {
 	Fields                      []resourceField
 	Parents                     map[string]string
 	References, Unique          []resourceField
+	SQLite, Dates               bool
 }
 
 func (r resource) render(name string) ([]byte, error) {
@@ -190,9 +194,9 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 		if _, statErr := root.Lstat(rel); !os.IsNotExist(statErr) {
 			return fmt.Errorf("refusing to overwrite %s", rel)
 		}
-		data, err := r.render(key)
-		if err != nil {
-			return fmt.Errorf("%s: %w", rel, err)
+		data, renderErr := r.render(key)
+		if renderErr != nil {
+			return fmt.Errorf("%s: %w", rel, renderErr)
 		}
 		files[rel] = data
 	}
@@ -443,6 +447,7 @@ func scaffoldMigration(scope, table string, args []string, sqlite bool) (string,
 }
 
 func (r *resource) addField(f resourceField, kind, arg string, cfg packages) error {
+	f.EditValue, f.EditedText = "42", "42"
 	switch kind {
 	case "references", "belongs_to":
 		parent := strings.TrimSuffix(f.Column, "_id")
@@ -450,29 +455,37 @@ func (r *resource) addField(f resourceField, kind, arg string, cfg packages) err
 		if err != nil {
 			return err
 		}
-		f.Type, f.Binder, f.Parent = "int64", "Integer", relation
+		f.Type, f.Parent = "int64", relation
 		f.Label = strings.TrimSuffix(f.Label, " id") + " ID"
 		r.References = append(r.References, f)
 	case "text":
-		f.Type, f.Binder = "string", "TextArea"
+		f.Type, f.Control = "string", "textarea"
 	case "string":
-		f.Type, f.Binder = "string", "Text"
+		f.Type = "string"
 	case "date":
 		r.Dates = true
-		f.Type, f.Binder = "time.Time", "Date"
+		f.Type, f.Display = "time.Time", `.Format("2006-01-02")`
+		f.EditValue, f.EditedText = "2025-03-01", "2025-03-01"
+	case "timestamp", "datetime":
+		r.Dates = true
+		f.Type, f.Control = "time.Time", "timestamp"
+		f.Label += " (UTC)"
+		f.Display = `.UTC().Format("2006-01-02T15:04:05.999999999Z07:00")`
+		f.EditValue, f.EditedText = "2025-03-01T02:30", "2025-03-01T02:30:00Z"
 	case "boolean":
-		f.Type, f.Binder = "bool", "Checkbox"
+		f.Type = "bool"
+		f.EditValue, f.EditedText = "0", "false"
 	case "bigint":
-		f.Type, f.Binder = "int64", "Integer"
+		f.Type = "int64"
 	case "float":
-		f.Type, f.Binder = "float64", "Float"
+		f.Type = "float64"
 	case "integer":
-		f.Type, f.Binder = "int32", "Integer"
+		f.Type = "int32"
 		if r.SQLite {
 			f.Type = "int64"
 		}
 	default:
-		return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, bigint, float, date, boolean or references", arg)
+		return fmt.Errorf("unsupported scaffold field %q, use string, text, integer, bigint, float, date, datetime, timestamp, boolean or references", arg)
 	}
 	r.Fields = append(r.Fields, f)
 	return nil

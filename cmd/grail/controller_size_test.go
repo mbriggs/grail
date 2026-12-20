@@ -18,6 +18,7 @@ func TestControllerSize(t *testing.T) {
 	for _, sqlite := range []bool{false, true} {
 		for _, fields := range [][]string{
 			{"name:string", "inventory_count:integer"},
+			{"starts_at:datetime", "expires_at:timestamp", "lock_version:integer"},
 			{"sku:string:uniq", "quantity:bigint:index", "rate:float", "lock_version:integer"},
 			{"name:string", "inventory_count:integer", "lock_version:integer"},
 			{"product:references", "body:text"},

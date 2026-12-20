@@ -26,7 +26,7 @@ grail server [-b HOST] [-p PORT] [--no-reload] [--debug-errors] [--worker ./cmd/
 grail generate migration [--sqlite] NAME [field:type[:index|uniq] ...]
 grail generate authentication [--sqlite]
 grail generate scaffold [--sqlite] NAME field[:type[:index|uniq]] ...
-  types: string (default), text, integer, bigint, float, boolean, date, references, belongs_to
+  types: string (default), text, integer, bigint, float, boolean, date, datetime, timestamp, references, belongs_to
 grail generate model [--sqlite] NAME [field:type ...]
 grail generate copy SCOPE SOURCE
 grail generate install [job] [cache] [cable] [mailbox]

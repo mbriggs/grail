@@ -69,6 +69,13 @@ control or repeating its name is a form error. A nullable boolean uses
 a text control for true, false or blank. Partial updates through
 `params` keep their existing omission and JSON null rules.
 
+For a time of day as well as a date, declare
+`StartsAt time.Time` with `form:"starts_at" label:"Starts at (UTC)" control:"timestamp"`.
+The native date and time input uses UTC. A value with an explicit offset,
+more than three fractional digits or a parse error uses a text input so
+the browser keeps it intact. `web.Timestamp` provides the same control
+when binding individual fields. Plain `time.Time` still means a calendar day.
+
 `web.FormPages("products", (*ProductsController).Show, productFields)`
 uses the same lookup for editing and for checking access before redisplay.
 Load its New and Edit pages with the controller's other views. Use

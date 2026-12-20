@@ -214,6 +214,22 @@ try {
   assert.deepEqual(await page.locator("dd").allTextContents(), [productID, "Updated"])
   await submit("Delete Review", 303, "DELETE")
   assert.equal((await page.goto(review)).status(), 404)
+
+  // This context is in Los Angeles. The form labels and values must stay UTC.
+  await page.goto(base + "/appointments/new")
+  const startsAt = page.getByLabel("Starts at (UTC)")
+  const expiresAt = page.getByLabel("Expires at (UTC)")
+  assert.equal(await startsAt.getAttribute("type"), "datetime-local")
+  await startsAt.fill("2024-02-29T23:59:59.123")
+  await expiresAt.fill("2024-03-01T00:05")
+  await submit("Save Appointment", 303)
+  assert.deepEqual(await page.locator("dd").allTextContents(), ["2024-02-29T23:59:59.123Z", "2024-03-01T00:05:00Z"])
+  await page.getByRole("link", {name: "Edit Appointment"}).click()
+  assert.equal(await startsAt.inputValue(), "2024-02-29T23:59:59.123")
+  assert.equal(await expiresAt.inputValue(), "2024-03-01T00:05")
+  await submit("Save Appointment", 303, "PATCH")
+  await page.getByRole("link", {name: "Edit Appointment"}).click()
+  assert.equal(await page.locator('input[name="version"]').inputValue(), "0")
 } finally {
   await browser.close()
 }

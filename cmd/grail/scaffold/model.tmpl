@@ -11,13 +11,16 @@ import (
 )
 
 type <%.Model%>Input struct {
- <%range .Fields%><%.Name%> <%.Type%> `form:"<%.Column%>" label:"<%.Label%>"<%if eq .Binder "TextArea"%> control:"textarea"<%end%>`
+ <%range .Fields%><%.Name%> <%.Type%> `form:"<%.Column%>" label:"<%.Label%>"<%if .Control%> control:"<%.Control%>"<%end%>`
  <%end%>
 }
 
 func (in <%.Model%>Input) Validate() model.Errors[<%.Model%>] {
  var errs model.Errors[<%.Model%>]
  <%range .Fields%><%if eq .Type "string"%>errs.Require(<%$.Relation%>.<%.Query%>,in.<%.Name%>,"<%.Label%> is required.")
+ <%else if and (eq .Control "timestamp") (not $.SQLite)%>if in.<%.Name%>.Nanosecond()%1000 != 0 {
+ errs.AddCode(<%$.Relation%>.<%.Query%>,"precision","Use at most six fractional digits.")
+ }
  <%end%><%end%>return errs
 }
 

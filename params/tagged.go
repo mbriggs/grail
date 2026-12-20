@@ -3,6 +3,7 @@ package params
 import (
 	"reflect"
 	"regexp"
+	"time"
 )
 
 var formName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z_0-9-]*$`)
@@ -25,6 +26,13 @@ func Tagged[T any](root string) Selection[T] {
 			continue
 		}
 		col, assign := binding[T](nil, name, f.Type)
+		if f.Tag.Get("control") == "timestamp" {
+			if f.Type != reflect.TypeFor[time.Time]() && f.Type != reflect.TypeFor[*time.Time]() {
+				s.policy.AddBase("unsupported", "Expected time.Time for "+f.Name+".")
+				continue
+			}
+			assign = setTimestamp
+		}
 		if !f.IsExported() || f.Anonymous || !formName.MatchString(name) || assign == nil {
 			s.policy.AddBase("unsupported", "Invalid form field "+f.Name+".")
 			continue

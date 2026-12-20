@@ -1,5 +1,5 @@
 <a href="{{ view.Paths.New() }}">New <%.Model%></a>
 <ul>
-{% for row in data %}<li><a href="{{ view.Paths.Show(row.ID) }}">{{ row.<%(index .Fields 0).Name%><%if eq (index .Fields 0).Binder "Date"%>.Format("2006-01-02")<%end%> }}</a></li>
+{% for row in data %}<li><a href="{{ view.Paths.Show(row.ID) }}">{{ row.<%with index .Fields 0%><%.Name%><%.Display%><%end%> }}</a></li>
 {% else %}<li>No records yet.</li>{% end %}
 </ul>

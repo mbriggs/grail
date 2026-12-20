@@ -61,6 +61,8 @@ func setExampleValue(t testing.TB, values url.Values, name, kind, mode string) {
 		values[name] = []string{"0", "1"}
 	case "date":
 		values.Set(name, "2024-02-29")
+	case "datetime-local":
+		values.Set(name, "2024-02-29T12:34:56.123")
 	case "email":
 		values.Set(name, "shop@example.org")
 	case "number":

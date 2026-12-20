@@ -47,9 +47,9 @@ func Test<%.Controller%>(t *testing.T){
  <%if .LockType%>values.Set("version","0")
  post(path,values,303) // An unchanged edit keeps its version.
  <%end%>
- <%with index .Fields 0%>values.Set("<%$.Scope%>[<%.Column%>]","<%if eq .Type "bool"%>0<%else if eq .Binder "Date"%>2025-03-01<%else%>42<%end%>")
+ <%with index .Fields 0%>values.Set("<%$.Scope%>[<%.Column%>]","<%.EditValue%>")
  post(path,values,303)
- webtest.AssertText(t,client.Get(path,200),"<%if eq .Type "bool"%>false<%else if eq .Binder "Date"%>2025-03-01<%else%>42<%end%>")
+ webtest.AssertText(t,client.Get(path,200),"<%.EditedText%>")
  <%end%><%if .LockType%>post(path,values,409)
  post(path,url.Values{"_method":{"DELETE"},"version":{"0"}},409)
  <%end%>post(path,url.Values{"_method":{"DELETE"}<%if .LockType%>,"version":{"1"}<%end%>},303)

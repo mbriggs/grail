@@ -16,7 +16,8 @@ import (
 // A generated LockVersion supplies Form.Version for initial display.
 // Pointer fields clear on a single blank value. Nullable booleans use text
 // (true, false or blank). Omitted nullable controls are invalid on submission.
-// Use control:"textarea" for long text. For partial edits use TaggedForm.
+// Use control:"textarea" for long text and control:"timestamp" for a UTC
+// date and time. For partial edits use TaggedForm.
 func RecordForm[T, I any](scope string) func(FormTarget, T, *http.Request) (Form[T], I) {
 	fields := recordControls[T, I](scope)
 	columns := make([]model.Attribute[T], len(fields))
@@ -93,7 +94,7 @@ func recordSource(row reflect.Type, field reflect.StructField, name, label strin
 		panic("web: record field mismatch for " + name)
 	}
 	kind := field.Tag.Get("control")
-	if kind != "" && (kind != "textarea" || field.Type != reflect.TypeFor[string]() && field.Type != reflect.TypeFor[*string]()) {
+	if kind != "" && kind != "timestamp" && (kind != "textarea" || field.Type != reflect.TypeFor[string]() && field.Type != reflect.TypeFor[*string]()) {
 		panic("web: invalid control for " + name)
 	}
 	return source, kind
@@ -127,6 +128,9 @@ func recordBinding[T any](source, field reflect.StructField, name, label, kind s
 	case reflect.TypeFor[bool]():
 		return recordControl(name, label, kind, source.Index[0], i, nullable, Checkbox[T])
 	case reflect.TypeFor[time.Time]():
+		if kind == "timestamp" {
+			return recordControl(name, label, kind, source.Index[0], i, nullable, Timestamp[T])
+		}
 		return recordControl(name, label, kind, source.Index[0], i, nullable, Date[T])
 	default:
 		panic("web: unsupported record control for " + name)
@@ -138,7 +142,7 @@ func recordBinding[T any](source, field reflect.StructField, name, label, kind s
 func optionalControl[T any, V recordScalar](name, label, kind string, src, dst int) (model.Attribute[T], func(*Form[T], reflect.Value, reflect.Value)) {
 	col := model.Field[T, V](name)
 	return col, func(f *Form[T], row, in reflect.Value) {
-		field := f.field(col, label, "text", "")
+		field := f.field(col, label, kind, "")
 		if field == nil {
 			return
 		}
@@ -168,7 +172,7 @@ func optionalControl[T any, V recordScalar](name, label, kind string, src, dst i
 		if len(raw) == 1 && raw[0] == "" {
 			return
 		}
-		value, err := params.Scalar[V](raw)
+		value, err := parseScalar[V](kind, raw)
 		if err != nil {
 			field.rejectScalar(len(raw))
 			return

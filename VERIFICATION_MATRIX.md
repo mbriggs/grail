@@ -20,7 +20,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `mailer/preview` | 3 | 2 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `migrate` | 20 | 0 | ✓ | ✓ | ✓ | — | ✓ | 4 | — | — | — | 0 |
 | `model` | 5 | 1 | — | — | — | — | — | 0 | — | — | — | 0 |
-| `params` | 14 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
+| `params` | 15 | 0 | — | — | — | — | — | 1 | — | — | — | 0 |
 | `publichttp` | 10 | 0 | — | — | ✓ | ✓ | — | 1 | ✓ | — | — | 0 |
 | `record` | 55 | 43 | ✓ | ✓ | ✓ | — | — | 0 | — | ✓ | — | 0 |
 | `record/core` | 1 | 0 | — | — | ✓ | — | — | 0 | — | — | — | 0 |
@@ -34,7 +34,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `storage` | 25 | 1 | — | — | — | — | — | 2 | — | — | — | 0 |
 | `storage/media` | 8 | 0 | — | — | — | — | ✓ | 0 | — | — | — | 0 |
 | `testdb` | 7 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
-| `web` | 112 | 25 | — | — | — | ✓ | — | 8 | ✓ | — | — | 0 |
+| `web` | 113 | 25 | — | — | — | ✓ | — | 8 | ✓ | — | — | 0 |
 | `web/webtest` | 7 | 0 | — | — | — | — | — | 0 | — | — | — | 0 |
 | `webpush` | 14 | 0 | — | — | — | ✓ | — | 1 | ✓ | — | — | 0 |
 

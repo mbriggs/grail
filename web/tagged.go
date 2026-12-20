@@ -33,7 +33,7 @@ func TaggedForm[T any](root string) func(*http.Request, Paths, int64, T) (Form[T
 			panic("web: label requires a permitted scalar field: " + field.Name)
 		}
 		controls = append(controls, taggedControl{index: i, field: Field{
-			Label: label, column: name, Name: root + "[" + name + "]", ID: root + "-" + name,
+			Label: label, column: name, Name: root + "[" + name + "]", ID: root + "-" + name, Kind: field.Tag.Get("control"),
 		}})
 	}
 	return func(r *http.Request, paths Paths, id int64, old T) (Form[T], T) {
@@ -78,6 +78,12 @@ func (f *Field) setInitial(value reflect.Value) {
 			return
 		}
 		value = value.Elem()
+	}
+	if f.Kind == "timestamp" {
+		if stamp := value.Interface().(time.Time); !stamp.IsZero() {
+			f.Value = stamp.UTC().Format(localTimestamp)
+		}
+		return
 	}
 	f.Kind = "text"
 	switch value.Kind() {

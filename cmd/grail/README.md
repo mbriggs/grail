@@ -117,6 +117,12 @@ writes. A duplicate SKU redisplays the field with a 422 response. The generated
 model checks the PostgreSQL index name or SQLite table and column on the write
 error. Other failures, including a failed rollback, still reach the error handler.
 
+For a date and time, use `starts_at:datetime` or `starts_at:timestamp`.
+PostgreSQL stores the former with a time zone and the latter without one.
+SQLite uses DATETIME and TIMESTAMP. The generated forms display and interpret
+both in UTC. An explicit offset is converted to UTC before saving. PostgreSQL
+forms reject precision beyond microseconds. Use `:date` for a calendar day.
+
 For optimistic locking, include `lock_version:integer` when scaffolding,
 for example `bin/grail generate scaffold Order number:string lock_version:integer`.
 The migration sets a required version with default zero. Edit and delete

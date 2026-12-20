@@ -560,6 +560,7 @@ github.com/mbriggs/grail/web.TestApp
 github.com/mbriggs/grail/web.TestNamedMemberMiddleware
 github.com/mbriggs/grail/web.TestRecordForm
 github.com/mbriggs/grail/web.TestNullableRecordForm
+github.com/mbriggs/grail/web.TestTimestampForm
 github.com/mbriggs/grail/web.TestRecordFormMismatch
 github.com/mbriggs/grail/web.TestFormPagesJoinedConflict
 github.com/mbriggs/grail/web.TestChildForms
@@ -569,6 +570,7 @@ github.com/mbriggs/grail/web.TestChildRecordForm
 github.com/mbriggs/grail/web.TestChildRecordControls
 github.com/mbriggs/grail/web.TestChildRecordDefinition
 github.com/mbriggs/grail/params.TestTaggedDefinition
+github.com/mbriggs/grail/params.TestTimestamp
 github.com/mbriggs/grail/params.TestCheckboxEdit
 github.com/mbriggs/grail/params.TestCheckboxPolicy
 github.com/mbriggs/grail/params.TestNullableCheckbox

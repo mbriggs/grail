@@ -185,6 +185,22 @@ func TestNewApp(t *testing.T) {
  webtest.AssertText(t,client.Get(path,200),"Example")
  values.Set("offer[quantity]","7")
  values.Set("offer[sku]","Example")`)
+			inApp("generate", "scaffold", "Appointment", "starts_at:datetime", "expires_at:timestamp", "lock_version:integer")
+			fraction := "123456789"
+			if backend == "postgres" {
+				fraction = "123456"
+				edit("web/appointments_test.go", `path := post(base, values, 303)`, `
+ values.Set("appointment[expires_at]","2024-03-01T03:40:30.1234567")
+ webtest.AssertText(t,post(base,values,422),"Use at most six fractional digits.")
+ path := post(base, values, 303)`)
+			}
+			edit("web/appointments_test.go", `path := post(base, values, 303)`, `
+ values.Set("appointment[expires_at]","2024-02-29T23:40:30.`+fraction+`-04:00")
+ path := post(base, values, 303)`)
+			edit("web/appointments_test.go", `client.Get(path+"/edit", 200)`, `
+ webtest.AssertText(t,client.Get(path,200),"2024-03-01T03:40:30.`+fraction+`Z")
+ values.Set("appointment[expires_at]","2024-03-01T03:40:30.`+fraction+`")
+ client.Get(path+"/edit",200)`)
 			checkReviewEdits(backend, edit)
 			browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
 			copySource("route_tree", "route_tree_test.go")
