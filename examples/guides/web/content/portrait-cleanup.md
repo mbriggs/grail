@@ -1,6 +1,78 @@
 # Reclaim unused portraits
 
-Replacing a portrait leaves the old image on disk. A failed upload can leave an empty directory. How can you tell which files are safe to remove?
+Replacing a portrait leaves the old image on disk. If a directory contains
+only the original, should you remove it or rebuild its preview? Check which
+account still uses the key.
+
+## Rebuild a missing preview {#repair}
+
+Start with the [shop’s portrait upload](/guides/portrait#store).
+A seller can still download the original, but the preview returns 404.
+Rebuild the preview from the original with `disk.Variant`. The shop does
+this during maintenance so a download never has to decode a large image.
+
+Add `photos/repair_test.go`. This test deletes the preview in a temporary
+directory and checks the repaired file against the first one.
+
+```go
+package photos
+
+import (
+	"bytes"
+	"image"
+	"image/png"
+	"os"
+	"testing"
+
+	"github.com/mbriggs/grail/storage"
+)
+
+func TestRepairPreview(t *testing.T) {
+	ctx := t.Context()
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	disk := storage.Disk{Root: root}
+	var original bytes.Buffer
+	if err := png.Encode(&original, image.NewRGBA(image.Rect(0, 0, 640, 480))); err != nil {
+		t.Fatal(err)
+	}
+	key, err := Store(ctx, disk, &original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := key + "/" + preview
+	before, err := root.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := root.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = disk.Variant(ctx, key, storage.Variant{
+		Name: preview, Limit: MaxBytes, Transform: thumbnail,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	after, err := root.ReadFile(path)
+	if err != nil || !bytes.Equal(after, before) {
+		t.Fatal("preview was not restored", err)
+	}
+}
+```
+
+```bash
+go test -count=1 -v ./photos -run '^TestRepairPreview$'
+```
+
+Run the repair again and Grail reads the cached file. The name identifies
+the transformation. If you change the size or format, choose a fresh name
+such as `small-v2.png`. Retire the previous file only after all servers
+stop requesting it.
 
 ## Decide when a file is safe to remove {#policy}
 
@@ -71,7 +143,7 @@ func TestPortraitSweep(t *testing.T) {
 		if err != nil || used {
 			return err
 		}
-		return root.RemoveAll(key)
+		return disk.Remove(ctx, key)
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -93,8 +165,8 @@ Run the test from the shop directory.
 go test -count=1 -v ./photos -run '^TestPortraitSweep$'
 ```
 
-[Disk.Sweep](https://pkg.go.dev/github.com/mbriggs/grail/storage#Disk.Sweep) skips the recent reservation. The callback protects the current portrait, stops on a database error and removes the replaced directory. Grail also cleans old staging files in reservations it visits.
+[Disk.Sweep](https://pkg.go.dev/github.com/mbriggs/grail/storage#Disk.Sweep) skips the recent reservation. The callback protects the current portrait and stops on a database error. For the replaced portrait, `disk.Remove` deletes the reservation, the original and every preview. Grail also removes old staging files from surviving directories.
 
 ## Before running on real files {#operations}
 
-Start with a dry run that counts candidates instead of calling `RemoveAll`. Use a copy of the directory if you need a completely read-only rehearsal, since the sweep itself cleans staging files. Check the count and your backups before allowing removal. If another table starts referencing portraits, check it in the callback too. A large shop may need an index on `photo_key` since each old key costs a lookup.
+Start with a dry run that counts candidates instead of calling `disk.Remove`. Use a copy of the directory if you need a completely read-only rehearsal, since the sweep itself cleans staging files. Check the count and your backups before allowing removal. If another table starts referencing portraits, check it in the callback too. A large shop may need an index on `photo_key` since each old key costs a lookup.

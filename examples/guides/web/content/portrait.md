@@ -22,62 +22,87 @@ Check that the column allows NULL for accounts without a portrait. When you star
 
 ## Store the original and preview {#store}
 
-Create `photos/store.go`. The shop chooses the file limit, the preview size and the filenames. Grail’s disk store reserves a key and publishes each complete file without overwriting an existing one.
+Create `photos/store.go`. The shop accepts an image up to 1 MiB and makes
+a PNG that fits inside a 256-pixel square. A JPEG can expand to millions
+of pixels, so the shop limits concurrent uploads [below](#limit-portrait-uploads).
 
-This helper accepts an image up to 1 MiB. It publishes the original
-only after a successful decode, then stores a PNG preview. Limit concurrent
-decodes separately since a small JPEG can expand to millions of pixels.
+Make the preview before reserving a directory. A text file renamed to
+`portrait.png` then leaves no empty portrait directory behind. Each upload
+gets a new key. The shop writes both files before attaching that key to the account.
 
 ```go
 package photos
 
 import (
-    "bytes"
-    "errors"
-    "io"
-    "os"
-    "path/filepath"
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"os"
+	"path/filepath"
 
-    "github.com/mbriggs/grail/storage"
+	"github.com/mbriggs/grail/storage"
 )
 
 const MaxBytes = 1 << 20
+const preview = "small.png"
 
-func OpenRoot() (*os.Root, error) {
-    dir := os.Getenv("PORTRAIT_DIR")
-    if !filepath.IsAbs(dir) {
-        return nil, errors.New("set PORTRAIT_DIR to an absolute path")
-    }
-    return os.OpenRoot(dir)
+func OpenDisk() (storage.Disk, error) {
+	dir := os.Getenv("PORTRAIT_DIR")
+	if !filepath.IsAbs(dir) {
+		return storage.Disk{}, errors.New("set PORTRAIT_DIR to an absolute path")
+	}
+	root, err := os.OpenRoot(dir)
+	return storage.Disk{Root: root}, err
 }
 
-func Store(disk storage.Disk, src io.Reader) (string, error) {
-    key, err := disk.Reserve()
-    if err != nil {
-        return "", err
-    }
-    var preview []byte
-    check := func(r io.Reader, size int64) error {
-        data := make([]byte, size)
-        if _, err := io.ReadFull(r, data); err != nil {
-            return err
-        }
-        preview = storage.Thumbnail(data, 256, 256)
-        if preview == nil {
-            return storage.ErrInvalidUpload
-        }
-        return nil
-    }
-    if _, err := disk.Publish(key, "original", src, MaxBytes, check); err != nil {
-        return "", err
-    }
-    _, err = disk.Publish(key, "small.png", bytes.NewReader(preview), int64(len(preview)), nil)
-    if err != nil {
-        return "", err
-    }
-    return key, nil
+func thumbnail(data []byte) ([]byte, error) {
+	png := storage.Thumbnail(data, 256, 256)
+	if png == nil {
+		return nil, storage.ErrInvalidUpload
+	}
+	return png, nil
+}
+
+func Store(ctx context.Context, disk storage.Disk, src io.Reader) (string, error) {
+	data, err := io.ReadAll(io.LimitReader(src, MaxBytes+1))
+	if err != nil {
+		return "", err
+	}
+	if len(data) > MaxBytes {
+		return "", storage.ErrInvalidUpload
+	}
+	png, err := thumbnail(data)
+	if err != nil {
+		return "", err
+	}
+	key, err := disk.Reserve()
+	if err != nil {
+		return "", err
+	}
+	if _, err := disk.Put(ctx, key, data); err != nil {
+		return "", err
+	}
+	_, err = disk.Publish(key, preview, bytes.NewReader(png), MaxBytes, nil)
+	return key, err
+}
+
+func Open(ctx context.Context, disk storage.Disk, key string, small bool) (io.ReadSeekCloser, error) {
+	if !small {
+		return disk.Open(ctx, key)
+	}
+	if !disk.Owns(key) {
+		return nil, os.ErrInvalid
+	}
+	return disk.Root.Open(key + "/" + preview)
 }
 ```
+
+`Reserve` creates a private directory. Only this request knows the new
+key, so it can publish both files without competing with another upload.
+For a [copy that can race with another writer](/guides/portrait-mirror),
+check which bytes won. `Owns` checks the shape of a key. The controller
+must still check who can read it.
 
 ## Check the account {#controller}
 
@@ -122,12 +147,12 @@ func (c *PortraitController) Create(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	defer f.Close()
-	root, err := photos.OpenRoot()
+	disk, err := photos.OpenDisk()
 	if err != nil {
 		return nil, err
 	}
-	defer root.Close()
-	key, err := photos.Store(storage.Disk{Root: root}, f)
+	defer disk.Root.Close()
+	key, err := photos.Store(ctx, disk, f)
 	if errors.Is(err, storage.ErrInvalidUpload) {
 		return web.RenderText("Choose a readable image. Your portrait is unchanged.", 422), nil
 	}
@@ -150,16 +175,13 @@ func (c *PortraitController) Show(ctx context.Context) (web.Response, error) {
 		return web.Head(404), nil
 	}
 	return func(w http.ResponseWriter) error {
-		root, err := photos.OpenRoot()
+		disk, err := photos.OpenDisk()
 		if err != nil {
 			return err
 		}
-		defer root.Close()
-		name := "original"
-		if c.Query.Has("small") {
-			name = "small.png"
-		}
-		f, err := root.Open(*u.PhotoKey + "/" + name)
+		defer disk.Root.Close()
+		small := c.Query.Has("small")
+		f, err := photos.Open(ctx, disk, *u.PhotoKey, small)
 		if errors.Is(err, os.ErrNotExist) {
 			w.WriteHeader(http.StatusNotFound)
 			return nil
@@ -168,7 +190,7 @@ func (c *PortraitController) Show(ctx context.Context) (web.Response, error) {
 			return err
 		}
 		defer f.Close()
-		if name == "small.png" {
+		if small {
 			storage.ServePNG(w, c.Request, f)
 		} else {
 			storage.ServeDownload(w, c.Request, "portrait", f)
@@ -235,7 +257,7 @@ over 1 MiB that fits inside that request limit gets 400 from the action.
 
 ## Diagnose a missing image {#missing}
 
-If the preview returns 404, try downloading the original. A working download means the account still has a portrait. You can rebuild the preview from the original. If both files are missing, check the account’s `photo_key` and the directory it names.
+If the preview returns 404, try downloading the original. A working download means the account still has a portrait. You can [rebuild the preview](/guides/portrait-cleanup#repair) from the original. If both files are missing, check the account’s `photo_key` and the directory it names.
 
 The controller opens the private directory for each upload or download and closes it when the request ends. A missing directory or a permission error needs the operator’s attention. The controller reports those errors even when it would return 404 for a missing file inside the directory.
 

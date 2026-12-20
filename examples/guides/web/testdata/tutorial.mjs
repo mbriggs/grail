@@ -204,7 +204,10 @@ async function tutorial(page) {
   checkNestedRoutes()
   const password=await checkPasswordMail(page)
   await checkPortrait(page,serve,password)
-  const [sweep,verifySweep]=chapter("portrait-cleanup",2)
+  checkPortraitMirror()
+  const [repair,verifyRepair,sweep,verifySweep]=chapter("portrait-cleanup",4)
+  writeFileSync(join(shop,"photos/repair_test.go"),repair)
+  run(shop,verifyRepair)
   writeFileSync(join(shop,"photos/sweep_test.go"),sweep)
   run(shop,verifySweep)
   const [video,verifyVideo]=chapter("product-video",2)
@@ -738,6 +741,23 @@ async function checkPasswordMail(page) {
   return updated
 }
 
+function checkPortraitMirror() {
+  const [mirror,verify]=chapter("portrait-mirror",2)
+  const file=join(shop,"photos/mirror_test.go")
+  writeFileSync(file,mirror)
+  run(shop,verify)
+  const mismatch=mirror.replace('sha256.Sum256([]byte("blue"))','sha256.Sum256([]byte("gold"))')
+  assert.notEqual(mismatch,mirror)
+  writeFileSync(file,mismatch)
+  try {
+    const result=spawnSync("sh",["-ec",verify],{cwd:shop,encoding:"utf8"})
+    assert.equal(result.status,1)
+    assert.match(result.stdout,/stored size or checksum does not match/)
+  } finally {
+    writeFileSync(file,mirror)
+  }
+}
+
 async function checkPortrait(page,serve,password) {
   const [migrate,store,controller,route,limits,form,check]=chapter("portrait",7)
   run(shop,migrate)
@@ -786,6 +806,7 @@ async function checkPortrait(page,serve,password) {
     assert.equal((await rejected).status(),422)
     await page.getByText("Choose a readable image. Your portrait is unchanged.").waitFor()
     assert.deepEqual(await (await page.request.get(url)).body(),buffer)
+    assert.equal(readdirSync(join(shop,"private")).length,1,"Rejected upload reserved a portrait key")
     const preview=await page.goto(new URL("/portrait?small",products).href)
     assert.equal(preview.headers()["content-type"],"image/png")
     assert.ok(await page.locator("img").evaluate(img=>img.naturalWidth>0 && img.naturalWidth<=256))

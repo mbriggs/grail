@@ -16,7 +16,7 @@ the API page does not count as a guide.
 | Protect accounts | CLI authentication, signed, web | Sign in on both engines. On SQLite sign out, run the worker, compare the two email links, change the password and check link invalidation. Exercise packing link rotation and expiry on a simulated clock. |
 | Send and receive mail | mailer, mailer/preview, mailer/deliveries, mailbox | Preview both parts on both engines. On SQLite route, bounce, capture, deduplicate and purge a receipt. Rollback and retry PostgreSQL capture. TestSMTP covers refusal and uncertain delivery with a local peer. |
 | Schedule a restock | job, job/sqlite, calendar | Check sale rollback and delivery. Compare a Toronto reminder with elapsed time, round-trip its zone and measure the 169-hour trading week. Retry a SQLite job and reject a stale discard. Check batch priority, a scheduled review and PostgreSQL failure recovery. TestConcurrencyAdmission and TestWorkerShutdown cover admission and drain. |
-| Handle customer content | storage, storage/media, richtext | Test private portraits on both engines. Verify PNG previews and original bytes in Chromium. Check signed mentions, search text and withdrawn visibility. Check 206 and 416 ranges, a rejected replacement, offline reservation cleanup and a generated MP4 with a PNG poster. |
+| Handle customer content | storage, storage/media, richtext | Test private portraits on both engines. Verify PNG previews and original bytes in Chromium. Repair a missing preview and retry a mirror copy. Check signed mentions, search text and withdrawn visibility. Check 206 and 416 ranges, a rejected replacement, offline reservation cleanup and a generated MP4 with a PNG poster. |
 | Refresh a busy catalog | cache | Verify quote hits and revision changes on both engines. Verify fragment invalidation. Verify counters, sharding, encryption and an unavailable shard. Cache tests cover lease coordination, expiry and capacity separately in TestFetchLeaseEvents, TestCacheLifetime and TestCapacityVictims. |
 | Deliver live updates | cable, actioncable, webpush, publichttp | SQLite sales publish in the write transaction. The packing desk checks rollback, reconnect and a trimmed position. Check a sale and two-tab logout with native WebSocket and Rails clients. Exercise expiry against a replacement subscription and bound a supplier download offline. |
 | Run and upgrade the service | testdb, report, CLI | Test with isolated databases, verify request IDs and route patterns on failures, check trusted proxy responses and compiled web and worker configuration on both engines, restore SQLite and PostgreSQL stock (verified) and check module resolution, migrations, regeneration and tests on both engines. TestReleasedShop changes versions with queued work on a local module proxy. |
@@ -363,6 +363,22 @@ stock warning check in Chromium. The clipboard kept the exact source.
   now check for 404 while the original is still downloadable. The
   operator supplies an absolute directory. Each request closes its own
   root handle.
+- Campfire analyzes an avatar on upload. Rails can process a variant on
+  demand. The shop makes its preview before reserving storage and uses
+  the same function to repair one offline. Both generated shops checked
+  byte-for-byte recovery and rejected invalid images without leaving a
+  directory. The browser walkthrough took 534 seconds.
+- Rails’ `MirrorService#mirror` skips an existing key. In the SQLite
+  inventory race both workers tried the PUT and neither checked the
+  winner. `Bucket.Copy` verifies size and checksum on conflict. The
+  inventory dropped 13 lines, storage gained 27 and its tests gained
+  101 at `47967e1e`. This optional method adds no SQL or generated code.
+  The 64 KiB disk-to-transport trial went from 41 allocations (140,485 B)
+  to 42 (140,660 B). A retry took 57 allocations and one HEAD. Storage
+  archive size rose from 1,207,718 to 1,225,126 bytes. Concurrent edit
+  rebuilds took 188 and 171 ms respectively. Both shops caught a
+  different four-byte object behind the same ETag on a local TLS
+  endpoint. Provider signing and retention policy stay with the app.
 - *Caching with Rails* covers low-level data, fragments and conditional
   GETs. The quote and card exercises now isolate each cache decision.
   Reusing the shipment revision returned 750 cents instead of 1050.
