@@ -46,13 +46,13 @@ func TestPinnedPush(t *testing.T) {
 			w.WriteHeader(404)
 		case "/limited":
 			w.Header().Set("Retry-After", "120")
-			http.Error(w, "secret", 429)
+			http.Error(w, "secret", http.StatusTooManyRequests)
 		case "/gone":
 			w.WriteHeader(410)
 		case "/redirect":
-			http.Redirect(w, r, "https://example.com/secret", 307)
+			http.Redirect(w, r, "https://example.com/secret", http.StatusTemporaryRedirect)
 		case "/failure":
-			http.Error(w, "secret", 503)
+			http.Error(w, "secret", http.StatusServiceUnavailable)
 		default:
 			w.WriteHeader(201)
 		}

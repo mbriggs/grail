@@ -47,7 +47,7 @@ func (g Gallery) Form(w http.ResponseWriter, r *http.Request) {
 			err = g.submit(w, r, id)
 		default:
 			w.Header().Set("Allow", "GET, HEAD, POST")
-			http.Error(w, "Method not allowed.", 405)
+			http.Error(w, "Method not allowed.", http.StatusMethodNotAllowed)
 		}
 	}
 	if err != nil {
@@ -94,9 +94,9 @@ func (g Gallery) submit(w http.ResponseWriter, r *http.Request, id int64) error 
 	case err == nil:
 		return web.Redirect(w, r, "/products/"+strconv.FormatInt(id, 10)+"/gallery", 0)
 	case errors.Is(err, sqlite.ErrStale):
-		http.Error(w, "The product or a photo changed. Reload before editing.", 409)
+		http.Error(w, "The product or a photo changed. Reload before editing.", http.StatusConflict)
 	case errors.Is(err, errGallery):
-		http.Error(w, "Invalid gallery content.", 422)
+		http.Error(w, "Invalid gallery content.", http.StatusUnprocessableEntity)
 	default:
 		return err
 	}

@@ -137,7 +137,7 @@ func TestOriginalFailures(t *testing.T) {
 					w.WriteHeader(404)
 					return
 				case "redirect":
-					http.Redirect(w, r, "/private", 302)
+					http.Redirect(w, r, "/private", http.StatusFound)
 					return
 				case "wrong-tag":
 					w.Header().Set("ETag", `"v2"`)

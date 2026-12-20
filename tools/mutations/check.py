@@ -15,7 +15,7 @@ CASES = [
     ("migrate/migrate.go", "TestPostgresMigrationProgress", "if log == nil {", "if true || log == nil {", "missing post-commit progress error"),
     ("record/core/write.go", "TestEditorSchedule", "return row, ErrStale", "return row, err", "write: step"),
     ("job/queue_postgres.go", "TestConcurrencyAdmission", "c.digest(queue), c.Limit,", "c.digest(queue), c.Limit+1,", "admission counts"),
-    ("web/csrf.go", "TestMaskedSessionToken", 'again.", 403', 'again.", 400', "got 400 want 403"),
+    ("web/csrf.go", "TestMaskedSessionToken", 'again.", http.StatusForbidden', 'again.", http.StatusBadRequest', "got 400 want 403"),
     ("actioncable/server.go", "TestOriginAndProtocol", 'http.Error(w, "Forbidden", http.StatusForbidden)', 'http.Error(w, "Forbidden", http.StatusBadRequest)', "400 Bad Request"),
     ("storage/disk.go", "TestDiskNames", "return false, fs.ErrInvalid", "return false, fs.ErrPermission", 'name "": permission denied'),
     ("richtext/content.go", "TestDisplayWith", "w.markup.WriteString(html.EscapeString(s))", "w.markup.WriteString(html.EscapeString(html.EscapeString(s)))", "&amp;lt;"),

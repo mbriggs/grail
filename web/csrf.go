@@ -190,7 +190,9 @@ func csrfSecret(r *http.Request) []byte {
 	return decoded
 }
 
-func rejectToken(w http.ResponseWriter) { http.Error(w, "Reload the form and try again.", 403) }
+func rejectToken(w http.ResponseWriter) {
+	http.Error(w, "Reload the form and try again.", http.StatusForbidden)
+}
 
 // ServeMux may return a redirect with the same pattern as a registered
 // route. Only the registered handler carries the stream budget.

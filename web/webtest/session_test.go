@@ -38,7 +38,7 @@ func TestSessions(t *testing.T) {
 			}
 		}
 		web.ResetCSRF(w, r)
-		http.Redirect(w, r, "/done", 303)
+		http.Redirect(w, r, "/done", http.StatusSeeOther)
 	}))
 	const origin = "https://shop.example:8443"
 	const path = "/items?q=a%2Bb"

@@ -38,7 +38,7 @@ func TestPinnedRedirect(t *testing.T) {
 		if r.Host != "news.example:8080" || r.URL.Path != "/article" {
 			t.Errorf("request %s %s", r.Host, r.URL)
 		}
-		http.Redirect(w, r, "http://news.example:8080/image", 302)
+		http.Redirect(w, r, "http://news.example:8080/image", http.StatusFound)
 	}))
 	defer server.Close()
 	dial := func(ctx context.Context, network, address string) (net.Conn, error) {
