@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -116,6 +117,32 @@ func (b Bucket) Put(ctx context.Context, key string, data []byte) (bool, error) 
 	}
 }
 
+// Copy publishes the immutable original from src under the same key.
+// It buffers at most Limit bytes plus one to detect overflow. If the object
+// already exists, Copy checks its size and checksum before returning success.
+// Keep the source reservation live or reconcile removals after the copy.
+func (b Bucket) Copy(ctx context.Context, src Store, key string) error {
+	if _, err := b.base(ctx); err != nil {
+		return err
+	}
+	if b.Limit == math.MaxInt64 || src == nil || !b.Owns(key) || !src.Owns(key) {
+		return fs.ErrInvalid
+	}
+	f, err := src.Open(ctx, key)
+	if err != nil {
+		return err
+	}
+	data, err := io.ReadAll(io.LimitReader(f, b.Limit+1))
+	if err = errors.Join(err, f.Close()); err != nil {
+		return err
+	}
+	created, err := b.Put(ctx, key, data)
+	if err != nil || created {
+		return err
+	}
+	return b.Verify(ctx, key, int64(len(data)), sha256.Sum256(data))
+}
+
 // Remove deletes an unreferenced original. A late PUT may require another
 // cleanup pass. Never grant a new reservation for a removed key.
 func (b Bucket) Remove(ctx context.Context, key string) error {
@@ -180,7 +207,7 @@ func (b Bucket) head(ctx context.Context, key string, upload *DirectUpload) (Obj
 		return ObjectInfo{}, ErrInvalidUpload
 	}
 	if upload != nil && (res.ContentLength != upload.Size || len(res.Header.Values("X-Amz-Checksum-Sha256")) != 1 || res.Header.Get("X-Amz-Checksum-Sha256") != checksum(upload.Digest)) {
-		return ObjectInfo{}, ErrInvalidUpload
+		return ObjectInfo{}, fmt.Errorf("%w: stored size or checksum does not match", ErrInvalidUpload)
 	}
 	return ObjectInfo{Size: res.ContentLength, ETag: tag}, nil
 }

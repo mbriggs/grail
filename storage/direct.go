@@ -24,8 +24,8 @@ type DirectUpload struct {
 	Digest   [sha256.Size]byte
 }
 
-// ErrInvalidUpload indicates missing or invalid blob metadata.
-var ErrInvalidUpload = errors.New("storage: invalid direct upload")
+// ErrInvalidUpload indicates invalid upload data or metadata.
+var ErrInvalidUpload = errors.New("storage: invalid upload")
 
 // ParseDirectUpload reads metadata from a bounded Active Storage JSON
 // request with data-checksum-algorithm="sha256". The application chooses

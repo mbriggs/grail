@@ -3,7 +3,6 @@ package sqlite
 import (
 	"context"
 	"errors"
-	"io"
 	"io/fs"
 	"net/http"
 
@@ -35,7 +34,11 @@ func (p Photos) Mirror(ctx context.Context, transport http.RoundTripper, bucket 
 			return errInvalidPhoto
 		}
 		if !remote[key] {
-			if err := p.copyOriginal(ctx, m, key); err != nil {
+			if err := m.Copy(ctx, p.disk(), key); err != nil {
+				return err
+			}
+			// Sweep can complete while the PUT is in flight.
+			if err := p.removeSwept(ctx, m, key); err != nil {
 				return err
 			}
 		}
@@ -56,20 +59,4 @@ func (p Photos) removeSwept(ctx context.Context, m storage.Store, key string) er
 		return err
 	}
 	return m.Remove(ctx, key)
-}
-
-func (p Photos) copyOriginal(ctx context.Context, m storage.Store, key string) error {
-	f, err := p.disk().Open(ctx, key)
-	if err != nil {
-		return err
-	}
-	data, err := io.ReadAll(io.LimitReader(f, photoLimit+1))
-	if err = errors.Join(err, f.Close()); err != nil {
-		return err
-	}
-	if _, putErr := m.Put(ctx, key, data); putErr != nil {
-		return putErr
-	}
-	// Sweep can complete while the PUT is in flight.
-	return p.removeSwept(ctx, m, key)
 }

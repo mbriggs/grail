@@ -215,10 +215,12 @@ func TestPhotoMirrorInventory(t *testing.T) {
 	a, b := photoShop(t)
 	photo := a.upload(t, 32)
 	a.attach(t, 1, photo)
+	want := samplePNG(t, 32)
+	sum := sha256.Sum256(want)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	var mu sync.Mutex
-	puts, lists := 0, 0
+	puts, lists, checks := 0, 0, 0
 	both := make(chan struct{})
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
@@ -252,6 +254,16 @@ func TestPhotoMirrorInventory(t *testing.T) {
 			} else {
 				t.Error("extra PUT")
 			}
+		case "HEAD":
+			if r.URL.Path != "/inventory/"+photo.key || r.Header.Get("X-Amz-Checksum-Mode") != "ENABLED" {
+				t.Error("wrong object verification", r.URL, r.Header)
+			}
+			mu.Lock()
+			checks++
+			mu.Unlock()
+			w.Header().Set("Content-Length", fmt.Sprint(len(want)))
+			w.Header().Set("ETag", `"first"`)
+			w.Header().Set("X-Amz-Checksum-Sha256", base64.StdEncoding.EncodeToString(sum[:]))
 		default:
 			t.Error(r.Method)
 		}
@@ -271,7 +283,7 @@ func TestPhotoMirrorInventory(t *testing.T) {
 	}
 	mu.Lock()
 	defer mu.Unlock()
-	if puts != 2 || lists != 4 {
-		t.Fatal(puts, lists)
+	if puts != 2 || lists != 4 || checks != 1 {
+		t.Fatalf("PUTs=%d lists=%d checks=%d", puts, lists, checks)
 	}
 }

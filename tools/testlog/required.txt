@@ -635,6 +635,7 @@ github.com/mbriggs/grail/storage.TestDiskStore
 github.com/mbriggs/grail/storage.TestDiskVariant
 github.com/mbriggs/grail/storage.TestVariantWorker
 github.com/mbriggs/grail/storage.TestBucketStore
+github.com/mbriggs/grail/storage.TestBucketCopy
 github.com/mbriggs/grail/storage.TestBucketUpload
 github.com/mbriggs/grail/storage.TestBucketListing
 github.com/mbriggs/grail/storage.TestBucketDownload

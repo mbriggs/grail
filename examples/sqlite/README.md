@@ -1065,11 +1065,14 @@ return photos.Mirror(ctx, signingTransport, bucketURL)
 
 Supply a trusted HTTPS bucket URL without a query string. The application's
 `http.RoundTripper` signs each request for the configured endpoint.
-Allow ListObjectsV2 under the prefix, conditional PutObject with SHA-256
-and DeleteObject. Keep reads and access checks on the local primary.
+Allow ListObjectsV2 under the prefix, conditional PutObject with SHA-256,
+HeadObject with checksums and DeleteObject. Keep user downloads and
+access checks on the local primary.
 
-The shop lists all remote keys and reads distinct attached originals
-before copying missing files. It trusts existing objects. Memory grows
+The shop trusts the keys in the initial listing. For each missing original,
+[`Bucket.Copy`](../../storage/README.md#private-s3-compatible-storage) tries
+to create the copy. If a second worker got there first, Grail checks the
+winning object's size and checksum before accepting it. Memory grows
 with the key count plus one original. An interrupted pass can leave work
 for the next run. Alert on persistent errors, including timeouts.
 A mirror follows deletions and cannot replace a backup.

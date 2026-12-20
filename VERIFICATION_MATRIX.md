@@ -31,7 +31,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `schema` | 2 | 0 | ✓ | ✓ | ✓ | — | — | 0 | — | — | — | 0 |
 | `schema/sqlite` | 4 | 0 | — | ✓ | — | — | — | 1 | — | — | — | 0 |
 | `signed` | 1 | 4 | — | — | — | — | — | 3 | — | — | — | 0 |
-| `storage` | 24 | 1 | — | — | — | — | — | 2 | — | — | — | 0 |
+| `storage` | 25 | 1 | — | — | — | — | — | 2 | — | — | — | 0 |
 | `storage/media` | 8 | 0 | — | — | — | — | ✓ | 0 | — | — | — | 0 |
 | `testdb` | 7 | 0 | ✓ | ✓ | — | — | — | 0 | — | — | — | 0 |
 | `web` | 111 | 25 | — | — | — | ✓ | — | 8 | ✓ | — | — | 0 |

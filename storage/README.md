@@ -221,6 +221,18 @@ before the first attempt. Reuse that reservation after a lost reply.
 the stored size and checksum before attaching the original. Consume the
 reservation in the same transaction as the attachment.
 
+To mirror an existing original, reserve a separate prefix for the copies
+and use the same key format on both stores. For example, given an attached
+key on a `storage.Disk` named `disk`, copy it to `photos` with
+`photos.Copy(ctx, disk, key)`. This reads one original into memory, up to
+the bucket limit. If a previous attempt succeeded but the reply was lost,
+retry the same key. Grail checks the existing object's size and checksum
+and returns `storage.ErrInvalidUpload` on a mismatch.
+
+The application decides when to copy and how to handle deletions. The
+[SQLite shop](../examples/sqlite/mirror.go) checks the source reservation
+again after copying because cleanup can finish while the PUT is in flight.
+
 For direct uploads, prepare the PUT with
 `req, options, err := photos.UploadRequest(ctx, key, upload)`. Have the
 application sign the URL, including the method, length and exact headers
