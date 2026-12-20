@@ -88,7 +88,8 @@ type Notification struct {
 
 // Send checks the current provider address before preparing the request,
 // even when reusing a connection. The default transport allows ten seconds
-// for response headers. Set a deadline on ctx to bound the entire delivery.
+// for response headers and one second to drain a small response for reuse.
+// Set a deadline on ctx to bound the entire delivery.
 func (s *Sender) Send(ctx context.Context, providers Providers, n Notification) error {
 	ip, err := providers.Resolve(ctx, n.Endpoint)
 	if err != nil {
@@ -109,15 +110,27 @@ func (s *Sender) Send(ctx context.Context, providers Providers, n Notification) 
 	}
 	// RoundTrip never follows redirects. Neither errors nor responses may
 	// expose the capability URL or provider response body in diagnostics.
-	res, err := s.connections.transport(ip).RoundTrip(req)
+	delivery, cancel := context.WithCancel(ctx)
+	defer cancel()
+	res, err := s.connections.transport(ip).RoundTrip(req.WithContext(delivery))
 	if err != nil {
-		if cause := req.Context().Err(); cause != nil {
+		if cause := ctx.Err(); cause != nil {
 			return cause
 		}
 		return errors.New("push service unavailable")
 	}
-	defer res.Body.Close()
-	_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
+	// The final status determines delivery. A failed drain or close must
+	// never turn a successful send into a retry of the same notification.
+	if res.ContentLength != 0 && res.ContentLength <= 4096 {
+		stop := time.AfterFunc(time.Second, cancel)
+		_, _ = io.Copy(io.Discard, io.LimitReader(res.Body, 4096))
+		stop.Stop()
+	}
+	_ = res.Body.Close()
+	return deliveryStatus(res)
+}
+
+func deliveryStatus(res *http.Response) error {
 	if res.StatusCode == http.StatusGone || res.StatusCode == http.StatusNotFound {
 		return ErrExpired
 	}

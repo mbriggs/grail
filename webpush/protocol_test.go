@@ -23,7 +23,17 @@ func TestDeliveryProtocols(t *testing.T) {
 				if r.ProtoMajor != proto {
 					t.Errorf("got %s, want HTTP/%d", r.Proto, proto)
 				}
-				if requests.Add(1) == 3 {
+				n := requests.Add(1)
+				if n == 4 {
+					// The service accepted the notification but stalled before
+					// finishing its reply. A retry would deliver a duplicate.
+					w.Header().Set("Content-Length", "1")
+					w.WriteHeader(http.StatusCreated)
+					if err := http.NewResponseController(w).Flush(); err != nil {
+						t.Error(err)
+					}
+				}
+				if n == 3 || n == 4 {
 					select {
 					case <-ctx.Done():
 					case <-r.Context().Done():
@@ -69,6 +79,12 @@ func TestDeliveryProtocols(t *testing.T) {
 			}
 			if sendErr := send(); sendErr == nil || ctx.Err() != nil || requests.Load() != 3 {
 				t.Fatalf("stalled response: %v, outer deadline: %v", sendErr, ctx.Err())
+			}
+			if sendErr := send(); sendErr != nil || ctx.Err() != nil || requests.Load() != 4 {
+				t.Fatalf("accepted delivery stalled or retried: %v, outer deadline: %v, requests: %d", sendErr, ctx.Err(), requests.Load())
+			}
+			if sendErr := send(); sendErr != nil || requests.Load() != 5 {
+				t.Fatalf("transport did not recover: %v, requests: %d", sendErr, requests.Load())
 			}
 		})
 	}
