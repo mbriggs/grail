@@ -2320,3 +2320,4 @@ github.com/mbriggs/grail/webpush.TestPaddedSubscriptionKeys
 github.com/mbriggs/grail/migrate.TestSQLiteMigrationCrash
 github.com/mbriggs/grail/migrate.TestPostgresMigrationCrash
 github.com/mbriggs/grail/storage.TestDiskUploadCrash
+github.com/mbriggs/grail/examples/campfire/chat.TestImportCrash

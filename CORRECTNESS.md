@@ -294,6 +294,11 @@ the receipt and acknowledgement. The parent kills it at that point and
 checks redelivery and the final receipt count. The tests advance abandoned
 lease deadlines explicitly. They do not simulate a database power loss.
 
+[Campfire import recovery](examples/campfire/chat/import_crash_test.go)
+kills the worker during a message insert, archive deletion or queue
+acknowledgement. The test verifies the lease before advancing its deadline,
+then checks the restored messages, file, authors, reactions and queue.
+
 [Disk upload recovery](storage/crash_test.go) kills a publisher after its
 first write. The parent verifies the incomplete bytes exist only in a
 staging file, retries publication under the same key and checks that the

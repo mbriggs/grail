@@ -7,7 +7,7 @@ calendar fuzz
 cmd/grail pg=TestSchemaOutput fuzz leak
 examples/campfire leak
 examples/campfire/accounts
-examples/campfire/chat model=TestRoomSchedule leak
+examples/campfire/chat model=TestRoomSchedule crash=TestImportCrash fault=TestImportStorageFailure leak
 examples/campfire/cmd/demo
 examples/campfire/cmd/generate-secrets
 examples/campfire/cmd/mailers
