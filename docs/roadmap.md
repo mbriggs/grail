@@ -38,6 +38,7 @@ checksum resolution and [installation with the public import path](archive/DECIS
 
 Show the workflow before and after, a failing regression and a real caller.
 Check the [design measures](../DESIGN.md#evaluating-a-change) and [verification guide](../CORRECTNESS.md).
+Meet the [configured CRAP ceiling](../CORRECTNESS.md#crap-ceiling) without exemptions.
 Record intentional differences and unmeasured costs. Repeat the [build comparison](archive/record.md#build-and-application-check-before-controller-work) before expanding generated APIs.
 
 ### Evidence required for the view layer
@@ -62,15 +63,6 @@ incremental edits in Neovim.
 
 - Check keyboard visibility, native sharing and push delivery on a phone.
 - Test microphone capture in Firefox and Safari and voice and MP4 playback in Safari.
-
-## After Campfire
-
-- [ ] Evaluate a repository-wide CRAP ceiling of 20 with no exemptions.
-  Start with the [measured cases](research/complexity.md) in the CLI
-  and record generator. Review whether each change makes the behavior
-  easier to follow. [Repeat the comparison](../CORRECTNESS.md#crap-ceiling)
-  at 15 on the same profile. Keep 30 enforced until the review supports
-  a tighter gate.
 
 ## Final phase · Grail Guides
 

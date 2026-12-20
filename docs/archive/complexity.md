@@ -1,5 +1,8 @@
 # Testing a lower CRAP ceiling
 
+Historical study. Commit `b02373bc` adopted a ceiling of 15 without
+exemptions. See the [current rule](../../CORRECTNESS.md#crap-ceiling).
+
 The [same full race coverage profile](../../CORRECTNESS.md#crap-ceiling)
 at `e9ee0371` yielded scores for 4,845 functions on macOS arm64 with Go 1.27.5.
 The maximum score was 29.2. No exemptions applied.

@@ -8,4 +8,4 @@ with the [current package map](../../DESIGN.md#system-map),
 - [Decision history](DECISIONS.md) and [verification ledger](COVERAGE-HISTORY.md)
 - [Persistence research](PERSISTENCE.md), [Active Record comparison](ACTIVE_RECORD.md) and [Arel study](AREL.md)
 - [Record API trials](record.md) and [earlier roadmap](roadmap.md)
-- [View compilation study](view-study.md)
+- [View compilation study](view-study.md) and [CRAP threshold trials](complexity.md)

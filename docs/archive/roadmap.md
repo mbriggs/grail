@@ -356,9 +356,9 @@ message rendering, uploads or WebSockets?**
 ## After Campfire
 
 - [ ] Evaluate a repository-wide CRAP ceiling of 20 with no exemptions.
-  Start with the [measured cases](../research/complexity.md) in the CLI
+  Start with the [measured cases](complexity.md) in the CLI
   and record generator. Review whether each change makes the behavior
-  easier to follow. [Repeat the comparison](../../CORRECTNESS.md#evaluating-a-lower-crap-ceiling)
+  easier to follow. [Repeat the comparison](../../CORRECTNESS.md#crap-ceiling)
   at 15 on the same profile. Keep 30 enforced until the review supports
   a tighter gate.
 
