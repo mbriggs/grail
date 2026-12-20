@@ -1193,6 +1193,7 @@ github.com/mbriggs/grail/record/internal/identity.TestExclusionWithoutKey
 github.com/mbriggs/grail/mailer/deliveries.TestRecipientMigration
 github.com/mbriggs/grail/examples/campfire/internal/paths.TestInvitationEscaping
 github.com/mbriggs/grail/examples/campfire/internal/settings.TestMailDisabled
+github.com/mbriggs/grail/examples/campfire/internal/testapp.TestDatabase
 github.com/mbriggs/grail/examples/campfire/web/controllers.TestPageBounds
 github.com/mbriggs/grail/examples/campfire/web/helpers.TestPostPermalink
 github.com/mbriggs/grail/examples/campfire/web/internal/controllertest.TestControllerIsolation

@@ -21,6 +21,7 @@ examples/campfire/internal/boot
 examples/campfire/internal/paths
 examples/campfire/internal/rendercache
 examples/campfire/internal/settings
+examples/campfire/internal/testapp sqlite=TestDatabase
 examples/campfire/opengraph fuzz
 examples/campfire/web crash=TestModerationRecovery
 examples/campfire/web/channels

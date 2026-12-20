@@ -1,6 +1,6 @@
 # Verification matrix
 
-All 105 packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Parity requires a shared suite whose PostgreSQL and SQLite subtests both pass on each run. Crash marks a required test that restarts after abrupt process exit. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). The Controls column counts [negative controls](tools/mutations/cases.json) by the package changed. Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.
+All 106 packages require direct tests under the race detector. The Tests column counts named [standalone checks](tools/testlog/required.txt). The Live column counts [external comparisons](tools/testlog/references.txt). A check marks a required suite in [contracts.txt](tools/testlog/contracts.txt). A dash means no suite is registered for that layer. PG and SQLite mark engine coverage independently. Parity requires a shared suite whose PostgreSQL and SQLite subtests both pass on each run. Crash marks a required test that restarts after abrupt process exit. Fuzz counts [targets](tools/testlog/fuzz.txt) with [reviewed seeds](tools/testlog/seeds.txt). The Controls column counts [negative controls](tools/mutations/cases.json) by the package changed. Zero counts [allowed uncovered entrypoints](tools/crap/zero.txt). Use `bin/verify report --zero-cov` for measured coverage.
 
 See [verification commands](CORRECTNESS.md) and the [evidence and limitations](docs/archive/COVERAGE-HISTORY.md). Refresh with `GRAIL_UPDATE_MATRIX=1 go test ./tools/testlog -run '^TestVerificationContracts$' -count=1`.
 
@@ -60,6 +60,7 @@ See [verification commands](CORRECTNESS.md) and the [evidence and limitations](d
 | `examples/campfire/internal/paths` | 1 | 0 | — | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
 | `examples/campfire/internal/rendercache` | 1 | 0 | — | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
 | `examples/campfire/internal/settings` | 1 | 0 | — | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
+| `examples/campfire/internal/testapp` | 1 | 0 | — | ✓ | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
 | `examples/campfire/internal/webp` | 1 | 0 | — | — | — | — | — | — | — | 0 | — | — | — | 0 | 0 |
 | `examples/campfire/opengraph` | 13 | 0 | — | — | — | — | — | — | — | 1 | — | — | — | 0 | 0 |
 | `examples/campfire/web` | 128 | 55 | — | — | — | — | ✓ | — | — | 0 | — | — | — | 0 | 0 |
