@@ -7,7 +7,7 @@ import {setTimeout as delay} from "node:timers/promises"
 import {readdirSync, mkdirSync, rmSync, readFileSync, writeFileSync} from "node:fs"
 import {tmpdir} from "node:os"
 import {join, resolve} from "node:path"
-import {once} from "node:events"
+import {on, once} from "node:events"
 import {createInterface} from "node:readline"
 
 const {chromium} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
@@ -352,10 +352,20 @@ async function withServer(script,visit,cwd,env,detached=false) {
     const lines=createInterface({input:server.stderr})
     // The test binds port zero. Each successful rebuild picks a fresh port.
     async function nextBuild() {
-      const [line]=await once(lines,"line",{signal:AbortSignal.timeout(60000)})
-      const address=line.match(/127\.0\.0\.1:\d+/)
-      assert.ok(address,line)
-      return "http://"+address[0]
+      const options={signal:AbortSignal.timeout(60000),close:["close"]}
+      let pkg=""
+      for await (const [line] of on(lines,"line",options)) {
+        // Go prints the package and the actual compiler diagnostic on separate lines.
+        if (pkg) assert.fail(pkg+"\n"+line)
+        if (line.startsWith("# ")) {
+          pkg=line
+          continue
+        }
+        const address=line.match(/127\.0\.0\.1:\d+/)
+        assert.ok(address,line)
+        return "http://"+address[0]
+      }
+      assert.fail(pkg || "Server closed before reporting a listening address")
     }
     await visit(await nextBuild(),nextBuild)
   } finally {
