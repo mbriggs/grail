@@ -23,9 +23,9 @@ The [release audit](archive/COVERAGE-HISTORY.md#v01-release-audit) records the e
 local checks and known limits. Repeat it after the checks above pass.
 [Windows is outside the release scope](archive/DECISIONS.md#d101-is-windows-a-supported-platform).
 Publishing requires explicit authorization. After publication, verify
-normal module checksum resolution and installation under D57.
+checksum resolution and [installation with the public import path](archive/DECISIONS.md#d57-which-import-path-should-a-released-application-keep).
 
-## 6. After v0.1
+## After v0.1
 
 - Reconcile the [upstream audit](parity.md) with executable evidence. Identify unsupported cases and intentional differences.
 - Exercise bulk writes, owner recreation, rotation and replica lag before sharing application lifecycle policies.
@@ -56,11 +56,10 @@ two controller types and a standalone partial without request access.
 ## Campfire replacement
 
 See the [completed reviews](archive/roadmap.md#campfire-replacement).
+The [editor checks](../tools/tree-sitter-grail/README.md#verification)
+cover bare and block partials without inputs, HTML injection, folds and
+incremental edits in Neovim.
 
-- Verify bare and block partials without inputs from a clean checkout once
-  the Tree-sitter grammar ships. Local checks passed all five grammar
-  cases, parsed 123 templates and exercised Neovim language injection,
-  folding and incremental edits.
 - Check keyboard visibility, native sharing and push delivery on a phone.
 - Test microphone capture in Firefox and Safari and voice and MP4 playback in Safari.
 
@@ -69,7 +68,7 @@ See the [completed reviews](archive/roadmap.md#campfire-replacement).
 - [ ] Evaluate a repository-wide CRAP ceiling of 20 with no exemptions.
   Start with the [measured cases](research/complexity.md) in the CLI
   and record generator. Review whether each change makes the behavior
-  easier to follow. [Repeat the comparison](../CORRECTNESS.md#evaluating-a-lower-crap-ceiling)
+  easier to follow. [Repeat the comparison](../CORRECTNESS.md#crap-ceiling)
   at 15 on the same profile. Keep 30 enforced until the review supports
   a tighter gate.
 

@@ -103,7 +103,7 @@ excludes automatic attribution of arbitrary SQL failures because triggers
 can return indistinguishable diagnostics. [D100](archive/DECISIONS.md#d100-where-do-generated-associations-stop)
 excludes generated cross-domain navigation to keep dependencies explicit.
 [D101](archive/DECISIONS.md#d101-is-windows-a-supported-platform) excludes Windows.
-The [follow-up criteria](roadmap.md#6-after-v01) apply to the remaining
+The [follow-up criteria](roadmap.md#after-v01) apply to the remaining
 trial-only behaviors and extensions below. In particular the delayed
 destruction and encryption trials establish no automatic lifecycle API.
 
@@ -959,7 +959,7 @@ application, ownership and scale checks.
 | Logical assets and disconnected clients | [Logical assets](../web/assets_test.go) now allow shared revalidation unless setting cookies. [Committed writes](../web/report_test.go) skip reports for isolated broken pipes and connection resets. |
 | Empty scopes can yield aggregate rows | Fixed. [Direct and nested counts](../arel/empty_group_test.go) reproduced an extra row on both engines and a PostgreSQL ROLLUP grand total. Ordinary empty input still produces totals. |
 | Bare joins and lock order | PostgreSQL 18.7 planned identical operators, indexes and costs for 1, 8 and 12 direct or derived parent joins over 10,000 rows with both collapse limits at 8. Unconditionally unwrapping a [lateral join](../arel/lock_test.go) caused SQLSTATE 42601. Keep the wrapper and the [documented lock strength precondition](archive/AREL.md). |
-| Migration contention and driver errors | Competing [SQLite writers](../migrate/sqlite_test.go) and [PostgreSQL migrators](../migrate/migrate_test.go) receive `ErrLocked`. Keep immediate refusal. This does not bound DDL waits. [SQLite hooks](../record/sqlite/commit_test.go) require a single known rejection. Drivers without the tested modernc error contract remain unverified. See [operational follow-ups](roadmap.md#6-after-v01). |
+| Migration contention and driver errors | Competing [SQLite writers](../migrate/sqlite_test.go) and [PostgreSQL migrators](../migrate/migrate_test.go) receive `ErrLocked`. Keep immediate refusal. This does not bound DDL waits. [SQLite hooks](../record/sqlite/commit_test.go) require a single known rejection. Drivers without the tested modernc error contract remain unverified. See [operational follow-ups](roadmap.md#after-v01). |
 | Missing sources and invalid sort expressions can compile | Fixed. [Compiler regressions](../arel/omission_test.go) distinguish an explicit SQLite empty name from a missing source and validate omitted orders without adding binds. |
 | Priority filters can miss ownership changes | [Grouped updates](../arel/priority_write_test.go) now recheck direct columns after a PostgreSQL lock wait. Joined priorities stay inside the key query. [Rails and Grail](../record/value_order_rails_test.go) both retain all rows for an empty list with filtering off. |
 | Signed references bypass HTML5 repair | [Display and editor output](../richtext/edit_test.go) reproduced invalid list nesting. Scan now binds verified IDs after repair. [Chromium](../richtext/browser_test.go) checks the DOM, visible tokens and a second edit after revocation. |

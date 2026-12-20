@@ -1,7 +1,9 @@
 package main
 
 import (
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -52,38 +54,72 @@ func TestSystemMap(t *testing.T) {
 // Check repository links in maintained docs. The executable Guides catalog
 // checks its own routes. Historical studies describe paths in older checkouts.
 func TestDocumentationPaths(t *testing.T) {
-	root, err := filepath.Abs("../..")
+	root, err := os.OpenRoot("../..")
 	if err != nil {
 		t.Fatal(err)
 	}
-	link := regexp.MustCompile(`\]\(([^()#?[:space:]]+\.(?:md|go|mod|work|sql|rb|txt)|(?:\.{1,2}/)+[[:alnum:]_./-]+)(?:#[^)]*)?\)`)
+	defer func() {
+		if err := root.Close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	docs := root.FS()
+	link := regexp.MustCompile(`\]\(([^()#?[:space:]]+\.(?:md|go|mod|work|sql|rb|txt)|(?:\.{1,2}/)+[[:alnum:]_./-]+)?(?:#([^)]*))?\)`)
+	anchors := map[string]map[string]bool{}
 	for _, pattern := range []string{"*.md", "docs/*.md", "docs/research/*.md", "*/README.md", "*/*/README.md"} {
-		paths, err := filepath.Glob(filepath.Join(root, pattern))
+		files, err := fs.Glob(docs, pattern)
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, path := range paths {
-			//nolint:gosec // Only checked-in documentation globs are used.
-			data, err := os.ReadFile(path)
+		for _, file := range files {
+			data, err := fs.ReadFile(docs, file)
 			if err != nil {
 				t.Fatal(err)
 			}
 			for _, parts := range link.FindAllStringSubmatch(string(data), -1) {
-				target := parts[1]
+				target, fragment := parts[1], parts[2]
 				if strings.Contains(target, ":") || strings.HasPrefix(target, "/") {
 					continue
 				}
-				resolved := filepath.Join(filepath.Dir(path), target)
-				rel, err := filepath.Rel(root, resolved)
-				if err != nil || !filepath.IsLocal(rel) {
-					t.Errorf("%s links outside the checkout to %s", path, target)
+				resolved := file
+				if target != "" {
+					resolved = path.Join(path.Dir(file), target)
+				}
+				if _, err := fs.Stat(docs, resolved); err != nil {
+					t.Errorf("%s: %v", file, err)
 					continue
 				}
-				//nolint:gosec // The relative path passed IsLocal above.
-				if _, err := os.Stat(resolved); err != nil {
-					t.Errorf("%s: %v", path, err)
+				if fragment == "" || path.Ext(resolved) != ".md" {
+					continue
+				}
+				if anchors[resolved] == nil {
+					anchors[resolved] = headingIDs(t, docs, resolved)
+				}
+				if !anchors[resolved][fragment] {
+					t.Errorf("%s links to missing heading %s#%s", file, resolved, fragment)
 				}
 			}
 		}
 	}
+}
+
+// Local links use simple Markdown headings or explicit Guides IDs.
+func headingIDs(t *testing.T, docs fs.FS, file string) map[string]bool {
+	t.Helper()
+	data, err := fs.ReadFile(docs, file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	heading := regexp.MustCompile(`(?m)^#{1,6} +(.+?)(?: +\{#([^}]+)\})?$`)
+	punctuation := regexp.MustCompile(`[^a-z0-9_ -]`)
+	ids := map[string]bool{}
+	for _, match := range heading.FindAllStringSubmatch(string(data), -1) {
+		id := match[2]
+		if id == "" {
+			title := punctuation.ReplaceAllString(strings.ToLower(strings.TrimSpace(match[1])), "")
+			id = strings.ReplaceAll(title, " ", "-")
+		}
+		ids[id] = true
+	}
+	return ids
 }
