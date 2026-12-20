@@ -3,6 +3,7 @@ package mailer
 import (
 	"bytes"
 	"encoding/base64"
+	"errors"
 	"io"
 	"mime"
 	"mime/multipart"
@@ -15,6 +16,27 @@ import (
 
 func example() Message {
 	return Message{To: []mail.Address{{Address: "ada@example.org"}}, Subject: "Café 茶", Body: "First\n" + strings.Repeat("茶 ", 100), From: mail.Address{Address: "alerts@example.org"}, ID: "restock-23@example.org"}
+}
+
+type headerSink int
+
+func (remaining *headerSink) Write(b []byte) (int, error) {
+	if *remaining == 0 {
+		return 0, io.ErrClosedPipe
+	}
+	*remaining--
+	return len(b), nil
+}
+
+func TestPartWriteFailure(t *testing.T) {
+	// Content-Type, Content-Transfer-Encoding, then the header separator.
+	for n := range 3 {
+		dst := headerSink(n)
+		body, err := part(&dst, nil, "text/plain", "quoted-printable")
+		if body != nil || !errors.Is(err, io.ErrClosedPipe) {
+			t.Fatalf("after %d writes, body %v error %v", n, body, err)
+		}
+	}
 }
 
 // Inspect decoded parts, independent of random MIME boundaries.

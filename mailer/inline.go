@@ -20,6 +20,7 @@ func (f Attachment) URL() (template.URL, error) {
 	if !mailid.Valid(f.ContentID) {
 		return "", errors.New("invalid attachment content ID")
 	}
+	// #nosec G203 -- The scheme is fixed and mailid.Valid checks the complete content ID above.
 	return template.URL("cid:" + f.ContentID), nil
 }
 

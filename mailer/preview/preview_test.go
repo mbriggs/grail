@@ -189,6 +189,7 @@ func TestBrowserInlinePreview(t *testing.T) {
 	external := httptest.NewServer(tracker)
 	defer external.Close()
 	m := ticket(t)
+	// #nosec G203 -- Only the local httptest server supplies this fixture's origin.
 	m.HTML += template.HTML(`<img src="` + external.URL + `/pixel">`)
 	h, err := preview.New(m)
 	if err != nil {

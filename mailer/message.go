@@ -226,10 +226,14 @@ func part(out io.Writer, parent *multipart.Writer, kind, encoding string) (io.Wr
 	}
 	for _, key := range []string{"Content-Type", "Content-Transfer-Encoding"} {
 		if value := h.Get(key); value != "" {
-			fmt.Fprintf(out, "%s: %s\r\n", key, value)
+			if _, err := fmt.Fprintf(out, "%s: %s\r\n", key, value); err != nil {
+				return nil, err
+			}
 		}
 	}
-	io.WriteString(out, "\r\n")
+	if _, err := io.WriteString(out, "\r\n"); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
 

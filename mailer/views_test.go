@@ -43,11 +43,11 @@ func TestMailViews(t *testing.T) {
 	}
 	const name = "O'Brien & <Tea>"
 	m := mailer.Message{To: []mail.Address{{Address: "hello@example.org"}}, Subject: "Welcome"}
-	check := func(got mailer.Message, err error, rev string) {
+	check := func(got mailer.Message, err error, rev template.HTML) {
 		t.Helper()
 		want := m
-		want.Body = rev + "[" + rev + name + "]"
-		want.HTML = template.HTML(rev + "<main>" + rev + "<b>O&#39;Brien &amp; &lt;Tea&gt;</b></main>")
+		want.Body = string(rev) + "[" + string(rev) + name + "]"
+		want.HTML = rev + "<main>" + rev + "<b>O&#39;Brien &amp; &lt;Tea&gt;</b></main>"
 		if err != nil || !reflect.DeepEqual(got, want) {
 			t.Fatal(got, err)
 		}
@@ -150,14 +150,14 @@ func TestSingleMailView(t *testing.T) {
 				t.Fatal(err)
 			}
 			stale := mailer.Message{Subject: "Tea", HTML: "old", Body: "old"}
-			check := func(rev string) {
+			check := func(rev template.HTML) {
 				t.Helper()
 				got, err := v.Render(greeting{}, "Tea & <b>", stale)
 				want := mailer.Message{Subject: "Tea"}
 				if format == "text" {
-					want.Body = rev + "[" + rev + "Tea & <b>]"
+					want.Body = string(rev) + "[" + string(rev) + "Tea & <b>]"
 				} else {
-					want.HTML = template.HTML(rev + "<main>" + rev + "<b>Tea &amp; &lt;b&gt;</b></main>")
+					want.HTML = rev + "<main>" + rev + "<b>Tea &amp; &lt;b&gt;</b></main>"
 				}
 				if err != nil || !reflect.DeepEqual(got, want) {
 					t.Fatal(got, err)

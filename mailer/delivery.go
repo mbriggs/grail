@@ -113,8 +113,11 @@ func (r relay) submit(ctx context.Context, msg Message) error {
 		}
 		return errors.New("mailer: SMTP connection failed")
 	}
-	defer conn.Close()
-	stop := context.AfterFunc(ctx, func() { conn.Close() })
+	// Closing the socket may race with QUIT or cancellation. A close
+	// error cannot undo the server's final DATA reply or justify a retry.
+	closeConn := func() { _ = conn.Close() }
+	defer closeConn()
+	stop := context.AfterFunc(ctx, closeConn)
 	defer stop()
 	client, err := r.connect(conn)
 	if err != nil {
