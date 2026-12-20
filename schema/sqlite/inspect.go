@@ -5,7 +5,7 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"strings"

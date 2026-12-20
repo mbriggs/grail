@@ -2,7 +2,7 @@ package actioncable
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 
 	"github.com/mbriggs/grail/cable"
@@ -11,18 +11,18 @@ import (
 // SubscribeTo returns a handler for a server-selected topic. It ignores
 // client parameters. Each subscription opens its own live cursor and runs
 // the same access checks as [Forward].
-func SubscribeTo[T string | json.RawMessage](listener *cable.Listener, topic string, authorize func(context.Context) error) Subscribe {
-	return func(ctx context.Context, _ json.RawMessage) (Channel, error) {
+func SubscribeTo[T string | jsontext.Value](listener *cable.Listener, topic string, authorize func(context.Context) error) Subscribe {
+	return func(ctx context.Context, _ jsontext.Value) (Channel, error) {
 		return Forward[T](ctx, listener, topic, authorize)
 	}
 }
 
 // Forward sends a retained topic as text (string) or as already encoded
-// JSON (json.RawMessage). It checks access before subscribing and again
+// JSON (jsontext.Value). It checks access before subscribing and again
 // before forwarding each payload, including messages in the same batch.
 // Return ErrReject to revoke the subscription or ErrUnauthorized to
 // disconnect. Use StreamFrom for payload-dependent filtering.
-func Forward[T string | json.RawMessage](ctx context.Context, listener *cable.Listener, topic string, authorize func(context.Context) error) (Channel, error) {
+func Forward[T string | jsontext.Value](ctx context.Context, listener *cable.Listener, topic string, authorize func(context.Context) error) (Channel, error) {
 	if listener == nil || authorize == nil {
 		return Channel{}, errors.New("actioncable: Forward requires a listener and authorization callback")
 	}

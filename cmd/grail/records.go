@@ -3,7 +3,8 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"go/ast"
 	"go/build"
@@ -38,10 +39,8 @@ func printSchema(ctx context.Context, raw, namespace string) error {
 }
 
 func outputSchema(tables []schema.Table) error {
-	enc := json.NewEncoder(os.Stdout)
-	enc.SetIndent("", "  ")
-	enc.SetEscapeHTML(false)
-	return enc.Encode(tables)
+	enc := jsontext.NewEncoder(os.Stdout, jsontext.WithIndent("  "))
+	return json.MarshalEncode(enc, tables)
 }
 
 func (c cli) records(ctx context.Context, raw string, check bool) error {

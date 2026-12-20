@@ -2,7 +2,8 @@ package main
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
@@ -10,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/job"
 )
 
@@ -53,7 +55,7 @@ func jobs(ctx context.Context, raw string, args []string, out io.Writer) error {
 		return err
 	}
 	defer db.Close(context.Background())
-	enc := json.NewEncoder(out)
+	enc := jsontext.NewEncoder(out, wirejson.Stored())
 	if opts.queue == "" {
 		return opts.global(ctx, db, enc, op)
 	}
@@ -151,67 +153,67 @@ func (o *jobOptions) parseQueue(op string, args []string) error {
 	return errors.New(jobsUsage)
 }
 
-func (o jobOptions) global(ctx context.Context, db *pgx.Conn, enc *json.Encoder, op string) error {
+func (o jobOptions) global(ctx context.Context, db *pgx.Conn, enc *jsontext.Encoder, op string) error {
 	before, size := o.before, o.size
 	if op == "jobs:processes" {
 		rows, err := job.Processes(ctx, db)
 		if err != nil {
 			return err
 		}
-		return enc.Encode(rows)
+		return json.MarshalEncode(enc, rows)
 	}
 	if op == "jobs:prune-processes" {
 		n, err := job.PruneProcesses(ctx, db, 50)
 		if err != nil {
 			return err
 		}
-		return enc.Encode(n)
+		return json.MarshalEncode(enc, n)
 	}
 	if op == "jobs:batches" {
 		page, err := job.Batches(ctx, db, before, 100)
 		if err != nil {
 			return err
 		}
-		return enc.Encode(page)
+		return json.MarshalEncode(enc, page)
 	}
 	if op == "jobs:dispatch-all" {
 		n, err := (job.Dispatcher{BatchSize: size}).DispatchNext(ctx, db)
 		if err != nil {
 			return err
 		}
-		return enc.Encode(n)
+		return json.MarshalEncode(enc, n)
 	}
 	if op == "jobs:release-blocked" {
 		n, err := job.SweepBlocked(ctx, db, size)
 		if err != nil {
 			return err
 		}
-		return enc.Encode(n)
+		return json.MarshalEncode(enc, n)
 	}
 	if op == "jobs:sweep-batches" {
 		n, err := job.SweepBatches(ctx, db, size)
 		if err != nil {
 			return err
 		}
-		return enc.Encode(n)
+		return json.MarshalEncode(enc, n)
 	}
 	if op == "jobs:recurring" {
 		tasks, err := job.RecurringTasks(ctx, db)
 		if err != nil {
 			return err
 		}
-		return enc.Encode(tasks)
+		return json.MarshalEncode(enc, tasks)
 	}
 	if op == "jobs:queues" {
 		names, err := job.Queues(ctx, db)
 		if err != nil {
 			return err
 		}
-		return enc.Encode(names)
+		return json.MarshalEncode(enc, names)
 	}
 	return errors.New(jobsUsage)
 }
-func (o jobOptions) forQueue(ctx context.Context, db *pgx.Conn, enc *json.Encoder, op string) error {
+func (o jobOptions) forQueue(ctx context.Context, db *pgx.Conn, enc *jsontext.Encoder, op string) error {
 	size, after, ids := o.size, o.after, o.ids
 	q := job.Admin(o.queue)
 	switch op {
@@ -220,7 +222,7 @@ func (o jobOptions) forQueue(ctx context.Context, db *pgx.Conn, enc *json.Encode
 		if err != nil {
 			return err
 		}
-		return enc.Encode(n)
+		return json.MarshalEncode(enc, n)
 	case "jobs:clear-ready":
 		n, err := q.ClearReadyInBatches(ctx, db, size)
 		return clearedCount(enc, n, err)
@@ -244,7 +246,7 @@ func (o jobOptions) forQueue(ctx context.Context, db *pgx.Conn, enc *json.Encode
 				ID string
 				job.Failure
 			}{fmt.Sprintf("failure-%d", f.ID), f}
-			if err := enc.Encode(row); err != nil {
+			if err := json.MarshalEncode(enc, row); err != nil {
 				return err
 			}
 		}
@@ -258,21 +260,21 @@ func (o jobOptions) forQueue(ctx context.Context, db *pgx.Conn, enc *json.Encode
 		if err != nil {
 			return err
 		}
-		return enc.Encode(n)
+		return json.MarshalEncode(enc, n)
 	}
 	return errors.New(jobsUsage)
 }
 
-func encodeStats(enc *json.Encoder, stats job.Stats) error {
-	return enc.Encode(struct {
+func encodeStats(enc *jsontext.Encoder, stats job.Stats) error {
+	return json.MarshalEncode(enc, struct {
 		job.Stats
 		HumanLatency string
 	}{stats, stats.HumanLatency()})
 }
 
-func clearedCount(enc *json.Encoder, n int64, err error) error {
+func clearedCount(enc *jsontext.Encoder, n int64, err error) error {
 	if err != nil {
 		return fmt.Errorf("cleared %d jobs before failure: %w", n, err)
 	}
-	return enc.Encode(n)
+	return json.MarshalEncode(enc, n)
 }

@@ -2,7 +2,8 @@
 package model
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"iter"
 	"strings"
 )
@@ -131,7 +132,7 @@ func (e Errors[T]) MarshalJSON() ([]byte, error) {
 		}
 		messages[name] = append(messages[name], issue.Message)
 	}
-	return json.Marshal(messages)
+	return json.Marshal(messages, json.Deterministic(true), jsontext.EscapeForHTML(true))
 }
 
 // First returns the first message for a field name, or "" if it has none.

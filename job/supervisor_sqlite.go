@@ -3,12 +3,13 @@ package job
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"os"
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/internal/wirejson"
 )
 
 // SQLiteService connects a SQLite scheduler or dispatcher to Supervisor.
@@ -108,7 +109,7 @@ func SQLiteProcesses(ctx context.Context, db *sql.DB) ([]ProcessStatus, error) {
 			return nil, err
 		}
 		if settings.Valid {
-			if err := json.Unmarshal([]byte(settings.String), &p.Dispatcher); err != nil {
+			if err := json.Unmarshal([]byte(settings.String), &p.Dispatcher, wirejson.Stored()); err != nil {
 				return nil, err
 			}
 		}
@@ -160,7 +161,7 @@ func (s Supervisor) registerSQLite(ctx context.Context, db interface {
 	r := &registration{name: p.name, group: group, last: time.Now()}
 	var settings any
 	if p.dispatcher != nil {
-		data, err := json.Marshal(p.dispatcher)
+		data, err := json.Marshal(p.dispatcher, wirejson.Stored())
 		if err != nil {
 			return nil, err
 		}

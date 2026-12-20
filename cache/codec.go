@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"compress/zlib"
 	"encoding/binary"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"hash/crc32"
 	"io"
+
+	"github.com/mbriggs/grail/internal/wirejson"
 )
 
 // Codec converts application values to bytes. Decode must leave input unchanged.
@@ -18,10 +20,10 @@ type Codec[T any] interface {
 
 type JSON[T any] struct{}
 
-func (JSON[T]) Encode(value T) ([]byte, error) { return json.Marshal(value) }
+func (JSON[T]) Encode(value T) ([]byte, error) { return json.Marshal(value, wirejson.Stored()) }
 func (JSON[T]) Decode(data []byte) (T, error) {
 	var value T
-	err := json.Unmarshal(data, &value)
+	err := json.Unmarshal(data, &value, wirejson.Stored())
 	return value, err
 }
 

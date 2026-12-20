@@ -3,7 +3,8 @@ package recordgen
 import (
 	"cmp"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"maps"
 	"net"
@@ -285,11 +286,11 @@ func postgresText(decl, value string) (string, bool) {
 func jsonDefault(value string) (string, bool) {
 	// Match pgx's RawMessage scan, preserving internal whitespace, duplicate
 	// keys and exact numbers without decoding through a map or float64.
-	var raw json.RawMessage
-	if err := json.Unmarshal([]byte(value), &raw); err != nil {
+	var raw jsontext.Value
+	if err := json.Unmarshal([]byte(value), &raw, jsontext.AllowDuplicateNames(true)); err != nil {
 		return "", false
 	}
-	return "json.RawMessage(" + strconv.Quote(string(raw)) + ")", true
+	return "jsontext.Value(" + strconv.Quote(string(raw)) + ")", true
 }
 
 var temporalType = regexp.MustCompile(`^(timestamp|time)(?:\(([0-6])\))?( (?:with|without) time zone)$`)

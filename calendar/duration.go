@@ -2,7 +2,8 @@
 package calendar
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"math"
@@ -57,8 +58,8 @@ type part struct {
 }
 
 type wirePart struct {
-	Unit   string          `json:"unit"`
-	Amount json.RawMessage `json:"amount"`
+	Unit   string         `json:"unit"`
+	Amount jsontext.Value `json:"amount"`
 }
 
 func single(unit string, n int64) Duration {
@@ -214,7 +215,7 @@ func (d Duration) MarshalJSON() ([]byte, error) {
 		} else {
 			amount = decimal(p.amount, -1)
 		}
-		wire[i] = wirePart{p.unit, json.RawMessage(amount)}
+		wire[i] = wirePart{p.unit, jsontext.Value(amount)}
 	}
 	return json.Marshal(wire)
 }

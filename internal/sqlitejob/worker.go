@@ -3,7 +3,7 @@ package sqlitejob
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"runtime/debug"
@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -130,7 +131,7 @@ func (r Runner) invoke(ctx context.Context, c Claim, tx bool, handle func(contex
 	}()
 	if jobrun.Interrupted(ctx, err) {
 		if !tx && steps.Advanced {
-			raw, encodeErr := json.Marshal(steps.Progress)
+			raw, encodeErr := json.Marshal(steps.Progress, wirejson.Stored())
 			if encodeErr != nil {
 				return resume, encodeErr
 			}

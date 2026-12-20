@@ -11,6 +11,7 @@ func TestInvalidOwnership(t *testing.T) {
 	dir := t.TempDir()
 	app := cli{dir: dir}
 	for _, targets := range []string{
+		`{"package":"other","package":"shop","output":"shop/records.gen.go"}`,
 		`{"package":"shop","output":"../shop/records.gen.go"}`,
 		`{"package":"shop","output":"shop/records.gen.go","table":["products"]}`,
 		`{"package":"shop","output":"shop/records.gen.go"},{"package":"people","output":"people/records.gen.go"}`,

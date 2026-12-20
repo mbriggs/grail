@@ -613,6 +613,12 @@ github.com/mbriggs/grail/storage.TestPhoneOrientation
 github.com/mbriggs/grail/examples/campfire/internal/webp.TestThumbnail
 github.com/mbriggs/grail/tools/crap.TestClosureAttribution
 github.com/mbriggs/grail/tools/testlog.TestControllerSQL
+github.com/mbriggs/grail/internal/wirejson.TestStoredJSON
+github.com/mbriggs/grail/tools/testlog.TestDocumentationPaths
+github.com/mbriggs/grail/tools/testlog.TestDriverDependencies
+github.com/mbriggs/grail/tools/testlog.TestJSONImports
+github.com/mbriggs/grail/tools/testlog.TestSystemMap
+github.com/mbriggs/grail/tools/testlog.TestVerificationContracts
 github.com/mbriggs/grail/tools/testlog.TestFuzzDiscovery
 github.com/mbriggs/grail/tools/testlog.TestIncompleteStreams
 github.com/mbriggs/grail/tools/testlog.TestPackageSkips

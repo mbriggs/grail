@@ -1,13 +1,14 @@
 package domain
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"reflect"
 )
 
 // Keep unknown keys as raw JSON so editing gift wrapping never rounds a
 // large number stored by another version of the shop.
-type Preferences map[string]json.RawMessage
+type Preferences map[string]jsontext.Value
 
 func (o OrderPreference) Preferences() (Preferences, error) {
 	var values Preferences
@@ -73,7 +74,7 @@ func (o OrderPreference) WithPreferences(p Preferences) (OrderPreference, error)
 		if err != nil {
 			return o, err
 		}
-		o.Settings = new(json.RawMessage(after))
+		o.Settings = new(jsontext.Value(after))
 	}
 	return o, nil
 }

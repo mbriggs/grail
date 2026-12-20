@@ -3,7 +3,6 @@ package web
 import (
 	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -98,8 +97,10 @@ func Health(w http.ResponseWriter, r *http.Request) {
 		asJSON = Negotiate(r, HTML, JSON) == JSON
 	}
 	if asJSON {
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"status": "up", "timestamp": time.Now().UTC().Format(time.RFC3339)})
+		_ = RenderJSON(map[string]string{
+			"status":    "up",
+			"timestamp": time.Now().UTC().Format(time.RFC3339),
+		}, http.StatusOK)(w)
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

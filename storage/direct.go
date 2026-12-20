@@ -3,7 +3,8 @@ package storage
 import (
 	"crypto/sha256"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"mime"
 	"net/http"
@@ -35,7 +36,7 @@ func ParseDirectUpload(data []byte, limit int64) (DirectUpload, error) {
 			Size     int64  `json:"byte_size"`
 			Checksum string `json:"checksum"`
 			Media    string `json:"content_type"`
-		}
+		} `json:"blob"`
 	}
 	if err := json.Unmarshal(data, &req); err != nil {
 		return DirectUpload{}, err
@@ -66,7 +67,7 @@ func ParseDirectUpload(data []byte, limit int64) (DirectUpload, error) {
 func (u DirectUpload) Respond(w http.ResponseWriter, signedID, putURL string) error {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
-	return json.NewEncoder(w).Encode(map[string]any{
+	return json.MarshalEncode(jsontext.NewEncoder(w, jsontext.EscapeForHTML(true)), map[string]any{
 		"signed_id":     signedID,
 		"direct_upload": map[string]any{"url": putURL, "headers": map[string]string{"Content-Type": u.Media}},
 	})

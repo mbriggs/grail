@@ -1,7 +1,8 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"fmt"
 	"go/token"
 	"io"
@@ -11,10 +12,10 @@ import (
 // listFuzz reads go test -json -list '^Fuzz'. Only the compiled test
 // binary knows the active targets for this toolchain and build profile.
 func listFuzz(in io.Reader, out io.Writer) error {
-	dec := json.NewDecoder(in)
+	dec := jsontext.NewDecoder(in)
 	for {
 		var e testEvent
-		if err := dec.Decode(&e); err != nil {
+		if err := json.UnmarshalDecode(dec, &e); err != nil {
 			if err == io.EOF {
 				return nil
 			}

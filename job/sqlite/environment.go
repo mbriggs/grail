@@ -2,7 +2,7 @@ package sqlitejob
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 
 	"github.com/mbriggs/grail/job"

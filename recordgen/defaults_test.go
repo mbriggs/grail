@@ -292,7 +292,7 @@ func TestArrayDefaults(t *testing.T) {
 	for _, tc := range []struct{ column, decl, sql, want string }{
 		{"int4", "integer[]", "'{4,4,2}'::integer[]", "[]int32{4,4,2}"},
 		{"int4", "integer[]", "ARRAY[4, 4, 2]", "[]int32{4,4,2}"},
-		{"json", "json[]", "ARRAY['null'::json]", `[]json.RawMessage{json.RawMessage("null")}`},
+		{"json", "json[]", "ARRAY['null'::json]", `[]jsontext.Value{jsontext.Value("null")}`},
 		{"int4", "integer[]", "ARRAY[4, NULL::integer, 2]", ""},
 		{"int4", "integer[]", "ARRAY[1, 2 + 3]", ""},
 		{"int4", "integer[]", "ARRAY[1, 2] || ARRAY[3]", ""},
@@ -367,8 +367,8 @@ func FuzzArrayDefault(f *testing.F) {
 func TestJSONDefaults(t *testing.T) {
 	c := schema.Column{TypeSchema: "pg_catalog", Type: "json", SQLType: "json", Nullable: true}
 	for _, tc := range []struct{ sql, want string }{
-		{`'  {"a":9007199254740993, "a":"it''s"}  '::json`, `json.RawMessage("{\"a\":9007199254740993, \"a\":\"it's\"}")`},
-		{`'"null"'::json`, `json.RawMessage("\"null\"")`},
+		{`'  {"a":9007199254740993, "a":"it''s"}  '::json`, `jsontext.Value("{\"a\":9007199254740993, \"a\":\"it's\"}")`},
+		{`'"null"'::json`, `jsontext.Value("\"null\"")`},
 		{`'null'::json`, ""},
 		{`NULL::json`, ""},
 		{`'{}'::jsonb`, ""},

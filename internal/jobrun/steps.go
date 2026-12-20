@@ -1,12 +1,14 @@
 package jobrun
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/wirejson"
 )
 
 var (
@@ -19,9 +21,9 @@ type StepsKey struct{}
 type ExecutionKey struct{}
 
 type Progress struct {
-	Completed []string        `json:"completed,omitempty"`
-	Current   string          `json:"current,omitempty"`
-	Cursor    json.RawMessage `json:"cursor,omitempty"`
+	Completed []string       `json:"completed,omitempty"`
+	Current   string         `json:"current,omitempty"`
+	Cursor    jsontext.Value `json:"cursor,omitempty"`
 }
 
 // Steps lives for one handler invocation. Only Progress survives a pause.
@@ -88,7 +90,7 @@ func (p Resume) Resolve(c *Steps, resumptions int, err error) (Decision, error) 
 	if delay < 0 {
 		return d, fmt.Errorf("%w: negative resume delay", ErrInvalidStep)
 	}
-	raw, encodeErr := json.Marshal(c.Progress)
+	raw, encodeErr := json.Marshal(c.Progress, wirejson.Stored())
 	if encodeErr != nil {
 		return d, fmt.Errorf("%w: %w", ErrSerialization, encodeErr)
 	}

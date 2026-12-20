@@ -3,13 +3,15 @@ package main
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io"
 	"strings"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
 )
@@ -46,7 +48,7 @@ func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) 
 		return err
 	}
 	defer db.Close()
-	enc := json.NewEncoder(out)
+	enc := jsontext.NewEncoder(out, wirejson.Stored())
 	switch op {
 	case "jobs:prune-processes", "jobs:batches", "jobs:sweep-batches", "jobs:dispatch", "jobs:dispatch-all", "jobs:release-blocked":
 		return sqliteMaintenance(ctx, db, args, enc)
@@ -85,7 +87,7 @@ func sqliteJobs(ctx context.Context, path string, args []string, out io.Writer) 
 	return sqliteFailureCommand(ctx, db, q, op, args[2:], enc)
 }
 
-func sqliteQueueCommand(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any], op string, enc *json.Encoder) error {
+func sqliteQueueCommand(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any], op string, enc *jsontext.Encoder) error {
 	if op == "jobs:status" {
 		stats, err := q.Stats(ctx, db)
 		if err != nil {
@@ -99,7 +101,7 @@ func sqliteQueueCommand(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any],
 	return q.Resume(ctx, db)
 }
 
-func sqliteFailureCommand(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any], op string, args []string, enc *json.Encoder) error {
+func sqliteFailureCommand(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any], op string, args []string, enc *jsontext.Encoder) error {
 	var ids []sqlitejob.FailureID
 	for _, raw := range args {
 		var id sqlitejob.FailureID
@@ -118,13 +120,13 @@ func sqliteFailureCommand(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any
 	return resolveSQLiteFailures(ctx, db, q, op, ids, enc)
 }
 
-func listSQLiteFailures(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any], after int64, enc *json.Encoder) error {
+func listSQLiteFailures(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any], after int64, enc *jsontext.Encoder) error {
 	page, err := q.Failures(ctx, db, after, 100)
 	if err != nil {
 		return err
 	}
 	for _, f := range page {
-		if err := enc.Encode(struct {
+		if err := json.MarshalEncode(enc, struct {
 			ID string
 			sqlitejob.Failure
 		}{sqliteFailureID(f.FailureID), f}); err != nil {
@@ -134,7 +136,7 @@ func listSQLiteFailures(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any],
 	return nil
 }
 
-func resolveSQLiteFailures(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any], op string, ids []sqlitejob.FailureID, enc *json.Encoder) error {
+func resolveSQLiteFailures(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any], op string, ids []sqlitejob.FailureID, enc *jsontext.Encoder) error {
 	act := q.Retry
 	if op == "jobs:discard" {
 		act = q.Discard
@@ -157,36 +159,36 @@ func resolveSQLiteFailures(ctx context.Context, db *sql.DB, q sqlitejob.Queue[an
 	if err := tx.Commit(); err != nil {
 		return err
 	}
-	return enc.Encode(n)
+	return json.MarshalEncode(enc, n)
 }
 
 func sqliteFailureID(id sqlitejob.FailureID) string {
 	return fmt.Sprintf("failure-%d-%d", id.JobID, id.Generation)
 }
 
-func listSQLiteJobs(ctx context.Context, db *sql.DB, op string, enc *json.Encoder) error {
+func listSQLiteJobs(ctx context.Context, db *sql.DB, op string, enc *jsontext.Encoder) error {
 	if op == "jobs:processes" {
 		rows, err := job.SQLiteProcesses(ctx, db)
 		if err != nil {
 			return err
 		}
-		return enc.Encode(rows)
+		return json.MarshalEncode(enc, rows)
 	}
 	if op == "jobs:recurring" {
 		tasks, err := sqlitejob.RecurringTasks(ctx, db)
 		if err != nil {
 			return err
 		}
-		return enc.Encode(tasks)
+		return json.MarshalEncode(enc, tasks)
 	}
 	names, err := sqlitejob.Queues(ctx, db)
 	if err != nil {
 		return err
 	}
-	return enc.Encode(names)
+	return json.MarshalEncode(enc, names)
 }
 
-func sqliteMaintenance(ctx context.Context, db *sql.DB, args []string, enc *json.Encoder) error {
+func sqliteMaintenance(ctx context.Context, db *sql.DB, args []string, enc *jsontext.Encoder) error {
 	opts, err := parseJobOptions(args)
 	if err != nil {
 		return err
@@ -196,7 +198,7 @@ func sqliteMaintenance(ctx context.Context, db *sql.DB, args []string, enc *json
 		if err != nil {
 			return err
 		}
-		return enc.Encode(page)
+		return json.MarshalEncode(enc, page)
 	}
 	var n int64
 	switch args[0] {
@@ -218,5 +220,5 @@ func sqliteMaintenance(ctx context.Context, db *sql.DB, args []string, enc *json
 	if err != nil {
 		return err
 	}
-	return enc.Encode(n)
+	return json.MarshalEncode(enc, n)
 }

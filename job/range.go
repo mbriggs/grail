@@ -2,8 +2,11 @@ package job
 
 import (
 	"bytes"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
+
+	"github.com/mbriggs/grail/internal/wirejson"
 )
 
 // Range represents an inclusive start and an inclusive or exclusive end.
@@ -15,26 +18,26 @@ type Range[T any] struct {
 }
 
 type rangeArgument struct {
-	Begin      json.RawMessage `json:"begin"`
-	End        json.RawMessage `json:"end"`
-	ExcludeEnd *bool           `json:"exclude_end"`
+	Begin      jsontext.Value `json:"begin"`
+	End        jsontext.Value `json:"end"`
+	ExcludeEnd *bool          `json:"exclude_end"`
 }
 
 // Distinguish a missing endpoint from an explicitly unbounded endpoint.
 // A malformed payload must not silently widen a worker's query.
 func (r *Range[T]) UnmarshalJSON(data []byte) error {
 	var wire rangeArgument
-	if err := json.Unmarshal(data, &wire); err != nil {
+	if err := json.Unmarshal(data, &wire, wirejson.Stored()); err != nil {
 		return err
 	}
 	if wire.ExcludeEnd == nil || wire.Begin == nil || wire.End == nil {
 		return errors.New("job: incomplete range")
 	}
 	var value Range[T]
-	if err := json.Unmarshal(wire.Begin, &value.Begin); err != nil {
+	if err := json.Unmarshal(wire.Begin, &value.Begin, wirejson.Stored()); err != nil {
 		return err
 	}
-	if err := json.Unmarshal(wire.End, &value.End); err != nil {
+	if err := json.Unmarshal(wire.End, &value.End, wirejson.Stored()); err != nil {
 		return err
 	}
 	value.ExcludeEnd = *wire.ExcludeEnd
@@ -43,11 +46,11 @@ func (r *Range[T]) UnmarshalJSON(data []byte) error {
 }
 
 func (r Range[T]) MarshalJSON() ([]byte, error) {
-	endpoint := func(v *T) (json.RawMessage, error) {
+	endpoint := func(v *T) (jsontext.Value, error) {
 		if v == nil {
 			return nil, nil
 		}
-		raw, err := json.Marshal(v)
+		raw, err := json.Marshal(v, wirejson.Stored())
 		if err == nil && bytes.Equal(raw, []byte("null")) {
 			return nil, errors.New("job: range endpoint encoded as null")
 		}
@@ -61,5 +64,5 @@ func (r Range[T]) MarshalJSON() ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return json.Marshal(rangeArgument{begin, end, &r.ExcludeEnd})
+	return json.Marshal(rangeArgument{begin, end, &r.ExcludeEnd}, wirejson.Stored())
 }

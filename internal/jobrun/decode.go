@@ -1,9 +1,11 @@
 package jobrun
 
 import (
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
+
+	"github.com/mbriggs/grail/internal/wirejson"
 )
 
 var (
@@ -16,7 +18,7 @@ var (
 // Encode preserves the JSON error and any application marshaler cause.
 // The storage adapter checks restrictions beyond JSON, such as JSONB's NUL ban.
 func Encode(value any) ([]byte, error) {
-	data, err := json.Marshal(value)
+	data, err := json.Marshal(value, wirejson.Stored())
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrSerialization, err)
 	}
@@ -31,7 +33,7 @@ func Decode(data []byte, dest any) (err error) {
 			err = fmt.Errorf("%w: %w: JSON unmarshaler panicked", ErrDeserialization, ErrInvalidPayload)
 		}
 	}()
-	if err := json.Unmarshal(data, dest); err != nil {
+	if err := json.Unmarshal(data, dest, wirejson.Stored()); err != nil {
 		return fmt.Errorf("%w: %w: %w", ErrDeserialization, ErrInvalidPayload, err)
 	}
 	return nil

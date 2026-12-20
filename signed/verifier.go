@@ -8,11 +8,14 @@ import (
 	"crypto/hmac"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"hash"
 	"strings"
 	"time"
+
+	"github.com/mbriggs/grail/internal/wirejson"
 )
 
 var ErrInvalid = errors.New("signed: invalid or expired message")
@@ -81,10 +84,10 @@ func (Verifier[T]) String() string     { return "signed.Verifier[redacted]" }
 func (v Verifier[T]) GoString() string { return v.String() }
 
 type metadata struct {
-	Data    json.RawMessage `json:"data,omitempty"`
-	Message string          `json:"message,omitempty"`
-	Expiry  string          `json:"exp,omitempty"`
-	Purpose string          `json:"pur,omitempty"`
+	Data    jsontext.Value `json:"data,omitempty"`
+	Message string         `json:"message,omitempty"`
+	Expiry  string         `json:"exp,omitempty"`
+	Purpose string         `json:"pur,omitempty"`
 }
 type envelope struct {
 	Rails metadata `json:"_rails"`
@@ -119,7 +122,7 @@ func (v *Verifier[T]) sign(value T, expiresAt time.Time, encoding *base64.Encodi
 }
 
 func marshal(value any, purpose string, expiresAt time.Time, legacy bool) ([]byte, error) {
-	data, err := json.Marshal(value)
+	data, err := json.Marshal(value, wirejson.Stored())
 	if err != nil {
 		return nil, err
 	}
@@ -132,7 +135,7 @@ func marshal(value any, purpose string, expiresAt time.Time, legacy bool) ([]byt
 			m.Message = base64.StdEncoding.EncodeToString(data)
 			m.Data = nil
 		}
-		data, err = json.Marshal(envelope{m})
+		data, err = json.Marshal(envelope{m}, wirejson.Stored())
 		if err != nil {
 			return nil, err
 		}
@@ -142,13 +145,13 @@ func marshal(value any, purpose string, expiresAt time.Time, legacy bool) ([]byt
 	return data, nil
 }
 
-func reserved(data []byte) (json.RawMessage, bool) {
+func reserved(data []byte) (jsontext.Value, bool) {
 	data = bytes.TrimLeft(data, " \r\n\t")
 	if len(data) == 0 || data[0] != '{' {
 		return nil, false
 	}
-	var object map[string]json.RawMessage
-	if json.Unmarshal(data, &object) != nil {
+	var object map[string]jsontext.Value
+	if json.Unmarshal(data, &object, wirejson.Stored()) != nil {
 		return nil, false
 	}
 	raw, ok := object["_rails"]
@@ -203,7 +206,7 @@ func unmarshal[T any](data []byte, purpose string, now time.Time) (T, error) {
 		return zero, err
 	}
 	var value T
-	if json.Unmarshal(payload, &value) != nil {
+	if json.Unmarshal(payload, &value, wirejson.Stored()) != nil {
 		return zero, ErrInvalid
 	}
 	return value, nil
@@ -218,7 +221,7 @@ func unwrapEnvelope(data []byte, purpose string, now time.Time) ([]byte, error) 
 		return data, nil
 	}
 	var m metadata
-	if json.Unmarshal(raw, &m) != nil || m.Purpose != purpose {
+	if json.Unmarshal(raw, &m, wirejson.Stored()) != nil || m.Purpose != purpose {
 		return nil, ErrInvalid
 	}
 	if m.Expiry != "" {

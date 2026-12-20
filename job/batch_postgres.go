@@ -5,13 +5,15 @@ package job
 import (
 	"context"
 	"encoding/hex"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -30,7 +32,7 @@ type BatchCallback struct {
 	At              time.Time   `json:",omitzero"`
 	Concurrency     Concurrency `json:"-"`
 	RequireProducer bool        `json:",omitempty"`
-	arguments       *json.RawMessage
+	arguments       *jsontext.Value
 }
 
 // Callback snapshots arguments when the callback is configured. The callback
@@ -50,7 +52,7 @@ func Callback[T any](q Queue[BatchNotification[T]], args T, opts Options) (Batch
 	if err != nil {
 		return BatchCallback{}, err
 	}
-	raw := json.RawMessage(data)
+	raw := jsontext.Value(data)
 	return BatchCallback{Queue: Queue[BatchResult](q), Priority: opts.Priority, At: opts.At, Concurrency: c, arguments: &raw}, nil
 }
 
@@ -59,12 +61,12 @@ type callbackSpec struct {
 	RequireProducer bool        `json:",omitempty"`
 	Queue           string
 	Priority        int32
-	At              time.Time       `json:",omitzero"`
-	Arguments       json.RawMessage `json:",omitempty"`
-	KeyDigest       string          `json:",omitempty"`
-	Limit           int32           `json:",omitempty"`
-	Micros          int64           `json:",omitempty"`
-	Discard         bool            `json:",omitempty"`
+	At              time.Time      `json:",omitzero"`
+	Arguments       jsontext.Value `json:",omitempty"`
+	KeyDigest       string         `json:",omitempty"`
+	Limit           int32          `json:",omitempty"`
+	Micros          int64          `json:",omitempty"`
+	Discard         bool           `json:",omitempty"`
 }
 
 func (cb BatchCallback) spec() (callbackSpec, error) {
@@ -343,7 +345,7 @@ func ForCallbacks[T CallbackPayload](p Producer[T]) CallbackProducer {
 		if value.hasArguments() != (spec.Arguments != nil) {
 			return errors.New("job: callback arguments do not match producer")
 		}
-		payload, err := json.Marshal(BatchNotification[json.RawMessage]{BatchResult: result, Arguments: spec.Arguments})
+		payload, err := json.Marshal(BatchNotification[jsontext.Value]{BatchResult: result, Arguments: spec.Arguments}, wirejson.Stored())
 		if err != nil {
 			return err
 		}
@@ -359,8 +361,8 @@ func ForCallbacks[T CallbackPayload](p Producer[T]) CallbackProducer {
 			// The completion snapshot belongs to the batch. Only custom
 			// arguments and scheduling options can change in the hook.
 			if spec.Arguments != nil {
-				var changed struct{ Arguments json.RawMessage }
-				if err := json.Unmarshal(data, &changed); err != nil {
+				var changed struct{ Arguments jsontext.Value }
+				if err := json.Unmarshal(data, &changed, wirejson.Stored()); err != nil {
 					return err
 				}
 				spec.Arguments = changed.Arguments

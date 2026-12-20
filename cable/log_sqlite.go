@@ -3,7 +3,7 @@ package cable
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"math"
 	"strconv"

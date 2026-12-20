@@ -1,8 +1,8 @@
 package input_test
 
 import (
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"mime/multipart"
@@ -56,8 +56,8 @@ func TestListingEdit(t *testing.T) {
 			t.Fatal(got, err)
 		}
 	}
-	var fields map[string]json.RawMessage
-	if err := jsonv2.Unmarshal([]byte(`{"quantity":null,"owner_id":10}`), &fields); err != nil {
+	var fields map[string]jsontext.Value
+	if err := json.Unmarshal([]byte(`{"quantity":null,"owner_id":10}`), &fields); err != nil {
 		t.Fatal(err)
 	}
 	cleared, err := input.Edit.ApplyJSON(next, fields)

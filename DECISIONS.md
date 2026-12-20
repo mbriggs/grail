@@ -19,6 +19,14 @@ the import paths for jobs, migrations, cache, cable and mail stable.
 The [dependency tests](tools/testlog/driver_test.go) check the application
 graph, including imports reached through shared packages.
 
+## JSON
+
+Use `encoding/json/v2` for encoding and decoding, and `jsontext.Value`
+for delayed decoding. Reject duplicate names and invalid UTF-8 in new
+request bodies. Keep [the established options](internal/wirejson/options.go)
+for cache entries, queued arguments and signed messages so older data
+remains readable and changing a serializer cannot change signed bytes.
+
 ## Persistence
 
 Share query compilation in Arel and mutation policy in `record/core`.

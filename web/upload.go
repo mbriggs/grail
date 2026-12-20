@@ -1,7 +1,8 @@
 package web
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"mime"
@@ -16,7 +17,7 @@ import (
 // Permitted, Edit, ParamText or ParamInt64. Query values never participate.
 type Input struct {
 	form   *http.Request
-	object map[string]json.RawMessage
+	object map[string]jsontext.Value
 }
 
 func inputOf[B *http.Request | Input](body B) Input {

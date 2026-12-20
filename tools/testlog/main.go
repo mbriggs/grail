@@ -3,7 +3,8 @@
 package main
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"flag"
 	"fmt"
 	"io"
@@ -131,10 +132,10 @@ func checkWith(in io.Reader, out io.Writer, getenv func(string) string, req requ
 		seeds:       map[string]string{},
 		seen:        map[testKey]int{},
 	}
-	dec := json.NewDecoder(in)
+	dec := jsontext.NewDecoder(in)
 	for {
 		var e testEvent
-		err := dec.Decode(&e)
+		err := json.UnmarshalDecode(dec, &e)
 		if err == io.EOF {
 			break
 		}

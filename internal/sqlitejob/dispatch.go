@@ -3,7 +3,7 @@ package sqlitejob
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/v2"
 )
 
 const dueSchedules = " FROM grail_jobs_pending WHERE admission='scheduled' AND available_at<=" + now

@@ -1,7 +1,7 @@
 package job
 
 import (
-	"encoding/json"
+	"encoding/json/jsontext"
 	"math"
 	"time"
 
@@ -18,7 +18,7 @@ var ErrBatchFinished = jobrun.ErrBatchFinished
 type BatchResult struct {
 	ID                       BatchID
 	Description              string
-	Metadata                 json.RawMessage
+	Metadata                 jsontext.Value
 	Total, Completed, Failed int64
 	FinishedAt               time.Time
 }
@@ -32,7 +32,7 @@ type BatchNotification[T any] struct {
 type BatchStatus struct {
 	ID                                BatchID
 	Description                       string
-	Metadata                          json.RawMessage
+	Metadata                          jsontext.Value
 	Total, Pending, Completed, Failed int64
 	StartedAt, FinishedAt             *time.Time
 	CallbackError                     string

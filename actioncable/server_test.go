@@ -282,7 +282,7 @@ func TestBlockedStreamShutdown(t *testing.T) {
 }
 
 func TestInvalidInput(t *testing.T) {
-	for _, data := range [][]byte{[]byte("not json"), []byte(`{"command":"bogus","identifier":"x"}`), {0xff}} {
+	for _, data := range [][]byte{[]byte("not json"), []byte(`{"command":"bogus","identifier":"x"}`), []byte(`{"command":"bogus","command":"subscribe","identifier":"x"}`), {0xff}} {
 		c := open(t, &actioncable.Server{Connect: func(*http.Request) (actioncable.Connection, error) { return actioncable.Connection{}, nil }})
 		c.expect("welcome", "")
 		if err := c.ws.Write(c.ctx, websocket.MessageText, data); err != nil {

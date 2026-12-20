@@ -673,7 +673,7 @@ func checkOrderFields(t *testing.T, app, backend string, edit func(string, strin
 	open := `db := testdb.Postgres(t, os.Getenv("GRAIL_TEST_URL"), os.DirFS("../db/migrate"))`
 	if backend == "sqlite" {
 		integer, settings = "INTEGER", "TEXT"
-		edit("domain/preferences.go", "new(json.RawMessage(after))", "new(string(after))")
+		edit("domain/preferences.go", "new(jsontext.Value(after))", "new(string(after))")
 		open = `db := testdb.SQLite(t, os.DirFS("../db/migrate"))`
 	}
 	sql := "ALTER TABLE orders ADD COLUMN stage " + integer + " DEFAULT 10;\nALTER TABLE orders ADD COLUMN carrier TEXT DEFAULT 'P';"

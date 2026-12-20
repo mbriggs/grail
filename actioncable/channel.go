@@ -2,7 +2,8 @@ package actioncable
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"log/slog"
 	"runtime/debug"
@@ -14,11 +15,11 @@ import (
 
 // Subscribe receives the complete identifier object. Return after registering
 // any event sources so the client can rely on confirmation as a barrier.
-type Subscribe func(context.Context, json.RawMessage) (Channel, error)
+type Subscribe func(context.Context, jsontext.Value) (Channel, error)
 
 // Action receives the complete decoded data object, including "action".
 // A non-nil result is sent to this subscription only.
-type Action func(context.Context, json.RawMessage) (any, error)
+type Action func(context.Context, jsontext.Value) (any, error)
 
 // Replies is a finite sequence of messages returned by a successful Action.
 // Each element is sent in order to the invoking subscription. Ordinary
@@ -113,7 +114,7 @@ type producer struct {
 type event struct {
 	source  context.Context
 	sub     *subscription
-	data    json.RawMessage
+	data    jsontext.Value
 	written chan error
 	err     error
 }
@@ -128,7 +129,7 @@ func (c *session) execute(conn Connection, cmd command) error {
 		var params struct {
 			Channel string `json:"channel"`
 		}
-		raw := json.RawMessage(cmd.Identifier)
+		raw := jsontext.Value(cmd.Identifier)
 		if json.Unmarshal(raw, &params) != nil {
 			return c.reject(cmd.Identifier)
 		}
@@ -162,7 +163,7 @@ func (c *session) execute(conn Connection, cmd command) error {
 		var params struct {
 			Action string `json:"action"`
 		}
-		raw := json.RawMessage(cmd.Data)
+		raw := jsontext.Value(cmd.Data)
 		if json.Unmarshal(raw, &params) != nil || strings.TrimSpace(cmd.Data) == "null" {
 			return errInvalid
 		}

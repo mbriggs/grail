@@ -3,8 +3,8 @@ package params
 
 import (
 	"bytes"
-	"encoding/json"
-	jsonv2 "encoding/json/v2"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"mime/multipart"
 	"net/url"
@@ -282,9 +282,9 @@ func (s Selection[T]) Supplied(values url.Values, column model.Attribute[T]) boo
 // JSONObject decodes one bounded JSON object for ApplyJSON. It rejects
 // duplicate names (including nested names), malformed UTF-8 and trailing
 // values. For a nested form, decode the object at fields.Root() next.
-func JSONObject(body []byte) (map[string]json.RawMessage, bool) {
-	var object map[string]json.RawMessage
-	if err := jsonv2.Unmarshal(body, &object); err != nil || object == nil {
+func JSONObject(body []byte) (map[string]jsontext.Value, bool) {
+	var object map[string]jsontext.Value
+	if err := json.Unmarshal(body, &object); err != nil || object == nil {
 		return nil, false
 	}
 	return object, true
@@ -292,7 +292,7 @@ func JSONObject(body []byte) (map[string]json.RawMessage, bool) {
 
 // ApplyJSON accepts a previously decoded object at the operation's root.
 // The caller owns request size limits and duplicate key handling.
-func (s Selection[T]) ApplyJSON(old T, object map[string]json.RawMessage) (T, error) {
+func (s Selection[T]) ApplyJSON(old T, object map[string]jsontext.Value) (T, error) {
 	return s.cast(old, func(f field[T]) value {
 		raw, ok := object[f.name]
 		return value{raw: raw, json: ok}
@@ -332,7 +332,7 @@ type value struct {
 	malformed bool
 	files     []*multipart.FileHeader
 	form      []string
-	raw       json.RawMessage
+	raw       jsontext.Value
 	json      bool
 }
 
@@ -379,7 +379,7 @@ func set[V scalar](dst *V, v value) error {
 		return parse(day, text)
 	}
 	var next V
-	if bytes.Equal(bytes.TrimSpace(v.raw), []byte("null")) || !utf8.Valid(v.raw) || json.Unmarshal(v.raw, &next) != nil {
+	if bytes.Equal(bytes.TrimSpace(v.raw), []byte("null")) || json.Unmarshal(v.raw, &next) != nil {
 		return invalid
 	}
 	if text, ok := any(next).(string); ok && strings.ContainsRune(text, 0) {

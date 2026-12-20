@@ -7,10 +7,10 @@ Mount a Server at `GET /cable` to accept WebSockets using Rails’ `actioncable-
 Connect authenticates each socket and returns an explicit map of channels for that connection. This example exposes a public echo channel.
 
 ```go
-func echo(ctx context.Context, params json.RawMessage) (actioncable.Channel, error) {
+func echo(ctx context.Context, params jsontext.Value) (actioncable.Channel, error) {
     return actioncable.Channel{
         Actions: map[string]actioncable.Action{
-            "say": func(ctx context.Context, data json.RawMessage) (any, error) {
+            "say": func(ctx context.Context, data jsontext.Value) (any, error) {
                 return data, nil
             },
         },
@@ -184,7 +184,7 @@ Return `nil` to allow delivery,
 `actioncable.ErrReject` to revoke the subscription or
 `actioncable.ErrUnauthorized` to disconnect the client. Check current
 membership and session state. A captured login-time flag cannot detect
-revocation. Use `string` for text or `json.RawMessage` for a JSON value
+revocation. Use `string` for text or `jsontext.Value` for a JSON value
 that the publisher already encoded. See [Campfire's typing channel](../examples/campfire/web/channels/typing_notifications_channel.go).
 
 When access depends on the payload, authorize the subscription first,

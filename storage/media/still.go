@@ -3,7 +3,7 @@ package media
 import (
 	"bytes"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"time"
 
@@ -80,7 +80,7 @@ func gridSize(ctx context.Context, path string, input []string) (string, error) 
 		if err := runWith(ctx, "ffprobe", path, &buf, 64<<10, input, "-show_entries", entries, "-of", "json=compact=1"); err != nil {
 			return err
 		}
-		if json.Unmarshal(buf.Bytes(), &probe) != nil {
+		if json.Unmarshal(buf.Bytes(), &probe, json.MatchCaseInsensitiveNames(true)) != nil {
 			return ErrMedia
 		}
 		return nil

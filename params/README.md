@@ -114,11 +114,10 @@ generic types need an explicit prefix.
   Both form encodings reject nested keys such as `listing[name][]` and Rails
   component keys such as `listing[quantity(1i)]` for selected fields. This
   keeps a malformed field from silently dropping out of a partial edit.
-- For a bounded JSON body, decode into `map[string]json.RawMessage` with
-  `jsonv2.Unmarshal` from `encoding/json/v2` and `json.RawMessage` from
-  `encoding/json`. Reject a decoding error or nil map with 400 before
-  calling `input.Edit.ApplyJSON(old, object)`. This checks duplicate names,
-  UTF-8 and trailing input. JSON uses bare field names.
+- For a bounded JSON body, call `object, ok := params.JSONObject(body)`.
+  Return 400 when `ok` is false. This rejects duplicate names, invalid
+  UTF-8 and trailing input. Pass the result to `input.Edit.ApplyJSON(old, object)`.
+  JSON uses bare field names.
 
 | Submission | Effect |
 | --- | --- |

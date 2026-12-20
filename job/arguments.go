@@ -3,7 +3,7 @@ package job
 import (
 	"bytes"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"strings"
@@ -11,6 +11,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/internal/wirejson"
 )
 
 var (
@@ -87,7 +88,7 @@ func (r Reference[M, K]) MarshalJSON() ([]byte, error) {
 	if !r.set {
 		return nil, errors.New("job: missing reference key")
 	}
-	data, err := json.Marshal(r.key)
+	data, err := json.Marshal(r.key, wirejson.Stored())
 	if err == nil && bytes.Equal(data, []byte("null")) {
 		return nil, errors.New("job: null reference key")
 	}
@@ -100,7 +101,7 @@ func (r *Reference[M, K]) UnmarshalJSON(data []byte) error {
 		return errors.New("job: null reference key")
 	}
 	var key K
-	if err := json.Unmarshal(data, &key); err != nil {
+	if err := json.Unmarshal(data, &key, wirejson.Stored()); err != nil {
 		return err
 	}
 	*r = Ref[M](key)

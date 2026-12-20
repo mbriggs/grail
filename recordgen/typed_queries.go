@@ -165,7 +165,7 @@ func (g *generator) bindParams(target Target, params, fields []SQLField) error {
 	seen := map[string]bool{}
 	for i, p := range params {
 		switch p.Name {
-		case "string", "bool", "byte", "int", "int16", "int32", "int64", "uint32", "float32", "float64", "error", "nil", "any", "querySQL", "ctx", "db", "err", "rows", "row", "result", "sql", "sqlite", "pgx", "record", "context", "time", "pgtype", "json", "net", "netip":
+		case "string", "bool", "byte", "int", "int16", "int32", "int64", "uint32", "float32", "float64", "error", "nil", "any", "querySQL", "ctx", "db", "err", "rows", "row", "result", "sql", "sqlite", "pgx", "record", "context", "time", "pgtype", "jsontext", "net", "netip":
 			return fmt.Errorf("reserved parameter name %q", p.Name)
 		}
 		first, _ := utf8.DecodeRuneInString(p.Name)

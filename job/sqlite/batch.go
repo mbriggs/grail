@@ -3,7 +3,8 @@ package sqlitejob
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"strings"
 	"time"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/jobrun"
 	engine "github.com/mbriggs/grail/internal/sqlitejob"
+	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -23,7 +25,7 @@ type BatchCallback struct {
 	Concurrency job.Concurrency
 	// RequireProducer defers the selected pair to BatchCallbacks.
 	RequireProducer bool
-	arguments       *json.RawMessage
+	arguments       *jsontext.Value
 }
 
 // Callback snapshots additional arguments for a typed notification.
@@ -35,7 +37,7 @@ func Callback[T any](q Queue[job.BatchNotification[T]], args T, opts Options) (B
 	if err != nil {
 		return BatchCallback{}, err
 	}
-	data := json.RawMessage(raw)
+	data := jsontext.Value(raw)
 	return BatchCallback{Queue: Queue[job.BatchResult](q), Priority: opts.Priority, At: opts.At, Concurrency: opts.Concurrency, arguments: &data}, nil
 }
 
@@ -51,8 +53,8 @@ type callback struct {
 	Priority        int32
 	Due             int64
 	// Earlier callback specifications used Due=0 for immediate delivery.
-	Epoch              bool            `json:",omitempty"`
-	Arguments          json.RawMessage `json:",omitempty"`
+	Epoch              bool           `json:",omitempty"`
+	Arguments          jsontext.Value `json:",omitempty"`
 	Digest             []byte
 	Capacity, Duration int64
 	Discard            bool
@@ -116,7 +118,7 @@ func start(ctx context.Context, tx *sqlite.Tx, opts BatchOptions, add func(*sqli
 			return 0, err
 		}
 	}
-	data, err := json.Marshal(specs)
+	data, err := json.Marshal(specs, wirejson.Stored())
 	if err != nil {
 		return 0, err
 	}
@@ -180,7 +182,7 @@ func finishBatch(ctx context.Context, tx *sqlite.Tx, id job.BatchID, producers m
 	}
 	b.FinishedAt = time.UnixMilli(stamp).UTC()
 	var specs [3]callback
-	if err := json.Unmarshal(data, &specs); err != nil {
+	if err = json.Unmarshal(data, &specs, wirejson.Stored()); err != nil {
 		return completion{}, err
 	}
 	outcome := specs[0]
@@ -234,7 +236,7 @@ func (c callback) enqueue(ctx context.Context, tx *sqlite.Tx, b job.BatchResult,
 func (c callback) payload(b job.BatchResult) ([]byte, error) {
 	var value any = b
 	if c.Arguments != nil {
-		value = job.BatchNotification[json.RawMessage]{BatchResult: b, Arguments: c.Arguments}
+		value = job.BatchNotification[jsontext.Value]{BatchResult: b, Arguments: c.Arguments}
 	}
 	return jobrun.Encode(value)
 }

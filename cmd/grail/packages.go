@@ -1,12 +1,10 @@
 package main
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"fmt"
 	"github.com/mbriggs/grail/recordgen"
 	"go/token"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,13 +70,8 @@ func (c cli) loadPackages() (packages, error) {
 	if err != nil {
 		return p, err
 	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&p); err != nil {
+	if err := json.Unmarshal(data, &p, json.RejectUnknownMembers(true)); err != nil {
 		return p, fmt.Errorf("grail.json: %w", err)
-	}
-	if decoder.Decode(new(any)) != io.EOF {
-		return p, fmt.Errorf("unexpected content after grail.json configuration")
 	}
 	return p, nil
 }

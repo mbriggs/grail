@@ -4,7 +4,7 @@ package actioncable
 import (
 	"bufio"
 	"context"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"net"
 	"net/http"
@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/coder/websocket"
 	"github.com/mbriggs/grail/cable"
@@ -384,14 +383,14 @@ func (c *session) serve(r *http.Request, connect func(*http.Request) (Connection
 }
 
 type command struct {
-	Command    string
-	Identifier string
-	Data       string
+	Command    string `json:"command"`
+	Identifier string `json:"identifier"`
+	Data       string `json:"data"`
 }
 
 func decodeCommand(kind websocket.MessageType, data []byte) (command, bool) {
 	var cmd command
-	if kind != websocket.MessageText || !utf8.Valid(data) || json.Unmarshal(data, &cmd) != nil || strings.TrimSpace(cmd.Identifier) == "" {
+	if kind != websocket.MessageText || json.Unmarshal(data, &cmd) != nil || strings.TrimSpace(cmd.Identifier) == "" {
 		return command{}, false
 	}
 	return cmd, true

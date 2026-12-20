@@ -3,7 +3,7 @@ package deliveries
 import (
 	"context"
 	"database/sql/driver"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
 	"io"
 	"net/mail"

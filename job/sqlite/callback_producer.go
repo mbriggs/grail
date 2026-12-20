@@ -3,12 +3,14 @@ package sqlitejob
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
+	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -56,8 +58,8 @@ func ForCallbacks[T job.CallbackPayload](q Queue[T], hook Hook[Entry[T]]) Callba
 				if err != nil {
 					return err
 				}
-				var changed struct{ Arguments json.RawMessage }
-				if err := json.Unmarshal(data, &changed); err != nil {
+				var changed struct{ Arguments jsontext.Value }
+				if err := json.Unmarshal(data, &changed, wirejson.Stored()); err != nil {
 					return err
 				}
 				updated.Arguments = changed.Arguments
