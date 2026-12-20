@@ -289,6 +289,8 @@ func Log(logger *slog.Logger, keys ...string) Subscriber {
 			level = slog.LevelError
 		case Info:
 			level = slog.LevelInfo
+		case Warning:
+			// Keep the default, also used for unknown levels.
 		}
 		attrs := []slog.Attr{slog.String("source", e.Source), slog.Bool("handled", e.Handled), slog.String("error_type", fmt.Sprintf("%T", e.Err))}
 		if debugErrors && e.Err != nil {

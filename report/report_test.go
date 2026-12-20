@@ -7,13 +7,22 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 
+	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 )
+
+func checkRecord(t *testing.T, ctx context.Context, err error) {
+	t.Helper()
+	if got := Record(ctx, err); !errtree.Exact(got, err) {
+		t.Errorf("Record changed error %T to %T", err, got)
+	}
+}
 
 func TestSubscribers(t *testing.T) {
 	fields := Fields{"tenant": "store", "request": "parent"}
@@ -37,14 +46,12 @@ func TestSubscribers(t *testing.T) {
 	err := fmt.Errorf("wrapper: %w", cause)
 	Send(ctx, err, Options{Source: "billing", Fields: Fields{"request": "child"}})
 	Send(ctx, cause, Options{})
-	if Record(ctx, err) != err {
-		t.Fatal("changed error")
-	}
+	checkRecord(t, ctx, err)
 	if len(events) != 2 {
 		t.Fatal(len(events))
 	}
 	e := events[0]
-	if e.Err != err || e.Fields["request"] != "child!" || e.Fields["tenant"] != "store" || e.Source != "billing" || !e.Handled || e.Severity != Warning || !bytes.Contains(e.Stack, []byte("TestSubscribers")) {
+	if !errtree.Exact(e.Err, err) || e.Fields["request"] != "child!" || e.Fields["tenant"] != "store" || e.Source != "billing" || !e.Handled || e.Severity != Warning || !bytes.Contains(e.Stack, []byte("TestSubscribers")) {
 		t.Fatal(e)
 	}
 	ctx = WithSubscriber(ctx, "first", nil)
@@ -53,7 +60,7 @@ func TestSubscribers(t *testing.T) {
 		t.Fatal("subscriber remains")
 	}
 	Send(disabled, errors.New("ignored"), Options{})
-	Record(Scope(ctx), cause)
+	checkRecord(t, Scope(ctx), cause)
 	Send(ctx, nil, Options{})
 	if len(events) != 3 || events[2].Handled || events[2].Severity != Error || events[2].Source != "application" || events[2].Fields["request"] != "parent!" {
 		t.Fatal(events)
@@ -79,17 +86,20 @@ func TestScopeConcurrency(t *testing.T) {
 		wg.Go(func() { Send(ctx, err, Options{}) })
 	}
 	wg.Wait()
-	Record(ctx, a)
-	Record(ctx, b)
+	checkRecord(t, ctx, a)
+	checkRecord(t, ctx, b)
 	if count.Load() != 3 {
 		t.Fatal(count.Load())
 	}
 	for range 6 {
-		wg.Go(func() { Record(Scope(ctx), err) })
+		wg.Go(func() { checkRecord(t, Scope(ctx), err) })
 	}
 	wg.Wait()
-	Record(ctx, sliceError{"non-comparable"})
-	Record(ctx, &circular{})
+	nonComparable := sliceError{"non-comparable"}
+	if got := Record(ctx, nonComparable); !reflect.DeepEqual(got, nonComparable) {
+		t.Fatalf("changed non-comparable error: %#v", got)
+	}
+	checkRecord(t, ctx, &circular{})
 	if count.Load() != 11 {
 		t.Fatal(count.Load())
 	}
@@ -114,6 +124,13 @@ func TestSafeLogging(t *testing.T) {
 		t.Fatal(s)
 	}
 	logger := slog.New(slog.NewJSONHandler(&buf, nil))
+	for _, level := range []Severity{Warning, "other"} {
+		buf.Reset()
+		Log(logger)(ctx, Event{Severity: level, Err: errors.New("private")})
+		if !strings.Contains(buf.String(), `"level":"WARN"`) {
+			t.Fatalf("unexpected log level for %q: %s", level, buf.String())
+		}
+	}
 	for _, tc := range []struct {
 		env, debug string
 		verbose    bool
@@ -169,8 +186,22 @@ end
 	if err != nil {
 		t.Fatal(err, string(out))
 	}
+	if got := reporterHistory(t); string(out) != got {
+		t.Fatalf("Rails %q, Grail %q", out, got)
+	}
+}
+
+func TestReporterHistory(t *testing.T) {
+	const want = "true warning application.active_job child\nfalse error application parent\n"
+	if got := reporterHistory(t); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func reporterHistory(t *testing.T) string {
+	t.Helper()
 	var got strings.Builder
-	ctx = WithFields(ctx, Fields{"request": "parent"})
+	ctx := WithFields(t.Context(), Fields{"request": "parent"})
 	ctx = Scope(WithSubscriber(ctx, "capture", func(_ context.Context, e Event) {
 		fmt.Fprintln(&got, e.Handled, e.Severity, e.Source, e.Fields["request"])
 	}))
@@ -179,10 +210,8 @@ end
 	Send(ctx, wrapper, Options{Source: "application.active_job", Fields: Fields{"request": "child"}})
 	Send(ctx, wrapper, Options{})
 	Send(ctx, cause, Options{})
-	Record(ctx, errors.New("failure"))
-	if string(out) != got.String() {
-		t.Fatalf("Rails %q, Grail %q", out, got.String())
-	}
+	checkRecord(t, ctx, errors.New("failure"))
+	return got.String()
 }
 
 func TestPropagationOrder(t *testing.T) {
@@ -203,7 +232,7 @@ func TestPropagationOrder(t *testing.T) {
 			count := 0
 			ctx := Scope(WithSubscriber(t.Context(), "count", func(context.Context, Event) { count++ }))
 			for _, err := range tc.sequence {
-				Record(ctx, err)
+				checkRecord(t, ctx, err)
 			}
 			if count != tc.want {
 				t.Fatalf("got %d reports, want %d", count, tc.want)
@@ -230,9 +259,9 @@ func TestFailedFieldFilter(t *testing.T) {
 			var events []Event
 			ctx = WithSubscriber(ctx, "capture", func(_ context.Context, e Event) { events = append(events, e) })
 			err := errors.New("original")
-			Record(ctx, err)
-			Record(ctx, err)
-			if len(events) != 1 || events[0].Err != err || len(events[0].Fields) != 1 || events[0].Fields["safe"] != "added" {
+			checkRecord(t, ctx, err)
+			checkRecord(t, ctx, err)
+			if len(events) != 1 || !errtree.Exact(events[0].Err, err) || len(events[0].Fields) != 1 || events[0].Fields["safe"] != "added" {
 				t.Fatal(events)
 			}
 		})
