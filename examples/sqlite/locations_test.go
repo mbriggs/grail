@@ -221,7 +221,7 @@ func TestLocationEdits(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "DROP TRIGGER keep_placement"); err != nil {
 		t.Fatal(err)
 	}
-	c.post(v, 303)
+	webtest.AssertRedirect(t, c.Post("/products/01/locations", v, http.StatusSeeOther), locationPath)
 	c.post(v, 409)
 	assertState(7, 1, "9,6,2", 1)
 	v = c.get()
