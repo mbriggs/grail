@@ -98,7 +98,9 @@ func TestSQLiteTypedQueries(t *testing.T) {
 func TestPostgresTypedQueries(t *testing.T) {
 	db := testdb.Postgres(t)
 	ctx := t.Context()
-	if _, err := db.Exec(ctx, querySchema); err != nil {
+	if _, err := db.Exec(ctx, querySchema+`
+CREATE FUNCTION items_above(min_id bigint) RETURNS SETOF items LANGUAGE SQL STABLE AS
+$$ SELECT * FROM items WHERE id>min_id $$;`); err != nil {
 		t.Fatal(err)
 	}
 	conn, err := db.Acquire(ctx)
@@ -132,8 +134,17 @@ func runTypedQueries(t *testing.T, dir string, target recordgen.Target, tables [
 		t.Fatal(err)
 	}
 	adapter := "github.com/mbriggs/grail/record"
+	var functionTest string
 	if target == recordgen.SQLite {
 		adapter += "/sqlite"
+	} else {
+		functionTest = `
+ above:=ItemsAbove(1).Where(Items.Label.Eq("second"))
+ matchItem,err:=above.First(ctx,tx)
+ if err!=nil||matchItem==nil||matchItem.ID!=2||!Items.IsPersisted(*matchItem){t.Fatal(matchItem,err)}
+ if n,err:=ItemsAbove(2).Count(ctx,tx);err!=nil||n!=0{t.Fatal(n,err)}
+ if _,err:=above.UpdateAll(ctx,tx,Items.Label.Set("changed"));err==nil{t.Fatal("updated a function")}
+`
 	}
 	test := `package models
 import ("testing"; "errors"; "time"; adapter "` + adapter + `"; ` + imports + `)
@@ -144,6 +155,7 @@ func TestQueries(t *testing.T){
  id,err:=InsertItem(ctx,tx,int64(i+1),label)
  if err!=nil||id!=int64(i+1){t.Fatal(id,err)}
  }
+ ` + functionTest + `
  if labels,err:=matchingLabels(ctx,tx,[]int64{2,2});err!=nil||len(labels)!=1||labels[0]!="second"{t.Fatal(labels,err)}
  if labels,err:=matchingLabels(ctx,tx,nil);err!=nil||len(labels)!=0{t.Fatal(labels,err)}
  if labels,err:=selected(ctx,tx,selection{IDs:[]int64{1}});err!=nil||len(labels)!=1||labels[0]!="first"{t.Fatal(labels,err)}

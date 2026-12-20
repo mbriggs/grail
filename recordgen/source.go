@@ -237,7 +237,7 @@ type Options struct {
 	Through          []Through
 	SkipAssociations bool
 	// Compact generates typed collections, keyed writes, batches and checked SQL.
-	// Associations and set-returning function wrappers belong to the full API.
+	// Generated associations require the full API.
 	Compact bool
 }
 
@@ -263,11 +263,7 @@ func (target Target) Generate(pkg string, tables []schema.Table, opts Options) (
 	if err != nil {
 		return nil, err
 	}
-	if opts.Compact {
-		for i := range tables {
-			tables[i].Functions = nil
-		}
-	} else if !opts.SkipAssociations {
+	if !opts.Compact && !opts.SkipAssociations {
 		g.associations = associations(tables)
 	}
 	if err := g.writeTables(tables, paths); err != nil {

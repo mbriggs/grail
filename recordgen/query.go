@@ -156,17 +156,20 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 		fmt.Fprintf(&values, "%s:%s,\n", a.name, literal)
 	}
 	if g.compact {
-		return g.collection(t, model, name, fields.String(), values.String())
+		if err := g.collection(t, model, name, fields.String(), values.String()); err != nil {
+			return err
+		}
+	} else {
+		g.batchSchema(t, model)
+		g.backend.relation(g, t, model, name, fields.String(), values.String())
+		g.diff(t, model, name)
 	}
-	g.batchSchema(t, model)
-	g.backend.relation(g, t, model, name, fields.String(), values.String())
-	g.diff(t, model, name)
 	for _, f := range t.Functions {
 		if err := g.function(t, model, f, overloads[f.Name] > 1); err != nil {
 			return err
 		}
 	}
-	if t.Kind == "table" || t.Kind == "" {
+	if !g.compact && (t.Kind == "table" || t.Kind == "") {
 		return g.writes(t, model)
 	}
 	return nil
@@ -449,13 +452,17 @@ func RelationName(table string) string {
 	return name
 }
 
-func (b postgresBackend) relation(g *generator, t schema.Table, model, name, fields, values string) {
+func (g *generator) recordColumns(t schema.Table, model string) {
 	g.imports["github.com/mbriggs/grail/record"] = true
 	fmt.Fprintf(&g.body, "var columns%s=record.Columns[%s](", model, model)
 	for _, c := range t.Columns {
 		fmt.Fprintf(&g.body, "%q,", c.Name)
 	}
 	fmt.Fprintln(&g.body, ")")
+}
+
+func (b postgresBackend) relation(g *generator, t schema.Table, model, name, fields, values string) {
+	g.recordColumns(t, model)
 	fmt.Fprintf(&g.body, "type table%s struct {\nrecord.Relation[%s]\n%s}\nvar %s = table%s{\nRelation:%s,\n%s}\n\n", model, model, fields, name, model, b.source(t), values)
 }
 

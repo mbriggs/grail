@@ -37,6 +37,12 @@ func (g *generator) collection(t schema.Table, model, name, fields, values strin
 	if runtime == "sqlite" {
 		g.imports["github.com/mbriggs/grail/record/sqlite"] = true
 	}
+	// Only functions need the full record projection. Share the key readers
+	// with the table so one function does not duplicate every column closure.
+	if len(t.Functions) != 0 {
+		g.batchSchema(t, model)
+		g.recordColumns(t, model)
+	}
 	policy := g.writePolicy(t)
 	var columns, dest []string
 	for _, c := range t.Columns {
@@ -64,7 +70,11 @@ func (g *generator) collection(t schema.Table, model, name, fields, values strin
 			fmt.Fprintf(&g.body, "BinaryEquality:%#v,\n", send)
 		}
 	}
-	g.collectionCursors(t, model)
+	if len(t.Functions) != 0 {
+		fmt.Fprintf(&g.body, "BatchKeys:batches%[1]s.Keys,Cursors:batches%[1]s.Columns,\n", model)
+	} else {
+		g.collectionCursors(t, model)
+	}
 	fmt.Fprintln(&g.body, "})")
 	fmt.Fprintf(&g.body, "type table%s struct {\n%s.Collection[%s]\n%s}\nvar %s = table%s{Collection:store%s.Collection,\n%s}\n", model, runtime, model, fields, name, model, model, values)
 	if view {

@@ -22,7 +22,7 @@ func TestCollectionColumns(t *testing.T) {
 		columns[i].TypeSchema = "pg_catalog"
 	}
 	// An operation without any unique order cannot support keyset batches.
-	tables := []schema.Table{{Name: "events", Columns: columns, Functions: []schema.Function{{Name: "recent"}}}}
+	tables := []schema.Table{{Name: "events", Columns: columns}}
 	src, err := PostgreSQL.Generate("logs", tables, Options{Compact: true})
 	if err != nil {
 		t.Fatal(err)
@@ -35,6 +35,16 @@ func TestCollectionColumns(t *testing.T) {
 	for _, part := range []string{"Cursors:", "arel.Number[", "record.Relation[", "func Recent(", "BuildUpsert(", "func (opsEvent) Find("} {
 		if strings.Contains(string(src), part) {
 			t.Errorf("unexpected %q", part)
+		}
+	}
+	tables[0].Functions = []schema.Function{{Name: "recent"}}
+	src, err = PostgreSQL.Generate("logs", tables, Options{Compact: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range []string{"record.Collection[Event]", "func Recent() record.Relation[Event]", "batchesEvent.Columns"} {
+		if !strings.Contains(string(src), part) {
+			t.Errorf("missing %q", part)
 		}
 	}
 	if len(tables[0].Functions) != 1 {
