@@ -9,7 +9,6 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
-	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
@@ -17,13 +16,10 @@ import (
 
 func TestBoosts(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db, _ := lobbyDB(t)
 	records := sqlite.Wrap(db)
 	store := events.Store{DB: records}
 	db.SetMaxOpenConns(1)
-	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
-		t.Fatal(err)
-	}
 	exec := func(query string) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, query); err != nil {

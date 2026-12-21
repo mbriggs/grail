@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
 	"fmt"
@@ -14,28 +15,62 @@ import (
 	"github.com/mbriggs/grail/tools/testlog"
 )
 
+// Composite tiers report their own child slices. Standalone commands get
+// one result from plan, even if they use parallel workers internally.
+type sliceSpec struct {
+	run       func(runner) error
+	database  bool
+	composite bool
+	heartbeat bool
+}
+
+var commands = map[string]sliceSpec{
+	"fast":           {run: fast, database: true},
+	"full":           {run: full, database: true, composite: true, heartbeat: true},
+	"deep":           {run: deep, database: true, composite: true, heartbeat: true},
+	"release":        {run: release, composite: true, heartbeat: true},
+	"discovery":      {run: discovery, composite: true, heartbeat: true},
+	"postgres":       {run: postgres, composite: true, heartbeat: true},
+	"soak":           {run: soak, composite: true, heartbeat: true},
+	"coverage":       {run: coverageGate, database: true, heartbeat: true},
+	"report":         {run: func(r runner) error { return coverage(r) }, database: true, heartbeat: true},
+	"static":         {run: static, database: true},
+	"cross":          {run: cross},
+	"smoke":          {run: smoke, database: true},
+	"compile-100":    {run: compile100, heartbeat: true},
+	"bench":          {run: bench, database: true, heartbeat: true},
+	"controls":       {run: controls, database: true, heartbeat: true},
+	"browsers":       {run: browsers, database: true, heartbeat: true},
+	"external":       {run: external, database: true, heartbeat: true},
+	"formal":         {run: formal, database: true},
+	"upgrade":        {run: upgrade, database: true},
+	"drivers":        {run: drivers},
+	"fuzz":           {run: fuzz},
+	"deep-fuzz":      {run: deepFuzz, heartbeat: true},
+	"discovery-fuzz": {run: discoveryFuzz, heartbeat: true},
+	"schedules":      {run: schedules, heartbeat: true},
+	"cold":           {run: cold, heartbeat: true},
+	"linux-setup":    {run: prepareLinux},
+	"soak-race":      {run: soakVariant("soak-race"), heartbeat: true},
+	"soak-norace":    {run: soakVariant("soak-norace"), heartbeat: true},
+	"durable":        {run: durable},
+}
+
 func (r runner) dispatch(mode string, args []string) error {
-	if len(args) > 0 && !(mode == "report" && len(args) == 1 && args[0] == "--zero-cov") {
-		return fmt.Errorf("unexpected arguments %q", args)
-	}
-	direct := map[string]func(runner) error{"discovery": discovery, "discovery-fuzz": discoveryFuzz, "schedules": schedules, "cold": cold, "deep-fuzz": deepFuzz, "linux-setup": prepareLinux, "soak-race": soakVariant("soak-race"), "soak-norace": soakVariant("soak-norace"), "durable": durable, "fuzz": fuzz, "drivers": drivers, "release": release, "postgres": postgres}
-	if work := direct[mode]; work != nil {
-		return work(r)
-	}
-	if mode == "soak" && os.Getenv("GRAIL_VERIFY_LINUX") == "1" {
-		if err := buildLinux(r); err != nil {
-			return err
-		}
-		return r.parallel(2, linuxSoaks(setting("GRAIL_SOAK", "15m")))
-	}
-	if mode == "report" {
-		return r.database(func(r runner) error { return coverage(r, args...) })
-	}
-	work := map[string]func(runner) error{"static": static, "coverage": coverageGate, "cross": cross, "sqlite": sqlite, "smoke": smoke, "compile-100": compile100, "fast": fast, "full": full, "deep": deep, "controls": controls, "browsers": browsers, "external": external, "soak": soak, "formal": formal, "upgrade": upgrade, "bench": bench}
-	if work[mode] == nil {
+	spec, ok := commands[mode]
+	if !ok {
 		return fmt.Errorf("unknown verification slice %q", mode)
 	}
-	return r.database(work[mode])
+	if len(args) > 0 {
+		if mode != "report" || len(args) != 1 || args[0] != "--zero-cov" {
+			return fmt.Errorf("unexpected arguments %q", args)
+		}
+		spec.run = func(r runner) error { return coverage(r, args...) }
+	}
+	if spec.database {
+		return r.database(spec.run)
+	}
+	return spec.run(r)
 }
 
 func coverage(r runner, flags ...string) error {
@@ -66,7 +101,7 @@ func full(r runner) error {
 	}
 	return r.parallel(2, []task{
 		{"coverage", coverageGate},
-		{"static", static}, {"sqlite", sqlite}, {"fuzz", fuzz}, {"cross", cross}, {"smoke", smoke},
+		{"static", static}, {"fuzz", fuzz}, {"cross", cross}, {"smoke", smoke},
 	})
 }
 
@@ -81,45 +116,26 @@ func static(r runner) error {
 		{"grail fmt", []string{"go", "run", "./cmd/grail", "fmt", "--check", "."}},
 		{"grail lint", []string{"go", "run", "./cmd/grail", "lint", "."}},
 		{"golangci-lint", append([]string{"golangci-lint", "run", "--allow-serial-runners", "--timeout=10m"}, paths...)},
-		{"golangci-lint tagged", append([]string{"golangci-lint", "run", "--allow-serial-runners", "--timeout=10m", "--build-tags=soak,editloop,pooltest,starterlint"}, paths...)},
+		{"golangci-lint tagged", []string{"golangci-lint", "run", "--allow-serial-runners", "--timeout=10m", "--build-tags=soak,editloop,pooltest,starterlint", "./internal/testcases", "./examples/campfire/web", "./examples/store/web", "./cmd/grail", "./record/pg"}},
 		{"govulncheck", append([]string{"govulncheck"}, paths...)},
 	}
 	var failures []error
+	times := make(map[string]int64, len(checks))
+	if r.detail != nil {
+		r.detail.CheckMS = times
+	}
 	for _, check := range checks {
 		if err := r.ctx.Err(); err != nil {
 			return err
 		}
 		_, _ = fmt.Fprintf(r.out, "--- %s ---\n", check.label)
+		start := time.Now()
 		if err := r.run(check.args[0], check.args[1:]...); err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", check.label, err))
 		}
+		times[check.label] = time.Since(start).Milliseconds()
 	}
 	return errors.Join(failures...)
-}
-
-func sqlite(r runner) error {
-	b, err := r.command("go", "list", all).Output()
-	if err != nil {
-		return err
-	}
-	var pkgs []string
-	for _, p := range strings.Fields(string(b)) {
-		name := strings.TrimPrefix(p, prefix)
-		if strings.HasPrefix(name, "examples/store") {
-			continue
-		}
-		if name == "cmd/grail" {
-			continue
-		}
-		pkgs = append(pkgs, "./"+name)
-	}
-	if len(pkgs) == 0 {
-		return errors.New("no SQLite packages")
-	}
-	if err := r.events(nil, append([]string{"-count=1"}, pkgs...)...); err != nil {
-		return err
-	}
-	return r.run("golangci-lint", append([]string{"run", "--allow-serial-runners", "--timeout=10m"}, pkgs...)...)
 }
 
 func cross(r runner) error {
@@ -221,11 +237,33 @@ func browsers(r runner) error {
 			return fmt.Errorf("invalid browser %s", engine)
 		}
 		_, _ = fmt.Fprintf(r.out, "--- %s ---\n", engine)
-		if err := references(r).with("GRAIL_BROWSER_ENGINE="+engine, "ONCE_MEDIA_BROWSER="+engine).events([]string{"-browsers"}, append([]string{"-race", "-p=1", "-count=1", "-shuffle=on", "-timeout=10m", "-run=^(" + strings.Join(tests, "|") + ")$"}, pkgs...)...); err != nil {
+		args := []string{"-race", "-p=1", "-count=1", "-shuffle=on", "-timeout=10m", "-run=^(" + strings.Join(tests, "|") + ")$"}
+		if err := browserTests(references(r).with("GRAIL_BROWSER_ENGINE="+engine, "ONCE_MEDIA_BROWSER="), append(args, pkgs...)); err != nil {
 			failures = append(failures, fmt.Errorf("%s: %w", engine, err))
 		}
 	}
 	return errors.Join(failures...)
+}
+
+func browserTests(r runner, args []string) (err error) {
+	server := r.command("node", "tools/verify/browser.mjs")
+	control, err := server.StdinPipe()
+	if err != nil {
+		return err
+	}
+	ready, err := server.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err = server.Start(); err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, control.Close(), server.Wait()) }()
+	endpoint, err := bufio.NewReader(ready).ReadString('\n')
+	if err != nil {
+		return fmt.Errorf("browser startup: %w", err)
+	}
+	return r.with("GRAIL_BROWSER_WS="+strings.TrimSpace(endpoint)).events([]string{"-browsers"}, args...)
 }
 
 func external(r runner) error {
@@ -237,7 +275,13 @@ func external(r runner) error {
 }
 
 func soak(r runner) error {
-	return r.parallel(2, []task{soakTask("true"), soakTask("false")})
+	if os.Getenv("GRAIL_VERIFY_LINUX") == "1" {
+		if err := buildLinux(r); err != nil {
+			return err
+		}
+		return r.parallel(2, linuxSoaks(setting("GRAIL_SOAK", "15m")))
+	}
+	return r.database(func(r runner) error { return r.parallel(2, []task{soakTask("true"), soakTask("false")}) })
 }
 
 func soakTask(race string) task {

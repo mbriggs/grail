@@ -46,6 +46,10 @@ func main() {
 		}
 		return
 	}
+	if name == "node" {
+		fmt.Println("ws://127.0.0.1/fixture")
+		return
+	}
 	if name == "java" {
 		cfg := args[slices.Index(args, "-config")+1]
 		if strings.TrimSuffix(cfg, ".cfg") != strings.TrimSuffix(args[len(args)-1], ".tla") {

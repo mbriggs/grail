@@ -152,6 +152,7 @@ func searchCheck(t *testing.T, db *sql.DB) func(string, ...int64) {
 }
 
 func TestMessageSearch(t *testing.T) {
+	t.Parallel()
 	t.Run("file replacement", attachmentSearch)
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)

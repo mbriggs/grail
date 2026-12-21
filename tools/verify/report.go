@@ -16,11 +16,13 @@ import (
 )
 
 type sliceResult struct {
-	Name    string `json:"name"`
-	Elapsed string `json:"elapsed"`
-	Log     string `json:"log,omitempty"`
-	Rerun   string `json:"rerun"`
-	Passed  bool   `json:"passed"`
+	PackageMS map[string]int64 `json:"package_ms,omitempty"`
+	CheckMS   map[string]int64 `json:"check_ms,omitempty"`
+	Name      string           `json:"name"`
+	Elapsed   string           `json:"elapsed"`
+	Log       string           `json:"log,omitempty"`
+	Rerun     string           `json:"rerun"`
+	Passed    bool             `json:"passed"`
 }
 
 type summary struct {
@@ -65,9 +67,7 @@ func (p *progress) heartbeat(now time.Time) {
 }
 
 func (p *progress) watch(ctx context.Context) func() {
-	switch p.tier {
-	case "discovery", "discovery-fuzz", "schedules", "deep", "release", "full", "postgres", "soak", "browsers", "external", "soak-race", "soak-norace", "deep-fuzz", "cold", "coverage", "controls", "bench", "compile-100", "report":
-	default:
+	if !commands[p.tier].heartbeat {
 		return func() {}
 	}
 	p.active = make(map[string]time.Time)
@@ -152,10 +152,17 @@ func tail(output string) string {
 }
 
 func (p *progress) finish(name string, start time.Time, output string, err error) error {
+	return p.complete(sliceResult{Name: name}, start, output, err)
+}
+
+func (p *progress) complete(result sliceResult, start time.Time, output string, err error) error {
+	name := result.Name
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	delete(p.active, name)
-	result := sliceResult{Name: name, Elapsed: time.Since(start).Round(time.Millisecond).String(), Passed: err == nil, Rerun: rerun(name, p.tier, output)}
+	result.Elapsed = time.Since(start).Round(time.Millisecond).String()
+	result.Passed = err == nil
+	result.Rerun = rerun(name, p.tier, output)
 	if err != nil {
 		result.Log = filepath.Join(p.dir, name+".log")
 		text := output

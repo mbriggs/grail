@@ -1,7 +1,8 @@
 import {createRequire} from "node:module"
+import {engine, launchBrowser} from "../../../internal/testcases/browser.mjs"
 import assert from "node:assert/strict"
 
-const {chromium, firefox, webkit, request} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
+const {chromium, request} = createRequire(import.meta.url)(process.env.GRAIL_PLAYWRIGHT)
 export {request}
 
 export function launch(options = {}) {
@@ -9,7 +10,7 @@ export function launch(options = {}) {
 }
 
 // Selected scenarios also exercise media, editing and touch on other engines.
-export const mediaEngine = process.env.ONCE_MEDIA_BROWSER || "chromium"
+export const mediaEngine = process.env.ONCE_MEDIA_BROWSER || engine
 
 export function touchContext(browser) {
   assert.equal(browser.browserType().name(), mediaEngine, "touch reader must use the requested engine")
@@ -18,12 +19,7 @@ export function touchContext(browser) {
 }
 
 export function launchMedia() {
-  switch (mediaEngine) {
-    case "chromium": return launch()
-    case "firefox": return firefox.launch()
-    case "webkit": return webkit.launch()
-    default: throw new Error("Unknown media browser: "+mediaEngine)
-  }
+  return launchBrowser(mediaEngine)
 }
 
 // Keep decoding, playback events and the native media clock running without

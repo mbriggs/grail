@@ -115,6 +115,7 @@ for checks still to implement.
 | Compiled reads, existence checks and writes agree with row membership | [Statement trees](arel/statement_tree_test.go) execute 256 cases on each engine and compare six rows against a bit set. Fuzzing executes SQLite and checks both compilers for contiguous slots and empty output on build errors. | Bounded predicates, membership subqueries, ordering, pagination, updates and deletes on an integer table. |
 | Composite cursor bounds select the expected rows in both directions | [512 database checks](arel/batch_bound_test.go) compare PostgreSQL and SQLite results to a three-bit rank model for every direction, pivot and inclusive or exclusive endpoint. | Non-null integers. The planner still chooses the access path. |
 | Batch walks check all page shapes before calling user code | [1,512 compiler comparisons](record/batch_test.go) and boundary cases in [Stockroom](examples/store/batches_test.go) and [SQLite](examples/sqlite/batches_test.go) | Assumes native driver limits. The visitor owns any additional filters and assignments. |
+| SQLite recovers after a page limit rejects a WAL write | [Capacity test](record/sqlite/transaction_test.go) forces SQLITE_FULL, checks that no commit callback runs, retries on the pool and truncates the WAL without retaining partial rows. | Physical disk exhaustion during checkpoint |
 | SQLite rejects closed scopes, failed savepoint cleanup and invalid cursor boundaries | [Savepoint checks](record/sqlite/transaction_test.go) verify the surviving parent row and prevent autocommit writes on nested and outer handles after an SQLite conflict rollback. [Key checks](record/sqlite/key_test.go) cover NULL cursors and mutable BLOBs across explicit touches and deletes. | Custom key types and concurrent handle use |
 | Callback failures respect transaction boundaries | [Two PostgreSQL sessions](job/callback_producer_test.go) force a repeatable-read conflict after both inserts, then retry immediately. [Member resolution](job/batch_progress_test.go) injects a callback deadlock after completion, failure or deletion and checks the next holder. | The deadlock test injects the SQLSTATE. It does not model the lock graph. |
 | Duplicate owners reach the same nested graph through the first owner | [PostgreSQL](recordgen/testdata/association_test.go) and [SQLite](examples/sqlite/associations_test.go) check inverse addresses, nested results and bind counts. | Shared graph identity depends on keeping the loaded slice in place. |
@@ -169,7 +170,7 @@ cluster unless you set `GRAIL_TEST_URL`. Use a dedicated test database.
 | Command | Scope |
 | --- | --- |
 | `bin/verify` or `bin/verify fast` | Run the [contract suites](tools/testlog/contracts.txt) while editing. |
-| `bin/verify full` | Before committing, run shuffled race tests across the workspace, coverage, static checks, SQLite builds, cross-builds, benchmark smoke and short fuzz runs. |
+| `bin/verify full` | Before committing, run shuffled race tests across the workspace, coverage, static checks, driver isolation checks, cross-builds, benchmark smoke and short fuzz runs. |
 | `bin/verify deep` | Run bench and controls serially, then Linux soaks alongside bounded host checks, then the PostgreSQL matrix with race seed replay and longer fuzz runs. |
 | `bin/verify release` | Start from a clean checkout. Check a cold Linux module cache, two-hour soak, PostgreSQL matrix and 100-table compile. Read the dated JSON result in the repository root. |
 
@@ -216,6 +217,9 @@ Each invocation appends one JSON line to `~/.local/state/grail/verify.jsonl`
 or `$XDG_STATE_HOME/grail/verify.jsonl`. Set `GRAIL_VERIFY_HISTORY` to choose
 a different file. Each line records the UTC start time, platform, Go version,
 build revision when available, dirty state, and total and per-slice milliseconds.
+The static slice includes `check_ms` for each command. Fast, coverage and report
+include `package_ms` from Go's package completion events. Packages run in
+parallel, so their times overlap and exclude compilation.
 Use `GRAIL_VERIFY_LINUX=1 bin/verify soak` to repeat the Linux soak locally.
 Compare successful runs on the same platform before changing a budget.
 
@@ -288,8 +292,11 @@ first write. The parent verifies the incomplete bytes exist only in a
 staging file, retries publication under the same key and checks that the
 sweeper removes the abandoned file only once it reaches the cutoff.
 
-Run `bin/verify upgrade` with clean sibling worktrees at
+Run `bin/verify upgrade` from a checkout containing both pinned commits.
+The first run creates missing detached worktrees at
 `../grail-upgrade-prior` (N-2) and `../grail-upgrade-n1` (N-1).
+Set `GRAIL_N2` and `GRAIL_N1` to choose other paths. Existing directories
+must be clean checkouts at the expected revisions. The runner never resets them.
 The [runner](tools/verify/upgrade.go) checks the pinned revisions and verifies
 ancestor writes, overlapping readers and writers, and final cutover on both engines.
 
@@ -300,13 +307,18 @@ The test pins a reader while a second writer commits, checks that a
 truncate checkpoint stays blocked until the reader finishes, and verifies
 that a read-only connection can write again after it returns to the pool.
 
+[Linux CI](.github/workflows/verify.yml) runs `bin/verify coverage` on pull
+requests and pushes to main. This runs the shuffled workspace race suite,
+the standalone inventory and coverage gates. Run the other full checks locally.
+
 Full verification needs golangci-lint v2.16.0, govulncheck v1.11.0,
 ffmpeg and ffprobe on PATH. The [same lint rules](.golangci.yml)
 apply to the framework and all four example modules, including unchanged
 files. The [fixed layouts](tools/testlog/layouts.txt) preserve positional
 literals and serialized formats. The verification contract checks their
-field order. Only the field alignment suggestion is disabled for those
-declarations.
+field order independently of lint. Field alignment suggestions are disabled
+across the workspace. The additional tagged lint pass covers the packages
+with soak, editloop, starterlint or pooltest files.
 
 Full verification runs `go mod tidy -diff` to check the module
 and populate the download cache. [TestReleasedShop](cmd/grail/release_test.go)
@@ -345,7 +357,9 @@ Rails' yarn.lock beside it with
 Set `GRAIL_AXE` to the absolute path of `node_modules/axe-core/axe.min.js`
 for the Guides accessibility scan. The full external run requires it.
 Run `GRAIL_BROWSER_ENGINE=webkit bin/verify browsers` for the smaller
-cross-engine suite. It also accepts `firefox` and `chromium`. Install
+cross-engine suite. It also accepts `firefox` and `chromium`. The browser tier
+shares a local Playwright server per engine. Each script connects separately
+and owns its contexts. Direct test runs launch browsers independently. Install
 the selected engine with `node_modules/.bin/playwright-core install webkit`,
 substituting the engine name. For bundled Chromium, set
 `GRAIL_BROWSER_CHANNEL=chromium`. Point `GRAIL_RAILS_ROOT` at Rails

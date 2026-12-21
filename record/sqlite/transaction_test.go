@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -12,7 +14,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
-	_ "modernc.org/sqlite"
+	modernc "modernc.org/sqlite"
 )
 
 func must(t testing.TB, err error) {
@@ -319,5 +321,44 @@ func TestTransactionHandles(t *testing.T) {
 		}); !errors.Is(err, tc.want) {
 			t.Fatalf("%T: got %v, want %v", tc.db, err, tc.want)
 		}
+	}
+}
+
+// Limit this WAL database to the pages it already owns. SQLite can roll the
+// transaction back itself on SQLITE_FULL, before database/sql calls Rollback.
+func TestWALFullRecovery(t *testing.T) {
+	ctx := t.Context()
+	path := filepath.Join(t.TempDir(), "full.db")
+	must(t, os.WriteFile(path, nil, 0600))
+	db, err := sqlite.OpenPool(ctx, path, sqlite.BackgroundCheckpoints)
+	must(t, err)
+	defer testcases.Close(t, db)
+	_, err = db.ExecContext(ctx, "CREATE TABLE files(body BLOB); PRAGMA max_page_count=2")
+	must(t, err)
+	committed := false
+	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		must(t, tx.AfterCommit(func() { committed = true }))
+		_, writeErr := tx.ExecContext(ctx, "INSERT INTO files VALUES ('partial')")
+		must(t, writeErr)
+		_, writeErr = tx.ExecContext(ctx, "INSERT INTO files VALUES (zeroblob(1048576))")
+		return writeErr
+	})
+	const sqliteFull = 13
+	cause := err
+	if rollback, ok := errors.AsType[*record.RollbackError](err); ok {
+		cause = rollback.OpErr
+	}
+	failure, ok := errors.AsType[*modernc.Error](cause)
+	if !ok || failure.Code() != sqliteFull || committed {
+		t.Fatalf("commit=%v error=%v", committed, err)
+	}
+	_, err = db.ExecContext(ctx, "PRAGMA max_page_count=1024; INSERT INTO files VALUES ('retry')")
+	must(t, err)
+	var busy, log, done int
+	must(t, db.QueryRowContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &log, &done))
+	var rows string
+	must(t, db.QueryRowContext(ctx, "SELECT group_concat(body) FROM files").Scan(&rows))
+	if busy != 0 || rows != "retry" {
+		t.Fatalf("checkpoint busy=%d, rows=%q", busy, rows)
 	}
 }

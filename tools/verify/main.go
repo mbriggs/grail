@@ -25,6 +25,7 @@ const all = prefix + "..."
 
 type runner struct {
 	progress *progress
+	detail   *sliceResult
 	ctx      context.Context //nolint:containedctx // Every subprocess inherits cancellation from this verification run.
 	out      io.Writer
 	tmp      string
@@ -77,7 +78,12 @@ func (r runner) check(cmd *exec.Cmd, check []string) error {
 	if err = cmd.Start(); err != nil {
 		return err
 	}
-	status := testlog.Run(append([]string{"-quiet"}, check...), pipe, r.out, r.out)
+	var times testlog.PackageTimes
+	if r.detail != nil && (r.detail.Name == "coverage" || r.detail.Name == "fast" || r.detail.Name == "report") {
+		times = make(testlog.PackageTimes)
+		r.detail.PackageMS = times
+	}
+	status := times.Run(append([]string{"-quiet"}, check...), pipe, r.out, r.out)
 	// A malformed requirement may make the validator return before EOF.
 	_, drainErr := io.Copy(io.Discard, pipe)
 	err = errors.Join(drainErr, cmd.Wait())
@@ -99,7 +105,7 @@ func (l *taskLog) Write(data []byte) (int, error) {
 	return l.data.Write(data)
 }
 
-type task struct { //nolint:govet // Keep task names first in the verification plan.
+type task struct {
 	name string
 	work func(runner) error
 }
@@ -184,12 +190,13 @@ func (r runner) perform(job task, mu *sync.Mutex) error {
 	child := r
 	child.out = &log
 	child.progress = nil
+	child.detail = &sliceResult{Name: job.name}
 	if r.progress != nil {
 		r.progress.start(job.name, start)
 	}
 	err := job.work(child)
 	if r.progress != nil {
-		return r.progress.finish(job.name, start, log.data.String(), err)
+		return r.progress.complete(*child.detail, start, log.data.String(), err)
 	}
 	mu.Lock()
 	defer mu.Unlock()
@@ -288,8 +295,7 @@ func (r runner) plan(args []string) error {
 		return errors.New("GRAIL_REPEAT must be positive")
 	}
 	mode := r.progress.tier
-	switch mode {
-	case "discovery", "full", "deep", "release", "postgres", "soak":
+	if commands[mode].composite {
 		return r.dispatch(mode, args[1:])
 	}
 	return r.parallel(1, []task{{mode, func(child runner) error { return child.dispatch(mode, args[1:]) }}})

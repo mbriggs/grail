@@ -14,6 +14,7 @@ import (
 )
 
 type requirements struct {
+	packageMS      PackageTimes
 	required       map[testKey]bool
 	references     map[referenceUse]bool
 	repeat         int
@@ -23,6 +24,7 @@ type requirements struct {
 type testKey struct{ Package, Test string }
 
 type testEvent struct {
+	Elapsed float64
 	testKey
 	Action, Output, Key, Value string
 }
@@ -54,6 +56,13 @@ type verifyOptions struct {
 }
 
 func Run(args []string, in io.Reader, out, diagnostics io.Writer) int {
+	return PackageTimes(nil).Run(args, in, out, diagnostics)
+}
+
+// PackageTimes records elapsed milliseconds from go test package events.
+type PackageTimes map[string]int64
+
+func (times PackageTimes) Run(args []string, in io.Reader, out, diagnostics io.Writer) int {
 	flags := flag.NewFlagSet("testlog", flag.ContinueOnError)
 	flags.SetOutput(diagnostics)
 	var opts verifyOptions
@@ -89,15 +98,16 @@ func Run(args []string, in io.Reader, out, diagnostics io.Writer) int {
 	if all {
 		opts.required += "\n" + standalone()
 	}
-	return opts.verify(in, diagnostics)
+	return opts.verify(in, diagnostics, times)
 }
 
-func (opts verifyOptions) verify(in io.Reader, diagnostics io.Writer) int {
+func (opts verifyOptions) verify(in io.Reader, diagnostics io.Writer, times PackageTimes) int {
 	req, err := parseRequirements(opts.required, opts.repeat)
 	if err != nil {
 		_, _ = fmt.Fprintln(diagnostics, err)
 		return 2
 	}
+	req.packageMS = times
 	req.quiet = opts.quiet
 	req.noSkips = opts.noSkips || opts.external || opts.browsers
 	if opts.browsers || opts.external {
@@ -352,6 +362,9 @@ func (c *checker) decode(in io.Reader) error {
 			c.report("%s", dec.UnreadBuffer())
 			_, copyErr := io.Copy(c.out, in)
 			return errors.Join(err, copyErr)
+		}
+		if c.req.packageMS != nil && e.Test == "" && (e.Action == "pass" || e.Action == "fail") {
+			c.req.packageMS[e.Package] = int64(e.Elapsed*1000 + 0.5)
 		}
 		c.handle(e)
 	}

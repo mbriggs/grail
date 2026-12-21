@@ -1,7 +1,5 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-dir=$(mktemp -d /tmp/grail-run.XXXXXXXX)
-trap 'rm -f "$dir/verify"; rmdir "$dir"' EXIT
-go build -o "$dir/verify" ./tools/verify
-"$dir/verify" "$@"
+# Keep the revision and dirty flag in timing history when Go caches the executable.
+exec go run -buildvcs=true ./tools/verify "$@"

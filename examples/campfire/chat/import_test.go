@@ -14,7 +14,6 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/imports"
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
-	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/testdata"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -29,11 +28,8 @@ type historyFixture struct {
 
 func exportHistory(t *testing.T, source string) historyFixture {
 	t.Helper()
-	db := testapp.Database(t)
+	db, _ := importDB(t)
 	records := sqlite.Wrap(db)
-	if _, err := accounts.SetUp(t.Context(), records, accounts.Registration{Name: "Jason", Email: "jason@37signals.com", Password: "secret"}); err != nil {
-		t.Fatal(err)
-	}
 	var b []byte
 	if source == "discord" {
 		b = testdata.BundledDiscord(t)
