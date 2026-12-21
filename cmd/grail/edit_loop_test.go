@@ -35,7 +35,7 @@ func exerciseShopLoop(t *testing.T, engine string) {
 	}
 	app := cli{dir: filepath.Join(t.TempDir(), "shop"), env: map[string]string{"GOWORK": "off", "GRAIL_ROOT": root, "GRAIL_ENV": "development", "DATABASE_URL": "", "GRAIL_SQLITE_PATH": ""}}
 	args := []string{"new", "--source", root, "--module", "example.org/shop"}
-	input, products := "domain/product/input.go", "domain.Products"
+	input := "domain/product/input.go"
 	kind, controller := "Input", "web/controllers/products/products_controller.go"
 	number := "int32"
 	if engine == "sqlite" {
@@ -96,7 +96,6 @@ func exerciseShopLoop(t *testing.T, engine string) {
 		}
 	}
 	edit(input, "type "+kind+" struct {", "type "+kind+" struct {\n Stock "+number+" `form:\"stock\" label:\"Stock\"`",
-		products+".Name.Set(in.Name)", products+".Stock.Set(in.Stock), "+products+".Name.Set(in.Name)",
 		"row.Name = in.Name", "row.Stock = in.Stock\n row.Name = in.Name")
 	edit("web/views/products/show.html.grail", "</dl>", "<dt>Stock</dt><dd>{{ data.Stock }}</dd></dl>")
 	runShop("db:prepare")

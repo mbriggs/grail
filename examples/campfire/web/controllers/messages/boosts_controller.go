@@ -31,14 +31,13 @@ func Boosts(app controllers.ApplicationController) web.Actions {
 }
 
 func (*BoostsController) Filters() web.Filters[*BoostsController] {
-	return web.Filters[*BoostsController]{{Before: (*BoostsController).setMessage}}
+	return web.Filters[*BoostsController]{{Before: web.WithPathID("message", (*BoostsController).setMessage)}}
 }
 
-func (c *BoostsController) setMessage(context.Context) (web.Response, error) {
-	id, err := web.PathID(c.Request, "message")
+func (c *BoostsController) setMessage(_ context.Context, id int64) (web.Response, error) {
 	c.target = chat.BoostTarget{MessageID: id, Viewer: c.UserID}
 	c.Paths = c.BoostPaths(id)
-	return nil, err
+	return nil, nil
 }
 
 func (c *BoostsController) Index(ctx context.Context) (chat.Post, error) {

@@ -17,7 +17,7 @@ import (
 type <%$controller%> struct { <%$base%> }
 
 var <%.Scope%>Fields=web.RecordForm[domain.<%.Model%>,<%$input%>]("<%.Scope%>")
-var <%.Scope%>Forms = web.FormPages("<%.Table%>", (*<%$controller%>).Show, <%.Scope%>Fields)<%if .LockType%>.WithConflict(record.ErrStale)<%end%>
+var <%.Scope%>Forms = web.FormPages("<%.Table%>", (*<%$controller%>).find, <%.Scope%>Fields)<%if .LockType%>.WithConflict(record.ErrStale)<%end%>
 
 func Actions(app <%$base%>, collection string) web.Actions {
  c:=<%$controller%>{ApplicationController:app}
@@ -25,7 +25,12 @@ func Actions(app <%$base%>, collection string) web.Actions {
  c.Heading="<%.Controller%>"
  index:=web.Page("<%.Table%>/index",(*<%$controller%>).Index)
  show:=web.Page("<%.Table%>/show",web.WithID((*<%$controller%>).Show))
- return web.BindPages(c,index,show,<%.Scope%>Forms,web.Methods[*<%$controller%>]{
+ c.LoadViews(index,show,<%.Scope%>Forms.New,<%.Scope%>Forms.Edit)
+ return web.BindActions(c,web.Methods[*<%$controller%>]{
+  Index:index.Run,
+  Show:show.Run,
+  New:<%.Scope%>Forms.New.Run,
+  Edit:<%.Scope%>Forms.Edit.Run,
   Create:(*<%$controller%>).Create,
   Update:web.<%if .LockType%>WithVersion<%else%>WithID<%end%>((*<%$controller%>).save),
   Destroy:web.<%if .LockType%>WithVersion<%else%>WithID<%end%>((*<%$controller%>).Destroy),
@@ -37,6 +42,10 @@ func(c *<%$controller%>) Index(ctx context.Context)([]domain.<%.Model%>,error){
 }
 
 func(c *<%$controller%>) Show(ctx context.Context,id int64)(domain.<%.Model%>,error){
+ return c.find(ctx,id)
+}
+
+func(c *<%$controller%>) find(ctx context.Context,id int64)(domain.<%.Model%>,error){
  return domain.<%.Relation%>.Find(ctx,c.DB,id)
 }
 

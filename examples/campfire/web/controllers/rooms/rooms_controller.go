@@ -24,7 +24,7 @@ type RoomsController struct {
 	FileLimit chat.AttachmentLimit
 }
 
-var roomTimeline = web.Page("rooms/show", (*RoomsController).timeline)
+var roomTimeline = web.Page("rooms/show", web.WithPathID("room", (*RoomsController).timeline))
 
 func Timeline(app controllers.ApplicationController, streams *signed.Verifier[int64], limit chat.AttachmentLimit, pushKey string) web.Actions {
 	c := RoomsController{BaseController: BaseController{ApplicationController: app}, Streams: streams, FileLimit: limit, PushKey: pushKey}
@@ -82,11 +82,7 @@ func (c *RoomsController) Show(ctx context.Context) (web.Response, error) {
 	return c.roomResult(roomTimeline.Run(c, ctx))
 }
 
-func (c *RoomsController) timeline(ctx context.Context) (timeline, error) {
-	id, err := web.PathID(c.Request, "room")
-	if err != nil {
-		return timeline{}, err
-	}
+func (c *RoomsController) timeline(ctx context.Context, id int64) (timeline, error) {
 	// Missing or malformed anchors open the newest page.
 	anchor, _ := web.PathID(c.Request, "message")
 	history := chat.History{Host: c.Request.Host, Room: id, Viewer: c.UserID}

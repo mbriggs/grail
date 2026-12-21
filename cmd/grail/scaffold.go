@@ -50,6 +50,9 @@ func (r resource) render(name string) ([]byte, error) {
 	if err := templates.ExecuteTemplate(&b, name+".tmpl", r); err != nil {
 		return nil, err
 	}
+	if strings.HasSuffix(name, ".css") {
+		return b.Bytes(), nil
+	}
 	if strings.HasSuffix(name, ".html") || strings.HasSuffix(name, ".text") {
 		src, err := view.Format(name+".grail", b.String())
 		return []byte(src), err
@@ -190,11 +193,6 @@ func (c cli) scaffold(dir, name string, args []string, sqlite bool) error {
 		controller:                  "controller",
 		"web/" + table + "_test.go": "test",
 	}
-	if _, err := os.Lstat(c.path("web/views/shared/_fields.html.grail")); os.IsNotExist(err) {
-		plans["web/views/shared/_fields.html.grail"] = "fields.html"
-	} else if err != nil {
-		return err
-	}
 	for _, page := range []string{"index", "show", "new", "edit"} {
 		plans["web/views/"+table+"/"+page+".html.grail"] = page + ".html"
 	}
@@ -246,16 +244,23 @@ func (c cli) publishResource(r resource, plans map[string]string, dir, migration
 // Render all files before writing the migration. Shared templates are
 // installed once, while a resource-specific file must never be overwritten.
 func (r resource) renderResourceFiles(root *os.Root, plans map[string]string) (map[string][]byte, error) {
-	for file, key := range map[string]string{
+	shared := map[string]string{
 		"db/migrations.go":                         "migrations",
 		"internal/boot/database.go":                "database",
 		"internal/testapp/database.go":             "test_database",
 		"web/application_test.go":                  "application_test",
 		applicationController:                      "views",
 		"web/views.go":                             "files",
+		"web/assets/app.css":                       "app.css",
 		"web/views/layouts/application.html.grail": "layout.html",
 		"web/views/shared/_form.html.grail":        "form.html",
-	} {
+	}
+	if r.Model != "" {
+		for _, partial := range []string{"fields", "field", "errors"} {
+			shared["web/views/shared/_"+partial+".html.grail"] = partial + ".html"
+		}
+	}
+	for file, key := range shared {
 		if _, statErr := root.Lstat(file); os.IsNotExist(statErr) {
 			plans[file] = key
 		} else if statErr != nil {
@@ -315,10 +320,22 @@ func (r resource) insertRoutes(src []byte, controllerPackage, registration strin
 			return nil, err
 		}
 		offset := files.PositionFor(marker, false).Offset
-		line := registration + "\n\t"
+		line := strings.ReplaceAll(registration, "application(db)", routeApplication(fn)) + "\n\t"
 		return r.registerRoutes(files, file, src, offset, controllerPackage, line)
 	}
 	return nil, errors.New("web/resources.go needs a standalone // grail:resources marker inside the route function")
+}
+
+// Reuse the shared controller under its local name. Older applications
+// construct one from db at each registration.
+func routeApplication(fn *ast.FuncDecl) string {
+	for _, field := range fn.Type.Params.List {
+		sel, ok := field.Type.(*ast.SelectorExpr)
+		if ok && sel.Sel.Name == "ApplicationController" && len(field.Names) == 1 {
+			return field.Names[0].Name
+		}
+	}
+	return "application(db)"
 }
 
 // An edited routes file can use a different name for web or contain

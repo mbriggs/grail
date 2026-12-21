@@ -1,8 +1,4 @@
-{% if len(data.Summary) > 0 %}<ul class="error" role="alert">{% for message in data.Summary %}<li>{{ message }}</li>{% end %}</ul>{% end %}
+{% render "shared/errors", data %}
 {% for field in data.Fields %}
-<div class="field">
-<label for="{{ field.ID }}">{{ field.Label }}</label>
-{{ field.Control() }}
-{% if field.Error != "" %}<p class="error" id="{{ field.ID }}-error" role="alert">{{ field.Error }}</p>{% end %}
-</div>
+  {% render "shared/field", field %}
 {% end %}

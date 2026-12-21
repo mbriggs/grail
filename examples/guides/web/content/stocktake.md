@@ -26,7 +26,7 @@ product from the form to the database.
 | --- | --- |
 | `web/resources.go` | The product routes use `products.Actions`. |
 | `web/controllers/products/products_controller.go` | `RecordForm` pairs `product.Input` with `domain.Product`. |
-| `domain/product/input.go` | `Input` validates the count and calls `domain.Products.Create` for a new product. |
+| `domain/product/input.go` | `Input` validates the count and applies the fields to a new or loaded product and calls `domain.Products.Save`. |
 | `domain/records.gen.go` | Grail generates `Product`, its columns and a typed collection for reading products. |
 
 The `product` package imports `domain`. When you change only the input,

@@ -33,7 +33,7 @@ type productEditor struct {
 }
 
 var indexPage = web.Page("products/index", (*ProductsController).Index)
-var editorPage = web.Page("products/form", (*ProductsController).New)
+var productForms = web.FormPagesWith("products", (*ProductsController).find, productFields, (*ProductsController).editor).WithConflict(inventory.ErrStale)
 
 // Names are unbounded text. Keep the cookie small even for heavily escaped JSON.
 func productNotice(verb string, product inventory.Product) string {
@@ -63,25 +63,23 @@ func (c *ProductsController) Index(ctx context.Context) (*productIndex, error) {
 
 var productFields = web.RecordForm[inventory.Product, inventory.ProductInput]("product")
 
-func productForm(paths web.Paths, p inventory.Product, r *http.Request) (web.Form[inventory.Product], inventory.ProductInput) {
-	return productFields(paths.Form(p.ID), p, r)
+func (c *ProductsController) find(ctx context.Context, id int64) (inventory.Product, error) {
+	return inventory.Products.Find(ctx, c.DB, id)
 }
 
-func (c *ProductsController) New(ctx context.Context) (*productEditor, error) {
-	form, _ := productForm(c.Paths, inventory.Product{}, nil)
-	p := &productEditor{Form: form, CanSwitchLanguage: true}
+func (c *ProductsController) editor(_ context.Context, f web.Form[inventory.Product]) (*productEditor, error) {
+	p := &productEditor{Form: f, CanSwitchLanguage: c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead}
+	if f.ID != 0 {
+		p.Version = strconv.FormatInt(f.Version, 10)
+	}
+	if f.Stale {
+		c.Alert = c.Copy.Text("This product changed. Reload the latest version before saving.")
+	}
 	c.prepareEditor(p)
-	c.takeNotice()
-	return p, nil
-}
-
-func (c *ProductsController) editPage(p *productEditor, status int) web.Response {
-	p.CanSwitchLanguage = status == http.StatusOK
-	c.prepareEditor(p)
-	if status == http.StatusOK {
+	if p.CanSwitchLanguage {
 		c.takeNotice()
 	}
-	return editorPage.Render(c, p, status)
+	return p, nil
 }
 
 func (c *ProductsController) Show(ctx context.Context) (web.Response, error) {
@@ -101,22 +99,13 @@ func (*ProductsController) Filters() web.Filters[*ProductsController] {
 func (c ProductsController) Actions() web.Actions {
 	return web.BindActions(c, web.Methods[*ProductsController]{
 		Index:   indexPage.Run,
-		New:     editorPage.Run,
+		New:     productForms.New.Run,
 		Create:  (*ProductsController).Create,
 		Show:    (*ProductsController).Show,
-		Edit:    web.WithID((*ProductsController).Edit),
+		Edit:    productForms.Edit.Run,
 		Update:  web.WithID((*ProductsController).Update),
 		Destroy: web.WithID((*ProductsController).Destroy),
 	})
-}
-
-func (c *ProductsController) Edit(ctx context.Context, id int64) (web.Response, error) {
-	product, err := inventory.Products.Find(ctx, c.DB, id)
-	if err != nil {
-		return nil, err
-	}
-	form, _ := productForm(c.Paths, product, nil)
-	return c.editPage(&productEditor{Form: form, Version: strconv.FormatInt(product.LockVersion, 10)}, http.StatusOK), nil
 }
 
 func (c *ProductsController) Create(ctx context.Context) (web.Response, error) {
@@ -137,19 +126,9 @@ func (c *ProductsController) Update(ctx context.Context, id int64) (web.Response
 }
 
 func (c *ProductsController) save(ctx context.Context, id, version int64) (web.Response, error) {
-	p := productEditor{}
-	form, input := productForm(c.Paths, inventory.Product{ID: id}, c.Request)
-	if id != 0 {
-		p.Version = strconv.FormatInt(version, 10)
-	}
-	if !form.Valid(input.Validate()) {
-		if id != 0 {
-			if _, err := inventory.Products.Find(ctx, c.DB, id); err != nil {
-				return nil, err
-			}
-		}
-		p.Form = form
-		return c.editPage(&p, http.StatusUnprocessableEntity), nil
+	f, input := productFields(c.Form(id), inventory.Product{LockVersion: version}, c.Request)
+	if !f.Valid(input.Validate()) {
+		return productForms.Invalid(c, ctx, f)
 	}
 	// Staff reports follow the submitting editor. Customer mail has
 	// its own audience and does not inherit the editor's copy.
@@ -163,13 +142,8 @@ func (c *ProductsController) save(ctx context.Context, id, version int64) (web.R
 		return nil, err
 	}
 	product, err := input.SaveIfCurrent(ctx, c.DB, id, version)
-	if errors.Is(err, inventory.ErrStale) {
-		p.Form = form
-		c.Alert = c.Copy.Text("This product changed. Reload the latest version before saving.")
-		return c.editPage(&p, http.StatusConflict), nil
-	}
 	if err != nil {
-		return nil, err
+		return productForms.AfterSave(c, ctx, f, nil, err)
 	}
 	if c.Copy.French() {
 		return c.notices.Redirect(c.Request, c.Paths.Show(product.ID), 0, "Produit enregistré."), nil

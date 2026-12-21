@@ -50,12 +50,19 @@ func TestRecordForm(t *testing.T) {
 	if len(f.Fields) != 2 || f.Fields[0].Name != "item[name]" || f.Fields[1].Name != "item[count]" {
 		t.Fatal("rendered controls outside declared fields", f.Fields)
 	}
+	if _, err := f.Field("admin"); err == nil {
+		t.Fatal("exposed an unbound field")
+	}
 	for _, raw := range [][]string{nil, {"3", "4"}, {"bad"}} {
 		r.PostForm["item[count]"] = raw
 		f, _ = bind(target, old, r)
 		if f.OK() || len(f.Issues) != 1 || f.Issues[0].Field != "count" || f.Fields[0].Value != "Tea" {
 			t.Fatal(f)
 		}
+	}
+	count, err := f.Field("count")
+	if err != nil || count.Value != "bad" || count.Error == "" {
+		t.Fatal(count, err)
 	}
 	r.PostForm["item[count]"] = []string{"3"}
 	r.MultipartForm = &multipart.Form{File: map[string][]*multipart.FileHeader{"item[count]": {{Filename: "file"}}}}

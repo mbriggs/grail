@@ -183,10 +183,15 @@ request test rejects malformed IDs. To exercise a successful write,
 create a product in the test and submit its ID as `review[product_id]`.
 
 Start with `web/controllers/products/products_controller.go`. The `products.Actions`
-function uses `web.BindPages` to register the four read pages and bind the
-three writes. `ProductsController` looks for a product layout before the application
+function registers four pages with `c.LoadViews` and connects all seven
+actions with `web.BindActions`. `ProductsController` looks for a product layout before the application
 layout. See `web/resources.go` for the URL. Run `go test ./web -run '^TestProducts$'`
 to exercise the resource through the router.
+
+The router builds one `ApplicationController` in `web/routes.go` and passes it to
+each resource. Add shared dependencies there. Put public stylesheets beside
+`web/assets/app.css` and rebuild to update the embedded asset snapshot.
+The layout uses `view.Assets.Path("app.css")` to link the fingerprinted file.
 
 Edit `web/views/products/show.html.grail` to change the product page. Shared helpers live in `web/controllers/application_controller.go` and the layout in `web/views/layouts/application.html.grail`. In development, refresh the page under `bin/grail server` to see template changes.
 If a template fails on the first load, controllers using the affected views
@@ -325,12 +330,16 @@ export RESET_KEY="$(openssl rand -hex 32)"
 export RESET_ORIGIN=https://shop.example.org
 export RESET_FROM="Shop <support@example.org>"
 export RESET_OUTBOX="$(mktemp -d)"
-go run ./cmd/passwords check
-bin/grail server --worker ./cmd/passwords
+go run ./cmd/worker check
+bin/grail server --worker ./cmd/worker
 ```
 
 `RESET_FROM` accepts a single mailbox with an optional display name.
 The worker uses its ASCII domain for reset email IDs.
+
+New applications use `cmd/worker`. Existing `cmd/passwords` commands keep
+working at their original path. Register additional polls in `queues` so
+both startup and `check` validate them. See [stock reviews](../../examples/guides/web/content/restocks.md#worker).
 
 Use `--worker` with one local Go command. Grail builds both commands
 before starting either. Ctrl-C or SIGTERM to the CLI interrupts both.

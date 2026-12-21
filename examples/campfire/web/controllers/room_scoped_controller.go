@@ -14,11 +14,10 @@ type RoomScopedController struct {
 }
 
 func (*RoomScopedController) Filters() web.Filters[*RoomScopedController] {
-	return web.Filters[*RoomScopedController]{{Before: (*RoomScopedController).setRoom}}
+	return web.Filters[*RoomScopedController]{{Before: web.WithPathID("room", (*RoomScopedController).setRoom)}}
 }
 
-func (c *RoomScopedController) setRoom(context.Context) (web.Response, error) {
-	id, err := web.PathID(c.Request, "room")
+func (c *RoomScopedController) setRoom(_ context.Context, id int64) (web.Response, error) {
 	c.RoomID = id
-	return nil, err
+	return nil, nil
 }

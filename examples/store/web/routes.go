@@ -12,7 +12,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-//go:embed store.css all:views
+//go:embed assets all:views
 var files embed.FS
 
 func Routes(db record.DB) http.Handler {
@@ -36,13 +36,20 @@ func RoutesWithKeys(db record.DB, edge web.App, keys ...[]byte) (http.Handler, e
 	}
 	mux := http.NewServeMux()
 	root := http.NewServeMux()
-	root.HandleFunc("GET /store.css", func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "store.css") })
+	assets, err := web.LoadAssets(files, "assets")
+	if err != nil {
+		return nil, err
+	}
+	root.Handle("GET /assets/{name}", assets)
+	// Older pages still request the original unversioned URL.
+	root.HandleFunc("GET /store.css", func(w http.ResponseWriter, r *http.Request) { http.ServeFileFS(w, r, files, "assets/store.css") })
 	const collection = "products"
 	var devDir string
 	if edge.Env != nil && edge.Env("GRAIL_RELOAD_VIEWS") == "1" {
 		devDir = "web/views"
 	}
 	app := controllers.New(db, notices, "/"+collection, files, devDir)
+	app.Assets = assets
 	mux.Handle("GET /{$}", http.RedirectHandler(string(app.Paths), http.StatusSeeOther))
 
 	products := controllers.ProductsController{ApplicationController: app}

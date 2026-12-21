@@ -10,7 +10,7 @@ Use the [authenticated shop](/guides/password-reset#configuration). Stop the ser
 bin/grail db:check
 mkdir -m 700 ../shop-build
 go build -trimpath -o ../shop-build/server .
-go build -trimpath -o ../shop-build/passwords ./cmd/passwords
+go build -trimpath -o ../shop-build/worker ./cmd/worker
 ```
 
 The same commands build both applications. SQLite binaries omit the PostgreSQL driver.
@@ -38,7 +38,7 @@ export RESET_FROM="Shop <support@example.org>"
 export SMTP_ADDRESS=smtp.example.org
 export SMTP_PORT=587
 export SMTP_TLS=false
-./passwords check
+./worker check
 ```
 
 The check opens the database and validates settings without contacting the relay. Here `false` selects STARTTLS. For implicit TLS use `true` and your relay’s port. Put only the host in `SMTP_ADDRESS`. Configure both `SMTP_USERNAME` and `SMTP_PASSWORD` if the relay requires authentication.
@@ -46,7 +46,7 @@ The check opens the database and validates settings without contacting the relay
 Try the local delivery setting alongside SMTP. This check should fail because the worker needs a single destination.
 
 ```bash
-RESET_OUTBOX="$PWD" ./passwords check
+RESET_OUTBOX="$PWD" ./worker check
 ```
 
 ## Check the web process {#web}
@@ -69,7 +69,7 @@ Only configure trusted proxies when a proxy actually controls access to the list
 
 1. Rehearse the [SQLite](/guides/backup) or [PostgreSQL](/guides/postgres-restore) restore. Run migrations from the release checkout once, using the target environment. Keep changes compatible with processes still serving the previous revision.
 2. Supply both processes with the same database and persistent reset key. Replace the demonstration origin, sender and relay. Check the worker again. Test a real delivery to a controlled mailbox before accepting customer requests.
-3. Supervise `./server` and `./passwords` separately. Start only the queues you configured. The password worker never processes [restocks](/guides/restocks).
+3. Supervise `./server` and `./worker` separately. Start only the queues you configured. The default worker handles password mail. Register [stock reviews](/guides/restocks#worker) when the warehouse is ready.
 4. Drain traffic before sending SIGTERM. Allow at least the server’s ten-second shutdown window. Check active jobs and delivery outcomes before retrying work. Match [request IDs](/guides/reporting) across logs and keep reset URLs private.
 
 ## Stop a busy worker {#drain}

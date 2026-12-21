@@ -1,0 +1,81 @@
+# Evolving a generated shop
+
+Start with the [shop walkthrough](../examples/guides/web/content/shop.md).
+Keep the same application as you add features. Compare the resulting code
+with [Stockroom](../examples/store) for inventory and [Campfire](../examples/campfire)
+for nested resources, permissions and live updates.
+
+## Review a change
+
+1. Make the smallest useful edit in the generated app. Keep the diff so a reviewer can see which decisions the developer owns.
+2. Try the same change in the closest example. Keep each app’s access rules, transaction boundaries, error behavior and response formats.
+3. If the edit spreads, try changing the generated code first. Extract shared behavior when callers repeat a decision or risk losing a guarantee.
+4. Exercise a rejected request and an earlier customization. Run another generator if it touches the same files. Add the smallest lasting check to the existing suite.
+5. Record the before and after with the change. Name the files touched, concepts introduced, queries added and existing behavior the application now has to implement. Explain any tradeoff.
+
+## Scenarios under test
+
+[The generated shop](../cmd/grail/new_test.go) edits real application files, then
+runs the app’s tests after more generation. Keep the edits cumulative. Add a
+named helper there when another feature needs the same test environment.
+
+| Edit | What should stay local | Evidence |
+| --- | --- | --- |
+| Add scalar columns | Keep routing, controllers and request tests unchanged | [TestScaffoldColumnEdits](../cmd/grail/controller_size_test.go) compares generator output for both engines |
+| Put the count first on New | Change one template. Keep submitted values and field errors | [customizeProductFields](../cmd/grail/new_test.go) and [the form guide](../examples/guides/web/content/forms.md#layout) |
+| Show a low-stock warning and render a product card | Change Show and its template. Keep the lookup for Edit and rejected updates | [enrichProductShow and addStockCard](../cmd/grail/new_test.go) |
+| Add member and nested routes, then generate more resources and authentication | Preserve the application’s routing and controller edits | [TestNewApp](../cmd/grail/new_test.go) |
+| Enrich the editor | Rebuild page data on 422 and 409. Check access before redisplay and keep the submitted version | [TestEditorChoices and TestFormPageAccess](../web/form_pages_test.go), [Stockroom requests](../examples/store/store_test.go) |
+| Bind a room, message or boost target | Use the same ID adapters for filters and actions. Keep membership checks and response negotiation in the application | [Campfire message frames](../examples/campfire/web/messages_test.go), [boost frames](../examples/campfire/web/boosts_test.go) and [room queries](../examples/campfire/web/history_test.go) |
+
+Run `bin/verify fast` while editing. For the generated shop run
+`go test -count=1 ./cmd/grail -run '^(TestNewApp|TestScaffoldColumnEdits|TestControllerSize)$' -v`.
+With no dedicated `GRAIL_TEST_URL` the PostgreSQL branch skips. The
+[verification tiers](../CORRECTNESS.md#running-the-checks) provision a server.
+Run `bin/verify browsers` for cross-browser flows and follow the
+[walkthrough instructions](../examples/guides/README.md) to run
+`TestBrowserTutorial` against the rendered examples.
+
+## What the examples taught us
+
+The scaffold uses the same `LoadViews` and `BindActions` calls as Campfire.
+Changing one handler no longer means replacing a registration helper.
+The generated controller is 65 lines, or 67 with optimistic locking.
+A separate `find` keeps a richer Show result out of the form’s record type.
+
+Stockroom uses [FormPagesWith](../examples/store/web/controllers/products_controller.go)
+to localize its editor on both display and rejection. The stale path now
+performs one extra lookup to recheck access. A missing record ends the request
+before rendering. Stockroom keeps its localized version errors and notices.
+Campfire’s [room form](../examples/campfire/web/controllers/rooms/room_forms_controller.go)
+checks which people are still eligible and handles direct rooms separately.
+It shares form targets and page rendering while retaining that policy.
+
+The generated shop and Stockroom build one application controller in the
+router and pass it into resource registration. Both serve a fingerprinted
+stylesheet. Adding an asset leaves the request test setup alone. The scaffold
+also follows Stockroom’s input mapping. Add a writable column to one
+`apply` method to change both create and update.
+
+## From the shop to inventory
+
+[TestNewApp](../cmd/grail/new_test.go) runs [the inventory edits](../cmd/grail/evolution_test.go)
+after authentication and before generating another resource. It adds a
+versioned Item alongside Product so the earlier customizations keep running.
+
+- [The editor](../cmd/grail/testdata/inventory_controller.go) reads categories once per display. It calls `Form.Select` and keeps the generated partial. [Request tests](../cmd/grail/testdata/inventory_requests.go) change the choices before a bad count and again before a stale update.
+- Show loads the five newest deliveries and checks the user’s staff flag for the button. [Restock](../cmd/grail/testdata/inventory.go) checks it again inside the write transaction. The request tests cover denial, redirect and frame replacement.
+- Authentication generates one [worker](../cmd/grail/scaffold/worker.tmpl). Adding a poll to `queues` updates both startup checks and execution. [The worker test](../cmd/grail/testdata/inventory_worker.go) exercises password mail, low-stock delivery and rollback.
+
+## Fresh reader rehearsal
+
+Give a fresh reader the public guides and the following brief. Keep framework
+source out of the exercise and record where the reader needs help.
+
+- Give products categories. Select one in New and Edit. Reject an invalid count and a stale edit after the available categories change.
+- Show the five latest deliveries. Add a staff-only restock action that responds to a frame and an ordinary request.
+- Enqueue a low-stock notification with the write. Run it alongside password mail and prove rollback sends neither a notification nor a stock change.
+- Generate another resource and run the earlier request tests unchanged.
+
+Compare the reader’s changes with the automated exercise afterward.
+Record any point where the guides alone did not explain the next edit.

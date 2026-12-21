@@ -14,15 +14,16 @@ import (
  "github.com/mbriggs/grail/mailer"
  "github.com/mbriggs/grail/job"
  "github.com/mbriggs/grail/report"
+ "github.com/mbriggs/grail/record"
 )
 
 func main(){
- if err:=run();err!=nil{slog.Error("password worker stopped","error",err);os.Exit(1)}
+ if err:=run();err!=nil{slog.Error("worker stopped","error",err);os.Exit(1)}
 }
 
 func run()(result error){
  check:=len(os.Args)==2&&os.Args[1]=="check"
- if len(os.Args)!=1&&!check{return errors.New("usage: passwords [check]")}
+ if len(os.Args)!=1&&!check{return errors.New("usage: worker [check]")}
  ctx,stop:=signal.NotifyContext(context.Background(),os.Interrupt,syscall.SIGTERM)
  defer stop()
  pool,err:=boot.Database(ctx)
@@ -34,14 +35,20 @@ func run()(result error){
  if err!=nil{return err}
  defer func(){result=errors.Join(result,outbox.Close())}()
  delivery:=domain.PasswordMailer{Passwords:passwords,Origin:os.Getenv("RESET_ORIGIN"),From:os.Getenv("RESET_FROM"),Deliver:outbox.Send}
- poll,err:=delivery.Poll(boot.Wrap(pool))
+ worker,err:=queues(boot.Wrap(pool),delivery)
  if err!=nil{return err}
- worker:=job.Worker{Queues:[]job.Poll{poll}}
  if check{
  if err:=worker.Check();err!=nil{return err}
- fmt.Println("Password worker configuration is valid.")
+ fmt.Println("Worker configuration is valid.")
  return nil
  }
  ctx=report.WithEnvironment(ctx,os.Getenv)
  return worker.Run(job.WithLogging(ctx,nil))
+}
+
+// Register application queues here so check and run use the same configuration.
+func queues(db record.DB, delivery domain.PasswordMailer)(job.Worker,error){
+ resets,err:=delivery.Poll(db)
+ if err!=nil{return job.Worker{},err}
+ return job.Worker{Queues:[]job.Poll{resets}},nil
 }

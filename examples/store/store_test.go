@@ -685,6 +685,15 @@ func TestPublicStylesheet(t *testing.T) {
 	if len(b.cookies) != 0 || w.Header().Get("Cache-Control") == "no-store" {
 		t.Fatal("asset went through form protection")
 	}
+	page := b.request(t, "GET", "/products/new", nil, 200)
+	link := regexp.MustCompile(`href="(/assets/store-[a-f0-9]{64}\.css)"`).FindStringSubmatch(page.Body.String())
+	if link == nil {
+		t.Fatal("missing fingerprinted stylesheet", page.Body)
+	}
+	asset := b.request(t, "GET", link[1], nil, 200)
+	if asset.Body.String() != w.Body.String() || !strings.Contains(asset.Header().Get("Cache-Control"), "immutable") || asset.Header().Get("Set-Cookie") != "" {
+		t.Fatal(asset.Header())
+	}
 }
 
 func TestRestockRetryPolicy(t *testing.T) {

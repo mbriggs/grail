@@ -16,7 +16,13 @@ func Routes(db record.DB)(http.Handler,error){
  _,_=w.Write([]byte(`<!doctype html><html lang="en"><title>Grail</title><main><h1>Welcome to Grail</h1><p>Edit <code>web/routes.go</code> to change this page.</p></main></html>`))
  })
  <%end%>
- forms,err:=registerResources(mux,db)
+ app:=application(db)
+ assets,err:=web.LoadAssets(files,"assets")
  if err!=nil{return nil,err}
- return web.App{Env:os.Getenv, Health:true, Forms:forms, Scripts:&web.ScriptPolicy{}}.Handler(mux)
+ app.Assets=assets
+ public:=http.NewServeMux()
+ public.Handle("GET /assets/{name}",assets)
+ forms,err:=registerResources(mux,app)
+ if err!=nil{return nil,err}
+ return web.App{Public:public,Env:os.Getenv, Health:true, Forms:forms, Scripts:&web.ScriptPolicy{}}.Handler(mux)
 }

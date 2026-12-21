@@ -8,14 +8,17 @@ Suppose a seller wants to change how a product looks. Open a product in the [sho
 
 Start in `web/resources.go`. Search for `pathProducts`. The call to `Resources` connects that address to `products.Actions`. Follow the function into `web/controllers/products/products_controller.go`.
 
-Look for [web.BindPages](https://pkg.go.dev/github.com/mbriggs/grail/web#BindPages). The first two pages, `index` and `show`, display the collection and a single product. The next argument, `productForms`, supplies New and Edit. Follow it up to `web.FormPages` to see how Edit loads a product with `Show` and renders `products/edit`. The controller lists the three writes separately under `web.Methods`.
+Look for [web.BindActions](https://pkg.go.dev/github.com/mbriggs/grail/web#BindActions). Each entry in `web.Methods` connects one action to its handler. Follow `Edit` to `productForms.Edit.Run`. The call to `web.FormPages` uses `find` to load one product. The call to `c.LoadViews` registers the edit template alongside the other pages.
+
+In `web/routes.go`, `Routes` builds the application controller once. Add a shared dependency to `ApplicationController` and initialize it before `registerResources`. Each resource receives a copy. The stylesheet is one example. Its [asset snapshot](/guides/assets) serves the same files that the layout links to.
 
 Where you go next depends on what the seller wants to change.
 
 | Change | File in the shop |
 | --- | --- |
+| Restyle all pages | `web/assets/app.css`. Restart the server to embed the change. |
 | Rename the save button on the edit page | `web/views/products/edit.html.grail` |
-| Change how both forms show errors | `web/views/shared/_fields.html.grail` |
+| Change how both forms show errors | `web/views/shared/_field.html.grail` for field errors and `_errors.html.grail` for the summary |
 | Change a field label on both forms | `Input` in `domain/product/input.go` |
 | Change the heading link on every page that uses the layout | `web/views/layouts/application.html.grail` |
 | Check what happens after a save | `web/products_test.go` |

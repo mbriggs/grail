@@ -28,6 +28,18 @@ Start `bin/grail server` if you stopped it after the tutorial. If it’s running
 
 The controller checks the input to redisplay the submitted form. The save method checks the rule again because a command or worker can call it without a form. Keep validation free of writes and network calls. If other applications can modify this table directly, add a database constraint too.
 
+## Change the order on one page {#layout}
+
+In `web/views/products/new.html.grail`, replace the call to `shared/fields` with these lines to ask for the count first.
+
+```grail
+{% render "shared/errors", data %}
+{% render "shared/field", data.Field("inventory_count") %}
+{% render "shared/field", data.Field("name") %}
+```
+
+Use the name from the form tag. An unknown name fails when the page renders. The shared field partial keeps the label, control and error together. Try a negative count and check that the name survives. Edit still uses the original order. Restore the loop before adding more fields so they appear automatically.
+
 ## Follow a field through the form {#binding}
 
 In `domain/product/input.go`, find `InventoryCount` on `Input`. The tag `form:"inventory_count"` names the field. The tag `label:"Inventory count"` supplies the text the seller sees.
@@ -157,6 +169,14 @@ In a multilingual application, choose a supported language once per request. Giv
 ## Let each seller choose a language {#locale}
 
 Stockroom tests this next change with [two simultaneous editors](https://github.com/mbriggs/grail/blob/main/examples/store/locale_test.go). One edits Coffee in English. The other edits Thé with `?locale=fr-CA`. Both submit a negative count. Each sees the message in the language of their own form. Follow the locale through the form action when you reproduce this. A global translator can change while the other request is still running.
+
+## Choose a related record {#choices}
+
+For a short list of categories, keep the generated `category_id` binding and change how the editor displays it. The [inventory example](https://github.com/mbriggs/grail/blob/main/cmd/grail/testdata/inventory_controller.go) uses an Item scaffold with `category:references`. In the controller, replace `web.FormPages` with `web.FormPagesWith` and pass `(*ItemsController).editor` as the last argument.
+
+The editor reads the categories in display order. Give each `web.Option` the ID as its string value and the name as its label. Call `f.Select(domain.Items.CategoryID, choices)` and return the form and any error. The existing partial renders a select. Keep the database check in the input’s save method. Someone can submit an ID the page never offered.
+
+Try an invalid count after another user adds a category. The rejected page should offer the new category and keep your selection. A value that has disappeared stays visible as the submitted ID. For large or private catalogs, scope the query to the seller and use a search page when a full list would be too expensive.
 
 ## Keep an existing file {#optional-file}
 

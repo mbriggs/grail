@@ -2,6 +2,11 @@
 
 ## v0.1 release checklist
 
+- [ ] Rehearse [application evolution](evolution.md) from the generated
+  shop with a fresh reader using public docs. Compare the resulting edits
+  with Stockroom and Campfire. Record gaps and keep a regression or guide
+  correction for each one.
+
 - [ ] **Expose Grail’s Go lint rules before v0.1.** Export
   [Go analyzers](https://pkg.go.dev/golang.org/x/tools/go/analysis) from
   `lint` and an optional [golangci-lint module plugin](https://golangci-lint.run/docs/plugins/module-plugins/)

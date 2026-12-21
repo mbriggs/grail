@@ -90,7 +90,7 @@ func TestScaffoldColumnEdits(t *testing.T) {
 			}
 			return src
 		}
-		for _, name := range []string{"model", "controller", "test", "index.html", "new.html", "edit.html", "show.html", "fields.html", "routes"} {
+		for _, name := range []string{"model", "controller", "test", "index.html", "new.html", "edit.html", "show.html", "fields.html", "field.html", "errors.html", "routes"} {
 			before := render(name, "name:string", "lock_version:integer")
 			after := render(name, "name:string", "lock_version:integer", "stock:integer", "total:decimal", "external_id:uuid")
 			if sqlite && (name == "model" || name == "controller") &&

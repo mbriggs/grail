@@ -9,6 +9,15 @@ import (
  "<%.Module%>/web"
 )
 
+func TestStylesheet(t *testing.T) {
+ handler,err:=web.Routes(nil)
+ if err!=nil{t.Fatal(err)}
+ client:=webtest.New(t,handler,"http://shop.example")
+ sheet:=client.Get("/assets/app.css",200)
+ if sheet.Header().Get("Set-Cookie")!=""||sheet.Header().Get("Cache-Control")!="public, no-cache"{t.Fatal(sheet.Header())}
+ client.Get("/assets/unknown.css",404)
+}
+
 func TestHealth(t *testing.T){
  t.Setenv("GRAIL_ENV","production")
  t.Setenv("GRAIL_DEBUG_ERRORS","")

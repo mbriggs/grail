@@ -40,7 +40,7 @@ func valid() model.Errors[Row] { return model.Errors[Row]{} }
 type Page struct{ web.Controller }
 
 func filters() {
-	web.BindPages(nil, nil, nil, nil, web.Methods[*Page]{Custom: web.Custom[*Page]{"Retry": nil}})
+	_ = web.Methods[*Page]{Show: nil, Custom: web.Custom[*Page]{"Retry": nil}}
 	_ = web.Filters[*Page]{
 		{Name: "known", Only: []string{"Show", "Retry"}},
 		{Skip: "known", Except: []string{"Show"}},

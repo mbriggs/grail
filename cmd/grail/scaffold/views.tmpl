@@ -12,6 +12,7 @@ type ApplicationHelper struct{}
 
 type ApplicationController struct {
  web.Controller
+ Assets *web.Assets
  Files fs.FS
  ApplicationHelper
  web.Paths

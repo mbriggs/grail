@@ -42,19 +42,13 @@ Start `bin/grail server`. Open [the product list](http://127.0.0.1:3000/products
 
 ## Let a seller assign a shelf {#edit}
 
-The warehouse has found a spot for the mugs. Make three changes in `domain/product/input.go`. First, add this field to `Input`. Both New and Edit use the same input.
+The warehouse has found a spot for the mugs. Make two changes in `domain/product/input.go`. First, add this field to `Input`. Both New and Edit use the same input.
 
 ```go
 Shelf *string `form:"shelf" label:"Shelf"`
 ```
 
-Next, find `Products.Create` in `Input.Save`. Add this argument after the inventory count. `SetPtr` writes the text when the seller supplies a shelf and SQL NULL when the pointer is nil.
-
-```go
-domain.Products.Shelf.SetPtr(in.Shelf),
-```
-
-Finally, find the line that assigns `row.InventoryCount`. Add this line immediately below it so a seller can move an existing product.
+Next, find `Input.apply`. Add this line after the assignment to `row.InventoryCount`. The same method fills a new product and updates a loaded one.
 
 ```go
 row.Shelf = in.Shelf
@@ -96,7 +90,7 @@ if shelf() != nil {
 go test -count=1 -v ./web -run '^TestProducts$'
 ```
 
-Try removing just the assignment to `row.Shelf` and run the test again. Creation still works. The edit leaves A7 in place, so the last assertion fails. Put the line back, run the test and commit the input change with its test.
+Try removing just the assignment to `row.Shelf` and run the test again. The assignment is shared by creation and editing. The first shelf check fails because A7 was never stored. Put the line back, run the test and commit the input change with its test.
 
 ## Change a migration that already ran {#history}
 

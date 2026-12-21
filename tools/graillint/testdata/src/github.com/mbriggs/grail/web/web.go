@@ -32,5 +32,3 @@ type Filter[P any] struct {
 	Only, Except []string
 }
 type Filters[P any] []Filter[P]
-
-func BindPages[P any](a, b, c, d any, m Methods[P]) {}

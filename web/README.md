@@ -87,12 +87,45 @@ The native date and time input uses UTC. A value with an explicit offset,
 more than three fractional digits or a parse error uses a text input so
 the browser keeps it intact. Plain `time.Time` means a calendar day.
 
-`web.FormPages("products", (*ProductsController).Show, productFields)`
+`web.FormPages("products", (*ProductsController).find, productFields)`
 uses the same lookup for editing and for checking access before redisplay.
-For a scaffolded controller, `web.BindPages(c, index, show, pages, methods, web.HTMLOnly)`
-calls `c.LoadViews` with the index, show, new and edit pages, then binds
-all four actions. Pass the writes and any custom actions in `methods`.
-Use `BindActions` directly when you need a different set of pages.
+The scaffold registers pages with `c.LoadViews(index, show, pages.New, pages.Edit)`
+and passes each page’s `Run` method alongside the writes to `web.BindActions`.
+To customize one action, replace its entry in `web.Methods`.
+To migrate an existing `BindPages` call, keep its writes, custom actions
+and middleware. Move the four reads into the same literal as the writes.
+
+```go
+c.LoadViews(index, show, productForms.New, productForms.Edit)
+return web.BindActions(c, web.Methods[*ProductsController]{
+    Index: index.Run,
+    Show: show.Run,
+    New: productForms.New.Run,
+    Edit: productForms.Edit.Run,
+    Create: (*ProductsController).Create,
+    Update: web.WithID((*ProductsController).save),
+    Destroy: web.WithID((*ProductsController).Destroy),
+}, web.HTMLOnly)
+```
+
+Keep `WithVersion` on versioned handlers. Existing `FormPages` calls still
+work. If you spell out `ResourceForms[P, T]`, add the page type as its third
+argument, usually `Form[T]`. For a custom layout, `data.Field("name")`
+selects one bound field by its form tag, including its submitted value and
+error. See the [shop exercise](../examples/guides/web/content/forms.md#layout).
+
+When a form needs choices or localized copy, use
+`web.FormPagesWith("products", (*ProductsController).find, productFields, (*ProductsController).editor)`.
+The editor accepts a context and a `web.Form[domain.Product]` and returns the
+page data and an error. It runs on initial display and rejected writes.
+Use the supplied form to preserve raw values, errors and versions.
+See [Stockroom](../examples/store/web/controllers/products_controller.go).
+
+For a single select, build a slice of `web.Option{Value: id, Label: name}`
+in the editor and check the error from `f.Select(domain.Items.CategoryID, choices)`.
+The standard control preserves the submitted value even if it disappears
+from the choices. Validate the choice when writing the record.
+See the [inventory editor](../cmd/grail/testdata/inventory_controller.go).
 
 * If `f.Valid(in.Validate())` fails, return `pages.Invalid(c, ctx, f)`.
 * After creating or updating a record, return
@@ -249,7 +282,12 @@ and other methods default to 303. To override the status, use
 `c.Redirect(path, http.StatusTemporaryRedirect)`.
 
 Use `web.WithID((*ProductsController).Show)` for a route with `{id}`.
-For a named parameter such as `{room}`, use `web.WithPathID("room", (*RoomsController).Show)`.
+For a named parameter such as `{room}`, use `web.WithPathID("room", (*RoomsController).timeline)`.
+Both adapters also work in a filter’s `Before` slot. Campfire
+[binds the room](../examples/campfire/web/controllers/room_scoped_controller.go)
+after authentication, then [binds the message](../examples/campfire/web/controllers/messages/messages_controller.go)
+only for actions that need one. An invalid ID stops the filter chain.
+The domain still checks membership.
 
 ### Browser compatibility
 

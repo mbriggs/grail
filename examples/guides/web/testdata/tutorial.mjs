@@ -117,10 +117,10 @@ async function tutorial(page) {
     await checkLayout(page,products)
   })
   await checkRoutes(page,serve)
-  const [validate,scan,readScan,runScan,modelImport,translate]=chapter("forms",6)
-  await checkValidation(page,serve,validate,modelImport,translate)
+  const [validate,layout,scan,readScan,runScan,modelImport,translate]=chapter("forms",7)
+  await checkValidation(page,serve,validate,layout,modelImport,translate)
   run(shop,verify)
-  const [migration,apply,field,createShelf,moveShelf,assertShelf,testShelf,parcels,rates,postgres]=chapter("migrations",10)
+  const [migration,apply,field,moveShelf,assertShelf,testShelf,parcels,rates,postgres]=chapter("migrations",9)
   const [single,assertions,rule,clients,testClients,all,guest,testGuest]=chapter("testing",8)
   checkGuestEdit(join(workspace,"blog"),guest,testGuest)
   for (const [script,state] of [[migration,"down"],[apply,"up"]]) {
@@ -139,9 +139,8 @@ async function tutorial(page) {
     const model=join(shop,"domain/product/input.go")
     const change=readFileSync(model,"utf8")
       .replace("type Input struct {",line=>line+"\n"+field)
-      .replace("Products.InventoryCount.Set(in.InventoryCount),",line=>line+"\n"+createShelf)
       .replace("row.InventoryCount = in.InventoryCount",line=>line+"\n"+moveShelf)
-    for (const part of [field,createShelf,moveShelf]) assert.ok(change.includes(part),part)
+    for (const part of [field,moveShelf]) assert.ok(change.includes(part),part)
     writeFileSync(model,change)
     const address=await nextBuild()
     await page.goto(address+"/new")
@@ -286,7 +285,7 @@ async function tutorial(page) {
   const source=readFileSync(routes,"utf8")
   assert.ok(source.includes("return web.App{"))
   writeFileSync(routes,source.replace("import (",'import (\n"github.com/mbriggs/grail/mailbox"')
-    .replace("return web.App{",relay+"\nreturn web.App{Public:public,"))
+    .replace("return web.App{",relay+"\nreturn web.App{"))
   writeFileSync(join(shop,"domain/receiving.go"),routeNotice)
   checkTestEdit(shop,"web/receiving_test.go",[dockTest,runDock],
     code=>code.replace(/\s+Headers: \[\]mailer.Header\{category\},/,""),/missing delivery category/)
@@ -361,7 +360,7 @@ function checkProductController(app) {
   assert.ok(routes.includes("products.Actions("),"Check the product route registration")
   const controller=readFileSync(join(app,"web/controllers/products/products_controller.go"),"utf8")
   assert.ok(controller.includes("web.RecordForm[domain.Product, product.Input]"),"Check the product input type")
-  assert.ok(controller.includes("web.BindPages(c, index, show, productForms"),"Check the product page bindings")
+  assert.ok(controller.includes("c.LoadViews(index, show, productForms.New, productForms.Edit)"),"Check the product page bindings")
 }
 
 function checkStocktake() {
@@ -584,7 +583,7 @@ function checkShelf(move,assertions,command) {
   writeFileSync(model,product.replace(move,""))
   const broken=spawnSync("sh",["-ec",command],{cwd:shop,encoding:"utf8"})
   assert.equal(broken.status,1,broken.stderr)
-  assert.match(broken.stdout,/expected SQL NULL after clearing the shelf/)
+  assert.match(broken.stdout,/an incomplete form changed the shelf/)
   writeFileSync(model,product)
   run(shop,command)
 }
@@ -673,7 +672,7 @@ async function checkFrames(page,serve) {
   const [name,partial,binding,wrapper,request]=chapter("templates",5)
   const controller=join(shop,"web/controllers/products/products_controller.go")
   const before=readFileSync(controller,"utf8")
-  assert.ok(before.includes("web.BindPages(c, index, show, productForms"),"Check the shop page bindings")
+  assert.ok(before.includes("c.LoadViews(index, show, productForms.New, productForms.Edit)"),"Check the shop page bindings")
   const after=before.replace(/show := web.Page\("products\/show".*/,binding.trim())
   assert.notEqual(before,after)
   writeFileSync(controller,after)
@@ -849,7 +848,7 @@ function checkStockView() {
   }
 }
 
-async function checkValidation(page,serve,validate,model,translate) {
+async function checkValidation(page,serve,validate,layout,model,translate) {
   const file=join(shop,"domain/product/input.go")
   const source=readFileSync(file,"utf8")
   const updated=source.replace(/func \(in Input\) Validate[^]*?\n}/,validate)
@@ -861,10 +860,22 @@ async function checkValidation(page,serve,validate,model,translate) {
   const localized=original.replace("import (","import (\n"+model)
     .replace("if !f.Valid(in.Validate()) {",line=>line+"\n"+translate)
   assert.ok(localized.includes(translate))
+  const newView=join(shop,"web/views/products/new.html.grail")
+  const stock=readFileSync(newView,"utf8")
+  const custom=stock.replace('{% render "shared/fields", data %}',layout)
+  assert.notEqual(custom,stock)
+  writeFileSync(newView,custom)
   writeFileSync(file,updated)
   await withShop(serve,async (products,nextBuild)=>{
     await page.goto(products+"/new")
     await page.getByLabel("Inventory count").waitFor()
+    assert.deepEqual(await page.locator("form label").allTextContents(),["Inventory count","Name"])
+    await page.getByLabel("Name").fill("Coffee")
+    await page.getByLabel("Inventory count").fill("-1")
+    await page.getByText("Save Product").click()
+    await page.getByText("Enter zero or more.").waitFor()
+    assert.equal(await page.getByLabel("Name").inputValue(),"Coffee")
+    writeFileSync(newView,stock)
     writeFileSync(file,relabelled)
     products=await nextBuild()
     for (const path of ["/new","/1/edit"]) {
@@ -966,7 +977,7 @@ async function checkDeployment(page) {
     const env=shopEnv(app)
     const target=app===shop?"shop-build":"pgshop-build"
     run(app,build.replaceAll("../shop-build","../"+target),env)
-    for (const name of ["server","passwords"]) {
+    for (const name of ["server","worker"]) {
       const binary=join(workspace,target,name)
       const info=JSON.parse(execFileSync("go",["version","-m","-json",binary],{encoding:"utf8"}))
       const has=path=>info.Deps.some(dep=>dep.Path===path)
@@ -976,7 +987,7 @@ async function checkDeployment(page) {
     const settings=(app===shop?sqlite:"")+worker.replace("../shop-build","../"+target)
     const bad=spawnSync("sh",["-ec",settings+conflict],{cwd:app,env,encoding:"utf8"})
     assert.equal(bad.status,1,bad.stderr)
-    assert.match(bad.stdout,/Password worker configuration is valid/)
+    assert.match(bad.stdout,/Worker configuration is valid/)
     assert.match(bad.stderr,/choose either RESET_OUTBOX or SMTP_ADDRESS/)
     const start=server.replace("127.0.0.1:3000","127.0.0.1:0").replace("./server","exec ./server")
     await withServer(settings+start,async origin=>{

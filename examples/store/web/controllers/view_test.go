@@ -15,6 +15,15 @@ import (
 	"github.com/mbriggs/grail/web/webtest"
 )
 
+func testAssets(t testing.TB) *web.Assets {
+	t.Helper()
+	assets, err := web.LoadAssets(webtest.Files(t), "assets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return assets
+}
+
 func testViews(t testing.TB, entries ...web.ViewBinding) *web.ViewSnapshot {
 	t.Helper()
 	return web.MustLoadApplicationViews(webtest.Files(t), "", entries...).Snapshot()
@@ -99,7 +108,7 @@ func editFixture(t testing.TB, id int64, invalid, stale bool, name string) edito
 	if invalid {
 		submitted = &http.Request{PostForm: url.Values{"product[name]": {name}, "product[inventory_count]": {"oops"}}}
 	}
-	f, input := productForm(p.Paths, inventory.Product{ID: id, Name: name, InventoryCount: 9}, submitted)
+	f, input := productFields(p.Paths.Form(id), inventory.Product{ID: id, Name: name, InventoryCount: 9}, submitted)
 	if invalid {
 		f.Valid(input.Validate())
 		f.Summary = []string{name, "Second error"}
@@ -122,7 +131,7 @@ func BenchmarkEditorBlock(b *testing.B) {
 func TestStockStatusAcrossPages(t *testing.T) {
 	// The same partial receives a loop variable on Index and a record on Show.
 	snapshot := testViews(t, index, showProduct)
-	c := &ProductsController{ApplicationController: ApplicationController{Paths: "/products"}}
+	c := &ProductsController{ApplicationController: ApplicationController{Paths: "/products", Assets: testAssets(t)}}
 	web.FormProtection{}.Handler(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		c.Request = r
 	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), "GET", "/products", nil))
@@ -188,7 +197,7 @@ func TestSubscriptionControls(t *testing.T) {
 func TestProductFormAlternateKeys(t *testing.T) {
 	for _, key := range []string{"product[inventory_count]0", "product[inventory_count][]", "product[inventory_count(1i)]", "product[other][]"} {
 		values := url.Values{"product[name]": {"Tea"}, "product[inventory_count]": {"2"}, key: {"4"}}
-		form, input := productForm("/products", inventory.Product{}, &http.Request{PostForm: values})
+		form, input := productFields(web.Paths("/products").Form(0), inventory.Product{}, &http.Request{PostForm: values})
 		if form.Valid(input.Validate()) != (key == "product[other][]") {
 			t.Fatal(key, form.Issues)
 		}

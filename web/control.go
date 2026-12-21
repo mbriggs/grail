@@ -33,7 +33,11 @@ var controls = map[string]*template.Template{
 		`<textarea id="{{.ID}}" name="{{.Name}}"{{if .Error}} ` + errorAttributes + "{{end}}>\n{{.Value}}</textarea>")),
 }
 
-// Control renders the default input or textarea, including a checkbox's
+var selectControl = template.Must(template.New("select").Parse(
+	`<select id="{{.ID}}" name="{{.Name}}"{{if .Error}} ` + errorAttributes + `{{end}}>` +
+		`{{range .Options}}<option value="{{.Value}}"{{if eq .Value $.Value}} selected{{end}}>{{.Label}}</option>{{end}}</select>`))
+
+// Control renders an input, select or textarea, including a checkbox's
 // hidden fallback. Pair it with a label for ID and put any error at ID+"-error".
 func (f Field) Control() (template.HTML, error) {
 	t := controls[f.Kind]
@@ -44,7 +48,15 @@ func (f Field) Control() (template.HTML, error) {
 	}
 	var out strings.Builder
 	out.Grow(len(f.Value) + 128)
-	if err := t.Execute(&out, f); err != nil {
+	var data any = f
+	if f.options != nil {
+		t = selectControl
+		data = struct {
+			Field
+			Options []Option
+		}{f, *f.options}
+	}
+	if err := t.Execute(&out, data); err != nil {
 		return "", err
 	}
 	// #nosec G203 -- html/template rendered the entire buffer.

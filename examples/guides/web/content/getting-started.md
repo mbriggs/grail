@@ -78,11 +78,15 @@ In `web/resources.go`, find the call to `Resources` that registers the posts con
 
 ```go
 func (c *PostsController) Show(ctx context.Context, id int64) (domain.Post, error) {
+	return c.find(ctx, id)
+}
+
+func (c *PostsController) find(ctx context.Context, id int64) (domain.Post, error) {
 	return domain.Posts.Find(ctx, c.DB, id)
 }
 ```
 
-The controller receives the ID from the URL. `Find` looks up the row by its primary key. When the lookup succeeds, the page passes that `domain.Post` to the template as `data`. Try replacing the number in the URL with an unused ID. You should get a 404. Return to the saved address.
+The controller receives the ID from the URL. Show and Edit share the `find` method, which looks up the row by its primary key. When the lookup succeeds, the page passes that `domain.Post` to the template as `data`. Try replacing the number in the URL with an unused ID. You should get a 404. Return to the saved address.
 
 ## Make the post look like an article {#article}
 

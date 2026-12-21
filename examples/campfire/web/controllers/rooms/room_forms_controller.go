@@ -20,7 +20,7 @@ type RoomFormsController struct {
 	roomID int64
 }
 
-var roomPage = web.Page("rooms/form", (*RoomFormsController).Form)
+var roomPage = web.Page("rooms/form", (*RoomFormsController).editor)
 
 func (c RoomFormsController) actions() web.Actions {
 	c.Paths = helpers.RoomForms(c.Kind)
@@ -69,7 +69,7 @@ type roomForm struct {
 
 func (f roomForm) FilterPeople() bool { return !f.Direct && len(f.People) > 20 }
 
-func (c *RoomFormsController) Form(ctx context.Context) (roomForm, error) {
+func (c *RoomFormsController) editor(ctx context.Context) (roomForm, error) {
 	back, err := c.BackToRoom(ctx)
 	if err != nil {
 		return roomForm{}, err
@@ -78,7 +78,7 @@ func (c *RoomFormsController) Form(ctx context.Context) (roomForm, error) {
 	form := roomForm{
 		Back: back, Editable: id == 0, Name: "New room",
 		Open: c.Kind == chat.Open, Direct: c.Kind == chat.Direct,
-		FormTarget: c.Paths.Form(id),
+		FormTarget: c.Form(id),
 	}
 	if form.Direct && id == 0 && c.Request.Method != http.MethodPost && !c.Query.Has("list") {
 		form.Ping = true
@@ -158,7 +158,7 @@ func (c *RoomFormsController) Save(ctx context.Context) (web.Response, error) {
 }
 
 func (c *RoomFormsController) rejected(ctx context.Context, change chat.RoomChange, cause error) (web.Response, error) {
-	form, err := c.Form(ctx)
+	form, err := c.editor(ctx)
 	if err != nil {
 		return c.roomResult(nil, err)
 	}

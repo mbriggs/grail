@@ -51,5 +51,5 @@ testdb sqlite=TestSQLiteFixture
 testdb/pg pg=TestPostgresFixture
 tools/testlog model=TestVerificationContracts
 tools/verify leak
-web transport=TestServePublicListener,TestHeadRequest fault=TestFormStartup,TestProduction,TestShutdownDrainsActiveRequest,TestStalledRequestBody fuzz leak
+web transport=TestServePublicListener,TestHeadRequest,TestScaffoldActions,TestEditorChoices fault=TestFormPageAccess,TestFormStartup,TestProduction,TestShutdownDrainsActiveRequest,TestStalledRequestBody fuzz leak
 webpush transport=TestDeliveryProtocols fault=TestProviderHandshakeCancellation fuzz leak

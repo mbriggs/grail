@@ -58,17 +58,17 @@ export RESET_ORIGIN=https://shop.example.org
 export RESET_FROM="Shop <support@example.org>"
 export RESET_OUTBOX="$(mktemp -d)"
 echo "$RESET_OUTBOX"
-go run ./cmd/passwords check
+go run ./cmd/worker check
 ```
 
-Keep the printed directory path handy. You should see **Password worker configuration is valid.** The check opens the database and loads the mail templates. It sends no email. The private directory takes the place of an SMTP relay for this exercise.
+Keep the printed directory path handy. You should see **Worker configuration is valid.** The check opens the database and loads the mail templates. It sends no email. The private directory takes the place of an SMTP relay for this exercise.
 
 The server needs the key to accept the link. The worker needs the same key to create it. Leave this shell open so both processes inherit the same settings. Running the block again creates a new key and invalidates outstanding links.
 
 ## Request the email {#request}
 
 ```bash
-bin/grail server --worker ./cmd/passwords
+bin/grail server --worker ./cmd/worker
 ```
 
 Open [sign-in](http://127.0.0.1:3000/session/new) and choose **Forgot password?** Enter `seller@example.org` and choose **Send reset link**. The page gives the same answer for every address. Look for a new `.eml` file in the directory you just created.
