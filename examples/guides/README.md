@@ -66,6 +66,23 @@ in `articles` in [web/catalog.go](web/catalog.go). Link to the tested
 guide for runnable code. Posts have permanent URLs and appear in the
 sitemap. Guide navigation and search stay focused on tutorials.
 
+## Publish to GitHub Pages
+
+[The Pages workflow](../../.github/workflows/pages.yml) tests and exports
+the site on each push to `main`. In the repository's Pages settings, choose
+GitHub Actions as the source and set the custom domain to `go-grail.dev`.
+Links and search expect the site at the root of the domain.
+
+To preview the export from this directory, use a new output directory.
+The exporter refuses to overwrite an existing directory so removed pages
+cannot survive a rebuild.
+
+```sh
+out=$(mktemp -d)
+go run . -export "$out/public"
+python3 -m http.server 4000 --bind 127.0.0.1 --directory "$out/public"
+```
+
 ## Run a build
 
 Build with `go build -o guides .`. The binary embeds the content, views

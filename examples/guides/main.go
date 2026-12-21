@@ -3,6 +3,7 @@ package main
 import (
 	"cmp"
 	"context"
+	"flag"
 	"log/slog"
 	"net/http"
 	"os"
@@ -14,7 +15,10 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
+var exportDir = flag.String("export", "", "write the static site to a new directory and exit")
+
 func main() {
+	flag.Parse()
 	if err := run(); err != nil {
 		slog.Error("guides stopped", "error", err)
 		os.Exit(1)
@@ -22,6 +26,9 @@ func main() {
 }
 
 func run() error {
+	if *exportDir != "" {
+		return site.Export(*exportDir)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	handler, err := site.Routes()

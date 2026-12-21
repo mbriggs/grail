@@ -45,6 +45,30 @@ func Routes() (http.Handler, error) {
 }
 
 func build(files fs.FS, serve func(string, []byte) http.HandlerFunc) (http.Handler, error) {
+	site, err := render(files)
+	if err != nil {
+		return nil, err
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /assets/{name}", site.assets)
+	mux.Handle("GET /search.json", serve("application/json", site.search))
+	mux.Handle("GET /sitemap.xml", serve("application/xml", site.sitemap))
+	for pattern, body := range site.pages {
+		if pattern == "/" {
+			pattern = "/{$}"
+		}
+		mux.Handle("GET "+pattern, serve("text/html; charset=utf-8", body))
+	}
+	return mux, nil
+}
+
+type renderedSite struct {
+	assets          *web.Assets
+	pages           map[string][]byte
+	search, sitemap []byte
+}
+
+func render(files fs.FS) (*renderedSite, error) {
 	docs, groups, err := catalog(files)
 	if err != nil {
 		return nil, err
@@ -61,8 +85,6 @@ func build(files fs.FS, serve func(string, []byte) http.HandlerFunc) (http.Handl
 	if err != nil {
 		return nil, err
 	}
-	mux := http.NewServeMux()
-	mux.Handle("GET /assets/{name}", assets)
 	posts, err := articles(files)
 	if err != nil {
 		return nil, err
@@ -71,7 +93,7 @@ func build(files fs.FS, serve func(string, []byte) http.HandlerFunc) (http.Handl
 	if err != nil {
 		return nil, err
 	}
-	mux.Handle("GET /search.json", serve("application/json", index))
+	rendered := make(map[string][]byte)
 	pages := append([]document{
 		{link: link{"Grail", "/"}, Summary: "A Go web framework for building database-backed applications with PostgreSQL or SQLite."},
 		{link: link{"Guides", "/guides"}, Summary: "Build your first application, then follow a request from the browser to the database."},
@@ -99,19 +121,14 @@ func build(files fs.FS, serve func(string, []byte) http.HandlerFunc) (http.Handl
 		if renderErr != nil {
 			return nil, fmt.Errorf("%s: %w", page.URL, renderErr)
 		}
-		pattern := page.URL
-		if pattern == "/" {
-			pattern = "/{$}"
-		}
-		mux.Handle("GET "+pattern, serve("text/html; charset=utf-8", []byte(html)))
+		rendered[page.URL] = []byte(html)
 		sitemap.URLs = append(sitemap.URLs, origin+page.URL)
 	}
 	body, err := xml.Marshal(sitemap)
 	if err != nil {
 		return nil, err
 	}
-	mux.Handle("GET /sitemap.xml", serve("application/xml", body))
-	return mux, nil
+	return &renderedSite{assets: assets, pages: rendered, search: index, sitemap: body}, nil
 }
 
 func preview(media string, body []byte) http.HandlerFunc {
