@@ -49,12 +49,12 @@ func (f Field) Control() (template.HTML, error) {
 	var out strings.Builder
 	out.Grow(len(f.Value) + 128)
 	var data any = f
-	if f.options != nil {
+	if len(f.options) > 0 {
 		t = selectControl
 		data = struct {
 			Field
 			Options []Option
-		}{f, *f.options}
+		}{f, f.options}
 	}
 	if err := t.Execute(&out, data); err != nil {
 		return "", err

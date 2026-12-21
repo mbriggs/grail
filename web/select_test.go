@@ -65,3 +65,20 @@ func TestSelectRedisplay(t *testing.T) {
 		t.Fatal(html, err)
 	}
 }
+
+func TestSelectOwnsChoices(t *testing.T) {
+	type item struct {
+		CategoryID int64 `db:"category_id" form:"category_id" label:"Category"`
+	}
+	fields := web.RecordForm[item, item]("item")
+	choices := []web.Option{{Value: "1", Label: "Tea"}}
+	f, _ := fields(web.Paths("/items").Form(9), item{CategoryID: 1}, nil)
+	if err := f.Select(model.Field[item, int64]("category_id"), choices); err != nil {
+		t.Fatal(err)
+	}
+	choices[0] = web.Option{Value: "2", Label: "Coffee"}
+	got, err := f.Fields[0].Control()
+	if err != nil || !strings.Contains(string(got), `<option value="1" selected>Tea</option>`) {
+		t.Fatal(got, err)
+	}
+}

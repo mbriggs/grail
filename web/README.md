@@ -116,15 +116,21 @@ error. See the [shop exercise](../examples/guides/web/content/forms.md#layout).
 
 When a form needs choices or localized copy, use
 `web.FormPagesWith("products", (*ProductsController).find, productFields, (*ProductsController).editor)`.
-The editor accepts a context and a `web.Form[domain.Product]` and returns the
-page data and an error. It runs on initial display and rejected writes.
+The editor method takes `(ctx context.Context, current domain.Product, f web.Form[domain.Product])`
+and returns page data and an error. For New and rejected creates, `current`
+is the zero value. For Edit and rejected updates it is the row returned by
+`find`. Use it for read-only information such as the saved product name.
+Existing editor methods can add `_ domain.Product` before the form.
 Use the supplied form to preserve raw values, errors and versions.
 See [Stockroom](../examples/store/web/controllers/products_controller.go).
 
 For a single select, build a slice of `web.Option{Value: id, Label: name}`
 in the editor and check the error from `f.Select(domain.Items.CategoryID, choices)`.
 The standard control preserves the submitted value even if it disappears
-from the choices. Validate the choice when writing the record.
+from the choices. To show a label such as “Unavailable” for a missing
+category, read the raw value with `f.Field("category_id")` and include
+one option with that value and label before calling `Select`. Validate
+the choice when writing the record.
 See the [inventory editor](../cmd/grail/testdata/inventory_controller.go).
 
 * If `f.Valid(in.Validate())` fails, return `pages.Invalid(c, ctx, f)`.

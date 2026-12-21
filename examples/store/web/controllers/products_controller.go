@@ -67,7 +67,7 @@ func (c *ProductsController) find(ctx context.Context, id int64) (inventory.Prod
 	return inventory.Products.Find(ctx, c.DB, id)
 }
 
-func (c *ProductsController) editor(_ context.Context, f web.Form[inventory.Product]) (*productEditor, error) {
+func (c *ProductsController) editor(_ context.Context, _ inventory.Product, f web.Form[inventory.Product]) (*productEditor, error) {
 	p := &productEditor{Form: f, CanSwitchLanguage: c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead}
 	if f.ID != 0 {
 		p.Version = strconv.FormatInt(f.Version, 10)

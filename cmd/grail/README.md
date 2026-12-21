@@ -232,6 +232,22 @@ and copies the result for each call. On PostgreSQL, the role in
 [mail delivery test](../../testdb/README.md) shows how to use a
 separate role and check delivery on either engine.
 
+## Run jobs before authentication
+
+Run `bin/grail generate worker` in a generated app, then `bin/grail db:prepare`.
+The generator installs missing job migrations and creates `cmd/worker`.
+Use `generate install job` if you only need the migrations.
+
+Register your polls in `cmd/worker/queues.go`. Run `go run ./cmd/worker check`
+to validate startup without processing jobs. An empty worker reports where
+to add a poll. Start it alongside the server with
+`bin/grail server --worker ./cmd/worker`.
+
+You can generate authentication first or later. It adds password mail to
+the same worker and preserves existing registrations. If you started with
+`generate worker`, leave its generated `main.go` unchanged until then.
+The generator refuses to replace an edited entry point.
+
 ## Generate session authentication
 
 In a fresh `grail new` app on either engine, run
@@ -310,7 +326,7 @@ See the [session checks](../../docs/archive/COVERAGE-HISTORY.md#editable-session
 ### Enable password resets
 
 Install the job migrations once, as above. With no `RESET_KEY` the shop
-omits the reset routes and link. The worker always requires a key.
+omits the reset routes and link. The password mail worker always requires a key.
 A nonempty key must encode exactly 32 bytes in hex. Both processes
 reject invalid keys at startup without printing them.
 To move recovery to another URL, change `PasswordResetPath` in

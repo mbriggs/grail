@@ -87,14 +87,14 @@ func formControl(n *html.Node) bool {
 	return (n.DataAtom == atom.Input || n.DataAtom == atom.Textarea) && formInput(n)
 }
 
-// A single select defaults to its first option. The last explicit selection wins.
+// A single select defaults to its first enabled option. The last explicit selection wins.
 func selectedOption(n *html.Node) *html.Node {
 	var chosen *html.Node
 	for option := range n.Descendants() {
 		if option.DataAtom != atom.Option {
 			continue
 		}
-		if chosen == nil {
+		if chosen == nil && !disabledOption(option) {
 			chosen = option
 		}
 		for _, a := range option.Attr {
@@ -104,6 +104,15 @@ func selectedOption(n *html.Node) *html.Node {
 		}
 	}
 	return chosen
+}
+
+func disabledOption(option *html.Node) bool {
+	for _, attr := range option.Attr {
+		if attr.Key == "disabled" {
+			return true
+		}
+	}
+	return option.Parent.DataAtom == atom.Optgroup && disabledOption(option.Parent)
 }
 
 func controlValue(n *html.Node) string {

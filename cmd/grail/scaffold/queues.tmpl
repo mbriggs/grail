@@ -1,0 +1,11 @@
+package main
+
+import (
+ "github.com/mbriggs/grail/job"
+ "github.com/mbriggs/grail/record"
+)
+
+// Register application polls here. Both check and run use this worker.
+func queues(db record.DB)(job.Worker,error){
+ return job.Worker{},nil
+}

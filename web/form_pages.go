@@ -19,17 +19,18 @@ type formController[C any] interface {
 // receives a zero row on New and a loaded row on Edit. Pass nil as the
 // request when displaying initial values.
 func FormPages[C, T, I any, P formController[C]](dir string, find func(P, context.Context, int64) (T, error), form func(FormTarget, T, *http.Request) (Form[T], I)) ResourceForms[P, T, Form[T]] {
-	return FormPagesWith(dir, find, form, func(_ P, _ context.Context, f Form[T]) (Form[T], error) { return f, nil })
+	return FormPagesWith(dir, find, form, func(_ P, _ context.Context, _ T, f Form[T]) (Form[T], error) { return f, nil })
 }
 
 // FormPagesWith builds extra page data for New, Edit and rejected writes.
-// Build receives the submitted form on redisplay, after access is rechecked.
+// Build receives the current row for edits and the zero value for new records.
+// Redisplay reloads the row to check access and keeps the submitted form intact.
 // Return an error to abort rendering, for example if loading choices fails.
-func FormPagesWith[C, T, I, D any, P formController[C]](dir string, find func(P, context.Context, int64) (T, error), form func(FormTarget, T, *http.Request) (Form[T], I), build func(P, context.Context, Form[T]) (D, error)) ResourceForms[P, T, D] {
+func FormPagesWith[C, T, I, D any, P formController[C]](dir string, find func(P, context.Context, int64) (T, error), form func(FormTarget, T, *http.Request) (Form[T], I), build func(P, context.Context, T, Form[T]) (D, error)) ResourceForms[P, T, D] {
 	newPage := Page(dir+"/new", func(c P, ctx context.Context) (D, error) {
 		var zero T
 		f, _ := form(c.Form(0), zero, nil)
-		return build(c, ctx, f)
+		return build(c, ctx, zero, f)
 	})
 	edit := Page(dir+"/edit", WithID(func(c P, ctx context.Context, id int64) (D, error) {
 		row, err := find(c, ctx, id)
@@ -38,14 +39,14 @@ func FormPagesWith[C, T, I, D any, P formController[C]](dir string, find func(P,
 			return zero, err
 		}
 		f, _ := form(c.Form(id), row, nil)
-		return build(c, ctx, f)
+		return build(c, ctx, row, f)
 	}))
 	return ResourceForms[P, T, D]{New: newPage, Edit: edit, find: find, build: build}
 }
 
 // ResourceForms shares typed pages between initial display and rejected writes.
 type ResourceForms[P controller, T, D any] struct {
-	build     func(P, context.Context, Form[T]) (D, error)
+	build     func(P, context.Context, T, Form[T]) (D, error)
 	find      func(P, context.Context, int64) (T, error)
 	conflict  error
 	New, Edit PageAction[P, D]
@@ -59,13 +60,16 @@ func (pages ResourceForms[P, T, D]) Invalid(c P, ctx context.Context, f Form[T])
 
 func (pages ResourceForms[P, T, D]) redisplay(c P, ctx context.Context, f Form[T], status int) (Response, error) {
 	page := pages.New
+	var row T
 	if f.ID != 0 {
-		if _, err := pages.find(c, ctx, f.ID); err != nil {
+		var err error
+		row, err = pages.find(c, ctx, f.ID)
+		if err != nil {
 			return nil, err
 		}
 		page = pages.Edit
 	}
-	data, err := pages.build(c, ctx, f)
+	data, err := pages.build(c, ctx, row, f)
 	if err != nil {
 		return nil, err
 	}

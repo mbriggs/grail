@@ -53,10 +53,8 @@ func (c cli) authentication(ctx context.Context, dir string, args []string) erro
 
 func (c cli) publishAuthentication(ctx context.Context, r resource, dir, path string, routes []byte) error {
 	dialect := postgresDDL
-	packages := []string{"job"}
 	if r.SQLite {
 		dialect = sqliteDDL
-		packages = []string{"--sqlite", "job"}
 	}
 	up := fmt.Sprintf(`CREATE TABLE users (
     id %[1]s,
@@ -77,7 +75,6 @@ CREATE INDEX sessions_user ON sessions(user_id);`, dialect.id, dialect.reference
 		filepath.Join(r.Domain, "password_mailer/reset.html.grail"): "reset_mail.html",
 		filepath.Join(r.Domain, "password_mailer/reset.text.grail"): "reset_mail.text",
 		"cmd/mailers/main.go":                                       "mailers",
-		"cmd/worker/main.go":                                        "worker",
 		"web/controllers/password_resets_controller.go":             "password_controller",
 		"web/views/passwords/new.html.grail":                        "password_new.html",
 		"web/views/passwords/edit.html.grail":                       "password_edit.html",
@@ -87,22 +84,15 @@ CREATE INDEX sessions_user ON sessions(user_id);`, dialect.id, dialect.reference
 		"web/views/session/new.html.grail":                          "sign_in.html",
 		"web/views/session/show.html.grail":                         "account.html",
 	}
-	jobs, err := copyMigrations(dir, packages)
-	if err == nil {
-		update := scaffoldUpdate{path: path, routes: routes, tidy: func() error {
-			return c.tidyModule(ctx, c.path("."))
-		}}
-		err = c.publishResource(r, plans, dir, "create_authentication", up, "DROP TABLE sessions;\nDROP TABLE users;", update)
-	}
-	if err != nil {
-		// Copy returns only files created by this invocation, even on failure.
-		for _, file := range jobs {
-			err = errors.Join(err, os.Remove(file))
-		}
+	update := scaffoldUpdate{path: path, routes: routes, tidy: func() error { return c.tidyModule(ctx, c.path(".")) }}
+	if err := c.passwordWorker(r, plans, &update); err != nil {
 		return err
 	}
-	for _, file := range jobs {
-		fmt.Println(file)
+	err := withJobMigrations(dir, r.SQLite, func() error {
+		return c.publishResource(r, plans, dir, "create_authentication", up, "DROP TABLE sessions;\nDROP TABLE users;", update)
+	})
+	if err != nil {
+		return err
 	}
 	fmt.Println("Sign-in is now required on existing and new controllers embedding ApplicationController. Use controller Filters to exempt public actions. Direct HTTP handlers keep their own policy.")
 	fmt.Println("Run bin/grail db:prepare, then go run ./cmd/create-user seller@example.org and bin/grail server.")
