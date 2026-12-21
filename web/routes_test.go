@@ -344,7 +344,7 @@ func TestOrderedRoutes(t *testing.T) {
 	second.HandleFunc("GET /drafts/{id}", handle)
 	second.HandleFunc("PROPFIND /drafts/{id}", handle)
 	third.HandleFunc("DELETE /drafts/edit", handle)
-	app := web.OrderedRoutes(web.NewRoutes(first), web.NewRoutes(second), web.NewRoutes(third))
+	app := web.NewRoutes(first).Handler(web.NewRoutes(second), web.NewRoutes(third))
 	for _, tc := range []struct {
 		method, path           string
 		match, allow, location string
@@ -380,19 +380,16 @@ func TestRouteGroupProtection(t *testing.T) {
 	api.HandleFunc("POST /{merchant}/sync", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(201) })
 	api.HandleFunc("DELETE /{merchant}/sync", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(202) })
 	shop.HandleFunc("OPTIONS /products/preview", func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
-	protect := func(next http.Handler) http.Handler {
-		return web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Browser", "yes")
-			next.ServeHTTP(w, r)
-		}))
+	app, err := (web.App{}).Routes(web.NewRoutes(api), web.NewRoutes(http.NewServeMux()), web.NewRoutes(shop))
+	if err != nil {
+		t.Fatal(err)
 	}
-	app := web.BrowserRoutes(protect, web.NewRoutes(api), web.NewRoutes(http.NewServeMux()), web.NewRoutes(shop))
 	c := webtest.New(t, app, "https://shop.example")
 	c.Post("/products/sync", nil, 403)
-	if w := c.Post("/orders/sync", nil, 201); w.Header().Get("Browser") != "" {
+	if w := c.Post("/orders/sync", nil, 201); w.Header().Get("Cache-Control") != "" {
 		t.Fatal("API entered browser middleware")
 	}
-	if w := c.Do(httptest.NewRequestWithContext(t.Context(), "OPTIONS", "/products/preview", nil), 204); w.Header().Get("Browser") != "yes" {
+	if w := c.Do(httptest.NewRequestWithContext(t.Context(), "OPTIONS", "/products/preview", nil), 204); w.Header().Get("X-Frame-Options") != "DENY" {
 		t.Fatal("explicit OPTIONS skipped browser middleware")
 	}
 	if w := c.Do(httptest.NewRequestWithContext(t.Context(), "OPTIONS", "/products/sync", nil), 405); w.Header().Get("Allow") != "DELETE, GET, HEAD, POST" {
@@ -419,7 +416,7 @@ func TestPrefixedMember(t *testing.T) {
 			rooms.PrefixedMember("GET", bad, show)
 		})
 	}
-	app := web.OrderedRoutes(rooms.PrefixedMember("GET", "@{message}", show), rooms.PrefixedMember("PATCH", "@{message}", show))
+	app := web.NewRoutes(http.NewServeMux()).Handler(rooms.PrefixedMember("GET", "@{message}", show), rooms.PrefixedMember("PATCH", "@{message}", show))
 	for _, tc := range []struct {
 		method, suffix string
 		message, allow string

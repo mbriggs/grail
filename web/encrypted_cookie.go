@@ -74,7 +74,7 @@ func (c *EncryptedCookie[T]) Get(r *http.Request) (T, error) {
 // Reissue with Set and the application's intended deadline when appropriate.
 func (c *EncryptedCookie[T]) GetWithRotation(r *http.Request) (T, bool, error) {
 	var zero T
-	cookie, err := r.Cookie(HostCookieName(r, c.name))
+	cookie, err := r.Cookie(hostCookieName(r, c.name))
 	if err != nil || len(cookie.Value) > 4096 {
 		return zero, false, http.ErrNoCookie
 	}
@@ -99,7 +99,7 @@ func (c *EncryptedCookie[T]) Delete(w HeaderWriter, r *http.Request) {
 // Take expires a presented cookie in the response. As with any client-side
 // flash, another request can replay the value until its authenticated deadline.
 func (c *EncryptedCookie[T]) Take(w HeaderWriter, r *http.Request) (T, error) {
-	if _, err := r.Cookie(HostCookieName(r, c.name)); err == nil {
+	if _, err := r.Cookie(hostCookieName(r, c.name)); err == nil {
 		c.Delete(w, r)
 	}
 	return c.Get(r)

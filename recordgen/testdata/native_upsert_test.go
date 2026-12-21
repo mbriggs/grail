@@ -13,15 +13,17 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func testProductDiff(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	p := Products
 	at := time.Date(2025, 11, 2, 1, 30, 0, 0, time.FixedZone("EST", -5*3600))
 	// Use an explicit key so this transaction cannot advance the sequence
@@ -126,11 +128,12 @@ func testNativeUpserts(t *testing.T, conn *pgx.Conn) {
 		{"jsonb", p.Data.Set(a), p.Data.Set(b), p.Data.Set(json.RawMessage("[2]"))},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tx, err := conn.Begin(ctx)
+			raw, err := conn.Begin(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
-			defer tx.Rollback(ctx)
+			defer raw.Rollback(ctx)
+			tx := pg.Wrap(raw)
 			for i, field := range []record.Assignment[Product]{tc.initial, tc.same, tc.changed} {
 				rows, err := Products.UpsertAll(ctx, tx, []record.Row[Product]{{p.ID.Set(5000), field}}, record.UpsertOptions[Product]{})
 				if err != nil {
@@ -163,11 +166,12 @@ func testNativeUpserts(t *testing.T, conn *pgx.Conn) {
 
 func testCitext(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	// RegisterTypes ran before the extension schema was visible. Make its
 	// operators visible for native case-insensitive comparisons.
 	if _, err := tx.Exec(ctx, `SET LOCAL search_path = "NativeText", public`); err != nil {
@@ -198,7 +202,7 @@ func testCitext(t *testing.T, conn *pgx.Conn) {
 	if err != nil || edited.Aliases[0] != "AdA" || edited.LockVersion != Int4Active {
 		t.Fatal(edited, err)
 	}
-	if _, err := p.Update(ctx, tx, found.ID, p.Address.Set("invalid")); !record.Constraint(err, record.CheckViolation, "email_format") {
+	if _, err := p.Update(ctx, tx, found.ID, p.Address.Set("invalid")); !pg.Constraint(err, pg.CheckViolation, "email_format") {
 		t.Fatal("domain check missing", err)
 	}
 }
@@ -206,11 +210,12 @@ func testCitext(t *testing.T, conn *pgx.Conn) {
 // Mirrors Active Record's PostgreSQL xml_test.rb on a generated model.
 func testXML(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	p := Products
 	row, err := p.Create(ctx, tx, p.ID.Set(8001), p.Markup.Null())
 	if err != nil || row.Markup != nil {
@@ -241,11 +246,12 @@ func testXML(t *testing.T, conn *pgx.Conn) {
 // omitted column. Clearing an optional default must send SQL NULL.
 func testEnumDefaults(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	p := Products
 	draft := p.New()
 	stored, err := p.Create(ctx, tx, p.ID.Set(8011))
@@ -275,11 +281,12 @@ func testEnumDefaults(t *testing.T, conn *pgx.Conn) {
 
 func testDecimalDefaults(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	p := Products
 	draft := p.New()
 	stored, err := p.Create(ctx, tx, p.ID.Set(8013))
@@ -319,11 +326,12 @@ func testDecimalDefaults(t *testing.T, conn *pgx.Conn) {
 
 func testArrayDefaults(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	p := Products
 	draft := p.New()
 	stored, err := p.Create(ctx, tx, p.ID.Set(8015))
@@ -381,11 +389,12 @@ func testArrayDefaults(t *testing.T, conn *pgx.Conn) {
 
 func testJSONDefaults(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	p := Products
 	draft := p.New()
 	stored, err := p.Create(ctx, tx, p.ID.Set(8017))
@@ -417,7 +426,7 @@ func testJSONDefaults(t *testing.T, conn *pgx.Conn) {
 		t.Fatal(err)
 	}
 	var cleared, kept, forced bool
-	err = tx.QueryRow(ctx, `SELECT s.permissions IS NULL, s.optional = 'null'::jsonb, e.optional IS NULL
+	err = raw.QueryRow(ctx, `SELECT s.permissions IS NULL, s.optional = 'null'::jsonb, e.optional IS NULL
  FROM records.products s, records.products e WHERE s.id=$1 AND e.id=$2`, saved.ID, explicit.ID).Scan(&cleared, &kept, &forced)
 	if err != nil || !cleared || !kept || !forced {
 		t.Fatal(cleared, kept, forced, err)
@@ -427,11 +436,12 @@ func testJSONDefaults(t *testing.T, conn *pgx.Conn) {
 func testFloatDefaults(t *testing.T, conn *pgx.Conn) {
 	p := Products
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	draft := p.New()
 	stored, err := p.Create(ctx, tx, p.ID.Set(8020))
 	if err != nil {
@@ -453,11 +463,12 @@ func testFloatDefaults(t *testing.T, conn *pgx.Conn) {
 
 func testUUIDDefaults(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	draft := Tokens.New()
 	first, err := Tokens.Save(ctx, tx, draft)
 	if err != nil {
@@ -487,7 +498,7 @@ func testUUIDDefaults(t *testing.T, conn *pgx.Conn) {
 
 // Compare New with the server's own DEFAULT values, including both
 // occurrences of the same local hour and precision ties around 2000.
-func checkCalendarArrays(t *testing.T, tx pgx.Tx, stored Product) {
+func checkCalendarArrays(t *testing.T, tx record.DB, stored Product) {
 	t.Helper()
 	draft := Products.New()
 	if stored.Days == nil || stored.Starts == nil || stored.Moments == nil ||
@@ -525,7 +536,7 @@ func checkCalendarArrays(t *testing.T, tx pgx.Tx, stored Product) {
 
 // Let pgx encode the proposed values directly, then check that Save
 // reaches the same result and Diff reports each actual storage change.
-func checkTimestampChanges(t *testing.T, tx pgx.Tx) {
+func checkTimestampChanges(t *testing.T, tx record.DB) {
 	t.Helper()
 	ctx := t.Context()
 	p := Products
@@ -564,11 +575,12 @@ func checkTimestampChanges(t *testing.T, tx pgx.Tx) {
 // Active Record's PostgreSQL hstore_test.rb through a generated table.
 func testHstore(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	if _, err = tx.Exec(ctx, `SET LOCAL search_path = "NativeText", public`); err != nil {
 		t.Fatal(err)
 	}
@@ -622,11 +634,12 @@ func testHstore(t *testing.T, conn *pgx.Conn) {
 // PostgreSQL also retains host bits in inet and expands EUI-48 to EUI-64.
 func testNetworks(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	p := Workstations
 	draft := p.New()
 	if draft.Host == nil || draft.Host.String() != "192.168.1.1/32" || draft.Network == nil || draft.Network.String() != "192.168.1.0/24" ||
@@ -677,7 +690,7 @@ func testNetworks(t *testing.T, conn *pgx.Conn) {
 	if _, err := p.Save(ctx, tx, p.New()); err != nil {
 		t.Fatal(err)
 	}
-	opts := record.BatchOptions[Workstation]{Size: 1, Order: []record.Order[Workstation]{p.Peer.Asc(), p.ID.Asc()}}
+	opts := record.BatchOptions[Workstation]{Size: 1, Order: []arel.Order[*Workstation]{p.Peer.Asc(), p.ID.Asc()}}
 	var seen []byte
 	err = p.FindEach(ctx, tx, opts, func(r *Workstation) error {
 		seen = append(seen, r.Peer[7])
@@ -693,11 +706,12 @@ func testNetworks(t *testing.T, conn *pgx.Conn) {
 // to the client. The database owns path syntax and matching rules.
 func testLtree(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	p := Topics
 	root := p.New()
 	if root.Path != "Top" || !slices.Equal(root.Aliases, []string{"Top.One", "Top.Two"}) {
@@ -740,11 +754,12 @@ func testLtree(t *testing.T, conn *pgx.Conn) {
 // extension membership. Refuse it before installing any codecs.
 func testExtensionDrift(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	if _, err = tx.Exec(ctx, `ALTER EXTENSION ltree DROP TYPE "Paths".ltree`); err != nil {
 		t.Fatal(err)
 	}
@@ -762,11 +777,12 @@ func testExtensionDrift(t *testing.T, conn *pgx.Conn) {
 // four-bit value. PostgreSQL distinguishes zero bits from NULL.
 func testBits(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	p := Switches
 	draft := p.New()
 	row, err := p.Create(ctx, tx)
@@ -797,7 +813,7 @@ func testBits(t *testing.T, conn *pgx.Conn) {
 	if _, err = p.Save(ctx, tx, p.New()); err != nil {
 		t.Fatal(err)
 	}
-	opts := record.BatchOptions[Switch]{Size: 1, Order: []record.Order[Switch]{p.Flags.Asc(), p.ID.Asc()}}
+	opts := record.BatchOptions[Switch]{Size: 1, Order: []arel.Order[*Switch]{p.Flags.Asc(), p.ID.Asc()}}
 	var seen []byte
 	err = p.FindEach(ctx, tx, opts, func(r *Switch) error {
 		seen = append(seen, r.Flags.Bytes[0])
@@ -813,11 +829,12 @@ func testBits(t *testing.T, conn *pgx.Conn) {
 // explicit cast's precision, then at the column's precision.
 func testClockDefaults(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	p := Shifts
 	draft := p.New()
 	row, err := p.Create(ctx, tx)
@@ -858,11 +875,12 @@ func testClockDefaults(t *testing.T, conn *pgx.Conn) {
 // and an array of terms. Check the native representation against INSERT.
 func testIntervalDefaults(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	p := Subscriptions
 	draft := p.New()
 	row, err := p.Create(ctx, tx)
@@ -897,11 +915,12 @@ func testIntervalDefaults(t *testing.T, conn *pgx.Conn) {
 // time.Duration cannot represent a calendar month.
 func testIntervalCalculations(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
-	tx, err := conn.Begin(ctx)
+	raw, err := conn.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer tx.Rollback(ctx)
+	defer raw.Rollback(ctx)
+	tx := pg.Wrap(raw)
 	p := Subscriptions
 	if _, err := p.Create(ctx, tx, p.DefaultTerm.Null()); err != nil {
 		t.Fatal(err)
@@ -924,8 +943,8 @@ func testIntervalCalculations(t *testing.T, conn *pgx.Conn) {
 	}
 	check(tx, p.Distinct(), 76, 38)
 	check(tx, p.Where(p.DefaultTerm.IsNull()), 0, 0)
-	check(nil, p.None(), 0, 0)
-	check(nil, p.Limit(0), 0, 0)
+	check(tx, p.None(), 0, 0)
+	check(tx, p.Limit(0), 0, 0)
 	check(tx, p.Offset(1), 0, 0)
 	sum, err := record.Pick(ctx, tx, arel.Sum(p, p.DefaultTerm))
 	if err != nil || sum != (pgtype.Interval{Months: 80, Valid: true}) {
@@ -947,11 +966,11 @@ func testIntervalCalculations(t *testing.T, conn *pgx.Conn) {
 func testComputedVectorRevision(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
 	p := Titles
-	row, err := p.Create(ctx, conn, p.Tenant.Set(42), p.Title.Set("Campfire"), p.State.Set("draft"), p.Note.Set("vector"))
+	row, err := p.Create(ctx, pg.Wrap(conn), p.Tenant.Set(42), p.Title.Set("Campfire"), p.State.Set("draft"), p.Note.Set("vector"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	before, err := p.Find(ctx, conn, row.ID)
+	before, err := p.Find(ctx, pg.Wrap(conn), row.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -968,7 +987,7 @@ func testComputedVectorRevision(t *testing.T, conn *pgx.Conn) {
 	check(before, "campfire")
 	edit := before
 	edit.Title = "Grail"
-	after, err := p.Save(ctx, conn, edit)
+	after, err := p.Save(ctx, pg.Wrap(conn), edit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1000,18 +1019,18 @@ func TestWritableVectorRevision(t *testing.T) {
 func testComputedKey(t *testing.T, conn *pgx.Conn) {
 	ctx := t.Context()
 	p := Slugs
-	row, err := p.Create(ctx, conn, p.Code.Set("a1"))
+	row, err := p.Create(ctx, pg.Wrap(conn), p.Code.Set("a1"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	row.Digest[0] = 0
 	row.Code = "b2"
-	saved, err := p.Save(ctx, conn, row)
+	saved, err := p.Save(ctx, pg.Wrap(conn), row)
 	if err != nil || !slices.Equal(saved.Digest, []byte{0xb2}) {
 		t.Fatal(saved, err)
 	}
 	saved.Digest[0] = 0
-	fresh, err := p.Save(ctx, conn, saved)
+	fresh, err := p.Save(ctx, pg.Wrap(conn), saved)
 	if err != nil || !slices.Equal(fresh.Digest, []byte{0xb2}) {
 		t.Fatal(fresh, err)
 	}

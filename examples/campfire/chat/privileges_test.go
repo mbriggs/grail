@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
 
@@ -54,6 +55,7 @@ func TestRemoveUnrenderableMessage(t *testing.T) {
 func TestMessagePrivileges(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
 	render := func(Post) ([]byte, error) { return []byte("post"), nil }
 	if _, err := (Draft{Body: "original"}).Publish(ctx, db, 1, 2, render); err != nil {
 		t.Fatal(err)
@@ -72,7 +74,7 @@ func TestMessagePrivileges(t *testing.T) {
 	denied := func(v accounts.Viewer) {
 		t.Helper()
 		ref := MessageRef{Room: 1, ID: 1, Viewer: v}
-		if allowed, err := ref.CanEdit(ctx, db); err != nil || allowed {
+		if allowed, err := ref.CanEdit(ctx, records); err != nil || allowed {
 			t.Error("preflight", allowed, err)
 		}
 		detail, err := ref.Find(ctx, db)
@@ -93,7 +95,7 @@ func TestMessagePrivileges(t *testing.T) {
 	}
 	admin := role("administrator")
 	ref := MessageRef{Room: 1, ID: 1, Viewer: admin}
-	if allowed, err := ref.CanEdit(ctx, db); err != nil || !allowed {
+	if allowed, err := ref.CanEdit(ctx, records); err != nil || !allowed {
 		t.Fatal("admin edit", allowed, err)
 	}
 	// A plain editor needs only the authorized lookup inside its snapshot.

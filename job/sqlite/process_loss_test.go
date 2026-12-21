@@ -9,6 +9,8 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 type labelHandler = func(context.Context, int64, int) error
@@ -17,10 +19,10 @@ type labelHandler = func(context.Context, int64, int) error
 type printer struct {
 	run                        func(context.Context, job.Process) error
 	poll                       func(context.Context, labelHandler) (bool, error)
-	processes                  func() ([]job.ProcessStatus, error)
+	processes                  func() ([]jobadmin.ProcessStatus, error)
 	prune                      func() (int64, error)
 	expireProcess, expireClaim func() error
-	stats                      func() (job.Stats, error)
+	stats                      func() (jobadmin.Stats, error)
 }
 
 func newPrinter(t *testing.T, engine string) (context.Context, printer) {
@@ -33,7 +35,7 @@ func newPrinter(t *testing.T, engine string) (context.Context, printer) {
 		db, other := openQueue(t)
 		const q Queue[int] = "labels"
 		for i := 1; i <= 3; i++ {
-			mustOK(t, q.SubmitWith(ctx, db, i, opts))
+			mustOK(t, q.SubmitWith(ctx, sqlite.Wrap(db), i, opts))
 		}
 		mustOK(t, other.PingContext(ctx))
 		return ctx, printer{
@@ -45,8 +47,8 @@ func newPrinter(t *testing.T, engine string) (context.Context, printer) {
 				}
 				return poll(ctx)
 			},
-			processes: func() ([]job.ProcessStatus, error) { return job.SQLiteProcesses(ctx, other) },
-			prune:     func() (int64, error) { return job.PruneSQLiteProcesses(ctx, other, 1) },
+			processes: func() ([]jobadmin.ProcessStatus, error) { return jobadmin.SQLiteProcesses(ctx, other) },
+			prune:     func() (int64, error) { return jobadmin.SQLitePruneProcesses(ctx, other, 1) },
 			expireProcess: func() error {
 				_, err := other.ExecContext(ctx, "UPDATE grail_jobs_processes SET expires_at=0")
 				return err
@@ -55,7 +57,7 @@ func newPrinter(t *testing.T, engine string) (context.Context, printer) {
 				_, err := other.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE token IS NOT NULL")
 				return err
 			},
-			stats: func() (job.Stats, error) { return q.Stats(ctx, other) },
+			stats: func() (jobadmin.Stats, error) { return q.Stats(ctx, other) },
 		}
 	}
 	return postgresPrinter(t, ctx, s, opts)
@@ -67,7 +69,7 @@ func TestPruneDuringClaim(t *testing.T) {
 			t.Run(mode, func(t *testing.T) {
 				t.Parallel()
 				ctx, p := newPrinter(t, engine)
-				checkStats := func(want job.Stats) {
+				checkStats := func(want jobadmin.Stats) {
 					t.Helper()
 					got, err := p.stats()
 					mustOK(t, err)
@@ -128,7 +130,7 @@ func TestPruneDuringClaim(t *testing.T) {
 				case <-ctx.Done():
 					t.Fatal(ctx.Err())
 				}
-				checkStats(job.Stats{Claimed: 1, Blocked: 2})
+				checkStats(jobadmin.Stats{Claimed: 1, Blocked: 2})
 				mustOK(t, p.expireProcess())
 				rows, err := p.processes()
 				if err != nil || len(rows) != 1 || !rows[0].Expired || rows[0].Name != "printer" {
@@ -140,7 +142,7 @@ func TestPruneDuringClaim(t *testing.T) {
 				if rows, err := p.processes(); err != nil || len(rows) != 0 {
 					t.Fatal(rows, err)
 				}
-				checkStats(job.Stats{Claimed: 1, Blocked: 2})
+				checkStats(jobadmin.Stats{Claimed: 1, Blocked: 2})
 				if worked, err := p.poll(ctx, func(context.Context, int64, int) error { return errors.New("early admission") }); worked || err != nil {
 					t.Fatal(worked, err)
 				}
@@ -159,12 +161,12 @@ func TestPruneDuringClaim(t *testing.T) {
 				next := 2
 				if mode == "transferred" {
 					mustOK(t, p.expireClaim())
-					checkStats(job.Stats{Expired: 1, Blocked: 2})
+					checkStats(jobadmin.Stats{Expired: 1, Blocked: 2})
 					// The first waiter takes the slot. On its completion the
 					// displaced owner competes by its original ID.
 					consume(2)
 					next = 1
-					checkStats(job.Stats{Ready: 1, Blocked: 1})
+					checkStats(jobadmin.Stats{Ready: 1, Blocked: 1})
 				}
 				close(release)
 				select {
@@ -176,11 +178,11 @@ func TestPruneDuringClaim(t *testing.T) {
 				if mode == "transferred" && !errors.Is(result, job.ErrClaimLost) || mode == "live" && result != nil {
 					t.Fatal("late acknowledgement", result)
 				}
-				checkStats(job.Stats{Ready: 1, Blocked: 1})
+				checkStats(jobadmin.Stats{Ready: 1, Blocked: 1})
 				consume(next)
-				checkStats(job.Stats{Ready: 1})
+				checkStats(jobadmin.Stats{Ready: 1})
 				consume(3)
-				checkStats(job.Stats{})
+				checkStats(jobadmin.Stats{})
 			})
 		}
 	}

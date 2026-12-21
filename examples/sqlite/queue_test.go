@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"encoding/json"
 	"encoding/json/jsontext"
 	"errors"
@@ -19,23 +20,28 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/errtree"
-	"github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
 	queues "github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
+	modern "modernc.org/sqlite"
 )
 
 func TestStockJobCrash(t *testing.T) {
 	ctx := t.Context()
 	if path := os.Getenv("GRAIL_TEST_CRASH_SHOP"); path != "" {
+		crash := func() { os.Exit(23) }
+		point := os.Getenv("GRAIL_TEST_CRASH_POINT")
+		if point == "before commit" {
+			// Register only in this child, before opening the worker connection.
+			modern.MustRegisterScalarFunction("crash_after_ack", 0, func(*modern.FunctionContext, []driver.Value) (driver.Value, error) { crash(); return nil, nil })
+		}
 		db, err := Open(ctx, path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		crash := func() { os.Exit(23) }
-		point := os.Getenv("GRAIL_TEST_CRASH_POINT")
 		switch point {
 		case "claimed":
 			poll, registerErr := Labels.Handle(func(context.Context, int64, StockChange) error { crash(); return nil }).Poll(db)
@@ -44,30 +50,18 @@ func TestStockJobCrash(t *testing.T) {
 			}
 			worker := job.Worker{Queues: []job.Poll{poll}}
 			err = (job.Supervisor{}).RunSQLite(ctx, db, worker.Process("printer"))
-		case "before commit":
-			claim, takeErr := sqlitejob.Take(ctx, db, string(Labels))
-			if takeErr != nil {
-				t.Fatal(takeErr)
-			}
-			var change StockChange
-			if decodeErr := json.Unmarshal(claim.Payload, &change); decodeErr != nil {
-				t.Fatal(decodeErr)
-			}
-			_, runErr := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
-				if writeLabelErr := writeLabel(ctx, tx, claim, change.Revision); writeLabelErr != nil {
-					return struct{}{}, writeLabelErr
-				}
-				crash()
-				return struct{}{}, nil
-			})
-			t.Fatalf("manual worker did not exit: %v", runErr)
-		case "during handler", "after commit":
+		case "during handler", "before commit", "after commit":
 			poll, registerErr := Labels.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, change StockChange) error {
 				if _, execErr := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", change.Revision); execErr != nil {
 					return execErr
 				}
 				if point == "during handler" {
 					crash()
+				}
+				if point == "before commit" {
+					// The worker must execute its own fenced delete before we crash.
+					_, triggerErr := tx.ExecContext(ctx, `CREATE TEMP TRIGGER crash_after_ack AFTER DELETE ON grail_jobs_pending BEGIN SELECT crash_after_ack(); END`)
+					return triggerErr
 				}
 				return sqlite.AfterCommit(tx, crash)
 			}).Poll(db)
@@ -89,7 +83,7 @@ func TestStockJobCrash(t *testing.T) {
 	if _, execErr := db.ExecContext(ctx, "CREATE TABLE printed(revision INTEGER NOT NULL)"); execErr != nil {
 		t.Fatal(execErr)
 	}
-	if submitErr := Labels.Submit(ctx, db, StockChange{1, 5, 2}); submitErr != nil {
+	if submitErr := Labels.Submit(ctx, sqlite.Wrap(db), StockChange{1, 5, 2}); submitErr != nil {
 		t.Fatal(submitErr)
 	}
 
@@ -97,19 +91,17 @@ func TestStockJobCrash(t *testing.T) {
 	for i, point := range []string{"claimed", "during handler", "before commit"} {
 		crashStockWorker(t, path, point)
 		if point == "claimed" {
-			rows, sqLiteProcessesErr := job.SQLiteProcesses(ctx, db)
+			rows, sqLiteProcessesErr := jobadmin.SQLiteProcesses(ctx, db)
 			if sqLiteProcessesErr != nil || len(rows) != 1 || rows[0].Name != "printer" || rows[0].PID == os.Getpid() {
 				t.Fatal(rows, sqLiteProcessesErr)
 			}
 			if _, opErr := db.ExecContext(ctx, "UPDATE grail_jobs_processes SET expires_at=0"); opErr != nil {
 				t.Fatal(opErr)
 			}
-			if n, pruneSQLiteProcessesErr := job.PruneSQLiteProcesses(ctx, db, 1); n != 1 || pruneSQLiteProcessesErr != nil {
+			if n, pruneSQLiteProcessesErr := jobadmin.SQLitePruneProcesses(ctx, db, 1); n != 1 || pruneSQLiteProcessesErr != nil {
 				t.Fatal(n, pruneSQLiteProcessesErr)
 			}
-			if _, opErr := sqlitejob.Take(ctx, db, string(Labels)); !errors.Is(opErr, sql.ErrNoRows) {
-				t.Fatal("prune released live job", opErr)
-			}
+			requireIdle(t, db, string(Labels))
 		}
 		err = db.QueryRowContext(ctx, `SELECT attempts, (SELECT count(*) FROM printed)
         FROM grail_jobs_pending WHERE token IS NOT NULL`).Scan(&attempts, &printed)
@@ -142,11 +134,15 @@ func crashStockWorker(t *testing.T, path, point string) {
 	}
 }
 
-func writeLabel(ctx context.Context, tx *sqlite.Tx, c sqlitejob.Claim, revision int64) error {
-	if _, err := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", revision); err != nil {
-		return err
+func requireIdle(t *testing.T, db *sql.DB, queue string) {
+	t.Helper()
+	poll, err := queues.Queue[StockChange](queue).Handle(func(context.Context, int64, StockChange) error { return errors.New("unexpected delivery") }).Poll(db)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return c.Finish(ctx, tx)
+	if worked, err := poll(t.Context()); worked || err != nil {
+		t.Fatal(queue, worked, err)
+	}
 }
 
 func TestStockJobs(t *testing.T) {
@@ -163,12 +159,12 @@ func TestStockJobs(t *testing.T) {
 		return db
 	}
 	db := open()
-	workers := []*sql.DB{open(), open(), open(), open()}
+	other := open()
 	if _, err := db.ExecContext(ctx, `
  CREATE TABLE printed(revision INTEGER NOT NULL);`); err != nil {
 		t.Fatal(err)
 	}
-	item, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, db)
+	item, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +177,7 @@ func TestStockJobs(t *testing.T) {
 				return struct{}{}, updateErr
 			}
 			var visible int
-			if scanErr := workers[0].QueryRowContext(ctx, "SELECT count(*) FROM grail_jobs_pending").Scan(&visible); scanErr != nil || visible != 0 {
+			if scanErr := other.QueryRowContext(ctx, "SELECT count(*) FROM grail_jobs_pending").Scan(&visible); scanErr != nil || visible != 0 {
 				t.Fatal(visible, scanErr)
 			}
 			return struct{}{}, outcome
@@ -191,31 +187,26 @@ func TestStockJobs(t *testing.T) {
 	if submitErr := submit(abort); !errors.Is(submitErr, abort) {
 		t.Fatal(submitErr)
 	}
-	current, err := inventory.Products.Find(ctx, db, item.ID)
+	current, err := inventory.Products.Find(ctx, sqlite.Wrap(db), item.ID)
 	if err != nil || current.InventoryCount != 3 || current.LockVersion != item.LockVersion {
 		t.Fatal(current, err)
 	}
-	idle := func(queue string) {
-		t.Helper()
-		if c, takeErr := sqlitejob.Take(ctx, db, queue); !errors.Is(takeErr, sql.ErrNoRows) {
-			t.Fatal(c, takeErr)
-		}
-	}
+	idle := func(queue string) { t.Helper(); requireIdle(t, db, queue) }
 	idle(string(Labels))
 	if submitErr := submit(nil); submitErr != nil {
 		t.Fatal(submitErr)
 	}
 	idle(string(Labels))
 	var pending, dueMillis int64
-	err = workers[0].QueryRowContext(ctx, "SELECT count(*), min(available_at) FROM grail_jobs_pending").Scan(&pending, &dueMillis)
+	err = other.QueryRowContext(ctx, "SELECT count(*), min(available_at) FROM grail_jobs_pending").Scan(&pending, &dueMillis)
 	if err != nil || pending != 1 || dueMillis != due.UnixMilli()+1 {
 		t.Fatal(pending, dueMillis, err)
 	}
 	// Advance eligibility, then expire successive leases without wall-clock waits.
 	expire := func() {
 		t.Helper()
-		if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
-			t.Fatal(err)
+		if _, expireErr := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0"); expireErr != nil {
+			t.Fatal(expireErr)
 		}
 	}
 	expire()
@@ -223,77 +214,24 @@ func TestStockJobs(t *testing.T) {
 	crashStockWorker(t, path, "claimed")
 	idle(string(Labels))
 	expire()
-	stale := raceForStockJob(t, workers)
-	var change StockChange
-	if err := json.Unmarshal(stale.Payload, &change); err != nil || change != (StockChange{item.ID, 5, item.LockVersion + 1}) || stale.Attempt != 2 {
-		t.Fatal(change, stale.Attempt, err)
-	}
-	// Rollback must restore the fenced claim along with the application data.
-	printLabel := func(c sqlitejob.Claim, outcome error) error {
-		_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) {
-			if err := writeLabel(ctx, tx, c, change.Revision); err != nil {
-				return struct{}{}, err
-			}
-			return struct{}{}, outcome
-		})
-		return err
-	}
-	if err := printLabel(stale, abort); !errors.Is(err, abort) {
+	poll, err := Labels.HandleTx(func(ctx context.Context, tx *sqlite.Tx, _ int64, change StockChange) error {
+		if change != (StockChange{item.ID, 5, item.LockVersion + 1}) {
+			return fmt.Errorf("unexpected stock change: %v", change)
+		}
+		_, insertErr := tx.ExecContext(ctx, "INSERT INTO printed VALUES(?)", change.Revision)
+		return insertErr
+	}).Poll(other)
+	if err != nil {
 		t.Fatal(err)
 	}
-	expire()
-	if err := printLabel(stale, nil); !errors.Is(err, sqlitejob.ErrLost) {
-		t.Fatalf("expired worker finished before replacement: %v", err)
-	}
-	replacement := raceForStockJob(t, workers)
-	if replacement.ID != stale.ID || replacement.Attempt != 3 || !bytes.Equal(replacement.Payload, stale.Payload) {
-		t.Fatal(replacement)
-	}
-	if err := printLabel(stale, nil); !errors.Is(err, sqlitejob.ErrLost) {
-		t.Fatalf("stale worker finished after replacement: %v", err)
-	}
-	if err := printLabel(replacement, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := printLabel(replacement, nil); !errors.Is(err, sqlitejob.ErrLost) {
-		t.Fatalf("repeated completion: %v", err)
+	if worked, err := poll(ctx); !worked || err != nil {
+		t.Fatal(worked, err)
 	}
 	idle(string(Labels))
 	var labels int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM printed").Scan(&labels); err != nil || labels != 1 {
 		t.Fatal(labels, err)
 	}
-}
-
-func raceForStockJob(t *testing.T, workers []*sql.DB) sqlitejob.Claim {
-	t.Helper()
-	type result struct {
-		err   error
-		claim sqlitejob.Claim
-	}
-	start := make(chan struct{})
-	results := make(chan result, len(workers))
-	for _, db := range workers {
-		go func() {
-			<-start
-			c, err := sqlitejob.Take(t.Context(), db, string(Labels))
-			results <- result{claim: c, err: err}
-		}()
-	}
-	close(start)
-	var winners []sqlitejob.Claim
-	for range workers {
-		r := <-results
-		if r.err == nil {
-			winners = append(winners, r.claim)
-		} else if !errors.Is(r.err, sql.ErrNoRows) {
-			t.Error(r.err)
-		}
-	}
-	if len(winners) != 1 {
-		t.Fatalf("got %d claims", len(winners))
-	}
-	return winners[0]
 }
 
 func TestLabelWorkerShutdown(t *testing.T) {
@@ -309,7 +247,7 @@ func TestLabelWorkerShutdown(t *testing.T) {
 			defer testcases.Close(t, db)
 
 			change := StockChange{ProductID: 7, Count: 9, Revision: 2}
-			if err := Labels.Submit(ctx, db, change); err != nil {
+			if err := Labels.Submit(ctx, sqlite.Wrap(db), change); err != nil {
 				t.Fatal(err)
 			}
 			// Interrupt the last allowed attempt. Only a clean release
@@ -389,7 +327,7 @@ func TestLabelWorkerFailures(t *testing.T) {
 	if scanErr := db.QueryRowContext(ctx, "INSERT INTO grail_jobs_pending(queue,payload) VALUES(?,?) RETURNING id", string(Labels), []byte(`{"product_id":`)).Scan(&invalidID); scanErr != nil {
 		t.Fatal(scanErr)
 	}
-	if submitErr := Labels.Submit(ctx, db, StockChange{7, 9, 2}); submitErr != nil {
+	if submitErr := Labels.Submit(ctx, sqlite.Wrap(db), StockChange{7, 9, 2}); submitErr != nil {
 		t.Fatal(submitErr)
 	}
 	var events []report.Event
@@ -439,7 +377,7 @@ func TestLabelWorkerFailures(t *testing.T) {
 }
 
 func BenchmarkLabelTransaction(b *testing.B) {
-	for _, name := range []string{"manual", "typed", "global", "ordered"} {
+	for _, name := range []string{"typed", "global", "ordered"} {
 		b.Run(name, func(b *testing.B) {
 			ctx := b.Context()
 			db, err := Open(ctx, filepath.Join(b.TempDir(), "shop.db"))
@@ -473,25 +411,11 @@ func BenchmarkLabelTransaction(b *testing.B) {
 				}
 			}
 			for b.Loop() {
-				if err := Labels.Submit(ctx, db, StockChange{1, 5, 2}); err != nil {
+				if err := Labels.Submit(ctx, sqlite.Wrap(db), StockChange{1, 5, 2}); err != nil {
 					b.Fatal(err)
 				}
-				if name != "manual" {
-					if worked, err := poll(ctx); !worked || err != nil {
-						b.Fatal(worked, err)
-					}
-					continue
-				}
-				c, err := sqlitejob.Take(ctx, db, string(Labels))
-				if err != nil {
-					b.Fatal(err)
-				}
-				var change StockChange
-				if err := json.Unmarshal(c.Payload, &change); err != nil {
-					b.Fatal(err)
-				}
-				if _, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (struct{}, error) { return struct{}{}, writeLabel(ctx, tx, c, change.Revision) }); err != nil {
-					b.Fatal(err)
+				if worked, err := poll(ctx); !worked || err != nil {
+					b.Fatal(worked, err)
 				}
 			}
 			var printed, pending int
@@ -512,7 +436,7 @@ func TestLabelEnqueueRejection(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testcases.Close(t, db)
-	item, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, db)
+	item, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -530,7 +454,7 @@ func TestLabelEnqueueRejection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	saved, err := inventory.Products.Find(ctx, db, item.ID)
+	saved, err := inventory.Products.Find(ctx, sqlite.Wrap(db), item.ID)
 	if err != nil || saved.InventoryCount != item.InventoryCount || saved.LockVersion != item.LockVersion {
 		t.Fatal(saved, err)
 	}
@@ -547,7 +471,7 @@ func TestStockJobEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testcases.Close(t, db)
-	item, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(t.Context(), db)
+	item, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(t.Context(), sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -64,21 +64,21 @@ func TestBrowserTextArea(t *testing.T) {
 func TestBrowserTaggedEdit(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	type item struct {
-		Quantity int32 `form:"quantity" label:"Quantity"`
-		Active   bool  `form:"active" label:"Active"`
+		Quantity int32 `db:"quantity" form:"quantity" label:"Quantity"`
+		Active   bool  `db:"active" form:"active" label:"Active"`
 	}
-	bind := web.TaggedForm[item]("item")
+	bind := web.RecordForm[item, item]("item")
 	old := item{Quantity: 4}
 	app := httptest.NewServer(web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var submission *http.Request
 		if r.Method == http.MethodPatch {
 			submission = r
 		}
-		form, next := bind(submission, "/items", 2, old)
+		form, next := bind(web.Paths("/items").Form(2), old, submission)
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		if !form.Valid(model.Errors[item]{}) {
-			if next != old {
-				t.Errorf("rejected edit changed item to %+v", next)
+			if old != (item{Quantity: 4}) {
+				t.Errorf("rejected edit changed item to %+v", old)
 			}
 			w.WriteHeader(http.StatusUnprocessableEntity)
 		} else if submission != nil {

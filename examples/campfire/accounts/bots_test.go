@@ -21,7 +21,7 @@ func TestSharedRoomScope(t *testing.T) {
  INSERT INTO memberships(room_id,user_id) VALUES (2,3),(3,3),(4,3),(3,2)`); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := SharedRooms.Count(ctx, db); err != nil || n != 3 {
+	if n, err := SharedRooms.Count(ctx, sqlite.Wrap(db)); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
 	bots, err := BotDirectory(ctx, db, 1)
@@ -40,7 +40,7 @@ func TestSharedRoomScope(t *testing.T) {
 		t.Fatal(remaining, err)
 	}
 	plan := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
-		return botDirectory(ctx, reader, 1, func(botDirectoryRow) error { return nil })
+		return botDirectory(ctx, sqlite.Wrap(reader), 1, func(botDirectoryRow) error { return nil })
 	})
 	if !strings.Contains(plan, "memberships_user (user_id=?)") {
 		t.Fatal(plan)
@@ -58,7 +58,7 @@ func TestBotBlankWebhook(t *testing.T) {
 	}
 	check := func(want string) {
 		t.Helper()
-		edit, err := BotForEdit(ctx, db, 1, 3)
+		edit, err := BotForEdit(ctx, sqlite.Wrap(db), 1, 3)
 		if err != nil || edit.Name != "Helper" || edit.WebhookURL != want {
 			t.Fatalf("got %q, %q, %v, want Helper and %q", edit.Name, edit.WebhookURL, err, want)
 		}

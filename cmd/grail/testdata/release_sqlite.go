@@ -8,10 +8,11 @@ import (
 	"testing"
 
 	"example.com/shop/domain"
-
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer/deliveries"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
 )
@@ -28,7 +29,7 @@ func TestUpgrade(t *testing.T) {
 	limit := job.Concurrency{Group: "products", Key: "Tea"}
 	if os.Getenv("SHOP_STAGE") == "enqueue" {
 		const receipts sqlitejob.Queue[string] = "shop.receipts"
-		if err := receipts.Submit(ctx, db, "Coffee"); err != nil {
+		if err := receipts.Submit(ctx, sqlite.Wrap(db), "Coffee"); err != nil {
 			t.Fatal(err)
 		}
 		receiptsPoll, registerErr := receipts.HandleTx(func(ctx context.Context, tx *sqlite.Tx, id int64, name string) error {
@@ -41,7 +42,7 @@ func TestUpgrade(t *testing.T) {
 		if !ok || err != nil {
 			t.Fatal(ok, err)
 		}
-		task, err := sqlitejob.Recurring("print.daily", "0 9 * * *", q, "Tea", sqlitejob.Options{Priority: -5, Concurrency: limit})
+		task, err := sqlitejob.Recurring("print.daily", "0 9 * * *", q, "Tea", job.Options{Priority: -5, Concurrency: limit})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -88,8 +89,8 @@ func TestUpgrade(t *testing.T) {
 	checkStocktake(t, db)
 	const check sqlitejob.Queue[int] = "shop.check"
 	const audit sqlitejob.Queue[job.BatchResult] = "shop.audit"
-	id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{OnFinish: sqlitejob.BatchCallback{Queue: audit}}, func(tx *sqlite.Tx, id job.BatchID) error {
-		return check.EnqueueWith(ctx, tx, 1, sqlitejob.Options{Priority: -10, Concurrency: limit, Batch: id})
+	id, err := sqlitejob.StartBatch(ctx, sqlite.Wrap(db), sqlitejob.BatchOptions{OnFinish: sqlitejob.BatchCallback{Queue: audit}}, func(tx record.Tx, id job.BatchID) error {
+		return check.EnqueueWith(ctx, tx, 1, job.Options{Priority: -10, Concurrency: limit, Batch: id})
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -170,8 +171,8 @@ func checkStocktake(t *testing.T, db *sql.DB) {
 	const q sqlitejob.Queue[string] = "shop.stocktake"
 	const audit sqlitejob.Queue[job.BatchResult] = "shop.stocktake.audit"
 	if first {
-		_, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{OnSuccess: sqlitejob.BatchCallback{Queue: audit}}, func(tx *sqlite.Tx, id job.BatchID) error {
-			return q.EnqueueWith(ctx, tx, "Coffee", sqlitejob.Options{Batch: id, Concurrency: job.Concurrency{Key: "warehouse"}})
+		_, err := sqlitejob.StartBatch(ctx, sqlite.Wrap(db), sqlitejob.BatchOptions{OnSuccess: sqlitejob.BatchCallback{Queue: audit}}, func(tx record.Tx, id job.BatchID) error {
+			return q.EnqueueWith(ctx, tx, "Coffee", job.Options{Batch: id, Concurrency: job.Concurrency{Key: "warehouse"}})
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -212,7 +213,7 @@ func checkStocktake(t *testing.T, db *sql.DB) {
 	// Polling even the audit queue dispatches all due schedules. Leave
 	// the checkpoint for the upgraded CLI to admit.
 	if first {
-		if stats, err := audit.Stats(ctx, db); err != nil || stats != (job.Stats{}) {
+		if stats, err := audit.Stats(ctx, db); err != nil || stats != (jobadmin.Stats{}) {
 			t.Fatal(stats, err)
 		}
 		if stats, err := q.Stats(ctx, db); err != nil || stats.Scheduled != 1 {

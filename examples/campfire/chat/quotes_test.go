@@ -9,11 +9,12 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func fileToken(t *testing.T, db *sql.DB, id string) string {
 	t.Helper()
-	keys, err := attachmentSigners(t.Context(), db)
+	keys, err := attachmentSigners(t.Context(), sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,6 +29,7 @@ func fileToken(t *testing.T, db *sql.DB, id string) string {
 // only creates standalone uploads.
 func TestQuotedFileIdentity(t *testing.T) {
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(1)
 	ctx := t.Context()
 	exec := func(query string) {
@@ -55,7 +57,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 	render := func(p Post) ([]byte, error) { return []byte(p.Body.HTML), nil }
 	body := `<blockquote><action-text-attachment sgid="` + token + `" content="forged"></action-text-attachment></blockquote>`
 	inline := `<div>Here: <action-text-attachment sgid="` + token + `"></action-text-attachment></div>`
-	bodies, err := messageBodies(ctx, db, 1, []string{inline + body}, "")
+	bodies, err := messageBodies(ctx, records, 1, []string{inline + body}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +82,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 		t.Fatal(string(live), err)
 	}
 	reply := MessageRef{Viewer: accounts.Viewer{UserID: 1}, Room: 1, ID: 2}
-	saved, err := Messages.Find(ctx, db, 2)
+	saved, err := Messages.Find(ctx, records, 2)
 	if err != nil || strings.Contains(saved.Body, "image.png") || !strings.Contains(saved.Body, token) {
 		t.Fatal(saved, err)
 	}
@@ -90,14 +92,14 @@ func TestQuotedFileIdentity(t *testing.T) {
 		t.Fatal(detail, err)
 	}
 	exec("DELETE FROM memberships WHERE user_id=2 AND room_id=1")
-	if _, _, fileErr := ref.Attachment(file).File(ctx, db); !errors.Is(fileErr, sql.ErrNoRows) {
+	if _, _, fileErr := ref.Attachment(file).File(ctx, records); !errors.Is(fileErr, sql.ErrNoRows) {
 		t.Fatal(fileErr)
 	}
-	if _, previewErr := ref.Attachment(file).Preview(ctx, db); !errors.Is(previewErr, sql.ErrNoRows) {
+	if _, previewErr := ref.Attachment(file).Preview(ctx, records); !errors.Is(previewErr, sql.ErrNoRows) {
 		t.Fatal(previewErr)
 	}
 	ref.Viewer.UserID = 1
-	if _, previewErr := ref.Attachment(file).Preview(ctx, db); previewErr != nil {
+	if _, previewErr := ref.Attachment(file).Preview(ctx, records); previewErr != nil {
 		t.Fatal(previewErr)
 	}
 	// A new upload gets a new identity even when only the filename differs.
@@ -109,7 +111,7 @@ func TestQuotedFileIdentity(t *testing.T) {
 	if err != nil || current.Post.FileID == file || !current.Post.HasPreview {
 		t.Fatal("replacement", current.Post.FileID, err)
 	}
-	if _, err := ref.Attachment(current.Post.FileID).Preview(ctx, db); err != nil {
+	if _, err := ref.Attachment(current.Post.FileID).Preview(ctx, records); err != nil {
 		t.Fatal("replacement preview", err)
 	}
 	for query, want := range map[string]int{"renamed": 0, "eclipse": 1} {
@@ -118,10 +120,10 @@ func TestQuotedFileIdentity(t *testing.T) {
 			t.Fatalf("search %q: got %d hits, want %d: %v", query, len(hits), want, err)
 		}
 	}
-	if _, err := ref.Attachment(file).Preview(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := ref.Attachment(file).Preview(ctx, records); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("stale preview", err)
 	}
-	if _, _, err := ref.Attachment(file).File(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+	if _, _, err := ref.Attachment(file).File(ctx, records); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("stale download", err)
 	}
 	if _, err := reply.Update(ctx, db, Draft{Body: body}, render); !errors.Is(err, ErrBody) {

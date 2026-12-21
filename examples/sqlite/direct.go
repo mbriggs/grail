@@ -14,6 +14,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
@@ -75,7 +76,7 @@ var photoForm = template.Must(template.New("photo").Parse(`<!doctype html>
 {{if .Current}}<button name="product[photo_attributes][_destroy]" value="1">Remove photo</button>{{end}}</form>`))
 
 func (e photoEditor) editor(w http.ResponseWriter, r *http.Request) (int64, string) {
-	id, err := web.ID(r)
+	id, err := web.PathID(r, "id")
 	if err == nil && e.authorize != nil {
 		if user := e.authorize(r, id); user != "" {
 			return id, user
@@ -91,7 +92,7 @@ func (e photoEditor) form(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := inventory.Products
-	product, err := sqlite.RelationOf(p).Where(p.ID.Eq(id)).Preload(p.ProductPhoto).Take(r.Context(), e.DB)
+	product, err := record.RelationOf(p).Where(p.ID.Eq(id)).Preload(p.ProductPhoto).Take(r.Context(), sqlite.Wrap(e.DB))
 	if err != nil {
 		web.Failure(w, r, err)
 		return
@@ -148,7 +149,7 @@ func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(422)
 		return
 	}
-	product, err := inventory.Products.Find(r.Context(), e.DB, id)
+	product, err := inventory.Products.Find(r.Context(), sqlite.Wrap(e.DB), id)
 	if err != nil {
 		web.Failure(w, r, err)
 		return
@@ -247,21 +248,21 @@ func photoAttributes(r *http.Request, existing bool) (photoChanges, int) {
 	return changes, 0
 }
 
-func (a photoChanges) apply(ctx context.Context, tx *sqlite.Tx, edit photoEdit) error {
+func (a photoChanges) apply(ctx context.Context, db record.Tx, edit photoEdit) error {
 	f := inventory.ProductPhotos
 	q := f.Where(f.ProductID.Eq(edit.Product), f.AccessToken.Eq(edit.Current))
 	var n int64
 	var err error
 	switch {
 	case a.remove:
-		n, err = q.DeleteAll(ctx, tx)
+		n, err = q.DeleteAll(ctx, db)
 	case a.supplied:
-		n, err = q.UpdateAll(ctx, tx, f.Caption.Set(a.caption))
+		n, err = q.UpdateAll(ctx, db, f.Caption.Set(a.caption))
 	default:
-		n, err = q.Count(ctx, tx)
+		n, err = q.Count(ctx, db)
 	}
 	if err == nil && n != 1 {
-		return sqlite.ErrStale
+		return record.ErrStale
 	}
 	return err
 }
@@ -317,7 +318,7 @@ func (e photoEditor) savePhoto(w http.ResponseWriter, r *http.Request, edit phot
 		http.Redirect(w, r, "/products/"+strconv.FormatInt(id, 10)+"/photo", http.StatusSeeOther)
 	case err == nil:
 		http.Redirect(w, r, "/photos/"+link, http.StatusSeeOther)
-	case errors.Is(err, sqlite.ErrStale):
+	case errors.Is(err, record.ErrStale):
 		w.WriteHeader(409)
 	case errors.Is(err, fs.ErrNotExist):
 		w.WriteHeader(422)
@@ -341,7 +342,7 @@ func childID(raw []string) (int64, error) {
 	}
 	id, err := params.Scalar[int64](raw)
 	if err != nil || id < 1 {
-		return 0, sqlite.ErrStale
+		return 0, record.ErrStale
 	}
 	return id, nil
 }
@@ -358,7 +359,7 @@ func destroyValue(raw []string) (bool, error) {
 		remove, err = params.Checkbox(raw)
 	}
 	if err != nil {
-		return false, sqlite.ErrStale
+		return false, record.ErrStale
 	}
 	return remove, nil
 }

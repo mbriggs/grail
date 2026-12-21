@@ -400,7 +400,7 @@ func TestSQLiteBatchWriterWait(t *testing.T) {
 			done := make(chan error, 1)
 			go func() {
 				if versioned {
-					done <- store.SetVersions(ctx, map[string]cache.VersionedValue{"a": {Version: "1"}, "b": {Version: "2"}}, ttl)
+					done <- store.SetVersions(ctx, map[string]cache.Versioned[[]byte]{"a": {Version: "1"}, "b": {Version: "2"}}, ttl)
 				} else {
 					done <- store.SetMulti(ctx, map[string][]byte{"a": nil, "b": nil}, ttl)
 				}

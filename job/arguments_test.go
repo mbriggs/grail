@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/calendar"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 type person struct{ Name string }
@@ -57,10 +58,10 @@ func FuzzArguments(f *testing.F) {
 		if ok := json.Unmarshal([]byte(raw), &ref) == nil; ok != valid || ok && (ref.Record != nil || ref.key != *key || !ref.set) {
 			t.Fatal("reference changed key or accepted missing key")
 		}
-		var span Range[int64]
+		var span testcases.Range[int64]
 		if json.Unmarshal([]byte(raw), &span) == nil {
 			wire, err := json.Marshal(span)
-			var again Range[int64]
+			var again testcases.Range[int64]
 			if err != nil || json.Unmarshal(wire, &again) != nil || !reflect.DeepEqual(span, again) {
 				t.Fatalf("range round trip: %s, %v", wire, err)
 			}

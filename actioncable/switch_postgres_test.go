@@ -7,8 +7,9 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func postgresSwitch(t *testing.T, root string) {
-	switchTrace(t, root, cable.Postgres{DB: testdb.Postgres(t, cable.Migrations())})
+	switchTrace(t, root, cable.Postgres{DB: pg.Wrap(testdb.Postgres(t, cable.Migrations()))})
 }

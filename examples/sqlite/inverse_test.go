@@ -10,7 +10,8 @@ import (
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
-	orm "github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestRailsInverseTraversal(t *testing.T) {
@@ -36,17 +37,17 @@ func inverseTraversal(t *testing.T) [][]int64 {
 	ctx, db := catalog(t)
 	c, p := inv.Categories, inv.Products
 	var result [][]int64
-	options := []orm.Association[inv.Category, inv.Product]{c.Products.Where(p.ID.Eq(1)), c.Products.Order(p.ID.Desc())}
+	options := []record.Association[inv.Category, inv.Product]{c.Products.Where(p.ID.Eq(1)), c.Products.Order(p.ID.Desc())}
 	for i := range options {
 		outer := &options[i]
 		owners := []inv.Category{{ID: 2}, {ID: 2}}
-		want, err := outer.For(&owners[0]).All(ctx, db.DB)
+		want, err := outer.For(&owners[0]).All(ctx, sqlite.Wrap(db.DB))
 		if err != nil || len(want) == 0 {
 			t.Fatal(want, err)
 		}
-		for _, inner := range []orm.Preloader[inv.Category]{outer, c.Products} {
+		for _, inner := range []record.Preloader[inv.Category]{outer, c.Products} {
 			db.binds = nil
-			if err := orm.Preload(ctx, db, owners, outer.Preload(p.Category.Preload(inner))); err != nil {
+			if err := record.Preload(ctx, db, owners, outer.Preload(p.Category.Preload(inner))); err != nil {
 				t.Fatal(err)
 			}
 			if len(db.binds) != 1 || len(owners[0].Products) != len(want) || len(owners[1].Products) != len(want) {
@@ -74,10 +75,10 @@ func TestInverseTraversal(t *testing.T) {
 	ctx, db := catalog(t)
 	c, p := inv.Categories, inv.Products
 	outer := c.Products.Order(p.ID.Desc())
-	for _, inner := range []orm.Preloader[inv.Category]{c.Products.Where(p.ID.Eq(1)), c.Products.None(), c.Products.Order(p.ID.Asc())} {
+	for _, inner := range []record.Preloader[inv.Category]{c.Products.Where(p.ID.Eq(1)), c.Products.None(), c.Products.Order(p.ID.Asc())} {
 		db.binds = nil
 		owners := []inv.Category{{ID: 2, Products: []inv.Product{{ID: 99}}}}
-		err := orm.Preload(ctx, db, owners, outer.Preload(p.Category.Preload(inner)))
+		err := record.Preload(ctx, db, owners, outer.Preload(p.Category.Preload(inner)))
 		if err == nil || !strings.Contains(err.Error(), "Category.Products") || len(db.binds) != 1 || len(owners[0].Products) != 1 || owners[0].Products[0].ID != 99 {
 			t.Errorf("conflicting inner scope: %v, binds %v, products %v", err, db.binds, owners[0].Products)
 		}

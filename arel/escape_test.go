@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 )
@@ -87,7 +88,7 @@ func TestForeignKeyAffinity(t *testing.T) {
 	defer func() { _ = db.Close() }()
 	_, err = db.ExecContext(t.Context(), "CREATE TABLE pairs(parent TEXT,child INTEGER); INSERT INTO pairs VALUES('01',1),('1',1)")
 	must(t, err)
-	pred := arel.ForeignKeyEqual(arel.Column[item, any]("parent").Expr(), arel.Column[item, any]("child").Expr())
+	pred := sqlcore.ForeignKeyJoinEqual[item]("pairs", "parent", "pairs", "child")
 	query, args, err := arel.From[item]("", "pairs").Where(pred).BuildCountFor(arel.SQLite)
 	must(t, err)
 	var n int

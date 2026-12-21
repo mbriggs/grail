@@ -69,11 +69,11 @@ func (codes ClientErrors) Respond(err error) (Response, error) {
 // The caller has established that err is a single failure.
 func clientStatus(err error) int {
 	switch {
-	case errors.Is(err, ErrInvalidJSON), errors.Is(err, params.ErrIndexed):
+	case errors.Is(err, errInvalidJSON), errors.Is(err, params.ErrIndexed):
 		return http.StatusBadRequest
 	case errors.Is(err, params.ErrRowConflict):
 		return http.StatusConflict
-	case errors.Is(err, ErrUnsupportedMediaType):
+	case errors.Is(err, errUnsupportedMediaType):
 		return http.StatusUnsupportedMediaType
 	}
 	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {

@@ -17,7 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/examples/store/web"
 	"github.com/mbriggs/grail/migrate"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Never pause replay on a supplied cluster. Both servers and their Unix
@@ -126,13 +126,13 @@ func TestStockroomReplicaLag(t *testing.T) {
 		return lsn
 	}
 	input := inventory.ProductInput{Name: "Tea"}
-	product, err := input.Save(ctx, writer, 0)
+	product, err := input.Save(ctx, pg.Wrap(writer), 0)
 	check(t, err)
-	check(t, inventory.Subscribe(ctx, writer, product.ID, "buyer@example.org"))
+	check(t, inventory.Subscribe(ctx, pg.Wrap(writer), product.ID, "buyer@example.org"))
 	wait("pg_last_wal_replay_lsn() >= $1::pg_lsn", fence())
-	read := func(db record.DB, count int32, version int64, jobs int) inventory.Product {
+	read := func(db pg.DB, count int32, version int64, jobs int) inventory.Product {
 		t.Helper()
-		row, findErr := inventory.Products.Find(ctx, db, product.ID)
+		row, findErr := inventory.Products.Find(ctx, pg.Wrap(db), product.ID)
 		check(t, findErr)
 		var pending int
 		check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending WHERE queue='stockroom.restock'").Scan(&pending))
@@ -142,9 +142,9 @@ func TestStockroomReplicaLag(t *testing.T) {
 		return row
 	}
 	old := read(reader, 0, 0, 0)
-	_, err = inventory.Products.Update(ctx, reader, old.ID, old.LockVersion, inventory.Products.InventoryCount.Set(1))
-	var pg *pgconn.PgError
-	if !errors.As(err, &pg) || pg.Code != "25006" {
+	_, err = inventory.Products.Update(ctx, pg.Wrap(reader), old.ID, old.LockVersion, inventory.Products.InventoryCount.Set(1))
+	var violation *pgconn.PgError
+	if !errors.As(err, &violation) || violation.Code != "25006" {
 		t.Fatalf("standby allowed write or unexpected failure: %v", err)
 	}
 	_, err = reader.Exec(ctx, "SELECT pg_wal_replay_pause()")
@@ -154,8 +154,8 @@ func TestStockroomReplicaLag(t *testing.T) {
 	wait("pg_get_wal_replay_pause_state()='paused'")
 	input.InventoryCount = 7
 	abort := errors.New("cancel restock")
-	err = record.TransactionFunc(ctx, writer, func(tx pgx.Tx) error {
-		if _, saveIfCurrentErr := input.SaveIfCurrent(ctx, tx, old.ID, old.LockVersion); saveIfCurrentErr != nil {
+	err = pg.TransactionFunc(ctx, writer, func(tx pgx.Tx) error {
+		if _, saveIfCurrentErr := input.SaveIfCurrent(ctx, pg.Wrap(tx), old.ID, old.LockVersion); saveIfCurrentErr != nil {
 			return saveIfCurrentErr
 		}
 		read(tx, 7, 1, 1)
@@ -166,14 +166,14 @@ func TestStockroomReplicaLag(t *testing.T) {
 	}
 	read(writer, 0, 0, 0)
 	input.InventoryCount = 4
-	_, err = input.SaveIfCurrent(ctx, writer, old.ID, old.LockVersion)
+	_, err = input.SaveIfCurrent(ctx, pg.Wrap(writer), old.ID, old.LockVersion)
 	check(t, err)
 	committed := fence()
 	wait("pg_last_wal_receive_lsn() >= $1::pg_lsn", committed)
 	read(writer, 4, 1, 1)
 	read(reader, 0, 0, 0)
 	// A routed form can be old even when it is fetched after the commit.
-	b := browser{handler: web.Routes(reader)}
+	b := browser{handler: web.Routes(pg.Wrap(reader))}
 	const path = "/products/1"
 	form := b.request(t, "GET", path+"/edit", nil, http.StatusOK)
 	fields := editFields(t, form.Body.String(), path)
@@ -182,7 +182,7 @@ func TestStockroomReplicaLag(t *testing.T) {
 	}
 	fields.Set("product[name]", input.Name)
 	fields.Set("product[inventory_count]", "9")
-	b.handler = web.Routes(writer)
+	b.handler = web.Routes(pg.Wrap(writer))
 	conflict := b.request(t, "POST", path, fields, http.StatusConflict)
 	if !strings.Contains(conflict.Body.String(), "Reload latest version") || !strings.Contains(conflict.Body.String(), `value="9"`) {
 		t.Fatal(conflict.Body.String())

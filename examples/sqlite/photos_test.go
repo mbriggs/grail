@@ -42,7 +42,7 @@ func photoShop(t testing.TB) (Photos, Photos) {
 		t.Fatal(err)
 	}
 	db := shopDatabase(t)
-	peer, err := sqlite.Open(t.Context(), testdb.SQLitePath(t, db))
+	peer, err := sqlite.OpenPool(t.Context(), testdb.SQLitePath(t, db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func photoShop(t testing.TB) (Photos, Photos) {
 	a := Photos{DB: db, Files: root, Links: links}
 	b := Photos{DB: peer, Files: root, Links: links}
 	for _, name := range []string{"Tea", "Tea refill"} {
-		if _, err := (inventory.ProductInput{Name: name}).Create(t.Context(), a.DB); err != nil {
+		if _, err := (inventory.ProductInput{Name: name}).Create(t.Context(), sqlite.Wrap(a.DB)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -191,13 +191,13 @@ func TestSharedProductPhoto(t *testing.T) {
 	get(tea, 0)
 	get(renewed, 256)
 	get(replacement, 0)
-	if _, err := inventory.ProductPhotos.Destroy(ctx, a.DB, 2); err != nil {
+	if _, err := inventory.ProductPhotos.Destroy(ctx, sqlite.Wrap(a.DB), 2); err != nil {
 		t.Fatal(err)
 	}
 	sweep()
 	get(refill, 0)
 	get(renewed, 256)
-	if _, err := inventory.Products.Destroy(ctx, a.DB, 1, 0); err != nil {
+	if _, err := inventory.Products.Destroy(ctx, sqlite.Wrap(a.DB), 1, 0); err != nil {
 		t.Fatal(err)
 	}
 	sweep()
@@ -237,7 +237,7 @@ func TestPhotoStagingRecovery(t *testing.T) {
 			t.Fatal(chtimesErr)
 		}
 	}
-	if _, destroyErr := inventory.ProductPhotos.Destroy(ctx, a.DB, 1); destroyErr != nil {
+	if _, destroyErr := inventory.ProductPhotos.Destroy(ctx, sqlite.Wrap(a.DB), 1); destroyErr != nil {
 		t.Fatal(destroyErr)
 	}
 
@@ -271,7 +271,7 @@ func TestPhotoStagingRecovery(t *testing.T) {
 	if got, err := b.thumbnail(t.Context(), photo.key); err != nil || !bytes.Equal(got, thumb) {
 		t.Fatal("thumbnail lost", err)
 	}
-	if _, err := inventory.ProductPhotos.Destroy(ctx, b.DB, 2); err != nil {
+	if _, err := inventory.ProductPhotos.Destroy(ctx, sqlite.Wrap(b.DB), 2); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {
@@ -314,7 +314,7 @@ func TestPhotoCleanup(t *testing.T) {
 		if attachErr != nil {
 			return row, attachErr
 		}
-		if n, countErr := inventory.ProductPhotos.Count(ctx, b.DB); countErr != nil || n != 0 {
+		if n, countErr := inventory.ProductPhotos.Count(ctx, sqlite.Wrap(b.DB)); countErr != nil || n != 0 {
 			t.Fatalf("dirty read %d %v", n, countErr)
 		}
 		return row, abort

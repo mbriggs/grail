@@ -7,11 +7,13 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestTransfer(t *testing.T) {
 	db, previous := presenceDB(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	if _, err := TransferToken(ctx, db, 2, 1); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("member issued admin transfer", err)
@@ -30,10 +32,10 @@ func TestTransfer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, resumeErr := Resume(ctx, db, next); resumeErr != nil || id != 2 {
+	if id, resumeErr := Resume(ctx, records, next); resumeErr != nil || id != 2 {
 		t.Fatal(id, resumeErr)
 	}
-	if _, opErr := Resume(ctx, db, previous); !errors.Is(opErr, ErrUnauthorized) {
+	if _, opErr := Resume(ctx, records, previous); !errors.Is(opErr, ErrUnauthorized) {
 		t.Fatal("old session survived", opErr)
 	}
 	if _, acceptTransferErr := AcceptTransfer(ctx, db, token, ""); acceptTransferErr != nil {
@@ -61,18 +63,19 @@ func TestTransfer(t *testing.T) {
 }
 
 func TestTransferRecheck(t *testing.T) {
-	for _, change := range []sqlite.Assignment[User]{Users.PasswordDigest.Set("changed"), Users.Status.Set("banned")} {
+	for _, change := range []record.Assignment[User]{Users.PasswordDigest.Set("changed"), Users.Status.Set("banned")} {
 		db, previous := presenceDB(t)
+		records := sqlite.Wrap(db)
 		ctx := t.Context()
 		token, err := TransferToken(ctx, db, 2, 2)
 		if err != nil {
 			t.Fatal(err)
 		}
-		user, err := Users.Find(ctx, db, 2)
+		user, err := Users.Find(ctx, records, 2)
 		if err != nil {
 			t.Fatal(err)
 		}
-		key, err := MentionKeys.Find(ctx, db, 1)
+		key, err := MentionKeys.Find(ctx, records, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -80,16 +83,16 @@ func TestTransferRecheck(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, updateErr := Users.Update(ctx, db, 2, change); updateErr != nil {
+		if _, updateErr := Users.Update(ctx, records, 2, change); updateErr != nil {
 			t.Fatal(updateErr)
 		}
 		if _, redeemErr := redeem(ctx, db, links, user, token, previous); !errors.Is(redeemErr, ErrUnauthorized) {
 			t.Fatal(change.Name(), redeemErr)
 		}
-		if id, err := Resume(ctx, db, previous); err != nil || id != 1 {
+		if id, err := Resume(ctx, records, previous); err != nil || id != 1 {
 			t.Fatal("lost previous session", id, err)
 		}
-		if n, err := Sessions.Count(ctx, db); n != 1 || err != nil {
+		if n, err := Sessions.Count(ctx, records); n != 1 || err != nil {
 			t.Fatal(n, err)
 		}
 	}
@@ -100,6 +103,7 @@ func TestTransferExpiry(t *testing.T) {
 		// Start after the migrations, beyond synctest's initial clock.
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
 		db, previous := presenceDB(t)
+		records := sqlite.Wrap(db)
 		ctx := t.Context()
 		token, err := TransferToken(ctx, db, 2, 2)
 		if err != nil {
@@ -109,11 +113,11 @@ func TestTransferExpiry(t *testing.T) {
 		if _, acceptTransferErr := AcceptTransfer(ctx, db, token, ""); acceptTransferErr != nil {
 			t.Fatal(acceptTransferErr)
 		}
-		user, err := Users.Find(ctx, db, 2)
+		user, err := Users.Find(ctx, records, 2)
 		if err != nil {
 			t.Fatal(err)
 		}
-		key, err := MentionKeys.Find(ctx, db, 1)
+		key, err := MentionKeys.Find(ctx, records, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -125,10 +129,10 @@ func TestTransferExpiry(t *testing.T) {
 		if _, err := redeem(ctx, db, links, user, token, previous); !errors.Is(err, ErrUnauthorized) {
 			t.Fatal("expired during write", err)
 		}
-		if id, err := Resume(ctx, db, previous); err != nil || id != 1 {
+		if id, err := Resume(ctx, records, previous); err != nil || id != 1 {
 			t.Fatal("lost previous session", id, err)
 		}
-		if n, err := Sessions.Count(ctx, db); err != nil || n != 2 {
+		if n, err := Sessions.Count(ctx, records); err != nil || n != 2 {
 			t.Fatal(n, err)
 		}
 		if _, err := AcceptTransfer(ctx, db, token, previous); !errors.Is(err, ErrUnauthorized) {

@@ -14,11 +14,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/record"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 type scheduleQueries struct {
-	record.DB
+	pg.DB
 	pages  []int
 	writes int
 }
@@ -111,7 +112,7 @@ func TestSchedulerSyncPagesAtomic(t *testing.T) {
 	if err = (Scheduler{CatchUp: true, Static: []Task{a, b}, BatchSize: 1}).Sync(ctx, db); err == nil {
 		t.Fatal("dynamic conflict")
 	}
-	tasks, err := RecurringTasks(ctx, db)
+	tasks, err := jobadmin.RecurringTasks(ctx, pg.Wrap(db))
 	check(t, err)
 	if len(tasks) != 1 || tasks[0].Key != "b" || !tasks[0].Dynamic {
 		t.Fatal(tasks)
@@ -199,7 +200,7 @@ func TestSchedulerIndependentEnqueues(t *testing.T) {
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	check(t, Queue[int]("mail").EnqueueWith(ctx, tx, 0, Options{Concurrency: key}))
+	check(t, Queue[int]("mail").EnqueueWith(ctx, pg.WrapTx(tx), 0, Options{Concurrency: key}))
 	if _, err := s.Tick(ctx, tx); err == nil {
 		t.Fatal("shared a transaction across goroutines")
 	}

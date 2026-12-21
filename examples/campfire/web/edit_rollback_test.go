@@ -23,6 +23,7 @@ import (
 
 func TestMessageEditRollback(t *testing.T) {
 	db, token, member := twoReaders(t)
+	records := sqlite.Wrap(db)
 	path := testdb.SQLitePath(t, db)
 	dsn, err := sqlitefile.ApplicationDSN(path, false)
 	if err != nil {
@@ -74,11 +75,11 @@ func TestMessageEditRollback(t *testing.T) {
 	if rollbacks != 2 || len(events) != 1 || events[0].Handled || !failedRollback(events[0].Err, chat.ErrBody) {
 		t.Fatal("expected both causes in one report", rollbacks, events)
 	}
-	post, err := chat.Messages.Find(ctx, db, 1)
+	post, err := chat.Messages.Find(ctx, records, 1)
 	if err != nil || post.Body != "Original" {
 		t.Fatal(post.Body, err)
 	}
-	if n, err := chat.MessageFiles.Count(ctx, db); err != nil || n != 0 {
+	if n, err := chat.MessageFiles.Count(ctx, records); err != nil || n != 0 {
 		t.Fatal("rejected attachment persisted", n, err)
 	}
 

@@ -8,10 +8,10 @@ import (
 	"strings"
 )
 
-// HostAuthorization admits only the configured host names. A host without a
+// hostAuthorization admits only the configured host names. A host without a
 // port allows any valid port. A listed port requires an exact match.
 // Subdomains must be listed explicitly. Forwarded headers are not consulted.
-func HostAuthorization(hosts ...string) func(http.Handler) http.Handler {
+func hostAuthorization(hosts ...string) func(http.Handler) http.Handler {
 	allowed := make(map[string]bool, len(hosts))
 	for _, host := range hosts {
 		if validAuthority(host) {

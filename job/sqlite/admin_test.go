@@ -7,22 +7,23 @@ import (
 	"testing"
 	"time"
 
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestPausedClaims(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "labels"
-	if err := q.Submit(ctx, db, 1); err != nil {
+	if err := q.Submit(ctx, sqlite.Wrap(db), 1); err != nil {
 		t.Fatal(err)
 	}
-	active, err := engine.Take(ctx, db, string(q))
+	active, err := takeLease(ctx, db, string(q))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if submitErr := q.Submit(ctx, db, 2); submitErr != nil {
+	if submitErr := q.Submit(ctx, sqlite.Wrap(db), 2); submitErr != nil {
 		t.Fatal(submitErr)
 	}
 	offline := errors.New("offline")
@@ -43,27 +44,27 @@ func TestPausedClaims(t *testing.T) {
 	if ok, retryErr := q.Retry(ctx, other, failures[0].FailureID); retryErr != nil || !ok {
 		t.Fatal(ok, retryErr)
 	}
-	if submitErr := q.SubmitWith(ctx, db, 3, Options{At: time.Now().Add(time.Hour)}); submitErr != nil {
+	if submitErr := q.SubmitWith(ctx, sqlite.Wrap(db), 3, job.Options{At: time.Now().Add(time.Hour)}); submitErr != nil {
 		t.Fatal(submitErr)
 	}
-	if submitErr := q.Submit(ctx, db, 4); submitErr != nil {
+	if submitErr := q.Submit(ctx, sqlite.Wrap(db), 4); submitErr != nil {
 		t.Fatal(submitErr)
 	}
-	if c, takeErr := engine.Take(ctx, db, string(q)); !errors.Is(takeErr, sql.ErrNoRows) {
+	if c, takeErr := takeLease(ctx, db, string(q)); !errors.Is(takeErr, sql.ErrNoRows) {
 		t.Fatal("claimed paused work", active, c, takeErr)
 	}
 
-	if renewErr := active.Renew(ctx, db); renewErr != nil {
+	if renewErr := active.renew(ctx, db); renewErr != nil {
 		t.Fatal(renewErr)
 	}
 	if s, statsErr := q.Stats(ctx, other); statsErr != nil || s.Failed != 0 || s.Ready != 2 || s.Scheduled != 1 || s.Claimed != 1 || !s.Paused || s.Latency > time.Minute {
 		t.Fatal(s, statsErr)
 	}
-	if finishErr := active.Finish(ctx, db); finishErr != nil {
+	if finishErr := active.complete(ctx, db); finishErr != nil {
 		t.Fatal(finishErr)
 	}
 	const mail Queue[int] = "mail"
-	if submitErr := mail.Submit(ctx, db, 5); submitErr != nil {
+	if submitErr := mail.Submit(ctx, sqlite.Wrap(db), 5); submitErr != nil {
 		t.Fatal(submitErr)
 	}
 	if ok, pollErr := mail.Handle(func(context.Context, int64, int) error { return nil }).mustPoll(t, other)(ctx); pollErr != nil || !ok {
@@ -72,7 +73,7 @@ func TestPausedClaims(t *testing.T) {
 	if resumeErr := q.Resume(ctx, other); resumeErr != nil {
 		t.Fatal(resumeErr)
 	}
-	next, err := engine.Take(ctx, db, string(q))
+	next, err := takeLease(ctx, db, string(q))
 	if err != nil || next.ID != failures[0].JobID || next.Attempt != 1 {
 		t.Fatal(next, err)
 	}
@@ -82,7 +83,7 @@ func TestPausedClaims(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=1 WHERE id=?", next.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := engine.Take(ctx, db, string(q)); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := takeLease(ctx, db, string(q)); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	if s, err := q.Stats(ctx, other); err != nil || s.Expired != 1 || s.Claimed != 0 || s.Ready != 1 || s.Scheduled != 1 || !s.Paused {
@@ -91,7 +92,7 @@ func TestPausedClaims(t *testing.T) {
 	if err := q.Resume(ctx, other); err != nil {
 		t.Fatal(err)
 	}
-	if c, err := engine.Take(ctx, db, string(q)); err != nil || c.ID != next.ID || c.Attempt != 2 {
+	if c, err := takeLease(ctx, db, string(q)); err != nil || c.ID != next.ID || c.Attempt != 2 {
 		t.Fatal(c, err)
 	}
 }
@@ -101,7 +102,7 @@ func TestQueueLatency(t *testing.T) {
 	db, other := openQueue(t)
 	const q Queue[int] = "print"
 	due := time.Now().Add(-5 * time.Minute).Truncate(time.Millisecond)
-	if err := q.SubmitWith(ctx, db, 1, Options{At: due}); err != nil {
+	if err := q.SubmitWith(ctx, sqlite.Wrap(db), 1, job.Options{At: due}); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := other.BeginTx(ctx, nil)
@@ -122,7 +123,7 @@ func TestQueueLatency(t *testing.T) {
 		t.Fatal(s, err)
 	}
 	epoch := time.UnixMilli(0)
-	if err := q.SubmitWith(ctx, db, 2, Options{At: epoch}); err != nil {
+	if err := q.SubmitWith(ctx, sqlite.Wrap(db), 2, job.Options{At: epoch}); err != nil {
 		t.Fatal(err)
 	}
 	if s, err := q.Stats(ctx, db); err != nil || s.Ready != 2 || s.Latency < time.Since(epoch)-time.Minute {

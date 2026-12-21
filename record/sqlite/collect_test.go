@@ -7,22 +7,24 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestCollect(t *testing.T) {
 	db := open(t)
+	handle := sqlite.Wrap(db)
 	db.SetMaxOpenConns(1)
 	ctx := t.Context()
-	decode := sqlite.RowTo[int]
+	decode := record.RowTo[int]
 	const query = "SELECT ? UNION ALL SELECT 2"
 	got, err := sqlite.Snapshot(ctx, db, func(tx sqlite.DB) ([]int, error) {
-		return sqlite.Collect(ctx, tx, query, []any{3}, decode)
+		return record.Collect(ctx, sqlite.Wrap(tx), query, []any{3}, decode)
 	})
 	if err != nil || !slices.Equal(got, []int{3, 2}) {
 		t.Fatal(got, err)
 	}
-	empty, err := sqlite.Collect(ctx, db, "SELECT 1 WHERE 0", nil, decode)
+	empty, err := record.Collect(ctx, handle, "SELECT 1 WHERE 0", nil, decode)
 	if err != nil || empty == nil || len(empty) != 0 {
 		t.Fatal(empty, err)
 	}
@@ -30,58 +32,65 @@ func TestCollect(t *testing.T) {
 		"SELECT missing", "SELECT 1 UNION ALL SELECT 'oops'", "SELECT 1,2", "SELECT NULL",
 		"SELECT 1 UNION ALL SELECT abs(-9223372036854775808)",
 	} {
-		if partial, collectErr := sqlite.Collect(ctx, db, bad, nil, decode); collectErr == nil || partial != nil {
+		if partial, collectErr := record.Collect(ctx, handle, bad, nil, decode); collectErr == nil || partial != nil {
 			t.Fatal(bad, partial, collectErr)
 		}
 	}
 	stop := errors.New("invalid price")
-	got, err = sqlite.Collect(ctx, db, query, []any{1}, func(row sqlite.Row) (int, error) {
+	got, err = record.Collect(ctx, handle, query, []any{1}, func(row record.Scanner) (int, error) {
 		return 0, stop
 	})
 	if !errors.Is(err, stop) || got != nil || db.Stats().InUse != 0 {
 		t.Fatal(got, err, db.Stats())
 	}
-	if _, err := sqlite.Collect[int](ctx, db, query, nil, nil); err == nil {
+	if _, err := record.Collect[int](ctx, handle, query, nil, nil); err == nil {
 		t.Fatal("accepted nil decoder")
 	}
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := sqlite.Collect(canceled, db, "SELECT 1", nil, decode); !errors.Is(err, context.Canceled) {
+	if _, err := record.Collect(canceled, handle, "SELECT 1", nil, decode); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }
 
 func TestRowTo(t *testing.T) {
 	db := open(t)
+	handle := sqlite.Wrap(db)
 	ctx := t.Context()
-	names, err := sqlite.Collect(ctx, db, "SELECT NULL UNION ALL SELECT 'Ada'", nil, sqlite.RowTo[*string])
+	names, err := record.Collect(ctx, handle, "SELECT NULL UNION ALL SELECT 'Ada'", nil, record.RowTo[*string])
 	if err != nil || len(names) != 2 || names[0] != nil || names[1] == nil || *names[1] != "Ada" {
 		t.Fatal(names, err)
 	}
 	const blobs = "SELECT x'01' UNION ALL SELECT x'02'"
-	got, err := sqlite.Collect(ctx, db, blobs, nil, sqlite.RowTo[[]byte])
+	got, err := record.Collect(ctx, handle, blobs, nil, record.RowTo[[]byte])
 	if err != nil || len(got) != 2 || !slices.Equal(got[0], []byte{1}) || !slices.Equal(got[1], []byte{2}) {
 		t.Fatal(got, err)
 	}
-	if _, err := sqlite.Collect(ctx, db, blobs, nil, sqlite.RowTo[sql.RawBytes]); err == nil {
+	if _, err := record.Collect(ctx, handle, blobs, nil, record.RowTo[sql.RawBytes]); err == nil {
 		t.Fatal("accepted borrowed bytes")
 	}
-	if _, err := sqlite.Collect(ctx, db, blobs, nil, sqlite.RowTo[*sql.RawBytes]); err == nil {
+	if _, err := record.Collect(ctx, handle, blobs, nil, record.RowTo[*sql.RawBytes]); err == nil {
 		t.Fatal("accepted nullable borrowed bytes")
 	}
 }
 
-func TestForEach(t *testing.T) {
+func TestVisitRows(t *testing.T) {
 	db := open(t)
+	handle := sqlite.Wrap(db)
 	db.SetMaxOpenConns(1)
 	ctx := t.Context()
 	var seen []int
 	var n int
-	dest := []any{&n}
-	visit := func() error { seen = append(seen, n); return nil }
+	visit := func(row record.Scanner) error {
+		if scanErr := row.Scan(&n); scanErr != nil {
+			return scanErr
+		}
+		seen = append(seen, n)
+		return nil
+	}
 	const query = "SELECT ? UNION ALL SELECT 2"
 	err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		return sqlite.ForEach(ctx, tx, query, []any{3}, dest, visit)
+		return record.VisitRows(ctx, tx, query, []any{3}, visit)
 	})
 	if err != nil || !slices.Equal(seen, []int{3, 2}) {
 		t.Fatal(seen, err)
@@ -91,17 +100,22 @@ func TestForEach(t *testing.T) {
 		"SELECT 1 UNION ALL SELECT 'oops'",
 	} {
 		seen = nil
-		err = sqlite.ForEach(ctx, db, bad, nil, dest, visit)
+		err = record.VisitRows(ctx, handle, bad, nil, visit)
 		if err == nil || !slices.Equal(seen, []int{1}) || db.Stats().InUse != 0 {
 			t.Fatal(bad, seen, err, db.Stats())
 		}
 	}
 	stop := errors.New("stop")
-	err = sqlite.ForEach(ctx, db, query, []any{4}, dest, func() error { return stop })
+	err = record.VisitRows(ctx, handle, query, []any{4}, func(row record.Scanner) error {
+		if scanErr := row.Scan(&n); scanErr != nil {
+			return scanErr
+		}
+		return stop
+	})
 	if !errors.Is(err, stop) || n != 4 || db.Stats().InUse != 0 {
 		t.Fatal(n, err, db.Stats())
 	}
-	if err := sqlite.ForEach(ctx, db, "SELECT 1", nil, dest, nil); err == nil {
+	if err := record.VisitRows(ctx, handle, "SELECT 1", nil, nil); err == nil {
 		t.Fatal("accepted nil visitor")
 	}
 }
@@ -135,7 +149,7 @@ func TestSnapshotPreservesExistingReadOnlyPolicy(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := sqlite.Snapshot(ctx, db, func(tx sqlite.DB) (int, error) {
-		values, err := sqlite.Collect(ctx, tx, "SELECT 42", nil, sqlite.RowTo[int])
+		values, err := record.Collect(ctx, sqlite.Wrap(tx), "SELECT 42", nil, record.RowTo[int])
 		if err != nil {
 			return 0, err
 		}

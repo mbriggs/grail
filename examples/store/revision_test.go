@@ -7,6 +7,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Two readers load the same version before either saves. The first real
@@ -14,6 +15,7 @@ import (
 func TestProductRevisionHistories(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
+	records := pg.Wrap(db)
 	p := inventory.Products
 	type state struct {
 		name        string
@@ -27,9 +29,9 @@ func TestProductRevisionHistories(t *testing.T) {
 		for second := range 4 {
 			draft := p.New()
 			draft.Name = "Tea"
-			row, err := p.Save(ctx, db, draft)
+			row, err := p.Save(ctx, records, draft)
 			check(t, err)
-			other, err := p.Find(ctx, db, row.ID)
+			other, err := p.Find(ctx, records, row.ID)
 			check(t, err)
 			want := state{id: row.ID, name: "Tea"}
 			for i, proposal := range []inventory.Product{row, other} {
@@ -44,7 +46,7 @@ func TestProductRevisionHistories(t *testing.T) {
 				proposal.ID = -1
 				proposal.LockVersion = want.version
 				probe := &finderProbe{DB: db}
-				saved, saveErr := p.Save(ctx, probe, proposal)
+				saved, saveErr := p.Save(ctx, pg.Wrap(probe), proposal)
 				verb := "SELECT"
 				if mask != 0 {
 					verb = "UPDATE"
@@ -67,7 +69,7 @@ func TestProductRevisionHistories(t *testing.T) {
 					t.Fatalf("%d/%d reader %d: got %+v, want %+v", first, second, i, saved, want)
 				}
 			}
-			got, err := p.Find(ctx, db, row.ID)
+			got, err := p.Find(ctx, records, row.ID)
 			check(t, err)
 			if observed(got) != want {
 				t.Fatalf("%d/%d persisted %+v, want %+v", first, second, got, want)

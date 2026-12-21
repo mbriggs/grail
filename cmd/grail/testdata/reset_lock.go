@@ -10,6 +10,7 @@ import (
 
 	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/mailer"
+	adapter "github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/signed"
 )
 
@@ -18,7 +19,7 @@ func TestResetWait(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db := testapp.Database(t)
-	user, err := Users.Create(ctx, db, Users.EmailAddress.Set("blocked@example.org"), Users.PasswordDigest.Set("original"))
+	user, err := Users.Create(ctx, adapter.Wrap(db), Users.EmailAddress.Set("blocked@example.org"), Users.PasswordDigest.Set("original"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +96,7 @@ func TestResetWait(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		n, err := Users.Where(Users.ID.Eq(user.ID)).UpdateAll(ctx, db, Users.EmailAddress.Set(address))
+		n, err := Users.Where(Users.ID.Eq(user.ID)).UpdateAll(ctx, adapter.Wrap(db), Users.EmailAddress.Set(address))
 		if err != nil || n != 1 {
 			t.Fatal(n, err)
 		}
@@ -131,7 +132,7 @@ func TestResetWait(t *testing.T) {
 	if err := <-done; !errors.Is(err, signed.ErrInvalid) {
 		t.Fatal("late reset", err)
 	}
-	current, err := Users.Find(ctx, db, user.ID)
+	current, err := Users.Find(ctx, adapter.Wrap(db), user.ID)
 	if err != nil || current.PasswordDigest != user.PasswordDigest {
 		t.Fatal("late password committed", err)
 	}

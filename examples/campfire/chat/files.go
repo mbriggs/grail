@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/storage/media"
@@ -84,7 +85,7 @@ func (d Draft) store(ctx context.Context, tx *sqlite.Tx, id int64, f *MessageFil
 	return storeParts(ctx, tx, id, d.File, d.File.Size, writeFilePart)
 }
 
-func storeParts(ctx context.Context, tx *sqlite.Tx, id int64, src io.ReaderAt, size int64, insert func(context.Context, sqlite.Execer, int64, int64, []byte) error) error {
+func storeParts(ctx context.Context, tx *sqlite.Tx, id int64, src io.ReaderAt, size int64, insert func(context.Context, record.DB, int64, int64, []byte) error) error {
 	buf := make([]byte, min(size, partSize))
 	for off := int64(0); off < size; {
 		part := buf[:min(size-off, partSize)]
@@ -120,14 +121,14 @@ type AttachmentRef struct {
 	message MessageRef
 }
 
-func (ref AttachmentRef) Preview(ctx context.Context, db sqlite.DB) ([]byte, error) {
+func (ref AttachmentRef) Preview(ctx context.Context, db record.DB) ([]byte, error) {
 	m := ref.message
 	return filePreview(ctx, db, m.Room, m.ID, m.Viewer.UserID, ref.fileID)
 }
 
 // File returns a request-local reader. Each part must belong to the
 // same file and membership, even if the viewer leaves and rejoins.
-func (ref AttachmentRef) File(ctx context.Context, db sqlite.DB) (string, io.ReadSeeker, error) {
+func (ref AttachmentRef) File(ctx context.Context, db record.DB) (string, io.ReadSeeker, error) {
 	m := ref.message
 	file, err := fileMetadata(ctx, db, m.Room, m.ID, m.Viewer.UserID, ref.fileID)
 	if err != nil {
@@ -138,7 +139,7 @@ func (ref AttachmentRef) File(ctx context.Context, db sqlite.DB) (string, io.Rea
 	}), nil
 }
 
-func (ref AttachmentRef) Playback(ctx context.Context, db sqlite.DB) (io.ReadSeeker, error) {
+func (ref AttachmentRef) Playback(ctx context.Context, db record.DB) (io.ReadSeeker, error) {
 	m := ref.message
 	file, err := playbackMetadata(ctx, db, m.Room, m.ID, m.Viewer.UserID, ref.fileID)
 	if err != nil {

@@ -20,11 +20,10 @@ func TestViolationReporting(t *testing.T) {
 	var event report.Event
 	ctx := report.WithSubscriber(t.Context(), "capture", func(_ context.Context, e report.Event) { event = e })
 	worker := job.Worker{
-		Queues: []job.Poll{func(context.Context) (bool, error) { return false, nil }},
-		Lifecycle: job.Lifecycle{Start: []job.ProcessHook{func(context.Context, job.ProcessInfo) error {
-			assert.That(false, "job: inconsistent lifecycle")
-			return nil
-		}}},
+		Queues: []job.Poll{func(context.Context) (bool, error) {
+			assert.That(false, "job: inconsistent worker")
+			return false, nil
+		}},
 	}
 	handler := web.ReportErrors(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		if err := worker.Drain(r.Context()); err != nil {
@@ -33,7 +32,7 @@ func TestViolationReporting(t *testing.T) {
 	}))
 	defer func() {
 		v, ok := recover().(assert.Violation)
-		if !ok || v.Msg != "job: inconsistent lifecycle" || !errtree.Exact(event.Err, v) || event.Handled || !bytes.Contains(event.Stack, []byte("invokeProcessHook")) {
+		if !ok || v.Msg != "job: inconsistent worker" || !errtree.Exact(event.Err, v) || event.Handled || !bytes.Contains(event.Stack, []byte("runPoll")) {
 			t.Errorf("recovered %v, reported %v, handled %v\n%s", v, event.Err, event.Handled, event.Stack)
 		}
 	}()

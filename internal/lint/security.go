@@ -69,7 +69,7 @@ func frameworkSQLPackage(path string) bool {
 	}
 	switch name {
 	case "cmd/grail", "internal/testdb", "testdb", "job", "job/sqlite",
-		"record", "record/core", "record/sqlite", "migrate", "schema", "cache", "cable":
+		"record", "record/pg", "record/sqlite", "migrate", "schema", "cache", "cable":
 		return true
 	}
 	return false
@@ -178,7 +178,7 @@ func (c *checker) scanPublicCache(body *ast.BlockStmt) {
 		if sel == nil || c.ignored(sel.Pos(), "public-cache-on-auth") {
 			continue
 		}
-		if sel.Sel.Name == "PublicCache" && owner(c.info, sel.Sel) == "github.com/mbriggs/grail/web" {
+		if (sel.Sel.Name == "PublicCache" || sel.Sel.Name == "RevalidatePublic") && owner(c.info, sel.Sel) == "github.com/mbriggs/grail/web" {
 			c.report(sel.Pos(), "[public-cache-on-auth] skip authentication filters before setting public caching")
 			continue
 		}
@@ -471,7 +471,7 @@ func (c *checker) checkRedirect(call *ast.CallExpr, stack []ast.Node) {
 	if c.ignored(sel.Pos(), "unsafe-redirect") || c.info.Types[target].Value != nil || c.safeRedirectTarget(target, stack) {
 		return
 	}
-	c.report(target.Pos(), "[unsafe-redirect] validate redirect destinations with web.LocalPath or use web.Redirect")
+	c.report(target.Pos(), "[unsafe-redirect] validate redirect destinations with web.LocalPath or use Controller.Redirect")
 }
 
 func (c *checker) safeRedirectTarget(expr ast.Expr, stack []ast.Node) bool {

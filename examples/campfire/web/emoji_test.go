@@ -19,12 +19,14 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestCustomEmoji(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -83,7 +85,7 @@ func TestCustomEmoji(t *testing.T) {
 		}
 	}
 	upload(member, " :Wa:ve_+-: ", icon, html, 302)
-	list, err := chat.Emojis(ctx, db, 2)
+	list, err := chat.Emojis(ctx, records, 2)
 	if err != nil || len(list) != 1 || list[0].Shortcode() != ":wave_+-:" || !list[0].Removable {
 		t.Fatal(list, err)
 	}
@@ -123,7 +125,7 @@ func TestCustomEmoji(t *testing.T) {
 		t.Fatal(encodeAllErr)
 	}
 	upload(admin, "12345678901234", data.Bytes(), html, 302)
-	entries, err := chat.Emojis(ctx, db, 2)
+	entries, err := chat.Emojis(ctx, records, 2)
 	if err != nil || len(entries) != 2 || entries[0].Removable || entries[0].Name != "12345678901234" {
 		t.Fatal(entries, err)
 	}

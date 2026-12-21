@@ -22,7 +22,7 @@ func importUntilKill(t *testing.T, path, phase string) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	db, err := sqlite.Open(ctx, path)
+	db, err := sqlite.OpenPool(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestImportCrash(t *testing.T) {
 					t.Fatalf("after expiry: worked=%t, want %t, error=%v", worked, want, pollErr)
 				}
 			}
-			run, err := ImportProgress(ctx, db, id)
+			run, err := ImportProgress(ctx, sqlite.Wrap(db), id)
 			if err != nil || run.Status != "completed" || run.Attempt != attempts || run.RoomsImported != 2 || run.RoomsTotal != 2 {
 				t.Fatalf("resume: %+v, %v", run, err)
 			}

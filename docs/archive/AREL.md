@@ -148,7 +148,7 @@ rows, err := inventory.Warehouses.Preload(inventory.Warehouses.Placements).FindM
 - Empty input returns an empty slice. If the page is short, the result is nil with `pgx.ErrNoRows` or `sql.ErrNoRows`. If a join returns multiple rows for one input position, the lookup returns `record.ErrTooManyRows`. Preloads run only after every batch succeeds.
 - Deduplication compares the supplied key components. Different spellings such as `CA` and `ca` remain separate requests even when a database collation matches both to the same row. To print multiple copies of an identical key, keep the original list as the [SQLite label sheet](../../examples/sqlite/sheet.go) does.
 
-For example, a join can return IDs `[1, 1]` for a request for `[1, 2]`. Rails accepts this result in the [reference test](../../record/membership_rails_test.go). Grail rejects it with `record.ErrTooManyRows` even with explicit ordering. Using `Distinct()` to collapse the duplicate exposes the missing key on an unpaginated lookup.
+For example, a join can return IDs `[1, 1]` for a request for `[1, 2]`. Rails accepts this result in the [reference test](../../record/pg/membership_rails_test.go). Grail rejects it with `record.ErrTooManyRows` even with explicit ordering. Using `Distinct()` to collapse the duplicate exposes the missing key on an unpaginated lookup.
 
 For grouped lookups, group by every primary key column. Each distinct request then gets its own group before `Having` and pagination. For example, `w.Join(w.Placements.Join("stock")).GroupBy(w.Region, w.Code).Having(arel.Count[*inventory.Warehouse]().Eq(2))` finds warehouses with exactly two placements. Requesting both `w.Key("CA", "A")` and `w.Key("ca", "A")` returns the matching warehouse twice. Each group counts two placements. Preloading the two results shares a collection and its inverse points to the first owner. SQLite also allows grouping across keys, where one group can represent several records and cannot reliably supply one row per requested key.
 
@@ -280,7 +280,7 @@ page := arel.Derived(p.Order(p.ID.Desc()).Limit(10), "latest")
 total, err := record.Pick(ctx, db, arel.Sum(page, p.InventoryCount))
 ```
 
-For a grouped report, select the group keys alongside aggregate expressions with `arel.SelectInto`. Use `SumDistinct()` and `AvgDistinct()` to deduplicate inputs within each group. Expression methods retain SQL NULL semantics. Use `IntoNull` or `Coalesce` when a group may contain only NULLs. See the [live Rails comparison](../../record/calculation_rails_test.go) for ordered, paginated groups.
+For a grouped report, select the group keys alongside aggregate expressions with `arel.SelectInto`. Use `SumDistinct()` and `AvgDistinct()` to deduplicate inputs within each group. Expression methods retain SQL NULL semantics. Use `IntoNull` or `Coalesce` when a group may contain only NULLs. See the [live Rails comparison](../../record/pg/calculation_rails_test.go) for ordered, paginated groups.
 
 [Stockroom](../../examples/store/calculation_test.go) gets an int64 sum and a *pgtype.Numeric average for a PostgreSQL integer. [SQLite inventory](../../examples/sqlite/calculation_test.go) gets an int64 sum and a *float64 average for INTEGER. SQLite Pick and Pluck decode common date and timestamp text formats when an expression loses the declared column type. Zone-free timestamps use UTC. SQLite itself compares the stored values, so use a consistent storage format and time zone for chronological ordering.
 
@@ -388,7 +388,7 @@ latest, err := viewer.Order(recent, Memberships.ID.Asc()).First(ctx, db)
 Putting `Limit(1)` on the ordered right side instead chooses one room
 across all users. The join can then return nothing. Rails
 `memberships.joins(:room).merge(Room.directs.order(updated_at: :desc).limit(1))`
-applies the limit to the joined result. [Membership comparisons](../../record/scope_rails_test.go)
+applies the limit to the joined result. [Membership comparisons](../../record/pg/scope_rails_test.go)
 exercise both placements.
 
 ```go
@@ -511,7 +511,7 @@ appropriate isolation, such as repeatable read on PostgreSQL.
 ### Loading mixed targets
 
 For an existing Rails type/ID pair, declare a typed association for each
-permitted target. [The sponsor example](../../record/polymorphic_test.go) loads
+permitted target. [The sponsor example](../../record/pg/polymorphic_test.go) loads
 a page containing members and teams. Both tables have a row with ID 1.
 
 ```go
@@ -720,7 +720,7 @@ sees the old rows.
 
 Keep the write on the outermost statement. A derived table, a nested
 query (including a count wrapper), a materialization hint on the write
-or SQLite compilation returns a build error. The [PostgreSQL tests](../../arel/write_test.go)
+or SQLite compilation returns a build error. The PostgreSQL tests
 read the previous value from the table and the updated value from
 `RETURNING` in one statement.
 
@@ -932,7 +932,7 @@ Each versioned row advances once. A keyed touch with `PreserveLockVersion: true`
 
 Use [deferred touches](ACTIVE_RECORD.md#deferred-touches) to combine repeated parent updates until the outer transaction commits.
 
-See [Stockroom subscriber imports](../../examples/store/bulk_test.go), [SQLite catalog rollback](../../examples/sqlite/bulk_test.go), and the [live Rails comparison](../../record/touch_test.go).
+See [Stockroom subscriber imports](../../examples/store/bulk_test.go), [SQLite catalog rollback](../../examples/sqlite/bulk_test.go), and the [live Rails comparison](../../record/pg/touch_test.go).
 
 ## Atomic counters
 
@@ -1001,7 +1001,7 @@ After a skipped insert, Grail issues a separate SELECT using every match attribu
 If the conflicting row was deleted or only matches a subset of the lookup, the fallback returns pgx.ErrNoRows or sql.ErrNoRows. A read error other than no rows stops FindOrCreate before insertion. A failed constraint outside the selected target can abort a PostgreSQL transaction. Use a savepoint when the caller needs to recover from that error.
 
 A custom `NewStoreFor` scanner receives a lookup insert with `RETURNING`.
-It can execute the statement directly. [Both engines](../../record/lookup_test.go)
+It can execute the statement directly. [Both engines](../../record/pg/lookup_test.go)
 return the inserted record, including database defaults, in that statement.
 The [Stockroom tests](../../examples/store/lookup_test.go) cover concurrent
 subscriptions and recovery from an unrelated token collision using a

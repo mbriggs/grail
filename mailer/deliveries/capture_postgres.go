@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/mailer"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Capture records at most one message per job in the PostgreSQL job schema.
@@ -39,7 +39,7 @@ func optionalList[T any](list []T) []T {
 }
 
 // All reads captured parts in job order, including private Bcc addresses and attachment bytes.
-func All(ctx context.Context, db record.DB) ([]mailer.Message, error) {
+func All(ctx context.Context, db pg.DB) ([]mailer.Message, error) {
 	rows, err := db.Query(ctx, `SELECT recipient,subject,body,
  coalesce(recipient_name,''),coalesce(from_name,''),coalesce(reply_to,''),coalesce(reply_to_name,''),
  coalesce(sender,''),coalesce(message_id,''),coalesce(html,''),attachments,to_addresses,cc_addresses,bcc_addresses,
@@ -62,7 +62,7 @@ func All(ctx context.Context, db record.DB) ([]mailer.Message, error) {
 
 // WriteMailbox prints local deliveries in job order. HTML-only messages
 // show a marker so the terminal never needs to interpret HTML.
-func WriteMailbox(ctx context.Context, db record.DB, out io.Writer) error {
+func WriteMailbox(ctx context.Context, db pg.DB, out io.Writer) error {
 	rows, err := db.Query(ctx, `SELECT recipient,to_addresses,cc_addresses,subject,
  CASE WHEN body='' AND html<>'' THEN '[HTML only]' ELSE body END
  FROM grail_jobs.deliveries ORDER BY job_id`)

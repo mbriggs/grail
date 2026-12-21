@@ -22,6 +22,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestSoak(t *testing.T) {
@@ -32,16 +33,20 @@ func TestSoak(t *testing.T) {
 			t.Fatal(openErr)
 		}
 		defer pool.Close()
-		ran, err := jobs.WorkOneTx(t.Context(), pool, func(ctx context.Context, tx pgx.Tx, _ int64, n int) error {
+		poll, pollErr := jobs.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, n int) error {
 			if err := (cache.Postgres{DB: tx}).Set(ctx, strconv.Itoa(n), []byte("uncommitted"), 0); err != nil {
 				return err
 			}
 			return testcases.AwaitKill(ctx)
-		})
+		}).Poll(pool)
+		if pollErr != nil {
+			t.Fatal(pollErr)
+		}
+		ran, err := poll(t.Context())
 		t.Fatalf("worker exited before crash: ran=%t err=%v", ran, err)
 	}
 	db := testdb.Postgres(t, os.DirFS("../db/migrate"), cache.Migrations())
-	product, createErr := inventory.Products.Create(t.Context(), db, inventory.Products.Name.Set("Tea"), inventory.Products.InventoryCount.Set(1))
+	product, createErr := inventory.Products.Create(t.Context(), pg.Wrap(db), inventory.Products.Name.Set("Tea"), inventory.Products.InventoryCount.Set(1))
 	if createErr != nil {
 		t.Fatal(createErr)
 	}
@@ -52,7 +57,7 @@ func TestSoak(t *testing.T) {
 		sequence++
 		key := strconv.Itoa(sequence)
 		opts := job.Options{Concurrency: job.Concurrency{Key: "store-refresh", Limit: 1}}
-		if err := jobs.SubmitWith(ctx, db, sequence, opts); err != nil {
+		if err := jobs.SubmitWith(ctx, pg.Wrap(db), sequence, opts); err != nil {
 			return err
 		}
 		if sequence%3000 == 1 {
@@ -77,12 +82,16 @@ func TestSoak(t *testing.T) {
 			}
 			crashes++
 		}
-		ran, err := jobs.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, n int) error {
+		poll, pollErr := jobs.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, n int) error {
 			if n != sequence {
 				return fmt.Errorf("job %d, want %d", n, sequence)
 			}
 			return (cache.Postgres{DB: tx}).Set(ctx, key, []byte(key), 0)
-		})
+		}).Poll(db)
+		if pollErr != nil {
+			t.Fatal(pollErr)
+		}
+		ran, err := poll(ctx)
 		if err != nil {
 			return err
 		}
@@ -99,7 +108,7 @@ func TestSoak(t *testing.T) {
 		_, err = values.Prune(ctx, cache.Limits{MaxEntries: 32}, 16)
 		return err
 	}
-	testcases.Soak(t, Routes(db), []string{"/products", path, path + "/edit"}, nil,
+	testcases.Soak(t, Routes(pg.Wrap(db)), []string{"/products", path, path + "/edit"}, nil,
 		testcases.SoakTask{Name: "edit product", Run: productEdits(path, int64(product.LockVersion))},
 		testcases.SoakTask{Name: "cache worker", Run: refresh})
 	t.Logf("%d jobs, %d worker kills", sequence, crashes)

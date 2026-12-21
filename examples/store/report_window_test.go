@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"github.com/mbriggs/grail/record/pg"
+	"github.com/mbriggs/grail/record/sqlite"
 	"path/filepath"
 	"testing"
 	"time"
@@ -96,8 +98,8 @@ func TestReportWindows(t *testing.T) {
 				check(t, err)
 				defer testcases.Close(t, reader)
 				const q sqlitejob.Queue[report] = "stockroom.daily_products"
-				check(t, sqlitejob.Queue[json.RawMessage](q).Submit(ctx, writer, stored))
-				enqueue = func(r report) error { return q.Submit(ctx, writer, r) }
+				check(t, sqlitejob.Queue[json.RawMessage](q).Submit(ctx, sqlite.Wrap(writer), stored))
+				enqueue = func(r report) error { return q.Submit(ctx, sqlite.Wrap(writer), r) }
 				registered, registerErr := q.Handle(handle).Poll(reader)
 				if registerErr != nil {
 					t.Fatal(registerErr)
@@ -106,12 +108,16 @@ func TestReportWindows(t *testing.T) {
 			} else {
 				db := storeDB(t)
 				const q job.Queue[report] = "stockroom.daily_products"
-				check(t, job.Queue[json.RawMessage](q).Submit(ctx, db, stored))
-				enqueue = func(r report) error { return q.Submit(ctx, db, r) }
+				check(t, job.Queue[json.RawMessage](q).Submit(ctx, pg.Wrap(db), stored))
+				enqueue = func(r report) error { return q.Submit(ctx, pg.Wrap(db), r) }
 				poll = func(ctx context.Context) (bool, error) {
-					return q.WorkOneTx(ctx, db, func(ctx context.Context, _ pgx.Tx, id int64, r report) error {
+					poll, pollErr := q.HandleTx(func(ctx context.Context, _ pgx.Tx, id int64, r report) error {
 						return handle(ctx, id, r)
-					})
+					}).Poll(db)
+					if pollErr != nil {
+						return false, pollErr
+					}
+					return poll(ctx)
 				}
 			}
 			if worked, err := poll(ctx); err != nil || !worked || len(got) != 1 || got[0] != "2025-11-02T01:30:00.123456789-05:00" {

@@ -11,7 +11,7 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
-// Register mounts the bot endpoints on the API side of web.BrowserRoutes.
+// Register mounts the bot endpoints on the API side of web.App.Routes.
 func Register(api web.Routes, db *sql.DB, limit chat.AttachmentLimit, uploads *web.UploadLimit, files fs.FS) {
 	views := web.MustLoadApplicationViews(files,
 		helpers.AppendPost, helpers.ReplacePost, helpers.RemovePost,

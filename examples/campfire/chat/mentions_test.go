@@ -8,6 +8,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -92,6 +93,7 @@ func TestDirectoryFilter(t *testing.T) {
 func TestRoomMentions(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(1)
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
 		t.Fatal(err)
@@ -119,7 +121,7 @@ func TestRoomMentions(t *testing.T) {
 	tampered := strings.Replace(tag, token, token+"x", 1)
 	missing := `<action-text-attachment>impostor</action-text-attachment>`
 	for _, source := range []string{tampered, missing, `<action-text-attachment sgid="room.invalid"></action-text-attachment>`} {
-		bodies, messageBodiesErr := messageBodies(ctx, db, 1, []string{source}, "")
+		bodies, messageBodiesErr := messageBodies(ctx, records, 1, []string{source}, "")
 		if messageBodiesErr != nil || len(bodies) != 1 || string(bodies[0].content.HTML) != "@someone" {
 			t.Fatal("unverified attachment", bodies, messageBodiesErr)
 		}
@@ -132,14 +134,14 @@ func TestRoomMentions(t *testing.T) {
 			t.Fatal("invalid reference", publishErr)
 		}
 	}
-	if ok, existsErr := Messages.Exists(ctx, db); existsErr != nil || ok {
+	if ok, existsErr := Messages.Exists(ctx, records); existsErr != nil || ok {
 		t.Fatal("rejected post persisted", existsErr)
 	}
 	live, err := (Draft{Body: "Hello " + tag, ClientMessageID: "ok"}).Publish(ctx, db, 1, 1, render)
 	if err != nil || string(live) != `Hello <span class="mention" data-mention="2"><a href="/users/2" title="Давид" aria-label="Profile of Давид"><img src="`+list.Users[0].Avatar+`" alt="" width="18" height="18"></a>Давид</span>` {
 		t.Fatal(string(live), err)
 	}
-	m, err := Messages.Find(ctx, db, 1)
+	m, err := Messages.Find(ctx, records, 1)
 	if err != nil || m.Body != `Hello <action-text-attachment sgid="`+token+`"></action-text-attachment>` {
 		t.Fatal("stored presentation", m.Body, err)
 	}
@@ -227,7 +229,7 @@ func TestEmojiAttachments(t *testing.T) {
 		t.Fatal(matches, err)
 	}
 	input := tag(matches.Users[0].Token) + " " + tag(list[0].Token)
-	code, err := messageBodies(ctx, db, 1, []string{"<code>" + input + "</code>"}, "")
+	code, err := messageBodies(ctx, sqlite.Wrap(db), 1, []string{"<code>" + input + "</code>"}, "")
 	if err != nil || code[0].content.HTML != "<code>Ada :campfire:</code>" {
 		t.Fatal(code, err)
 	}
@@ -262,7 +264,7 @@ func TestMovedMention(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	reader, take := testdb.SQLiteQueries(t, db)
-	bodies, err := messageBodies(ctx, reader, 1, []string{"<p>Fish &amp; chips 🌍</p>"}, "")
+	bodies, err := messageBodies(ctx, sqlite.Wrap(reader), 1, []string{"<p>Fish &amp; chips 🌍</p>"}, "")
 	if reads := take(); err != nil || reads != 0 || len(bodies) != 1 || len(bodies[0].labels) != 0 {
 		t.Fatal("ordinary body", reads, err)
 	}
@@ -327,7 +329,7 @@ func TestChatDirectory(t *testing.T) {
 			}
 		}
 		for _, kind := range []string{Open, Closed} {
-			people, err := roomPeople(ctx, db, 1, room, kind)
+			people, err := roomPeople(ctx, sqlite.Wrap(db), 1, room, kind)
 			if err != nil || len(people) != 2 {
 				t.Fatalf("%s room %d expected two active people, got %d, %v", kind, room, len(people), err)
 			}
@@ -364,7 +366,7 @@ func TestMentionPortraits(t *testing.T) {
 		for i := range sources {
 			sources[i] = tag
 		}
-		bodies, pageBodiesErr := attachments{}.pageBodies(ctx, reader, func(i int) int64 { return 1 + int64(i%2) }, sources)
+		bodies, pageBodiesErr := attachments{}.pageBodies(ctx, sqlite.Wrap(reader), func(i int) int64 { return 1 + int64(i%2) }, sources)
 		if reads := take(); pageBodiesErr != nil || reads != 2 {
 			t.Fatalf("%d cards: reads=%d err=%v", size, reads, pageBodiesErr)
 		}
@@ -380,7 +382,7 @@ func TestMentionPortraits(t *testing.T) {
 		}
 	}
 	exec("INSERT INTO avatars(user_id,data,version) VALUES(2,zeroblob(128),17)")
-	bodies, err := messageBodies(ctx, db, 1, []string{`<a href="https://example.org/">` + tag + `</a>`}, "")
+	bodies, err := messageBodies(ctx, sqlite.Wrap(db), 1, []string{`<a href="https://example.org/">` + tag + `</a>`}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

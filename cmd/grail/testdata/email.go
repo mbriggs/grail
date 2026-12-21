@@ -7,6 +7,7 @@ import (
 
 	"example.com/shop/domain"
 	"example.com/shop/internal/testapp"
+	adapter "github.com/mbriggs/grail/record/pg"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -19,7 +20,7 @@ func TestEmailIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = users.Create(ctx, db, users.EmailAddress.Set("a\ufffd@example.org"), users.PasswordDigest.Set(string(hash)))
+	_, err = users.Create(ctx, adapter.Wrap(db), users.EmailAddress.Set("a\ufffd@example.org"), users.PasswordDigest.Set(string(hash)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +50,7 @@ func TestEmailIdentity(t *testing.T) {
 	}
 	create := func(value string) domain.User {
 		t.Helper()
-		u, err := users.Create(ctx, db, users.EmailAddress.Set(value), users.PasswordDigest.Set(string(hash)))
+		u, err := users.Create(ctx, adapter.Wrap(db), users.EmailAddress.Set(value), users.PasswordDigest.Set(string(hash)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -61,7 +62,7 @@ func TestEmailIdentity(t *testing.T) {
 		t.Fatal("non-idempotent normalization")
 	}
 	u := create(addr)
-	found, err := users.Where(users.EmailAddress.Eq(normalize(raw))).Sole(ctx, db)
+	found, err := users.Where(users.EmailAddress.Eq(normalize(raw))).Sole(ctx, adapter.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,16 +70,16 @@ func TestEmailIdentity(t *testing.T) {
 	if err := query(ctx, "SELECT EXISTS(SELECT 1 FROM users WHERE email_address=$1)", raw).Scan(&exact); err != nil {
 		t.Fatal(err)
 	}
-	changed, err := users.Update(ctx, db, u.ID, users.EmailAddress.Set(normalize(" Ada+Edit@Example.ORG ")))
+	changed, err := users.Update(ctx, adapter.Wrap(db), u.ID, users.EmailAddress.Set(normalize(" Ada+Edit@Example.ORG ")))
 	if err != nil {
 		t.Fatal(err)
 	}
 	old := create("Legacy@Example.ORG")
-	loaded, err := users.Find(ctx, db, old.ID)
+	loaded, err := users.Find(ctx, adapter.Wrap(db), old.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
-	legacy, err := users.Where(users.EmailAddress.Eq(normalize(old.EmailAddress))).Exists(ctx, db)
+	legacy, err := users.Where(users.EmailAddress.Eq(normalize(old.EmailAddress))).Exists(ctx, adapter.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,12 +97,12 @@ func TestEmailIdentity(t *testing.T) {
 	first, second := normalize(" New@Example.ORG "), normalize("NEW@example.org")
 	go func() {
 		<-start
-		_, err := users.Update(ctx, a, u.ID, users.EmailAddress.Set(first))
+		_, err := users.Update(ctx, adapter.Wrap(a), u.ID, users.EmailAddress.Set(first))
 		results <- err
 	}()
 	go func() {
 		<-start
-		_, err := users.Update(ctx, b, other.ID, users.EmailAddress.Set(second))
+		_, err := users.Update(ctx, adapter.Wrap(b), other.ID, users.EmailAddress.Set(second))
 		results <- err
 	}()
 	close(start)
@@ -114,7 +115,7 @@ func TestEmailIdentity(t *testing.T) {
 	if win != nil || !(errors.As(lose, &pg) && pg.SQLState() == "23505" || errors.As(lose, &lite) && lite.Code() == 2067) {
 		t.Fatal("expected exactly one unique conflict", win, lose)
 	}
-	winner, err := users.Where(users.EmailAddress.Eq("new@example.org")).Sole(ctx, a)
+	winner, err := users.Where(users.EmailAddress.Eq("new@example.org")).Sole(ctx, adapter.Wrap(a))
 	if err != nil || winner.ID != u.ID && winner.ID != other.ID {
 		t.Fatal("lost winner", err)
 	}
@@ -122,7 +123,7 @@ func TestEmailIdentity(t *testing.T) {
 	if winner.ID == u.ID {
 		loser = other
 	}
-	unchanged, err := users.Find(ctx, b, loser.ID)
+	unchanged, err := users.Find(ctx, adapter.Wrap(b), loser.ID)
 	if err != nil || unchanged.EmailAddress != loser.EmailAddress {
 		t.Fatal("conflicting update changed the other account", err)
 	}

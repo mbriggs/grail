@@ -9,6 +9,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/bots"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -23,7 +24,7 @@ func TestBotConversation(t *testing.T) {
 	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
-	bot, err := accounts.BotCredentials.Sole(ctx, db)
+	bot, err := accounts.BotCredentials.Sole(ctx, sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}

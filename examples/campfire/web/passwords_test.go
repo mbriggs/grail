@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -26,6 +27,7 @@ func passwordRecovery(t *testing.T, target string) {
 	secret := strings.Repeat("ab", 32)
 	t.Setenv("RESET_KEY", secret)
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "first secret"})
 	if err != nil {
 		t.Fatal(err)
@@ -150,10 +152,10 @@ func passwordRecovery(t *testing.T, target string) {
 	values.Set("authenticity_token", webtest.Token(t, room))
 	values.Set("password", "second attempt")
 	webtest.AssertRedirect(t, client.Post(path, values, 302), newPath)
-	if count, err := accounts.Sessions.Count(ctx, db); err != nil || count != 1 {
+	if count, err := accounts.Sessions.Count(ctx, records); err != nil || count != 1 {
 		t.Fatalf("expected one replacement session, got %d, err=%v", count, err)
 	}
-	if _, err := accounts.Resume(ctx, db, token); !errors.Is(err, accounts.ErrUnauthorized) {
+	if _, err := accounts.Resume(ctx, records, token); !errors.Is(err, accounts.ErrUnauthorized) {
 		t.Fatal("old session survived")
 	}
 	if got := client.Get(path, 302).Header().Get("Location"); got != newPath {
@@ -230,7 +232,7 @@ func TestResetAccess(t *testing.T) {
 		if got := browser.Get(sidebar, 302).Header().Get("Location"); got != "/session/new?return_to="+url.QueryEscape(sidebar) {
 			t.Fatalf("%s redirected to %q", change, got)
 		}
-		if _, err := accounts.Resume(ctx, db, token); !errors.Is(err, accounts.ErrUnauthorized) {
+		if _, err := accounts.Resume(ctx, sqlite.Wrap(db), token); !errors.Is(err, accounts.ErrUnauthorized) {
 			t.Fatal("session still usable", change)
 		}
 		if err := accounts.RequestReset(ctx, db, "ada@example.org"); err != nil {

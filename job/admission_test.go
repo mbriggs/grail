@@ -10,6 +10,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func advisoryCount(t *testing.T, ctx context.Context, tx pgx.Tx) int {
@@ -25,7 +28,7 @@ func TestImmediateAdmissionLockBudget(t *testing.T) {
 	ctx := t.Context()
 	const q Queue[int] = "rebuild"
 	const size = 1000
-	id, err := StartBatch(ctx, db, BatchOptions{}, func(tx pgx.Tx, id BatchID) error {
+	id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{}, func(tx record.Tx, id BatchID) error {
 		entries := make([]Entry[int], size)
 		for i := range entries {
 			entries[i] = Entry[int]{Value: i, Options: Options{Batch: id, Concurrency: Concurrency{Key: fmt.Sprint(i)}}}
@@ -33,7 +36,11 @@ func TestImmediateAdmissionLockBudget(t *testing.T) {
 		if err := q.EnqueueBatch(ctx, tx, entries); err != nil {
 			return err
 		}
-		if locks := advisoryCount(t, ctx, tx); locks != 0 {
+		native, err := pg.Unwrap(tx)
+		if err != nil {
+			return err
+		}
+		if locks := advisoryCount(t, ctx, native); locks != 0 {
 			t.Errorf("insert held %d advisory locks", locks)
 		}
 		return nil
@@ -45,8 +52,8 @@ func TestImmediateAdmissionLockBudget(t *testing.T) {
 		for i := range entries {
 			entries[i] = Entry[int]{Value: i, Options: Options{Concurrency: Concurrency{Key: fmt.Sprint(i)}}}
 		}
-		check(t, q.EnqueueBatch(ctx, tx, entries))
-		stats, err := q.Admin().Stats(ctx, tx)
+		check(t, q.EnqueueBatch(ctx, pg.WrapTx(tx), entries))
+		stats, err := q.Stats(ctx, pg.Wrap(tx))
 		check(t, err)
 		if stats.Blocked != size || stats.Ready != size || advisoryCount(t, ctx, tx) != 0 {
 			t.Fatal(stats)
@@ -56,7 +63,7 @@ func TestImmediateAdmissionLockBudget(t *testing.T) {
 		check(t, err)
 		_, err = tx.Exec(ctx, "UPDATE grail_jobs.pending SET claim_token=NULL, failed_at=now() WHERE batch_id=$1", id)
 		check(t, err)
-		stats, err = q.Admin().Stats(ctx, tx)
+		stats, err = q.Stats(ctx, pg.Wrap(tx))
 		check(t, err)
 		if stats.Failed != size || stats.Ready != size || stats.Blocked != 0 || advisoryCount(t, ctx, tx) != 0 {
 			t.Fatal(stats)
@@ -82,18 +89,18 @@ func TestAdmissionUpgrade(t *testing.T) {
 	check(t, err)
 	defer conn.Release()
 	check(t, pgx.BeginFunc(ctx, conn, func(tx pgx.Tx) error {
-		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, opt)
+		return q.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{1, 2}, opt)
 	}))
 	// Reuse a backend with cached statements across both table changes.
 	upgradeCycle(t, db, func() {
 		tx, err := conn.Begin(ctx)
 		check(t, err)
-		check(t, q.EnqueueWith(ctx, tx, 3, opt))
+		check(t, q.EnqueueWith(ctx, pg.WrapTx(tx), 3, opt))
 		if n := advisoryCount(t, ctx, tx); n != 0 {
 			t.Errorf("held %d advisory locks", n)
 		}
 		check(t, tx.Rollback(ctx))
-		stats, err := q.Admin().Stats(ctx, conn)
+		stats, err := q.Stats(ctx, pg.Wrap(conn))
 		check(t, err)
 		if stats.Ready != 1 || stats.Blocked != 1 {
 			t.Fatal(stats)
@@ -109,16 +116,16 @@ func TestCallbackVisibleKeyLock(t *testing.T) {
 	const q Queue[int] = "notify"
 	key := Concurrency{Key: "team"}
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return q.EnqueueWith(ctx, tx, 1, Options{At: time.Now().Add(time.Hour), Concurrency: key})
+		return q.EnqueueWith(ctx, pg.WrapTx(tx), 1, Options{At: time.Now().Add(time.Hour), Concurrency: key})
 	}))
 	holder, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, holder)
 	_, err = holder.Exec(ctx, "SELECT digest FROM grail_jobs.key_limits FOR UPDATE")
 	check(t, err)
-	id, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "notify", Concurrency: key}}, nil)
+	id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: "notify", Concurrency: key}}, nil)
 	check(t, err)
-	status, err := id.Status(ctx, db)
+	status, err := jobadmin.Batch(ctx, pg.Wrap(db), id)
 	check(t, err)
 	if status.CallbackError != "55P03" || status.FinishedAt != nil {
 		t.Fatal(status)
@@ -127,7 +134,7 @@ func TestCallbackVisibleKeyLock(t *testing.T) {
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, "SET LOCAL lock_timeout='3s'")
 		check(t, err)
-		n, err := SweepBatches(ctx, tx, 1)
+		n, err := (Dispatcher{BatchSize: 1}).SweepBatches(ctx, pg.Wrap(tx))
 		check(t, err)
 		var timeout string
 		check(t, tx.QueryRow(ctx, "SHOW lock_timeout").Scan(&timeout))
@@ -149,7 +156,7 @@ func TestAdmissionDuringLastRelease(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			opts := Options{Concurrency: Concurrency{Key: fmt.Sprint(commit)}}
-			check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueWith(ctx, tx, 1, opts) }))
+			check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueWith(ctx, pg.WrapTx(tx), 1, opts) }))
 			tx, err := db.Begin(ctx)
 			check(t, err)
 			defer testdb.Rollback(t, tx)
@@ -162,7 +169,7 @@ func TestAdmissionDuringLastRelease(t *testing.T) {
 			pid := other.Conn().PgConn().PID()
 			done := make(chan error, 1)
 			go func() {
-				done <- pgx.BeginFunc(ctx, other, func(other pgx.Tx) error { return q.EnqueueWith(ctx, other, 2, opts) })
+				done <- pgx.BeginFunc(ctx, other, func(other pgx.Tx) error { return q.EnqueueWith(ctx, pg.WrapTx(other), 2, opts) })
 			}()
 			testdb.WaitForBlock(t, ctx, tx, pid, done)
 			if commit {
@@ -190,7 +197,7 @@ func TestDispatchSkipsLockedCapacity(t *testing.T) {
 	key := Concurrency{Key: "first"}
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		for i, c := range []Concurrency{key, {Key: "second"}, {Key: "third"}} {
-			if err := q.EnqueueWith(ctx, tx, i, Options{Concurrency: c, At: time.Now().Add(time.Hour)}); err != nil {
+			if err := q.EnqueueWith(ctx, pg.WrapTx(tx), i, Options{Concurrency: c, At: time.Now().Add(time.Hour)}); err != nil {
 				return err
 			}
 		}
@@ -204,18 +211,18 @@ func TestDispatchSkipsLockedCapacity(t *testing.T) {
 	_, err = holder.Exec(ctx, "SELECT FROM grail_jobs.key_limits WHERE digest=$1 FOR UPDATE", key.digest(string(q)))
 	check(t, err)
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		n, dispatchNextErr := q.Admin().DispatchNext(ctx, tx, 2)
+		n, dispatchNextErr := q.DispatchNext(ctx, pg.Wrap(tx), 2)
 		if dispatchNextErr != nil || n != 2 {
 			t.Fatal(n, dispatchNextErr)
 		}
-		n, dispatchNextErr = (Dispatcher{}).DispatchNext(ctx, tx)
+		n, dispatchNextErr = (Dispatcher{}).DispatchNext(ctx, pg.Wrap(tx))
 		if dispatchNextErr != nil || n != 0 || advisoryCount(t, ctx, tx) != 0 {
 			t.Fatal(n, dispatchNextErr)
 		}
 		return nil
 	}))
 	check(t, holder.Rollback(ctx))
-	n, err := (Dispatcher{}).DispatchNext(ctx, db)
+	n, err := (Dispatcher{}).DispatchNext(ctx, pg.Wrap(db))
 	if err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
@@ -227,14 +234,14 @@ func TestDispatchCapacityUpgrade(t *testing.T) {
 	ctx := t.Context()
 	const q Queue[int] = "waiting"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, Options{Concurrency: Concurrency{Key: "one"}})
+		return q.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{1, 2}, Options{Concurrency: Concurrency{Key: "one"}})
 	}))
 	_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET reserved_until=now()-interval '1 second' WHERE slot IS NOT NULL")
 	check(t, err)
 	upgradeCycle(t, db, func() {
 		tx, err := db.Begin(ctx)
 		check(t, err)
-		n, err := (Dispatcher{BatchSize: 1}).DispatchNext(ctx, tx)
+		n, err := (Dispatcher{BatchSize: 1}).DispatchNext(ctx, pg.Wrap(tx))
 		check(t, err)
 		var owner int
 		check(t, tx.QueryRow(ctx, "SELECT payload::int FROM grail_jobs.pending WHERE slot IS NOT NULL").Scan(&owner))

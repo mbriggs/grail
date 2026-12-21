@@ -32,9 +32,7 @@ WHERE m.id > :after ORDER BY m.id LIMIT :size;
 ```
 
 Call `page, err := ReindexPage(ctx, tx, after, 100)`. Each
-`ReindexPageRow` has ID, Body and Filename fields. Pass a pool,
-connection or transaction directly. Generated reads use `sqlite.DB` or
-`record.DB` and scan by position. Commands use the engine's `Execer`.
+`ReindexPageRow` has ID, Body and Filename fields. Generated queries accept a `record.DB` and scan by position. Use `pg.Open(pool)` or `sqlite.Wrap(pool)` at startup, then pass the handle or a managed `record.Tx` to each query. A mismatched database returns `record.ErrDialectMismatch` before executing SQL.
 
 Start each statement with a separate `-- name:` line, a Go function
 name and one of these modes. Lowercase names keep queries private. Put optional parameter and result lines
@@ -43,7 +41,7 @@ columns in the order you want them in the result.
 
 | Mode | Return values |
 | --- | --- |
-| `:one` | First value and error. No match gives `sql.ErrNoRows` or `pgx.ErrNoRows`. |
+| `:one` | First value and error. No match gives `sql.ErrNoRows`. |
 | `:many` | Slice and error. No matches give an empty slice. |
 | `:each` | Pass each row to a final `func(Row) error` argument. The first error stops iteration and closes the rows. |
 | `:exec` | Error only. |
@@ -163,8 +161,7 @@ one database operation with its own result shape, use
 ```
 
 Run `bin/grail db:generate` and compile callers. A generated package uses
-`record.Collection[Product]` on PostgreSQL and `sqlite.Collection[Product]`
-on SQLite. Keep the generated package separate from the code you edit
+`record.Collection[Product]` on both databases. Keep the generated package separate from the code you edit
 most often so Go can reuse its archive.
 
 Grail scaffolds each input model in its own package. For the configuration
@@ -190,7 +187,7 @@ for a bare column and `arel.NumberOf(Products.InventoryCount)` for arithmetic
 and aggregates with the database's sum and average types.
 
 For advanced finders, expand just the scope you need with
-`record.RelationOf` on PostgreSQL or `sqlite.RelationOf` on SQLite.
+`record.RelationOf`.
 It keeps filters, paging, revision tracking and the original scan order.
 
 ```go
@@ -241,7 +238,7 @@ func (m Metadata) Validate() model.Errors[Metadata] {
 }
 ```
 
-The same field works with `web.Text`. Validation only needs `github.com/mbriggs/grail/model`. [Pending and saved changes](../docs/archive/ACTIVE_RECORD.md#pending-and-saved-changes) use explicit column assignments and generated row comparisons.
+Validation only needs `github.com/mbriggs/grail/model`. [Pending and saved changes](../docs/archive/ACTIVE_RECORD.md#pending-and-saved-changes) use explicit column assignments and generated row comparisons.
 
 Use `if err := m.Validate().Err(); err != nil { return err }` at a save boundary. The zero value of `model.Errors[T]` is ready for use. Its `Err()` returns nil on success. Returning the collection directly as an `error` would always produce a non-nil interface. Use `errors.As` with a `model.Errors[T]` target to recover validation failures.
 

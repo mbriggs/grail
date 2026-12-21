@@ -22,9 +22,14 @@ type ChildOptions struct {
 // ChildRecord keeps the authorized original separate from editable input.
 // Check the parent's errors before saving any rows.
 type ChildRecord[T, I any] struct {
-	Input I
-	Child[T]
-	Changed bool
+	Input     I
+	Original  T
+	Submitted *params.IndexedRow
+	Scope     string
+	Form      Form[T]
+	ID        int64
+	Remove    bool
+	Changed   bool
 }
 
 // ChildRecords is the reusable binding plan built by ChildRecordForm.
@@ -32,7 +37,7 @@ type ChildRecords[T, I any] struct {
 	validate func(*I) model.Errors[T]
 	remove   string
 	fields   recordFields
-	forms    ChildForms[T]
+	forms    childForms[T]
 }
 
 // ChildRecordForm derives the permitted controls and labels from the same
@@ -46,11 +51,11 @@ func ChildRecordForm[T, I any, P interface {
 	if options.Limit < 1 {
 		panic("web: child forms require a positive row limit")
 	}
-	id, ok := reflect.TypeFor[T]().FieldByName("ID")
-	if !ok || len(id.Index) != 1 || id.Tag.Get("db") != "id" || id.Type.Kind() < reflect.Int || id.Type.Kind() > reflect.Int64 {
-		panic("web: child forms require an integer ID column")
+	id := childID[T]()
+	if !formvalue.ValidName(options.Name) {
+		panic("web: invalid record form")
 	}
-	fields := recordControls(options.Name, reflect.TypeFor[T](), reflect.TypeFor[I]())
+	fields := recordControls(reflect.TypeFor[T](), reflect.TypeFor[I]())
 	rows := params.Indexed{IssueName: options.Name, Limit: options.Limit, Nested: options.Nested, Fields: []string{"id"}}
 	if options.Remove != "" {
 		rows.Fields = append(rows.Fields, "_destroy")
@@ -71,11 +76,20 @@ func ChildRecordForm[T, I any, P interface {
 		}
 	}
 	return ChildRecords[T, I]{
-		forms:    ChildForms[T]{ID: func(row T) int64 { return reflect.ValueOf(row).Field(id.Index[0]).Int() }, Rows: rows, Checkboxes: checkboxes},
+		forms:    childForms[T]{ID: id, Rows: rows, Checkboxes: checkboxes},
 		fields:   fields,
 		validate: func(in *I) model.Errors[T] { return P(in).Validate() },
 		remove:   options.Remove,
 	}
+}
+
+func childID[T any]() func(T) int64 {
+	id, ok := reflect.TypeFor[T]().FieldByName("ID")
+	if !ok || len(id.Index) != 1 || id.Tag.Get("db") != "id" || id.Type.Kind() < reflect.Int || id.Type.Kind() > reflect.Int64 {
+		panic("web: child forms require an integer ID column")
+	}
+	index := id.Index[0]
+	return func(row T) int64 { return reflect.ValueOf(row).Field(index).Int() }
 }
 
 // Rows supplies the indexed schema for a parent collection's Nested option.
@@ -87,7 +101,7 @@ type childIssues interface{ Import(string, ...model.Issue) }
 // for a nil request. Pass the parent's *model.Errors to collect validation
 // issues by submitted position. Return structural errors to Failure.
 func (c ChildRecords[T, I]) Parse(prefix string, old []T, r *http.Request, issues childIssues) ([]ChildRecord[T, I], error) {
-	values, err := TextValues(r, prefix)
+	values, err := textValues(r, prefix)
 	if err != nil {
 		return nil, err
 	}
@@ -98,7 +112,7 @@ func (c ChildRecords[T, I]) Parse(prefix string, old []T, r *http.Request, issue
 	return c.Bind(prefix, old, rows, false, issues)
 }
 
-// Bind checks descendants returned by Child.Nested against the authorized
+// Bind checks descendants returned by ChildRecord.Nested against the authorized
 // rows of their own parent. Bind even when the parent is being removed.
 func (c ChildRecords[T, I]) Bind(prefix string, old []T, rows []params.IndexedRow, parentRemoved bool, issues childIssues) ([]ChildRecord[T, I], error) {
 	if c.remove == "" {

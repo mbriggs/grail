@@ -19,8 +19,11 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
+	"github.com/mbriggs/grail/web/browser"
 )
 
 type ApplicationController struct {
@@ -41,6 +44,9 @@ type ApplicationController struct {
 	Revision string
 	accounts.Viewer
 }
+
+// Records borrows the controller pool for generated model queries.
+func (c *ApplicationController) Records() record.DB { return sqlite.Wrap(c.DB) }
 
 // NewApplicationController prepares the shared browser filters before
 // a feature registers its own actions and views.
@@ -114,7 +120,7 @@ func (c *ApplicationController) checkAddress(ctx context.Context) (web.Response,
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		return nil, nil
 	}
-	blocked, err := accounts.AddressBlocked(ctx, c.DB)
+	blocked, err := accounts.AddressBlocked(ctx, c.Records())
 	if err != nil {
 		return nil, err
 	}
@@ -173,10 +179,10 @@ func (c *ApplicationController) rememberDestination() error {
 // Transition prefers an explicit form destination over later requests from other tabs.
 func (c *ApplicationController) Transition(token, target string) (web.Response, error) {
 	saved, _ := c.Destination.Take(c, c.Request)
-	return web.RedirectTo(cmp.Or(target, saved, "/"), 302), SessionCookie.Set(c, c.Request, token)
+	return c.Redirect(cmp.Or(target, saved, "/"), 302), SessionCookie.Set(c, c.Request, token)
 }
 
-var supported = web.BrowserVersions{Safari: "17.2", Chrome: "120", Firefox: "121", Opera: "104", BlockIE: true}
+var supported = browser.Versions{Safari: "17.2", Chrome: "120", Firefox: "121", Opera: "104", BlockIE: true}
 
 type browserChoice struct{ Name, Icon, Minimum string }
 
@@ -207,10 +213,10 @@ func (c *ApplicationController) checkBrowser(context.Context) (web.Response, err
 
 // Platform selects help text and device labels. The browser decides whether to offer
 // installation and notification permissions.
-type platform web.BrowserInfo
+type platform browser.Info
 
 func (c *ApplicationController) Platform() platform {
-	p := web.ParseBrowser(c.Request.UserAgent())
+	p := browser.Parse(c.Request.UserAgent())
 	if p.Browser == "" {
 		p.Browser = "browser"
 	}
@@ -317,7 +323,7 @@ func (c *ApplicationController) LastRoom(ctx context.Context) (int64, error) {
 	if cookie, err := c.Request.Cookie("last_room"); err == nil {
 		id, _ = strconv.ParseInt(cookie.Value, 10, 64)
 	}
-	return chat.LastRoom(ctx, c.DB, c.UserID, id)
+	return chat.LastRoom(ctx, c.Records(), c.UserID, id)
 }
 
 func (c *ApplicationController) BackToRoom(ctx context.Context) (string, error) {

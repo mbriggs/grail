@@ -151,7 +151,7 @@ func TestOriginalPublication(t *testing.T) {
 	if !staged || err == nil {
 		t.Fatal("expected deferred commit failure", staged, err)
 	}
-	if found, existsErr := inventory.ProductPhotos.Exists(ctx, b.DB); existsErr != nil || found {
+	if found, existsErr := inventory.ProductPhotos.Exists(ctx, sqlite.Wrap(b.DB)); existsErr != nil || found {
 		t.Fatal(found, existsErr)
 	}
 	attach := func(id int64) (inventory.ProductPhoto, error) {
@@ -179,7 +179,7 @@ func TestOriginalPublication(t *testing.T) {
 	if w.Code != 200 || !bytes.Equal(w.Body.Bytes(), data) {
 		t.Fatal(w.Code, w.Body)
 	}
-	if _, err := inventory.ProductPhotos.Destroy(ctx, b.DB, 1); err != nil {
+	if _, err := inventory.ProductPhotos.Destroy(ctx, sqlite.Wrap(b.DB), 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.Sweep(ctx, time.Now().Add(time.Hour)); err != nil {

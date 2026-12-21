@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -37,7 +38,7 @@ func (m BotMessage) Boosts() BoostTarget {
 	return BoostTarget{MessageID: m.ID, bot: &m}
 }
 
-func (b BoostTarget) room(ctx context.Context, db sqlite.DB) (int64, Reaction, error) {
+func (b BoostTarget) room(ctx context.Context, db record.DB) (int64, Reaction, error) {
 	if b.bot != nil {
 		ref, err := b.bot.resolve(ctx, db)
 		if err != nil {
@@ -58,25 +59,26 @@ func (b BoostTarget) room(ctx context.Context, db sqlite.DB) (int64, Reaction, e
 	return room, r, err
 }
 
-func (b BoostTarget) New(ctx context.Context, db sqlite.DB) (Reaction, error) {
+func (b BoostTarget) New(ctx context.Context, db record.DB) (Reaction, error) {
 	_, actor, err := b.room(ctx, db)
 	return actor, err
 }
 
 func (b BoostTarget) List(ctx context.Context, db *sql.DB) (Post, error) {
 	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (Post, error) {
-		room, actor, err := b.room(ctx, db)
+		records := sqlite.Wrap(db)
+		room, actor, err := b.room(ctx, records)
 		if err != nil {
 			return Post{}, err
 		}
 		posts := []Post{{ID: b.MessageID, RoomID: room}}
-		err = loadBoostsAndEmoji(ctx, db, actor.BoosterID, posts)
+		err = loadBoostsAndEmoji(ctx, records, actor.BoosterID, posts)
 		return posts[0], err
 	})
 }
 
 // Load authors and avatar versions in the same query as the reactions.
-func loadBoostsAndEmoji(ctx context.Context, db sqlite.DB, viewer int64, posts []Post) error {
+func loadBoostsAndEmoji(ctx context.Context, db record.DB, viewer int64, posts []Post) error {
 	if len(posts) == 0 {
 		return nil
 	}

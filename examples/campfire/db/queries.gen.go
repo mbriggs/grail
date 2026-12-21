@@ -5,13 +5,18 @@ package database
 import (
 	"context"
 	"database/sql"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record"
 )
 
-func countsInstalled(ctx context.Context, db sqlite.DB, repair string) (bool, error) {
+func countsInstalled(ctx context.Context, db record.DB, repair string) (bool, error) {
 	const querySQL = "SELECT count(*)=3 AS installed FROM sqlite_schema\nWHERE type='trigger' AND tbl_name='messages'\nAND name IN ('count_message','uncount_message','move_message')\nAND instr(:repair,sql||';')>0;"
+	if db.Dialect() != arel.SQLite {
+		var zero bool
+		return zero, record.ErrDialectMismatch
+	}
 	var result bool
-	err := sqlite.ScanRow(ctx, db, querySQL, []any{sql.Named("repair", repair)}, &result)
+	err := record.ScanRow(ctx, db, querySQL, []any{sql.Named("repair", repair)}, &result)
 	if err != nil {
 		var zero bool
 		return zero, err
@@ -19,23 +24,29 @@ func countsInstalled(ctx context.Context, db sqlite.DB, repair string) (bool, er
 	return result, nil
 }
 
-func dropCountTrigger(ctx context.Context, db sqlite.Execer) error {
+func dropCountTrigger(ctx context.Context, db record.DB) error {
 	const querySQL = "DROP TRIGGER IF EXISTS count_message;"
-	_, err := db.ExecContext(ctx, querySQL)
+	if db.Dialect() != arel.SQLite {
+		return record.ErrDialectMismatch
+	}
+	_, err := db.Exec(ctx, querySQL)
 	return err
-
 }
 
-func dropUncountTrigger(ctx context.Context, db sqlite.Execer) error {
+func dropUncountTrigger(ctx context.Context, db record.DB) error {
 	const querySQL = "DROP TRIGGER IF EXISTS uncount_message;"
-	_, err := db.ExecContext(ctx, querySQL)
+	if db.Dialect() != arel.SQLite {
+		return record.ErrDialectMismatch
+	}
+	_, err := db.Exec(ctx, querySQL)
 	return err
-
 }
 
-func dropMoveTrigger(ctx context.Context, db sqlite.Execer) error {
+func dropMoveTrigger(ctx context.Context, db record.DB) error {
 	const querySQL = "DROP TRIGGER IF EXISTS move_message;"
-	_, err := db.ExecContext(ctx, querySQL)
+	if db.Dialect() != arel.SQLite {
+		return record.ErrDialectMismatch
+	}
+	_, err := db.Exec(ctx, querySQL)
 	return err
-
 }

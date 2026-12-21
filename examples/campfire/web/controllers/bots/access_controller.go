@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 )
@@ -41,7 +42,7 @@ func headerKey(r *http.Request) string {
 	return ""
 }
 
-func (c *AccessController) authorize(ctx context.Context, db sqlite.DB) (web.Response, error) {
+func (c *AccessController) authorize(ctx context.Context, db record.DB) (web.Response, error) {
 	c.Header().Set("Cache-Control", "no-store")
 	c.Header().Set("Referrer-Policy", "no-referrer")
 	room, err := web.PathID(c.Request, "room")
@@ -68,7 +69,7 @@ func (c *AccessController) authorize(ctx context.Context, db sqlite.DB) (web.Res
 
 // Resolve the room or its message before reading the body. Writes recheck
 // under the writer lock. Boosting requires visibility, editing requires ownership.
-func (c *AccessController) lookup(ctx context.Context, db sqlite.DB) error {
+func (c *AccessController) lookup(ctx context.Context, db record.DB) error {
 	if c.Request.PathValue("message") == "" {
 		room, err := chat.RoomFor(ctx, db, c.actor, c.target.Room)
 		c.total = room.MessagesCount
@@ -85,7 +86,7 @@ func (c *AccessController) lookup(ctx context.Context, db sqlite.DB) error {
 }
 
 func (c *AccessController) authorizeWrite(ctx context.Context) (web.Response, error) {
-	return c.authorize(ctx, c.DB)
+	return c.authorize(ctx, sqlite.Wrap(c.DB))
 }
 
 func readText(r *http.Request) (string, web.Response) {

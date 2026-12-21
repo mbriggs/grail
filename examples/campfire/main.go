@@ -45,7 +45,7 @@ func run() (result error) {
 		return err
 	}
 	server.Handler = handler
-	return web.ServeWithShutdown(ctx, server, handler.Sockets.Shutdown)
+	return web.Serve(ctx, server, handler.Sockets.Shutdown)
 }
 
 // Match the transfer budgets in Campfire's container when serving directly.

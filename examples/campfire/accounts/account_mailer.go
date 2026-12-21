@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/preview"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
 )
@@ -144,7 +145,7 @@ func (m AccountMailer) Poll(db *sql.DB, links MailLinks) (job.Poll, error) {
 	}
 	verify := func(ctx context.Context, _ int64, v verificationDelivery) error {
 		// Check the invitation, policy and membership in one snapshot on each attempt.
-		row, err := verificationAccount(ctx, db, v.Address, v.Code)
+		row, err := verificationAccount(ctx, sqlite.Wrap(db), v.Address, v.Code)
 		if report.IsOnly(err, sql.ErrNoRows) {
 			return nil
 		}

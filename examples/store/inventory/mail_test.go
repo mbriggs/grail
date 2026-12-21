@@ -28,24 +28,24 @@ import (
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func enqueueRestockMail(t *testing.T, db *pgxpool.Pool, name, recipient string) Subscriber {
 	ctx := t.Context()
 	t.Helper()
-	p, err := (ProductInput{Name: name}).Save(ctx, db, 0)
+	p, err := (ProductInput{Name: name}).Save(ctx, pg.Wrap(db), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if subscribeErr := Subscribe(ctx, db, p.ID, recipient); subscribeErr != nil {
+	if subscribeErr := Subscribe(ctx, pg.Wrap(db), p.ID, recipient); subscribeErr != nil {
 		t.Fatal(subscribeErr)
 	}
-	sub, err := Products.Subscribers.For(&p).First(ctx, db)
+	sub, err := Products.Subscribers.For(&p).First(ctx, pg.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (ProductInput{Name: name, InventoryCount: 1}).Save(ctx, db, p.ID); err != nil {
+	if _, err := (ProductInput{Name: name, InventoryCount: 1}).Save(ctx, pg.Wrap(db), p.ID); err != nil {
 		t.Fatal(err)
 	}
 	return *sub
@@ -56,6 +56,7 @@ func enqueueRestockMail(t *testing.T, db *pgxpool.Pool, name, recipient string) 
 func TestRestockMail(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+	records := pg.Open(db)
 	const recipient = "ada@example.org"
 	const name = "Café 茶 & O'Brien <Tea>"
 	var attempts atomic.Int32
@@ -139,7 +140,7 @@ func TestRestockMail(t *testing.T) {
 	}
 	// Rollback must release both the job and the duplicate marker.
 	abort := errors.New("abort delivery")
-	err = record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+	err = pg.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
 		applied, receiveErr := mailbox.Receive(ctx, tx, []byte(inbound(first)))
 		if receiveErr != nil || !applied {
 			return fmt.Errorf("first delivery %v: %w", applied, receiveErr)
@@ -178,7 +179,7 @@ func TestRestockMail(t *testing.T) {
 	if worked, processOneErr := router.ProcessOne(ctx, db, m.routeStop); worked || processOneErr != nil {
 		t.Fatal("early delivery", worked, processOneErr)
 	}
-	if exists, existsErr := Subscribers.Where(Subscribers.Token.Eq(first)).Exists(ctx, db); existsErr != nil || !exists {
+	if exists, existsErr := Subscribers.Where(Subscribers.Token.Eq(first)).Exists(ctx, records); existsErr != nil || !exists {
 		t.Fatal("subscription lost during retry", exists, existsErr)
 	}
 	// Advance only the delayed reply. The failed outbound delivery is also pending.
@@ -243,22 +244,22 @@ func TestRestockMail(t *testing.T) {
 	// A valid token in forwarding metadata alone must never cancel a subscription.
 	postReply(strings.Replace(inbound(second), "To: ", "X-Forwarded-To: ", 1))
 	routeReply(1, 1)
-	if exists, err := Subscribers.Where(Subscribers.Token.Eq(second)).Exists(ctx, db); err != nil || !exists {
+	if exists, err := Subscribers.Where(Subscribers.Token.Eq(second)).Exists(ctx, records); err != nil || !exists {
 		t.Fatal("forwarded reply changed subscription", err)
 	}
 	postReply(inbound(second))
 	postReply(inbound(second))
 	routeReply(2, 1)
-	if exists, err := Subscribers.Where(Subscribers.Token.Eq(second)).Exists(ctx, db); err != nil || exists {
+	if exists, err := Subscribers.Where(Subscribers.Token.Eq(second)).Exists(ctx, records); err != nil || exists {
 		t.Fatal(exists, err)
 	}
 
 	// Retention ends deduplication. A late replay must not unsubscribe a
 	// fresh subscription for the same product and address.
-	if _, ok, err := ReserveStock(ctx, db, productID, 1); err != nil || !ok {
+	if _, ok, err := ReserveStock(ctx, records, productID, 1); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	if err := Subscribe(ctx, db, productID, recipient); err != nil {
+	if err := Subscribe(ctx, records, productID, recipient); err != nil {
 		t.Fatal(err)
 	}
 	if n, err := mailbox.Purge(ctx, db, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC)); err != nil || n != 3 {
@@ -267,7 +268,7 @@ func TestRestockMail(t *testing.T) {
 	postReply(inbound(second))
 	postReply(inbound(second))
 	routeReply(0, 1)
-	if current, err := Subscribers.Sole(ctx, db); err != nil || current.ProductID != productID || current.Email != recipient || current.Token == second {
+	if current, err := Subscribers.Sole(ctx, records); err != nil || current.ProductID != productID || current.Email != recipient || current.Token == second {
 		t.Fatal(current.ID, err)
 	}
 }
@@ -425,13 +426,13 @@ func TestRestockAcknowledgement(t *testing.T) {
 				t.Fatal(tag, err)
 			}
 			if scenario == "cancel then resubscribe" {
-				if _, err := Subscribers.Destroy(ctx, db, sub.ID); err != nil {
+				if _, err := Subscribers.Destroy(ctx, pg.Wrap(db), sub.ID); err != nil {
 					t.Fatal(err)
 				}
-				if _, ok, err := ReserveStock(ctx, db, sub.ProductID, 1); err != nil || !ok {
+				if _, ok, err := ReserveStock(ctx, pg.Wrap(db), sub.ProductID, 1); err != nil || !ok {
 					t.Fatal(ok, err)
 				}
-				if err := Subscribe(ctx, db, sub.ProductID, sub.Email); err != nil {
+				if err := Subscribe(ctx, pg.Wrap(db), sub.ProductID, sub.Email); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -552,20 +553,21 @@ func TestRailsRestockPreview(t *testing.T) {
 func TestRestockSubjectFallback(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+	records := pg.Open(db)
 	for i, name := range []string{"Tea\r\nGreen", strings.Repeat("茶", 120)} {
 		input := ProductInput{Name: name}
-		p, err := input.Save(ctx, db, 0)
+		p, err := input.Save(ctx, records, 0)
 		if err != nil {
 			t.Fatal(err)
 		}
 		// Each worker claims one notification from the same restock.
 		for _, email := range []string{"ada@example.org", "grace@example.org"} {
-			if subscribeErr := Subscribe(ctx, db, p.ID, email); subscribeErr != nil {
+			if subscribeErr := Subscribe(ctx, records, p.ID, email); subscribeErr != nil {
 				t.Fatal(subscribeErr)
 			}
 		}
 		input.InventoryCount = 1
-		if _, saveErr := input.Save(ctx, db, p.ID); saveErr != nil {
+		if _, saveErr := input.Save(ctx, records, p.ID); saveErr != nil {
 			t.Fatal(saveErr)
 		}
 		var wire []byte

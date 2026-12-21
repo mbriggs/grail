@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/richtext"
@@ -71,7 +72,7 @@ type pushCursor struct{ user, device int64 }
 
 // Read the message, signed mentions, access and badges together. Release
 // the snapshot before any DNS lookup or provider call.
-func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after pushCursor) (pushBatch, error) {
+func (j pushJob) notifications(ctx context.Context, db record.DB, after pushCursor) (pushBatch, error) {
 	if j.Device != 0 {
 		return j.test(ctx, db)
 	}
@@ -115,7 +116,7 @@ func (j pushJob) notifications(ctx context.Context, db sqlite.DB, after pushCurs
 
 // Seek by room membership first. Ordering by device alone would sort
 // the whole room again for every page.
-func (m Message) destinations(ctx context.Context, db sqlite.DB, after pushCursor, mentions []string) ([]pushDevice, error) {
+func (m Message) destinations(ctx context.Context, db record.DB, after pushCursor, mentions []string) ([]pushDevice, error) {
 	now := time.Now()
 	return roomDevices(ctx, db, m.RoomID, after.user, after.device, m.CreatorID, mentions, now.UnixMicro(), now.Unix(), pushConcurrency)
 }
@@ -126,7 +127,7 @@ func PushMessages(db *sql.DB, deliver pushDelivery) (job.Poll, error) {
 	return pushes.Handle(func(ctx context.Context, _ int64, j pushJob) error {
 		var after pushCursor
 		for {
-			batch, err := sqlite.Snapshot(ctx, db, func(db sqlite.DB) (pushBatch, error) { return j.notifications(ctx, db, after) })
+			batch, err := sqlite.Snapshot(ctx, db, func(db sqlite.DB) (pushBatch, error) { return j.notifications(ctx, sqlite.Wrap(db), after) })
 			if err != nil {
 				return err
 			}
@@ -193,7 +194,7 @@ func TestNotification(ctx context.Context, db *sql.DB, user, device int64) error
 	})
 }
 
-func (j pushJob) test(ctx context.Context, db sqlite.DB) (pushBatch, error) {
+func (j pushJob) test(ctx context.Context, db record.DB) (pushBatch, error) {
 	var b pushBatch
 	devices, err := testDevices(ctx, db, j.Device, j.User)
 	if err != nil {

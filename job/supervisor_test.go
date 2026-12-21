@@ -17,15 +17,17 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/report"
 )
 
-func waitProcesses(t *testing.T, db *pgxpool.Pool, match func([]ProcessStatus) bool) []ProcessStatus {
+func waitProcesses(t *testing.T, db *pgxpool.Pool, match func([]jobadmin.ProcessStatus) bool) []jobadmin.ProcessStatus {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	for {
-		rows, err := Processes(ctx, db)
+		rows, err := jobadmin.Processes(ctx, pg.Wrap(db))
 		check(t, err)
 		if match(rows) {
 			return rows
@@ -42,7 +44,7 @@ func TestSupervisorGroup(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[int] = "supervised"
-	check(t, pgx.BeginFunc(t.Context(), db, func(tx pgx.Tx) error { return q.Enqueue(t.Context(), tx, 7) }))
+	check(t, pgx.BeginFunc(t.Context(), db, func(tx pgx.Tx) error { return q.Enqueue(t.Context(), pg.WrapTx(tx), 7) }))
 	release := make(chan struct{})
 	var jobID, claimProcess atomic.Int64
 	parent, stop := context.WithTimeout(t.Context(), 10*time.Second)
@@ -57,28 +59,28 @@ func TestSupervisorGroup(t *testing.T) {
 	}))
 	defer cancel()
 	poll := func(ctx context.Context) (bool, error) {
-		return q.PerformOne(ctx, db, func(ctx context.Context, id int64, v int) error {
+		return pollOne(ctx, db, q.Handle(func(ctx context.Context, id int64, v int) error {
 			select {
 			case <-release:
 				return nil
 			case <-ctx.Done():
 				return ctx.Err()
 			}
-		})
+		}))
 	}
 	s := Supervisor{Heartbeat: 30 * time.Millisecond, Timeout: 2 * time.Second}
 	done := make(chan error, 1)
 	go func() {
 		done <- s.Run(ctx, db, Worker{Queues: []Poll{poll}, Concurrency: 2, Grace: 3 * time.Second}.Process("reports"), Scheduler{Concurrency: 3}.Process("calendar"))
 	}()
-	rows := waitProcesses(t, db, func(rows []ProcessStatus) bool { return len(rows) == 2 && rows[0].Active == 1 })
+	rows := waitProcesses(t, db, func(rows []jobadmin.ProcessStatus) bool { return len(rows) == 2 && rows[0].Active == 1 })
 	first, second := rows[0], rows[1]
 	if first.ID != claimProcess.Load() || first.ID != jobID.Load() || first.Name != "reports" || first.Kind != "worker" || first.PID != os.Getpid() || first.Concurrency != 2 || first.Expired || first.Hostname == "" || first.Supervisor == "" || first.Supervisor != second.Supervisor || second.Kind != "scheduler" || second.Concurrency != 3 {
 		t.Fatal(rows)
 	}
 	cancel()
 	// Graceful shutdown keeps a draining worker registered and heartbeating.
-	waitProcesses(t, db, func(rows []ProcessStatus) bool {
+	waitProcesses(t, db, func(rows []jobadmin.ProcessStatus) bool {
 		return len(rows) == 1 && rows[0].ID == first.ID && rows[0].HeartbeatAt.After(first.HeartbeatAt)
 	})
 	close(release)
@@ -88,14 +90,14 @@ func TestSupervisorGroup(t *testing.T) {
 	case <-parent.Done():
 		t.Fatal("drain stalled")
 	}
-	rows, err := Processes(t.Context(), db)
+	rows, err := jobadmin.Processes(t.Context(), pg.Wrap(db))
 	check(t, err)
 	if len(rows) != 0 {
 		t.Fatal(rows)
 	}
-	stats, err := q.Admin().Stats(t.Context(), db)
+	stats, err := q.Stats(t.Context(), pg.Wrap(db))
 	check(t, err)
-	if stats != (Stats{}) {
+	if stats != (jobadmin.Stats{}) {
 		t.Fatal(stats)
 	}
 }
@@ -145,11 +147,13 @@ func TestSupervisorReplacesOnlyLostProcess(t *testing.T) {
 		}
 	}
 	waitError(func(err error) bool { return strings.Contains(err.Error(), "poll failed") })
-	rows := waitProcesses(t, db, func(p []ProcessStatus) bool { return len(p) == 2 && p[0].Kind == "scheduler" && p[1].Kind == "worker" })
+	rows := waitProcesses(t, db, func(p []jobadmin.ProcessStatus) bool {
+		return len(p) == 2 && p[0].Kind == "scheduler" && p[1].Kind == "worker"
+	})
 	_, err := db.Exec(ctx, "DELETE FROM grail_jobs.processes WHERE id=$1", rows[1].ID)
 	check(t, err)
 	waitError(func(err error) bool { return errors.Is(err, ErrRegistrationLost) })
-	waitProcesses(t, db, func(p []ProcessStatus) bool {
+	waitProcesses(t, db, func(p []jobadmin.ProcessStatus) bool {
 		return len(p) == 2 && p[0].ID == rows[0].ID && p[1].ID > rows[1].ID && p[1].Supervisor == rows[1].Supervisor
 	})
 	cancel()
@@ -228,7 +232,7 @@ func TestProcessPruningPreservesLeases(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	const q Queue[int] = "leased"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	leased, err := take(ctx, db, string(q), 1)
 	check(t, err)
 	_, err = db.Exec(ctx, `INSERT INTO grail_jobs.processes(supervisor,name,kind,hostname,pid,concurrency,expires_at)
@@ -240,16 +244,16 @@ func TestProcessPruningPreservesLeases(t *testing.T) {
 	_, err = tx.Exec(ctx, "SELECT FROM grail_jobs.processes WHERE pid=-3 FOR UPDATE")
 	check(t, err)
 	for _, want := range []int64{2, 1, 0} {
-		n, pruneProcessesErr := PruneProcesses(ctx, db, 2)
+		n, pruneProcessesErr := jobadmin.PruneProcesses(ctx, db, 2)
 		check(t, pruneProcessesErr)
 		if n != want {
 			t.Fatal(n, want)
 		}
 	}
 	check(t, tx.Rollback(ctx))
-	n, err := PruneProcesses(ctx, db, 2)
+	n, err := jobadmin.PruneProcesses(ctx, db, 2)
 	check(t, err)
-	rows, err := Processes(ctx, db)
+	rows, err := jobadmin.Processes(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 1 || len(rows) != 1 || rows[0].Expired {
 		t.Fatal(n, rows)
@@ -269,7 +273,7 @@ func TestSupervisorValidatesBeforeLaunch(t *testing.T) {
 			t.Fatal(processes)
 		}
 	}
-	rows, err := Processes(ctx, db)
+	rows, err := jobadmin.Processes(ctx, pg.Wrap(db))
 	check(t, err)
 	if len(rows) != 0 {
 		t.Fatal(rows)
@@ -282,14 +286,14 @@ func TestRegistrationLossDuringExternalWork(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 6*time.Second)
 	defer cancel()
 	const q Queue[int] = "external"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	started := make(chan struct{})
 	canceled := make(chan struct{})
 	release := make(chan struct{})
 	parent := ctx
 	var executions atomic.Int32
 	worker := Worker{Grace: 30 * time.Millisecond, Queues: []Poll{func(ctx context.Context) (bool, error) {
-		return q.PerformOne(ctx, db, func(work context.Context, id int64, v int) error {
+		return pollOne(ctx, db, q.Handle(func(work context.Context, id int64, v int) error {
 			if executions.Add(1) != 1 {
 				return errors.New("duplicate execution")
 			}
@@ -302,7 +306,7 @@ func TestRegistrationLossDuringExternalWork(t *testing.T) {
 			case <-parent.Done():
 				return work.Err()
 			}
-		})
+		}))
 	}}}
 	s := Supervisor{Heartbeat: 20 * time.Millisecond, Timeout: 2 * time.Second, RestartDelay: time.Millisecond}
 	done := make(chan error, 1)
@@ -328,21 +332,21 @@ func TestRegistrationLossDuringExternalWork(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal(ctx.Err())
 	}
-	rows, err := Processes(ctx, db)
+	rows, err := jobadmin.Processes(ctx, pg.Wrap(db))
 	check(t, err)
 	if len(rows) > 0 {
 		t.Fatal("replacement started before drain", rows)
 	}
-	stats, err := q.Admin().Stats(ctx, db)
+	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if stats.Claimed != 1 {
 		t.Fatal("process loss revoked job lease", stats)
 	}
 	close(release)
-	waitProcesses(t, db, func(rows []ProcessStatus) bool { return len(rows) == 1 && rows[0].ID > old })
-	stats, err = q.Admin().Stats(ctx, db)
+	waitProcesses(t, db, func(rows []jobadmin.ProcessStatus) bool { return len(rows) == 1 && rows[0].ID > old })
+	stats, err = q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
-	if stats != (Stats{}) || executions.Load() != 1 {
+	if stats != (jobadmin.Stats{}) || executions.Load() != 1 {
 		t.Fatal(stats, executions.Load())
 	}
 }
@@ -422,7 +426,7 @@ func TestSupervisorCheck(t *testing.T) {
 	task, err := Recurring("daily", "@daily", Queue[int]("labels"), 7, Options{})
 	check(t, err)
 	w := Worker{Queues: []Poll{func(context.Context) (bool, error) { panic("checked poll") }}}
-	s := Supervisor{Lifecycle: Lifecycle{Start: []ProcessHook{func(context.Context, ProcessInfo) error { panic("checked hook") }}}}
+	s := Supervisor{}
 	worker := w.Process("labels")
 	clock := Scheduler{Static: []Task{task}, TimeZone: "America/Toronto"}.Process("clock")
 	check(t, w.Check())

@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestPostgresLocal(t *testing.T) {
@@ -81,7 +81,7 @@ func exerciseLocal(t *testing.T, scope, other func() cache.Local) {
 	}
 	expect(local, "k", "winner")
 
-	check(t, local.SetVersions(ctx, map[string]cache.VersionedValue{
+	check(t, local.SetVersions(ctx, map[string]cache.Versioned[[]byte]{
 		"empty":  {Version: "", Value: []byte{}},
 		"binary": {Version: "\x00", Value: []byte("binary")},
 	}, 0))
@@ -217,7 +217,7 @@ func TestLocalConcurrent(t *testing.T) {
 }
 
 type observedQueries struct {
-	record.DB
+	pg.DB
 	afterQuery func()
 	calls      int
 }

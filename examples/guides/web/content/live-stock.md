@@ -67,8 +67,9 @@ import (
 func TestPackingDesk(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	log := cable.SQLite{DB: db}
-	mug, err := Products.Create(ctx, db, Products.Name.Set("Mug"), Products.InventoryCount.Set(5))
+	records := sqlite.Wrap(db)
+	log := cable.SQLite{DB: records}
+	mug, err := Products.Create(ctx, records, Products.Name.Set("Mug"), Products.InventoryCount.Set(5))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +98,7 @@ func TestPackingDesk(t *testing.T) {
 		if err != nil || len(page) != 1 || string(page[0].Payload) != strconv.FormatInt(mug.ID, 10) {
 			t.Fatalf("stock page %v, %v", page, err)
 		}
-		row, err := Products.Find(ctx, db, mug.ID)
+		row, err := Products.Find(ctx, records, mug.ID)
 		if err != nil || row.InventoryCount != want {
 			t.Fatalf("stock %v, %v", row, err)
 		}
@@ -120,7 +121,7 @@ func TestPackingDesk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	items, err := Products.All(ctx, db)
+	items, err := Products.All(ctx, records)
 	if err != nil || len(items) != 1 || items[0].InventoryCount != 3 {
 		t.Fatalf("inventory %v, %v", items, err)
 	}

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 )
@@ -28,7 +28,7 @@ func TestNamedRetryBudgets(t *testing.T) {
 		{Name: "network", Attempts: 3, Match: func(err error) bool { return errors.Is(err, timeout) || errors.Is(err, offline) }, Wait: func(n int, _ error) time.Duration { delays = append(delays, n); return 0 }, Queue: slow, Priority: &priority, Report: true},
 		{Name: "quota", Attempts: job.Unlimited, Match: func(err error) bool { return errors.Is(err, quota) }, Wait: job.Fixed(0, 0)},
 	}
-	mustOK(t, q.Submit(ctx, db, "document"))
+	mustOK(t, q.Submit(ctx, sqlite.Wrap(db), "document"))
 	var id int64
 	run := func(cause error) {
 		t.Helper()
@@ -51,7 +51,7 @@ func TestNamedRetryBudgets(t *testing.T) {
 		db, other = other, db
 	}
 	run(timeout)
-	checkCounts(t, db, q, job.Stats{})
+	checkCounts(t, db, q, jobadmin.Stats{})
 	for range 7 {
 		run(quota)
 	}
@@ -84,9 +84,9 @@ func TestStopRollbackAndFencing(t *testing.T) {
 	_, err := db.ExecContext(ctx, "CREATE TABLE effects(step TEXT)")
 	mustOK(t, err)
 	const q Queue[int] = "labels"
-	opts := Options{Concurrency: job.Concurrency{Key: "printer"}}
+	opts := job.Options{Concurrency: job.Concurrency{Key: "printer"}}
 	for i := 1; i <= 3; i++ {
-		mustOK(t, q.SubmitWith(ctx, db, i, opts))
+		mustOK(t, q.SubmitWith(ctx, sqlite.Wrap(db), i, opts))
 	}
 	failure := errors.New("offline")
 	var callbacks []string
@@ -120,29 +120,29 @@ func TestStopRollbackAndFencing(t *testing.T) {
 	if worked, pollErr := poll(ctx); !worked || pollErr != nil {
 		t.Fatal(worked, pollErr)
 	}
-	checkCounts(t, other, q, job.Stats{Ready: 1, Blocked: 1})
+	checkCounts(t, other, q, jobadmin.Stats{Ready: 1, Blocked: 1})
 	if worked, pollErr := poll(ctx); !worked || !errors.Is(pollErr, failure) || !strings.Contains(pollErr.Error(), "stop failed") {
 		t.Fatal(worked, pollErr)
 	}
-	checkCounts(t, other, q, job.Stats{Ready: 1, Failed: 1})
+	checkCounts(t, other, q, jobadmin.Stats{Ready: 1, Failed: 1})
 	var steps string
 	mustOK(t, other.QueryRowContext(ctx, "SELECT group_concat(step,',' ORDER BY rowid) FROM effects").Scan(&steps))
 	if steps != "handle,stop" {
 		t.Fatal(steps)
 	}
-	var next engine.Claim
+	var next lease
 	worked, err := r.Handle(func(ctx context.Context, id int64, v int) error {
 		_, execErr := other.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE id=?", id)
 		mustOK(t, execErr)
 		var claimErr error
-		next, claimErr = engine.Take(ctx, other, string(q))
+		next, claimErr = takeLease(ctx, other, string(q))
 		mustOK(t, claimErr)
 		return failure
 	}).mustPoll(t, db)(ctx)
 	if !worked || !errors.Is(err, job.ErrClaimLost) || !slices.Equal(callbacks, []string{"handle", "stop", "handle", "stop"}) {
 		t.Fatal(worked, err, callbacks)
 	}
-	mustOK(t, next.Finish(ctx, other))
+	mustOK(t, next.complete(ctx, other))
 }
 
 func TestRuleBoundaries(t *testing.T) {
@@ -153,7 +153,7 @@ func TestRuleBoundaries(t *testing.T) {
 	for _, rule := range []Rule[int]{{Name: "missing"}, {Match: match}, {Match: match, Discard: true, Queue: q}} {
 		Runner[int]{Queue: q, Rules: []Rule[int]{rule}}.Handle(func(context.Context, int64, int) error { return nil }).checkInvalid(t, db)
 	}
-	mustOK(t, Queue[string](q).Submit(ctx, db, "invalid"))
+	mustOK(t, Queue[string](q).Submit(ctx, sqlite.Wrap(db), "invalid"))
 	var stopped bool
 	rule := Rule[int]{Discard: true, Match: func(e error) bool { return errors.Is(e, job.ErrInvalidPayload) }, Handle: func(_ context.Context, _ *sqlite.Tx, v *int, s job.Stop) error {
 		stopped = true
@@ -166,9 +166,9 @@ func TestRuleBoundaries(t *testing.T) {
 	if ok, err := (Runner[int]{Queue: q, Rules: []Rule[int]{rule}}).Handle(reject).mustPoll(t, db)(ctx); !ok || err != nil || !stopped {
 		t.Fatal(ok, err, stopped)
 	}
-	mustOK(t, q.Submit(ctx, db, 10))
+	mustOK(t, q.Submit(ctx, sqlite.Wrap(db), 10))
 	for range 2 {
-		c, err := engine.Take(ctx, other, string(q))
+		c, err := takeLease(ctx, other, string(q))
 		mustOK(t, err)
 		_, err = db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0 WHERE id=?", c.ID)
 		mustOK(t, err)
@@ -177,5 +177,5 @@ func TestRuleBoundaries(t *testing.T) {
 	if ok, err := r.Handle(reject).mustPoll(t, db)(ctx); !ok || err == nil || !strings.Contains(err.Error(), "expired") {
 		t.Fatal(ok, err)
 	}
-	checkCounts(t, db, q, job.Stats{Failed: 1})
+	checkCounts(t, db, q, jobadmin.Stats{Failed: 1})
 }

@@ -16,11 +16,13 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestBotAdministration(t *testing.T) {
 	db, admin, member := twoReaders(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	app, err := web.Routes(db)
 	if err != nil {
@@ -40,7 +42,7 @@ func TestBotAdministration(t *testing.T) {
 		t.Fatal("missing alert")
 	}
 	webtest.AssertRedirect(t, client.Post(path, fields, 302), path)
-	key, err := accounts.BotCredentials.Find(ctx, db, 3)
+	key, err := accounts.BotCredentials.Find(ctx, records, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +98,7 @@ func TestBotAdministration(t *testing.T) {
 	client.Post(path+"/3", fields, 403)
 	fields.Del("_method")
 	client.Post(path, fields, 403)
-	if _, authenticateBotErr := accounts.AuthenticateBot(ctx, db, key.Key()); authenticateBotErr != nil {
+	if _, authenticateBotErr := accounts.AuthenticateBot(ctx, records, key.Key()); authenticateBotErr != nil {
 		t.Fatal(authenticateBotErr)
 	}
 
@@ -104,21 +106,21 @@ func TestBotAdministration(t *testing.T) {
 	csrf = manager.GetToken(path + "/3/edit")
 	reset := webtest.Form(t, "PUT", path+"/3/key", url.Values{"authenticity_token": {csrf}})
 	webtest.AssertRedirect(t, manager.Do(reset, 302), path)
-	rotated, err := accounts.BotCredentials.Find(ctx, db, 3)
+	rotated, err := accounts.BotCredentials.Find(ctx, records, 3)
 	if err != nil || rotated.Key() == key.Key() {
 		t.Fatal("bot key did not change", err)
 	}
-	if _, err := accounts.AuthenticateBot(ctx, db, rotated.Key()); err != nil {
+	if _, err := accounts.AuthenticateBot(ctx, records, rotated.Key()); err != nil {
 		t.Fatal(err)
 	}
 
 	remove := url.Values{"authenticity_token": {csrf}, "_method": {"DELETE"}}
 	manager.Post(path+"/2", remove, 404)
 	webtest.AssertRedirect(t, manager.Post(path+"/3", remove, 302), path)
-	if bot, err := accounts.Users.Find(ctx, db, 3); err != nil || bot.Status != "deactivated" {
+	if bot, err := accounts.Users.Find(ctx, records, 3); err != nil || bot.Status != "deactivated" {
 		t.Fatal("bot still active", err)
 	}
-	if _, err := accounts.AuthenticateBot(ctx, db, rotated.Key()); !errors.Is(err, accounts.ErrUnauthorized) {
+	if _, err := accounts.AuthenticateBot(ctx, records, rotated.Key()); !errors.Is(err, accounts.ErrUnauthorized) {
 		t.Fatal("deleted bot credential", err)
 	}
 	manager.Post(path+"/3", remove, 404)
@@ -128,6 +130,7 @@ func TestBotAdministration(t *testing.T) {
 
 func TestBotPartialEdit(t *testing.T) {
 	db, admin, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +158,7 @@ func TestBotPartialEdit(t *testing.T) {
 		t.Fatal(got)
 	}
 	client.Post(path, fields, 302)
-	before, err := accounts.BotForEdit(t.Context(), db, 1, 3)
+	before, err := accounts.BotForEdit(t.Context(), records, 1, 3)
 	if err != nil || before.Name != "Bender" || before.WebhookURL != "" {
 		t.Fatal(before, err)
 	}
@@ -167,34 +170,34 @@ func TestBotPartialEdit(t *testing.T) {
 	}
 	const icon = "assets/app-icon-192.png"
 	upload(bot, icon, url.Values{"user[name]": {"one", "two"}}, 400)
-	after, err := accounts.BotForEdit(t.Context(), db, 1, 3)
+	after, err := accounts.BotForEdit(t.Context(), records, 1, 3)
 	if err != nil || after != before {
 		t.Fatal("invalid edit persisted", err)
 	}
 	if got := upload(bot, icon, url.Values{}, 302); got != path {
 		t.Fatal(got)
 	}
-	after, err = accounts.BotForEdit(t.Context(), db, 1, 3)
+	after, err = accounts.BotForEdit(t.Context(), records, 1, 3)
 	if err != nil || after.AvatarPath == before.AvatarPath || after.Name != before.Name {
 		t.Fatal("avatar-only update", err)
 	}
 	fields.Set("_method", "PUT")
 	fields.Set("user[webhook_url]", "https://example.org/hook")
 	client.Post(bot, fields, 302)
-	after, err = accounts.BotForEdit(t.Context(), db, 1, 3)
+	after, err = accounts.BotForEdit(t.Context(), records, 1, 3)
 	if err != nil || after.WebhookURL != "https://example.org/hook" {
 		t.Fatal(after, err)
 	}
 	if got := upload(bot, "assets/campfire-icon.png", url.Values{"user[name]": {""}}, 302); got != bot+"/edit" {
 		t.Fatalf("blank name should reject the whole edit, got %q", got)
 	}
-	if saved, botForEditErr := accounts.BotForEdit(t.Context(), db, 1, 3); botForEditErr != nil || saved != after {
+	if saved, botForEditErr := accounts.BotForEdit(t.Context(), records, 1, 3); botForEditErr != nil || saved != after {
 		t.Fatal("rejected rename changed the bot, webhook or avatar", botForEditErr)
 	}
 	fields.Del("user[webhook_url]")
 	fields.Set("user[name]", "Bender's Friend")
 	client.Post(bot, fields, 302)
-	after, err = accounts.BotForEdit(t.Context(), db, 1, 3)
+	after, err = accounts.BotForEdit(t.Context(), records, 1, 3)
 	if err != nil || after.Name != "Bender's Friend" || after.WebhookURL != "" {
 		t.Fatal(after, err)
 	}

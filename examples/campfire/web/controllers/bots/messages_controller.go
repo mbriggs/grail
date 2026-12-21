@@ -129,14 +129,15 @@ func (c *MessagesController) message(p chat.BotPost) apiMessage {
 func (c *MessagesController) Index(ctx context.Context) (web.Response, error) {
 	// Pin credentials, membership, count and posts to the same snapshot.
 	return sqlite.Snapshot(ctx, c.DB, func(db sqlite.DB) (web.Response, error) {
-		if halt, err := c.authorize(ctx, db); err != nil || halt != nil {
+		records := sqlite.Wrap(db)
+		if halt, err := c.authorize(ctx, records); err != nil || halt != nil {
 			return halt, err
 		}
 		h := chat.History{Host: c.Request.Host, Room: c.target.Room, Viewer: c.actor}
 		if !controllers.HistoryCursor(c.Query, &h) || len(h.Around) != 0 {
 			return web.Head(400), nil
 		}
-		page, err := h.BotPage(ctx, db)
+		page, err := h.BotPage(ctx, records)
 		if err != nil {
 			return failure(err)
 		}

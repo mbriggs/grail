@@ -7,8 +7,9 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func postgresReplay(t *testing.T, bundle string) {
-	replay(t, bundle, cable.Postgres{DB: testdb.Postgres(t, cable.Migrations())})
+	replay(t, bundle, cable.Postgres{DB: pg.Wrap(testdb.Postgres(t, cable.Migrations()))})
 }

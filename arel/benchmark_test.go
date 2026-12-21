@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore"
 )
 
 // Keep database latency out of measurements of the typed builder and renderer.
@@ -33,12 +34,12 @@ func BenchmarkQuery(b *testing.B) {
 	b.Run("GroupedWrite", func(b *testing.B) {
 		b.ReportAllocs()
 		for b.Loop() {
-			scope, err := posts.WhereAssociationKey("", []string{"room_id"}, []arel.Argument{arel.Arg("pg_catalog", "int8", 7)}, []string{"room_id"}).
-				Where(id.Eq(8)).GroupBy(id).Limit(1).GroupedWriteScope([]string{"id"}, nil)
+			scope, err := sqlcore.GroupedWriteScope(sqlcore.WhereAssociationKey(posts, "", []string{"room_id"}, []arel.Argument{arel.Arg("pg_catalog", "int8", 7)}, []string{"room_id"}).
+				Where(id.Eq(8)).GroupBy(id).Limit(1), []string{"id"}, nil)
 			if err != nil {
 				b.Fatal(err)
 			}
-			stmt, err := scope.FilteredUpdate(body.Set("edited"))
+			stmt, err := sqlcore.FilteredUpdate(scope, body.Set("edited"))
 			if err != nil {
 				b.Fatal(err)
 			}

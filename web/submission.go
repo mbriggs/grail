@@ -7,9 +7,9 @@ import (
 	"strings"
 )
 
-// FormHelpers belongs to one render. Standalone views without a request token
+// formHelpers belongs to one render. Standalone views without a request token
 // can submit GET forms. Local writes require FormProtection.
-type FormHelpers struct{ Token string }
+type formHelpers struct{ Token string }
 
 type Submission struct {
 	Action, Method string
@@ -27,7 +27,7 @@ func (s Submission) WithFiles() (Submission, error) {
 	return s, nil
 }
 
-func (f FormHelpers) Submission(action, method string) (Submission, error) {
+func (f formHelpers) Submission(action, method string) (Submission, error) {
 	if !LocalPath(action) {
 		return Submission{}, errors.New("web: expected a local form action")
 	}
@@ -57,7 +57,7 @@ func hiddenValue(value string) string {
 
 var button = template.Must(template.New("button").Parse(`<form action="{{.Action}}" method="{{.Method}}">{{.Hidden}}<button>{{.Label}}</button></form>`))
 
-func (f FormHelpers) ButtonTo(label, action, method string) (template.HTML, error) {
+func (f formHelpers) ButtonTo(label, action, method string) (template.HTML, error) {
 	submit, err := f.Submission(action, method)
 	if err != nil {
 		return "", err
@@ -79,7 +79,7 @@ func (c *Controller) CSRFToken() string { return Token(c.Request) }
 
 // Submission prepares a local form with the current request's token.
 func (c *Controller) Submission(action, method string) (Submission, error) {
-	return FormHelpers{Token: c.CSRFToken()}.Submission(action, method)
+	return formHelpers{Token: c.CSRFToken()}.Submission(action, method)
 }
 
 // FormFor prepares a POST for a new resource or a PATCH for an existing one.
@@ -110,5 +110,5 @@ func (c *Controller) LoginSubmission(action, fallback string) (Submission, error
 
 // ButtonTo renders a local one-button form with the current request's token.
 func (c *Controller) ButtonTo(label, action, method string) (template.HTML, error) {
-	return FormHelpers{Token: c.CSRFToken()}.ButtonTo(label, action, method)
+	return formHelpers{Token: c.CSRFToken()}.ButtonTo(label, action, method)
 }

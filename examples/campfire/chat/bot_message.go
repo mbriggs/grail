@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -16,7 +17,7 @@ type BotMessage struct {
 	Room, ID  int64
 }
 
-func (m BotMessage) resolve(ctx context.Context, tx sqlite.DB) (MessageRef, error) {
+func (m BotMessage) resolve(ctx context.Context, tx record.DB) (MessageRef, error) {
 	id, err := accounts.AuthenticateBot(ctx, tx, m.Key)
 	return MessageRef{Room: m.Room, ID: m.ID, Host: m.Host, Viewer: accounts.Viewer{UserID: id}}, err
 }

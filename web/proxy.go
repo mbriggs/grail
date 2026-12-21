@@ -92,9 +92,9 @@ func trustProxies(next http.Handler, trusted []netip.Prefix) http.Handler {
 	})
 }
 
-// HostCookieName scopes HTTPS cookies to the issuing host. Set Path=/,
+// hostCookieName scopes HTTPS cookies to the issuing host. Set Path=/,
 // Secure and no Domain on these cookies.
-func HostCookieName(r *http.Request, name string) string {
+func hostCookieName(r *http.Request, name string) string {
 	if IsHTTPS(r) {
 		return "__Host-" + name
 	}

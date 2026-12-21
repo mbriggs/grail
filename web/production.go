@@ -31,7 +31,7 @@ func Production(getenv func(string) string) (func(http.Handler) http.Handler, er
 			return nil, errors.New("set GRAIL_TRUSTED_PROXIES to explicit TLS proxy CIDRs")
 		}
 	}
-	authorize := HostAuthorization(hosts...)
+	authorize := hostAuthorization(hosts...)
 	return func(next http.Handler) http.Handler {
 		return authorize(trustProxies(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if !IsHTTPS(r) {

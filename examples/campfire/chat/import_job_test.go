@@ -74,7 +74,7 @@ func TestQueuedImport(t *testing.T) {
 	if ok, err := poll(ctx); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	r, err := ImportProgress(ctx, db, ids[0])
+	r, err := ImportProgress(ctx, sqlite.Wrap(db), ids[0])
 	if err != nil || r.Status != "completed" || r.Source != "discord" || r.RoomsTotal != 2 || r.RoomsImported != 2 {
 		t.Fatal(r, err)
 	}
@@ -87,6 +87,7 @@ func TestQueuedImport(t *testing.T) {
 func TestStalledImport(t *testing.T) {
 	h := exportHistory(t, "discord")
 	db, ctx := h.db, t.Context()
+	records := sqlite.Wrap(db)
 	id, err := StartImport(ctx, db, 1, importArchive(t))
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +97,7 @@ func TestStalledImport(t *testing.T) {
 		if _, execErr := db.ExecContext(ctx, "UPDATE import_runs SET updated_at=0 WHERE id=?", id); execErr != nil {
 			t.Fatal(execErr)
 		}
-		r, importProgressErr := ImportProgress(ctx, db, id)
+		r, importProgressErr := ImportProgress(ctx, records, id)
 		if importProgressErr != nil || r.Failure != "stalled" {
 			t.Fatal(r, importProgressErr)
 		}
@@ -110,7 +111,7 @@ func TestStalledImport(t *testing.T) {
 		t.Fatal(duplicate, claimImportErr)
 	}
 	stale()
-	if progressErr := first.progress(ctx, db); !errors.Is(progressErr, errSuperseded) {
+	if progressErr := first.progress(ctx, records); !errors.Is(progressErr, errSuperseded) {
 		t.Fatal(progressErr)
 	}
 	const refreshes = "grail_cable_messages WHERE topic='imports'"
@@ -134,7 +135,7 @@ func TestStalledImport(t *testing.T) {
 	if err != nil || second.Attempt != 2 {
 		t.Fatal(second, err)
 	}
-	if err := first.progress(ctx, db, ImportRuns.Source.Set("slack")); !errors.Is(err, errSuperseded) {
+	if err := first.progress(ctx, records, ImportRuns.Source.Set("slack")); !errors.Is(err, errSuperseded) {
 		t.Fatalf("superseded attempt wrote progress: %v", err)
 	}
 	h.claim = &first
@@ -198,7 +199,7 @@ func TestImportFailures(t *testing.T) {
 		if finishErr := run.finish(ctx, db, tc.cause); !errors.Is(finishErr, tc.want) {
 			t.Fatal(finishErr)
 		}
-		r, err := ImportProgress(ctx, db, id)
+		r, err := ImportProgress(ctx, sqlite.Wrap(db), id)
 		if err != nil || r.Status != "failed" || r.Failure != tc.reason {
 			t.Fatal(r, err)
 		}
@@ -207,6 +208,7 @@ func TestImportFailures(t *testing.T) {
 
 func TestWaitingImport(t *testing.T) {
 	db := exportHistory(t, "discord").db
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	id, err := StartImport(ctx, db, 1, importArchive(t))
 	if err != nil {
@@ -216,21 +218,21 @@ func TestWaitingImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	waiting, err := ImportRuns.Create(ctx, db, ImportRuns.CreatorID.Set(1), ImportRuns.ByteSize.Set(0), ImportRuns.UpdatedAt.Set(time.Now().Add(-2*stalledAfter).UnixMicro()))
+	waiting, err := ImportRuns.Create(ctx, records, ImportRuns.CreatorID.Set(1), ImportRuns.ByteSize.Set(0), ImportRuns.UpdatedAt.Set(time.Now().Add(-2*stalledAfter).UnixMicro()))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if other, err := claimImport(ctx, db, waiting.ID, 2); err != nil || other.ID != 0 {
 		t.Fatal(other, err)
 	}
-	if w, err := ImportProgress(ctx, db, waiting.ID); err != nil || w.Failure != "" {
+	if w, err := ImportProgress(ctx, records, waiting.ID); err != nil || w.Failure != "" {
 		t.Fatal(w, err)
 	}
 	if err := r.finish(ctx, db, imports.ErrUnreadable); err != nil {
 		t.Fatal(err)
 	}
 	checkHistory(t, db, map[string]int{"grail_jobs_pending": 2})
-	if w, err := ImportProgress(ctx, db, waiting.ID); err != nil || w.Failure != "stalled" {
+	if w, err := ImportProgress(ctx, records, waiting.ID); err != nil || w.Failure != "stalled" {
 		t.Fatal(w, err)
 	}
 }
@@ -253,7 +255,7 @@ func TestImportTakeover(t *testing.T) {
 	if err != nil || next.Attempt != first.Attempt+1 {
 		t.Fatal("redelivery did not acquire the import", next, err)
 	}
-	if progressErr := first.progress(ctx, db); !errors.Is(progressErr, errSuperseded) {
+	if progressErr := first.progress(ctx, sqlite.Wrap(db)); !errors.Is(progressErr, errSuperseded) {
 		t.Fatal("previous worker still owns the import", progressErr)
 	}
 	dsn, err := sqlitefile.ApplicationDSN(testdb.SQLitePath(t, db), false)
@@ -397,12 +399,13 @@ func TestIncompleteImportStageCleaned(t *testing.T) {
 
 func TestImportClaimWaitsForCompleteStage(t *testing.T) {
 	db := exportHistory(t, "discord").db
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
-	staged, err := ImportRuns.Create(ctx, db, ImportRuns.CreatorID.Set(1), ImportRuns.ByteSize.Set(3), ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()), ImportRuns.Status.Set("failed"), ImportRuns.Failure.Set("staging"))
+	staged, err := ImportRuns.Create(ctx, records, ImportRuns.CreatorID.Set(1), ImportRuns.ByteSize.Set(3), ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()), ImportRuns.Status.Set("failed"), ImportRuns.Failure.Set("staging"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if current, e := RunningImport(ctx, db); e != nil || current != nil {
+	if current, e := RunningImport(ctx, records); e != nil || current != nil {
 		t.Fatal(current, e)
 	}
 	id := staged.ID
@@ -410,10 +413,10 @@ func TestImportClaimWaitsForCompleteStage(t *testing.T) {
 	if err != nil || run.ID != 0 {
 		t.Fatalf("claimed incomplete stage: %#v %v", run, err)
 	}
-	if err = writeImportPart(ctx, db, id, 0, []byte("abc")); err != nil {
+	if err = writeImportPart(ctx, records, id, 0, []byte("abc")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = ImportRuns.Update(ctx, db, id, ImportRuns.Status.Set("pending"), ImportRuns.Failure.Set("")); err != nil {
+	if _, err = ImportRuns.Update(ctx, records, id, ImportRuns.Status.Set("pending"), ImportRuns.Failure.Set("")); err != nil {
 		t.Fatal(err)
 	}
 	run, err = claimImport(ctx, db, id, 1)

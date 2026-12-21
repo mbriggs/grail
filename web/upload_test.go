@@ -568,33 +568,35 @@ func TestMultipartAdmission(t *testing.T) {
 
 func TestSharedUploadLimit(t *testing.T) {
 	slots := web.NewUploadLimit(1)
-	handler := slots.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler, err := (web.App{Uploads: slots}).Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Header().Set("Token", web.Token(r))
+			return
+		}
 		if release, busy := slots.Try(); busy == nil {
 			release()
 			t.Fatal("file processing did not reserve slot")
 		}
 		w.WriteHeader(204)
 	}))
-	send := func() int {
-		r := webtest.Multipart(t, "/", nil, webtest.File{Field: "photo", Name: "photo.jpg"})
-		if err := r.ParseMultipartForm(1024); err != nil {
-			t.Fatal(err)
-		}
-		defer cleanupForm(t, r.MultipartForm)
-		w := httptest.NewRecorder()
-		handler.ServeHTTP(w, r)
-		return w.Code
+	if err != nil {
+		t.Fatal(err)
+	}
+	client := webtest.New(t, handler, "https://shop.example")
+	token := client.Get("/", 200).Header().Get("Token")
+	send := func(status int) {
+		t.Helper()
+		r := webtest.Multipart(t, "/", url.Values{"authenticity_token": {token}}, webtest.File{Field: "photo", Name: "photo.jpg"})
+		client.Do(r, status)
 	}
 	release, busy := slots.Try()
-	if busy != nil || send() != 503 {
-		t.Fatal("API upload did not exclude browser upload")
+	if busy != nil {
+		t.Fatal("first upload was rejected")
 	}
+	send(503)
 	release()
-	for attempt := range 2 {
-		if got := send(); got != 204 {
-			t.Fatalf("after release, upload %d: got %d, want 204", attempt+1, got)
-		}
-	}
+	send(204)
+	send(204)
 }
 
 func TestJSONOrForm(t *testing.T) {

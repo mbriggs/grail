@@ -7,19 +7,20 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
 
 // SQLite has stepped the first statement but the caller hasn't scanned
 // its row yet. Commit on the other pool before any owner lookup can run.
 type sessionHandoff struct {
-	sessionDB
+	*sql.DB
 	writer    *sql.DB
 	committed bool
 }
 
 func (s *sessionHandoff) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	rows, err := s.sessionDB.QueryContext(ctx, query, args...)
+	rows, err := s.DB.QueryContext(ctx, query, args...)
 	if err != nil || s.committed {
 		return rows, err
 	}
@@ -44,8 +45,8 @@ func TestSessionHandoff(t *testing.T) {
 				t.Fatal(err)
 			}
 			reader, count := testdb.SQLiteQueries(t, db)
-			handoff := &sessionHandoff{sessionDB: reader, writer: db}
-			viewer, err := currentViewer(ctx, handoff, token, time.Now())
+			handoff := &sessionHandoff{DB: reader, writer: db}
+			viewer, err := currentViewer(ctx, sqlite.Wrap(handoff), token, time.Now())
 			if n := count(); !handoff.committed || n != 1 {
 				t.Errorf("committed=%t, viewer took %d statements, err=%v", handoff.committed, n, err)
 			}
@@ -60,7 +61,7 @@ func TestSessionHandoff(t *testing.T) {
 			} else if !errors.Is(err, ErrUnauthorized) || viewer != (Viewer{}) {
 				t.Fatal("session and active user never overlapped", viewer, err)
 			}
-			if _, err := Resume(ctx, reader, token); !errors.Is(err, ErrUnauthorized) {
+			if _, err := Resume(ctx, sqlite.Wrap(reader), token); !errors.Is(err, ErrUnauthorized) {
 				t.Fatal("revoked session survived handoff", err)
 			}
 		})

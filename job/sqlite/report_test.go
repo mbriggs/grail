@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -16,7 +17,7 @@ import (
 func TestReportValueRetry(t *testing.T) {
 	t.Parallel()
 	type report struct {
-		Days  job.Range[string]
+		Days  testcases.Range[string]
 		Price json.Number
 	}
 	data, err := os.ReadFile("../testdata/report_values.json")
@@ -38,7 +39,7 @@ CREATE TABLE reports(id INTEGER PRIMARY KEY, labels TEXT NOT NULL, price TEXT NO
 	const q Queue[report] = "sales"
 	stop := errors.New("printer offline")
 	for i, tc := range cases {
-		mustOK(t, q.Submit(ctx, db, tc))
+		mustOK(t, q.Submit(ctx, sqlite.Wrap(db), tc))
 		var calls int
 		var id int64
 		handle := func(ctx context.Context, tx *sqlite.Tx, key int64, r report) error {
@@ -106,14 +107,14 @@ func TestInvalidStoredRangeParks(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db, other := openQueue(t)
-	const q Queue[job.Range[string]] = "sales"
+	const q Queue[testcases.Range[string]] = "sales"
 	for _, raw := range []string{
 		`{"end":"2024-02-29","exclude_end":true}`,
 		`{"begin":"2024-02-29","exclude_end":false}`,
 		`{"begin":null,"end":"2024-02-29"}`,
 	} {
-		mustOK(t, Queue[json.RawMessage](q).Submit(ctx, db, json.RawMessage(raw)))
-		worked, err := q.Handle(func(context.Context, int64, job.Range[string]) error {
+		mustOK(t, Queue[json.RawMessage](q).Submit(ctx, sqlite.Wrap(db), json.RawMessage(raw)))
+		worked, err := q.Handle(func(context.Context, int64, testcases.Range[string]) error {
 			t.Error("incomplete bounds reached handler", raw)
 			return nil
 		}).mustPoll(t, other)(ctx)

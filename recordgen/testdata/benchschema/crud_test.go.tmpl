@@ -2,9 +2,11 @@ package app
 
 import (
  "errors"
+ "database/sql"
  "os"
  "testing"
  "github.com/jackc/pgx/v5"
+ "github.com/mbriggs/grail/record/pg"
  @imports@
 )
 
@@ -13,8 +15,9 @@ func TestCRUD(t *testing.T) {
  db,err:=pgx.Connect(ctx,os.Getenv("GRAIL_TEST_URL"))
  if err!=nil{t.Fatal(err)}
  defer db.Close(ctx)
- tx,err:=db.Begin(ctx)
+ native,err:=db.Begin(ctx)
  if err!=nil{t.Fatal(err)}
- defer tx.Rollback(ctx)
+ defer native.Rollback(ctx)
+ tx:=pg.Wrap(native)
  @tables@
 }

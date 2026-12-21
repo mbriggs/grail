@@ -52,7 +52,7 @@ func (c *RegistrationController) register(ctx context.Context, create func(accou
 	}
 	token, err := create(input.Registration)
 	if errors.Is(err, accounts.ErrRegistered) {
-		return web.RedirectTo(paths.SignInFor(input.Email), 302), nil
+		return c.Redirect(paths.SignInFor(input.Email), 302), nil
 	}
 	if errors.Is(err, accounts.ErrRegistration) {
 		return c.RedirectAlert(c.FormPath(), err.Error())
@@ -61,7 +61,7 @@ func (c *RegistrationController) register(ctx context.Context, create func(accou
 		return nil, err
 	}
 	if token == "" {
-		return web.RedirectTo("/", 302), nil
+		return c.Redirect("/", 302), nil
 	}
 	return c.Transition(token, "/")
 }

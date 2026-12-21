@@ -111,27 +111,24 @@ func localFallback(fallback string) string {
 	return "/"
 }
 
-// Redirect returns a local redirect with the default status for this request.
-func (c *Controller) Redirect(target string) Response {
-	return func(w http.ResponseWriter) error { return Redirect(w, c.Request, target, 0) }
-}
-
-// RedirectTo stages a local redirect with an explicit 301, 302, 303,
-// 307 or 308 status. Use Controller.Redirect for method-based defaults.
-func RedirectTo(target string, status int) Response {
-	return func(w http.ResponseWriter) error { return Redirect(w, nil, target, status) }
-}
-
-// Redirect writes a local redirect. Status zero selects 302 for GET and HEAD
-// and 303 for other methods. An application may explicitly request
-// another redirect status. External links require a separate caller policy.
-func Redirect(w http.ResponseWriter, r *http.Request, target string, status int) error {
-	status, err := redirectStatus(r, target, status)
-	if err != nil {
-		return err
+// Redirect stages a local redirect. By default GET and HEAD use 302 and
+// other methods use 303. Supply one status to override that choice.
+func (c *Controller) Redirect(target string, status ...int) Response {
+	if len(status) > 1 {
+		return func(http.ResponseWriter) error { return errors.New("web: expected at most one redirect status") }
 	}
-	writeRedirect(w, target, status)
-	return nil
+	var requested int
+	if len(status) == 1 {
+		requested = status[0]
+	}
+	return func(w http.ResponseWriter) error {
+		code, err := redirectStatus(c.Request, target, requested)
+		if err != nil {
+			return err
+		}
+		writeRedirect(w, target, code)
+		return nil
+	}
 }
 
 func redirectStatus(r *http.Request, target string, status int) (int, error) {

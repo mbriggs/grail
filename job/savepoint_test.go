@@ -11,7 +11,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/record"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestSavepointFailure(t *testing.T) {
@@ -44,7 +45,7 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 	const q Queue[int] = "work"
 	rejected := errors.New("application failure")
 	write := func(tx pgx.Tx) error {
-		check(t, Queue[int]("effect").Enqueue(t.Context(), tx, 2))
+		check(t, Queue[int]("effect").Enqueue(t.Context(), pg.WrapTx(tx), 2))
 		f.Prefix = cmd + " savepoint "
 		if cmd == "rollback to" {
 			return rejected
@@ -52,7 +53,7 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 		return nil
 	}
 	if stage == "batch" {
-		id, startErr := StartBatch(ctx, db, BatchOptions{OnSuccess: BatchCallback{Queue: "success"}, OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}, nil)
+		id, startErr := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnSuccess: BatchCallback{Queue: "success"}, OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}, nil)
 		check(t, startErr)
 		p := Producer[BatchResult]{Queue: "finish", AroundEnqueue: func(ctx context.Context, tx pgx.Tx, _ *Entry[BatchResult], next Next) error {
 			if nextErr := next(ctx); nextErr != nil {
@@ -63,27 +64,27 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 			return write(tx)
 		}}
 		_, err = mustBatchCallbacks(t, worker, ForCallbacks(p))(ctx)
-		status, readErr := id.Status(ctx, db)
+		status, readErr := jobadmin.Batch(ctx, pg.Wrap(db), id)
 		check(t, readErr)
 		if !status.AwaitingProducer || status.FinishedAt != nil || status.CallbackError != "" {
 			t.Errorf("batch advanced: %+v", status)
 		}
 	} else {
-		check(t, q.Submit(ctx, db, 1))
+		check(t, q.Submit(ctx, pg.Wrap(db), 1))
 		r := Runner[int]{Queue: q, Rules: []Rule[int]{{Discard: true, Match: func(error) bool { return true }}}}
 		handlerErr := errors.New("stop this job")
 		if stage != "handler" {
 			r.OnStop = func(_ context.Context, tx pgx.Tx, _ Stop) error { return write(tx) }
 		}
 		if stage == "external" {
-			_, err = r.PerformOne(ctx, worker, func(context.Context, int64, int) error { return handlerErr })
+			_, err = pollOne(ctx, worker, r.Handle(func(context.Context, int64, int) error { return handlerErr }))
 		} else {
-			_, err = r.WorkOneTx(ctx, worker, func(_ context.Context, tx pgx.Tx, _ int64, _ int) error {
+			_, err = pollOne(ctx, worker, r.HandleTx(func(_ context.Context, tx pgx.Tx, _ int64, _ int) error {
 				if stage == "stop" {
 					return handlerErr
 				}
 				return write(tx)
-			})
+			}))
 		}
 		if stage != "handler" && !errors.Is(err, handlerErr) {
 			t.Error("missing original failure", err)
@@ -115,7 +116,7 @@ func testSavepointFailure(t *testing.T, stage, cmd, fault string) {
 		}
 		cause := err
 		for !errors.Is(cause, rejected) {
-			var failure *record.RollbackError
+			var failure *pg.RollbackError
 			if !errors.As(cause, &failure) || failure.RollbackErr == nil || failure.OpErr == nil {
 				t.Fatalf("lost operation in %v", cause)
 			}
@@ -138,7 +139,7 @@ func TestJobCommitReply(t *testing.T) {
 			_, err := db.Exec(ctx, "CREATE TABLE effects(id bigint UNIQUE DEFERRABLE INITIALLY DEFERRED)")
 			check(t, err)
 			const q Queue[int] = "commit"
-			check(t, q.Submit(ctx, db, 1))
+			check(t, q.Submit(ctx, pg.Wrap(db), 1))
 			cfg := db.Config().ConnConfig
 			f := &testdb.CommandFault{Drop: testdb.DropNextReply(cfg)}
 			cfg.Tracer = f
@@ -148,8 +149,8 @@ func TestJobCommitReply(t *testing.T) {
 			var calls, commits, rollbacks int
 			handle := func(ctx context.Context, tx pgx.Tx, id int64, _ int) error {
 				calls++
-				check(t, record.AfterCommit(tx, func() { commits++ }))
-				check(t, record.AfterRollback(tx, func() { rollbacks++ }))
+				check(t, pg.AfterCommit(tx, func() { commits++ }))
+				check(t, pg.AfterRollback(tx, func() { rollbacks++ }))
 				_, execErr := tx.Exec(ctx, "INSERT INTO effects VALUES($1)", id)
 				check(t, execErr)
 				if calls == 1 {
@@ -161,7 +162,7 @@ func TestJobCommitReply(t *testing.T) {
 				}
 				return nil
 			}
-			_, err = q.WorkOneTx(ctx, conn, handle)
+			_, err = pollOne(ctx, conn, q.HandleTx(handle))
 			f.Check(t)
 			if err == nil {
 				t.Fatal("missing commit error")
@@ -183,7 +184,7 @@ func TestJobCommitReply(t *testing.T) {
 				}
 			}
 			assertRows(1-wantRetries, wantRetries)
-			worked, err := q.WorkOneTx(t.Context(), db, handle)
+			worked, err := pollOne(t.Context(), db, q.HandleTx(handle))
 			check(t, err)
 			assertRows(1, 0)
 			if worked != (wantRetries == 1) || calls != 1+wantRetries || commits != wantRetries || rollbacks != 0 {

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore"
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
@@ -21,7 +22,7 @@ func TestMissingTable(t *testing.T) {
 		"explicit": arel.From[post]("", ""),
 		"zero":     missing,
 		"derived":  arel.Derived(missing, "posts"),
-		"join":     arel.From[post]("", "").As("p").Join(arel.Cross[post](missing.As("other"))),
+		"join":     arel.From[post]("", "").As("p").Join(arel.JoinOn[post](missing.As("other"))),
 	} {
 		stmt, args, err := q.BuildFor(arel.SQLite)
 		if name != "explicit" && err != nil && stmt == "" && args == nil {
@@ -42,13 +43,13 @@ func TestDiscardedOrder(t *testing.T) {
 	for _, d := range []arel.Dialect{arel.PostgreSQL, arel.SQLite} {
 		for name, order := range map[string]arel.Order[post]{
 			"missing": {},
-			"cast":    arel.BindAs[post]("pg_catalog", "int8", int64(1)).Asc(),
+			"range":   arel.Range[post, int32, int32]{Column: "span", Subtype: "int4"}.Lower().Asc(),
 			"valid":   arel.Bind[post](1).Desc(),
 		} {
 			q := base.Order(order)
 			check := func(path string) func(string, []any, error) {
 				return func(stmt string, args []any, err error) {
-					invalid := name == "missing" || name == "cast" && d == arel.SQLite
+					invalid := name == "missing" || name == "range" && d == arel.SQLite
 					if invalid && (err == nil || stmt != "" || args != nil) ||
 						!invalid && (err != nil || strings.Contains(stmt, "ORDER BY") || len(args) != 0) {
 						t.Errorf("dialect %v %s %s: %s %v %v", d, name, path, stmt, args, err)
@@ -58,7 +59,7 @@ func TestDiscardedOrder(t *testing.T) {
 			check("count")(q.BuildCountFor(d))
 			check("exists")(base.Where(arel.Exists[post](q)).BuildFor(d))
 			check("aggregate")(arel.CountOf(q, arel.Column[post, int64]("id")).BuildFor(d))
-			check("membership")(base.Where(arel.InKeyQuery(key, q)).BuildFor(d))
+			check("membership")(base.Where(sqlcore.InKeyQuery(key, q)).BuildFor(d))
 		}
 	}
 }

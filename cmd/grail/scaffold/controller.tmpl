@@ -6,7 +6,7 @@ package <%.ControllerPackage%>
 import (
  "context"
  <%if .LockType%>
- <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/mbriggs/grail/record"<%end%><%end%>
+ "github.com/mbriggs/grail/record"<%end%>
 
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
  "<%.Module%>/<%.Domain%>/<%.InputPackage%>"
@@ -17,7 +17,7 @@ import (
 type <%$controller%> struct { <%$base%> }
 
 var <%.Scope%>Fields=web.RecordForm[domain.<%.Model%>,<%$input%>]("<%.Scope%>")
-var <%.Scope%>Forms = web.FormPages("<%.Table%>", (*<%$controller%>).Show, <%.Scope%>Fields)<%if .LockType%>.WithConflict(<%if .SQLite%>sqlite<%else%>record<%end%>.ErrStale)<%end%>
+var <%.Scope%>Forms = web.FormPages("<%.Table%>", (*<%$controller%>).Show, <%.Scope%>Fields)<%if .LockType%>.WithConflict(record.ErrStale)<%end%>
 
 func Actions(app <%$base%>, collection string) web.Actions {
  c:=<%$controller%>{ApplicationController:app}
@@ -33,11 +33,11 @@ func Actions(app <%$base%>, collection string) web.Actions {
 }
 
 func(c *<%$controller%>) Index(ctx context.Context)([]domain.<%.Model%>,error){
- return domain.<%.Relation%>.Order(domain.<%.Relation%>.ID.Asc()).All(ctx,c.DB)
+ return domain.<%.Relation%>.Order(domain.<%.Relation%>.ID.Asc()).All(ctx,c.Records())
 }
 
 func(c *<%$controller%>) Show(ctx context.Context,id int64)(domain.<%.Model%>,error){
- return domain.<%.Relation%>.Find(ctx,c.DB,id)
+ return domain.<%.Relation%>.Find(ctx,c.Records(),id)
 }
 
 func(c *<%$controller%>) Create(ctx context.Context)(web.Response,error){
@@ -49,11 +49,11 @@ func(c *<%$controller%>) save(ctx context.Context,id int64<%if .LockType%>,versi
  if !f.Valid(in.Validate()){
   return <%.Scope%>Forms.Invalid(c,ctx,f)
  }
- row,err:=in.Save(ctx,c.DB,id<%if .LockType%>,version<%end%>)
+ row,err:=in.Save(ctx,c.Records(),id<%if .LockType%>,version<%end%>)
  return <%.Scope%>Forms.AfterSave(c,ctx,f,c.Redirect(c.Paths.Show(row.ID)),err)
 }
 
 func(c *<%$controller%>) Destroy(ctx context.Context,id int64<%if .LockType%>,version <%.LockType%><%end%>)(web.Response,error){
- _,err:=domain.<%.Relation%>.Destroy(ctx,c.DB,id<%if .LockType%>,version<%end%>)
+ _,err:=domain.<%.Relation%>.Destroy(ctx,c.Records(),id<%if .LockType%>,version<%end%>)
  return <%.Scope%>Forms.AfterWrite(c.Redirect(string(c.Paths)),err)
 }

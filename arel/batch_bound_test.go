@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	appdb "github.com/mbriggs/grail/testdb"
@@ -56,7 +57,7 @@ func checkBatchBounds(t *testing.T, db *sql.DB, d arel.Dialect) {
 			values := []any{pivot >> 2, pivot >> 1 & 1, pivot & 1}
 			for _, before := range []bool{false, true} {
 				for _, inclusive := range []bool{false, true} {
-					query, args, err := base.Where(q.BatchBound(values, before, inclusive)).BuildFor(d)
+					query, args, err := base.Where(sqlcore.BatchBound(q, values, before, inclusive)).BuildFor(d)
 					if err != nil || len(args) != 3 || strings.Contains(query, " OR ") != (mask != 0 && mask != 7) {
 						t.Fatal(query, args, err)
 					}
@@ -80,7 +81,7 @@ func checkBatchBounds(t *testing.T, db *sql.DB, d arel.Dialect) {
 func TestInvalidBatchBounds(t *testing.T) {
 	q := arel.From[item]("", "bits")
 	for _, ordered := range []arel.Select[item]{q, q.Order(id.Asc(), id.Desc()), q.Order(arel.Order[item]{})} {
-		if _, _, err := q.Where(ordered.BatchBound([]any{1}, false, false)).Build(); err == nil {
+		if _, _, err := q.Where(sqlcore.BatchBound(ordered, []any{1}, false, false)).Build(); err == nil {
 			t.Fatal("accepted incomplete order")
 		}
 	}
@@ -98,10 +99,10 @@ func TestSQLiteCollatedBatchSeek(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	region := arel.SQLiteCollate(arel.ColumnExpr[item]("region"), "NOCASE")
-	code := arel.SQLiteCollate(arel.ColumnExpr[item]("code"), "BINARY")
+	region := sqlcore.SQLiteCollate(arel.Column[item, any]("region").Expr(), "NOCASE")
+	code := sqlcore.SQLiteCollate(arel.Column[item, any]("code").Expr(), "BINARY")
 	q := arel.From[item]("", "warehouses").Order(region.Asc(), code.Asc())
-	query, args, err := q.Where(q.BatchBound([]any{"ca", "B"}, false, false)).Limit(10).BuildFor(arel.SQLite)
+	query, args, err := q.Where(sqlcore.BatchBound(q, []any{"ca", "B"}, false, false)).Limit(10).BuildFor(arel.SQLite)
 	if err != nil || len(args) != 3 {
 		t.Fatal(query, args, err)
 	}

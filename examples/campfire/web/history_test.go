@@ -399,7 +399,8 @@ func TestMessageSnapshot(t *testing.T) {
 		t.Fatal("missing original card")
 	}
 	old, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (chat.Message, error) {
-		first, findErr := chat.Messages.Find(ctx, reader, 1)
+		snapshot := sqlite.Wrap(reader)
+		first, findErr := chat.Messages.Find(ctx, snapshot, 1)
 		if findErr != nil {
 			return chat.Message{}, findErr
 		}
@@ -410,7 +411,7 @@ func TestMessageSnapshot(t *testing.T) {
 		if _, opErr := db.ExecContext(ctx, "UPDATE messages SET body='Later' WHERE id=1"); opErr != nil {
 			return chat.Message{}, opErr
 		}
-		return chat.Messages.Find(ctx, reader, first.ID)
+		return chat.Messages.Find(ctx, snapshot, first.ID)
 	})
 	if err != nil || old.Body != "Earlier" || old.CreatedAt != posted {
 		t.Fatal("snapshot", old.Body, old.CreatedAt, err)
@@ -419,7 +420,7 @@ func TestMessageSnapshot(t *testing.T) {
 	if !ok || chat.Messages.Diff(&original, &old).Any() {
 		t.Fatal("lost persisted revision")
 	}
-	fresh, err := chat.Messages.Find(ctx, db, 1)
+	fresh, err := chat.Messages.Find(ctx, sqlite.Wrap(db), 1)
 	if err != nil || fresh.Body != "Later" || fresh.CreatedAt != posted {
 		t.Fatal("fresh read", fresh.Body, fresh.CreatedAt, err)
 	}

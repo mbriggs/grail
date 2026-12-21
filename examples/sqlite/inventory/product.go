@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/model"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 type ProductInput struct {
@@ -23,7 +23,7 @@ func (in ProductInput) Validate() model.Errors[Product] {
 	return errs
 }
 
-func (in ProductInput) Create(ctx context.Context, db sqlite.DB) (Product, error) {
+func (in ProductInput) Create(ctx context.Context, db record.DB) (Product, error) {
 	if err := in.Validate().Err(); err != nil {
 		return Product{}, err
 	}
@@ -34,7 +34,7 @@ func (in ProductInput) Create(ctx context.Context, db sqlite.DB) (Product, error
 
 // Update takes a clean, loaded product. The input owns the edits and
 // stock notifications compare the original count with the saved count.
-func (in ProductInput) Update(ctx context.Context, db sqlite.DB, old Product) (Product, error) {
+func (in ProductInput) Update(ctx context.Context, db record.DB, old Product) (Product, error) {
 	if err := in.Validate().Err(); err != nil {
 		return Product{}, err
 	}

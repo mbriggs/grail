@@ -359,11 +359,11 @@ go test -tags=editloop -p 1 -count=1 -timeout 12m ./cmd/grail -run '^TestShopEdi
 go test -p 1 ./web -run 'Test(NullableRecordForm|NamedMemberMiddleware|App|NestedRequestIDs)$'
 go test -p 1 ./cmd/grail -run 'Test(NestedApplicationCommands|SQLiteFlagPosition|ControllerSize|ScaffoldColumnEdits)$' -v
 go test -p 1 ./model ./web -run '^Test(References|FormPageAccess|FormSaveFailure)$'
-go test -p 1 ./cache ./cache/memory -run 'Test(FetchBatch.*|PrivateConnections)$'
-go build -tags=grail_sqlite ./cache ./cache/memory
+go test -p 1 ./cache -run 'Test(FetchBatch.*|PrivateConnections)$'
+go build -tags=grail_sqlite ./cache
 go test -p 1 -parallel 1 -count=1 -timeout 15m ./cmd/grail -run 'Test(NewApp|ControllerSize|ScaffoldColumnEdits|AppSessionBinding|Authentication.*)$' -v
 go test -race -p 1 ./internal/formvalue ./model ./params ./web ./web/webtest -run '^Test(TextCodec|CanonicalText|FormattedFields|FormattedRecord|ExampleValues|AssertValue)$'
-go test -p 1 ./params ./web ./record/core ./record ./examples/sqlite -run 'Test(Indexed.*|TextValues|Child.*|OwnedMessage|SyncMissingChild|SparseLocations|LocationFileCollisions|LocationEdits|PackScopes|DiscardedPackLimit|PackEdits|PackLimit|BarcodeEdits|BarcodeLimit|SubmittedErrors)$|^FuzzPackScopes$'
+go test -p 1 ./params ./web ./record ./record ./examples/sqlite -run 'Test(Indexed.*|TextValues|Child.*|OwnedMessage|SyncMissingChild|SparseLocations|LocationFileCollisions|LocationEdits|PackScopes|DiscardedPackLimit|PackEdits|PackLimit|BarcodeEdits|BarcodeLimit|SubmittedErrors)$|^FuzzPackScopes$'
 # Set GRAIL_RAILS_ROOT and GRAIL_PLAYWRIGHT to the Rails checkout and Playwright module.
 go test -p 1 ./examples/sqlite -run 'Test(BrowserLocations|RailsLocations|RailsIndexedErrors|RailsPacks)$' -v
 go test -p 1 ./cmd/grail -run 'Test(DevelopmentReload|ServerQueryRefresh|SQLiteQueryGeneration|PostgresQueryGeneration|Scaffold)$'

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestContinuationObserver(t *testing.T) {
@@ -28,7 +29,7 @@ func TestContinuationObserver(t *testing.T) {
 			t.Fatal("observer could pause handler", err)
 		}
 		if e.Kind == StepStarted {
-			e.Continuation.Step = "mutated"
+			e.Step = "mutated"
 			panic("observer failure")
 		}
 	})
@@ -48,7 +49,7 @@ func TestContinuationObserver(t *testing.T) {
 	}
 	checkKinds(t, events, StepSkipped, StepStarted, StepFinished)
 	end := events[2]
-	if !errtree.Exact(end.Cause, failure) || !end.Continuation.Resumed || end.Continuation.Step != "publish" || end.Continuation.LastCompleted != "prepare" || end.Continuation.CompletedSteps != 1 || end.Duration <= 0 {
+	if !errtree.Exact(end.Cause, failure) || !end.Resumed || end.Step != "publish" || end.LastCompleted != "prepare" || end.CompletedSteps != 1 || end.Duration <= 0 {
 		t.Fatal(end)
 	}
 	if strings.Contains(buf.String(), "private") {
@@ -66,7 +67,7 @@ func TestContinuationPanicAndPause(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "phases"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), []int{1, 2}) }))
 	r := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{Wait: Fixed(0, 0)}}
 	handle := func(ctx context.Context, _ int64, v int) error {
 		return (Step{Name: "work"}).Run(ctx, func() error {
@@ -76,21 +77,21 @@ func TestContinuationPanicAndPause(t *testing.T) {
 			return Pause(ctx)
 		})
 	}
-	_, err := r.PerformOne(ctx, db, handle)
+	_, err := pollOne(ctx, db, r.Handle(handle))
 	if err == nil || !strings.Contains(err.Error(), "private failure") {
 		t.Fatal(err)
 	}
 	checkKinds(t, *events, EnqueueAll, Claim, Started, StepStarted, StepFinished, RetryScheduled)
 	end := (*events)[4]
-	if end.Cause == nil || strings.Contains(end.Cause.Error(), "private") || end.Continuation.Reason != "" {
+	if end.Cause == nil || strings.Contains(end.Cause.Error(), "private") || end.Reason != "" {
 		t.Fatal(end)
 	}
 	*events = nil
-	_, err = r.PerformOne(ctx, db, handle)
+	_, err = pollOne(ctx, db, r.Handle(handle))
 	check(t, err)
 	checkKinds(t, *events, Claim, Started, StepStarted, ContinuationInterrupted, StepFinished, ResumeScheduled)
 	end = (*events)[4]
-	if end.Cause != nil || end.Continuation.Reason != PauseRequested || end.Continuation.CompletedSteps != 0 {
+	if end.Cause != nil || end.Reason != "pause" || end.CompletedSteps != 0 {
 		t.Fatal(end)
 	}
 }

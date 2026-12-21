@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Both readers start rendering the same retained event. A replacement
@@ -33,7 +34,7 @@ func TestBrowserStreamRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	log := cable.Postgres{DB: db}
+	log := cable.Postgres{DB: pg.Wrap(db)}
 	position, err := log.Broadcast(ctx, "posts", []byte("photo"))
 	if err != nil {
 		t.Fatal(err)

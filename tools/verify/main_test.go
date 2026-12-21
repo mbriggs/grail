@@ -62,7 +62,7 @@ func fixture(t *testing.T) runner {
 			}
 		}
 	}
-	for _, label := range strings.Fields("p.TestExample record.TestTransactionPool cmd/grail.TestShopEditLoop internal/testcases.TestSoakRound examples/store/web.TestSoak examples/campfire/web.TestSoak record/sqlite/testdata/drivers.TestDriversModernc record/sqlite/testdata/drivers.TestDriversNcruces upgrade.TestUpgrade upgrade.TestPostgresUpgrade stores.TestPostgresUpgrade stores.TestPooledHistory") {
+	for _, label := range strings.Fields("p.TestExample record/pg.TestTransactionPool cmd/grail.TestShopEditLoop internal/testcases.TestSoakRound examples/store/web.TestSoak examples/campfire/web.TestSoak record/sqlite/testdata/drivers.TestDriversModernc record/sqlite/testdata/drivers.TestDriversNcruces upgrade.TestUpgrade upgrade.TestPostgresUpgrade stores.TestPostgresUpgrade stores.TestPooledHistory") {
 		pkg, test, _ := strings.Cut(label, ".")
 		if pkg != "upgrade" && pkg != "stores" {
 			pkg = prefix + pkg

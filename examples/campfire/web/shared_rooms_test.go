@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -164,7 +165,7 @@ func roomActors(t *testing.T) (*sql.DB, *webtest.Session, *webtest.Session, *web
 		return signedIn(t, app, token)
 	}
 	admin := session(accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}))
-	invite, err := accounts.Invitations.Find(ctx, db, 1)
+	invite, err := accounts.Invitations.Find(ctx, sqlite.Wrap(db), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +179,8 @@ func roomActors(t *testing.T) (*sql.DB, *webtest.Session, *webtest.Session, *web
 func TestRoomBroadcasts(t *testing.T) {
 	ctx := t.Context()
 	db, admin, creator, guest := roomActors(t)
-	log := cable.SQLite{DB: db}
+	records := sqlite.Wrap(db)
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	heads := func() (positions [3]int64) {
 		t.Helper()
 		for i := range positions {
@@ -215,7 +217,7 @@ func TestRoomBroadcasts(t *testing.T) {
 	save(creator, "POST", "/rooms/opens", "Garden", "/rooms/2", all)
 	save(guest, "PUT", "/rooms/opens/2", "Forbidden", "", [3]int64{})
 	save(creator, "PUT", "/rooms/opens/2", "Orchard", "/rooms/2", all)
-	room, err := chat.Rooms.Find(ctx, db, 2)
+	room, err := chat.Rooms.Find(ctx, records, 2)
 	if err != nil || room.Name != "Orchard" {
 		t.Fatal(room, err)
 	}
@@ -236,12 +238,12 @@ func TestRoomBroadcasts(t *testing.T) {
 		t.Fatal(err)
 	}
 	save(admin, "PATCH", "/rooms/opens/4", "New name", "/rooms/4", original)
-	if _, err := chat.RoomFor(ctx, db, 3, 4); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := chat.RoomFor(ctx, records, 3, 4); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("renaming granted a new membership: %v", err)
 	}
 	save(admin, "PATCH", "/rooms/closeds/4", "Closed", "/rooms/4", original, "1", "2")
 	save(admin, "PATCH", "/rooms/opens/4", "Open again", "/rooms/4", all)
-	if _, err := chat.RoomFor(ctx, db, 3, 4); err != nil {
+	if _, err := chat.RoomFor(ctx, records, 3, 4); err != nil {
 		t.Fatalf("reopening missed an active user: %v", err)
 	}
 }
@@ -308,6 +310,7 @@ func TestStalePingSelection(t *testing.T) {
 func TestRoomManagement(t *testing.T) {
 	ctx := t.Context()
 	db, admin, creator, guest := roomActors(t)
+	records := sqlite.Wrap(db)
 	const open = "/rooms/opens"
 	const closed = "/rooms/closeds"
 	const direct = "/rooms/directs"
@@ -410,15 +413,15 @@ func TestRoomManagement(t *testing.T) {
 		}
 	}
 	staleRoom(t, guest, "/rooms/3")
-	room, err := chat.Rooms.Find(ctx, db, 3)
+	room, err := chat.Rooms.Find(ctx, records, 3)
 	if err != nil || room.Type != chat.Direct {
 		t.Fatal(room, err)
 	}
-	members, err := chat.Memberships.Where(chat.Memberships.RoomID.Eq(room.ID)).All(ctx, db)
+	members, err := chat.Memberships.Where(chat.Memberships.RoomID.Eq(room.ID)).All(ctx, records)
 	if err != nil || len(members) != 2 || members[0].Involvement != "everything" || members[1].Involvement != "everything" {
 		t.Fatalf("direct membership after attempted conversion: %v, %v", members, err)
 	}
-	if member, err := chat.Member(ctx, db, 3, 3); err != nil || member {
+	if member, err := chat.Member(ctx, records, 3, 3); err != nil || member {
 		t.Fatal("direct conversion exposed the conversation", member, err)
 	}
 	admin.Post("/account", url.Values{"_method": {"PATCH"}, "authenticity_token": {admin.GetToken("/account/edit")}, "account[restrict_room_creation]": {"0", "1"}}, 302)
@@ -448,7 +451,7 @@ func TestRoomManagement(t *testing.T) {
 	if worked, err := poll(ctx); err != nil || !worked {
 		t.Fatal(worked, err)
 	}
-	if _, err := chat.Rooms.Find(ctx, db, 4); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := chat.Rooms.Find(ctx, records, 4); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("direct room survived cleanup", err)
 	}
 	post(guest, "DELETE", direct+"/1", 302)
@@ -526,7 +529,7 @@ func TestRoomSelfRemoval(t *testing.T) {
 		}
 	}
 	staleRoom(t, owner, "/rooms/2")
-	room, err := chat.Rooms.Find(t.Context(), db, 2)
+	room, err := chat.Rooms.Find(t.Context(), sqlite.Wrap(db), 2)
 	if err != nil || room.Name != "Just us" || room.Type != chat.Closed {
 		t.Fatal(room, err)
 	}

@@ -10,6 +10,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestBulkScheduleLockBudget(t *testing.T) {
@@ -21,7 +24,7 @@ func TestBulkScheduleLockBudget(t *testing.T) {
 	// Use a modest page in the shared test cluster. Check the actual lock
 	// count so a regression fails without exhausting server-wide lock memory.
 	const count = 1000
-	batch, err := StartBatch(ctx, db, BatchOptions{}, func(tx pgx.Tx, id BatchID) error {
+	batch, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{}, func(tx record.Tx, id BatchID) error {
 		entries := make([]Entry[int], count)
 		for i := range entries {
 			entries[i] = Entry[int]{Value: i, Options: Options{Batch: id, At: at, Concurrency: Concurrency{Key: fmt.Sprint(i)}}}
@@ -30,7 +33,7 @@ func TestBulkScheduleLockBudget(t *testing.T) {
 			return err
 		}
 		var locks int
-		if err := tx.QueryRow(ctx, "SELECT count(*) FROM pg_locks WHERE pid=pg_backend_pid() AND locktype='advisory'").Scan(&locks); err != nil {
+		if err := record.ScanRow(ctx, tx, "SELECT count(*) FROM pg_locks WHERE pid=pg_backend_pid() AND locktype='advisory'", nil, &locks); err != nil {
 			return err
 		}
 		if locks != 0 {
@@ -39,7 +42,7 @@ func TestBulkScheduleLockBudget(t *testing.T) {
 		return nil
 	})
 	check(t, err)
-	status, err := batch.Status(ctx, db)
+	status, err := jobadmin.Batch(ctx, pg.Wrap(db), batch)
 	check(t, err)
 	if status.Pending != count {
 		t.Fatal(status)
@@ -47,7 +50,7 @@ func TestBulkScheduleLockBudget(t *testing.T) {
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 	check(t, err)
 	d := Dispatcher{BatchSize: 10}
-	n, err := d.DispatchNext(ctx, db)
+	n, err := d.DispatchNext(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 10 {
 		t.Fatal(n)
@@ -59,7 +62,7 @@ func TestBulkScheduleLockBudget(t *testing.T) {
 	if keys != 0 {
 		t.Fatal(keys)
 	}
-	status, err = batch.Status(ctx, db)
+	status, err = jobadmin.Batch(ctx, pg.Wrap(db), batch)
 	check(t, err)
 	if status.Pending != 0 || status.Completed != count {
 		t.Fatal(status)
@@ -73,7 +76,7 @@ func TestScheduledLimitLifetime(t *testing.T) {
 	const q Queue[int] = "exports"
 	add := func(limit int32) error {
 		return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-			return q.EnqueueWith(ctx, tx, 1, Options{At: time.Now().Add(time.Hour), Concurrency: Concurrency{Key: "one", Limit: limit}})
+			return q.EnqueueWith(ctx, pg.WrapTx(tx), 1, Options{At: time.Now().Add(time.Hour), Concurrency: Concurrency{Key: "one", Limit: limit}})
 		})
 	}
 	check(t, add(2))
@@ -99,14 +102,14 @@ func TestConcurrentScheduledLimits(t *testing.T) {
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	check(t, q.EnqueueWith(ctx, tx, 1, opts))
+	check(t, q.EnqueueWith(ctx, pg.WrapTx(tx), 1, opts))
 	other, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, other)
 	opts.Concurrency.Limit = 2
 	pid := other.Conn().PgConn().PID()
 	done := make(chan error, 1)
-	go func() { done <- q.EnqueueWith(ctx, other, 2, opts) }()
+	go func() { done <- q.EnqueueWith(ctx, pg.WrapTx(other), 2, opts) }()
 	testdb.WaitForBlock(t, ctx, tx, pid, done)
 	check(t, tx.Commit(ctx))
 	check(t, <-done)

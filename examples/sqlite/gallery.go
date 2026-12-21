@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/signed"
@@ -31,7 +32,7 @@ var galleryLinks = richtext.LinkPolicy{LocalPaths: true}
 // Figure prepares a Trix figure for insertion in the editor.
 func (g Gallery) Figure(photo inventory.ProductPhoto, caption string) (string, error) {
 	if g.Visible == nil || !g.Visible(photo.ProductID) || photo.AccessToken == "" {
-		return "", sqlite.ErrStale
+		return "", record.ErrStale
 	}
 	token, err := g.References.SignURL(photo.AccessToken, time.Time{})
 	if err != nil {
@@ -41,7 +42,7 @@ func (g Gallery) Figure(photo inventory.ProductPhoto, caption string) (string, e
 }
 
 // Load the visible sources in a single snapshot.
-func (g Gallery) sources(ctx context.Context, db sqlite.DB, keys []string) (map[string]inventory.GallerySourcesRow, error) {
+func (g Gallery) sources(ctx context.Context, db record.DB, keys []string) (map[string]inventory.GallerySourcesRow, error) {
 	if len(keys) == 0 || g.Visible == nil {
 		return nil, nil //nolint:nilnil // No source rows to load.
 	}
@@ -101,7 +102,7 @@ func (g Gallery) Save(ctx context.Context, id, version int64, source string) err
 			return inventory.Product{}, resolveErr
 		}
 		if len(rows) != len(keep) {
-			return inventory.Product{}, sqlite.ErrStale
+			return inventory.Product{}, record.ErrStale
 		}
 		f := inventory.GalleryPhotos
 		if _, deleteAllErr := f.Where(f.ProductID.Eq(id), f.AccessToken.NotIn(keep...)).DeleteAll(ctx, tx); deleteAllErr != nil {
@@ -137,7 +138,7 @@ func (g Gallery) previews(ctx context.Context, source string) (richtext.Verified
 	if err != nil {
 		return richtext.VerifiedGallery{}, nil, err
 	}
-	rows, err := g.sources(ctx, g.DB, doc.References())
+	rows, err := g.sources(ctx, sqlite.Wrap(g.DB), doc.References())
 	if err != nil {
 		return richtext.VerifiedGallery{}, nil, err
 	}

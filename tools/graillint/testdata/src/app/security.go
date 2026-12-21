@@ -31,11 +31,12 @@ func securityFilters() {
 }
 
 func (c *CachedController) Show(w http.ResponseWriter) {
-	web.PublicCache(w)                                       // want "public-cache-on-auth"
-	w.Header().Set("Cache-Control", "public, max-age=60")    // want "public-cache-on-auth"
-	w.Header().Add("cache-control", "max-age=60, PUBLIC")    // want "public-cache-on-auth"
-	w.Header().Set("Cache-Control", "private, max-age=60")   // safe
-	w.Header().Set("Content-Type", "text/plain")             // safe
+	c.RevalidatePublic()                                   // want "public-cache-on-auth"
+	web.PublicCache(w)                                     // want "public-cache-on-auth"
+	w.Header().Set("Cache-Control", "public, max-age=60")  // want "public-cache-on-auth"
+	w.Header().Add("cache-control", "max-age=60, PUBLIC")  // want "public-cache-on-auth"
+	w.Header().Set("Cache-Control", "private, max-age=60") // safe
+	w.Header().Set("Content-Type", "text/plain")           // safe
 	//grail:ignore public-cache-on-auth intentionally public
 	web.PublicCache(w)
 }
@@ -46,6 +47,7 @@ func (c *SkippedAllController) Show(w http.ResponseWriter) {
 }
 
 func (c *SkippedOneController) Public(w http.ResponseWriter) {
+	c.RevalidatePublic()
 	web.PublicCache(w)
 }
 
@@ -54,12 +56,12 @@ func (c *SkippedOneController) Private(w http.ResponseWriter) {
 }
 
 func outboundHTTP(url string, r *http.Request) {
-	_, _ = http.Get(url)             // want "unbounded-outbound-http"
-	_, _ = http.Post(url, "", nil)   // want "unbounded-outbound-http"
-	_, _ = http.Head(url)            // want "unbounded-outbound-http"
-	_, _ = http.PostForm(url, nil)   // want "unbounded-outbound-http"
-	_ = http.DefaultClient           // want "unbounded-outbound-http"
-	_ = &http.Client{}               // want "unbounded-outbound-http"
+	_, _ = http.Get(url)           // want "unbounded-outbound-http"
+	_, _ = http.Post(url, "", nil) // want "unbounded-outbound-http"
+	_, _ = http.Head(url)          // want "unbounded-outbound-http"
+	_, _ = http.PostForm(url, nil) // want "unbounded-outbound-http"
+	_ = http.DefaultClient         // want "unbounded-outbound-http"
+	_ = &http.Client{}             // want "unbounded-outbound-http"
 	_ = &http.Client{Timeout: time.Second}
 	_ = &http.Client{Transport: http.DefaultTransport}
 	http.DefaultClient.CloseIdleConnections()
@@ -70,8 +72,8 @@ func outboundHTTP(url string, r *http.Request) {
 
 func requestBodies(w http.ResponseWriter, r *http.Request, resp *http.Response) {
 	_ = web.FormProtection{
-		MaxBytes:          -1,             // want "unbounded-request-body"
-		MaxMultipartBytes: math.MaxInt64,  // want "unbounded-request-body"
+		MaxBytes:          -1,            // want "unbounded-request-body"
+		MaxMultipartBytes: math.MaxInt64, // want "unbounded-request-body"
 	}
 	_ = web.FormProtection{MaxBytes: 1 << 20, MaxMultipartBytes: 8 << 20}
 	_, _ = io.ReadAll(r.Body) // want "unbounded-request-body"
@@ -114,12 +116,12 @@ func dynamicSQL(ctx context.Context, db *sql.DB, rdb record.DB, table string) {
 	_, _ = db.QueryContext(ctx, fmt.Sprintf("SELECT %s", table)) // want "dynamic-sql-string"
 	rdb.Query(ctx, "SELECT * FROM "+table)                       // want "dynamic-sql-string"
 	rdb.Query(ctx, "SELECT 1")
-	_, _ = db.Exec("DELETE FROM " + table)                       // want "dynamic-sql-string"
-	_, _ = db.ExecContext(ctx, "DELETE FROM "+table)       // want "dynamic-sql-string"
-	_ = db.QueryRow("SELECT " + table)                     // want "dynamic-sql-string"
-	_ = db.QueryRowContext(ctx, "SELECT "+table)           // want "dynamic-sql-string"
-	_, _ = db.Prepare("SELECT " + table)                   // want "dynamic-sql-string"
-	_, _ = db.PrepareContext(ctx, "SELECT "+table)         // want "dynamic-sql-string"
+	_, _ = db.Exec("DELETE FROM " + table)           // want "dynamic-sql-string"
+	_, _ = db.ExecContext(ctx, "DELETE FROM "+table) // want "dynamic-sql-string"
+	_ = db.QueryRow("SELECT " + table)               // want "dynamic-sql-string"
+	_ = db.QueryRowContext(ctx, "SELECT "+table)     // want "dynamic-sql-string"
+	_, _ = db.Prepare("SELECT " + table)             // want "dynamic-sql-string"
+	_, _ = db.PrepareContext(ctx, "SELECT "+table)   // want "dynamic-sql-string"
 	_, _ = db.Query("SELECT " + "1")
 	_, _ = db.QueryContext(ctx, "SELECT 1")
 	//grail:ignore dynamic-sql-string internal validated table name
@@ -127,9 +129,9 @@ func dynamicSQL(ctx context.Context, db *sql.DB, rdb record.DB, table string) {
 }
 
 func redirects(c *CachedController, w http.ResponseWriter, r *http.Request, form web.Form[Row], next, id string) {
-	http.Redirect(w, r, next, http.StatusSeeOther)        // want "unsafe-redirect"
-	http.Redirect(w, r, "/"+next, http.StatusSeeOther)    // want "unsafe-redirect"
-	http.Redirect(w, r, "//"+next, http.StatusSeeOther)   // want "unsafe-redirect"
+	http.Redirect(w, r, next, http.StatusSeeOther)      // want "unsafe-redirect"
+	http.Redirect(w, r, "/"+next, http.StatusSeeOther)  // want "unsafe-redirect"
+	http.Redirect(w, r, "//"+next, http.StatusSeeOther) // want "unsafe-redirect"
 	http.Redirect(w, r, "/products/"+id+"/photo", http.StatusSeeOther)
 	http.Redirect(w, r, "/static", http.StatusSeeOther)
 	http.Redirect(w, r, c.ReturnTo("/"), http.StatusSeeOther)

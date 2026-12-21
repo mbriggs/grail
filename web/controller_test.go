@@ -1,4 +1,4 @@
-package web_test
+package web
 
 import (
 	"context"
@@ -10,16 +10,14 @@ import (
 	"slices"
 	"testing"
 	"time"
-
-	"github.com/mbriggs/grail/web"
 )
 
 type roomController struct {
-	web.Controller
-	notices *web.FlashStore[string]
+	Controller
+	notices *FlashStore[string]
 }
 
-func (c *roomController) Open(ctx context.Context) (web.Response, error) {
+func (c *roomController) Open(ctx context.Context) (Response, error) {
 	r := c.Request
 	if r.Context() != ctx {
 		return nil, errors.New("wrong context")
@@ -28,32 +26,32 @@ func (c *roomController) Open(ctx context.Context) (web.Response, error) {
 		return c.Redirect("/login"), nil
 	}
 	return func(w http.ResponseWriter) error {
-		flash := c.notices.Load(r)
+		flash := c.notices.load(r)
 		if r.Method == "POST" {
 			flash.Set("notice", "joined")
-			if err := c.notices.Commit(w, r, flash); err != nil {
+			if err := c.notices.commit(w, r, flash); err != nil {
 				return err
 			}
 			return c.Redirect("/rooms/7")(w)
 		}
 		notice, _ := flash.Get("notice")
-		if err := c.notices.Commit(w, r, flash); err != nil {
+		if err := c.notices.commit(w, r, flash); err != nil {
 			return err
 		}
-		web.ServePrivate(w, r, web.HTML, []byte("room:"+notice))
+		ServePrivate(w, r, HTML, []byte("room:"+notice))
 		return nil
 	}, nil
 }
 
 func TestActionServer(t *testing.T) {
-	notices, err := web.NewFlashStore[string]("notice", time.Minute, make([]byte, 32))
+	notices, err := NewFlashStore[string]("notice", time.Minute, make([]byte, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
 	base := roomController{notices: notices}
 	mux := http.NewServeMux()
-	mux.HandleFunc("/rooms/{room}", web.Action(base, (*roomController).Open))
-	mux.HandleFunc("/empty", web.Action(base, func(*roomController, context.Context) (web.Response, error) {
+	mux.HandleFunc("/rooms/{room}", Action(base, (*roomController).Open))
+	mux.HandleFunc("/empty", Action(base, func(*roomController, context.Context) (Response, error) {
 		return func(w http.ResponseWriter) error { w.WriteHeader(204); return nil }, nil
 	}))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -113,7 +111,7 @@ func TestRenderText(t *testing.T) {
 		w.Header().Set("Content-Type", "text/html")
 		w.Header().Set("Content-Length", "100")
 		w.Header().Set("Cache-Control", "private, no-store")
-		if err := web.Send(t.Context(), w, web.RenderText(text, 422)); err != nil {
+		if err := Send(t.Context(), w, RenderText(text, 422)); err != nil {
 			t.Fatal(err)
 		}
 		h := w.Result().Header
@@ -135,13 +133,13 @@ func TestRenderJSON(t *testing.T) {
 		{map[string]string{"name": "<bot>"}, `{"name":"\u003cbot\u003e"}`},
 	} {
 		w := httptest.NewRecorder()
-		if err := web.Send(t.Context(), w, web.RenderJSON(tc.input, 201)); err != nil || w.Code != 201 || w.Header().Get("Content-Type") != web.JSON || w.Body.String() != tc.want+"\n" {
+		if err := Send(t.Context(), w, RenderJSON(tc.input, 201)); err != nil || w.Code != 201 || w.Header().Get("Content-Type") != JSON || w.Body.String() != tc.want+"\n" {
 			t.Fatalf("JSON response %d %v %q: %v", w.Code, w.Header(), w.Body.String(), err)
 		}
 	}
 	w := httptest.NewRecorder()
 	w.Header().Set("Content-Type", "text/plain")
-	err := web.Send(t.Context(), w, web.RenderJSON([]any{"prefix", make(chan int)}, 201))
+	err := Send(t.Context(), w, RenderJSON([]any{"prefix", make(chan int)}, 201))
 	if err == nil || w.Code != 200 || w.Header().Get("Content-Type") != "text/plain" || w.Body.Len() != 0 {
 		t.Fatal("failed encoding published a response", err)
 	}

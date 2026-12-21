@@ -59,9 +59,9 @@ func TestPostgresValueOrder(t *testing.T) {
 	label := arel.Ref[item]("details", title)
 	ids(t, db, joined.InOrderOf(arel.Values(label, "red skies").ThenNull()), 2, 3)
 	source := q.Project(id, score.As("points"))
-	cte := arel.From[item]("", "ranked").With(arel.Named("ranked", source))
+	derived := arel.Derived(source, "ranked")
 	points := arel.Column[item, int32]("points")
-	ids(t, db, cte.InOrderOf(arel.Values(points, 2, 7)), 3, 2)
+	ids(t, db, derived.InOrderOf(arel.Values(points, 2, 7)), 3, 2)
 	// An array is one field value. ThenGroup is the explicit grouping API.
 	ids(t, db, q.InOrderOf(arel.Values(flags, []string{"y"}, []string{"x", "y"})), 2, 1)
 }

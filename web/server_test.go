@@ -50,15 +50,17 @@ func TestShutdownDrainsActiveRequest(t *testing.T) {
 	srv.RegisterOnShutdown(func() { close(draining) })
 	done := make(chan error, 1)
 	socketErr := errors.New("socket drain failed")
+	workerErr := errors.New("worker drain failed")
+	workerStarted := make(chan struct{})
 	go func() {
 		done <- serve(ctx, srv, ln, func(ctx context.Context) error {
 			select {
-			case <-draining:
+			case <-workerStarted:
 				return socketErr
 			case <-ctx.Done():
 				return ctx.Err()
 			}
-		})
+		}, func(context.Context) error { close(workerStarted); return workerErr })
 	}()
 	client := &http.Client{Timeout: 5 * time.Second}
 	req, requestErr := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+ln.Addr().String(), nil)
@@ -77,7 +79,7 @@ func TestShutdownDrainsActiveRequest(t *testing.T) {
 	if b, err := io.ReadAll(resp.Body); err != nil || string(b) != "finished" {
 		t.Fatalf("response %q: %v", b, err)
 	}
-	if err := <-done; !errors.Is(err, socketErr) {
+	if err := <-done; !errors.Is(err, socketErr) || !errors.Is(err, workerErr) {
 		t.Fatal(err)
 	}
 	if srv.ReadHeaderTimeout != 5*time.Second || srv.IdleTimeout != time.Minute {
@@ -119,7 +121,7 @@ func TestHealth(t *testing.T) {
 			failures = append(failures, e.Err)
 		})
 		w := &interruptedWriter{header: http.Header{}, failure: io.ErrClosedPipe}
-		Health(w, httptest.NewRequestWithContext(ctx, "GET", path, nil))
+		health(w, httptest.NewRequestWithContext(ctx, "GET", path, nil))
 		if len(failures) != 1 || !errors.Is(failures[0], io.ErrClosedPipe) {
 			t.Fatalf("%s: write failures %v", path, failures)
 		}
@@ -128,7 +130,7 @@ func TestHealth(t *testing.T) {
 		req := httptest.NewRequestWithContext(t.Context(), "GET", "/up", nil)
 		req.Header.Set("Accept", accept)
 		w := httptest.NewRecorder()
-		Health(w, req)
+		health(w, req)
 		if !strings.HasPrefix(w.Header().Get("Content-Type"), want) || w.Header().Get("Cache-Control") != "no-store" {
 			t.Fatal(accept, w.Header())
 		}
@@ -156,7 +158,7 @@ func TestHealthPreferences(t *testing.T) {
 		r := httptest.NewRequestWithContext(t.Context(), "GET", "/up", nil)
 		r.Header["Accept"] = tc.accept
 		w := httptest.NewRecorder()
-		Health(w, r)
+		health(w, r)
 		if (w.Header().Get("Content-Type") == "application/json") != tc.json || w.Header().Get("Vary") != "Accept" {
 			t.Errorf("%q: %v", tc.accept, w.Header())
 		}
@@ -174,7 +176,7 @@ func TestServePublicListener(t *testing.T) {
 		drained := errors.New("drain")
 		go func() {
 			if hook {
-				done <- ServeWithShutdown(ctx, srv, func(context.Context) error { return drained })
+				done <- Serve(ctx, srv, func(context.Context) error { return drained })
 			} else {
 				done <- Serve(ctx, srv)
 			}

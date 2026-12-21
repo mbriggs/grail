@@ -6,12 +6,14 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestBotMessageCommit(t *testing.T) {
 	ctx := t.Context()
 	db, room, _ := webhookRoom(t, "")
-	bot, err := accounts.BotCredentials.Find(ctx, db, 3)
+	records := sqlite.Wrap(db)
+	bot, err := accounts.BotCredentials.Find(ctx, records, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +33,7 @@ func TestBotMessageCommit(t *testing.T) {
 	if id, err := target.Create(ctx, db, draft, render); !errors.As(err, &constraint) || constraint.Code() != 787 || id != 0 || rendered == 0 {
 		t.Fatalf("failed commit returned ID %d after rendering %d: %v", id, rendered, err)
 	}
-	if exists, err := Messages.Exists(ctx, db); err != nil || exists {
+	if exists, err := Messages.Exists(ctx, records); err != nil || exists {
 		t.Fatal("failed post persisted", err)
 	}
 	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER reject"); err != nil {
@@ -46,6 +48,7 @@ func TestBotMessageCommit(t *testing.T) {
 func TestBotCredentials(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	edit := accounts.BotEdit{Name: new("Bender"), WebhookURL: "https://example.org/reply"}
 	if err := accounts.CreateBot(ctx, db, 2, edit); !errors.Is(err, accounts.ErrForbidden) {
 		t.Fatal("non-admin", err)
@@ -61,7 +64,7 @@ func TestBotCredentials(t *testing.T) {
 		t.Fatal("credential fault ignored")
 	}
 	bots := accounts.Users.Where(accounts.Users.Role.Eq("bot"), accounts.Users.Status.Eq("active"))
-	if exists, err := bots.Exists(ctx, db); err != nil || exists {
+	if exists, err := bots.Exists(ctx, records); err != nil || exists {
 		t.Fatal("orphan bot", err)
 	}
 	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER refuse"); err != nil {
@@ -70,13 +73,13 @@ func TestBotCredentials(t *testing.T) {
 	if err := accounts.CreateBot(ctx, db, 1, edit); err != nil {
 		t.Fatal(err)
 	}
-	bot, err := bots.First(ctx, db)
+	bot, err := bots.First(ctx, records)
 	if err != nil {
 		t.Fatal(err)
 	}
 	membership := func(room int64, want bool) {
 		t.Helper()
-		if got, err := Member(ctx, db, bot.ID, room); err != nil || got != want {
+		if got, err := Member(ctx, records, bot.ID, room); err != nil || got != want {
 			t.Fatalf("membership in %d: %t, %v", room, got, err)
 		}
 	}
@@ -84,7 +87,7 @@ func TestBotCredentials(t *testing.T) {
 	membership(2, false)
 	credential := func() accounts.BotCredential {
 		t.Helper()
-		c, err := accounts.BotCredentials.Find(ctx, db, bot.ID)
+		c, err := accounts.BotCredentials.Find(ctx, records, bot.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +99,7 @@ func TestBotCredentials(t *testing.T) {
 	}
 	authenticate := func(key string, want int64) {
 		t.Helper()
-		got, err := accounts.AuthenticateBot(ctx, db, key)
+		got, err := accounts.AuthenticateBot(ctx, records, key)
 		if got != want || want == 0 && !errors.Is(err, accounts.ErrUnauthorized) || want != 0 && err != nil {
 			t.Fatalf("got bot %d, want %d, error %v", got, want, err)
 		}
@@ -125,7 +128,7 @@ func TestBotCredentials(t *testing.T) {
 	if err := accounts.UpdateBot(ctx, db, 1, bot.ID, accounts.BotEdit{Name: new("New name"), Avatar: []byte("picture")}); err != nil {
 		t.Fatal(err)
 	}
-	if avatar, err := accounts.Avatars.Find(ctx, db, bot.ID); err != nil || string(avatar.Data) != "picture" {
+	if avatar, err := accounts.Avatars.Find(ctx, records, bot.ID); err != nil || string(avatar.Data) != "picture" {
 		t.Fatal("avatar", err)
 	}
 	if c := credential(); c.WebhookURL != "" || c.Token != first.Token {
@@ -142,7 +145,7 @@ func TestBotCredentials(t *testing.T) {
 	}
 	authenticate(second.Key(), 0)
 	membership(1, false)
-	if _, err := accounts.BotCredentials.Find(ctx, db, bot.ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := accounts.BotCredentials.Find(ctx, records, bot.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("credential retained", err)
 	}
 	if err := accounts.ResetBotKey(ctx, db, 1, bot.ID); !errors.Is(err, sql.ErrNoRows) {
@@ -171,7 +174,7 @@ func TestBotDirectory(t *testing.T) {
 	if got, err := accounts.BotDirectory(ctx, db, 1); err != nil || len(got) != 0 {
 		t.Fatal("demoted administrator read bot keys", err)
 	}
-	if _, err := accounts.BotForEdit(ctx, db, 1, bots[0].ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := accounts.BotForEdit(ctx, sqlite.Wrap(db), 1, bots[0].ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("demoted administrator read webhook", err)
 	}
 }

@@ -18,12 +18,13 @@ func TestResetExpiry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
 		db, old := presenceDB(t)
+		records := sqlite.Wrap(db)
 		ctx := t.Context()
 		links, err := NewMailLinks(strings.Repeat("ab", 32))
 		if err != nil {
 			t.Fatal(err)
 		}
-		user, err := Users.Find(ctx, db, 1)
+		user, err := Users.Find(ctx, records, 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -56,10 +57,10 @@ func TestResetExpiry(t *testing.T) {
 		if !errors.Is(resetErr, signed.ErrInvalid) || session != "" {
 			t.Fatal("late replacement", resetErr)
 		}
-		if current, err := Users.Find(ctx, db, user.ID); err != nil || current.PasswordDigest != user.PasswordDigest {
+		if current, err := Users.Find(ctx, records, user.ID); err != nil || current.PasswordDigest != user.PasswordDigest {
 			t.Fatal("late replacement changed the password", err)
 		}
-		if id, err := Resume(ctx, db, old); err != nil || id != user.ID {
+		if id, err := Resume(ctx, records, old); err != nil || id != user.ID {
 			t.Fatal("late replacement revoked the original session", err)
 		}
 		if _, err := links.ResetEmail(ctx, db, token); !errors.Is(err, signed.ErrInvalid) {
@@ -97,12 +98,13 @@ func TestRegistrationPassword(t *testing.T) {
 func TestResetRace(t *testing.T) {
 	ctx := t.Context()
 	db, old := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(2)
 	links, err := NewMailLinks(strings.Repeat("ab", 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	user, err := Users.Find(ctx, db, 1)
+	user, err := Users.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,13 +162,13 @@ func TestResetRace(t *testing.T) {
 	if winner == nil {
 		t.Fatal("neither reset committed")
 	}
-	if id, err := Resume(ctx, db, winner.session); err != nil || id != user.ID {
+	if id, err := Resume(ctx, records, winner.session); err != nil || id != user.ID {
 		t.Fatal(id, err)
 	}
 	if _, err := SignIn(ctx, db, user.Email(), winner.password, ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Resume(ctx, db, old); !errors.Is(err, ErrUnauthorized) {
+	if _, err := Resume(ctx, records, old); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("old session survived", err)
 	}
 	if _, err := links.Reset(ctx, db, token, "third password"); !errors.Is(err, signed.ErrInvalid) {
@@ -185,12 +187,13 @@ func TestFirstName(t *testing.T) {
 func TestCredentialCommit(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(1,'https://push.example.org/1','key','auth','agent',1,1),
  (2,'https://push.example.org/2','key','auth','agent',1,1)`); err != nil {
 		t.Fatal(err)
 	}
-	remote, err := RemoteUser(1).Subscribe(ctx, cable.Stream{Source: cable.SQLite{DB: db}}.Shared())
+	remote, err := RemoteUser(1).Subscribe(ctx, cable.Stream{Source: cable.SQLite{DB: sqlite.Wrap(db)}}.Shared())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +202,7 @@ func TestCredentialCommit(t *testing.T) {
 	if _, updateProfileErr := UpdateProfile(ctx, db, 1, token, ProfileEdit{Name: &name}); updateProfileErr != nil {
 		t.Fatal(updateProfileErr)
 	}
-	user, err := Users.Find(ctx, db, 1)
+	user, err := Users.Find(ctx, records, 1)
 	if err != nil || user.Name != name {
 		t.Fatal(user.Name, err)
 	}
@@ -218,10 +221,10 @@ func TestCredentialCommit(t *testing.T) {
 	if err := change(cancelled); !errors.Is(err, cancelled) {
 		t.Fatal(err)
 	}
-	if _, err := Resume(ctx, db, token); err != nil {
+	if _, err := Resume(ctx, records, token); err != nil {
 		t.Fatal("rollback lost session", err)
 	}
-	if n, err := PushSubscriptions.Count(ctx, db); err != nil || n != 2 {
+	if n, err := PushSubscriptions.Count(ctx, records); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
 	var sent int
@@ -231,10 +234,10 @@ func TestCredentialCommit(t *testing.T) {
 	if err := change(nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Resume(ctx, db, token); !errors.Is(err, ErrUnauthorized) {
+	if _, err := Resume(ctx, records, token); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("old session survived", err)
 	}
-	if sub, err := PushSubscriptions.Sole(ctx, db); err != nil || sub.UserID != 2 {
+	if sub, err := PushSubscriptions.Sole(ctx, records); err != nil || sub.UserID != 2 {
 		t.Fatal("wrong subscription retained", err)
 	}
 	wait, cancel := context.WithTimeout(ctx, 3*time.Second)

@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/calendar"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -114,7 +115,7 @@ func TestEnvironmentAttempts(t *testing.T) {
 	check(t, err)
 	const q Queue[int] = "jobs"
 	const child Queue[int] = "child"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(submit, tx, 42) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(submit, pg.WrapTx(tx), 42) }))
 	temporary := errors.New("retry")
 	verify := func(ctx context.Context) {
 		t.Helper()
@@ -135,7 +136,7 @@ func TestEnvironmentAttempts(t *testing.T) {
 			return next(ctx)
 		},
 	}
-	_, err = r.PerformOne(worker, db, func(ctx context.Context, _ int64, v int) error { verify(ctx); return temporary })
+	_, err = pollOne(worker, db, r.Handle(func(ctx context.Context, _ int64, v int) error { verify(ctx); return temporary }))
 	if !errors.Is(err, temporary) {
 		t.Fatal(err)
 	}
@@ -146,7 +147,7 @@ func TestEnvironmentAttempts(t *testing.T) {
 		if v != 42 || calls != 2 {
 			t.Fatal(v, calls)
 		}
-		return child.EnqueueBatch(ctx, tx, []Entry[int]{{Value: v}})
+		return child.EnqueueBatch(ctx, pg.WrapTx(tx), []Entry[int]{{Value: v}})
 	}))
 	check(t, err)
 	worked, err := poll(worker)
@@ -154,14 +155,14 @@ func TestEnvironmentAttempts(t *testing.T) {
 	if !worked {
 		t.Fatal("retry missed")
 	}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return child.Enqueue(ctx, tx, 7) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return child.Enqueue(ctx, pg.WrapTx(tx), 7) }))
 	for _, want := range []Environment{eastern, {}} {
-		worked, err = child.PerformOne(worker, db, func(ctx context.Context, _ int64, v int) error {
+		worked, err = pollOne(worker, db, child.Handle(func(ctx context.Context, _ int64, v int) error {
 			if CurrentEnvironment(ctx) != want {
 				t.Fatal(v, CurrentEnvironment(ctx))
 			}
 			return nil
-		})
+		}))
 		check(t, err)
 		if !worked {
 			t.Fatal("missing child")
@@ -180,7 +181,7 @@ func TestEnvironmentBatchAndSchedule(t *testing.T) {
 	check(t, err)
 	const cb Queue[BatchResult] = "finish"
 	for _, hook := range []bool{false, true} {
-		_, err = StartBatch(scoped, db, BatchOptions{OnFinish: BatchCallback{Queue: cb, RequireProducer: hook}}, nil)
+		_, err = StartBatch(scoped, pg.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: cb, RequireProducer: hook}}, nil)
 		check(t, err)
 		if hook {
 			p := Producer[BatchResult]{Queue: cb, AroundEnqueue: func(ctx context.Context, _ pgx.Tx, _ *Entry[BatchResult], next Next) error {
@@ -192,12 +193,12 @@ func TestEnvironmentBatchAndSchedule(t *testing.T) {
 			_, err = mustBatchCallbacks(t, db, ForCallbacks(p))(ctx)
 			check(t, err)
 		}
-		worked, performOneErr := cb.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ BatchResult) error {
+		worked, performOneErr := pollOne(ctx, db, cb.Handle(func(ctx context.Context, _ int64, _ BatchResult) error {
 			if CurrentEnvironment(ctx) != eastern {
 				t.Fatal("callback environment")
 			}
 			return nil
-		})
+		}))
 		check(t, performOneErr)
 		if !worked {
 			t.Fatal("missing callback")
@@ -215,12 +216,12 @@ func TestEnvironmentBatchAndSchedule(t *testing.T) {
 	if n != 1 {
 		t.Fatal(n)
 	}
-	worked, err := q.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ int) error {
+	worked, err := pollOne(ctx, db, q.Handle(func(ctx context.Context, _ int64, _ int) error {
 		if CurrentEnvironment(ctx) != eastern {
 			t.Fatal("recurring environment")
 		}
 		return nil
-	})
+	}))
 	check(t, err)
 	if !worked {
 		t.Fatal("missing occurrence")
@@ -234,12 +235,12 @@ func TestEnvironmentUpgrade(t *testing.T) {
 	const q Queue[int] = "jobs"
 	scoped, err := WithEnvironment(ctx, eastern)
 	check(t, err)
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(scoped, tx, 1) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(scoped, pg.WrapTx(tx), 1) }))
 	refuseUninstall(t, db)
 	upgradeCycle(t, db, nil)
 	_, err = db.Exec(ctx, `UPDATE grail_jobs.pending SET environment='{"timezone":"bogus"}'`)
 	check(t, err)
-	_, err = q.PerformOne(scoped, db, func(context.Context, int64, int) error { t.Fatal("invalid environment"); return nil })
+	_, err = pollOne(scoped, db, q.Handle(func(context.Context, int64, int) error { t.Fatal("invalid environment"); return nil }))
 	if !errors.Is(err, ErrInvalidPayload) {
 		t.Fatal(err)
 	}
@@ -260,7 +261,7 @@ func TestEnvironmentCallbackPair(t *testing.T) {
 	check(t, err)
 	const finish Queue[BatchResult] = "finish"
 	const success Queue[BatchResult] = "success"
-	_, err = StartBatch(scoped, db, BatchOptions{OnSuccess: BatchCallback{Queue: success, RequireProducer: true}, OnFinish: BatchCallback{Queue: finish}}, nil)
+	_, err = StartBatch(scoped, pg.Wrap(db), BatchOptions{OnSuccess: BatchCallback{Queue: success, RequireProducer: true}, OnFinish: BatchCallback{Queue: finish}}, nil)
 	check(t, err)
 	override := Environment{Locale: "ja", TimeZone: "Asia/Tokyo"}
 	p := Producer[BatchResult]{Queue: success, AroundEnqueue: func(ctx context.Context, _ pgx.Tx, _ *Entry[BatchResult], next Next) error {
@@ -273,12 +274,12 @@ func TestEnvironmentCallbackPair(t *testing.T) {
 	_, err = mustBatchCallbacks(t, db, ForCallbacks(p))(ctx)
 	check(t, err)
 	for q, want := range map[Queue[BatchResult]]Environment{success: override, finish: eastern} {
-		worked, err := q.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ BatchResult) error {
+		worked, err := pollOne(ctx, db, q.Handle(func(ctx context.Context, _ int64, _ BatchResult) error {
 			if got := CurrentEnvironment(ctx); got != want {
 				t.Errorf("%s got %+v want %+v", q, got, want)
 			}
 			return nil
-		})
+		}))
 		check(t, err)
 		if !worked {
 			t.Fatal("missing callback", q)
@@ -323,7 +324,7 @@ func TestEnvironmentOnStop(t *testing.T) {
 	check(t, err)
 	const q Queue[int] = "terminal"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return q.EnqueueWith(scoped, tx, 1, Options{Concurrency: Concurrency{Key: "east"}})
+		return q.EnqueueWith(scoped, pg.WrapTx(tx), 1, Options{Concurrency: Concurrency{Key: "east"}})
 	}))
 	stopped := false
 	r := Runner[int]{
@@ -338,7 +339,7 @@ func TestEnvironmentOnStop(t *testing.T) {
 		},
 	}
 	failure := errors.New("terminal")
-	worked, err := r.PerformOne(ctx, db, func(context.Context, int64, int) error { return failure })
+	worked, err := pollOne(ctx, db, r.Handle(func(context.Context, int64, int) error { return failure }))
 	if !worked || !stopped || err != nil {
 		t.Fatal(worked, stopped, err)
 	}
@@ -360,7 +361,7 @@ func TestRecurringRetryZones(t *testing.T) {
 	start := time.Date(2025, 11, 2, 5, 30, 0, 123456789, time.UTC)
 	a := calendar.ZonedTime{Time: start.In(toronto)}
 	b := calendar.ZonedTime{Time: a.Add(time.Hour)}
-	type window = Range[calendar.ZonedTime]
+	type window = testcases.Range[calendar.ZonedTime]
 	const q Queue[window] = "reports"
 	task, err := Recurring("hour", "@daily", q, window{Begin: &a, End: &b, ExcludeEnd: true}, Options{})
 	check(t, err)
@@ -411,10 +412,10 @@ func TestRecurringRetryZones(t *testing.T) {
 		}
 		return nil
 	}
-	if ok, performOneErr := r.PerformOne(worker, db, handle); !ok || !errors.Is(performOneErr, transient) {
+	if ok, performOneErr := pollOne(worker, db, r.Handle(handle)); !ok || !errors.Is(performOneErr, transient) {
 		t.Fatal(ok, performOneErr)
 	}
-	ok, err := r.WorkOneTx(worker, db, func(ctx context.Context, _ pgx.Tx, id int64, w window) error { return handle(ctx, id, w) })
+	ok, err := pollOne(worker, db, r.HandleTx(func(ctx context.Context, _ pgx.Tx, id int64, w window) error { return handle(ctx, id, w) }))
 	if !ok || err != nil || calls != 2 || hooks != 1 {
 		t.Fatal(ok, err, calls, hooks)
 	}

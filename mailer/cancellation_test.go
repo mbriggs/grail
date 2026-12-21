@@ -5,11 +5,11 @@ import (
 	"net"
 	"testing"
 
-	"github.com/mbriggs/grail/internal/fault"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestRelayHandshakeCancellation(t *testing.T) {
-	fault.CancelHandshake(t, func(ctx context.Context, addr string) error {
+	testcases.CancelHandshake(t, func(ctx context.Context, addr string) error {
 		host, port, err := net.SplitHostPort(addr)
 		if err != nil {
 			return err

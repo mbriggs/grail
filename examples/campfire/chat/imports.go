@@ -9,6 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 )
@@ -20,12 +21,12 @@ const MaxImportBytes int64 = 256 << 20
 
 const stalledAfter = 10 * time.Minute
 
-func recentImports() sqlite.Collection[ImportRun] {
+func recentImports() record.Collection[ImportRun] {
 	return ImportRuns.Where(ImportRuns.UpdatedAt.Gte(time.Now().Add(-stalledAfter).UnixMicro()))
 }
 
 // RunningImport returns the administrator's redirect destination, or nil.
-func RunningImport(ctx context.Context, db sqlite.DB) (*ImportRun, error) {
+func RunningImport(ctx context.Context, db record.DB) (*ImportRun, error) {
 	r, err := recentImports().Where(ImportRuns.Status.In("pending", "processing")).Last(ctx, db)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil //nolint:nilnil // No running import is a normal result.
@@ -33,7 +34,7 @@ func RunningImport(ctx context.Context, db sqlite.DB) (*ImportRun, error) {
 	return r, err
 }
 
-func ImportProgress(ctx context.Context, db sqlite.DB, id int64) (ImportRun, error) {
+func ImportProgress(ctx context.Context, db record.DB, id int64) (ImportRun, error) {
 	r, err := ImportRuns.Find(ctx, db, id)
 	if err != nil || r.UpdatedAt >= time.Now().Add(-stalledAfter).UnixMicro() {
 		return r, err
@@ -96,7 +97,7 @@ func StartImport(ctx context.Context, db *sql.DB, actor int64, upload *storage.U
 	cleanup := func(cause error) (int64, error) {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 		defer cancel()
-		_, cleanupErr := ImportRuns.Where(ImportRuns.ID.Eq(id)).DeleteAll(cleanupCtx, db)
+		_, cleanupErr := ImportRuns.Where(ImportRuns.ID.Eq(id)).DeleteAll(cleanupCtx, sqlite.Wrap(db))
 		return 0, errors.Join(cause, cleanupErr)
 	}
 	buf := make([]byte, min(upload.Size, partSize))

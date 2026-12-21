@@ -10,12 +10,13 @@ import (
 	"github.com/mbriggs/grail/examples/store/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestBrowserStockroom(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
-	server := httptest.NewServer(web.Routes(db))
+	server := httptest.NewServer(web.Routes(pg.Wrap(db)))
 	defer server.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()

@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
@@ -59,11 +60,11 @@ func TestShopRejection(t *testing.T) {
 					if status == 409 {
 						return errors.Is(err, record.ErrStale)
 					}
-					return record.Constraint(err, record.UniqueViolation, "members_email_key")
+					return pg.Constraint(err, pg.UniqueViolation, "members_email_key")
 				}
 				handler := web.ReportErrors(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 					ctx := r.Context()
-					err := record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+					err := pg.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
 						if status == 422 {
 							_, err := tx.Exec(ctx, "INSERT INTO members VALUES ('ada@example.org', 1)")
 							return err
@@ -87,7 +88,7 @@ func TestShopRejection(t *testing.T) {
 				w := httptest.NewRecorder()
 				handler.ServeHTTP(w, httptest.NewRequestWithContext(ctx, "POST", "/members", nil))
 				if broken {
-					var failure *record.RollbackError
+					var failure *pg.RollbackError
 					if w.Code != 500 || len(events) != 1 || events[0].Handled ||
 						!errors.As(events[0].Err, &failure) || !rejected(failure.OpErr) || rejected(events[0].Err) ||
 						!errors.Is(events[0].Err, context.Canceled) {

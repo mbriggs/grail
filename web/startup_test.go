@@ -9,7 +9,7 @@ import (
 
 func TestFormStartup(t *testing.T) {
 	for _, p := range []FormProtection{{MaxBytes: -1}, {MaxMultipartBytes: -1}, {MaxUploads: -1}, {StreamLimits: map[string]int64{"bad": 1}}} {
-		if _, err := (App{Forms: p}).Handler(http.NotFoundHandler()); !errors.Is(err, ErrFormConfiguration) {
+		if _, err := (App{Forms: p}).Handler(http.NotFoundHandler()); !errors.Is(err, errFormConfiguration) {
 			t.Fatal(err)
 		}
 	}

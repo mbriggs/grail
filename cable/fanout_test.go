@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 type fanoutPool struct {
@@ -32,7 +33,7 @@ func (p *fanoutPool) Query(ctx context.Context, sql string, args ...any) (pgx.Ro
 func fanoutHistory(t testing.TB) (*fanoutPool, *Listener) {
 	t.Helper()
 	pool := &fanoutPool{Pool: testdb.Postgres(t, Migrations())}
-	log := Postgres{DB: pool}
+	log := Postgres{DB: pg.Wrap(pool)}
 	batch := make([]Broadcast, 96)
 	for i := range batch {
 		data := make([]byte, 1024)

@@ -16,7 +16,7 @@ type valueStore interface {
 	Set(context.Context, string, []byte, time.Duration) error
 	SetIfAbsent(context.Context, string, []byte, time.Duration) (bool, error)
 	SetMulti(context.Context, map[string][]byte, time.Duration) error
-	SetVersions(context.Context, map[string]VersionedValue, time.Duration) error
+	SetVersions(context.Context, map[string]Versioned[[]byte], time.Duration) error
 	Delete(context.Context, string) (bool, error)
 	DeleteMulti(context.Context, ...string) (int64, error)
 	Clear(context.Context) (int64, error)
@@ -155,13 +155,13 @@ func (v Values[T]) SetMulti(ctx context.Context, values map[string]T, ttl time.D
 func (v Values[T]) SetVersions(ctx context.Context, values map[string]Versioned[T], ttl time.Duration) (failure error) {
 	ctx, op := begin(ctx, WriteMulti, len(values))
 	defer op.finish(&failure)
-	rows := make(map[string]VersionedValue, len(values))
+	rows := make(map[string]Versioned[[]byte], len(values))
 	for key, item := range values {
 		data, err := v.WithVersion(item.Version).encodeEntry(key, item.Value)
 		if err != nil {
 			return err
 		}
-		rows[key] = VersionedValue{Version: item.Version, Value: data}
+		rows[key] = Versioned[[]byte]{Version: item.Version, Value: data}
 	}
 	return v.store.SetVersions(ctx, rows, ttl)
 }

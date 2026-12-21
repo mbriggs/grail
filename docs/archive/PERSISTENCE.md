@@ -42,7 +42,7 @@ an application-level comparison. A binary key is copied when bound.
 | SQLite inventory build | Three in-place compiles with three compiler workers. Median 2.71 to 3.05 seconds. Other workloads were running. Archives 84,324,694 to 84,587,586 bytes. |
 | [Placement benchmark](../../examples/sqlite/associations_test.go) | Constructing the scope and reading two children took 95 allocations and about 5,565 bytes before, 71 and about 5,052 after. The first attempt with a nested select builder took 102 and 7,027. This is a small fixture. |
 | Statements | One per read or write. The previous SQLite write was rejected before execution. |
-| Evidence | [Direct association filters against Rails and both databases](../../record/association_writes_test.go), [PostgreSQL transfer](../../examples/store/lookup_test.go), [SQLite transfer](../../examples/sqlite/bulk_test.go), [generated key comparisons](../../recordgen/testdata/sqlite_test.go). [Single-record writes](AREL.md#scoped-execution) also enforce ownership on creation and update. |
+| Evidence | [Direct association filters against Rails and both databases](../../record/pg/association_writes_test.go), [PostgreSQL transfer](../../examples/store/lookup_test.go), [SQLite transfer](../../examples/sqlite/bulk_test.go), [generated key comparisons](../../recordgen/testdata/sqlite_test.go). [Single-record writes](AREL.md#scoped-execution) also enforce ownership on creation and update. |
 
 ## Compare returned values consistently
 
@@ -50,9 +50,9 @@ an application-level comparison. A binary key is copied when bound.
 handles reassignment of NaN explicitly. [Ecto](../../../ecto/lib/ecto/type.ex)
 applies an element type's equality rule to arrays. Grail compares instants
 and floating-point values consistently across scalar, nullable and slice
-columns. The [live PostgreSQL comparison](../../record/dirty_rails_test.go)
+columns. The [live PostgreSQL comparison](../../record/pg/dirty_rails_test.go)
 started with four false changes. Both implementations now report none
-for equivalent values and all four after edits. The [independent cases](../../record/changes_test.go)
+for equivalent values and all four after edits. The [independent cases](../../record/pg/changes_test.go)
 cover the cross-product of 27 value classes, including nil, empty, different
 types, reordered elements and two NaN encodings.
 
@@ -78,7 +78,7 @@ own mutable input snapshots. See [comparison limits](ACTIVE_RECORD.md#pending-an
 
 ## Two readers and one partial write
 
-The [revision histories](../../record/revision_test.go) run eight scenarios on
+The [revision histories](../../record/pg/revision_test.go) run eight scenarios on
 live Active Record with PostgreSQL and exercise the corresponding Grail
 store calls on PostgreSQL and SQLite. They interleave two observations
 sequentially. They test the underlying store contract, leaving generated
@@ -116,8 +116,8 @@ Two differences in the caller's observations matter.
 
 A Stockroom product has two units. A customer submits `bad` as the new count.
 Should the application save zero? These are live results with a presence
-validation, using [Active Record on PostgreSQL](../../record/testdata/operations/rails.rb)
-and [Ecto.Changeset with an integer type](../../record/testdata/operations/ecto.exs).
+validation, using [Active Record on PostgreSQL](../../record/pg/testdata/operations/rails.rb)
+and [Ecto.Changeset with an integer type](../../record/pg/testdata/operations/ecto.exs).
 Each test starts from two. Cells show effective value, change, validity.
 
 | Input | Active Record | Ecto | Proposed Grail patch |
@@ -173,7 +173,7 @@ saved, err := edit.Save(ctx, db)
 
 Keep the permitted input separate from the loaded record. Build typed
 assignments once the operation knows the current row. Compare full rows
-with [Diff](../../record/diff.go) when the application needs an audit or a list
+with [Diff](../../record/pg/diff.go) when the application needs an audit or a list
 of differences. Stockroom only needs to know whether inventory crossed
 zero, so it reads that pair of values directly. A trigger can change
 the result. Use the returned count to decide whether to enqueue.
@@ -311,7 +311,7 @@ insert has a primary key. In both Ecto plans the omitted existing lines
 are marked for replacement. These results depend on that cast and
 replacement policy.
 
-[The private Grail editor](../../record/nested_history_test.go) treats identity
+[The private Grail editor](../../record/pg/nested_history_test.go) treats identity
 as a claim about an existing member. It rejects either submission with an
 indexed error. New lines have a separate typed input with only a quantity. The operation
 loads the complete membership using an authorized parent ID, checks the
@@ -338,7 +338,7 @@ advance on rollback, so the test never assumes contiguous IDs. A stale
 error prevents another write but cannot tell a retrying client whether
 its first request committed.
 
-Keep [preload and inverse wiring](../../record/internal/assoc/association.go)
+Keep [preload and inverse wiring](../../record/internal/core/association.go)
 separate from these policies. An absent slice cannot authorize deletion.
 Through writes need an explicit link policy. Polymorphic references need
 an application-owned discriminator allowlist and a tested integrity story.
@@ -357,7 +357,7 @@ the inverse to the first, as Rails does. A form should derive separate input
 values from that shared graph. Mutating the graph to stage edits can affect
 other views of the same rows.
 
-In the [scoped experiment](../../record/nested_history_test.go), actor 10 sees
+In the [scoped experiment](../../record/pg/nested_history_test.go), actor 10 sees
 line 1 and actor 20 sees line 2. The operation reads the full order in its
 transaction and limits the edit to current assignments. Actor 10 can replace
 their entire assigned set with an empty list. Line 2 survives and contributes
@@ -413,7 +413,7 @@ Avoid named result maps and implicit connection ownership via process state.
 [Ecto prepares](../../../ecto/lib/ecto/repo/schema.ex) inside the repository write
 and can open a transaction for associations or preparation. Use ordinary Go
 functions in the explicit transaction for checks that need locks. Use
-[managed savepoints](../../record/transaction.go) for recoverable database failures.
+[managed savepoints](../../record/pg/transaction.go) for recoverable database failures.
 A PostgreSQL error translated to a field issue still aborts its transaction
 until rollback. SQLite savepoints have their own [cleanup](../../record/sqlite/transaction.go).
 Never promise successful commit before deferred constraints run.
@@ -508,8 +508,8 @@ Solid Cable bba76c2. The local paths below assume sibling checkouts.
   [constraint integration](../../../ecto_sql/integration_test/pg/constraints_test.exs).
 - Run the checked probes from the root with a disposable GRAIL_TEST_URL and
   Ecto plus its dependencies compiled. With a normal Mix checkout use
-  `(cd ../ecto && mix run ../grail/record/testdata/operations/ecto.exs)`.
-  For Rails use `ruby -I../rails/activesupport/lib -I../rails/activemodel/lib -I../rails/activerecord/lib record/testdata/operations/rails.rb`.
+  `(cd ../ecto && mix run ../grail/record/pg/testdata/operations/ecto.exs)`.
+  For Rails use `ruby -I../rails/activesupport/lib -I../rails/activemodel/lib -I../rails/activerecord/lib record/pg/testdata/operations/rails.rb`.
   These are explicit reference runs outside normal Go verification.
 
 Stockroom exercises typed input and stale edits below. The three Campfire
@@ -970,7 +970,7 @@ bulk writes and writes without a preceding read.
 
 Rails [partial writes](../../../rails/activerecord/lib/active_record/attribute_methods/dirty.rb)
 and [optimistic locking](../../../rails/activerecord/lib/active_record/locking/optimistic.rb)
-inform the [two-reader comparison](../../record/revision_test.go). The generated
+inform the [two-reader comparison](../../record/pg/revision_test.go). The generated
 [engine tests](../../recordgen/testdata/index_test.go) explore every pair of
 two-field edit masks, read the durable result, and check stale, unchanged,
 nullable and composite-key cases. [SQLite](../../examples/sqlite/products_test.go)

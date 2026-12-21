@@ -25,7 +25,7 @@ func (*EmailVerificationsController) Filters() web.Filters[*EmailVerificationsCo
 
 func (c *EmailVerificationsController) ensureEnabled(context.Context) (web.Response, error) {
 	if !c.verificationRequired() {
-		return web.RedirectTo(paths.Join(c.code), 302), nil
+		return c.Redirect(paths.Join(c.code), 302), nil
 	}
 	return nil, nil
 }

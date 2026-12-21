@@ -7,6 +7,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func checkSetup(t *testing.T, db *sql.DB, want int) {
@@ -21,6 +22,7 @@ func checkSetup(t *testing.T, db *sql.DB, want int) {
 
 func TestSetupRace(t *testing.T) {
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(5)
 	start := make(chan struct{})
 	var wg sync.WaitGroup
@@ -45,11 +47,11 @@ func TestSetupRace(t *testing.T) {
 			continue
 		}
 		winners++
-		id, err := accounts.Resume(t.Context(), db, token)
+		id, err := accounts.Resume(t.Context(), records, token)
 		if err != nil {
 			t.Fatal(err)
 		}
-		user, err := accounts.Users.Find(t.Context(), db, id)
+		user, err := accounts.Users.Find(t.Context(), records, id)
 		if err != nil || user.Name != names[i] {
 			t.Fatalf("wrong administrator for request %d: %v", i, err)
 		}

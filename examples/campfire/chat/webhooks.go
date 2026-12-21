@@ -10,6 +10,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 )
@@ -57,7 +58,7 @@ type webhookRequest struct {
 	payload  webhookPayload
 }
 
-func loadWebhook(ctx context.Context, db sqlite.DB, id int64) (webhookRequest, error) {
+func loadWebhook(ctx context.Context, db record.DB, id int64) (webhookRequest, error) {
 	row, err := webhookMessage(ctx, db, id)
 	if err != nil {
 		return webhookRequest{}, err
@@ -94,7 +95,7 @@ func loadWebhook(ctx context.Context, db sqlite.DB, id int64) (webhookRequest, e
 
 func Webhooks(db *sql.DB, limit AttachmentLimit, render AppendPost) (job.Poll, error) {
 	return hooks.Handle(func(ctx context.Context, _ int64, id int64) error {
-		req, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (webhookRequest, error) { return loadWebhook(ctx, reader, id) })
+		req, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (webhookRequest, error) { return loadWebhook(ctx, sqlite.Wrap(reader), id) })
 		if report.IsOnly(err, sql.ErrNoRows) {
 			return nil
 		}

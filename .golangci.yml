@@ -38,13 +38,12 @@ linters:
           files:
             - "$all"
             - "!${base-path}/record/*.go"
-            - "!${base-path}/record/core/*.go"
+            - "!${base-path}/record/pg/*.go"
             - "!${base-path}/record/internal/**/*.go"
             - "!${base-path}/record/sqlite/*.go"
             - "!${base-path}/job/*.go"
             - "!${base-path}/job/sqlite/*.go"
             - "!${base-path}/internal/jobrun/*.go"
-            - "!${base-path}/internal/sqlitejob/*.go"
             - "!${base-path}/cache/*.go"
             - "!${base-path}/cable/*.go"
             - "!${base-path}/actioncable/*.go"
@@ -52,7 +51,7 @@ linters:
             - "!${base-path}/internal/keyring/*.go"
             - "!${base-path}/storage/*.go"
             - "!${base-path}/migrate/*.go"
-            - "!${base-path}/arel/*.go"
+            - "!${base-path}/internal/sqlcore/*.go"
             - "!${base-path}/internal/errtree/*.go"
           deny:
             - pkg: github.com/mbriggs/grail/internal/assert$
@@ -63,7 +62,7 @@ linters:
             - pkg: github.com/mbriggs/grail/record/sqlite
               desc: Keep the SQLite record adapter in job/sqlite
         sqlite:
-          files: ["**/record/core/*.go", "**/record/sqlite/*.go", "**/job/sqlite/*.go", "**/schema/sqlite/*.go", "!$test"]
+          files: ["**/record/*.go", "**/record/internal/**/*.go", "**/internal/sqlcore/*.go", "**/record/sqlite/*.go", "**/job/sqlite/*.go", "**/schema/sqlite/*.go", "!$test"]
           deny:
             - pkg: github.com/jackc/pgx
               desc: SQLite adapters must remain independent of pgx
@@ -135,18 +134,18 @@ linters:
       - {linters: [govet], path: '^examples/sqlite/direct\.go$', text: '^fieldalignment: photoEdit has '}
       - {linters: [govet], path: '^examples/store/inventory/restock\.go$', text: '^fieldalignment: restock has '}
       - {linters: [govet], path: '^internal/view/handler\.go$', text: '^fieldalignment: Handler has '}
-      - {linters: [govet], path: '^job/admin\.go$', text: '^fieldalignment: Failure has '}
+      - {linters: [govet], path: '^internal/jobrun/status\.go$', text: '^fieldalignment: Failure has '}
       - {linters: [govet], path: '^job/arguments_postgres_test\.go$', text: '^fieldalignment: args has '}
       - {linters: [govet], path: '^job/batch\.go$', text: '^fieldalignment: BatchResult has '}
       - {linters: [govet], path: '^job/batch_postgres\.go$', text: '^fieldalignment: BatchCallback has '}
       - {linters: [govet], path: '^job/batch_postgres\.go$', text: '^fieldalignment: BatchOptions has '}
       - {linters: [govet], path: '^job/batch_postgres\.go$', text: '^fieldalignment: callbackSpec has '}
-      - {linters: [govet], path: '^job/range\.go$', text: '^fieldalignment: rangeArgument has '}
+      - {linters: [govet], path: '^internal/testcases/range\.go$', text: '^fieldalignment: rangeArgument has '}
       - {linters: [govet], path: '^job/sqlite/batch\.go$', text: '^fieldalignment: BatchCallback has '}
       - {linters: [govet], path: '^job/sqlite/batch\.go$', text: '^fieldalignment: BatchOptions has '}
       - {linters: [govet], path: '^job/sqlite/batch\.go$', text: '^fieldalignment: callback has '}
-      - {linters: [govet], path: '^job/sqlite/failure\.go$', text: '^fieldalignment: Failure has '}
-      - {linters: [govet], path: '^job/supervisor\.go$', text: '^fieldalignment: ProcessStatus has '}
+      - {linters: [govet], path: '^internal/jobrun/status\.go$', text: '^fieldalignment: SQLiteFailure has '}
+      - {linters: [govet], path: '^job/admin/status\.go$', text: '^fieldalignment: ProcessStatus has '}
       - {linters: [govet], path: '^mailer/message\.go$', text: '^fieldalignment: Attachment has '}
       - {linters: [govet], path: '^schema/metadata\.go$', text: '^fieldalignment: Check has '}
       - {linters: [govet], path: '^schema/metadata\.go$', text: '^fieldalignment: Column has '}

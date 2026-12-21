@@ -12,6 +12,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
 
@@ -111,7 +112,7 @@ func checkRoomCursors(t *testing.T, db *sql.DB, room, anchor int64, all []int64)
 		for _, p := range posts {
 			got = append(got, p.ID)
 		}
-		bot, botErr := countAndRead(ctx, db, h)
+		bot, botErr := countAndRead(ctx, sqlite.Wrap(db), h)
 		var api []int64
 		for _, p := range bot.Posts {
 			api = append(api, p.ID)
@@ -139,12 +140,12 @@ func TestHistoryCursorReads(t *testing.T) {
 				ranges++
 			}
 		}}
-		posts, err := h.page(t.Context(), probe)
+		posts, err := h.page(t.Context(), sqlite.Wrap(probe))
 		if err != nil || len(posts) != 1 || probe.reads != 2 {
 			t.Errorf("%+v browser: %d posts, %d reads, %v", h, len(posts), probe.reads, err)
 		}
 		probe.reads = 0
-		page, err := countAndRead(t.Context(), probe, h)
+		page, err := countAndRead(t.Context(), sqlite.Wrap(probe), h)
 		if err != nil || len(page.Posts) != 1 || probe.reads != 2 {
 			t.Errorf("%+v bot: %d posts, %d reads, %v", h, len(page.Posts), probe.reads, err)
 		}
@@ -178,7 +179,7 @@ func TestMessageWriteDuringRemoval(t *testing.T) {
 
 				// WAL readers still see permission while the removal is pending.
 				ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 2}}
-				if allowed, canEditErr := ref.CanEdit(ctx, writer); canEditErr != nil || !allowed {
+				if allowed, canEditErr := ref.CanEdit(ctx, sqlite.Wrap(writer)); canEditErr != nil || !allowed {
 					t.Fatal(allowed, canEditErr)
 				}
 				calls()

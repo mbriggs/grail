@@ -1,7 +1,7 @@
 # Permitted input
 
 Pick the fields for one operation. Load and authorize the record first.
-Use [web.Bind](../web/README.md#scalar-form-fields) for a complete HTML
+Use [web.RecordForm](../web/README.md#scalar-form-fields) for a complete HTML
 form, or a selection's Apply methods for a partial edit.
 
 ## Request structs
@@ -11,8 +11,8 @@ For example, a shop can let a seller edit a listing and upload a photo.
 
 ```go
 type listingEdit struct {
-    Name     string                `form:"name" label:"Name"`
-    Quantity int64                 `form:"quantity" label:"Quantity"`
+    Name     string                `form:"name"`
+    Quantity int64                 `form:"quantity"`
     Photo    *multipart.FileHeader `form:"photo"`
     OwnerID  int64
 }
@@ -30,45 +30,14 @@ Only explicit tags on directly declared exported fields grant access.
 Tags on embedded members, database tags, untagged fields and `form:"-"`
 grant none. Use a letter or underscore first, then letters, digits,
 underscores or hyphens. Names use ASCII. A tag takes no options.
-For HTML edits, prepare `web.TaggedForm` at startup. It uses the same
-allowlist and creates controls for the scalar fields with a `label` tag.
-Leave passwords and tokens unlabelled. Render file inputs separately.
-A label on a file or an unpermitted field fails at startup.
 
-```go
-var listingForm = web.TaggedForm[listingEdit]("item")
-```
-
-For the initial page, pass nil in place of the request. For an update,
-pass the request after form parsing. Here `old` is the authorized listing
-and `id` comes from the route.
-
-```go
-f, next := listingForm(r, "/items", id, old)
-if !f.Valid(model.Errors[listingEdit]{}) {
-    w.WriteHeader(http.StatusUnprocessableEntity)
-    return page.Execute(w, f)
-}
-// Validate next and check any upload size before saving.
-```
-
-Omitted fields retain their previous values. A submitted checkbox needs
-a hidden `0` followed by an optional `1`. If any input fails conversion,
-`next` is unchanged from `old`. The form keeps submitted text such as
-`42x` visible. Pass domain errors to `f.Valid` to display those too.
-Render `f.Summary` for errors without a visible control, including bad
-uploads. In a [Grail view](../web/README.md#scalar-form-fields) use
-`{{ field.Control() }}`. With Go’s `html/template`, include these fields
-alongside the CSRF token and file input.
-
-```html
-{{range .Summary}}<p>{{.}}</p>{{end}}
-{{range .Fields}}
-  <label for="{{.ID}}">{{.Label}}</label>
-  {{.Control}}
-  {{if .Error}}<span id="{{.ID}}-error">{{.Error}}</span>{{end}}
-{{end}}
-```
+For a complete HTML form, declare an input with `form` and `label` tags
+matching the editable columns of the record, then prepare
+[web.RecordForm](../web/README.md#scaffolded-forms) at startup.
+Keep secrets and file inputs separate from controls that redisplay
+submitted values. A checkbox needs a hidden `0` followed by an optional
+`1`. Check `f.Valid` before saving the typed input. The form keeps
+invalid text such as `42x` visible for correction.
 
 Use `Permit` when several operations select different fields on a shared
 type. For example, a verified registration gets its email address from

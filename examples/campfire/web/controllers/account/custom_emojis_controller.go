@@ -35,7 +35,7 @@ func (*CustomEmojisController) Filters() web.Filters[*CustomEmojisController] {
 }
 
 func (c *CustomEmojisController) permissions(ctx context.Context) (web.Response, error) {
-	allowed, err := accounts.CanAddEmoji(ctx, c.DB, c.UserID)
+	allowed, err := accounts.CanAddEmoji(ctx, c.Records(), c.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -54,12 +54,12 @@ type emojiList struct {
 }
 
 func (c *CustomEmojisController) Index(ctx context.Context) (emojiList, error) {
-	items, err := chat.Emojis(ctx, c.DB, c.UserID)
+	items, err := chat.Emojis(ctx, c.Records(), c.UserID)
 	return emojiList{MaxSize: chat.EmojiLimit, Items: items, CanAdd: c.canAdd, Empty: len(items) == 0}, err
 }
 
 func (c *CustomEmojisController) Show(ctx context.Context, id int64) (web.Response, error) {
-	emoji, err := chat.CustomEmojis.Find(ctx, c.DB, id)
+	emoji, err := chat.CustomEmojis.Find(ctx, c.Records(), id)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +84,11 @@ func (c *CustomEmojisController) Create(ctx context.Context) (web.Response, erro
 	}
 	if message, ok := web.ValidationMessage(err, chat.ErrEmojiName, chat.ErrEmojiImage, chat.ErrEmojiSize, chat.ErrEmojiTaken); ok {
 		if format == web.TurboStream {
-			return web.RenderTurboView(c, emojiFailure, message, 422), nil
+			body, renderErr := web.Renderer(c, emojiFailure)(message)
+			if renderErr != nil {
+				return nil, renderErr
+			}
+			return web.RenderTurboStream(body, 422), nil
 		}
 		page, loadErr := c.Index(ctx)
 		if loadErr != nil {

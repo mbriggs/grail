@@ -169,9 +169,9 @@ To associate reviews with products, run
 pointing to `products.id` and an integer input labeled Product ID.
 `:belongs_to` is an alias. Use a parent with a generated 64-bit ID.
 
-The controller calls `in.Save(ctx, db, id)`. The input checks the product
-and writes the review in one transaction. Call `in.SaveTx(ctx, tx, id)`
-to use an existing transaction. Both return a validation error on
+The controller calls `in.Save(ctx, c.Records(), id)`. The input accepts a
+`record.DB`, checks the product and writes the review in one transaction.
+Call `in.SaveTx(ctx, tx, id)` to join an existing `record.Tx`. Both return a validation error on
 `product_id` if the parent is missing. PostgreSQL holds a key-share lock
 on the product. SQLite uses the generated app's immediate write
 transaction. When adding authorization, scope the lookup in the input
@@ -216,6 +216,7 @@ Use [webtest](../../web/webtest/README.md) to keep cookies across requests,
 submit the rendered form token and check redirects with the same handler
 as the server. The generated resource and authentication tests use it.
 
+Use `testapp.Records(t)` to give a generated model a private `record.DB`.
 When a worker needs committed rows, call `testapp.Database(t)` from
 the generated `internal/testapp` package. Each call gives you a private
 database. SQLite runs the embedded migrations once per test process

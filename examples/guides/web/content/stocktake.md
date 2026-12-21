@@ -76,7 +76,7 @@ import (
 
 func TestStocktake(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db := testapp.Records(t)
 	check := func(products, units int64) {
 		t.Helper()
 		got, err := domain.StockTotals(ctx, db)
@@ -159,16 +159,16 @@ cp ../depot/domain/stock_test.go domain/
 
 The projects share a module name. Repeat the validation edit in
 `domain/product/input.go`. Run the same stocktake test in either project.
-The generated `testapp.Database(t)` opens a private database for each run.
+The generated `testapp.Records(t)` opens a private database for each run.
 
 This test needs only one connection. You can also run it in a
 [rollback transaction](/guides/testing#isolation) on PostgreSQL. In
 `domain/stock_test.go`, replace the `example.com/depot/internal/testapp`
-import with `"os"` and `"github.com/mbriggs/grail/testdb"`. Replace
-the line that calls `testapp.Database` with this one.
+import with `"os"`, `"github.com/mbriggs/grail/record/pg"` and `"github.com/mbriggs/grail/testdb"`. Replace
+the line that calls `testapp.Records` with this one.
 
 ```go
-db := testdb.PostgresTx(t, os.Getenv("GRAIL_APP_TEST_URL"))
+db := pg.Wrap(testdb.PostgresTx(t, os.Getenv("GRAIL_APP_TEST_URL")))
 ```
 
 ```bash

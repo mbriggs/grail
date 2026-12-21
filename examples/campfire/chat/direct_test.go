@@ -7,16 +7,18 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestDirectRoomRace(t *testing.T) {
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(12)
 	ctx := t.Context()
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
-	invite, err := accounts.Invitations.Find(ctx, db, 1)
+	invite, err := accounts.Invitations.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +43,7 @@ func TestDirectRoomRace(t *testing.T) {
 	}
 	close(start)
 	wg.Wait()
-	if n, err := chat.Rooms.Where(chat.Rooms.Type.Eq(chat.Direct)).Count(ctx, db); err != nil || n != 1 {
+	if n, err := chat.Rooms.Where(chat.Rooms.Type.Eq(chat.Direct)).Count(ctx, records); err != nil || n != 1 {
 		t.Fatalf("concurrent opens created %d direct rooms, want one: %v", n, err)
 	}
 	for i, participants := range [][]int64{{2, 3}, {3}, {2, 2, 1}} {
@@ -67,7 +69,7 @@ func TestDirectNames(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		profile, err := chat.RoomsForProfile(ctx, db, 1)
+		profile, err := chat.RoomsForProfile(ctx, sqlite.Wrap(db), 1)
 		if err != nil || len(profile.Directs) != i+1 || profile.Directs[i].ID != room.ID || profile.Directs[i].Name != want {
 			t.Fatal(want, profile.Directs, err)
 		}

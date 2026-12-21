@@ -34,7 +34,7 @@ func (r routes) handler(app controllers.ApplicationController, sockets http.Hand
 	direct := http.NewServeMux()
 	direct.Handle("GET /assets/{name}", app.Assets)
 	direct.HandleFunc("GET /service-worker.js", serviceWorker)
-	direct.HandleFunc("GET /webmanifest.json", web.Action(controllers.ManifestController{DB: app.DB}, (*controllers.ManifestController).Show))
+	direct.HandleFunc("GET /webmanifest.json", web.BindActions(controllers.ManifestController{DB: app.DB}, web.Methods[*controllers.ManifestController]{Show: (*controllers.ManifestController).Show}).Show)
 	direct.HandleFunc("GET /qr_code/{id}", qrCode)
 	direct.Handle("GET /cable", web.ReportErrors(sockets))
 
@@ -43,16 +43,11 @@ func (r routes) handler(app controllers.ApplicationController, sockets http.Hand
 	bots.Register(api, app.DB, r.fileLimit, r.uploads, app.Files)
 
 	root, anchor, forms := r.browser(app, direct)
-	var err error
-	dynamic := web.BrowserRoutes(func(next http.Handler) http.Handler {
-		var browser http.Handler
-		browser, err = r.browserForms(next)
-		return browser
-	}, api, root, anchor, forms)
+	dynamic, err := r.browserApp().Routes(api, root, anchor, forms)
 	if err != nil {
 		return nil, err
 	}
-	direct.Handle("/", web.RequestIDs(web.ReportErrors(dynamic)))
+	direct.Handle("/", dynamic)
 	return direct, nil
 }
 
@@ -98,19 +93,17 @@ func serviceWorker(w http.ResponseWriter, r *http.Request) {
 	http.ServeFileFS(w, r, files, "service-worker.js")
 }
 
-func (r routes) browserForms(handler http.Handler) (http.Handler, error) {
-	handler = web.ErrorPages{NotFound: notFound, InternalServerError: serverError}.Handler(handler)
+func (r routes) browserApp() web.App {
 	const imageFormLimit = max(accounts.AvatarLimit, accounts.LogoLimit) + (64 << 10)
 	forms := web.FormProtection{SessionCookie: controllers.SessionCookie, MaxBytes: (1 << 20) + (64 << 10)}
 	forms.MaxMultipartBytes = max(imageFormLimit, controllers.MessageFormLimit(r.fileLimit, chat.MaxMessageBody))
 	// The action checks the administrator before reading the archive.
 	forms.StreamLimits = map[string]int64{"POST " + paths.ImportsPath: chat.MaxImportBytes}
-	handler = r.uploads.Handler(handler)
-	if os.Getenv("DISABLE_CONTENT_SECURITY_POLICY") == "true" {
-		return (web.App{Forms: forms, DisableCSP: true}).Handler(handler)
+	app := web.App{Forms: forms, Uploads: r.uploads, NotFound: notFound, InternalServerError: serverError, DisableCSP: os.Getenv("DISABLE_CONTENT_SECURITY_POLICY") == "true"}
+	if !app.DisableCSP {
+		app.Scripts = &web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
 	}
-	policy := web.ScriptPolicy{Scripts: []string{"/assets/"}, Worker: "/service-worker.js"}
-	return (web.App{Forms: forms, Scripts: &policy}).Handler(handler)
+	return app
 }
 
 func ServerHandler(db *sql.DB, trusted string) (*Application, error) {

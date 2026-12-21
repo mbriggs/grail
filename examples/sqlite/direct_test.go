@@ -21,6 +21,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/signed"
 )
@@ -48,7 +49,7 @@ func TestBrowserDirectPhoto(t *testing.T) {
 	if out, browserErr := browser.CombinedOutput(); browserErr != nil {
 		t.Fatalf("%v\n%s", browserErr, out)
 	}
-	product, err := inventory.Products.Find(ctx, reader.DB, 1)
+	product, err := inventory.Products.Find(ctx, sqlite.Wrap(reader.DB), 1)
 	if err != nil || product.Name != "Green tea" || product.LockVersion != 4 {
 		t.Fatal(product, err)
 	}
@@ -196,7 +197,7 @@ func TestDirectPhoto(t *testing.T) {
 	c.request("PUT", target, "", info.Media, make([]byte, len(data)), 422)
 	c.request("PUT", "/uploads/"+ticket.ID, "", info.Media, data, 404)
 	c.save("staff", "1", ticket.ID, 422)
-	if row, err := inventory.Products.Find(t.Context(), b.DB, 1); err != nil || row.Name != "Tea" || row.LockVersion != 0 {
+	if row, err := inventory.Products.Find(t.Context(), sqlite.Wrap(b.DB), 1); err != nil || row.Name != "Tea" || row.LockVersion != 0 {
 		t.Fatal("unpublished edit", row, err)
 	}
 	fake := info
@@ -220,10 +221,10 @@ func TestDirectPhoto(t *testing.T) {
 	c.request("PUT", "/uploads/"+strings.TrimPrefix(link, "/photos/"), "", info.Media, data, 404)
 	c.request("PUT", target, "", info.Media, data, 204)
 	c.request("GET", link, "", "", nil, 200)
-	if row, err := inventory.Products.Find(t.Context(), b.DB, 1); err != nil || row.Name != "Tea tin" || row.LockVersion != 1 {
+	if row, err := inventory.Products.Find(t.Context(), sqlite.Wrap(b.DB), 1); err != nil || row.Name != "Tea tin" || row.LockVersion != 1 {
 		t.Fatal(row, err)
 	}
-	attachment, err := inventory.ProductPhotos.Find(t.Context(), b.DB, 1)
+	attachment, err := inventory.ProductPhotos.Find(t.Context(), sqlite.Wrap(b.DB), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -263,11 +264,11 @@ func TestAbandonedPhoto(t *testing.T) {
 	}
 	c.save("staff", "1", expired, 404)
 	f := inventory.Products
-	if _, err := f.Update(t.Context(), b.DB, 1, 0, f.Name.Set("Other edit")); err != nil {
+	if _, err := f.Update(t.Context(), sqlite.Wrap(b.DB), 1, 0, f.Name.Set("Other edit")); err != nil {
 		t.Fatal(err)
 	}
 	c.save("staff", "1", ticket.ID, 409)
-	if exists, err := inventory.ProductPhotos.Exists(t.Context(), b.DB); err != nil || exists {
+	if exists, err := inventory.ProductPhotos.Exists(t.Context(), sqlite.Wrap(b.DB)); err != nil || exists {
 		t.Fatal(exists, err)
 	}
 	if err := b.Sweep(t.Context(), time.Now().Add(time.Hour)); err != nil {
@@ -312,7 +313,7 @@ func TestPhotoCaptions(t *testing.T) {
 	stale.Set("name", "must roll back")
 	a.attach(t, 1, a.upload(t, 48))
 	save("staff", "1", stale, 409)
-	if row, err := inventory.Products.Find(ctx, b.DB, 1); err != nil || row.Name != "Tea 1" || row.LockVersion != 1 {
+	if row, err := inventory.Products.Find(ctx, sqlite.Wrap(b.DB), 1); err != nil || row.Name != "Tea 1" || row.LockVersion != 1 {
 		t.Fatal("stale parent write", row, err)
 	}
 	c.request("GET", first, "", "", nil, 404)

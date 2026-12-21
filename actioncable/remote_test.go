@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
 )
 
@@ -33,7 +34,7 @@ func sqliteLog(t *testing.T) cable.SQLite {
 	}
 	t.Cleanup(func() { testcases.Close(t, db) })
 	db.SetMaxOpenConns(1)
-	return cable.SQLite{DB: db}
+	return cable.SQLite{DB: sqlite.Wrap(db)}
 }
 
 func exerciseRemote(t *testing.T, log interface {

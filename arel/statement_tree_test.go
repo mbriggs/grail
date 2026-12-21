@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/sim"
+	"github.com/mbriggs/grail/internal/sqlcore"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 )
@@ -146,7 +147,7 @@ func (tree statementTree) compile(t *testing.T, d arel.Dialect) (sqlCall, sqlCal
 	read := compileTree(t, d, selection.BuildFor)
 	exists := compileTree(t, d, tree.q.BuildExistsFor)
 	write := compileTree(t, d, tree.m.BuildFor)
-	if rows, known, err := arel.KnownRows(selection); err != nil || tree.empty && !known || known && !slices.Equal(rows, tree.visible) {
+	if rows, known, err := sqlcore.KnownRows(selection); err != nil || tree.empty && !known || known && !slices.Equal(rows, tree.visible) {
 		t.Fatalf("known rows %v, known=%t, error=%v for %q, expected %v", rows, known, err, read.text, tree.visible)
 	}
 	for _, invalid := range []func(arel.Dialect) (string, []any, error){

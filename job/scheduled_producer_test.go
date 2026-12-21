@@ -13,7 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestScheduledProducer(t *testing.T) {
@@ -27,7 +27,7 @@ func TestScheduledProducer(t *testing.T) {
 	p := Producer[int]{Queue: q, AroundEnqueue: func(ctx context.Context, tx pgx.Tx, e *Entry[int], next Next) error {
 		i := e.Value
 		calls = append(calls, i)
-		check(t, record.AfterCommit(tx, func() { commits = append(commits, i) }))
+		check(t, pg.AfterCommit(tx, func() { commits = append(commits, i) }))
 		_, err := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", i)
 		if err != nil || i == 1 {
 			return err
@@ -141,7 +141,7 @@ func TestScheduledProducerCommit(t *testing.T) {
 		case "before":
 			panic("before")
 		case "after":
-			check(t, record.AfterCommit(tx, func() { panic("after") }))
+			check(t, pg.AfterCommit(tx, func() { panic("after") }))
 		case "deferred":
 			e.Options.Priority = 1
 		}

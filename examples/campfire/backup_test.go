@@ -39,7 +39,7 @@ func TestBackupRecovery(t *testing.T) {
 	if err := runner.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	db, err := sqlite.Open(ctx, source)
+	db, err := sqlite.OpenPool(ctx, source)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +97,7 @@ func TestBackupRecovery(t *testing.T) {
 	if ok, pollErr := poll(ctx); !ok || pollErr != nil {
 		t.Fatal(ok, pollErr)
 	}
-	progress, err := chat.ImportProgress(ctx, restored, id)
+	progress, err := chat.ImportProgress(ctx, sqlite.Wrap(restored), id)
 	if err != nil || progress.Status != "completed" || progress.RoomsImported != 2 {
 		t.Fatal(progress, err)
 	}

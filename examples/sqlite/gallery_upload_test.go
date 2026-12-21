@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/richtext"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -59,7 +60,7 @@ func browserGalleryUpload(t *testing.T, remote bool) {
 	if err != nil {
 		t.Fatalf("%v: %s", err, out)
 	}
-	row, err := inventory.Products.Find(ctx, b.DB, 1)
+	row, err := inventory.Products.Find(ctx, sqlite.Wrap(b.DB), 1)
 	if err != nil || row.LockVersion != 2 || strings.Contains(row.Gallery, "upload:") || strings.Contains(row.Gallery, "/preview/") {
 		t.Fatal(row, err)
 	}
@@ -123,7 +124,7 @@ func galleryUpload(t *testing.T, remote bool) {
 	}
 	rows := func(want int) []inventory.GalleryPhoto {
 		t.Helper()
-		list, allErr := inventory.GalleryPhotos.Where(inventory.GalleryPhotos.ProductID.Eq(1)).All(ctx, b.DB)
+		list, allErr := inventory.GalleryPhotos.Where(inventory.GalleryPhotos.ProductID.Eq(1)).All(ctx, sqlite.Wrap(b.DB))
 		if allErr != nil || len(list) != want {
 			t.Fatal(list, allErr)
 		}
@@ -184,7 +185,7 @@ func galleryUpload(t *testing.T, remote bool) {
 	if sweepErr := b.Sweep(ctx, time.Now().Add(time.Hour)); sweepErr != nil {
 		t.Fatal(sweepErr)
 	}
-	product, err := inventory.Products.Find(ctx, b.DB, 1)
+	product, err := inventory.Products.Find(ctx, sqlite.Wrap(b.DB), 1)
 	if err != nil || product.LockVersion != 2 || strings.Contains(product.Gallery, grant.ID) {
 		t.Fatal(product, err)
 	}
@@ -211,7 +212,7 @@ func galleryUpload(t *testing.T, remote bool) {
 	if _, err := b.Files.Stat(row.BlobKey); !errors.Is(err, fs.ErrNotExist) {
 		t.Fatal(err)
 	}
-	if _, err := inventory.ProductPhotos.Find(ctx, b.DB, 1); err != nil {
+	if _, err := inventory.ProductPhotos.Find(ctx, sqlite.Wrap(b.DB), 1); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -259,7 +260,7 @@ func TestGalleryMigration(t *testing.T) {
 	if err := m.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := inventory.GalleryPhotos.Where(inventory.GalleryPhotos.ProductID.Eq(1)).Exists(ctx, db); err != nil || ok {
+	if ok, err := inventory.GalleryPhotos.Where(inventory.GalleryPhotos.ProductID.Eq(1)).Exists(ctx, sqlite.Wrap(db)); err != nil || ok {
 		t.Fatal(ok, err)
 	}
 }

@@ -29,7 +29,7 @@ Why enqueue inside the transaction? Imagine the server stops just after committi
 
 ## Write both changes {#sale}
 
-Save this in `domain/sale.go`.
+Save this in `domain/sale.go`. The queue takes a managed `record.Tx`. The `*sqlite.Tx` supplied by this transaction implements that interface, so you can pass the same handle to `Products.Find`, `Products.Save` and `Restocks.Enqueue`.
 
 ```go
 package domain
@@ -80,6 +80,8 @@ receives each review. Calling `Poll(db)` checks the worker configuration
 and returns a function the test can run one job at a time. The test
 needs no background process or timer.
 
+Use `testapp.Database(t)` for the worker and pass that pool to `sqlite.Wrap` for the product queries. Calling `testapp.Records(t)` here would create a second database. The worker would never see the sale.
+
 ```go
 package domain
 
@@ -95,7 +97,8 @@ import (
 func TestRestock(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
-	mug, err := Products.Create(ctx, db, Products.Name.Set("Mug"), Products.InventoryCount.Set(5))
+	records := sqlite.Wrap(db)
+	mug, err := Products.Create(ctx, records, Products.Name.Set("Mug"), Products.InventoryCount.Set(5))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +120,7 @@ func TestRestock(t *testing.T) {
 	if !errors.Is(err, cancelled) {
 		t.Fatal(err)
 	}
-	row, err := Products.Find(ctx, db, mug.ID)
+	row, err := Products.Find(ctx, records, mug.ID)
 	if err != nil || row.InventoryCount != 5 {
 		t.Fatalf("after cancellation: %v, %v", row, err)
 	}
@@ -128,7 +131,7 @@ func TestRestock(t *testing.T) {
 		if err := SellOne(ctx, db, mug.ID); err != nil {
 			t.Fatal(err)
 		}
-		row, err := Products.Find(ctx, db, mug.ID)
+		row, err := Products.Find(ctx, records, mug.ID)
 		if err != nil || row.InventoryCount != want {
 			t.Fatalf("want %d mugs, got %v, %v", want, row, err)
 		}
@@ -178,8 +181,8 @@ delivery has already replenished the shelf.
 | Task | Queue call |
 | --- | --- |
 | Request a review as part of a sale | `Restocks.Enqueue(ctx, tx, item)` with the sale transaction |
-| Request a review on its own | `Restocks.Submit(ctx, db, item)` |
-| Schedule a [separate review for later](/guides/batches#timeline) | `Restocks.SubmitWith(ctx, db, item, job.Options{At: when})` |
+| Request a review on its own | `Restocks.Submit(ctx, sqlite.Wrap(db), item)` |
+| Schedule a [separate review for later](/guides/batches#timeline) | `Restocks.SubmitWith(ctx, sqlite.Wrap(db), item, job.Options{At: when})` |
 | Call the warehouse over the network | `Restocks.Handle(send).Poll(db)` |
 | Write a local row and acknowledge the job together | `Restocks.HandleTx(recordReview).Poll(db)` |
 

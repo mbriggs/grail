@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestCableRetention(t *testing.T) {
@@ -25,7 +26,7 @@ func TestCableRetention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stream := cable.SQLite{DB: db}
+	stream := cable.SQLite{DB: sqlite.Wrap(db)}
 	if _, err := stream.Broadcast(ctx, "typing", []byte("fresh")); err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +204,7 @@ func TestControlRetention(t *testing.T) {
 			if err != nil || worked != work {
 				t.Fatalf("worked=%t, want %t: %v", worked, work, err)
 			}
-			n, err := chat.Visits.Count(ctx, db)
+			n, err := chat.Visits.Count(ctx, sqlite.Wrap(db))
 			if err != nil || n != want {
 				t.Fatalf("visits=%d, want %d: %v", n, want, err)
 			}

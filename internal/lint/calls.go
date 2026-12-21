@@ -9,10 +9,10 @@ import (
 )
 
 const recordPath = "github.com/mbriggs/grail/record"
-const collectionPath = recordPath + "/internal/collection"
+const collectionPath = recordPath + "/internal/core"
 
 func recordPackage(p string) bool {
-	return p == recordPath || p == recordPath+"/core" || p == recordPath+"/sqlite"
+	return p == recordPath || p == recordPath+"/pg" || p == recordPath+"/sqlite"
 }
 
 func owner(info *types.Info, id *ast.Ident) string {
@@ -221,7 +221,7 @@ func (c *checker) transactionHook(sel *ast.SelectorExpr, use *ast.CallExpr) *ast
 		return nil
 	}
 	pkg := owner(c.info, sel.Sel)
-	if !recordPackage(pkg) && pkg != recordPath+"/internal/txhooks" {
+	if !recordPackage(pkg) && pkg != recordPath+"/internal/core" {
 		return nil
 	}
 	index := len(use.Args) - 1

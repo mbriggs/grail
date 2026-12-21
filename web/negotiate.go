@@ -17,7 +17,7 @@ const (
 func HTMLOnly(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		vary(w.Header(), "Accept")
-		if Negotiate(r, HTML) == "" {
+		if negotiate(r, HTML) == "" {
 			w.WriteHeader(http.StatusNotAcceptable)
 			return
 		}
@@ -37,11 +37,13 @@ func SensitiveHTML(next http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// Negotiate selects a response format like the package function and
+// Negotiate selects a response format from the offered media types and
 // stages Vary: Accept during dispatch, even when no offer matches.
 func (c *Controller) Negotiate(offers ...string) string {
-	vary(c.Header(), "Accept")
-	return Negotiate(c.Request, offers...)
+	if h := c.Header(); h != nil {
+		vary(h, "Accept")
+	}
+	return negotiate(c.Request, offers...)
 }
 
 func vary(h http.Header, fieldName string) {
@@ -56,11 +58,11 @@ func vary(h http.Header, fieldName string) {
 	h.Add("Vary", fieldName)
 }
 
-// Negotiate selects one of the offered bare media types from Accept.
+// negotiate selects one of the offered bare media types from Accept.
 // The first offer is the default when Accept is absent. An empty result
 // means no match. The caller owns fallback, status and Vary headers.
 // Parameters other than q do not distinguish formats.
-func Negotiate(r *http.Request, offers ...string) string {
+func negotiate(r *http.Request, offers ...string) string {
 	lines := r.Header.Values("Accept")
 	if len(offers) == 0 {
 		return ""

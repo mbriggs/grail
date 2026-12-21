@@ -76,7 +76,7 @@ func TestVersionedEntries(t *testing.T) {
 		t.Fatal(hits)
 	}
 	key := strings.Repeat("x", 2048)
-	check(t, two.SetVersions(ctx, map[string]cache.VersionedValue{"a": {Version: "two\x00", Value: []byte("fresh")}, key: {Version: "other", Value: []byte("long")}}, time.Hour))
+	check(t, two.SetVersions(ctx, map[string]cache.Versioned[[]byte]{"a": {Version: "two\x00", Value: []byte("fresh")}, key: {Version: "other", Value: []byte("long")}}, time.Hour))
 	hits, err = base.GetVersions(ctx, map[string]string{"a": "", "b": "any", key: "other"})
 	check(t, err)
 	if len(hits) != 2 || hits["b"] == nil || string(hits[key]) != "long" {

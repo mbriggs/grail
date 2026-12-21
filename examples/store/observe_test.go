@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/store/web"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -30,10 +31,10 @@ func TestRestockTrace(t *testing.T) {
 	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	check(t, err)
 	defer db.Close()
-	product, err := (inventory.ProductInput{Name: "private-product"}).Save(ctx, db, 0)
+	product, err := (inventory.ProductInput{Name: "private-product"}).Save(ctx, pg.Wrap(db), 0)
 	check(t, err)
-	check(t, inventory.Subscribe(ctx, db, product.ID, "private-buyer@example.org"))
-	client := webtest.New(t, observeRequests(web.Routes(db), logger), "https://shop.test")
+	check(t, inventory.Subscribe(ctx, pg.Wrap(db), product.ID, "private-buyer@example.org"))
+	client := webtest.New(t, observeRequests(web.Routes(pg.Wrap(db)), logger), "https://shop.test")
 	page := client.Get("/products/1/edit?locale=fr-CA", 200)
 	fields := editFields(t, page.Body.String(), "/products/1?locale=fr-CA")
 	fields.Set("authenticity_token", webtest.Token(t, page))

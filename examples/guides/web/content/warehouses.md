@@ -24,13 +24,15 @@ import (
 	"time"
 
 	"example.com/shop/internal/testapp"
+	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/job/sqlite"
 )
 
 func TestOpeningCount(t *testing.T) {
 	const counts sqlitejob.Queue[string] = "stock.counts"
 	task, err := sqlitejob.Recurring("north.opening", "CRON_TZ=America/Toronto 0 9 * * *",
-		counts, "north", sqlitejob.Options{})
+		counts, "north", job.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +48,7 @@ func TestOpeningCount(t *testing.T) {
 	if err := scheduler.Sync(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	tasks, err := sqlitejob.RecurringTasks(ctx, db)
+	tasks, err := admin.SQLiteRecurringTasks(ctx, db)
 	if err != nil || len(tasks) != 1 || tasks[0].Key != "north.opening" || tasks[0].LastRun != nil {
 		t.Fatalf("schedule = %v, error = %v", tasks, err)
 	}
@@ -96,6 +98,7 @@ import (
 	"example.com/shop/internal/testapp"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestPrinterOrder(t *testing.T) {
@@ -106,7 +109,7 @@ func TestPrinterOrder(t *testing.T) {
 	submit := func(q sqlitejob.Queue[string], printer, page string) {
 		t.Helper()
 		limit := job.Concurrency{Group: "printers", Key: printer}
-		if err := q.SubmitWith(ctx, db, page, job.Options{Concurrency: limit}); err != nil {
+		if err := q.SubmitWith(ctx, sqlite.Wrap(db), page, job.Options{Concurrency: limit}); err != nil {
 			t.Fatal(err)
 		}
 	}

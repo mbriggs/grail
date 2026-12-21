@@ -90,7 +90,11 @@ func buildVersions(r runner, dir string) error {
 				return err
 			}
 		}
-		if err := r.run("go", "-C", v[1], "test", "-mod=readonly", "-c", "-o", dir+"/"+v[0], tests+"/upgrade_test.go", tests+"/postgres_test.go"); err != nil {
+		adapter := "/current_test.go"
+		if v[2] != "" {
+			adapter = "/legacy_test.go"
+		}
+		if err := r.run("go", "-C", v[1], "test", "-mod=readonly", "-c", "-o", dir+"/"+v[0], tests+"/upgrade_test.go", tests+"/postgres_test.go", tests+adapter); err != nil {
 			return err
 		}
 	}

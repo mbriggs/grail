@@ -20,6 +20,7 @@ import (
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestCapture(t *testing.T) {
@@ -189,7 +190,7 @@ func TestTicketReply(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 74) }))
+	check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 74) }))
 	var jobID int64
 	fail := errors.New("interrupt after capture")
 	reply := ticketReply()
@@ -203,7 +204,11 @@ func TestTicketReply(t *testing.T) {
 		}
 		return fail
 	}
-	if _, err := q.WorkOneTx(ctx, db, send); !errors.Is(err, fail) {
+	poll, pollErr := q.HandleTx(send).Poll(db)
+	if pollErr != nil {
+		t.Fatal(pollErr)
+	}
+	if _, err := poll(ctx); !errors.Is(err, fail) {
 		t.Fatal(err)
 	}
 	got, err := deliveries.All(ctx, db)
@@ -215,7 +220,11 @@ func TestTicketReply(t *testing.T) {
 	fail = nil
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now() WHERE id=$1", jobID)
 	check(err)
-	worked, err := q.WorkOneTx(ctx, db, send)
+	poll2, pollErr := q.HandleTx(send).Poll(db)
+	if pollErr != nil {
+		t.Fatal(pollErr)
+	}
+	worked, err := poll2(ctx)
 	check(err)
 	if !worked {
 		t.Fatal("missing retry")

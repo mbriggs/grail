@@ -110,6 +110,7 @@ func TestChildRecordControls(t *testing.T) {
 func TestChildRecordDefinition(t *testing.T) {
 	for _, options := range []web.ChildOptions{
 		{Name: "items"},
+		{Name: "items[]", Limit: 5},
 		{Name: "items", Limit: 5, Nested: map[string]params.Indexed{"name": {Limit: 1}}},
 		{Name: "items", Limit: 5, Nested: map[string]params.Indexed{"id": {Limit: 1}}},
 	} {
@@ -121,5 +122,41 @@ func TestChildRecordDefinition(t *testing.T) {
 			}()
 			web.ChildRecordForm[childItem, childInput](options)
 		}()
+	}
+}
+
+type childWithStringID struct {
+	ID   string `db:"id"`
+	Name string `db:"name"`
+}
+
+type childIDInput struct {
+	ID int64 `form:"id" label:"ID"`
+}
+
+func (*childIDInput) Validate() model.Errors[childItem] { return model.Errors[childItem]{} }
+
+type childNameInput struct {
+	Name string `form:"name" label:"Name"`
+}
+
+func (*childNameInput) Validate() model.Errors[childWithStringID] {
+	return model.Errors[childWithStringID]{}
+}
+
+func TestChildIdentityDefinition(t *testing.T) {
+	options := web.ChildOptions{Name: "items", Limit: 5}
+	for want, register := range map[string]func(){
+		"web: reserved child field id":                  func() { web.ChildRecordForm[childItem, childIDInput](options) },
+		"web: child forms require an integer ID column": func() { web.ChildRecordForm[childWithStringID, childNameInput](options) },
+	} {
+		t.Run(want, func(t *testing.T) {
+			defer func() {
+				if got := recover(); got != want {
+					t.Fatalf("startup validation returned %v, want %s", got, want)
+				}
+			}()
+			register()
+		})
 	}
 }

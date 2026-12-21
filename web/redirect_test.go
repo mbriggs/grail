@@ -21,7 +21,7 @@ var rejected = []string{
 }
 
 func TestRedirect(t *testing.T) {
-	if err := web.Redirect(httptest.NewRecorder(), nil, "/", 0); err == nil {
+	if err := new(web.Controller).Redirect("/")(httptest.NewRecorder()); err == nil {
 		t.Fatal("selected a method-based redirect without a request")
 	}
 	for _, target := range rejected {
@@ -29,7 +29,7 @@ func TestRedirect(t *testing.T) {
 		r := httptest.NewRequestWithContext(t.Context(), "POST", "https://shop.test/", nil)
 		err := web.Send(r.Context(), w, func(out http.ResponseWriter) error {
 			out.Header().Add("Set-Cookie", "notice=created")
-			return web.Redirect(out, r, target, 0)
+			return (&web.Controller{Request: r}).Redirect(target)(out)
 		})
 		w.WriteHeader(http.StatusBadRequest)
 		if err == nil || w.Code != 400 || len(w.Header()) != 0 || w.Body.Len() != 0 {
@@ -45,7 +45,7 @@ func TestRedirect(t *testing.T) {
 		for _, target := range []string{"/", "/products/3?from=%2Ffoo#details", "/a%20b", "/search?q=https%3A%2F%2Fother.test", "/items#part/../section", "/rooms/1?q=a%5Cb", "/items#a%5Cb"} {
 			w := httptest.NewRecorder()
 			r := httptest.NewRequestWithContext(t.Context(), tc.method, "/", nil)
-			err := web.Redirect(w, r, target, tc.status)
+			err := (&web.Controller{Request: r}).Redirect(target, tc.status)(w)
 			if tc.want == 0 {
 				if err == nil || w.Header().Get("Location") != "" {
 					t.Error("accepted non-redirect status")
@@ -57,11 +57,16 @@ func TestRedirect(t *testing.T) {
 	}
 }
 
-func TestRedirectTo(t *testing.T) {
+func TestRedirectStatus(t *testing.T) {
+	w := httptest.NewRecorder()
+	if err := new(web.Controller).Redirect("/", 301, 302)(w); err == nil || w.Header().Get("Location") != "" {
+		t.Fatal("accepted two redirect statuses")
+	}
+
 	const path = "/rooms/7?q=a%2Fb#part/../note"
 	for _, status := range []int{301, 302, 303, 307, 308} {
 		w := httptest.NewRecorder()
-		err := web.Send(t.Context(), w, web.RedirectTo(path, status))
+		err := web.Send(t.Context(), w, new(web.Controller).Redirect(path, status))
 		if err != nil || w.Code != status || w.Header().Get("Location") != path || w.Body.Len() != 0 {
 			t.Fatalf("redirect %d: %v, got %v", status, err, w)
 		}
@@ -71,7 +76,7 @@ func TestRedirectTo(t *testing.T) {
 		w := httptest.NewRecorder()
 		err := web.Send(t.Context(), w, func(out http.ResponseWriter) error {
 			out.Header().Add("Set-Cookie", "notice=created")
-			return web.RedirectTo(path, status)(out)
+			return new(web.Controller).Redirect(path, status)(out)
 		})
 		w.WriteHeader(400)
 		if err == nil || w.Code != 400 || len(w.Header()) != 0 || w.Body.Len() != 0 {
@@ -103,7 +108,7 @@ func TestBrowserRedirect(t *testing.T) {
 			target := r.URL.Query().Get("to")
 			err := web.Dispatch(w, r, web.Controller{}, func(c *web.Controller, _ context.Context) (web.Response, error) {
 				if r.URL.Query().Has("found") {
-					return web.RedirectTo(target, http.StatusFound), nil
+					return c.Redirect(target, http.StatusFound), nil
 				}
 				return c.Redirect(target), nil
 			})
@@ -115,7 +120,7 @@ func TestBrowserRedirect(t *testing.T) {
 			if r.URL.Query().Has("found") {
 				status = http.StatusFound
 			}
-			if err := web.Redirect(w, r, r.URL.Query().Get("to"), status); err != nil {
+			if err := (&web.Controller{Request: r}).Redirect(r.URL.Query().Get("to"), status)(w); err != nil {
 				http.Error(w, "invalid", 400)
 			}
 		default:

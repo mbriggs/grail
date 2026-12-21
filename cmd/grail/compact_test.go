@@ -52,7 +52,7 @@ func TestCompactScaffold(t *testing.T) {
 		}
 	}
 	expect("internal/inventory/product/input.go", "package product", "type Input struct", `domain "example.com/shop/internal/inventory"`, "model.Errors[domain.Product]", "domain.Products.Create", "domain.Products.Save", `parent1 "example.com/shop/catalog"`, "parent1.Categories.Where(parent1.Categories.ID.Eq(in.CategoryID)).ForKeyShare().Exists")
-	expect("web/controllers/products/products_controller.go", "package products", "type ProductsController struct", `"example.com/shop/internal/inventory/product"`, "web.RecordForm[domain.Product, product.Input]", "in.Save(ctx, c.DB, id, version)")
+	expect("web/controllers/products/products_controller.go", "package products", "type ProductsController struct", `"example.com/shop/internal/inventory/product"`, "web.RecordForm[domain.Product, product.Input]", "in.Save(ctx, c.Records(), id, version)")
 	expect("web/routes.go", `"example.com/shop/web/controllers/products"`, "products.Actions(application(db), pathProducts)")
 	t.Run("package names", compactPackageNames)
 	t.Run("route imports", compactRouteImports)

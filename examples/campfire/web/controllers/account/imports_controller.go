@@ -37,11 +37,11 @@ func (*ImportsController) Filters() web.Filters[*ImportsController] {
 }
 
 func (c *ImportsController) running(ctx context.Context) (web.Response, error) {
-	run, err := chat.RunningImport(ctx, c.DB)
+	run, err := chat.RunningImport(ctx, c.Records())
 	if err != nil || run == nil {
 		return nil, err
 	}
-	return web.RedirectTo(importPaths.Show(run.ID), 302), nil
+	return c.Redirect(importPaths.Show(run.ID), 302), nil
 }
 
 func (c *ImportsController) Create(ctx context.Context) (web.Response, error) {
@@ -78,16 +78,16 @@ func (c *ImportsController) progress(id int64, err error) (web.Response, error) 
 }
 
 func (c *ImportsController) Show(ctx context.Context, id int64) (web.Response, error) {
-	run, err := chat.ImportProgress(ctx, c.DB, id)
+	run, err := chat.ImportProgress(ctx, c.Records(), id)
 	if err != nil {
 		return nil, err
 	}
 	if run.Status == "completed" {
-		path, err := controllers.RoomPath(chat.FirstRoom(ctx, c.DB, c.UserID))
+		path, err := controllers.RoomPath(chat.FirstRoom(ctx, c.Records(), c.UserID))
 		if err != nil {
 			return nil, err
 		}
-		return web.RedirectTo(path, 302), nil
+		return c.Redirect(path, 302), nil
 	}
 	c.Heading = "Importing"
 	if run.Failure == "" {

@@ -6,11 +6,11 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
-	"math"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 type release struct {
@@ -20,7 +20,7 @@ type release struct {
 	released bool
 }
 
-func (r release) report(ctx context.Context, db record.DB, duration time.Duration, err error) {
+func (r release) report(ctx context.Context, db pg.DB, duration time.Duration, err error) {
 	if o := observer(ctx); o != nil {
 		_, nested := db.(pgx.Tx)
 		o.emit(ctx, Event{Kind: ReleaseBlocked, Execution: Execution{Queue: r.queue, JobID: r.id}, ConcurrencyDigest: hex.EncodeToString(r.key), Released: r.released, InTransaction: nested, Duration: duration, Err: err})
@@ -30,7 +30,7 @@ func (r release) report(ctx context.Context, db record.DB, duration time.Duratio
 // ReleaseBlocked tries one waiter for this key. Group defaults to the queue.
 // The stored limit and lease determine availability. A shared group can
 // promote a higher-priority waiter in a different queue.
-func (q Admin) ReleaseBlocked(ctx context.Context, db record.DB, c Concurrency) (bool, error) {
+func (q Queue[T]) ReleaseBlocked(ctx context.Context, db pg.DB, c Concurrency) (bool, error) {
 	if c.Key == "" {
 		return false, errors.New("job: missing concurrency key")
 	}
@@ -78,9 +78,14 @@ LIMIT $1`
 // SweepBlocked attempts one promotion per key across all queues.
 // It returns the number promoted. A caller-owned transaction can roll back
 // both the reservation transfers and the promotions.
-func SweepBlocked(ctx context.Context, db record.DB, size int) (n int64, err error) {
-	if size < 1 || size > math.MaxInt32 {
-		return 0, errors.New("job: invalid release batch size")
+func (d Dispatcher) SweepBlocked(ctx context.Context, source record.DB) (n int64, err error) {
+	if checkErr := d.validate(); checkErr != nil {
+		return 0, checkErr
+	}
+	size := d.settings().BatchSize
+	db, err := pg.Native(source)
+	if err != nil {
+		return 0, err
 	}
 	defer observeChange(ctx, db, "", ReleaseManyBlocked, size)(&n, &err)
 	if observer(ctx) == nil {
@@ -107,9 +112,9 @@ func SweepBlocked(ctx context.Context, db record.DB, size int) (n int64, err err
 
 // ConcurrencyMaintenance checks for missed promotions and expired holders
 // on first poll and at most once a minute thereafter.
-func ConcurrencyMaintenance(db record.DB) Poll {
+func ConcurrencyMaintenance(db pg.DB) Poll {
 	return MaintenancePoll(func(ctx context.Context) (int64, bool, error) {
-		n, err := SweepBlocked(ctx, db, DefaultBatchSize)
+		n, err := (Dispatcher{}).SweepBlocked(ctx, pg.Wrap(db))
 		return n, false, err
 	})
 }

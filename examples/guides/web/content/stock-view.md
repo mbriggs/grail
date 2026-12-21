@@ -81,7 +81,7 @@ import (
 
 func TestPackingList(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db := testapp.Records(t)
 	input := product.Input{Name: "Tea", InventoryCount: 1}
 	tea, err := input.Save(ctx, db, 0)
 	if err != nil {

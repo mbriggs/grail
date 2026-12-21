@@ -2,6 +2,7 @@ package cable_test
 
 import (
 	"context"
+	"github.com/mbriggs/grail/record/sqlite"
 
 	"errors"
 	"fmt"
@@ -41,7 +42,7 @@ func TestCursorSchedule(t *testing.T) {
 		run(t, postgresCursor(t))
 	}, func(t *testing.T) {
 		db := appdb.SQLite(t, cable.SQLiteMigrations())
-		run(t, cable.SQLite{DB: db})
+		run(t, cable.SQLite{DB: sqlite.Wrap(db)})
 	})
 }
 

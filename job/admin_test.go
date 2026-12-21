@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestPausePriorityAndLatency(t *testing.T) {
@@ -20,23 +22,23 @@ func TestPausePriorityAndLatency(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	q := Queue[string]("reports")
-	admin := q.Admin()
+	admin := q
 	for range 2 {
 		check(t, admin.Pause(ctx, db))
 	}
-	names, err := Queues(ctx, db)
+	names, err := jobadmin.Queues(ctx, pg.Wrap(db))
 	check(t, err)
-	if !slices.Equal(names, []Admin{admin}) {
+	if !slices.Equal(names, []string{string(admin)}) {
 		t.Fatal(names)
 	}
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		check(t, q.EnqueueWith(ctx, tx, "normal", Options{At: time.Now().Add(-time.Minute)}))
-		check(t, q.EnqueueAllWith(ctx, tx, []string{"later"}, Options{At: time.Now().Add(time.Hour), Priority: -100}))
-		check(t, q.EnqueueAllWith(ctx, tx, []string{"first", "second"}, Options{Priority: -10}))
-		check(t, q.EnqueueWith(ctx, tx, "last", Options{At: time.Now().Add(-2 * time.Minute), Priority: 1}))
-		return Queue[string]("other").Enqueue(ctx, tx, "unpaused")
+		check(t, q.EnqueueWith(ctx, pg.WrapTx(tx), "normal", Options{At: time.Now().Add(-time.Minute)}))
+		check(t, q.EnqueueAllWith(ctx, pg.WrapTx(tx), []string{"later"}, Options{At: time.Now().Add(time.Hour), Priority: -100}))
+		check(t, q.EnqueueAllWith(ctx, pg.WrapTx(tx), []string{"first", "second"}, Options{Priority: -10}))
+		check(t, q.EnqueueWith(ctx, pg.WrapTx(tx), "last", Options{At: time.Now().Add(-2 * time.Minute), Priority: 1}))
+		return Queue[string]("other").Enqueue(ctx, pg.WrapTx(tx), "unpaused")
 	}))
-	stats, err := admin.Stats(ctx, db)
+	stats, err := admin.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if !stats.Paused || stats.Ready != 4 || stats.Scheduled != 1 || stats.Latency < 119*time.Second || stats.Latency > 130*time.Second {
 		t.Fatal(stats)
@@ -52,15 +54,15 @@ func TestPausePriorityAndLatency(t *testing.T) {
 	}
 	var order []string
 	for range 5 {
-		_, performOneErr := q.PerformOne(ctx, db, func(_ context.Context, _ int64, v string) error { order = append(order, v); return nil })
+		_, performOneErr := pollOne(ctx, db, q.Handle(func(_ context.Context, _ int64, v string) error { order = append(order, v); return nil }))
 		check(t, performOneErr)
 	}
 	if !slices.Equal(order, []string{"first", "second", "normal", "last"}) {
 		t.Fatal(order)
 	}
-	stats, err = admin.Stats(ctx, db)
+	stats, err = admin.Stats(ctx, pg.Wrap(db))
 	check(t, err)
-	if stats != (Stats{Scheduled: 1}) {
+	if stats != (jobadmin.Stats{Scheduled: 1}) {
 		t.Fatal(stats)
 	}
 }
@@ -70,11 +72,11 @@ func TestClearReady(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	q := Queue[int]("cleanup")
-	a := q.Admin()
+	a := q
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		check(t, q.EnqueueAll(ctx, tx, []int{1, 2, 3, 4}))
-		check(t, q.EnqueueAt(ctx, tx, 5, time.Now().Add(time.Hour)))
-		return Queue[int]("other").Enqueue(ctx, tx, 6)
+		check(t, q.EnqueueAll(ctx, pg.WrapTx(tx), []int{1, 2, 3, 4}))
+		check(t, q.EnqueueWith(ctx, pg.WrapTx(tx), 5, Options{At: time.Now().Add(time.Hour)}))
+		return Queue[int]("other").Enqueue(ctx, pg.WrapTx(tx), 6)
 	}))
 	failed, err := take(ctx, db, string(q), 0)
 	check(t, err)
@@ -86,18 +88,18 @@ func TestClearReady(t *testing.T) {
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now() WHERE id=$1", expired.id)
 	check(t, err)
 	check(t, a.Pause(ctx, db))
-	n, err := a.ClearReady(ctx, db)
+	n, err := a.clearReady(ctx, db)
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
 	}
-	stats, err := a.Stats(ctx, db)
+	stats, err := a.Stats(ctx, pg.Wrap(db))
 	check(t, err)
-	if stats != (Stats{Paused: true, Claimed: 1, Expired: 1, Failed: 1, Scheduled: 1}) {
+	if stats != (jobadmin.Stats{Paused: true, Claimed: 1, Expired: 1, Failed: 1, Scheduled: 1}) {
 		t.Fatal(stats)
 	}
 	check(t, live.apply(ctx, db, resolution{}))
-	other, err := Admin("other").Stats(ctx, db)
+	other, err := Queue[any]("other").Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if other.Ready != 1 {
 		t.Fatal(other)
@@ -109,11 +111,11 @@ func TestFailureAdministration(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	q := Queue[string]("bad")
-	a := q.Admin()
+	a := q
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,priority) SELECT 'bad','{}',-3 FROM generate_series(1,3)`)
 	check(t, err)
 	fail := func() {
-		worked, performOneErr := q.PerformOne(ctx, db, func(context.Context, int64, string) error { t.Fatal("malformed payload dispatched"); return nil })
+		worked, performOneErr := pollOne(ctx, db, q.Handle(func(context.Context, int64, string) error { t.Fatal("malformed payload dispatched"); return nil }))
 		if !worked || !errors.Is(performOneErr, ErrInvalidPayload) {
 			t.Fatal(worked, performOneErr)
 		}
@@ -121,18 +123,18 @@ func TestFailureAdministration(t *testing.T) {
 	for range 3 {
 		fail()
 	}
-	first, err := a.Failures(ctx, db, 0, 2)
+	first, err := a.Failures(ctx, pg.Wrap(db), 0, 2)
 	check(t, err)
 	if len(first) != 2 || first[0].ID >= first[1].ID || first[0].LastError == "" || first[0].Attempts != 1 || first[0].FailedAt.IsZero() || first[0].Priority != -3 {
 		t.Fatal(first)
 	}
-	rest, err := a.Failures(ctx, db, first[1].ID, 2)
+	rest, err := a.Failures(ctx, pg.Wrap(db), first[1].ID, 2)
 	check(t, err)
 	if len(rest) != 1 || rest[0].ID <= first[1].ID {
 		t.Fatal(rest)
 	}
-	ids := []FailureID{first[1].ID, first[0].ID, first[1].ID}
-	n, err := Admin("other").Discard(ctx, db, ids...)
+	ids := []jobadmin.FailureID{first[1].ID, first[0].ID, first[1].ID}
+	n, err := Queue[any]("other").Discard(ctx, db, ids...)
 	check(t, err)
 	if n != 0 {
 		t.Fatal(n)
@@ -169,7 +171,7 @@ func TestFailureAdministration(t *testing.T) {
 	if n != 0 {
 		t.Fatal("stale failure discarded a later attempt")
 	}
-	again, err := a.Failures(ctx, db, rest[0].ID, 2)
+	again, err := a.Failures(ctx, pg.Wrap(db), rest[0].ID, 2)
 	check(t, err)
 	if len(again) != 2 || again[0].JobID != first[0].JobID || again[1].JobID != first[1].JobID {
 		t.Fatal(again)
@@ -186,12 +188,12 @@ func TestConcurrentFailureActions(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	a := Admin("concurrent")
+	a := Queue[any]("concurrent")
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,failed_at) SELECT 'concurrent','{}',now() FROM generate_series(1,50)`)
 	check(t, err)
-	failures, err := a.Failures(ctx, db, 0, 50)
+	failures, err := a.Failures(ctx, pg.Wrap(db), 0, 50)
 	check(t, err)
-	var ids []FailureID
+	var ids []jobadmin.FailureID
 	for _, f := range failures {
 		ids = append(ids, f.ID)
 	}
@@ -220,8 +222,8 @@ func TestUpgradeFailureAdministration(t *testing.T) {
  VALUES('legacy','null',now(),'legacy error',5)`)
 	check(t, err)
 	upgradeCycle(t, db, nil)
-	a := Admin("legacy")
-	failures, err := a.Failures(ctx, db, 0, 1)
+	a := Queue[any]("legacy")
+	failures, err := a.Failures(ctx, pg.Wrap(db), 0, 1)
 	check(t, err)
 	if len(failures) != 1 || failures[0].LastError != "legacy error" || failures[0].ID < 1 {
 		t.Fatal(failures)
@@ -233,7 +235,7 @@ func TestUpgradeFailureAdministration(t *testing.T) {
 	refuseUninstall(t, db)
 	check(t, a.Resume(ctx, db))
 	upgradeCycle(t, db, nil)
-	stats, err := a.Stats(ctx, db)
+	stats, err := a.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if stats.Ready != 1 {
 		t.Fatal(stats)
@@ -244,18 +246,18 @@ func TestLatencyBounds(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
-	const q Admin = "archive"
+	const q Queue[any] = "archive"
 	for _, stamp := range []string{"1600-01-01 UTC", "-infinity"} {
 		t.Run(stamp, func(t *testing.T) {
 			_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,available_at)
  VALUES ('archive','{}',$1::text::timestamptz)`, stamp)
 			check(t, err)
-			stats, err := q.Stats(ctx, db)
+			stats, err := q.Stats(ctx, pg.Wrap(db))
 			check(t, err)
 			if stats.Ready != 1 || stats.Latency != time.Duration(1<<63-1) || !strings.HasPrefix(stats.HumanLatency(), "at least 292 years") {
 				t.Error(stats)
 			}
-			_, err = q.ClearReady(ctx, db)
+			_, err = q.clearReady(ctx, db)
 			check(t, err)
 		})
 	}
@@ -268,11 +270,11 @@ func TestFailureLockHandoff(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
-	const admin Admin = "delivery"
+	const admin Queue[any] = "delivery"
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload,attempts,failed_at)
  SELECT 'delivery','{}',3,now() FROM generate_series(1,64)`)
 	check(t, err)
-	failures, err := admin.Failures(ctx, db, 0, 64)
+	failures, err := admin.Failures(ctx, pg.Wrap(db), 0, 64)
 	check(t, err)
 	if len(failures) != 64 {
 		t.Fatal(len(failures))
@@ -280,7 +282,7 @@ func TestFailureLockHandoff(t *testing.T) {
 	var ready []int64
 	for i := range 16 {
 		batch := failures[4*i : 4*i+4]
-		ids := make([]FailureID, len(batch))
+		ids := make([]jobadmin.FailureID, len(batch))
 		for j, f := range batch {
 			ids[j] = f.ID
 		}
@@ -297,7 +299,7 @@ func TestFailureLockHandoff(t *testing.T) {
 	check(t, err)
 	got, err := pgx.CollectRows(rows, pgx.RowTo[int64])
 	check(t, err)
-	stats, err := admin.Stats(ctx, db)
+	stats, err := admin.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if !slices.Equal(got, ready) || stats.Ready != 32 {
 		t.Fatal(got, stats)
@@ -309,7 +311,7 @@ func TestFailureLockHandoff(t *testing.T) {
 	}
 }
 
-func failureLockHandoff(t *testing.T, ctx context.Context, db *pgxpool.Pool, admin Admin, ids []FailureID, retryFirst, commit bool) {
+func failureLockHandoff(t *testing.T, ctx context.Context, db *pgxpool.Pool, admin Queue[any], ids []jobadmin.FailureID, retryFirst, commit bool) {
 	t.Helper()
 	first, second := admin.Retry, admin.Discard
 	if !retryFirst {

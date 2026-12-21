@@ -13,6 +13,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // Each topic encodes a different set of retained positions. PostgreSQL skips
@@ -33,7 +34,7 @@ func TestRetentionPages(t *testing.T) {
 		}
 		defer testcases.Close(t, db)
 		trimTies(t, db)
-		retentionPages(t, SQLite{DB: db}, func() {
+		retentionPages(t, SQLite{DB: sqlite.Wrap(db)}, func() {
 			_, err := db.ExecContext(ctx, `UPDATE grail_cable_messages SET created_at=0 WHERE (topic & (1 << (position-1))) = 0`)
 			if err != nil {
 				t.Fatal(err)
@@ -106,7 +107,7 @@ func trimTies(t *testing.T, db *sql.DB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	log := SQLite{DB: db}
+	log := SQLite{DB: sqlite.Wrap(db)}
 	for i, topic := range []string{"a", "a", "b", "b"} {
 		if n, err := log.Trim(ctx, time.Unix(1, 0), 1); err != nil || n != 1 {
 			t.Fatal(n, err)

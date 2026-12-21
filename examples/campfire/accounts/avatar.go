@@ -9,7 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/internal/webp"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/signed"
 )
 
@@ -69,7 +69,7 @@ type Portrait struct {
 	Bot  bool
 }
 
-func PortraitFor(ctx context.Context, db sqlite.DB, token string) (Portrait, error) {
+func PortraitFor(ctx context.Context, db record.DB, token string) (Portrait, error) {
 	key, err := SigningSecret(ctx, db)
 	if err != nil {
 		return Portrait{}, err
@@ -85,6 +85,6 @@ func PortraitFor(ctx context.Context, db sqlite.DB, token string) (Portrait, err
 	return readPortrait(ctx, db, id)
 }
 
-func SigningSecret(ctx context.Context, db sqlite.DB) ([]byte, error) {
-	return sqlite.Pick(ctx, db, MentionKeys.Secret.SelectFrom(MentionKeys.Where(MentionKeys.AccountID.Eq(1))))
+func SigningSecret(ctx context.Context, db record.DB) ([]byte, error) {
+	return record.Pick(ctx, db, MentionKeys.Secret.SelectFrom(MentionKeys.Where(MentionKeys.AccountID.Eq(1))))
 }

@@ -2,16 +2,14 @@ package sqlitejob
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"time"
 
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -20,17 +18,17 @@ func observer(ctx context.Context) job.Observer {
 	return o
 }
 
-func promoter(ctx context.Context) func(engine.Promotion) {
+func promoter(ctx context.Context) func(promotion) {
 	o := observer(ctx)
 	if o == nil {
 		return nil
 	}
-	return func(p engine.Promotion) {
+	return func(p promotion) {
 		o(ctx, job.Event{Kind: job.ReleaseBlocked, Execution: job.Execution{Queue: p.Queue, JobID: p.ID}, ConcurrencyDigest: p.Digest, Released: true})
 	}
 }
 
-func publishPromotions(ctx context.Context, promotions []engine.Promotion) {
+func publishPromotions(ctx context.Context, promotions []promotion) {
 	if len(promotions) == 0 {
 		return
 	}
@@ -40,14 +38,14 @@ func publishPromotions(ctx context.Context, promotions []engine.Promotion) {
 	}
 }
 
-func observeEnqueue(ctx context.Context, queue string, tx sqlite.DB, bulk int) func(*Options, *error) {
+func observeEnqueue(ctx context.Context, queue string, tx record.DB, bulk int) func(*job.Options, *error) {
 	o := observer(ctx)
 	if o == nil {
-		return func(*Options, *error) {}
+		return func(*job.Options, *error) {}
 	}
 	start := time.Now()
 	reported := false
-	return func(opts *Options, err *error) {
+	return func(opts *job.Options, err *error) {
 		if reported {
 			return
 		}
@@ -58,10 +56,7 @@ func observeEnqueue(ctx context.Context, queue string, tx sqlite.DB, bulk int) f
 		} else if !opts.At.IsZero() {
 			e.Kind = job.EnqueueAt
 		}
-		switch tx.(type) {
-		case *sql.Tx, *sqlite.Tx:
-			e.InTransaction = true
-		}
+		_, e.InTransaction = tx.(record.Tx)
 		if errtree.Exact(*err, job.ErrAborted) {
 			e.Skipped, e.Count, e.Err = true, 0, nil
 		}
@@ -82,7 +77,7 @@ func claimError(ctx context.Context, queue string, start time.Time, err error) {
 	}
 }
 
-func observeResult(ctx context.Context, o job.Observer, execution job.Execution, batch job.BatchID, result *engine.Outcome, start time.Time) {
+func observeResult(ctx context.Context, o job.Observer, execution job.Execution, batch job.BatchID, result *claimOutcome, start time.Time) {
 	d := result.Decision
 	e := job.Event{Execution: execution, Rule: d.Name, Cause: d.Cause, Err: result.Storage, Duration: time.Since(start)}
 	if !result.Finished {
@@ -114,7 +109,7 @@ func observeResult(ctx context.Context, o job.Observer, execution job.Execution,
 	observeBatchMember(ctx, o, e, batch, result.Batch)
 }
 
-func observeBatchMember(ctx context.Context, o job.Observer, e job.Event, batch job.BatchID, b *engine.BatchProgress) {
+func observeBatchMember(ctx context.Context, o job.Observer, e job.Event, batch job.BatchID, b *batchProgress) {
 	if b == nil || e.Kind == job.Interrupted {
 		o(ctx, e)
 		return

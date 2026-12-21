@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cache"
-	"github.com/mbriggs/grail/cache/memory"
 	"github.com/mbriggs/grail/internal/sim"
 	"github.com/mbriggs/grail/internal/testcases"
 )
@@ -99,11 +98,11 @@ func exerciseBatch(t *testing.T, store cache.Store) {
 }
 
 func checkMemoryBatch(t *testing.T) {
-	store, err := memory.Open(t.Context())
+	store, err := cache.OpenSQLiteMemory(t.Context())
 	check(t, err)
 	defer func() { check(t, store.DB.Close()) }()
 	exerciseBatch(t, store)
-	other, err := memory.Open(t.Context())
+	other, err := cache.OpenSQLiteMemory(t.Context())
 	check(t, err)
 	defer func() { check(t, other.DB.Close()) }()
 	if _, hit, err := other.Get(t.Context(), "hot"); hit || err != nil {

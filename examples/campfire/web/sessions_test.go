@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web/webtest"
 	"golang.org/x/crypto/bcrypt"
@@ -26,7 +27,7 @@ func signInForTest(t *testing.T, db *sql.DB) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err = accounts.Users.Create(ctx, db, accounts.Users.EmailAddress.Set(email), accounts.Users.PasswordDigest.Set(string(hash))); err != nil {
+	if _, err = accounts.Users.Create(ctx, sqlite.Wrap(db), accounts.Users.EmailAddress.Set(email), accounts.Users.PasswordDigest.Set(string(hash))); err != nil {
 		t.Fatal(err)
 	}
 	token, err := accounts.SignIn(ctx, db, email, "test password", "")
@@ -88,7 +89,7 @@ func TestForwardedSignIn(t *testing.T) {
 		responseCookie(t, signedIn, csrf).MaxAge >= 0 || responseCookie(t, signedIn, saved).MaxAge >= 0 {
 		t.Fatal("sign-in did not rotate cookies")
 	}
-	started, err := accounts.Sessions.Order(accounts.Sessions.ID.Desc()).First(t.Context(), db)
+	started, err := accounts.Sessions.Order(accounts.Sessions.ID.Desc()).First(t.Context(), sqlite.Wrap(db))
 	if err != nil || started.IPAddress != "192.0.2.9" {
 		t.Fatal("wrong client address", started.IPAddress, err)
 	}
@@ -111,6 +112,7 @@ func TestSessions(t *testing.T) {
 	ctx := t.Context()
 
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 
 	token, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: " Ada@Example.org ", Password: "secret phrase"})
 	if err != nil {
@@ -140,7 +142,7 @@ func TestSessions(t *testing.T) {
 	request.Header.Set("User-Agent", "first device")
 	request.Header.Set("X-Forwarded-For", "1.1.1.1")
 	login := client.Do(request, 302)
-	started, err := accounts.Sessions.Sole(ctx, db)
+	started, err := accounts.Sessions.Sole(ctx, records)
 	if err != nil || started.IPAddress != "192.0.2.1" || started.UserAgent != "first device" || started.LastActiveAt <= 0 {
 		t.Fatal("missing initial device", started.IPAddress, started.UserAgent, err)
 	}
@@ -151,7 +153,7 @@ func TestSessions(t *testing.T) {
 	next.RemoteAddr = "10.1.2.3:4321"
 	next.Header.Set("User-Agent", "new device")
 	client.Do(next, 200)
-	updated, err := accounts.Sessions.Sole(ctx, db)
+	updated, err := accounts.Sessions.Sole(ctx, records)
 	if err != nil || updated.IPAddress != "" || updated.UserAgent != "new device" || updated.LastActiveAt <= 0 || updated.ExpiresAt != started.ExpiresAt {
 		t.Fatal("bad session refresh", updated.IPAddress, updated.UserAgent, err)
 	}
@@ -195,7 +197,7 @@ func TestSessions(t *testing.T) {
 	client.Get("/users/me/profile", 302)
 	values.Set("authenticity_token", csrf())
 	client.Post("/session", values, 302)
-	if _, err := accounts.Sessions.Where(accounts.Sessions.UserID.Eq(started.UserID)).UpdateAll(ctx, db, accounts.Sessions.ExpiresAt.Set(0)); err != nil {
+	if _, err := accounts.Sessions.Where(accounts.Sessions.UserID.Eq(started.UserID)).UpdateAll(ctx, records, accounts.Sessions.ExpiresAt.Set(0)); err != nil {
 		t.Fatal(err)
 	}
 	client.Get("/users/me/profile", 302)

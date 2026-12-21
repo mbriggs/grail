@@ -37,7 +37,9 @@ func TestSessions(t *testing.T) {
 				t.Fatal("lost default or explicit file type")
 			}
 		}
-		web.ResetCSRF(w, r)
+		if err := web.SessionCookie("session").Set(w, r, ""); err != nil {
+			t.Fatal(err)
+		}
 		http.Redirect(w, r, "/done", http.StatusSeeOther)
 	}))
 	const origin = "https://shop.example:8443"

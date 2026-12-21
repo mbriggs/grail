@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -26,15 +27,16 @@ func EnsureMessageCounts(ctx context.Context, db *sql.DB) error {
 	if !start || !end {
 		return errors.New("missing message count repair SQL")
 	}
-	installed := func(reader sqlite.DB) (bool, error) {
+	conn := sqlite.Wrap(db)
+	installed := func(reader record.DB) (bool, error) {
 		return countsInstalled(ctx, reader, repair)
 	}
-	if ok, err := installed(db); err != nil || ok {
+	if ok, err := installed(conn); err != nil || ok {
 		return err
 	}
 	// The pool uses BEGIN IMMEDIATE. Recheck after acquiring the writer
 	// so a simultaneous worker start does not repeat a full recount.
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+	return conn.Transaction(ctx, func(tx record.Tx) error {
 		if ok, err := installed(tx); err != nil || ok {
 			return err
 		}
@@ -48,7 +50,7 @@ func EnsureMessageCounts(ctx context.Context, db *sql.DB) error {
 			return err
 		}
 		// Replay the migration itself so repair and fresh installs share one definition.
-		_, err := tx.ExecContext(ctx, repair)
+		_, err := tx.Exec(ctx, repair)
 		return err
 	})
 }

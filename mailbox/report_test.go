@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -52,7 +52,7 @@ func TestMailboxReports(t *testing.T) {
 				}
 				return failure
 			}
-			poll := func(db record.DB) error {
+			poll := func(db pg.DB) error {
 				worked, err := router.ProcessOne(ctx, db, handle)
 				if !worked {
 					t.Fatal("no work", err)
@@ -73,7 +73,7 @@ func TestMailboxReports(t *testing.T) {
 			}
 			rollback := errors.New("rollback")
 			for _, end := range []error{rollback, nil} {
-				err := record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+				err := pg.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
 					if err := poll(tx); err != nil {
 						return err
 					}
@@ -125,7 +125,7 @@ func TestRelayReport(t *testing.T) {
 			if w.Code != 401 || len(events) != 0 {
 				t.Fatal(w.Code, len(events))
 			}
-		} else if w.Code != 500 || w.Body.Len() != 0 || len(events) != 1 || events[0].Source != "grail.mailbox.relay" || events[0].Handled || !record.Constraint(events[0].Err, record.CheckViolation, "sensitive") {
+		} else if w.Code != 500 || w.Body.Len() != 0 || len(events) != 1 || events[0].Source != "grail.mailbox.relay" || events[0].Handled || !pg.Constraint(events[0].Err, pg.CheckViolation, "sensitive") {
 			t.Fatal(w.Code, len(events))
 		}
 	}

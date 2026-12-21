@@ -37,7 +37,7 @@ func JSONOrForm(r *http.Request, root string) (Input, error) {
 	}
 	media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil {
-		return Input{}, ErrUnsupportedMediaType
+		return Input{}, errUnsupportedMediaType
 	}
 	switch media {
 	case "application/x-www-form-urlencoded", "multipart/form-data":
@@ -52,18 +52,18 @@ func JSONOrForm(r *http.Request, root string) (Input, error) {
 			object, ok = params.JSONObject(object[root])
 		}
 		if !ok {
-			return Input{}, ErrInvalidJSON
+			return Input{}, errInvalidJSON
 		}
 		return Input{object: object}, nil
 	default:
-		return Input{}, ErrUnsupportedMediaType
+		return Input{}, errUnsupportedMediaType
 	}
 }
 
 // Failure maps these input errors to HTTP 400 and 415 respectively.
 var (
-	ErrInvalidJSON          = errors.New("web: expected a JSON object")
-	ErrUnsupportedMediaType = errors.New("web: expected JSON or form data")
+	errInvalidJSON          = errors.New("web: expected a JSON object")
+	errUnsupportedMediaType = errors.New("web: expected JSON or form data")
 )
 
 // ParamText reads one string from a file-free form or JSON object.
@@ -79,7 +79,7 @@ func ParamText[B *http.Request | Input](body B, name string) (string, error) {
 	}
 	var text *string
 	if json.Unmarshal(in.object[name], &text) != nil || text == nil {
-		return "", ErrInvalidJSON
+		return "", errInvalidJSON
 	}
 	return params.Scalar[string]([]string{*text})
 }

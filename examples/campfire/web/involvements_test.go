@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -21,6 +22,7 @@ func TestInvolvement(t *testing.T) {
 	t.Setenv("VAPID_PUBLIC_KEY", "")
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +49,7 @@ func TestInvolvement(t *testing.T) {
 	}
 	head := func(id int64) int64 {
 		t.Helper()
-		n, headErr := (cable.SQLite{DB: db}).Head(ctx, chat.DirectoryTopic(id))
+		n, headErr := (cable.SQLite{DB: sqlite.Wrap(db)}).Head(ctx, chat.DirectoryTopic(id))
 		if headErr != nil {
 			t.Fatal(headErr)
 		}
@@ -73,7 +75,7 @@ func TestInvolvement(t *testing.T) {
 	admin, member := head(1), head(2)
 	exec("CREATE TRIGGER fail_refresh BEFORE INSERT ON grail_cable_messages BEGIN SELECT RAISE(ABORT,'offline'); END")
 	post(500, "invisible")
-	row, err := chat.Memberships.Find(ctx, db, 1, 2)
+	row, err := chat.Memberships.Find(ctx, records, 1, 2)
 	if err != nil || row.Involvement != "mentions" || head(2) != member {
 		t.Fatal("visibility escaped rollback", row, err)
 	}
@@ -100,7 +102,7 @@ func TestInvolvement(t *testing.T) {
 					if (from == "invisible") != (to == "invisible") {
 						member++
 					}
-					row, err := chat.Memberships.Find(ctx, db, 1, 2)
+					row, err := chat.Memberships.Find(ctx, records, 1, 2)
 					if err != nil || row.Involvement != to || head(2) != member || head(1) != admin {
 						t.Fatal(to, err, row, head(2), member)
 					}
@@ -133,7 +135,7 @@ func TestInvolvementRace(t *testing.T) {
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
-	log := cable.SQLite{DB: db}
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	topic := chat.DirectoryTopic(1)
 	before, err := log.Head(ctx, topic)
 	if err != nil {
@@ -154,7 +156,7 @@ func TestInvolvementRace(t *testing.T) {
 		t.Fatal(before, after, headErr)
 	}
 	// A settings page may still be open after access was revoked.
-	settings, err := chat.RoomInvolvement(ctx, db, 1, 1)
+	settings, err := chat.RoomInvolvement(ctx, sqlite.Wrap(db), 1, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +194,7 @@ func TestBrowserProfileMemberships(t *testing.T) {
 		{room: 1, user: 1, want: "invisible"}, {room: 2, user: 1, want: "mentions"}, {room: direct.ID, user: 1, want: "nothing"},
 		{room: 1, user: 2, want: "mentions"}, {room: 2, user: 2, want: "mentions"}, {room: direct.ID, user: 2, want: "everything"},
 	} {
-		got, err := chat.RoomInvolvement(ctx, db, tc.user, tc.room)
+		got, err := chat.RoomInvolvement(ctx, sqlite.Wrap(db), tc.user, tc.room)
 		if err != nil || got.Mode != tc.want {
 			t.Errorf("%+v: %+v, %v", tc, got, err)
 		}

@@ -5,15 +5,17 @@ package sqlitejob
 import (
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestPostgresBulkAdmission(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.Postgres(t, job.Migrations())
-	id, err := job.StartBatch(ctx, db, job.BatchOptions{}, func(tx pgx.Tx, id job.BatchID) error {
+	id, err := job.StartBatch(ctx, pg.Wrap(db), job.BatchOptions{}, func(tx record.Tx, id job.BatchID) error {
 		return job.Queue[int]("labels").EnqueueBatch(ctx, tx, bulkLabels(id))
 	})
 	mustOK(t, err)
@@ -22,12 +24,12 @@ func TestPostgresBulkAdmission(t *testing.T) {
 	if kept != "0,1,2,3,4" {
 		t.Fatal(kept)
 	}
-	b, err := id.Status(ctx, db)
+	b, err := jobadmin.Batch(ctx, pg.Wrap(db), id)
 	mustOK(t, err)
 	if b.Total != 6 || b.Pending != 5 || b.Completed != 1 {
 		t.Fatal(b)
 	}
-	s, err := job.Admin("labels").Stats(ctx, db)
+	s, err := job.Queue[any]("labels").Stats(ctx, pg.Wrap(db))
 	mustOK(t, err)
 	if s.Ready != 3 || s.Blocked != 1 || s.Scheduled != 1 {
 		t.Fatal(s)

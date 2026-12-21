@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -15,7 +16,7 @@ type Profile struct {
 	Avatar                       bool
 }
 
-func (v Viewer) Profile(ctx context.Context, db sqlite.DB) (Profile, error) {
+func (v Viewer) Profile(ctx context.Context, db record.DB) (Profile, error) {
 	row, err := readProfile(ctx, db, v.UserID)
 	if err != nil {
 		return Profile{}, err
@@ -44,7 +45,7 @@ const (
 // Keep bcrypt outside the writer lock, then fence the save with the session
 // and both credential values read before bcrypt.
 func UpdateProfile(ctx context.Context, db *sql.DB, id int64, token string, edit ProfileEdit) (string, error) {
-	user, err := activePeople().Where(Users.ID.Eq(id)).First(ctx, db)
+	user, err := activePeople().Where(Users.ID.Eq(id)).First(ctx, sqlite.Wrap(db))
 	if err != nil {
 		return "", err
 	}

@@ -56,7 +56,7 @@ func orders(chain bool) []string {
 	return want
 }
 
-func checkReservations(t *testing.T, stats job.Stats, want []string, done int) {
+func checkReservations(t *testing.T, stats queueStats, want []string, done int) {
 	t.Helper()
 	// Existing reservations survive a decrease. No waiter can replace
 	// the first completion while the second reservation is still held.
@@ -68,7 +68,7 @@ func checkReservations(t *testing.T, stats job.Stats, want []string, done int) {
 		ready = 0
 	}
 	stats.Latency = 0
-	if stats != (job.Stats{Ready: ready, Blocked: int64(len(want)-done) - ready}) {
+	if stats != (queueStats{Ready: ready, Blocked: int64(len(want)-done) - ready}) {
 		t.Fatalf("after %d of %d jobs: %+v", done, len(want), stats)
 	}
 }
@@ -78,7 +78,7 @@ func checkReservations(t *testing.T, stats job.Stats, want []string, done int) {
 // retries the failure and the scheduler reaches the persisted deadline.
 type deferredJobs struct {
 	enqueue func(time.Time) error
-	stats   func() (job.Stats, error)
+	stats   func() (queueStats, error)
 	perform func(func(context.Context, int64, string) error) (bool, error)
 	retry   func() error
 	advance func(time.Time) (int, error)
@@ -87,7 +87,7 @@ type deferredJobs struct {
 func (q deferredJobs) handover(t *testing.T, phase string, chain bool) {
 	t.Helper()
 	deadline := time.Date(2104, 2, 29, 19, 45, 0, 123000000, time.UTC)
-	check := func(want job.Stats) {
+	check := func(want queueStats) {
 		t.Helper()
 		got, err := q.stats()
 		got.Latency = 0
@@ -109,7 +109,7 @@ func (q deferredJobs) handover(t *testing.T, phase string, chain bool) {
 		}
 		poll("parked", errors.New("temporarily unavailable"))
 	}
-	check(job.Stats{Scheduled: 1, Failed: 1})
+	check(queueStats{Scheduled: 1, Failed: 1})
 	poll("", nil)
 	if phase != "cutover" && phase != "pool" {
 		return
@@ -117,14 +117,14 @@ func (q deferredJobs) handover(t *testing.T, phase string, chain bool) {
 	if err := q.retry(); err != nil {
 		t.Fatal(err)
 	}
-	check(job.Stats{Ready: 1, Scheduled: 1})
+	check(queueStats{Ready: 1, Scheduled: 1})
 	poll("parked", nil)
-	check(job.Stats{Scheduled: 1})
+	check(queueStats{Scheduled: 1})
 	if n, err := q.advance(deadline); err != nil || n != 1 {
 		t.Fatalf("advanced %d scheduled jobs: %v", n, err)
 	}
 	poll("scheduled", nil)
-	check(job.Stats{})
+	check(queueStats{})
 }
 
 func postgresDeferred(ctx context.Context, db *pgxpool.Pool) deferredJobs {
@@ -133,22 +133,26 @@ func postgresDeferred(ctx context.Context, db *pgxpool.Pool) deferredJobs {
 	return deferredJobs{
 		enqueue: func(deadline time.Time) error {
 			return pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-				if err := queue.EnqueueAt(ctx, tx, "scheduled", deadline); err != nil {
+				if err := queue.EnqueueWith(ctx, postgresTx(tx), "scheduled", job.Options{At: deadline}); err != nil {
 					return err
 				}
-				return queue.Enqueue(ctx, tx, "parked")
+				return queue.Enqueue(ctx, postgresTx(tx), "parked")
 			})
 		},
-		stats: func() (job.Stats, error) { return queue.Admin().Stats(ctx, db) },
+		stats: func() (queueStats, error) { return queueAdmin(queue).Stats(ctx, postgresDB(db)) },
 		perform: func(handler func(context.Context, int64, string) error) (bool, error) {
-			return worker.PerformOne(ctx, db, handler)
+			poll, pollErr := job.Select(db, nil, worker.Handle(handler))
+			if pollErr != nil {
+				return false, pollErr
+			}
+			return poll(ctx)
 		},
 		retry: func() error {
-			failures, err := queue.Admin().Failures(ctx, db, 0, 2)
+			failures, err := queueAdmin(queue).Failures(ctx, postgresDB(db), 0, 2)
 			if err != nil || len(failures) != 1 || failures[0].Attempts != 1 {
 				return fmt.Errorf("parked job %+v: %v", failures, err)
 			}
-			n, err := queue.Admin().Retry(ctx, db, failures[0].ID)
+			n, err := queueAdmin(queue).Retry(ctx, db, failures[0].ID)
 			if err != nil || n != 1 {
 				return fmt.Errorf("retried %d jobs: %v", n, err)
 			}
@@ -197,20 +201,20 @@ func TestPostgresUpgrade(t *testing.T) {
 	ring, err := cache.NewKeyring(key)
 	check(err)
 	values := cache.Typed(cache.Postgres{DB: db}, cache.Text[string]{}).Encrypted(ring)
-	log := cable.Postgres{DB: db}
+	log := cable.Postgres{DB: postgresDB(db)}
 	const queue job.Queue[string] = "orders"
 	write := func(id string) {
 		t.Helper()
 		check(values.Set(ctx, id, id, 0))
 		check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-			pos, err := (cable.Postgres{DB: tx}).Broadcast(ctx, "orders", []byte(id))
+			pos, err := (cable.Postgres{DB: postgresDB(tx)}).Broadcast(ctx, "orders", []byte(id))
 			if err != nil {
 				return err
 			}
 			if _, err := tx.Exec(ctx, "INSERT INTO orders VALUES($1,$2)", id, pos); err != nil {
 				return err
 			}
-			return queue.EnqueueWith(ctx, tx, id, orderOptions(id))
+			return queue.EnqueueWith(ctx, postgresTx(tx), id, orderOptions(id))
 		}))
 	}
 	read := func(id string) {
@@ -268,21 +272,25 @@ func TestPostgresUpgrade(t *testing.T) {
 		}
 		for i, id := range want {
 			read(id)
-			stats, err := queue.Admin().Stats(ctx, db)
+			stats, err := queueAdmin(queue).Stats(ctx, postgresDB(db))
 			check(err)
 			checkReservations(t, stats, want, i)
-			worked, err := queue.PerformOne(ctx, db, func(_ context.Context, _ int64, got string) error {
+			poll, pollErr := job.Select(db, nil, job.Runner[string]{Queue: queue}.Handle(func(_ context.Context, _ int64, got string) error {
 				if got != id {
 					return fmt.Errorf("got %q want %q", got, id)
 				}
 				return nil
-			})
+			}))
+			if pollErr != nil {
+				t.Fatal(pollErr)
+			}
+			worked, err := poll(ctx)
 			check(err)
 			if !worked {
 				t.Fatal("lost job", id)
 			}
 		}
-		stats, err := queue.Admin().Stats(ctx, db)
+		stats, err := queueAdmin(queue).Stats(ctx, postgresDB(db))
 		check(err)
 		checkReservations(t, stats, want, len(want))
 	default:

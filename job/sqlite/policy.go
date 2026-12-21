@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -53,7 +52,7 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 	if err := jobrun.ValidateRules(r.Rules, Rule[T].policy); err != nil {
 		return Handler{err: fmt.Errorf("job: retry rules for %q: %w", r.Queue, err)}
 	}
-	worker := engine.Runner{Queue: string(r.Queue), Attempts: r.Attempts, Wait: r.Wait}
+	worker := claimRunner{Queue: string(r.Queue), Attempts: r.Attempts, Wait: r.Wait}
 	if p := r.Resume; p != nil {
 		queue := string(p.Queue)
 		if p.MaxResumptions < 0 || !jobrun.ValidOverride(queue) {
@@ -66,11 +65,11 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 			return jobrun.Decide(r.Rules, Rule[T].policy, counts, cause)
 		}
 	}
-	build := func(callbacks bool) engine.Handler {
+	build := func(callbacks bool) claimHandler {
 		var decoded *T
 		attempt := worker
 		if callbacks {
-			attempt.Stop = func(ctx context.Context, tx *sqlite.Tx, c engine.Claim, d jobrun.Decision) error {
+			attempt.Stop = func(ctx context.Context, tx *sqlite.Tx, c lease, d jobrun.Decision) error {
 				return r.stop(ctx, tx, c, d, decoded)
 			}
 		}
@@ -85,13 +84,13 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 			return r.perform(ctx, tx, id, &value, fn)
 		}
 		if transactional {
-			return attempt.HandleTx(run)
+			return attempt.handleTx(run)
 		}
-		return attempt.Handle(func(work context.Context, id int64, payload []byte) error { return run(work, nil, id, payload) })
+		return attempt.handle(func(work context.Context, id int64, payload []byte) error { return run(work, nil, id, payload) })
 	}
 	callbacks := r.OnStop != nil || slices.ContainsFunc(r.Rules, func(rule Rule[T]) bool { return rule.Handle != nil })
 	shared := build(false)
-	return Handler{worker: engine.Handler{Queue: worker.Queue, Run: func(ctx context.Context, db *sql.DB, c engine.Claim, polled time.Time) error {
+	return Handler{worker: claimHandler{Queue: worker.Queue, Run: func(ctx context.Context, db *sql.DB, c lease, polled time.Time) error {
 		if active, _ := ctx.Value(jobrun.ActiveKey{}).(*atomic.Int32); active != nil {
 			active.Add(1)
 			defer active.Add(-1)
@@ -104,7 +103,7 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 			ctx = context.WithValue(ctx, jobrun.StepsKey{}, (*jobrun.Steps)(nil))
 		}
 		execution := job.Execution{
-			Queue: c.Queue, JobID: c.ID, Attempt: c.Attempt, Priority: c.Priority, Resumptions: c.Resumptions(),
+			Queue: c.Queue, JobID: c.ID, Attempt: c.Attempt, Priority: c.Priority, Resumptions: c.resumptions(),
 			EnqueuedAt: submissionTime(c.EnqueuedAt), ScheduledAt: submissionTime(c.ScheduledAt),
 		}
 		ctx = context.WithValue(ctx, jobrun.ExecutionKey{}, execution)
@@ -115,7 +114,7 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 		ctx, c.EnvironmentErr = restoreEnvironment(ctx, c.Environment)
 		ctx = jobrun.AttemptContext(ctx, c.Queue, c.ID, c.Attempt, job.CurrentEnvironment(ctx).RequestID)
 		if o != nil {
-			c.Outcome = &engine.Outcome{}
+			c.Outcome = &claimOutcome{}
 			o(ctx, job.Event{Kind: job.Started, Execution: execution})
 			defer observeResult(ctx, o, execution, job.BatchID(c.BatchID), c.Outcome, time.Now())
 		}
@@ -123,7 +122,7 @@ func (r Runner[T]) bind(transactional bool, fn func(context.Context, *sqlite.Tx,
 	}}}
 }
 
-func (r Runner[T]) stop(ctx context.Context, tx *sqlite.Tx, c engine.Claim, d jobrun.Decision, decoded *T) error {
+func (r Runner[T]) stop(ctx context.Context, tx *sqlite.Tx, c lease, d jobrun.Decision, decoded *T) error {
 	stop := job.Stop{JobID: c.ID, Attempts: c.Attempt, Rule: d.Name, Cause: d.Cause, Discarded: d.Discard}
 	if d.Index >= 0 {
 		if err := r.Rules[d.Index].Handle(ctx, tx, decoded, stop); err != nil {

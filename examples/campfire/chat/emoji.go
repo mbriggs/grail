@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 )
@@ -34,7 +35,7 @@ type Emoji struct {
 
 func (e Emoji) Shortcode() string { return ":" + e.Name + ":" }
 
-func Emojis(ctx context.Context, db sqlite.DB, actor int64) ([]Emoji, error) {
+func Emojis(ctx context.Context, db record.DB, actor int64) ([]Emoji, error) {
 	return listEmojis(ctx, db, actor)
 }
 

@@ -4,13 +4,13 @@ package job
 
 import (
 	"context"
-	"errors"
 	"os"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func (s Scheduler) Process(name string) Process {
@@ -19,36 +19,6 @@ func (s Scheduler) Process(name string) Process {
 	return Process{name: name, kind: "scheduler", concurrency: max(1, s.Concurrency), schedule: &config,
 		validate: config.Check,
 		serve:    func(ctx context.Context, db processStore) error { return s.Run(ctx, db.(postgresProcesses).pool) }}
-}
-
-// Processes returns a database-time snapshot. Active counts attempts in progress
-// at the last heartbeat. Expired registrations remain visible until pruned.
-func Processes(ctx context.Context, db record.DB) ([]ProcessStatus, error) {
-	rows, err := db.Query(ctx, `SELECT id,supervisor,name,kind,hostname,pid,concurrency,active,
- started_at,heartbeat_at,expires_at,expires_at<=statement_timestamp(),dispatcher FROM grail_jobs.processes ORDER BY id`)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ProcessStatus, error) {
-		var p ProcessStatus
-		scanErr := row.Scan(&p.ID, &p.Supervisor, &p.Name, &p.Kind, &p.Hostname, &p.PID, &p.Concurrency, &p.Active,
-			&p.StartedAt, &p.HeartbeatAt, &p.ExpiresAt, &p.Expired, &p.Dispatcher)
-		return p, scanErr
-	})
-}
-
-// PruneProcesses removes one page of stale registrations. Claims are fenced
-// separately by their own tokens and deadlines.
-func PruneProcesses(ctx context.Context, db record.Execer, size int) (int64, error) {
-	if size <= 0 {
-		return 0, errors.New("job: expected a positive prune size")
-	}
-	tag, err := db.Exec(ctx, `DELETE FROM grail_jobs.processes WHERE id IN (
- SELECT id FROM grail_jobs.processes WHERE expires_at<=statement_timestamp()
- ORDER BY expires_at,id LIMIT $1 FOR UPDATE SKIP LOCKED)`, size)
-	n := tag.RowsAffected()
-	observer(ctx).emit(ctx, Event{Kind: ProcessesPruned, Affected: n, Err: err})
-	return n, err
 }
 
 func (s Supervisor) register(ctx context.Context, db queryRow, p Process, group, host string) (*registration, error) {
@@ -65,7 +35,7 @@ func (s Supervisor) Run(ctx context.Context, db *pgxpool.Pool, children ...Proce
 	return s.run(ctx, postgresProcesses{db}, children)
 }
 
-func (r *registration) renew(ctx context.Context, db record.Execer, timeout time.Duration) error {
+func (r *registration) renew(ctx context.Context, db pg.Execer, timeout time.Duration) error {
 	// As with a job lease, check expiry after any row lock wait.
 	tag, err := db.Exec(ctx, `WITH locked AS MATERIALIZED (
  SELECT expires_at FROM grail_jobs.processes WHERE id=$1 FOR NO KEY UPDATE
@@ -108,7 +78,7 @@ func (db postgresProcesses) registerOne(ctx context.Context, s Supervisor, p Pro
 }
 
 func (db postgresProcesses) prune(ctx context.Context, n int) (int64, error) {
-	return PruneProcesses(ctx, db.pool, n)
+	return jobrun.PruneProcesses(ctx, db.pool.Exec, n)
 }
 
 func (db postgresProcesses) remove(ctx context.Context, r *registration) error {

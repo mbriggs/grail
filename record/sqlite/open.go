@@ -13,16 +13,16 @@ import (
 	"github.com/mbriggs/grail/internal/sqlitefile"
 )
 
-// Open opens an existing SQLite file with foreign keys, immediate transactions
+// OpenPool opens an existing SQLite file with foreign keys, immediate transactions
 // and a five-second busy timeout. Register modernc.org/sqlite in the app.
 // One application connection is available by default. SetMaxOpenConns can
 // raise this limit for concurrent readers.
 // SQLite runs automatic WAL checkpoints on the writer.
-func Open(ctx context.Context, path string) (*sql.DB, error) {
+func OpenPool(ctx context.Context, path string) (*sql.DB, error) {
 	return openPool(ctx, path, false)
 }
 
-// OpenWithBackgroundCheckpoints opens the same pool as Open but moves
+// OpenWithBackgroundCheckpoints opens the same pool as OpenPool but moves
 // checkpoint work to a separate connection. Allow space for a larger WAL
 // during sustained writes. Close the pool to stop and join the checkpointer.
 func OpenWithBackgroundCheckpoints(ctx context.Context, path string) (*sql.DB, error) {

@@ -200,7 +200,7 @@ control characters or exceeds 128 UTF-8 bytes. This leaves space for MIME
 encoding. The HTML body still shows the full escaped name.
 
 The two paths share a restock event and subscriber lookup. Local capture
-writes in the job transaction. External delivery uses PerformOne, so
+writes in the job transaction. External delivery uses Handle, so
 network I/O holds no database connection. ErrMailUnavailable requests
 one immediate retry in this example. A 503 followed by an unsubscribe
 prevents a second request. An active subscription gets the same Message-ID

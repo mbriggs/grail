@@ -1,4 +1,4 @@
-package web_test
+package web
 
 import (
 	"bytes"
@@ -8,33 +8,31 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/mbriggs/grail/web"
 )
 
 func TestForwardingBoundary(t *testing.T) {
-	store, err := web.NewFlashStore[string]("grail_flash", time.Minute, bytes.Repeat([]byte{1}, 32))
+	store, err := NewFlashStore[string]("grail_flash", time.Minute, bytes.Repeat([]byte{1}, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	inner := web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Client", web.RemoteIP(r))
-		flash := store.Load(r)
+	inner := FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Client", RemoteIP(r))
+		flash := store.load(r)
 		if r.URL.Path == "/consume" {
 			notice, _ := flash.Get("notice")
 			w.Header().Set("Notice", notice)
 		} else {
 			flash.Set("notice", "Saved")
 		}
-		if commitErr := store.Commit(w, r, flash); commitErr != nil {
+		if commitErr := store.commit(w, r, flash); commitErr != nil {
 			t.Fatal(commitErr)
 		}
 		w.WriteHeader(204)
 	}))
-	if _, trustProxiesErr := web.TrustProxies(inner, "10.0.0.0/8, bad"); trustProxiesErr == nil {
+	if _, trustProxiesErr := TrustProxies(inner, "10.0.0.0/8, bad"); trustProxiesErr == nil {
 		t.Fatal("invalid proxy configuration accepted")
 	}
-	h, err := web.TrustProxies(inner, "10.0.0.0/8, 2001:db8:1::/48")
+	h, err := TrustProxies(inner, "10.0.0.0/8, 2001:db8:1::/48")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,8 +106,8 @@ func TestForwardingBoundary(t *testing.T) {
 func FuzzForwardedPrefix(f *testing.F) {
 	f.Add("192.0.2.12")
 	f.Add(",garbage, 10.0.0.9")
-	h, err := web.TrustProxies(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Client", web.RemoteIP(r))
+	h, err := TrustProxies(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Client", RemoteIP(r))
 	}), "10.0.0.0/8")
 	if err != nil {
 		f.Fatal(err)
@@ -136,9 +134,9 @@ func FuzzProxyHeaders(f *testing.F) {
 	f.Add("invalid, 10.0.0.3", "https")
 	f.Add("fe80::1%eth0", "https")
 	f.Add("", "http, https")
-	h, err := web.TrustProxies(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Client", web.RemoteIP(r))
-		if web.IsHTTPS(r) {
+	h, err := TrustProxies(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Client", RemoteIP(r))
+		if IsHTTPS(r) {
 			w.Header().Set("Secure", "yes")
 		}
 		w.WriteHeader(http.StatusNoContent)

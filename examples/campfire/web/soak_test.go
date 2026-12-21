@@ -31,7 +31,7 @@ import (
 func TestSoak(t *testing.T) {
 	const jobs queues.Queue[int] = "soak"
 	if path := os.Getenv("GRAIL_KILL_CHAT_WORKER"); path != "" {
-		pool, openErr := sqlite.Open(t.Context(), path)
+		pool, openErr := sqlite.OpenPool(t.Context(), path)
 		if openErr != nil {
 			t.Fatal(openErr)
 		}
@@ -94,7 +94,7 @@ func TestSoak(t *testing.T) {
 		}
 		return readCable(ctx, ws, "", id)
 	}
-	log := cable.SQLite{DB: db}
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	path := testdb.SQLitePath(t, db)
 	var sequence, crashes int
 	poll, registerErr := jobs.Handle(func(ctx context.Context, _ int64, value int) error {
@@ -119,7 +119,7 @@ func TestSoak(t *testing.T) {
 	}
 	work := func(ctx context.Context, _ string) error {
 		sequence++
-		if err := jobs.Submit(ctx, db, sequence); err != nil {
+		if err := jobs.Submit(ctx, sqlite.Wrap(db), sequence); err != nil {
 			return err
 		}
 		if sequence%3000 == 1 {

@@ -37,11 +37,3 @@ func TestNoneAggregateHasNoRows(t *testing.T) {
 		}
 	}
 }
-
-func TestRecursiveSQLiteRejectsStepPagination(t *testing.T) {
-	q := arel.From[item]("", "items")
-	cte := arel.Recursive("walk", q, q.Limit(1))
-	if sql, _, err := q.WithRecursive(cte).BuildFor(arel.SQLite); err == nil {
-		t.Fatal(sql)
-	}
-}

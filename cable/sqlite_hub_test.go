@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 	_ "modernc.org/sqlite"
@@ -35,8 +36,9 @@ func TestSQLiteHub(t *testing.T) {
 		}
 	}
 	abort := errors.New("abort")
-	save := func(tx *sqlite.Tx) error {
-		spErr := sqlite.TransactionFunc(ctx, tx, func(sp *sqlite.Tx) error {
+	pool := sqlite.Wrap(db)
+	save := func(tx record.Tx) error {
+		spErr := tx.Transaction(ctx, func(sp record.Tx) error {
 			if _, err := (SQLite{DB: sp}).Broadcast(ctx, "b", nil); err != nil {
 				return err
 			}
@@ -45,7 +47,7 @@ func TestSQLiteHub(t *testing.T) {
 		if !errors.Is(spErr, abort) {
 			return errors.New("expected savepoint rollback")
 		}
-		spErr = sqlite.TransactionFunc(ctx, tx, func(sp *sqlite.Tx) error {
+		spErr = tx.Transaction(ctx, func(sp record.Tx) error {
 			batch := []Broadcast{{Topic: "a"}, {Topic: "a"}}
 			err := (SQLite{DB: sp}).BroadcastBatch(ctx, batch)
 			batch[0].Topic, batch[1].Topic = "b", "b"
@@ -55,7 +57,7 @@ func TestSQLiteHub(t *testing.T) {
 		check(b, false)
 		return spErr
 	}
-	if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+	if err := pool.Transaction(ctx, func(tx record.Tx) error {
 		if err := save(tx); err != nil {
 			return err
 		}
@@ -65,13 +67,13 @@ func TestSQLiteHub(t *testing.T) {
 	}
 	check(a, false)
 	check(b, false)
-	if err := sqlite.TransactionFunc(ctx, db, save); err != nil {
+	if err := pool.Transaction(ctx, save); err != nil {
 		t.Fatal(err)
 	}
 	check(a, true)
 	check(b, false)
 	check(second, false)
-	log := SQLite{DB: db, Hub: &other}
+	log := SQLite{DB: pool, Hub: &other}
 	if pos, err := log.Broadcast(ctx, "a", nil); err != nil || pos != 3 {
 		t.Fatal(pos, err)
 	}
@@ -85,7 +87,7 @@ func TestSQLiteHub(t *testing.T) {
 	if beginErr != nil {
 		t.Fatal(beginErr)
 	}
-	_, writeErr := (SQLite{DB: raw}).Broadcast(ctx, "a", nil)
+	_, writeErr := (SQLite{DB: sqlite.Wrap(raw)}).Broadcast(ctx, "a", nil)
 	if rollback := raw.Rollback(); rollback != nil || writeErr != nil {
 		t.Fatal(rollback, writeErr)
 	}
@@ -126,7 +128,7 @@ func TestSQLiteLocalDelivery(t *testing.T) {
 	key := encryption(t, make([]byte, 32))
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	source := idleSQLite{Reader: SQLite{DB: db}.Encrypted(key), idle: make(chan struct{}, 1)}
+	source := idleSQLite{Reader: SQLite{DB: sqlite.Wrap(db)}.Encrypted(key), idle: make(chan struct{}, 1)}
 	s := (Stream{Source: source, Hub: &hub, PollInterval: time.Hour}).Shared()
 	sub, startErr := s.Resume("room", 0)
 	if startErr != nil {
@@ -180,7 +182,7 @@ func BenchmarkSQLiteDelivery(b *testing.B) {
 
 func benchmarkSQLiteDelivery(b *testing.B, hub *Hub) {
 	db := testdb.SQLite(b, SQLiteMigrations())
-	reader := idleSQLite{Reader: SQLite{DB: db}, idle: make(chan struct{}, 1)}
+	reader := idleSQLite{Reader: SQLite{DB: sqlite.Wrap(db)}, idle: make(chan struct{}, 1)}
 	listener := (Stream{Source: reader, Hub: hub}).Shared()
 	sub, err := listener.Resume("room", 0)
 	if err != nil {

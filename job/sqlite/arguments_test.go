@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -28,12 +29,12 @@ func TestSQLiteSerialization(t *testing.T) {
 		}
 	}
 	const q Queue[refusedArgument] = "labels"
-	check("enqueue", q.Submit(ctx, db, v))
-	_, err := Recurring("daily", "@daily", q, v, Options{})
+	check("enqueue", q.Submit(ctx, sqlite.Wrap(db), v))
+	_, err := Recurring("daily", "@daily", q, v, job.Options{})
 	check("recurring", err)
-	_, err = Callback(Queue[job.BatchNotification[refusedArgument]]("notify"), v, Options{})
+	_, err = Callback(Queue[job.BatchNotification[refusedArgument]]("notify"), v, job.Options{})
 	check("callback", err)
-	_, err = StartBatch(ctx, db, BatchOptions{Metadata: v}, func(*sqlite.Tx, job.BatchID) error { t.Fatal("started invalid batch"); return nil })
+	_, err = StartBatch(ctx, sqlite.Wrap(db), BatchOptions{Metadata: v}, func(record.Tx, job.BatchID) error { t.Fatal("started invalid batch"); return nil })
 	check("metadata", err)
 	var n int
 	if scanErr := db.QueryRowContext(ctx, "SELECT (SELECT count(*) FROM grail_jobs_pending)+(SELECT count(*) FROM grail_jobs_batches)").Scan(&n); scanErr != nil || n != 0 {
@@ -42,7 +43,7 @@ func TestSQLiteSerialization(t *testing.T) {
 
 	// SQLite stores JSON bytes and can preserve NUL in a string.
 	const text Queue[string] = "text"
-	mustOK(t, text.Submit(ctx, db, "a\x00b"))
+	mustOK(t, text.Submit(ctx, sqlite.Wrap(db), "a\x00b"))
 	var value string
 	worked, err := text.Handle(func(_ context.Context, _ int64, s string) error { value = s; return nil }).mustPoll(t, db)(ctx)
 	if !worked || err != nil || value != "a\x00b" {

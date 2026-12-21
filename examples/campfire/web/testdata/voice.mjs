@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import {mediaEngine as engine, launchMedia} from "../../testdata/browser.mjs"
+import {mediaEngine as engine, launchMedia, mutePlayback} from "../../testdata/browser.mjs"
 
 const [url,token] = process.argv.slice(2)
 const browser = await launchMedia()
@@ -8,6 +8,7 @@ try {
   const context = await browser.newContext({viewport:{width:390,height:844}})
   await context.addCookies([{url,name:"session_token",value:token}])
   const page = await context.newPage()
+  await mutePlayback(page)
   page.setDefaultTimeout(8000)
   const errors = []
   page.on("pageerror", error => errors.push(error))
@@ -43,6 +44,9 @@ try {
   const drafts = page.locator("#picked-files")
   const posted = page.locator("article campfire-audio")
   const released = () => page.waitForFunction(() => tracks.every(track => track.readyState === "ended"))
+  // The room imports its composer asynchronously after navigation.
+  await editor.waitFor()
+  assert.deepEqual(errors,[])
   await page.evaluate(()=>window.deny = true)
   await record.click()
   await page.getByText("Campfire can't use your microphone.").waitFor()
@@ -80,6 +84,7 @@ try {
   await player.getByText(filename,{exact:true}).waitFor()
   await player.getByRole("button",{name:"Play "+filename}).click()
   await page.waitForFunction(() => document.querySelector("article audio").currentTime > 0)
+  assert.ok(await player.locator("audio").evaluate(audio => audio.muted))
   assert.deepEqual(await seek.boundingBox(),bounds)
   assert.match(await icon(), /pause.svg/)
   await posted.first().getByRole("button",{name:"Pause "+filename}).click()

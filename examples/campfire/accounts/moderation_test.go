@@ -1,6 +1,10 @@
 package accounts
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/mbriggs/grail/record/sqlite"
+)
 
 func TestBanAddresses(t *testing.T) {
 	ctx := t.Context()
@@ -13,6 +17,7 @@ func TestBanAddresses(t *testing.T) {
 	}
 	for _, mixed := range []bool{false, true} {
 		db, _ := presenceDB(t)
+		records := sqlite.Wrap(db)
 		addresses := private
 		want := 0
 		if mixed {
@@ -28,17 +33,17 @@ func TestBanAddresses(t *testing.T) {
 		if err := SetBan(ctx, db, 1, 2, true); err != nil {
 			t.Fatal(err)
 		}
-		if user, err := Users.Find(ctx, db, 2); err != nil || user.Status != "banned" {
+		if user, err := Users.Find(ctx, records, 2); err != nil || user.Status != "banned" {
 			t.Fatal(user.Status, err)
 		}
-		if n, err := Sessions.Where(Sessions.UserID.Eq(2)).Count(ctx, db); err != nil || n != 0 {
+		if n, err := Sessions.Where(Sessions.UserID.Eq(2)).Count(ctx, records); err != nil || n != 0 {
 			t.Fatal(n, err)
 		}
-		if n, err := Bans.Count(ctx, db); err != nil || int(n) != want {
+		if n, err := Bans.Count(ctx, records); err != nil || int(n) != want {
 			t.Errorf("mixed=%t: got %d bans, want %d: %v", mixed, n, want, err)
 		}
 		for _, address := range public {
-			if blocked, err := AddressBlocked(WithDevice(ctx, address, ""), db); err != nil || blocked != mixed {
+			if blocked, err := AddressBlocked(WithDevice(ctx, address, ""), records); err != nil || blocked != mixed {
 				t.Errorf("%s blocked=%t: %v", address, blocked, err)
 			}
 		}
@@ -48,6 +53,7 @@ func TestBanAddresses(t *testing.T) {
 func TestBanRollback(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	if _, err := db.ExecContext(t.Context(), `INSERT INTO sessions(user_id,token_digest,expires_at,ip_address) VALUES(2,'member',1,'203.0.113.1');
  CREATE TRIGGER reject_ban BEFORE INSERT ON bans BEGIN SELECT raise(ABORT,'offline'); END`); err != nil {
 		t.Fatal(err)
@@ -55,10 +61,10 @@ func TestBanRollback(t *testing.T) {
 	if err := SetBan(ctx, db, 1, 2, true); err == nil {
 		t.Fatal("accepted a failed address ban")
 	}
-	if user, err := Users.Find(ctx, db, 2); err != nil || user.Status != "active" {
+	if user, err := Users.Find(ctx, records, 2); err != nil || user.Status != "active" {
 		t.Fatal(user.Status, err)
 	}
-	if session, err := Sessions.Where(Sessions.UserID.Eq(2)).Sole(ctx, db); err != nil || session.TokenDigest != "member" {
+	if session, err := Sessions.Where(Sessions.UserID.Eq(2)).Sole(ctx, records); err != nil || session.TokenDigest != "member" {
 		t.Fatal("lost session", err)
 	}
 }

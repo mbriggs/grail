@@ -38,7 +38,7 @@ func (c ProfilesController) actions() web.Actions {
 }
 
 func (c *ProfilesController) Show(ctx context.Context) (web.Response, error) {
-	profile, err := c.Viewer.Profile(ctx, c.DB)
+	profile, err := c.Viewer.Profile(ctx, c.Records())
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +47,7 @@ func (c *ProfilesController) Show(ctx context.Context) (web.Response, error) {
 		return web.RenderView(c, avatarFrame, data, 200), nil
 	}
 	c.Heading = profile.Name
-	data.ProfileRooms, err = chat.RoomsForProfile(ctx, c.DB, c.UserID)
+	data.ProfileRooms, err = chat.RoomsForProfile(ctx, c.Records(), c.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func (c *ProfilesController) Update(ctx context.Context) (web.Response, error) {
 func (c *ProfilesController) rejected(edit accounts.ProfileEdit, err error) (web.Response, error) {
 	switch controllers.AccountStatus(err) {
 	case http.StatusUnauthorized:
-		return web.RedirectTo(c.SignInPath(), 302), nil
+		return c.Redirect(c.SignInPath(), 302), nil
 	case http.StatusConflict:
 		return c.RedirectAlert(paths.ProfilePath, "That email address is already in use.")
 	}

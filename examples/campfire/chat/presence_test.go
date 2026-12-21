@@ -28,7 +28,7 @@ func TestUnreadTransitions(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT present_until FROM visits WHERE id=?", visit.ID).Scan(&until); err != nil {
 		t.Fatal(err)
 	}
-	log := cable.SQLite{DB: db}
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	head := func() int64 {
 		t.Helper()
 		n, err := log.Head(ctx, DirectoryTopic(1))
@@ -83,6 +83,7 @@ func TestUnreadTransitions(t *testing.T) {
 func TestPresence(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
 	check := func(err error) {
 		t.Helper()
 		if err != nil {
@@ -92,7 +93,7 @@ func TestPresence(t *testing.T) {
 	enter := func() Visit { t.Helper(); v, err := Enter(ctx, db, token, 1); check(err); return v }
 	unread := func(want bool) {
 		t.Helper()
-		m, err := Memberships.Find(ctx, db, 1, 1)
+		m, err := Memberships.Find(ctx, records, 1, 1)
 		check(err)
 		if (m.UnreadAt != nil) != want {
 			t.Fatalf("unread %v, want %t", m.UnreadAt, want)
@@ -110,7 +111,7 @@ func TestPresence(t *testing.T) {
 	unread(false)
 	check(second.Absent(ctx, db))
 	fault := errors.New("render failed")
-	log := cable.SQLite{DB: db}
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	before, err := log.Head(ctx, DirectoryTopic(1))
 	check(err)
 	_, err = (Draft{Body: "fail"}).Publish(ctx, db, 1, 2, func(Post) ([]byte, error) { return nil, fault })
@@ -153,7 +154,7 @@ func TestPresence(t *testing.T) {
 	unread(true)
 	_, err = db.ExecContext(t.Context(), "DELETE FROM sessions")
 	check(err)
-	if ok, err := Visits.Exists(ctx, db); err != nil || ok {
+	if ok, err := Visits.Exists(ctx, records); err != nil || ok {
 		t.Fatal("visit survived logout", ok, err)
 	}
 }
@@ -174,7 +175,7 @@ func TestSidebarOrder(t *testing.T) {
 	self := create(RoomChange{Type: Direct})
 	check := func(first, second int64, unread bool) {
 		t.Helper()
-		rows, err := Directory(ctx, db, 1)
+		rows, err := Directory(ctx, sqlite.Wrap(db), 1)
 		if err != nil || len(rows) != 4 || rows[0].ID != first || rows[1].ID != second || rows[2].ID != shared || rows[3].ID != 1 {
 			t.Fatalf("want %d %d %d 1, got %v (%v)", first, second, shared, rows, err)
 		}
@@ -262,7 +263,7 @@ func TestUnreadAfterReadInSameSecond(t *testing.T) {
 		}
 		time.Sleep(200 * time.Millisecond)
 		post()
-		events, err := (cable.SQLite{DB: db}).Read(ctx, DirectoryTopic(1), 0, 4)
+		events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(ctx, DirectoryTopic(1), 0, 4)
 		if err != nil || len(events) != 3 || string(events[0].Payload) != "refresh" || string(events[2].Payload) != "refresh" {
 			t.Fatalf("expected two refreshes around a read, got %v (%v)", events, err)
 		}
@@ -276,7 +277,7 @@ func TestUnreadAfterReadInSameSecond(t *testing.T) {
 func TestRoomRead(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
-	log := cable.SQLite{DB: db}
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	visit, err := Enter(ctx, db, token, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -319,7 +320,7 @@ func TestRoomRead(t *testing.T) {
 func TestMembershipRevocation(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
-	sub, err := accounts.RemoteUser(2).Subscribe(ctx, cable.Stream{Source: cable.SQLite{DB: db}}.Shared())
+	sub, err := accounts.RemoteUser(2).Subscribe(ctx, cable.Stream{Source: cable.SQLite{DB: sqlite.Wrap(db)}}.Shared())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +367,7 @@ func TestConcurrentVisits(t *testing.T) {
 	})
 	active := func(want int64) {
 		t.Helper()
-		n, err := Visits.Where(Visits.PresentUntil.Gte(time.Now().UnixMicro())).Count(ctx, db)
+		n, err := Visits.Where(Visits.PresentUntil.Gte(time.Now().UnixMicro())).Count(ctx, sqlite.Wrap(db))
 		if err != nil || n != want {
 			t.Fatalf("active visits %d, want %d: %v", n, want, err)
 		}
@@ -389,6 +390,7 @@ func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
 		ctx := t.Context()
 		db, token := presenceDB(t)
+		records := sqlite.Wrap(db)
 		visit, err := Enter(ctx, db, token, 1)
 		if err != nil {
 			t.Fatal(err)
@@ -404,11 +406,11 @@ func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
 			if err := sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error { return m.markUnread(ctx, tx, false) }); err != nil {
 				t.Fatal(err)
 			}
-			member, err := Memberships.Find(ctx, db, 1, 1)
+			member, err := Memberships.Find(ctx, records, 1, 1)
 			if err != nil || (member.UnreadAt != nil) != unread {
 				t.Fatalf("at %v unread=%t, want %t (%v)", time.Now(), member.UnreadAt != nil, unread, err)
 			}
-			devices, err := m.destinations(ctx, db, pushCursor{}, nil)
+			devices, err := m.destinations(ctx, records, pushCursor{}, nil)
 			if err != nil || len(devices) != devicesWanted {
 				t.Fatalf("at %v got %d devices, want %d (%v)", time.Now(), len(devices), devicesWanted, err)
 			}
@@ -453,7 +455,7 @@ func TestRoomPresenceRequiresMatchingSessionOwner(t *testing.T) {
 	if _, err := db.ExecContext(t.Context(), "UPDATE visits SET user_id=2 WHERE id=?", v.ID); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := RoomPresences.Count(ctx, db); err != nil || n != 0 {
+	if n, err := RoomPresences.Count(ctx, sqlite.Wrap(db)); err != nil || n != 0 {
 		t.Fatalf("presence from another member's session: %d (%v)", n, err)
 	}
 }

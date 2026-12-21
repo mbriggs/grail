@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
 
@@ -303,7 +304,7 @@ func TestVisitCannotSurviveRejoin(t *testing.T) {
 	if _, err := writer.Actions["start"](ctx, nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (cable.SQLite{DB: db}).Broadcast(ctx, chat.Topic(1), []byte("new message")); err != nil {
+	if _, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Broadcast(ctx, chat.Topic(1), []byte("new message")); err != nil {
 		t.Fatal(err)
 	}
 	for name, ch := range map[string]actioncable.Channel{"typing": typing, "messages": messages} {

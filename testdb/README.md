@@ -26,23 +26,26 @@ The generated shop includes `internal/testapp/database.go`. In a test,
 call `testapp.Database(t)` to get a new database with the shop's embedded
 migrations applied. You can call it from any test package in the app.
 Changing the working directory has no effect on which migrations run.
+For a test that only calls generated models, use `testapp.Records(t)`
+to get a private `record.DB`. When a worker and a model need to share
+data, wrap the worker's pool with `pg.Open(db)` or `sqlite.Wrap(db)` instead.
 
 ## Choose an engine
 
 | Operation | PostgreSQL | SQLite |
 | --- | --- | --- |
 | Fresh database | `Postgres(t, url, migrations)` | `SQLite(t, migrations)` |
-| Clone a schema | `PostgresTemplate(t, url, migrations)` | `SQLiteTemplate(t, migrations)` |
-| Clone seeded data | `PostgresFixture(t, url, seed, migrations)` | `SQLiteFixture(t, seed, migrations)` |
+| Clone a schema | `PostgresTemplate(t, url, migrations)` | `SQLiteTemplate(migrations)` |
+| Clone seeded data | `PostgresFixture(t, url, seed, migrations)` | `SQLiteFixture(seed, migrations)` |
 | Roll back at cleanup | `PostgresTx(t, url)` | `SQLiteTx(t, db)` |
 | Measure statements | `PostgresQueries(t, db)` | `SQLiteQueries(t, db)` |
-| Read SQL text | `PostgresStatements(t, db)` | `SQLiteStatements(t, db)` |
+| Read SQL text | `postgresStatements(t, db)` | `SQLiteStatements(t, db)` |
 | Explain a read | `PostgresReadPlan(t, db, read)` | `SQLiteReadPlan(t, db, read)` |
 
 Both query helpers return a pool and a counter. Call `count()` to drain
 the count as an `int64` or `count(3)` to enforce a three-statement limit.
-Create templates and fixtures in the parent test. Package-level SQLite
-initializers can use `LazySQLiteTemplate` and `LazySQLiteFixture` to defer
+Create PostgreSQL templates and fixtures in the parent test. Package-level SQLite
+initializers can use `SQLiteTemplate` and `SQLiteFixture` to defer
 setup until the first test.
 
 ## PostgreSQL
@@ -76,7 +79,7 @@ another connection needs the private database from the mail example.
 ## SQLite
 
 The generated helper registers the SQLite driver and creates a
-`testdb.LazySQLiteTemplate(database.Migrations)`. The first call in each
+`testdb.SQLiteTemplate(database.Migrations)`. The first call in each
 test process runs the migrations. Each call, including the first, returns
 a `*sql.DB` backed by its own temporary copy. Changes in one copy
 never reach the others.
@@ -100,8 +103,7 @@ before test cleanup removes the file.
 
 Save as `web/reset_delivery_test.go`. Use the generated mailer's delivery
 function to capture messages in this test. Poll synchronously to check
-exactly when work becomes available. The test key and low bcrypt cost
-are local fixtures. Keep `t.Setenv` out of parallel tests.
+exactly when work becomes available. The test key is a local fixture. Keep `t.Setenv` out of parallel tests.
 
 ```go
 package web_test
@@ -119,19 +121,13 @@ import (
 
     "github.com/mbriggs/grail/mailer"
     "github.com/mbriggs/grail/web/webtest"
-    "golang.org/x/crypto/bcrypt"
 )
 
 func TestResetDelivery(t *testing.T) {
     db := testapp.Database(t)
     ctx := t.Context()
     const email = "ada@example.org"
-    hash, err := bcrypt.GenerateFromPassword([]byte("old password"), bcrypt.MinCost)
-    if err != nil {
-        t.Fatal(err)
-    }
-    _, err = domain.Users.Create(ctx, db, domain.Users.EmailAddress.Set(email),
-        domain.Users.PasswordDigest.Set(string(hash)))
+    _, err := domain.CreateUser(ctx, db, email, "old password")
     if err != nil {
         t.Fatal(err)
     }
@@ -231,13 +227,14 @@ import (
 
     "example.com/shop/domain"
     "example.com/shop/internal/testapp"
+    "github.com/mbriggs/grail/record/sqlite"
     "github.com/mbriggs/grail/testdb"
 )
 
 func TestUserCount(t *testing.T) {
     setup := testapp.Database(t)
     db, takeCount := testdb.SQLiteQueries(t, setup)
-    if _, err := domain.Users.Count(t.Context(), db); err != nil {
+    if _, err := domain.Users.Count(t.Context(), sqlite.Wrap(db)); err != nil {
         t.Fatal(err)
     }
     if n := takeCount(); n != 1 {
@@ -303,7 +300,7 @@ Each call opens a private database. The test can commit changes, open
 another connection or run a worker without changing the next test's data.
 
 ```go
-var catalog = testdb.LazySQLiteFixture(func(t testing.TB, db *sql.DB) string {
+var catalog = testdb.SQLiteFixture(func(t testing.TB, db *sql.DB) string {
     if _, err := db.Exec("CREATE TABLE products(name TEXT PRIMARY KEY); INSERT INTO products VALUES ('Hat')"); err != nil {
         t.Fatal(err)
     }

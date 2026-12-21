@@ -7,10 +7,10 @@ The packing team needs to identify a product from a label and see which items ar
 In the [shop](/guides/shop), open the products controller and find the body of `Index`. The scaffold orders rows by ID so the first product stays first between requests. Each result is a [product you can edit](/guides/records#changes).
 
 ```go
-return domain.Products.Order(domain.Products.ID.Asc()).All(ctx, c.DB)
+return domain.Products.Order(domain.Products.ID.Asc()).All(ctx, c.Records())
 ```
 
-Read the line from left to right. `domain.Products` gives you the generated table and its columns. `Order` returns a collection that describes which rows to read and in what order. Up to this point, Grail has sent nothing to the database. `All` runs the query and returns a slice of products and an error.
+Read the line from left to right. `domain.Products` gives you the generated table and its columns. `Order` returns a collection that describes which rows to read and in what order. Up to this point, Grail has sent nothing to the database. `c.Records()` wraps the controller’s database handle as a `record.DB`. `All` runs the query on that handle and returns a slice of products and an error.
 
 ## Match a label to one product {#one}
 
@@ -38,12 +38,12 @@ import (
 	"testing"
 
 	"example.com/shop/internal/testapp"
-	"github.com/mbriggs/grail/record/core"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestJarLabel(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db := testapp.Records(t)
 	jars := Products.Where(Products.Name.Eq("Jar"))
 	if _, err := jars.Sole(ctx, db); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("empty catalog: %v", err)
@@ -63,7 +63,7 @@ func TestJarLabel(t *testing.T) {
 	if _, err := Products.Create(ctx, db, Products.Name.Set(in.Name), Products.InventoryCount.Set(in.InventoryCount)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := jars.Sole(ctx, db); !errors.Is(err, core.ErrTooManyRows) {
+	if _, err := jars.Sole(ctx, db); !errors.Is(err, record.ErrTooManyRows) {
 		t.Fatalf("ambiguous label: %v", err)
 	}
 }
@@ -88,7 +88,7 @@ For this shop, low stock means fewer than five units. A product with five units 
 | Cup | 1 | 1 | 1 |
 | Bowl | 3 | 3 | 2 |
 
-Save this as `domain/low.go` in the [SQLite shop](/guides/shop). The package name gives us direct access to `Products`. A `sqlite.DB` argument lets the caller supply the pool or a transaction.
+Save this as `domain/low.go` in the [SQLite shop](/guides/shop). The package name gives us direct access to `Products`. A `record.DB` argument lets the caller supply the pool or a transaction.
 
 ```go
 package domain
@@ -96,20 +96,19 @@ package domain
 import (
 	"context"
 
-	"github.com/mbriggs/grail/record/core"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
-func lowStock() sqlite.Collection[Product] {
+func lowStock() record.Collection[Product] {
 	return Products.Where(Products.InventoryCount.Lt(5))
 }
 
-func LowStock(ctx context.Context, db sqlite.DB) ([]Product, error) {
+func LowStock(ctx context.Context, db record.DB) ([]Product, error) {
 	return lowStock().Order(Products.InventoryCount.Asc(), Products.ID.Asc()).All(ctx, db)
 }
 
-func WalkLowStock(ctx context.Context, db sqlite.DB, size int, visit func([]Product) error) error {
-	return lowStock().FindInBatches(ctx, db, core.BatchOptions[Product]{Size: size}, visit)
+func WalkLowStock(ctx context.Context, db record.DB, size int, visit func([]Product) error) error {
+	return lowStock().FindInBatches(ctx, db, record.BatchOptions[Product]{Size: size}, visit)
 }
 ```
 
@@ -141,7 +140,7 @@ import (
 
 func TestLowStock(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db := testapp.Records(t)
 	for _, in := range []Product{
 		{Name: "Mug", InventoryCount: 3},
 		{Name: "Tray", InventoryCount: 5},
@@ -205,4 +204,4 @@ Inside a transaction, pass the transaction handle to every query that must see t
 
 ## Try PostgreSQL {#postgresql}
 
-Both test files run unchanged in the [PostgreSQL shop](/guides/records#postgresql). The collection itself uses the database adapter. In `domain/low.go`, replace the `github.com/mbriggs/grail/record/sqlite` import with `github.com/mbriggs/grail/record`. Change `sqlite.Collection` to `record.Collection` and `sqlite.DB` to `record.DB`. Keep `core.BatchOptions`. Run both tests again from the PostgreSQL shop.
+Copy `domain/low.go` and both test files to the [PostgreSQL shop](/guides/records#postgresql) and run the same tests. The generated `testapp.Records(t)` selects the database adapter. The filter, ordering and batch code stay the same.

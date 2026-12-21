@@ -8,74 +8,40 @@ import (
 	"math"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
-
-// Admin names a queue without requiring its payload type. Administrative
-// operations never decode a job, so malformed jobs are manageable too.
-type Admin string
-
-func (q Queue[T]) Admin() Admin { return Admin(q) }
-
-// Queues includes paused queues with no pending jobs.
-func Queues(ctx context.Context, db record.DB) ([]Admin, error) {
-	rows, err := db.Query(ctx, `SELECT queue FROM grail_jobs.pending UNION SELECT queue FROM grail_jobs.pauses ORDER BY queue`)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, pgx.RowTo[Admin])
-}
 
 // Pause stops claims whose statement starts after the pause commits.
 // It does not cancel existing work, block acknowledgements or prevent enqueue.
-func (q Admin) Pause(ctx context.Context, db record.Execer) error {
+func (q Queue[T]) Pause(ctx context.Context, db pg.Execer) error {
 	_, err := db.Exec(ctx, "INSERT INTO grail_jobs.pauses(queue) VALUES($1) ON CONFLICT DO NOTHING", string(q))
 	return err
 }
 
-func (q Admin) Resume(ctx context.Context, db record.Execer) error {
+func (q Queue[T]) Resume(ctx context.Context, db pg.Execer) error {
 	_, err := db.Exec(ctx, "DELETE FROM grail_jobs.pauses WHERE queue=$1", string(q))
 	return err
 }
 
-// ClearReady deletes only unclaimed jobs already due at statement start.
-// Blocked, scheduled, leased (including expired leases) and failed jobs survive.
-func (q Admin) ClearReady(ctx context.Context, db record.Execer) (affected int64, err error) {
-	defer observeChange(ctx, db, q, ClearReady, 0)(&affected, &err)
-	// Match only the row version visible at statement start so a new
-	// admission of the same job during a lock wait survives.
-	const remove = `DELETE FROM grail_jobs.pending p
- USING (
- SELECT id,ctid` + readyRows + ` AND available_at<=statement_timestamp()
- ORDER BY admission_id,id FOR UPDATE
- ) s WHERE p.id=s.id AND p.ctid=s.ctid`
-	observed := clearObserver(ctx, db)
-	if observed != nil {
-		result, clearErr := q.observedClear(ctx, observed, remove, string(q))
-		return result.count, clearErr
-	}
-	tag, err := db.Exec(ctx, remove, string(q))
-	return tag.RowsAffected(), err
-}
-
 // Failures lists terminal executions by failure ID. Start with after=0,
 // then pass the last ID returned. A fresh pass sees concurrent late commits.
-func (q Admin) Failures(ctx context.Context, db record.DB, after FailureID, limit int) ([]Failure, error) {
+func (q Queue[T]) Failures(ctx context.Context, db record.DB, after jobrun.PostgresFailureID, limit int) ([]jobrun.Failure, error) {
 	if after < 0 || limit < 1 {
 		return nil, errors.New("job: expected a nonnegative cursor and positive limit")
 	}
-	rows, err := db.Query(ctx, `SELECT failure_id,id,attempts,priority,failed_at,coalesce(last_error,''),enqueued_at,scheduled_at
- FROM grail_jobs.pending WHERE queue=$1 AND failure_id>$2 ORDER BY failure_id LIMIT $3`, string(q), after, limit)
-	if err != nil {
-		return nil, err
+	if db == nil || db.Dialect() != arel.PostgreSQL {
+		return nil, record.ErrDialectMismatch
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Failure, error) {
-		var f Failure
+	return record.Collect(ctx, db, `SELECT failure_id,id,attempts,priority,failed_at,coalesce(last_error,''),enqueued_at,scheduled_at
+ FROM grail_jobs.pending WHERE queue=$1 AND failure_id>$2 ORDER BY failure_id LIMIT $3`, []any{string(q), after, limit}, func(row record.Scanner) (jobrun.Failure, error) {
+		var f jobrun.Failure
 		var submitted, due pgtype.Timestamptz
 		err := row.Scan(&f.ID, &f.JobID, &f.Attempts, &f.Priority, &f.FailedAt, &f.LastError, &submitted, &due)
 		f.EnqueuedAt, f.ScheduledAt = submitted.Time.UTC(), due.Time.UTC()
@@ -92,11 +58,11 @@ const selectedFailures = `WITH selected AS (
 
 // Retry makes selected failures immediately eligible, resetting their
 // attempt counters. The count excludes missing, duplicate and stale IDs.
-func (q Admin) Retry(ctx context.Context, db record.Execer, ids ...FailureID) (affected int64, err error) {
+func (q Queue[T]) Retry(ctx context.Context, db pg.Execer, ids ...jobrun.PostgresFailureID) (affected int64, err error) {
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	defer observeChange(ctx, db, q, RetryFailures, len(ids))(&affected, &err)
+	defer observeChange(ctx, db, string(q), RetryFailures, len(ids))(&affected, &err)
 	tag, err := promotionExec(ctx, db, selectedFailures+`UPDATE grail_jobs.pending p
  SET attempts=0,last_error=NULL,failed_at=NULL,available_at=statement_timestamp()
  FROM selected s WHERE p.id=s.id AND p.failure_id=s.failure_id`, string(q), ids)
@@ -104,42 +70,31 @@ func (q Admin) Retry(ctx context.Context, db record.Execer, ids ...FailureID) (a
 }
 
 // Discard permanently deletes only the selected failures in this queue.
-func (q Admin) Discard(ctx context.Context, db record.Execer, ids ...FailureID) (affected int64, err error) {
+func (q Queue[T]) Discard(ctx context.Context, db pg.Execer, ids ...jobrun.PostgresFailureID) (affected int64, err error) {
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	defer observeChange(ctx, db, q, DiscardFailures, len(ids))(&affected, &err)
+	defer observeChange(ctx, db, string(q), DiscardFailures, len(ids))(&affected, &err)
 	tag, err := promotionExec(ctx, db, selectedFailures+`DELETE FROM grail_jobs.pending p USING selected s
  WHERE p.id=s.id AND p.failure_id=s.failure_id`, string(q), ids)
 	return tag.RowsAffected(), err
 }
 
-// RecurringTasks lists the database's configured schedules in key order.
-func RecurringTasks(ctx context.Context, db record.DB) ([]TaskStatus, error) {
-	rows, err := db.Query(ctx, `SELECT task_key,dynamic,schedule,queue,priority,next_at,
- (SELECT max(run_at) FROM grail_jobs.recurring_executions e WHERE e.task_key=t.task_key)
- FROM grail_jobs.recurring_tasks t ORDER BY task_key`)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (TaskStatus, error) {
-		var task TaskStatus
-		scanErr := row.Scan(&task.Key, &task.Dynamic, &task.Schedule, &task.Queue, &task.Priority, &task.NextRun, &task.LastRun)
-		return task, scanErr
-	})
-}
-
 // DispatchNext admits up to size due concurrency-limited jobs and recovers
 // expired reservations on up to size keys. The count includes blocked and
 // discarded schedules. Jobs without limits become eligible by time alone.
-func (q Admin) DispatchNext(ctx context.Context, db queryRow, size int) (int, error) {
+func (q Queue[T]) DispatchNext(ctx context.Context, db record.DB, size int) (int, error) {
 	if size <= 0 || size > math.MaxInt32 {
 		return 0, errors.New("job: invalid dispatch batch size")
 	}
-	return dispatchPage(ctx, db, q, size, "SELECT grail_jobs.dispatch_batch($1,$2)", string(q), size)
+	native, err := pg.Native(db)
+	if err != nil {
+		return 0, err
+	}
+	return dispatchPage(ctx, native, string(q), size, "SELECT grail_jobs.dispatch_batch($1,$2)", string(q), size)
 }
 
-func dispatchPage(ctx context.Context, db queryRow, q Admin, size int, query string, args ...any) (int, error) {
+func dispatchPage(ctx context.Context, db queryRow, q string, size int, query string, args ...any) (int, error) {
 	report := observeChange(ctx, db, q, DispatchScheduled, size)
 	var n int
 	err := promotionQuery(ctx, db, func(db queryRow) error {
@@ -163,11 +118,15 @@ func dispatchPage(ctx context.Context, db queryRow, q Admin, size int, query str
 // Each statement commits independently on a pool or connection. The count
 // includes completed batches even if a later statement fails. An explicit
 // transaction retains all locks and controls the final commit.
-func (q Admin) ClearReadyInBatches(ctx context.Context, db queryRow, size int) (affected int64, err error) {
+func (q Queue[T]) ClearReadyInBatches(ctx context.Context, source record.DB, size int) (affected int64, err error) {
 	if size <= 0 || size > math.MaxInt32 {
 		return 0, errors.New("job: invalid clear batch size")
 	}
-	defer observeChange(ctx, db, q, ClearReady, 0)(&affected, &err)
+	db, err := pg.Native(source)
+	if err != nil {
+		return 0, err
+	}
+	defer observeChange(ctx, db, string(q), ClearReady, 0)(&affected, &err)
 	var end int64
 	var cutoff time.Time
 	err = db.QueryRow(ctx, `SELECT coalesce(max(admission_id),0),statement_timestamp()
@@ -191,6 +150,7 @@ func (q Admin) ClearReadyInBatches(ctx context.Context, db queryRow, size int) (
 		if observed != nil {
 			page, err = q.observedClear(ctx, observed, remove, args...)
 		} else {
+			//grail:ignore query-in-loop one bounded delete per admission page
 			err = db.QueryRow(ctx, `WITH removed AS (`+remove+` RETURNING p.admission_id)
  SELECT count(*),coalesce(max(admission_id),0) FROM removed`, args...).Scan(&page.count, &page.last)
 		}
@@ -210,7 +170,6 @@ func (q Admin) ClearReadyInBatches(ctx context.Context, db queryRow, size int) (
 // jobs become eligible by timestamp. Workers may still admit their own jobs.
 type Dispatcher struct {
 	OnError                       func(error)
-	Lifecycle                     Lifecycle
 	BatchSize                     int
 	Interval                      time.Duration
 	MaintenanceInterval           time.Duration
@@ -218,8 +177,8 @@ type Dispatcher struct {
 	DisableBatchMaintenance       bool
 }
 
-func (d Dispatcher) settings() DispatcherStatus {
-	s := DispatcherStatus{
+func (d Dispatcher) settings() jobrun.DispatcherStatus {
+	s := jobrun.DispatcherStatus{
 		BatchSize:              d.BatchSize,
 		Interval:               d.Interval,
 		MaintenanceInterval:    d.MaintenanceInterval,
@@ -254,12 +213,16 @@ func (d Dispatcher) Process(name string) Process {
 
 // DispatchNext admits one globally ordered page without executing jobs.
 // The count includes jobs blocked or discarded during admission.
-func (d Dispatcher) DispatchNext(ctx context.Context, db queryRow) (int, error) {
+func (d Dispatcher) DispatchNext(ctx context.Context, db record.DB) (int, error) {
 	if err := d.validate(); err != nil {
 		return 0, err
 	}
 	size := d.settings().BatchSize
-	return dispatchPage(ctx, db, "", size, "SELECT grail_jobs.dispatch_batch($1)", size)
+	native, err := pg.Native(db)
+	if err != nil {
+		return 0, err
+	}
+	return dispatchPage(ctx, native, "", size, "SELECT grail_jobs.dispatch_batch($1)", size)
 }
 
 // Run drains due pages without sleeping between successful admissions.
@@ -273,9 +236,6 @@ func (d Dispatcher) Run(ctx context.Context, db *pgxpool.Pool) error {
 	}
 	settings := d.settings()
 	d.OnError = errorHandler("dispatcher", d.OnError)
-	life := d.Lifecycle.start(ctx, ProcessInfo{Kind: "dispatcher", Concurrency: 1, BatchSize: settings.BatchSize}, d.OnError)
-	defer life.exit(ctx)
-	defer life.stop(ctx)
 	if settings.MaintenanceInterval > 0 {
 		maintenance, cancel := context.WithCancel(ctx)
 		stopped := make(chan struct{})
@@ -286,7 +246,7 @@ func (d Dispatcher) Run(ctx context.Context, db *pgxpool.Pool) error {
 		defer func() { cancel(); <-stopped }()
 	}
 	for ctx.Err() == nil {
-		n, err := d.DispatchNext(ctx, db)
+		n, err := d.DispatchNext(ctx, pg.Open(db))
 		if err != nil && ctx.Err() == nil {
 			d.failure(ctx, "dispatch", err)
 		}
@@ -302,7 +262,7 @@ func (d Dispatcher) Run(ctx context.Context, db *pgxpool.Pool) error {
 	return nil
 }
 
-func (d Dispatcher) maintain(ctx context.Context, db *pgxpool.Pool, s DispatcherStatus) {
+func (d Dispatcher) maintain(ctx context.Context, db *pgxpool.Pool, s jobrun.DispatcherStatus) {
 	for ctx.Err() == nil {
 		d.sweep(ctx, db, s)
 		select {
@@ -315,7 +275,7 @@ func (d Dispatcher) maintain(ctx context.Context, db *pgxpool.Pool, s Dispatcher
 
 // The maintenance goroutine is outside the supervisor's panic boundary.
 // Keep running subsequent cycles even if a database callback panics.
-func (d Dispatcher) sweep(ctx context.Context, db *pgxpool.Pool, s DispatcherStatus) {
+func (d Dispatcher) sweep(ctx context.Context, db *pgxpool.Pool, s jobrun.DispatcherStatus) {
 	defer func() {
 		if v := recover(); v != nil {
 			assert.Rethrow(v)
@@ -323,7 +283,7 @@ func (d Dispatcher) sweep(ctx context.Context, db *pgxpool.Pool, s DispatcherSta
 		}
 	}()
 	if s.ConcurrencyMaintenance {
-		if _, err := SweepBlocked(ctx, db, s.BatchSize); err != nil && ctx.Err() == nil {
+		if _, err := d.SweepBlocked(ctx, pg.Open(db)); err != nil && ctx.Err() == nil {
 			d.failure(ctx, "sweep_blocked", err)
 		}
 	}
@@ -347,11 +307,14 @@ func (d Dispatcher) failure(ctx context.Context, operation string, err error) {
 // Stats returns one statement snapshot. Latency measures the age of the
 // oldest ready job since it became eligible, including time spent paused.
 // Ages beyond time.Duration, including -infinity, saturate at its maximum.
-func (q Admin) Stats(ctx context.Context, db queryRow) (Stats, error) {
-	var s Stats
+func (q Queue[T]) Stats(ctx context.Context, db record.DB) (jobrun.Stats, error) {
+	if db == nil || db.Dialect() != arel.PostgreSQL {
+		return jobrun.Stats{}, record.ErrDialectMismatch
+	}
+	var s jobrun.Stats
 	var now time.Time
 	var oldest pgtype.Timestamptz
-	err := db.QueryRow(ctx, `SELECT EXISTS (SELECT FROM grail_jobs.pauses WHERE queue=$1),
+	err := record.ScanRow(ctx, db, `SELECT EXISTS (SELECT FROM grail_jobs.pauses WHERE queue=$1),
  count(*) FILTER (WHERE waiting AND due),
  count(*) FILTER (WHERE waiting AND NOT due),
  count(*) FILTER (WHERE blocked),
@@ -362,9 +325,9 @@ func (q Admin) Stats(ctx context.Context, db queryRow) (Stats, error) {
  FROM (SELECT failed_at IS NULL AND claim_token IS NULL AND NOT blocked AS waiting, blocked,
  claim_token IS NOT NULL AS claimed, failed_at IS NOT NULL AS failed,
  available_at, available_at<=statement_timestamp() AND (concurrency_key IS NULL OR slot IS NOT NULL) AS due
- FROM grail_jobs.pending WHERE queue=$1) AS jobs`, string(q)).Scan(&s.Paused, &s.Ready, &s.Scheduled, &s.Blocked, &s.Claimed, &s.Expired, &s.Failed, &now, &oldest)
+ FROM grail_jobs.pending WHERE queue=$1) AS jobs`, []any{string(q)}, &s.Paused, &s.Ready, &s.Scheduled, &s.Blocked, &s.Claimed, &s.Expired, &s.Failed, &now, &oldest)
 	if err != nil {
-		return Stats{}, err
+		return jobrun.Stats{}, err
 	}
 	if oldest.Valid {
 		if oldest.InfinityModifier == pgtype.NegativeInfinity {

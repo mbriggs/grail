@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -20,8 +21,8 @@ func TestIdleClaimsLeaveWriterFree(t *testing.T) {
 	mustOK(t, err)
 	const labels Queue[int] = "labels"
 	const mail Queue[int] = "mail"
-	mustOK(t, Queue[int]("unrelated").Submit(ctx, db, 1))
-	mustOK(t, mail.Submit(ctx, db, 2))
+	mustOK(t, Queue[int]("unrelated").Submit(ctx, sqlite.Wrap(db), 1))
+	mustOK(t, mail.Submit(ctx, sqlite.Wrap(db), 2))
 	mustOK(t, mail.Pause(ctx, db))
 	var delivered []int
 	handle := func(_ context.Context, _ int64, value int) error {
@@ -74,14 +75,14 @@ func TestSelectedClaims(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	check(unknown.SubmitWith(ctx, db, "leave", Options{Priority: -200}))
-	check(c.SubmitWith(ctx, db, "wildcard", Options{Priority: -100}))
+	check(unknown.SubmitWith(ctx, sqlite.Wrap(db), "leave", job.Options{Priority: -200}))
+	check(c.SubmitWith(ctx, sqlite.Wrap(db), "wildcard", job.Options{Priority: -100}))
 	check(c.Pause(ctx, db))
-	check(b.Submit(ctx, db, "tie"))
-	check(a.Submit(ctx, db, 1))
-	check(b.SubmitWith(ctx, db, "urgent", Options{Priority: -10}))
-	check(a.SubmitWith(ctx, db, 2, Options{Priority: 5}))
-	check(b.SubmitWith(ctx, db, "later", Options{Priority: -150, At: time.Now().Add(time.Hour)}))
+	check(b.Submit(ctx, sqlite.Wrap(db), "tie"))
+	check(a.Submit(ctx, sqlite.Wrap(db), 1))
+	check(b.SubmitWith(ctx, sqlite.Wrap(db), "urgent", job.Options{Priority: -10}))
+	check(a.SubmitWith(ctx, sqlite.Wrap(db), 2, job.Options{Priority: 5}))
+	check(b.SubmitWith(ctx, sqlite.Wrap(db), "later", job.Options{Priority: -150, At: time.Now().Add(time.Hour)}))
 	_, err := db.ExecContext(ctx, "CREATE TABLE printed(value INTEGER)")
 	check(err)
 	var got any
@@ -117,7 +118,7 @@ func TestSelectedClaims(t *testing.T) {
 	}
 	run(all, "urgent", nil)
 	run(all, "tie", nil)
-	check(b.SubmitWith(ctx, db, "last", Options{Priority: -10}))
+	check(b.SubmitWith(ctx, sqlite.Wrap(db), "last", job.Options{Priority: -10}))
 	check(c.Resume(ctx, other))
 	run(ordered, 1, nil)
 	run(prefix, 2, offline)
@@ -168,7 +169,7 @@ func TestQueueRegistration(t *testing.T) {
 	t.Run("producer", func(t *testing.T) {
 		const notices Queue[job.BatchResult] = "notices"
 		missing := notices.WithEnqueueHook(nil)
-		if submitErr := missing.Submit(ctx, db, job.BatchResult{}); submitErr == nil {
+		if submitErr := missing.Submit(ctx, sqlite.Wrap(db), job.BatchResult{}); submitErr == nil {
 			t.Fatal("explicit nil hook submitted a job")
 		}
 		if scheduleErr := (Scheduler{Producers: []ScheduledProducer{missing.Scheduled()}}).Check(); scheduleErr == nil {
@@ -181,7 +182,7 @@ func TestQueueRegistration(t *testing.T) {
 		// A producer with only a queue deliberately passes the payload through.
 		producer := Producer[job.BatchResult]{Queue: notices}
 		mustOK(t, (Scheduler{Producers: []ScheduledProducer{producer.Scheduled()}}).Check())
-		id, startErr := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: notices, RequireProducer: true}}, nil)
+		id, startErr := StartBatch(ctx, sqlite.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: notices, RequireProducer: true}}, nil)
 		mustOK(t, startErr)
 		if poll, dbErr := BatchCallbacks(nil, ForCallbacks(producer)); poll != nil || dbErr == nil {
 			t.Fatal("missing database", dbErr)
@@ -232,7 +233,7 @@ func TestQueueRegistration(t *testing.T) {
 	abort := errors.New("cancel")
 	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		// Enqueue must require a transaction even though Submit accepts a pool.
-		var enqueue func(context.Context, *sqlite.Tx, int) error = inventory.Enqueue
+		var enqueue func(context.Context, record.Tx, int) error = inventory.Enqueue
 		if enqueueErr := enqueue(ctx, tx, 8); enqueueErr != nil {
 			return enqueueErr
 		}
@@ -247,12 +248,12 @@ func TestQueueRegistration(t *testing.T) {
 	if worked, err := reserve(ctx); worked || err != nil {
 		t.Fatal("job escaped rollback", worked, err)
 	}
-	mustOK(t, inventory.SubmitWith(ctx, db, 8, Options{At: time.Now().Add(time.Hour)}))
+	mustOK(t, inventory.SubmitWith(ctx, sqlite.Wrap(db), 8, job.Options{At: time.Now().Add(time.Hour)}))
 	if worked, err := reserve(ctx); worked || err != nil {
 		t.Fatal("scheduled job ran early", worked, err)
 	}
-	mustOK(t, inventory.Submit(ctx, db, 7))
-	mustOK(t, inventory.SubmitWith(ctx, db, 5, Options{Priority: -1}))
+	mustOK(t, inventory.Submit(ctx, sqlite.Wrap(db), 7))
+	mustOK(t, inventory.SubmitWith(ctx, sqlite.Wrap(db), 5, job.Options{Priority: -1}))
 	for _, poll := range []job.Poll{reserve, notifyPoll} {
 		if worked, err := poll(ctx); !worked || err != nil {
 			t.Fatal("missing work", worked, err)

@@ -27,7 +27,7 @@ func buildLinux(r runner) error {
 	return r.parallel(1, []task{{"linux-setup", prepareLinux}})
 }
 
-const durablePackages = "./internal/testdb ./record ./schema ./job ./cache ./cable ./actioncable ./migrate ./mailer ./mailbox ./examples/campfire/chat ./examples/store/..."
+const durablePackages = "./internal/testdb ./record ./record/pg ./schema ./job ./cache ./cable ./actioncable ./migrate ./mailer ./mailbox ./examples/campfire/chat ./examples/store/..."
 
 // Compile the race binaries once before containers compete to fill
 // the same build cache. This does not run any tests or warm the release
@@ -285,14 +285,14 @@ default_pool_size = 2
 }
 
 func durableTests(r runner) error {
-	if err := r.events([]string{"-require", prefix + "record.TestTransactionPool"}, "-race", "-tags=pooltest", "-run=^TestTransactionPool$", "-count=1", "./record"); err != nil {
+	if err := r.events([]string{"-require", prefix + "record/pg.TestTransactionPool"}, "-race", "-tags=pooltest", "-run=^TestTransactionPool$", "-count=1", "./record/pg"); err != nil {
 		return err
 	}
 	if err := writeKey(r.tmp); err != nil {
 		return err
 	}
 	binary := filepath.Join(r.tmp, "stores")
-	if err := r.run("go", "test", "-race", "-c", "-o", binary, "./tools/testdata/upgrade/postgres_test.go", "./tools/testdata/upgrade/pool_test.go"); err != nil {
+	if err := r.run("go", "test", "-race", "-c", "-o", binary, "./tools/testdata/upgrade/postgres_test.go", "./tools/testdata/upgrade/pool_test.go", "./tools/testdata/upgrade/current_test.go"); err != nil {
 		return err
 	}
 	cmd := r.with("PHASE=pool", "UPGRADE_CHAIN=0").command("go", "tool", "test2json", "-p", "stores", binary, "-test.v=test2json", "-test.timeout=2m")

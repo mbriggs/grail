@@ -11,6 +11,8 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -29,17 +31,17 @@ func TestBulkPages(t *testing.T) {
 	for i := range values {
 		values[i] = i
 	}
-	id, err := StartBatch(ctx, db, BatchOptions{}, func(tx *sqlite.Tx, id job.BatchID) error {
+	id, err := StartBatch(ctx, sqlite.Wrap(db), BatchOptions{}, func(tx record.Tx, id job.BatchID) error {
 		if enqueueAllErr := q.EnqueueAll(ctx, tx, nil); enqueueAllErr != nil {
 			return enqueueAllErr
 		}
-		return q.EnqueueAllWith(ctx, tx, values, Options{Batch: id, Priority: -3})
+		return q.EnqueueAllWith(ctx, tx, values, job.Options{Batch: id, Priority: -3})
 	})
 	mustOK(t, err)
 	if len(events) != 1 || events[0].Kind != job.EnqueueAll || events[0].Count != len(values) || !events[0].InTransaction || events[0].BatchID != id || events[0].Priority != -3 || events[0].Err != nil {
 		t.Fatal(events)
 	}
-	status, err := BatchStatus(ctx, other, id)
+	status, err := jobadmin.SQLiteBatch(ctx, other, id)
 	mustOK(t, err)
 	if status.Pending != 257 || status.Total != 257 {
 		t.Fatal(status)
@@ -57,23 +59,23 @@ func TestBulkRollback(t *testing.T) {
 	const q Queue[any] = "labels"
 	_, err := db.ExecContext(ctx, `CREATE TRIGGER stop_label BEFORE INSERT ON grail_jobs_pending WHEN cast(new.payload as text)='999' BEGIN SELECT raise(ABORT,'printer offline'); END`)
 	mustOK(t, err)
-	finished, err := StartBatch(ctx, db, BatchOptions{}, func(*sqlite.Tx, job.BatchID) error { return nil })
+	finished, err := StartBatch(ctx, sqlite.Wrap(db), BatchOptions{}, func(record.Tx, job.BatchID) error { return nil })
 	mustOK(t, err)
-	id, err := StartBatch(ctx, db, BatchOptions{}, func(tx *sqlite.Tx, id job.BatchID) error {
+	id, err := StartBatch(ctx, sqlite.Wrap(db), BatchOptions{}, func(tx record.Tx, id job.BatchID) error {
 		if enqueueErr := q.Enqueue(ctx, tx, 1); enqueueErr != nil {
 			return enqueueErr
 		}
-		entries := make([]Entry[any], 257)
+		entries := make([]job.Entry[any], 257)
 		for i := range entries {
-			entries[i] = Entry[any]{Value: i, Options: Options{Batch: id, Concurrency: job.Concurrency{Key: "printer"}}}
+			entries[i] = job.Entry[any]{Value: i, Options: job.Options{Batch: id, Concurrency: job.Concurrency{Key: "printer"}}}
 		}
 		for _, tc := range []struct {
 			want error
-			last Entry[any]
+			last job.Entry[any]
 		}{
-			{last: Entry[any]{Value: make(chan int)}, want: job.ErrSerialization},
-			{last: Entry[any]{Value: 999}, want: nil},
-			{last: Entry[any]{Value: 2, Options: Options{Batch: finished}}, want: job.ErrBatchFinished},
+			{last: job.Entry[any]{Value: make(chan int)}, want: job.ErrSerialization},
+			{last: job.Entry[any]{Value: 999}, want: nil},
+			{last: job.Entry[any]{Value: 2, Options: job.Options{Batch: finished}}, want: job.ErrBatchFinished},
 		} {
 			entries[len(entries)-1] = tc.last
 			enqueueBatchErr := q.EnqueueBatch(ctx, tx, entries)
@@ -84,8 +86,8 @@ func TestBulkRollback(t *testing.T) {
 		return q.EnqueueAll(ctx, tx, []any{2, 3})
 	})
 	mustOK(t, err)
-	checkCounts(t, other, q, job.Stats{Ready: 3})
-	b, err := BatchStatus(ctx, other, id)
+	checkCounts(t, other, q, jobadmin.Stats{Ready: 3})
+	b, err := jobadmin.SQLiteBatch(ctx, other, id)
 	mustOK(t, err)
 	if b.Total != 0 || b.FinishedAt == nil {
 		t.Fatal(b)
@@ -106,14 +108,14 @@ func TestBulkAdmission(t *testing.T) {
 	ctx := t.Context()
 	const q Queue[int] = "labels"
 	var due time.Time
-	id, err := StartBatch(ctx, db, BatchOptions{}, func(tx *sqlite.Tx, id job.BatchID) error {
+	id, err := StartBatch(ctx, sqlite.Wrap(db), BatchOptions{}, func(tx record.Tx, id job.BatchID) error {
 		entries := bulkLabels(id)
 		due = entries[3].Options.At
 		return q.EnqueueBatch(ctx, tx, entries)
 	})
 	mustOK(t, err)
-	checkCounts(t, other, q, job.Stats{Ready: 3, Blocked: 1, Scheduled: 1})
-	b, err := BatchStatus(ctx, other, id)
+	checkCounts(t, other, q, jobadmin.Stats{Ready: 3, Blocked: 1, Scheduled: 1})
+	b, err := jobadmin.SQLiteBatch(ctx, other, id)
 	mustOK(t, err)
 	if b.Total != 6 || b.Pending != 5 || b.Completed != 1 {
 		t.Fatal(b)

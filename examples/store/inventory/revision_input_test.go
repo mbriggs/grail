@@ -13,11 +13,13 @@ import (
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestRevisionInput(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+	records := pg.Open(db)
 	if _, err := db.Exec(ctx, "ALTER TABLE products ALTER COLUMN inventory_count SET DEFAULT abs(-7)"); err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +40,7 @@ func TestRevisionInput(t *testing.T) {
 			fields = append(fields, Products.InventoryCount.Set(draft.InventoryCount))
 		}
 		raw.Set("product[inventory_count]", "9")
-		saved, err := Products.Create(ctx, db, fields...)
+		saved, err := Products.Create(ctx, records, fields...)
 		want := int32(7)
 		if stock {
 			want = 0
@@ -50,12 +52,12 @@ func TestRevisionInput(t *testing.T) {
 		if err != nil || !Products.Changes(edited).Changed(Products.InventoryCount) || saved.InventoryCount != want {
 			t.Fatal(edited, err)
 		}
-		current, err := Products.Save(ctx, db, edited)
+		current, err := Products.Save(ctx, records, edited)
 		if err != nil || current.InventoryCount != 9 || current.LockVersion != 1 || Products.Changes(current).Any() {
 			t.Fatal(current, err)
 		}
 		for _, stale := range []Product{saved, edited} {
-			if _, err := Products.Save(ctx, db, stale); !errors.Is(err, record.ErrStale) {
+			if _, err := Products.Save(ctx, records, stale); !errors.Is(err, record.ErrStale) {
 				t.Fatalf("stale save: %v", err)
 			}
 		}

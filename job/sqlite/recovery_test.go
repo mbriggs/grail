@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -51,7 +52,7 @@ func TestParkedDiagnostics(t *testing.T) {
 	db, _ := openQueue(t)
 	ctx := t.Context()
 	const q Queue[int] = "print"
-	mustOK(t, q.Submit(ctx, db, 1))
+	mustOK(t, q.Submit(ctx, sqlite.Wrap(db), 1))
 	r := Runner[int]{Queue: q, Attempts: 1}
 	worked, err := r.Handle(func(context.Context, int64, int) error { panic("printer") }).mustPoll(t, db)(ctx)
 	if !worked || err == nil || !strings.Contains(err.Error(), "TestParkedDiagnostics") {

@@ -14,8 +14,11 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/pg"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestJobsUsage(t *testing.T) {
@@ -63,7 +66,7 @@ func TestJobsCLI(t *testing.T) {
 	if got := run("jobs:recurring"); strings.Contains(got, "sensitive") || !strings.Contains(got, `"Key":"daily"`) || !strings.Contains(got, `"LastRun":null`) {
 		t.Fatal(got)
 	}
-	if _, startBatchErr := job.StartBatch(ctx, db, job.BatchOptions{Description: "sensitive", Metadata: "sensitive", OnFinish: job.BatchCallback{Queue: "sensitive", RequireProducer: true}}, nil); startBatchErr != nil {
+	if _, startBatchErr := job.StartBatch(ctx, pg.Wrap(db), job.BatchOptions{Description: "sensitive", Metadata: "sensitive", OnFinish: job.BatchCallback{Queue: "sensitive", RequireProducer: true}}, nil); startBatchErr != nil {
 		t.Fatal(startBatchErr)
 	}
 	if got := run("jobs:batches"); strings.Contains(got, "sensitive") || !strings.Contains(got, `"ID":1`) || !strings.Contains(got, `"AwaitingProducer":true`) {
@@ -110,7 +113,7 @@ func TestJobsCLI(t *testing.T) {
 	if got := run("jobs:discard", "example", row.ID, "failure-2"); got != "1" {
 		t.Fatal(got)
 	}
-	stats, err := job.Admin("example").Stats(ctx, db)
+	stats, err := job.Queue[any]("example").Stats(ctx, pg.Wrap(db))
 	if err != nil || stats.Paused || stats.Failed != 98 || stats.Ready != 2 {
 		t.Fatal(stats, err)
 	}
@@ -141,7 +144,7 @@ func TestJobDispatchCLI(t *testing.T) {
 			t.Fatal(tc, buf.String(), jobsErr)
 		}
 	}
-	stats, err := job.Admin("digest").Stats(ctx, db)
+	stats, err := job.Queue[any]("digest").Stats(ctx, pg.Wrap(db))
 	if err != nil || stats.Ready != 1 || stats.Blocked != 3 || stats.Scheduled != 0 {
 		t.Fatal(stats, err)
 	}
@@ -182,7 +185,7 @@ func TestJobsStatusLatency(t *testing.T) {
 	}
 	var status struct {
 		HumanLatency string
-		job.Stats
+		jobadmin.Stats
 	}
 	if err := json.Unmarshal(buf.Bytes(), &status); err != nil {
 		t.Fatal(err)
@@ -268,7 +271,7 @@ func TestSQLiteJobRecovery(t *testing.T) {
 	if got := run("jobs:processes"); got != "[]" {
 		t.Fatal(got)
 	}
-	if _, startBatchErr := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{Description: "sensitive"}, nil); startBatchErr != nil {
+	if _, startBatchErr := sqlitejob.StartBatch(ctx, sqlite.Wrap(db), sqlitejob.BatchOptions{Description: "sensitive"}, nil); startBatchErr != nil {
 		t.Fatal(startBatchErr)
 	}
 	if got := run("jobs:batches"); strings.Contains(got, "sensitive") || !strings.Contains(got, `"ID":1`) {
@@ -286,7 +289,7 @@ func TestSQLiteJobRecovery(t *testing.T) {
 	if got := run("jobs:recurring"); got != "[]" {
 		t.Fatal(got)
 	}
-	task, err := sqlitejob.Recurring("daily", "@daily", sqlitejob.Queue[string]("labels"), "sensitive", sqlitejob.Options{Priority: -3})
+	task, err := sqlitejob.Recurring("daily", "@daily", sqlitejob.Queue[string]("labels"), "sensitive", job.Options{Priority: -3})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +380,7 @@ func TestSQLiteJobRecovery(t *testing.T) {
 		}
 	}
 	for range 3 {
-		if err := sqlitejob.Queue[int]("labels").SubmitWith(ctx, db, 1, sqlitejob.Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer"}}); err != nil {
+		if err := sqlitejob.Queue[int]("labels").SubmitWith(ctx, sqlite.Wrap(db), 1, job.Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer"}}); err != nil {
 			t.Fatal(err)
 		}
 	}

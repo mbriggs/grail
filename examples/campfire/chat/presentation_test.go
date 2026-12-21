@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/internal/rendercache"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestPresentationReuse(t *testing.T) {
@@ -19,7 +20,7 @@ func TestPresentationReuse(t *testing.T) {
 	const text = "A reusable <strong>safe</strong> body https://example.org"
 	read := func(source string) Body {
 		t.Helper()
-		rows, err := messageBodies(ctx, db, 1, []string{source}, "")
+		rows, err := messageBodies(ctx, sqlite.Wrap(db), 1, []string{source}, "")
 		if err != nil {
 			t.Fatal(err)
 		}

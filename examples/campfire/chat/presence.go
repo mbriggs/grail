@@ -8,6 +8,7 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -59,36 +60,37 @@ func (v Visit) Present(ctx context.Context, db *sql.DB) error {
 // Refresh extends presence without acknowledging unread messages. An absent
 // tab must explicitly return before it can renew.
 func (v Visit) Refresh(ctx context.Context, db *sql.DB) error {
-	return v.renew(ctx, db, false)
+	return v.renew(ctx, sqlite.Wrap(db), false)
 }
 
-func (v Visit) renew(ctx context.Context, db sqlite.DB, present bool) error {
+func (v Visit) renew(ctx context.Context, db record.DB, present bool) error {
 	now := time.Now()
 	_, err := renewVisit(ctx, db, now.Add(presenceLifetime).UnixMicro(), v.ID, v.UserID, v.RoomID, present, now.Unix())
 	return err
 }
 
 func (v Visit) Absent(ctx context.Context, db *sql.DB) error {
-	_, err := Visits.Where(Visits.ID.Eq(v.ID)).UpdateAll(ctx, db, Visits.PresentUntil.Null())
+	_, err := Visits.Where(Visits.ID.Eq(v.ID)).UpdateAll(ctx, sqlite.Wrap(db), Visits.PresentUntil.Null())
 	return err
 }
 
 func (v Visit) Leave(ctx context.Context, db *sql.DB) error {
-	_, err := Visits.Where(Visits.ID.Eq(v.ID)).DeleteAll(ctx, db)
+	_, err := Visits.Where(Visits.ID.Eq(v.ID)).DeleteAll(ctx, sqlite.Wrap(db))
 	return err
 }
 
 // TrimVisits reclaims subscriptions that missed Leave. A missed heartbeat
 // alone is reversible, even when the tab is explicitly absent.
 func TrimVisits(ctx context.Context, db *sql.DB, limit int) (int64, error) {
+	records := sqlite.Wrap(db)
 	deadline := Visits.RetireAt
 	expired := Visits.Where(deadline.Lte(time.Now().Unix()))
 	// Leave SQLite's writer available when the sweep is idle.
-	if due, err := expired.Exists(ctx, db); err != nil || !due {
+	if due, err := expired.Exists(ctx, records); err != nil || !due {
 		return 0, err
 	}
 	page := expired.Order(deadline.Asc()).Limit(limit)
-	return Visits.Where(Visits.ID.InQuery(Visits.ID.SelectFrom(page))).DeleteAll(ctx, db)
+	return Visits.Where(Visits.ID.InQuery(Visits.ID.SelectFrom(page))).DeleteAll(ctx, records)
 }
 
 // Shared rooms preserve the first unread timestamp. Direct conversations

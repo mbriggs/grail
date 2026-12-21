@@ -22,7 +22,7 @@ func (*InvitedController) Filters() web.Filters[*InvitedController] {
 func (c *InvitedController) requireGuest(ctx context.Context) (web.Response, error) {
 	_, err := accounts.CurrentViewer(ctx, c.DB, controllers.SessionCookie.Token(c.Request))
 	if err == nil {
-		return web.RedirectTo("/", 302), nil
+		return c.Redirect("/", 302), nil
 	}
 	if errors.Is(err, accounts.ErrUnauthorized) {
 		return nil, nil

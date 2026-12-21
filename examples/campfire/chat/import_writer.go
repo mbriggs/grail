@@ -51,7 +51,7 @@ type importedFile struct {
 // another worker can finish while this one is fetching attachments.
 func (h history) write(ctx context.Context, room int64, m imports.Message) error {
 	seen := ImportOrigins.Where(ImportOrigins.KeyColumn.Eq(m.Key))
-	if exists, err := seen.Exists(ctx, h.db); err != nil || exists {
+	if exists, err := seen.Exists(ctx, sqlite.Wrap(h.db)); err != nil || exists {
 		return err
 	}
 	var files []importedFile

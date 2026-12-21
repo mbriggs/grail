@@ -32,24 +32,24 @@ import (
 	"example.com/shop/domain"
 	"example.com/shop/domain/product"
 	"example.com/shop/internal/testapp"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
-func importProduct(ctx context.Context, db sqlite.DB, in product.Input, count func()) error {
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+func importProduct(ctx context.Context, db record.DB, in product.Input, count func()) error {
+	return db.Transaction(ctx, func(tx record.Tx) error {
 		if _, err := in.Save(ctx, tx, 0); err != nil {
 			return err
 		}
-		return sqlite.AfterCommit(tx, count)
+		return tx.AfterCommit(count)
 	})
 }
 
 func TestImport(t *testing.T) {
-	db := testapp.Database(t)
+	db := testapp.Records(t)
 	ctx := t.Context()
 	imported := 0
 	batch := func(names ...string) error {
-		return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+		return db.Transaction(ctx, func(tx record.Tx) error {
 			for _, name := range names {
 				in := product.Input{Name: name, InventoryCount: 1}
 				if err := importProduct(ctx, tx, in, func() { imported++ }); err != nil {
@@ -81,33 +81,18 @@ func TestImport(t *testing.T) {
 go test -count=1 -v ./domain -run '^TestImport$'
 ```
 
-Follow the two calls to `TransactionFunc`. The outer call receives the pool and starts a transaction. The inner call receives `tx` and creates a savepoint. Releasing a savepoint passes its callbacks to the enclosing transaction.
+Follow the two calls to `db.Transaction`. The outer call uses the pool and starts a transaction. The inner call receives `tx` and creates a savepoint. Releasing a savepoint passes its callbacks to the enclosing transaction.
 
 1. In the first batch, the cup’s savepoint succeeds. The blank name returns an error. The outer transaction rolls back the cup and discards its callback.
 2. In the second batch, both savepoints succeed. The counter still reads zero inside the transaction. Both callbacks run after the commit, before `batch` returns.
 
-Try replacing `return sqlite.AfterCommit(tx, count)` with a call to `count()` followed by `return nil`. Run the test. The cup disappears from the database on rollback, but the counter reads one. Restore `AfterCommit` before continuing.
+Try replacing `return tx.AfterCommit(count)` with a call to `count()` followed by `return nil`. Run the test. The cup disappears from the database on rollback, but the counter reads one. Restore `AfterCommit` before continuing.
 
 This small batch demonstrates per-row validation. For a large import, validate the input in chunks and consider a bulk insert with one callback for the batch.
 
 ## Try PostgreSQL {#postgresql}
 
-In the [PostgreSQL shop](/guides/migrations#postgresql), copy the test and replace the imports with these.
-
-```go
-import (
-	"context"
-	"testing"
-
-	"example.com/shop/domain"
-	"example.com/shop/domain/product"
-	"example.com/shop/internal/testapp"
-	"github.com/jackc/pgx/v5"
-	"github.com/mbriggs/grail/record"
-)
-```
-
-Change both `*sqlite.Tx` arguments to `pgx.Tx`. Change each remaining `sqlite.` prefix to `record.`. Keep `testapp.Database(t)` and run the same test command with [a role that can create databases](/guides/records#postgresql).
+In the [PostgreSQL shop](/guides/migrations#postgresql), copy the test unchanged and run the same command with [a role that can create databases](/guides/records#postgresql). The test helper wraps the PostgreSQL pool with `pg.Open`. Both versions pass a `record.Tx` to each callback.
 
 ## Handle an uncertain outcome {#rollback}
 
@@ -119,6 +104,6 @@ Open the same edit page twice. Save a new count in the first tab. In the second,
 
 When generating a scaffold for shared editing, include `lock_version:integer` alongside the editable fields. [Try the same two-tab edit on a parcel](/guides/migrations#stale). The generated form carries the version the seller saw. If the row has changed, the shop returns 409, shows the unsaved values and links to the latest version. Let the seller decide which changes to keep. Retrying automatically with the new version can overwrite a colleague’s work.
 
-Both adapters return the same [`core.ErrStale`](https://pkg.go.dev/github.com/mbriggs/grail/record/core#ErrStale) when a version check fails. You can handle that conflict in a shared form without importing either database driver.
+Both adapters return the same [`record.ErrStale`](https://pkg.go.dev/github.com/mbriggs/grail/record#ErrStale) when a version check fails. You can handle that conflict in a shared form without importing either database driver.
 
 For existing forms, adding the column alone leaves the browser unaware of the revision. Carry it from the original read to the write and check it before assigning fields. [Stockroom's product edit](https://github.com/mbriggs/grail/blob/main/examples/store/inventory/product.go) shows the domain check.

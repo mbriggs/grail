@@ -41,18 +41,18 @@ func RequestReset(ctx context.Context, db *sql.DB, email string) error {
 	if !ok {
 		return nil
 	}
-	user, err := activePeople().Where(Users.EmailAddress.Eq(address)).First(ctx, db)
+	user, err := activePeople().Where(Users.EmailAddress.Eq(address)).First(ctx, sqlite.Wrap(db))
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return nil
 	}
 	if err != nil {
 		return err
 	}
-	return resets.Submit(ctx, db, resetDelivery{resetRequest: resetFor(*user), MessageID: rand.Text()})
+	return resets.Submit(ctx, sqlite.Wrap(db), resetDelivery{resetRequest: resetFor(*user), MessageID: rand.Text()})
 }
 
 func (req resetRequest) owner(ctx context.Context, db *sql.DB) (User, error) {
-	user, err := activePeople().Where(Users.ID.Eq(req.UserID)).First(ctx, db)
+	user, err := activePeople().Where(Users.ID.Eq(req.UserID)).First(ctx, sqlite.Wrap(db))
 	if report.IsOnly(err, sql.ErrNoRows) || err == nil && (user.Email() == "" || req != resetFor(*user)) {
 		return User{}, signed.ErrInvalid
 	}
@@ -105,7 +105,7 @@ func AdminResetPassword(ctx context.Context, db *sql.DB, email, password string)
 	if !ok {
 		return ErrUnauthorized
 	}
-	user, err := activePeople().Where(Users.EmailAddress.Eq(address)).First(ctx, db)
+	user, err := activePeople().Where(Users.EmailAddress.Eq(address)).First(ctx, sqlite.Wrap(db))
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return errors.New("active user not found")
 	}

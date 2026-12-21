@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Put the earliest admission last in the heap. While a worker owns that
@@ -37,7 +38,7 @@ func checkClearContention(t *testing.T, db *pgxpool.Pool, size int, outcome stri
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	q := Queue[int](t.Name())
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2, 3, 4}) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), []int{1, 2, 3, 4}) }))
 	_, err := db.Exec(ctx, "CLUSTER grail_jobs.pending USING reverse_heap")
 	check(t, err)
 	worker, err := db.Begin(ctx)
@@ -69,9 +70,9 @@ func checkClearContention(t *testing.T, db *pgxpool.Pool, size int, outcome stri
 			}
 			var err error
 			if size == 0 {
-				deleted, err = q.Admin().ClearReady(ctx, tx)
+				deleted, err = q.clearReady(ctx, tx)
 			} else {
-				deleted, err = q.Admin().ClearReadyInBatches(ctx, tx, size)
+				deleted, err = q.ClearReadyInBatches(ctx, pg.Wrap(tx), size)
 			}
 			return err
 		})

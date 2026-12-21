@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -52,7 +53,7 @@ func (s Stock) log(db cable.SQLite) stockLog {
 }
 
 func (s Stock) Feed(db *sql.DB) *cable.Listener {
-	return (cable.Stream{Source: s.log(cable.SQLite{DB: db})}).Shared()
+	return (cable.Stream{Source: s.log(cable.SQLite{DB: sqlite.Wrap(db)})}).Shared()
 }
 
 // StockFeed serves all live displays in this process.
@@ -88,7 +89,7 @@ func (s Stock) Adjust(ctx context.Context, db sqlite.DB, id, delta int64) (inven
 	}
 	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (inventory.Product, error) {
 		p := inventory.Products
-		updated, err := inventory.Products.UpdateCounters(ctx, tx, id, sqlite.Add(p.InventoryCount, delta), sqlite.Touch(p.UpdatedAt))
+		updated, err := inventory.Products.UpdateCounters(ctx, tx, id, record.Add(p.InventoryCount, delta), record.Touch(p.UpdatedAt))
 		if err != nil {
 			return inventory.Product{}, err
 		}
@@ -106,7 +107,7 @@ func (s Stock) publish(ctx context.Context, tx *sqlite.Tx, updated inventory.Pro
 		return inventory.Product{}, err
 	}
 	if s.LabelAt != nil {
-		if enqueueAtErr := Labels.EnqueueAt(ctx, tx, change, *s.LabelAt); enqueueAtErr != nil {
+		if enqueueAtErr := Labels.EnqueueWith(ctx, tx, change, job.Options{At: *s.LabelAt}); enqueueAtErr != nil {
 			return inventory.Product{}, enqueueAtErr
 		}
 	}
@@ -118,12 +119,12 @@ func (s Stock) publish(ctx context.Context, tx *sqlite.Tx, updated inventory.Pro
 
 // ReprintLabels snapshots the selected products in staff selection order.
 // Duplicate IDs print once. A missing product rejects the whole run.
-func ReprintLabels(ctx context.Context, tx *sqlite.Tx, ids []int64, opts sqlitejob.Options) error {
-	keys := make([]sqlite.Key[inventory.Product], len(ids))
+func ReprintLabels(ctx context.Context, tx record.Tx, ids []int64, opts job.Options) error {
+	keys := make([]record.Key[inventory.Product], len(ids))
 	for i, id := range ids {
 		keys[i] = inventory.Products.Key(id)
 	}
-	products, err := sqlite.RelationOf(inventory.Products).FindMany(ctx, tx, keys...)
+	products, err := record.RelationOf(inventory.Products).FindMany(ctx, tx, keys...)
 	if err != nil {
 		return err
 	}
@@ -146,8 +147,8 @@ func ShelfLabels() sqlitejob.ScheduledProducer {
 	return Labels.WithEnqueueHook(shelfLabel(false)).Scheduled()
 }
 
-func shelfLabel(checkRevision bool) sqlitejob.Hook[sqlitejob.Entry[StockChange]] {
-	return func(ctx context.Context, tx *sqlite.Tx, e *sqlitejob.Entry[StockChange], next job.Next) error {
+func shelfLabel(checkRevision bool) sqlitejob.Hook[job.Entry[StockChange]] {
+	return func(ctx context.Context, tx *sqlite.Tx, e *job.Entry[StockChange], next job.Next) error {
 		p, err := inventory.Products.Find(ctx, tx, e.Value.ProductID)
 		if err != nil {
 			return err
@@ -166,7 +167,7 @@ const LabelReports sqlitejob.Queue[job.BatchResult] = "inventory.label_reports"
 // LabelReportProducer skips empty runs and puts printer failures ahead of
 // routine confirmations.
 func LabelReportProducer() sqlitejob.CallbackProducer {
-	producer := LabelReports.WithEnqueueHook(func(ctx context.Context, _ *sqlite.Tx, e *sqlitejob.Entry[job.BatchResult], next job.Next) error {
+	producer := LabelReports.WithEnqueueHook(func(ctx context.Context, _ *sqlite.Tx, e *job.Entry[job.BatchResult], next job.Next) error {
 		if e.Value.Total == 0 {
 			return nil
 		}
@@ -197,7 +198,7 @@ const Sheets sqlitejob.Queue[SheetOrder] = "inventory.sheets"
 
 // SheetPrinter resolves all products in one read before external printing.
 // Discard the whole order if a selected product has been removed.
-func SheetPrinter(shop sqlite.DB) sqlitejob.Runner[SheetOrder] {
+func SheetPrinter(shop record.DB) sqlitejob.Runner[SheetOrder] {
 	return sqlitejob.Runner[SheetOrder]{
 		Queue: Sheets,
 		Resolve: func(ctx context.Context, tx *sqlite.Tx, order *SheetOrder) error {

@@ -55,8 +55,6 @@ func (s ExecSupervisor) runExec(ctx context.Context, db processStore, children [
 		return err
 	}
 	group := rand.Text()
-	life := s.Lifecycle.start(ctx, ProcessInfo{Kind: "supervisor", Concurrency: len(children)}, s.OnError)
-	defer life.exit(ctx)
 	var wg sync.WaitGroup
 	for _, p := range children {
 		if ctx.Err() != nil {
@@ -65,7 +63,6 @@ func (s ExecSupervisor) runExec(ctx context.Context, db processStore, children [
 		wg.Go(func() { s.watch(ctx, quit.Done(), db, path, group, p) })
 	}
 	s.maintain(ctx, db)
-	life.stop(ctx)
 	wg.Wait()
 	return nil
 }
@@ -111,7 +108,7 @@ func (s ExecSupervisor) child(ctx context.Context, db processStore, p Process, g
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	// Wait for permission to start polling. If shutdown begins during a
-	// service hook, EOF cancels the child without admitting any work.
+	// service startup, EOF cancels the child without admitting any work.
 	accepted := make(chan struct{})
 	go func() {
 		defer cancel()
@@ -263,7 +260,7 @@ func (s ExecSupervisor) monitorChild(ctx context.Context, quit <-chan struct{}, 
 				observer(ctx).emit(ctx, Event{Kind: ChildReady, ChildPID: pid, ProcessName: name})
 			}
 		case <-boot.C:
-			return pid, killAndWait(ErrBootTimeout)
+			return pid, killAndWait(errBootTimeout)
 		case <-ctx.Done():
 			if err := writer.Close(); err != nil {
 				return pid, killAndWait(err)
@@ -274,7 +271,7 @@ func (s ExecSupervisor) monitorChild(ctx context.Context, quit <-chan struct{}, 
 			case <-quit:
 				return pid, killAndWait(nil)
 			case <-time.After(s.ShutdownTimeout):
-				return pid, killAndWait(ErrShutdownTimeout)
+				return pid, killAndWait(errShutdownTimeout)
 			}
 		}
 	}

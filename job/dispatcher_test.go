@@ -15,6 +15,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -40,7 +42,7 @@ func TestDispatcherGlobalOrder(t *testing.T) {
 			if i%2 == 1 {
 				q = "a"
 			}
-			if err := q.EnqueueWith(ctx, tx, i, Options{At: at, Priority: priority, Concurrency: Concurrency{Key: fmt.Sprint(i)}}); err != nil {
+			if err := q.EnqueueWith(ctx, pg.WrapTx(tx), i, Options{At: at, Priority: priority, Concurrency: Concurrency{Key: fmt.Sprint(i)}}); err != nil {
 				return err
 			}
 		}
@@ -57,18 +59,18 @@ func TestDispatcherGlobalOrder(t *testing.T) {
 		check(t, conn.QueryRow(ctx, "SELECT array_agg(payload::int ORDER BY id) FROM grail_jobs.pending WHERE slot IS NOT NULL").Scan(&got))
 		return got
 	}
-	n, err := d.DispatchNext(ctx, tx)
+	n, err := d.DispatchNext(ctx, pg.Wrap(tx))
 	if err != nil || n != 2 || !slices.Equal(ready(tx), []int{0, 2}) {
 		t.Fatal(n, err, ready(tx))
 	}
 	// A second dispatcher can admit later rows while the first page is locked.
-	n, err = d.DispatchNext(ctx, db)
+	n, err = d.DispatchNext(ctx, pg.Wrap(db))
 	if err != nil || n != 2 || !slices.Equal(ready(db), []int{1, 3}) {
 		t.Fatal(n, err, ready(db))
 	}
 	check(t, tx.Rollback(ctx))
 	for _, want := range []int{2, 1, 0} {
-		n, err = d.DispatchNext(ctx, db)
+		n, err = d.DispatchNext(ctx, pg.Wrap(db))
 		if err != nil || n != want {
 			t.Fatal(n, err)
 		}
@@ -89,7 +91,7 @@ func TestDispatcherServices(t *testing.T) {
 	for i := range batch {
 		batch[i] = Entry[int]{Value: i, Options: Options{At: time.Now().Add(time.Hour), Concurrency: Concurrency{Key: fmt.Sprint(i)}}}
 	}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueBatch(ctx, tx, batch) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueBatch(ctx, pg.WrapTx(tx), batch) }))
 	_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 	check(t, err)
 	d := Dispatcher{BatchSize: pageSize, Interval: time.Hour, DisableBatchMaintenance: true}
@@ -98,6 +100,12 @@ func TestDispatcherServices(t *testing.T) {
 	other.DisableConcurrencyMaintenance = true
 	var admitted, blocks, batches, starts, exits atomic.Int64
 	observed := WithObserver(ctx, func(service context.Context, e Event) {
+		if e.Kind == ProcessRegistered {
+			starts.Add(1)
+		}
+		if e.Kind == ProcessStopped {
+			exits.Add(1)
+		}
 		if e.Kind == DispatchScheduled {
 			if e.Err != nil || e.Count != pageSize || e.Affected != pageSize || e.ProcessID == 0 {
 				t.Error(e)
@@ -115,23 +123,12 @@ func TestDispatcherServices(t *testing.T) {
 			batches.Add(1)
 		}
 	})
-	hook := func(n *atomic.Int64) ProcessHook {
-		return func(_ context.Context, p ProcessInfo) error {
-			if p.Kind != "dispatcher" || p.ID == 0 || p.Concurrency != 1 || p.BatchSize != pageSize {
-				t.Error(p)
-			}
-			n.Add(1)
-			return nil
-		}
-	}
-	d.Lifecycle = Lifecycle{Start: []ProcessHook{hook(&starts)}, Exit: []ProcessHook{hook(&exits)}}
-	other.Lifecycle = d.Lifecycle
 	done := make(chan error, 1)
 	go func() { done <- (Supervisor{}).Run(observed, db, d.Process("one"), other.Process("two")) }()
-	rows := waitProcesses(t, db, func(rows []ProcessStatus) bool {
+	rows := waitProcesses(t, db, func(rows []jobadmin.ProcessStatus) bool {
 		return len(rows) == 2 && admitted.Load() == jobs && blocks.Load() > 0 && batches.Load() > 0
 	})
-	for i, settings := range []DispatcherStatus{d.settings(), other.settings()} {
+	for i, settings := range []jobadmin.DispatcherStatus{d.settings(), other.settings()} {
 		if rows[i].Kind != "dispatcher" || rows[i].Dispatcher == nil || *rows[i].Dispatcher != settings {
 			t.Fatal(rows[i])
 		}
@@ -141,7 +138,7 @@ func TestDispatcherServices(t *testing.T) {
 	if starts.Load() != 2 || exits.Load() != 2 || blocks.Load() != 1 || batches.Load() != 1 {
 		t.Fatal(starts.Load(), exits.Load(), blocks.Load(), batches.Load())
 	}
-	stats, err := q.Admin().Stats(t.Context(), db)
+	stats, err := q.Stats(t.Context(), pg.Wrap(db))
 	check(t, err)
 	if stats.Ready != jobs || stats.Scheduled != 0 {
 		t.Fatal(stats)
@@ -155,7 +152,7 @@ func TestDispatcherMaintenance(t *testing.T) {
 	defer cancel()
 	const q Queue[int] = "mail"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, Options{Concurrency: Concurrency{Key: "recipient"}})
+		return q.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{1, 2}, Options{Concurrency: Concurrency{Key: "recipient"}})
 	}))
 	_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET reserved_until=now() WHERE slot IS NOT NULL")
 	check(t, err)
@@ -216,11 +213,11 @@ func TestDispatcherDowngrade(t *testing.T) {
 	upgradeCycle(t, db, nil)
 	_, err = s.register(ctx, db, Scheduler{}.Process("schedule"), "test", "host")
 	check(t, err)
-	rows, err := Processes(ctx, db)
+	rows, err := jobadmin.Processes(ctx, pg.Wrap(db))
 	if err != nil || len(rows) != 1 || rows[0].Dispatcher != nil {
 		t.Fatal(rows, err)
 	}
-	_, err = (Dispatcher{}).DispatchNext(ctx, db)
+	_, err = (Dispatcher{}).DispatchNext(ctx, pg.Wrap(db))
 	check(t, err)
 }
 
@@ -262,7 +259,7 @@ func TestDispatcherStalledBatch(t *testing.T) {
 	defer cancel()
 	_, err := db.Exec(ctx, "ALTER TABLE grail_jobs.pending ADD CONSTRAINT stall CHECK (queue <> 'finish')")
 	check(t, err)
-	id, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "finish"}}, nil)
+	id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: "finish"}}, nil)
 	check(t, err)
 	_, err = db.Exec(ctx, "ALTER TABLE grail_jobs.pending DROP CONSTRAINT stall")
 	check(t, err)
@@ -277,7 +274,7 @@ func TestDispatcherStalledBatch(t *testing.T) {
 		}
 	})
 	check(t, (Dispatcher{DisableConcurrencyMaintenance: true, Interval: time.Hour}).Run(observed, db))
-	status, err := id.Status(t.Context(), db)
+	status, err := jobadmin.Batch(t.Context(), pg.Wrap(db), id)
 	check(t, err)
 	if !completed || status.FinishedAt == nil || status.CallbackError != "" {
 		t.Fatal(completed, status)
@@ -291,7 +288,7 @@ func TestDispatcherMaintenanceDoesNotBlockAdmission(t *testing.T) {
 	defer cancel()
 	const q Queue[int] = "dispatch-during-maintenance"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return q.EnqueueWith(ctx, tx, 1, Options{At: time.Now().Add(time.Hour), Concurrency: Concurrency{Key: "one"}})
+		return q.EnqueueWith(ctx, pg.WrapTx(tx), 1, Options{At: time.Now().Add(time.Hour), Concurrency: Concurrency{Key: "one"}})
 	}))
 	started := make(chan struct{})
 	finished := make(chan struct{})
@@ -308,17 +305,17 @@ func TestDispatcherMaintenanceDoesNotBlockAdmission(t *testing.T) {
 		}
 	})
 	d := Dispatcher{Interval: time.Millisecond, DisableConcurrencyMaintenance: true}
-	d.Lifecycle.Stop = []ProcessHook{func(context.Context, ProcessInfo) error {
+	done := make(chan error, 1)
+	go func() { done <- d.Run(observed, db) }()
+	defer func() {
+		cancel()
+		check(t, <-done)
 		select {
 		case <-finished:
 		default:
-			t.Error("stop ran before maintenance finished")
+			t.Error("dispatcher returned before maintenance finished")
 		}
-		return nil
-	}}
-	done := make(chan error, 1)
-	go func() { done <- d.Run(observed, db) }()
-	defer func() { cancel(); check(t, <-done) }()
+	}()
 	select {
 	case <-started:
 	case <-ctx.Done():

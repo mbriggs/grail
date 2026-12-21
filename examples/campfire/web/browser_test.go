@@ -22,6 +22,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/webpush"
@@ -112,7 +113,7 @@ func TestBrowserModeration(t *testing.T) {
 	runRoomBrowser(t, db, "moderation", token, second, jobs.URL)
 }
 
-var readers = testdb.LazySQLiteFixture(func(t testing.TB, db *sql.DB) [2]string {
+var readers = testdb.SQLiteFixture(func(t testing.TB, db *sql.DB) [2]string {
 	token, second := addMembers(t, db, "<em>Kevin</em>")
 	if _, err := (chat.RoomChange{Type: chat.Open, Name: "HQ"}).Save(t.Context(), db, 1, 0); err != nil {
 		t.Fatal(err)
@@ -140,7 +141,7 @@ func addMembers(t testing.TB, db *sql.DB, name string) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invite, err := accounts.Invitations.Find(ctx, db, 1)
+	invite, err := accounts.Invitations.Find(ctx, sqlite.Wrap(db), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +208,7 @@ func TestBrowserDelivery(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, second := twoReaders(t)
 	users := accounts.Users
-	if _, err := users.Where(users.ID.Eq(1)).UpdateAll(t.Context(), db, users.Name.Set("J$Z$ $constructor$")); err != nil {
+	if _, err := users.Where(users.ID.Eq(1)).UpdateAll(t.Context(), sqlite.Wrap(db), users.Name.Set("J$Z$ $constructor$")); err != nil {
 		t.Fatal(err)
 	}
 	runRoomBrowser(t, db, "delivery", token, second)
@@ -341,12 +342,14 @@ func runBrowser(t *testing.T, app *web.Application, script string, args ...strin
 	t.Helper()
 	server := httptest.NewServer(app)
 	defer server.Close()
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	// Allow startup and teardown around Playwright's own 30s navigation
+	// deadline so a stalled page reports the action and its call log.
+	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	defer shutdownSockets(t, app)
 	cmd := testcases.Node(ctx, append([]string{"testdata/" + script + ".mjs", server.URL}, args...)...)
 	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("%v\n%s", err, out)
+		t.Fatalf("%s: %v (context: %v)\n%s", script, err, ctx.Err(), out)
 	}
 }
 
@@ -377,7 +380,7 @@ func TestBrowserPushRegistration(t *testing.T) {
 	if got := resolutions.Load(); got != 3 {
 		t.Fatalf("got %d endpoint validations, want 3", got)
 	}
-	if any, err := accounts.PushSubscriptions.Exists(t.Context(), db); err != nil || any {
+	if any, err := accounts.PushSubscriptions.Exists(t.Context(), sqlite.Wrap(db)); err != nil || any {
 		t.Fatal("device subscription survived sign out", err)
 	}
 }
@@ -446,7 +449,7 @@ func inlineFile(t *testing.T) {
  INSERT INTO message_files(message_id,filename,byte_size,media_type,preview) VALUES(1,'moon.jpg',12800,'image/jpeg',?)`, icon); execErr != nil {
 		t.Fatal(execErr)
 	}
-	key, err := accounts.SigningSecret(ctx, db)
+	key, err := accounts.SigningSecret(ctx, sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -467,6 +470,7 @@ func inlineFile(t *testing.T) {
 
 func uploadFailures(t *testing.T) {
 	db, token, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	room, err := (chat.RoomChange{Type: chat.Closed, Name: "Private", Users: []int64{1, 2}}).Save(ctx, db, 1, 0)
 	if err != nil {
@@ -493,11 +497,11 @@ func uploadFailures(t *testing.T) {
 		t.Fatal("upload never reached the login redirect")
 	}
 	for user, want := range map[int64]bool{1: false, 2: true} {
-		if member, err := chat.Member(ctx, db, user, room.ID); err != nil || member != want {
+		if member, err := chat.Member(ctx, records, user, room.ID); err != nil || member != want {
 			t.Fatalf("user %d after revocation: membership %v, want %v, %v", user, member, want, err)
 		}
 	}
-	if posted, err := chat.Messages.Where(chat.Messages.RoomID.Eq(room.ID)).Exists(ctx, db); err != nil || posted {
+	if posted, err := chat.Messages.Where(chat.Messages.RoomID.Eq(room.ID)).Exists(ctx, records); err != nil || posted {
 		t.Fatalf("upload after revocation: posted %v, %v", posted, err)
 	}
 }
@@ -574,7 +578,7 @@ func TestBrowserLogin(t *testing.T) {
 	}))
 	defer probe.Close()
 	runBrowser(t, app, "login", inbox, probe.URL)
-	if count, err := accounts.Sessions.Where(accounts.Sessions.UserID.Eq(1)).Count(t.Context(), db); err != nil || count != 1 {
+	if count, err := accounts.Sessions.Where(accounts.Sessions.UserID.Eq(1)).Count(t.Context(), sqlite.Wrap(db)); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
 }
@@ -644,7 +648,7 @@ func TestBrowserInlineEditor(t *testing.T) {
 
 	// Keep verified references, never the picker labels or editor markup.
 	for id, want := range []int{1, 3} {
-		message, err := chat.Messages.Find(t.Context(), db, int64(id+1))
+		message, err := chat.Messages.Find(t.Context(), sqlite.Wrap(db), int64(id+1))
 		if err != nil {
 			t.Fatal(err)
 		}

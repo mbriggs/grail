@@ -68,7 +68,7 @@ Use the buyer’s named location even on a server configured to run in UTC. A fi
 
 ## Pass the time to a worker {#worker}
 
-For a [restock review](/guides/restocks), use the calculated `review` as the final argument to `Restocks.EnqueueAt` in place of the immediate enqueue. The queue needs an instant. The worker can start once that instant arrives and the queue dispatches the job.
+For a [restock review](/guides/restocks), pass `job.Options{At: review}` to `Restocks.EnqueueWith` in place of the immediate enqueue. The queue needs an instant. The worker can start once that instant arrives and the queue dispatches the job.
 
 If the worker also needs to calculate the **next** local reminder, carry the zone in its arguments. The second half of the test shows how `calendar.ZonedTime` preserves the name through JSON. An ordinary JSON timestamp only gives you the offset at that instant. Install time zone data on each host or import `time/tzdata` in the executable to embed it.
 

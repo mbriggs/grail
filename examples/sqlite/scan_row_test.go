@@ -5,27 +5,28 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestScanCatalogRow(t *testing.T) {
 	ctx, db := catalog(t)
 	db.DB.SetMaxOpenConns(1)
-	read := func(q sqlite.DB) (string, error) {
+	read := func(q record.DB) (string, error) {
 		var name string
-		err := sqlite.ScanRow(ctx, q, "SELECT name FROM products WHERE id=?", []any{1}, &name)
+		err := record.ScanRow(ctx, q, "SELECT name FROM products WHERE id=?", []any{1}, &name)
 		return name, err
 	}
-	original, err := read(db.DB)
+	original, err := read(db)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var closed *sqlite.Tx
-	err = sqlite.TransactionFunc(ctx, db.DB, func(tx *sqlite.Tx) error {
-		if _, execErr := tx.ExecContext(ctx, "UPDATE products SET name='Temporary' WHERE id=1"); execErr != nil {
+	var closed record.Tx
+	err = sqlite.Wrap(db.DB).Transaction(ctx, func(tx record.Tx) error {
+		if _, execErr := tx.Exec(ctx, "UPDATE products SET name='Temporary' WHERE id=1"); execErr != nil {
 			return execErr
 		}
-		name, transactionErr := sqlite.Transaction(ctx, tx, func(sp *sqlite.Tx) (string, error) {
+		name, transactionErr := record.Transaction(ctx, tx, func(sp record.Tx) (string, error) {
 			closed = sp
 			return read(sp)
 		})
@@ -45,11 +46,11 @@ func TestScanCatalogRow(t *testing.T) {
 		t.Fatal(err)
 	}
 	var name string
-	if err := sqlite.ScanRow(ctx, db.DB, "SELECT name FROM products WHERE 0", nil, &name); !errors.Is(err, sql.ErrNoRows) {
+	if err := record.ScanRow(ctx, db, "SELECT name FROM products WHERE 0", nil, &name); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	var raw sql.RawBytes
-	if err := sqlite.ScanRow(ctx, db.DB, "SELECT 1", nil, &raw); err == nil {
+	if err := record.ScanRow(ctx, db, "SELECT 1", nil, &raw); err == nil {
 		t.Fatal("borrowed buffer escaped")
 	}
 }

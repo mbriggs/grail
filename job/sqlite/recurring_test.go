@@ -9,10 +9,11 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
-func scheduleTask(t *testing.T, key, spec string, v int, opts Options) Task {
+func scheduleTask(t *testing.T, key, spec string, v int, opts job.Options) Task {
 	t.Helper()
 	task, err := Recurring(key, spec, Queue[int]("reports"), v, opts)
 	mustOK(t, err)
@@ -35,7 +36,7 @@ func tick(t *testing.T, s Scheduler, db *sql.DB, want int) {
 func TestRecurringClaims(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
-	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "daily", "0 9 * * *", 1, Options{Priority: -3})}}
+	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "daily", "0 9 * * *", 1, job.Options{Priority: -3})}}
 	mustOK(t, s.Sync(ctx, db))
 	at := time.Date(2025, 1, 1, 9, 0, 0, 0, time.UTC)
 	setDue(t, db, at)
@@ -48,7 +49,7 @@ func TestRecurringClaims(t *testing.T) {
 		if n != 1 || err != nil {
 			t.Fatal(n, err)
 		}
-		checkCountsContext(t, ctx, other, Queue[int]("reports"), job.Stats{})
+		checkCountsContext(t, ctx, other, Queue[int]("reports"), jobadmin.Stats{})
 		return n, rollback
 	})
 	if !errors.Is(err, rollback) {
@@ -86,25 +87,25 @@ func TestRecurringClaims(t *testing.T) {
 	if stored != id {
 		t.Fatal(stored, id)
 	}
-	tasks, err := RecurringTasks(ctx, other)
+	tasks, err := jobadmin.SQLiteRecurringTasks(ctx, other)
 	mustOK(t, err)
 	if len(tasks) != 1 || tasks[0].LastRun == nil || !tasks[0].LastRun.Equal(at) || !tasks[0].NextRun.Equal(at.Add(24*time.Hour)) || tasks[0].Priority != -3 {
 		t.Fatal(tasks)
 	}
 	cutoff := at.Add(time.Millisecond)
-	if n, clearRecurringErr := ClearRecurring(ctx, db, cutoff, 1); n != 0 || clearRecurringErr != nil {
+	if n, clearRecurringErr := jobadmin.SQLiteClearRecurring(ctx, db, cutoff, 1); n != 0 || clearRecurringErr != nil {
 		t.Fatal(n, clearRecurringErr)
 	}
-	c, err := Queue[int]("reports").ClearReady(ctx, db)
+	c, err := Queue[int]("reports").clearReady(ctx, db)
 	if c != 1 || err != nil {
 		t.Fatal(c, err)
 	}
 	setDue(t, db, at)
 	tick(t, s, other, 0)
-	if n, err := ClearRecurring(ctx, db, at, 1); n != 0 || err != nil {
+	if n, err := jobadmin.SQLiteClearRecurring(ctx, db, at, 1); n != 0 || err != nil {
 		t.Fatal(n, err)
 	}
-	if n, err := ClearRecurring(ctx, db, cutoff, 1); n != 1 || err != nil {
+	if n, err := jobadmin.SQLiteClearRecurring(ctx, db, cutoff, 1); n != 1 || err != nil {
 		t.Fatal(n, err)
 	}
 	setDue(t, db, at)
@@ -114,16 +115,16 @@ func TestRecurringClaims(t *testing.T) {
 func TestRecurringClockRestart(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
-	task := scheduleTask(t, "daily", "30 1 * * *", 1, Options{})
+	task := scheduleTask(t, "daily", "30 1 * * *", 1, job.Options{})
 	s := Scheduler{CatchUp: true, TimeZone: "Eastern Time (US & Canada)", Static: []Task{task}}
 	mustOK(t, s.Sync(ctx, db))
 	first := time.Date(2025, 11, 2, 5, 30, 0, 0, time.UTC)
 	setDue(t, db, first)
 	for i, delta := range []time.Duration{time.Hour, 25 * time.Hour, 49 * time.Hour} {
-		s.Static[0] = scheduleTask(t, "daily", task.Expression(), i+2, Options{})
+		s.Static[0] = scheduleTask(t, "daily", task.Expression(), i+2, job.Options{})
 		mustOK(t, s.Sync(ctx, other))
 		tick(t, s, other, 1)
-		tasks, err := RecurringTasks(ctx, db)
+		tasks, err := jobadmin.SQLiteRecurringTasks(ctx, db)
 		mustOK(t, err)
 		if len(tasks) != 1 || !tasks[0].NextRun.Equal(first.Add(delta)) {
 			t.Fatal(i, tasks)
@@ -140,7 +141,7 @@ func TestRecurringClockRestart(t *testing.T) {
 func TestDynamicSchedule(t *testing.T) {
 	ctx := t.Context()
 	db, _ := openQueue(t)
-	dynamic := scheduleTask(t, "dynamic", "@daily", 2, Options{})
+	dynamic := scheduleTask(t, "dynamic", "@daily", 2, job.Options{})
 	create := func() error {
 		_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (bool, error) { return true, dynamic.Schedule(ctx, tx) })
 		return err
@@ -149,13 +150,13 @@ func TestDynamicSchedule(t *testing.T) {
 	if create() == nil {
 		t.Fatal("duplicate succeeded")
 	}
-	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "first", "@hourly", 1, Options{}), dynamic}}
+	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "first", "@hourly", 1, job.Options{}), dynamic}}
 	// A static check cannot see the dynamic task already stored.
 	mustOK(t, s.Check())
 	if s.Sync(ctx, db) == nil {
 		t.Fatal("static replaced dynamic")
 	}
-	tasks, err := RecurringTasks(ctx, db)
+	tasks, err := jobadmin.SQLiteRecurringTasks(ctx, db)
 	mustOK(t, err)
 	if len(tasks) != 1 || !tasks[0].Dynamic {
 		t.Fatal(tasks)
@@ -170,7 +171,7 @@ func TestDynamicSchedule(t *testing.T) {
 	if !errors.Is(Unschedule(ctx, db, "dynamic"), sql.ErrNoRows) {
 		t.Fatal("unknown schedule")
 	}
-	checkCounts(t, db, Queue[int]("reports"), job.Stats{Ready: 1})
+	checkCounts(t, db, Queue[int]("reports"), jobadmin.Stats{Ready: 1})
 }
 
 func TestRecurringFailureIsolation(t *testing.T) {
@@ -178,7 +179,7 @@ func TestRecurringFailureIsolation(t *testing.T) {
 	db, other := openQueue(t)
 	s := Scheduler{CatchUp: true, BatchSize: 1}
 	for i, key := range []string{"bad", "good", "later"} {
-		s.Static = append(s.Static, scheduleTask(t, key, "@daily", i, Options{}))
+		s.Static = append(s.Static, scheduleTask(t, key, "@daily", i, job.Options{}))
 	}
 	mustOK(t, s.Sync(ctx, db))
 	setDue(t, db, time.Unix(0, 0))
@@ -197,8 +198,8 @@ func TestRecurringFailureIsolation(t *testing.T) {
 	if n != 2 || err == nil || !strings.Contains(err.Error(), "marker error") {
 		t.Fatal(n, err)
 	}
-	checkCounts(t, other, Queue[int]("reports"), job.Stats{Ready: 2})
-	tasks, err := RecurringTasks(ctx, other)
+	checkCounts(t, other, Queue[int]("reports"), jobadmin.Stats{Ready: 2})
+	tasks, err := jobadmin.SQLiteRecurringTasks(ctx, other)
 	mustOK(t, err)
 	if len(tasks) != 4 {
 		t.Fatal(tasks)
@@ -217,25 +218,25 @@ func TestRecurringFailureIsolation(t *testing.T) {
 func TestRecurringConflict(t *testing.T) {
 	ctx := t.Context()
 	db, _ := openQueue(t)
-	opts := Options{Concurrency: job.Concurrency{Group: "keys", Key: "one", DiscardOnConflict: true}}
-	mustOK(t, Queue[int]("other").SubmitWith(ctx, db, 7, opts))
+	opts := job.Options{Concurrency: job.Concurrency{Group: "keys", Key: "one", DiscardOnConflict: true}}
+	mustOK(t, Queue[int]("other").SubmitWith(ctx, sqlite.Wrap(db), 7, opts))
 	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "daily", "@daily", 1, opts)}}
 	mustOK(t, s.Sync(ctx, db))
 	setDue(t, db, time.Unix(0, 0))
 	tick(t, s, db, 0)
-	tasks, err := RecurringTasks(ctx, db)
+	tasks, err := jobadmin.SQLiteRecurringTasks(ctx, db)
 	mustOK(t, err)
 	if len(tasks) != 1 || tasks[0].LastRun != nil || tasks[0].NextRun.Unix() != 86400 {
 		t.Fatal(tasks)
 	}
-	checkCounts(t, db, Queue[int]("reports"), job.Stats{})
+	checkCounts(t, db, Queue[int]("reports"), jobadmin.Stats{})
 }
 
 func TestRecurringRun(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	db, other := openQueue(t)
-	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "daily", "@daily", 1, Options{})}, Interval: time.Millisecond}
+	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "daily", "@daily", 1, job.Options{})}, Interval: time.Millisecond}
 	mustOK(t, s.Sync(ctx, db))
 	setDue(t, db, time.Unix(0, 0))
 	_, err := db.ExecContext(ctx, `CREATE TRIGGER reject BEFORE INSERT ON grail_jobs_pending
@@ -247,14 +248,14 @@ func TestRecurringRun(t *testing.T) {
 	if caught == nil || !strings.Contains(caught.Error(), "full") {
 		t.Fatal(caught)
 	}
-	checkCounts(t, db, Queue[int]("reports"), job.Stats{Ready: 1})
+	checkCounts(t, db, Queue[int]("reports"), jobadmin.Stats{Ready: 1})
 }
 
 func TestConcurrentSchedulers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db, other := openQueue(t)
-	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "reports", "@daily", 1, Options{})}}
+	s := Scheduler{CatchUp: true, Static: []Task{scheduleTask(t, "reports", "@daily", 1, job.Options{})}}
 	mustOK(t, s.Sync(ctx, db))
 	setDue(t, db, time.Unix(0, 0))
 	// Both readers finish their page before either writer can advance it.
@@ -315,7 +316,7 @@ func TestConcurrentSchedulers(t *testing.T) {
 	if total != 1 {
 		t.Fatal(total)
 	}
-	checkCounts(t, db, Queue[int]("reports"), job.Stats{Ready: 1})
+	checkCounts(t, db, Queue[int]("reports"), jobadmin.Stats{Ready: 1})
 }
 
 func TestRecurringValidation(t *testing.T) {
@@ -324,15 +325,15 @@ func TestRecurringValidation(t *testing.T) {
 	const q Queue[int] = "reports"
 	for _, v := range []struct {
 		key, spec string
-		opts      Options
+		opts      job.Options
 	}{
-		{"", "@daily", Options{}}, {"bad\x00key", "@daily", Options{}}, {"x", "", Options{}}, {"x", "@daily", Options{At: time.Now()}}, {"x", "@daily", Options{Concurrency: job.Concurrency{Limit: 3}}},
+		{"", "@daily", job.Options{}}, {"bad\x00key", "@daily", job.Options{}}, {"x", "", job.Options{}}, {"x", "@daily", job.Options{At: time.Now()}}, {"x", "@daily", job.Options{Concurrency: job.Concurrency{Limit: 3}}},
 	} {
 		if _, err := Recurring(v.key, v.spec, q, 1, v.opts); err == nil {
 			t.Fatal(v)
 		}
 	}
-	task := scheduleTask(t, "daily", "@daily", 1, Options{})
+	task := scheduleTask(t, "daily", "@daily", 1, job.Options{})
 	for _, s := range []Scheduler{{Interval: -1}, {BatchSize: -1}, {Static: []Task{task, task}}, {Static: []Task{task}, TimeZone: "missing/zone"}} {
 		problem := s.Check()
 		if err := s.Sync(ctx, db); err == nil || problem == nil || err.Error() != problem.Error() {
@@ -342,12 +343,12 @@ func TestRecurringValidation(t *testing.T) {
 	s := Scheduler{CatchUp: true, Static: []Task{task}}
 	mustOK(t, s.Sync(ctx, db))
 	mustOK(t, (Scheduler{CatchUp: true}).Sync(ctx, db))
-	tasks, err := RecurringTasks(ctx, db)
+	tasks, err := jobadmin.SQLiteRecurringTasks(ctx, db)
 	mustOK(t, err)
 	if len(tasks) != 1 {
 		t.Fatal(tasks)
 	}
-	if _, err := ClearRecurring(ctx, db, time.Time{}, 1); err == nil {
+	if _, err := jobadmin.SQLiteClearRecurring(ctx, db, time.Time{}, 1); err == nil {
 		t.Fatal("missing cutoff")
 	}
 }

@@ -17,6 +17,9 @@ import (
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestStepValidation(t *testing.T) {
@@ -74,7 +77,7 @@ func runContinuationSequence(t *testing.T) (string, []Event) {
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "probe"
 	r := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{}}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	var out strings.Builder
 	handle := func(ctx context.Context, _ int64, _ int) error {
 		e, _ := Current(ctx)
@@ -105,7 +108,7 @@ func runContinuationSequence(t *testing.T) (string, []Event) {
 	for i := 0; i < 5; i++ {
 		_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 		check(t, err)
-		worked, err := r.PerformOne(ctx, db, handle)
+		worked, err := pollOne(ctx, db, r.Handle(handle))
 		check(t, err)
 		if !worked {
 			break
@@ -120,7 +123,7 @@ func runContinuationSequence(t *testing.T) (string, []Event) {
 		if e.Kind == StepFinished && (e.Duration <= 0 || e.Cause != nil) {
 			t.Fatal(e)
 		}
-		if e.Continuation != nil && e.InTransaction {
+		if (e.Step != "" || e.Kind == ContinuationResumed || e.Kind == ContinuationInterrupted) && e.InTransaction {
 			t.Fatal(e)
 		}
 	}
@@ -150,19 +153,17 @@ func continuationTrace(t *testing.T) string {
 	// Append the same notification trace to both runs. Rails reports
 	// interruption before the interrupted step finishes unwinding.
 	for _, e := range events {
-		if info := e.Continuation; info != nil {
-			switch {
-			case e.Kind == StepStarted:
-				fmt.Fprintln(&out, "start", info.Step, info.Resumed)
-			case e.Kind == StepFinished:
-				fmt.Fprintln(&out, "end", info.Step, info.Reason != "")
-			case e.Kind == StepSkipped:
-				fmt.Fprintln(&out, "skip", info.Step)
-			case e.Kind == ContinuationInterrupted:
-				fmt.Fprintln(&out, "interrupt", info.Reason, info.Step, info.CompletedSteps)
-			case e.Kind == ContinuationResumed:
-				fmt.Fprintln(&out, "resume", info.Step, info.CompletedSteps)
-			}
+		switch {
+		case e.Kind == StepStarted:
+			fmt.Fprintln(&out, "start", e.Step, e.Resumed)
+		case e.Kind == StepFinished:
+			fmt.Fprintln(&out, "end", e.Step, e.Reason != "")
+		case e.Kind == StepSkipped:
+			fmt.Fprintln(&out, "skip", e.Step)
+		case e.Kind == ContinuationInterrupted:
+			fmt.Fprintln(&out, "interrupt", e.Reason, e.Step, e.CompletedSteps)
+		case e.Kind == ContinuationResumed:
+			fmt.Fprintln(&out, "resume", e.Step, e.CompletedSteps)
 		}
 	}
 	return out.String()
@@ -185,7 +186,7 @@ func TestContinuationShutdown(t *testing.T) {
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "sync"
 	r := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{Wait: Fixed(0, 0)}}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	parent, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
 	type position struct {
@@ -212,7 +213,7 @@ func TestContinuationShutdown(t *testing.T) {
 	check(t, err)
 	w := Worker{Queues: []Poll{poll}, OnError: func(err error) { t.Error(err); stop() }}
 	check(t, w.Run(parent))
-	if calls != 1 || len(*events) < 6 || (*events)[4].Kind != ContinuationInterrupted || (*events)[4].Continuation.Reason != WorkerStopping {
+	if calls != 1 || len(*events) < 6 || (*events)[4].Kind != ContinuationInterrupted || (*events)[4].Reason != "stopping" {
 		t.Fatal(calls, *events)
 	}
 	check(t, w.Drain(ctx))
@@ -230,7 +231,7 @@ func TestContinuationRetries(t *testing.T) {
 	priority := int32(-9)
 	policy := &ResumePolicy[int]{Wait: Fixed(0, 0), MaxResumptions: 7, Queue: next, Priority: &priority}
 	r := Runner[int]{Queue: q, Resume: policy}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	fail := errors.New("external error")
 	handle := func(ctx context.Context, _ int64, _ int) error {
 		e, _ := Current(ctx)
@@ -251,13 +252,13 @@ func TestContinuationRetries(t *testing.T) {
 		})
 	}
 	for i := 0; i < 8; i++ {
-		worked, err := r.PerformOne(ctx, db, handle)
+		worked, err := pollOne(ctx, db, r.Handle(handle))
 		if !worked || (i < 7 && err != nil) || (i == 7 && !errors.Is(err, ErrResumeLimit)) {
 			t.Fatal(i, worked, err)
 		}
 		r.Queue = next
 	}
-	failures, err := next.Admin().Failures(ctx, db, 0, 10)
+	failures, err := next.Failures(ctx, pg.Wrap(db), 0, 10)
 	check(t, err)
 	if len(failures) != 1 || failures[0].Attempts != 8 {
 		t.Fatal(failures)
@@ -272,7 +273,7 @@ func TestContinuationAtomicity(t *testing.T) {
 	r := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{Wait: Fixed(0, 0)}}
 	_, err := db.Exec(ctx, "CREATE TABLE imported (id integer PRIMARY KEY)")
 	check(t, err)
-	batch, err := StartBatch(ctx, db, BatchOptions{}, func(tx pgx.Tx, id BatchID) error { return q.EnqueueWith(ctx, tx, 7, Options{Batch: id}) })
+	batch, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{}, func(tx record.Tx, id BatchID) error { return q.EnqueueWith(ctx, tx, 7, Options{Batch: id}) })
 	check(t, err)
 	fail := errors.New("rollback")
 	handle := func(ctx context.Context, tx pgx.Tx, _ int64, _ int) error {
@@ -295,7 +296,7 @@ func TestContinuationAtomicity(t *testing.T) {
 		})
 	}
 	for i := 1; i <= 3; i++ {
-		worked, err := r.WorkOneTx(ctx, db, handle)
+		worked, err := pollOne(ctx, db, r.HandleTx(handle))
 		if !worked || (i == 1 && !errors.Is(err, fail)) || (i > 1 && err != nil) {
 			t.Fatal(i, worked, err)
 		}
@@ -305,7 +306,7 @@ func TestContinuationAtomicity(t *testing.T) {
 		}
 		var n int
 		check(t, db.QueryRow(ctx, "SELECT count(*) FROM imported").Scan(&n))
-		status, err := batch.Status(ctx, db)
+		status, err := jobadmin.Batch(ctx, pg.Wrap(db), batch)
 		check(t, err)
 		if n != i-1 || (status.FinishedAt != nil) != (i == 3) {
 			t.Fatal(n, status)
@@ -318,7 +319,7 @@ func TestContinuationUpgradeAndLease(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "lease"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	first, err := take(ctx, db, string(q), 0)
 	check(t, err)
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
@@ -332,9 +333,9 @@ func TestContinuationUpgradeAndLease(t *testing.T) {
 	check(t, second.apply(ctx, db, saved))
 	refuseUninstall(t, db)
 	r := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{}}
-	_, err = r.PerformOne(ctx, db, func(ctx context.Context, _ int64, _ int) error {
+	_, err = pollOne(ctx, db, r.Handle(func(ctx context.Context, _ int64, _ int) error {
 		return RunCursor(ctx, Step{Name: "items"}, "", func(*Cursor[string]) error { t.Fatal("incompatible cursor"); return nil })
-	})
+	}))
 	if !errors.Is(err, ErrInvalidPayload) {
 		t.Fatal(err)
 	}
@@ -419,19 +420,19 @@ func TestContinuationRequiresCompatibleWorker(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[int] = "deployment"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	r := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{Wait: Fixed(0, 0)}}
 	unexpected := func(context.Context, int64, int) error {
 		t.Fatal("handler ran without continuation support")
 		return nil
 	}
 	replay := func() {
-		failures, err := q.Admin().Failures(ctx, db, 0, 1)
+		failures, err := q.Failures(ctx, pg.Wrap(db), 0, 1)
 		check(t, err)
 		if len(failures) != 1 {
 			t.Fatal(failures)
 		}
-		n, err := q.Admin().Retry(ctx, db, failures[0].ID)
+		n, err := q.Retry(ctx, db, failures[0].ID)
 		check(t, err)
 		if n != 1 {
 			t.Fatal(n)
@@ -448,20 +449,20 @@ func TestContinuationRequiresCompatibleWorker(t *testing.T) {
 			return nil
 		})
 	}
-	_, err := r.PerformOne(ctx, db, run)
+	_, err := pollOne(ctx, db, r.Handle(run))
 	check(t, err)
-	if _, err = q.PerformOne(ctx, db, unexpected); !errors.Is(err, ErrInvalidStep) {
+	if _, err = pollOne(ctx, db, q.Handle(unexpected)); !errors.Is(err, ErrInvalidStep) {
 		t.Fatal(err)
 	}
 	replay()
-	worked, err := r.PerformOne(ctx, db, run)
+	worked, err := pollOne(ctx, db, r.Handle(run))
 	check(t, err)
 	if !worked {
 		t.Fatal("missing replay")
 	}
-	stats, err := q.Admin().Stats(ctx, db)
+	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
-	if stats != (Stats{}) {
+	if stats != (jobadmin.Stats{}) {
 		t.Fatal(stats)
 	}
 }

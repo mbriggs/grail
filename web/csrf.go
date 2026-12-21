@@ -21,7 +21,7 @@ type csrfKey struct{}
 const tokenCookie = "grail_csrf" // #nosec G101 -- Cookie name only. Each secret is random.
 
 // FormProtection protects browser routes. SessionCookie names an opaque,
-// per-session cookie before HostCookieName applies its HTTPS prefix.
+// per-session cookie before hostCookieName applies its HTTPS prefix.
 type FormProtection struct {
 	// StreamLimits overrides MaxBytes for application/octet-stream requests
 	// matching a method and path, e.g. "POST /imports". Each limit must be positive.
@@ -44,9 +44,9 @@ func csrfCookie(r *http.Request, value string, age int) *http.Cookie {
 	return cookie
 }
 
-// ResetCSRF discards the browser secret on session transitions. Redirect
+// resetCSRF discards the browser secret on session transitions. Redirect
 // to a fresh GET before submitting the next form.
-func ResetCSRF(w HeaderWriter, r *http.Request) {
+func resetCSRF(w HeaderWriter, r *http.Request) {
 	w.Header().Add("Set-Cookie", csrfCookie(r, "", -1).String())
 }
 
@@ -80,17 +80,17 @@ func matches(token []byte, encoded string) bool {
 	return hmac.Equal(data[:sha256.Size], token)
 }
 
-var ErrFormConfiguration = errors.New("web: invalid form protection configuration")
+var errFormConfiguration = errors.New("web: invalid form protection configuration")
 
 // Check validates byte budgets and mux patterns during application startup.
 func (p FormProtection) Check() (err error) {
 	if p.SessionCookie != "" && !p.SessionCookie.valid() || p.MaxBytes < 0 || p.MaxMultipartBytes < 0 || p.MaxUploads < 0 {
-		return ErrFormConfiguration
+		return errFormConfiguration
 	}
 	// ServeMux.Handle reports invalid and conflicting patterns by panic.
 	defer func() {
 		if recover() != nil {
-			err = ErrFormConfiguration
+			err = errFormConfiguration
 		}
 	}()
 	streamPatterns(p.StreamLimits)
@@ -194,7 +194,7 @@ func applyFormMethod(r *http.Request) bool {
 }
 
 func csrfSecret(r *http.Request) []byte {
-	c, err := r.Cookie(HostCookieName(r, tokenCookie))
+	c, err := r.Cookie(hostCookieName(r, tokenCookie))
 	if err != nil || len(c.Value) != base64.RawURLEncoding.EncodedLen(sha256.Size) {
 		return nil
 	}

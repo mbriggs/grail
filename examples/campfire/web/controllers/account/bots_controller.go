@@ -75,7 +75,7 @@ func (c *BotsController) New(context.Context) (web.Response, error) {
 
 func (c *BotsController) Edit(ctx context.Context, id int64) (botForm, error) {
 	c.Heading = "Edit bot"
-	edit, err := accounts.BotForEdit(ctx, c.DB, c.UserID, id)
+	edit, err := accounts.BotForEdit(ctx, c.Records(), c.UserID, id)
 	if err != nil {
 		return botForm{}, err
 	}

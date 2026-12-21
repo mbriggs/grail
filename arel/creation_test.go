@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore"
 )
 
 func TestCreationScope(t *testing.T) {
@@ -17,7 +18,7 @@ func TestCreationScope(t *testing.T) {
 	).Order(id.Desc()).Limit(1)
 	attrsFor := func(q arel.Select[item]) map[string]any {
 		t.Helper()
-		fields, err := q.ScopeForCreate("public", "items")
+		fields, err := sqlcore.ScopeForCreate(q, "public", "items")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -33,7 +34,7 @@ func TestCreationScope(t *testing.T) {
 		}
 		return m
 	}
-	linked := arel.From[item]("public", "items").WhereAssociationKey("parents", []string{"id"}, []arel.Argument{arel.Arg("pg_catalog", "int4", int32(8))}, []string{"team"})
+	linked := sqlcore.WhereAssociationKey(arel.From[item]("public", "items"), "parents", []string{"id"}, []arel.Argument{arel.Arg("pg_catalog", "int4", int32(8))}, []string{"team"})
 	if got := attrsFor(linked); !reflect.DeepEqual(got, map[string]any{"team": int32(8)}) {
 		t.Fatal(got)
 	}
@@ -57,9 +58,9 @@ func TestCreationScope(t *testing.T) {
 	for _, invalid := range []arel.Select[item]{
 		arel.From[item]("other", "items"), arel.From[item]("public", "other"),
 		arel.Function[item]("public", "items"), arel.Derived[item](base, "items"),
-		base.Join(arel.Cross[item](base)), base.WhereAssociationKey("", []string{"id"}, nil, []string{"id"}), base.Where(arel.Predicate[item]{}),
+		base.Join(arel.JoinOn[item](base)), sqlcore.WhereAssociationKey(base, "", []string{"id"}, nil, []string{"id"}), base.Where(arel.Predicate[item]{}),
 	} {
-		if _, err := invalid.ScopeForCreate("public", "items"); err == nil {
+		if _, err := sqlcore.ScopeForCreate(invalid, "public", "items"); err == nil {
 			t.Fatal("accepted invalid scope")
 		}
 	}
@@ -69,8 +70,8 @@ func TestCreationSlots(t *testing.T) {
 	// Equal literals in distinct destination columns still have independent
 	// types. A scoped SQL expression must appear in every VALUES tuple.
 	scope := arel.From[item]("", "items").Where(group.Eq(7), attrs.IsNull()).
-		CreateWith(score.Set(7), title.SetExpr(arel.Call[item, string]("next_title")))
-	fields, err := scope.ScopeForCreate("", "items")
+		CreateWith(score.Set(7), title.SetExpr(sqlcore.CallIn[item, string]("", "next_title")))
+	fields, err := sqlcore.ScopeForCreate(scope, "", "items")
 	if err != nil {
 		t.Fatal(err)
 	}

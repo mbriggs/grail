@@ -9,17 +9,19 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestBotHistory(t *testing.T) {
 	db, _, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	if err := accounts.CreateBot(ctx, db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
-	bot, err := accounts.BotCredentials.Find(ctx, db, 3)
+	bot, err := accounts.BotCredentials.Find(ctx, records, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +178,7 @@ func TestBotHistory(t *testing.T) {
 	}
 	get(api, true, 302)
 	get(path, false, 302)
-	bot, err = accounts.BotCredentials.Find(ctx, db, 3)
+	bot, err = accounts.BotCredentials.Find(ctx, records, 3)
 	if err != nil {
 		t.Fatal(err)
 	}

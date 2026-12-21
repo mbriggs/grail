@@ -169,19 +169,15 @@ func TestFilterBypass(t *testing.T) {
 			t.Fatal("unfiltered execution")
 			return nil, nil
 		})
-		if err == nil || len(w.Header()) > 0 {
+		if err != nil || w.Code != 302 || w.Header().Get("Location") != "/login" {
 			t.Fatal(err, w)
 		}
 	})
 	methods := Methods[*catalogActions]{Show: (*catalogActions).show, Index: (*catalogActions).show}
 	wrap := func(h http.HandlerFunc) http.HandlerFunc { return h }
 	for name, register := range map[string]func(){
-		"unnamed": func() { Action(catalogActions{}, (*catalogActions).show) },
 		"shared": func() {
 			Action(sharedSession{&SessionBase{}}, func(*sharedSession, context.Context) (Response, error) { return nil, nil })
-		},
-		"promoted": func() {
-			Action(shadowedSession{}, func(*shadowedSession, context.Context) (Response, error) { return nil, nil })
 		},
 		"typo":     func() { BindActions(catalogActions{}, methods).Custom("nope") },
 		"selector": func() { BindActions(catalogActions{}, Methods[*catalogActions]{Show: (*catalogActions).show}) },

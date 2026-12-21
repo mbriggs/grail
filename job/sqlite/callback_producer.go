@@ -27,7 +27,7 @@ type CallbackProducer struct {
 // custom arguments and scheduling options can change the delivered job.
 func ForCallbacks[T job.CallbackPayload](p Producer[T]) CallbackProducer {
 	return CallbackProducer{queue: string(p.Queue), run: func(ctx context.Context, tx *sqlite.Tx, c callback, b job.BatchResult) error {
-		var e Entry[T]
+		var e job.Entry[T]
 		_, plain := any(e.Value).(job.BatchResult)
 		if plain != (c.Arguments == nil) {
 			return errors.New("sqlitejob: callback arguments do not match producer")
@@ -72,7 +72,7 @@ func ForCallbacks[T job.CallbackPayload](p Producer[T]) CallbackProducer {
 	}}
 }
 
-func (c callback) override(opts Options) (callback, error) {
+func (c callback) override(opts job.Options) (callback, error) {
 	updated, err := (BatchCallback{Queue: Queue[job.BatchResult](c.Queue), At: opts.At, Priority: opts.Priority, Concurrency: opts.Concurrency}).spec()
 	if opts.Concurrency == (job.Concurrency{}) {
 		updated.Digest, updated.Capacity, updated.Duration, updated.Discard = c.Digest, c.Capacity, c.Duration, c.Discard
@@ -98,7 +98,7 @@ func BatchCallbacks(db *sql.DB, producers ...CallbackProducer) (job.Poll, error)
 	}
 	return func(ctx context.Context) (bool, error) {
 		var id job.BatchID
-		err := db.QueryRowContext(ctx, "SELECT id FROM grail_jobs_batches WHERE "+dueBatch+" AND "+needsProducer+" ORDER BY retry_at,id LIMIT 1").Scan(&id)
+		err := db.QueryRowContext(ctx, "SELECT id FROM grail_jobs_batches WHERE "+dueBatch+" AND "+jobrun.SQLiteNeedsProducer+" ORDER BY retry_at,id LIMIT 1").Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return false, nil
 		}

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/signed"
@@ -22,14 +23,15 @@ func TestSessionCredentialFence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, change := range []sqlite.Assignment[User]{
+	for _, change := range []record.Assignment[User]{
 		Users.PasswordDigest.Set("changed"), Users.EmailAddress.Set("changed@example.org"),
 		Users.Status.Set("banned"), Users.Status.Set("deactivated"), Users.Role.Set("bot"),
 	} {
 		t.Run(fmt.Sprintf("%s='%v'", change.Name(), change.Value()), func(t *testing.T) {
 			ctx := t.Context()
 			db, previous := presenceDB(t)
-			checked, err := Users.Find(ctx, db, 2)
+			records := sqlite.Wrap(db)
+			checked, err := Users.Find(ctx, records, 2)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -40,7 +42,7 @@ func TestSessionCredentialFence(t *testing.T) {
 			if email, resetEmailErr := links.ResetEmail(ctx, db, link); resetEmailErr != nil || email != checked.Email() {
 				t.Fatal("expected a working reset link before the change", resetEmailErr)
 			}
-			if _, updateErr := Users.Update(ctx, db, 2, change); updateErr != nil {
+			if _, updateErr := Users.Update(ctx, records, 2, change); updateErr != nil {
 				t.Fatal(updateErr)
 			}
 			if email, resetEmailErr := links.ResetEmail(ctx, db, link); email != "" || !errors.Is(resetEmailErr, signed.ErrInvalid) {
@@ -58,10 +60,10 @@ func TestSessionCredentialFence(t *testing.T) {
 			if !errors.Is(err, signed.ErrInvalid) {
 				t.Fatal("reset overwrote newer credentials or account status", err)
 			}
-			if count, err := Sessions.Count(ctx, db); err != nil || count != 1 {
+			if count, err := Sessions.Count(ctx, records); err != nil || count != 1 {
 				t.Fatal(count, err)
 			}
-			if id, err := Resume(ctx, db, previous); err != nil || id != 1 {
+			if id, err := Resume(ctx, records, previous); err != nil || id != 1 {
 				t.Fatal("failed sign-in replaced existing session", id, err)
 			}
 		})
@@ -82,12 +84,12 @@ func (db activityRace) ExecContext(ctx context.Context, query string, args ...an
 func TestSessionActivity(t *testing.T) {
 	db, token := presenceDB(t)
 	first := WithDevice(t.Context(), "1.1.1.1", "first")
-	session, err := Sessions.Sole(first, db)
+	session, err := Sessions.Sole(first, sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
 	boundary := time.UnixMicro(session.LastActiveAt).Add(time.Hour)
-	readOnly := activityRace{db, func() { t.Fatal("unexpected refresh") }}
+	readOnly := sqlite.Wrap(activityRace{db, func() { t.Fatal("unexpected refresh") }})
 	if _, err := currentViewer(first, readOnly, token, boundary); err != nil {
 		t.Fatal(err)
 	}
@@ -108,8 +110,9 @@ func TestSessionActivity(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, token := presenceDB(t)
+			records := sqlite.Wrap(db)
 			ctx := WithDevice(t.Context(), "1.1.1.1", "first")
-			start, err := Sessions.Sole(ctx, db)
+			start, err := Sessions.Sole(ctx, records)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -119,7 +122,7 @@ func TestSessionActivity(t *testing.T) {
 				writes++
 				if tc.change == "" {
 					other := WithDevice(ctx, "8.8.8.8", "winner")
-					if _, currentViewerErr := currentViewer(other, db, token, due); currentViewerErr != nil {
+					if _, currentViewerErr := currentViewer(other, records, token, due); currentViewerErr != nil {
 						t.Fatal(currentViewerErr)
 					}
 					return
@@ -128,7 +131,7 @@ func TestSessionActivity(t *testing.T) {
 					t.Fatal(execErr)
 				}
 			}}
-			v, err := currentViewer(ctx, race, token, due)
+			v, err := currentViewer(ctx, sqlite.Wrap(race), token, due)
 			if writes != 1 {
 				t.Fatal(writes)
 			}
@@ -136,7 +139,7 @@ func TestSessionActivity(t *testing.T) {
 				if !errors.Is(err, ErrUnauthorized) || v != (Viewer{}) {
 					t.Fatal(v, err)
 				}
-				if n, countErr := Sessions.Where(Sessions.UserAgent.Eq("first")).Count(ctx, db); countErr != nil || n != 0 {
+				if n, countErr := Sessions.Where(Sessions.UserAgent.Eq("first")).Count(ctx, records); countErr != nil || n != 0 {
 					t.Fatal(n, countErr)
 				}
 				return
@@ -144,7 +147,7 @@ func TestSessionActivity(t *testing.T) {
 			if err != nil || v.UserID != start.UserID {
 				t.Fatal(v, err)
 			}
-			end, err := Sessions.Sole(ctx, db)
+			end, err := Sessions.Sole(ctx, records)
 			if err != nil || end.UserAgent != tc.agent || end.LastActiveAt != due.UnixMicro() || end.ExpiresAt != start.ExpiresAt {
 				t.Fatal(end.UserAgent, end.LastActiveAt, err)
 			}
@@ -154,6 +157,7 @@ func TestSessionActivity(t *testing.T) {
 
 func TestViewerProfile(t *testing.T) {
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	viewer, err := CurrentViewer(ctx, db, token)
 	if err != nil {
@@ -162,22 +166,23 @@ func TestViewerProfile(t *testing.T) {
 	if _, execErr := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1"); execErr != nil {
 		t.Fatal(execErr)
 	}
-	p, err := viewer.Profile(ctx, db)
+	p, err := viewer.Profile(ctx, records)
 	if err != nil || p.Name != "Ada" || p.Email != "ada@example.org" || p.AvatarPath == "" {
 		t.Fatal(p, err)
 	}
 	if _, err := db.ExecContext(t.Context(), "UPDATE users SET status='banned' WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
-	if p, err := viewer.Profile(ctx, db); !errors.Is(err, sql.ErrNoRows) || p != (Profile{}) {
+	if p, err := viewer.Profile(ctx, records); !errors.Is(err, sql.ErrNoRows) || p != (Profile{}) {
 		t.Fatal("stale viewer read a banned profile", err)
 	}
 }
 
 func TestProfilePartialUpdate(t *testing.T) {
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
-	earlier, err := Users.Find(ctx, db, 1)
+	earlier, err := Users.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +203,7 @@ func TestProfilePartialUpdate(t *testing.T) {
 	if _, err := UpdateProfile(ctx, pool, 1, token, edit); err != nil || queries() != 4 {
 		t.Fatal("unchanged profile should skip the write", err)
 	}
-	if user, err := Users.Find(ctx, db, 1); err != nil || user.Bio != bio || user.Name != "Ada" || user.Email() != "ada@example.org" {
+	if user, err := Users.Find(ctx, records, 1); err != nil || user.Bio != bio || user.Name != "Ada" || user.Email() != "ada@example.org" {
 		t.Fatal("unexpected profile after bio edit", err)
 	}
 	if _, err := db.ExecContext(t.Context(), "DROP TRIGGER unrelated"); err != nil {
@@ -208,10 +213,10 @@ func TestProfilePartialUpdate(t *testing.T) {
 	if _, err := earlier.saveProfile(ctx, db, token, nil); err != nil {
 		t.Fatal(err)
 	}
-	if user, err := Users.Find(ctx, db, 1); err != nil || user.Bio != bio || user.Name != earlier.Name {
+	if user, err := Users.Find(ctx, records, 1); err != nil || user.Bio != bio || user.Name != earlier.Name {
 		t.Fatal("lost a concurrent edit", err)
 	}
-	if _, err := Users.Update(ctx, db, 1, Users.EmailAddress.Set("changed@example.org")); err != nil {
+	if _, err := Users.Update(ctx, records, 1, Users.EmailAddress.Set("changed@example.org")); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := earlier.saveProfile(ctx, db, token, nil); !errors.Is(err, ErrUnauthorized) {
@@ -221,6 +226,7 @@ func TestProfilePartialUpdate(t *testing.T) {
 
 func TestProfileRotation(t *testing.T) {
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
 	var failures int
 	ctx := report.WithSubscriber(t.Context(), "disconnect", func(_ context.Context, e report.Event) {
 		if e.Source == "session.disconnect" {
@@ -238,7 +244,7 @@ func TestProfileRotation(t *testing.T) {
 		t.Fatal(execErr)
 	}
 	// Both devices read the same credentials before either starts its write.
-	late, err := Users.Find(ctx, db, 1)
+	late, err := Users.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -249,7 +255,7 @@ func TestProfileRotation(t *testing.T) {
 		t.Fatal("issued a session for a superseded password", updateProfileErr)
 	}
 	for _, session := range []string{token, other} {
-		if _, resumeErr := Resume(ctx, db, session); resumeErr != nil {
+		if _, resumeErr := Resume(ctx, records, session); resumeErr != nil {
 			t.Fatal("failed rotation did not roll back", resumeErr)
 		}
 	}
@@ -264,14 +270,14 @@ func TestProfileRotation(t *testing.T) {
 	if stale, err := late.saveProfile(ctx, db, other, nil); !errors.Is(err, ErrUnauthorized) || stale != "" {
 		t.Fatal("second rotation succeeded from a stale snapshot", err)
 	}
-	if _, err := Resume(ctx, db, next); err != nil {
+	if _, err := Resume(ctx, records, next); err != nil {
 		t.Fatal(err)
 	}
-	if count, err := Sessions.Count(ctx, db); err != nil || count != 1 || failures != 1 {
+	if count, err := Sessions.Count(ctx, records); err != nil || count != 1 || failures != 1 {
 		t.Fatal("expected one new session and one disconnect attempt", count, failures, err)
 	}
 	for _, session := range []string{token, other} {
-		if _, err := Resume(ctx, db, session); !errors.Is(err, ErrUnauthorized) {
+		if _, err := Resume(ctx, records, session); !errors.Is(err, ErrUnauthorized) {
 			t.Fatal("revoked session survived cable failure", err)
 		}
 	}

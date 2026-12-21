@@ -9,8 +9,8 @@ PostgreSQL, SQLite, sharded and request-local stores. Call `cards.Local()`
 once per request to keep the configured codec, encryption and version
 while starting a fresh request cache.
 
-For tests and development, `memory.Open(ctx)` from
-[`cache/memory`](memory) opens a private in-memory SQLite store. Close
+Register the SQLite driver in your application or test. For tests and development,
+`cache.OpenSQLiteMemory(ctx)` opens a private in-memory SQLite store. Close
 `store.DB` when done. It uses a single connection and keeps data until
 expiry, deletion or shutdown. Use the bounded string LRU for a fixed
 memory budget. Use a dedicated namespace for each family of compatible values. Configure the view before sharing it among goroutines.
@@ -262,7 +262,7 @@ Use the options only inside the loader.
 
 ### Bulk reads and refreshes
 
-Use `SetVersions(ctx, map[string]cache.VersionedValue{...}, ttl)` and `GetVersions(ctx, map[string]string{...})` for a distinct revision per key in a single batch. These explicit revisions take precedence over a shared `WithVersion` view.
+Use `SetVersions(ctx, map[string]cache.Versioned[[]byte]{...}, ttl)` and `GetVersions(ctx, map[string]string{...})` for a distinct revision per key in a single batch. These explicit revisions take precedence over a shared `WithVersion` view.
 
 For a typed cache, use `FetchBatch` when one query can load all
 missing keys. It calls the loader at most once, with distinct claimed

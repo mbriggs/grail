@@ -2,13 +2,13 @@ package sqlitejob
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
+	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -25,14 +25,14 @@ func (h Hook[T]) run(ctx context.Context, tx *sqlite.Tx, value *T, next job.Next
 
 // Producer wraps individual submissions. Queue bulk methods bypass hooks.
 type Producer[T any] struct {
-	AroundEnqueue Hook[Entry[T]]
+	AroundEnqueue Hook[job.Entry[T]]
 	Queue         Queue[T]
 }
 
 // WithEnqueueHook binds a hook to this queue for individual submissions,
 // recurring jobs or batch callbacks. A nil hook produces an invalid producer
 // so a missing hook cannot silently bypass the application's work.
-func (q Queue[T]) WithEnqueueHook(hook Hook[Entry[T]]) Producer[T] {
+func (q Queue[T]) WithEnqueueHook(hook Hook[job.Entry[T]]) Producer[T] {
 	if hook == nil {
 		return Producer[T]{}
 	}
@@ -40,23 +40,23 @@ func (q Queue[T]) WithEnqueueHook(hook Hook[Entry[T]]) Producer[T] {
 }
 
 // Submit wraps a single job with AroundEnqueue.
-func (p Producer[T]) Submit(ctx context.Context, db sqlite.DB, value T) error {
-	return p.SubmitWith(ctx, db, value, Options{})
+func (p Producer[T]) Submit(ctx context.Context, db record.DB, value T) error {
+	return p.SubmitWith(ctx, db, value, job.Options{})
 }
 
 // SubmitWith opens a transaction or savepoint for the hook and job.
 // Returning nil without calling next rolls back the submission and returns job.ErrAborted.
-func (p Producer[T]) SubmitWith(ctx context.Context, db sqlite.DB, value T, opts Options) (err error) {
+func (p Producer[T]) SubmitWith(ctx context.Context, db record.DB, value T, opts job.Options) (err error) {
 	report := observeEnqueue(ctx, string(p.Queue), db, 0)
 	defer report(&opts, &err)
 	if !jobrun.ValidQueue(string(p.Queue)) {
-		return engine.ErrSchedule
+		return errSchedule
 	}
-	entry := Entry[T]{Value: value, Options: opts}
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-		if _, pool := db.(*sql.DB); pool && observer(ctx) != nil {
+	entry := job.Entry[T]{Value: value, Options: opts}
+	return writeTransaction(ctx, db, func(tx *sqlite.Tx) error {
+		if _, nested := db.(record.Tx); !nested && observer(ctx) != nil {
 			// Observe a durable insert even if a later commit callback panics.
-			if afterCommitErr := sqlite.AfterCommit(tx, func() { report(&opts, &err) }); afterCommitErr != nil {
+			if afterCommitErr := tx.AfterCommit(func() { report(&opts, &err) }); afterCommitErr != nil {
 				return afterCommitErr
 			}
 		}
@@ -68,6 +68,22 @@ func (p Producer[T]) SubmitWith(ctx context.Context, db sqlite.DB, value T, opts
 			err = job.ErrAborted
 		}
 		return err
+	})
+}
+
+func writeTransaction(ctx context.Context, db record.DB, run func(*sqlite.Tx) error) error {
+	if db == nil {
+		return record.ErrUnmanagedTransaction
+	}
+	if db.Dialect() != arel.SQLite {
+		return record.ErrDialectMismatch
+	}
+	return db.Transaction(ctx, func(scope record.Tx) error {
+		tx, checkErr := writerTx(scope)
+		if checkErr != nil {
+			return checkErr
+		}
+		return run(tx)
 	})
 }
 

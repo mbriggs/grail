@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/mbriggs/grail/examples/campfire/imports"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -50,7 +51,7 @@ type PendingAvatar struct {
 }
 
 // PendingAvatars checks only people with pictures in this export.
-func PendingAvatars(ctx context.Context, db sqlite.DB, prefix string, ids []string) ([]PendingAvatar, error) {
+func PendingAvatars(ctx context.Context, db record.DB, prefix string, ids []string) ([]PendingAvatar, error) {
 	// Start with the export and look up each origin by primary key.
 	photos := []PendingAvatar{}
 	err := pendingAvatars(ctx, db, ids, prefix, func(row pendingAvatarsRow) error {

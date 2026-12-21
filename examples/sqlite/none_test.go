@@ -7,21 +7,21 @@ import (
 	"github.com/mbriggs/grail/arel"
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/errtree"
-	record "github.com/mbriggs/grail/record/core"
-	orm "github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestNoneInventory(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	if rows, err := orm.RelationOf(p).InOrderOf(arel.Values(arel.NumberOf(p.ID))).All(ctx, nil); err != nil || len(rows) != 0 {
+	if rows, err := record.RelationOf(p).InOrderOf(arel.Values(arel.NumberOf(p.ID))).All(ctx, nil); err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
-	if n, err := orm.RelationOf(p).InOrderOf(arel.Values(arel.NumberOf(p.ID)).KeepOthers()).Count(ctx, db); err != nil || n != 3 {
+	if n, err := record.RelationOf(p).InOrderOf(arel.Values(arel.NumberOf(p.ID)).KeepOthers()).Count(ctx, db); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
-	q := orm.RelationOf(p).None().Preload(p.Category).Limit(1).Where(p.ID.Eq(1))
+	q := record.RelationOf(p).None().Preload(p.Category).Limit(1).Where(p.ID.Eq(1))
 	if rows, err := q.All(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
@@ -43,13 +43,15 @@ func TestNoneInventory(t *testing.T) {
 	if n, err := q.DeleteAll(ctx, nil); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	if _, err := orm.Pick(ctx, nil, p.Name.SelectFrom(q)); !errtree.Exact(err, sql.ErrNoRows) {
+	// Supply the dialect without a connection so any unexpected query fails.
+	offline := sqlite.Wrap(nil)
+	if _, err := record.Pick(ctx, offline, p.Name.SelectFrom(q)); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if n, err := orm.Pick(ctx, nil, arel.Sum(q, arel.NumberOf(p.InventoryCount))); err != nil || n != 0 {
+	if n, err := record.Pick(ctx, offline, arel.Sum(q, arel.NumberOf(p.InventoryCount))); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	if n, err := orm.Pick(ctx, nil, arel.Minimum(q, arel.ColumnOf(p.Name).Expr())); err != nil || n != nil {
+	if n, err := record.Pick(ctx, offline, arel.Minimum(q, arel.ColumnOf(p.Name).Expr())); err != nil || n != nil {
 		t.Fatal(n, err)
 	}
 	type group struct {
@@ -59,17 +61,17 @@ func TestNoneInventory(t *testing.T) {
 	grouped := arel.SelectInto(q.Query().GroupBy(arel.NumberOf(p.CategoryID)),
 		arel.IntoNull(arel.NumberOf(p.CategoryID), func(g *group) **int64 { return &g.Category }),
 		arel.Into(arel.NumberOf(p.ID).Count(), func(g *group) *int64 { return &g.Count }))
-	if rows, err := orm.Pluck(ctx, nil, grouped); err != nil || len(rows) != 0 {
+	if rows, err := record.Pluck(ctx, offline, grouped); err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
-	if err := q.InBatches(ctx, nil, record.BatchOptions[inv.Product]{}, func(orm.Relation[inv.Product]) error { t.Fatal("empty batch"); return nil }); err != nil {
+	if err := q.InBatches(ctx, nil, record.BatchOptions[inv.Product]{}, func(record.Relation[inv.Product]) error { t.Fatal("empty batch"); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := orm.RelationOf(p).Preload(p.Category, p.WarehousesThroughPlacements).All(ctx, db)
+	rows, err := record.RelationOf(p).Preload(p.Category, p.WarehousesThroughPlacements).All(ctx, db)
 	if err != nil || len(rows) != 3 {
 		t.Fatal(rows, err)
 	}
-	if err := orm.Preload(ctx, nil, rows, p.Category.None(), p.WarehousesThroughPlacements.None()); err != nil {
+	if err := record.Preload(ctx, nil, rows, p.Category.None(), p.WarehousesThroughPlacements.None()); err != nil {
 		t.Fatal(err)
 	}
 	for _, row := range rows {
@@ -87,7 +89,7 @@ func TestNoneInverseAndLinkOrder(t *testing.T) {
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
 	// No inverse reuse when the inverse itself is explicitly empty.
-	cat, err := orm.RelationOf(c).Where(c.ID.Eq(2)).Preload(c.Products.Preload(p.Category.None())).First(ctx, db)
+	cat, err := record.RelationOf(c).Where(c.ID.Eq(2)).Preload(c.Products.Preload(p.Category.None())).First(ctx, db)
 	if err != nil || len(cat.Products) != 2 || len(db.binds) != 2 {
 		t.Fatal(cat, err, db.binds)
 	}
@@ -99,7 +101,7 @@ func TestNoneInverseAndLinkOrder(t *testing.T) {
 	// Empty priorities on either edge must avoid the association query.
 	category := p.Category.InOrderOf(arel.Values(arel.NumberOf(c.ID)))
 	warehouses := p.WarehousesThroughPlacements.InOrderOfThrough(arel.Values(arel.NumberOf(inv.Placements.ID)))
-	if err := orm.Preload(ctx, nil, cat.Products, category, warehouses); err != nil {
+	if err := record.Preload(ctx, nil, cat.Products, category, warehouses); err != nil {
 		t.Fatal(err)
 	}
 	for _, product := range cat.Products {
@@ -118,7 +120,7 @@ func TestNoneRejectsInvalidScope(t *testing.T) {
 			t.Errorf("accepted invalid assignments %v", fields)
 		}
 	}
-	for _, q := range []orm.Relation[inv.Product]{orm.RelationOf(base.Limit(-1)), orm.RelationOf(base.Offset(-1)), orm.RelationOf(base).Where(arel.ColumnOf(p.Name).Expr().ILike("tea"))} {
+	for _, q := range []record.Relation[inv.Product]{record.RelationOf(base.Limit(-1)), record.RelationOf(base.Offset(-1)), record.RelationOf(base).Where(arel.ColumnOf(p.Name).Expr().ILike("tea"))} {
 		_, all := q.All(ctx, nil)
 		_, take := q.Take(ctx, nil)
 		_, last := q.Last(ctx, nil)
@@ -139,7 +141,7 @@ func TestNoneRejectsInvalidScope(t *testing.T) {
 func TestEmptyBatchScope(t *testing.T) {
 	ctx := t.Context()
 	p := inv.Products
-	for _, q := range []orm.Relation[inv.Product]{orm.RelationOf(p.None()), orm.RelationOf(p.Limit(0))} {
+	for _, q := range []record.Relation[inv.Product]{record.RelationOf(p.None()), record.RelationOf(p.Limit(0))} {
 		for _, invalid := range []bool{false, true} {
 			scope := q
 			if invalid {
@@ -149,7 +151,7 @@ func TestEmptyBatchScope(t *testing.T) {
 			loaded := scope.FindInBatches(ctx, nil, opts, func([]inv.Product) error { t.Fatal("unexpected loaded page"); return nil })
 			for _, ranges := range []bool{false, true} {
 				opts.UseRanges = ranges
-				pages := scope.InBatches(ctx, nil, opts, func(orm.Relation[inv.Product]) error { t.Fatal("unexpected relation page"); return nil })
+				pages := scope.InBatches(ctx, nil, opts, func(record.Relation[inv.Product]) error { t.Fatal("unexpected relation page"); return nil })
 				if (loaded != nil) != invalid || (pages != nil) != invalid {
 					t.Errorf("invalid=%t ranges=%t loaded=%v pages=%v", invalid, ranges, loaded, pages)
 				}
@@ -166,19 +168,19 @@ func TestEmptyPreloadChecksScopesBeforeClearing(t *testing.T) {
 	// The owner has no category key. A missing reference and an explicitly
 	// empty edge must both reject invalid scopes without issuing SQL.
 	bad := arel.ColumnOf(c.Name).Expr().ILike("tea")
-	for _, path := range []orm.Preloader[inv.Product]{
+	for _, path := range []record.Preloader[inv.Product]{
 		p.Category.Where(bad),
 		p.Category.None().Where(bad),
 		p.WarehousesThroughPlacements.WhereThrough(arel.ColumnOf(inv.Placements.Aisle).Expr().ILike("a")).None(),
 	} {
-		if err := orm.Preload(ctx, nil, rows, path); err == nil {
+		if err := record.Preload(ctx, nil, rows, path); err == nil {
 			t.Error("accepted PostgreSQL-only preload filter")
 		}
 		if rows[0].Category != category || len(rows[0].WarehousesThroughPlacements) != 1 {
 			t.Fatal("invalid preload cleared existing edge")
 		}
 	}
-	if err := orm.Preload(ctx, nil, rows, p.Category, p.WarehousesThroughPlacements.None()); err != nil {
+	if err := record.Preload(ctx, nil, rows, p.Category, p.WarehousesThroughPlacements.None()); err != nil {
 		t.Fatal(err)
 	}
 	if rows[0].Category != nil || rows[0].WarehousesThroughPlacements == nil || len(rows[0].WarehousesThroughPlacements) != 0 {
@@ -190,7 +192,7 @@ func TestZeroInventoryPage(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	q := orm.RelationOf(p).Preload(p.Category).Limit(0)
+	q := record.RelationOf(p).Preload(p.Category).Limit(0)
 	if _, err := q.Take(ctx, nil); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
@@ -200,29 +202,31 @@ func TestZeroInventoryPage(t *testing.T) {
 	if _, err := q.First(ctx, nil); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := orm.Pick(ctx, nil, p.Name.SelectFrom(q)); !errtree.Exact(err, sql.ErrNoRows) {
+	// Supply the dialect without a connection so any unexpected query fails.
+	offline := sqlite.Wrap(nil)
+	if _, err := record.Pick(ctx, offline, p.Name.SelectFrom(q)); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	type item struct{ ID int64 }
-	rows, err := orm.Pluck(ctx, nil, arel.SelectInto(q, arel.Into(arel.NumberOf(p.ID), func(i *item) *int64 { return &i.ID })))
+	rows, err := record.Pluck(ctx, offline, arel.SelectInto(q, arel.Into(arel.NumberOf(p.ID), func(i *item) *int64 { return &i.ID })))
 	if err != nil || rows == nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
-	if max, err := orm.Pick(ctx, nil, arel.Maximum(q, arel.NumberOf(p.ID).Expr())); err != nil || max != nil {
+	if max, err := record.Pick(ctx, offline, arel.Maximum(q, arel.NumberOf(p.ID).Expr())); err != nil || max != nil {
 		t.Fatal(max, err)
 	}
 	count := arel.CountOf(q, arel.NumberOf(p.CategoryID))
-	if n, err := orm.Pick(ctx, nil, count); err != nil || n != 0 {
+	if n, err := record.Pick(ctx, offline, count); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	if n, err := orm.Pick(ctx, db, arel.Scalar[*inv.Product](count).SelectFrom(orm.RelationOf(p))); err != nil || n != 0 {
+	if n, err := record.Pick(ctx, db, arel.Scalar[*inv.Product](count).SelectFrom(record.RelationOf(p))); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	if n, err := orm.Pick(ctx, db, arel.CountOf(q.Limit(3), arel.NumberOf(p.CategoryID))); err != nil || n != 2 {
+	if n, err := record.Pick(ctx, db, arel.CountOf(q.Limit(3), arel.NumberOf(p.CategoryID))); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
 	bad := q.Where(arel.TextColumn[*inv.Product]("name").ILike("%"))
-	if _, err := orm.Pluck(ctx, nil, p.Name.SelectFrom(bad)); err == nil {
+	if _, err := record.Pluck(ctx, offline, p.Name.SelectFrom(bad)); err == nil {
 		t.Fatal("accepted PostgreSQL predicate")
 	}
 }

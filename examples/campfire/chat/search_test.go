@@ -16,16 +16,17 @@ import (
 
 func TestRecentSearches(t *testing.T) {
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	record := func(user int64, q string) {
 		t.Helper()
-		if err := accounts.RecordSearch(ctx, db, user, SearchQuery(q)); err != nil {
+		if err := accounts.RecordSearch(ctx, records, user, SearchQuery(q)); err != nil {
 			t.Fatal(err)
 		}
 	}
 	check := func(user int64, want ...string) {
 		t.Helper()
-		rows, err := accounts.RecentSearches(ctx, db, user)
+		rows, err := accounts.RecentSearches(ctx, records, user)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -45,7 +46,7 @@ func TestRecentSearches(t *testing.T) {
 		record(2, q)
 	}
 	check(2, "eleven", "one", "ten", "nine", "eight", "seven", "six", "five", "four", "three")
-	if err := accounts.ClearSearches(ctx, db, 1); err != nil {
+	if err := accounts.ClearSearches(ctx, records, 1); err != nil {
 		t.Fatal(err)
 	}
 	check(1)
@@ -64,7 +65,7 @@ func TestRecentSearches(t *testing.T) {
 	if err := accounts.Deactivate(ctx, db, 1, 2); err != nil {
 		t.Fatal(err)
 	}
-	if err := accounts.RecordSearch(ctx, db, 2, "late"); !errors.Is(err, sql.ErrNoRows) {
+	if err := accounts.RecordSearch(ctx, records, 2, "late"); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	check(2)
@@ -121,7 +122,7 @@ func attachmentSearch(t *testing.T) {
 		if _, err := ref.Update(ctx, db, draft, render); err != nil {
 			t.Fatal(err)
 		}
-		if m, err := Messages.Find(ctx, db, ref.ID); err != nil || m.Body != caption {
+		if m, err := Messages.Find(ctx, sqlite.Wrap(db), ref.ID); err != nil || m.Body != caption {
 			t.Fatalf("file edit changed caption to %q: %v", m.Body, err)
 		}
 	}
@@ -254,7 +255,7 @@ func TestSearchPlan(t *testing.T) {
 		t.Fatal("search exit must not sort or scan the membership list")
 	}
 	labels := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
-		return attachmentLabels(t.Context(), reader, `{"1":["2","file:example","emoji:3"]}`, func(attachmentLabelsRow) error { return nil })
+		return attachmentLabels(t.Context(), sqlite.Wrap(reader), `{"1":["2","file:example","emoji:3"]}`, func(attachmentLabelsRow) error { return nil })
 	})
 	for _, index := range []string{"SEARCH m USING COVERING INDEX", "SEARCH a USING INTEGER PRIMARY KEY", "SEARCH f USING INDEX", "SEARCH e USING INTEGER PRIMARY KEY"} {
 		if !strings.Contains(labels, index) {
@@ -262,7 +263,7 @@ func TestSearchPlan(t *testing.T) {
 		}
 	}
 	search := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
-		_, err := searchCards(t.Context(), reader, 1, "cat")
+		_, err := searchCards(t.Context(), sqlite.Wrap(reader), 1, "cat")
 		return err
 	})
 	if strings.Contains(search, "TEMP B-TREE") || !strings.Contains(search, "VIRTUAL TABLE INDEX") || !strings.Contains(search, "SEARCH m USING INTEGER PRIMARY KEY") {
@@ -304,7 +305,7 @@ func TestSearchRooms(t *testing.T) {
 		t.Fatal(reindexMessagesErr)
 	}
 	reader, take := testdb.SQLiteQueries(t, db)
-	posts, err := searchPosts(ctx, reader, 1, "lunch", "")
+	posts, err := searchPosts(ctx, sqlite.Wrap(reader), 1, "lunch", "")
 	if err != nil || len(posts) != 20 {
 		t.Fatal(len(posts), err)
 	}
@@ -393,13 +394,14 @@ func TestReindexRecovery(t *testing.T) {
 func TestSearchHistory(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(4)
 	start := make(chan struct{})
 	done := make(chan error, 16)
 	for i := range cap(done) {
 		go func() {
 			<-start
-			done <- accounts.RecordSearch(ctx, db, 1, fmt.Sprintf("term %d", i))
+			done <- accounts.RecordSearch(ctx, records, 1, fmt.Sprintf("term %d", i))
 		}()
 	}
 	close(start)
@@ -410,7 +412,7 @@ func TestSearchHistory(t *testing.T) {
 	}
 	queries := func() []string {
 		t.Helper()
-		rows, err := accounts.RecentSearches(ctx, db, 1)
+		rows, err := accounts.RecentSearches(ctx, records, 1)
 		if err != nil || len(rows) != 10 {
 			t.Fatal(len(rows), err)
 		}
@@ -422,7 +424,7 @@ func TestSearchHistory(t *testing.T) {
 	}
 	first := queries()
 	for _, term := range []string{first[9], SearchQuery("café-東京")} {
-		if err := accounts.RecordSearch(ctx, db, 1, term); err != nil {
+		if err := accounts.RecordSearch(ctx, records, 1, term); err != nil {
 			t.Fatal(err)
 		}
 	}

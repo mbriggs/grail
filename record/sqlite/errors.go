@@ -5,14 +5,7 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/internal/errtree"
-	"github.com/mbriggs/grail/record/core"
 )
-
-// ErrStale means an optimistic write found a changed or deleted record.
-var ErrStale = core.ErrStale
-
-// ErrTooManyRows indicates a second row in Sole or an ambiguous link deletion.
-var ErrTooManyRows = core.ErrTooManyRows
 
 // UniqueConflict matches an individual write rejected by a single-column
 // :uniq index. SQLite reports the table and column in the driver message.

@@ -10,10 +10,7 @@ import (
 )
 
 func TestEngineBoundary(t *testing.T) {
-	testcases.PanicsAs[assert.Violation](t, func() {
-		_ = invokeProcessHook(t.Context(), func(context.Context, ProcessInfo) error { assert.That(false, "broken lifecycle"); return nil }, ProcessInfo{})
-	})
-	if !errors.Is((Worker{Concurrency: -1}).Check(), ErrWorkerConfiguration) {
+	if !errors.Is((Worker{Concurrency: -1}).Check(), errWorkerConfiguration) {
 		t.Fatal("negative concurrency")
 	}
 	w := Worker{Queues: []Poll{func(context.Context) (bool, error) { return false, nil }}}

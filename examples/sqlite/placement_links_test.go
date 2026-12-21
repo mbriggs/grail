@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 )
@@ -71,11 +72,11 @@ func checkPlacementLinks(t *testing.T, root string) {
 	if _, signErr := links.Sign(inv.Warehouse{Region: "CA", Code: "A"}, product, until); !errors.Is(signErr, signed.ErrInvalid) {
 		t.Fatal(signErr)
 	}
-	open := func(pair PlacementIDs, warehouses sqlite.Relation[inv.Warehouse], products sqlite.Relation[inv.Product], rotated bool, want error) any {
+	open := func(pair PlacementIDs, warehouses record.Relation[inv.Warehouse], products record.Relation[inv.Product], rotated bool, want error) any {
 		t.Helper()
 		before := len(db.binds)
 		// Keep membership probes on the counted QueryContext path.
-		row, got, openErr := links.Open(ctx, struct{ sqlite.DB }{db}, pair, warehouses, products)
+		row, got, openErr := links.Open(ctx, struct{ record.DB }{db}, pair, warehouses, products)
 		if !errors.Is(openErr, want) || got != rotated {
 			t.Fatal(row, got, openErr, want)
 		}
@@ -91,14 +92,14 @@ func checkPlacementLinks(t *testing.T, root string) {
 		return []any{[]string{strings.ToUpper(row.Region), row.WarehouseCode}, row.ProductID, got}
 	}
 	allowed := func(pair PlacementIDs, rotated bool) any {
-		return open(pair, sqlite.RelationOf(w), sqlite.RelationOf(p), rotated, nil)
+		return open(pair, record.RelationOf(w), record.RelationOf(p), rotated, nil)
 	}
 	trace := []any{
 		allowed(fresh, false),
 		allowed(old, true),
-		open(expired, sqlite.RelationOf(w), sqlite.RelationOf(p), false, signed.ErrInvalid),
-		open(fresh, sqlite.RelationOf(w.Where(w.Region.Eq("US"))), sqlite.RelationOf(p), false, sql.ErrNoRows),
-		open(fresh, sqlite.RelationOf(w), sqlite.RelationOf(p.Where(p.ID.Eq(2))), false, sql.ErrNoRows),
+		open(expired, record.RelationOf(w), record.RelationOf(p), false, signed.ErrInvalid),
+		open(fresh, record.RelationOf(w.Where(w.Region.Eq("US"))), record.RelationOf(p), false, sql.ErrNoRows),
+		open(fresh, record.RelationOf(w), record.RelationOf(p.Where(p.ID.Eq(2))), false, sql.ErrNoRows),
 	}
 	allowed(PlacementIDs{old.Warehouse, fresh.Product}, true)
 	allowed(PlacementIDs{fresh.Warehouse, old.Product}, true)
@@ -107,19 +108,19 @@ func checkPlacementLinks(t *testing.T, root string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row, rotated, err := links.Open(ctx, tx, old, sqlite.RelationOf(w), sqlite.RelationOf(p))
+	row, rotated, err := links.Open(ctx, sqlite.Wrap(tx), old, record.RelationOf(w), record.RelationOf(p))
 	if rollback := tx.Rollback(); rollback != nil || err != nil || !rotated || row.ID != 1 {
 		t.Fatal(row, rotated, err, rollback)
 	}
 	invalid := func(pair PlacementIDs) {
 		t.Helper()
-		open(pair, sqlite.RelationOf(w), sqlite.RelationOf(p), false, signed.ErrInvalid)
+		open(pair, record.RelationOf(w), record.RelationOf(p), false, signed.ErrInvalid)
 	}
 	invalid(PlacementIDs{fresh.Warehouse, expired.Product})
 	invalid(PlacementIDs{fresh.Product, fresh.Warehouse})
 	canceled, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, rotated, openErr := links.Open(canceled, db, old, sqlite.RelationOf(w), sqlite.RelationOf(p)); !errors.Is(openErr, context.Canceled) || rotated {
+	if _, rotated, openErr := links.Open(canceled, db, old, record.RelationOf(w), record.RelationOf(p)); !errors.Is(openErr, context.Canceled) || rotated {
 		t.Fatal(rotated, openErr)
 	}
 	other, err := signed.New[int64]("product/restock", b)
@@ -152,7 +153,7 @@ func checkPlacementLinks(t *testing.T, root string) {
 	if _, err := db.ExecContext(ctx, "DELETE FROM products WHERE id=1"); err != nil {
 		t.Fatal(err)
 	}
-	trace = append(trace, open(fresh, sqlite.RelationOf(w), sqlite.RelationOf(p), false, sql.ErrNoRows))
+	trace = append(trace, open(fresh, record.RelationOf(w), record.RelationOf(p), false, sql.ErrNoRows))
 	if root != "" {
 		got, err := json.Marshal(trace)
 		if err != nil || !bytes.Equal(got, relay.Trace) {

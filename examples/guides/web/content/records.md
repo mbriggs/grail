@@ -8,7 +8,7 @@ Open `domain/records.gen.go` in the [shop](/guides/shop). A `Product` holds the 
 
 Create `domain/records_test.go`. The test adds a mug, removes it and checks that the same ID no longer finds a product.
 
-`testapp.Database(t)` creates a private database from the shop’s migrations in `db/migrate` and removes it after the test. The products in your development database stay untouched. If you use [PostgreSQL](#postgresql), check your test role first.
+`testapp.Records(t)` wraps the pool from `testapp.Database(t)` as a `record.DB`. The database helper creates a private database from the shop’s migrations in `db/migrate` and removes it after the test. The products in your development database stay untouched. If you use [PostgreSQL](#postgresql), check your test role first.
 
 ```go
 package domain_test
@@ -24,7 +24,7 @@ import (
 
 func TestProductEdits(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db := testapp.Records(t)
 	p := domain.Products
 	draft := p.New()
 	draft.Name = "Mug"

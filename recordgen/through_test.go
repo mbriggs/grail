@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/recordgen"
 	"github.com/mbriggs/grail/schema"
 )
@@ -96,12 +95,11 @@ func TestThroughPolicy(t *testing.T) {
 }
 
 func TestRelationNamesReserved(t *testing.T) {
-	for _, typ := range []reflect.Type{reflect.TypeFor[record.Relation[struct{}]](), reflect.TypeFor[sqlite.Relation[struct{}]]()} {
-		for i := 0; i < typ.NumMethod(); i++ {
-			name := typ.Method(i).Name
-			if recordgen.QueryField(name) == name {
-				t.Errorf("column can shadow %s", name)
-			}
+	typ := reflect.TypeFor[record.Relation[struct{}]]()
+	for i := 0; i < typ.NumMethod(); i++ {
+		name := typ.Method(i).Name
+		if recordgen.QueryField(name) == name {
+			t.Errorf("column can shadow %s", name)
 		}
 	}
 }

@@ -10,6 +10,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestRecurringCalendar(t *testing.T) {
@@ -86,7 +88,7 @@ func TestRecurringClaims(t *testing.T) {
 	if n != 1 {
 		t.Fatal(n)
 	}
-	tasks, err := RecurringTasks(ctx, db)
+	tasks, err := jobadmin.RecurringTasks(ctx, pg.Wrap(db))
 	check(t, err)
 	if len(tasks) != 1 || tasks[0].LastRun == nil || !tasks[0].LastRun.Equal(at) {
 		t.Fatal(tasks)
@@ -99,17 +101,17 @@ func TestRecurringClaims(t *testing.T) {
 	if !run.Equal(at) || !next.Equal(at.Add(24*time.Hour)) || priority != -3 {
 		t.Fatal(next, run, priority)
 	}
-	removed, err := ClearRecurring(ctx, db, time.Now(), 1)
+	removed, err := jobadmin.ClearRecurring(ctx, db, time.Now(), 1)
 	check(t, err)
 	if removed != 0 {
 		t.Fatal("pruned live job")
 	}
-	worked, err := q.WorkOneTx(ctx, db, func(_ context.Context, _ pgx.Tx, _ int64, v string) error {
+	worked, err := pollOne(ctx, db, q.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, v string) error {
 		if v != "hello" {
 			t.Fatal(v)
 		}
 		return nil
-	})
+	}))
 	check(t, err)
 	if !worked {
 		t.Fatal("no job")
@@ -120,7 +122,7 @@ func TestRecurringClaims(t *testing.T) {
 	if n != 0 {
 		t.Fatal("duplicate after completion")
 	}
-	removed, err = ClearRecurring(ctx, db, time.Now(), 1)
+	removed, err = jobadmin.ClearRecurring(ctx, db, time.Now(), 1)
 	check(t, err)
 	if removed != 1 {
 		t.Fatal(removed)
@@ -164,7 +166,7 @@ func TestDynamicSchedule(t *testing.T) {
 	}
 	check(t, s.Sync(ctx, db))
 	upgradeCycle(t, db, nil)
-	stats, err := Admin("a").Stats(ctx, db)
+	stats, err := Queue[any]("a").Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if stats.Ready != 1 {
 		t.Fatal(stats)
@@ -177,7 +179,7 @@ func TestRecurringFailureIsolation(t *testing.T) {
 	ctx := t.Context()
 	const q Queue[int] = "test"
 	opts := Options{Concurrency: Concurrency{Key: "busy"}}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueWith(ctx, tx, 1, opts) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueWith(ctx, pg.WrapTx(tx), 1, opts) }))
 	opts.Concurrency.DiscardOnConflict = true
 	discard, err := Recurring("discard", "@daily", q, 2, opts)
 	check(t, err)
@@ -232,7 +234,7 @@ func TestRecurringRun(t *testing.T) {
 		case <-ctx.Done():
 			t.Fatal("no recurring jobs")
 		case <-time.After(10 * time.Millisecond):
-			stats, err := Admin("seconds").Stats(ctx, db)
+			stats, err := Queue[any]("seconds").Stats(ctx, pg.Wrap(db))
 			check(t, err)
 			if stats.Ready >= 2 {
 				cancel()

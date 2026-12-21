@@ -7,10 +7,11 @@ import (
 	"io/fs"
 	"time"
 
+	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -30,41 +31,35 @@ type Queue[T any] string
 
 // Submit opens a transaction for a standalone job or a savepoint inside
 // a transaction. Use Enqueue for a job that accompanies a record write.
-func (q Queue[T]) Submit(ctx context.Context, db sqlite.DB, value T) error {
-	return q.SubmitWith(ctx, db, value, Options{})
+func (q Queue[T]) Submit(ctx context.Context, db record.DB, value T) error {
+	return q.SubmitWith(ctx, db, value, job.Options{})
 }
 
 // SubmitWith schedules a standalone job with the supplied options.
 // An enclosing transaction still decides whether the job commits.
-func (q Queue[T]) SubmitWith(ctx context.Context, db sqlite.DB, value T, opts Options) error {
+func (q Queue[T]) SubmitWith(ctx context.Context, db record.DB, value T, opts job.Options) error {
 	return Producer[T]{Queue: q}.SubmitWith(ctx, db, value, opts)
 }
 
 // Enqueue uses the caller's transaction. A rollback removes the job too.
-func (q Queue[T]) Enqueue(ctx context.Context, tx *sqlite.Tx, value T) error {
-	return q.EnqueueAt(ctx, tx, value, time.Time{})
+func (q Queue[T]) Enqueue(ctx context.Context, tx record.Tx, value T) error {
+	return q.EnqueueWith(ctx, tx, value, job.Options{})
 }
-
-// EnqueueAt uses the caller's transaction. Zero means immediate.
-func (q Queue[T]) EnqueueAt(ctx context.Context, tx *sqlite.Tx, value T, at time.Time) error {
-	return q.EnqueueWith(ctx, tx, value, Options{At: at})
-}
-
-// Options schedules work. Lower numbers run first among eligible jobs.
-// Equal priorities use ascending job ID. Concurrency reserves capacity
-// when work becomes ready. A full key blocks or discards the job.
-type Options = job.Options
 
 // EnqueueWith stores scheduling and priority in the caller's transaction.
-func (q Queue[T]) EnqueueWith(ctx context.Context, tx *sqlite.Tx, value T, opts Options) (err error) {
+func (q Queue[T]) EnqueueWith(ctx context.Context, tx record.Tx, value T, opts job.Options) (err error) {
 	defer observeEnqueue(ctx, string(q), tx, 0)(&opts, &err)
-	return q.enqueue(ctx, tx, value, opts)
+	if !jobrun.ValidQueue(string(q)) {
+		return errSchedule
+	}
+	native, err := writerTx(tx)
+	if err != nil {
+		return err
+	}
+	return q.enqueue(ctx, native, value, opts)
 }
 
-func (q Queue[T]) enqueue(ctx context.Context, tx *sqlite.Tx, value T, opts Options) error {
-	if !jobrun.ValidQueue(string(q)) {
-		return engine.ErrSchedule
-	}
+func (q Queue[T]) enqueue(ctx context.Context, tx *sqlite.Tx, value T, opts job.Options) error {
 	payload, err := jobrun.Encode(value)
 	if err != nil {
 		return err
@@ -73,7 +68,22 @@ func (q Queue[T]) enqueue(ctx context.Context, tx *sqlite.Tx, value T, opts Opti
 	if err != nil {
 		return err
 	}
-	return engine.EnqueueWith(ctx, tx, string(q), payload, env, opts.At, opts.Priority, jobrun.Concurrency(opts.Concurrency), int64(opts.Batch))
+	return enqueueWith(ctx, tx, string(q), payload, env, opts.At, opts.Priority, jobrun.Concurrency(opts.Concurrency), int64(opts.Batch))
+}
+
+// Only the SQLite adapter can fence a savepoint and observe its outcome.
+func writerTx(tx record.Tx) (*sqlite.Tx, error) {
+	if tx == nil {
+		return nil, record.ErrUnmanagedTransaction
+	}
+	if tx.Dialect() != arel.SQLite {
+		return nil, record.ErrDialectMismatch
+	}
+	native, ok := tx.(*sqlite.Tx)
+	if !ok || native == nil {
+		return nil, record.ErrUnmanagedTransaction
+	}
+	return native, nil
 }
 
 // Runner sets the retry policy at the consumer. Zero selects five attempts

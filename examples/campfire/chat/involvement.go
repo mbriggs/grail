@@ -4,6 +4,7 @@ import (
 	"context"
 	"slices"
 
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -25,7 +26,7 @@ func (i Involvement) Next() string {
 	return modes[(slices.Index(modes, i.Mode)+1)%len(modes)]
 }
 
-func RoomInvolvement(ctx context.Context, db sqlite.DB, user, room int64) (Involvement, error) {
+func RoomInvolvement(ctx context.Context, db record.DB, user, room int64) (Involvement, error) {
 	return readInvolvement(ctx, db, user, room)
 }
 

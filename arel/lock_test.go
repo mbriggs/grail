@@ -2,19 +2,20 @@ package arel_test
 
 import (
 	"errors"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore"
 	"github.com/mbriggs/grail/record"
+	pgdb "github.com/mbriggs/grail/record/pg"
 )
 
 func TestLockTargets(t *testing.T) {
 	base := arel.From[item]("public", "items")
 	const alias = `peer"row`
-	joined := base.As("left").Join(arel.JoinOnAs[item](base, alias))
+	joined := base.As("left").Join(sqlcore.JoinOnAs[item](base, alias))
 	more := []string{alias}
 	both := joined.ForUpdate().LockOf("left", more...).SkipLocked()
 	more[0] = "unknown"
@@ -46,7 +47,7 @@ func TestLockTargets(t *testing.T) {
 			t.Fatal("invalid lock target", sql, err)
 		}
 	}
-	target, err := both.BatchTarget(false)
+	target, err := sqlcore.BatchTarget(both, false)
 	must(t, err)
 	sql, _, err := target.ForUpdate().Build()
 	if err != nil || !strings.HasSuffix(sql, " FOR UPDATE") {
@@ -62,36 +63,14 @@ func TestLockTargets(t *testing.T) {
 
 func TestOuterJoinLock(t *testing.T) {
 	db, _, q := fixture(t)
-	right := arel.JoinOnAs[item](q, "missing", arel.Ref[item]("missing", id).Eq(99)).Left()
+	right := sqlcore.JoinOnAs[item](q, "missing", arel.Ref[item]("missing", id).Eq(99)).Left()
 	joined := q.Join(right).ForUpdate()
 	ids(t, db, joined.LockOf("items"), 1, 2, 3)
-	// PostgreSQL requires a subquery after LATERAL even for a bare table.
-	ids(t, db, q.Join(right.Lateral()).ForUpdate().LockOf("items"), 1, 2, 3)
 	for _, bad := range []arel.Select[item]{joined, joined.LockOf("missing")} {
-		_, err := record.Pluck(t.Context(), db, id.SelectFrom(bad))
+		_, err := record.Pluck(t.Context(), pgdb.Wrap(db), id.SelectFrom(bad))
 		var pg *pgconn.PgError
 		if !errors.As(err, &pg) || pg.Code != "0A000" {
 			t.Fatal("expected nullable-side rejection", err)
-		}
-	}
-}
-
-func TestArrayFrom(t *testing.T) {
-	db, _, q := fixture(t)
-	for _, want := range [][]int32{{2, 1}, {}} {
-		sub := q.Where(group.Eq(10)).Order(id.Desc())
-		if len(want) == 0 {
-			sub = sub.Limit(0)
-		}
-		ids := arel.ArrayFrom[item](id.SelectFrom(sub))
-		projection := ids.SelectFrom(q.Where(id.Eq(3)))
-		got, err := record.Pick(t.Context(), db, projection)
-		must(t, err)
-		if got == nil || !slices.Equal(got, want) {
-			t.Fatal(got)
-		}
-		if _, _, err := projection.BuildFor(arel.SQLite); err == nil {
-			t.Fatal("SQLite accepted ARRAY")
 		}
 	}
 }

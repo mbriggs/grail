@@ -79,9 +79,12 @@ func Current(ctx context.Context) (Execution, bool) {
 // sensitive application data. Cause is the handler or policy error. Err
 // records an enqueue, lease or acknowledgement error.
 type Event struct {
-	Err               error
-	Cause             error
-	Continuation      *ContinuationEvent
+	Err   error
+	Cause error
+	// Step events omit cursor data because it can contain application values.
+	Step              string
+	LastCompleted     string
+	Reason            string // "pause", "stopping" or "isolating" on cooperative interruption.
 	RetryQueue        string
 	Rule              string
 	Kind              EventKind
@@ -91,20 +94,22 @@ type Event struct {
 	ProcessName       string
 	Operation         string // Failing infrastructure operation for ThreadError.
 	Execution
-	FailedJobs    int64
-	PendingJobs   int64
-	Count         int
-	Affected      int64
-	ProcessID     int64
-	ChildPID      int // OS process ID for ExecSupervisor events.
-	BatchID       BatchID
-	TotalJobs     int64
-	Wait          time.Duration
-	CompletedJobs int64
-	Duration      time.Duration
-	InTransaction bool
-	Skipped       bool
-	Released      bool
+	FailedJobs     int64
+	PendingJobs    int64
+	Count          int
+	CompletedSteps int
+	Affected       int64
+	ProcessID      int64
+	ChildPID       int // OS process ID for ExecSupervisor events.
+	BatchID        BatchID
+	TotalJobs      int64
+	Wait           time.Duration
+	CompletedJobs  int64
+	Duration       time.Duration
+	InTransaction  bool
+	Skipped        bool
+	Resumed        bool
+	Released       bool
 }
 
 // Observer runs synchronously. It must be quick, concurrency-safe and avoid
@@ -114,9 +119,17 @@ type Observer func(context.Context, Event)
 // WithObserver scopes instrumentation to calls made with the returned
 // context. A nested observer replaces its parent. Nil disables observation.
 func WithObserver(ctx context.Context, observe Observer) context.Context {
+	var maintenance jobrun.MaintenanceObserver
 	if observe != nil {
 		observe = observe.notify
+		maintenance.Pruned = func(ctx context.Context, n int64, err error) {
+			observe(ctx, Event{Kind: ProcessesPruned, Affected: n, Err: err})
+		}
+		maintenance.Cleared = func(ctx context.Context, size int, n int64, err error, elapsed time.Duration, nested bool) {
+			observe(ctx, Event{Kind: ClearFinishedBatches, Count: size, Affected: n, Err: err, Duration: elapsed, InTransaction: nested})
+		}
 	}
+	ctx = context.WithValue(ctx, jobrun.MaintenanceKey{}, maintenance)
 	return context.WithValue(ctx, jobrun.ObserverKey{}, observe)
 }
 
@@ -313,19 +326,19 @@ func (e Event) appendJobAttrs(attrs []slog.Attr) []slog.Attr {
 	if e.Count > 0 || e.Kind == Polling {
 		attrs = append(attrs, slog.Int("count", e.Count))
 	}
-	if info := e.Continuation; info != nil {
-		attrs = append(attrs, slog.Int("completed_steps", info.CompletedSteps))
-		if info.LastCompleted != "" {
-			attrs = append(attrs, slog.String("last_completed_step", info.LastCompleted))
+	if slices.Contains([]EventKind{StepStarted, StepFinished, StepSkipped, ContinuationResumed, ContinuationInterrupted}, e.Kind) {
+		attrs = append(attrs, slog.Int("completed_steps", e.CompletedSteps))
+		if e.LastCompleted != "" {
+			attrs = append(attrs, slog.String("last_completed_step", e.LastCompleted))
 		}
-		if info.Step != "" {
-			attrs = append(attrs, slog.String("step", info.Step))
+		if e.Step != "" {
+			attrs = append(attrs, slog.String("step", e.Step))
 		}
-		if info.Resumed {
+		if e.Resumed {
 			attrs = append(attrs, slog.Bool("step_resumed", true))
 		}
-		if info.Reason != "" {
-			attrs = append(attrs, slog.String("interrupt_reason", string(info.Reason)))
+		if e.Reason != "" {
+			attrs = append(attrs, slog.String("interrupt_reason", e.Reason))
 		}
 	}
 	return e.appendAttemptAttrs(attrs)

@@ -35,7 +35,7 @@ func TestPreview(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := views.Snapshot()
-	var store web.FragmentStore = cache.NewMemory[template.HTML](4096)
+	store := cache.NewMemory[template.HTML](4096)
 	for range 2 {
 		body, err := card.Cached(s, store, "product/1/v1", domain.Product{Name: "A & B"})
 		if err != nil {
@@ -69,14 +69,17 @@ func TestPreview(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		rendered := 0
-		policy := web.Conditional{Version: []byte(digest + "/product/1/v1/" + viewer)}
+		controller := web.Controller{Request: r}
+		revalidate := controller.Revalidate
+		version := []byte(digest + "/product/1/v1/" + viewer)
+		var modified time.Time
 		cacheControl := "private, no-cache"
 		if viewer == "" {
-			policy.Public = true
-			policy.LastModified = published
+			revalidate = controller.RevalidatePublic
+			modified = published
 			cacheControl = "public, no-cache"
 		}
-		err := web.Send(r.Context(), w, policy.Render(r, web.HTML, func(out io.Writer) error {
+		err := web.Send(r.Context(), w, revalidate(web.HTML, version, modified, func(out io.Writer) error {
 			rendered++
 			return card.Execute(out, s, controllers.ApplicationHelper{}, domain.Product{Name: "A & B" + viewer})
 		}))

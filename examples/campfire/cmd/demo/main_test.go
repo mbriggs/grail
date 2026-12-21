@@ -27,7 +27,7 @@ func TestDemo(t *testing.T) {
 	if err := run(ctx, []string{"populate"}); !errors.Is(err, os.ErrExist) {
 		t.Fatalf("second populate: %v", err)
 	}
-	db, err := sqlite.Open(ctx, path)
+	db, err := sqlite.OpenPool(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

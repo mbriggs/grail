@@ -16,7 +16,7 @@ import (
 )
 
 func TestWALPool(t *testing.T) {
-	t.Run("automatic", func(t *testing.T) { checkPool(t, Open, "1000") })
+	t.Run("automatic", func(t *testing.T) { checkPool(t, OpenPool, "1000") })
 	t.Run("background", func(t *testing.T) { checkPool(t, OpenWithBackgroundCheckpoints, "0") })
 }
 
@@ -140,7 +140,7 @@ func TestCheckpointShutdown(t *testing.T) {
 		t.Fatal(err)
 	}
 	synctest.Test(t, func(t *testing.T) {
-		db, err := Open(t.Context(), path)
+		db, err := OpenPool(t.Context(), path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -271,7 +271,7 @@ func TestWriterWaitHonorsTransactionDeadline(t *testing.T) {
 	if err := os.WriteFile(path, nil, 0600); err != nil {
 		t.Fatal(err)
 	}
-	db, err := Open(t.Context(), path)
+	db, err := OpenPool(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

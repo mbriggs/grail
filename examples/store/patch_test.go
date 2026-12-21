@@ -9,16 +9,18 @@ import (
 
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/examples/store/web"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestProductPatch(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
+	records := pg.Wrap(db)
 	products := inventory.Products
-	old, err := products.Create(ctx, db, products.Name.Set(" Tea "), products.InventoryCount.Set(0))
+	old, err := products.Create(ctx, records, products.Name.Set(" Tea "), products.InventoryCount.Set(0))
 	check(t, err)
-	check(t, inventory.Subscribe(ctx, db, old.ID, "buyer@example.org"))
-	b := browser{handler: web.Routes(db)}
+	check(t, inventory.Subscribe(ctx, records, old.ID, "buyer@example.org"))
+	b := browser{handler: web.Routes(records)}
 	b.request(t, "GET", "/products/1/edit", nil, 200)
 	const path = "/api/products/1"
 	submit := func(media, body, token, accept string, status int) *httptest.ResponseRecorder {
@@ -46,7 +48,7 @@ func TestProductPatch(t *testing.T) {
 	}
 	assertState := func(name string, count int32, version int64, jobs int) {
 		t.Helper()
-		row, err := products.Find(ctx, db, old.ID)
+		row, err := products.Find(ctx, records, old.ID)
 		check(t, err)
 		var pending int
 		check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.pending").Scan(&pending))

@@ -14,7 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // ScheduledProducer binds a typed enqueue hook to one scheduler queue.
@@ -49,7 +49,7 @@ func (p Producer[T]) runScheduled(ctx context.Context, tx pgx.Tx, task *schedule
 
 // Lock, recheck and advance before calling application code. A hook veto
 // rolls back just its savepoint. Any failure rolls back the schedule too.
-func (p ScheduledProducer) enqueue(ctx context.Context, db record.DB, t occurrence, next time.Time) (id int64, err error) {
+func (p ScheduledProducer) enqueue(ctx context.Context, db pg.DB, t occurrence, next time.Time) (id int64, err error) {
 	// Scheduler goroutines must survive application panics. AfterCommit can
 	// panic after the job and marker are already durable.
 	var committed int64
@@ -75,11 +75,11 @@ func (p ScheduledProducer) enqueue(ctx context.Context, db record.DB, t occurren
 		}
 
 		if _, nested := db.(pgx.Tx); !nested {
-			if hookErr := record.AfterCommit(tx, func() { committed = task.inserted }); hookErr != nil && !errors.Is(hookErr, record.ErrUnmanagedTransaction) {
+			if hookErr := pg.AfterCommit(tx, func() { committed = task.inserted }); hookErr != nil && !errors.Is(hookErr, pg.ErrUnmanagedTransaction) {
 				return 0, hookErr
 			}
 		}
-		err = record.TransactionFunc(ctx, tx, func(work pgx.Tx) error {
+		err = pg.TransactionFunc(ctx, tx, func(work pgx.Tx) error {
 			return p.run(ctx, work, &task)
 		})
 		if hookSkipped(err) {
@@ -127,7 +127,7 @@ func (t occurrence) recordExecution(ctx context.Context, tx pgx.Tx, id int64) (i
 // Use CRON_TZ= or a trailing IANA name or UTC offset.
 // The default is UTC unless overridden by Scheduler.TimeZone.
 func Recurring[T any](key, spec string, q Queue[T], value T, opts Options) (Task, error) {
-	schedule, err := ParseSchedule(spec, "")
+	schedule, err := jobrun.ParseSchedule(spec, "")
 	if err != nil {
 		return Task{}, err
 	}
@@ -175,7 +175,7 @@ func (t Task) queueSave(b *pgx.Batch, dynamic bool, now time.Time) error {
 }
 
 // Unschedule removes a dynamic task. Jobs already enqueued remain pending.
-func Unschedule(ctx context.Context, db record.Execer, key string) error {
+func Unschedule(ctx context.Context, db pg.Execer, key string) error {
 	tag, err := db.Exec(ctx, "DELETE FROM grail_jobs.recurring_tasks WHERE task_key=$1 AND dynamic", key)
 	if err == nil && tag.RowsAffected() == 0 {
 		return pgx.ErrNoRows
@@ -187,7 +187,6 @@ func Unschedule(ctx context.Context, db record.Execer, key string) error {
 type Scheduler struct {
 	OnError     func(error)
 	TimeZone    string // Default for static schedules. Empty means UTC.
-	Lifecycle   Lifecycle
 	Static      []Task
 	Producers   []ScheduledProducer
 	Interval    time.Duration
@@ -200,7 +199,7 @@ type Scheduler struct {
 
 // Sync replaces the static configuration atomically. A nil slice leaves it
 // alone. A non-nil empty slice explicitly removes all static tasks.
-func (s Scheduler) Sync(ctx context.Context, db record.DB) error {
+func (s Scheduler) Sync(ctx context.Context, db pg.DB) error {
 	keys, zone, err := s.configuration()
 	if err != nil || s.Static == nil {
 		return err
@@ -231,7 +230,7 @@ func (s Scheduler) Sync(ctx context.Context, db record.DB) error {
 
 // Run synchronizes configuration and polls until cancellation. A failed
 // occurrence remains due and is retried on the next tick.
-func (s Scheduler) Run(ctx context.Context, db record.DB) error {
+func (s Scheduler) Run(ctx context.Context, db pg.DB) error {
 	if _, err := s.validateRunner(db); err != nil {
 		return err
 	}
@@ -246,10 +245,7 @@ func (s Scheduler) Run(ctx context.Context, db record.DB) error {
 	}
 	return s.runTicks(ctx, db)
 }
-func (s Scheduler) runTicks(ctx context.Context, db record.DB) error {
-	life := s.Lifecycle.start(ctx, ProcessInfo{Kind: "scheduler", Concurrency: s.Concurrency}, s.OnError)
-	defer life.exit(ctx)
-	defer life.stop(ctx)
+func (s Scheduler) runTicks(ctx context.Context, db pg.DB) error {
 	ticker := time.NewTicker(s.Interval)
 	defer ticker.Stop()
 	for ctx.Err() == nil {
@@ -265,19 +261,6 @@ func (s Scheduler) runTicks(ctx context.Context, db record.DB) error {
 	return nil
 }
 
-// ClearRecurring removes one batch of old execution markers whose jobs
-// have finished. Retain markers for as long as an occurrence may be replayed.
-func ClearRecurring(ctx context.Context, db record.Execer, before time.Time, size int) (int64, error) {
-	if before.IsZero() || size <= 0 {
-		return 0, errors.New("job: expected a cutoff and positive batch size")
-	}
-	tag, err := db.Exec(ctx, `DELETE FROM grail_jobs.recurring_executions WHERE (task_key,run_at) IN (
- SELECT e.task_key,e.run_at FROM grail_jobs.recurring_executions e
- WHERE e.run_at<$1 AND NOT EXISTS (SELECT FROM grail_jobs.pending p WHERE p.id=e.job_id)
- ORDER BY e.run_at LIMIT $2 FOR UPDATE OF e SKIP LOCKED)`, before, size)
-	return tag.RowsAffected(), err
-}
-
 // Check validates scheduler settings and static tasks without syncing them.
 func (s Scheduler) Check() error {
 	_, _, err := s.configuration()
@@ -288,7 +271,7 @@ func (s Scheduler) configuration() ([]string, string, error) {
 	if _, err := s.validate(); err != nil {
 		return nil, "", err
 	}
-	zone, err := defaultZone(s.TimeZone)
+	zone, err := jobrun.DefaultZone(s.TimeZone)
 	if err != nil {
 		return nil, "", err
 	}
@@ -327,7 +310,7 @@ func (s Scheduler) Resolve(t Task) (Task, error) {
 	if t.spec == "" {
 		return Task{}, errors.New("job: empty task")
 	}
-	zone, err := defaultZone(s.TimeZone)
+	zone, err := jobrun.DefaultZone(s.TimeZone)
 	if err != nil {
 		return Task{}, err
 	}

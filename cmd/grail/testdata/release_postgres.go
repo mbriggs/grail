@@ -11,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestUpgrade(t *testing.T) {
@@ -23,7 +24,7 @@ func TestUpgrade(t *testing.T) {
 	const receipts job.Queue[string] = "shop.receipts"
 	const q job.Queue[string] = "shop.print"
 	if os.Getenv("SHOP_STAGE") == "enqueue" {
-		if err := record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+		if err := pg.Wrap(db).Transaction(ctx, func(tx record.Tx) error {
 			if _, err := domain.Products.Create(ctx, tx, domain.Products.Name.Set("Coffee"), domain.Products.InventoryCount.Set(4)); err != nil {
 				return err
 			}
@@ -34,9 +35,13 @@ func TestUpgrade(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		ok, err := receipts.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, name string) error {
+		poll, pollErr := receipts.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, name string) error {
 			return deliveries.Capture(ctx, tx, id, receipt(name))
-		})
+		}).Poll(db)
+		if pollErr != nil {
+			t.Fatal(pollErr)
+		}
+		ok, err := poll(ctx)
 		if !ok || err != nil {
 			t.Fatal(ok, err)
 		}
@@ -49,11 +54,15 @@ func TestUpgrade(t *testing.T) {
 		t.Fatal(saved, err)
 	}
 	deliver := func(ctx context.Context, tx pgx.Tx, _ int64, name string) error {
-		_, err := domain.Products.Create(ctx, tx, domain.Products.Name.Set(name), domain.Products.InventoryCount.Set(1))
+		_, err := domain.Products.Create(ctx, pg.Wrap(tx), domain.Products.Name.Set(name), domain.Products.InventoryCount.Set(1))
 		return err
 	}
 	for _, want := range []bool{true, false} {
-		if worked, err := q.WorkOneTx(ctx, db, deliver); err != nil || worked != want {
+		poll2, pollErr := q.HandleTx(deliver).Poll(db)
+		if pollErr != nil {
+			t.Fatal(pollErr)
+		}
+		if worked, err := poll2(ctx); err != nil || worked != want {
 			t.Fatal(worked, err)
 		}
 	}

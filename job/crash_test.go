@@ -16,7 +16,7 @@ import (
 	fixtures "github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	queues "github.com/mbriggs/grail/job/sqlite"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 	_ "modernc.org/sqlite"
@@ -37,7 +37,7 @@ func TestRecoveryBeforeBackendExit(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	const q job.Queue[int] = "refresh"
-	if err := q.SubmitWith(ctx, db, 7, job.Options{Concurrency: job.Concurrency{Key: "refresh", Limit: 1}}); err != nil {
+	if err := q.SubmitWith(ctx, pg.Wrap(db), 7, job.Options{Concurrency: job.Concurrency{Key: "refresh", Limit: 1}}); err != nil {
 		t.Fatal(err)
 	}
 	tx, err := db.Begin(ctx)
@@ -46,13 +46,13 @@ func TestRecoveryBeforeBackendExit(t *testing.T) {
 	}
 	defer fixtures.RollbackContext(ctx, t, tx)
 	var first, retry int64
-	ran, err := q.WorkOneTx(ctx, tx, func(ctx context.Context, _ pgx.Tx, id int64, n int) error {
+	ran, err := pollOne(ctx, tx, q.HandleTx(func(ctx context.Context, _ pgx.Tx, id int64, n int) error {
 		first = id
 		if n != 7 {
 			return fmt.Errorf("first payload %d", n)
 		}
 		return nil
-	})
+	}))
 	if err != nil || !ran || first == 0 {
 		t.Fatal(ran, first, err)
 	}
@@ -63,13 +63,13 @@ func TestRecoveryBeforeBackendExit(t *testing.T) {
 		}
 		return nil
 	}
-	if worked, pollErr := q.WorkOneTx(ctx, db, recoverJob); worked || pollErr != nil || retry != 0 {
+	if worked, pollErr := pollOne(ctx, db, q.HandleTx(recoverJob)); worked || pollErr != nil || retry != 0 {
 		t.Fatal("locked job", worked, retry, pollErr)
 	}
 	if err = tx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if worked, pollErr := q.WorkOneTx(ctx, db, recoverJob); !worked || pollErr != nil || retry != first {
+	if worked, pollErr := pollOne(ctx, db, q.HandleTx(recoverJob)); !worked || pollErr != nil || retry != first {
 		t.Fatal("rolled back job", worked, first, retry, pollErr)
 	}
 }
@@ -162,18 +162,18 @@ func openCrashWorker(t *testing.T, engine, target string) crashWorker {
 		return crashWorker{
 			target: target,
 			enqueue: func(n int) error {
-				return queue.SubmitWith(ctx, db, n, opts)
+				return queue.SubmitWith(ctx, pg.Wrap(db), n, opts)
 			},
 			run: func(point string) (bool, error) {
 				if point == "claimed" {
-					return queue.PerformOne(ctx, db, claim)
+					return pollOne(ctx, db, queue.Handle(claim))
 				}
-				return queue.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, n int) error {
+				return pollOne(ctx, db, queue.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, n int) error {
 					if _, err := tx.Exec(ctx, "INSERT INTO receipts VALUES ($1,$2)", id, n); err != nil {
 						return err
 					}
-					return effect(ctx, point, func(f func()) error { return record.AfterCommit(tx, f) })
-				})
+					return effect(ctx, point, func(f func()) error { return pg.AfterCommit(tx, f) })
+				}))
 			},
 			expire: func() error {
 				_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=clock_timestamp() WHERE claim_token IS NOT NULL")
@@ -201,7 +201,7 @@ func openCrashWorker(t *testing.T, engine, target string) crashWorker {
 			t.Fatal(err)
 		}
 	} else {
-		pool, err := sqlite.Open(ctx, target)
+		pool, err := sqlite.OpenPool(ctx, target)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -214,7 +214,7 @@ func openCrashWorker(t *testing.T, engine, target string) crashWorker {
 	}
 	return crashWorker{
 		target:  target,
-		enqueue: func(n int) error { return queue.SubmitWith(ctx, db, n, opts) },
+		enqueue: func(n int) error { return queue.SubmitWith(ctx, sqlite.Wrap(db), n, opts) },
 		run: func(point string) (bool, error) {
 			if point == "claimed" {
 				registered, registerErr := queue.Handle(claim).Poll(db)
@@ -245,4 +245,12 @@ func openCrashWorker(t *testing.T, engine, target string) crashWorker {
 			return id, pending, done, err
 		},
 	}
+}
+
+func pollOne(ctx context.Context, db pg.DB, h job.Handler) (bool, error) {
+	poll, err := h.Poll(db)
+	if err != nil {
+		return false, err
+	}
+	return poll(ctx)
 }

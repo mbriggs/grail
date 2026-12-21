@@ -283,7 +283,7 @@ until unsubscribe or teardown.
 Use a [retained cable log](../cable/README.md) to disconnect matching sockets across processes. Configure one shared listener per server. Use an application-defined identity derived from authenticated state. For a composite identity, include every component in a stable, unambiguous format.
 
 ```go
-log := cable.Postgres{DB: pool}
+log := cable.Postgres{DB: pg.Open(pool)}
 listener := cable.Stream{Source: log, Hub: hub}.Shared()
 
 // During Connect, before returning the authenticated connection

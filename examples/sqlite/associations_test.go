@@ -11,29 +11,36 @@ import (
 	"github.com/mbriggs/grail/arel"
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
-	record "github.com/mbriggs/grail/record/core"
-	orm "github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
 
 // Only the product side opts in to placement writes.
 var (
-	_ orm.Links[inv.Product, inv.Placement, inv.Warehouse]   = inv.Products.WarehousesThroughPlacements
-	_ orm.Through[inv.Warehouse, inv.Placement, inv.Product] = inv.Warehouses.ProductsThroughPlacements
+	_ record.Links[inv.Product, inv.Placement, inv.Warehouse]   = inv.Products.WarehousesThroughPlacements
+	_ record.Through[inv.Warehouse, inv.Placement, inv.Product] = inv.Warehouses.ProductsThroughPlacements
 )
 
+type recordDB = record.DB
+
 type countedDB struct {
+	recordDB
 	*sql.DB
 	binds []int
 }
 
-func (db *countedDB) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+func (db *countedDB) Query(ctx context.Context, query string, args ...any) (record.Rows, error) {
 	db.binds = append(db.binds, len(args))
-	return db.DB.QueryContext(ctx, query, args...)
+	return db.recordDB.Query(ctx, query, args...)
+}
+
+func (db *countedDB) Exec(ctx context.Context, query string, args ...any) (int64, error) {
+	return db.recordDB.Exec(ctx, query, args...)
 }
 
 // Migrate the empty schema once. Each catalog and photo test gets its own file.
-var shopDatabase = testdb.LazySQLiteTemplate(migrations)
+var shopDatabase = testdb.SQLiteTemplate(migrations)
 
 func catalog(t testing.TB) (context.Context, *countedDB) {
 	t.Helper()
@@ -52,7 +59,7 @@ func catalog(t testing.TB) (context.Context, *countedDB) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ctx, &countedDB{DB: db}
+	return ctx, &countedDB{DB: db, recordDB: sqlite.Wrap(db)}
 }
 
 func BenchmarkPlacementScope(b *testing.B) {
@@ -60,7 +67,7 @@ func BenchmarkPlacementScope(b *testing.B) {
 	owner := inv.Warehouse{Region: "CA", Code: "A"}
 	b.ReportAllocs()
 	for b.Loop() {
-		rows, err := inv.Warehouses.Placements.For(&owner).All(ctx, db.DB)
+		rows, err := inv.Warehouses.Placements.For(&owner).All(ctx, sqlite.Wrap(db.DB))
 		if err != nil || len(rows) != 2 {
 			b.Fatal(rows, err)
 		}
@@ -73,7 +80,7 @@ func TestSQLiteDuplicateOwners(t *testing.T) {
 	p, c := inv.Products, inv.Categories
 	parent := int64(1)
 	owners := []inv.Category{{ID: 2, ParentID: &parent}, {ID: 3}, {ID: 2, ParentID: &parent}}
-	if err := orm.Preload(ctx, db, owners, c.Products.Preload(p.Category.Preload(c.Parent))); err != nil {
+	if err := record.Preload(ctx, db, owners, c.Products.Preload(p.Category.Preload(c.Parent))); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(db.binds, []int{2, 1}) || len(owners[1].Products) != 0 {
@@ -97,9 +104,9 @@ func TestInverseScopeHistories(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
-	paths := []orm.Preloader[inv.Product]{p.Category, p.Category.None(), p.Category.Where(c.ID.Eq(2))}
+	paths := []record.Preloader[inv.Product]{p.Category, p.Category.None(), p.Category.Where(c.ID.Eq(2))}
 	for trace := range 27 {
-		var steps []orm.Preloader[inv.Product]
+		var steps []record.Preloader[inv.Product]
 		last, queries := -1, 1
 		for n := trace; len(steps) < 3; n /= 3 {
 			op := n % 3
@@ -120,7 +127,7 @@ func TestInverseScopeHistories(t *testing.T) {
 				}
 				owners[0].Products = rows
 				owners = owners[:1]
-			} else if err := orm.Preload(ctx, db, owners, edge); err != nil {
+			} else if err := record.Preload(ctx, db, owners, edge); err != nil {
 				t.Fatal(err)
 			}
 			if len(db.binds) != queries {
@@ -146,7 +153,7 @@ func TestSQLitePreload(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p, c := inv.Products, inv.Categories
-	rows, err := orm.RelationOf(p).Order(p.ID.Asc()).Preload(p.Category.Preload(c.Parent)).All(ctx, db)
+	rows, err := record.RelationOf(p).Order(p.ID.Asc()).Preload(p.Category.Preload(c.Parent)).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,14 +164,14 @@ func TestSQLitePreload(t *testing.T) {
 		t.Fatal(db.binds)
 	}
 	db.binds = nil
-	cats, err := orm.RelationOf(c).Order(c.ID.Asc()).Preload(c.Products.Order(p.ID.Desc()).Preload(p.Category)).All(ctx, db)
+	cats, err := record.RelationOf(c).Order(c.ID.Asc()).Preload(c.Products.Order(p.ID.Desc()).Preload(p.Category)).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(db.binds, []int{0, 3}) || cats[0].Products == nil || len(cats[0].Products) != 0 || len(cats[1].Products) != 2 || cats[1].Products[0].ID != 2 || cats[1].Products[0].Category != &cats[1] {
 		t.Fatal(cats, db.binds)
 	}
-	cat, err := orm.RelationOf(c).Where(c.ID.Eq(1)).Preload(c.Categories.Preload(c.Parent)).First(ctx, db)
+	cat, err := record.RelationOf(c).Where(c.ID.Eq(1)).Preload(c.Categories.Preload(c.Parent)).First(ctx, db)
 	if err != nil || len(cat.Categories) != 1 || cat.Categories[0].Parent != cat {
 		t.Fatal(cat, err)
 	}
@@ -172,7 +179,7 @@ func TestSQLitePreload(t *testing.T) {
 	if err != nil || child.Parent != cat {
 		t.Fatal(child, err)
 	}
-	if err := orm.Preload(ctx, db, cats, c.Products.Preload(p.Category.Where(c.ID.Eq(3)))); err != nil || cats[1].Products[0].Category != nil {
+	if err := record.Preload(ctx, db, cats, c.Products.Preload(p.Category.Where(c.ID.Eq(3)))); err != nil || cats[1].Products[0].Category != nil {
 		t.Fatal("filtered inverse", err)
 	}
 	if ok, err := p.Category.For(&rows[2]).Exists(ctx, db); err != nil || ok {
@@ -190,7 +197,7 @@ func TestSQLiteBatchBoundaries(t *testing.T) {
 	owners[0] = inv.Warehouse{Region: "CA", Code: "A"}
 	owners[450] = inv.Warehouse{Region: "US", Code: "B"}
 	owners[451] = owners[0]
-	if err := orm.Preload(ctx, db, owners, inv.Warehouses.Placements); err != nil {
+	if err := record.Preload(ctx, db, owners, inv.Warehouses.Placements); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(db.binds, []int{900, 2}) || len(owners[0].Placements) != 2 || len(owners[450].Placements) != 1 || len(owners[451].Placements) != 2 || owners[450].Placements[0].Warehouse != &owners[450] {
@@ -198,7 +205,7 @@ func TestSQLiteBatchBoundaries(t *testing.T) {
 	}
 	db.binds = nil
 	scope := inv.Placements.Aisle.Ne("unknown")
-	if err := orm.Preload(ctx, db, owners, inv.Warehouses.Placements.Where(scope, scope)); err != nil {
+	if err := record.Preload(ctx, db, owners, inv.Warehouses.Placements.Where(scope, scope)); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(db.binds, []int{899, 5}) || len(owners[0].Placements) != 2 || len(owners[450].Placements) != 1 || owners[450].Placements[0].Warehouse != &owners[450] {
@@ -212,7 +219,7 @@ func TestSQLitePreloadExhausted(t *testing.T) {
 	owners := []inv.Warehouse{{Region: "CA", Code: "A"}}
 	// This scope leaves only one free variable for a two-part key.
 	path := inv.Warehouses.Placements.Where(inv.Placements.Aisle.In(make([]string, 32765)...))
-	if err := orm.Preload(ctx, db, owners, path); err == nil || len(db.binds) != 0 || owners[0].Placements != nil {
+	if err := record.Preload(ctx, db, owners, path); err == nil || len(db.binds) != 0 || owners[0].Placements != nil {
 		t.Fatal("expected failure before querying or assigning", err, db.binds)
 	}
 }
@@ -228,7 +235,7 @@ func TestSQLiteThroughBindBudget(t *testing.T) {
 	owners[898].ID = 2
 	owners[899].ID = 1
 	path := inv.Products.WarehousesThroughPlacements.WhereThrough(inv.Placements.Aisle.Ne("4")).Where(inv.Warehouses.Code.Ne("missing"))
-	if err := orm.Preload(ctx, db, owners, path); err != nil {
+	if err := record.Preload(ctx, db, owners, path); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(db.binds, []int{900, 3}) {
@@ -250,7 +257,7 @@ func TestSQLiteThrough(t *testing.T) {
 	p, w, l := inv.Products, inv.Warehouses, inv.Placements
 	path := p.WarehousesThroughPlacements
 	scoped := path.WhereThrough(l.Aisle.Gt("1")).Where(w.Region.Eq("ca")).OrderThrough(l.Aisle.Asc())
-	rows, err := orm.RelationOf(p).Order(p.ID.Asc()).Preload(scoped.Preload(w.Placements)).All(ctx, db)
+	rows, err := record.RelationOf(p).Order(p.ID.Asc()).Preload(scoped.Preload(w.Placements)).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +272,7 @@ func TestSQLiteThrough(t *testing.T) {
 	if err != nil || len(targets) != 2 || targets[0].Code != "B" {
 		t.Fatal(targets, err)
 	}
-	all, err := orm.RelationOf(w).Order(w.Region.Asc(), w.Code.Asc()).Preload(w.ProductsThroughPlacements.Distinct()).All(ctx, db)
+	all, err := record.RelationOf(w).Order(w.Region.Asc(), w.Code.Asc()).Preload(w.ProductsThroughPlacements.Distinct()).All(ctx, db)
 	if err != nil || len(all) != 3 || len(all[0].ProductsThroughPlacements) != 2 || len(all[1].ProductsThroughPlacements) != 0 || len(all[2].ProductsThroughPlacements) != 1 {
 		t.Fatal(all, err)
 	}
@@ -274,21 +281,21 @@ func TestSQLiteThrough(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testcases.Rollback(t, tx)
-	link, err := path.CreateLink(ctx, tx, rows[2], all[1], l.Aisle.Set("7"))
+	link, err := path.CreateLink(ctx, sqlite.Wrap(tx), rows[2], all[1], l.Aisle.Set("7"))
 	if err != nil || link.ProductID != 3 || link.Region != "CA" || link.WarehouseCode != "B" {
 		t.Fatal(link, err)
 	}
-	if n, deleteLinksErr := path.DeleteLinks(ctx, tx, rows[2], all[1]); deleteLinksErr != nil || n != 1 {
+	if n, deleteLinksErr := path.DeleteLinks(ctx, sqlite.Wrap(tx), rows[2], all[1]); deleteLinksErr != nil || n != 1 {
 		t.Fatal(n, deleteLinksErr)
 	}
 	_, err = tx.ExecContext(ctx, "DROP INDEX product_at_warehouse; INSERT INTO placements(product_id,region,warehouse_code,aisle) VALUES(1,'CA','A','9')")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n, err := path.DeleteLinks(ctx, tx, rows[0], all[0]); !errors.Is(err, record.ErrTooManyRows) || n != 0 {
+	if n, err := path.DeleteLinks(ctx, sqlite.Wrap(tx), rows[0], all[0]); !errors.Is(err, record.ErrTooManyRows) || n != 0 {
 		t.Fatal(n, err)
 	}
-	if n, err := path.For(&rows[0]).Count(ctx, tx); err != nil || n != 3 {
+	if n, err := path.For(&rows[0]).Count(ctx, sqlite.Wrap(tx)); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
 }
@@ -308,7 +315,7 @@ func TestSQLiteLinkCardinality(t *testing.T) {
 	if n, err := path.For(&product).Count(ctx, db); err != nil || n != 3 {
 		t.Fatal(n, err)
 	}
-	_, err := orm.Transaction(ctx, db.DB, func(tx *orm.Tx) (int, error) {
+	_, err := sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) (int, error) {
 		if n, err := path.DeleteLinks(ctx, tx, product, warehouse); !errors.Is(err, record.ErrTooManyRows) || n != 0 {
 			t.Errorf("ambiguous pair in transaction: %d, %v", n, err)
 		}
@@ -331,23 +338,23 @@ func TestSQLiteCorrelatedAssociationCounts(t *testing.T) {
 	c, p := inv.Categories, inv.Products
 	for _, alias := range []string{"categories", "CATEGORIES", "Products", "owner"} {
 		owners := c.As(alias).Order(c.ID.Asc())
-		children, err := orm.Pluck(ctx, db, c.Categories.CountExpr().SelectFrom(orm.RelationOf(owners)))
+		children, err := record.Pluck(ctx, db, c.Categories.CountExpr().SelectFrom(record.RelationOf(owners)))
 		if err != nil || !slices.Equal(children, []int64{1, 0, 0}) {
 			t.Fatalf("%s children %v: %v", alias, children, err)
 		}
-		products, err := orm.Pluck(ctx, db, c.Products.CountExpr().SelectFrom(orm.RelationOf(owners)))
+		products, err := record.Pluck(ctx, db, c.Products.CountExpr().SelectFrom(record.RelationOf(owners)))
 		if err != nil || !slices.Equal(products, []int64{0, 2, 0}) {
 			t.Fatalf("%s products %v: %v", alias, products, err)
 		}
 	}
 	links := p.WarehousesThroughPlacements.CountExpr()
 	// SQLite does not fold the Kelvin sign to ASCII k.
-	counts, err := orm.Pluck(ctx, db, links.SelectFrom(orm.RelationOf(p.As("_grail_linK").Order(p.ID.Asc()))))
+	counts, err := record.Pluck(ctx, db, links.SelectFrom(record.RelationOf(p.As("_grail_linK").Order(p.ID.Asc()))))
 	if err != nil || !slices.Equal(counts, []int64{2, 1, 0}) {
 		t.Fatalf("warehouse counts %v: %v", counts, err)
 	}
 	for _, alias := range []string{"_grail_link", "_GRAIL_LINK"} {
-		if _, err := orm.Pluck(ctx, db, links.SelectFrom(orm.RelationOf(p.As(alias)))); err == nil {
+		if _, err := record.Pluck(ctx, db, links.SelectFrom(record.RelationOf(p.As(alias)))); err == nil {
 			t.Fatalf("accepted shadowed link alias %q", alias)
 		}
 	}
@@ -359,7 +366,7 @@ func TestSQLiteAssociationJoins(t *testing.T) {
 	w, l, c := inv.Warehouses, inv.Placements, inv.Categories
 	// The parent has NOCASE collation, while the child holds both ca and CA.
 	stock := l.Join(l.Warehouse.Where(w.Region.Eq("CA")).Join("warehouse")).Order(l.Aisle.Asc())
-	aisles, err := orm.Pluck(ctx, db, l.Aisle.SelectFrom(stock))
+	aisles, err := record.Pluck(ctx, db, l.Aisle.SelectFrom(stock))
 	if err != nil || !slices.Equal(aisles, []string{"2", "4"}) {
 		t.Fatal(aisles, err)
 	}
@@ -388,7 +395,7 @@ func TestInverseOrderValidation(t *testing.T) {
 	for _, order := range []arel.Order[*inv.Category]{{}, span.Lower().Asc()} {
 		db.binds = nil
 		owners := []inv.Category{{ID: 2}}
-		err := orm.Preload(ctx, db, owners, c.Products.Preload(p.Category.Order(order)))
+		err := record.Preload(ctx, db, owners, c.Products.Preload(p.Category.Order(order)))
 		if err == nil || len(db.binds) != 1 || owners[0].Products != nil {
 			t.Errorf("invalid inverse order returned %v, binds %v, products %d", err, db.binds, len(owners[0].Products))
 		}
@@ -403,7 +410,7 @@ func TestSQLiteRepeatedPreloadPath(t *testing.T) {
 	for depth := range 17 {
 		db.binds = nil
 		owners := []inv.Category{{ID: 2}, {ID: 2}}
-		if err := orm.Preload(ctx, db, owners, edge.Order(p.ID.Desc())); err != nil {
+		if err := record.Preload(ctx, db, owners, edge.Order(p.ID.Desc())); err != nil {
 			t.Fatal(depth, err)
 		}
 		if !slices.Equal(db.binds, []int{1, 2}) {
@@ -440,7 +447,7 @@ func TestSharedPreloadBranches(t *testing.T) {
 	products := c.Products.Order(p.ID.Asc())
 	left := products.Preload(p.Placements)
 	right := products.Preload(p.WarehousesThroughPlacements)
-	base := orm.RelationOf(c).Where(c.ID.Eq(2)).Preload(left)
+	base := record.RelationOf(c).Where(c.ID.Eq(2)).Preload(left)
 	rows, err := base.Preload(right, products).All(ctx, db)
 	if err != nil || len(rows) != 1 || len(rows[0].Products) != 2 {
 		t.Fatal(rows, err)
@@ -460,7 +467,7 @@ func TestSharedPreloadBranches(t *testing.T) {
 	db.binds = nil
 	items := []inv.Product{{ID: 1}}
 	path := p.WarehousesThroughPlacements
-	if err := orm.Preload(ctx, db, items, path.Preload(w.Placements), path); err != nil {
+	if err := record.Preload(ctx, db, items, path.Preload(w.Placements), path); err != nil {
 		t.Fatal(err)
 	}
 	if len(db.binds) != 2 || len(items[0].WarehousesThroughPlacements) != 2 || items[0].WarehousesThroughPlacements[0].Placements == nil {
@@ -473,11 +480,11 @@ func TestPreloadScopeOrder(t *testing.T) {
 	ctx, db := catalog(t)
 	c, p, w := inv.Categories, inv.Products, inv.Warehouses
 	all := c.Products.Order(p.ID.Asc())
-	for _, other := range []orm.Preloader[inv.Category]{
+	for _, other := range []record.Preloader[inv.Category]{
 		all.Where(p.ID.Eq(1)), all.None(), c.Products.Order(p.ID.Desc()),
 	} {
 		owners := []inv.Category{{ID: 2}}
-		if err := orm.Preload(ctx, db, owners, all, other, all.Preload(p.Placements)); err != nil {
+		if err := record.Preload(ctx, db, owners, all, other, all.Preload(p.Placements)); err != nil {
 			t.Fatal(err)
 		}
 		items := owners[0].Products
@@ -488,7 +495,7 @@ func TestPreloadScopeOrder(t *testing.T) {
 	path := p.WarehousesThroughPlacements
 	one := path.WhereThrough(inv.Placements.Aisle.Eq("4"))
 	items := []inv.Product{{ID: 1}}
-	if err := orm.Preload(ctx, db, items, path, one.Preload(w.Placements)); err != nil {
+	if err := record.Preload(ctx, db, items, path, one.Preload(w.Placements)); err != nil {
 		t.Fatal(err)
 	}
 	found := items[0].WarehousesThroughPlacements
@@ -564,13 +571,13 @@ func TestFilteredCategoryPage(t *testing.T) {
 	page := c.Join(stocked.Join("stocked")).Distinct().Order(c.ID.Asc()).Limit(2)
 	for _, tc := range []struct {
 		want []string
-		load orm.Association[inv.Category, inv.Product]
+		load record.Association[inv.Category, inv.Product]
 	}{
 		{load: c.Products.Order(p.ID.Asc()), want: []string{"Green", "Black", "Empty"}},
 		{load: stocked.Order(p.ID.Asc()), want: []string{"Green", "Black"}},
 	} {
 		db.binds = nil
-		rows, err := orm.RelationOf(page).Preload(tc.load).All(ctx, db)
+		rows, err := record.RelationOf(page).Preload(tc.load).All(ctx, db)
 		if err != nil || len(db.binds) != 2 || len(rows) != 2 || rows[0].Name != "Tea" || rows[1].Name != "Books" ||
 			len(rows[1].Products) != 1 || rows[1].Products[0].Name != "Novel" {
 			t.Fatal(rows, db.binds, err)
@@ -593,7 +600,7 @@ func TestCategoryWarehouses(t *testing.T) {
 	c, p, w := inv.Categories, inv.Products, inv.Warehouses
 	path := p.WarehousesThroughPlacements
 	products := c.Products.Order(p.ID.Asc()).Preload(path.Order(w.Region.Asc(), w.Code.Asc()))
-	categories, err := orm.RelationOf(c).Order(c.ID.Asc()).Preload(products).All(ctx, db)
+	categories, err := record.RelationOf(c).Order(c.ID.Asc()).Preload(products).All(ctx, db)
 	if err != nil || len(categories) != 3 || len(db.binds) != 3 {
 		t.Fatal(categories, db.binds, err)
 	}
@@ -612,7 +619,7 @@ func TestCategoryWarehouses(t *testing.T) {
 	region, code := arel.Ref[*inv.Product]("w", arel.ColumnOf(w.Region)), arel.Ref[*inv.Product]("w", arel.ColumnOf(w.Code))
 	for _, category := range categories {
 		q := c.Products.For(&category).Join(path.Join("w")).Distinct().Order(region.Asc(), code.Asc())
-		got, err := orm.Pluck(ctx, db, arel.SelectInto(q,
+		got, err := record.Pluck(ctx, db, arel.SelectInto(q,
 			arel.Into(region, func(d *destination) *string { return &d.region }),
 			arel.Into(code, func(d *destination) *string { return &d.code })))
 		var want []destination

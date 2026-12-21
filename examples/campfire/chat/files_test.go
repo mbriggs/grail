@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 )
 
@@ -104,7 +105,7 @@ func TestMessageFileParts(t *testing.T) {
 		t.Fatalf("lower upload limit blocked caption edit: %v", err)
 	}
 	ref := MessageRef{Viewer: accounts.Viewer{UserID: 2}, Room: 1, ID: 1}
-	_, src, err := ref.Attachment("").File(ctx, db)
+	_, src, err := ref.Attachment("").File(ctx, sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +145,7 @@ func TestAttachmentEditRollback(t *testing.T) {
 			if _, err := original.Publish(ctx, db, 1, 1, func(Post) ([]byte, error) { return []byte("append"), nil }); err != nil {
 				t.Fatal(err)
 			}
-			before, err := MessageFiles.Find(ctx, db, 1)
+			before, err := MessageFiles.Find(ctx, sqlite.Wrap(db), 1)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -190,13 +191,14 @@ func TestAttachmentProbe(t *testing.T) {
 func TestAttachmentPartReuse(t *testing.T) {
 	ctx := t.Context()
 	db, room, _ := webhookRoom(t, "https://example.org/hook")
+	records := sqlite.Wrap(db)
 	render := func(p Post) ([]byte, error) { return []byte(p.FileID), nil }
 	data := bytes.Repeat([]byte("a"), partSize+1)
 	first, err := (Draft{File: upload("first.txt", data)}).Publish(ctx, db, room, 1, render)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pending, err := WebhookDeliveries.Exists(ctx, db); err != nil || !pending {
+	if pending, err := WebhookDeliveries.Exists(ctx, records); err != nil || !pending {
 		t.Fatal("missing original delivery", err)
 	}
 	// All replacements share part zero. A delete followed by an insert
@@ -216,7 +218,7 @@ BEGIN SELECT raise(ABORT,'rewrote identical part'); END;`); err != nil {
 			t.Fatal("replacement identity", string(next), err)
 		}
 		first = next
-		name, src, err := ref.Attachment(string(next)).File(ctx, db)
+		name, src, err := ref.Attachment(string(next)).File(ctx, records)
 		if err != nil || name != "second.txt" {
 			t.Fatal(name, err)
 		}
@@ -226,7 +228,7 @@ BEGIN SELECT raise(ABORT,'rewrote identical part'); END;`); err != nil {
 		}
 	}
 	replace(data)
-	if pending, err := WebhookDeliveries.Exists(ctx, db); err != nil || pending {
+	if pending, err := WebhookDeliveries.Exists(ctx, records); err != nil || pending {
 		t.Fatal("delivery survived replacement", err)
 	}
 	data[partSize] = 'b'

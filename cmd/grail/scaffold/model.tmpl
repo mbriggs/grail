@@ -6,10 +6,9 @@ import (
  "context"
  <%if .Dates%>"time"<%end%>
 
- <%if .SQLite%>
- "github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
- <%if .Formatted%>"github.com/jackc/pgx/v5/pgtype"<%end%>
- "github.com/mbriggs/grail/record"<%end%>
+ "github.com/mbriggs/grail/record"
+ <%if .Unique%>"github.com/mbriggs/grail/record/<%if .SQLite%>sqlite<%else%>pg<%end%>"<%end%>
+ <%if and .Formatted (not .SQLite)%>"github.com/jackc/pgx/v5/pgtype"<%end%>
  "github.com/mbriggs/grail/model"
  <%if ne .Package "domain"%>domain <%end%>"<%.Module%>/<%.Domain%>"
  <%range $alias,$dir:=.Parents%><%$alias%> "<%$.Module%>/<%$dir%>"
@@ -37,17 +36,17 @@ func (in <%if and .SQLite .Formatted%>*<%end%>Input) Validate() model.Errors[<%$
  <%end%><%end%>return errs
 }
 
-func (in Input) Save(ctx context.Context,db <%if .SQLite%>sqlite<%else%>record<%end%>.DB,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
- <%if or .References .Unique%>return <%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,db,func(tx <%template "inputTx" .%>)(<%$model%>,error){
+func (in Input) Save(ctx context.Context,db record.DB,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
+ <%if or .References .Unique%>return record.Transaction(ctx,db,func(tx record.Tx)(<%$model%>,error){
  return in.SaveTx(ctx,tx,id<%if .LockType%>,version<%end%>)
  })
 }
 
 // SaveTx keeps the caller's checks and the write in one transaction.
-func (in Input) SaveTx(ctx context.Context,tx <%template "inputTx" .%>,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
+func (in Input) SaveTx(ctx context.Context,tx record.Tx,id int64<%if .LockType%>,version <%.LockType%><%end%>)(<%$model%>,error){
  <%end%>if err:=in.Validate().Err();err!=nil{
  return <%$model%>{},err}
- <%if .References%>refs:=model.References[<%$model%>,<%if .SQLite%>sqlite<%else%>record<%end%>.DB]{
+ <%if .References%>refs:=model.References[<%$model%>,record.DB]{
  <%range .References%><%$parent := .Parent%>{Field:<%$table%>.<%.Query%>,Message:"<%.Label%> does not exist.",Exists:<%$parent%>.Where(<%$parent%>.ID.Eq(in.<%.Name%>)).<%if not $.SQLite%>ForKeyShare().<%end%>Exists},
  <%end%>}
  if err:=refs.Validate(ctx,tx);err!=nil{return <%$model%>{},err}
@@ -57,10 +56,10 @@ func (in Input) SaveTx(ctx context.Context,tx <%template "inputTx" .%>,id int64<
  <%range .Fields%><%$table%>.<%.Query%>.Set(in.<%.Name%>),
  <%end%>)<%if .Unique%>)<%end%>
  }
- <%if not (or .References .Unique)%>return <%if .SQLite%>sqlite<%else%>record<%end%>.Transaction(ctx,db,func(tx <%template "inputTx" .%>)(<%$model%>,error){<%end%>
+ <%if not (or .References .Unique)%>return record.Transaction(ctx,db,func(tx record.Tx)(<%$model%>,error){<%end%>
  row,err:=<%$table%>.Where(<%$table%>.ID.Eq(id))<%if not .SQLite%>.ForUpdate()<%end%>.First(ctx,tx)
  if err!=nil{return <%$model%>{},err}
- <%if .LockType%>if row.LockVersion!=version{return <%$model%>{},<%if .SQLite%>sqlite<%else%>record<%end%>.ErrStale}
+ <%if .LockType%>if row.LockVersion!=version{return <%$model%>{},record.ErrStale}
  <%end%><%range .Fields%>row.<%.Name%>=in.<%.Name%>
  <%end%>if !<%$table%>.Changes(*row).Any(){return *row,nil}
  return <%if .Unique%><%.Scope%>Result(<%end%><%$table%>.Save(ctx,tx,*row)<%if .Unique%>)<%end%>
@@ -68,7 +67,7 @@ func (in Input) SaveTx(ctx context.Context,tx <%template "inputTx" .%>,id int64<
  <%end%>}
 
 <%if .Unique%>func <%.Scope%>Result(row <%$model%>,err error)(<%$model%>,error){
- <%range .Unique%>if <%if $.SQLite%>sqlite<%else%>record<%end%>.UniqueConflict(err,"<%$.Table%>",<%$table%>.<%.Query%>){
+ <%range .Unique%>if <%if $.SQLite%>sqlite<%else%>pg<%end%>.UniqueConflict(err,"<%$.Table%>",<%$table%>.<%.Query%>){
   var issues model.Errors[<%$model%>]
   issues.AddCode(<%$table%>.<%.Query%>,"taken","<%.Label%> is already in use.")
   return row,issues.Err()
@@ -76,4 +75,3 @@ func (in Input) SaveTx(ctx context.Context,tx <%template "inputTx" .%>,id int64<
  <%end%>return row,err
 }
 <%end%>
-<%define "inputTx"%><%if .SQLite%>*sqlite.Tx<%else%>pgx.Tx<%end%><%end%>

@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
@@ -41,7 +42,7 @@ type locationPage struct {
 
 type locationRow struct {
 	Scope, Region, Code, Original, Aisle string
-	Form                                 web.Form[inventory.Placement]
+	Form                                 web.Form[placementEdit]
 	ID                                   int64
 	Existing                             bool
 	remove, change                       bool
@@ -61,10 +62,24 @@ var renderLocations = func() func(locationPage) ([]byte, error) {
 	return web.Renderer(views.Snapshot(), locationsPage)
 }()
 
-var stockFields = params.Permit(inventory.Products.InventoryCount).Must()
+type stockEdit struct {
+	InventoryCount int64 `form:"inventory_count" label:"Inventory count"`
+}
+
+var stockFields = web.RecordForm[inventory.Product, stockEdit]("product")
+
+// Removal is a control on the authorized slot, never a writable placement column.
+type placementEdit struct {
+	Aisle  string `db:"aisle" form:"aisle" label:"Aisle"`
+	Remove bool   `db:"_destroy" form:"_destroy" label:"Remove"`
+}
+
+type newPlacement struct {
+	Aisle string `form:"aisle" label:"Aisle"`
+}
 
 func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
-	id, err := web.ID(r)
+	id, err := web.PathID(r, "id")
 	if err != nil {
 		web.Failure(w, r, err)
 		return
@@ -74,7 +89,7 @@ func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 	status := 200
 	if r.Method == http.MethodPost {
 		w.Header().Add("Vary", "Accept")
-		format := web.Negotiate(r, web.HTML, web.JSON)
+		format := (&web.Controller{Request: r}).Negotiate(web.HTML, web.JSON)
 		if format == "" {
 			w.WriteHeader(http.StatusNotAcceptable)
 			return
@@ -98,7 +113,7 @@ func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 			}
 			http.Redirect(w, r, page.Form.Action+"/locations", http.StatusSeeOther)
 			return
-		case errors.Is(err, sqlite.ErrStale), errors.Is(err, params.ErrRowConflict):
+		case errors.Is(err, record.ErrStale), errors.Is(err, params.ErrRowConflict):
 			http.Error(w, "Stock, locations or packs changed. Reload before editing.", http.StatusConflict)
 			return
 		case errors.As(err, &issues):
@@ -113,7 +128,7 @@ func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		var product inventory.Product
-		product, err = page.load(ctx, db, id)
+		product, err = page.load(ctx, sqlite.Wrap(db), id)
 		if err == nil {
 			err = page.bind(product, nil)
 		}
@@ -135,13 +150,13 @@ func (s Stock) locations(db sqlite.DB, w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (page *locationPage) load(ctx context.Context, db sqlite.DB, id int64) (inventory.Product, error) {
+func (page *locationPage) load(ctx context.Context, db record.DB, id int64) (inventory.Product, error) {
 	p, err := inventory.Products.Find(ctx, db, id)
 	if err != nil {
 		return p, err
 	}
 	page.Name, page.Version = p.Name, p.LockVersion
-	p.Packs, err = sqlite.RelationOf(inventory.Packs).Where(inventory.Packs.ProductID.Eq(id)).Order(inventory.Packs.ID.Asc()).
+	p.Packs, err = record.RelationOf(inventory.Packs).Where(inventory.Packs.ProductID.Eq(id)).Order(inventory.Packs.ID.Asc()).
 		Preload(inventory.Packs.Barcodes.Order(inventory.Barcodes.ID.Asc())).All(ctx, db)
 	if err != nil {
 		return p, err
@@ -166,12 +181,17 @@ func (page *locationPage) load(ctx context.Context, db sqlite.DB, id int64) (inv
 }
 
 func (page *locationPage) bind(product inventory.Product, r *http.Request) error {
-	page.Form = web.Bind(stockFields, "/products", product.ID, r)
-	values, err := web.TextValues(r, "product")
-	if err != nil {
-		return err
+	var values url.Values
+	if r != nil {
+		var err error
+		values, err = locationParams(r)
+		if err != nil {
+			return err
+		}
 	}
-	page.count = web.Integer(&page.Form, inventory.Products.InventoryCount, "Inventory count", product.InventoryCount)
+	var input stockEdit
+	page.Form, input = stockFields(web.Paths("/products").Form(product.ID), product, r)
+	page.count = input.InventoryCount
 	var issues model.Errors[inventory.Product]
 	if page.count < 0 || page.count > 2147483647 {
 		issues.Add(inventory.Products.InventoryCount, "Enter a stock count from 0 to 2147483647.")
@@ -183,9 +203,37 @@ func (page *locationPage) bind(product inventory.Product, r *http.Request) error
 			return params.ErrIndexed
 		}
 		if version != page.Version {
-			return sqlite.ErrStale
+			return record.ErrStale
 		}
 	}
+	var all model.Errors[inventory.Product]
+	all.Import("", page.Form.Issues...)
+	if err := page.bindPlacements(values, &all); err != nil {
+		return err
+	}
+	if err := page.bindPacks(product, r, &all); err != nil {
+		return err
+	}
+	return all.Err()
+}
+
+func locationParams(r *http.Request) (url.Values, error) {
+	if r.MultipartForm == nil {
+		return r.PostForm, nil
+	}
+	// Every input in the location editor is scalar, including indexed rows.
+	for key := range r.MultipartForm.File {
+		if key == "product" || strings.HasPrefix(key, "product[") {
+			return nil, params.ErrIndexed
+		}
+	}
+	if r.MultipartForm.Value != nil {
+		return r.MultipartForm.Value, nil
+	}
+	return r.PostForm, nil
+}
+
+func (page *locationPage) bindPlacements(values url.Values, issues *model.Errors[inventory.Product]) error {
 	spec := params.Indexed{IssueName: "placements", Limit: len(page.Rows), Fields: []string{"original", "aisle", "id", "_destroy"}}
 	rows, err := spec.Parse("product[placements_attributes]", values)
 	if err != nil {
@@ -195,8 +243,6 @@ func (page *locationPage) bind(product inventory.Product, r *http.Request) error
 	if err != nil {
 		return err
 	}
-	var all model.Errors[inventory.Product]
-	all.Import("", page.Form.Issues...)
 	for i, slot := range slots {
 		row := &page.Rows[i]
 		if slot != nil {
@@ -205,13 +251,10 @@ func (page *locationPage) bind(product inventory.Product, r *http.Request) error
 			}
 		}
 		if !row.bind(slot.Scoped(row.Scope)) {
-			all.Import(slot.IssuePath(), row.Form.Issues...)
+			issues.Import(slot.IssuePath(), row.Form.Issues...)
 		}
 	}
-	if err := page.bindPacks(product, r, &all); err != nil {
-		return err
-	}
-	return all.Err()
+	return nil
 }
 
 func (row locationRow) match(fields url.Values) error {
@@ -233,14 +276,24 @@ func (row locationRow) match(fields url.Values) error {
 
 func (row *locationRow) bind(values url.Values) bool {
 	row.Added = values != nil && !row.Existing
-	row.Form = web.NewForm[inventory.Placement](row.Scope, "", 0, values)
-	aisle := strings.TrimSpace(web.Text(&row.Form, inventory.Placements.Aisle, "Aisle", row.Aisle))
-	var issues model.Errors[inventory.Placement]
+	var request *http.Request
+	if values != nil {
+		request = &http.Request{PostForm: values}
+	}
+	original := placementEdit{Aisle: row.Aisle}
+	var input placementEdit
 	if row.Existing {
-		row.remove = web.Checkbox(&row.Form, model.Field[inventory.Placement, bool]("_destroy"), "Remove", false)
-		if values != nil && !row.remove {
-			issues.Require(inventory.Placements.Aisle, aisle, "Enter an aisle or select Remove.")
-		}
+		row.Form, input = web.RecordForm[placementEdit, placementEdit](row.Scope)(web.FormTarget{}, original, request)
+	} else {
+		var added newPlacement
+		row.Form, added = web.RecordForm[placementEdit, newPlacement](row.Scope)(web.FormTarget{}, original, request)
+		input.Aisle = added.Aisle
+	}
+	aisle := strings.TrimSpace(input.Aisle)
+	row.remove = input.Remove
+	var issues model.Errors[placementEdit]
+	if row.Existing && values != nil && !row.remove {
+		issues.Require(model.Field[placementEdit, string]("aisle"), aisle, "Enter an aisle or select Remove.")
 	}
 	row.change = values != nil && (row.remove || aisle != row.Aisle)
 	row.Aisle = aisle
@@ -276,7 +329,7 @@ func (s Stock) saveLocations(ctx context.Context, tx *sqlite.Tx, product invento
 			return err
 		}
 		if row.Existing && n != 1 {
-			return sqlite.ErrStale
+			return record.ErrStale
 		}
 	}
 	packsChanged, err := page.savePacks(ctx, tx, product)

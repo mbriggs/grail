@@ -228,7 +228,7 @@ func exerciseLiveShop(t *testing.T, ctx context.Context, app cli, files *os.Root
 	if err != nil {
 		t.Fatal(err)
 	}
-	changed := strings.Replace(string(src), "return domain.Products.Order", "title, err := domain.StockHeading(ctx,c.DB)\n if err != nil { return nil, err }\n c.Heading=title\n return domain.Products.Order", 1)
+	changed := strings.Replace(string(src), "return domain.Products.Order", "title, err := domain.StockHeading(ctx,c.Records())\n if err != nil { return nil, err }\n c.Heading=title\n return domain.Products.Order", 1)
 	write(file, changed)
 	expect("Checked stock", "")
 	write(query, sql("coalesce(max(name), 'Fresh stock')"))

@@ -13,37 +13,25 @@ import (
 	f "example.com/shop/fulfillment"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record"
 
 {{if .}}
 	"database/sql"
-	records "github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
 {{else}}
 	"github.com/jackc/pgx/v5"
-	records "github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 {{end}}
 )
 
 type counter struct {
-{{if .}}
-	db    *sql.DB
-{{else}}
-	*pgx.Conn
-{{end}}
+	record.DB
 	calls int
 }
-
-{{if .}}
-func (c *counter) QueryContext(ctx context.Context, sqlText string, args ...any) (*sql.Rows, error) {
-{{else}}
-func (c *counter) Query(ctx context.Context, sqlText string, args ...any) (pgx.Rows, error) {
-{{end}}
+func (c *counter) Query(ctx context.Context, sqlText string, args ...any) (record.Rows, error) {
 	c.calls++
-{{if .}}
-	return c.db.QueryContext(ctx, sqlText, args...)
-{{else}}
-	return c.Conn.Query(ctx, sqlText, args...)
-{{end}}
+	return c.DB.Query(ctx, sqlText, args...)
 }
 
 func TestShop(t *testing.T) {
@@ -56,28 +44,25 @@ func TestShop(t *testing.T) {
 	}
 
 {{if .}}
-	db, err := sql.Open("sqlite", os.Getenv("GRAIL_SQLITE_PATH")+"?_pragma=foreign_keys(1)")
+	conn, err := sql.Open("sqlite", os.Getenv("GRAIL_SQLITE_PATH")+"?_pragma=foreign_keys(1)")
 {{else}}
-	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	conn, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
 {{end}}
 	must(err)
 {{if .}}
-	defer db.Close()
+	defer conn.Close()
 {{else}}
-	defer db.Close(ctx)
+	defer conn.Close(ctx)
 {{end}}
 
+	db := {{if .}}sqlite{{else}}pg{{end}}.Wrap(conn)
 	o, l, c, p, s := f.Orders, f.OrderLines, accounts.Customers, catalog.Products, f.OrderSummaries
 	// A matching customer number in another tenant cannot satisfy the FK.
 	if _, err := o.Create(ctx, db, o.TenantID.Set(1), o.ID.Set(9), o.CustomerID.Set(2)); err == nil {
 		t.Fatal("cross-tenant order")
 	}
 	stop := errors.New("cancel checkout")
-{{if .}}
-	_, err = records.Transaction(ctx, db, func(tx *records.Tx) (int, error) {
-{{else}}
-	_, err = records.Transaction(ctx, db, func(tx pgx.Tx) (int, error) {
-{{end}}
+	_, err = record.Transaction(ctx, db, func(tx record.Tx) (int, error) {
 		_, err := c.Create(ctx, tx, c.TenantID.Set(1), c.ID.Set(2), c.Name.Set("Draft"))
 		must(err)
 		_, err = p.Create(ctx, tx, p.TenantID.Set(1), p.SKU.Set("Cocoa"), p.Title.Set("Hot"), p.Listed.Set(1))
@@ -125,7 +110,7 @@ func TestShop(t *testing.T) {
 		probe.calls = 0
 	}
 	// Resolve the requested page in batches. Let the database map SKU spellings.
-	orders, err := records.RelationOf(o.Where(o.TenantID.Eq(1)).Order(o.ID.Asc())).Preload(o.OrderLines.Order(l.LineNo.Asc())).All(ctx, probe)
+	orders, err := record.RelationOf(o.Where(o.TenantID.Eq(1)).Order(o.ID.Asc())).Preload(o.OrderLines.Order(l.LineNo.Asc())).All(ctx, probe)
 	must(err)
 	var ids, orderIDs []int64
 	for _, order := range orders {
@@ -147,7 +132,7 @@ func TestShop(t *testing.T) {
 		order, line int64
 		title       *string
 	}
-	items, err := records.Pluck(ctx, probe, arel.SelectInto(batch,
+	items, err := record.Pluck(ctx, probe, arel.SelectInto(batch,
 		arel.Into(arel.ColumnOf(l.OrderID), func(x *item) *int64 { return &x.order }), arel.Into(arel.ColumnOf(l.LineNo), func(x *item) *int64 { return &x.line }),
 		arel.IntoNull(product, func(x *item) **string { return &x.title })))
 	must(err)
@@ -178,7 +163,7 @@ func TestShop(t *testing.T) {
 		row
 		value *string
 	}
-	rows, err := records.Pluck(ctx, probe, arel.SelectInto(q,
+	rows, err := record.Pluck(ctx, probe, arel.SelectInto(q,
 		arel.Into(arel.ColumnOf(l.OrderID), func(x *joined) *int64 { return &x.order }), arel.Into(arel.ColumnOf(l.LineNo), func(x *joined) *int64 { return &x.line }),
 		arel.Into(buyer, func(x *joined) *string { return &x.buyer }), arel.IntoNull(product, func(x *joined) **string { return &x.value })))
 	must(err)
@@ -208,7 +193,7 @@ func TestShop(t *testing.T) {
 	check("view", read(0, 10), 1)
 	check("pages", append(read(0, 1), read(1, 2)...), 2)
 	notes := f.OrderNotes
-	target := records.RelationOf(notes.Where(notes.TenantID.Eq(1), notes.ID.Eq(7)))
+	target := record.RelationOf(notes.Where(notes.TenantID.Eq(1), notes.ID.Eq(7)))
 	current, err := target.Sole(ctx, db)
 	must(err)
 	if current.Note != nil || current.ID == nil || *current.ID != 7 {
@@ -227,7 +212,7 @@ func TestShop(t *testing.T) {
 	reject(err)
 	_, err = notes.Where(notes.ID.Eq(999)).DeleteAll(ctx, db)
 	reject(err)
-	_, err = target.Query().Project().FilteredDelete()
+	_, err = target.DeleteAll(ctx, db)
 	reject(err)
 	original, err := o.Where(o.TenantID.Eq(1), o.ID.Eq(7)).Sole(ctx, db)
 	must(err)

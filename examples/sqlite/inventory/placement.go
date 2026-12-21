@@ -4,13 +4,13 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/report"
 )
 
 // PlacementFor opens a warehouse slot for editing. Only an unassigned
 // product starts at the suggested aisle. The caller decides whether to save.
-func (w Warehouse) PlacementFor(ctx context.Context, db sqlite.DB, productID int64, suggested string) (Placement, error) {
+func (w Warehouse) PlacementFor(ctx context.Context, db record.DB, productID int64, suggested string) (Placement, error) {
 	found, err := Warehouses.Placements.For(&w).Where(Placements.ProductID.Eq(productID)).Take(ctx, db)
 	if err == nil {
 		return *found, nil

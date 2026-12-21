@@ -8,7 +8,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -58,7 +58,7 @@ func (page *locationPage) bindPacks(product inventory.Product, r *http.Request, 
 	return nil
 }
 
-func (page locationPage) savePacks(ctx context.Context, tx *sqlite.Tx, product inventory.Product) (bool, error) {
+func (page locationPage) savePacks(ctx context.Context, tx record.DB, product inventory.Product) (bool, error) {
 	packs := inventory.Products.Packs.For(&product)
 	p, b := inventory.Packs, inventory.Barcodes
 	changed := false

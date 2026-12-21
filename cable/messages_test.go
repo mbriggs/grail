@@ -18,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
 )
 
@@ -108,10 +109,10 @@ func TestSQLiteLog(t *testing.T) {
 	defer testcases.Close(t, db)
 	tx, err := db.BeginTx(t.Context(), nil)
 	check(t, err)
-	_, err = (cable.SQLite{DB: tx}).Broadcast(t.Context(), "café '🍵", nil)
+	_, err = (cable.SQLite{DB: sqlite.Wrap(tx)}).Broadcast(t.Context(), "café '🍵", nil)
 	check(t, err)
 	check(t, tx.Rollback())
-	exercise(t, cable.SQLite{DB: db})
+	exercise(t, cable.SQLite{DB: sqlite.Wrap(db)})
 	check(t, db.Close())
 	check(t, r.Rollback(t.Context(), 1))
 }
@@ -157,7 +158,7 @@ func TestSQLiteLargeBroadcast(t *testing.T) {
 	db, err := sql.Open("sqlite", path)
 	check(t, err)
 	defer testcases.Close(t, db)
-	log := cable.SQLite{DB: db}
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	const topic = "café '🍵\n\""
 	_, err = log.Broadcast(ctx, topic, []byte("old"))
 	check(t, err)
@@ -233,7 +234,7 @@ func TestSQLiteEmptyPayloads(t *testing.T) {
 	db, err := sql.Open("sqlite", path)
 	check(t, err)
 	defer testcases.Close(t, db)
-	log := cable.SQLite{DB: db}
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	for _, size := range []int{1024, 1025} {
 		batch := make([]cable.Broadcast, size)
 		for i := range batch {
@@ -271,7 +272,7 @@ func BenchmarkSQLiteBroadcastBatch(b *testing.B) {
 				b.Fatal(err)
 			}
 			defer testcases.Rollback(b, tx)
-			log := cable.SQLite{DB: tx}
+			log := cable.SQLite{DB: sqlite.Wrap(tx)}
 			b.ReportAllocs()
 			for b.Loop() {
 				if err := log.BroadcastBatch(ctx, batch); err != nil {
@@ -340,13 +341,13 @@ func TestSQLiteTrimBoundary(t *testing.T) {
 	db, err := sql.Open("sqlite", path)
 	check(t, err)
 	defer testcases.Close(t, db)
-	log := cable.SQLite{DB: db}
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	check(t, log.BroadcastBatch(ctx, expiryBatch))
 	t.Run("idle with active writer", func(t *testing.T) {
 		tx, beginTxErr := db.BeginTx(ctx, nil)
 		check(t, beginTxErr)
 		defer testcases.Rollback(t, tx)
-		_, broadcastErr := (cable.SQLite{DB: tx}).Broadcast(ctx, "fresh", nil)
+		_, broadcastErr := (cable.SQLite{DB: sqlite.Wrap(tx)}).Broadcast(ctx, "fresh", nil)
 		check(t, broadcastErr)
 		if n, trimOlderThanErr := log.TrimOlderThan(ctx, 24*time.Hour, 500); trimOlderThanErr != nil || n != 0 {
 			t.Fatalf("idle sweep removed %d rows: %v", n, trimOlderThanErr)
@@ -358,7 +359,7 @@ func TestSQLiteTrimBoundary(t *testing.T) {
 	check(t, log.BroadcastBatch(ctx, expiryBatch[:2]))
 	_, err = db.ExecContext(ctx, "UPDATE grail_cable_messages SET created_at=CASE WHEN topic='expiry' THEN 1699999999.999 ELSE 1700000000 END")
 	check(t, err)
-	trimTicks(t, time.Millisecond, cable.SQLite{DB: frozenSQLite{db}}.TrimOlderThan)
+	trimTicks(t, time.Millisecond, cable.SQLite{DB: sqlite.Wrap(frozenSQLite{db})}.TrimOlderThan)
 	_, err = db.ExecContext(ctx, "DELETE FROM grail_cable_messages")
 	check(t, err)
 	trimAge(t, log, func() error {
@@ -431,7 +432,7 @@ func TestSQLiteBatchTimestamp(t *testing.T) {
 			for i := range batch {
 				batch[i].Topic = strconv.Itoa(i % 3)
 			}
-			log := cable.SQLite{DB: db}
+			log := cable.SQLite{DB: sqlite.Wrap(db)}
 			check(t, log.BroadcastBatch(ctx, batch))
 			var count, topics, stamps int
 			check(t, db.QueryRowContext(ctx, "SELECT count(*),count(DISTINCT topic),count(DISTINCT created_at) FROM grail_cable_messages").Scan(&count, &topics, &stamps))

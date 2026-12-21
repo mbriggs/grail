@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"golang.org/x/crypto/bcrypt"
@@ -51,7 +52,7 @@ func optionalEmail(address string) *string {
 	return &address
 }
 
-func activePeople() sqlite.Collection[User] {
+func activePeople() record.Collection[User] {
 	return Users.Where(Users.Status.Eq("active"), Users.Role.Ne("bot"))
 }
 
@@ -63,7 +64,7 @@ func SignIn(ctx context.Context, db *sql.DB, email, password, previous string) (
 	if err != nil {
 		return "", ErrUnauthorized
 	}
-	user, err := activePeople().Where(Users.EmailAddress.Eq(address)).First(ctx, db)
+	user, err := activePeople().Where(Users.EmailAddress.Eq(address)).First(ctx, sqlite.Wrap(db))
 	if errors.Is(err, sql.ErrNoRows) {
 		// Do the expensive step even for an unknown email address.
 		if _, generateFromPasswordErr := bcrypt.GenerateFromPassword([]byte("missing"), bcrypt.DefaultCost); generateFromPasswordErr != nil {
@@ -117,15 +118,10 @@ type Viewer struct {
 }
 
 func CurrentViewer(ctx context.Context, db *sql.DB, token string) (Viewer, error) {
-	return currentViewer(ctx, db, token, time.Now())
+	return currentViewer(ctx, sqlite.Wrap(db), token, time.Now())
 }
 
-type sessionDB interface {
-	sqlite.DB
-	sqlite.Execer
-}
-
-func currentViewer(ctx context.Context, db sessionDB, token string, now time.Time) (Viewer, error) {
+func currentViewer(ctx context.Context, db record.DB, token string, now time.Time) (Viewer, error) {
 	if token == "" {
 		return Viewer{}, ErrUnauthorized
 	}
@@ -161,7 +157,7 @@ func currentViewer(ctx context.Context, db sessionDB, token string, now time.Tim
 	return v, nil
 }
 
-func Resume(ctx context.Context, db sqlite.DB, token string) (int64, error) {
+func Resume(ctx context.Context, db record.DB, token string) (int64, error) {
 	if token == "" {
 		return 0, ErrUnauthorized
 	}
@@ -180,7 +176,7 @@ type RoomSession struct {
 
 // Member reads the socket owner, current name and membership in one snapshot.
 // A lost session closes the connection. A lost room revokes only its channel.
-func (s *RoomSession) Member(ctx context.Context, db sqlite.DB) (string, error) {
+func (s *RoomSession) Member(ctx context.Context, db record.DB) (string, error) {
 	if s.Token == "" {
 		return "", ErrUnauthorized
 	}
@@ -250,7 +246,7 @@ func revokeSessions(ctx context.Context, db *sql.DB, tx *sqlite.Tx, user int64) 
 func disconnect(ctx context.Context, db *sql.DB, user int64) {
 	delivery, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
-	if err := RemoteUser(user).Disconnect(delivery, cable.SQLite{DB: db}, true); err != nil {
+	if err := RemoteUser(user).Disconnect(delivery, cable.SQLite{DB: sqlite.Wrap(db)}, true); err != nil {
 		report.Send(delivery, err, report.Options{Source: "session.disconnect"})
 	}
 }
@@ -267,7 +263,7 @@ func CheckRoomCreation(ctx context.Context, tx *sqlite.Tx, user int64) error {
 	return nil
 }
 
-func CanAddEmoji(ctx context.Context, db sqlite.DB, actor int64) (bool, error) {
+func CanAddEmoji(ctx context.Context, db record.DB, actor int64) (bool, error) {
 	return emojiAllowed(ctx, db, actor)
 }
 

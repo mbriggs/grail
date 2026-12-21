@@ -101,6 +101,7 @@ func TestBoosts(t *testing.T) {
 func TestBoostTransaction(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	if _, err := db.ExecContext(t.Context(), "INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'Hi','a',1)"); err != nil {
 		t.Fatal(err)
 	}
@@ -109,11 +110,11 @@ func TestBoostTransaction(t *testing.T) {
 	abort := errors.New("outer rollback")
 	check := func(want int) {
 		t.Helper()
-		n, err := Boosts.Count(ctx, db)
+		n, err := Boosts.Count(ctx, records)
 		if err != nil || n != int64(want) {
 			t.Fatal(n, err)
 		}
-		events, err := (cable.SQLite{DB: db}).Read(ctx, Topic(1), 0, 10)
+		events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(ctx, Topic(1), 0, 10)
 		if err != nil || len(events) != want {
 			t.Fatal(events, err)
 		}
@@ -156,7 +157,7 @@ func TestBoostTransaction(t *testing.T) {
 	if _, err := ref.Destroy(ctx, db, renderRemoval); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := Boosts.Count(ctx, db); err != nil || n != 0 {
+	if n, err := Boosts.Count(ctx, records); err != nil || n != 0 {
 		t.Fatal("orphaned boosts", n, err)
 	}
 }
@@ -165,7 +166,7 @@ func checkBoostAuthors(t *testing.T, db *sql.DB, names ...string) {
 	t.Helper()
 	reader, take := testdb.SQLiteQueries(t, db)
 	posts := []Post{{ID: 1, RoomID: 1}}
-	if err := loadBoostsAndEmoji(t.Context(), reader, 2, posts); err != nil {
+	if err := loadBoostsAndEmoji(t.Context(), sqlite.Wrap(reader), 2, posts); err != nil {
 		t.Fatal(err)
 	}
 	boosts := posts[0].Boosts

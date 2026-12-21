@@ -29,5 +29,5 @@ func openFile(ctx context.Context, path string, scripts fs.FS) (*sql.DB, error) 
 	if err := runner.Migrate(ctx); err != nil {
 		return nil, err
 	}
-	return sqlite.Open(ctx, path)
+	return sqlite.OpenPool(ctx, path)
 }

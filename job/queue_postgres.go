@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // pgx truncates time.Duration to microseconds. Round up after division
@@ -54,18 +55,20 @@ func (q Queue[T]) SubmitWith(ctx context.Context, db record.DB, value T, opts Op
 }
 
 // Enqueue uses the caller's transaction. A rollback removes the job too.
-func (q Queue[T]) Enqueue(ctx context.Context, tx pgx.Tx, value T) error {
-	return q.EnqueueAt(ctx, tx, value, time.Time{})
-}
-
-// EnqueueAt makes a job eligible at the supplied instant. Zero means immediate.
-func (q Queue[T]) EnqueueAt(ctx context.Context, tx pgx.Tx, value T, at time.Time) error {
-	return q.EnqueueWith(ctx, tx, value, Options{At: at})
+func (q Queue[T]) Enqueue(ctx context.Context, tx record.Tx, value T) error {
+	return q.EnqueueWith(ctx, tx, value, Options{})
 }
 
 // EnqueueWith schedules one job using the caller's transaction.
-func (q Queue[T]) EnqueueWith(ctx context.Context, tx pgx.Tx, value T, opts Options) (err error) {
+func (q Queue[T]) EnqueueWith(ctx context.Context, scope record.Tx, value T, opts Options) (err error) {
 	defer observeEnqueue(ctx, string(q), 1, Enqueue, true)(&opts, &err)
+	if err = validateQueueName(string(q)); err != nil {
+		return err
+	}
+	tx, err := pg.Unwrap(scope)
+	if err != nil {
+		return err
+	}
 	if opts.Concurrency.Key != "" {
 		return capturePromotions(ctx, tx, func(tx pgx.Tx) error { return q.enqueue(ctx, tx, value, opts) })
 	}
@@ -73,9 +76,6 @@ func (q Queue[T]) EnqueueWith(ctx context.Context, tx pgx.Tx, value T, opts Opti
 }
 
 func (q Queue[T]) enqueue(ctx context.Context, tx pgx.Tx, value T, opts Options) error {
-	if err := validateQueueName(string(q)); err != nil {
-		return err
-	}
 	if opts.Batch != 0 {
 		return q.copyAll(ctx, tx, []T{value}, opts)
 	}
@@ -100,28 +100,29 @@ func (q Queue[T]) enqueue(ctx context.Context, tx pgx.Tx, value T, opts Options)
 }
 
 // EnqueueAll streams a batch into the same transaction using PostgreSQL COPY.
-func (q Queue[T]) EnqueueAll(ctx context.Context, tx pgx.Tx, values []T) error {
+func (q Queue[T]) EnqueueAll(ctx context.Context, tx record.Tx, values []T) error {
 	return q.EnqueueAllWith(ctx, tx, values, Options{})
 }
 
 // EnqueueAllWith schedules a batch with a common due time and priority.
-func (q Queue[T]) EnqueueAllWith(ctx context.Context, tx pgx.Tx, values []T, opts Options) (err error) {
+func (q Queue[T]) EnqueueAllWith(ctx context.Context, scope record.Tx, values []T, opts Options) (err error) {
 	if len(values) > 0 {
 		defer observeEnqueue(ctx, string(q), len(values), EnqueueAll, true)(&opts, &err)
 	}
-	if len(values) > 0 && opts.Concurrency.Key != "" {
+	if err = validateQueueName(string(q)); err != nil || len(values) == 0 {
+		return err
+	}
+	tx, err := pg.Unwrap(scope)
+	if err != nil {
+		return err
+	}
+	if opts.Concurrency.Key != "" {
 		return capturePromotions(ctx, tx, func(tx pgx.Tx) error { return q.copyAll(ctx, tx, values, opts) })
 	}
 	return q.copyAll(ctx, tx, values, opts)
 }
 
 func (q Queue[T]) copyAll(ctx context.Context, tx pgx.Tx, values []T, opts Options) error {
-	if err := validateQueueName(string(q)); err != nil {
-		return err
-	}
-	if len(values) == 0 {
-		return nil
-	}
 	limit, err := opts.Concurrency.columns(string(q))
 	if err != nil {
 		return err
@@ -165,22 +166,20 @@ func (q Queue[T]) copyAll(ctx context.Context, tx pgx.Tx, values []T, opts Optio
 
 // EnqueueBatch submits different schedules, priorities and concurrency keys
 // in one COPY. PostgreSQL admits all keys in a consistent lock order.
-func (q Queue[T]) EnqueueBatch(ctx context.Context, tx pgx.Tx, entries []Entry[T]) (err error) {
+func (q Queue[T]) EnqueueBatch(ctx context.Context, scope record.Tx, entries []Entry[T]) (err error) {
 	if err = validateQueueName(string(q)); err != nil {
 		return err
 	}
 	if len(entries) == 0 {
 		return nil
 	}
+	batch, batched, keyed := batchOptions(entries)
 	if observer(ctx) != nil {
-		batch := entries[0].Options.Batch
-		for _, entry := range entries[1:] {
-			if entry.Options.Batch != batch {
-				batch = 0
-				break
-			}
-		}
 		defer observeEnqueue(ctx, string(q), len(entries), EnqueueAll, true)(&Options{Batch: batch}, &err)
+	}
+	tx, err := pg.Unwrap(scope)
+	if err != nil {
+		return err
 	}
 	// COPY cannot mix DEFAULT with explicit timestamps in one column. Use
 	// one database timestamp for all immediate jobs in this submission.
@@ -188,40 +187,8 @@ func (q Queue[T]) EnqueueBatch(ctx context.Context, tx pgx.Tx, entries []Entry[T
 	if err := tx.QueryRow(ctx, "SELECT statement_timestamp()").Scan(&now); err != nil {
 		return err
 	}
-	batched, keyed := false, false
-	for _, e := range entries {
-		batched = batched || e.Options.Batch != 0
-		keyed = keyed || e.Options.Concurrency.Key != ""
-		if batched && keyed {
-			break
-		}
-	}
 	rows := pgx.CopyFromSlice(len(entries), func(i int) ([]any, error) {
-		e := entries[i]
-		payload, err := marshalCopyPayload(e.Value)
-		if err != nil {
-			return nil, err
-		}
-		at := scheduledAt(e.Options.At)
-		if at.IsZero() {
-			at = now
-		}
-		limit, err := e.Options.Concurrency.columns(string(q))
-		if err != nil {
-			return nil, err
-		}
-		if limit == nil {
-			limit = []any{nil, nil, nil, false}
-		}
-		row := append([]any{string(q), payload, e.Options.Priority, at}, limit...)
-		if batched {
-			var id any
-			if e.Options.Batch != 0 {
-				id = e.Options.Batch
-			}
-			row = append(row, id)
-		}
-		return row, nil
+		return batchCopyRow(string(q), entries[i], now, batched)
 	})
 	columns := []string{"queue", "payload", "priority", "available_at", "concurrency_key", "concurrency_limit", "reservation_duration", "discard_on_conflict"}
 	if batched {
@@ -231,6 +198,53 @@ func (q Queue[T]) EnqueueBatch(ctx context.Context, tx pgx.Tx, entries []Entry[T
 		return capturePromotions(ctx, tx, func(tx pgx.Tx) error { return copyPending(ctx, tx, columns, rows) })
 	}
 	return copyPending(ctx, tx, columns, rows)
+}
+
+// COPY needs a batch column if any entry uses it, but the observer can
+// attribute a submission to a batch only when every entry shares its ID.
+func batchOptions[T any](entries []Entry[T]) (shared BatchID, batched, keyed bool) {
+	shared = entries[0].Options.Batch
+	for i := range entries {
+		opts := &entries[i].Options
+		if opts.Batch != shared {
+			shared = 0
+		}
+		batched = batched || opts.Batch != 0
+		keyed = keyed || opts.Concurrency.Key != ""
+		if shared == 0 && batched && keyed {
+			break
+		}
+	}
+	return shared, batched, keyed
+}
+
+// Every row must match the column list chosen for the whole submission.
+// Supply NULL for optional keys and batch IDs absent from this entry.
+func batchCopyRow[T any](queue string, e Entry[T], now time.Time, batched bool) ([]any, error) {
+	payload, err := marshalCopyPayload(e.Value)
+	if err != nil {
+		return nil, err
+	}
+	at := scheduledAt(e.Options.At)
+	if at.IsZero() {
+		at = now
+	}
+	limit, err := e.Options.Concurrency.columns(queue)
+	if err != nil {
+		return nil, err
+	}
+	if limit == nil {
+		limit = []any{nil, nil, nil, false}
+	}
+	row := append([]any{queue, payload, e.Options.Priority, at}, limit...)
+	if batched {
+		var id any
+		if e.Options.Batch != 0 {
+			id = e.Options.Batch
+		}
+		row = append(row, id)
+	}
+	return row, nil
 }
 
 // COPY reports a client-side serialization failure as a PostgreSQL error.
@@ -301,17 +315,21 @@ func (p Producer[T]) Submit(ctx context.Context, db record.DB, value T) error {
 // SubmitWith opens a transaction or savepoint for the hook and job.
 // Returning nil without calling next rolls back the submission and returns ErrAborted.
 func (p Producer[T]) SubmitWith(ctx context.Context, db record.DB, value T, opts Options) (err error) {
-	_, nested := db.(pgx.Tx)
+	_, nested := db.(record.Tx)
 	report := observeEnqueue(ctx, string(p.Queue), 1, Enqueue, nested)
 	defer report(&opts, &err)
 	if nameErr := validateQueueName(string(p.Queue)); nameErr != nil {
 		return nameErr
 	}
 	entry := Entry[T]{Value: value, Options: opts}
-	return ObservePromotions(ctx, db, func(tx pgx.Tx) error {
+	native, err := pg.Native(db)
+	if err != nil {
+		return err
+	}
+	return observePromotions(ctx, native, func(tx pgx.Tx) error {
 		// Report a committed enqueue even if an application callback panics.
 		if !nested && observer(ctx) != nil {
-			if hookErr := record.AfterCommit(tx, func() { report(&opts, &err) }); hookErr != nil && !errors.Is(hookErr, record.ErrUnmanagedTransaction) {
+			if hookErr := pg.AfterCommit(tx, func() { report(&opts, &err) }); hookErr != nil && !errors.Is(hookErr, record.ErrUnmanagedTransaction) {
 				return hookErr
 			}
 		}

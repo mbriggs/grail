@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
 	"github.com/mbriggs/grail/examples/campfire/opengraph"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/richtext"
@@ -37,7 +38,7 @@ type attachmentKeys struct {
 	preview           *signed.Verifier[opengraph.Preview]
 }
 
-func attachmentSigners(ctx context.Context, db sqlite.DB) (attachmentKeys, error) {
+func attachmentSigners(ctx context.Context, db record.DB) (attachmentKeys, error) {
 	key, err := accounts.SigningSecret(ctx, db)
 	if err != nil {
 		return attachmentKeys{}, err
@@ -104,13 +105,14 @@ func directoryFilter(term string) (func(string) bool, error) {
 }
 
 func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (SuggestionPage, error) {
+	records := sqlite.Wrap(db)
 	fold := cases.Fold()
 	query := fold.String(pickerTerm(s.Query))
 	matches, err := directoryFilter(query)
 	if err != nil {
 		return SuggestionPage{}, err
 	}
-	keys, err := attachmentSigners(ctx, db)
+	keys, err := attachmentSigners(ctx, records)
 	if err != nil {
 		return SuggestionPage{}, err
 	}
@@ -146,9 +148,9 @@ func (s UserSearch) Suggestions(ctx context.Context, db *sql.DB, viewer int64) (
 		return nil
 	}
 	if s.RoomID == 0 {
-		err = directoryCandidates(ctx, db, viewer, add)
+		err = directoryCandidates(ctx, records, viewer, add)
 	} else {
-		err = roomCandidates(ctx, db, viewer, s.RoomID, add)
+		err = roomCandidates(ctx, records, viewer, s.RoomID, add)
 	}
 	//nolint:errorlint // Stop only on the exact visitor sentinel, preserving joined database errors.
 	if err != nil && err != full {
@@ -176,12 +178,13 @@ func (e EmojiSuggestion) Attachment() template.HTML {
 }
 
 func EmojiSuggestions(ctx context.Context, db *sql.DB, query string) ([]EmojiSuggestion, error) {
-	keys, err := attachmentSigners(ctx, db)
+	records := sqlite.Wrap(db)
+	keys, err := attachmentSigners(ctx, records)
 	if err != nil {
 		return nil, err
 	}
 	matches := []EmojiSuggestion{}
-	err = matchEmojis(ctx, db, strings.ToLower(pickerTerm(query)), func(row matchEmojisRow) error {
+	err = matchEmojis(ctx, records, strings.ToLower(pickerTerm(query)), func(row matchEmojisRow) error {
 		token, signErr := keys.emoji.Sign(strconv.FormatInt(row.ID, 10), time.Time{})
 		if signErr != nil {
 			return signErr
@@ -199,7 +202,7 @@ func EmojiSuggestions(ctx context.Context, db *sql.DB, query string) ([]EmojiSug
 var ErrBody = errors.New("invalid message body")
 
 // Scan a whole page together. Plain messages need no key or user lookup.
-func (a *attachments) scan(ctx context.Context, db sqlite.DB, sources []string) ([]richtext.Document, error) {
+func (a *attachments) scan(ctx context.Context, db record.DB, sources []string) ([]richtext.Document, error) {
 	var signers attachmentKeys
 	var keyErr error
 	load := func() error {
@@ -272,7 +275,7 @@ type attachments struct {
 
 // Deduplicate signature checks across the page, but never share a visibility
 // decision across rooms. Search can return the same token in several rooms.
-func (a attachments) resolve(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string) ([]messageBody, error) {
+func (a attachments) resolve(ctx context.Context, db record.DB, roomAt func(int) int64, sources []string) ([]messageBody, error) {
 	docs, err := a.scan(ctx, db, sources)
 	if _, malformed := errors.AsType[*richtext.ScanError](err); malformed {
 		return nil, ErrBody
@@ -309,7 +312,7 @@ func (a attachments) resolve(ctx context.Context, db sqlite.DB, roomAt func(int)
 }
 
 // Walk the requested pairs first, then probe the membership and file indexes.
-func (a attachments) loadLabels(ctx context.Context, db sqlite.DB, ids map[int64][]string, labels map[int64]map[string]string) error {
+func (a attachments) loadLabels(ctx context.Context, db record.DB, ids map[int64][]string, labels map[int64]map[string]string) error {
 	wanted, err := json.Marshal(ids)
 	if err != nil {
 		return err
@@ -419,7 +422,7 @@ type messageBody struct {
 }
 
 // Push and import quotes need no HTML rendering or shortcode lookup.
-func resolveBody(ctx context.Context, db sqlite.DB, room int64, source string) (messageBody, error) {
+func resolveBody(ctx context.Context, db record.DB, room int64, source string) (messageBody, error) {
 	a := attachments{previews: previews{}}
 	bodies, err := a.resolve(ctx, db, func(int) int64 { return room }, []string{source})
 	if err != nil {
@@ -443,11 +446,11 @@ func (b messageBody) plain(omit string) (string, error) {
 	return content.Text, err
 }
 
-func messageBodies(ctx context.Context, db sqlite.DB, room int64, sources []string, host string) ([]messageBody, error) {
+func messageBodies(ctx context.Context, db record.DB, room int64, sources []string, host string) ([]messageBody, error) {
 	return attachments{host: host}.render(ctx, db, room, sources)
 }
 
-func (a attachments) render(ctx context.Context, db sqlite.DB, room int64, sources []string) ([]messageBody, error) {
+func (a attachments) render(ctx context.Context, db record.DB, room int64, sources []string) ([]messageBody, error) {
 	bodies, err := a.pageBodies(ctx, db, func(int) int64 { return room }, sources)
 	if err != nil {
 		return nil, err
@@ -466,7 +469,7 @@ func (a attachments) withMedia() attachments {
 	return a
 }
 
-func (a attachments) pageBodies(ctx context.Context, db sqlite.DB, roomAt func(int) int64, sources []string) ([]messageBody, error) {
+func (a attachments) pageBodies(ctx context.Context, db record.DB, roomAt func(int) int64, sources []string) ([]messageBody, error) {
 	a = a.withMedia()
 	bodies, err := a.resolve(ctx, db, roomAt, sources)
 	if err != nil {

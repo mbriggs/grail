@@ -11,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -18,6 +19,7 @@ func TestInvitation(t *testing.T) {
 	t.Setenv("RESET_KEY", "")
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -33,7 +35,7 @@ func TestInvitation(t *testing.T) {
 	code := regexp.MustCompile(`^[a-zA-Z0-9]{4}(-[a-zA-Z0-9]{4}){2}$`)
 	link := func() string {
 		t.Helper()
-		invite, findErr := accounts.Invitations.Find(ctx, db, 1)
+		invite, findErr := accounts.Invitations.Find(ctx, records, 1)
 		if findErr != nil {
 			t.Fatal(findErr)
 		}
@@ -68,10 +70,10 @@ func TestInvitation(t *testing.T) {
 	fields.Set("authenticity_token", guest.GetToken(path))
 	webtest.AssertRedirect(t, guest.Post(path, fields, 302), "/")
 	webtest.AssertRedirect(t, guest.Get(path, 302), "/")
-	if user, findErr := accounts.Users.Find(ctx, db, 2); findErr != nil || user.Role != "member" {
+	if user, findErr := accounts.Users.Find(ctx, records, 2); findErr != nil || user.Role != "member" {
 		t.Fatal(user.Role, findErr)
 	}
-	memberships, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(2)).Order(chat.Memberships.RoomID.Asc()).All(ctx, db)
+	memberships, err := chat.Memberships.Where(chat.Memberships.UserID.Eq(2)).Order(chat.Memberships.RoomID.Asc()).All(ctx, records)
 	if err != nil || len(memberships) != 2 {
 		t.Fatal("new member grants", err)
 	}

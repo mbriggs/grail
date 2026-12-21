@@ -11,6 +11,8 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -19,10 +21,10 @@ func TestDispatchPages(t *testing.T) {
 	db, other := openQueue(t)
 	const a Queue[int] = "report"
 	const b Queue[int] = "print"
-	opts := Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer", Group: "output"}}
+	opts := job.Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer", Group: "output"}}
 	for i, q := range []Queue[int]{a, b, b, b, a} {
 		opts.Priority = int32(-i)
-		mustOK(t, q.SubmitWith(ctx, db, i, opts))
+		mustOK(t, q.SubmitWith(ctx, sqlite.Wrap(db), i, opts))
 	}
 	_, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=CASE WHEN id=2 THEN 1 ELSE 2 END WHERE id<5")
 	mustOK(t, err)
@@ -32,8 +34,8 @@ func TestDispatchPages(t *testing.T) {
 	if n, dispatchNextErr := b.DispatchNext(ctx, other, 2); n != 2 || dispatchNextErr != nil {
 		t.Fatal(n, dispatchNextErr)
 	}
-	checkCounts(t, db, b, job.Stats{Ready: 1, Blocked: 1, Scheduled: 1, Paused: true})
-	checkCounts(t, db, a, job.Stats{Scheduled: 2})
+	checkCounts(t, db, b, jobadmin.Stats{Ready: 1, Blocked: 1, Scheduled: 1, Paused: true})
+	checkCounts(t, db, a, jobadmin.Stats{Scheduled: 2})
 	var id int
 	mustOK(t, db.QueryRowContext(ctx, "SELECT id FROM grail_jobs_pending WHERE reserved_until IS NOT NULL").Scan(&id))
 	if id != 4 {
@@ -45,7 +47,7 @@ func TestDispatchPages(t *testing.T) {
 			t.Fatal(n, dispatchNextErr)
 		}
 	}
-	checkCounts(t, other, a, job.Stats{Blocked: 1, Scheduled: 1})
+	checkCounts(t, other, a, jobadmin.Stats{Blocked: 1, Scheduled: 1})
 	_, err = db.ExecContext(ctx, "UPDATE grail_jobs_pending SET reserved_until=0 WHERE id=4")
 	mustOK(t, err)
 	if n, err := Queue[int]("unrelated").DispatchNext(ctx, other, 1); err != nil || n != 0 {
@@ -80,13 +82,13 @@ func TestDispatchRecovery(t *testing.T) {
 	const q Queue[int] = "labels"
 	for _, key := range []string{"a", "b"} {
 		for range 2 {
-			mustOK(t, q.SubmitWith(ctx, db, 1, Options{Concurrency: job.Concurrency{Key: key}}))
+			mustOK(t, q.SubmitWith(ctx, sqlite.Wrap(db), 1, job.Options{Concurrency: job.Concurrency{Key: key}}))
 		}
 	}
 	_, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET reserved_until=0 WHERE reserved_until IS NOT NULL")
 	mustOK(t, err)
 	for range 2 {
-		mustOK(t, q.SubmitWith(ctx, db, 2, Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "c"}}))
+		mustOK(t, q.SubmitWith(ctx, sqlite.Wrap(db), 2, job.Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "c"}}))
 	}
 	_, err = db.ExecContext(ctx, `UPDATE grail_jobs_pending SET available_at=1 WHERE admission='scheduled';
  CREATE TRIGGER refuse_last BEFORE UPDATE OF admission ON grail_jobs_pending
@@ -97,13 +99,13 @@ func TestDispatchRecovery(t *testing.T) {
 	if n, err := (Dispatcher{}).DispatchNext(ctx, other); n != 0 || err == nil || !strings.Contains(err.Error(), "refused") {
 		t.Fatal(n, err)
 	}
-	checkCounts(t, db, q, job.Stats{Ready: 2, Blocked: 2, Scheduled: 2})
+	checkCounts(t, db, q, jobadmin.Stats{Ready: 2, Blocked: 2, Scheduled: 2})
 	if len(events) != 1 || events[0].Kind != job.DispatchScheduled || events[0].Affected != 0 || events[0].Err == nil {
 		t.Fatal(events)
 	}
 	for _, want := range []int64{1, 1, 0} {
 		events = nil
-		if n, err := SweepBlocked(ctx, other, 1); n != want || err != nil {
+		if n, err := (Dispatcher{BatchSize: 1}).SweepBlocked(ctx, other); n != want || err != nil {
 			t.Fatal(n, err)
 		}
 		if len(events) != int(want)+1 {
@@ -121,7 +123,7 @@ func TestDispatchRecovery(t *testing.T) {
 			t.Fatal("leaked capture objects", leftovers)
 		}
 	}
-	checkCounts(t, db, q, job.Stats{Ready: 2, Blocked: 2, Scheduled: 2})
+	checkCounts(t, db, q, jobadmin.Stats{Ready: 2, Blocked: 2, Scheduled: 2})
 }
 
 func TestDispatcherRun(t *testing.T) {
@@ -129,9 +131,9 @@ func TestDispatcherRun(t *testing.T) {
 	defer cancel()
 	db, other := openQueue(t)
 	const q Queue[int] = "print"
-	opts := Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer"}}
+	opts := job.Options{At: time.Now().Add(time.Hour), Concurrency: job.Concurrency{Key: "printer"}}
 	for range 3 {
-		mustOK(t, q.SubmitWith(ctx, db, 0, opts))
+		mustOK(t, q.SubmitWith(ctx, sqlite.Wrap(db), 0, opts))
 	}
 	tx, err := db.BeginTx(ctx, nil)
 	mustOK(t, err)
@@ -196,7 +198,7 @@ func TestDispatchConfiguration(t *testing.T) {
 	if _, err := Queue[int]("").DispatchNext(ctx, db, 1); err == nil {
 		t.Fatal("empty queue")
 	}
-	if _, err := SweepBlocked(ctx, db, 0); err == nil {
+	if _, err := (Dispatcher{BatchSize: -1}).SweepBlocked(ctx, db); err == nil {
 		t.Fatal("empty page")
 	}
 }
@@ -207,12 +209,12 @@ func TestDispatcherBatches(t *testing.T) {
 	db, other := openQueue(t)
 	const q Queue[int] = "reports"
 	for _, name := range []Queue[job.BatchResult]{"broken", "audit"} {
-		_, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: name}}, func(tx *sqlite.Tx, id job.BatchID) error {
-			return q.EnqueueWith(ctx, tx, 1, Options{Batch: id})
+		_, err := StartBatch(ctx, sqlite.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: name}}, func(tx record.Tx, id job.BatchID) error {
+			return q.EnqueueWith(ctx, tx, 1, job.Options{Batch: id})
 		})
 		mustOK(t, err)
 	}
-	if n, err := q.ClearReady(ctx, db); err != nil || n != 2 {
+	if n, err := q.clearReady(ctx, db); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
 	_, err := db.ExecContext(ctx, `CREATE TRIGGER refuse_callback BEFORE INSERT ON grail_jobs_pending
@@ -230,7 +232,7 @@ func TestDispatcherBatches(t *testing.T) {
 	}
 	cancel()
 	mustOK(t, <-done)
-	b, err := BatchStatus(t.Context(), db, 1)
+	b, err := jobadmin.SQLiteBatch(t.Context(), db, 1)
 	if err != nil || b.CallbackError == "" || b.FinishedAt != nil {
 		t.Fatal(b, err)
 	}
@@ -246,7 +248,7 @@ func TestPromotionCommit(t *testing.T) {
 	log := job.LogEvents(slog.New(slog.NewJSONHandler(&buf, nil)))
 	var events []job.Event
 	ctx := job.WithObserver(t.Context(), func(ctx context.Context, e job.Event) { events = append(events, e); log(ctx, e) })
-	task, err := Recurring("daily", "@daily", q, value, Options{Concurrency: job.Concurrency{Key: key}})
+	task, err := Recurring("daily", "@daily", q, value, job.Options{Concurrency: job.Concurrency{Key: key}})
 	mustOK(t, err)
 	s := Scheduler{CatchUp: true, Static: []Task{task}}
 	mustOK(t, s.Sync(ctx, db))
@@ -260,7 +262,7 @@ func TestPromotionCommit(t *testing.T) {
 		t.Fatal(events)
 	}
 	waiter := events[1].JobID
-	checkCounts(t, other, q, job.Stats{Ready: 1, Blocked: 1})
+	checkCounts(t, other, q, jobadmin.Stats{Ready: 1, Blocked: 1})
 	_, err = db.ExecContext(t.Context(), `PRAGMA foreign_keys=ON;
  CREATE TABLE parent(id INTEGER PRIMARY KEY);
  CREATE TABLE child(id REFERENCES parent DEFERRABLE INITIALLY DEFERRED);
@@ -270,7 +272,7 @@ func TestPromotionCommit(t *testing.T) {
  BEGIN INSERT INTO child VALUES (1); END`)
 	mustOK(t, err)
 	events = nil
-	if n, sweepBlockedErr := SweepBlocked(ctx, db, 1); n != 0 || sweepBlockedErr == nil || !strings.Contains(sweepBlockedErr.Error(), "FOREIGN KEY") {
+	if n, sweepBlockedErr := (Dispatcher{BatchSize: 1}).SweepBlocked(ctx, db); n != 0 || sweepBlockedErr == nil || !strings.Contains(sweepBlockedErr.Error(), "FOREIGN KEY") {
 		t.Fatal(n, sweepBlockedErr)
 	}
 	if len(events) != 1 || events[0].Kind != job.ReleaseManyBlocked || events[0].Err == nil || events[0].Affected != 0 {
@@ -283,7 +285,7 @@ func TestPromotionCommit(t *testing.T) {
 	}
 	_, err = db.ExecContext(t.Context(), "DROP TRIGGER reject_promotion")
 	mustOK(t, err)
-	if n, err := SweepBlocked(ctx, db, 1); n != 1 || err != nil {
+	if n, err := (Dispatcher{BatchSize: 1}).SweepBlocked(ctx, db); n != 1 || err != nil {
 		t.Fatal(n, err)
 	}
 	if len(events) != 3 || events[1].Kind != job.ReleaseBlocked || events[1].JobID != waiter || events[2].Affected != 1 {
@@ -300,7 +302,7 @@ func TestDispatcherStartup(t *testing.T) {
 	if err := (Dispatcher{}).Check(); err != nil {
 		t.Fatal(err)
 	}
-	if err := (Dispatcher{BatchSize: -1}).Check(); !errors.Is(err, ErrDispatcher) {
+	if err := (Dispatcher{BatchSize: -1}).Check(); !errors.Is(err, errDispatcher) {
 		t.Fatal(err)
 	}
 }

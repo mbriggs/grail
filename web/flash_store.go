@@ -8,29 +8,29 @@ import (
 	"time"
 )
 
-// FlashMessages holds one request's messages. Its zero value is empty.
+// flashMessages holds one request's messages. Its zero value is empty.
 // Keys such as "notice" and "alert" are application conventions.
-type FlashMessages[T any] struct {
+type flashMessages[T any] struct {
 	current map[string]T
 	next    map[string]T
 }
 
-func (f *FlashMessages[T]) Get(key string) (T, bool) {
+func (f *flashMessages[T]) Get(key string) (T, bool) {
 	v, ok := f.current[key]
 	return v, ok
 }
 
 // All returns a shallow copy of the messages visible now.
-func (f *FlashMessages[T]) All() map[string]T { return maps.Clone(f.current) }
+func (f *flashMessages[T]) All() map[string]T { return maps.Clone(f.current) }
 
 // Set makes a message visible now and on the following request.
-func (f *FlashMessages[T]) Set(key string, value T) {
+func (f *flashMessages[T]) Set(key string, value T) {
 	f.Now(key, value)
 	f.Keep(key)
 }
 
 // Now replaces a message for this request only.
-func (f *FlashMessages[T]) Now(key string, value T) {
+func (f *flashMessages[T]) Now(key string, value T) {
 	if f.current == nil {
 		f.current = make(map[string]T)
 	}
@@ -39,7 +39,7 @@ func (f *FlashMessages[T]) Now(key string, value T) {
 }
 
 // Keep carries the selected messages forward, or all messages with no arguments.
-func (f *FlashMessages[T]) Keep(keys ...string) {
+func (f *flashMessages[T]) Keep(keys ...string) {
 	if len(keys) == 0 {
 		f.next = maps.Clone(f.current)
 		return
@@ -56,7 +56,7 @@ func (f *FlashMessages[T]) Keep(keys ...string) {
 
 // Discard removes messages from the next request while leaving them visible now.
 // With no arguments it applies to all messages.
-func (f *FlashMessages[T]) Discard(keys ...string) {
+func (f *flashMessages[T]) Discard(keys ...string) {
 	if len(keys) == 0 {
 		clear(f.next)
 	}
@@ -65,20 +65,20 @@ func (f *FlashMessages[T]) Discard(keys ...string) {
 	}
 }
 
-func (f *FlashMessages[T]) Delete(key string) {
+func (f *flashMessages[T]) Delete(key string) {
 	delete(f.current, key)
 	delete(f.next, key)
 }
 
-func (f *FlashMessages[T]) Clear() { clear(f.current); clear(f.next) }
+func (f *flashMessages[T]) Clear() { clear(f.current); clear(f.next) }
 
-func (f *FlashMessages[T]) Update(values map[string]T) {
+func (f *flashMessages[T]) Update(values map[string]T) {
 	for k, v := range values {
 		f.Set(k, v)
 	}
 }
 
-func (f *FlashMessages[T]) Replace(values map[string]T) {
+func (f *flashMessages[T]) Replace(values map[string]T) {
 	f.Clear()
 	f.Update(values)
 }
@@ -106,21 +106,21 @@ func NewFlashStore[T any](name string, ttl time.Duration, keys ...[]byte) (*Flas
 	return &FlashStore[T]{cookie, ttl}, nil
 }
 
-// Load reads the messages once for a handler. Incoming entries expire on
+// load reads the messages once for a handler. Incoming entries expire on
 // commit unless the handler calls Keep or assigns them again.
-func (s *FlashStore[T]) Load(r *http.Request) *FlashMessages[T] {
+func (s *FlashStore[T]) load(r *http.Request) *flashMessages[T] {
 	value, _ := s.cookie.Get(r)
 	for _, key := range value.Discard {
 		delete(value.Flashes, key)
 	}
-	return &FlashMessages[T]{current: value.Flashes}
+	return &flashMessages[T]{current: value.Flashes}
 }
 
-// Commit writes the next request's messages or expires a presented cookie.
+// commit writes the next request's messages or expires a presented cookie.
 // Call once before writing headers, including when rendering a flash.
-func (s *FlashStore[T]) Commit(w HeaderWriter, r *http.Request, f *FlashMessages[T]) error {
+func (s *FlashStore[T]) commit(w HeaderWriter, r *http.Request, f *flashMessages[T]) error {
 	if len(f.next) == 0 {
-		if _, err := r.Cookie(HostCookieName(r, s.cookie.name)); err == nil {
+		if _, err := r.Cookie(hostCookieName(r, s.cookie.name)); err == nil {
 			s.cookie.Delete(w, r)
 		}
 		return nil
@@ -141,7 +141,7 @@ func (s *FlashStore[T]) Redirect(r *http.Request, target string, status int, val
 		if i := strings.IndexAny(path, "?#"); i >= 0 {
 			path = path[:i]
 		}
-		if err := s.Commit(w, r, &FlashMessages[T]{next: map[string]T{path: value}}); err != nil {
+		if err := s.commit(w, r, &flashMessages[T]{next: map[string]T{path: value}}); err != nil {
 			return err
 		}
 		writeRedirect(w, target, code)
@@ -162,7 +162,7 @@ func (s *FlashStore[T]) TakeFor(w HeaderWriter, r *http.Request, path string) (T
 		var zero T
 		return zero, false
 	}
-	value, ok := s.Load(r).Get(path)
+	value, ok := s.load(r).Get(path)
 	if ok {
 		s.cookie.Delete(w, r)
 	}

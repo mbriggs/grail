@@ -7,10 +7,12 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"reflect"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/jobrun"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Handler binds one queue to its decoder, execution mode and retry rules.
@@ -32,10 +34,33 @@ func (q Queue[T]) HandleTx(fn func(context.Context, pgx.Tx, int64, T) error) Han
 	return Runner[T]{Queue: q}.HandleTx(fn)
 }
 
+func missingDatabase(db any) bool {
+	v := reflect.ValueOf(db)
+	return !v.IsValid() || (v.Kind() == reflect.Pointer && v.IsNil())
+}
+
 // Poll validates one handler before the worker starts. Use Select when
 // several handlers should compete for a single priority-ordered claim.
-func (h Handler) Poll(pool *pgxpool.Pool) (Poll, error) {
-	return Select(pool, nil, h)
+// Transactional handlers accept a connection, pool or transaction. External
+// handlers need a pool so they can release the connection while running.
+func (h Handler) Poll(db pg.DB) (Poll, error) {
+	if h.err != nil {
+		return nil, h.err
+	}
+	if missingDatabase(db) {
+		return nil, errors.New("job: missing worker database")
+	}
+	if h.tx != nil {
+		return func(ctx context.Context) (bool, error) { return h.pollTx(ctx, db) }, nil
+	}
+	if h.external == nil {
+		return nil, fmt.Errorf("job: invalid handler for %q", h.name)
+	}
+	pool, ok := db.(*pgxpool.Pool)
+	if !ok {
+		return nil, errors.New("job: external handler requires a pool")
+	}
+	return func(ctx context.Context) (bool, error) { return h.pollExternal(ctx, pool) }, nil
 }
 
 func (r Runner[T]) handler() Handler {
@@ -46,7 +71,7 @@ func (r Runner[T]) handler() Handler {
 	return Handler{name: string(r.Queue), batch: size, err: r.validate()}
 }
 
-// HandleTx registers short database work with WorkOneTx semantics.
+// HandleTx registers short database work that commits with its acknowledgement.
 func (r Runner[T]) HandleTx(fn func(context.Context, pgx.Tx, int64, T) error) Handler {
 	h := r.handler()
 	if fn != nil {
@@ -57,7 +82,7 @@ func (r Runner[T]) HandleTx(fn func(context.Context, pgx.Tx, int64, T) error) Ha
 	return h
 }
 
-// Handle registers external work with PerformOne semantics.
+// Handle registers external work with at-least-once delivery.
 func (r Runner[T]) Handle(fn func(context.Context, int64, T) error) Handler {
 	h := r.handler()
 	if fn != nil {
@@ -122,7 +147,7 @@ func Select(pool *pgxpool.Pool, patterns []string, handlers ...Handler) (Poll, e
 			var name string
 			var h Handler
 
-			err := ObservePromotions(ctx, pool, func(tx pgx.Tx) error {
+			err := observePromotions(ctx, pool, func(tx pgx.Tx) error {
 				err := c.poll(ctx, tx, "grail_jobs.poll_selected($1,$2,$3,$4,$5)", []any{s.names, s.sizes, s.global, c.token, lease}, &name)
 				if errors.Is(err, pgx.ErrNoRows) {
 					return nil

@@ -24,9 +24,9 @@ func (*FirstRunsController) Filters() web.Filters[*FirstRunsController] {
 }
 
 func (c *FirstRunsController) preventRepeats(ctx context.Context) (web.Response, error) {
-	exists, err := accounts.Accounts.Exists(ctx, c.DB)
+	exists, err := accounts.Accounts.Exists(ctx, c.Records())
 	if exists {
-		return web.RedirectTo("/", 302), nil
+		return c.Redirect("/", 302), nil
 	}
 	return nil, err
 }

@@ -24,7 +24,7 @@ import (
 func TestModerationRecovery(t *testing.T) {
 	ctx := t.Context()
 	if path := os.Getenv("GRAIL_CAMPFIRE_REMOVAL_CHILD"); path != "" {
-		db, err := sqlite.Open(ctx, path)
+		db, err := sqlite.OpenPool(ctx, path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -97,7 +97,7 @@ func TestModerationRecovery(t *testing.T) {
 func checkRemovalEvents(t *testing.T, db *sql.DB, removed int) {
 	t.Helper()
 	for room := int64(1); room <= 2; room++ {
-		events, err := (cable.SQLite{DB: db}).Read(t.Context(), chat.Topic(room), 0, 100)
+		events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(t.Context(), chat.Topic(room), 0, 100)
 		if err != nil {
 			t.Fatal(err)
 		}

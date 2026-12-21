@@ -10,5 +10,5 @@
  found,err:=items.Find(ctx,tx,item.ID)
  if err!=nil||found.Name!="Coffee"{t.Fatal(found,err)}
  if _,err:=items.Destroy(ctx,tx,item.ID);err!=nil{t.Fatal(err)}
- if _,err:=items.Find(ctx,tx,item.ID);!errors.Is(err,pgx.ErrNoRows){t.Fatal(err)}
+ if _,err:=items.Find(ctx,tx,item.ID);!errors.Is(err,sql.ErrNoRows){t.Fatal(err)}
 }

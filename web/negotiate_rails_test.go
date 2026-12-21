@@ -32,7 +32,7 @@ func TestNegotiatedFormats(t *testing.T) {
 	for _, tc := range mimeCases {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 		r.Header.Set("Accept", tc.accept)
-		if got := Negotiate(r, HTML, JSON, "application/xml"); got != tc.grail {
+		if got := negotiate(r, HTML, JSON, "application/xml"); got != tc.grail {
 			t.Errorf("%q: got %q, want %q", tc.accept, got, tc.grail)
 		}
 	}
@@ -40,11 +40,11 @@ func TestNegotiatedFormats(t *testing.T) {
 
 func TestRoutedFormats(t *testing.T) {
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /up.json", Health)
+	mux.HandleFunc("GET /up.json", health)
 	for _, pattern := range []string{"GET /people/{id}", "GET /files/{id}"} {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Add("Vary", "Accept")
-			w.Header().Set("Content-Type", Negotiate(r, HTML, JSON))
+			w.Header().Set("Content-Type", negotiate(r, HTML, JSON))
 			w.Header().Set("X-Test-ID", r.PathValue("id"))
 		})
 	}

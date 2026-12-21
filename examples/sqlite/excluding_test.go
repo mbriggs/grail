@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
-	orm "github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestWarehouseExclusions(t *testing.T) {
@@ -13,9 +13,9 @@ func TestWarehouseExclusions(t *testing.T) {
 	w, p := inv.Warehouses, inv.Products
 	excluded := inv.Warehouse{Region: "ca", Code: "B"}
 	q := w.Order(w.Region.Asc(), w.Code.Asc())
-	for name, scope := range map[string]orm.Relation[inv.Warehouse]{
-		"row":   orm.RelationOf(q).Excluding(excluded),
-		"query": orm.RelationOf(q).ExcludingQuery(q.As("inner").Limit(1).Offset(1)),
+	for name, scope := range map[string]record.Relation[inv.Warehouse]{
+		"row":   record.RelationOf(q).Excluding(excluded),
+		"query": record.RelationOf(q).ExcludingQuery(q.As("inner").Limit(1).Offset(1)),
 	} {
 		t.Run(name, func(t *testing.T) {
 			db.binds = nil
@@ -26,11 +26,11 @@ func TestWarehouseExclusions(t *testing.T) {
 		})
 	}
 	path := p.WarehousesThroughPlacements.Excluding(inv.Warehouse{Region: "ca", Code: "A"})
-	rows, err := orm.RelationOf(p).Order(p.ID.Asc()).Preload(path).All(ctx, db)
+	rows, err := record.RelationOf(p).Order(p.ID.Asc()).Preload(path).All(ctx, db)
 	if err != nil || len(rows) != 3 || len(rows[0].WarehousesThroughPlacements) != 1 || rows[0].WarehousesThroughPlacements[0].Region != "US" || len(rows[1].WarehousesThroughPlacements) != 0 {
 		t.Fatal(rows, err)
 	}
-	n, err := orm.RelationOf(w).Where(w.Region.Eq("ca")).ExcludingQuery(q.Limit(1)).DeleteAll(ctx, db)
+	n, err := record.RelationOf(w).Where(w.Region.Eq("ca")).ExcludingQuery(q.Limit(1)).DeleteAll(ctx, db)
 	if err != nil || n != 1 {
 		t.Fatal(n, err)
 	}

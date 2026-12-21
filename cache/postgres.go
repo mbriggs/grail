@@ -171,7 +171,7 @@ func (p Postgres) SetMulti(ctx context.Context, values map[string][]byte, ttl ti
 	return err
 }
 
-func write[V []byte | VersionedValue](ctx context.Context, p Postgres, values map[string]V, ttl time.Duration, unlessExists bool) (int64, error) {
+func write[V []byte | Versioned[[]byte]](ctx context.Context, p Postgres, values map[string]V, ttl time.Duration, unlessExists bool) (int64, error) {
 	if err := validateTTL(ttl); err != nil {
 		return 0, err
 	}
@@ -188,7 +188,7 @@ func write[V []byte | VersionedValue](ctx context.Context, p Postgres, values ma
 		case []byte:
 			value = v
 			revisions = append(revisions, shared)
-		case VersionedValue:
+		case Versioned[[]byte]:
 			value = v.Value
 			revisions = append(revisions, []byte(v.Version))
 		}
@@ -373,7 +373,7 @@ func (p Postgres) WithVersion(revision string) Postgres {
 
 // SetVersions writes independent revisions in one statement. Each key has a
 // single physical entry. Explicit revisions override the store's version.
-func (p Postgres) SetVersions(ctx context.Context, values map[string]VersionedValue, ttl time.Duration) (failure error) {
+func (p Postgres) SetVersions(ctx context.Context, values map[string]Versioned[[]byte], ttl time.Duration) (failure error) {
 	ctx, op := begin(ctx, WriteMulti, len(values))
 	defer op.finish(&failure)
 	_, err := write(ctx, p, values, ttl, false)

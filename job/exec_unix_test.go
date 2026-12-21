@@ -17,6 +17,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 const processQueue Queue[int] = "exec_test"
@@ -41,17 +43,14 @@ func TestExecHelper(t *testing.T) {
 	}
 	s := ExecSupervisor{Supervisor: Supervisor{Heartbeat: 100 * time.Millisecond, Timeout: 5 * time.Second, RestartDelay: 20 * time.Millisecond, OnError: func(err error) {
 		switch {
-		case errors.Is(err, ErrBootTimeout):
+		case errors.Is(err, errBootTimeout):
 			marker("boot-timeout")
-		case errors.Is(err, ErrShutdownTimeout):
+		case errors.Is(err, errShutdownTimeout):
 			marker("shutdown-timeout")
 		default:
 			marker("exit-error")
 		}
 	}}, BootTimeout: 10 * time.Second, ShutdownTimeout: 4 * time.Second}
-	if mode == "startup" {
-		s.Lifecycle.Start = []ProcessHook{func(ctx context.Context, _ ProcessInfo) error { marker("parent-boot"); <-ctx.Done(); return nil }}
-	}
 	if mode == "timeout" {
 		s.ShutdownTimeout = 200 * time.Millisecond
 	}
@@ -59,7 +58,7 @@ func TestExecHelper(t *testing.T) {
 		s.BootTimeout = 300 * time.Millisecond
 	}
 	worker := Worker{Interval: 10 * time.Millisecond, Queues: []Poll{func(ctx context.Context) (bool, error) {
-		return processQueue.PerformOne(ctx, db, func(ctx context.Context, id int64, _ int) error {
+		return pollOne(ctx, db, processQueue.Handle(func(ctx context.Context, id int64, _ int) error {
 			marker("running")
 			switch mode {
 			case "crash":
@@ -89,9 +88,9 @@ func TestExecHelper(t *testing.T) {
 			}
 			marker("finished")
 			return nil
-		})
+		}))
 	}}}
-	worker.Lifecycle.Start = []ProcessHook{func(ctx context.Context, _ ProcessInfo) error {
+	boot := func(ctx context.Context) error {
 		if _, ok := os.LookupEnv(childEnv); ok {
 			panic("child marker leaked into handler")
 		}
@@ -112,14 +111,23 @@ func TestExecHelper(t *testing.T) {
 			}
 		}
 		return nil
-	}}
-	worker.Lifecycle.Stop = []ProcessHook{func(context.Context, ProcessInfo) error { marker("stopping"); return nil }}
-	worker.Lifecycle.Exit = []ProcessHook{func(context.Context, ProcessInfo) error { marker("stopped"); return nil }}
+	}
 	children := []Process{worker.Process("delivery")}
 	if mode == "crash" {
 		children = append(children, Dispatcher{}.Process("dispatch"))
 	}
-	ctx := WithObserver(t.Context(), func(_ context.Context, e Event) {
+	ctx := WithObserver(t.Context(), func(ctx context.Context, e Event) {
+		if e.ProcessName == "delivery" {
+			if e.Kind == ProcessRegistered {
+				if err := boot(ctx); err != nil {
+					t.Error(err)
+				}
+				context.AfterFunc(ctx, func() { marker("stopping") })
+			}
+			if e.Kind == ProcessStopped {
+				marker("stopped")
+			}
+		}
 		if e.Kind == ChildReady && e.ChildPID > 0 && e.ProcessName == "delivery" {
 			marker("admitted")
 		}
@@ -127,7 +135,28 @@ func TestExecHelper(t *testing.T) {
 			marker("reaped")
 		}
 	})
+	if mode == "startup" {
+		startup := pausedStartup{postgresProcesses{db}, marker}
+		check(t, s.runExec(ctx, startup, children))
+		return
+	}
 	check(t, s.Run(ctx, db, children...))
+}
+
+// Pause exactly after the real startup transaction and before any fork.
+// Cancellation before prepareChildren would only test the database error.
+type pausedStartup struct {
+	postgresProcesses
+	marker func(string)
+}
+
+func (db pausedStartup) prepareChildren(ctx context.Context, children []Process, scheduler scheduleConfig) error {
+	if err := db.postgresProcesses.prepareChildren(ctx, children, scheduler); err != nil {
+		return err
+	}
+	db.marker("parent-boot")
+	<-ctx.Done()
+	return nil
 }
 
 type execFixture struct {
@@ -183,7 +212,7 @@ func startExec(t *testing.T, mode string) *execFixture {
 
 func (f *execFixture) enqueue() {
 	ctx := f.t.Context()
-	check(f.t, pgx.BeginFunc(ctx, f.db, func(tx pgx.Tx) error { return processQueue.Enqueue(ctx, tx, 1) }))
+	check(f.t, pgx.BeginFunc(ctx, f.db, func(tx pgx.Tx) error { return processQueue.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	f.wait("running")
 }
 func (f *execFixture) wait(name string) {
@@ -216,7 +245,7 @@ func (f *execFixture) finish(killed bool) {
 	} else {
 		check(f.t, err)
 	}
-	waitProcesses(f.t, f.db, func(rows []ProcessStatus) bool { return len(rows) == 0 })
+	waitProcesses(f.t, f.db, func(rows []jobadmin.ProcessStatus) bool { return len(rows) == 0 })
 }
 
 func TestExecSupervisor(t *testing.T) {
@@ -224,7 +253,7 @@ func TestExecSupervisor(t *testing.T) {
 	t.Run("restart only crashed worker", func(t *testing.T) {
 		t.Parallel()
 		f := startExec(t, "crash")
-		rows := waitProcesses(t, f.db, func(rows []ProcessStatus) bool { return len(rows) == 2 })
+		rows := waitProcesses(t, f.db, func(rows []jobadmin.ProcessStatus) bool { return len(rows) == 2 })
 		if rows[0].Name == "dispatch" {
 			rows[0], rows[1] = rows[1], rows[0]
 		}
@@ -237,24 +266,24 @@ func TestExecSupervisor(t *testing.T) {
 		check(t, err)
 		f.enqueue()
 		f.wait("exit-error")
-		restarted := waitProcesses(t, f.db, func(rows []ProcessStatus) bool {
+		restarted := waitProcesses(t, f.db, func(rows []jobadmin.ProcessStatus) bool {
 			return len(rows) == 2 && rows[0].ID == sibling.ID && rows[1].Name == "delivery" && rows[1].PID != old.PID && rows[1].Supervisor == old.Supervisor
 		})
-		admin := processQueue.Admin()
+		admin := processQueue
 		check(t, admin.Pause(ctx, f.db))
-		stats, err := admin.Stats(ctx, f.db)
+		stats, err := admin.Stats(ctx, pg.Wrap(f.db))
 		check(t, err)
 		if stats.Claimed != 1 || stats.Failed != 0 {
 			t.Fatal("crash revoked an independent lease", stats)
 		}
 		_, err = f.db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now() WHERE queue=$1", string(processQueue))
 		check(t, err)
-		stats, err = admin.Stats(ctx, f.db)
+		stats, err = admin.Stats(ctx, pg.Wrap(f.db))
 		check(t, err)
 		if !stats.Paused || stats.Expired != 1 {
 			t.Fatal(stats)
 		}
-		cleared, err := admin.ClearReady(ctx, f.db)
+		cleared, err := admin.clearReady(ctx, f.db)
 		check(t, err)
 		if cleared != 0 {
 			t.Fatal("cleared a leased job", cleared)
@@ -263,12 +292,12 @@ func TestExecSupervisor(t *testing.T) {
 		f.wait("finished")
 		f.signal(syscall.SIGTERM)
 		f.finish(false)
-		stats, err = admin.Stats(ctx, f.db)
+		stats, err = admin.Stats(ctx, pg.Wrap(f.db))
 		check(t, err)
 		var jobs int
 		var pids []int32
 		check(t, f.db.QueryRow(ctx, "SELECT count(DISTINCT job_id), array_agg(pid ORDER BY delivery) FROM effects").Scan(&jobs, &pids))
-		if stats != (Stats{}) || jobs != 1 || len(pids) != 2 || int(pids[0]) != old.PID || int(pids[1]) != restarted[1].PID {
+		if stats != (jobadmin.Stats{}) || jobs != 1 || len(pids) != 2 || int(pids[0]) != old.PID || int(pids[1]) != restarted[1].PID {
 			t.Fatal(stats, jobs, pids, old, restarted)
 		}
 	})
@@ -330,9 +359,9 @@ func TestExecSupervisor(t *testing.T) {
 			f.wait("finished")
 			f.wait("stopped")
 			f.finish(sig == os.Kill)
-			stats, err := processQueue.Admin().Stats(t.Context(), f.db)
+			stats, err := processQueue.Stats(t.Context(), pg.Wrap(f.db))
 			check(t, err)
-			if stats != (Stats{}) {
+			if stats != (jobadmin.Stats{}) {
 				t.Fatal(stats)
 			}
 		})
@@ -343,7 +372,7 @@ func TestExecSupervisor(t *testing.T) {
 			f := startExec(t, mode)
 			f.enqueue()
 			if mode == "quit" {
-				rows := waitProcesses(t, f.db, func(rows []ProcessStatus) bool { return len(rows) == 1 })
+				rows := waitProcesses(t, f.db, func(rows []jobadmin.ProcessStatus) bool { return len(rows) == 1 })
 				// The worker must lead its own group before the terminal
 				// sends QUIT to the supervisor's foreground group.
 				if err := syscall.Kill(-int(rows[0].PID), 0); err != nil {

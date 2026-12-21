@@ -10,7 +10,7 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-var copyDatabase = testdb.LazySQLiteTemplate(database.Migrations)
+var copyDatabase = testdb.SQLiteTemplate(database.Migrations)
 
 // Database gives each test a private copy of the migrated SQLite database.
 func Database(t testing.TB) *sql.DB {

@@ -40,7 +40,7 @@ WHERE m.id > :after ORDER BY m.id LIMIT :size;
 
 The call is `entries, err := ReindexPage(ctx, tx, after, size)`.
 The generator emits ID, Body and Filename fields and a positional scanner
-for [sqlite.Collect](../../record/sqlite/projection.go). Bind parameters
+for [record.Collect](../../record/db.go). Bind parameters
 by name. Check the declared names against the prepared statement. A
 declared expression type is a developer assertion checked by Scan at
 runtime. Test both a missing file and a populated filename.

@@ -9,7 +9,6 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"reflect"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -18,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func batchError(err error) error {
@@ -99,7 +99,7 @@ type BatchOptions struct {
 
 // StartBatch runs add inside a transaction or savepoint. Pass id via Options.Batch
 // on each participating enqueue. An empty batch attempts completion immediately.
-func StartBatch(ctx context.Context, db record.DB, opts BatchOptions, add func(pgx.Tx, BatchID) error) (BatchID, error) {
+func StartBatch(ctx context.Context, db record.DB, opts BatchOptions, add func(record.Tx, BatchID) error) (BatchID, error) {
 	if !validText(opts.Description) {
 		return 0, fmt.Errorf("%w: invalid batch description", ErrSerialization)
 	}
@@ -124,14 +124,18 @@ func StartBatch(ctx context.Context, db record.DB, opts BatchOptions, add func(p
 		}
 	}
 	var progress *Event
-	id, err := promotionTransaction(ctx, db, func(tx pgx.Tx) (BatchID, error) {
+	native, err := pg.Native(db)
+	if err != nil {
+		return 0, err
+	}
+	id, err := promotionTransaction(ctx, native, func(tx pgx.Tx) (BatchID, error) {
 		var id BatchID
 		if insertErr := tx.QueryRow(ctx, `INSERT INTO grail_jobs.batches(description,metadata,on_success,on_failure,on_finish)
  VALUES($1,$2,$3,$4,$5) RETURNING id`, args...).Scan(&id); insertErr != nil {
 			return 0, insertErr
 		}
 		if add != nil {
-			if addErr := add(tx, id); addErr != nil {
+			if addErr := add(pg.WrapTx(tx), id); addErr != nil {
 				return 0, addErr
 			}
 		}
@@ -150,7 +154,7 @@ func StartBatch(ctx context.Context, db record.DB, opts BatchOptions, add func(p
 		return id, nil
 	})
 	if err == nil && progress != nil {
-		_, progress.InTransaction = db.(pgx.Tx)
+		_, progress.InTransaction = db.(record.Tx)
 		observer(ctx).emit(ctx, *progress)
 	}
 	return id, err
@@ -219,26 +223,24 @@ func readBatchProgress(ctx context.Context, tx pgx.Tx, events []Event) {
 // on every attempt. A fixed preference for either group can starve the other.
 const drainedBatches = ` FROM grail_jobs.batches s WHERE pending=0 AND started_at IS NOT NULL AND finished_at IS NULL`
 const callbackOrder = ` ORDER BY coalesce(callback_attempt,started_at),id`
-const sweepPage = `SELECT id,total,failed` + drainedBatches + ` AND NOT ` + awaitingProducer + `
+const sweepPage = `SELECT id,total,failed` + drainedBatches + ` AND NOT ` + jobrun.AwaitingProducer + `
  AND coalesce(callback_attempt,started_at) < coalesce($2::timestamptz,'infinity')` + callbackOrder + ` LIMIT $1 FOR UPDATE SKIP LOCKED`
 
-const awaitingProducer = `EXISTS(SELECT FROM grail_jobs.producer_batches b WHERE b.id=s.id)`
-
-func (id BatchID) Status(ctx context.Context, db queryRow) (BatchStatus, error) {
-	var b BatchStatus
-	err := db.QueryRow(ctx, `SELECT id,description,metadata,total,pending,total-pending-failed,failed,
- started_at,finished_at,coalesce(callback_error,''),`+awaitingProducer+` FROM grail_jobs.batch_status s WHERE id=$1`, id).
-		Scan(&b.ID, &b.Description, &b.Metadata, &b.Total, &b.Pending, &b.Completed, &b.Failed, &b.StartedAt, &b.FinishedAt, &b.CallbackError, &b.AwaitingProducer)
-	if err == nil {
-		err = jobrun.CheckCounts(b.Total, b.Pending, b.Completed, b.Failed)
-	}
-	return b, err
-}
-
 // SweepBatches retries stalled completion callbacks without rerunning members.
-func SweepBatches(ctx context.Context, db queryRow, size int) (int64, error) {
+func (d Dispatcher) SweepBatches(ctx context.Context, db record.DB) (int64, error) {
+	if checkErr := d.validate(); checkErr != nil {
+		return 0, checkErr
+	}
+	size := d.settings().BatchSize
+	if db == nil {
+		return 0, errors.New("job: missing database")
+	}
+	native, err := pg.Native(db)
+	if err != nil {
+		return 0, err
+	}
 	var sweep batchSweep
-	return sweep.page(ctx, db, size)
+	return sweep.page(ctx, native, size)
 }
 
 // Keep the first statement's database time across pages. finish_batch
@@ -289,44 +291,18 @@ func (s *batchSweep) page(ctx context.Context, db queryRow, size int) (n int64, 
 	return int64(len(finished)), nil
 }
 
-// ClearBatches deletes at most size successful batches older than before.
-func ClearBatches(ctx context.Context, db record.Execer, before time.Time, size int) (n int64, err error) {
-	defer observeChange(ctx, db, "", ClearFinishedBatches, size)(&n, &err)
-	if before.IsZero() || size <= 0 {
-		return 0, errors.New("job: expected a cutoff and positive batch size")
-	}
-	tag, err := db.Exec(ctx, `DELETE FROM grail_jobs.batches WHERE id IN (
- SELECT id FROM grail_jobs.batches WHERE failed=0 AND finished_at<$1
- ORDER BY finished_at,id LIMIT $2 FOR UPDATE SKIP LOCKED)`, before, size)
-	return tag.RowsAffected(), err
-}
-
-// Batches returns the newest batches first. Pass zero for the first page and
-// the last ID on a page to continue.
-func Batches(ctx context.Context, db record.DB, before BatchID, size int) ([]BatchSummary, error) {
-	if before < 0 || size <= 0 {
-		return nil, errors.New("job: invalid batch cursor or size")
-	}
-	rows, err := db.Query(ctx, `SELECT id,total,pending,total-pending-failed,failed,finished_at,coalesce(callback_error,''),`+awaitingProducer+`
- FROM grail_jobs.batch_status s WHERE $1::bigint=0 OR id<$1 ORDER BY id DESC LIMIT $2`, before, size)
-	if err != nil {
-		return nil, err
-	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (BatchSummary, error) {
-		var b BatchSummary
-		scanErr := row.Scan(&b.ID, &b.Total, &b.Pending, &b.Completed, &b.Failed, &b.FinishedAt, &b.CallbackError, &b.AwaitingProducer)
-		return b, scanErr
-	})
-}
-
 // BatchMaintenance starts a sweep on first use and at most once per minute
 // thereafter. Each poll attempts one page, even when workers share it.
-func BatchMaintenance(db queryRow) Poll {
+func BatchMaintenance(db record.DB) Poll {
+	native, err := pg.Native(db)
+	if err != nil {
+		return func(context.Context) (bool, error) { return false, err }
+	}
 	var before *time.Time
 	return MaintenancePoll(func(ctx context.Context) (int64, bool, error) {
 		sweep := batchSweep{before: before}
 		before = nil
-		n, err := sweep.page(ctx, db, DefaultBatchSize)
+		n, err := sweep.page(ctx, native, DefaultBatchSize)
 		if err == nil && sweep.attempted == DefaultBatchSize {
 			before = sweep.before
 		}
@@ -384,14 +360,14 @@ func insertCallback(ctx context.Context, tx pgx.Tx, spec callbackSpec, result Ba
 	return err
 }
 
-const producerPage = `SELECT id` + drainedBatches + ` AND ` + awaitingProducer + `
+const producerPage = `SELECT id` + drainedBatches + ` AND ` + jobrun.AwaitingProducer + `
  AND (callback_attempt IS NULL OR callback_attempt<=now()-interval '1 minute')` + callbackOrder + ` LIMIT 1 FOR UPDATE SKIP LOCKED`
 
 // BatchCallbacks polls one drained batch requiring application producers.
 // Register every required queue on each worker running this poller.
 // Check registration before starting the worker. A missing database or
 // an invalid or duplicate producer returns an error and no poller.
-func BatchCallbacks(db record.DB, producers ...CallbackProducer) (Poll, error) {
+func BatchCallbacks(db pg.DB, producers ...CallbackProducer) (Poll, error) {
 	registered := make(map[string]CallbackProducer, len(producers))
 	for _, p := range producers {
 		if !jobrun.ValidQueue(p.queue) || p.run == nil || registered[p.queue].run != nil {
@@ -399,7 +375,7 @@ func BatchCallbacks(db record.DB, producers ...CallbackProducer) (Poll, error) {
 		}
 		registered[p.queue] = p
 	}
-	if v := reflect.ValueOf(db); !v.IsValid() || (v.Kind() == reflect.Pointer && v.IsNil()) {
+	if missingDatabase(db) {
 		return nil, errors.New("job: missing batch callback database")
 	}
 	return func(ctx context.Context) (bool, error) {
@@ -408,7 +384,7 @@ func BatchCallbacks(db record.DB, producers ...CallbackProducer) (Poll, error) {
 		o := observer(ctx)
 		var failure error
 		_, nested := db.(pgx.Tx)
-		err := ObservePromotions(ctx, db, func(tx pgx.Tx) error {
+		err := observePromotions(ctx, db, func(tx pgx.Tx) error {
 			err := tx.QueryRow(ctx, producerPage).Scan(&id)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return nil
@@ -417,8 +393,8 @@ func BatchCallbacks(db record.DB, producers ...CallbackProducer) (Poll, error) {
 				return err
 			}
 			if o != nil && !nested {
-				hookErr := record.AfterCommit(tx, func() { o.emit(ctx, *event); event = nil })
-				if hookErr != nil && !errors.Is(hookErr, record.ErrUnmanagedTransaction) {
+				hookErr := pg.AfterCommit(tx, func() { o.emit(ctx, *event); event = nil })
+				if hookErr != nil && !errors.Is(hookErr, pg.ErrUnmanagedTransaction) {
 					return hookErr
 				}
 			}
@@ -487,7 +463,7 @@ func finishWithProducers(ctx context.Context, tx pgx.Tx, id BatchID, registered 
 			if !ok {
 				return fmt.Errorf("job: missing batch callback producer for %q", spec.Queue)
 			}
-			err = record.TransactionFunc(ctx, tx, func(work pgx.Tx) error { return p.run(ctx, work, *spec, result) })
+			err = pg.TransactionFunc(ctx, tx, func(work pgx.Tx) error { return p.run(ctx, work, *spec, result) })
 			if hookSkipped(err) {
 				continue
 			}

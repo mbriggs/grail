@@ -16,6 +16,8 @@ import (
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 type renewFunc func(context.Context) (pgconn.CommandTag, error)
@@ -87,15 +89,15 @@ func TestGraceReleasesClaim(t *testing.T) {
 	ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
 	defer stop()
 	const q Queue[int] = "cleanup"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	run, cancel := context.WithCancel(ctx)
 	defer cancel()
 	w := Worker{Grace: time.Millisecond, OnError: func(err error) { t.Error(err) }, Queues: []Poll{func(work context.Context) (bool, error) {
-		return q.PerformOne(work, db, func(handler context.Context, _ int64, _ int) error {
+		return pollOne(work, db, q.Handle(func(handler context.Context, _ int64, _ int) error {
 			cancel()
 			<-handler.Done()
 			return fmt.Errorf("stopping: %w", handler.Err())
-		})
+		}))
 	}}}
 	check(t, w.Run(run))
 	next, err := take(ctx, db, string(q), 0)
@@ -165,12 +167,12 @@ func TestLeaseHandoff(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	const q Queue[int] = "handoff"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 7) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 7) }))
 	started := make(chan int64, 1)
 	done := make(chan error, 1)
 	finish := make(chan struct{})
 	go func() {
-		_, err := q.PerformOne(ctx, db, func(ctx context.Context, id int64, _ int) error {
+		_, err := pollOne(ctx, db, q.Handle(func(ctx context.Context, id int64, _ int) error {
 			started <- id
 			select {
 			case <-finish:
@@ -178,7 +180,7 @@ func TestLeaseHandoff(t *testing.T) {
 			case <-ctx.Done():
 				return ctx.Err()
 			}
-		})
+		}))
 		done <- err
 	}()
 	var old claim
@@ -195,7 +197,7 @@ func TestLeaseHandoff(t *testing.T) {
 		_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 		check(t, err)
 	}
-	worked, err := q.PerformOne(ctx, db, func(ctx context.Context, id int64, _ int) error {
+	worked, err := pollOne(ctx, db, q.Handle(func(ctx context.Context, id int64, _ int) error {
 		close(finish)
 		if id != old.id {
 			return errors.New("wrong job")
@@ -207,7 +209,7 @@ func TestLeaseHandoff(t *testing.T) {
 			return errors.Join(errors.New("stale renewal did not report a lost claim"), err)
 		}
 		return nil
-	})
+	}))
 	if !worked || err != nil {
 		t.Fatal(worked, err)
 	}
@@ -234,18 +236,18 @@ func TestGraceTransactionalRollback(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "grace"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	run, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	w := Worker{Grace: time.Millisecond, OnError: func(err error) { t.Error(err) }, Queues: []Poll{func(work context.Context) (bool, error) {
-		return q.WorkOneTx(work, db, func(inner context.Context, tx pgx.Tx, _ int64, _ int) error {
-			if err := q.Enqueue(inner, tx, 2); err != nil {
+		return pollOne(work, db, q.HandleTx(func(inner context.Context, tx pgx.Tx, _ int64, _ int) error {
+			if err := q.Enqueue(inner, pg.WrapTx(tx), 2); err != nil {
 				return err
 			}
 			cancel()
 			<-inner.Done()
 			return inner.Err()
-		})
+		}))
 	}}}
 	check(t, w.Run(run))
 	var total, ready int
@@ -267,7 +269,7 @@ func TestGracePreservesProgressAndReservation(t *testing.T) {
 	ctx := t.Context()
 	const q Queue[int] = "grace"
 	opts := Options{Concurrency: Concurrency{Key: "same", Duration: time.Minute}}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAllWith(ctx, tx, []int{1, 2}, opts) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{1, 2}, opts) }))
 	runner := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{}}
 	run, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -276,7 +278,7 @@ func TestGracePreservesProgressAndReservation(t *testing.T) {
 		return (Step{Name: "once"}).Run(ctx, func() error { completed++; return nil })
 	}
 	w := Worker{Grace: time.Millisecond, OnError: func(err error) { t.Error(err) }, Queues: []Poll{func(work context.Context) (bool, error) {
-		return runner.PerformOne(work, db, func(inner context.Context, id int64, _ int) error {
+		return pollOne(work, db, runner.Handle(func(inner context.Context, id int64, _ int) error {
 			if err := step(inner); err != nil {
 				return err
 			}
@@ -286,15 +288,15 @@ func TestGracePreservesProgressAndReservation(t *testing.T) {
 			cancel()
 			<-inner.Done()
 			return inner.Err()
-		})
+		}))
 	}}}
 	check(t, w.Run(run))
-	worked, err := runner.PerformOne(ctx, db, func(ctx context.Context, _ int64, value int) error {
+	worked, err := pollOne(ctx, db, runner.Handle(func(ctx context.Context, _ int64, value int) error {
 		if value != 1 {
 			t.Errorf("lost reservation to %d", value)
 		}
 		return step(ctx)
-	})
+	}))
 	if err != nil || !worked || completed != 1 {
 		t.Fatal(err, worked, completed)
 	}
@@ -350,7 +352,7 @@ func TestHeartbeatLockExpiry(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	const q Queue[int] = "locked"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	job, err := take(ctx, db, string(q), 1)
 	check(t, err)
 	s := Supervisor{Timeout: time.Minute}
@@ -395,7 +397,7 @@ func TestHeartbeatLockExpiry(t *testing.T) {
 	_, err = lock.Exec(ctx, "SELECT pg_sleep_until($1)", deadline)
 	check(t, err)
 	// During the wait neither recovery path should block or take the row.
-	if n, pruneProcessesErr := PruneProcesses(ctx, db, 1); pruneProcessesErr != nil || n != 0 {
+	if n, pruneProcessesErr := jobadmin.PruneProcesses(ctx, db, 1); pruneProcessesErr != nil || n != 0 {
 		t.Fatalf("pruned a locked process: %d, %v", n, pruneProcessesErr)
 	}
 	if _, takeErr := take(ctx, db, string(q), 1); !errors.Is(takeErr, pgx.ErrNoRows) {
@@ -409,7 +411,7 @@ func TestHeartbeatLockExpiry(t *testing.T) {
 	if !errors.Is(registered, ErrRegistrationLost) {
 		t.Errorf("late registration renewal returned %v", registered)
 	}
-	n, err := PruneProcesses(ctx, db, 1)
+	n, err := jobadmin.PruneProcesses(ctx, db, 1)
 	check(t, err)
 	if n != 1 {
 		t.Errorf("expired registration not pruned")

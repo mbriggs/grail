@@ -12,13 +12,14 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
 
 // NewServer shares one listener across the application's connections.
 func NewServer(db *sql.DB, names *signed.Verifier[int64], cookie web.SessionCookie, hub *cable.Hub) *actioncable.Server {
-	stream := cable.Stream{Source: cable.SQLite{DB: db}, Hub: hub}
+	stream := cable.Stream{Source: cable.SQLite{DB: sqlite.Wrap(db)}, Hub: hub}
 	s := streams{db: db, names: names, cookie: cookie, listener: stream.Shared()}
 	return &actioncable.Server{Connect: s.connect}
 }
@@ -32,7 +33,7 @@ type streams struct {
 
 func (s streams) connect(r *http.Request) (actioncable.Connection, error) {
 	token := s.cookie.Token(r)
-	user, err := accounts.Resume(r.Context(), s.db, token)
+	user, err := accounts.Resume(r.Context(), sqlite.Wrap(s.db), token)
 	if errors.Is(err, accounts.ErrUnauthorized) {
 		return actioncable.Connection{}, actioncable.ErrUnauthorized
 	}
@@ -65,7 +66,7 @@ type connection struct {
 }
 
 func (c connection) check(ctx context.Context) error {
-	id, err := accounts.Resume(ctx, c.db, c.token)
+	id, err := accounts.Resume(ctx, sqlite.Wrap(c.db), c.token)
 	if errors.Is(err, accounts.ErrUnauthorized) || err == nil && id != c.user {
 		return actioncable.ErrUnauthorized
 	}

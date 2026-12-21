@@ -67,7 +67,7 @@ func TestCountRecovery(t *testing.T) {
 	}
 	// Check the seed through an independent connection before boot can
 	// repair a broken snapshot.
-	db, err := sqlite.Open(ctx, path)
+	db, err := sqlite.OpenPool(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,27 +5,36 @@ package main
 import (
 	"context"
 	"database/sql"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record"
 )
 
-func clearSessions(ctx context.Context, db sqlite.Execer) error {
+func clearSessions(ctx context.Context, db record.DB) error {
 	const querySQL = "DELETE FROM sessions;"
-	_, err := db.ExecContext(ctx, querySQL)
+	if db.Dialect() != arel.SQLite {
+		return record.ErrDialectMismatch
+	}
+	_, err := db.Exec(ctx, querySQL)
 	return err
-
 }
 
-func markDemoReady(ctx context.Context, db sqlite.Execer) error {
+func markDemoReady(ctx context.Context, db record.DB) error {
 	const querySQL = "INSERT INTO grail_metadata(key,value) VALUES ('campfire_demo','ready');"
-	_, err := db.ExecContext(ctx, querySQL)
+	if db.Dialect() != arel.SQLite {
+		return record.ErrDialectMismatch
+	}
+	_, err := db.Exec(ctx, querySQL)
 	return err
-
 }
 
-func demoReady(ctx context.Context, db sqlite.DB) (bool, error) {
+func demoReady(ctx context.Context, db record.DB) (bool, error) {
 	const querySQL = "SELECT count(*)=2 AS ready FROM grail_metadata\nWHERE (key='environment' AND value='development') OR (key='campfire_demo' AND value='ready');"
+	if db.Dialect() != arel.SQLite {
+		var zero bool
+		return zero, record.ErrDialectMismatch
+	}
 	var result bool
-	err := sqlite.ScanRow(ctx, db, querySQL, []any{}, &result)
+	err := record.ScanRow(ctx, db, querySQL, []any{}, &result)
 	if err != nil {
 		var zero bool
 		return zero, err
@@ -33,30 +42,38 @@ func demoReady(ctx context.Context, db sqlite.DB) (bool, error) {
 	return result, nil
 }
 
-func seedUsers(ctx context.Context, db sqlite.Execer, count int) error {
+func seedUsers(ctx context.Context, db record.DB, count int) error {
 	const querySQL = "WITH RECURSIVE series(n) AS (SELECT 1 WHERE :count>0 UNION ALL SELECT n+1 FROM series WHERE n<:count)\nINSERT INTO users(name,email_address,password_digest)\nSELECT 'Reader '||n, 'reader'||n||'@example.test', (SELECT password_digest FROM users WHERE id=1) FROM series;"
-	_, err := db.ExecContext(ctx, querySQL, sql.Named("count", count))
+	if db.Dialect() != arel.SQLite {
+		return record.ErrDialectMismatch
+	}
+	_, err := db.Exec(ctx, querySQL, sql.Named("count", count))
 	return err
-
 }
 
-func seedRooms(ctx context.Context, db sqlite.Execer, count int) error {
+func seedRooms(ctx context.Context, db record.DB, count int) error {
 	const querySQL = "WITH RECURSIVE series(n) AS (SELECT 1 WHERE :count>0 UNION ALL SELECT n+1 FROM series WHERE n<:count)\nINSERT INTO rooms(name,type,creator_id)\nSELECT 'Room '||(n+1), 'Rooms::Open', 1 FROM series;"
-	_, err := db.ExecContext(ctx, querySQL, sql.Named("count", count))
+	if db.Dialect() != arel.SQLite {
+		return record.ErrDialectMismatch
+	}
+	_, err := db.Exec(ctx, querySQL, sql.Named("count", count))
 	return err
-
 }
 
-func seedMemberships(ctx context.Context, db sqlite.Execer) error {
+func seedMemberships(ctx context.Context, db record.DB) error {
 	const querySQL = "INSERT INTO memberships(room_id,user_id)\nSELECT rooms.id,users.id FROM rooms CROSS JOIN users WHERE rooms.id<>1 OR users.id<>1;"
-	_, err := db.ExecContext(ctx, querySQL)
+	if db.Dialect() != arel.SQLite {
+		return record.ErrDialectMismatch
+	}
+	_, err := db.Exec(ctx, querySQL)
 	return err
-
 }
 
-func seedMessages(ctx context.Context, db sqlite.Execer, count int, users int, start int64) error {
+func seedMessages(ctx context.Context, db record.DB, count int, users int, start int64) error {
 	const querySQL = "WITH RECURSIVE series(n) AS (SELECT 1 WHERE :count>0 UNION ALL SELECT n+1 FROM series WHERE n<:count)\nINSERT INTO messages(room_id,creator_id,body,client_message_id,created_at)\nSELECT rooms.id, 1+(n-1)%:users, 'Message '||n||' in '||rooms.name, 'demo-'||rooms.id||'-'||n, :start+n\nFROM rooms CROSS JOIN series ORDER BY rooms.id,n;"
-	_, err := db.ExecContext(ctx, querySQL, sql.Named("count", count), sql.Named("users", users), sql.Named("start", start))
+	if db.Dialect() != arel.SQLite {
+		return record.ErrDialectMismatch
+	}
+	_, err := db.Exec(ctx, querySQL, sql.Named("count", count), sql.Named("users", users), sql.Named("start", start))
 	return err
-
 }

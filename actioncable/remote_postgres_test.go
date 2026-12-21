@@ -12,17 +12,18 @@ import (
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 	_ "modernc.org/sqlite"
 )
 
 func TestRemotePostgres(t *testing.T) {
 	db := testdb.Postgres(t, cable.Migrations())
-	exerciseRemote(t, cable.Postgres{DB: db})
+	exerciseRemote(t, cable.Postgres{DB: pg.Wrap(db)})
 }
 
 func TestRemoteInterruptsAction(t *testing.T) {
 	db := testdb.Postgres(t, cable.Migrations())
-	log := cable.Postgres{DB: db}
+	log := cable.Postgres{DB: pg.Wrap(db)}
 	listener := cable.Stream{Source: log, PollInterval: 10 * time.Millisecond}.Shared()
 	const target actioncable.RemoteID = "session:12"
 	entered, closed := make(chan struct{}), make(chan struct{})
@@ -56,7 +57,7 @@ func TestRemoteInterruptsAction(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testdb.Rollback(t, tx)
-	if err := target.Disconnect(c.ctx, cable.Postgres{DB: tx}, true); err != nil {
+	if err := target.Disconnect(c.ctx, cable.Postgres{DB: pg.Wrap(tx)}, true); err != nil {
 		t.Fatal(err)
 	}
 	if err := tx.Rollback(c.ctx); err != nil {

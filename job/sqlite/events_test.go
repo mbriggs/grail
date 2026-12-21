@@ -34,7 +34,7 @@ func TestAttemptEvents(t *testing.T) {
 				}
 				events = append(events, e)
 			})
-			mustOK(t, q.SubmitWith(job.WithObserver(ctx, nil), db, 1, Options{Priority: -3}))
+			mustOK(t, q.SubmitWith(job.WithObserver(ctx, nil), sqlite.Wrap(db), 1, job.Options{Priority: -3}))
 			var setup string
 			switch tc.mode {
 			case "delete":
@@ -114,7 +114,7 @@ func TestQueueObservation(t *testing.T) {
 		t.Fatal(worked, err, events)
 	}
 	at := time.Now().Add(-time.Minute)
-	mustOK(t, q.SubmitWith(ctx, db, 1, Options{At: at}))
+	mustOK(t, q.SubmitWith(ctx, sqlite.Wrap(db), 1, job.Options{At: at}))
 	if worked, err := poll(ctx); !worked || err != nil {
 		t.Fatal(worked, err)
 	}
@@ -122,7 +122,7 @@ func TestQueueObservation(t *testing.T) {
 	if _, err := poll(ctx); err == nil {
 		t.Fatal("claim succeeded")
 	}
-	if err := q.Submit(ctx, db, 2); err == nil {
+	if err := q.Submit(ctx, sqlite.Wrap(db), 2); err == nil {
 		t.Fatal("enqueue succeeded")
 	}
 	var kinds []job.EventKind
@@ -190,7 +190,7 @@ func retryEvents(t *testing.T) string {
 	})
 	db, _ := openQueue(t)
 	r := Runner[int]{Queue: "printer", Rules: []Rule[int]{{Name: "offline", Match: func(error) bool { return true }, Attempts: 2, Wait: job.Fixed(0, 0)}}}
-	mustOK(t, r.Queue.Submit(ctx, db, 1))
+	mustOK(t, r.Queue.Submit(ctx, sqlite.Wrap(db), 1))
 	offline := errors.New("offline")
 	poll := r.Handle(func(ctx context.Context, _ int64, _ int) error {
 		if e, _ := job.Current(ctx); e.Attempt == 1 {

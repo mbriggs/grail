@@ -21,6 +21,7 @@ import (
 	accountweb "github.com/mbriggs/grail/examples/campfire/web/controllers/account"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers/rooms"
 	"github.com/mbriggs/grail/examples/campfire/web/helpers"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -88,7 +89,8 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 	files := webtest.Files(t)
 	ctx := t.Context()
 	db := timelineDB(t)
-	log := cable.SQLite{DB: db}
+	records := sqlite.Wrap(db)
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	destroy := func(controller *web.Controller, ctx context.Context) (web.Response, error) {
 		var m MessagesController
 		m.Controller = *controller
@@ -101,18 +103,15 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 	w := httptest.NewRecorder()
 	w.Header().Set("Vary", "Origin")
 	// Omit the remove entry. Rendering runs after DELETE and before broadcast.
-	err := web.Dispatch(w, r, web.Controller{Views: web.MustLoadApplicationViews(files, missingRoomStream)}, destroy)
-	if err == nil || !strings.Contains(err.Error(), string(helpers.RemovePost)) {
-		t.Fatalf("expected missing removal template, got %v", err)
+	methods := web.Methods[*web.Controller]{Destroy: destroy}
+	web.BindActions(web.Controller{Views: web.MustLoadApplicationViews(files, missingRoomStream)}, methods).Destroy(w, r)
+	if strings.Join(w.Header().Values("Vary"), ",") != "Origin" || w.Header().Get("Location") != "" {
+		t.Fatal(w.Header())
 	}
-	if w.Body.Len() != 0 || strings.Join(w.Header().Values("Vary"), ",") != "Origin" || w.Header().Get("Content-Type") != "" || w.Header().Get("Location") != "" {
-		t.Fatal(w.Header(), w.Body)
-	}
-	web.Failure(w, r, err)
 	if w.Code != 500 || strings.Contains(w.Body.String(), "turbo-stream") || strings.Contains(w.Body.String(), string(helpers.RemovePost)) {
 		t.Fatal(w.Code, w.Body)
 	}
-	if post, findErr := chat.Messages.Find(ctx, db, 1); findErr != nil || post.Body != "hello" {
+	if post, findErr := chat.Messages.Find(ctx, records, 1); findErr != nil || post.Body != "hello" {
 		t.Fatal("lost message", post, findErr)
 	}
 	if pos, headErr := log.Head(ctx, chat.Topic(1)); headErr != nil || pos != 0 {
@@ -120,10 +119,11 @@ func TestTurboChangeRenderFailure(t *testing.T) {
 	}
 
 	w = httptest.NewRecorder()
-	if dispatchErr := web.Dispatch(w, r, web.Controller{Views: web.MustLoadApplicationViews(files, helpers.RemovePost)}, destroy); dispatchErr != nil || w.Code != 200 || !strings.Contains(w.Body.String(), `action="remove" target="message_1"`) {
-		t.Fatal(dispatchErr, w.Code, w.Body)
+	web.BindActions(web.Controller{Views: web.MustLoadApplicationViews(files, helpers.RemovePost)}, methods).Destroy(w, r)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `action="remove" target="message_1"`) {
+		t.Fatal(w.Code, w.Body)
 	}
-	if _, findErr := chat.Messages.Find(ctx, db, 1); !errors.Is(findErr, sql.ErrNoRows) {
+	if _, findErr := chat.Messages.Find(ctx, records, 1); !errors.Is(findErr, sql.ErrNoRows) {
 		t.Fatal("expected deletion", findErr)
 	}
 	events, err := log.Read(ctx, chat.Topic(1), 0, 2)
@@ -238,7 +238,7 @@ func TestTimelineDuringReload(t *testing.T) {
 			req.Header.Set("If-None-Match", tag)
 		}
 		w := httptest.NewRecorder()
-		err := web.Dispatch(w, req, web.Controller{Views: views}, func(controller *web.Controller, ctx context.Context) (web.Response, error) {
+		web.BindActions(web.Controller{Views: views}, web.Methods[*web.Controller]{Index: func(controller *web.Controller, ctx context.Context) (web.Response, error) {
 			var m MessagesController
 			m.Controller = *controller
 			m.DB, m.RoomID, m.UserID = db, 1, 1
@@ -248,11 +248,11 @@ func TestTimelineDuringReload(t *testing.T) {
 				}
 			}
 			return m.Index(ctx)
-		})
+		}}).Index(w, req)
 		got := w.Header().Get("ETag")
-		if err != nil || w.Code != status || got == "" || (got == tag) != (status == 304) ||
+		if w.Code != status || got == "" || (got == tag) != (status == 304) ||
 			(w.Body.Len() == 0) != (status == 304) || strings.Count(w.Body.String(), "next-revision") != markers {
-			t.Fatalf("status %d, tag %q, body %s: %v", w.Code, got, w.Body, err)
+			t.Fatalf("status %d, tag %q, body %s", w.Code, got, w.Body)
 		}
 		tag = got
 	}

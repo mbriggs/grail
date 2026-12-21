@@ -83,7 +83,7 @@ In a shop that stores a revision on the shipment, update it in the same transact
 
 The packing page shows the same quote beside the shipment and in the order total. The carrier updates its rates between those two reads. Should the page show two different prices?
 
-Create `domain/quote_page_test.go` in the SQLite shop. [memory.Open](https://pkg.go.dev/github.com/mbriggs/grail/cache/memory#Open) gives this test a private SQLite cache that lives until you close its connection. `quotes.Local()` has a different job. It remembers the first read for one request, even if another request changes the shared price.
+Create `domain/quote_page_test.go` in the SQLite shop. [cache.OpenSQLiteMemory](https://pkg.go.dev/github.com/mbriggs/grail/cache#OpenSQLiteMemory) gives this test a private SQLite cache that lives until you close its connection. `quotes.Local()` has a different job. It remembers the first read for one request, even if another request changes the shared price.
 
 ```go
 package domain
@@ -93,12 +93,12 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/cache"
-	"github.com/mbriggs/grail/cache/memory"
+	_ "modernc.org/sqlite"
 )
 
 func TestQuotePage(t *testing.T) {
 	ctx := t.Context()
-	store, err := memory.Open(ctx)
+	store, err := cache.OpenSQLiteMemory(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}

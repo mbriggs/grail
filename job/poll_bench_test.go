@@ -10,6 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Count client statements including transaction control. A PL/pgSQL call
@@ -59,10 +61,10 @@ func BenchmarkIdlePoll(b *testing.B) {
 					}
 					defer pool.Close()
 					poll := func() {
-						worked, err := q.PerformOne(ctx, pool, func(context.Context, int64, int) error {
+						worked, err := pollOne(ctx, pool, q.Handle(func(context.Context, int64, int) error {
 							b.Error("executed a future job")
 							return nil
-						})
+						}))
 						if err != nil || worked {
 							b.Fatal(worked, err)
 						}
@@ -105,28 +107,28 @@ func TestJobStatementBudgets(t *testing.T) {
 	check(t, err)
 	cb.RequireProducer = true
 	count.Store(0)
-	_, err = StartBatch(ctx, pool, BatchOptions{OnFinish: cb}, func(tx pgx.Tx, id BatchID) error {
+	_, err = StartBatch(ctx, pg.Wrap(pool), BatchOptions{OnFinish: cb}, func(tx record.Tx, id BatchID) error {
 		return q.EnqueueWith(ctx, tx, 1, Options{Batch: id})
 	})
 	check(t, err)
 	budget("start batch", 5) // BEGIN, batch, member, start, COMMIT
 
 	ctx = WithObserver(ctx, func(context.Context, Event) {})
-	worked, err := q.PerformOne(ctx, pool, func(context.Context, int64, int) error { return nil })
+	worked, err := pollOne(ctx, pool, q.Handle(func(context.Context, int64, int) error { return nil }))
 	check(t, err)
 	if !worked {
 		t.Fatal("missed batch member")
 	}
 	budget("observed member", 14)
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 2) }))
-	n, err := Admin(q).ClearReady(ctx, pool)
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 2) }))
+	n, err := Queue[any](q).clearReady(ctx, pool)
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
 	}
 	budget("observed clear", 5)
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 3) }))
-	n, err = Admin(q).ClearReadyInBatches(ctx, pool, 1)
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 3) }))
+	n, err = Queue[any](q).ClearReadyInBatches(ctx, pg.Wrap(pool), 1)
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)

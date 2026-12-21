@@ -5,6 +5,8 @@ import (
 	"image"
 	"image/png"
 	"testing"
+
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestSmallLogoVersion(t *testing.T) {
@@ -23,7 +25,7 @@ func TestSmallLogoVersion(t *testing.T) {
 		if err := SetLogo(ctx, db, 1, data.Bytes()); err != nil {
 			t.Fatal(err)
 		}
-		logo, err := Logos.Find(ctx, db, 1)
+		logo, err := Logos.Find(ctx, sqlite.Wrap(db), 1)
 		if err != nil {
 			t.Fatal(err)
 		}

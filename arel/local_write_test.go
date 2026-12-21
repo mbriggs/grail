@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore"
 )
 
 func TestGroupedWritesRecheckLocalSpecialPredicates(t *testing.T) {
@@ -15,12 +16,12 @@ func TestGroupedWritesRecheckLocalSpecialPredicates(t *testing.T) {
 		"text":         title.Search("english", "x"),
 		"vector":       (arel.TSVector[item, string]{Column: arel.Column[item, string]("search")}).Search("english", "x"),
 		"plain vector": (arel.TSVector[item, string]{Column: arel.Column[item, string]("search")}).PlainSearch("english", "x"),
-		"tuples":       arel.InTuples([]arel.Expr[item, any]{arel.ColumnExpr[item]("id")}, [][]any{{1}}),
+		"tuples":       sqlcore.InTuples([]arel.Expr[item, any]{arel.Column[item, any]("id").Expr()}, [][]any{{1}}),
 	} {
 		t.Run(name, func(t *testing.T) {
-			scope, err := q.Where(pred).GroupBy(id).GroupedWriteScope([]string{"id"}, nil)
+			scope, err := sqlcore.GroupedWriteScope(q.Where(pred).GroupBy(id), []string{"id"}, nil)
 			must(t, err)
-			mutation, err := scope.FilteredUpdate(score.Set(2))
+			mutation, err := sqlcore.FilteredUpdate(scope, score.Set(2))
 			must(t, err)
 			sql, _, err := mutation.Build()
 			must(t, err)
@@ -33,7 +34,7 @@ func TestGroupedWritesRecheckLocalSpecialPredicates(t *testing.T) {
 }
 
 func TestExcludedSQLiteDateComparisonUsesCalendarDay(t *testing.T) {
-	day := arel.SQLiteDateColumn[item]("day")
+	day := sqlcore.SQLiteDateColumn[item]("day")
 	at := time.Date(2026, 12, 19, 13, 4, 0, 0, time.UTC)
 	sql, args, err := arel.Update[item]("", "items").Set(score.Set(1)).Where(day.Excluded().Eq(at)).BuildFor(arel.SQLite)
 	must(t, err)

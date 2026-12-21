@@ -7,7 +7,8 @@ import (
 	"time"
 
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
-	record "github.com/mbriggs/grail/record/core"
+	record "github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestCatalogTimestampBoundary(t *testing.T) {
@@ -45,20 +46,20 @@ func TestRailsInventoryTimestamps(t *testing.T) {
 func checkTimestampBoundary(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	p := inv.Products
-	product, err := inv.Products.Find(ctx, db, 1)
+	product, err := inv.Products.Find(ctx, sqlite.Wrap(db), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	match := func(at time.Time) {
 		t.Helper()
-		got, readErr := p.Where(p.ID.Eq(1), p.UpdatedAt.Eq(at)).First(ctx, db)
+		got, readErr := p.Where(p.ID.Eq(1), p.UpdatedAt.Eq(at)).First(ctx, sqlite.Wrap(db))
 		if readErr != nil || !got.UpdatedAt.Equal(at) {
 			t.Errorf("lookup %v: got %v, %v", at, got.UpdatedAt, readErr)
 		}
 	}
 	match(product.UpdatedAt)
 	at := product.UpdatedAt.Add(123 * time.Millisecond).In(time.FixedZone("east", 9*3600))
-	_, err = p.Touch(ctx, db, 1, product.LockVersion, record.TouchOptions[inv.Product]{Time: &at})
+	_, err = p.Touch(ctx, sqlite.Wrap(db), 1, product.LockVersion, record.TouchOptions[inv.Product]{Time: &at})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -26,7 +26,7 @@ func (s SessionCookie) Token(r *http.Request) string {
 	if !s.valid() {
 		return ""
 	}
-	cookie, err := r.Cookie(HostCookieName(r, string(s)))
+	cookie, err := r.Cookie(hostCookieName(r, string(s)))
 	if err != nil {
 		return ""
 	}
@@ -48,13 +48,13 @@ func (s SessionCookie) Set(w HeaderWriter, r *http.Request, token string) error 
 	if err := writeCookie(w, cookie); err != nil {
 		return err
 	}
-	ResetCSRF(w, r)
+	resetCSRF(w, r)
 	return nil
 }
 
 func hostCookie(r *http.Request, name string) *http.Cookie {
 	// #nosec G124 -- TestSessionCookie checks Secure and the host prefix on HTTPS and HTTP.
-	return &http.Cookie{Name: HostCookieName(r, name), Path: "/", HttpOnly: true, Secure: IsHTTPS(r), SameSite: http.SameSiteLaxMode}
+	return &http.Cookie{Name: hostCookieName(r, name), Path: "/", HttpOnly: true, Secure: IsHTTPS(r), SameSite: http.SameSiteLaxMode}
 }
 
 func writeCookie(w HeaderWriter, cookie *http.Cookie) error {

@@ -4,17 +4,17 @@ import (
 	"context"
 	"database/sql"
 
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
-func RecentSearches(ctx context.Context, db sqlite.DB, user int64) ([]Search, error) {
+func RecentSearches(ctx context.Context, db record.DB, user int64) ([]Search, error) {
 	return Searches.Where(Searches.UserID.Eq(user)).Order(Searches.ID.Desc()).All(ctx, db)
 }
 
 // RecordSearch moves an entry to the front even for simultaneous submissions.
 // It checks account status in the same write so a request racing deactivation
 // cannot recreate the user's history.
-func RecordSearch(ctx context.Context, db sqlite.Execer, user int64, query string) error {
+func RecordSearch(ctx context.Context, db record.DB, user int64, query string) error {
 	n, err := insertSearch(ctx, db, query, user)
 	if err == nil && n == 0 {
 		return sql.ErrNoRows
@@ -22,7 +22,7 @@ func RecordSearch(ctx context.Context, db sqlite.Execer, user int64, query strin
 	return err
 }
 
-func ClearSearches(ctx context.Context, db sqlite.Execer, user int64) error {
+func ClearSearches(ctx context.Context, db record.DB, user int64) error {
 	_, err := Searches.Where(Searches.UserID.Eq(user)).DeleteAll(ctx, db)
 	return err
 }

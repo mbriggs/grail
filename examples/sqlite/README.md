@@ -32,14 +32,14 @@ database snapshot. `inventory.PhotoAttached(ctx, tx, key)` checks both
 tables while the disk sweep holds the writer lock. Regenerate after editing
 the SQL alongside the table definitions.
 
-The generated finders, writes and relations accept a *sql.DB, *sql.Conn or *sql.Tx. Pass the transaction to every participating operation. After migrating each file, [Inventory and its label cache](products.go) call [sqlite.Open](../../record/sqlite/open.go). Grail configures foreign keys, WAL, a five-second busy timeout and immediate writes on each connection. Each pool starts with a one-connection limit.
+The generated finders, writes and relations accept a `record.DB`. Wrap a native pool with `db := sqlite.Wrap(pool)`. Inside a transaction, pass the callback’s transaction handle to every participating operation. After migrating each file, [Inventory and its label cache](products.go) call [sqlite.OpenPool](../../record/sqlite/open.go). Grail configures foreign keys, WAL, a five-second busy timeout and immediate writes on each connection. Each pool starts with a one-connection limit.
 
 Pass [ProductInput.Update](inventory/product.go) a clean product loaded from
 the database. Put the proposed name and count in ProductInput. This keeps
 the original count available for stock notifications. The operation rejects
 drafts, untracked values and rows with pending edits. Generated Save matches
 the original key and lock version even if a caller changes either public field.
-A successful change increments the version. Stale writes return `sqlite.ErrStale`.
+A successful change increments the version. Stale writes return `record.ErrStale`.
 Keep the row's original version when editing from a [printer snapshot](snapshot_test.go).
 Re-reading the current row before applying an old edit loses that protection.
 
@@ -111,7 +111,7 @@ p, w := inventory.Products, inventory.Warehouses
 warehouses := p.WarehousesThroughPlacements.
     WhereThrough(inventory.Placements.Aisle.Eq("7")).
     Order(w.Region.Asc(), w.Code.Asc())
-products, err := sqlite.RelationOf(p).Order(p.ID.Asc()).Preload(
+products, err := record.RelationOf(p).Order(p.ID.Asc()).Preload(
     p.Category.Preload(inventory.Categories.Parent),
     warehouses,
 ).All(ctx, db)
@@ -125,7 +125,7 @@ for a small page. The products retain their individual destinations.
 c := inventory.Categories
 path := p.WarehousesThroughPlacements.Order(w.Region.Asc(), w.Code.Asc())
 items := c.Products.Order(p.ID.Asc()).Preload(path)
-categories, err := sqlite.RelationOf(c).Order(c.ID.Asc()).Preload(items).All(ctx, db)
+categories, err := record.RelationOf(c).Order(c.ID.Asc()).Preload(items).All(ctx, db)
 ```
 
 Two products in Tea can share a warehouse. Calling `Distinct` on the
@@ -134,7 +134,7 @@ unique destinations of one category, [the delivery report query](associations_te
 joins the path to the category's products and selects distinct region
 and code pairs in a single statement.
 
-For an existing slice, call `sqlite.Preload(ctx, db, products, p.Placements)` from `github.com/mbriggs/grail/record/sqlite`. Loading placements attaches each placement's Product pointer. Use `First` and `For` to keep the same root address. Use a transaction for a consistent snapshot across queries.
+For an existing slice, call `record.Preload(ctx, db, products, p.Placements)` from `github.com/mbriggs/grail/record`. Loading placements attaches each placement's Product pointer. Use `First` and `For` to keep the same root address. Use a transaction for a consistent snapshot across queries.
 
 ```go
 link, err := p.WarehousesThroughPlacements.CreateLink(
@@ -146,7 +146,7 @@ The [association tests](associations_test.go) cover filtered and nested loading,
 
 ## Import warehouse aisles
 
-[AssignAisles](aisles.go) takes a warehouse and a map from product IDs to aisles. The [creation scope](../../docs/archive/AREL.md#creation-attributes-from-a-scope) `Warehouses.Placements.For(warehouse)` supplies both region and warehouse_code for every row. The generated store resolves the [named index](../../docs/archive/AREL.md#named-conflict-targets) `product_at_warehouse`. Existing placements keep their IDs and stored region spelling under the NOCASE key. Only the aisle changes. New placements are inserted and unlisted products keep their existing assignments. The import uses Placements.BuildUpsert and sqlite.Exec to write up to 449 products per statement (two warehouse parameters and two per product) inside one transaction without fetching the placements. Each page must affect one row per product, including unchanged assignments on replay. The [bulk tests](bulk_test.go) verify rollback across pages for a missing product or a trigger silently skipping an insert or update. If a placement moved to another warehouse, importing that product creates a separate placement here and leaves the moved one alone.
+[AssignAisles](aisles.go) takes a warehouse and a map from product IDs to aisles. The [creation scope](../../docs/archive/AREL.md#creation-attributes-from-a-scope) `Warehouses.Placements.For(warehouse)` supplies both region and warehouse_code for every row. The generated store resolves the [named index](../../docs/archive/AREL.md#named-conflict-targets) `product_at_warehouse`. Existing placements keep their IDs and stored region spelling under the NOCASE key. Only the aisle changes. New placements are inserted and unlisted products keep their existing assignments. The import uses Placements.BuildUpsert and record.Exec to write up to 449 products per statement (two warehouse parameters and two per product) inside one transaction without fetching the placements. Each page must affect one row per product, including unchanged assignments on replay. The [bulk tests](bulk_test.go) verify rollback across pages for a missing product or a trigger silently skipping an insert or update. If a placement moved to another warehouse, importing that product creates a separate placement here and leaves the moved one alone.
 
 ## Live stock displays
 
@@ -156,7 +156,7 @@ For a relative change use `stock.Adjust(ctx, db, productID, delta)`. A sale supp
 
 Set `Stock.OnChange` to refresh an in-process display synchronously after commit. This [transaction callback](../../docs/archive/ACTIVE_RECORD.md#transaction-callbacks) can read the saved stock through the same single-connection pool. It runs once for a changed count and never on a stale edit, failed broadcast or unchanged count. Use the retained feed for recovery across restarts.
 
-The [two-store test](stock_test.go) uses [AfterAllTransactionsCommit](../../record/core/) to refresh one display after separate inventory files both commit. If only one succeeds, its change persists and the combined refresh is skipped.
+The [two-store test](stock_test.go) uses [AfterAllTransactionsCommit](../../record/) to refresh one display after separate inventory files both commit. If only one succeeds, its change persists and the combined refresh is skipped.
 
 Create one `StockFeed(db)` per process and call `feed.Subscribe(ctx, StockTopic)` for each display. Subscribe before loading the initial inventory and ignore revisions already rendered. Each Next returns a JSON `StockChange` and a stream position. Save the position after applying the change and pass it to `feed.Resume` to reconnect. Close subscriptions when displays disconnect. The [two-display test](stock_test.go) uses a second database handle and verifies rollback on publication failure.
 
@@ -240,7 +240,7 @@ to poll without registering.
 
 Set `stock := Stock{LabelAt: &due}` to schedule printing on each
 change. Nil disables printing. Zero time means immediate. The shop uses
-`Labels.EnqueueAt(ctx, tx, change, due)` alongside the edit and broadcast.
+`Labels.EnqueueWith(ctx, tx, change, job.Options{At: due})` alongside the edit and broadcast.
 A second connection cannot see the job until commit. [A rejected label](queue_test.go)
 rolls both earlier writes back even when the caller commits the outer transaction.
 
@@ -250,7 +250,7 @@ override retries only on this consumer, call `runner.Handle(printLabel).Poll(db)
 with `runner := sqlitejob.Runner[StockChange]{Queue: Labels, Attempts: 3, Wait: time.Minute}`.
 Use `worker.Drain(ctx)` to process available work until idle or the first error.
 
-Use `Labels.EnqueueWith(ctx, tx, change, sqlitejob.Options{Priority: -5})`
+Use `Labels.EnqueueWith(ctx, tx, change, job.Options{Priority: -5})`
 for urgent work. Set `At` in the same options for delayed printing.
 Lower numbers run first among due jobs on that queue. Equal priorities
 use ascending job ID. Retries retain both priority and ID. An ongoing
@@ -267,7 +267,8 @@ handler must finish within the renewed lease. Expiry rolls both writes back.
 
 Run `go test -race -run 'TestStockJob|TestLabelWorker' .` here.
 A subprocess exits after a durable claim. The test moves the deadline
-into the past and races four connections for the same row. The shutdown
+into the past and checks redelivery. The [lease test](../../job/sqlite/lease_test.go)
+races independent connections for the same row. The shutdown
 test uses `job.Worker` to finish, release or park a label depending on
 how the handler responds to cancellation.
 
@@ -317,7 +318,7 @@ Use the same `job.Concurrency` on every queue sharing a printer.
 
 ```go
 limit := job.Concurrency{Group: "printers", Key: printerID}
-return Labels.EnqueueWith(ctx, tx, change, sqlitejob.Options{Concurrency: limit})
+return Labels.EnqueueWith(ctx, tx, change, job.Options{Concurrency: limit})
 ```
 
 This reserves one slot per printer as soon as a label becomes ready.
@@ -409,10 +410,10 @@ requires empty batch history.
 
 ```go
 const audit sqlitejob.Queue[job.BatchResult] = "inventory.audit"
-id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{
+id, err := sqlitejob.StartBatch(ctx, sqlite.Wrap(db), sqlitejob.BatchOptions{
     OnFinish: sqlitejob.BatchCallback{Queue: audit},
-}, func(tx *sqlite.Tx, id job.BatchID) error {
-    return Labels.EnqueueAllWith(ctx, tx, changes, sqlitejob.Options{Batch: id})
+}, func(tx record.Tx, id job.BatchID) error {
+    return Labels.EnqueueAllWith(ctx, tx, changes, job.Options{Batch: id})
 })
 ```
 
@@ -429,12 +430,12 @@ unless it drained during creation. The worker enqueues `OnSuccess` or
 `OnFailure` first, then `OnFinish`. Delivery order depends on priorities
 and available workers. Use `sqlitejob.Callback` for extra typed arguments.
 
-Check `sqlitejob.BatchStatus(ctx, db, id)` or run `grail jobs:batches`.
+Check `admin.SQLiteBatch(ctx, db, id)` or run `grail jobs:batches`.
 Retries keep one member. Discards count as completed. A terminal failure
 remains in the counts after a manual retry. Failed callback insertion
 rolls back both inserts and sets `CallbackError`. Maintenance or
 `grail jobs:sweep-batches` can retry after three seconds.
-`sqlitejob.ClearBatches(ctx, db, cutoff, 100)` removes up to 100 successful
+`admin.SQLiteClearBatches(ctx, db, cutoff, 100)` removes up to 100 successful
 batches. Each callback carries its own copy of the final counts.
 
 Pass `job.WithObserver(ctx, job.LogEvents(nil))` to the worker to follow
@@ -487,7 +488,7 @@ pauses and retries. For example, schedule a daily inventory check.
 ```go
 checks := sqlitejob.Queue[int64]("inventory.check")
 daily, err := sqlitejob.Recurring("check.daily", "0 9 * * *",
-    checks, productID, sqlitejob.Options{Priority: -2})
+    checks, productID, job.Options{Priority: -2})
 if err != nil {
     return err
 }
@@ -541,10 +542,10 @@ Repeat a key to print another copy.
 
 ```go
 tea := job.Ref[inventory.Product](int64(1))
-err := Sheets.Submit(ctx, db, SheetOrder{tea, tea})
+err := Sheets.Submit(ctx, sqlite.Wrap(db), SheetOrder{tea, tea})
 ```
 
-Register `SheetPrinter(db).Handle(printSheet).Poll(db)` and check the error. The handler receives
+Register `SheetPrinter(sqlite.Wrap(db)).Handle(printSheet).Poll(db)` and check the error. The handler receives
 the job ID and an ordered `SheetOrder`. Read each item's `Record` and
 use the job ID to deduplicate deliveries at the printer. The runner
 loads distinct products in one query on each attempt. A missing product
@@ -558,7 +559,7 @@ the same transaction. A stale revision or sold-out shelf returns
 `job.ErrAborted`. Refresh the product before offering another print.
 
 ```go
-err := PrintRequest().Submit(ctx, db, StockChange{
+err := PrintRequest().Submit(ctx, sqlite.Wrap(db), StockChange{
     ProductID: product.ID, Revision: product.LockVersion,
 })
 ```
@@ -571,7 +572,7 @@ A sold-out shelf skips the day. A database error leaves the run due.
 
 ```go
 daily, err := sqlitejob.Recurring("mugs", "@daily", Labels,
-    StockChange{ProductID: 3}, sqlitejob.Options{})
+    StockChange{ProductID: 3}, job.Options{})
 if err != nil {
     return err
 }
@@ -591,7 +592,7 @@ See [recurring enqueue hooks](../../job/README.md#recurring-enqueue-hooks)
 for delay, concurrency, replay and commit behavior.
 
 The database remembers each enqueued task key and UTC instant even
-after the job finishes. `sqlitejob.ClearRecurring(ctx, db, before, 500)`
+after the job finishes. `admin.SQLiteClearRecurring(ctx, db, before, 500)`
 removes up to 500 markers older than the cutoff whose jobs are gone.
 Keep markers throughout any replay window. Removing them permits a
 replayed occurrence to enqueue again. Handlers still need to tolerate
@@ -613,7 +614,7 @@ grail jobs:resume inventory.labels
 already holding a label can renew and finish it. New stock edits,
 scheduled labels and operator retries still enter the queue. Call
 `Labels.Resume(ctx, db)` to allow new claims. Both operations are
-idempotent. Even empty paused queues appear in `sqlitejob.Queues(ctx, db)`.
+idempotent. Even empty paused queues appear in `admin.SQLiteQueues(ctx, db)`.
 
 `Labels.Stats(ctx, db)` counts ready, scheduled, blocked, claimed, expired and
 failed jobs in one snapshot. Expired leases can be reclaimed after
@@ -634,8 +635,6 @@ failures and all leases, including expired ones.
 it starts. A new label or a job promoted, released or retried between pages
 survives. Each page commits independently. On error the count includes
 completed pages. Running the command again selects a fresh set.
-For one atomic delete, use `Labels.ClearReady(ctx, tx)` inside a
-transaction. This holds SQLite's writer until commit or rollback.
 
 ### Retry by error
 
@@ -703,7 +702,7 @@ invalid UTF-8 and NUL with U+FFFD. Callers receive the original error.
 Failure to record an outcome instead reports a storage error and keeps the idle
 delay, so an unavailable database cannot drive a tight retry loop.
 
-The [worker](../../internal/sqlitejob/worker.go) rounds
+The [worker](../../job/sqlite/worker.go) rounds
 scheduled times up to milliseconds, orders due rows by priority and ID and renews
 every 20 seconds. A busy claim or acknowledgement returns an error to
 the poller. A busy renewal retries within the last confirmed lease.
@@ -726,7 +725,7 @@ highest priorities in the queue. When equal, take the minimum due ID.
 Mixed queues use a top-one sort of the due rows. Both fallbacks can
 scan every due row while holding the writer.
 
-[Two WAL connections](../../internal/sqlitejob/backlog_test.go) contend
+[Two WAL connections](../../job/sqlite/backlog_test.go) contend
 for the writer. One claims and rolls back while the other retries an
 immediate transaction after observing SQLITE_BUSY. The wait includes
 scheduling and polling. The separate [label benchmark](queue_test.go)
@@ -735,7 +734,7 @@ on an otherwise empty queue. It checks the printed revisions and queue
 after the loop.
 
 ```sh
-go test -run '^$' -bench '^BenchmarkClaimWriterWait$' -benchtime=150ms -count=5 -cpu=2 ./internal/sqlitejob
+go test -run '^$' -bench '^BenchmarkClaimWriterWait$' -benchtime=150ms -count=5 -cpu=2 ./job/sqlite
 go test -run '^$' -bench '^BenchmarkLabelTransaction$/typed' -benchtime=200ms -count=5 -cpu=2 ./examples/sqlite
 ```
 
@@ -1173,7 +1172,7 @@ Use `gallery.Figure(photo, caption)` to insert a figure. Pass the saved
 `product.Gallery` to `gallery.Edit(ctx, ...)` for the editor and
 `gallery.Render(ctx, ...)` for readers. Never expose the raw column.
 Both paths exclude hidden attachments. A stale save returns
-`sqlite.ErrStale`. Reload before retrying.
+`record.ErrStale`. Reload before retrying.
 
 Use a separate `div` for each group of figures. The document can hold
 32 figures in total, including repeats. Surround groups with prose or
@@ -1298,7 +1297,7 @@ Stock changes schedule a label and publish a display update in the same
 transaction. An aisle-only edit advances the product version without
 printing another label.
 
-The parent uses `web.Bind` for the count. Each child uses `web.NewForm`
+The parent and each placement use `web.RecordForm`. Each slot binds
 with an indexed scope such as `product[placements_attributes][2]`. The
 handler reads the submitted version separately. An index groups the fields
 of one row. It can skip numbers and carries no warehouse identity. The

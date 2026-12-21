@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -210,7 +211,7 @@ func (s countedStmt) QueryContext(ctx context.Context, args []driver.NamedValue)
 // statement, in SQLite's order. Pass the same bound arguments as the query.
 func SQLitePlan(t testing.TB, db sqlite.DB, query string, args ...any) string {
 	t.Helper()
-	lines, err := sqlite.Collect(t.Context(), db, "EXPLAIN QUERY PLAN "+query, args, func(row sqlite.Row) (string, error) {
+	lines, err := record.Collect(t.Context(), sqlite.Wrap(db), "EXPLAIN QUERY PLAN "+query, args, func(row record.Scanner) (string, error) {
 		var id, parent, unused int
 		var detail string
 		err := row.Scan(&id, &parent, &unused, &detail)

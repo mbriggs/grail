@@ -32,39 +32,22 @@ func migrateSQLite(t testing.TB, path string, sources []fs.FS) *sql.DB {
 	return openSQLite(t, path)
 }
 
-// LazySQLiteTemplate migrates once on first use and opens a private copy per
+// SQLiteTemplate migrates once on first use and opens a private copy per
 // call. Keep the returned function for tests that share a small, stable
 // schema. It retains the migrated database in memory. Use SQLite instead
 // when migrations must run for every test.
-func LazySQLiteTemplate(sources ...fs.FS) func(testing.TB) *sql.DB {
-	return sqliteCopies(nil, nil, sources)
+func SQLiteTemplate(sources ...fs.FS) func(testing.TB) *sql.DB {
+	return sqliteCopies(nil, sources)
 }
 
-// LazySQLiteFixture returns a test helper that migrates and seeds once, then
+// SQLiteFixture returns a test helper that migrates and seeds once, then
 // opens a private copy per call. Use it for small, stable fixtures. The
 // helper keeps the database image in memory and copies T by value, so
 // return immutable data such as IDs. Finish all writes and release all
 // connections before seed returns. Use SQLite for time-sensitive setup.
-func LazySQLiteFixture[T any](seed func(testing.TB, *sql.DB) T, sources ...fs.FS) func(testing.TB) (*sql.DB, T) {
-	return sqliteFixture(nil, seed, sources)
-}
-
-// SQLiteFixture seeds a parent-owned snapshot before starting subtests.
-// Each call returns a private copy and the immutable seed value.
-func SQLiteFixture[T any](parent testing.TB, seed func(testing.TB, *sql.DB) T, sources ...fs.FS) func(testing.TB) (*sql.DB, T) {
-	parent.Helper()
-	return sqliteFixture(parent, seed, sources)
-}
-
-// SQLiteTemplate migrates once under parent and clones its snapshot for subtests.
-func SQLiteTemplate(parent testing.TB, sources ...fs.FS) func(testing.TB) *sql.DB {
-	parent.Helper()
-	return sqliteCopies(parent, nil, sources)
-}
-
-func sqliteFixture[T any](parent testing.TB, seed func(testing.TB, *sql.DB) T, sources []fs.FS) func(testing.TB) (*sql.DB, T) {
+func SQLiteFixture[T any](seed func(testing.TB, *sql.DB) T, sources ...fs.FS) func(testing.TB) (*sql.DB, T) {
 	var value T
-	open := sqliteCopies(parent, func(t testing.TB, db *sql.DB) {
+	open := sqliteCopies(func(t testing.TB, db *sql.DB) {
 		t.Helper()
 		value = seed(t, db)
 	}, sources)
@@ -75,7 +58,7 @@ func sqliteFixture[T any](parent testing.TB, seed func(testing.TB, *sql.DB) T, s
 	}
 }
 
-func sqliteCopies(parent testing.TB, seed func(testing.TB, *sql.DB), sources []fs.FS) func(testing.TB) *sql.DB {
+func sqliteCopies(seed func(testing.TB, *sql.DB), sources []fs.FS) func(testing.TB) *sql.DB {
 	var mu sync.Mutex
 	var image []byte
 	load := func(t testing.TB) []byte {
@@ -91,9 +74,6 @@ func sqliteCopies(parent testing.TB, seed func(testing.TB, *sql.DB), sources []f
 			image = sqliteImage(t, db, path)
 		}
 		return image
-	}
-	if parent != nil {
-		load(parent)
 	}
 	return func(t testing.TB) *sql.DB {
 		t.Helper()
@@ -148,7 +128,7 @@ func sqliteFile(t testing.TB) string {
 
 func openSQLite(t testing.TB, path string) *sql.DB {
 	t.Helper()
-	db, err := sqlite.Open(t.Context(), path)
+	db, err := sqlite.OpenPool(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)
 	}

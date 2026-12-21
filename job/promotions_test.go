@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func releases(events []Event) []Event {
@@ -34,17 +34,17 @@ func TestPromotionWorkers(t *testing.T) {
 	selected, err := Select(db, []string{string(a)}, Runner[int]{Queue: a}.HandleTx(handler))
 	check(t, err)
 	for name, work := range map[string]Poll{
-		"tx": func(ctx context.Context) (bool, error) { return a.WorkOneTx(ctx, db, handler) },
+		"tx": func(ctx context.Context) (bool, error) { return pollOne(ctx, db, a.HandleTx(handler)) },
 		"external": func(ctx context.Context) (bool, error) {
-			return a.PerformOne(ctx, db, func(context.Context, int64, int) error { return nil })
+			return pollOne(ctx, db, a.Handle(func(context.Context, int64, int) error { return nil }))
 		},
 		"selected": selected,
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, events := captureEvents(t)
-			check(t, record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
-				check(t, a.EnqueueWith(ctx, tx, 1, opts))
-				return b.EnqueueWith(ctx, tx, 2, opts)
+			check(t, pg.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+				check(t, a.EnqueueWith(ctx, pg.WrapTx(tx), 1, opts))
+				return b.EnqueueWith(ctx, pg.WrapTx(tx), 2, opts)
 			}))
 			if len(releases(*events)) != 0 {
 				t.Fatal(*events)
@@ -57,7 +57,7 @@ func TestPromotionWorkers(t *testing.T) {
 			if !worked || len(got) != 1 || got[0].Queue != string(b) || got[0].JobID != id || !got[0].Released || got[0].InTransaction || got[0].ConcurrencyDigest != hex.EncodeToString(opts.Concurrency.digest(string(b))) {
 				t.Fatal(worked, *events)
 			}
-			_, err = b.Admin().ClearReady(ctx, db)
+			_, err = b.clearReady(ctx, db)
 			check(t, err)
 		})
 	}
@@ -69,16 +69,16 @@ func TestPromotionTransactions(t *testing.T) {
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "email"
 	opts := Options{Concurrency: Concurrency{Key: "one"}}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAllWith(ctx, tx, []int{1, 2, 3}, opts) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{1, 2, 3}, opts) }))
 	clear := func(tx pgx.Tx) error {
-		n, err := q.Admin().ClearReady(ctx, tx)
+		n, err := q.clearReady(ctx, tx)
 		if n != 1 || err != nil {
 			t.Fatal(n, err)
 		}
 		return nil
 	}
 	rollback := errors.New("rollback")
-	err := record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+	err := pg.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
 		check(t, clear(tx))
 		return rollback
 	})
@@ -93,8 +93,8 @@ func TestPromotionTransactions(t *testing.T) {
 		t.Fatal(err, *events)
 	}
 	*events = nil
-	check(t, ObservePromotions(ctx, db, func(tx pgx.Tx) error {
-		err := ObservePromotions(ctx, tx, func(sp pgx.Tx) error { check(t, clear(sp)); return rollback })
+	check(t, observePromotions(ctx, db, func(tx pgx.Tx) error {
+		err := observePromotions(ctx, tx, func(sp pgx.Tx) error { check(t, clear(sp)); return rollback })
 		if !errtree.Exact(err, rollback) {
 			t.Fatal(err)
 		}
@@ -117,12 +117,12 @@ func TestPromotionDispatchUpgrade(t *testing.T) {
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "email"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, Options{Concurrency: Concurrency{Key: "one"}})
+		return q.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{1, 2}, Options{Concurrency: Concurrency{Key: "one"}})
 	}))
 	_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET reserved_until=now() WHERE slot IS NOT NULL")
 	check(t, err)
 	upgradeCycle(t, db, nil)
-	_, err = q.Admin().DispatchNext(ctx, db, 1)
+	_, err = q.DispatchNext(ctx, pg.Wrap(db), 1)
 	check(t, err)
 	if got := releases(*events); len(got) != 1 {
 		t.Fatal(*events)
@@ -135,7 +135,7 @@ func TestPromotionCommitFailure(t *testing.T) {
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "email"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, Options{Concurrency: Concurrency{Key: "one"}})
+		return q.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{1, 2}, Options{Concurrency: Concurrency{Key: "one"}})
 	}))
 	_, err := db.Exec(ctx, `CREATE FUNCTION reject_release() RETURNS trigger LANGUAGE plpgsql AS $$
  BEGIN RAISE EXCEPTION 'rollback release'; END $$;
@@ -143,12 +143,12 @@ func TestPromotionCommitFailure(t *testing.T) {
  DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (OLD.blocked AND NOT NEW.blocked)
  EXECUTE FUNCTION reject_release()`)
 	check(t, err)
-	if n, clearReadyErr := q.Admin().ClearReady(ctx, db); clearReadyErr == nil || n != 0 || len(releases(*events)) != 0 {
+	if n, clearReadyErr := q.clearReady(ctx, db); clearReadyErr == nil || n != 0 || len(releases(*events)) != 0 {
 		t.Fatal(n, clearReadyErr, *events)
 	}
 	_, err = db.Exec(ctx, "DROP TRIGGER reject_release ON grail_jobs.pending")
 	check(t, err)
-	if n, err := q.Admin().ClearReady(ctx, db); err != nil || n != 1 || len(releases(*events)) != 1 {
+	if n, err := q.clearReady(ctx, db); err != nil || n != 1 || len(releases(*events)) != 1 {
 		t.Fatal(n, err, *events)
 	}
 }
@@ -159,11 +159,11 @@ func TestPromotionExplicitRelease(t *testing.T) {
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "email"
 	key := Concurrency{Key: "one"}
-	check(t, ObservePromotions(ctx, db, func(tx pgx.Tx) error {
-		check(t, q.EnqueueAllWith(ctx, tx, []int{1, 2}, Options{Concurrency: key}))
+	check(t, observePromotions(ctx, db, func(tx pgx.Tx) error {
+		check(t, q.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{1, 2}, Options{Concurrency: key}))
 		_, err := tx.Exec(ctx, "UPDATE grail_jobs.pending SET reserved_until=now() WHERE slot IS NOT NULL")
 		check(t, err)
-		ok, err := q.Admin().ReleaseBlocked(ctx, tx, key)
+		ok, err := q.ReleaseBlocked(ctx, tx, key)
 		if !ok || err != nil {
 			t.Fatal(ok, err)
 		}

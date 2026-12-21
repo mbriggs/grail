@@ -31,24 +31,25 @@ func (g *grantBetweenReads) QueryContext(ctx context.Context, query string, args
 func TestRoomSession(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
 	session := &RoomSession{Token: token, UserID: 1, RoomID: 1}
-	if _, err := session.Member(ctx, db); err != nil {
+	if _, err := session.Member(ctx, records); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := (&RoomSession{Token: token, UserID: 2, RoomID: 1}).Member(ctx, db); !errors.Is(err, ErrUnauthorized) {
+	if _, err := (&RoomSession{Token: token, UserID: 2, RoomID: 1}).Member(ctx, records); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("wrong socket owner", err)
 	}
 	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1"); err != nil {
 		t.Fatal(err)
 	}
 	reader := &grantBetweenReads{DB: db, writer: db}
-	if _, err := session.Member(ctx, reader); !errors.Is(err, sql.ErrNoRows) || reader.reads != 1 {
+	if _, err := session.Member(ctx, sqlite.Wrap(reader)); !errors.Is(err, sql.ErrNoRows) || reader.reads != 1 {
 		t.Fatalf("session and membership took %d reads, expected rejection, got %v", reader.reads, err)
 	}
 	if _, err := db.ExecContext(t.Context(), "UPDATE sessions SET expires_at=0 WHERE user_id=1; INSERT INTO memberships(room_id,user_id) VALUES(1,1)"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := session.Member(ctx, db); !errors.Is(err, ErrUnauthorized) {
+	if _, err := session.Member(ctx, records); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal("expired session", err)
 	}
 }

@@ -20,7 +20,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -384,11 +384,11 @@ func TestTerminalRecovery(t *testing.T) {
 				}
 			}
 			worked, err := router.ProcessOne(ctx, db, handle)
-			if !worked || !errors.Is(err, cause) || !record.Constraint(err, record.CheckViolation, "terminal_fault") {
+			if !worked || !errors.Is(err, cause) || !pg.Constraint(err, pg.CheckViolation, "terminal_fault") {
 				t.Fatal(worked, err)
 			}
-			admin := route.Admin()
-			failures, err := admin.Failures(ctx, db, 0, 2)
+			admin := route
+			failures, err := admin.Failures(ctx, pg.Wrap(db), 0, 2)
 			if err != nil || len(failures) != 1 || !strings.Contains(failures[0].LastError, "terminal_fault") {
 				t.Fatal(failures, err)
 			}

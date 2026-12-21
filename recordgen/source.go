@@ -254,7 +254,7 @@ func (target Target) Generate(pkg string, tables []schema.Table, opts Options) (
 	if err := g.typedQueries(target, file); err != nil {
 		return nil, err
 	}
-	return g.formatSource(target, pkg, file)
+	return g.formatSource(pkg, file)
 }
 func (g *generator) writeTables(tables []schema.Table, paths []Through) error {
 	overloads := map[string]int{}
@@ -310,16 +310,12 @@ func (g *generator) writeRecords(tables []schema.Table, overloads map[string]int
 	}
 	return g.registerTypes(extra, extensions)
 }
-func (g *generator) formatSource(target Target, pkg string, file QueryFile) ([]byte, error) {
+func (g *generator) formatSource(pkg string, file QueryFile) ([]byte, error) {
 	var src strings.Builder
 	src.WriteString(Header + queryStamp([]byte(file.Text)) + g.structStamp() + "package " + pkg + "\n\n")
 	if len(g.imports) > 0 {
 		src.WriteString("import (\n")
 		for _, path := range slices.Sorted(maps.Keys(g.imports)) {
-			if target == SQLite && path == "github.com/mbriggs/grail/record" {
-				src.WriteString("record \"github.com/mbriggs/grail/record/core\"\n")
-				continue
-			}
 			fmt.Fprintf(&src, "%q\n", path)
 		}
 		src.WriteString(")\n\n")

@@ -7,7 +7,8 @@ import (
 
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
-	record "github.com/mbriggs/grail/record/core"
+	record "github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestPlacementLookup(t *testing.T) {
@@ -21,17 +22,17 @@ func TestPlacementLookup(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testcases.Rollback(t, tx)
-	created, ok, err := inv.Placements.CreateOrFind(ctx, tx, lookup)
+	created, ok, err := inv.Placements.CreateOrFind(ctx, sqlite.Wrap(tx), lookup)
 	if err != nil || !ok || created.Region != "ca" || created.WarehouseCode != "A" || created.ProductID != 3 || created.Aisle != "8" {
 		t.Fatal(created, ok, err)
 	}
 	lookup.Match = match.CreateWith(p.Aisle.Set("9"))
-	existing, ok, err := inv.Placements.CreateOrFind(ctx, tx, lookup)
+	existing, ok, err := inv.Placements.CreateOrFind(ctx, sqlite.Wrap(tx), lookup)
 	if err != nil || ok || existing.ID != created.ID || existing.Aisle != "8" {
 		t.Fatal(existing, ok, err)
 	}
 	lookup.Match = match.Where(p.Aisle.Eq("9"))
-	if _, ok, err := inv.Placements.FindOrCreate(ctx, tx, lookup); ok || !errors.Is(err, sql.ErrNoRows) {
+	if _, ok, err := inv.Placements.FindOrCreate(ctx, sqlite.Wrap(tx), lookup); ok || !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(ok, err)
 	}
 	if err := tx.Rollback(); err != nil {
@@ -67,7 +68,7 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 	for _, conn := range []*sql.Conn{a, b} {
 		go func() {
 			<-ready
-			row, created, err := inv.Categories.FindOrCreate(ctx, conn, record.Lookup[inv.Category]{Match: c.Where(c.Name.Eq("New").And(c.ParentID.IsNull()))})
+			row, created, err := inv.Categories.FindOrCreate(ctx, sqlite.Wrap(conn), record.Lookup[inv.Category]{Match: c.Where(c.Name.Eq("New").And(c.ParentID.IsNull()))})
 			results <- result{row: row, created: created, err: err}
 		}()
 	}

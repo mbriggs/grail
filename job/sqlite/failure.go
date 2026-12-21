@@ -7,29 +7,14 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/errtree"
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
+	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/record/sqlite"
 )
-
-// FailureID distinguishes successive failures of the same durable job.
-type FailureID struct {
-	JobID      int64
-	Generation int64
-}
-
-type Failure struct {
-	FailureID
-	EnqueuedAt, ScheduledAt time.Time `json:",omitzero"`
-	Priority                int32
-	Attempts                int
-	FailedAt                time.Time
-	LastError               string
-}
 
 // Failures lists parked jobs without decoding their payloads. Start at zero
 // and pass the last JobID for the next page. Restart to see older jobs
 // that failed after their page was read.
-func (q Queue[T]) Failures(ctx context.Context, db *sql.DB, afterJobID int64, limit int) (failures []Failure, failure error) {
+func (q Queue[T]) Failures(ctx context.Context, db *sql.DB, afterJobID int64, limit int) (failures []jobrun.SQLiteFailure, failure error) {
 	if q == "" || afterJobID < 0 || limit < 1 {
 		return nil, errors.New("sqlitejob: expected a queue, nonnegative cursor and positive limit")
 	}
@@ -39,9 +24,9 @@ func (q Queue[T]) Failures(ctx context.Context, db *sql.DB, afterJobID int64, li
 		return nil, err
 	}
 	defer func() { errtree.Append(&failure, rows.Close()) }()
-	var out []Failure
+	var out []jobrun.SQLiteFailure
 	for rows.Next() {
-		var f Failure
+		var f jobrun.SQLiteFailure
 		var ms int64
 		var submitted, due sql.NullInt64
 		if err := rows.Scan(&f.JobID, &f.Generation, &f.Priority, &f.Attempts, &ms, &f.LastError, &submitted, &due); err != nil {
@@ -56,17 +41,17 @@ func (q Queue[T]) Failures(ctx context.Context, db *sql.DB, afterJobID int64, li
 
 // Retry resets the attempt budget only for this queue and failure.
 // A stale selection returns false even if the job has already failed again.
-func (q Queue[T]) Retry(ctx context.Context, db sqlite.Execer, id FailureID) (bool, error) {
-	return resolve(ctx, db, string(q), id, `UPDATE grail_jobs_pending SET admission=CASE WHEN key_digest IS NULL THEN 'ready' ELSE 'admit' END,failed_at=NULL,last_error=NULL,attempts=0,retry_counts=NULL,available_at=`+engine.NowSQL)
+func (q Queue[T]) Retry(ctx context.Context, db sqlite.Execer, id jobrun.FailureID) (bool, error) {
+	return resolve(ctx, db, string(q), id, `UPDATE grail_jobs_pending SET admission=CASE WHEN key_digest IS NULL THEN 'ready' ELSE 'admit' END,failed_at=NULL,last_error=NULL,attempts=0,retry_counts=NULL,available_at=`+nowSQL)
 }
 
 // Discard permanently removes this parked failure. Stale selections,
 // including a retried job that has since failed again, return false.
-func (q Queue[T]) Discard(ctx context.Context, db sqlite.Execer, id FailureID) (bool, error) {
+func (q Queue[T]) Discard(ctx context.Context, db sqlite.Execer, id jobrun.FailureID) (bool, error) {
 	return resolve(ctx, db, string(q), id, "DELETE FROM grail_jobs_pending")
 }
 
-func resolve(ctx context.Context, db sqlite.Execer, queue string, id FailureID, statement string) (bool, error) {
+func resolve(ctx context.Context, db sqlite.Execer, queue string, id jobrun.FailureID, statement string) (bool, error) {
 	if queue == "" || id.JobID <= 0 || id.Generation <= 0 {
 		return false, errors.New("sqlitejob: expected a queue and valid failure ID")
 	}

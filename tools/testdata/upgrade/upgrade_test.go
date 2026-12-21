@@ -5,6 +5,7 @@ package upgrade_test
 import (
 	"context"
 	"database/sql"
+
 	"errors"
 	"fmt"
 	"io/fs"
@@ -33,13 +34,13 @@ func sqliteDeferred(ctx context.Context, db *sql.DB) deferredJobs {
 	return deferredJobs{
 		enqueue: func(deadline time.Time) error {
 			return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
-				if err := queue.EnqueueAt(ctx, tx, "scheduled", deadline); err != nil {
+				if err := queue.EnqueueWith(ctx, tx, "scheduled", job.Options{At: deadline}); err != nil {
 					return err
 				}
 				return queue.Enqueue(ctx, tx, "parked")
 			})
 		},
-		stats: func() (job.Stats, error) { return queue.Stats(ctx, db) },
+		stats: func() (queueStats, error) { return queue.Stats(ctx, db) },
 		perform: func(handler func(context.Context, int64, string) error) (bool, error) {
 			poll, err := queues.Select(db, nil, worker.Handle(handler))
 			if err != nil {
@@ -82,14 +83,14 @@ func TestUpgrade(t *testing.T) {
 		t.Helper()
 		runner := migrate.Runner{SQLitePath: path, Sources: []fs.FS{scripts}}
 		check(runner.Migrate(ctx))
-		db, err := sqlite.Open(ctx, path)
+		db, err := openSQLite(ctx, path)
 		check(err)
 		t.Cleanup(func() { check(db.Close()) })
 		return db
 	}
 	db := open("store.db", queues.Migrations())
 	cacheDB := open("cache.db", cache.SQLiteMigrations())
-	log := cable.SQLite{DB: open("messages.db", cable.SQLiteMigrations())}
+	log := cable.SQLite{DB: sqliteDB(open("messages.db", cable.SQLiteMigrations()))}
 	check(os.MkdirAll("uploads", 0700))
 	root, err := os.OpenRoot("uploads")
 	check(err)

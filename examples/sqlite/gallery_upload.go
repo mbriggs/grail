@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/richtext"
@@ -62,8 +63,8 @@ func (g Gallery) UploadForm(secret []byte, authorize func(*http.Request, int64) 
 			http.NotFound(w, r)
 			return
 		}
-		if err := galleryRevision(r.Context(), e.DB, id, edit.Version); err != nil {
-			if errors.Is(err, sqlite.ErrStale) {
+		if err := galleryRevision(r.Context(), sqlite.Wrap(e.DB), id, edit.Version); err != nil {
+			if errors.Is(err, record.ErrStale) {
 				http.NotFound(w, r)
 			} else {
 				web.Failure(w, r, err)
@@ -71,7 +72,7 @@ func (g Gallery) UploadForm(secret []byte, authorize func(*http.Request, int64) 
 			return
 		}
 		if edit.Remote != nil {
-			data, err := inventory.UploadPreview(r.Context(), e.DB, edit.Key)
+			data, err := inventory.UploadPreview(r.Context(), sqlite.Wrap(e.DB), edit.Key)
 			if err != nil {
 				web.Failure(w, r, err)
 				return
@@ -157,11 +158,11 @@ func (g Gallery) createUpload(ctx context.Context, tx *sqlite.Tx, id int64, edit
 	return g.References.SignURL(key, time.Time{})
 }
 
-func galleryRevision(ctx context.Context, db sqlite.DB, id, version int64) error {
+func galleryRevision(ctx context.Context, db record.DB, id, version int64) error {
 	p := inventory.Products
 	current, err := p.Where(p.ID.Eq(id), p.LockVersion.Eq(version)).Exists(ctx, db)
 	if err == nil && !current {
-		return sqlite.ErrStale
+		return record.ErrStale
 	}
 	return err
 }

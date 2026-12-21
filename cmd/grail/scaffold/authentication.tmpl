@@ -11,10 +11,11 @@ import (
  "time"
  "unicode/utf8"
 
- <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/jackc/pgx/v5"
- "github.com/mbriggs/grail/record"<%end%>
+ <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>
+ "github.com/mbriggs/grail/record/pg"<%end%>
  "golang.org/x/crypto/bcrypt"
  "github.com/mbriggs/grail/mailer"
+ "github.com/mbriggs/grail/record"
  "github.com/mbriggs/grail/report"
 )
 
@@ -41,14 +42,14 @@ func CreateUser(ctx context.Context,db <%template "authDB" .%>,email,password st
  if !validPassword(password){return User{},ErrPassword}
  hash,err:=bcrypt.GenerateFromPassword([]byte(password),bcrypt.DefaultCost)
  if err!=nil{return User{},err}
- return Users.Create(ctx,db,Users.EmailAddress.Set(address),Users.PasswordDigest.Set(string(hash)))
+ return Users.Create(ctx,<%if .SQLite%>sqlite<%else%>pg<%end%>.Wrap(db),Users.EmailAddress.Set(address),Users.PasswordDigest.Set(string(hash)))
 }
 
 func SignIn(ctx context.Context, db <%template "authDB" .%>, email,password,previous string)(string,error){
  if password==""||len(password)>72{return "",ErrUnauthorized}
  address,err:=NormalizeEmail(email)
  if err!=nil{return "",ErrUnauthorized}
- user,err:=Users.Where(Users.EmailAddress.Eq(address)).First(ctx,db)
+ user,err:=Users.Where(Users.EmailAddress.Eq(address)).First(ctx,<%if .SQLite%>sqlite<%else%>pg<%end%>.Wrap(db))
  if errors.Is(err,sql.ErrNoRows){
   // Do the expensive step even for an unknown email address.
   if _,err:=bcrypt.GenerateFromPassword([]byte("missing"),bcrypt.DefaultCost);err!=nil{return "",err}
@@ -61,12 +62,12 @@ func SignIn(ctx context.Context, db <%template "authDB" .%>, email,password,prev
 
 // Check the same credentials again under the writer lock after bcrypt.
 func startSession(ctx context.Context,db <%template "authDB" .%>,user User,previous string)(string,error){
- return <%if .SQLite%>sqlite.Transaction(ctx,db,func(tx *sqlite.Tx)<%else%>record.Transaction(ctx,db,func(tx pgx.Tx)<%end%>(string,error){
+ return record.Transaction(ctx,<%if .SQLite%>sqlite<%else%>pg<%end%>.Wrap(db),func(tx record.Tx)(string,error){
  token:=rand.Text()
  var id int64
- err:=tx.<%if .SQLite%>QueryRowContext<%else%>QueryRow<%end%>(ctx,`INSERT INTO sessions(user_id,token_digest,expires_at)
+ err:=record.ScanRow(ctx,tx,`INSERT INTO sessions(user_id,token_digest,expires_at)
  SELECT id,$1,$2 FROM users WHERE id=$3 AND email_address=$4 AND password_digest=$5<%if not .SQLite%> FOR SHARE<%end%>
- RETURNING user_id`,tokenDigest(token),time.Now().Add(24*time.Hour).Unix(),user.ID,user.EmailAddress,user.PasswordDigest).Scan(&id)
+ RETURNING user_id`,[]any{tokenDigest(token),time.Now().Add(24*time.Hour).Unix(),user.ID,user.EmailAddress,user.PasswordDigest},&id)
  if errors.Is(err,sql.ErrNoRows){return "",ErrUnauthorized}
  if err!=nil{return "",err}
  if previous!=""{
@@ -78,7 +79,7 @@ func startSession(ctx context.Context,db <%template "authDB" .%>,user User,previ
 
 func Resume(ctx context.Context,db <%template "authDB" .%>,token string)(int64,error){
  if token==""{return 0,ErrUnauthorized}
- session,err:=Sessions.Where(Sessions.TokenDigest.Eq(tokenDigest(token))).First(ctx,db)
+ session,err:=Sessions.Where(Sessions.TokenDigest.Eq(tokenDigest(token))).First(ctx,<%if .SQLite%>sqlite<%else%>pg<%end%>.Wrap(db))
  if report.IsOnly(err,sql.ErrNoRows){return 0,ErrUnauthorized}
  if err!=nil{return 0,err}
  if session.ExpiresAt<=time.Now().Unix(){return 0,ErrUnauthorized}
@@ -86,8 +87,8 @@ func Resume(ctx context.Context,db <%template "authDB" .%>,token string)(int64,e
 }
 
 func SignOut(ctx context.Context,db <%template "authDB" .%>,token string)error{
- _,err:=Sessions.Where(Sessions.TokenDigest.Eq(tokenDigest(token))).DeleteAll(ctx,db)
+ _,err:=Sessions.Where(Sessions.TokenDigest.Eq(tokenDigest(token))).DeleteAll(ctx,<%if .SQLite%>sqlite<%else%>pg<%end%>.Wrap(db))
  return err
 }
 
-<%define "authDB"%><%if .SQLite%>*sql.DB<%else%>record.DB<%end%><%end%>
+<%define "authDB"%><%if .SQLite%>*sql.DB<%else%>pg.DB<%end%><%end%>

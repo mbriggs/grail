@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
@@ -77,7 +78,7 @@ func (e photoEditor) verifyRemote(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	_, err = inventory.SaveUploadPreview(ctx, e.DB, edit.Key, id, edit.Version, data)
+	_, err = inventory.SaveUploadPreview(ctx, sqlite.Wrap(e.DB), edit.Key, id, edit.Version, data)
 	if errors.Is(err, sql.ErrNoRows) {
 		w.WriteHeader(409)
 		return

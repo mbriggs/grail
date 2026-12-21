@@ -7,6 +7,37 @@ to observe. Two operations can share a spelling when they preserve the
 selected rows, order, errors, locks, object identity and database work.
 Require a counterexample or a measured improvement before adding a second way.
 
+## Database handles
+
+Choose the adapter at application startup. `pg.Open(pool)` borrows a
+PostgreSQL pool. `sqlite.Open(path)` opens an existing SQLite database and
+the caller closes it. Register the SQLite driver in the application. For
+an existing pool or connection, use `pg.Wrap` or `sqlite.Wrap`.
+
+Pass the resulting `record.DB` to generated methods. For example, a
+shop can load products and their reviews in one transaction.
+
+```go
+func catalog(ctx context.Context, db record.DB) ([]Product, error) {
+    return record.Transaction(ctx, db, func(tx record.Tx) ([]Product, error) {
+        products := record.RelationOf(Products.Order(Products.ID.Asc()))
+        return products.Preload(Products.Reviews).All(ctx, tx)
+    })
+}
+```
+
+The transaction owns the commit and rollback boundary. A helper can
+accept the same `record.DB` whether the caller passes a pool or a
+transaction. Passing a transaction to another `record.Transaction`
+creates a savepoint. Keep any native handle borrowed through `pg.Unwrap`
+or `sqlite.Unwrap` inside the callback. A generated relation used with
+the wrong database returns `record.ErrDialectMismatch`.
+
+See the [import exercise](../examples/guides/web/content/transactions.md)
+for rollback and after-commit behavior, and the
+[review report](../examples/guides/web/content/review-report.md) for
+typed SQL queries that use the same handles.
+
 ## What belongs where
 
 The first pass accounts for all 113 delegated methods in Active Record's
@@ -40,11 +71,11 @@ A row here makes no claim that the whole family ships.
 | `where`, `having`, `group`, `order`, `limit`, `offset`, `distinct`, `none`, `in_order_of` | Primitive typed query construction. |
 | `and`, `or`, `invert_where`, `excluding`, `without` | Compose typed predicates and key exclusions. [Room scopes](#rules-for-transforming-a-query) keep owner checks outside alternatives and negation. |
 | `reselect`, `regroup`, `reorder`, `rewhere`, `fallback_order`, `unscope`, `merge`, `except`, `only` | Project and Reorder replace their clauses. Branch from the authorized base to replace filters or grouping. [Compose joined scopes](#rules-for-transforming-a-query) explicitly and apply fallback order last. |
-| `from`, `joins`, `left_outer_joins`, `with`, `with_recursive` | Primitive sources, joins and common table expressions. Generated association keys. |
+| `from`, `joins`, `left_outer_joins`, `with`, `with_recursive` | Primitive sources and joins. Generated association keys. Use native SQL for common table expressions. |
 | `left_joins` | Omit duplicate spelling. |
 | `preload`, `extract_associated` | Primitive separate loading. Composition for extraction, retaining owner order. |
 | `strict_loading` | Rails guards lazy reads. Grail field access never queries. A nil collection signals a missing preload. Unlike Ecto's `NotLoaded`, a nil singular pointer cannot distinguish absent from unloaded. |
-| `readonly` | [Rails](../record/readonly_rails_test.go) guards an instance. Ecto can omit repository writes. Grail uses [projections and read-only handles](../examples/store/readonly_test.go) for report data and database enforcement respectively. No sticky flag follows a full record to a writer. |
+| `readonly` | [Rails](../record/pg/readonly_rails_test.go) guards an instance. Ecto can omit repository writes. Grail uses [projections and read-only handles](../examples/store/readonly_test.go) for report data and database enforcement respectively. No sticky flag follows a full record to a writer. |
 | `includes`, `eager_load`, `references` | [Join for membership and preload for contents](archive/AREL.md#matching-owners-by-association). Reuse the filtered edge to load only matches. Separate statements can observe different snapshots. For [paginated collections](archive/COVERAGE-HISTORY.md#permalink-snapshots), page the parents and preload inside one read-only repeatable-read transaction. General joined loading stays open. |
 | `lock`, `optimizer_hints`, `annotate` | [PostgreSQL lock strengths and targets](archive/AREL.md#locking-one-side-of-a-join) require an explicit transaction for a lock spanning calls. Use native SQL for mixed strengths, hints and comments. |
 | `extending` | Application functions over typed relations. |
@@ -139,9 +170,9 @@ cardinality and returns a row or nil (`lib/ecto/repo/queryable.ex` line
   Warehouse cases cover collated composite keys and inverse addresses.
 * [Stockroom](../examples/store/finder_test.go) checks statement counts,
   tail execution and preload identity on PostgreSQL.
-  [Rails comparisons](../record/membership_rails_test.go) cover membership,
-  grouping and multi-key lookup. [Cardinality](../record/calculation_rails_test.go)
-  checks boolean probes. [Planner tests](../record/internal/finder/finder_test.go)
+  [Rails comparisons](../record/pg/membership_rails_test.go) cover membership,
+  grouping and multi-key lookup. [Cardinality](../record/pg/calculation_rails_test.go)
+  checks boolean probes. [Planner tests](../record/internal/core/finder_test.go)
   cover the fallback scan. No live Ecto comparison is claimed.
 * Rails accepts two matches for one requested key when they hide a
   missing second key. Both Grail adapters reject that result with
@@ -150,7 +181,7 @@ cardinality and returns a row or nil (`lib/ecto/repo/queryable.ex` line
 * Two Stockroom transactions check that `LastN` preserves the locks
   taken by the original PostgreSQL page with `FOR UPDATE SKIP LOCKED`,
   including rows skipped by offset. A unique key breaks expression ties.
-* [Empty scopes](../record/empty_scope_test.go) check that both adapters
+* [Empty scopes](../record/pg/empty_scope_test.go) check that both adapters
   still reject malformed queries before short-circuiting finder reads.
 
 ## Tracked saves
@@ -205,7 +236,7 @@ state. Ecto `lib/ecto/repo/schema.ex` (592–658) requires explicit changes
 for updates and can skip an unchanged write. Its `optimistic_lock`
 in `lib/ecto/changeset.ex` adds a filter and prepares an increment.
 Grail derives the writable fields from typed values, keeps the version
-predicate in [the store](../record/core/write.go) and checks freshness even
+predicate in [the store](../record/internal/core/write.go) and checks freshness even
 when no UPDATE is needed. This makes stale no-op saves observable.
 
 [Stockroom histories](../examples/store/revision_test.go) exercise all 16
@@ -249,9 +280,8 @@ must own independent copies of both.
 ### Cost of tracked reads
 
 Full reads (`PG/chat/reads_test.go`) compare
-`q.All(ctx, db)` with `record.Scan[Message](ctx, db, q.Query())`
-on the same PostgreSQL projection. Both use one SELECT and pgx name-based
-decoding. The timeline uses the application's ascending order and 40-row
+`q.All(ctx, db)` with `record.Scan(ctx, db, q.Query(), messageDestinations)`
+on the same PostgreSQL projection. Both use one SELECT and positional decoding. The timeline uses the application's ascending order and 40-row
 page size, without authorization, preloading or rendering. The file is a
 separate 5 MiB message attachment. These are read benchmarks on fixture
 data, not HTTP timings.
@@ -287,7 +317,7 @@ application lines, including the import. Framework and generated code
 were unchanged. Build cost for this handler was unmeasured.
 
 Rails' Active Record calculations use a one-row pluck for an unloaded
-pick. Grail reports pgx.ErrNoRows for absence, which preserves Campfire's
+pick. Grail reports `sql.ErrNoRows` for absence, which preserves Campfire's
 default avatar redirect (`PG/directory_test.go`).
 Upstream Campfire serves a WebP variant or a generated fallback. The
 Grail port retains its own PNG and static fallback behavior.
@@ -353,11 +383,11 @@ exercise both directions as memberships change.
 | Project, Limit, Offset, As | Replace that component. Project with no arguments restores default selection. Preserve other branches. |
 | None | Add a permanent false condition. Limit(0) can be replaced. None survives later filters and limits. |
 | Join with a scoped source | Preserve the right query's filters and page before matching. Keep outer-join conditions in ON. A WHERE on an unmatched child can remove the parent. |
-| Cross followed by And | Honor every predicate. Use JOIN ON in PostgreSQL and retain CROSS JOIN ON in SQLite. An unconditioned sibling still yields a Cartesian product. |
+| JoinOn followed by And | Honor every predicate on both engines. An unconditioned sibling still yields a Cartesian product. |
 | Preload | Populate the selected owners separately. Never use a preload to decide which owners qualify. |
 | Relation.SQL, Build, BuildFor | Return SQL and arguments together on success. On compilation failure return an error with no SQL or arguments, even after earlier valid predicates. |
 
-[Live Rails room scopes](../record/scope_rails_test.go) show why the
+[Live Rails room scopes](../record/pg/scope_rails_test.go) show why the
 position of a filter matters. Upstream Campfire combines
 `room.memberships.unread.or(room.memberships.connected)`. Both branches
 carry the room restriction. Dropping it from the second branch admits
@@ -379,7 +409,7 @@ discards the whole clause and `or_where` can widen the preceding filter.
 Accept a typed predicate when a caller supplies an alternative. A function
 accepting a relation can return a fresh, unrelated relation.
 
-The [membership comparison](../record/scope_rails_test.go) exercises three
+The [membership comparison](../record/pg/scope_rails_test.go) exercises three
 more choices with real Rails, PostgreSQL and SQLite.
 
 * For a cross-model merge, [join the filtered source](archive/AREL.md#joining-and-nesting).
@@ -389,19 +419,14 @@ more choices with real Rails, PostgreSQL and SQLite.
 * To regroup, branch before `GroupBy`. Keep any common `Having` predicate
   on that base. For example, counting memberships by room and by user
   can share `Having(arel.Count[*Membership]().Gte(2))`.
-* Rails stores a fallback separately from explicit ordering. Grail's
-  `q.Query().DefaultOrder(recent)` fills an empty order immediately.
-  Apply it after all explicit ordering choices, just before projection.
-  For a relation with preloads, check `!q.Query().Ordered()` before
-  calling `q.Order(recent)`. Specify the required prefix explicitly for
-  PostgreSQL `DISTINCT ON`, which `DefaultOrder` leaves alone.
+* Apply a fallback order when building the scope. Choose the default
+  only if the caller did not supply an order. For PostgreSQL
+  `DISTINCT ON`, specify the required prefix explicitly.
 
-Rails `arel/visitors/postgresql.rb` (122–126) chooses CROSS for an inner
-join without a condition. Ecto SQL `lib/ecto/adapters/postgres/connection.ex`
-(769–780) elides ON for a true cross condition. Grail resolves the final
-join kind at compilation. [PostgreSQL tests](../arel/postgres_test.go)
-execute a lateral join and a nested update. [SQLite tests](../arel/sqlite_execution_test.go)
-check both the selected IDs and the explicit join order constraint.
+`arel.JoinOn` emits `ON TRUE` without a predicate. Adding a predicate
+with `And` limits the pairs in the resulting join. The [PostgreSQL
+tests](../arel/postgres_test.go) and [SQLite tests](../arel/sqlite_execution_test.go)
+check both forms against the resulting rows.
 
 ### Writes through a scope
 
@@ -497,8 +522,8 @@ separately checks a post and edit during member removal.
   target by several competing link values needs a rule for choosing one.
   [Through ordering](archive/AREL.md#through-associations) currently requires
   target-column ordering with Distinct on PostgreSQL. A unique intermediate key
-  plus Sole checks one target in the [sponsor fixture](../record/sponsor_test.go).
-  [Nested paths](../record/through_test.go) retain one result per route,
+  plus Sole checks one target in the [sponsor fixture](../record/pg/sponsor_test.go).
+  [Nested paths](../record/pg/through_test.go) retain one result per route,
   matching Rails Author.tags. Ecto's Repo.Preloader.recur_through groups
   by primary key at each step. Grail callers can apply Distinct to the
   final projection when several intermediates lead to the same target.
@@ -526,7 +551,7 @@ separately checks a post and edit during member removal.
 |---|---|
 | Add or remove a link | Keep both endpoints. [Link writes](archive/AREL.md#link-writes) require a unique pair and an unscoped path. Rails `through_association.rb` also restricts writes through nested paths. |
 | Edit a child through its parent | Enforce ownership at write time. [D6](archive/DECISIONS.md#d6-enforce-ownership-in-the-write) sets the policy. [Direct associations](archive/DECISIONS.md#d19-keep-single-record-writes-on-direct-associations) expose Create, Update and Save on both engines. |
-| Apply nested input | Rails `nested_attributes.rb` supports explicit destruction and rejection. Ecto `cast_assoc` can interpret omission as replacement. [Nested histories](../record/nested_history_test.go) exercise a private editor. [D4](archive/DECISIONS.md#d4-separate-partial-edits-from-complete-replacement) requires explicit removal IDs for patches and a separate operation for replacement. |
+| Apply nested input | Rails `nested_attributes.rb` supports explicit destruction and rejection. Ecto `cast_assoc` can interpret omission as replacement. [Nested histories](../record/pg/nested_history_test.go) exercise a private editor. [D4](archive/DECISIONS.md#d4-separate-partial-edits-from-complete-replacement) requires explicit removal IDs for patches and a separate operation for replacement. |
 | Delete a parent | Upstream Campfire User deletes memberships, nullifies emoji attribution and destroys authored messages. Use foreign keys for unconditional deletion or nullification. When a child can refuse, [the order trial](archive/COVERAGE-HISTORY.md#nested-writes) runs each child operation inside the parent transaction. Place a cheap parent guard before the loop when it should prevent all child work. Register external effects only on commit or enqueue transactionally. General autosave remains open. |
 
 ## Transaction outcomes
@@ -548,10 +573,9 @@ whether any of those changes survive.
 | Commit outcome unknown | No success result. Neither set of callbacks can establish durability. Reconcile by durable operation identity before retrying a non-idempotent operation. |
 
 Rails `active_record/transaction.rb` transfers callbacks to enclosing
-transactions. Compare Grail's [savepoint histories](../record/history_test.go)
+transactions. Compare Grail's [savepoint histories](../record/pg/history_test.go)
 and [SQLite commit failures](../record/sqlite/transaction_test.go).
-Passing a managed transaction to `record.Transaction` or
-`sqlite.Transaction` creates a savepoint. In Rails a nested transaction normally joins its
+Passing a managed `record.Tx` to `record.Transaction` creates a savepoint on either database. In Rails a nested transaction normally joins its
 parent unless the caller requests a separate scope.
 
 Ecto.Multi exposes a named plan and can return a failed step with earlier

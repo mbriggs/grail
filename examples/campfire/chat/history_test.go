@@ -10,6 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/testdb"
@@ -18,7 +19,7 @@ import (
 func TestPermalinkPlan(t *testing.T) {
 	db := testapp.Database(t)
 	got := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
-		_, err := aroundPosts(t.Context(), reader, 1, 1, []int64{99999, 10000}, HistoryPageSize)
+		_, err := aroundPosts(t.Context(), sqlite.Wrap(reader), 1, 1, []int64{99999, 10000}, HistoryPageSize)
 		return err
 	})
 	if !strings.Contains(got, "SEARCH m USING INTEGER PRIMARY KEY") ||
@@ -75,7 +76,7 @@ func TestPermalinkSnapshot(t *testing.T) {
 	probe := deleteMessageBefore(t, db, "FROM boosts b")
 	posts, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) ([]Post, error) {
 		probe.DB = reader
-		return h.page(ctx, probe)
+		return h.page(ctx, sqlite.Wrap(probe))
 	})
 	if err != nil || probe.reads != 2 || len(posts) != 1 || len(posts[0].Boosts) != 2 || posts[0].Boosts[0].Body.Text != "Hi" {
 		t.Fatalf("%d reads, posts %v: %v", probe.reads, posts, err)
@@ -115,7 +116,7 @@ type countedPage struct {
 	Total int64
 }
 
-func countAndRead(ctx context.Context, db sqlite.DB, h History) (countedPage, error) {
+func countAndRead(ctx context.Context, db record.DB, h History) (countedPage, error) {
 	room, err := RoomFor(ctx, db, h.Viewer, h.Room)
 	if err != nil {
 		return countedPage{}, err
@@ -135,12 +136,12 @@ func TestBotHistorySnapshot(t *testing.T) {
 	probe := deleteMessageBefore(t, db, "FROM messages m")
 	page, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (countedPage, error) {
 		probe.DB = reader
-		return countAndRead(ctx, probe, h)
+		return countAndRead(ctx, sqlite.Wrap(probe), h)
 	})
 	if err != nil || probe.reads != 2 || page.Total != 1 || len(page.Posts) != 1 || page.Posts[0].Body.Text != "hello" {
 		t.Fatalf("%d reads, page %v: %v", probe.reads, page, err)
 	}
-	if fresh, err := countAndRead(ctx, db, h); err != nil || fresh.Total != 0 || len(fresh.Posts) != 0 {
+	if fresh, err := countAndRead(ctx, sqlite.Wrap(db), h); err != nil || fresh.Total != 0 || len(fresh.Posts) != 0 {
 		t.Fatal("stale after commit", fresh, err)
 	}
 }
@@ -158,7 +159,8 @@ func TestHistoryPreviews(t *testing.T) {
 		t.Fatal(err)
 	}
 	reader, take := testdb.SQLiteQueries(t, db)
-	posts, err := (History{Viewer: 1, Room: 1}).page(ctx, reader)
+	snapshot := sqlite.Wrap(reader)
+	posts, err := (History{Viewer: 1, Room: 1}).page(ctx, snapshot)
 	if reads := take(); err != nil || len(posts) != 40 || reads != 2 {
 		t.Fatalf("%d posts, %d reads: %v", len(posts), reads, err)
 	}
@@ -176,12 +178,12 @@ func TestHistoryPreviews(t *testing.T) {
 		reports++
 	})
 
-	posts, err = (History{Viewer: 1, Room: 1}).page(ctx, reader)
+	posts, err = (History{Viewer: 1, Room: 1}).page(ctx, snapshot)
 	if reads := take(); err != nil || len(posts) != 40 || reads != 2 || reports != 1 ||
 		!posts[18].Body.OnlyEmoji || posts[19].Body.Text != "" || !posts[20].Body.OnlyEmoji {
 		t.Fatalf("mixed captions: %d posts, %d reads, %d reports: %v", len(posts), reads, reports, err)
 	}
-	keys, err := attachmentSigners(ctx, db)
+	keys, err := attachmentSigners(ctx, sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +200,7 @@ func TestHistoryPreviews(t *testing.T) {
 	}
 	// The same files embedded in rich text render by name, even when a
 	// preview already exists. Resolve all labels with one shared query.
-	bodies, err := messageBodies(ctx, reader, 1, inline, "")
+	bodies, err := messageBodies(ctx, snapshot, 1, inline, "")
 	if reads := take(); err != nil || len(bodies) != len(posts) || reads != 2 {
 		t.Fatalf("%d inline files, %d reads: %v", len(bodies), reads, err)
 	}
@@ -223,14 +225,15 @@ func TestHistoryBoundary(t *testing.T) {
  INSERT INTO messages(id,room_id,creator_id,body,client_message_id,created_at)
  SELECT i,1,1,'<p>First</p>','page-'||i,1 FROM n ORDER BY i DESC`)
 	reader, take := testdb.SQLiteQueries(t, db)
+	snapshot := sqlite.Wrap(reader)
 	check := func(first int64, more bool) {
 		t.Helper()
-		page, err := countAndRead(ctx, reader, h)
+		page, err := countAndRead(ctx, snapshot, h)
 		if reads := take(); err != nil || page.More != more || len(page.Posts) != 40 || reads != 2 {
 			t.Fatalf("bot page: %d posts, more=%v, reads=%d: %v", len(page.Posts), page.More, reads, err)
 		}
 
-		posts, err := h.page(ctx, reader)
+		posts, err := h.page(ctx, snapshot)
 		if reads := take(); err != nil || len(posts) != 40 || reads != 2 {
 			t.Fatalf("web page: %d posts, reads=%d: %v", len(posts), reads, err)
 		}
@@ -254,6 +257,7 @@ func TestHistoryBoundary(t *testing.T) {
 func TestHistoryAccess(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
 	viewer, err := accounts.CurrentViewer(ctx, db, token)
 	if err != nil {
 		t.Fatal(err)
@@ -266,21 +270,21 @@ func TestHistoryAccess(t *testing.T) {
 	if err := accounts.SetBan(ctx, db, 2, viewer.UserID, true); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := Member(ctx, db, viewer.UserID, 1); err != nil || ok {
+	if ok, err := Member(ctx, records, viewer.UserID, 1); err != nil || ok {
 		t.Error("banned viewer admitted", ok, err)
 	}
-	if id, err := NewestRoom(ctx, db, viewer.UserID); !errors.Is(err, sql.ErrNoRows) {
+	if id, err := NewestRoom(ctx, records, viewer.UserID); !errors.Is(err, sql.ErrNoRows) {
 		t.Error("room index exposed", id, err)
 	}
 	for _, preferred := range []int64{0, 1, 999} {
-		if id, err := LastRoom(ctx, db, viewer.UserID, preferred); !errors.Is(err, sql.ErrNoRows) {
+		if id, err := LastRoom(ctx, records, viewer.UserID, preferred); !errors.Is(err, sql.ErrNoRows) {
 			t.Error("welcome exposed", id, err)
 		}
 	}
-	if _, err := SharedRoom(ctx, db, viewer.UserID, 1); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := SharedRoom(ctx, records, viewer.UserID, 1); !errors.Is(err, sql.ErrNoRows) {
 		t.Error("shared room exposed", err)
 	}
-	if page, err := countAndRead(ctx, db, History{Viewer: viewer.UserID, Room: 1}); !errors.Is(err, sql.ErrNoRows) || page.Total != 0 {
+	if page, err := countAndRead(ctx, records, History{Viewer: viewer.UserID, Room: 1}); !errors.Is(err, sql.ErrNoRows) || page.Total != 0 {
 		t.Errorf("banned viewer received the private message count %d, %v", page.Total, err)
 	}
 	for _, h := range []History{{}, {Around: []int64{1}}, {Before: 2}, {After: 1}, {After: 2}} {
@@ -312,7 +316,7 @@ func TestRoomTimelineSnapshot(t *testing.T) {
 	probe := beforeSecondRead(publish)
 	page, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (Timeline, error) {
 		probe.DB = reader
-		return h.timeline(ctx, probe)
+		return h.timeline(ctx, sqlite.Wrap(probe))
 	})
 	if err != nil || page.Name != "Before" || len(page.Posts) != 0 || probe.reads != 2 {
 		t.Fatalf("room %q showed %d posts in %d reads: %v", page.Name, len(page.Posts), probe.reads, err)

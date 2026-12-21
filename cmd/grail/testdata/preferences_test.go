@@ -18,7 +18,7 @@ func mustPreference[T any](v T, err error) T {
 
 func TestOrderPreferences(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db := testapp.Records(t)
 	prefs := OrderPreferences
 	order := mustPreference(Orders.Create(ctx, db, Orders.Number.Set("gift")))
 	row := mustPreference(prefs.Create(ctx, db, prefs.OrderID.Set(order.ID)))

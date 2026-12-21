@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 // BotPost excludes client IDs, raw attachment tokens and private user fields.
@@ -29,7 +29,7 @@ type botPostRow struct {
 	ID, CreatedAt, CreatorID   int64
 }
 
-func (h History) botWindow(ctx context.Context, db sqlite.DB) ([]botPostRow, error) {
+func (h History) botWindow(ctx context.Context, db record.DB) ([]botPostRow, error) {
 	const size = HistoryPageSize + 1
 	switch {
 	case h.After != 0:
@@ -42,7 +42,7 @@ func (h History) botWindow(ctx context.Context, db sqlite.DB) ([]botPostRow, err
 }
 
 // BotPage reads posts in the same snapshot as RoomFor.
-func (h History) BotPage(ctx context.Context, db sqlite.DB) (BotPage, error) {
+func (h History) BotPage(ctx context.Context, db record.DB) (BotPage, error) {
 	rows, err := h.botWindow(ctx, db)
 	if err != nil {
 		return BotPage{}, err

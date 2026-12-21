@@ -2,7 +2,6 @@ package actioncable_test
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"testing"
@@ -11,15 +10,16 @@ import (
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestRemoteRetention(t *testing.T) {
 
 	testcases.RunEngines(t, postgresRetention, func(t *testing.T) {
 		log := sqliteLog(t)
-		db := log.DB.(*sql.DB)
+
 		exerciseRemoteRetention(t, log, func(n *int, topic *string) error {
-			return db.QueryRowContext(t.Context(), "SELECT count(*),min(topic) FROM grail_cable_topics").Scan(n, topic)
+			return record.ScanRow(t.Context(), log.DB, "SELECT count(*),min(topic) FROM grail_cable_topics", nil, n, topic)
 		})
 	})
 }

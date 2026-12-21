@@ -6,24 +6,25 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
-func activeMemberships(user int64) sqlite.Collection[Membership] {
+func activeMemberships(user int64) record.Collection[Membership] {
 	return Memberships.Join(activeUser()).Where(Memberships.UserID.Eq(user))
 }
 
-func accessibleRoom(user, id int64) sqlite.Collection[Room] {
+func accessibleRoom(user, id int64) record.Collection[Room] {
 	access := activeMemberships(user).Where(Memberships.RoomID.Eq(id))
 	return Rooms.Where(Rooms.ID.InQuery(Memberships.RoomID.SelectFrom(access)))
 }
 
 // RoomFor includes direct rooms. A ban keeps the membership but revokes access.
-func RoomFor(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
+func RoomFor(ctx context.Context, db record.DB, user, id int64) (Room, error) {
 	return loadRoom(ctx, db, accessibleRoom(user, id))
 }
 
-func loadRoom(ctx context.Context, db sqlite.DB, rooms sqlite.Collection[Room]) (Room, error) {
+func loadRoom(ctx context.Context, db record.DB, rooms record.Collection[Room]) (Room, error) {
 	room, err := rooms.Take(ctx, db)
 	if err != nil {
 		return Room{}, err
@@ -31,19 +32,19 @@ func loadRoom(ctx context.Context, db sqlite.DB, rooms sqlite.Collection[Room]) 
 	return *room, nil
 }
 
-func FirstRoom(ctx context.Context, db sqlite.DB, user int64) (int64, error) {
+func FirstRoom(ctx context.Context, db record.DB, user int64) (int64, error) {
 	rooms := activeMemberships(user).Order(Memberships.RoomID.Asc())
-	return sqlite.Pick(ctx, db, Memberships.RoomID.SelectFrom(rooms))
+	return record.Pick(ctx, db, Memberships.RoomID.SelectFrom(rooms))
 }
 
-func NewestRoom(ctx context.Context, db sqlite.DB, user int64) (int64, error) {
+func NewestRoom(ctx context.Context, db record.DB, user int64) (int64, error) {
 	rooms := activeMemberships(user).Order(Memberships.RoomID.Desc())
-	return sqlite.Pick(ctx, db, Memberships.RoomID.SelectFrom(rooms))
+	return record.Pick(ctx, db, Memberships.RoomID.SelectFrom(rooms))
 }
 
 // LastRoom falls back to the first accessible room if the cookie is stale.
-func LastRoom(ctx context.Context, db sqlite.DB, user, preferred int64) (int64, error) {
-	return sqlite.Pick(ctx, db, lastRoomQuery(user, preferred))
+func LastRoom(ctx context.Context, db record.DB, user, preferred int64) (int64, error) {
+	return record.Pick(ctx, db, lastRoomQuery(user, preferred))
 }
 
 // Probe the preferred membership separately so choosing it never requires
@@ -68,11 +69,11 @@ func (h Timeline) Direct() bool { return h.Type == Direct }
 // Release the reader before signing the stream and rendering the page.
 func (h History) Timeline(ctx context.Context, db *sql.DB) (Timeline, error) {
 	return sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (Timeline, error) {
-		return h.timeline(ctx, reader)
+		return h.timeline(ctx, sqlite.Wrap(reader))
 	})
 }
 
-func (h History) timeline(ctx context.Context, db sqlite.DB) (Timeline, error) {
+func (h History) timeline(ctx context.Context, db record.DB) (Timeline, error) {
 	row, err := roomHeader(ctx, db, h.Viewer, h.Room)
 	if err != nil {
 		return Timeline{}, err
@@ -86,7 +87,7 @@ func (h History) timeline(ctx context.Context, db sqlite.DB) (Timeline, error) {
 	return page, nil
 }
 
-func Member(ctx context.Context, db sqlite.DB, user, room int64) (bool, error) {
+func Member(ctx context.Context, db record.DB, user, room int64) (bool, error) {
 	return activeMemberships(user).Where(Memberships.RoomID.Eq(room)).Exists(ctx, db)
 }
 

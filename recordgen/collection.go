@@ -26,7 +26,7 @@ func (g *generator) collectionColumn(c schema.Column, tag, typ string) (string, 
 		return "arel.SQLiteStringField[" + tag + "]", fmt.Sprintf("arel.BindSQLiteText[%s](%q)", tag, c.Name)
 	case native.textColumn != "":
 		return "arel.StringField[" + tag + "]", fmt.Sprintf("arel.BindText[%s](%q)", tag, c.Name)
-	case native.date && g.backend.runtime() == "sqlite":
+	case native.date && g.backend.target() == SQLite:
 		return "arel.OrderedField[" + args + "]", fmt.Sprintf("arel.BindSQLiteDate[%s](%q)", tag, c.Name)
 	case native.sum != "":
 		if native.average == "pgtype.Numeric" {
@@ -42,17 +42,11 @@ func (g *generator) collectionColumn(c schema.Column, tag, typ string) (string, 
 }
 
 func (g *generator) collection(t schema.Table, model, name, fields, values string) error {
-	runtime := g.backend.runtime()
+	dialect := ""
+	if g.backend.target() == SQLite {
+		dialect = "Dialect:arel.SQLite,"
+	}
 	g.imports["github.com/mbriggs/grail/record"] = true
-	if runtime == "sqlite" {
-		g.imports["github.com/mbriggs/grail/record/sqlite"] = true
-	}
-	// Only functions need the full record projection. Share the key readers
-	// with the table so one function does not duplicate every column closure.
-	if len(t.Functions) != 0 {
-		g.batchSchema(t, model)
-		g.recordColumns(t, model)
-	}
 	policy := g.writePolicy(t)
 	var columns, dest []string
 	for _, c := range t.Columns {
@@ -60,7 +54,7 @@ func (g *generator) collection(t schema.Table, model, name, fields, values strin
 		dest = append(dest, "&r."+GoName(c.Name))
 	}
 	view := !writableTable(t)
-	fmt.Fprintf(&g.body, "var store%s=%s.NewTable(%s.Definition[%s]{Schema:%q, Name:%q,Columns:%#v,\n", model, runtime, runtime, model, t.Schema, t.Name, columns)
+	fmt.Fprintf(&g.body, "var store%s=record.NewTable(record.Definition[%s]{%sSchema:%q, Name:%q,Columns:%#v,\n", model, model, dialect, t.Schema, t.Name, columns)
 	fmt.Fprintf(&g.body, "Dest:func(r *%s)[]any{return []any{%s}},\n", model, strings.Join(dest, ","))
 	if tracks(t) {
 		fmt.Fprintf(&g.body, "Snapshot:snapshot%s,\n", model)
@@ -80,13 +74,9 @@ func (g *generator) collection(t schema.Table, model, name, fields, values strin
 			fmt.Fprintf(&g.body, "BinaryEquality:%#v,\n", send)
 		}
 	}
-	if len(t.Functions) != 0 {
-		fmt.Fprintf(&g.body, "BatchKeys:batches%[1]s.Keys,Cursors:batches%[1]s.Columns,IdentityColumns:batches%[1]s.IdentityColumns,\n", model)
-	} else {
-		g.collectionCursors(t, model)
-	}
+	g.collectionCursors(t, model)
 	fmt.Fprintln(&g.body, "})")
-	fmt.Fprintf(&g.body, "type table%s struct {\n%s.Collection[%s]\n%s}\nvar %s = table%s{Collection:store%s.Collection,\n%s}\n", model, runtime, model, fields, name, model, model, values)
+	fmt.Fprintf(&g.body, "type table%s struct {\nrecord.Collection[%s]\n%s}\nvar %s = table%s{Collection:store%s.Collection,\n%s}\n", model, model, fields, name, model, model, values)
 	if view {
 		return nil
 	}

@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Compare submission semantics across clocks and timestamp precisions.
@@ -67,7 +68,7 @@ func TestSubmissionTimes(t *testing.T) {
 	const retry Queue[int] = "retries"
 	at := time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return q.EnqueueBatch(ctx, tx, []Entry[int]{{Value: 1, Options: Options{At: at, Priority: 9, Concurrency: Concurrency{Key: "task"}}}})
+		return q.EnqueueBatch(ctx, pg.WrapTx(tx), []Entry[int]{{Value: 1, Options: Options{At: at, Priority: 9, Concurrency: Concurrency{Key: "task"}}}})
 	}))
 	priority := int32(-2)
 	cause := errors.New("resubmit")
@@ -110,7 +111,7 @@ func TestLeaseKeepsSubmissionTimes(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[int] = "leases"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	first, err := take(ctx, db, string(q), 0)
 	check(t, err)
 	before := first.execution(string(q))
@@ -130,7 +131,7 @@ func TestSubmissionTimesUpgrade(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[int] = "migration"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), []int{1, 2}) }))
 	_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET enqueued_at=NULL,scheduled_at=NULL")
 	check(t, err)
 	handle := func(ctx context.Context, _ pgx.Tx, _ int64, value int) error {
@@ -141,7 +142,7 @@ func TestSubmissionTimesUpgrade(t *testing.T) {
 		return nil
 	}
 	work := func() {
-		worked, err := q.WorkOneTx(ctx, db, handle)
+		worked, err := pollOne(ctx, db, q.HandleTx(handle))
 		check(t, err)
 		if !worked {
 			t.Fatal("no work")
@@ -150,7 +151,7 @@ func TestSubmissionTimesUpgrade(t *testing.T) {
 	work()
 	upgradeCycle(t, db, nil)
 	work()
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 3) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 3) }))
 	work()
 }
 
@@ -161,7 +162,7 @@ func TestSubmissionTimesDuringPoll(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[int] = "late"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	first, err := take(ctx, db, string(q), 0)
 	check(t, err)
 	_, err = db.Exec(ctx, `CREATE FUNCTION retry_and_poll(token text)
@@ -186,16 +187,16 @@ func TestPromotionKeepsSubmissionTimes(t *testing.T) {
 	const q Queue[int] = "reports"
 	opts := Options{At: time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC), Concurrency: Concurrency{Key: "account"}}
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, opts)
+		return q.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{1, 2}, opts)
 	}))
-	stats, err := q.Admin().Stats(ctx, db)
+	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if stats.Blocked != 1 {
 		t.Fatal(stats)
 	}
 	var submitted time.Time
 	for want := 1; want <= 2; want++ {
-		worked, err := q.WorkOneTx(ctx, db, func(ctx context.Context, _ pgx.Tx, _ int64, v int) error {
+		worked, err := pollOne(ctx, db, q.HandleTx(func(ctx context.Context, _ pgx.Tx, _ int64, v int) error {
 			e, ok := Current(ctx)
 			if !ok || v != want || e.EnqueuedAt.IsZero() || e.ScheduledAt != opts.At {
 				t.Fatal(v, e)
@@ -206,7 +207,7 @@ func TestPromotionKeepsSubmissionTimes(t *testing.T) {
 				t.Fatal("promotion changed enqueue time", e)
 			}
 			return nil
-		})
+		}))
 		check(t, err)
 		if !worked {
 			t.Fatal("missing job", want)
@@ -234,7 +235,7 @@ func TestRetryDelayPrecision(t *testing.T) {
 	const q Queue[int] = "rounding"
 	for _, progress := range [][]byte{nil, []byte("{}")} {
 		for _, wait := range []time.Duration{0, 1, 999, 1000, 1001, time.Second + 999, math.MaxInt64} {
-			check(t, q.Enqueue(ctx, tx, 1))
+			check(t, q.Enqueue(ctx, pg.WrapTx(tx), 1))
 			c, err := takeTx(ctx, tx, string(q), 1)
 			check(t, err)
 			sql, args := c.transition(resolution{action: reschedule, wait: wait, progress: progress, cause: errors.New("again")})
@@ -266,12 +267,12 @@ func TestSubmissionPrecision(t *testing.T) {
 			at := base.Add(delta).In(time.FixedZone("local", 3661))
 			key := Concurrency{Key: "shared", Duration: delta}
 			opts := Options{At: at, Concurrency: key}
-			check(t, Queue[int]("single").EnqueueWith(ctx, tx, 1, opts))
-			check(t, Queue[int]("common").EnqueueAllWith(ctx, tx, []int{1}, opts))
-			check(t, Queue[int]("mixed").EnqueueBatch(ctx, tx, []Entry[int]{{Value: 1, Options: opts}}))
-			_, err = StartBatch(ctx, tx, BatchOptions{OnFinish: BatchCallback{Queue: "callback", At: at, Concurrency: key}}, nil)
+			check(t, Queue[int]("single").EnqueueWith(ctx, pg.WrapTx(tx), 1, opts))
+			check(t, Queue[int]("common").EnqueueAllWith(ctx, pg.WrapTx(tx), []int{1}, opts))
+			check(t, Queue[int]("mixed").EnqueueBatch(ctx, pg.WrapTx(tx), []Entry[int]{{Value: 1, Options: opts}}))
+			_, err = StartBatch(ctx, pg.Wrap(tx), BatchOptions{OnFinish: BatchCallback{Queue: "callback", At: at, Concurrency: key}}, nil)
 			check(t, err)
-			_, err = StartBatch(ctx, tx, BatchOptions{OnFinish: BatchCallback{Queue: "hook", RequireProducer: true}}, nil)
+			_, err = StartBatch(ctx, pg.Wrap(tx), BatchOptions{OnFinish: BatchCallback{Queue: "hook", RequireProducer: true}}, nil)
 			check(t, err)
 			producer := Producer[BatchResult]{Queue: "hook", AroundEnqueue: func(ctx context.Context, _ pgx.Tx, e *Entry[BatchResult], next Next) error {
 				e.Options = opts

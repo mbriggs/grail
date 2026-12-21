@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -40,7 +41,7 @@ func (edit *BotEdit) prepare() error {
 	return nil
 }
 
-func activeBots() sqlite.Collection[User] {
+func activeBots() record.Collection[User] {
 	return Users.Where(Users.Role.Eq("bot"), Users.Status.Eq("active"))
 }
 
@@ -112,7 +113,7 @@ func DeactivateBot(ctx context.Context, db *sql.DB, actor, id int64) error {
 
 func (c BotCredential) Key() string { return fmt.Sprintf("%d-%s", c.UserID, c.Token) }
 
-func AuthenticateBot(ctx context.Context, db sqlite.DB, key string) (int64, error) {
+func AuthenticateBot(ctx context.Context, db record.DB, key string) (int64, error) {
 	raw, token, _ := strings.Cut(strings.TrimSpace(key), "-")
 	id, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil || id <= 0 || token == "" {
@@ -146,7 +147,7 @@ type BotRoom struct {
 // snapshot as the administrator check. A bot can have no shared rooms.
 func BotDirectory(ctx context.Context, db *sql.DB, actor int64) ([]BotListing, error) {
 	var bots []BotListing
-	err := botDirectory(ctx, db, actor, func(row botDirectoryRow) error {
+	err := botDirectory(ctx, sqlite.Wrap(db), actor, func(row botDirectoryRow) error {
 		bot := BotListing{ID: row.ID, Name: row.Name}
 		if len(bots) == 0 || bots[len(bots)-1].ID != bot.ID {
 			link := NewAvatarLink(row.Secret, row.Version)
@@ -175,7 +176,7 @@ type BotDetails struct {
 	Name, WebhookURL, AvatarPath string
 }
 
-func BotForEdit(ctx context.Context, db sqlite.DB, actor, id int64) (BotDetails, error) {
+func BotForEdit(ctx context.Context, db record.DB, actor, id int64) (BotDetails, error) {
 	row, err := botForEdit(ctx, db, actor, id)
 	edit := BotDetails{Name: row.Name, WebhookURL: row.WebhookURL}
 	link := NewAvatarLink(row.Secret, row.Version)

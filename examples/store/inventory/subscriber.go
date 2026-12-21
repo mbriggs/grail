@@ -5,7 +5,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/record"
@@ -18,7 +17,7 @@ func Subscribe(ctx context.Context, db record.DB, productID int64, email string)
 		errs.Add(Subscribers.Email, "Enter a valid email address.")
 		return errs.Err()
 	}
-	return record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+	return db.Transaction(ctx, func(tx record.Tx) error {
 		// Serialize subscription with the zero-to-positive transition.
 		p, err := Products.Where(Products.ID.Eq(productID)).ForShare().First(ctx, tx)
 		if err != nil {
@@ -39,6 +38,6 @@ func Subscribe(ctx context.Context, db record.DB, productID int64, email string)
 // commit while the delete waits for the subscription's row lock.
 func Unsubscribe(ctx context.Context, db record.DB, token string) (int64, error) {
 	var productID int64
-	err := db.QueryRow(ctx, "DELETE FROM subscribers WHERE token=$1 RETURNING product_id", token).Scan(&productID)
+	err := record.ScanRow(ctx, db, "DELETE FROM subscribers WHERE token=$1 RETURNING product_id", []any{token}, &productID)
 	return productID, err
 }

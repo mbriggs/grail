@@ -127,7 +127,7 @@ func (m RestockMailer) DeliverOne(ctx context.Context, db *pgxpool.Pool) (bool, 
 		{Discard: true, Match: func(err error) bool { return errors.Is(err, job.ErrRecordNotFound) }},
 		{Name: "provider", Report: true, Attempts: 2, Wait: job.Fixed(0, 0), Match: func(err error) bool { return errors.Is(err, ErrMailUnavailable) }},
 	}}
-	return runner.PerformOne(ctx, db, func(ctx context.Context, _ int64, event restock) error {
+	poll, pollErr := runner.Handle(func(ctx context.Context, _ int64, event restock) error {
 		if err := event.resolve(ctx, db); err != nil {
 			return err
 		}
@@ -140,7 +140,11 @@ func (m RestockMailer) DeliverOne(ctx context.Context, db *pgxpool.Pool) (bool, 
 			return err
 		}
 		return m.deliver(ctx, wire)
-	})
+	}).Poll(db)
+	if pollErr != nil {
+		return false, pollErr
+	}
+	return poll(ctx)
 }
 
 // Providers may echo the complete MIME message in a diagnostic. Only

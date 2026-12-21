@@ -10,19 +10,19 @@ examples/campfire/web/controllers/bots/messages_controller.go apiMessage ID Crea
 examples/sqlite/archive.go archivePartTag Number Tag Checksum
 examples/sqlite/direct.go photoEdit Key Filename Current Editor Product Version Remote
 examples/store/inventory/restock.go restock MessageID ProductID Subscriber Name
+internal/jobrun/status.go Failure ID JobID Attempts Priority FailedAt LastError EnqueuedAt ScheduledAt
+internal/jobrun/status.go SQLiteFailure FailureID EnqueuedAt ScheduledAt Priority Attempts FailedAt LastError
+internal/testcases/range.go rangeArgument Begin End ExcludeEnd
 internal/view/handler.go Handler Suffix Translate
-job/admin.go Failure ID JobID Attempts Priority FailedAt LastError EnqueuedAt ScheduledAt
+job/admin/status.go ProcessStatus ID Supervisor Name Kind Hostname PID Concurrency Active StartedAt HeartbeatAt ExpiresAt Expired Dispatcher
 job/arguments_postgres_test.go args Nested At
 job/batch.go BatchResult ID Description Metadata Total Completed Failed FinishedAt
 job/batch_postgres.go BatchCallback Queue Priority At Concurrency RequireProducer arguments
 job/batch_postgres.go BatchOptions Description Metadata OnSuccess OnFailure OnFinish
 job/batch_postgres.go callbackSpec Environment RequireProducer Queue Priority At Arguments KeyDigest Limit Micros Discard
-job/range.go rangeArgument Begin End ExcludeEnd
 job/sqlite/batch.go BatchCallback Queue Priority At Concurrency RequireProducer arguments
 job/sqlite/batch.go BatchOptions Description Metadata OnSuccess OnFailure OnFinish
 job/sqlite/batch.go callback RequireProducer Queue Priority Due Arguments Digest Capacity Duration Discard
-job/sqlite/failure.go Failure FailureID EnqueuedAt ScheduledAt Priority Attempts FailedAt LastError
-job/supervisor.go ProcessStatus ID Supervisor Name Kind Hostname PID Concurrency Active StartedAt HeartbeatAt ExpiresAt Expired Dispatcher
 mailer/message.go Attachment Name Type Data ContentID
 schema/metadata.go Check Name Expression Validated Columns
 schema/metadata.go Column Name SQLType DomainBase DeclaredTypeSchema DeclaredType Sequence TypeSchema Type TypeExtension Nullable Array EnumValues Default Identity Generated Expression Comment

@@ -13,7 +13,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestReferenceSerialization(t *testing.T) {
@@ -65,24 +65,24 @@ func TestReferenceSerialization(t *testing.T) {
 	}
 }
 
-func TestLoadMany(t *testing.T) {
+func TestResolveMany(t *testing.T) {
 	t.Parallel()
 	refs := []personRef{Ref[person](int64(2)), Ref[person](int64(1)), Ref[person](int64(2))}
 	people := map[int64]*person{1: {"Ada"}, 2: {"Max"}}
 	calls := 0
-	find := func(ctx context.Context, db record.DB, ids []int64) (map[int64]*person, error) {
+	find := func(ids []int64) (map[int64]*person, error) {
 		calls++
 		if !slices.Equal(ids, []int64{2, 1}) {
 			t.Fatal(ids)
 		}
 		return people, nil
 	}
-	check(t, LoadMany(t.Context(), nil, refs, find))
+	check(t, ResolveMany(refs, find))
 	if calls != 1 || refs[0].Record != refs[2].Record || refs[0].Record.Name != "Max" || refs[1].Record.Name != "Ada" {
 		t.Fatal(refs)
 	}
 	delete(people, 1)
-	if err := LoadMany(t.Context(), nil, refs, find); !errors.Is(err, ErrRecordNotFound) {
+	if err := ResolveMany(refs, find); !errors.Is(err, ErrRecordNotFound) {
 		t.Fatal(err)
 	}
 	for _, r := range refs {
@@ -91,7 +91,7 @@ func TestLoadMany(t *testing.T) {
 		}
 	}
 	refs[1] = personRef{}
-	if err := LoadMany(t.Context(), nil, refs, find); !errors.Is(err, ErrInvalidPayload) || calls != 2 {
+	if err := ResolveMany(refs, find); !errors.Is(err, ErrInvalidPayload) || calls != 2 {
 		t.Fatal(err, calls)
 	}
 }
@@ -106,7 +106,7 @@ func TestJobReferenceAttempts(t *testing.T) {
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
 		r := Ref[person](int64(1))
 		r.Record = &person{"secret"}
-		return q.EnqueueAll(ctx, tx, []personRef{r})
+		return q.EnqueueAll(ctx, pg.WrapTx(tx), []personRef{r})
 	}))
 	temporary := errors.New("database unavailable")
 	var sequence []string
@@ -117,11 +117,11 @@ func TestJobReferenceAttempts(t *testing.T) {
 			if execErr != nil {
 				return execErr
 			}
-			return r.Load(ctx, tx, func(ctx context.Context, db record.DB, id int64) (person, error) {
+			return r.Resolve(func(id int64) (person, error) {
 				if len(sequence) == 1 {
 					return person{}, temporary
 				}
-				rows, queryErr := db.Query(ctx, "SELECT name FROM people WHERE id=$1", id)
+				rows, queryErr := tx.Query(ctx, "SELECT name FROM people WHERE id=$1", id)
 				if queryErr != nil {
 					return person{}, queryErr
 				}
@@ -138,7 +138,7 @@ func TestJobReferenceAttempts(t *testing.T) {
 		sequence = append(sequence, "handle:"+r.Record.Name)
 		return nil
 	}
-	worked, err := runner.WorkOneTx(ctx, db, handle)
+	worked, err := pollOne(ctx, db, runner.HandleTx(handle))
 	if !worked || !errors.Is(err, ErrDeserialization) || !errors.Is(err, temporary) || errors.Is(err, ErrInvalidPayload) {
 		t.Fatal(worked, err)
 	}
@@ -154,7 +154,7 @@ func TestJobReferenceAttempts(t *testing.T) {
 	}
 	_, err = db.Exec(ctx, "UPDATE people SET name='fresh'")
 	check(t, err)
-	worked, err = runner.WorkOneTx(ctx, db, handle)
+	worked, err = pollOne(ctx, db, runner.HandleTx(handle))
 	if !worked || err != nil {
 		t.Fatal(worked, err)
 	}
@@ -162,7 +162,7 @@ func TestJobReferenceAttempts(t *testing.T) {
 	check(t, err)
 	var stopped Stop
 	runner.OnStop = func(_ context.Context, _ pgx.Tx, s Stop) error { stopped = s; return nil }
-	worked, err = runner.WorkOneTx(ctx, db, handle)
+	worked, err = pollOne(ctx, db, runner.HandleTx(handle))
 	if !worked || err != nil || !stopped.Discarded || !errors.Is(stopped.Cause, ErrDeserialization) || !errors.Is(stopped.Cause, pgx.ErrNoRows) {
 		t.Fatal(worked, err, stopped)
 	}
@@ -181,9 +181,9 @@ func TestReferenceCopyErrors(t *testing.T) {
 	ctx := t.Context()
 	const q Queue[personRef] = "people"
 	for _, submit := range []func(pgx.Tx) error{
-		func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []personRef{Ref[person](int64(1)), {}}) },
+		func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), []personRef{Ref[person](int64(1)), {}}) },
 		func(tx pgx.Tx) error {
-			return q.EnqueueBatch(ctx, tx, []Entry[personRef]{{Value: Ref[person](int64(1))}, {}})
+			return q.EnqueueBatch(ctx, pg.WrapTx(tx), []Entry[personRef]{{Value: Ref[person](int64(1))}, {}})
 		},
 	} {
 		err := pgx.BeginFunc(ctx, db, submit)
@@ -194,7 +194,7 @@ func TestReferenceCopyErrors(t *testing.T) {
 		}
 	}
 	err := pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return Queue[badArgument]("bad").EnqueueAll(ctx, tx, []badArgument{{}})
+		return Queue[badArgument]("bad").EnqueueAll(ctx, pg.WrapTx(tx), []badArgument{{}})
 	})
 	if !errors.Is(err, ErrSerialization) {
 		t.Fatal(err)
@@ -214,14 +214,14 @@ func TestReferenceExternalBatch(t *testing.T) {
 	_, err := db.Exec(ctx, "CREATE TABLE people(id bigint PRIMARY KEY,name text);INSERT INTO people VALUES(1,'Ada'),(2,'Max')")
 	check(t, err)
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return queue.Enqueue(ctx, tx, []personRef{Ref[person](int64(2)), Ref[person](int64(1)), Ref[person](int64(2))})
+		return queue.Enqueue(ctx, pg.WrapTx(tx), []personRef{Ref[person](int64(2)), Ref[person](int64(1)), Ref[person](int64(2))})
 	}))
 	var calls int
 	r := Runner[[]personRef]{Queue: queue, Resolve: func(ctx context.Context, tx pgx.Tx, refs *[]personRef) error {
 		if tx != nil {
 			t.Fatal("external lookup inside transaction")
 		}
-		return LoadMany(ctx, db, *refs, func(ctx context.Context, db record.DB, keys []int64) (map[int64]*person, error) {
+		return ResolveMany(*refs, func(keys []int64) (map[int64]*person, error) {
 			calls++
 			rows, queryErr := db.Query(ctx, "SELECT id,name FROM people WHERE id=ANY($1)", keys)
 			if queryErr != nil {
@@ -259,18 +259,18 @@ func TestJobJSONBNUL(t *testing.T) {
 	ctx := t.Context()
 	const queue Queue[string] = "names"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		if err := queue.Enqueue(ctx, tx, "a\x00b"); !errors.Is(err, ErrSerialization) {
+		if err := queue.Enqueue(ctx, pg.WrapTx(tx), "a\x00b"); !errors.Is(err, ErrSerialization) {
 			t.Errorf("NUL argument: %v", err)
 		}
 		// Refusing the argument must leave the caller's transaction usable.
-		return queue.Enqueue(ctx, tx, "a\\u0000b")
+		return queue.Enqueue(ctx, pg.WrapTx(tx), "a\\u0000b")
 	}))
-	worked, err := queue.WorkOneTx(ctx, db, func(_ context.Context, _ pgx.Tx, _ int64, name string) error {
+	worked, err := pollOne(ctx, db, queue.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, name string) error {
 		if name != "a\\u0000b" {
 			t.Errorf("literal escape changed to %q", name)
 		}
 		return nil
-	})
+	}))
 	if !worked || err != nil {
 		t.Fatal(worked, err)
 	}
@@ -281,16 +281,16 @@ func TestCursorJSONBNUL(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const queue Queue[int] = "pages"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return queue.Enqueue(ctx, tx, 1) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return queue.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	runner := Runner[int]{Queue: queue, Resume: &ResumePolicy[int]{}}
-	worked, err := runner.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, _ int) error {
+	worked, err := pollOne(ctx, db, runner.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, _ int) error {
 		return RunCursor(ctx, Step{Name: "copy"}, "", func(c *Cursor[string]) error {
-			if err := queue.Enqueue(ctx, tx, 2); err != nil {
+			if err := queue.Enqueue(ctx, pg.WrapTx(tx), 2); err != nil {
 				return err
 			}
 			return c.Pause("bad\x00key")
 		})
-	})
+	}))
 	if !worked || !errors.Is(err, ErrSerialization) {
 		t.Errorf("worked %t, cursor error %v", worked, err)
 	}

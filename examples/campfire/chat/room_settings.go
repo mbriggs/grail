@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -17,16 +18,16 @@ type RoomSettings struct {
 
 func RoomForEdit(ctx context.Context, db *sql.DB, user, id int64, kind string) (RoomSettings, error) {
 	if id == 0 {
-		people, err := roomPeople(ctx, db, user, id, kind)
+		people, err := roomPeople(ctx, sqlite.Wrap(db), user, id, kind)
 		return RoomSettings{People: people}, err
 	}
 	return sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (RoomSettings, error) {
-		return roomSettings(ctx, reader, user, id, kind)
+		return roomSettings(ctx, sqlite.Wrap(reader), user, id, kind)
 	})
 }
 
 // Read the participant list in the same snapshot as the viewer's membership.
-func roomSettings(ctx context.Context, db sqlite.DB, user, id int64, kind string) (RoomSettings, error) {
+func roomSettings(ctx context.Context, db record.DB, user, id int64, kind string) (RoomSettings, error) {
 	room, err := editAccess(ctx, db, user, id, kind)
 	if err != nil {
 		return RoomSettings{}, err
@@ -37,7 +38,7 @@ func roomSettings(ctx context.Context, db sqlite.DB, user, id int64, kind string
 
 // Writes repeat this check under the writer lock. Only the directs
 // controller lets every participant administer the conversation.
-func editAccess(ctx context.Context, db sqlite.DB, user, id int64, namespace string) (RoomSettings, error) {
+func editAccess(ctx context.Context, db record.DB, user, id int64, namespace string) (RoomSettings, error) {
 	row, err := roomHeader(ctx, db, user, id)
 	if err != nil {
 		return RoomSettings{}, err
@@ -81,7 +82,7 @@ type participant struct {
 
 // roomPeople lists current members first. Only a new closed room fixes
 // the creator's selection. Existing members can remove themselves.
-func roomPeople(ctx context.Context, db sqlite.DB, viewer, room int64, kind string) ([]RoomPerson, error) {
+func roomPeople(ctx context.Context, db record.DB, viewer, room int64, kind string) ([]RoomPerson, error) {
 	key, err := accounts.SigningSecret(ctx, db)
 	if err != nil {
 		return nil, err

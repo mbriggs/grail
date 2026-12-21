@@ -163,7 +163,7 @@ func expandPath(pattern string, values []string) (string, error) {
 	return strings.Join(parts, "/"), nil
 }
 
-// RouteGroup participates in OrderedRoutes. Use Routes directly or
+// RouteGroup participates in Routes.Handler. Use Routes directly or
 // create a constrained group with Routes.PrefixedMember.
 type RouteGroup interface {
 	muxFor(*http.Request) *http.ServeMux
@@ -178,7 +178,7 @@ type prefixedMember struct {
 
 // PrefixedMember returns a separate group for a member action whose
 // final segment has a literal prefix, such as "@{message}". Include
-// the group in OrderedRoutes. PathValue contains only the suffix.
+// the group in Routes.Handler. PathValue contains only the suffix.
 func (r Routes) PrefixedMember(method, segment string, h http.HandlerFunc) RouteGroup {
 	prefix, tail, ok := strings.Cut(segment, "{")
 	if !ok || prefix == "" || strings.Contains(prefix, "/") || h == nil {
@@ -206,25 +206,27 @@ func (r prefixedMember) muxFor(req *http.Request) *http.ServeMux {
 	return r.mux
 }
 
-// OrderedRoutes tries groups in order for crossing patterns that
-// cannot share a mux. The first matching group owns the response, even if
-// its handler returns 404. Within a group normal ServeMux precedence applies.
-func OrderedRoutes(first, second RouteGroup, rest ...RouteGroup) http.Handler {
-	return orderedRoutes(append([]RouteGroup{first, second}, rest...), nil)
+// Handler tries groups in order for crossing patterns that cannot share
+// a mux. Each group keeps normal ServeMux precedence, even for a 404.
+func (r Routes) Handler(rest ...RouteGroup) http.Handler {
+	return orderedRoutes(append([]RouteGroup{r}, rest...), nil)
 }
 
-// BrowserRoutes applies protect to the browser groups in order. A matching
-// API endpoint runs outside protect only when no browser route matches the
-// original method and path. The API must authenticate requests independently.
-// Method overrides inside protect can only reach browser actions.
-func BrowserRoutes(protect func(http.Handler) http.Handler, api Routes, first RouteGroup, rest ...RouteGroup) http.Handler {
+// Routes protects the ordered browser groups with the app stack. The API
+// must authenticate independently. It receives only requests matching an
+// API pattern and no browser pattern before method overrides. Host and
+// proxy checks, request IDs and error reporting apply to both paths.
+func (a App) Routes(api Routes, first RouteGroup, rest ...RouteGroup) (http.Handler, error) {
 	groups := append([]RouteGroup{first}, rest...)
-	browser := protect(orderedRoutes(groups, api.mux))
+	return a.handler(orderedRoutes(groups, api.mux), api.mux, groups)
+}
+
+func routeAPI(api *http.ServeMux, groups []RouteGroup, browser http.Handler) http.Handler {
+	endpoint := ReportErrors(api)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, pattern := api.mux.Handler(r)
-		if pattern != "" {
+		if _, pattern := api.Handler(r); pattern != "" {
 			if mux, _ := matchRoute(groups, r, nil); mux == nil {
-				api.mux.ServeHTTP(w, r)
+				endpoint.ServeHTTP(w, r)
 				return
 			}
 		}

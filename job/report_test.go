@@ -15,6 +15,8 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -160,7 +162,7 @@ func TestSupervisorRegistrationReports(t *testing.T) {
 	if err == nil || len(got) != 1 || got[0].Fields["operation"] != "startup" || !errors.Is(err, got[0].Err) {
 		t.Fatal(err, got)
 	}
-	rows, err := Processes(ctx, db)
+	rows, err := jobadmin.Processes(ctx, pg.Wrap(db))
 	check(t, err)
 	if len(rows) != 0 {
 		t.Fatal(rows)

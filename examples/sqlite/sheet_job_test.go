@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -23,11 +24,11 @@ type sheetLookup struct {
 	failure error
 }
 
-func (s *sheetLookup) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+func (s *sheetLookup) Query(ctx context.Context, query string, args ...any) (record.Rows, error) {
 	if s.failure != nil {
 		return nil, s.failure
 	}
-	return s.countedDB.QueryContext(ctx, query, args...)
+	return s.countedDB.Query(ctx, query, args...)
 }
 
 func TestSheetPrinter(t *testing.T) {
@@ -96,14 +97,14 @@ func sheetTrace(t *testing.T) string {
 			t.Fatal(err)
 		}
 	}
-	must(Sheets.Submit(ctx, db, order))
+	must(Sheets.Submit(ctx, sqlite.Wrap(db), order))
 	for i, want := range []error{offline, busy, nil, nil} {
 		if i == 2 {
 			_, err := (Stock{}).Adjust(ctx, db, 1, 2)
 			must(err)
 		}
 		if i == 3 {
-			must(Sheets.Submit(ctx, db, order))
+			must(Sheets.Submit(ctx, sqlite.Wrap(db), order))
 			_, err := db.ExecContext(ctx, "DELETE FROM placements WHERE product_id=1; DELETE FROM products WHERE id=1")
 			must(err)
 		}
@@ -152,7 +153,7 @@ func TestResolveReference(t *testing.T) {
 		if len(calls) == 1 {
 			return temp
 		}
-		return sqlitejob.Load(ctx, tx, v, inventory.Products.Find)
+		return v.Resolve(func(id int64) (inventory.Product, error) { return inventory.Products.Find(ctx, tx, id) })
 	}, AroundPerform: func(ctx context.Context, tx *sqlite.Tx, v *ref, next job.Next) error {
 		calls = append(calls, fmt.Sprint("before ", v.Record.InventoryCount))
 		return next(ctx)
@@ -174,7 +175,7 @@ func TestResolveReference(t *testing.T) {
 	}
 	value := job.Ref[inventory.Product](int64(1))
 	value.Record = &inventory.Product{InventoryCount: 999}
-	if err := q.Submit(ctx, db, value); err != nil {
+	if err := q.Submit(ctx, sqlite.Wrap(db), value); err != nil {
 		t.Fatal(err)
 	}
 	if ok, err := poll(ctx); !ok || !errors.Is(err, temp) || !errors.Is(err, job.ErrDeserialization) {
@@ -186,7 +187,7 @@ func TestResolveReference(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "UPDATE grail_jobs_pending SET available_at=0"); err != nil {
 		t.Fatal(err)
 	}
-	if err := q.Submit(ctx, db, job.Ref[inventory.Product](int64(404))); err != nil {
+	if err := q.Submit(ctx, sqlite.Wrap(db), job.Ref[inventory.Product](int64(404))); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []bool{true, true, false} {

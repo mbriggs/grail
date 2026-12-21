@@ -28,6 +28,7 @@ import (
 	"net/http/httptest"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"example.com/shop/domain"
 	"github.com/mbriggs/grail/cache"
@@ -63,7 +64,8 @@ func TestProductCard(t *testing.T) {
 			t.Fatal(err)
 		}
 		version := []byte(digest + "/" + key)
-		response := web.Private(r, web.HTML, version, func(out io.Writer) error {
+		controller := web.Controller{Request: r}
+		response := controller.Revalidate(web.HTML, version, time.Time{}, func(out io.Writer) error {
 			body, err := card.Cached(snapshot, store, key, item)
 			if err != nil {
 				return err
@@ -121,7 +123,7 @@ Try changing `version` to `[]byte(key)` and removing the now unused digest looku
 
 Check access before looking up a card or comparing ETags. Imagine a seller signs out and another person opens the same URL in that browser. A matching tag tells you which bytes the browser has. It says nothing about who may see them.
 
-`web.Private` sends `Cache-Control: private, no-cache`. The browser can keep a copy and must check with the server before using it again. Shared caches cannot keep that response. For a [private portrait](/guides/portrait), the shop goes further and uses `no-store` to tell browsers to discard the response.
+`Controller.Revalidate` sends `Cache-Control: private, no-cache`. The browser can keep a copy and must check with the server before using it again. Shared caches cannot keep that response. For a [private portrait](/guides/portrait), the shop goes further and uses `no-store` to tell browsers to discard the response.
 
 The fragment store has its own rules. Keep account controls and form tokens outside shared markup. Only trusted renderers should write to a store of `template.HTML`. Include locale and currency in the key if they change the output.
 

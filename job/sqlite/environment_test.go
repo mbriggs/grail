@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 )
@@ -54,9 +55,9 @@ func TestEnvironmentAttempts(t *testing.T) {
 	db, other := openQueue(t)
 	const q Queue[int] = "reports"
 	const child Queue[int] = "children"
-	mustOK(t, q.Submit(scoped(t, eastern), db, 1))
-	mustOK(t, q.Submit(scoped(t, tokyo), db, 2))
-	mustOK(t, q.Submit(t.Context(), db, 3))
+	mustOK(t, q.Submit(scoped(t, eastern), sqlite.Wrap(db), 1))
+	mustOK(t, q.Submit(scoped(t, tokyo), sqlite.Wrap(db), 2))
+	mustOK(t, q.Submit(t.Context(), sqlite.Wrap(db), 3))
 	parent := job.Environment{Locale: "it", TimeZone: "Europe/Rome", RequestID: "worker"}
 	worker := report.WithFields(scoped(t, parent), report.Fields{"request_id": "worker"})
 	var ids []string
@@ -103,11 +104,11 @@ func TestEnvironmentBatchAndSchedule(t *testing.T) {
 	const q Queue[int] = "reports"
 	const done Queue[job.BatchResult] = "done"
 	batch := BatchOptions{OnFinish: BatchCallback{Queue: done}}
-	_, err := StartBatch(scoped(t, eastern), db, batch, func(tx *sqlite.Tx, id job.BatchID) error {
-		return q.EnqueueWith(t.Context(), tx, 1, Options{Batch: id})
+	_, err := StartBatch(scoped(t, eastern), sqlite.Wrap(db), batch, func(tx record.Tx, id job.BatchID) error {
+		return q.EnqueueWith(t.Context(), tx, 1, job.Options{Batch: id})
 	})
 	mustOK(t, err)
-	s := Scheduler{TimeZone: "Europe/Rome", Static: []Task{scheduleTask(t, "daily", "@daily", 2, Options{})}}
+	s := Scheduler{TimeZone: "Europe/Rome", Static: []Task{scheduleTask(t, "daily", "@daily", 2, job.Options{})}}
 	mustOK(t, s.Sync(scoped(t, eastern), db))
 	setDue(t, db, time.UnixMilli(0))
 	if n, tickErr := s.Tick(scoped(t, tokyo), db); tickErr != nil || n != 1 {
@@ -126,7 +127,7 @@ func TestEnvironmentBatchAndSchedule(t *testing.T) {
 			t.Fatal(worked, pollErr)
 		}
 	}
-	if n, sweepBatchesErr := SweepBatches(worker, other, 1); sweepBatchesErr != nil || n != 1 {
+	if n, sweepBatchesErr := (Dispatcher{BatchSize: 1}).SweepBatches(worker, other); sweepBatchesErr != nil || n != 1 {
 		t.Fatal(n, sweepBatchesErr)
 	}
 	worked, err := done.Handle(func(ctx context.Context, _ int64, _ job.BatchResult) error {
@@ -142,7 +143,7 @@ func TestInvalidEnvironment(t *testing.T) {
 	db, _ := openQueue(t)
 	const q Queue[int] = "reports"
 	ctx := scoped(t, eastern)
-	mustOK(t, q.Submit(ctx, db, 1))
+	mustOK(t, q.Submit(ctx, sqlite.Wrap(db), 1))
 	_, err := db.ExecContext(ctx, `UPDATE grail_jobs_pending SET environment=CAST('{"timezone":"missing/zone","request_id":"wrong"}' AS BLOB)`)
 	mustOK(t, err)
 	stopped := false
@@ -188,8 +189,8 @@ func TestEnvironmentUpgrade(t *testing.T) {
 		}
 	}
 	drain()
-	_, err = StartBatch(scoped(t, eastern), db, BatchOptions{OnFinish: BatchCallback{Queue: done}}, func(tx *sqlite.Tx, id job.BatchID) error {
-		return q.EnqueueWith(ctx, tx, 1, Options{Batch: id})
+	_, err = StartBatch(scoped(t, eastern), sqlite.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: done}}, func(tx record.Tx, id job.BatchID) error {
+		return q.EnqueueWith(ctx, tx, 1, job.Options{Batch: id})
 	})
 	mustOK(t, err)
 	drain()
@@ -200,7 +201,7 @@ func TestEnvironmentUpgrade(t *testing.T) {
 		}
 	}
 	protected()
-	if n, err := SweepBatches(ctx, db, 1); n != 1 || err != nil {
+	if n, err := (Dispatcher{BatchSize: 1}).SweepBatches(ctx, db); n != 1 || err != nil {
 		t.Fatal(n, err)
 	}
 	protected()
@@ -263,7 +264,7 @@ func environmentTrace(t *testing.T) string {
 	db, _ := openQueue(t)
 	const q Queue[string] = "probe"
 	for _, env := range []job.Environment{eastern, tokyo} {
-		mustOK(t, q.Submit(scoped(t, env), db, "parent"))
+		mustOK(t, q.Submit(scoped(t, env), sqlite.Wrap(db), "parent"))
 	}
 	var trace strings.Builder
 	record := func(ctx context.Context, stage string) {
@@ -280,7 +281,7 @@ func environmentTrace(t *testing.T) string {
 		if stage == "child" {
 			return offline
 		}
-		return q.Submit(ctx, db, "child")
+		return q.Submit(ctx, sqlite.Wrap(db), "child")
 	}).mustPoll(t, db)
 	for i := range 4 {
 		ok, err := poll(t.Context())

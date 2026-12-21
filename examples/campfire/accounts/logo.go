@@ -8,6 +8,7 @@ import (
 	"net/url"
 
 	"github.com/mbriggs/grail/examples/campfire/internal/paths"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 )
@@ -27,7 +28,7 @@ func LogoImage(ctx context.Context, db *sql.DB, small bool) ([]byte, error) {
 	if small {
 		column = Logos.Small
 	}
-	return sqlite.Pick(ctx, db, column.SelectFrom(Logos))
+	return record.Pick(ctx, sqlite.Wrap(db), column.SelectFrom(Logos))
 }
 
 const ErrLogo validationMessage = "Logo is too large or can't be read"
@@ -48,7 +49,7 @@ func SetLogo(ctx context.Context, db *sql.DB, actor int64, data []byte) error {
 	digest := sha256.New()
 	digest.Write(large)
 	digest.Write(small)
-	return accountChange(upsertLogo(ctx, db, hex.EncodeToString(digest.Sum(nil)), large, small, actor))
+	return accountChange(upsertLogo(ctx, sqlite.Wrap(db), hex.EncodeToString(digest.Sum(nil)), large, small, actor))
 }
 
 func RemoveLogo(ctx context.Context, db *sql.DB, actor int64) error {

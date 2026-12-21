@@ -10,9 +10,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestWorkerContinuesAfterRecordedFailures(t *testing.T) {
@@ -25,7 +26,7 @@ func TestWorkerContinuesAfterRecordedFailures(t *testing.T) {
 		{Name: "later", Match: func(err error) bool { return errors.Is(err, retry) }, Wait: job.Fixed(time.Hour, 0)},
 	}}
 	if err := pgx.BeginFunc(t.Context(), db, func(tx pgx.Tx) error {
-		return q.EnqueueAll(t.Context(), tx, []int{1, 2, 3})
+		return q.EnqueueAll(t.Context(), pg.WrapTx(tx), []int{1, 2, 3})
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -55,8 +56,8 @@ func TestWorkerContinuesAfterRecordedFailures(t *testing.T) {
 	if !slices.Equal(calls, []int{1, 2, 3}) || len(failures) != 2 || !errors.Is(failures[0], retry) || !errors.Is(failures[1], park) {
 		t.Fatal(calls, failures)
 	}
-	stats, err := q.Admin().Stats(t.Context(), db)
-	if err != nil || stats != (job.Stats{Failed: 1, Scheduled: 1}) {
+	stats, err := q.Stats(t.Context(), pg.Wrap(db))
+	if err != nil || stats != (jobadmin.Stats{Failed: 1, Scheduled: 1}) {
 		t.Fatal(stats, err)
 	}
 }

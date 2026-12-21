@@ -2,8 +2,10 @@ package controllers
 
 import (
  "io/fs"
+ "github.com/mbriggs/grail/record"
+ <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%end%>
 
- <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record"<%end%>
+ <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record/pg"<%end%>
  "github.com/mbriggs/grail/web"
 )
 
@@ -22,3 +24,5 @@ type ApplicationController struct {
 func (c *ApplicationController) LoadViews(entries ...web.ViewBinding) {
  c.Views = web.MustLoadApplicationViews(c.Files, entries...)
 }
+
+func (c ApplicationController) Records() record.DB {return <%if .SQLite%>sqlite<%else%>pg<%end%>.Wrap(c.DB)}

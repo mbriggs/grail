@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -26,29 +27,30 @@ func productReports(t *testing.T, run func(*testing.T, func(time.Time) int64, fu
 				db, err := shop.Open(ctx, filepath.Join(t.TempDir(), "reports.db"))
 				check(t, err)
 				defer testcases.Close(t, db)
+				records := sqlite.Wrap(db)
 				p := local.Products
 				insert = func(at time.Time) int64 {
-					row, err := p.Create(ctx, db, p.Name.Set("Tea"), p.InventoryCount.Set(1), p.CreatedAt.Set(at))
+					row, err := p.Create(ctx, records, p.Name.Set("Tea"), p.InventoryCount.Set(1), p.CreatedAt.Set(at))
 					check(t, err)
 					return row.ID
 				}
 				query = func(start, end time.Time) []int64 {
 					q := p.Where(p.CreatedAt.Gte(start), p.CreatedAt.Lt(end)).Order(p.ID.Asc())
-					ids, err := sqlite.Pluck(ctx, db, p.ID.SelectFrom(q))
+					ids, err := record.Pluck(ctx, records, p.ID.SelectFrom(q))
 					check(t, err)
 					return ids
 				}
 			} else {
-				db := storeDB(t)
+				records := pg.Wrap(storeDB(t))
 				p := inventory.Products
 				insert = func(at time.Time) int64 {
-					row, err := p.Create(ctx, db, p.Name.Set("Tea"), p.CreatedAt.Set(at))
+					row, err := p.Create(ctx, records, p.Name.Set("Tea"), p.CreatedAt.Set(at))
 					check(t, err)
 					return row.ID
 				}
 				query = func(start, end time.Time) []int64 {
 					q := p.Where(p.CreatedAt.Gte(start), p.CreatedAt.Lt(end)).Order(p.ID.Asc())
-					ids, err := record.Pluck(ctx, db, p.ID.SelectFrom(q))
+					ids, err := record.Pluck(ctx, records, p.ID.SelectFrom(q))
 					check(t, err)
 					return ids
 				}

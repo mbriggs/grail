@@ -29,7 +29,7 @@ func (o Originals) Reserve(ctx context.Context, digest [32]byte) (Upload, error)
 		return Upload{}, errInvalidPhoto
 	}
 	f := inventory.OriginalUploads
-	row, err := f.Create(ctx, o.DB, f.BlobKey.Set(photoPrefix+rand.Text()))
+	row, err := f.Create(ctx, sqlite.Wrap(o.DB), f.BlobKey.Set(photoPrefix+rand.Text()))
 	if err != nil {
 		return Upload{}, err
 	}
@@ -98,7 +98,8 @@ func (o Originals) Sweep(ctx context.Context, before time.Time) error {
 		return errInvalidPhoto
 	}
 	f := inventory.OriginalUploads
-	if _, err := f.Where(f.ReservedAt.Lt(before.Unix())).DeleteAll(ctx, o.DB); err != nil {
+	db := sqlite.Wrap(o.DB)
+	if _, err := f.Where(f.ReservedAt.Lt(before.Unix())).DeleteAll(ctx, db); err != nil {
 		return err
 	}
 	m := o.objects()
@@ -110,7 +111,7 @@ func (o Originals) Sweep(ctx context.Context, before time.Time) error {
 		// One snapshot sees either the reservation or its committed attachment.
 		// Once both are gone, the random key can never be attached again.
 		//grail:ignore query-in-loop Check the current reservation just before deleting each remote object.
-		keep, checkErr := inventory.OriginalInUse(ctx, o.DB, key)
+		keep, checkErr := inventory.OriginalInUse(ctx, db, key)
 		if checkErr != nil {
 			return checkErr
 		}

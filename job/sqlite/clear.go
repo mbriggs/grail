@@ -8,54 +8,23 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/errtree"
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
 const ready = " FROM grail_jobs_pending WHERE queue=?1 AND admission='ready' AND token IS NULL AND failed_at IS NULL AND available_at<="
 
-// ClearReady permanently deletes due, unclaimed work in one statement.
-// Failed jobs and all leases, including expired ones, survive.
-func (q Queue[T]) ClearReady(ctx context.Context, db sqlite.Execer) (n int64, err error) {
-	if q == "" {
-		return 0, errors.New("sqlitejob: expected a queue")
-	}
-	work := func(db sqlite.Execer) (int64, error) {
-		result, execErr := db.ExecContext(ctx, "DELETE"+ready+engine.NowSQL, string(q))
-		if execErr != nil {
-			return 0, execErr
-		}
-		return result.RowsAffected()
-	}
-	if observer(ctx) == nil {
-		return work(db)
-	}
-	defer clearSummary(ctx, db, string(q), time.Now(), &n, &err)
-	run := func(tx *sqlite.Tx) (int64, error) {
-		return observedClear(ctx, tx, func() (int64, error) { return work(tx) })
-	}
-	switch tx := db.(type) {
-	case *sql.DB:
-		return sqlite.Transaction(ctx, tx, run)
-	case *sqlite.Tx:
-		return sqlite.Transaction(ctx, tx, run)
-	default:
-		return work(db)
-	}
-}
-
 // Keep the statement and its capture in the same transaction or savepoint.
 // A managed caller may still roll back the outer stock edit.
 func observedClear(ctx context.Context, tx *sqlite.Tx, work func() (int64, error)) (int64, error) {
-	if err := engine.WatchPromotions(ctx, tx); err != nil {
+	if err := watchPromotions(ctx, tx); err != nil {
 		return 0, err
 	}
 	n, err := work()
 	if err != nil {
 		return 0, err
 	}
-	promotions, err := engine.ReadPromotions(ctx, tx)
+	promotions, err := readPromotions(ctx, tx)
 	if err != nil {
 		return 0, err
 	}
@@ -87,7 +56,7 @@ func (q Queue[T]) ClearReadyInBatches(ctx context.Context, db *sql.DB, size int)
 	// to one SQLite writer turn. Later clears can safely overlap this one.
 	const begin = `INSERT INTO grail_jobs_clears(singleton,generation) VALUES(1,1)
  ON CONFLICT(singleton) DO UPDATE SET generation=generation+1
- RETURNING generation,(SELECT coalesce(max(id),0) FROM grail_jobs_pending),` + engine.NowSQL
+ RETURNING generation,(SELECT coalesce(max(id),0) FROM grail_jobs_pending),` + nowSQL
 	var generation, last, cutoff int64
 	if err := db.QueryRowContext(ctx, begin).Scan(&generation, &last, &cutoff); err != nil {
 		return 0, err

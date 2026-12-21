@@ -40,7 +40,7 @@ func (table ops%[1]s) Changes(row %[1]s) record.Diff[%[1]s] {
 	fmt.Fprintf(&g.body, `return table.Diff(before,&row)
 }
 
-func (table ops%[1]s) Save(ctx context.Context, db %[2]s.DB, row %[1]s) (%[1]s,error) {
+func (table ops%[1]s) Save(ctx context.Context, db record.DB, row %[1]s) (%[1]s,error) {
  keys,fields,err:=table.writePlan(row,true)
  if err!=nil{return %[1]s{},err}
  if keys==nil{return table.Create(ctx,db,fields...)}
@@ -53,7 +53,7 @@ func (ops%[1]s) writePlan(row %[1]s, collect bool)([]any,record.Row[%[1]s],error
  insert:=before==&draft%[1]s
  var fields record.Row[%[1]s]
  if collect {
-`, model, g.backend.runtime())
+`, model)
 
 	g.writeChanges(t, policy)
 	fmt.Fprintln(&g.body, "}; if insert{return nil,fields,nil}")
@@ -87,7 +87,7 @@ func (g *generator) writeChanges(t schema.Table, policy writePolicy) {
 		} else if !c.Nullable && !hasValueDefault(c) && c.Identity == "" && c.Sequence == "" && !slices.Contains(policy.stamps, name) {
 			required = ",insert"
 		}
-		fmt.Fprintf(&g.body, "record.%s(&fields,%s,before.%s,row.%s%s)\n", method, g.comparisonField(RelationName(t.Name), c), GoName(name), GoName(name), required)
+		fmt.Fprintf(&g.body, "%s.%s(&fields,%s,before.%s,row.%s%s)\n", g.comparisonPackage(c), method, g.comparisonField(RelationName(t.Name), c), GoName(name), GoName(name), required)
 		if key {
 			fmt.Fprintln(&g.body, "}")
 		}

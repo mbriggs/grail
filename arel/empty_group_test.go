@@ -43,10 +43,6 @@ func checkEmptyGroup(t *testing.T, q arel.Select[item], dialect arel.Dialect, ro
 			t.Errorf("%s got %d rows, want %d: %s", name, got, want, stmt)
 		}
 	}
-	check("left none", q.None().UnionAll(q), 3)
-	check("right none", q.Except(q.None()), 3)
-	walk := arel.From[item]("", "walk")
-	check("empty recursive step", walk.WithRecursive(arel.Recursive("walk", q, walk.None())), 3)
 	check("empty sum", q.Where(arel.Scalar[item](arel.Sum(q.None(), id)).Eq(0)), 3)
 	check("empty count", q.Where(arel.Scalar[item](arel.CountOf(q.None(), id)).Eq(0)), 3)
 	n := arel.Count[item]()
@@ -54,14 +50,9 @@ func checkEmptyGroup(t *testing.T, q arel.Select[item], dialect arel.Dialect, ro
 	empty := base.None().Limit(1)
 	check("direct", empty, 0)
 	check("derived", arel.Derived(empty, "totals"), 0)
-	check("cte", arel.From[item]("", "totals").With(arel.Named("totals", empty)), 0)
-	check("join", q.Join(arel.Cross[item](empty.As("totals"))).Project(id), 0)
+	check("join", q.Join(arel.JoinOn[item](empty.As("totals"))).Project(id), 0)
 	check("scalar", q.Where(arel.Scalar[item](n.SelectFrom(empty)).IsNull()), 3)
 	check("exists", q.Where(arel.Exists[item](empty)), 0)
 	check("none before having", q.None().Having(n.Eq(0)).Project(n), 0)
 	check("ordinary empty input", base.Where(id.Eq(99)), 1)
-	if dialect == arel.PostgreSQL {
-		check("grand total", q.None().GroupBy(arel.Rollup[item](id)).Project(n), 0)
-		check("ordinary grand total", q.Where(id.Eq(99)).GroupBy(arel.Rollup[item](id)).Project(n), 1)
-	}
 }

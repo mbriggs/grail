@@ -11,10 +11,10 @@ import (
 )
 
 // The catalog keeps native SQL declarations. Each backend owns their Go
-// representation, aggregate results, write conventions and execution package.
+// representation, aggregate results and write conventions.
 type backend interface {
 	column(schema.Column) columnType
-	runtime() string
+	target() Target
 }
 
 type columnType struct {
@@ -46,7 +46,7 @@ func writableTable(t schema.Table) bool {
 	return t.Kind == "" || t.Kind == "table"
 }
 
-func (postgresBackend) runtime() string { return "record" }
+func (postgresBackend) target() Target { return PostgreSQL }
 
 // A scalar pgx multirange already represents NULL with a nil slice.
 // Scanning through an extra pointer can panic during pgx scan planning.
@@ -137,7 +137,7 @@ func (g *generator) queries(t schema.Table, model string, overloads map[string]i
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(&fields, "%s %s\n", a.name, a.fieldType(model, g.backend.runtime()))
+		fmt.Fprintf(&fields, "%s %s\n", a.name, a.fieldType(model))
 		fmt.Fprintf(&values, "%s:%s,\n", a.name, literal)
 	}
 	if err := g.collection(t, model, name, fields.String(), values.String()); err != nil {
@@ -176,7 +176,7 @@ func (g *generator) function(t schema.Table, model string, f schema.Function, ov
 			param += GoName(c.Name)
 		}
 		params = append(params, param+" "+typ)
-		args = append(args, fmt.Sprintf("record.Arg(%q,%q,%s)", c.DeclaredTypeSchema, c.DeclaredType, param))
+		args = append(args, fmt.Sprintf("arel.Arg(%q,%q,%s)", c.DeclaredTypeSchema, c.DeclaredType, param))
 	}
 	if overloaded && len(params) == 0 {
 		name += "Default"
@@ -184,7 +184,7 @@ func (g *generator) function(t schema.Table, model string, f schema.Function, ov
 	if err := g.declare(name, "function "+f.Name); err != nil {
 		return err
 	}
-	fmt.Fprintf(&g.body, "func %s(%s) record.Relation[%s] {\nreturn record.ProjectRecord(record.Function[%s](%q,%q,%s),columns%s).WithBatchSchema(&batches%s)%s\n}\n\n", name, strings.Join(params, ", "), model, model, t.Schema, f.Name, strings.Join(args, ", "), model, model, snapshotOption(t))
+	fmt.Fprintf(&g.body, "func %s(%s) record.Relation[%s] {\nreturn record.Function(store%s,%q,%q,%s)\n}\n\n", name, strings.Join(params, ", "), model, model, t.Schema, f.Name, strings.Join(args, ", "))
 	return nil
 }
 
@@ -290,20 +290,20 @@ func binaryEquality(t schema.Table) map[string]string {
 
 func (g *generator) unkeyedWrites(model string) {
 	store := "store" + model
-	runtime := g.backend.runtime()
+
 	for _, op := range []string{"Insert", "Upsert"} {
 		g.imports["github.com/mbriggs/grail/arel"] = true
 		fmt.Fprintf(&g.body, "func (ops%s) Build%s(rows []record.Row[%s],opts record.%sOptions[%s])(arel.Mutation[*%s],error){return %s.Build%s(rows,opts)}\n\n", model, op, model, op, model, model, store, op)
-		fmt.Fprintf(&g.body, "func (ops%s) %sAll(ctx context.Context,db %s.DB,rows []record.Row[%s],opts record.%sOptions[%s])([]%s,error){\nreturn %s.%sAll(ctx,db,rows,opts)\n}\n\n", model, op, runtime, model, op, model, model, store, op)
+		fmt.Fprintf(&g.body, "func (ops%s) %sAll(ctx context.Context,db record.DB,rows []record.Row[%s],opts record.%sOptions[%s])([]%s,error){\nreturn %s.%sAll(ctx,db,rows,opts)\n}\n\n", model, op, model, op, model, model, store, op)
 	}
 	for _, op := range []string{"FindOrCreate", "CreateOrFind"} {
-		fmt.Fprintf(&g.body, "func (ops%s) %s(ctx context.Context,db %s.DB,lookup record.Lookup[%s])(%s,bool,error){return %s.%s(ctx,db,lookup)}\n\n", model, op, runtime, model, model, store, op)
+		fmt.Fprintf(&g.body, "func (ops%s) %s(ctx context.Context,db record.DB,lookup record.Lookup[%s])(%s,bool,error){return %s.%s(ctx,db,lookup)}\n\n", model, op, model, model, store, op)
 	}
 }
 
 func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy) error {
 	store := "store" + model
-	runtime := g.backend.runtime()
+
 	var params, keys, keyArgs []string
 	var snapshot strings.Builder
 	for _, key := range t.PrimaryKey {
@@ -324,12 +324,12 @@ func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy
 	scope := "arel.Scope[*" + model + "]"
 	if len(policy.counters) > 0 {
 		if len(keys) > 0 {
-			fmt.Fprintf(&g.body, "func (ops%s) UpdateCounters(ctx context.Context,db %s.DB,%s,updates ...record.CounterUpdate[%s])(%s,error){return %s.UpdateCounters(ctx,db,[]any{%s},updates...)}\n\n", model, runtime, strings.Join(params, ", "), model, model, store, strings.Join(keys, ", "))
+			fmt.Fprintf(&g.body, "func (ops%s) UpdateCounters(ctx context.Context,db record.DB,%s,updates ...record.CounterUpdate[%s])(%s,error){return %s.UpdateCounters(ctx,db,[]any{%s},updates...)}\n\n", model, strings.Join(params, ", "), model, model, store, strings.Join(keys, ", "))
 		}
-		fmt.Fprintf(&g.body, "func (ops%s) UpdateCountersWhere(ctx context.Context,db %s.DB,scope %s,updates ...record.CounterUpdate[%s])([]%s,error){return %s.UpdateCountersWhere(ctx,db,scope,updates...)}\n\n", model, runtime, scope, model, model, store)
+		fmt.Fprintf(&g.body, "func (ops%s) UpdateCountersWhere(ctx context.Context,db record.DB,scope %s,updates ...record.CounterUpdate[%s])([]%s,error){return %s.UpdateCountersWhere(ctx,db,scope,updates...)}\n\n", model, scope, model, model, store)
 	}
 	if len(policy.touchable) > 0 {
-		fmt.Fprintf(&g.body, "func (ops%s) TouchWhere(ctx context.Context,db %s.DB,scope %s,opts ...record.TouchOptions[%s])([]%s,error){return %s.TouchWhere(ctx,db,scope,opts...)}\n\n", model, runtime, scope, model, model, store)
+		fmt.Fprintf(&g.body, "func (ops%s) TouchWhere(ctx context.Context,db record.DB,scope %s,opts ...record.TouchOptions[%s])([]%s,error){return %s.TouchWhere(ctx,db,scope,opts...)}\n\n", model, scope, model, model, store)
 	}
 	g.rowWrites(model, params, keys, policy, snapshot.String())
 	if tracks(t) {
@@ -340,7 +340,7 @@ func (g *generator) keyedWrites(t schema.Table, model string, policy writePolicy
 
 func (g *generator) rowWrites(model string, params, keys []string, policy writePolicy, snapshot string) {
 	store := "store" + model
-	runtime := g.backend.runtime()
+
 	versionType, touchable := policy.versionType, policy.touchable
 	for _, op := range []string{"Create", "Find", "Update", "Destroy", "Touch"} {
 		if op == "Touch" && len(touchable) == 0 {
@@ -350,7 +350,7 @@ func (g *generator) rowWrites(model string, params, keys []string, policy writeP
 			continue
 		}
 		fn := op
-		signature := "ctx context.Context, db " + runtime + ".DB"
+		signature := "ctx context.Context, db record.DB"
 		call := "ctx,db"
 		if op != "Create" {
 			signature += ", " + strings.Join(params, ", ")
@@ -399,13 +399,14 @@ func RelationName(table string) string {
 	return name
 }
 
-func (g *generator) recordColumns(t schema.Table, model string) {
-	g.imports["github.com/mbriggs/grail/record"] = true
-	fmt.Fprintf(&g.body, "var columns%s=record.Columns[%s](", model, model)
-	for _, c := range t.Columns {
-		fmt.Fprintf(&g.body, "%q,", c.Name)
+// Select equality from the stored scalar, including the element of an
+// array. Aggregate return types do not participate in change tracking.
+func (g *generator) comparisonPackage(c schema.Column) string {
+	if !strings.HasPrefix(g.backend.column(c).scalar, "pgtype.") {
+		return "record"
 	}
-	fmt.Fprintln(&g.body, ")")
+	g.imports["github.com/mbriggs/grail/record/pg"] = true
+	return "pg"
 }
 
 // Diff and Save must agree on what a column stores. DATE and timestamp
@@ -435,7 +436,7 @@ func (g *generator) diff(t schema.Table, model, relation string) {
 			op = "CompareNullable"
 		}
 		field := GoName(c.Name)
-		fmt.Fprintf(&g.body, "record.%s(&d,%s,before.%s,after.%s)\n", op, g.comparisonField(relation, c), field, field)
+		fmt.Fprintf(&g.body, "%s.%s(&d,%s,before.%s,after.%s)\n", g.comparisonPackage(c), op, g.comparisonField(relation, c), field, field)
 	}
 	fmt.Fprintln(&g.body, "return d\n}")
 }

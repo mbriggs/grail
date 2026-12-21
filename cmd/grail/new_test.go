@@ -158,12 +158,17 @@ func TestNewApp(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			adapter := "github.com/mbriggs/grail/record/pg"
+			if backend == "sqlite" {
+				adapter = "github.com/mbriggs/grail/record/sqlite"
+			}
 			copySource := func(name, dest string) {
 				t.Helper()
 				probe, err := readSource("testdata", name+".go")
 				if err != nil {
 					t.Fatal(err)
 				}
+				probe = bytes.ReplaceAll(probe, []byte(`adapter "github.com/mbriggs/grail/record/pg"`), []byte(`adapter "`+adapter+`"`))
 				if err := shop.WriteFile(filepath.Join("web", dest), probe, 0600); err != nil {
 					t.Fatal(err)
 				}
@@ -279,6 +284,10 @@ func TestNewApp(t *testing.T) {
  webtest.AssertText(t,client.Get(path,200),"2024-03-01T03:40:30.`+fraction+`Z")
  values.Set("appointment[expires_at]","2024-03-01T03:40:30.`+fraction+`")
  client.Get(path+"/edit",200)`)
+			for _, file := range []string{"web/reviews_test.go", "web/products_test.go"} {
+				edit(file, `"net/url"`, `adapter "`+adapter+`"
+ "net/url"`)
+			}
 			checkReviewEdits(backend, edit)
 			browser := os.Getenv("GRAIL_PLAYWRIGHT") != ""
 			copySource("route_tree", "route_tree_test.go")
@@ -564,7 +573,7 @@ func checkReviewLocks(backend string, edit func(string, string, string)) {
 	edit("web/reviews_test.go", "// competing deletion", open+`
  var review string
  for _,name:=range []string{"Race create","Race update"}{
-    parent,err:=(productinput.Input{Name:name}).Save(ctx,other,0)
+    parent,err:=(productinput.Input{Name:name}).Save(ctx,adapter.Wrap(other),0)
     if err!=nil{t.Fatal(err)}
     submissions:=0
     before:=func(){
@@ -622,7 +631,7 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
  fields["draft"]=""
  postFiles(t,client,token,base,fields,[]string{"draft"},422)
  delete(fields,"draft")
- if found,err:=domain.Reviews.Exists(ctx,db);err!=nil || found {t.Fatal("rejected upload persisted",found,err)}
+ if found,err:=domain.Reviews.Exists(ctx,adapter.Wrap(db));err!=nil || found {t.Fatal("rejected upload persisted",found,err)}
  imported:=postFiles(t,client,token,base,fields,[]string{"draft"},303).Header().Get("Location")
  if !strings.Contains(client.Get(imported,200).Body.String(),"A private &lt;draft&gt;"){t.Fatal("missing imported review")}
  post(imported,url.Values{"_method":{"DELETE"}},303)
@@ -647,11 +656,11 @@ func checkReviewEdits(backend string, edit func(string, string, string)) {
  client.Get(path,404)
  // competing deletion
  const missing = 9223372036854775807
- _,invalid:=(reviewinput.Input{ProductID:missing,Body:"Missing"}).Save(ctx,db,0)
+ _,invalid:=(reviewinput.Input{ProductID:missing,Body:"Missing"}).Save(ctx,adapter.Wrap(db),0)
  issues,validErr:=errors.AsType[model.Errors[domain.Review]](invalid)
  if !validErr || !issues.Has(domain.Reviews.ProductID){t.Fatal("missing product was not a validation failure",invalid)}
  // Bypass input validation. The database still enforces the relationship.
- _,failure:=domain.Reviews.Create(ctx,db,domain.Reviews.ProductID.Set(missing),domain.Reviews.Body.Set("Missing"))
+ _,failure:=domain.Reviews.Create(ctx,adapter.Wrap(db),domain.Reviews.ProductID.Set(missing),domain.Reviews.Body.Set("Missing"))
  `+constraint)
 	checkReviewLocks(backend, edit)
 }
@@ -677,11 +686,10 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
 	const file = "web/products_test.go"
 	if backend == "sqlite" {
 		edit(file, `"net/url"`, `"net/url"
- "errors"
- "github.com/mbriggs/grail/record/sqlite"`)
+ "errors"`)
 		edit(file, "client := webtest.New", `
  cancel:=errors.New("discard import")
- err=sqlite.TransactionFunc(ctx,db,func(tx *sqlite.Tx)error{
+ err=adapter.TransactionFunc(ctx,db,func(tx *adapter.Tx)error{
    in:=productinput.Input{Name:"Sample"}
    product,err:=in.Save(ctx,tx,0)
    if err!=nil{return err}
@@ -690,7 +698,7 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
    return cancel
  })
  if !errors.Is(err,cancel){t.Fatal("nested product save",err)}
- if found,err:=domain.Products.Where(domain.Products.Name.Eq("Updated sample")).Exists(ctx,db);err!=nil || found{t.Fatal("rollback",found,err)}
+ if found,err:=domain.Products.Where(domain.Products.Name.Eq("Updated sample")).Exists(ctx,adapter.Wrap(db));err!=nil || found{t.Fatal("rollback",found,err)}
  client := webtest.New`)
 	}
 	edit(file, `"example.com/shop/web"`, `"example.com/shop/web"
@@ -709,14 +717,14 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
  })
  client := webtest.New`)
 	edit(file, `values.Set("product[name]", "42")`, `
- if _, err := (productinput.Input{Name:"Cup", InventoryCount:-1}).Save(ctx,db,0); err == nil || !strings.Contains(err.Error(),"Cannot have negative stock.") {
+ if _, err := (productinput.Input{Name:"Cup", InventoryCount:-1}).Save(ctx,adapter.Wrap(db),0); err == nil || !strings.Contains(err.Error(),"Cannot have negative stock.") {
     t.Fatal("direct validation",err)
  }
  values.Set("product[private_note]", "submitted")
  post(path,values,303)
  values.Set("product[name]", "42")`)
 	edit(file, `post(path, url.Values{"_method": {"DELETE"}}, 303)`, `
- product, err := domain.Products.Where(domain.Products.Name.Eq("42")).First(ctx,db)
+ product, err := domain.Products.Where(domain.Products.Name.Eq("42")).First(ctx,adapter.Wrap(db))
  if err != nil || product.PrivateNote != "internal" { t.Fatal(product,err) }
  postFiles(t,client,token,base,map[string]string{"product[name]":"Unwanted","product[inventory_count]":"1"},[]string{"product[name]"},422)
  accept="application/json"
@@ -725,7 +733,7 @@ BEGIN SELECT RAISE(ABORT, 'unexpected update'); END;`
  client.Get(path+"/edit",406)
  client.Get(base+"/new",406)
  post(base,url.Values{"product[name]":{"Unwanted"},"product[inventory_count]":{"1"}},406)
- if found,err:=domain.Products.Where(domain.Products.Name.Eq("Unwanted")).Exists(ctx,db);err!=nil||found{t.Fatal(found,err)}
+ if found,err:=domain.Products.Where(domain.Products.Name.Eq("Unwanted")).Exists(ctx,adapter.Wrap(db));err!=nil||found{t.Fatal(found,err)}
  accept="text/html;q=0, */*"
  post(path,url.Values{"_method":{"PATCH"},"product[name]":{"Changed"},"product[inventory_count]":{"1"}},406)
  post(path,url.Values{"_method":{"DELETE"}},406)
@@ -753,13 +761,7 @@ func addStockCard(t *testing.T, app string, edit func(string, string, string)) {
 	t.Helper()
 	edit("web/controllers/application_controller.go", `"io/fs"`, `"io/fs"
  "fmt"
- "strings"
  "example.com/shop/domain"`)
-	const start = "func (c *ApplicationController) LoadViews(entries ...web.ViewBinding) {"
-	edit("web/controllers/application_controller.go", start, start+`
- entries = append(entries, web.ViewHandler{Suffix: ".html.card", Translate: func(path,source string)(string,error){
- return strings.ReplaceAll(source,"[[stock]]","{{ view.Stock(data) }}"),nil
- }})`)
 	edit("web/controllers/application_controller.go", "type ApplicationHelper struct{}", `type ApplicationHelper struct{}
 
 func (ApplicationHelper) Stock(p domain.Product) string {
@@ -772,12 +774,12 @@ func (c ApplicationController) StockCard(p domain.Product)(string,error){
  html,err:=card.Render(c.Views.Snapshot(),ApplicationHelper{},p)
  return string(html),err
 }`)
-	if err := os.WriteFile(filepath.Join(app, "web/views/products/_card.html.card"), []byte(`<strong>[[stock]]</strong>`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(app, "web/views/products/_card.html.grail"), []byte(`<strong>{{ view.Stock(data) }}</strong>`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	edit("web/views/products/show.html.grail", "<dl>", `{% render "card", data %}<dl>`)
 	edit("web/products_test.go", `client.Get(path, 200)`, `body := client.Get(path, 200).Body.String()
- row,err:=domain.Products.Where(domain.Products.Name.Eq("A & <B>")).First(ctx,db)
+ row,err:=domain.Products.Where(domain.Products.Name.Eq("A & <B>")).First(ctx,adapter.Wrap(db))
  if err!=nil{t.Fatal(err)}
  renderer:=controllers.ApplicationController{Files:os.DirFS(".")}
  html,err:=renderer.StockCard(*row)

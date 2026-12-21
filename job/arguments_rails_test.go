@@ -4,7 +4,6 @@ package job
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -13,7 +12,6 @@ import (
 
 	"github.com/mbriggs/grail/calendar"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/record"
 )
 
 func railsArguments(t *testing.T, input []byte, script string) []byte {
@@ -54,7 +52,7 @@ end
 end
 `)
 	var got bytes.Buffer
-	lookup := func(ctx context.Context, db record.DB, ids []int64) (map[int64]*int64, error) {
+	lookup := func(ids []int64) (map[int64]*int64, error) {
 		m := map[int64]*int64{}
 		for _, id := range ids {
 			if id == 500 {
@@ -75,7 +73,7 @@ end
 		check(t, err)
 		var restored []Reference[int64, int64]
 		check(t, unmarshalPayload(data, &restored))
-		err = LoadMany(t.Context(), nil, restored, lookup)
+		err = ResolveMany(restored, lookup)
 		switch {
 		case errors.Is(err, ErrRecordNotFound):
 			got.WriteString("missing\n")
@@ -103,7 +101,7 @@ func TestRailsZonedRange(t *testing.T) {
 	check(t, err)
 	a := calendar.ZonedTime{Time: time.Date(2025, 11, 2, 5, 30, 0, 123456789, time.UTC).In(loc)}
 	b := calendar.ZonedTime{Time: a.Add(time.Hour)}
-	ranges := []Range[calendar.ZonedTime]{{Begin: &a, End: &b, ExcludeEnd: true}, {Begin: &b}, {End: &a}}
+	ranges := []testcases.Range[calendar.ZonedTime]{{Begin: &a, End: &b, ExcludeEnd: true}, {Begin: &b}, {End: &a}}
 	data, err := marshalPayload(ranges)
 	check(t, err)
 	out := railsArguments(t, data, `
@@ -123,7 +121,7 @@ raise "wrong instants or bounds" unless restored == expected
 raise "lost zone" unless restored.first.begin.time_zone.tzinfo.name == "America/Toronto"
 puts JSON.generate(ActiveJob::Arguments.serialize(expected))
 `)
-	var restored []Range[calendar.ZonedTime]
+	var restored []testcases.Range[calendar.ZonedTime]
 	check(t, unmarshalPayload(out, &restored))
 	got, err := marshalPayload(restored)
 	check(t, err)

@@ -11,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // User 1 is the administrator, 2 created the room and 3 is an ordinary
@@ -107,7 +108,7 @@ type roomDelivery struct{ refresh, disconnect int64 }
 
 func roomHeads(t *testing.T, db *sql.DB) [3]roomDelivery {
 	t.Helper()
-	log := cable.SQLite{DB: db}
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	head := func(topic string) int64 {
 		pos, err := log.Head(t.Context(), topic)
 		if err != nil {

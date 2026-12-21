@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -198,7 +199,7 @@ func TestFirstRunVisitors(t *testing.T) {
 		t.Fatal("repeat setup sent a session cookie")
 	}
 	webtest.AssertRedirect(t, late.Get("/", 302), "/session/new")
-	admin, err := accounts.Users.Sole(t.Context(), db)
+	admin, err := accounts.Users.Sole(t.Context(), sqlite.Wrap(db))
 	if err != nil || admin.Role != "administrator" {
 		t.Fatal("expected one administrator", err)
 	}

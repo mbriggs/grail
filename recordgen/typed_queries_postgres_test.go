@@ -55,12 +55,12 @@ SELECT NULL::int4multirange AS spans;`
 		t.Fatalf("explicit multirange pointer: %v", genErr)
 	}
 	runTypedQueries(t, t.TempDir(), recordgen.PostgreSQL, tables, file, `
- db,err:=pgx.Connect(ctx,os.Getenv("QUERY_TEST_URL"))
+ native,err:=pgx.Connect(ctx,os.Getenv("QUERY_TEST_URL"))
  if err!=nil{t.Fatal(err)}
- defer db.Close(ctx)
- tx,err:=db.Begin(ctx)
+ defer native.Close(ctx)
+ raw,err:=native.Begin(ctx)
  if err!=nil{t.Fatal(err)}
- rollback:=func()error{return tx.Rollback(ctx)}
- noRows:=pgx.ErrNoRows`, `"os"
+ rollback:=func()error{return raw.Rollback(ctx)}
+ noRows:=sql.ErrNoRows`, `"os"; "database/sql"
  "github.com/jackc/pgx/v5"`, db.Config().ConnString())
 }

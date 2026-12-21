@@ -4,16 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json/v2"
-	"errors"
 	"fmt"
 	"math"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/internal/sqlrow"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
@@ -23,24 +20,24 @@ import (
 type Task struct {
 	limit      [4]any
 	key, queue string
-	schedule   job.Schedule
+	schedule   jobrun.Schedule
 	payload    []byte
 	priority   int32
 }
 
 // Recurring binds a queue to a cron expression or recurring phrase.
-func Recurring[T any](key, spec string, q Queue[T], value T, opts Options) (Task, error) {
+func Recurring[T any](key, spec string, q Queue[T], value T, opts job.Options) (Task, error) {
 	valid := func(s string) bool {
 		return strings.TrimSpace(s) != "" && utf8.ValidString(s) && !strings.ContainsRune(s, 0)
 	}
 	if !valid(key) || !jobrun.ValidQueue(string(q)) || !opts.At.IsZero() || opts.Batch != 0 {
-		return Task{}, engine.ErrSchedule
+		return Task{}, errSchedule
 	}
-	schedule, err := job.ParseSchedule(spec, "")
+	schedule, err := jobrun.ParseSchedule(spec, "")
 	if err != nil {
 		return Task{}, err
 	}
-	limit, err := engine.LimitColumns(string(q), jobrun.Concurrency(opts.Concurrency))
+	limit, err := limitColumns(string(q), jobrun.Concurrency(opts.Concurrency))
 	if err != nil {
 		return Task{}, err
 	}
@@ -62,7 +59,6 @@ func (t Task) Expression() string { return t.schedule.Expression() }
 type Scheduler struct {
 	OnError   func(error)
 	TimeZone  string
-	Lifecycle job.Lifecycle
 	Static    []Task
 	Producers []ScheduledProducer
 	Interval  time.Duration
@@ -74,7 +70,7 @@ type Scheduler struct {
 
 // Resolve applies the scheduler's default time zone to a copy of the task.
 func (s Scheduler) Resolve(t Task) (Task, error) {
-	schedule, err := job.ParseSchedule(t.Expression(), s.TimeZone)
+	schedule, err := jobrun.ParseSchedule(t.Expression(), s.TimeZone)
 	if err != nil {
 		return Task{}, err
 	}
@@ -111,7 +107,7 @@ func (t Task) save(ctx context.Context, tx sqlite.Execer, dynamic bool, now time
 
 func clock(ctx context.Context, tx sqlite.DB) (time.Time, error) {
 	var ms int64
-	err := sqlrow.Scan(ctx, tx, "SELECT "+engine.NowSQL, nil, &ms)
+	err := sqlrow.Scan(ctx, tx, "SELECT "+nowSQL, nil, &ms)
 	return time.UnixMilli(ms).UTC(), err
 }
 
@@ -139,7 +135,7 @@ func Unschedule(ctx context.Context, db sqlite.Execer, key string) error {
 
 func (s Scheduler) validate() error {
 	if s.Interval < 0 || s.BatchSize < 0 || s.BatchSize > math.MaxInt32 {
-		return engine.ErrSchedule
+		return errSchedule
 	}
 	seen := make(map[string]bool, len(s.Producers))
 	for _, p := range s.Producers {
@@ -177,49 +173,6 @@ func syncTasks(ctx context.Context, tx *sql.Tx, names string, tasks []Task) erro
 	return nil
 }
 
-// RecurringTasks lists task metadata without arguments or concurrency keys.
-func RecurringTasks(ctx context.Context, db sqlite.DB) (tasks []job.TaskStatus, failure error) {
-	rows, err := db.QueryContext(ctx, `SELECT task_key,dynamic,schedule,queue,priority,next_at,
- (SELECT max(run_at) FROM grail_jobs_recurring_executions e WHERE e.task_key=t.task_key)
- FROM grail_jobs_recurring_tasks t ORDER BY task_key`)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { errtree.Append(&failure, rows.Close()) }()
-	tasks = []job.TaskStatus{}
-	for rows.Next() {
-		var t job.TaskStatus
-		var next int64
-		var last sql.NullInt64
-		if err := rows.Scan(&t.Key, &t.Dynamic, &t.Schedule, &t.Queue, &t.Priority, &next, &last); err != nil {
-			return nil, err
-		}
-		t.NextRun = time.UnixMilli(next).UTC()
-		if last.Valid {
-			at := time.UnixMilli(last.Int64).UTC()
-			t.LastRun = &at
-		}
-		tasks = append(tasks, t)
-	}
-	return tasks, rows.Err()
-}
-
-// ClearRecurring removes at most size markers before the cutoff, retaining
-// markers for pending jobs (including parked failures).
-func ClearRecurring(ctx context.Context, db sqlite.Execer, before time.Time, size int) (int64, error) {
-	if before.IsZero() || size < 1 {
-		return 0, errors.New("sqlitejob: expected a cutoff and positive batch size")
-	}
-	res, err := db.ExecContext(ctx, `DELETE FROM grail_jobs_recurring_executions WHERE (task_key,run_at) IN (
- SELECT task_key,run_at FROM grail_jobs_recurring_executions e WHERE run_at<=?
- AND NOT EXISTS (SELECT 1 FROM grail_jobs_pending WHERE id=e.job_id)
- ORDER BY run_at LIMIT ?)`, before.Add(-time.Nanosecond).UnixMilli(), size)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
-}
-
 // Check validates scheduler settings and static tasks without syncing them.
 func (s Scheduler) Check() error {
 	_, err := s.prepare()
@@ -233,7 +186,7 @@ func (s Scheduler) prepare() (func(context.Context, *sql.Tx) error, error) {
 		return nil, err
 	}
 	if len(s.Static) == 0 {
-		if _, err := job.ParseSchedule("@daily", s.TimeZone); err != nil || s.Static == nil {
+		if _, err := jobrun.ParseSchedule("@daily", s.TimeZone); err != nil || s.Static == nil {
 			return nil, err
 		}
 	}

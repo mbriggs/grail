@@ -20,6 +20,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -106,6 +107,7 @@ func expectInitials(t *testing.T, client *webtest.Session, path string) {
 func TestProfileCredentials(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -172,11 +174,11 @@ func TestProfileCredentials(t *testing.T) {
 	if !strings.Contains(html.UnescapeString(client.Get(path, 200).Body.String()), "That isn't your current password.") {
 		t.Fatal("missing incorrect password alert")
 	}
-	u, err := accounts.Users.Find(ctx, db, 1)
+	u, err := accounts.Users.Find(ctx, records, 1)
 	if err != nil || u.Name != "Ada" || u.Email() != "ada@example.org" || u.Role != "administrator" {
 		t.Fatal("unauthorized change", err)
 	}
-	if _, resumeErr := accounts.Resume(ctx, db, other); resumeErr != nil {
+	if _, resumeErr := accounts.Resume(ctx, records, other); resumeErr != nil {
 		t.Fatal(resumeErr)
 	}
 	change := url.Values{"user[password]": {"second password"}, "user[password_challenge]": {"correct horse"}, "user[email_address]": {"NEW@example.org"}}
@@ -189,7 +191,7 @@ func TestProfileCredentials(t *testing.T) {
 	if profileAvatar(t, client) != previous {
 		t.Fatal("failed session creation committed the replacement avatar")
 	}
-	if _, resumeErr := accounts.Resume(ctx, db, other); resumeErr != nil {
+	if _, resumeErr := accounts.Resume(ctx, records, other); resumeErr != nil {
 		t.Fatal(resumeErr)
 	}
 	if _, execErr := db.ExecContext(t.Context(), "DROP TRIGGER fail_session"); execErr != nil {
@@ -207,11 +209,11 @@ func TestProfileCredentials(t *testing.T) {
 		t.Fatal("missing updated address")
 	}
 	client.Post(path, url.Values{"_method": {"PATCH"}, "authenticity_token": {stale}, "user[name]": {"Stale edit"}}, 403)
-	if user, findErr := accounts.Users.Find(ctx, db, 1); findErr != nil || user.Name != "Ada" {
+	if user, findErr := accounts.Users.Find(ctx, records, 1); findErr != nil || user.Name != "Ada" {
 		t.Fatal("old form changed the profile", findErr)
 	}
 	for _, old := range []string{token, other} {
-		if _, resumeErr := accounts.Resume(ctx, db, old); !errors.Is(resumeErr, accounts.ErrUnauthorized) {
+		if _, resumeErr := accounts.Resume(ctx, records, old); !errors.Is(resumeErr, accounts.ErrUnauthorized) {
 			t.Fatal("old session survived", resumeErr)
 		}
 	}
@@ -225,15 +227,15 @@ func TestProfileCredentials(t *testing.T) {
 		t.Fatal("stale connection")
 	}
 	update(url.Values{"user[email_address]": {""}}, 302)
-	if u, err := accounts.Users.Find(ctx, db, 1); err != nil || u.Email() != "new@example.org" {
+	if u, err := accounts.Users.Find(ctx, records, 1); err != nil || u.Email() != "new@example.org" {
 		t.Fatal("address cleared without a password", err)
 	}
 	update(url.Values{"user[email_address]": {""}, "user[password_challenge]": {"second password"}}, 302)
-	if u, err := accounts.Users.Find(ctx, db, 1); err != nil || u.EmailAddress != nil {
+	if u, err := accounts.Users.Find(ctx, records, 1); err != nil || u.EmailAddress != nil {
 		t.Fatal("blank address should persist as NULL", err)
 	}
 	update(url.Values{"user[email_address]": {"ada@example.org"}, "user[password_challenge]": {"second password"}}, 302)
-	if u, err := accounts.Users.Find(ctx, db, 1); err != nil || u.Email() != "ada@example.org" {
+	if u, err := accounts.Users.Find(ctx, records, 1); err != nil || u.Email() != "ada@example.org" {
 		t.Fatal("could not restore address", err)
 	}
 	update(url.Values{"user[password]": {"third password"}, "user[password_challenge]": {"second password"}}, 302)
@@ -245,6 +247,7 @@ func TestProfileCredentials(t *testing.T) {
 
 func TestProfileEmailConflict(t *testing.T) {
 	db, token, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -270,17 +273,18 @@ func TestProfileEmailConflict(t *testing.T) {
 	form.Del("user[password]")
 	form.Del("user[password_challenge]")
 	client.Post(path, form, 500)
-	user, err := accounts.Users.Find(t.Context(), db, 1)
+	user, err := accounts.Users.Find(t.Context(), records, 1)
 	if err != nil || user.Name != "Ada" || user.Email() != "ada@example.org" {
 		t.Fatal("partial edit survived conflict", err)
 	}
-	if _, err := accounts.Resume(t.Context(), db, token); err != nil {
+	if _, err := accounts.Resume(t.Context(), records, token); err != nil {
 		t.Fatal("conflict replaced the original session", err)
 	}
 }
 
 func TestProfileChallengeLimit(t *testing.T) {
 	db, token, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -310,11 +314,11 @@ func TestProfileChallengeLimit(t *testing.T) {
 	submit("Blocked", "new password", " ", blocked)
 	submit("Blocked", "new password", "secret123456", blocked)
 	submit("Blocked", "new password", "", "Enter your current password")
-	if u, err := accounts.Users.Find(t.Context(), db, 1); err != nil || u.Name != "Ada" {
+	if u, err := accounts.Users.Find(t.Context(), records, 1); err != nil || u.Name != "Ada" {
 		t.Fatal("refused edit changed the user", err)
 	}
 	submit("Allowed", "", "", "✓")
-	if u, err := accounts.Users.Find(t.Context(), db, 1); err != nil || u.Name != "Allowed" {
+	if u, err := accounts.Users.Find(t.Context(), records, 1); err != nil || u.Name != "Allowed" {
 		t.Fatal("ordinary edit throttled", err)
 	}
 	rejectOversizedAvatar(t, client, path, fields())
@@ -322,13 +326,14 @@ func TestProfileChallengeLimit(t *testing.T) {
 	foreign := fields()
 	foreign.Set("user[name]", "Blocked")
 	client.Post("/users/2/profile", foreign, 404)
-	if u, err := accounts.Users.Find(t.Context(), db, 2); err != nil || u.Name != "<em>Kevin</em>" {
+	if u, err := accounts.Users.Find(t.Context(), records, 2); err != nil || u.Name != "<em>Kevin</em>" {
 		t.Fatal("edited another user", err)
 	}
 }
 
 func TestProfileParameterShapes(t *testing.T) {
 	db, token, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -350,10 +355,10 @@ func TestProfileParameterShapes(t *testing.T) {
 		r.Header.Set("X-CSRF-Token", csrf)
 		client.Do(r, 400)
 	}
-	if u, err := accounts.Users.Find(t.Context(), db, 1); err != nil || u.Name != "Ada" {
+	if u, err := accounts.Users.Find(t.Context(), records, 1); err != nil || u.Name != "Ada" {
 		t.Fatal("partial edit survived a malformed credential", err)
 	}
-	if _, err := accounts.Resume(t.Context(), db, token); err != nil {
+	if _, err := accounts.Resume(t.Context(), records, token); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -4,13 +4,17 @@ Run `bin/grail db:prepare` before starting the application. Generated
 apps check the schema in `internal/boot/database.go`, then open the
 file with the same settings as `testdb.SQLite`.
 
-Use `sqlite.BatchOptions`, `sqlite.UpsertOptions`, `sqlite.Key` and
-`sqlite.ErrStale` from the same adapter as `sqlite.Transaction`. Both
-adapters accept `BulkRow[T]` for a list of assignments. In SQLite,
-`Row` describes the result of a single-row query. Importing the PostgreSQL
-`record` package for shared types adds pgx to the binary. SQLite records work without
-build tags. For a server using shared services such as jobs or cable, use
-the [SQLite deployment build](../../README.md).
+Use `sqlite.Open(path)` for a pool you can pass directly to generated
+models. Close it when the application stops. For an existing `*sql.DB`,
+pass `sqlite.Wrap(db)` to the models and leave the owner in charge of
+closing the pool. Use `record.Transaction` for writes that span models.
+Both adapters share `record.BatchOptions`, `record.UpsertOptions`,
+`record.Key`, `record.Row[T]` and `record.ErrStale`.
+
+SQLite records work without build tags. For a server using shared services
+such as jobs or cable, use the [SQLite deployment build](../../README.md).
+If you need to configure the underlying `*sql.DB` or run a backup, open
+the native pool explicitly.
 
 ```go
 import (
@@ -22,7 +26,7 @@ import (
 )
 
 func openApp(ctx context.Context, path string) (*sql.DB, error) {
-    return sqlite.Open(ctx, path)
+    return sqlite.OpenPool(ctx, path)
 }
 ```
 
@@ -75,27 +79,27 @@ processes have stopped.
 
 ## Reading custom SQL
 
-Use `sqlite.ScanRow` for one result or `sqlite.Collect` for a list.
+Use `record.ScanRow` for one result or `record.Collect` for a list.
 Both take the active pool, transaction or savepoint. Bind values as
 arguments and keep the SQL in your domain package.
 
 ```go
-func roomNames(ctx context.Context, db sqlite.DB, userID int64) ([]string, error) {
-    return sqlite.Collect(ctx, db, `SELECT r.name FROM rooms r
+func roomNames(ctx context.Context, db record.DB, userID int64) ([]string, error) {
+    return record.Collect(ctx, db, `SELECT r.name FROM rooms r
         JOIN memberships m ON m.room_id=r.id
         WHERE m.user_id=? ORDER BY lower(r.name),r.id`,
-        []any{userID}, sqlite.RowTo[string])
+        []any{userID}, record.RowTo[string])
 }
 ```
 
-For one column, pass `sqlite.RowTo[T]` with the destination type.
-Use `sqlite.RowTo[*string]` for nullable text. For several columns or
+For one column, pass `record.RowTo[T]` with the destination type.
+Use `record.RowTo[*string]` for nullable text. For several columns or
 custom validation, pass a function that calls `row.Scan`.
 Scan binary values into `[]byte`. Finish reading before issuing another
 query on the same connection. An empty query result gives an empty slice.
 A query, iteration or decoding error discards the whole result.
 
-Use `sqlite.ForEach` when building a map or grouping rows as you read them.
+Use `record.VisitRows` when building a map or grouping rows as you read them.
 Grail closes the rows before returning, including when the callback fails.
 Each scan overwrites the same variables. Store their values in the map
 and check the returned error before using it. Earlier visits may have
@@ -105,7 +109,10 @@ filled only part of it.
 names := make(map[int64]string)
 var id int64
 var name string
-err := sqlite.ForEach(ctx, db, "SELECT id, name FROM rooms WHERE type=?", []any{kind}, []any{&id, &name}, func() error {
+err := record.VisitRows(ctx, db, "SELECT id, name FROM rooms WHERE type=?", []any{kind}, func(row record.Scanner) error {
+    if err := row.Scan(&id, &name); err != nil {
+        return err
+    }
     names[id] = name
     return nil
 })
@@ -120,9 +127,9 @@ For a list in custom SQL, bind `sqlite.JSON(ids)` once and use SQLite's
 even when the input repeats an ID.
 
 ```go
-func roomCount(ctx context.Context, db sqlite.DB, ids []int64) (int, error) {
+func roomCount(ctx context.Context, db record.DB, ids []int64) (int, error) {
     var count int
-    err := sqlite.ScanRow(ctx, db, `SELECT count(*) FROM rooms
+    err := record.ScanRow(ctx, db, `SELECT count(*) FROM rooms
         WHERE id IN (SELECT value FROM json_each(?))`,
         []any{sqlite.JSON(ids)}, &count)
     return count, err

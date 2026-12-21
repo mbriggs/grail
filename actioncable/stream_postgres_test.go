@@ -11,10 +11,11 @@ import (
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestForwardPostgres(t *testing.T) {
-	exerciseForward(t, cable.Postgres{DB: testdb.Postgres(t, cable.Migrations())})
+	exerciseForward(t, cable.Postgres{DB: pg.Wrap(testdb.Postgres(t, cable.Migrations()))})
 }
 
 // Replaying an ID must run the subscriber's lookup even when another delivery
@@ -33,7 +34,7 @@ func TestStreamReplayPostgres(t *testing.T) {
 		insert into posts values ('p', 'hello', 'Ada', 'photo');
 		create table readers(name text primary key);
 		insert into readers values ('one'), ('two')`)
-	log := cable.Postgres{DB: db}
+	log := cable.Postgres{DB: pg.Wrap(db)}
 	position, err := log.Broadcast(ctx, "posts", []byte("p"))
 	if err != nil {
 		t.Fatal(err)

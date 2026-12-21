@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -144,7 +145,7 @@ func TestModeration(t *testing.T) {
 	count("boosts WHERE booster_id=2", 1)
 	count("grail_jobs_pending", 0)
 	count("messages WHERE body IN ('keep','after')", 2)
-	events, err := (cable.SQLite{DB: db}).Read(ctx, chat.Topic(1), 0, 100)
+	events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(ctx, chat.Topic(1), 0, 100)
 	if err != nil || len(events) != 51 {
 		t.Fatal("removal events", len(events), err)
 	}
@@ -254,6 +255,7 @@ func TestAccountMembers(t *testing.T) {
 	t.Setenv("RESET_KEY", "")
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -347,14 +349,14 @@ func TestAccountMembers(t *testing.T) {
 	if err != nil || rooms != 2 || messages != 1 || sessions != 0 {
 		t.Fatalf("rooms %d messages %d sessions %d: %v", rooms, messages, sessions, err)
 	}
-	user, err := accounts.Users.Find(ctx, db, 2)
+	user, err := accounts.Users.Find(ctx, records, 2)
 	if err != nil || user.Status != "deactivated" || !strings.HasPrefix(user.Email(), "customer-deactivated-") || !strings.HasSuffix(user.Email(), "@example.org") {
 		t.Fatal("deactivation did not release the original address", err)
 	}
-	if n, err := accounts.Searches.Count(ctx, db); err != nil || n != 0 {
+	if n, err := accounts.Searches.Count(ctx, records); err != nil || n != 0 {
 		t.Fatal("search history retained", n, err)
 	}
-	if n, err := accounts.PushSubscriptions.Count(ctx, db); err != nil || n != 0 {
+	if n, err := accounts.PushSubscriptions.Count(ctx, records); err != nil || n != 0 {
 		t.Fatal("push subscription retained", n, err)
 	}
 	signInForTest(t, db) // The original email is available again.

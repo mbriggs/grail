@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	sqlite3 "modernc.org/sqlite/lib"
 )
@@ -54,11 +55,11 @@ func exerciseSheet(t *testing.T, sharded bool) {
 		}
 	}
 	input := inventory.ProductInput{Name: "<Tea>", InventoryCount: 2}
-	tea, err := input.Create(ctx, shop)
+	tea, err := input.Create(ctx, sqlite.Wrap(shop))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, createErr := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, shop); createErr != nil {
+	if _, createErr := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, sqlite.Wrap(shop)); createErr != nil {
 		t.Fatal(createErr)
 	}
 	// The printer reads the WAL while the shop edits products. Its cache
@@ -70,7 +71,7 @@ func exerciseSheet(t *testing.T, sharded bool) {
 	}
 	defer testcases.Close(t, reader)
 	p := inventory.Products
-	item, err := p.Find(ctx, reader, tea.ID)
+	item, err := p.Find(ctx, sqlite.Wrap(reader), tea.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,11 +83,11 @@ func exerciseSheet(t *testing.T, sharded bool) {
 			t.Fatalf("expected read-only database, got %v", err)
 		}
 	}
-	_, err = p.Save(ctx, reader, item)
+	_, err = p.Save(ctx, sqlite.Wrap(reader), item)
 	readOnly(err)
-	_, err = p.Destroy(ctx, reader, item.ID, item.LockVersion)
+	_, err = p.Destroy(ctx, sqlite.Wrap(reader), item.ID, item.LockVersion)
 	readOnly(err)
-	_, err = p.Where(p.ID.Eq(item.ID)).UpdateAll(ctx, reader, p.Name.Set(item.Name))
+	_, err = p.Where(p.ID.Eq(item.ID)).UpdateAll(ctx, sqlite.Wrap(reader), p.Name.Set(item.Name))
 	readOnly(err)
 	mux := http.NewServeMux()
 	mux.Handle("GET /labels", LabelSheet(reader, backend))
@@ -152,7 +153,7 @@ func exerciseSheet(t *testing.T, sharded bool) {
 		t.Fatal(err)
 	}
 	input.InventoryCount = 7
-	if _, err := input.Update(ctx, shop, tea); err != nil {
+	if _, err := input.Update(ctx, sqlite.Wrap(shop), tea); err != nil {
 		t.Fatal(err)
 	}
 	if next := request(query, 200); strings.Count(next, "7 in stock") != 2 {
@@ -179,7 +180,7 @@ func TestEncryptedLabelRotation(t *testing.T) {
 	defer testcases.Close(t, labels.DB)
 	labels.Namespace = "private-labels:v1"
 	input := inventory.ProductInput{Name: "Private inventory", InventoryCount: 2}
-	product, err := input.Create(ctx, shop)
+	product, err := input.Create(ctx, sqlite.Wrap(shop))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,7 +216,7 @@ func TestEncryptedLabelRotation(t *testing.T) {
 		t.Fatal(rotated)
 	}
 	input.InventoryCount = 4
-	if _, err := input.Update(ctx, shop, product); err != nil {
+	if _, err := input.Update(ctx, sqlite.Wrap(shop), product); err != nil {
 		t.Fatal(err)
 	}
 	updated := request(200, old, next)
@@ -225,7 +226,7 @@ func TestEncryptedLabelRotation(t *testing.T) {
 	request(500, old)
 
 	// A miss before an unreadable hit must not publish under the wrong key.
-	if _, err := (inventory.ProductInput{Name: "Second"}).Create(ctx, shop); err != nil {
+	if _, err := (inventory.ProductInput{Name: "Second"}).Create(ctx, sqlite.Wrap(shop)); err != nil {
 		t.Fatal(err)
 	}
 	query = "/labels?id=2&id=1"
@@ -255,7 +256,7 @@ func TestLabelSheetFailures(t *testing.T) {
 	}
 	defer testcases.Close(t, labels.DB)
 	for _, name := range []string{"Tea", "Coffee"} {
-		if _, createErr := (inventory.ProductInput{Name: name}).Create(ctx, shop); createErr != nil {
+		if _, createErr := (inventory.ProductInput{Name: name}).Create(ctx, sqlite.Wrap(shop)); createErr != nil {
 			t.Fatal(createErr)
 		}
 	}
@@ -297,7 +298,7 @@ func TestBusyLabelSheet(t *testing.T) {
 	}
 	defer testcases.Close(t, shop)
 	for _, name := range []string{"Tea & biscuits", "Coffee"} {
-		if _, createErr := (inventory.ProductInput{Name: name}).Create(ctx, shop); createErr != nil {
+		if _, createErr := (inventory.ProductInput{Name: name}).Create(ctx, sqlite.Wrap(shop)); createErr != nil {
 			t.Fatal(createErr)
 		}
 	}

@@ -1,14 +1,16 @@
 package main
 
 import (
+	"database/sql"
 	"errors"
 	"testing"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/arel"
 	inv "github.com/mbriggs/grail/examples/store/inventory"
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/sqlcore"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestEmptyStockScope(t *testing.T) {
@@ -16,7 +18,7 @@ func TestEmptyStockScope(t *testing.T) {
 	ctx := t.Context()
 	p := inv.Products
 	q := record.RelationOf(p.Collection).None().Where(p.InventoryCount.Eq(0)).Preload(p.Subscribers)
-	if _, err := q.FindMany(ctx, nil, inv.Products.Key(1)); !errtree.Exact(err, pgx.ErrNoRows) {
+	if _, err := q.FindMany(ctx, nil, inv.Products.Key(1)); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	if ok, err := q.Limit(1).Contains(ctx, nil, inv.Product{ID: 1}); err != nil || ok {
@@ -38,7 +40,7 @@ func TestEmptySubscriberPreload(t *testing.T) {
 	p := inv.Products
 	owners := []inv.Product{{ID: 1, Subscribers: []inv.Subscriber{{ID: 7}}}}
 	invalid := errors.New("invalid subscriber filter")
-	path := p.Subscribers.Where(arel.InvalidPredicate[*inv.Subscriber](invalid)).None()
+	path := p.Subscribers.Where(sqlcore.InvalidPredicate[*inv.Subscriber](invalid)).None()
 	if err := record.Preload(ctx, nil, owners, path); !errors.Is(err, invalid) {
 		t.Errorf("lost preload error: %v", err)
 	}
@@ -56,10 +58,11 @@ func TestEmptySubscriberPreload(t *testing.T) {
 func TestSubscriberInverseScopeOrder(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
+	records := pg.Wrap(db)
 	p, s := inv.Products, inv.Subscribers
-	product, err := p.Create(ctx, db, p.Name.Set("Tea"), p.InventoryCount.Set(1))
+	product, err := p.Create(ctx, records, p.Name.Set("Tea"), p.InventoryCount.Set(1))
 	check(t, err)
-	_, err = s.Create(ctx, db, s.ProductID.Set(product.ID), s.Email.Set("reader@example.org"))
+	_, err = s.Create(ctx, records, s.ProductID.Set(product.ID), s.Email.Set("reader@example.org"))
 	check(t, err)
 	probe := &finderProbe{DB: db}
 	// Repeated inverse paths must resolve against the original collection.
@@ -72,7 +75,7 @@ func TestSubscriberInverseScopeOrder(t *testing.T) {
 		{name: "clear", path: s.Product.Preload(p.Subscribers.Preload(s.Product, s.Product.None())), restore: false},
 	} {
 		probe.calls = 0
-		owner, err := record.RelationOf(p.Collection).Preload(p.Subscribers.Preload(tc.path)).First(ctx, probe)
+		owner, err := record.RelationOf(p.Collection).Preload(p.Subscribers.Preload(tc.path)).First(ctx, pg.Wrap(probe))
 		check(t, err)
 		if probe.calls != 2 || len(owner.Subscribers) != 1 {
 			t.Fatal(tc.name, probe.calls, owner)
@@ -95,17 +98,17 @@ func TestZeroStockPage(t *testing.T) {
 	if rows, err := q.All(ctx, nil); err != nil || rows == nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
-	if _, err := q.Last(ctx, nil); !errtree.Exact(err, pgx.ErrNoRows) {
+	if _, err := q.Last(ctx, nil); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := q.Limit(1).Nth(ctx, nil, 1); !errtree.Exact(err, pgx.ErrNoRows) {
+	if _, err := q.Limit(1).Nth(ctx, nil, 1); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := record.Pick(ctx, nil, p.Name.SelectFrom(q)); !errtree.Exact(err, pgx.ErrNoRows) {
+	if _, err := record.Pick(ctx, nil, p.Name.SelectFrom(q)); !errtree.Exact(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	for _, projection := range []arel.Projection[int64]{
-		arel.LimitedCount(p, 0), arel.CountOf(q, arel.ColumnOf(p.Name)), arel.Sum(q, arel.NumberOf(p.InventoryCount)),
+		sqlcore.LimitedCount(p, 0), arel.CountOf(q, arel.ColumnOf(p.Name)), arel.Sum(q, arel.NumberOf(p.InventoryCount)),
 	} {
 		rows, err := record.Pluck(ctx, nil, projection)
 		if err != nil || len(rows) != 1 || rows[0] != 0 {
@@ -130,6 +133,7 @@ func TestZeroStockPage(t *testing.T) {
 func TestEmptyWriteTriggers(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
+	records := pg.Wrap(db)
 	_, err := db.Exec(ctx, `
 		CREATE TEMP TABLE audit(op text);
 		CREATE FUNCTION audit_stock() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -140,18 +144,18 @@ func TestEmptyWriteTriggers(t *testing.T) {
 	p := inv.Products
 	scope := record.RelationOf(p.Collection).Where(p.ID.Eq(-1)).GroupBy(arel.ColumnOf(p.ID))
 	for _, page := range []record.Relation[inv.Product]{scope.None(), scope.Limit(0), scope.Limit(1)} {
-		_, err = page.UpdateAll(ctx, db, p.InventoryCount.Set(1))
+		_, err = page.UpdateAll(ctx, records, p.InventoryCount.Set(1))
 		check(t, err)
-		_, err = p.UpdateCountersWhere(ctx, db, page, record.Add(p.InventoryCount, 1))
+		_, err = p.UpdateCountersWhere(ctx, records, page, record.Add(p.InventoryCount, 1))
 		check(t, err)
-		_, err = p.TouchWhere(ctx, db, page)
+		_, err = p.TouchWhere(ctx, records, page)
 		check(t, err)
-		_, err = page.DeleteAll(ctx, db)
+		_, err = page.DeleteAll(ctx, records)
 		check(t, err)
 		var n int
 		check(t, db.QueryRow(ctx, "SELECT count(*) FROM audit").Scan(&n))
 		want := 0
-		if !page.Query().IsNone() && !page.Query().LimitZero() {
+		if !sqlcore.IsNone(page.Query()) && !sqlcore.LimitZero(page.Query()) {
 			want = 4
 		}
 		if n != want {

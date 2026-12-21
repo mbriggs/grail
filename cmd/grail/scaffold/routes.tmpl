@@ -3,11 +3,11 @@ package web
 import (
  "net/http"
 
- <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record"<%end%>
+ <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record/pg"<%end%>
  "github.com/mbriggs/grail/web"
 )
 
-func Routes(db <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>)(http.Handler,error){
+func Routes(db <%if .SQLite%>*sql.DB<%else%>pg.DB<%end%>)(http.Handler,error){
  mux:=http.NewServeMux()
  <%if .Table%>mux.Handle("GET /{$}",http.RedirectHandler("/<%.Table%>",http.StatusSeeOther))<%else%>
  mux.HandleFunc("GET /{$}",func(w http.ResponseWriter,r *http.Request){
@@ -19,7 +19,7 @@ func Routes(db <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>)(http.Handler,error
  return web.App{Scripts: &web.ScriptPolicy{}}.Handler(mux)
 }
 
-func ServerHandler(db <%if .SQLite%>*sql.DB<%else%>record.DB<%end%>,trusted string)(http.Handler,error){
+func ServerHandler(db <%if .SQLite%>*sql.DB<%else%>pg.DB<%end%>,trusted string)(http.Handler,error){
  routes,err:=Routes(db)
  if err!=nil{return nil,err}
  handler,err:=web.TrustProxies(routes,trusted)

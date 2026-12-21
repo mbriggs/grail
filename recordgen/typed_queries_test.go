@@ -94,12 +94,12 @@ SELECT '2026-01-02' AS stamp;`, Describe: func(s string) (recordgen.Description,
 		t.Fatal(err)
 	}
 	runTypedQueries(t, dir, recordgen.SQLite, tables, file, `
- db,err:=sql.Open("sqlite","catalog.db")
+ native,err:=sql.Open("sqlite","catalog.db")
  if err!=nil{t.Fatal(err)}
- defer func(){if closeErr:=db.Close();closeErr!=nil{t.Error(closeErr)}}()
- tx,err:=db.BeginTx(ctx,nil)
+ defer func(){if closeErr:=native.Close();closeErr!=nil{t.Error(closeErr)}}()
+ raw,err:=native.BeginTx(ctx,nil)
  if err!=nil{t.Fatal(err)}
- rollback:=tx.Rollback
+ rollback:=raw.Rollback
  noRows:=sql.ErrNoRows`, `"database/sql"
  _ "modernc.org/sqlite"`, "")
 }
@@ -111,11 +111,11 @@ func runTypedQueries(t *testing.T, dir string, target recordgen.Target, tables [
 	if err := os.WriteFile(filepath.Join(dir, "input.go"), []byte(input), 0600); err != nil {
 		t.Fatal(err)
 	}
-	adapter := "github.com/mbriggs/grail/record"
+	adapter := "github.com/mbriggs/grail/record/pg"
 	dialect := "arel.PostgreSQL"
 	var functionTest string
 	if target == recordgen.SQLite {
-		adapter += "/sqlite"
+		adapter = "github.com/mbriggs/grail/record/sqlite"
 		dialect = "arel.SQLite"
 		functionTest = `
  stamp,err:=readStamp(ctx,tx)
@@ -142,10 +142,27 @@ func runTypedQueries(t *testing.T, dir string, target recordgen.Target, tables [
 `
 	}
 	test := `package models
-import ("testing"; "errors"; "time"; "github.com/mbriggs/grail/arel"; adapter "` + adapter + `"; ` + imports + `)
+import ("testing"; "errors"; "time"; "github.com/mbriggs/grail/arel"; "github.com/mbriggs/grail/record"; adapter "` + adapter + `"; ` + imports + `)
+// No backing connection. A call that reaches the driver will panic.
+type wrongDB struct{ record.DB }
+func(wrongDB)Dialect()arel.Dialect{
+ if ` + dialect + `==arel.SQLite{return arel.PostgreSQL}
+ return arel.SQLite
+}
+func TestWrongDatabase(t *testing.T){
+ ctx:=t.Context()
+ db:=wrongDB{}
+ mismatch:=func(err error){t.Helper();if !errors.Is(err,record.ErrDialectMismatch){t.Fatal(err)}}
+ _,err:=InsertItem(ctx,db,1,"first");mismatch(err)
+ _,err=ReadItems(ctx,db);mismatch(err)
+ _,err=RemoveItems(ctx,db,1);mismatch(err)
+ mismatch(ClearItems(ctx,db))
+ mismatch(visitItems(ctx,db,func(Item)error{return nil}))
+}
 func TestQueries(t *testing.T){
  ctx:=t.Context()
  ` + setup + `
+ db,tx:=adapter.Wrap(native),adapter.Wrap(raw)
  for i,label:=range []string{"first","second"}{
  id,err:=InsertItem(ctx,tx,int64(i+1),label)
  if err!=nil||id!=int64(i+1){t.Fatal(id,err)}
@@ -187,7 +204,7 @@ func TestQueries(t *testing.T){
  saved,err:=Items.Save(ctx,tx,item)
  if err!=nil||saved.Label!="edited"||Items.Changes(saved).Any(){t.Fatal(saved,err)}
  if check,err:=Items.Where(Items.ID.Eq(1)).Sole(ctx,tx);err!=nil||check.Label!="edited"{t.Fatal(check,err)}
- byID:=adapter.Lookup[Item]{Match:Items.Where(Items.ID.Eq(4)).CreateWith(Items.Label.Set("created"))}
+ byID:=record.Lookup[Item]{Match:Items.Where(Items.ID.Eq(4)).CreateWith(Items.Label.Set("created"))}
  found,created,err:=Items.FindOrCreate(ctx,tx,byID)
  if err!=nil||!created||found.Label!="created"||!Items.IsPersisted(found){t.Fatal(found,created,err)}
  byID.Match=Items.Where(Items.ID.Eq(4)).CreateWith(Items.Label.Set("ignored"))
@@ -212,31 +229,31 @@ func TestQueries(t *testing.T){
  initial.Note=nil
  updated,err:=Entries.Save(ctx,tx,initial)
  if err!=nil||updated.Note!=nil||updated.LockVersion!=1{t.Fatal(updated,err)}
- if _,err:=Entries.Save(ctx,tx,initial);!errors.Is(err,adapter.ErrStale){t.Fatal(err)}
+ if _,err:=Entries.Save(ctx,tx,initial);!errors.Is(err,record.ErrStale){t.Fatal(err)}
  var count int
- err=Entries.FindEach(ctx,tx,adapter.BatchOptions[Entry]{Size:1,Start:&updated},func(row *Entry)error{count++;return nil})
+ err=Entries.FindEach(ctx,tx,record.BatchOptions[Entry]{Size:1,Start:&updated},func(row *Entry)error{count++;return nil})
  if err!=nil||count!=1{t.Fatal(count,err)}
- fields:=adapter.BulkRow[Entry]{Entries.SiteID.Set(2), Entries.ID.Set(8),Entries.Day.Set(draft.Day),Entries.Label.Set("updated")}
- batch:=[]adapter.BulkRow[Entry]{fields}
- if _,err:=Entries.BuildInsert(nil,adapter.InsertOptions[Entry]{});err==nil{t.Fatal("accepted empty insert")}
- ins,err:=Entries.BuildInsert(batch,adapter.InsertOptions[Entry]{Strict:true})
+ fields:=[]record.Assignment[Entry]{Entries.SiteID.Set(2), Entries.ID.Set(8),Entries.Day.Set(draft.Day),Entries.Label.Set("updated")}
+ batch:=[][]record.Assignment[Entry]{fields}
+ if _,err:=Entries.BuildInsert(nil,record.InsertOptions[Entry]{});err==nil{t.Fatal("accepted empty insert")}
+ ins,err:=Entries.BuildInsert(batch,record.InsertOptions[Entry]{Strict:true})
  if err!=nil{t.Fatal(err)}
  if sql,args,err:=ins.BuildFor(` + dialect + `);err!=nil||sql==""||len(args)<4{t.Fatal(sql,args,err)}
- up,err:=Entries.BuildUpsert(batch,adapter.UpsertOptions[Entry]{UniqueIndex:"entries_by_day"})
+ up,err:=Entries.BuildUpsert(batch,record.UpsertOptions[Entry]{UniqueIndex:"entries_by_day"})
  if err!=nil{t.Fatal(err)}
- if sql,args,err:=up.Returning(arel.ColumnTerm[*Entry]("id")).BuildFor(` + dialect + `);err!=nil||sql==""||len(args)<4{t.Fatal(sql,args,err)}
- changes,err:=Entries.UpsertAll(ctx,tx,[]adapter.BulkRow[Entry]{fields},adapter.UpsertOptions[Entry]{UniqueIndex:"entries_by_day"})
+ if sql,args,err:=up.Returning(arel.Column[*Entry, any]("id")).BuildFor(` + dialect + `);err!=nil||sql==""||len(args)<4{t.Fatal(sql,args,err)}
+ changes,err:=Entries.UpsertAll(ctx,tx,[][]record.Assignment[Entry]{fields},record.UpsertOptions[Entry]{UniqueIndex:"entries_by_day"})
  if err!=nil||len(changes)!=1||changes[0].ID!=5||changes[0].Label!="updated"{t.Fatal(changes,err)}
  if report,err:=EntryReports.Where(EntryReports.SiteID.Eq(2)).Take(ctx,tx);err!=nil||report.Label==nil||*report.Label!="updated"{t.Fatal(report,err)}
- if _,err:=Entries.UpdateCounters(ctx,tx,2,5,adapter.Add(Entries.SiteID,1));err==nil{t.Fatal("accepted counter on key")}
+ if _,err:=Entries.UpdateCounters(ctx,tx,2,5,record.Add(Entries.SiteID,1));err==nil{t.Fatal("accepted counter on key")}
  day:=draft.Day.AddDate(0,0,1)
- counted,err:=Entries.UpdateCounters(ctx,tx,2,5,adapter.Add(Entries.Hits,2),adapter.TouchAt(Entries.Day,day))
+ counted,err:=Entries.UpdateCounters(ctx,tx,2,5,record.Add(Entries.Hits,2),record.TouchAt(Entries.Day,day))
  if err!=nil||counted.Hits!=2||!counted.Day.Equal(day)||counted.LockVersion!=changes[0].LockVersion+1{t.Fatal(counted,err)}
  match:=Entries.Where(Entries.SiteID.Eq(2), Entries.ID.Eq(5))
- deltas,err:=Entries.UpdateCountersWhere(ctx,tx,match,adapter.Add(Entries.Hits,-1))
+ deltas,err:=Entries.UpdateCountersWhere(ctx,tx,match,record.Add(Entries.Hits,-1))
  if err!=nil||len(deltas)!=1||deltas[0].Hits!=1||!Entries.IsPersisted(deltas[0]){t.Fatal(deltas,err)}
- touch:=adapter.TouchOptions[Entry]{Columns:adapter.Timestamps[Entry]{Entries.Day},Time:&draft.Day}
- if _,err:=Entries.Touch(ctx,tx,2,5,counted.LockVersion,touch);!errors.Is(err,adapter.ErrStale){t.Fatal(err)}
+ touch:=record.TouchOptions[Entry]{Columns:record.Timestamps[Entry]{Entries.Day},Time:&draft.Day}
+ if _,err:=Entries.Touch(ctx,tx,2,5,counted.LockVersion,touch);!errors.Is(err,record.ErrStale){t.Fatal(err)}
  touched,err:=Entries.Touch(ctx,tx,2,5,deltas[0].LockVersion,touch)
  if err!=nil||touched.LockVersion!=deltas[0].LockVersion+1||!touched.Day.Equal(draft.Day){t.Fatal(touched,err)}
  touch.Time=&day
@@ -272,15 +289,15 @@ func TestQueries(t *testing.T){
 }
 
 const relationChecks = `
- advanced:=adapter.RelationOf(match)
+ advanced:=record.RelationOf(match)
  if ok,err:=advanced.Contains(ctx,tx,touchedRows[0]);err!=nil||!ok{t.Fatal(ok,err)}
  entries,err:=advanced.FindMany(ctx,tx,Entries.Key(2,5))
  if err!=nil||len(entries)!=1||!Entries.IsPersisted(entries[0])||entries[0].LockVersion!=touchedRows[0].LockVersion{t.Fatal(entries,err)}
  if n,err:=advanced.Excluding(entries...).Count(ctx,tx);err!=nil||n!=0{t.Fatal(n,err)}
- if n,err:=adapter.RelationOf(match.Where(Entries.ID.Eq(8))).Count(ctx,tx);err!=nil||n!=0{t.Fatal("dropped filter",n,err)}
- page:=adapter.RelationOf(Items.Order(Items.ID.Desc()).Limit(1))
+ if n,err:=record.RelationOf(match.Where(Entries.ID.Eq(8))).Count(ctx,tx);err!=nil||n!=0{t.Fatal("dropped filter",n,err)}
+ page:=record.RelationOf(Items.Order(Items.ID.Desc()).Limit(1))
  if rows,err:=page.FirstN(ctx,tx,2);err!=nil||len(rows)!=1||rows[0].ID!=2||!Items.IsPersisted(rows[0]){t.Fatal("wrong page",rows,err)}
- if _,err:=adapter.RelationOf(EntryReports).Where(EntryReports.SiteID.Eq(2)).DeleteAll(ctx,tx);err==nil{t.Fatal("wrote through a view")}
+ if _,err:=record.RelationOf(EntryReports).Where(EntryReports.SiteID.Eq(2)).DeleteAll(ctx,tx);err==nil{t.Fatal("wrote through a view")}
 `
 
 // These generated modules live outside the checkout's dependency inventory.

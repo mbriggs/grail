@@ -13,11 +13,13 @@ import (
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestProductEditInputHistories(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+	records := pg.Open(db)
 	selection := params.Permit(Products.Name, Products.InventoryCount)
 	run := testcases.Expect(t, 48)
 	for _, name := range []struct{ raw, effective, code string }{
@@ -31,7 +33,7 @@ func TestProductEditInputHistories(t *testing.T) {
 			{raw: "", effective: 2, code: ""}, {raw: "null", effective: 2, code: "cast"}, {raw: `"bad"`, effective: 2, code: "cast"}, {raw: "2147483648", effective: 2, code: "cast"}, {raw: "0", effective: 0, code: ""}, {raw: "2", effective: 2, code: ""}, {raw: "4", effective: 4, code: ""}, {raw: "-1", effective: -1, code: "invalid"},
 		} {
 			run("name="+name.raw+"/count="+count.raw, func(t *testing.T) {
-				old, err := (ProductInput{Name: "Tea", InventoryCount: 2}).Save(ctx, db, 0)
+				old, err := (ProductInput{Name: "Tea", InventoryCount: 2}).Save(ctx, records, 0)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -72,7 +74,7 @@ func TestProductEditInputHistories(t *testing.T) {
 					}
 					in = ProductInput{Name: row.Name, InventoryCount: row.InventoryCount}
 				}
-				_, err = PatchProduct(ctx, db, old.ID, old.LockVersion, func(locked Product) (Product, error) {
+				_, err = PatchProduct(ctx, records, old.ID, old.LockVersion, func(locked Product) (Product, error) {
 					return selection.ApplyJSON(locked, object)
 				})
 				var got []string
@@ -88,7 +90,7 @@ func TestProductEditInputHistories(t *testing.T) {
 				if !slices.Equal(got, want) {
 					t.Fatalf("issues %v, want %v", got, want)
 				}
-				saved, err := Products.Find(ctx, db, old.ID)
+				saved, err := Products.Find(ctx, records, old.ID)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -124,11 +126,12 @@ func TestProductEditInputHistories(t *testing.T) {
 func TestProductEditCommit(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
-	old, err := Products.Create(ctx, db, Products.Name.Set(" Tea "), Products.InventoryCount.Set(0))
+	records := pg.Open(db)
+	old, err := Products.Create(ctx, records, Products.Name.Set(" Tea "), Products.InventoryCount.Set(0))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if subscribeErr := Subscribe(ctx, db, old.ID, "tea@example.org"); subscribeErr != nil {
+	if subscribeErr := Subscribe(ctx, records, old.ID, "tea@example.org"); subscribeErr != nil {
 		t.Fatal(subscribeErr)
 	}
 	stock := params.Permit(Products.InventoryCount)
@@ -149,14 +152,14 @@ func TestProductEditCommit(t *testing.T) {
 	}
 	// Partial edits preserve the locked name verbatim. A full ProductInput
 	// would normalize it even though the request did not supply it.
-	saved, err := PatchProduct(ctx, db, old.ID, old.LockVersion, func(row Product) (Product, error) {
+	saved, err := PatchProduct(ctx, records, old.ID, old.LockVersion, func(row Product) (Product, error) {
 		return stock.ApplyJSON(row, map[string]json.RawMessage{"inventory_count": []byte("4")})
 	})
 	if err != nil || saved.Name != " Tea " || saved.InventoryCount != 4 || saved.LockVersion != 1 || old.InventoryCount != 0 {
 		t.Fatal(saved, old, err)
 	}
 	for _, stale := range []Product{api, trusted, old} {
-		if _, err := Products.Save(ctx, db, stale); !errors.Is(err, record.ErrStale) {
+		if _, err := Products.Save(ctx, records, stale); !errors.Is(err, record.ErrStale) {
 			t.Fatal(err)
 		}
 	}

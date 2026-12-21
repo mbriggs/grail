@@ -16,7 +16,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
-	record "github.com/mbriggs/grail/record/core"
+	record "github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 )
@@ -36,7 +36,7 @@ func TestStockDisplays(t *testing.T) {
 	defer testcases.Close(t, display)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	p, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, db)
+	p, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func TestStockDisplays(t *testing.T) {
 	}
 	var changes []StockChange
 	stock := Stock{OnChange: func(change StockChange) {
-		current, findErr := inventory.Products.Find(ctx, db, change.ProductID)
+		current, findErr := inventory.Products.Find(ctx, sqlite.Wrap(db), change.ProductID)
 		if findErr != nil || current.InventoryCount != change.Count || current.LockVersion != change.Revision {
 			t.Fatal(current, findErr)
 		}
@@ -115,10 +115,10 @@ func TestStockDisplays(t *testing.T) {
 	if len(changes) != 1 || changes[0] != (StockChange{p.ID, 8, 1}) {
 		t.Fatal(changes)
 	}
-	if got, err := inventory.Products.Find(ctx, display, p.ID); err != nil || got.InventoryCount != 8 || got.LockVersion != 1 {
+	if got, err := inventory.Products.Find(ctx, sqlite.Wrap(display), p.ID); err != nil || got.InventoryCount != 8 || got.LockVersion != 1 {
 		t.Fatal(got, err)
 	}
-	if n, err := (cable.SQLite{DB: display}).Head(ctx, StockTopic); err != nil || n != 1 {
+	if n, err := (cable.SQLite{DB: sqlite.Wrap(display)}).Head(ctx, StockTopic); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 }
@@ -128,11 +128,11 @@ func TestEncryptedStockReplay(t *testing.T) {
 	shop := shopDatabase(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	product, err := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, shop)
+	product, err := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, sqlite.Wrap(shop))
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := cable.SQLite{DB: shop}
+	raw := cable.SQLite{DB: sqlite.Wrap(shop)}
 	old, newKey := make([]byte, 32), make([]byte, 32)
 	rand.Read(old)
 	rand.Read(newKey)
@@ -181,7 +181,7 @@ func TestEncryptedStockReplay(t *testing.T) {
 	if _, err := limited.Update(ctx, shop, product, 4); !errors.Is(err, cable.ErrTooLarge) {
 		t.Fatal(err)
 	}
-	if unchanged, err := inventory.Products.Find(ctx, shop, product.ID); err != nil || unchanged.LockVersion != 3 || unchanged.InventoryCount != 3 {
+	if unchanged, err := inventory.Products.Find(ctx, sqlite.Wrap(shop), product.ID); err != nil || unchanged.LockVersion != 3 || unchanged.InventoryCount != 3 {
 		t.Fatal(unchanged, err)
 	}
 	if head, err := raw.Head(ctx, StockTopic); err != nil || head != 3 {
@@ -195,7 +195,7 @@ func TestTwoStoreRefresh(t *testing.T) {
 	t.Parallel()
 	openStore := func() (*sql.DB, inventory.Product) {
 		db := shopDatabase(t)
-		p, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 1}).Create(t.Context(), db)
+		p, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 1}).Create(t.Context(), sqlite.Wrap(db))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -206,7 +206,7 @@ func TestTwoStoreRefresh(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	read := func(db *sql.DB, p inventory.Product) inventory.Product {
-		current, err := inventory.Products.Find(ctx, db, p.ID)
+		current, err := inventory.Products.Find(ctx, sqlite.Wrap(db), p.ID)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -257,7 +257,7 @@ func TestStockIgnoresNameOnlyEdit(t *testing.T) {
 	}
 	defer testcases.Close(t, db)
 	p := inventory.Products
-	old, err := inventory.Products.Create(ctx, db, p.Name.Set(" Tea "), p.InventoryCount.Set(3))
+	old, err := inventory.Products.Create(ctx, sqlite.Wrap(db), p.Name.Set(" Tea "), p.InventoryCount.Set(3))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +326,7 @@ func TestEncryptedStockBatch(t *testing.T) {
 		if !errors.Is(err, outcome) {
 			t.Fatal(err)
 		}
-		log := stock.log(cable.SQLite{DB: shop})
+		log := stock.log(cable.SQLite{DB: sqlite.Wrap(shop)})
 		messages, err := log.Read(ctx, StockTopic, 0, len(batch))
 		if err != nil {
 			t.Fatal(err)
@@ -365,7 +365,7 @@ func TestDeferredPrinter(t *testing.T) {
 	var sent []StockChange
 	stock := Stock{OnChange: func(change StockChange) {
 		sent = append(sent, change)
-		handoff = Labels.Submit(ctx, printer, change)
+		handoff = Labels.Submit(ctx, sqlite.Wrap(printer), change)
 	}}
 	abort := errors.New("cancel stock edit")
 	_, err = sqlite.Transaction(ctx, shop.DB, func(tx *sqlite.Tx) (int, error) {
@@ -396,7 +396,7 @@ func TestDeferredPrinter(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Retry just the handoff. Repeating the inventory change would be wrong.
-	if err := Labels.Submit(ctx, printer, sent[1]); err != nil {
+	if err := Labels.Submit(ctx, sqlite.Wrap(printer), sent[1]); err != nil {
 		t.Fatal(err)
 	}
 	var printed []StockChange
@@ -418,7 +418,7 @@ func TestStockChannel(t *testing.T) {
 	db := shopDatabase(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	tea, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, db)
+	tea, err := (inventory.ProductInput{Name: "Tea", InventoryCount: 3}).Create(ctx, sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -464,7 +464,7 @@ func TestStockChannel(t *testing.T) {
 
 func TestStockQueries(t *testing.T) {
 	ctx, shop := catalog(t)
-	product, err := inventory.Products.Find(ctx, shop.DB, 1)
+	product, err := inventory.Products.Find(ctx, sqlite.Wrap(shop.DB), 1)
 	if err != nil {
 		t.Fatal(err)
 	}

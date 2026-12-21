@@ -128,7 +128,7 @@ func (r resource) ControllerPackage() string {
 func resourcePackage(name, suffix string) string {
 	pkg := strings.ToLower(name)
 	switch pkg {
-	case "main", "init", "internal", "vendor", "testdata", "web", "controllers", "context", "http", "domain", "sqlite", "record", "model", "pgx":
+	case "main", "init", "internal", "vendor", "testdata", "web", "controllers", "context", "http", "domain", "sqlite", "record", "model", "pg", "pgx":
 		return pkg + suffix
 	}
 	_, parentErr := strconv.Atoi(strings.TrimPrefix(pkg, "parent"))
@@ -416,7 +416,7 @@ func (r resource) checkRouteDB(file *ast.File, fn *ast.FuncDecl) error {
 			switch {
 			case path == "database/sql" && typ.String() == "*"+name+".DB" && !r.SQLite:
 				return errors.New("web/routes.go uses SQLite: run grail generate scaffold --sqlite or set GRAIL_SQLITE_PATH")
-			case path == "github.com/mbriggs/grail/record" && typ.String() == name+".DB" && r.SQLite:
+			case path == "github.com/mbriggs/grail/record/pg" && typ.String() == name+".DB" && r.SQLite:
 				return errors.New("web/routes.go uses PostgreSQL: omit --sqlite and unset GRAIL_SQLITE_PATH")
 			}
 		}

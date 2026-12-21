@@ -11,14 +11,14 @@ import (
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func postgresCapture(t *testing.T) {
 	db := testdb.Postgres(t, job.Migrations(), deliveries.Migrations())
 	worker := testdb.LostPostgresCommit(t, db)
 	captureParity(t, func(ctx context.Context, m mailer.Message, outcome error) error {
-		return record.TransactionFunc(ctx, worker, func(tx pgx.Tx) error {
+		return pg.TransactionFunc(ctx, worker, func(tx pgx.Tx) error {
 			if err := deliveries.Capture(ctx, tx, 42, m); err != nil {
 				return err
 			}

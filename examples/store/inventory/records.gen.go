@@ -6,7 +6,6 @@ package inventory
 import (
 	"context"
 	"errors"
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
@@ -450,11 +449,10 @@ func (a childAssociation[P, T]) For(owner *P) childRows[T] {
 
 func listProductSummaries(ctx context.Context, db record.DB, pattern string) ([]ProductSummary, error) {
 	const querySQL = "SELECT p.id, p.name, p.inventory_count, count(s.id) AS subscriber_count\nFROM products p LEFT JOIN subscribers s ON s.product_id = p.id\nWHERE p.name ILIKE $1\nGROUP BY p.id\nORDER BY p.name, p.id;"
-	rows, err := db.Query(ctx, querySQL, pattern)
-	if err != nil {
-		return nil, err
+	if db.Dialect() != arel.PostgreSQL {
+		return nil, record.ErrDialectMismatch
 	}
-	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ProductSummary, error) {
+	return record.Collect(ctx, db, querySQL, []any{pattern}, func(row record.Scanner) (ProductSummary, error) {
 		var result ProductSummary
 		err := row.Scan(&result.ID, &result.Name, &result.InventoryCount, &result.SubscriberCount)
 		return result, err

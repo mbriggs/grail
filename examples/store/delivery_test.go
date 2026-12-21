@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer/deliveries"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func localMail(t *testing.T) {
@@ -25,14 +26,15 @@ func localMail(t *testing.T) {
 func TestDeliveryWorker(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
+	records := pg.Open(db)
 	t.Setenv("DATABASE_URL", db.Config().ConnString())
 	localMail(t)
 	input := inventory.ProductInput{Name: "Tea"}
-	item, err := input.Save(ctx, db, 0)
+	item, err := input.Save(ctx, records, 0)
 	check(t, err)
-	check(t, inventory.Subscribe(ctx, db, item.ID, "ada@example.org"))
+	check(t, inventory.Subscribe(ctx, records, item.ID, "ada@example.org"))
 	input.InventoryCount = 1
-	_, err = input.Save(ctx, db, item.ID)
+	_, err = input.Save(ctx, records, item.ID)
 	check(t, err)
 
 	t.Setenv("STORE_MAIL_TOKEN", "private")

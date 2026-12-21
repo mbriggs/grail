@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -32,6 +33,7 @@ func TestVerifiedSignup(t *testing.T) {
 	secret := strings.Repeat("da", 32)
 	t.Setenv("RESET_KEY", secret)
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -40,7 +42,7 @@ func TestVerifiedSignup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invite, err := accounts.Invitations.Find(ctx, db, 1)
+	invite, err := accounts.Invitations.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +66,7 @@ func TestVerifiedSignup(t *testing.T) {
 	}
 	rename["account[name]"] = []string{"first", "second"}
 	admin.Post("/account", rename, 400)
-	account, err := accounts.Accounts.Find(ctx, db, 1)
+	account, err := accounts.Accounts.Find(ctx, records, 1)
 	if err != nil || !account.VerifyEmailAddresses || account.Name != "Team & Co" {
 		t.Fatal(account, err)
 	}
@@ -178,7 +180,7 @@ func TestVerifiedSignup(t *testing.T) {
 		t.Fatal("replay did not require sign-in with the verified address")
 	}
 	replay.Get("/rooms/1", 302)
-	user, err := accounts.Users.Find(ctx, db, 2)
+	user, err := accounts.Users.Find(ctx, records, 2)
 	if err != nil || user.Email() != "grace@example.org" {
 		t.Fatal("address substitution", err)
 	}
@@ -208,7 +210,7 @@ func TestVerifiedSignup(t *testing.T) {
 	}
 	drain(false)
 	guest.Get(link, 404)
-	next, err := accounts.Invitations.Find(ctx, db, 1)
+	next, err := accounts.Invitations.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -265,7 +267,7 @@ reset 192.0.2.2 ada@example.org`
 	if updateSettingsErr := accounts.UpdateSettings(t.Context(), db, 1, accounts.Settings{VerifyEmailAddresses: new(true)}); updateSettingsErr != nil {
 		t.Fatal(updateSettingsErr)
 	}
-	invite, err := accounts.Invitations.Find(t.Context(), db, 1)
+	invite, err := accounts.Invitations.Find(t.Context(), sqlite.Wrap(db), 1)
 	if err != nil {
 		t.Fatal(err)
 	}

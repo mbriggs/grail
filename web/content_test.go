@@ -17,6 +17,21 @@ import (
 	"github.com/mbriggs/grail/web"
 )
 
+type validators struct {
+	LastModified time.Time
+	Version      []byte
+	Public       bool
+}
+
+func (v validators) Render(r *http.Request, media string, render func(io.Writer) error) web.Response {
+	c := web.Controller{Request: r}
+	respond := c.Revalidate
+	if v.Public {
+		respond = c.RevalidatePublic
+	}
+	return respond(media, v.Version, v.LastModified, render)
+}
+
 func TestPrivateValidator(t *testing.T) {
 	serve := func(method, tag string) *httptest.ResponseRecorder {
 		r := httptest.NewRequestWithContext(t.Context(), method, "/timeline", nil)
@@ -50,7 +65,7 @@ func TestPrivateRendering(t *testing.T) {
 		w := httptest.NewRecorder()
 		w.Header().Set("Cache-Control", "no-store")
 		rendered := 0
-		err := web.Send(r.Context(), w, web.Private(r, "text/plain", version, func(out io.Writer) error {
+		err := web.Send(r.Context(), w, validators{Version: version}.Render(r, "text/plain", func(out io.Writer) error {
 			rendered++
 			_, err := io.WriteString(out, "body")
 			return err
@@ -94,10 +109,10 @@ func TestPrivateFailure(t *testing.T) {
 		return fault
 	}
 	for i, response := range []web.Response{
-		web.Private(r, "text/plain", []byte("rev"), broken),
-		web.Private(r, "text/plain", nil, broken),
-		web.Private(r, "text/plain", []byte("rev"), nil),
-		web.Conditional{Public: true, Version: []byte("v1")}.Render(r, "text/plain", broken),
+		validators{Version: []byte("rev")}.Render(r, "text/plain", broken),
+		validators{Version: nil}.Render(r, "text/plain", broken),
+		validators{Version: []byte("rev")}.Render(r, "text/plain", nil),
+		validators{Public: true, Version: []byte("v1")}.Render(r, "text/plain", broken),
 	} {
 		w := httptest.NewRecorder()
 		w.Header().Set("Cache-Control", "no-store")
@@ -145,7 +160,7 @@ func TestRailsPrivateRendering(t *testing.T) {
 			r.Header.Set("If-Modified-Since", tc.Since)
 		}
 		w := httptest.NewRecorder()
-		c := web.Conditional{Version: []byte(tc.Version), Public: tc.Public}
+		c := validators{Version: []byte(tc.Version), Public: tc.Public}
 		if tc.Modified != "" {
 			c.LastModified, _ = http.ParseTime(tc.Modified)
 		}
@@ -192,7 +207,7 @@ func (*publicCatalog) Filters() web.Filters[*publicCatalog] {
 }
 
 func TestPublicCookies(t *testing.T) {
-	c := web.Conditional{Version: []byte("v1"), Public: true}
+	c := validators{Version: []byte("v1"), Public: true}
 	render := func(w io.Writer) error { _, err := io.WriteString(w, "catalog"); return err }
 	actions := web.BindActions(publicCatalog{}, web.Methods[*publicCatalog]{Index: func(p *publicCatalog, _ context.Context) (web.Response, error) {
 		return c.Render(p.Request, "text/plain", render), nil
@@ -241,7 +256,7 @@ func checkConditionalDate(t *testing.T, stamp time.Time) {
 		r.Header.Set("If-Modified-Since", tc.since)
 		w := httptest.NewRecorder()
 		w.Header().Set("ETag", `"old"`)
-		c := web.Conditional{LastModified: stamp}
+		c := validators{LastModified: stamp}
 		calls := 0
 		err := web.Send(r.Context(), w, c.Render(r, "text/plain", func(w io.Writer) error { calls++; _, err := io.WriteString(w, "catalog"); return err }))
 		h := w.Result().Header
@@ -252,7 +267,7 @@ func checkConditionalDate(t *testing.T, stamp time.Time) {
 }
 
 func TestConditionalScope(t *testing.T) {
-	c := web.Conditional{Public: true, Version: []byte("same revision")}
+	c := validators{Public: true, Version: []byte("same revision")}
 	render := func(w io.Writer) error { _, err := io.WriteString(w, "shared"); return err }
 	r := httptest.NewRequestWithContext(t.Context(), "GET", "/", nil)
 	w := httptest.NewRecorder()
@@ -275,7 +290,7 @@ func TestConditionalScope(t *testing.T) {
 
 func TestConditionalPrecedence(t *testing.T) {
 	stamp := time.Date(2025, 6, 1, 12, 0, 1, 0, time.UTC)
-	c := web.Conditional{Version: []byte("catalog v1"), LastModified: stamp, Public: true}
+	c := validators{Version: []byte("catalog v1"), LastModified: stamp, Public: true}
 	check := func(method, tag string, since time.Time, status, calls int) string {
 		t.Helper()
 		r := httptest.NewRequestWithContext(t.Context(), method, "/", nil)

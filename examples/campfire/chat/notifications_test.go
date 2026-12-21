@@ -26,6 +26,7 @@ import (
 func TestRoomPush(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(1)
 	exec := func(q string, args ...any) {
 		t.Helper()
@@ -63,7 +64,7 @@ func TestRoomPush(t *testing.T) {
 		if want == 0 {
 			return
 		}
-		latest, err := Messages.Last(ctx, db)
+		latest, err := Messages.Last(ctx, records)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -92,11 +93,11 @@ func TestRoomPush(t *testing.T) {
 	}
 	mention := `<action-text-attachment sgid="` + list.Users[0].Token + `"></action-text-attachment>`
 	post(1, "Hi @Ada")
-	latest, err := Messages.Last(ctx, db)
+	latest, err := Messages.Last(ctx, records)
 	if err != nil {
 		t.Fatal(err)
 	}
-	batch, err := (pushJob{Message: latest.ID}).notifications(ctx, db, pushCursor{})
+	batch, err := (pushJob{Message: latest.ID}).notifications(ctx, records, pushCursor{})
 	if err != nil || len(batch.devices) != 0 || batch.notice != (notification{}) {
 		t.Errorf("built payload without recipients: %+v, %v", batch, err)
 	}
@@ -217,7 +218,7 @@ func TestDeviceExpiry(t *testing.T) {
 		if ok, err := poll(ctx); !ok || err != nil {
 			t.Fatal(ok, err)
 		}
-		if any, err := accounts.PushSubscriptions.Exists(ctx, db); err != nil || any != keep {
+		if any, err := accounts.PushSubscriptions.Exists(ctx, sqlite.Wrap(db)); err != nil || any != keep {
 			t.Fatal("stale device deletion", any, err)
 		}
 	}
@@ -240,7 +241,7 @@ func TestPushBadgeBatch(t *testing.T) {
 		if i%2 != 0 {
 			continue
 		}
-		devices, err := (Message{RoomID: 1}).destinations(t.Context(), db, pushCursor{}, nil)
+		devices, err := (Message{RoomID: 1}).destinations(t.Context(), sqlite.Wrap(db), pushCursor{}, nil)
 		if count := takeCount(); err != nil || len(devices) != i || count != 1 {
 			t.Fatalf("%d devices in %d queries: %v", len(devices), count, err)
 		}
@@ -332,7 +333,7 @@ func TestPushRevocation(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	plan := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
-		_, err := roomDevices(t.Context(), reader, 1, 1, 11, 2, []string{"1"}, 1, 1, pushConcurrency)
+		_, err := roomDevices(t.Context(), sqlite.Wrap(reader), 1, 1, 11, 2, []string{"1"}, 1, 1, pushConcurrency)
 		return err
 	})
 	if !strings.Contains(plan, "room_id=? AND user_id>?") || strings.Contains(plan, "TEMP B-TREE FOR ORDER BY") {
@@ -496,7 +497,7 @@ VALUES(1,'one','key','auth','agent',1,1),(1,'two','key','auth','agent',1,1),(1,'
 			if successful.Load() != 1 {
 				t.Fatalf("successful deliveries %d", successful.Load())
 			}
-			devices, err := accounts.Devices(1).All(ctx, db)
+			devices, err := accounts.Devices(1).All(ctx, sqlite.Wrap(db))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -609,7 +610,7 @@ VALUES(1,'device','key','auth','agent',1,1)`); err != nil {
 			t.Fatal(result, worked, err)
 		}
 		keep := !errors.Is(result, webpush.ErrExpired)
-		if exists, err := accounts.PushSubscriptions.Exists(ctx, db); err != nil || exists != keep {
+		if exists, err := accounts.PushSubscriptions.Exists(ctx, sqlite.Wrap(db)); err != nil || exists != keep {
 			t.Fatal(result, exists, err)
 		}
 		if keep && (len(reports) != 1 || !errors.Is(reports[0], result)) || !keep && len(reports) != 0 {

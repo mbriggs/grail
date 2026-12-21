@@ -50,12 +50,12 @@ func TestRoomSchedule(t *testing.T) {
  INSERT INTO memberships(room_id,user_id) VALUES (1,2);`); resetErr != nil {
 			return "reset", resetErr
 		}
-		log := cable.SQLite{DB: db}
+		log := cable.SQLite{DB: sqlite.Wrap(db)}
 		head, headErr := log.Head(ctx, command.Topic)
 		if headErr != nil {
 			return "head", headErr
 		}
-		member, readErr := Memberships.Find(ctx, db, 1, 2)
+		member, readErr := Memberships.Find(ctx, sqlite.Wrap(db), 1, 2)
 		if readErr != nil {
 			return "initial membership", readErr
 		}
@@ -181,14 +181,14 @@ func (m *roomModel) check(ctx context.Context, db *sql.DB, topic, payload string
 		m.access = access
 		m.seen[access] = true
 	}
-	visible, err := Member(ctx, db, 2, 1)
+	visible, err := Member(ctx, sqlite.Wrap(db), 2, 1)
 	if err != nil {
 		return "membership", err
 	}
 	if visible != (m.granted && !m.banned) {
 		return "visibility", fmt.Errorf("visible %t while granted %t and banned %t", visible, m.granted, m.banned)
 	}
-	messages, err := (cable.SQLite{DB: db}).Read(ctx, topic, m.position, 2)
+	messages, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(ctx, topic, m.position, 2)
 	if err != nil {
 		return "read cable", err
 	}

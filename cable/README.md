@@ -2,6 +2,11 @@
 
 Choose a refresh signal when the receiver can reload current state. Choose retained messages when each payload matters. The two modes can share one PostgreSQL listener.
 
+Both logs take a [record.DB](../record/README.md). At startup wrap a native
+pool with `pg.Open(pool)` or `sqlite.Wrap(db)`. Inside a managed transaction
+pass the callback’s `record.Tx` directly. A log for the wrong database
+returns `record.ErrDialectMismatch` before executing SQL.
+
 ## Refresh signals
 
 ```go
@@ -48,7 +53,7 @@ cable migrations.
 
 ```go
 db := testdb.SQLite(t, cable.SQLiteMigrations())
-log := cable.SQLite{DB: db}
+log := cable.SQLite{DB: sqlite.Wrap(db)}
 listener := cable.Stream{Source: log}.Shared()
 ```
 
@@ -57,9 +62,9 @@ database. Set it on the stream for reads and on the log for writes.
 
 ```go
 hub := new(cable.Hub)
-listener := cable.Stream{Source: cable.SQLite{DB: db}, Hub: hub}.Shared()
+listener := cable.Stream{Source: cable.SQLite{DB: sqlite.Wrap(db)}, Hub: hub}.Shared()
 
-// Inside sqlite.TransactionFunc, publish with the business write.
+// Inside record.Transaction, publish with the business write.
 log := cable.SQLite{DB: tx, Hub: hub}
 _, err := log.Broadcast(ctx, "room:42", []byte("hello"))
 ```
@@ -80,7 +85,7 @@ on the store passed to `NewWriter`, which runs in the background.
 In a PostgreSQL application with a running hub, subscribe before publishing.
 
 ```go
-log := cable.Postgres{DB: pool}
+log := cable.Postgres{DB: pg.Open(pool)}
 stream := cable.Stream{Source: log, Hub: hub}
 sub, err := stream.Subscribe(ctx, "room:42")
 if err != nil {
@@ -96,7 +101,7 @@ if err != nil {
 msg, err := sub.Next(ctx)
 ```
 
-For SQLite, use `cable.SQLite{DB: db, Hub: hub}` as the source and pass
+For SQLite, use `cable.SQLite{DB: sqlite.Wrap(db), Hub: hub}` as the source and pass
 the same hub to the stream. You can omit both `Hub` fields if all writes
 come from other processes. With either engine, readers need a connection
 that sees new commits.
@@ -127,7 +132,7 @@ config, err := cable.NewEncryption(currentKey)
 if err != nil {
     return err
 }
-log := (cable.Postgres{DB: pool}).Encrypted(config)
+log := (cable.Postgres{DB: pg.Open(pool)}).Encrypted(config)
 listener := (cable.Stream{Source: log, Hub: hub}).Shared()
 
 // Publish inside an existing transaction.

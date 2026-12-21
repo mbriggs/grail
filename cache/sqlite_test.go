@@ -79,7 +79,7 @@ func TestSQLiteBatches(t *testing.T) {
 	t.Parallel()
 	a, b := sqliteStores(t)
 	ctx := t.Context()
-	data := map[string]cache.VersionedValue{}
+	data := map[string]cache.Versioned[[]byte]{}
 	versions := map[string]string{}
 	var keys []string
 	for i := range 1100 {
@@ -88,7 +88,7 @@ func TestSQLiteBatches(t *testing.T) {
 			k = strings.Repeat("x", 2048)
 		}
 		keys = append(keys, k)
-		data[k] = cache.VersionedValue{Version: "a\x00", Value: []byte(k)}
+		data[k] = cache.Versioned[[]byte]{Version: "a\x00", Value: []byte(k)}
 		versions[k] = "a\x00"
 	}
 	check(t, a.SetVersions(ctx, data, 0))

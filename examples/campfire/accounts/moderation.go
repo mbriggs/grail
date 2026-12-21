@@ -9,6 +9,7 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -31,7 +32,7 @@ func publicAddress(address string) string {
 	return ""
 }
 
-func AddressBlocked(ctx context.Context, db sqlite.DB) (bool, error) {
+func AddressBlocked(ctx context.Context, db record.DB) (bool, error) {
 	d, _ := ctx.Value(deviceKey{}).(device)
 	if d.address == "" {
 		return false, nil

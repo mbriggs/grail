@@ -13,9 +13,9 @@ import (
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/job"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -31,9 +31,9 @@ type BatchCallback struct {
 }
 
 // Callback snapshots additional arguments for a typed notification.
-func Callback[T any](q Queue[job.BatchNotification[T]], args T, opts Options) (BatchCallback, error) {
+func Callback[T any](q Queue[job.BatchNotification[T]], args T, opts job.Options) (BatchCallback, error) {
 	if !jobrun.ValidQueue(string(q)) || opts.Batch != 0 {
-		return BatchCallback{}, engine.ErrSchedule
+		return BatchCallback{}, errSchedule
 	}
 	raw, err := jobrun.Encode(args)
 	if err != nil {
@@ -67,7 +67,7 @@ func (cb BatchCallback) spec() (callback, error) {
 	}
 	c.Queue = string(cb.Queue)
 	if !jobrun.ValidQueue(c.Queue) || cb.At.Year() < 1 || cb.At.Year() > 9999 {
-		return c, engine.ErrSchedule
+		return c, errSchedule
 	}
 	c.RequireProducer = cb.RequireProducer
 	c.Priority = cb.Priority
@@ -99,11 +99,20 @@ func (cb BatchCallback) spec() (callback, error) {
 
 // StartBatch creates the batch and all initial members atomically.
 // Inside a managed transaction it uses a savepoint.
-func StartBatch(ctx context.Context, db sqlite.DB, opts BatchOptions, add func(*sqlite.Tx, job.BatchID) error) (job.BatchID, error) {
-	return sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (job.BatchID, error) { return start(ctx, tx, opts, add) })
+func StartBatch(ctx context.Context, db record.DB, opts BatchOptions, add func(record.Tx, job.BatchID) error) (job.BatchID, error) {
+	var id job.BatchID
+	err := writeTransaction(ctx, db, func(tx *sqlite.Tx) error {
+		var startErr error
+		id, startErr = start(ctx, tx, opts, add)
+		return startErr
+	})
+	if err != nil {
+		return 0, err
+	}
+	return id, nil
 }
 
-func start(ctx context.Context, tx *sqlite.Tx, opts BatchOptions, add func(*sqlite.Tx, job.BatchID) error) (job.BatchID, error) {
+func start(ctx context.Context, tx *sqlite.Tx, opts BatchOptions, add func(record.Tx, job.BatchID) error) (job.BatchID, error) {
 	if !utf8.ValidString(opts.Description) || strings.ContainsRune(opts.Description, 0) {
 		return 0, job.ErrSerialization
 	}
@@ -135,7 +144,7 @@ func start(ctx context.Context, tx *sqlite.Tx, opts BatchOptions, add func(*sqli
 			return 0, addErr
 		}
 	}
-	if _, execErr := tx.ExecContext(ctx, "UPDATE grail_jobs_batches SET started_at="+engine.NowSQL+",retry_at="+engine.NowSQL+" WHERE id=?", id); execErr != nil {
+	if _, execErr := tx.ExecContext(ctx, "UPDATE grail_jobs_batches SET started_at="+nowSQL+",retry_at="+nowSQL+" WHERE id=?", id); execErr != nil {
 		return 0, execErr
 	}
 	_, err = finish(ctx, tx, id)
@@ -145,12 +154,8 @@ func start(ctx context.Context, tx *sqlite.Tx, opts BatchOptions, add func(*sqli
 // The selected outcome can change when a late member joins. Check it again
 // under the writer lock, even when the page reader saw a drained batch.
 const (
-	resolved      = "started_at IS NOT NULL AND finished_at IS NULL AND pending=0"
-	needsProducer = `(coalesce(json_extract(CAST(callbacks AS TEXT),'$[2].RequireProducer'),0) OR
- coalesce(json_extract(CAST(callbacks AS TEXT),CASE WHEN failed>0 THEN '$[1].RequireProducer' ELSE '$[0].RequireProducer' END),0))`
-	awaitingProducer = resolved + " AND " + needsProducer
-	dueBatch         = resolved + " AND retry_at<=" + engine.NowSQL
-	drained          = dueBatch + " AND NOT " + needsProducer
+	dueBatch = jobrun.SQLiteResolved + " AND retry_at<=" + nowSQL
+	drained  = dueBatch + " AND NOT " + jobrun.SQLiteNeedsProducer
 )
 
 func finish(ctx context.Context, tx *sqlite.Tx, id job.BatchID) (bool, error) {
@@ -169,12 +174,12 @@ type completion struct {
 func finishBatch(ctx context.Context, tx *sqlite.Tx, id job.BatchID, producers map[string]CallbackProducer) (completion, error) {
 	filter := drained
 	if producers != nil {
-		filter = dueBatch + " AND " + needsProducer
+		filter = dueBatch + " AND " + jobrun.SQLiteNeedsProducer
 	}
 	var b job.BatchResult
 	var data, env []byte
 	var stamp int64
-	err := tx.QueryRowContext(ctx, "UPDATE grail_jobs_batches SET finished_at="+engine.NowSQL+",callback_error='' WHERE id=? AND "+filter+" RETURNING id,description,metadata,total,total-failed,failed,finished_at,callbacks,environment", id).Scan(&b.ID, &b.Description, &b.Metadata, &b.Total, &b.Completed, &b.Failed, &stamp, &data, &env)
+	err := tx.QueryRowContext(ctx, "UPDATE grail_jobs_batches SET finished_at="+nowSQL+",callback_error='' WHERE id=? AND "+filter+" RETURNING id,description,metadata,total,total-failed,failed,finished_at,callbacks,environment", id).Scan(&b.ID, &b.Description, &b.Metadata, &b.Total, &b.Completed, &b.Failed, &stamp, &data, &env)
 	if errors.Is(err, sql.ErrNoRows) {
 		return completion{}, nil
 	}
@@ -201,7 +206,7 @@ func finishBatch(ctx context.Context, tx *sqlite.Tx, id job.BatchID, producers m
 	}
 	result := completion{failure: err}
 	// Do not retain potentially sensitive SQL diagnostics or serialized arguments.
-	_, err = tx.ExecContext(ctx, "UPDATE grail_jobs_batches SET finished_at=NULL,callback_error='enqueue failed',retry_at="+engine.NowSQL+"+3000 WHERE id=?", id)
+	_, err = tx.ExecContext(ctx, "UPDATE grail_jobs_batches SET finished_at=NULL,callback_error='enqueue failed',retry_at="+nowSQL+"+3000 WHERE id=?", id)
 	if err != nil {
 		return completion{}, err
 	}
@@ -229,7 +234,7 @@ func (c callback) enqueue(ctx context.Context, tx *sqlite.Tx, b job.BatchResult,
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO grail_jobs_pending(queue,payload,available_at,priority,key_digest,capacity,duration_ms,discard_conflict,environment)
- VALUES(?,?,coalesce(?,`+engine.NowSQL+`),?,?,?,?,?,?)`, c.Queue, payload, c.Due, c.Priority, c.Digest, c.Capacity, c.Duration, c.Discard, env)
+ VALUES(?,?,coalesce(?,`+nowSQL+`),?,?,?,?,?,?)`, c.Queue, payload, c.Due, c.Priority, c.Digest, c.Capacity, c.Duration, c.Discard, env)
 	return err
 }
 
@@ -243,7 +248,15 @@ func (c callback) payload(b job.BatchResult) ([]byte, error) {
 
 // SweepBatches attempts a bounded page of drained batches, one transaction
 // per pair. Concurrent workers recheck eligibility under the writer lock.
-func SweepBatches(ctx context.Context, db *sql.DB, size int) (int64, error) {
+func (d Dispatcher) SweepBatches(ctx context.Context, db *sql.DB) (int64, error) {
+	settings, checkErr := d.settings()
+	if checkErr != nil {
+		return 0, checkErr
+	}
+	size := settings.BatchSize
+	if db == nil {
+		return 0, errors.New("sqlitejob: missing database")
+	}
 	n, _, err := sweepPage(ctx, db, size)
 	return n, err
 }
@@ -259,7 +272,7 @@ func sweepPage(ctx context.Context, db *sql.DB, size int) (n int64, full bool, e
 		}()
 	}
 	if size <= 0 {
-		return 0, false, engine.ErrSchedule
+		return 0, false, errSchedule
 	}
 	rows, err := db.QueryContext(ctx, "SELECT id FROM grail_jobs_batches WHERE "+drained+" ORDER BY retry_at,id LIMIT ?", size)
 	if err != nil {
@@ -296,72 +309,4 @@ func BatchMaintenance(db *sql.DB) job.Poll {
 		n, full, err := sweepPage(ctx, db, job.DefaultBatchSize)
 		return n > 0 || full, err
 	}
-}
-
-// BatchStatus reads the logical counts, including resolved discards.
-func BatchStatus(ctx context.Context, db sqlite.DB, id job.BatchID) (status job.BatchStatus, failure error) {
-	var b job.BatchStatus
-	rows, err := db.QueryContext(ctx, "SELECT id,description,metadata,total,pending,total-pending-failed,failed,started_at,finished_at,callback_error,"+awaitingProducer+" FROM grail_jobs_batches WHERE id=?", id)
-	if err != nil {
-		return b, err
-	}
-	defer func() { errtree.Append(&failure, rows.Close()) }()
-	if !rows.Next() {
-		if rowsErr := rows.Err(); rowsErr != nil {
-			return b, rowsErr
-		}
-		return b, sql.ErrNoRows
-	}
-	var start, end *int64
-	err = rows.Scan(&b.ID, &b.Description, &b.Metadata, &b.Total, &b.Pending, &b.Completed, &b.Failed, &start, &end, &b.CallbackError, &b.AwaitingProducer)
-	b.StartedAt, b.FinishedAt = batchTime(start), batchTime(end)
-	if err == nil {
-		err = jobrun.CheckCounts(b.Total, b.Pending, b.Completed, b.Failed)
-	}
-	return b, err
-}
-
-func batchTime(ms *int64) *time.Time {
-	if ms == nil {
-		return nil
-	}
-	t := time.UnixMilli(*ms).UTC()
-	return &t
-}
-
-// ClearBatches removes successful history. Callback payloads are independent.
-func ClearBatches(ctx context.Context, db sqlite.Execer, before time.Time, size int) (int64, error) {
-	if before.IsZero() || size <= 0 {
-		return 0, engine.ErrSchedule
-	}
-	res, err := db.ExecContext(ctx, "DELETE FROM grail_jobs_batches WHERE id IN (SELECT id FROM grail_jobs_batches WHERE failed=0 AND finished_at<? ORDER BY finished_at,id LIMIT ?)", before.UnixMilli(), size)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
-}
-
-// Batches pages through history newest first without exposing application data.
-// Pass zero to start, then the last ID received to continue.
-func Batches(ctx context.Context, db sqlite.DB, before job.BatchID, size int) (summaries []job.BatchSummary, failure error) {
-	if before < 0 || size <= 0 {
-		return nil, engine.ErrSchedule
-	}
-	rows, err := db.QueryContext(ctx, `SELECT id,total,pending,total-pending-failed,failed,finished_at,callback_error,`+awaitingProducer+`
- FROM grail_jobs_batches WHERE id<=coalesce(nullif(?,0)-1,9223372036854775807) ORDER BY id DESC LIMIT ?`, before, size)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { errtree.Append(&failure, rows.Close()) }()
-	page := []job.BatchSummary{}
-	for rows.Next() {
-		var b job.BatchSummary
-		var end *int64
-		if err := rows.Scan(&b.ID, &b.Total, &b.Pending, &b.Completed, &b.Failed, &end, &b.CallbackError, &b.AwaitingProducer); err != nil {
-			return nil, err
-		}
-		b.FinishedAt = batchTime(end)
-		page = append(page, b)
-	}
-	return page, rows.Err()
 }

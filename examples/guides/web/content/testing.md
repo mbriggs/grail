@@ -90,11 +90,11 @@ to any domain calls that set up or check the data.
 A worker with its own PostgreSQL connection can’t see uncommitted
 rows. For a [test that runs a worker](/guides/recovery), import
 `example.com/shop/internal/testapp` and use `db := testapp.Database(t)`.
-The [same call](/guides/records#draft) works in any test package in
-the shop. Each call gives you the shop’s schema in a private database
+For [generated records](/guides/records#draft), use `testapp.Records(t)`
+to wrap the same kind of pool as a `record.DB`. Each call gives you the shop’s schema in a private database
 and removes that database at cleanup.
 
-On SQLite, `requestDB(t)` calls this helper. The first test to use it
+On SQLite, `requestDB(t)` calls `testapp.Database(t)`. The first test to use it
 runs the embedded migrations. Every test gets a fresh copy. If you need
 to [test the migrations themselves](https://pkg.go.dev/github.com/mbriggs/grail/testdb#SQLite),
 call `testdb.SQLite(t, database.Migrations)` directly.

@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/boot"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestAdminReset(t *testing.T) {
@@ -33,6 +34,7 @@ func TestAdminReset(t *testing.T) {
 		t.Fatal(err)
 	}
 	db, err := boot.Database(ctx)
+	records := sqlite.Wrap(db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +56,7 @@ func TestAdminReset(t *testing.T) {
 	}
 	execute(`INSERT INTO push_subscriptions(user_id,endpoint,p256dh_key,auth_key,user_agent,created_at,updated_at)
  VALUES(1,'https://push.example.org','key','auth','agent',1,1)`)
-	remote, err := accounts.RemoteUser(1).Subscribe(ctx, cable.Stream{Source: cable.SQLite{DB: db}}.Shared())
+	remote, err := accounts.RemoteUser(1).Subscribe(ctx, cable.Stream{Source: cable.SQLite{DB: sqlite.Wrap(db)}}.Shared())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +91,7 @@ func TestAdminReset(t *testing.T) {
 	}
 	execute("DROP TRIGGER keep_push")
 	for _, token := range []string{first, second} {
-		if _, resumeErr := accounts.Resume(ctx, db, token); resumeErr != nil {
+		if _, resumeErr := accounts.Resume(ctx, records, token); resumeErr != nil {
 			t.Fatal("lost session on rollback", resumeErr)
 		}
 	}
@@ -107,10 +109,10 @@ func TestAdminReset(t *testing.T) {
 	if string(output) != "Password has been reset\n" {
 		t.Fatal("unexpected password reset output")
 	}
-	if n, err := accounts.Sessions.Count(ctx, db); err != nil || n != 0 {
+	if n, err := accounts.Sessions.Count(ctx, records); err != nil || n != 0 {
 		t.Fatalf("remaining sessions %d: %v", n, err)
 	}
-	if n, err := accounts.PushSubscriptions.Count(ctx, db); err != nil || n != 0 {
+	if n, err := accounts.PushSubscriptions.Count(ctx, records); err != nil || n != 0 {
 		t.Fatalf("remaining endpoints %d: %v", n, err)
 	}
 	wait, cancel := context.WithTimeout(ctx, 3*time.Second)

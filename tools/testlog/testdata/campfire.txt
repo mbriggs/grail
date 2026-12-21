@@ -72,7 +72,7 @@ internal/campfirepg.TestAttachmentStream examples/campfire/web.TestLargeMessageF
 internal/campfirepg.TestAttachmentAbandonedUpload examples/campfire/chat.TestMessageCreation examples/campfire/web.TestStalledTransfers storage.TestSpoolUpload
 internal/campfirepg.TestShutdownEndsEvents examples/campfire.TestServerLifecycle
 internal/campfirepg/chat.TestMessageRevision recordgen.TestRecordScan
-internal/campfirepg.TestSessionRevisions record.TestRevisionWrites recordgen.TestAssociations recordgen.TestSQLiteAssociations examples/campfire/accounts.TestSessionHandoff
+internal/campfirepg.TestSessionRevisions record/pg.TestRevisionWrites recordgen.TestAssociations recordgen.TestSQLiteAssociations examples/campfire/accounts.TestSessionHandoff
 
 # Keep the PostgreSQL replay, lookup and revocation schedules. SQLite sends rendered events.
 internal/campfirepg/web.TestConcurrentMessageRender examples/campfire/chat.TestPresentationReuse

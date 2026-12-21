@@ -12,6 +12,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestBatchIndependentAcknowledgements(t *testing.T) {
@@ -19,7 +22,7 @@ func TestBatchIndependentAcknowledgements(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "members"
-	id, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "finished"}}, func(tx pgx.Tx, id BatchID) error {
+	id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: "finished"}}, func(tx record.Tx, id BatchID) error {
 		return q.EnqueueAllWith(ctx, tx, make([]int, 64), Options{Batch: id})
 	})
 	check(t, err)
@@ -38,12 +41,12 @@ func TestBatchIndependentAcknowledgements(t *testing.T) {
 		_, opErr := other.Exec(ctx, "UPDATE grail_jobs.pending SET failed_at=now() WHERE id=$1", first+2)
 		return opErr
 	}))
-	pages, err := Batches(ctx, db, 0, 1)
+	pages, err := jobadmin.Batches(ctx, pg.Wrap(db), 0, 1)
 	check(t, err)
 	if len(pages) != 1 || pages[0].Pending != 62 || pages[0].Failed != 1 || pages[0].Completed != 1 {
 		t.Fatal(pages)
 	}
-	b, err := id.Status(ctx, tx)
+	b, err := jobadmin.Batch(ctx, pg.Wrap(tx), id)
 	check(t, err)
 	if b.Total != 64 || b.Pending != 61 || b.Completed != 2 || b.Failed != 1 {
 		t.Fatal(b)
@@ -55,11 +58,11 @@ func TestBatchIndependentAcknowledgements(t *testing.T) {
 	if pending != 61 || failed != 1 {
 		t.Fatal(pending, failed)
 	}
-	n, err := q.Admin().ClearReady(ctx, db)
+	n, err := q.clearReady(ctx, db)
 	check(t, err)
-	b, err = id.Status(ctx, db)
+	b, err = jobadmin.Batch(ctx, pg.Wrap(db), id)
 	check(t, err)
-	if n != 61 || b.Total != 64 || b.Completed != 63 || b.Failed != 1 || b.State() != BatchFailed {
+	if n != 61 || b.Total != 64 || b.Completed != 63 || b.Failed != 1 || b.FinishedAt == nil || b.Failed == 0 {
 		t.Fatal(n, b)
 	}
 	var buckets, callbacks int
@@ -80,12 +83,12 @@ func TestBatchCustomCallback(t *testing.T) {
 	check(t, err)
 	args[0] = "changed"
 	opts := BatchOptions{OnSuccess: cb}
-	id, err := StartBatch(ctx, db, opts, func(tx pgx.Tx, id BatchID) error {
+	id, err := StartBatch(ctx, pg.Wrap(db), opts, func(tx record.Tx, id BatchID) error {
 		return Queue[int]("member").EnqueueWith(ctx, tx, 1, Options{Batch: id})
 	})
 	check(t, err)
 	refuseUninstall(t, db)
-	_, err = Admin("member").ClearReady(ctx, db)
+	_, err = Queue[any]("member").clearReady(ctx, db)
 	check(t, err)
 	var valid bool
 	check(t, db.QueryRow(ctx, `SELECT p.priority=-4 AND p.available_at=$1 AND p.batch_id IS NULL AND
@@ -94,25 +97,25 @@ func TestBatchCustomCallback(t *testing.T) {
 	if !valid {
 		t.Fatal("callback options")
 	}
-	n, err := ClearBatches(ctx, db, at, 1)
+	n, err := jobadmin.ClearBatches(ctx, db, at, 1)
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
 	}
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 	check(t, err)
-	worked, err := q.WorkOneTx(ctx, db, func(_ context.Context, _ pgx.Tx, _ int64, b BatchNotification[[]string]) error {
+	worked, err := pollOne(ctx, db, q.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, b BatchNotification[[]string]) error {
 		if b.ID != id || b.Completed != 1 || len(b.Arguments) != 1 || b.Arguments[0] != "original" {
 			t.Fatal(b)
 		}
 		return nil
-	})
+	}))
 	check(t, err)
 	if !worked {
 		t.Fatal("callback not delivered")
 	}
 	upgradeCycle(t, db, nil)
-	_, err = StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "legacy"}}, nil)
+	_, err = StartBatch(ctx, pg.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: "legacy"}}, nil)
 	check(t, err)
 }
 
@@ -124,34 +127,34 @@ func TestBatchCallbackBusy(t *testing.T) {
 	check(t, err)
 	defer testdb.Rollback(t, lock)
 	key := Concurrency{Key: "busy"}
-	check(t, Queue[int]("finish").EnqueueWith(ctx, lock, 0, Options{Concurrency: key}))
-	id, err := StartBatch(ctx, db, BatchOptions{OnSuccess: BatchCallback{Queue: "success"}, OnFinish: BatchCallback{Queue: "finish", Concurrency: key}}, nil)
+	check(t, Queue[int]("finish").EnqueueWith(ctx, pg.WrapTx(lock), 0, Options{Concurrency: key}))
+	id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnSuccess: BatchCallback{Queue: "success"}, OnFinish: BatchCallback{Queue: "finish", Concurrency: key}}, nil)
 	check(t, err)
-	b, err := id.Status(ctx, db)
+	b, err := jobadmin.Batch(ctx, pg.Wrap(db), id)
 	check(t, err)
-	if b.CallbackError != "55P03" || b.State() != BatchEnqueued {
+	if b.CallbackError != "55P03" || b.StartedAt == nil || b.FinishedAt != nil {
 		t.Fatal(b)
 	}
 	observed, events := captureEvents(t)
-	n, err := SweepBatches(observed, db, 5)
+	n, err := (Dispatcher{BatchSize: 5}).SweepBatches(observed, pg.Wrap(db))
 	check(t, err)
 	if n != 0 {
 		t.Fatal(n)
 	}
 	check(t, lock.Rollback(ctx))
 	for _, want := range []int64{1, 0} {
-		n, sweepBatchesErr := SweepBatches(observed, db, 1)
+		n, sweepBatchesErr := (Dispatcher{BatchSize: 1}).SweepBatches(observed, pg.Wrap(db))
 		check(t, sweepBatchesErr)
 		if n != want {
 			t.Fatal(n)
 		}
 	}
-	b, err = id.Status(ctx, db)
+	b, err = jobadmin.Batch(ctx, pg.Wrap(db), id)
 	check(t, err)
-	if b.State() != BatchCompleted {
+	if b.FinishedAt == nil || b.Failed != 0 {
 		t.Fatal(b)
 	}
-	_, err = ClearBatches(observed, db, time.Now().Add(time.Hour), 10)
+	_, err = jobadmin.ClearBatches(observed, db, time.Now().Add(time.Hour), 10)
 	check(t, err)
 	checkKinds(t, *events, SweepStalledBatches, FinishBatch, SweepStalledBatches, SweepStalledBatches, ClearFinishedBatches)
 	if e := (*events)[1]; e.BatchID != id || e.TotalJobs != 0 || e.JobID != 0 {
@@ -198,18 +201,18 @@ func TestBatchCallbackDeadlockReleasesNextMember(t *testing.T) {
 			check(t, err)
 			const q Queue[int] = "serial"
 			key := Concurrency{Key: "report"}
-			id, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "finish"}}, func(tx pgx.Tx, id BatchID) error {
+			id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: "finish"}}, func(tx record.Tx, id BatchID) error {
 				return q.EnqueueWith(ctx, tx, 1, Options{Batch: id, Concurrency: key})
 			})
 			check(t, err)
-			check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueWith(ctx, tx, 2, Options{Concurrency: key}) }))
-			stats, err := q.Admin().Stats(ctx, db)
+			check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueWith(ctx, pg.WrapTx(tx), 2, Options{Concurrency: key}) }))
+			stats, err := q.Stats(ctx, pg.Wrap(db))
 			check(t, err)
 			if stats.Blocked != 1 {
 				t.Fatal(stats)
 			}
 			if outcome == "deleted" {
-				_, err = q.Admin().ClearReady(ctx, db)
+				_, err = q.clearReady(ctx, db)
 				check(t, err)
 			} else {
 				runner := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "terminal", Attempts: 1, Match: func(error) bool { return true }}}}
@@ -217,17 +220,17 @@ func TestBatchCallbackDeadlockReleasesNextMember(t *testing.T) {
 				if outcome == "failed" {
 					cause = pgx.ErrNoRows
 				}
-				worked, workOneTxErr := runner.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { return cause })
+				worked, workOneTxErr := pollOne(ctx, db, runner.HandleTx(func(context.Context, pgx.Tx, int64, int) error { return cause }))
 				if !worked || !errors.Is(workOneTxErr, cause) {
 					t.Fatal(worked, workOneTxErr)
 				}
 			}
-			b, err := id.Status(ctx, db)
+			b, err := jobadmin.Batch(ctx, pg.Wrap(db), id)
 			check(t, err)
 			if b.CallbackError != "40P01" || b.Pending != 0 || b.FinishedAt != nil || (b.Failed == 1) != (outcome == "failed") {
 				t.Fatal(b)
 			}
-			stats, err = q.Admin().Stats(ctx, db)
+			stats, err = q.Stats(ctx, pg.Wrap(db))
 			check(t, err)
 			if stats.Ready != 1 || stats.Blocked != 0 || stats.Claimed != 0 {
 				t.Fatal(stats)
@@ -235,7 +238,7 @@ func TestBatchCallbackDeadlockReleasesNextMember(t *testing.T) {
 			_, err = db.Exec(ctx, "DROP TRIGGER reject_callback ON grail_jobs.pending")
 			check(t, err)
 			for _, want := range []int64{1, 0} {
-				n, sweepBatchesErr := SweepBatches(ctx, db, 1)
+				n, sweepBatchesErr := (Dispatcher{BatchSize: 1}).SweepBatches(ctx, pg.Wrap(db))
 				check(t, sweepBatchesErr)
 				if n != want {
 					t.Fatalf("recovered %d batches, want %d", n, want)
@@ -261,27 +264,27 @@ func TestBatchCallbackAdmission(t *testing.T) {
 	var ids []BatchID
 	for i := range 3 {
 		cb.Concurrency.DiscardOnConflict = i == 2
-		id, err := StartBatch(ctx, db, BatchOptions{OnFinish: cb}, nil)
+		id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnFinish: cb}, nil)
 		check(t, err)
-		b, err := id.Status(ctx, db)
+		b, err := jobadmin.Batch(ctx, pg.Wrap(db), id)
 		check(t, err)
-		if b.State() != BatchCompleted {
+		if b.FinishedAt == nil || b.Failed != 0 {
 			t.Fatal(b)
 		}
 		ids = append(ids, id)
 	}
-	stats, err := q.Admin().Stats(ctx, db)
+	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if stats.Ready != 1 || stats.Blocked != 1 {
 		t.Fatal(stats)
 	}
 	for i := range 3 {
-		worked, err := q.WorkOneTx(ctx, db, func(_ context.Context, _ pgx.Tx, _ int64, b BatchResult) error {
+		worked, err := pollOne(ctx, db, q.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, b BatchResult) error {
 			if b.ID != ids[i] {
 				t.Fatal(b)
 			}
 			return nil
-		})
+		}))
 		check(t, err)
 		if worked != (i < 2) {
 			t.Fatal(i, worked)
@@ -294,19 +297,19 @@ func TestMemberEvents(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "events"
-	id, err := StartBatch(ctx, db, BatchOptions{}, func(tx pgx.Tx, id BatchID) error {
+	id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{}, func(tx record.Tx, id BatchID) error {
 		return q.EnqueueAllWith(ctx, tx, []int{1, 2}, Options{Batch: id})
 	})
 	check(t, err)
 	cause := errors.New("lost")
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "retry", Match: func(error) bool { return true }, Attempts: 2, Wait: Fixed(0, 0)}}}
 	for range 2 {
-		_, err = r.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { return cause })
+		_, err = pollOne(ctx, db, r.HandleTx(func(context.Context, pgx.Tx, int64, int) error { return cause }))
 		if !errors.Is(err, cause) {
 			t.Fatal(err)
 		}
 	}
-	_, err = q.PerformOne(ctx, db, func(context.Context, int64, int) error { return nil })
+	_, err = pollOne(ctx, db, q.Handle(func(context.Context, int64, int) error { return nil }))
 	check(t, err)
 	checkKinds(t, *events, EnqueueAll, Claim, Started, RetryScheduled, Claim, Started, Failed, BatchProgress, Claim, Started, Completed, FinishBatch)
 	for _, i := range []int{0, 6, 7, 10, 11} {
@@ -330,9 +333,9 @@ func TestMemberCallbackEvents(t *testing.T) {
 	_, err := db.Exec(ctx, "ALTER TABLE grail_jobs.pending ADD CONSTRAINT no_finish CHECK (queue <> 'finish')")
 	check(t, err)
 	opts := BatchOptions{OnFinish: BatchCallback{Queue: "finish"}}
-	id, err := StartBatch(ctx, db, opts, func(tx pgx.Tx, id BatchID) error { return q.EnqueueWith(ctx, tx, 1, Options{Batch: id}) })
+	id, err := StartBatch(ctx, pg.Wrap(db), opts, func(tx record.Tx, id BatchID) error { return q.EnqueueWith(ctx, tx, 1, Options{Batch: id}) })
 	check(t, err)
-	_, err = q.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { return nil })
+	_, err = pollOne(ctx, db, q.HandleTx(func(context.Context, pgx.Tx, int64, int) error { return nil }))
 	check(t, err)
 	checkKinds(t, *events, Enqueue, Claim, Started, Completed, BatchProgressError)
 	if e := (*events)[4]; e.CallbackError != "23514" || e.BatchID != id || e.CompletedJobs != 1 || e.JobID != (*events)[3].JobID || e.Err != nil {
@@ -341,14 +344,14 @@ func TestMemberCallbackEvents(t *testing.T) {
 	_, err = db.Exec(ctx, "ALTER TABLE grail_jobs.pending DROP CONSTRAINT no_finish")
 	check(t, err)
 	*events = nil
-	n, err := SweepBatches(ctx, db, 1)
+	n, err := (Dispatcher{BatchSize: 1}).SweepBatches(ctx, pg.Wrap(db))
 	check(t, err)
 	checkKinds(t, *events, FinishBatch, SweepStalledBatches)
 	if e := (*events)[0]; n != 1 || e.BatchID != id || e.JobID != 0 || e.CompletedJobs != 1 {
 		t.Fatal(n, e)
 	}
 	*events = nil
-	empty, err := StartBatch(ctx, db, BatchOptions{}, nil)
+	empty, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{}, nil)
 	check(t, err)
 	checkKinds(t, *events, FinishBatch)
 	if e := (*events)[0]; e.BatchID != empty || e.TotalJobs != 0 {
@@ -361,11 +364,11 @@ func TestProgressReadFailureDoesNotUndoWork(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "member"
-	id, err := StartBatch(ctx, db, BatchOptions{}, func(tx pgx.Tx, id BatchID) error { return q.EnqueueWith(ctx, tx, 1, Options{Batch: id}) })
+	id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{}, func(tx record.Tx, id BatchID) error { return q.EnqueueWith(ctx, tx, 1, Options{Batch: id}) })
 	check(t, err)
 	_, err = db.Exec(ctx, "ALTER VIEW grail_jobs.batch_status RENAME TO unavailable")
 	check(t, err)
-	_, err = q.PerformOne(ctx, db, func(context.Context, int64, int) error { return nil })
+	_, err = pollOne(ctx, db, q.Handle(func(context.Context, int64, int) error { return nil }))
 	check(t, err)
 	checkKinds(t, *events, Enqueue, Claim, Started, Completed, BatchProgressError)
 	if e := (*events)[4]; e.BatchID != id || e.Err == nil {
@@ -383,9 +386,9 @@ func TestObservedWorkersAcrossUpgrade(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "legacy"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), []int{1, 2}) }))
 	handle := func(context.Context, pgx.Tx, int64, int) error { return nil }
-	_, err := q.WorkOneTx(ctx, db, handle)
+	_, err := pollOne(ctx, db, q.HandleTx(handle))
 	check(t, err)
 	poll, err := Select(db, []string{"legacy"}, Runner[int]{Queue: q}.HandleTx(handle))
 	check(t, err)
@@ -394,7 +397,7 @@ func TestObservedWorkersAcrossUpgrade(t *testing.T) {
 	checkKinds(t, *events, EnqueueAll, Claim, Started, Completed, Claim, Started, Completed)
 	upgradeCycle(t, db, nil)
 	*events = nil
-	_, err = StartBatch(ctx, db, BatchOptions{}, func(tx pgx.Tx, id BatchID) error { return q.EnqueueWith(ctx, tx, 3, Options{Batch: id}) })
+	_, err = StartBatch(ctx, pg.Wrap(db), BatchOptions{}, func(tx record.Tx, id BatchID) error { return q.EnqueueWith(ctx, tx, 3, Options{Batch: id}) })
 	check(t, err)
 	_, err = poll(ctx)
 	check(t, err)
@@ -420,7 +423,7 @@ func TestBatchCallbackEnqueueTrigger(t *testing.T) {
  ALTER TABLE grail_jobs.pending ADD CONSTRAINT reject_finish CHECK (queue <> 'report.finish')`)
 	check(t, err)
 	opts := BatchOptions{OnSuccess: BatchCallback{Queue: "report.success", Concurrency: Concurrency{Key: "recipient"}}, OnFinish: BatchCallback{Queue: "report.finish"}, Metadata: map[string]bool{"quiet": true}}
-	id, err := StartBatch(ctx, db, opts, nil)
+	id, err := StartBatch(ctx, pg.Wrap(db), opts, nil)
 	check(t, err)
 	var count int
 	check(t, db.QueryRow(ctx, "SELECT count(*) FROM callback_audit").Scan(&count))
@@ -429,16 +432,16 @@ func TestBatchCallbackEnqueueTrigger(t *testing.T) {
 	}
 	_, err = db.Exec(ctx, "ALTER TABLE grail_jobs.pending DROP CONSTRAINT reject_finish")
 	check(t, err)
-	n, err := SweepBatches(ctx, db, 1)
+	n, err := (Dispatcher{BatchSize: 1}).SweepBatches(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
 	}
 	var audited BatchID
 	check(t, db.QueryRow(ctx, "SELECT batch_id FROM callback_audit").Scan(&audited))
-	b, err := id.Status(ctx, db)
+	b, err := jobadmin.Batch(ctx, pg.Wrap(db), id)
 	check(t, err)
-	if audited != id || b.State() != BatchCompleted {
+	if audited != id || b.FinishedAt == nil || b.Failed != 0 {
 		t.Fatal(audited, b)
 	}
 	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.key_limits").Scan(&count))
@@ -446,7 +449,7 @@ func TestBatchCallbackEnqueueTrigger(t *testing.T) {
 		t.Fatal("suppressed callback retained its key")
 	}
 	opts.Metadata = nil
-	other, err := StartBatch(ctx, db, opts, nil)
+	other, err := StartBatch(ctx, pg.Wrap(db), opts, nil)
 	check(t, err)
 	var ids []int64
 	check(t, db.QueryRow(ctx, "SELECT array_agg((payload->>'ID')::bigint ORDER BY id) FROM grail_jobs.pending WHERE queue='report.success'").Scan(&ids))
@@ -459,7 +462,7 @@ func TestBatchCallbackEnqueueTrigger(t *testing.T) {
 	}
 	// A later suppressed insert shares the visible key with a queued callback.
 	opts.Metadata = map[string]bool{"quiet": true}
-	_, err = StartBatch(ctx, db, opts, nil)
+	_, err = StartBatch(ctx, pg.Wrap(db), opts, nil)
 	check(t, err)
 	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.key_limits").Scan(&count))
 	if count != 1 {

@@ -21,6 +21,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -236,7 +237,7 @@ func TestReplaceMessageFile(t *testing.T) {
 	}
 	check := func(name, caption string) {
 		t.Helper()
-		stored, err := chat.Messages.Find(t.Context(), db, 1)
+		stored, err := chat.Messages.Find(t.Context(), sqlite.Wrap(db), 1)
 		if err != nil || stored.Body != caption {
 			t.Fatalf("stored body %q, want %q: %v", stored.Body, caption, err)
 		}

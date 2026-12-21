@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
+	"io/fs"
+	"strings"
 	"time"
 
 	"github.com/mbriggs/grail/internal/errtree"
@@ -163,13 +165,13 @@ func (p SQLite) SetMulti(ctx context.Context, values map[string][]byte, ttl time
 	return writeSQLite(ctx, p, values, ttl)
 }
 
-func (p SQLite) SetVersions(ctx context.Context, values map[string]VersionedValue, ttl time.Duration) (failure error) {
+func (p SQLite) SetVersions(ctx context.Context, values map[string]Versioned[[]byte], ttl time.Duration) (failure error) {
 	ctx, op := begin(ctx, WriteMulti, len(values))
 	defer op.finish(&failure)
 	return writeSQLite(ctx, p, values, ttl)
 }
 
-func writeSQLite[V []byte | VersionedValue](ctx context.Context, p SQLite, values map[string]V, ttl time.Duration) error {
+func writeSQLite[V []byte | Versioned[[]byte]](ctx context.Context, p SQLite, values map[string]V, ttl time.Duration) error {
 	if err := validateTTL(ttl); err != nil || len(values) == 0 {
 		return err
 	}
@@ -181,7 +183,7 @@ func writeSQLite[V []byte | VersionedValue](ctx context.Context, p SQLite, value
 			switch v := any(item).(type) {
 			case []byte:
 				value = v
-			case VersionedValue:
+			case Versioned[[]byte]:
 				value, revision = v.Value, v.Version
 			}
 			if _, err := stmt.ExecContext(ctx, now, ttl.Microseconds(), p.Namespace, entryKey(k), value, revision); err != nil {
@@ -276,4 +278,42 @@ func (p SQLite) Clear(ctx context.Context) (affected int64, failure error) {
 	ctx, op := begin(ctx, Clear, 0)
 	defer op.removed(&affected, &failure)
 	return p.affected(ctx, "DELETE FROM grail_cache_entries WHERE namespace=?", p.Namespace)
+}
+
+// OpenSQLiteMemory returns an isolated store with the same codecs, leases, expiry,
+// counters and request views as a file-backed  Close store.DB when
+// done. The database lives on its sole connection for the store's lifetime.
+func OpenSQLiteMemory(ctx context.Context) (SQLite, error) {
+	db, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		return SQLite{}, err
+	}
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	if err := installMemory(ctx, db); err != nil {
+		return SQLite{}, errors.Join(err, db.Close())
+	}
+	return SQLite{DB: db}, nil
+}
+
+func installMemory(ctx context.Context, db *sql.DB) error {
+	scripts := SQLiteMigrations()
+	names, err := fs.Glob(scripts, "*.sql")
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		script, err := fs.ReadFile(scripts, name)
+		if err != nil {
+			return err
+		}
+		up, _, ok := strings.Cut(string(script), "---- create above / drop below ----")
+		if !ok {
+			return errors.New("cache: missing migration separator in " + name)
+		}
+		if _, err = db.ExecContext(ctx, up); err != nil {
+			return err
+		}
+	}
+	return nil
 }

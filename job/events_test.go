@@ -15,6 +15,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -81,16 +83,16 @@ func TestJobEnqueueEvents(t *testing.T) {
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	check(t, q.Enqueue(ctx, tx, 1))
-	check(t, q.EnqueueAt(ctx, tx, 2, at))
-	check(t, q.EnqueueAll(ctx, tx, []int{3, 4}))
-	check(t, q.EnqueueBatch(ctx, tx, []Entry[int]{{Value: 5}}))
-	check(t, q.EnqueueAll(ctx, tx, nil))
-	_, err = StartBatch(ctx, tx, BatchOptions{}, func(tx pgx.Tx, id BatchID) error {
+	check(t, q.Enqueue(ctx, pg.WrapTx(tx), 1))
+	check(t, q.EnqueueWith(ctx, pg.WrapTx(tx), 2, Options{At: at}))
+	check(t, q.EnqueueAll(ctx, pg.WrapTx(tx), []int{3, 4}))
+	check(t, q.EnqueueBatch(ctx, pg.WrapTx(tx), []Entry[int]{{Value: 5}}))
+	check(t, q.EnqueueAll(ctx, pg.WrapTx(tx), nil))
+	_, err = StartBatch(ctx, pg.Wrap(tx), BatchOptions{}, func(tx record.Tx, id BatchID) error {
 		return q.EnqueueWith(ctx, tx, 6, Options{Batch: id})
 	})
 	check(t, err)
-	err = Queue[chan int]("bad").Enqueue(ctx, tx, make(chan int))
+	err = Queue[chan int]("bad").Enqueue(ctx, pg.WrapTx(tx), make(chan int))
 	if err == nil {
 		t.Fatal("expected marshal error")
 	}
@@ -124,7 +126,7 @@ func TestJobRetryAndDiscardEvents(t *testing.T) {
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "primary"
 	cause := errors.New("retry")
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 42) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 42) }))
 	retry := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "busy", Queue: "backup", Wait: Fixed(time.Minute, 0), Match: func(error) bool { return true }}}}
 	discard := Runner[int]{Queue: "backup", Rules: []Rule[int]{{Discard: true, Match: func(error) bool { return true }}}}
 	poll, err := Select(db, nil, retry.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
@@ -180,14 +182,14 @@ func TestJobInterruptedEvents(t *testing.T) {
 	_, err := db.Exec(ctx, `CREATE TABLE parent(id int primary key);
  CREATE TABLE child(parent_id int references parent(id) deferrable initially deferred)`)
 	check(t, err)
-	_, err = StartBatch(ctx, db, BatchOptions{}, func(tx pgx.Tx, id BatchID) error {
+	_, err = StartBatch(ctx, pg.Wrap(db), BatchOptions{}, func(tx record.Tx, id BatchID) error {
 		return q.EnqueueWith(ctx, tx, 42, Options{Batch: id})
 	})
 	check(t, err)
-	worked, err := q.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
+	worked, err := pollOne(ctx, db, q.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
 		_, execErr := tx.Exec(ctx, "INSERT INTO child VALUES(1)")
 		return execErr
-	})
+	}))
 	if worked || err == nil {
 		t.Fatal(worked, err)
 	}
@@ -195,10 +197,10 @@ func TestJobInterruptedEvents(t *testing.T) {
 	if (*events)[3].Cause != nil || (*events)[3].Err == nil {
 		t.Fatal(*events)
 	}
-	worked, err = q.PerformOne(ctx, db, func(ctx context.Context, id int64, v int) error {
+	worked, err = pollOne(ctx, db, q.Handle(func(ctx context.Context, id int64, v int) error {
 		_, execErr := db.Exec(ctx, "UPDATE grail_jobs.pending SET claim_token='different' WHERE id=$1", id)
 		return execErr
-	})
+	}))
 	if !worked || !errors.Is(err, ErrClaimLost) {
 		t.Fatal(worked, err)
 	}
@@ -220,8 +222,8 @@ func TestJobStopEventsAndObserverPanic(t *testing.T) {
 		}
 		return stopErr
 	}}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
-	worked, err := runner.PerformOne(ctx, db, func(context.Context, int64, int) error { panic("handler failure") })
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), []int{1, 2}) }))
+	worked, err := pollOne(ctx, db, runner.Handle(func(context.Context, int64, int) error { panic("handler failure") }))
 	if !worked || !errors.Is(err, stopErr) {
 		t.Fatal(worked, err)
 	}
@@ -231,11 +233,11 @@ func TestJobStopEventsAndObserverPanic(t *testing.T) {
 	}
 	panics := 0
 	broken := WithObserver(ctx, func(context.Context, Event) { panics++; panic("observer failure") })
-	worked, err = q.WorkOneTx(broken, db, func(context.Context, pgx.Tx, int64, int) error { return nil })
+	worked, err = pollOne(broken, db, q.HandleTx(func(context.Context, pgx.Tx, int64, int) error { return nil }))
 	if !worked || err != nil || panics != 3 {
 		t.Fatal(worked, err, panics)
 	}
-	stats, err := q.Admin().Stats(ctx, db)
+	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if stats.Failed != 1 || stats.Ready != 0 {
 		t.Fatal(stats)
@@ -258,7 +260,7 @@ func TestObserverPreservesEnqueuePanic(t *testing.T) {
 			t.Fatal("reported a panic as success")
 		}
 	}()
-	_ = Queue[invalidJSON]("panic").Enqueue(ctx, nil, invalidJSON{})
+	_ = Queue[invalidJSON]("panic").Enqueue(ctx, pg.WrapTx(struct{ pgx.Tx }{}), invalidJSON{})
 }
 
 func TestNestedJobEvents(t *testing.T) {
@@ -266,18 +268,18 @@ func TestNestedJobEvents(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "nested"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), []int{1, 2}) }))
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	worked, err := q.WorkOneTx(ctx, tx, func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
-		nested, workOneTxErr := q.WorkOneTx(ctx, tx, func(inner context.Context, _ pgx.Tx, child int64, _ int) error {
+	worked, err := pollOne(ctx, tx, q.HandleTx(func(ctx context.Context, tx pgx.Tx, id int64, v int) error {
+		nested, workOneTxErr := pollOne(ctx, tx, q.HandleTx(func(inner context.Context, _ pgx.Tx, child int64, _ int) error {
 			current, ok := Current(inner)
 			if !ok || current.JobID != child || child == id {
 				t.Fatal(current)
 			}
 			return nil
-		})
+		}))
 		if !nested || workOneTxErr != nil {
 			t.Fatal(nested, workOneTxErr)
 		}
@@ -285,7 +287,7 @@ func TestNestedJobEvents(t *testing.T) {
 			t.Fatal(e)
 		}
 		return nil
-	})
+	}))
 	check(t, err)
 	if !worked {
 		t.Fatal("idle")
@@ -295,7 +297,7 @@ func TestNestedJobEvents(t *testing.T) {
 		t.Fatal(*events)
 	}
 	check(t, tx.Rollback(ctx))
-	stats, err := q.Admin().Stats(ctx, db)
+	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if stats.Ready != 2 {
 		t.Fatal(stats)
@@ -307,7 +309,7 @@ func TestClaimStorageFailure(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	const q Queue[int] = "primary"
 	ctx, events := captureEvents(t)
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 7) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 7) }))
 	// Fail at commit after poll_selected has already returned an ID. External
 	// work must never start before the lease is durable.
 	_, err := db.Exec(ctx, `CREATE FUNCTION reject_claim() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -319,7 +321,7 @@ func TestClaimStorageFailure(t *testing.T) {
 	handler := func(context.Context, int64, int) error { t.Fatal("executed without a claim"); return nil }
 	poll, err := Select(db, nil, Runner[int]{Queue: q}.Handle(handler))
 	check(t, err)
-	for _, run := range []Poll{poll, func(ctx context.Context) (bool, error) { return q.PerformOne(ctx, db, handler) }} {
+	for _, run := range []Poll{poll, func(ctx context.Context) (bool, error) { return pollOne(ctx, db, q.Handle(handler)) }} {
 		*events = nil
 		worked, runErr := run(ctx)
 		if worked || runErr == nil {
@@ -335,7 +337,7 @@ func TestClaimStorageFailure(t *testing.T) {
 	tx, err := db.BeginTx(ctx, pgx.TxOptions{AccessMode: pgx.ReadOnly})
 	check(t, err)
 	defer testdb.Rollback(t, tx)
-	worked, err := q.WorkOneTx(ctx, tx, func(context.Context, pgx.Tx, int64, int) error { t.Fatal("unexpected handler"); return nil })
+	worked, err := pollOne(ctx, tx, q.HandleTx(func(context.Context, pgx.Tx, int64, int) error { t.Fatal("unexpected handler"); return nil }))
 	if worked || err == nil {
 		t.Fatal(worked, err)
 	}

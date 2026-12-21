@@ -10,7 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
-	record "github.com/mbriggs/grail/record/core"
+	record "github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -48,13 +48,13 @@ func TestStockSnapshotLag(t *testing.T) {
 		})
 		return db
 	}
-	original, err := (inventory.ProductInput{Name: "Tea"}).Create(ctx, writer)
+	original, err := (inventory.ProductInput{Name: "Tea"}).Create(ctx, sqlite.Wrap(writer))
 	if err != nil {
 		t.Fatal(err)
 	}
 	read := func(db *sql.DB, count, revision int64) inventory.Product {
 		t.Helper()
-		row, findErr := inventory.Products.Find(ctx, db, original.ID)
+		row, findErr := inventory.Products.Find(ctx, sqlite.Wrap(db), original.ID)
 		if findErr != nil {
 			t.Fatal(findErr)
 		}
@@ -98,7 +98,7 @@ func TestCatalogSnapshot(t *testing.T) {
 	ctx, shop := catalog(t)
 	shop.DB.SetMaxOpenConns(2)
 	find := func(db sqlite.DB) (inventory.Product, error) {
-		return inventory.Products.Find(ctx, db, 1)
+		return inventory.Products.Find(ctx, sqlite.Wrap(db), 1)
 	}
 	product, err := sqlite.Snapshot(ctx, shop.DB, func(reader sqlite.DB) (inventory.Product, error) {
 		first, err := find(reader)

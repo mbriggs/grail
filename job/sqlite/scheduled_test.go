@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -21,7 +22,7 @@ func TestScheduledProducer(t *testing.T) {
 	later := at.Add(4 * time.Hour)
 	failed := errors.New("failed after insert")
 	var calls, commits []int
-	p := q.WithEnqueueHook(func(ctx context.Context, tx *sqlite.Tx, e *Entry[int], next job.Next) error {
+	p := q.WithEnqueueHook(func(ctx context.Context, tx *sqlite.Tx, e *job.Entry[int], next job.Next) error {
 		o, ok := job.CurrentOccurrence(ctx)
 		if !ok || o.Queue != "reports" || !o.ScheduledAt.Equal(at) {
 			t.Fatal(o)
@@ -46,7 +47,7 @@ func TestScheduledProducer(t *testing.T) {
 		return nil
 	}).Scheduled()
 	s := Scheduler{Dynamic: true, BatchSize: 1, Producers: []ScheduledProducer{p}}
-	opts := Options{Priority: 3}
+	opts := job.Options{Priority: 3}
 	for i, key := range []string{"veto", "fail", "ok"} {
 		s.Static = append(s.Static, scheduleTask(t, key, daily, i+1, opts))
 	}
@@ -90,7 +91,7 @@ func TestScheduledProducerBoundaries(t *testing.T) {
 	const q Queue[int] = "reports"
 	var mode string
 	var retained job.Next
-	p := q.WithEnqueueHook(func(ctx context.Context, tx *sqlite.Tx, e *Entry[int], next job.Next) error {
+	p := q.WithEnqueueHook(func(ctx context.Context, tx *sqlite.Tx, e *job.Entry[int], next job.Next) error {
 		retained = next
 		switch mode {
 		case "panic":
@@ -110,7 +111,7 @@ func TestScheduledProducerBoundaries(t *testing.T) {
 			t.Fatal("invalid producer")
 		}
 	}
-	s := Scheduler{Static: []Task{scheduleTask(t, "daily", "@daily", 1, Options{})}, Producers: []ScheduledProducer{p}}
+	s := Scheduler{Static: []Task{scheduleTask(t, "daily", "@daily", 1, job.Options{})}, Producers: []ScheduledProducer{p}}
 	mustOK(t, s.Sync(ctx, db))
 	setDue(t, db, time.Now().Add(-time.Minute))
 	for _, mode = range []string{"panic", "batch", "twice", "committed"} {
@@ -127,7 +128,7 @@ func TestScheduledProducerBoundaries(t *testing.T) {
 			t.Fatal("next escaped hook")
 		}
 	}
-	checkCounts(t, other, q, job.Stats{Ready: 1})
+	checkCounts(t, other, q, jobadmin.Stats{Ready: 1})
 }
 
 func TestScheduledProducerSnapshot(t *testing.T) {
@@ -135,7 +136,7 @@ func TestScheduledProducerSnapshot(t *testing.T) {
 	db, other := openQueue(t)
 	type link struct{ ID int }
 	const q Queue[link] = "reports"
-	p := q.WithEnqueueHook(func(ctx context.Context, tx *sqlite.Tx, e *Entry[link], next job.Next) error {
+	p := q.WithEnqueueHook(func(ctx context.Context, tx *sqlite.Tx, e *job.Entry[link], next job.Next) error {
 		if e.Value.ID != 7 {
 			t.Fatal(e)
 		}
@@ -143,7 +144,7 @@ func TestScheduledProducerSnapshot(t *testing.T) {
 		mustOK(t, err)
 		return next(inner)
 	}).Scheduled()
-	task, err := Recurring("daily", "@daily", Queue[map[string]int](q), map[string]int{"ID": 7, "extra": 9}, Options{Concurrency: job.Concurrency{Key: "printer", Limit: 2}})
+	task, err := Recurring("daily", "@daily", Queue[map[string]int](q), map[string]int{"ID": 7, "extra": 9}, job.Options{Concurrency: job.Concurrency{Key: "printer", Limit: 2}})
 	mustOK(t, err)
 	s := Scheduler{Static: []Task{task}, Producers: []ScheduledProducer{p}}
 	mustOK(t, s.Sync(ctx, db))
@@ -159,7 +160,7 @@ func TestScheduledProducerSnapshot(t *testing.T) {
 	if !errors.Is(err, rollback) {
 		t.Fatal(err)
 	}
-	checkCounts(t, other, q, job.Stats{})
+	checkCounts(t, other, q, jobadmin.Stats{})
 	tick(t, s, other, 1)
 	var extra, capacity int
 	var locale string

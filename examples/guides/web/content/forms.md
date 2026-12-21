@@ -40,7 +40,7 @@ Open the edit form again. Clear the name, type **five** in the count field and s
 
 | Count | Who checks it? | Result |
 | --- | --- | --- |
-| `five` | `web.Integer` | The form can’t convert the text to an integer. |
+| `five` | `web.RecordForm` | The form can’t convert the text to an integer. |
 | `-1` | `Input.Validate` | The shop rejects a negative count. |
 | `0` | Both | Enter a name and the shop can save a count of zero. |
 
@@ -58,7 +58,7 @@ In `web/views/shared/_fields.html.grail`, each control has a label and a place f
 
 For a complete edit form, keep the scaffold’s `Input`. The same tags supply the controls on New and Edit and select what the server reads on save. Adding a [shelf column](/guides/migrations#column) to the database leaves it out of both forms.
 
-For a request with its own fields, such as a search form, put `form` tags on the input struct. [params.Tagged](https://pkg.go.dev/github.com/mbriggs/grail/params#Tagged) reads only fields declared directly on that struct. It ignores fields promoted from an embedded struct. Use [web.TaggedForm](https://pkg.go.dev/github.com/mbriggs/grail/web#TaggedForm) for labelled controls. Leave server-owned values such as the current user untagged. Set those after authorizing the request.
+For a request with its own fields, such as a search form, put `form` tags on the input struct. [params.Tagged](https://pkg.go.dev/github.com/mbriggs/grail/params#Tagged) reads only fields declared directly on that struct. It ignores fields promoted from an embedded struct. For labelled record controls, use [web.RecordForm](https://pkg.go.dev/github.com/mbriggs/grail/web#RecordForm). Leave server-owned values such as the current user untagged. Set those after authorizing the request.
 
 If two actions share a struct but allow different edits, give each action its own [params.Permit](https://pkg.go.dev/github.com/mbriggs/grail/params#Permit) selection. [Campfire registration](https://github.com/mbriggs/grail/blob/main/examples/campfire/web/controllers/authentication/registration_controller.go) accepts an email address on ordinary sign-up. Once the visitor has verified an address, the server supplies it and the form can change only the name, password and photo.
 
@@ -123,7 +123,7 @@ Follow the [inventory editor](https://github.com/mbriggs/grail/blob/main/example
 
 1. Load the product the seller can edit, with its packs and their barcodes. Give [ChildRecordForm](https://pkg.go.dev/github.com/mbriggs/grail/web#ChildRecordForm) a tagged input type and a row limit. The [pack form](https://github.com/mbriggs/grail/blob/main/examples/sqlite/packs.go) accepts up to 32 rows.
 2. Call `Parse` with the product’s packs. For each pack, call `Bind` with its own barcodes, even when the seller selects **Remove pack**. The editor rejects a barcode ID from a different pack with 409. Omitting a saved pack leaves it alone.
-3. Check the product’s validation errors before writing anything. On success, save each changed row through its parent’s association with [Sync](https://pkg.go.dev/github.com/mbriggs/grail/record/core#ChildWrites.Sync). Use one transaction so the pack sizes and barcodes change together.
+3. Check the product’s validation errors before writing anything. On success, save each changed row through its parent’s association with [ChildWrites](https://pkg.go.dev/github.com/mbriggs/grail/record#ChildWrites).`Sync`. Use one transaction so the pack sizes and barcodes change together.
 
 In the [browser test](https://github.com/mbriggs/grail/blob/main/examples/sqlite/testdata/locations.mjs), the seller enters `12x` for the first pack size and `02x` for the tray’s barcode. The form keeps both entries and marks both errors. Correcting them to `12` and `0022` saves both packs. The leading zeroes matter, so the [barcode input](https://github.com/mbriggs/grail/blob/main/examples/sqlite/barcodes.go) uses a string.
 

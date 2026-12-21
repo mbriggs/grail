@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Postgres creates a random database on the server at adminURL, migrates
@@ -79,7 +79,7 @@ func PostgresFixture[T any](parent testing.TB, adminURL string, seed func(testin
 }
 
 // PostgresPlan returns the lines of EXPLAIN without running the statement.
-func PostgresPlan(t testing.TB, db record.DB, query string, args ...any) string {
+func PostgresPlan(t testing.TB, db pg.DB, query string, args ...any) string {
 	t.Helper()
 	rows, err := db.Query(t.Context(), "EXPLAIN "+query, args...)
 	if err != nil {
@@ -98,12 +98,12 @@ func PostgresPlan(t testing.TB, db record.DB, query string, args ...any) string 
 // Exec, transaction commands and individual batch results, excluding COPY.
 func PostgresQueries(t testing.TB, db *pgxpool.Pool) (*pgxpool.Pool, QueryCount) {
 	t.Helper()
-	pool, take := PostgresStatements(t, db)
+	pool, take := postgresStatements(t, db)
 	return pool, queryCount(t, take)
 }
 
-// PostgresStatements records SQL without bound values and drains on each call.
-func PostgresStatements(t testing.TB, db *pgxpool.Pool) (*pgxpool.Pool, func() []string) {
+// postgresStatements records SQL without bound values and drains on each call.
+func postgresStatements(t testing.TB, db *pgxpool.Pool) (*pgxpool.Pool, func() []string) {
 	t.Helper()
 	log := new(statementLog)
 	config := db.Config()
@@ -124,7 +124,7 @@ func PostgresTemplate(parent testing.TB, adminURL string, sources ...fs.FS) func
 }
 
 // PostgresReadPlan captures one typed Query or QueryRow and explains it.
-func PostgresReadPlan(t testing.TB, db record.DB, read func(record.DB) error) string {
+func PostgresReadPlan(t testing.TB, db pg.DB, read func(pg.DB) error) string {
 	t.Helper()
 	probe := &postgresProbe{planProbe: planProbe{stop: errors.New("captured query")}}
 	if err := read(probe); !errors.Is(err, probe.stop) || probe.calls != 1 {

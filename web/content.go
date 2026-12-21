@@ -18,45 +18,37 @@ func ServePrivate(w http.ResponseWriter, r *http.Request, mediaType string, body
 	serveRepresentation(w, r, mediaType, fmt.Sprintf(`"%x"`, sha256.Sum256(body)), time.Time{}, false, bytes.NewReader(body))
 }
 
-// Private returns a buffered response that checks preconditions before
-// rendering. Authorize first. The version must identify the exact bytes,
-// including viewer-specific controls, template revisions and helper changes.
-// When that is impractical, use ServePrivate with the rendered body.
-func Private(r *http.Request, mediaType string, version []byte, render func(io.Writer) error) Response {
-	return Conditional{Version: version}.Render(r, mediaType, render)
+// Revalidate returns a private response. Authorize first. The renderer runs
+// only when the browser needs the bytes. Supply a version identifying every
+// input, a last modification time with HTTP second precision, or both.
+func (c *Controller) Revalidate(mediaType string, version []byte, modified time.Time, render func(io.Writer) error) Response {
+	return revalidate(c.Request, mediaType, version, modified, false, render)
 }
 
-// Conditional validates a representation before rendering it. Version
-// identifies the exact bytes. LastModified must cover all display inputs
-// even for clients that send only a date, at HTTP second precision.
-// Supply at least one. Public opts into shared cache revalidation and
-// requires a viewer-independent response outside FormProtection.
-type Conditional struct {
-	LastModified time.Time
-	Version      []byte
-	Public       bool
+// RevalidatePublic allows shared caches to revalidate a viewer-independent
+// response. Use it outside form protection and without cookies.
+func (c *Controller) RevalidatePublic(mediaType string, version []byte, modified time.Time, render func(io.Writer) error) Response {
+	return revalidate(c.Request, mediaType, version, modified, true, render)
 }
 
-// Render returns a buffered response. Authorize before returning it.
-// Use Send or controller dispatch so cookie checks include After filters.
-func (c Conditional) Render(r *http.Request, mediaType string, render func(io.Writer) error) Response {
+func revalidate(r *http.Request, mediaType string, version []byte, modified time.Time, public bool, render func(io.Writer) error) Response {
 	return func(w http.ResponseWriter) error {
-		if render == nil || len(c.Version) == 0 && c.LastModified.IsZero() {
+		if r == nil || render == nil || len(version) == 0 && modified.IsZero() {
 			return errors.New("web: conditional response needs a validator and renderer")
 		}
 		prefix := "v1"
-		if c.Public {
+		if public {
 			if err := stagePublic(w, r); err != nil {
 				return err
 			}
 			prefix = "public-v1"
 		}
 		var tag string
-		if len(c.Version) > 0 {
-			tag = fmt.Sprintf(`"%s-%x"`, prefix, sha256.Sum256(c.Version))
+		if len(version) > 0 {
+			tag = fmt.Sprintf(`"%s-%x"`, prefix, sha256.Sum256(version))
 		}
 		body := &lazyBody{render: render}
-		serveRepresentation(w, r, mediaType, tag, c.LastModified, c.Public, body)
+		serveRepresentation(w, r, mediaType, tag, modified, public, body)
 		// ServeContent turns a failed seek into an HTTP error. Have Send
 		// discard that staged response and return the original render failure.
 		return body.err

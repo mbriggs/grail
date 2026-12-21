@@ -17,7 +17,7 @@ import (
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -76,7 +76,7 @@ func (c *claim) poll(ctx context.Context, tx pgx.Tx, source string, args []any, 
 func take(ctx context.Context, pool *pgxpool.Pool, queue string, batchSize int) (claim, error) {
 	var c claim
 	var pollErr error
-	err := ObservePromotions(ctx, pool, func(tx pgx.Tx) error {
+	err := observePromotions(ctx, pool, func(tx pgx.Tx) error {
 		c, pollErr = takeTx(ctx, tx, queue, batchSize)
 		if errors.Is(pollErr, pgx.ErrNoRows) {
 			return nil
@@ -137,7 +137,7 @@ func (r Runner[T]) perform(ctx context.Context, attempt *attemptResult, tx pgx.T
 		if steps != nil {
 			steps.Transactional = tx != nil
 			if steps.Current != "" || len(steps.Completed) > 0 {
-				emitStep(steps, inner, ContinuationResumed, ContinuationEvent{Step: steps.Current}, 0, nil)
+				emitStep(steps, inner, ContinuationResumed, Event{Step: steps.Current}, 0, nil)
 			}
 			inner = context.WithValue(inner, continuationKey{}, steps)
 			defer func() { steps.Closed = true }()
@@ -196,7 +196,7 @@ func (c claim) transition(result resolution) (string, []any) {
 	return query, args
 }
 
-func (c claim) apply(ctx context.Context, db record.Execer, result resolution) error {
+func (c claim) apply(ctx context.Context, db pg.Execer, result resolution) error {
 	query, args := c.transition(result)
 	tag, err := db.Exec(ctx, query, args...)
 	if err == nil && tag.RowsAffected() != 1 {
@@ -207,7 +207,7 @@ func (c claim) apply(ctx context.Context, db record.Execer, result resolution) e
 
 // Capture the trigger outcome before another worker can finish the batch.
 // Only observed acknowledgements need this transaction boundary.
-func (a *attemptResult) acknowledge(ctx context.Context, db record.DB, c claim) error {
+func (a *attemptResult) acknowledge(ctx context.Context, db pg.DB, c claim) error {
 	if observer(ctx) == nil {
 		return c.apply(ctx, db, a.result)
 	}
@@ -229,14 +229,14 @@ func (a *attemptResult) acknowledge(ctx context.Context, db record.DB, c claim) 
 	if tx, ok := db.(pgx.Tx); ok {
 		return apply(tx)
 	}
-	return ObservePromotions(ctx, db, apply)
+	return observePromotions(ctx, db, apply)
 }
 
 // Only a clean savepoint rollback lets the caller record an application
 // failure and commit the surrounding transaction. A failed RELEASE or
 // ROLLBACK TO can leave PostgreSQL ready to commit the work we meant to undo.
 func workSavepoint(ctx context.Context, tx pgx.Tx, run func(pgx.Tx) error) (failure, storage error) {
-	err := record.TransactionFunc(ctx, tx, func(work pgx.Tx) error {
+	err := pg.TransactionFunc(ctx, tx, func(work pgx.Tx) error {
 		if err := run(work); err != nil {
 			return &workFailure{err}
 		}
@@ -255,7 +255,7 @@ type workFailure struct{ error }
 
 func (e *workFailure) Unwrap() error { return e.error }
 
-func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, value *T, failure error, attempt *attemptResult) error {
+func (r Runner[T]) finalize(ctx context.Context, db pg.DB, c claim, value *T, failure error, attempt *attemptResult) error {
 	if failure != nil || attempt.result.progress == nil {
 		attempt.result = r.resolve(c, value, failure)
 	}
@@ -268,11 +268,11 @@ func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, value *T
 	}
 	// Lock and verify ownership before running application code. If the
 	// callback fails, roll back its writes and preserve the job for inspection.
-	return ObservePromotions(ctx, db, func(tx pgx.Tx) error {
+	return observePromotions(ctx, db, func(tx pgx.Tx) error {
 		// External handlers finalize in their own transaction. A transactional
 		// handler already tracks the enclosing acknowledgement transaction.
 		if _, nested := db.(pgx.Tx); !nested {
-			if err := record.AfterCommit(tx, attempt.markCommitted); err != nil {
+			if err := pg.AfterCommit(tx, attempt.markCommitted); err != nil {
 				return err
 			}
 		}
@@ -313,20 +313,9 @@ func (r Runner[T]) finalize(ctx context.Context, db record.DB, c claim, value *T
 	})
 }
 
-// WorkOneTx is for short, database-only work. Handler writes commit with the
-// acknowledgement. Failures roll back to a savepoint before recording retry.
-func (q Queue[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(context.Context, pgx.Tx, int64, T) error) (bool, error) {
-	return Runner[T]{Queue: q}.WorkOneTx(ctx, db, handle)
-}
-
-// WorkOneTx applies the runner's rules after a failed handler rolls back.
-func (r Runner[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(context.Context, pgx.Tx, int64, T) error) (bool, error) {
-	if err := r.validate(); err != nil {
-		return false, err
-	}
-	if handle == nil {
-		return false, errors.New("job: missing transactional handler")
-	}
+// pollTx preserves the caller's savepoint and commits handler writes with
+// acknowledgement. Roll back a failed handler before recording its retry.
+func (h Handler) pollTx(ctx context.Context, db pg.DB) (bool, error) {
 	report := observeClaim(ctx)
 	var attempt attemptResult
 	work := ctx
@@ -338,7 +327,7 @@ func (r Runner[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(cont
 		}
 		more := false
 		worked, err := promotionTransaction(ctx, db, func(tx pgx.Tx) (bool, error) {
-			c, err := takeTx(ctx, tx, string(r.Queue), r.DispatchBatchSize)
+			c, err := takeTx(ctx, tx, h.name, h.batch)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return false, nil
 			}
@@ -349,14 +338,14 @@ func (r Runner[T]) WorkOneTx(ctx context.Context, db record.DB, handle func(cont
 				more = true
 				return false, nil
 			}
-			report(string(r.Queue), c, true, nil)
-			work, attempt = beginAttempt(ctx, string(r.Queue), c) //nolint:fatcontext // Each attempt derives from the original caller context.
+			report(h.name, c, true, nil)
+			work, attempt = beginAttempt(ctx, h.name, c) //nolint:fatcontext // Each attempt derives from the original caller context.
 			attempt.nested = nested
-			return true, r.executeTx(work, &attempt, tx, c, handle)
+			return true, h.tx(work, &attempt, tx, c)
 		})
 		if !more || err != nil {
 			if err != nil && attempt.start.IsZero() {
-				report(string(r.Queue), claim{}, nested, err)
+				report(h.name, claim{}, nested, err)
 			}
 			return worked, attempt.finish(work, err)
 		}
@@ -372,7 +361,7 @@ func (a *attemptResult) markCommitted() {
 
 func (r Runner[T]) executeTx(ctx context.Context, attempt *attemptResult, tx pgx.Tx, c claim, handle func(context.Context, pgx.Tx, int64, T) error) error {
 	if !attempt.nested {
-		if err := record.AfterCommit(tx, attempt.markCommitted); err != nil && !errors.Is(err, record.ErrUnmanagedTransaction) {
+		if err := pg.AfterCommit(tx, attempt.markCommitted); err != nil && !errors.Is(err, pg.ErrUnmanagedTransaction) {
 			return err
 		}
 	}
@@ -394,20 +383,7 @@ func (r Runner[T]) executeTx(ctx context.Context, attempt *attemptResult, tx pgx
 	return r.finalize(ctx, tx, c, decoded, failure, attempt)
 }
 
-// PerformOne executes outside a transaction. Delivery is at least once.
-// Pass the stable job ID to external services as an idempotency key.
-func (q Queue[T]) PerformOne(ctx context.Context, pool *pgxpool.Pool, handle func(context.Context, int64, T) error) (bool, error) {
-	return Runner[T]{Queue: q}.PerformOne(ctx, pool, handle)
-}
-
-// PerformOne runs the external handler without holding a database connection.
-func (r Runner[T]) PerformOne(ctx context.Context, pool *pgxpool.Pool, handle func(context.Context, int64, T) error) (bool, error) {
-	if err := r.validate(); err != nil {
-		return false, err
-	}
-	if handle == nil {
-		return false, errors.New("job: missing external handler")
-	}
+func (h Handler) pollExternal(ctx context.Context, pool *pgxpool.Pool) (bool, error) {
 	report := observeClaim(ctx)
 	var c claim
 	var err error
@@ -415,7 +391,7 @@ func (r Runner[T]) PerformOne(ctx context.Context, pool *pgxpool.Pool, handle fu
 		if err = ctx.Err(); err != nil {
 			break
 		}
-		c, err = take(ctx, pool, string(r.Queue), r.DispatchBatchSize)
+		c, err = take(ctx, pool, h.name, h.batch)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return false, nil
 		}
@@ -426,11 +402,11 @@ func (r Runner[T]) PerformOne(ctx context.Context, pool *pgxpool.Pool, handle fu
 	if c.more && err == nil {
 		err = jobrun.ErrWorkLimit
 	}
-	report(string(r.Queue), c, false, err)
+	report(h.name, c, false, err)
 	if err != nil {
 		return false, err
 	}
-	return true, r.execute(ctx, pool, c, handle)
+	return true, h.external(ctx, pool, c)
 }
 
 func (r Runner[T]) execute(ctx context.Context, pool *pgxpool.Pool, c claim, handle func(context.Context, int64, T) error) error {
@@ -477,11 +453,11 @@ func graceInterrupted(ctx context.Context, err error) bool {
 	return jobrun.Interrupted(ctx, err)
 }
 
-func (c claim) guard(ctx context.Context, db record.Execer, run func(context.Context)) error {
+func (c claim) guard(ctx context.Context, db pg.Execer, run func(context.Context)) error {
 	return jobrun.Guard(ctx, c.polled, func(tick context.Context) error { return c.renew(tick, db) }, run)
 }
 
-func (c claim) renew(ctx context.Context, db record.Execer) error {
+func (c claim) renew(ctx context.Context, db pg.Execer) error {
 	// A lock-only wait does not force PostgreSQL to recheck a WHERE
 	// predicate. Read the deadline under lock before consulting the clock.
 	tag, err := db.Exec(ctx, `WITH locked AS MATERIALIZED (
@@ -495,7 +471,7 @@ UPDATE grail_jobs.pending SET available_at=clock_timestamp()+$3::interval
 	return err
 }
 
-func observeChange(ctx context.Context, db any, queue Admin, kind EventKind, count int) func(*int64, *error) {
+func observeChange(ctx context.Context, db any, queue string, kind EventKind, count int) func(*int64, *error) {
 	o := observer(ctx)
 	if o == nil {
 		return func(*int64, *error) {}
@@ -503,7 +479,7 @@ func observeChange(ctx context.Context, db any, queue Admin, kind EventKind, cou
 	_, nested := db.(pgx.Tx)
 	start := time.Now()
 	return func(n *int64, err *error) {
-		o.emit(ctx, Event{Kind: kind, Execution: Execution{Queue: string(queue)}, Count: count, Affected: *n, Err: *err, Duration: time.Since(start), InTransaction: nested})
+		o.emit(ctx, Event{Kind: kind, Execution: Execution{Queue: queue}, Count: count, Affected: *n, Err: *err, Duration: time.Since(start), InTransaction: nested})
 	}
 }
 

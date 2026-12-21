@@ -12,9 +12,6 @@ type Versioned[T any] struct {
 	Version string
 }
 
-// VersionedValue is the byte store specialization.
-type VersionedValue = Versioned[[]byte]
-
 func versionKeys(versions map[string]string) []string {
 	keys := make([]string, 0, len(versions))
 	for key := range versions {

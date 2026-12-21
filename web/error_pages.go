@@ -7,18 +7,18 @@ import (
 	"strconv"
 )
 
-// ErrorPages holds trusted static HTML for browser failures. Empty pages
+// errorPages holds trusted static HTML for browser failures. Empty pages
 // keep the plain text defaults. Pages need no database or working renderer.
-type ErrorPages struct {
+type errorPages struct {
 	NotFound, InternalServerError string
 }
 
 type errorPagesKey struct{}
 
-// Handler supplies pages to Failure and Grail route misses. Wrap a ServeMux
+// handler supplies pages to Failure and Grail route misses. Wrap a ServeMux
 // directly to include its unmatched paths. Explicit responses from matched
 // handlers, including validation failures, pass through unchanged.
-func (p ErrorPages) Handler(next http.Handler) http.Handler {
+func (p errorPages) handler(next http.Handler) http.Handler {
 	if mux, ok := next.(*http.ServeMux); ok {
 		next = orderedRoutes([]RouteGroup{NewRoutes(mux)}, nil)
 	}
@@ -28,7 +28,7 @@ func (p ErrorPages) Handler(next http.Handler) http.Handler {
 }
 
 func writeErrorPage(w http.ResponseWriter, r *http.Request, status int) bool {
-	p, _ := r.Context().Value(errorPagesKey{}).(*ErrorPages)
+	p, _ := r.Context().Value(errorPagesKey{}).(*errorPages)
 	if p == nil {
 		return false
 	}
@@ -41,7 +41,7 @@ func writeErrorPage(w http.ResponseWriter, r *http.Request, status int) bool {
 	}
 	h := w.Header()
 	vary(h, "Accept")
-	if Negotiate(r, "text/plain", JSON, TurboStream, HTML) != HTML {
+	if negotiate(r, "text/plain", JSON, TurboStream, HTML) != HTML {
 		return false
 	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
@@ -50,7 +50,7 @@ func writeErrorPage(w http.ResponseWriter, r *http.Request, status int) bool {
 	h.Set("X-Content-Type-Options", "nosniff")
 	w.WriteHeader(status)
 	if r.Method != http.MethodHead {
-		// #nosec G705 -- ErrorPages supplies a trusted static document with no substitutions.
+		// #nosec G705 -- errorPages supplies a trusted static document with no substitutions.
 		n, err := io.WriteString(w, page)
 		if err == nil && n != len(page) {
 			err = io.ErrShortWrite

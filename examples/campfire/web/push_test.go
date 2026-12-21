@@ -11,6 +11,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -19,6 +20,7 @@ func TestPushSubscriptions(t *testing.T) {
 	t.Run("refresh", func(t *testing.T) { registerPush(t, true) })
 
 	db, token, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -66,7 +68,7 @@ func TestPushSubscriptions(t *testing.T) {
 	send(`{"other":{}}`, 400)
 	send(`{"push_subscription":null}`, 400)
 	send(`{"push_subscription":{"endpoint":"https://example.org/new","p256dh_key":"key","auth_key":"secret"}}`, 422)
-	if row, findErr := accounts.PushSubscriptions.Find(t.Context(), db, 1); findErr != nil || row.UpdatedAt != 1 {
+	if row, findErr := accounts.PushSubscriptions.Find(t.Context(), records, 1); findErr != nil || row.UpdatedAt != 1 {
 		t.Fatal("invalid endpoint was refreshed", findErr)
 	}
 	client.Post(path, url.Values{"authenticity_token": {csrf}, "push_subscription[endpoint]": {"https://example.org/mine"}, "push_subscription[p256dh_key]": {"key"}, "push_subscription[auth_key]": {"secret"}}, 422)
@@ -81,7 +83,7 @@ func TestPushSubscriptions(t *testing.T) {
 			t.Fatal(w.Header())
 		}
 	}
-	rows, err := accounts.PushSubscriptions.All(t.Context(), db)
+	rows, err := accounts.PushSubscriptions.All(t.Context(), records)
 	if err != nil || len(rows) != 1 || rows[0].UserID != 2 {
 		t.Fatal("cross-account delete", err)
 	}
@@ -95,6 +97,7 @@ func TestPushSubscriptions(t *testing.T) {
 // registration at the same point as Once's subscription.valid? tests.
 func registerPush(t *testing.T, existing bool) {
 	db, token, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	logout := false
 	app, err := web.RoutesWithPushLookup(db, func(ctx context.Context, _, _ string) ([]netip.Addr, error) {
 		if logout {
@@ -128,7 +131,7 @@ func registerPush(t *testing.T, existing bool) {
 			t.Fatal(execErr)
 		}
 		submit("second", 200)
-		device, soleErr := accounts.PushSubscriptions.Sole(t.Context(), db)
+		device, soleErr := accounts.PushSubscriptions.Sole(t.Context(), records)
 		if soleErr != nil || device.UserID != 1 || device.Endpoint != endpoint || device.AuthKey != "456" || device.P256dhKey != "123" || device.UserAgent != "first" || device.UpdatedAt <= 1 {
 			t.Fatal("registration or refresh lost device fields", soleErr)
 		}
@@ -136,7 +139,7 @@ func registerPush(t *testing.T, existing bool) {
 	}
 	logout = true
 	submit("late", 401)
-	rows, err := accounts.PushSubscriptions.All(t.Context(), db)
+	rows, err := accounts.PushSubscriptions.All(t.Context(), records)
 	if err != nil || existing && (len(rows) != 1 || rows[0].UpdatedAt != refreshed) || !existing && len(rows) != 0 {
 		t.Fatal("signed-out request changed subscriptions", err)
 	}

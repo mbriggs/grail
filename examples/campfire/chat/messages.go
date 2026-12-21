@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/rendercache"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/richtext"
@@ -196,13 +197,13 @@ type History struct {
 
 func (h History) Page(ctx context.Context, db *sql.DB) ([]Post, error) {
 	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) ([]Post, error) {
-		return h.readPage(ctx, db, false)
+		return h.readPage(ctx, sqlite.Wrap(db), false)
 	})
 }
 
 // A standalone empty page has no room header to prove membership.
 // Check access before falling back from a missing permalink.
-func (h History) readPage(ctx context.Context, db sqlite.DB, hasHeader bool) ([]Post, error) {
+func (h History) readPage(ctx context.Context, db record.DB, hasHeader bool) ([]Post, error) {
 	posts, err := h.page(ctx, db)
 	if err != nil || len(posts) != 0 || h.Before != 0 || h.After != 0 {
 		return posts, err
@@ -227,7 +228,7 @@ const HistoryPageSize = 40
 
 // A ban retains memberships. Each query checks the viewer and their
 // membership in the same snapshot as the messages.
-func (h History) window(ctx context.Context, db sqlite.DB) ([]postRow, error) {
+func (h History) window(ctx context.Context, db record.DB) ([]postRow, error) {
 	switch {
 	case len(h.Around) > 0:
 		return aroundPosts(ctx, db, h.Viewer, h.Room, h.Around, HistoryPageSize)
@@ -242,12 +243,12 @@ func (h History) window(ctx context.Context, db sqlite.DB) ([]postRow, error) {
 
 // A nonempty range proves the cursor exists in this room. At the end
 // of the range distinguish an empty page from a missing or foreign cursor.
-func (h History) checkCursor(ctx context.Context, db sqlite.DB) error {
+func (h History) checkCursor(ctx context.Context, db record.DB) error {
 	_, err := checkMessageCursor(ctx, db, h.Viewer, h.Room, cmp.Or(h.After, h.Before))
 	return err
 }
 
-func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
+func (h History) page(ctx context.Context, db record.DB) ([]Post, error) {
 	posts, sources, err := readPosts(h.window(ctx, db))
 	if err != nil {
 		return nil, err
@@ -267,7 +268,7 @@ func (h History) page(ctx context.Context, db sqlite.DB) ([]Post, error) {
 
 // Resolve attachments in each post's room, then expand shortcodes for
 // the whole page.
-func presentPosts(ctx context.Context, db sqlite.DB, viewer int64, posts []Post, sources []string, host string) error {
+func presentPosts(ctx context.Context, db record.DB, viewer int64, posts []Post, sources []string, host string) error {
 	bodies, err := attachments{host: host, cards: posts}.pageBodies(ctx, db, func(i int) int64 { return posts[i].RoomID }, sources)
 	if err != nil {
 		return err
@@ -294,11 +295,11 @@ type MessageDetail struct {
 
 // CanEdit checks access before processing a submission. The write checks
 // again under the writer lock in case privileges changed during the upload.
-func (ref MessageRef) CanEdit(ctx context.Context, db sqlite.DB) (bool, error) {
+func (ref MessageRef) CanEdit(ctx context.Context, db record.DB) (bool, error) {
 	return editAllowed(ctx, db, ref.Viewer.UserID, ref.Room, ref.ID, ref.Viewer.Administrator)
 }
 
-func (ref MessageRef) lookup(ctx context.Context, db sqlite.DB) (MessageDetail, string, error) {
+func (ref MessageRef) lookup(ctx context.Context, db record.DB) (MessageDetail, string, error) {
 	row, err := messageCard(ctx, db, ref.Viewer.UserID, ref.Room, ref.ID, ref.Viewer.Administrator)
 	if err != nil {
 		return MessageDetail{}, "", err
@@ -321,12 +322,13 @@ func (ref MessageRef) Find(ctx context.Context, db *sql.DB) (MessageDetail, erro
 // Call Find when the caller requires a readable body.
 func (ref MessageRef) Card(ctx context.Context, db *sql.DB) (MessageDetail, error) {
 	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (MessageDetail, error) {
-		detail, source, err := ref.lookup(ctx, db)
+		records := sqlite.Wrap(db)
+		detail, source, err := ref.lookup(ctx, records)
 		if err != nil {
 			return MessageDetail{}, err
 		}
 		posts := []Post{detail.Post}
-		err = presentPosts(ctx, db, ref.Viewer.UserID, posts, []string{source}, ref.Host)
+		err = presentPosts(ctx, records, ref.Viewer.UserID, posts, []string{source}, ref.Host)
 		detail.Post = posts[0]
 		return detail, err
 	})
@@ -336,7 +338,8 @@ func (ref MessageRef) Card(ctx context.Context, db *sql.DB) (MessageDetail, erro
 // only a delete button, even if an imported caption cannot be rendered.
 func (ref MessageRef) Editor(ctx context.Context, db *sql.DB) (MessageDetail, error) {
 	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) (MessageDetail, error) {
-		detail, source, err := ref.lookup(ctx, db)
+		records := sqlite.Wrap(db)
+		detail, source, err := ref.lookup(ctx, records)
 		if err != nil {
 			return MessageDetail{}, err
 		}
@@ -347,7 +350,7 @@ func (ref MessageRef) Editor(ctx context.Context, db *sql.DB) (MessageDetail, er
 			return detail, nil
 		}
 		a := attachments{host: ref.Host, cards: []Post{detail.Post}}.withMedia()
-		bodies, err := a.resolve(ctx, db, func(int) int64 { return ref.Room }, []string{source})
+		bodies, err := a.resolve(ctx, records, func(int) int64 { return ref.Room }, []string{source})
 		if err != nil {
 			return MessageDetail{}, err
 		}

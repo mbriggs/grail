@@ -17,7 +17,9 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestSQLiteExecCheck(t *testing.T) {
@@ -71,11 +73,15 @@ func TestSQLiteExecHelper(t *testing.T) {
 		}
 	}).mustPoll(t, db)
 	w := job.Worker{Queues: []job.Poll{poll}, Interval: 20 * time.Millisecond}
-	w.Lifecycle.Stop = []job.ProcessHook{func(context.Context, job.ProcessInfo) error { close(stopped); return nil }}
+	ctx := job.WithObserver(t.Context(), func(ctx context.Context, e job.Event) {
+		if e.Kind == job.ProcessRegistered && e.ProcessName == "labels" {
+			context.AfterFunc(ctx, func() { close(stopped) })
+		}
+	})
 	s := job.ExecSupervisor{Supervisor: job.Supervisor{Heartbeat: 100 * time.Millisecond, Timeout: 10 * time.Second, RestartDelay: 20 * time.Millisecond}, BootTimeout: 15 * time.Second, ShutdownTimeout: 10 * time.Second}
-	clock := Scheduler{Interval: time.Hour, Static: []Task{scheduleTask(t, "daily", "@daily", 1, Options{})}}
+	clock := Scheduler{Interval: time.Hour, Static: []Task{scheduleTask(t, "daily", "@daily", 1, job.Options{})}}
 	d := Dispatcher{BatchSize: 3, Interval: time.Hour}
-	mustOK(t, s.RunSQLite(t.Context(), db, w.Process("labels"), clock.Process("clock"), d.Process("dispatch")))
+	mustOK(t, s.RunSQLite(ctx, db, w.Process("labels"), clock.Process("clock"), d.Process("dispatch")))
 }
 
 func TestSQLiteExecSupervisor(t *testing.T) {
@@ -127,8 +133,8 @@ func runSQLiteExec(t *testing.T, mode string) {
 			t.Log(string(data))
 		}
 	}()
-	rows := waitWorkers(t, ctx, db, func(rows []job.ProcessStatus) bool { return len(rows) == 3 })
-	services := map[string]job.ProcessStatus{}
+	rows := waitWorkers(t, ctx, db, func(rows []jobadmin.ProcessStatus) bool { return len(rows) == 3 })
+	services := map[string]jobadmin.ProcessStatus{}
 	seen := map[int]bool{cmd.Process.Pid: true}
 	for _, r := range rows {
 		if seen[r.PID] || r.Supervisor == "" || r.Supervisor != rows[0].Supervisor {
@@ -140,14 +146,14 @@ func runSQLiteExec(t *testing.T, mode string) {
 	if services["labels"].Kind != "worker" || services["clock"].Kind != "scheduler" || services["dispatch"].Dispatcher == nil || services["dispatch"].Dispatcher.BatchSize != 3 {
 		t.Fatal(rows)
 	}
-	tasks, err := RecurringTasks(ctx, db)
+	tasks, err := jobadmin.SQLiteRecurringTasks(ctx, db)
 	if err != nil || len(tasks) != 1 || tasks[0].Key != "daily" {
 		t.Fatal(tasks, err)
 	}
-	mustOK(t, execLabels.Submit(ctx, db, 7))
+	mustOK(t, execLabels.Submit(ctx, sqlite.Wrap(db), 7))
 	worker := services["labels"]
 	if mode == "crash" {
-		rows = waitWorkers(t, ctx, db, func(rows []job.ProcessStatus) bool {
+		rows = waitWorkers(t, ctx, db, func(rows []jobadmin.ProcessStatus) bool {
 			if len(rows) != 3 {
 				return false
 			}
@@ -171,10 +177,10 @@ func runSQLiteExec(t *testing.T, mode string) {
 				t.Fatal("sibling replaced", rows)
 			}
 		}
-		checkCounts(t, db, execLabels, job.Stats{Claimed: 1})
+		checkCounts(t, db, execLabels, jobadmin.Stats{Claimed: 1})
 		expire(t, db)
 	}
-	waitWorkers(t, ctx, db, func(rows []job.ProcessStatus) bool {
+	waitWorkers(t, ctx, db, func(rows []jobadmin.ProcessStatus) bool {
 		for _, r := range rows {
 			if r.ID == worker.ID && r.Active == 1 {
 				return true
@@ -188,8 +194,8 @@ func runSQLiteExec(t *testing.T, mode string) {
 		mustOK(t, cmd.Process.Signal(syscall.SIGTERM))
 		mustOK(t, cmd.Wait())
 	}
-	waitWorkers(t, ctx, db, func(rows []job.ProcessStatus) bool { return len(rows) == 0 })
-	checkCounts(t, db, execLabels, job.Stats{})
+	waitWorkers(t, ctx, db, func(rows []jobadmin.ProcessStatus) bool { return len(rows) == 0 })
+	checkCounts(t, db, execLabels, jobadmin.Stats{})
 	var count, jobs, pids, last, value int
 	mustOK(t, db.QueryRowContext(ctx, `SELECT count(*), count(distinct job), count(distinct pid),
  (SELECT pid FROM deliveries ORDER BY id DESC LIMIT 1), min(value) FROM deliveries`).Scan(&count, &jobs, &pids, &last, &value))
@@ -206,11 +212,12 @@ func TestSQLiteExecStartup(t *testing.T) {
 	s := job.ExecSupervisor{}
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
-	s.Lifecycle.Start = []job.ProcessHook{func(context.Context, job.ProcessInfo) error {
-		cancel()
-		t.Error("launched children on startup error")
-		return nil
-	}}
+	ctx = job.WithObserver(ctx, func(_ context.Context, e job.Event) {
+		if e.Kind == job.ProcessRegistered {
+			cancel()
+			t.Error("launched children on startup error")
+		}
+	})
 	p := Dispatcher{}.Process("dispatch")
 	db, err := sql.Open("sqlite", ":memory:")
 	mustOK(t, err)
@@ -220,16 +227,16 @@ func TestSQLiteExecStartup(t *testing.T) {
 	}
 
 	file, reader := openQueue(t)
-	old := Scheduler{Static: []Task{scheduleTask(t, "old", "@daily", 1, Options{})}}
+	old := Scheduler{Static: []Task{scheduleTask(t, "old", "@daily", 1, job.Options{})}}
 	mustOK(t, old.Sync(ctx, file))
 	_, err = file.ExecContext(ctx, `CREATE TRIGGER refuse_sync BEFORE INSERT ON grail_jobs_recurring_tasks
  BEGIN SELECT raise(ABORT,'blocked sync'); END`)
 	mustOK(t, err)
-	next := Scheduler{Static: []Task{scheduleTask(t, "new", "@daily", 2, Options{})}}
+	next := Scheduler{Static: []Task{scheduleTask(t, "new", "@daily", 2, job.Options{})}}
 	if runSQLiteErr := s.RunSQLite(ctx, file, p, next.Process("clock")); runSQLiteErr == nil || !strings.Contains(runSQLiteErr.Error(), "blocked sync") {
 		t.Fatal(runSQLiteErr)
 	}
-	tasks, err := RecurringTasks(ctx, reader)
+	tasks, err := jobadmin.SQLiteRecurringTasks(ctx, reader)
 	if err != nil || len(tasks) != 1 || tasks[0].Key != "old" {
 		t.Fatal(tasks, err)
 	}

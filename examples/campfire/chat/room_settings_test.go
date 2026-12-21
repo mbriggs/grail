@@ -27,7 +27,7 @@ func TestRoomSettingsSnapshot(t *testing.T) {
 	})
 	room, err := sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (RoomSettings, error) {
 		probe.DB = reader
-		return roomSettings(ctx, probe, 2, 1, Closed)
+		return roomSettings(ctx, sqlite.Wrap(probe), 2, 1, Closed)
 	})
 	if err != nil || probe.reads != 3 || room.CanAdminister || room.Name != "Before removal" || len(room.People) != 2 || !room.People[1].Selected {
 		t.Fatalf("%d reads: %+v, %v", probe.reads, room, err)

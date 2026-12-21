@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/webpush"
 )
 
@@ -31,7 +32,7 @@ func TestBrowserPushDelivery(t *testing.T) {
 	}
 	ada, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"})
 	check(err)
-	invite, err := accounts.Invitations.Find(ctx, db, 1)
+	invite, err := accounts.Invitations.Find(ctx, sqlite.Wrap(db), 1)
 	check(err)
 	pat, err := (accounts.MailLinks{}).Join(ctx, db, invite.Code, "", accounts.Registration{Name: "Pat", Email: "pat@example.org", Password: "second secret"})
 	check(err)

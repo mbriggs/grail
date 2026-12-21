@@ -19,11 +19,11 @@ func FuzzQuotedParameter(f *testing.F) {
 		escaped := strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(value)
 		html := `text/html;profile="` + escaped + `"`
 		r := &http.Request{Header: http.Header{"Accept": {html}}}
-		if Negotiate(r, HTML, JSON) == JSON {
+		if negotiate(r, HTML, JSON) == JSON {
 			t.Fatal("quoted text selected JSON")
 		}
 		r.Header.Set("Accept", html+";q=0.2, application/json;q=0.8")
-		if Negotiate(r, HTML, JSON) != JSON {
+		if negotiate(r, HTML, JSON) != JSON {
 			t.Fatal("quoted text hid JSON")
 		}
 	})
@@ -58,12 +58,12 @@ func TestNegotiate(t *testing.T) {
 		{header: []string{"text/html;q=0.1, text/*;q=0.9, */*;q=0.8"}, want: csv},
 	} {
 		r := &http.Request{Header: http.Header{"Accept": tc.header}}
-		if got := Negotiate(r, HTML, JSON, csv); got != tc.want {
+		if got := negotiate(r, HTML, JSON, csv); got != tc.want {
 			t.Errorf("%q got %q want %q", tc.header, got, tc.want)
 		}
 	}
 	r := &http.Request{}
-	if Negotiate(r) != "" || Negotiate(r, csv, HTML) != csv {
+	if negotiate(r) != "" || negotiate(r, csv, HTML) != csv {
 		t.Fatal("missing Accept must follow the offered order")
 	}
 }
@@ -73,7 +73,7 @@ func TestHealthExplicitJSON(t *testing.T) {
 	r.Header.Set("Accept", "text/html")
 	w := httptest.NewRecorder()
 	w.Header().Set("Vary", "Origin")
-	Health(w, r)
+	health(w, r)
 	if w.Header().Get("Content-Type") != JSON || strings.Join(w.Header().Values("Vary"), ",") != "Origin" {
 		t.Fatal(w.Header())
 	}
@@ -85,13 +85,13 @@ func FuzzNegotiate(f *testing.F) {
 	f.Add("text/*;q=0.15")
 	f.Fuzz(func(t *testing.T, raw string) {
 		r := &http.Request{Header: http.Header{"Accept": {raw}}}
-		got := Negotiate(r, HTML, JSON)
+		got := negotiate(r, HTML, JSON)
 		if got != "" && got != HTML && got != JSON {
 			t.Fatal(got)
 		}
 		// A separate header line can't be swallowed by an unfinished quote.
 		r.Header.Add("Accept", JSON)
-		if Negotiate(r, JSON) != JSON {
+		if negotiate(r, JSON) != JSON {
 			t.Fatal("explicit JSON lost")
 		}
 	})
@@ -115,7 +115,7 @@ func TestAcceptWeights(t *testing.T) {
 					case j > h || j == h && (order[0] == 1 || order[2] == 0):
 						want = JSON
 					}
-					if got := Negotiate(r, HTML, JSON); got != want {
+					if got := negotiate(r, HTML, JSON); got != want {
 						t.Fatalf("%v got %q, want %q", header, got, want)
 					}
 				}
@@ -127,7 +127,7 @@ func TestAcceptWeights(t *testing.T) {
 func TestCustomFormats(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Add("Vary", "Accept")
-		format := Negotiate(r, HTML, JSON, TurboStream, "text/csv", "image/avif")
+		format := negotiate(r, HTML, JSON, TurboStream, "text/csv", "image/avif")
 		if format == "" {
 			w.WriteHeader(http.StatusNotAcceptable)
 			return
@@ -155,7 +155,7 @@ func BenchmarkNegotiate(b *testing.B) {
 			r := &http.Request{Header: http.Header{"Accept": {tc.accept}}}
 			b.ReportAllocs()
 			for b.Loop() {
-				if got := Negotiate(r, HTML, JSON); got != tc.want {
+				if got := negotiate(r, HTML, JSON); got != tc.want {
 					b.Fatalf("got %q, want %q", got, tc.want)
 				}
 			}

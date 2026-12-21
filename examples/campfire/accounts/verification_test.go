@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestVerificationExpiry(t *testing.T) {
@@ -27,12 +29,13 @@ func TestVerificationExpiry(t *testing.T) {
 // controller's successful check nor a valid address proof authorizes a write.
 func TestInvitationRecheck(t *testing.T) {
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	invites, err := NewMailLinks(strings.Repeat("ab", 32))
 	if err != nil {
 		t.Fatal(err)
 	}
-	invite, err := Invitations.Find(ctx, db, 1)
+	invite, err := Invitations.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +60,7 @@ func TestInvitationRecheck(t *testing.T) {
 	if session, err := invites.Join(ctx, db, invite.Code, proof, input); !errors.Is(err, sql.ErrNoRows) || session != "" {
 		t.Fatal("accepted a retired code", err)
 	}
-	if n, err := Users.Count(ctx, db); err != nil || n != 2 {
+	if n, err := Users.Count(ctx, records); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
 }
@@ -72,7 +75,7 @@ func TestVerifiedJoinCommit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invite, err := Invitations.Find(ctx, db, 1)
+	invite, err := Invitations.Find(ctx, sqlite.Wrap(db), 1)
 	if err != nil {
 		t.Fatal(err)
 	}

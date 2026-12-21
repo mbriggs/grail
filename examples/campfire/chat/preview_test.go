@@ -9,19 +9,21 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/opengraph"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestLinkPreview(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	const href = "https://news.example/post"
-	card, err := PreviewLink(ctx, db, "chat.example", opengraph.Preview{Title: "Read <this>", Description: "Details", URL: href, Image: "https://chat.example/secret"})
+	card, err := PreviewLink(ctx, records, "chat.example", opengraph.Preview{Title: "Read <this>", Description: "Details", URL: href, Image: "https://chat.example/secret"})
 	if err != nil || card.Image != "" {
 		t.Fatal(card, err)
 	}
 	tag := `<action-text-attachment sgid="` + card.SGID + `" content="impostor"><b>fake</b></action-text-attachment>`
 	nested := `<a href="https://other.example/">Also: ` + tag + `</a>`
-	bodies, err := messageBodies(ctx, db, 1, []string{nested}, "")
+	bodies, err := messageBodies(ctx, records, 1, []string{nested}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

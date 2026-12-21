@@ -121,7 +121,6 @@ func TestLintApplication(t *testing.T) {
 	src := `package web
 import (
  "context"
- "github.com/jackc/pgx/v5"
  "github.com/mbriggs/grail/arel"
  "github.com/mbriggs/grail/record"
  "github.com/mbriggs/grail/examples/store/inventory"
@@ -146,10 +145,10 @@ func list(ctx context.Context, db record.DB, ids []int64) {
   //grail:ignore query-in-loop Keep each read separate for this example.
   inventory.Products.Find(ctx, db, id)
  }
- record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+ record.Transaction(ctx, db, func(tx record.Tx) (int,error) {
   q.All(ctx, tx)
   q.All(ctx, db)
-  return nil
+  return 0,nil
  })
 }`
 	err := c.lint([]string{"--stdin-filename", "web/lint_example.go", "-"}, strings.NewReader(src))

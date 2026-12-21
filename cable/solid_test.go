@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 type gatedBatch struct {
@@ -57,7 +58,7 @@ func TestSolidCableDrain(t *testing.T) {
 	if strings.TrimSpace(string(out)) != want {
 		t.Fatalf("Solid Cable: %s", out)
 	}
-	store := &gatedBatch{Postgres: cable.Postgres{DB: db}, entered: make(chan struct{}), release: make(chan struct{})}
+	store := &gatedBatch{Postgres: cable.Postgres{DB: pg.Wrap(db)}, entered: make(chan struct{}), release: make(chan struct{})}
 	l := (cable.Stream{Source: store.Postgres, BatchSize: 2}).Shared()
 	for _, topic := range []string{"room", "other"} {
 		_, broadcastErr := store.Broadcast(ctx, topic, []byte("old"))

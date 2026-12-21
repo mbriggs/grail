@@ -20,7 +20,7 @@ Waiting two seconds after a write only helps if the replica catches up within tw
 
 In either shop, follow the [parcel scaffold](/guides/migrations#barcodes) through the passing `TestParcels` check. You can leave the server stopped. On PostgreSQL, check the [test role](/guides/records#postgresql) first.
 
-Create `domain/replica_test.go`. Each call to `testapp.Database(t)` gives you a separate, empty database. Start both with the same parcel, then change only the writer. This holds the second copy one edit behind for the whole test. You can run it on a laptop without configuring replication or guessing how long to wait.
+Create `domain/replica_test.go`. Each call to `testapp.Records(t)` gives you a separate, empty database. Start both with the same parcel, then change only the writer. This holds the second copy one edit behind for the whole test. You can run it on a laptop without configuring replication or guessing how long to wait.
 
 ```go
 package domain_test
@@ -33,13 +33,13 @@ import (
 	"example.com/shop/domain"
 	"example.com/shop/domain/parcel"
 	"example.com/shop/internal/testapp"
-	"github.com/mbriggs/grail/record/core"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestParcelLag(t *testing.T) {
 	ctx := t.Context()
-	writer := testapp.Database(t)
-	replica := testapp.Database(t)
+	writer := testapp.Records(t)
+	replica := testapp.Records(t)
 	input := parcel.Input{
 		Barcode: "0071", Depot: "West", Manifest: 4294967296, Weight: 0.25,
 		ScannedAt: time.Date(2026, 12, 18, 14, 30, 0, 0, time.UTC),
@@ -69,7 +69,7 @@ func TestParcelLag(t *testing.T) {
 
 	input.Weight = 0.5
 	_, err = input.Save(ctx, writer, shown.ID, shown.LockVersion)
-	if !errors.Is(err, core.ErrStale) {
+	if !errors.Is(err, record.ErrStale) {
 		t.Fatalf("expected a conflict, got %v", err)
 	}
 	current, err := domain.Parcels.Find(ctx, writer, shown.ID)
@@ -85,7 +85,7 @@ go test -count=1 -v ./domain -run '^TestParcelLag$'
 
 The second packer corrected the weight, but the form would also send West back to the writer. The version check rejected the whole edit. The packer can now [review the latest version](/guides/migrations#stale) and reapply the weight change.
 
-In `domain/parcel/input.go`, the generated input returns `sqlite.ErrStale` or `record.ErrStale`. Both refer to the same [`core.ErrStale`](https://pkg.go.dev/github.com/mbriggs/grail/record/core#ErrStale), so the test works with either database.
+In `domain/parcel/input.go`, the generated input returns [`record.ErrStale`](https://pkg.go.dev/github.com/mbriggs/grail/record#ErrStale), so the test works with either database.
 
 ## Reload after a conflict {#reload}
 

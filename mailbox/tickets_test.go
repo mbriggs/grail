@@ -3,7 +3,7 @@ package mailbox
 import (
 	"context"
 
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 const ticketLimit = 64 << 10
@@ -36,7 +36,7 @@ func (m ticketsMailbox) storeParts(ctx context.Context, id int64) error {
 
 // Ticket assignment comes from the support desk. Mail headers and content
 // IDs confer no access, even if two customers send identical references.
-func ticketImage(ctx context.Context, db record.DB, agent, ticket int64, ref string) ([]byte, error) {
+func ticketImage(ctx context.Context, db pg.DB, agent, ticket int64, ref string) ([]byte, error) {
 	var data []byte
 	err := db.QueryRow(ctx, `SELECT data FROM ticket_parts JOIN tickets ON tickets.id=ticket
  WHERE agent=$1 AND ticket=$2 AND kind='image/png' AND cid<>'' AND 'cid:'||cid=$3`, agent, ticket, ref).Scan(&data)

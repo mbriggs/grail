@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore"
 	"github.com/mbriggs/grail/internal/testcases"
 )
 
@@ -16,9 +17,9 @@ func TestGroupedParameterIdentity(t *testing.T) {
 	db, _, base := fixture(t)
 	_, err := db.Exec(ctx, "ALTER TABLE items ADD COLUMN published_at timestamptz")
 	must(t, err)
-	key := arel.KeyValue[item](arel.Arg("pg_catalog", "int4", int32(2)))
-	shifted := arel.ColumnExpr[item]("team").AddExpr(key)
-	stamp := arel.Column[item, time.Time]("published_at").Coalesce(arel.TimestampValue[item](time.Unix(100, 0).UTC()))
+	key := arel.Bind[item](int32(2))
+	shifted := group.Expr().AddExpr(key)
+	stamp := arel.Column[item, time.Time]("published_at").Coalesce(sqlcore.TimestampValue[item](time.Unix(100, 0).UTC()))
 	for name, expr := range map[string]arel.Term[item]{"key": shifted, "timestamp": stamp} {
 		t.Run(name, func(t *testing.T) {
 			q := base.Project(expr, arel.Count[item]()).GroupBy(expr)
@@ -44,10 +45,10 @@ func TestGroupedParameterIdentity(t *testing.T) {
 
 func TestGroupedWriteSlots(t *testing.T) {
 	owner := arel.Arg("pg_catalog", "int4", int32(10))
-	q := arel.From[item]("", "items").WhereAssociationKey("", []string{"team"}, []arel.Argument{owner}, []string{"team"}).GroupBy(id)
-	scope, err := q.GroupedWriteScope([]string{"id"}, nil)
+	q := sqlcore.WhereAssociationKey(arel.From[item]("", "items"), "", []string{"team"}, []arel.Argument{owner}, []string{"team"}).GroupBy(id)
+	scope, err := sqlcore.GroupedWriteScope(q, []string{"id"}, nil)
 	must(t, err)
-	stmt, err := scope.FilteredUpdate(score.Set(10))
+	stmt, err := sqlcore.FilteredUpdate(scope, score.Set(10))
 	must(t, err)
 	for _, d := range []arel.Dialect{arel.PostgreSQL, arel.SQLite} {
 		sql, args, err := stmt.BuildFor(d)
@@ -72,11 +73,11 @@ func TestSQLiteGroupedReference(t *testing.T) {
 		INSERT INTO teams VALUES (10), (11);
 		INSERT INTO items VALUES (1,10,0), (2,11,0);`)
 	must(t, err)
-	ref := arel.References[item]("teams", []string{"id"}, []string{"team"}, []arel.Argument{arel.Arg("", "", int32(10))})
+	ref := sqlcore.References[item]("teams", []string{"id"}, []string{"team"}, []arel.Argument{arel.Arg("", "", int32(10))})
 	q := arel.From[item]("", "items").Where(ref).GroupBy(id)
-	scope, err := q.GroupedWriteScope([]string{"id"}, nil)
+	scope, err := sqlcore.GroupedWriteScope(q, []string{"id"}, nil)
 	must(t, err)
-	stmt, err := scope.FilteredUpdate(score.Set(42))
+	stmt, err := sqlcore.FilteredUpdate(scope, score.Set(42))
 	must(t, err)
 	query, args, err := stmt.BuildFor(arel.SQLite)
 	must(t, err)
@@ -91,7 +92,7 @@ func TestSQLiteGroupedReference(t *testing.T) {
 
 func TestGroupedExpressionRechecks(t *testing.T) {
 	at := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	day := arel.SQLiteDateColumn[item]("day")
+	day := sqlcore.SQLiteDateColumn[item]("day")
 	owner := group.Expr()
 	other := arel.Ref[item]("other", group)
 	// Count only the outer condition. A joined alias cannot appear there,
@@ -103,7 +104,7 @@ func TestGroupedExpressionRechecks(t *testing.T) {
 	}{
 		"columns":      {owner.EqExpr(score), true, 0},
 		"bound":        {owner.EqExpr(arel.Bind[item](int32(7))), true, 1},
-		"key":          {arel.ColumnExpr[item]("team").EqExpr(arel.KeyValue[item](arel.Arg("pg_catalog", "int4", int32(7)))), true, 1},
+		"key":          {sqlcore.ColumnEqualKey[item]("team", arel.Arg("pg_catalog", "int4", int32(7))), true, 1},
 		"date":         {day.Expr().Between(at, at), true, 2},
 		"alternatives": {owner.IsNull().Or(owner.NotIn(7, 8)), true, 2},
 		"derived":      {owner.Add(1).Eq(7), false, 2},
@@ -112,8 +113,8 @@ func TestGroupedExpressionRechecks(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			base := arel.From[item]("", "items")
-			q := base.Join(arel.Cross[item](base.As("other"))).Where(tc.p).GroupBy(id)
-			scope, err := q.GroupedWriteScope([]string{"id"}, nil)
+			q := base.Join(arel.JoinOn[item](base.As("other"))).Where(tc.p).GroupBy(id)
+			scope, err := sqlcore.GroupedWriteScope(q, []string{"id"}, nil)
 			must(t, err)
 			for _, d := range []arel.Dialect{arel.PostgreSQL, arel.SQLite} {
 				sql, args, err := scope.BuildFor(d)

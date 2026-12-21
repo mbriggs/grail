@@ -18,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/web"
 )
@@ -83,7 +84,7 @@ func runStore(db *pgxpool.Pool, args []string, out io.Writer) error {
 }
 
 func storeHandler(db *pgxpool.Pool) (http.Handler, error) {
-	routes, err := storeRoutes(db, os.Getenv("STORE_SECRET_KEY_BASE"), os.Getenv("STORE_FALLBACK_SECRET_KEY_BASE"))
+	routes, err := storeRoutes(pg.Open(db), os.Getenv("STORE_SECRET_KEY_BASE"), os.Getenv("STORE_FALLBACK_SECRET_KEY_BASE"))
 	if err != nil {
 		return nil, err
 	}
@@ -135,7 +136,7 @@ func runWorker(ctx context.Context, db *pgxpool.Pool, command string, transport 
 		callbacks,
 		func(ctx context.Context) (bool, error) { return inventory.DeliverRestockFailure(ctx, db) },
 	}
-	maintenance := []job.Poll{job.BatchMaintenance(db), job.ConcurrencyMaintenance(db)}
+	maintenance := []job.Poll{job.BatchMaintenance(pg.Wrap(db)), job.ConcurrencyMaintenance(db)}
 	cleanup, err := replyMaintenance(db, os.Getenv("STORE_INBOUND_RETENTION_DAYS"), time.Now)
 	if err != nil {
 		return err

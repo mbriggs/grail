@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	campfire "github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
 )
@@ -159,7 +160,7 @@ func TestBrowserAssetDeployment(t *testing.T) {
 	if images.Load() != 1 || validated.Load() != 3 {
 		t.Fatalf("lanyard requests %d, revalidated script/style %02b", images.Load(), validated.Load())
 	}
-	if user, err := accounts.Users.Sole(t.Context(), db); err != nil || user.Name != "Ada" {
+	if user, err := accounts.Users.Sole(t.Context(), sqlite.Wrap(db)); err != nil || user.Name != "Ada" {
 		t.Fatal("signup from original tab", err)
 	}
 }

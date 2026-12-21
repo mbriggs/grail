@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Neither an endless supply of retries nor new arrivals may keep an
@@ -32,7 +33,7 @@ func TestCallbackRecoveryOrder(t *testing.T) {
 			// case clearing callback_attempt simulates a manual reset.
 			var ids []BatchID
 			for _, age := range []struct{ start, attempt int }{{8, 2}, {5, 0}, {7, 4}, {3, 0}} {
-				id, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: q, RequireProducer: producer}}, nil)
+				id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: q, RequireProducer: producer}}, nil)
 				check(t, err)
 				_, err = db.Exec(ctx, `UPDATE grail_jobs.batches SET
        started_at=now()-make_interval(mins=>$2),
@@ -59,7 +60,7 @@ func TestCallbackRecoveryOrder(t *testing.T) {
 					worked, err = poll(ctx)
 				} else {
 					var n int64
-					n, err = SweepBatches(ctx, db, 1)
+					n, err = (Dispatcher{BatchSize: 1}).SweepBatches(ctx, pg.Wrap(db))
 					worked = n == 1
 				}
 				check(t, err)

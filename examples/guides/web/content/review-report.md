@@ -76,9 +76,9 @@ if err != nil {
 if _, err := Products.Create(ctx, db, Products.Name.Set("Cup"), Products.InventoryCount.Set(1)); err != nil {
 	t.Fatal(err)
 }
-review := core.Row[Review]{r.ProductID.Set(bowl.ID)}
-if _, err := r.InsertAll(ctx, db, []core.Row[Review]{review, review, review},
-	core.InsertOptions[Review]{Strict: true}); err != nil {
+review := record.Row[Review]{r.ProductID.Set(bowl.ID)}
+if _, err := r.InsertAll(ctx, db, []record.Row[Review]{review, review, review},
+	record.InsertOptions[Review]{Strict: true}); err != nil {
 	t.Fatal(err)
 }
 ```
@@ -95,42 +95,9 @@ if len(table) != 4 || table[0] != (RankProductsRow{"Bowl", 3, 1}) ||
 
 Change `dense_rank()` to `rank()` in the SQL file. Run `bin/grail db:generate --check` first. It should flag `domain/records.gen.go` as stale even though the Go fields have the same types. Run `bin/grail db:generate` and repeat the test. The cup and plate now share third place because two products finished ahead of them. Restore `dense_rank()` and regenerate to count distinct scores instead.
 
-## When you need a reusable filter {#relation}
+## Filter before ranking {#relation}
 
-For this report, the SQL file and one call to `RankProducts` are enough. Suppose a caller needs to rank just the products in a [low-stock relation](/guides/queries#low-stock). If the query starts with a relation, you can apply its filters before the database counts reviews.
-
-Try the equivalent Arel query on all four products first. Add these imports on both SQLite and PostgreSQL. On PostgreSQL, use `record.RelationOf` and `record.Pluck` below.
-
-```go
-"slices"
-"github.com/mbriggs/grail/arel"
-```
-
-`ColumnOf` exposes the column expression used for grouping and projection. Append this comparison to `TestProductReviews` and run the same test.
-
-```go
-count := arel.Ref[*Product]("r", r.ID).Count()
-window := arel.PartitionBy[*Product]().Order(count.Desc())
-rank := arel.DenseRank[*Product]().Over(window)
-report := sqlite.RelationOf(p.Join(p.Reviews.Join("r").Left())).
-	GroupBy(arel.ColumnOf(p.ID), arel.ColumnOf(p.Name)).
-	Order(count.Desc(), p.Name.Asc(), p.ID.Asc())
-other, err := sqlite.Pluck(ctx, db, arel.SelectInto(report,
-	arel.Into(arel.ColumnOf(p.Name), func(s *RankProductsRow) *string { return &s.Name }),
-	arel.Into(count, func(s *RankProductsRow) *int64 { return &s.Reviews }),
-	arel.Into(rank, func(s *RankProductsRow) *int64 { return &s.Ranking }),
-))
-if err != nil {
-	t.Fatal(err)
-}
-if !slices.Equal(other, table) {
-	t.Fatalf("relation %v, SQL %v", other, table)
-}
-```
-
-The alias `"r"` identifies the joined reviews table. In `arel.Ref[*Product]("r", r.ID)`, `r.ID` picks the column and `*Product` identifies the query that can use it. Each `Into` pairs an expression with a field of the same Go type.
-
-If you completed the SQLite [low-stock exercise](/guides/queries#low-stock), change `p.Join` to `lowStock().Join`. Otherwise, use `p.Where(p.InventoryCount.Lt(5)).Join`. The mug drops out before ranking, so the comparison with the whole catalog should fail. Undo the filter after the experiment.
+To rank only [low-stock products](/guides/queries#low-stock), add `WHERE p.inventory_count < 5` before `GROUP BY` in `RankProducts`. Regenerate the query and run the test. The mug drops out before ranking. Remove the filter and regenerate to restore the report for the whole catalog.
 
 ## Choose products for a review request {#inputs}
 

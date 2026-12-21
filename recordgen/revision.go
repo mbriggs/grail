@@ -12,13 +12,6 @@ func tracks(t schema.Table) bool {
 	return len(t.PrimaryKey) > 0 && writableTable(t)
 }
 
-func snapshotOption(t schema.Table) string {
-	if !tracks(t) {
-		return ""
-	}
-	return ".WithSnapshot(snapshot" + singular(t) + ")"
-}
-
 // Snapshots run once on fresh scans, before associations are populated.
 // Copy only mutable storage. Strings and other immutable values can share.
 func (g *generator) snapshot(t schema.Table, model string) {

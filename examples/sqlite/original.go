@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/storage"
 	"github.com/mbriggs/grail/web"
@@ -36,7 +37,7 @@ func (o Originals) attachment(r *http.Request) (inventory.OriginalPhotoRow, erro
 	if err != nil || link.AccessToken == "" {
 		return inventory.OriginalPhotoRow{}, sql.ErrNoRows
 	}
-	return inventory.OriginalPhoto(r.Context(), o.DB, link.AccessToken)
+	return inventory.OriginalPhoto(r.Context(), sqlite.Wrap(o.DB), link.AccessToken)
 }
 
 func (o Originals) ServeHTTP(w http.ResponseWriter, r *http.Request) {

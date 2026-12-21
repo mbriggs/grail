@@ -17,6 +17,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestDelays(t *testing.T) {
@@ -91,7 +93,7 @@ func TestInvalidRulesDoNotClaim(t *testing.T) {
 		{{Name: "discard", Match: match, Discard: true}}, {{Name: "invalid", Match: match, Attempts: -2}},
 	} {
 		r := Runner[int]{Queue: "invalid", Rules: rules}
-		if worked, err := r.PerformOne(t.Context(), nil, nil); worked || err == nil {
+		if worked, err := pollOne(t.Context(), nil, r.Handle(nil)); worked || err == nil {
 			t.Fatal("invalid policy accepted")
 		}
 	}
@@ -133,11 +135,11 @@ func TestNamedRetryBudgets(t *testing.T) {
 		}},
 		{Name: "quota", Attempts: Unlimited, Match: func(err error) bool { return errors.Is(err, quota) }, Wait: Fixed(0, 0)},
 	}}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, "document") }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), "document") }))
 	var id int64
 	execute := func(cause error) {
 		t.Helper()
-		worked, err := runner.PerformOne(ctx, db, func(_ context.Context, key int64, value string) error {
+		worked, err := pollOne(ctx, db, runner.Handle(func(_ context.Context, key int64, value string) error {
 			if id == 0 {
 				id = key
 			}
@@ -145,7 +147,7 @@ func TestNamedRetryBudgets(t *testing.T) {
 				t.Fatal(key, value)
 			}
 			return fmt.Errorf("upload: %w", cause)
-		})
+		}))
 		if !worked || !errors.Is(err, cause) {
 			t.Fatal(worked, err)
 		}
@@ -159,12 +161,12 @@ func TestNamedRetryBudgets(t *testing.T) {
 	if !slices.Equal(delays, []int{1, 2}) {
 		t.Fatal(delays)
 	}
-	failures, err := q.Admin().Failures(ctx, db, 0, 10)
+	failures, err := q.Failures(ctx, pg.Wrap(db), 0, 10)
 	check(t, err)
 	if len(failures) != 1 || failures[0].Attempts != 10 || failures[0].JobID != id {
 		t.Fatal(failures)
 	}
-	n, err := q.Admin().Retry(ctx, db, failures[0].ID)
+	n, err := q.Retry(ctx, db, failures[0].ID)
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
@@ -184,7 +186,7 @@ func TestRetryRoutingAndExhaustion(t *testing.T) {
 	p := int32(-5)
 	failure := errors.New("throttled")
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "remote", Match: func(err error) bool { return errors.Is(err, failure) }, Attempts: 2, Wait: Polynomial(0), Queue: dest, Priority: &p}}}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 42) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 42) }))
 	handle := func(ctx context.Context, tx pgx.Tx, id int64, value int) error {
 		if value != 42 {
 			t.Fatal(value)
@@ -195,7 +197,7 @@ func TestRetryRoutingAndExhaustion(t *testing.T) {
 		}
 		return failure
 	}
-	if worked, err := r.WorkOneTx(ctx, db, handle); !worked || !errors.Is(err, failure) {
+	if worked, err := pollOne(ctx, db, r.HandleTx(handle)); !worked || !errors.Is(err, failure) {
 		t.Fatal(worked, err)
 	}
 	var due bool
@@ -213,7 +215,7 @@ func TestRetryRoutingAndExhaustion(t *testing.T) {
 		_, err := tx.Exec(ctx, "INSERT INTO grail_jobs.deliveries(job_id,recipient,subject,body) VALUES ($1,'','stopped','')", s.JobID)
 		return err
 	}
-	if worked, err := r.WorkOneTx(ctx, db, handle); !worked || !errors.Is(err, failure) {
+	if worked, err := pollOne(ctx, db, r.HandleTx(handle)); !worked || !errors.Is(err, failure) {
 		t.Fatal(worked, err)
 	}
 	var subject string
@@ -221,7 +223,7 @@ func TestRetryRoutingAndExhaustion(t *testing.T) {
 	if subject != "stopped" {
 		t.Fatal(subject)
 	}
-	stats, err := dest.Admin().Stats(ctx, db)
+	stats, err := dest.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if stats.Failed != 1 {
 		t.Fatal(stats)
@@ -233,7 +235,7 @@ func TestStopRollbackAndFencing(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "discard"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2, 3}) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), []int{1, 2, 3}) }))
 	obsolete := errors.New("obsolete")
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Discard: true, Match: func(err error) bool { return errors.Is(err, obsolete) }}}}
 	hooks := 0
@@ -252,17 +254,17 @@ func TestStopRollbackAndFencing(t *testing.T) {
 		return nil
 	}
 	handler := func(context.Context, int64, int) error { return obsolete }
-	worked, err := r.PerformOne(ctx, db, handler)
+	worked, err := pollOne(ctx, db, r.Handle(handler))
 	if !worked || err != nil {
 		t.Fatal(worked, err)
 	}
-	worked, err = r.PerformOne(ctx, db, handler)
+	worked, err = pollOne(ctx, db, r.Handle(handler))
 	if !worked || !errors.Is(err, obsolete) || !strings.Contains(err.Error(), "hook failed") {
 		t.Fatal(worked, err)
 	}
 	var count int
 	check(t, db.QueryRow(ctx, "SELECT count(*) FROM grail_jobs.deliveries").Scan(&count))
-	stats, err := q.Admin().Stats(ctx, db)
+	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if count != 1 || stats.Failed != 1 || stats.Ready != 1 {
 		t.Fatal(count, stats)
@@ -290,32 +292,32 @@ func TestPolicyUpgradeAndRollback(t *testing.T) {
 	const q Queue[int] = "old"
 	transient := errors.New("temporary")
 	fail := func(context.Context, int64, int) error { return transient }
-	worked, err := q.PerformOne(ctx, db, fail)
+	worked, err := pollOne(ctx, db, q.Handle(fail))
 	if !worked || !errors.Is(err, transient) {
 		t.Fatal(worked, err)
 	}
-	failures, err := q.Admin().Failures(ctx, db, 0, 1)
+	failures, err := q.Failures(ctx, pg.Wrap(db), 0, 1)
 	check(t, err)
 	if len(failures) != 1 || failures[0].Attempts != 5 {
 		t.Fatal(failures)
 	}
 	first := failures[0]
-	retry := func(id FailureID, want int64) {
+	retry := func(id jobadmin.FailureID, want int64) {
 		t.Helper()
-		n, retryErr := q.Admin().Retry(ctx, db, id)
+		n, retryErr := q.Retry(ctx, db, id)
 		if retryErr != nil || n != want {
 			t.Fatalf("retry %d affected %d, want %d: %v", id, n, want, retryErr)
 		}
 	}
 	retry(first.ID, 1)
 	runner := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "temporary", Match: func(error) bool { return true }, Attempts: 1}}}
-	worked, err = runner.PerformOne(ctx, db, fail)
+	worked, err = pollOne(ctx, db, runner.Handle(fail))
 	if !worked || !errors.Is(err, transient) {
 		t.Fatal(worked, err)
 	}
 	refuseUninstall(t, db)
 	retry(first.ID, 0)
-	failures, err = q.Admin().Failures(ctx, db, first.ID, 1)
+	failures, err = q.Failures(ctx, pg.Wrap(db), first.ID, 1)
 	check(t, err)
 	if len(failures) != 1 || failures[0].JobID != first.JobID || failures[0].ID == first.ID {
 		t.Fatal(failures)
@@ -333,10 +335,10 @@ func TestExpiredLeasesWithUnlimitedRetries(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[int] = "expired"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 	runner := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "all", Match: func(error) bool { return true }, Attempts: Unlimited, Wait: Fixed(0, 0)}}}
 	retry := errors.New("try again")
-	worked, err := runner.PerformOne(ctx, db, func(context.Context, int64, int) error { return retry })
+	worked, err := pollOne(ctx, db, runner.Handle(func(context.Context, int64, int) error { return retry }))
 	if !worked || !errors.Is(err, retry) {
 		t.Fatal(worked, err)
 	}
@@ -346,11 +348,11 @@ func TestExpiredLeasesWithUnlimitedRetries(t *testing.T) {
 		_, updateErr := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 		check(t, updateErr)
 	}
-	worked, err = runner.PerformOne(ctx, db, func(context.Context, int64, int) error { t.Fatal("ran after final expired lease"); return nil })
+	worked, err = pollOne(ctx, db, runner.Handle(func(context.Context, int64, int) error { t.Fatal("ran after final expired lease"); return nil }))
 	if !worked || !errors.Is(err, errClaimExpired) {
 		t.Fatal(worked, err)
 	}
-	s, err := q.Admin().Stats(ctx, db)
+	s, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if s.Failed != 1 {
 		t.Fatal(s)
@@ -364,13 +366,13 @@ func TestExplicitPayloadDiscard(t *testing.T) {
 	_, err := db.Exec(ctx, "INSERT INTO grail_jobs.pending(queue,payload) VALUES('decode','{}')")
 	check(t, err)
 	r := Runner[int]{Queue: "decode", Rules: []Rule[int]{{Match: func(err error) bool { return errors.Is(err, ErrInvalidPayload) }, Discard: true}}}
-	worked, err := r.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, int) error { t.Fatal("decoded wrong type"); return nil })
+	worked, err := pollOne(ctx, db, r.HandleTx(func(context.Context, pgx.Tx, int64, int) error { t.Fatal("decoded wrong type"); return nil }))
 	if !worked || err != nil {
 		t.Fatal(worked, err)
 	}
-	s, err := r.Queue.Admin().Stats(ctx, db)
+	s, err := r.Queue.Stats(ctx, pg.Wrap(db))
 	check(t, err)
-	if s != (Stats{}) {
+	if s != (jobadmin.Stats{}) {
 		t.Fatal(s)
 	}
 }

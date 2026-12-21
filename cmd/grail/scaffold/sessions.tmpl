@@ -63,7 +63,7 @@ func(c *SessionsController) New(context.Context)(string,error){
 }
 
 func(c *SessionsController) Show(ctx context.Context)(string,error){
- user,err:=domain.Users.Find(ctx,c.DB,c.UserID)
+ user,err:=domain.Users.Find(ctx,c.Records(),c.UserID)
  return user.EmailAddress,err
 }
 

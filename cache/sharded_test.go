@@ -102,9 +102,9 @@ func exerciseShards(t *testing.T, s cache.Sharded, physical func(string) cache.L
 			}
 		}
 	}
-	entries := map[string]cache.VersionedValue{}
+	entries := map[string]cache.Versioned[[]byte]{}
 	for k, v := range versions {
-		entries[k] = cache.VersionedValue{Version: v, Value: []byte("v" + k)}
+		entries[k] = cache.Versioned[[]byte]{Version: v, Value: []byte("v" + k)}
 	}
 	check(t, s.SetVersions(ctx, entries, time.Minute))
 	direct, err := s.GetVersions(ctx, versions)

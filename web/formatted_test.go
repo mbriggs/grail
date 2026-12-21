@@ -67,16 +67,11 @@ func TestFormattedRecord(t *testing.T) {
 		t.Fatal(form, cleared)
 	}
 	type approximate struct {
-		Rate float64 `form:"rate" control:"decimal" label:"Rate"`
+		Rate float64 `db:"rate" form:"rate" control:"decimal" label:"Rate"`
 	}
-	rateForm, _ := web.TaggedForm[approximate]("quote")(nil, "/quotes", 0, approximate{Rate: 2.5})
+	rateForm, _ := web.RecordForm[approximate, approximate]("quote")(web.Paths("/quotes").Form(0), approximate{Rate: 2.5}, nil)
 	if rateForm.Fields[0].Value != "2.5" {
 		t.Fatal(rateForm)
-	}
-	tagged := web.TaggedForm[chargeInput]("charge")
-	form2, _ := tagged(nil, "/charges", 1, in)
-	if form2.Fields[0].Value != reference || form2.Fields[1].Value != price {
-		t.Fatal(form2)
 	}
 	if params.Tagged[struct {
 		Price pgtype.UUID `form:"price" control:"decimal"`

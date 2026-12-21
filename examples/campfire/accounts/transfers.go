@@ -31,7 +31,7 @@ func transferLinks(secret []byte) (*signed.Encryptor[transfer], error) {
 // TransferToken lets a person sign in on another device, or an active
 // administrator help them recover access. Check both users in one snapshot.
 func TransferToken(ctx context.Context, db *sql.DB, actor, target int64) (string, error) {
-	credentials, err := transferCredentials(ctx, db, actor, target)
+	credentials, err := transferCredentials(ctx, sqlite.Wrap(db), actor, target)
 	if err != nil {
 		return "", err
 	}
@@ -43,7 +43,8 @@ func TransferToken(ctx context.Context, db *sql.DB, actor, target int64) (string
 }
 
 func AcceptTransfer(ctx context.Context, db *sql.DB, token, previous string) (string, error) {
-	key, err := SigningSecret(ctx, db)
+	records := sqlite.Wrap(db)
+	key, err := SigningSecret(ctx, records)
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return "", ErrUnauthorized
 	}
@@ -58,7 +59,7 @@ func AcceptTransfer(ctx context.Context, db *sql.DB, token, previous string) (st
 	if err != nil {
 		return "", ErrUnauthorized
 	}
-	user, err := activePeople().Where(Users.ID.Eq(link.UserID)).First(ctx, db)
+	user, err := activePeople().Where(Users.ID.Eq(link.UserID)).First(ctx, records)
 	if report.IsOnly(err, sql.ErrNoRows) {
 		return "", ErrUnauthorized
 	}

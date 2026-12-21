@@ -9,25 +9,23 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/model"
-	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 )
 
 type note struct {
-	Body string `db:"body"`
+	Body string `db:"body" form:"body" control:"textarea" label:"Body"`
 }
 
 const noteBody = model.Field[note, string]("body")
 
-var noteFields = params.Permit(noteBody)
+var noteFields = web.RecordForm[note, note]("note")
 var noteCases = []string{"", "line", "\n", "\n\nfirst\nsecond", "\r\n茶\r\n", "\rfirst", "</textarea><script>bad()</script>&amp;"}
 
 func noteForm(initial string, values url.Values) (web.Form[note], string) {
-	f := web.Bind(noteFields, "/notes", 7, formRequest(values))
-	body := web.TextArea(&f, noteBody, "Body", initial)
-	return f, body
+	f, in := noteFields(web.Paths("/notes").Form(7), note{Body: initial}, formRequest(values))
+	return f, in.Body
 }
 
 func textareaValue(t *testing.T, source string) string {

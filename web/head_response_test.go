@@ -42,7 +42,7 @@ func TestFailureDoesNotOverwriteUnknownDeepDelivery(t *testing.T) {
 }
 
 func TestHostAuthorizationRejectsUnlistedHost(t *testing.T) {
-	h := HostAuthorization("example.com")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	h := hostAuthorization("example.com")(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
 	for _, tc := range []struct {
 		host   string
 		status int

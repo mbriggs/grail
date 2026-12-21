@@ -13,9 +13,11 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	_ "modernc.org/sqlite"
 )
@@ -25,17 +27,17 @@ func TestTypedQueue(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[string] = "labels"
-	if err := Queue[string]("").Submit(ctx, db, ""); !errors.Is(err, engine.ErrSchedule) {
+	if err := Queue[string]("").Submit(ctx, sqlite.Wrap(db), ""); !errors.Is(err, errSchedule) {
 		t.Fatal(err)
 	}
-	if _, ok := errors.AsType[*json.SemanticError](Queue[chan int](q).Submit(ctx, db, make(chan int))); !ok {
+	if _, ok := errors.AsType[*json.SemanticError](Queue[chan int](q).Submit(ctx, sqlite.Wrap(db), make(chan int))); !ok {
 		t.Fatal("expected serialization error")
 	}
 	const label = "Tea\x00Coffee"
-	if err := q.Submit(ctx, db, label); err != nil {
+	if err := q.Submit(ctx, sqlite.Wrap(db), label); err != nil {
 		t.Fatal(err)
 	}
-	first, err := engine.Take(ctx, db, string(q))
+	first, err := takeLease(ctx, db, string(q))
 	if err != nil || first.Attempt != 1 {
 		t.Fatal(first, err)
 	}
@@ -60,7 +62,7 @@ func TestTypedQueue(t *testing.T) {
 	if worked, err := poll(ctx); !worked || err != nil || calls != 1 {
 		t.Fatal(worked, err, calls)
 	}
-	if err := first.Finish(ctx, db); !errors.Is(err, jobrun.ErrClaimLost) {
+	if err := first.complete(ctx, db); !errors.Is(err, jobrun.ErrClaimLost) {
 		t.Fatal(err)
 	}
 }
@@ -85,7 +87,7 @@ func TestTypedFailureBudget(t *testing.T) {
 			if kind == "type" {
 				payload = []byte("42")
 			}
-			if err := engine.Enqueue(ctx, db, string(q), payload); err != nil {
+			if err := enqueue(ctx, db, string(q), payload); err != nil {
 				t.Fatal(err)
 			}
 			calls := 0
@@ -166,13 +168,13 @@ func TestScheduledAttempts(t *testing.T) {
 	db, other := openQueue(t)
 	const queue Queue[string] = "q"
 	due := time.Date(2050, 1, 1, 0, 0, 0, 1, time.UTC)
-	if err := queue.SubmitWith(ctx, db, "later", Options{At: due}); err != nil {
+	if err := queue.SubmitWith(ctx, sqlite.Wrap(db), "later", job.Options{At: due}); err != nil {
 		t.Fatal(err)
 	}
-	if err := queue.SubmitWith(ctx, db, "never", Options{At: due.AddDate(8000, 0, 0)}); !errors.Is(err, engine.ErrSchedule) {
+	if err := queue.SubmitWith(ctx, sqlite.Wrap(db), "never", job.Options{At: due.AddDate(8000, 0, 0)}); !errors.Is(err, errSchedule) {
 		t.Fatal(err)
 	}
-	if err := queue.Submit(ctx, db, "now"); err != nil {
+	if err := queue.Submit(ctx, sqlite.Wrap(db), "now"); err != nil {
 		t.Fatal(err)
 	}
 	r := Runner[string]{Queue: queue, Attempts: 2, Wait: time.Hour + 1}
@@ -265,12 +267,12 @@ func TestFailureGeneration(t *testing.T) {
 		}
 	}
 	for i := range 2 {
-		if err := queue.Submit(ctx, db, i); err != nil {
+		if err := queue.Submit(ctx, sqlite.Wrap(db), i); err != nil {
 			t.Fatal(err)
 		}
 		park()
 	}
-	page := func(after int64) Failure {
+	page := func(after int64) jobadmin.SQLiteFailure {
 		t.Helper()
 		a, err := queue.Failures(ctx, other, after, 1)
 		if err != nil || len(a) != 1 || a[0].Attempts != 2 || a[0].LastError != want || a[0].FailedAt.IsZero() {
@@ -281,7 +283,7 @@ func TestFailureGeneration(t *testing.T) {
 	if _, err := queue.Failures(ctx, db, 0, 0); err == nil {
 		t.Fatal("accepted empty page")
 	}
-	if _, err := queue.Retry(ctx, db, FailureID{}); err == nil {
+	if _, err := queue.Retry(ctx, db, jobadmin.SQLiteFailureID{}); err == nil {
 		t.Fatal("accepted empty failure ID")
 	}
 	if rows, err := wrong.Failures(ctx, db, 0, 1); err != nil || len(rows) != 0 {
@@ -318,8 +320,8 @@ func TestPriorityRetry(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "labels"
-	for value, opts := range []Options{{}, {Priority: -2}, {Priority: -2}, {Priority: -5, At: time.Now().Add(time.Hour)}, {Priority: 3}} {
-		if err := q.SubmitWith(ctx, db, value, opts); err != nil {
+	for value, opts := range []job.Options{{}, {Priority: -2}, {Priority: -2}, {Priority: -5, At: time.Now().Add(time.Hour)}, {Priority: 3}} {
+		if err := q.SubmitWith(ctx, sqlite.Wrap(db), value, opts); err != nil {
 			t.Fatal(err)
 		}
 	}

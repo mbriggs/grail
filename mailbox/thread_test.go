@@ -15,6 +15,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // The desk has already authorized ticket 74. A message claiming to be
@@ -63,7 +64,7 @@ func TestTicketThread(t *testing.T) {
 		if withParentErr != nil {
 			return ErrBounce
 		}
-		if enqueueErr := replies.Enqueue(ctx, tx, response{Ticket: 74, Parent: m.InReplyTo, Ancestors: m.References}); enqueueErr != nil {
+		if enqueueErr := replies.Enqueue(ctx, pg.WrapTx(tx), response{Ticket: 74, Parent: m.InReplyTo, Ancestors: m.References}); enqueueErr != nil {
 			return enqueueErr
 		}
 		return fail
@@ -103,10 +104,18 @@ func TestTicketThread(t *testing.T) {
 		msg.To = []mail.Address{{Address: owner}}
 		return deliveries.Capture(ctx, tx, id, msg)
 	}
-	if worked, workOneTxErr := replies.WorkOneTx(ctx, db, send); workOneTxErr != nil || !worked {
+	poll, pollErr := replies.HandleTx(send).Poll(db)
+	if pollErr != nil {
+		t.Fatal(pollErr)
+	}
+	if worked, workOneTxErr := poll(ctx); workOneTxErr != nil || !worked {
 		t.Fatal(worked, workOneTxErr)
 	}
-	if worked, workOneTxErr := replies.WorkOneTx(ctx, db, send); workOneTxErr != nil || worked {
+	poll2, pollErr := replies.HandleTx(send).Poll(db)
+	if pollErr != nil {
+		t.Fatal(pollErr)
+	}
+	if worked, workOneTxErr := poll2(ctx); workOneTxErr != nil || worked {
 		t.Fatal("extra reply", worked, workOneTxErr)
 	}
 	got, err := deliveries.All(ctx, db)

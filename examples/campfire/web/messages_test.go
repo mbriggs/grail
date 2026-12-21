@@ -24,6 +24,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	grail "github.com/mbriggs/grail/web"
 	"github.com/mbriggs/grail/web/webtest"
@@ -57,7 +58,7 @@ func streamID(name string) json.RawMessage {
 
 func checkFirstBroadcast(t *testing.T, db *sql.DB, payload []byte) {
 	t.Helper()
-	events, err := (cable.SQLite{DB: db}).Read(t.Context(), chat.Topic(1), 0, 2)
+	events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(t.Context(), chat.Topic(1), 0, 2)
 	if err != nil || len(events) != 1 || !bytes.Equal(events[0].Payload, payload) {
 		t.Fatalf("broadcast differs: %v", err)
 	}
@@ -68,6 +69,7 @@ func checkFirstBroadcast(t *testing.T, db *sql.DB, payload []byte) {
 
 func TestMessageDelivery(t *testing.T) {
 	db, token, member := roomMembers(t, "Grace")
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -117,18 +119,18 @@ func TestMessageDelivery(t *testing.T) {
 		t.Fatal(execErr)
 	}
 	post(500)
-	if ok, existsErr := chat.Messages.Exists(t.Context(), db); ok || existsErr != nil {
+	if ok, existsErr := chat.Messages.Exists(t.Context(), records); ok || existsErr != nil {
 		t.Fatalf("message survived: %v, %v", ok, existsErr)
 	}
 	if _, execErr := db.ExecContext(t.Context(), "DROP TRIGGER fail"); execErr != nil {
 		t.Fatal(execErr)
 	}
 	reply := post(200)
-	saved, err := chat.Messages.Sole(t.Context(), db)
+	saved, err := chat.Messages.Sole(t.Context(), records)
 	if err != nil || saved.CreatorID != 1 || saved.ClientMessageID != "123" {
 		t.Fatalf("creator %d, client ID %q: %v", saved.CreatorID, saved.ClientMessageID, err)
 	}
-	reader, err := chat.Memberships.Find(t.Context(), db, 1, 2)
+	reader, err := chat.Memberships.Find(t.Context(), records, 1, 2)
 	if err != nil || reader.UnreadAt == nil || *reader.UnreadAt != saved.CreatedAt {
 		t.Fatalf("unexpected unread state for a browser post: %v, %v", reader.UnreadAt, err)
 	}
@@ -200,7 +202,7 @@ func TestClientMessageIDs(t *testing.T) {
 	for range 2 {
 		client.Post(path, fields, 303)
 	}
-	rows, err := chat.Messages.Order(chat.Messages.ID.Asc()).All(t.Context(), db)
+	rows, err := chat.Messages.Order(chat.Messages.ID.Asc()).All(t.Context(), sqlite.Wrap(db))
 	if err != nil || len(rows) != 4 {
 		t.Fatal(len(rows), err)
 	}
@@ -216,6 +218,7 @@ func TestClientMessageIDs(t *testing.T) {
 func TestMessageAdministration(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -228,7 +231,7 @@ func TestMessageAdministration(t *testing.T) {
 		return signedIn(t, app, token)
 	}
 	admin := client(accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}))
-	invite, err := accounts.Invitations.Find(ctx, db, 1)
+	invite, err := accounts.Invitations.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +287,7 @@ func TestMessageAdministration(t *testing.T) {
 	exec("DROP TRIGGER fail")
 	check := func(want string) {
 		t.Helper()
-		post, findErr := chat.Messages.Find(ctx, db, 1)
+		post, findErr := chat.Messages.Find(ctx, records, 1)
 		if findErr != nil || post.Body != want {
 			t.Fatalf("message = %q, %v", post.Body, findErr)
 		}
@@ -319,7 +322,7 @@ func TestMessageAdministration(t *testing.T) {
 	author.Get(path, 404)
 	write(admin, "DELETE", path, "", 303)
 	reader.Get(path, 404)
-	events, err := (cable.SQLite{DB: db}).Read(ctx, chat.Topic(1), 0, 10)
+	events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(ctx, chat.Topic(1), 0, 10)
 	if err != nil || len(events) != 5 {
 		t.Fatalf("events=%d, %v", len(events), err)
 	}
@@ -336,12 +339,13 @@ func TestMessageAdministration(t *testing.T) {
 
 func TestMessageRemovalStream(t *testing.T) {
 	db, admin, author := twoReaders(t)
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx := t.Context()
-	log := cable.SQLite{DB: db}
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	const path = "/rooms/1/messages"
 	writer := signedIn(t, app, author)
 	for _, actor := range []struct{ name, token string }{{"author", author}, {"admin", admin}} {
@@ -350,7 +354,7 @@ func TestMessageRemovalStream(t *testing.T) {
 				"authenticity_token": {writer.GetToken("/rooms/1")},
 				"message[body]":      {"Remove me"},
 			}, 303)
-			post, err := chat.Messages.Sole(ctx, db)
+			post, err := chat.Messages.Sole(ctx, records)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -373,7 +377,7 @@ func TestMessageRemovalStream(t *testing.T) {
 			if err != nil || len(events) != 1 || !bytes.Equal(events[0].Payload, reply.Body.Bytes()) {
 				t.Fatalf("expected one matching removal broadcast, got %v: %v", events, err)
 			}
-			if exists, err := chat.Messages.Exists(ctx, db); err != nil || exists {
+			if exists, err := chat.Messages.Exists(ctx, records); err != nil || exists {
 				t.Fatalf("message survived removal: %v", err)
 			}
 		})
@@ -400,7 +404,7 @@ func TestSidebarIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer sub.Close()
-	log := cable.SQLite{DB: db}
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	if broadcastBatchErr := log.BroadcastBatch(ctx, []cable.Broadcast{
 		{Topic: chat.DirectoryTopic(2), Payload: []byte("another user")},
 		{Topic: chat.DirectoryTopic(1), Payload: []byte("own")},
@@ -558,7 +562,7 @@ func TestTypingIdentity(t *testing.T) {
 	if !errors.Is(err, actioncable.ErrReject) {
 		t.Fatalf("revoked reader: %v", err)
 	}
-	log := cable.SQLite{DB: db}
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	events, err := log.Read(ctx, chat.TypingTopic(1), 0, 2)
 	if err != nil || len(events) != 1 {
 		t.Fatalf("events %v, %v", events, err)
@@ -573,6 +577,7 @@ func TestTypingIdentity(t *testing.T) {
 
 func TestPresenceIdentity(t *testing.T) {
 	db, token, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -610,16 +615,16 @@ func TestPresenceIdentity(t *testing.T) {
 	if _, actionsErr := other.Actions["refresh"](ctx, nil); actionsErr != nil {
 		t.Fatal(actionsErr)
 	}
-	visit, err := chat.Visits.Find(ctx, db, id)
+	visit, err := chat.Visits.Find(ctx, records, id)
 	if err != nil || visit.PresentUntil == nil || *visit.PresentUntil <= time.Now().UnixMicro() {
 		t.Fatalf("heartbeat failed to renew the second tab: %v", err)
 	}
-	member, err := chat.Memberships.Find(ctx, db, room, user)
+	member, err := chat.Memberships.Find(ctx, records, room, user)
 	if err != nil || member.UnreadAt == nil {
 		t.Fatalf("heartbeat lost unread state: %v", err)
 	}
 	tab.Close()
-	if n, err := chat.Visits.Count(ctx, db); err != nil || n != 1 {
+	if n, err := chat.Visits.Count(ctx, records); err != nil || n != 1 {
 		t.Fatalf("visits after closing absent tab: %d, %v", n, err)
 	}
 	if _, err := db.ExecContext(t.Context(), "DELETE FROM memberships WHERE user_id=1 AND room_id=1"); err != nil {
@@ -634,10 +639,10 @@ func TestPresenceIdentity(t *testing.T) {
 		t.Fatalf("revoked subscription: %v", err)
 	}
 	other.Close()
-	if member, err := chat.Member(ctx, db, 1, 1); err != nil || member {
+	if member, err := chat.Member(ctx, records, 1, 1); err != nil || member {
 		t.Fatalf("membership after revocation: %t, %v", member, err)
 	}
-	if n, err := chat.Visits.Count(ctx, db); err != nil || n != 0 {
+	if n, err := chat.Visits.Count(ctx, records); err != nil || n != 0 {
 		t.Fatalf("visits after revocation: %d, %v", n, err)
 	}
 }
@@ -693,7 +698,7 @@ func TestPrivateRoomStreams(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ok, memberErr := chat.Member(ctx, db, 2, room.ID); memberErr != nil || ok {
+	if ok, memberErr := chat.Member(ctx, sqlite.Wrap(db), 2, room.ID); memberErr != nil || ok {
 		t.Fatalf("expected an outsider, member=%t err=%v", ok, memberErr)
 	}
 	app, err := web.Routes(db)
@@ -709,7 +714,7 @@ func TestPrivateRoomStreams(t *testing.T) {
 	if _, err := conn.Channels["RoomMessagesChannel"](ctx, streamID(signedRoom(t, page.Body.String()))); !errors.Is(err, actioncable.ErrReject) {
 		t.Fatalf("outsider replayed member's signed name: %v", err)
 	}
-	log := cable.SQLite{DB: db}
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	head := func(user int64) int64 {
 		t.Helper()
 		n, err := log.Head(ctx, chat.DirectoryTopic(user))
@@ -758,7 +763,7 @@ func TestMessageLinks(t *testing.T) {
 	if !strings.Contains(edit, body) {
 		t.Fatal(edit)
 	}
-	post, err := chat.Messages.Find(t.Context(), db, 1)
+	post, err := chat.Messages.Find(t.Context(), sqlite.Wrap(db), 1)
 	if err != nil || post.Body != body {
 		t.Fatal(post.Body, err)
 	}
@@ -795,7 +800,7 @@ func TestMissingComposerRoom(t *testing.T) {
 			t.Errorf("wrong composer response for %s", tc.accept)
 		}
 	}
-	if any, err := chat.Messages.Exists(t.Context(), db); err != nil || any {
+	if any, err := chat.Messages.Exists(t.Context(), sqlite.Wrap(db)); err != nil || any {
 		t.Fatal(any, err)
 	}
 }
@@ -963,7 +968,7 @@ func TestUnreadableMessage(t *testing.T) {
 	if !strings.Contains(edit, "Replace") || !strings.Contains(edit, "Delete message") || strings.Contains(edit, "private caption") {
 		t.Fatal("missing repair controls or exposed source")
 	}
-	stored, err := chat.Messages.Find(t.Context(), db, 2)
+	stored, err := chat.Messages.Find(t.Context(), sqlite.Wrap(db), 2)
 	if err != nil || stored.Body != bad {
 		t.Fatal("presentation changed the stored source", err)
 	}

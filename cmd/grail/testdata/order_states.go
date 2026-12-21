@@ -35,7 +35,7 @@ func label[V comparable](labels map[string]V, stored *V) string {
 
 func TestOrderStates(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db := testapp.Records(t)
 	o := Orders.New()
 	o.Number = "A"
 	trace := []any{label(stages, o.Stage), label(carriers, o.Carrier)}

@@ -6,7 +6,7 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Both clear paths acquire locks in admission order, even when the heap
@@ -17,11 +17,11 @@ const readyRows = ` FROM grail_jobs.pending
 
 // A narrow Exec-only or QueryRow-only adapter can report the clear count.
 // A native handle can also read trigger results before releasing the locks.
-func clearObserver(ctx context.Context, db any) record.DB {
+func clearObserver(ctx context.Context, db any) pg.DB {
 	if observer(ctx) == nil {
 		return nil
 	}
-	conn, _ := db.(record.DB)
+	conn, _ := db.(pg.DB)
 	return conn
 }
 
@@ -31,7 +31,7 @@ type clearedPage struct {
 
 // Read one row per affected batch, including a single group for all
 // independent jobs. The next statement sees the AFTER DELETE triggers.
-func (q Admin) observedClear(ctx context.Context, db record.DB, remove string, args ...any) (clearedPage, error) {
+func (q Queue[T]) observedClear(ctx context.Context, db pg.DB, remove string, args ...any) (clearedPage, error) {
 	outer, nested := db.(pgx.Tx)
 	var events []Event
 	clear := func(tx pgx.Tx) (clearedPage, error) {

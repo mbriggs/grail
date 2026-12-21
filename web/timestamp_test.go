@@ -45,10 +45,9 @@ func TestTimestampForm(t *testing.T) {
 		t.Fatal(f)
 	}
 	check(f.Fields[1], false, "2024-02-30T01:00")
-	tagged := web.TaggedForm[visit]("visit")
-	r.PostForm = url.Values{"visit[end]": {"2024-02-29T08:30:00.123"}}
-	f, in = tagged(r, paths, 2, old)
-	if !f.OK() || in.End == nil || *in.End != stamp.UTC().Add(10*time.Minute+123*time.Millisecond) || in.Start != stamp {
+	r.PostForm = url.Values{"visit[start]": {"2024-02-29T08:20:00"}, "visit[end]": {"2024-02-29T08:30:00.123"}}
+	f, in = bind(paths.Form(2), old, r)
+	if !f.OK() || in.End == nil || *in.End != stamp.UTC().Add(10*time.Minute+123*time.Millisecond) || in.Start != stamp.UTC() {
 		t.Fatal(in)
 	}
 	check(f.Fields[0], true, "2024-02-29T08:30:00.123")

@@ -22,6 +22,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -29,6 +30,7 @@ const importsPath = "/account/imports"
 
 func TestImportAdministration(t *testing.T) {
 	db, admin, member := twoReaders(t)
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -80,7 +82,7 @@ func TestImportAdministration(t *testing.T) {
 			t.Fatal(loc)
 		}
 	}
-	run, err := chat.ImportRuns.Find(ctx, db, 1)
+	run, err := chat.ImportRuns.Find(ctx, records, 1)
 	if err != nil || run.CreatorID != 1 || run.Status != "pending" || run.Failure != "" || run.Attempt != 1 {
 		t.Fatal("retry did not requeue the original import", run, err)
 	}
@@ -97,7 +99,7 @@ func TestImportAdministration(t *testing.T) {
 	if worked, pollErr := poll(ctx); !worked || pollErr != nil {
 		t.Fatal(worked, pollErr)
 	}
-	run, err = chat.ImportRuns.Find(ctx, db, run.ID)
+	run, err = chat.ImportRuns.Find(ctx, records, run.ID)
 	if err != nil || run.Status != "failed" || run.Failure != "unreadable" || run.Attempt != 2 {
 		t.Fatal("retry did not process the same archive", run, err)
 	}
@@ -209,7 +211,7 @@ func TestOverlappingImports(t *testing.T) {
 	if err := accounts.CreateBot(t.Context(), db, 1, accounts.BotEdit{Name: new("Bender")}); err != nil {
 		t.Fatal(err)
 	}
-	bot, err := accounts.BotCredentials.Find(t.Context(), db, 3)
+	bot, err := accounts.BotCredentials.Find(t.Context(), sqlite.Wrap(db), 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +295,7 @@ func TestBrowserImports(t *testing.T) {
 		t.Fatal(err)
 	}
 	runRoomBrowser(t, db, "imports", admin, worker.URL, archive)
-	run, err := chat.ImportProgress(t.Context(), db, 3)
+	run, err := chat.ImportProgress(t.Context(), sqlite.Wrap(db), 3)
 	if err != nil || run.Status != "completed" || run.Source != "discord" || run.RoomsImported != 2 || run.RoomsTotal != 2 {
 		t.Fatal(run, err)
 	}
@@ -329,7 +331,7 @@ func TestImportSubscription(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer ch.Close()
-	log := cable.SQLite{DB: db}
+	log := cable.SQLite{DB: sqlite.Wrap(db)}
 	if _, broadcastErr := log.Broadcast(ctx, chat.ImportTopic, []byte("refresh")); broadcastErr != nil {
 		t.Fatal(broadcastErr)
 	}

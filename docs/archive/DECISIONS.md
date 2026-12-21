@@ -13,7 +13,7 @@ name that directory at the same revision.
 
 ## Resolved
 
-D1. Grouped updates and deletes can use the existing relation methods when a filter and the complete primary key are present. See [grouped writes](AREL.md#grouped-writes) and the [Rails comparison](../../record/membership_rails_test.go).
+D1. Grouped updates and deletes can use the existing relation methods when a filter and the complete primary key are present. See [grouped writes](AREL.md#grouped-writes) and the [Rails comparison](../../record/pg/membership_rails_test.go).
 
 D2. Keep explicit typed assignments for direct writes. Remove the public mutable
 changeset and its setters. Reuse row comparisons for observation and saves.
@@ -83,7 +83,7 @@ precise intent, including explicit zero over a computed default. Permitted
 input must preserve presence through insertion. D5 covers sharing the
 selection with a form.
 
-The [creation trial](../../record/creation_test.go) compares a hand-written draft
+The [creation trial](../../record/pg/creation_test.go) compares a hand-written draft
 with live Rails and exercises the existing stores on both engines. It covers
 literal and computed defaults. Both adapters compile and run the
 [generated draft checks](../../recordgen/testdata/index_test.go). Finite PostgreSQL
@@ -157,7 +157,7 @@ A session would make deadlines and cancellation harder to change independently.
 The four-method interface costs custom adapters more than the old Query-only
 contract. Keep smaller interfaces where a real caller requires them, including
 Exec-only maintenance and BeginTx for explicit transaction options. The cache
-continues to accept a Query-only adapter. See the [native handle tests](../../record/transaction_test.go).
+continues to accept a Query-only adapter. See the [native handle tests](../../record/pg/transaction_test.go).
 
 ### D15. Use Exists for both presence and absence
 
@@ -348,7 +348,7 @@ err := order.ReplaceLines(ctx, tx, completeList, expectedVersion)
 A replacement policy hidden inside a shared editor makes a partial form
 dangerous. Keep the choice visible at the call site. Check the parent
 version for either operation when editing from a previous read.
-The [private editor](../../record/nested_history_test.go) rejects unknown or
+The [private editor](../../record/pg/nested_history_test.go) rejects unknown or
 repeated IDs and tests competing replacements on both engines.
 See the [live comparison](PERSISTENCE.md#nested-edits-need-explicit-deletion-semantics).
 
@@ -370,7 +370,7 @@ updated, err := messages.Update(ctx, db, current, Messages.Body.Set(text))
 saved, err := messages.Save(ctx, db, edited)
 ```
 
-A prior scoped read can become stale. The [owner test](../../record/owner_test.go)
+A prior scoped read can become stale. The [owner test](../../record/pg/owner_test.go)
 exercises creation, versioned edits and unchanged refreshes after transfer
 on PostgreSQL and SQLite. The [Stockroom race](../../examples/store/lookup_test.go)
 checks a transfer while PostgreSQL waits on a lock. Rails assigns owner
@@ -436,7 +436,7 @@ The [inventory trial](../../examples/sqlite/queue_test.go) supports a shared
 transactional enqueue contract. Keep the worker implementation native.
 Solid Queue's supervisor can fail orphaned executions. The trial instead
 uses Grail's PostgreSQL redelivery rule for expired leases. This can repeat
-external effects. The [storage code](../../internal/sqlitejob/queue.go) costs
+external effects. The [storage code](../../job/sqlite/lease.go) costs
 90 lines at 9aad7be including renewal and release, with no new public or generated code. Each enqueue, claim and
 acknowledgement takes one SQL statement. The test adds a domain write and
 transaction control at completion. This establishes semantics only.
@@ -581,7 +581,7 @@ cheaply through existing primitives. Skip a dedicated Active Record codec
 and any storage contract driven solely by simultaneous Rails and Go writers.
 A decryption failure must never trigger a plaintext fallback.
 
-The [offline trial](../../record/encrypted_cutover_test.go) used Rails to decrypt
+The [offline trial](../../record/pg/encrypted_cutover_test.go) used Rails to decrypt
 a small table and Grail to rewrite it in one PostgreSQL transaction. It
 caught stale exports even when a raw update preserved the version. It
 requires downtime and a trusted plaintext pipe.
@@ -1645,7 +1645,7 @@ for the previous SQLite package, 24 ms and 370,804 bytes for the trial
 and 17 ms and 77,136 bytes for the shared package. These are isolated
 Go compiler invocations, excluding linking and the PostgreSQL package.
 
-Run `go test -run '^$' -bench BenchmarkDelivery -benchmem -benchtime=500ms -count=5 ./internal/sqlitejob`.
+Run `go test -run '^$' -bench BenchmarkDelivery -benchmem -benchtime=500ms -count=5 ./job/sqlite`.
 A serial WAL enqueue, claim and delete used three statements in both
 paths. Five runs on an M5 Pro measured median 311 µs and 62 allocations
 for storage alone and 399 µs and 80 allocations through the empty handler
@@ -2249,7 +2249,7 @@ Charge each successful pause to the resumption counter under the reserved
 empty retry key. This keeps the crash budget available even for thousands
 of pages. A manual retry resets the budgets and keeps the last cursor.
 
-Use the [same fenced update](../../internal/sqlitejob/policy.go) as retry
+Use the [same fenced update](../../job/sqlite/resolution.go) as retry
 routing. In a transactional handler, a pause commits page effects and
 progress together. A failed checkpoint rolls them both back. This
 holds the SQLite writer for one page, so bound the amount of work.
@@ -3382,7 +3382,7 @@ The application changes remove seven production lines overall, the
 framework ten. No generated code changes. Both paths reuse the same
 transaction and savepoint SQL, without probing the connection. Only the
 outer commit runs commit callbacks. [Creation faults](../../examples/campfire/chat/creation_test.go)
-and [callback histories](../../record/history_test.go) check both rollback
+and [callback histories](../../record/pg/history_test.go) check both rollback
 boundaries. Build time, artifact size and allocations remain unmeasured.
 
 ### D121. Batch search labels by room and reference

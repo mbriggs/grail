@@ -8,7 +8,7 @@ import (
 	"github.com/mbriggs/grail/arel"
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
-	record "github.com/mbriggs/grail/record/core"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -143,11 +143,11 @@ func TestBulkProjection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ids, err := sqlite.Scan(ctx, db, ins.Returning(arel.NumberOf(p.ID)), func(id *int64) []any { return []any{id} })
+	ids, err := record.Scan(ctx, db, ins.Returning(arel.NumberOf(p.ID)), func(id *int64) []any { return []any{id} })
 	if err != nil || len(ids) != 1 || ids[0] != 4 {
 		t.Fatal(ids, err)
 	}
-	n, err := sqlite.Exec(ctx, db, ins)
+	n, err := record.Exec(ctx, db, ins)
 	if err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
@@ -159,7 +159,7 @@ func TestBulkProjection(t *testing.T) {
 		Name           string
 		Count, Version int64
 	}
-	out, err := sqlite.Scan(ctx, db, up.Returning(arel.SQLiteTextColumn[*inv.Product](p.Name.Name()).Upper(), arel.NumberOf(p.InventoryCount), arel.NumberOf(p.LockVersion)), func(r *summary) []any { return []any{&r.Name, &r.Count, &r.Version} })
+	out, err := record.Scan(ctx, db, up.Returning(arel.TextColumn[*inv.Product](p.Name.Name()).Upper(), arel.NumberOf(p.InventoryCount), arel.NumberOf(p.LockVersion)), func(r *summary) []any { return []any{&r.Name, &r.Count, &r.Version} })
 	if err != nil || len(out) != 1 || out[0] != (summary{"MUG", 4, 1}) {
 		t.Fatal(out, err)
 	}
@@ -173,12 +173,12 @@ func TestBulkProjectionRollback(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, scanErr := sqlite.Scan[int64](ctx, db, stmt.Returning(arel.NumberOf(p.ID)), nil); scanErr == nil || len(db.binds) != 0 {
+	if _, scanErr := record.Scan[int64](ctx, db, stmt.Returning(arel.NumberOf(p.ID)), nil); scanErr == nil || len(db.binds) != 0 {
 		t.Fatal("missing destinations must fail before execution", scanErr, db.binds)
 	}
 	scanned := false
 	_, err = sqlite.Transaction(ctx, db.DB, func(tx *sqlite.Tx) ([]int64, error) {
-		return sqlite.Scan(ctx, tx, stmt.Returning(arel.ColumnOf(p.Name)), func(n *int64) []any {
+		return record.Scan(ctx, tx, stmt.Returning(arel.ColumnOf(p.Name)), func(n *int64) []any {
 			scanned = true
 			return []any{n}
 		})
@@ -201,7 +201,7 @@ func TestScopedPlacements(t *testing.T) {
 	input := []record.Row[inv.Placement]{{p.ProductID.Set(3), p.WarehouseCode.Set("B"), p.Region.Set("US")}}
 	// Change just one component of the composite owner. The untouched
 	// region still comes from the association, even with US/B in the row.
-	for name, source := range map[string]sqlite.Relation[inv.Placement]{
+	for name, source := range map[string]record.Relation[inv.Placement]{
 		"where":    scope.Where(p.WarehouseCode.Eq("B")),
 		"defaults": scope.CreateWith(p.WarehouseCode.Set("B")),
 	} {
@@ -209,7 +209,7 @@ func TestScopedPlacements(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		inserted, err := p.InsertAll(ctx, tx, input, record.InsertOptions[inv.Placement]{CreateFrom: source.Where(p.Aisle.Eq("6")), Strict: true})
+		inserted, err := p.InsertAll(ctx, sqlite.Wrap(tx), input, record.InsertOptions[inv.Placement]{CreateFrom: source.Where(p.Aisle.Eq("6")), Strict: true})
 		if rollback := tx.Rollback(); rollback != nil {
 			t.Fatal(rollback)
 		}
@@ -278,7 +278,7 @@ func TestTouchCatalogBatch(t *testing.T) {
 	}
 	defer testcases.Rollback(t, tx)
 	stamp := time.Date(2020, 5, 1, 12, 0, 0, 0, time.FixedZone("catalog", 3600))
-	rows, err := inv.Products.TouchWhere(ctx, tx, p.Where(p.ID.In(1, 3)), record.TouchOptions[inv.Product]{Time: &stamp})
+	rows, err := inv.Products.TouchWhere(ctx, sqlite.Wrap(tx), p.Where(p.ID.In(1, 3)), record.TouchOptions[inv.Product]{Time: &stamp})
 	if err != nil || len(rows) != 2 {
 		t.Fatal(rows, err)
 	}
@@ -286,7 +286,7 @@ func TestTouchCatalogBatch(t *testing.T) {
 		if row.LockVersion != 1 || !row.UpdatedAt.Equal(stamp) {
 			t.Fatal(row)
 		}
-		if _, err := inv.Products.Update(ctx, tx, row.ID, 0, p.Name.Set("stale")); !errors.Is(err, record.ErrStale) {
+		if _, err := inv.Products.Update(ctx, sqlite.Wrap(tx), row.ID, 0, p.Name.Set("stale")); !errors.Is(err, record.ErrStale) {
 			t.Fatal(err)
 		}
 	}
@@ -318,7 +318,7 @@ func TestPlacementTransfer(t *testing.T) {
 	if n, updateAllErr := scope.UpdateAll(ctx, db, p.Aisle.Set("9")); updateAllErr != nil || n != 1 {
 		t.Fatal(n, updateAllErr)
 	}
-	if _, updateErr := inv.Placements.Update(ctx, other, initial.ID, p.WarehouseCode.Set("B")); updateErr != nil {
+	if _, updateErr := inv.Placements.Update(ctx, sqlite.Wrap(other), initial.ID, p.WarehouseCode.Set("B")); updateErr != nil {
 		t.Fatal(updateErr)
 	}
 	if n, updateAllErr := scope.UpdateAll(ctx, db, p.Aisle.Set("8")); updateAllErr != nil || n != 0 {
@@ -327,7 +327,7 @@ func TestPlacementTransfer(t *testing.T) {
 	if n, deleteAllErr := scope.DeleteAll(ctx, db); deleteAllErr != nil || n != 0 {
 		t.Fatal(n, deleteAllErr)
 	}
-	saved, err := inv.Placements.Find(ctx, other, initial.ID)
+	saved, err := inv.Placements.Find(ctx, sqlite.Wrap(other), initial.ID)
 	if err != nil || saved.Aisle != "9" || saved.WarehouseCode != "B" {
 		t.Fatal(saved, err)
 	}
@@ -359,7 +359,7 @@ func TestPlacementImportAfterTransfer(t *testing.T) {
 	if _, execErr := other.ExecContext(ctx, "INSERT INTO warehouses VALUES ('US','A'); UPDATE placements SET warehouse_code='A' WHERE id=2"); execErr != nil {
 		t.Fatal(execErr)
 	}
-	if _, updateErr := inv.Placements.Update(ctx, other, 1, p.WarehouseCode.Set("B")); updateErr != nil {
+	if _, updateErr := inv.Placements.Update(ctx, sqlite.Wrap(other), 1, p.WarehouseCode.Set("B")); updateErr != nil {
 		t.Fatal(updateErr)
 	}
 	// A correct count is required before the transaction can commit.
@@ -379,7 +379,7 @@ func TestPlacementImportAfterTransfer(t *testing.T) {
 	if !errors.Is(err, record.ErrStale) {
 		t.Fatal("expected transfer rejection", err)
 	}
-	kept, err := inv.Placements.Find(ctx, other, 3)
+	kept, err := inv.Placements.Find(ctx, sqlite.Wrap(other), 3)
 	if err != nil || kept.Aisle != "2" {
 		t.Fatal(kept, err)
 	}
@@ -388,11 +388,11 @@ func TestPlacementImportAfterTransfer(t *testing.T) {
 	if assignAislesErr := AssignAisles(ctx, db.DB, wh, map[int64]string{1: "new", 2: "changed"}); assignAislesErr != nil {
 		t.Fatal(assignAislesErr)
 	}
-	moved, err := inv.Placements.Find(ctx, other, 1)
+	moved, err := inv.Placements.Find(ctx, sqlite.Wrap(other), 1)
 	if err != nil || moved.WarehouseCode != "B" || moved.Aisle != "4" {
 		t.Fatal(moved, err)
 	}
-	got, err := inv.Warehouses.Placements.For(&wh).Order(p.ProductID.Asc()).All(ctx, other)
+	got, err := inv.Warehouses.Placements.For(&wh).Order(p.ProductID.Asc()).All(ctx, sqlite.Wrap(other))
 	if err != nil || len(got) != 2 || got[0].ID == 1 || got[0].Aisle != "new" || got[1].ID != 3 || got[1].Aisle != "changed" {
 		t.Fatal(got, err)
 	}

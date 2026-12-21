@@ -8,18 +8,13 @@ import (
 func (g *generator) emitQuery(target Target, q *namedQuery) error {
 	b := &g.body
 	g.imports["context"] = true
-	db, exec := "record", "Exec"
-	if target == SQLite {
-		db, exec = "sqlite", "ExecContext"
-		g.imports["github.com/mbriggs/grail/record/sqlite"] = true
-		if len(q.params) > 0 {
-			g.imports["database/sql"] = true
-		}
-	} else {
-		g.imports["github.com/mbriggs/grail/record"] = true
+	g.imports["github.com/mbriggs/grail/record"] = true
+	g.imports["github.com/mbriggs/grail/arel"] = true
+	if target == SQLite && len(q.params) > 0 {
+		g.imports["database/sql"] = true
 	}
-	args, params := q.arguments(target)
-	handle, typ, dest, err := g.queryResult(q, db)
+	args, params := g.arguments(q, target)
+	typ, dest, err := g.queryResult(q)
 	if err != nil {
 		return err
 	}
@@ -27,11 +22,11 @@ func (g *generator) emitQuery(target Target, q *namedQuery) error {
 		params += ", visit func(" + typ + ") error"
 	}
 	returns := map[string]string{":each": "error", ":exec": "error", ":execrows": "(int64,error)", ":one": "(" + typ + ",error)", ":many": "([]" + typ + ",error)"}
-	fmt.Fprintf(b, "\nfunc %s(ctx context.Context, db %s%s) %s {\n const querySQL = %q\n", q.name, handle, params, returns[q.mode], q.sql)
-	g.queryBody(target, q, exec, args, typ, dest)
+	fmt.Fprintf(b, "\nfunc %s(ctx context.Context, db record.DB%s) %s {\n const querySQL = %q\n", q.name, params, returns[q.mode], q.sql)
+	g.queryBody(target, q, args, typ, dest)
 	return nil
 }
-func (q *namedQuery) arguments(target Target) (args, params string) {
+func (g *generator) arguments(q *namedQuery, target Target) (args, params string) {
 	var bound []string
 	for _, p := range q.params {
 		params += ", " + p.Name + " " + p.Type
@@ -41,6 +36,7 @@ func (q *namedQuery) arguments(target Target) (args, params string) {
 		arg := p.Name
 		if target == SQLite {
 			if strings.HasPrefix(p.Type, "[]") && p.Type != "[]byte" {
+				g.imports["github.com/mbriggs/grail/record/sqlite"] = true
 				arg = "sqlite.JSON(" + arg + ")"
 			}
 			arg = fmt.Sprintf("sql.Named(%q,%s)", b.name, arg)
@@ -52,9 +48,9 @@ func (q *namedQuery) arguments(target Target) (args, params string) {
 	}
 	return args, params
 }
-func (g *generator) queryResult(q *namedQuery, db string) (handle, typ, dest string, err error) {
+func (g *generator) queryResult(q *namedQuery) (typ, dest string, err error) {
 	b := &g.body
-	handle = db + ".DB"
+
 	switch {
 	case q.into != "":
 		typ = q.into
@@ -63,14 +59,14 @@ func (g *generator) queryResult(q *namedQuery, db string) (handle, typ, dest str
 		}
 		dest = strings.TrimPrefix(dest, ", ")
 	case len(q.columns) == 0:
-		handle = db + ".Execer"
+		return "", "", nil
 	case len(q.columns) == 1:
 		typ = q.columns[0].Type
 		dest = "&result"
 	default:
 		typ = q.name + "Row"
 		if err := g.declareQuery(typ, "SQL query result"); err != nil {
-			return "", "", "", err
+			return "", "", err
 		}
 		fmt.Fprintf(b, "\ntype %s struct {\n", typ)
 		for _, f := range q.columns {
@@ -80,57 +76,38 @@ func (g *generator) queryResult(q *namedQuery, db string) (handle, typ, dest str
 		dest = strings.TrimPrefix(dest, ", ")
 		b.WriteString("}\n")
 	}
-	return handle, typ, dest, nil
+	return typ, dest, nil
 }
-func (g *generator) queryBody(target Target, q *namedQuery, exec, args, typ, dest string) {
+func (g *generator) queryBody(target Target, q *namedQuery, args, typ, dest string) {
 	b := &g.body
 	snapshot := ""
 	if q.snapshot {
 		snapshot = "snapshot" + typ + "(&result)\n"
 	}
+	dialect := "arel.PostgreSQL"
+	if target == SQLite {
+		dialect = "arel.SQLite"
+	}
+	mismatch := map[string]string{":one": "var zero " + typ + ";return zero,", ":many": "return nil,", ":each": "return ", ":execrows": "return 0,", ":exec": "return "}
+	fmt.Fprintf(b, "if db.Dialect()!=%s{%srecord.ErrDialectMismatch}\n", dialect, mismatch[q.mode])
 	switch q.mode {
 	case ":exec":
-		fmt.Fprintf(b, "_,err:=db.%s(ctx,querySQL%s)\nreturn err\n", exec, args)
+		fmt.Fprintf(b, "_,err:=db.Exec(ctx,querySQL%s)\nreturn err", args)
 	case ":execrows":
-		fmt.Fprintf(b, "result,err:=db.%s(ctx,querySQL%s)\nif err!=nil{return 0,err}\nreturn result.RowsAffected()", exec, args)
-		if target == PostgreSQL {
-			b.WriteString(",nil")
-		}
+		fmt.Fprintf(b, "return db.Exec(ctx,querySQL%s)", args)
 	case ":one":
 		fmt.Fprintf(b, "var result %s\n", typ)
-		if target == SQLite {
-			fmt.Fprintf(b, "err:=sqlite.ScanRow(ctx,db,querySQL,[]any{%s},%s)\n", strings.TrimPrefix(args, ", "), dest)
-		} else {
-			fmt.Fprintf(b, "err:=db.QueryRow(ctx,querySQL%s).Scan(%s)\n", args, dest)
-		}
+		fmt.Fprintf(b, "err:=record.ScanRow(ctx,db,querySQL,[]any{%s},%s)\n", strings.TrimPrefix(args, ", "), dest)
 		b.WriteString("if err!=nil{var zero " + typ + ";return zero,err}\n" + snapshot + "return result,nil")
 	case ":each":
-		if target == SQLite {
-			fmt.Fprintf(b, `return sqlite.VisitRows(ctx,db,querySQL,[]any{%s},func(row sqlite.Row)error{
+		fmt.Fprintf(b, `return record.VisitRows(ctx,db,querySQL,[]any{%s},func(row record.Scanner)error{
  var result %s
  if err:=row.Scan(%s);err!=nil{return err}
  %s
  return visit(result)
  })`, strings.TrimPrefix(args, ", "), typ, dest, snapshot)
-			break
-		}
-		fmt.Fprintf(b, `rows,err:=db.Query(ctx,querySQL%s)
- if err!=nil{return err}
- defer rows.Close()
- for rows.Next(){
- var result %s
- if err:=rows.Scan(%s);err!=nil{return err}
- %s
- if err:=visit(result);err!=nil{return err}
- }
- return rows.Err()`, args, typ, dest, snapshot)
 	case ":many":
-		if target == SQLite {
-			fmt.Fprintf(b, "return sqlite.Collect(ctx,db,querySQL,[]any{%s},func(row sqlite.Row)(%s,error){\n", strings.TrimPrefix(args, ", "), typ)
-		} else {
-			g.imports["github.com/jackc/pgx/v5"] = true
-			fmt.Fprintf(b, "rows,err:=db.Query(ctx,querySQL%s)\nif err!=nil{return nil,err}\nreturn pgx.CollectRows(rows,func(row pgx.CollectableRow)(%s,error){\n", args, typ)
-		}
+		fmt.Fprintf(b, "return record.Collect(ctx,db,querySQL,[]any{%s},func(row record.Scanner)(%s,error){\n", strings.TrimPrefix(args, ", "), typ)
 		fmt.Fprintf(b, "var result %s\nerr:=row.Scan(%s)\n", typ, dest)
 		if snapshot != "" {
 			b.WriteString("if err==nil{" + snapshot + "}\n")

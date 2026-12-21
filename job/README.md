@@ -11,6 +11,13 @@ The CLI includes [local delivery capture](../mailer/deliveries/README.md).
 Programmatic installations must include its migrations explicitly.
 Stop services and drain or archive data before a downgrade.
 
+Use [job/admin](admin/) for queue names, registered workers and recurring
+schedules. Inspect a PostgreSQL queue with `restocks.Stats(ctx, pg.Wrap(db))`
+or a SQLite queue with `restocks.Stats(ctx, db)`.
+An operator who only knows the queue name can use `job.Queue[any](name)`
+on PostgreSQL or `sqlitejob.Queue[any](name)` on SQLite. Retry and discard
+use the failure identifiers returned by that queue.
+
 ## Register a typed queue
 
 Declare a queue once, using `job.Queue[Restock]` on PostgreSQL or
@@ -23,10 +30,10 @@ if err := restocks.Enqueue(ctx, tx, Restock{ProductID: id}); err != nil {
 }
 ```
 
-`Enqueue`, `EnqueueAt` and `EnqueueWith` require a `pgx.Tx` on PostgreSQL
-or a `*sqlite.Tx` on SQLite. Pass the transaction from the record write.
+Pass the `record.Tx` from the record write to `Enqueue` or `EnqueueWith`.
+Use the matching adapter for the database that owns the queue.
 
-Use `restocks.Submit(ctx, db, item)` for an independent submission.
+Use `restocks.Submit(ctx, db, item)` with a `record.DB` for an independent submission.
 It opens a transaction, or a savepoint when given an active transaction.
 The outer transaction still decides whether the job commits. For a delay
 or priority, pass the same options to `SubmitWith` or `EnqueueWith`.
@@ -36,16 +43,17 @@ return restocks.SubmitWith(ctx, db, item, job.Options{At: tomorrow})
 ```
 
 ```go
-poll, err := restocks.Handle(sendNotice).Poll(db)
+poll, err := restocks.Handle(sendNotice).Poll(pool)
 if err != nil {
     return err
 }
 return (job.Worker{Queues: []job.Poll{poll}}).Run(ctx)
 ```
 
-`sendNotice` takes a context, job ID and typed payload. For short database
-work, use `HandleTx` and take the transaction immediately after the context.
-Its writes commit with the acknowledgement. A configured `Runner` offers
+Pass the native worker pool to `Poll`. External handlers such as `sendNotice`
+receive a context, job ID and typed payload. For short database work, use
+`HandleTx`. Its second argument is a `pgx.Tx` on PostgreSQL or a `*sqlite.Tx`
+on SQLite. Its writes commit with the acknowledgement. A configured `Runner` offers
 the same two methods for custom retry rules.
 
 ## Claim consistency
@@ -67,7 +75,7 @@ across deployments and upgrade every worker before enabling pauses.
 
 ## Submission times and priority
 
-Use `EnqueueAt` for scheduled work. Lower priority numbers run first
+Use `EnqueueWith` and `job.Options{At: due}` for scheduled work. Lower priority numbers run first
 among eligible jobs. Timestamps alone do not determine claim order.
 
 ## Locale and time zone
@@ -82,7 +90,7 @@ through enqueue and use the job context when reporting an attempt.
 
 ## Choose the execution boundary
 
-Enqueue on the transaction that owns the write. Use `WorkOneTx` for
+Enqueue on the transaction that owns the write. Use `HandleTx` for
 database effects that commit with completion. Keep network calls outside
 that transaction and provide an idempotency key to the external service.
 
@@ -101,7 +109,16 @@ keeps the current queue.
 
 Keep JSON compatible with
 pending, paused and failed jobs. Resolve record references on each
-attempt and choose a policy for a missing record.
+attempt and choose a policy for a missing record. Pass a lookup to
+`Reference.Resolve` that uses the transaction and ownership checks for
+this attempt. For example, given a generated product finder and a
+`record.DB` named `db`, the lookup can call `Find` directly.
+
+```go
+return ref.Resolve(func(id int64) (inventory.Product, error) {
+    return inventory.Products.Find(ctx, db, id)
+})
+```
 
 ### Dates, named zones and ranges
 
@@ -215,15 +232,12 @@ configuration stable across restarts and cancel the parent for shutdown.
 Use `ExecSupervisor` on Unix for process isolation. A child process must
 reconstruct its dependencies on startup.
 
-### Process lifecycle hooks
-
-Set `Lifecycle` on the service that owns the hooks. Keep shutdown work
-bounded and safe to repeat after a restart.
-
 ## Job events
 
-Pass an observed context through submissions, workers and administration.
-Keep payloads, credentials and recipient information out of event logs.
+Pass a context from `job.WithObserver` through submissions, workers and
+administration. A supervised service emits `ProcessRegistered` before
+polling and `ProcessStopped` after deregistration. Step events include
+the step name, completed count and interruption reason. Keep payloads, credentials and recipient information out of event logs.
 
 #### Automatic releases
 

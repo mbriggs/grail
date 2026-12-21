@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Include unrelated jobs so a scan over all queues costs more than a
@@ -91,7 +92,7 @@ func BenchmarkIdleDispatch(b *testing.B) {
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		n, err := Admin("idle").DispatchNext(ctx, tx, 10)
+		n, err := Queue[any]("idle").DispatchNext(ctx, pg.Wrap(tx), 10)
 		if err != nil || n != 0 {
 			b.Fatal(n, err)
 		}

@@ -41,11 +41,12 @@ func DestroyRoom(ctx context.Context, db *sql.DB, user, id int64, namespace stri
 // RoomCleanup releases the writer between messages. A retry resumes from the
 // remaining rows, including after a lost acknowledgement.
 func RoomCleanup(db *sql.DB) (job.Poll, error) {
+	records := sqlite.Wrap(db)
 	// A Discord import can restore membership while the job waits or
 	// between commits. Check inside each DELETE, including the cascade.
 	return deletions.Handle(func(ctx context.Context, _ int64, room int64) error {
 		for {
-			n, err := removeAbandonedMessage(ctx, db, room)
+			n, err := removeAbandonedMessage(ctx, records, room)
 			if err != nil {
 				return err
 			}
@@ -53,6 +54,6 @@ func RoomCleanup(db *sql.DB) (job.Poll, error) {
 				break
 			}
 		}
-		return removeAbandonedRoom(ctx, db, room)
+		return removeAbandonedRoom(ctx, records, room)
 	}).Poll(db)
 }

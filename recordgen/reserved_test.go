@@ -6,14 +6,13 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/record"
-	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/schema"
 )
 
 // A generated field must never hide a promoted relation method. Reflection
 // also lists private interface methods, which generated fields cannot hide.
 func TestReservedRelationMethods(t *testing.T) {
-	for _, typ := range []reflect.Type{reflect.TypeFor[*record.Relation[struct{}]](), reflect.TypeFor[*sqlite.Relation[struct{}]](), reflect.TypeFor[record.Collection[struct{}]](), reflect.TypeFor[sqlite.Collection[struct{}]]()} {
+	for _, typ := range []reflect.Type{reflect.TypeFor[*record.Relation[struct{}]](), reflect.TypeFor[record.Collection[struct{}]]()} {
 		for i := 0; i < typ.NumMethod(); i++ {
 			method := typ.Method(i)
 			if method.IsExported() && !reserved(method.Name) {

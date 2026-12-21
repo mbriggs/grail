@@ -8,7 +8,8 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
-	record "github.com/mbriggs/grail/record/core"
+	record "github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestProductEditIdentity(t *testing.T) {
@@ -19,26 +20,27 @@ func TestProductEditIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testcases.Close(t, db)
+	pool := sqlite.Wrap(db)
 	input := inventory.ProductInput{Name: "Tea", InventoryCount: 2}
-	tea, err := input.Create(ctx, db)
+	tea, err := input.Create(ctx, pool)
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, db)
+	other, err := (inventory.ProductInput{Name: "Coffee"}).Create(ctx, pool)
 	if err != nil {
 		t.Fatal(err)
 	}
 	input.InventoryCount = 3
 	redirected := tea
 	redirected.ID = other.ID
-	saved, err := input.Update(ctx, db, redirected)
+	saved, err := input.Update(ctx, pool, redirected)
 	if err != nil || saved.ID != tea.ID || saved.LockVersion != 1 || saved.InventoryCount != 3 {
 		t.Fatal("edit lost the original key", saved, err)
 	}
 	tea.LockVersion = saved.LockVersion
 	for _, count := range []int64{2, 4} {
 		input.InventoryCount = count
-		if _, updateErr := input.Update(ctx, db, tea); !errors.Is(updateErr, record.ErrStale) {
+		if _, updateErr := input.Update(ctx, pool, tea); !errors.Is(updateErr, record.ErrStale) {
 			t.Fatalf("forged version with count %d: %v", count, updateErr)
 		}
 	}
@@ -51,7 +53,7 @@ func TestProductEditIdentity(t *testing.T) {
 			t.Fatal("accepted invalid stock baseline", row)
 		}
 	}
-	rows, err := inventory.Products.Order(inventory.Products.ID.Asc()).All(ctx, db)
+	rows, err := inventory.Products.Order(inventory.Products.ID.Asc()).All(ctx, pool)
 	if err != nil || len(rows) != 2 || inventory.Products.Diff(&saved, &rows[0]).Any() || inventory.Products.Diff(&other, &rows[1]).Any() {
 		t.Fatal(rows, err)
 	}
@@ -79,31 +81,31 @@ func TestProductFile(t *testing.T) {
 	}
 	a := open()
 	input := inventory.ProductInput{Name: " Tea ", InventoryCount: 3}
-	if _, err := (inventory.ProductInput{}).Create(ctx, a); err == nil {
+	if _, err := (inventory.ProductInput{}).Create(ctx, sqlite.Wrap(a)); err == nil {
 		t.Fatal("accepted blank name")
 	}
-	p, err := input.Create(ctx, a)
+	p, err := input.Create(ctx, sqlite.Wrap(a))
 	if err != nil || p.Name != "Tea" || p.ID == 0 || p.LockVersion != 0 || p.CreatedAt.IsZero() {
 		t.Fatal(p, err)
 	}
-	same, err := input.Update(ctx, a, p)
+	same, err := input.Update(ctx, sqlite.Wrap(a), p)
 	if err != nil || same.LockVersion != 0 || !same.UpdatedAt.Equal(p.UpdatedAt) {
 		t.Fatal(same, err)
 	}
 	b := open()
-	original, err := inventory.Products.Find(ctx, b, p.ID)
+	original, err := inventory.Products.Find(ctx, sqlite.Wrap(b), p.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	input.InventoryCount = 7
-	edited, err := input.Update(ctx, a, p)
+	edited, err := input.Update(ctx, sqlite.Wrap(a), p)
 	if err != nil || edited.LockVersion != 1 || edited.InventoryCount != 7 {
 		t.Fatal(edited, err)
 	}
-	if _, updateErr := input.Update(ctx, b, original); !errors.Is(updateErr, record.ErrStale) {
+	if _, updateErr := input.Update(ctx, sqlite.Wrap(b), original); !errors.Is(updateErr, record.ErrStale) {
 		t.Fatal(updateErr)
 	}
-	if _, destroyErr := inventory.Products.Destroy(ctx, b, original.ID, original.LockVersion); !errors.Is(destroyErr, record.ErrStale) {
+	if _, destroyErr := inventory.Products.Destroy(ctx, sqlite.Wrap(b), original.ID, original.LockVersion); !errors.Is(destroyErr, record.ErrStale) {
 		t.Fatal(destroyErr)
 	}
 	tx, err := b.BeginTx(ctx, nil)
@@ -111,13 +113,13 @@ func TestProductFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer testcases.Rollback(t, tx)
-	if _, err := inventory.Products.Destroy(ctx, tx, edited.ID, edited.LockVersion); err != nil {
+	if _, err := inventory.Products.Destroy(ctx, sqlite.Wrap(tx), edited.ID, edited.LockVersion); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := inventory.Products.Find(ctx, tx, p.ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := inventory.Products.Find(ctx, sqlite.Wrap(tx), p.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if got, err := inventory.Products.Find(ctx, a, p.ID); err != nil || got.InventoryCount != 7 {
+	if got, err := inventory.Products.Find(ctx, sqlite.Wrap(a), p.ID); err != nil || got.InventoryCount != 7 {
 		t.Fatal(got, err)
 	}
 	if err := tx.Rollback(); err != nil {
@@ -130,10 +132,10 @@ func TestProductFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := open()
-	if _, err := inventory.Products.Destroy(ctx, c, edited.ID, edited.LockVersion); err != nil {
+	if _, err := inventory.Products.Destroy(ctx, sqlite.Wrap(c), edited.ID, edited.LockVersion); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := inventory.Products.Find(ctx, c, p.ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := inventory.Products.Find(ctx, sqlite.Wrap(c), p.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 }
@@ -155,7 +157,7 @@ func BenchmarkProductSave(b *testing.B) {
 	for _, mode := range []string{"assign", "save"} {
 		b.Run(mode, func(b *testing.B) {
 			ctx := b.Context()
-			row, err := p.Create(ctx, tx, p.Name.Set(mode), p.InventoryCount.Set(0))
+			row, err := p.Create(ctx, sqlite.Wrap(tx), p.Name.Set(mode), p.InventoryCount.Set(0))
 			if err != nil {
 				b.Fatal(err)
 			}
@@ -163,9 +165,9 @@ func BenchmarkProductSave(b *testing.B) {
 			for b.Loop() {
 				row.InventoryCount++
 				if mode == "assign" {
-					row, err = p.Update(ctx, tx, row.ID, row.LockVersion, p.InventoryCount.Set(row.InventoryCount))
+					row, err = p.Update(ctx, sqlite.Wrap(tx), row.ID, row.LockVersion, p.InventoryCount.Set(row.InventoryCount))
 				} else {
-					row, err = p.Save(ctx, tx, row)
+					row, err = p.Save(ctx, sqlite.Wrap(tx), row)
 				}
 				if err != nil {
 					b.Fatal(err)
@@ -188,7 +190,7 @@ func TestSaveAfterRollback(t *testing.T) {
 	p := inventory.Products
 	draft := p.New()
 	draft.Name = "Tea"
-	original, err := p.Save(ctx, db, draft)
+	original, err := p.Save(ctx, sqlite.Wrap(db), draft)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -199,17 +201,17 @@ func TestSaveAfterRollback(t *testing.T) {
 	defer testcases.Rollback(t, tx)
 	proposal := original
 	proposal.InventoryCount = 3
-	transient, err := p.Save(ctx, tx, proposal)
+	transient, err := p.Save(ctx, sqlite.Wrap(tx), proposal)
 	if err != nil || transient.LockVersion != 1 {
 		t.Fatal(transient, err)
 	}
 	if rollbackErr := tx.Rollback(); rollbackErr != nil {
 		t.Fatal(rollbackErr)
 	}
-	if _, saveErr := p.Save(ctx, db, transient); !errors.Is(saveErr, record.ErrStale) {
+	if _, saveErr := p.Save(ctx, sqlite.Wrap(db), transient); !errors.Is(saveErr, record.ErrStale) {
 		t.Fatal("rolled back version still current", saveErr)
 	}
-	retry, err := p.Save(ctx, db, proposal)
+	retry, err := p.Save(ctx, sqlite.Wrap(db), proposal)
 	if err != nil || retry.InventoryCount != 3 || retry.LockVersion != 1 || original.InventoryCount != 0 {
 		t.Fatal(original, retry, err)
 	}

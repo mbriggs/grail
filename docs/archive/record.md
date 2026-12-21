@@ -46,7 +46,7 @@ A row here makes no claim that the whole family ships.
 | `left_joins` | Omit duplicate spelling. |
 | `preload`, `extract_associated` | Primitive separate loading. Composition for extraction, retaining owner order. |
 | `strict_loading` | Rails guards lazy reads. Grail field access never queries. A nil collection signals a missing preload. Unlike Ecto's `NotLoaded`, a nil singular pointer cannot distinguish absent from unloaded. |
-| `readonly` | [Rails](../../record/readonly_rails_test.go) guards an instance. Ecto can omit repository writes. Grail uses [projections and read-only handles](../../examples/store/readonly_test.go) for report data and database enforcement respectively. No sticky flag follows a full record to a writer. |
+| `readonly` | [Rails](../../record/pg/readonly_rails_test.go) guards an instance. Ecto can omit repository writes. Grail uses [projections and read-only handles](../../examples/store/readonly_test.go) for report data and database enforcement respectively. No sticky flag follows a full record to a writer. |
 | `includes`, `eager_load`, `references` | [Join for membership and preload for contents](../archive/AREL.md#matching-owners-by-association). Reuse the filtered edge to load only matches. Separate statements can observe different snapshots. For [paginated collections](../archive/COVERAGE-HISTORY.md#permalink-snapshots), page the parents and preload inside one read-only repeatable-read transaction. General joined loading stays open. |
 | `lock`, `optimizer_hints`, `annotate` | [PostgreSQL lock strengths and targets](../archive/AREL.md#locking-one-side-of-a-join) require an explicit transaction for a lock spanning calls. Use native SQL for mixed strengths, hints and comments. |
 | `extending` | Application functions over typed relations. |
@@ -141,9 +141,9 @@ cardinality and returns a row or nil (`lib/ecto/repo/queryable.ex` line
   Warehouse cases cover collated composite keys and inverse addresses.
 * [Stockroom](../../examples/store/finder_test.go) checks statement counts,
   tail execution and preload identity on PostgreSQL.
-  [Rails comparisons](../../record/membership_rails_test.go) cover membership,
-  grouping and multi-key lookup. [Cardinality](../../record/calculation_rails_test.go)
-  checks boolean probes. [Planner tests](../../record/internal/finder/finder_test.go)
+  [Rails comparisons](../../record/pg/membership_rails_test.go) cover membership,
+  grouping and multi-key lookup. [Cardinality](../../record/pg/calculation_rails_test.go)
+  checks boolean probes. [Planner tests](../../record/internal/core/finder_test.go)
   cover the fallback scan. No live Ecto comparison is claimed.
 * Rails accepts two matches for one requested key when they hide a
   missing second key. Both Grail adapters reject that result with
@@ -152,7 +152,7 @@ cardinality and returns a row or nil (`lib/ecto/repo/queryable.ex` line
 * Two Stockroom transactions check that `LastN` preserves the locks
   taken by the original PostgreSQL page with `FOR UPDATE SKIP LOCKED`,
   including rows skipped by offset. A unique key breaks expression ties.
-* [Empty scopes](../../record/empty_scope_test.go) check that both adapters
+* [Empty scopes](../../record/pg/empty_scope_test.go) check that both adapters
   still reject malformed queries before short-circuiting finder reads.
 
 ## Tracked saves
@@ -207,7 +207,7 @@ state. Ecto `lib/ecto/repo/schema.ex` (592–658) requires explicit changes
 for updates and can skip an unchanged write. Its `optimistic_lock`
 in `lib/ecto/changeset.ex` adds a filter and prepares an increment.
 Grail derives the writable fields from typed values, keeps the version
-predicate in [the store](../../record/core/write.go) and checks freshness even
+predicate in [the store](../../record/internal/core/write.go) and checks freshness even
 when no UPDATE is needed. This makes stale no-op saves observable.
 
 [Stockroom histories](../../examples/store/revision_test.go) exercise all 16
@@ -359,7 +359,7 @@ exercise both directions as memberships change.
 | Preload | Populate the selected owners separately. Never use a preload to decide which owners qualify. |
 | Relation.SQL, Build, BuildFor | Return SQL and arguments together on success. On compilation failure return an error with no SQL or arguments, even after earlier valid predicates. |
 
-[Live Rails room scopes](../../record/scope_rails_test.go) show why the
+[Live Rails room scopes](../../record/pg/scope_rails_test.go) show why the
 position of a filter matters. Upstream Campfire combines
 `room.memberships.unread.or(room.memberships.connected)`. Both branches
 carry the room restriction. Dropping it from the second branch admits
@@ -381,7 +381,7 @@ discards the whole clause and `or_where` can widen the preceding filter.
 Accept a typed predicate when a caller supplies an alternative. A function
 accepting a relation can return a fresh, unrelated relation.
 
-The [membership comparison](../../record/scope_rails_test.go) exercises three
+The [membership comparison](../../record/pg/scope_rails_test.go) exercises three
 more choices with real Rails, PostgreSQL and SQLite.
 
 * For a cross-model merge, [join the filtered source](../archive/AREL.md#joining-and-nesting).
@@ -499,8 +499,8 @@ separately checks a post and edit during member removal.
   target by several competing link values needs a rule for choosing one.
   [Through ordering](../archive/AREL.md#through-associations) currently requires
   target-column ordering with Distinct on PostgreSQL. A unique intermediate key
-  plus Sole checks one target in the [sponsor fixture](../../record/sponsor_test.go).
-  [Nested paths](../../record/through_test.go) retain one result per route,
+  plus Sole checks one target in the [sponsor fixture](../../record/pg/sponsor_test.go).
+  [Nested paths](../../record/pg/through_test.go) retain one result per route,
   matching Rails Author.tags. Ecto's Repo.Preloader.recur_through groups
   by primary key at each step. Grail callers can apply Distinct to the
   final projection when several intermediates lead to the same target.
@@ -528,7 +528,7 @@ separately checks a post and edit during member removal.
 |---|---|
 | Add or remove a link | Keep both endpoints. [Link writes](../archive/AREL.md#link-writes) require a unique pair and an unscoped path. Rails `through_association.rb` also restricts writes through nested paths. |
 | Edit a child through its parent | Enforce ownership at write time. [D6](../archive/DECISIONS.md#d6-enforce-ownership-in-the-write) sets the policy. [Direct associations](../archive/DECISIONS.md#d19-keep-single-record-writes-on-direct-associations) expose Create, Update and Save on both engines. |
-| Apply nested input | Rails `nested_attributes.rb` supports explicit destruction and rejection. Ecto `cast_assoc` can interpret omission as replacement. [Nested histories](../../record/nested_history_test.go) exercise a private editor. [D4](../archive/DECISIONS.md#d4-separate-partial-edits-from-complete-replacement) requires explicit removal IDs for patches and a separate operation for replacement. |
+| Apply nested input | Rails `nested_attributes.rb` supports explicit destruction and rejection. Ecto `cast_assoc` can interpret omission as replacement. [Nested histories](../../record/pg/nested_history_test.go) exercise a private editor. [D4](../archive/DECISIONS.md#d4-separate-partial-edits-from-complete-replacement) requires explicit removal IDs for patches and a separate operation for replacement. |
 | Delete a parent | Upstream Campfire User deletes memberships, nullifies emoji attribution and destroys authored messages. Use foreign keys for unconditional deletion or nullification. When a child can refuse, [the order trial](../archive/COVERAGE-HISTORY.md#nested-writes) runs each child operation inside the parent transaction. Place a cheap parent guard before the loop when it should prevent all child work. Register external effects only on commit or enqueue transactionally. General autosave remains open. |
 
 ## Transaction outcomes
@@ -550,7 +550,7 @@ whether any of those changes survive.
 | Commit outcome unknown | No success result. Neither set of callbacks can establish durability. Reconcile by durable operation identity before retrying a non-idempotent operation. |
 
 Rails `active_record/transaction.rb` transfers callbacks to enclosing
-transactions. Compare Grail's [savepoint histories](../../record/history_test.go)
+transactions. Compare Grail's [savepoint histories](../../record/pg/history_test.go)
 and [SQLite commit failures](../../record/sqlite/transaction_test.go).
 Passing a managed transaction to `record.Transaction` or
 `sqlite.Transaction` creates a savepoint. In Rails a nested transaction normally joins its
@@ -1105,9 +1105,9 @@ took 5.46 s in chat and 31.73 s on 100 tables. Shared took 5.49 s and
 30.46 s respectively. SQL and all three arguments matched. One edit
 per workload cannot establish a speedup.
 
-The [revision tests](../../record/revision_test.go) exercise hand-written
+The [revision tests](../../record/pg/revision_test.go) exercise hand-written
 stores as well. `NewStoreFor` accepts a custom decoder in
-[lookup tests](../../record/lookup_test.go) and [SQLite](../../record/sqlite/relation.go)
+[lookup tests](../../record/pg/lookup_test.go) and [SQLite](../../record/sqlite/relation.go)
 supplies its own single and bulk readers. Replacing the exported store
 with an untyped descriptor would affect these callers. Shared passed the
 query and through negative compiler checks and the reordered read below.
@@ -1124,7 +1124,7 @@ Scan reduced tracked timeline allocations from 1,063 to 1,023 and
 median bytes from 89,516 to 84,397 per page. Plan retained 1,063.
 Stockroom plain and preloaded finds still issued one and two statements.
 Scan saved one allocation on each. SQLite kept the same generated reader.
-[Key grouping](../../record/internal/assoc/keys_test.go) in Shared and the
+[Key grouping](../../record/internal/core/keys_test.go) in Shared and the
 control used 16 allocations for 64 unique keys and 25 for 1,024 unique
 keys with either one or two columns.
 

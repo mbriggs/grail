@@ -10,7 +10,6 @@ import (
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -88,8 +87,8 @@ type taskPage struct {
 // the writer, even when the connection pool holds just one connection.
 func (s Scheduler) page(ctx context.Context, db sqlite.DB, after, end, cutoff int64, size int) (_ taskPage, failure error) {
 	var page taskPage
-	const first = `SELECT id,next_at,task_key,schedule,queue,` + engine.NowSQL + `,(SELECT max(id) FROM grail_jobs_recurring_tasks)
- FROM grail_jobs_recurring_tasks WHERE next_at<=` + engine.NowSQL + ` AND (? OR NOT dynamic) ORDER BY id LIMIT ?`
+	const first = `SELECT id,next_at,task_key,schedule,queue,` + nowSQL + `,(SELECT max(id) FROM grail_jobs_recurring_tasks)
+ FROM grail_jobs_recurring_tasks WHERE next_at<=` + nowSQL + ` AND (? OR NOT dynamic) ORDER BY id LIMIT ?`
 	const more = `SELECT id,next_at,task_key,schedule,queue,?,? FROM grail_jobs_recurring_tasks
  WHERE next_at<=?1 AND id<=?2 AND id>? AND (? OR NOT dynamic) ORDER BY id LIMIT ?`
 	var rows *sql.Rows
@@ -136,7 +135,7 @@ func (o occurrence) enqueue(ctx context.Context, db sqlite.DB, commit transactio
 		}()
 	}
 
-	schedule, err := job.ParseSchedule(o.spec, "")
+	schedule, err := jobrun.ParseSchedule(o.spec, "")
 	if err != nil {
 		return 0, err
 	}
@@ -165,7 +164,7 @@ func (o occurrence) enqueue(ctx context.Context, db sqlite.DB, commit transactio
 		}
 		inserted, err := tx.ExecContext(ctx, `INSERT INTO grail_jobs_pending
  (queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,available_at,environment)
- SELECT queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,`+engine.NowSQL+`,?
+ SELECT queue,payload,priority,key_digest,capacity,duration_ms,discard_conflict,`+nowSQL+`,?
  FROM grail_jobs_recurring_tasks WHERE id=? AND NOT EXISTS
  (SELECT 1 FROM grail_jobs_recurring_executions WHERE task_key=? AND run_at=?)`, env, o.id, o.key, o.at)
 		if err != nil {
@@ -196,13 +195,13 @@ func (o occurrence) mark(ctx context.Context, tx *sqlite.Tx, id int64) (int64, e
 	return id, nil
 }
 
-func (s Scheduler) service() job.SQLiteService {
+func (s Scheduler) service() jobrun.SQLiteService {
 	apply, err := s.prepare()
-	return job.SQLiteService{Validate: func() error { return err }, Sync: apply, Loop: s.loop, Lifecycle: s.Lifecycle, OnError: s.OnError}
+	return jobrun.SQLiteService{Validate: func() error { return err }, Sync: apply, Loop: s.loop}
 }
 
 // Process synchronizes static tasks once at group startup.
-func (s Scheduler) Process(name string) job.Process { return s.service().Process(name) }
+func (s Scheduler) Process(name string) job.Process { return job.SQLiteProcess(name, s.service()) }
 
 // Run syncs once and ticks immediately, then every Interval (default
 // 250 ms). Tick errors go to the reporter and OnError. A nil

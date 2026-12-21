@@ -13,17 +13,19 @@ import (
 
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestBulkLabelRun(t *testing.T) {
 	ctx, shop := catalog(t)
 	db := shop.DB
-	id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{}, func(tx *sqlite.Tx, id job.BatchID) error {
-		opts := sqlitejob.Options{Batch: id, Concurrency: job.Concurrency{Key: "printer"}}
+	id, err := sqlitejob.StartBatch(ctx, sqlite.Wrap(db), sqlitejob.BatchOptions{}, func(tx record.Tx, id job.BatchID) error {
+		opts := job.Options{Batch: id, Concurrency: job.Concurrency{Key: "printer"}}
 		if err := ReprintLabels(ctx, tx, []int64{1, 100}, opts); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatalf("missing product: %v", err)
 		}
@@ -64,7 +66,7 @@ func TestBulkLabelRun(t *testing.T) {
 	if !slices.Equal(printed, want) {
 		t.Fatalf("printed %+v want %+v", printed, want)
 	}
-	b, err := sqlitejob.BatchStatus(ctx, db, id)
+	b, err := jobadmin.SQLiteBatch(ctx, db, id)
 	if err != nil || b.Total != 4 || b.Completed != 3 || b.Pending != 1 {
 		t.Fatal(b, err)
 	}
@@ -75,7 +77,7 @@ func TestRecurringShelfLabels(t *testing.T) {
 	db := shop.DB
 	now := time.Now().UTC()
 	daily := fmt.Sprintf("0 %d * * *", now.Add(-12*time.Hour).Hour())
-	task, err := sqlitejob.Recurring("mugs", daily, Labels, StockChange{ProductID: 3}, sqlitejob.Options{})
+	task, err := sqlitejob.Recurring("mugs", daily, Labels, StockChange{ProductID: 3}, job.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,8 +149,8 @@ func TestLabelReport(t *testing.T) {
 	}
 	var ids []job.BatchID
 	for _, selected := range [][]int64{nil, {1}, {1, 2}} {
-		id, err := sqlitejob.StartBatch(ctx, db, sqlitejob.BatchOptions{OnFinish: finish}, func(tx *sqlite.Tx, id job.BatchID) error {
-			return ReprintLabels(ctx, tx, selected, sqlitejob.Options{Batch: id})
+		id, err := sqlitejob.StartBatch(ctx, sqlite.Wrap(db), sqlitejob.BatchOptions{OnFinish: finish}, func(tx record.Tx, id job.BatchID) error {
+			return ReprintLabels(ctx, tx, selected, job.Options{Batch: id})
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -200,11 +202,11 @@ func TestPrintRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, v := range []StockChange{{ProductID: 1}, {ProductID: 3}} {
-		if err := request.Submit(ctx, db, v); !errtree.Exact(err, job.ErrAborted) {
+		if err := request.Submit(ctx, sqlite.Wrap(db), v); !errtree.Exact(err, job.ErrAborted) {
 			t.Fatal(v, err)
 		}
 	}
-	if err := request.Submit(ctx, db, StockChange{ProductID: 1, Count: 999, Revision: p.LockVersion}); err != nil {
+	if err := request.Submit(ctx, sqlite.Wrap(db), StockChange{ProductID: 1, Count: 999, Revision: p.LockVersion}); err != nil {
 		t.Fatal(err)
 	}
 	var printed []StockChange

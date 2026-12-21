@@ -407,13 +407,13 @@ JSON.parse(STDIN.read).each do |initial, markup|
 end
 `
 	type setting struct {
-		Active *bool `form:"active" label:"Active"`
+		Active bool `db:"active" form:"active" label:"Active"`
 	}
-	bind := web.TaggedForm[setting]("setting")
+	bind := web.RecordForm[setting, setting]("setting")
 	var cases [][2]any
 	var checked strings.Builder
 	for _, initial := range []*bool{nil, new(false), new(true)} {
-		f, _ := bind(nil, "/settings", 0, setting{initial})
+		f, _ := bind(web.Paths("/settings").Form(0), setting{initial != nil && *initial}, nil)
 		var b bytes.Buffer
 		if err := renderFields(&b, f, false); err != nil {
 			t.Fatal(err)
@@ -422,12 +422,12 @@ end
 		if f.Fields[0].Checked {
 			values.Add("setting[active]", "1")
 		}
-		edit, next := bind(&http.Request{PostForm: values}, "/settings", 0, setting{})
-		if !edit.Valid(model.Errors[setting]{}) || next.Active == nil {
+		edit, next := bind(web.Paths("/settings").Form(0), setting{}, &http.Request{PostForm: values})
+		if !edit.Valid(model.Errors[setting]{}) {
 			t.Fatal(edit.Issues)
 		}
 		cases = append(cases, [2]any{initial, b.String()})
-		if *next.Active {
+		if next.Active {
 			checked.WriteString("1\n")
 		} else {
 			checked.WriteString("0\n")
@@ -443,15 +443,16 @@ end
 	}
 }
 
+type delivery struct {
+	Day time.Time `db:"day" form:"day" label:"Day"`
+}
+
+var deliveryFields = web.RecordForm[delivery, delivery]("delivery")
+
 func TestDateControl(t *testing.T) {
-	type delivery struct {
-		Day time.Time `db:"day"`
-	}
-	day := model.Field[delivery, time.Time]("day")
-	selection := params.Permit(day)
 	for _, raw := range [][]string{nil, {""}, {"2023-02-29"}, {"2024-02-29", "2024-02-29"}, {"2024-02-29"}} {
-		f := web.Bind(selection, "/deliveries", 1, formRequest(url.Values{"delivery[day]": raw}))
-		got := web.Date(&f, day, "Day", time.Unix(1, 0))
+		f, edit := deliveryFields(web.Paths("/deliveries").Form(1), delivery{Day: time.Unix(1, 0)}, formRequest(url.Values{"delivery[day]": raw}))
+		got := edit.Day
 		valid := f.Valid(model.Errors[delivery]{})
 		ok := len(raw) == 1 && raw[0] == "2024-02-29"
 		var want time.Time
@@ -491,12 +492,11 @@ view = ActionView::Base.empty
 end`
 	out := testcases.RailsFixture(t, []string{"actionpack", "activesupport", "actionview"}, nil, "-e", ruby)
 	for _, offset := range []int{14, -8} {
-		f := web.NewForm[struct{}]("delivery", "/deliveries", 1, nil)
 		hour := 0
 		if offset < 0 {
 			hour = 23
 		}
-		web.Date(&f, model.Field[struct{}, time.Time]("day"), "Day", time.Date(2024, 2, 29, hour, 30, 0, 0, time.FixedZone("", offset*3600)))
+		f, _ := deliveryFields(web.Paths("/deliveries").Form(1), delivery{Day: time.Date(2024, 2, 29, hour, 30, 0, 0, time.FixedZone("", offset*3600))}, nil)
 		var b bytes.Buffer
 		if err := renderFields(&b, f, false); err != nil {
 			t.Fatal(err)

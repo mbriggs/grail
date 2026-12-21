@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -47,7 +48,7 @@ func TestBrowserGroupPing(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, ada, david := roomMembers(t, "David")
 	ctx := t.Context()
-	invite, err := accounts.Invitations.Find(ctx, db, 1)
+	invite, err := accounts.Invitations.Find(ctx, sqlite.Wrap(db), 1)
 	if err != nil {
 		t.Fatal(err)
 	}

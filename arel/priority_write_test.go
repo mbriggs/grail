@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 )
@@ -13,9 +14,9 @@ import (
 func priorityUpdate(t *testing.T, q arel.Select[item], d arel.Dialect) (string, []any) {
 	t.Helper()
 	q = q.InOrderOf(arel.Values(group, 10).ThenNull()).GroupBy(id)
-	target, err := q.GroupedWriteScope([]string{"id"}, nil)
+	target, err := sqlcore.GroupedWriteScope(q, []string{"id"}, nil)
 	must(t, err)
-	update, err := target.FilteredUpdate(score.Set(42))
+	update, err := sqlcore.FilteredUpdate(target, score.Set(42))
 	must(t, err)
 	stmt, args, err := update.BuildFor(d)
 	must(t, err)
@@ -26,10 +27,10 @@ func TestPriorityWrite(t *testing.T) {
 	t.Run("joined priority", func(t *testing.T) {
 		db, _, q := fixture(t)
 		// Only the inner query can see the joined alias.
-		joined := q.Join(arel.Cross[item](q.As("other")))
+		joined := q.Join(arel.JoinOn[item](q.As("other")))
 		otherTeam := arel.Ref[item]("other", group)
 		priority := arel.Values(otherTeam, 10)
-		target, err := joined.InOrderOf(priority).GroupBy(id, otherTeam).GroupedWriteScope([]string{"id"}, nil)
+		target, err := sqlcore.GroupedWriteScope(joined.InOrderOf(priority).GroupBy(id, otherTeam), []string{"id"}, nil)
 		must(t, err)
 		ids(t, db, target, 1, 2, 3)
 	})

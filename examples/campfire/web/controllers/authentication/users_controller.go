@@ -36,7 +36,7 @@ func (c *UsersController) verifyEmail(context.Context) (web.Response, error) {
 	target := c.FormPath() + "/" + paths.EmailVerification
 	tokens := c.Query[paths.VerificationToken]
 	if len(tokens) == 0 || (len(tokens) == 1 && tokens[0] == "") {
-		return web.RedirectTo(target, 302), nil
+		return c.Redirect(target, 302), nil
 	}
 	if len(tokens) == 1 {
 		c.VerifiedEmail = c.MailLinks.Address(c.code, tokens[0])

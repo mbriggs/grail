@@ -436,7 +436,7 @@ func (g *generator) validateQueryType(target Target, f SQLField, typ, decl strin
 
 func validateParameter(p SQLField, seen map[string]bool) error {
 	switch p.Name {
-	case "string", "bool", "byte", "int", "int16", "int32", "int64", "uint32", "float32", "float64", "error", "nil", "any", "querySQL", "ctx", "db", "err", "rows", "row", "result", "sql", "sqlite", "pgx", "record", "context", "time", "pgtype", "jsontext", "net", "netip":
+	case "string", "bool", "byte", "int", "int16", "int32", "int64", "uint32", "float32", "float64", "error", "nil", "any", "querySQL", "arel", "ctx", "db", "err", "rows", "row", "result", "sql", "sqlite", "pgx", "record", "context", "time", "pgtype", "jsontext", "net", "netip":
 		return fmt.Errorf("reserved parameter name %q", p.Name)
 	}
 	first, _ := utf8.DecodeRuneInString(p.Name)

@@ -14,7 +14,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mbriggs/grail/calendar"
+	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestZonedTime(t *testing.T) {
@@ -54,23 +56,23 @@ func TestRangeArguments(t *testing.T) {
 	t.Parallel()
 	n := int64(9007199254740993)
 	zero := int64(0)
-	for _, r := range []Range[int64]{{}, {Begin: &zero}, {End: &n, ExcludeEnd: true}, {Begin: &zero, End: &n}} {
+	for _, r := range []testcases.Range[int64]{{}, {Begin: &zero}, {End: &n, ExcludeEnd: true}, {Begin: &zero, End: &n}} {
 		data, err := marshalPayload(r)
 		check(t, err)
-		var got Range[int64]
+		var got testcases.Range[int64]
 		check(t, unmarshalPayload(data, &got))
 		if got.ExcludeEnd != r.ExcludeEnd || (got.Begin == nil) != (r.Begin == nil) || (got.End == nil) != (r.End == nil) || got.Begin != nil && *got.Begin != zero || got.End != nil && *got.End != n {
 			t.Fatal(string(data), got)
 		}
 	}
 	for _, raw := range []string{`null`, `{}`, `{"end":5,"exclude_end":false}`, `{"begin":1,"exclude_end":false}`, `{"begin":1,"end":2}`, `{"begin":0,"end":"2","exclude_end":true}`} {
-		var got Range[int]
+		var got testcases.Range[int]
 		if err := unmarshalPayload([]byte(raw), &got); !errors.Is(err, ErrInvalidPayload) {
 			t.Fatal(raw, err)
 		}
 	}
 	null := json.RawMessage("null")
-	if _, err := marshalPayload(Range[json.RawMessage]{Begin: &null}); !errors.Is(err, ErrSerialization) {
+	if _, err := marshalPayload(testcases.Range[json.RawMessage]{Begin: &null}); !errors.Is(err, ErrSerialization) {
 		t.Fatal(err)
 	}
 }
@@ -78,7 +80,7 @@ func TestRangeArguments(t *testing.T) {
 // Use decimal text at the comparison boundary so neither implementation
 // gets a chance to round the fixture through a JSON float.
 type reportValues struct {
-	Days  Range[pgtype.Date]
+	Days  testcases.Range[pgtype.Date]
 	Price string
 }
 
@@ -100,7 +102,7 @@ func TestStoredValueArguments(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	type report struct {
-		Days  Range[pgtype.Date]
+		Days  testcases.Range[pgtype.Date]
 		Price pgtype.Numeric
 	}
 	const q Queue[report] = "reports"
@@ -109,16 +111,16 @@ func TestStoredValueArguments(t *testing.T) {
 		check(t, values[i].Price.Scan(tc.Price))
 		values[i].Days = tc.Days
 	}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, values) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), values) }))
 	for _, want := range cases {
-		worked, err := q.WorkOneTx(ctx, db, func(_ context.Context, _ pgx.Tx, _ int64, r report) error {
+		worked, err := pollOne(ctx, db, q.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, r report) error {
 			raw, err := r.Price.MarshalJSON()
 			check(t, err)
 			if string(raw) != want.Price || !reflect.DeepEqual(r.Days, want.Days) {
 				t.Fatalf("want %+v, got range %+v price %s", want, r.Days, raw)
 			}
 			return nil
-		})
+		}))
 		check(t, err)
 		if !worked {
 			t.Fatal("missing report", want)
@@ -130,16 +132,16 @@ func TestInvalidStoredRangeParks(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
-	const q Queue[Range[calendar.ZonedTime]] = "reports"
+	const q Queue[testcases.Range[calendar.ZonedTime]] = "reports"
 	_, err := db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload) VALUES
  ('reports','{"end":null,"exclude_end":false}'),
  ('reports','{"begin":{"value":"2025-01-01T00:00:00Z","time_zone":"Local"},"end":null,"exclude_end":true}')`)
 	check(t, err)
 	for range 2 {
-		worked, err := q.WorkOneTx(ctx, db, func(context.Context, pgx.Tx, int64, Range[calendar.ZonedTime]) error {
+		worked, err := pollOne(ctx, db, q.HandleTx(func(context.Context, pgx.Tx, int64, testcases.Range[calendar.ZonedTime]) error {
 			t.Error("invalid bounds reached the handler")
 			return nil
-		})
+		}))
 		if !worked || !errors.Is(err, ErrInvalidPayload) {
 			t.Fatal(worked, err)
 		}

@@ -22,6 +22,7 @@ import (
 	"example.com/shop/web/controllers"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	adapter "github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/web/webtest"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -43,7 +44,7 @@ func TestPasswordReset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	user, err := domain.Users.Create(ctx, db, domain.Users.EmailAddress.Set(email), domain.Users.PasswordDigest.Set(string(hash)))
+	user, err := domain.Users.Create(ctx, adapter.Wrap(db), domain.Users.EmailAddress.Set(email), domain.Users.PasswordDigest.Set(string(hash)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +117,7 @@ func TestPasswordReset(t *testing.T) {
 		t.Fatal("account disclosure")
 	}
 	change := func(address string) {
-		if n, err := domain.Users.Where(domain.Users.ID.Eq(user.ID)).UpdateAll(ctx, db, domain.Users.EmailAddress.Set(address)); err != nil || n != 1 {
+		if n, err := domain.Users.Where(domain.Users.ID.Eq(user.ID)).UpdateAll(ctx, adapter.Wrap(db), domain.Users.EmailAddress.Set(address)); err != nil || n != 1 {
 			t.Fatal(n, err)
 		}
 	}

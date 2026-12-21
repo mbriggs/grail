@@ -33,9 +33,9 @@ type deferredQueue[T any] struct {
 	root       func(func(T) error) error
 	nested     func(T, func(T) error) error
 	scope      func(T) record.TransactionCallbacks
-	bulk       func(context.Context, T, []Entry[int]) error
+	bulk       func(context.Context, T, []job.Entry[int]) error
 	priorities func(T) string
-	send       func(Entry[int], func(int32) error) error
+	send       func(job.Entry[int], func(int32) error) error
 	schedule   func() string
 }
 
@@ -55,20 +55,22 @@ func checkDeferred(t *testing.T, want string) {
 				return err
 			},
 			scope: func(tx *sqlite.Tx) record.TransactionCallbacks { return sqlite.Callbacks(tx) },
-			bulk:  Queue[int]("labels").EnqueueBatch,
+			bulk: func(ctx context.Context, tx *sqlite.Tx, entries []job.Entry[int]) error {
+				return Queue[int]("labels").EnqueueBatch(ctx, tx, entries)
+			},
 			priorities: func(tx *sqlite.Tx) string {
 				var rows string
 				mustOK(t, tx.QueryRowContext(ctx, "SELECT coalesce(group_concat(priority ORDER BY id),'') FROM grail_jobs_pending").Scan(&rows))
 				return rows
 			},
-			send: func(e Entry[int], hook func(int32) error) error {
-				p := Producer[int]{Queue: "reprints", AroundEnqueue: func(ctx context.Context, _ *sqlite.Tx, v *Entry[int], next job.Next) error {
+			send: func(e job.Entry[int], hook func(int32) error) error {
+				p := Producer[int]{Queue: "reprints", AroundEnqueue: func(ctx context.Context, _ *sqlite.Tx, v *job.Entry[int], next job.Next) error {
 					if err := hook(v.Options.Priority); err != nil {
 						return err
 					}
 					return next(ctx)
 				}}
-				return p.SubmitWith(ctx, db, e.Value, e.Options)
+				return p.SubmitWith(ctx, sqlite.Wrap(db), e.Value, e.Options)
 			},
 			schedule: func() string {
 				var queue string
@@ -96,10 +98,10 @@ func (q deferredQueue[T]) check(t *testing.T, ctx context.Context, want string) 
 		}
 		return nil
 	}
-	submit := func(tx T, e Entry[int]) error {
+	submit := func(tx T, e job.Entry[int]) error {
 		return q.scope(tx).AfterCommit(func() { published = q.send(e, hook) })
 	}
-	entry := func(n int32) Entry[int] { return Entry[int]{Value: int(n), Options: Options{Priority: n}} }
+	entry := func(n int32) job.Entry[int] { return job.Entry[int]{Value: int(n), Options: job.Options{Priority: n}} }
 	err := q.root(func(tx T) error {
 		mustOK(t, q.nested(tx, func(child T) error { return submit(child, entry(7)) }))
 		return abort
@@ -116,15 +118,15 @@ func (q deferredQueue[T]) check(t *testing.T, ctx context.Context, want string) 
 		if !errtree.Exact(err, abort) {
 			t.Fatal(err)
 		}
-		mustOK(t, q.bulk(ctx, tx, []Entry[int]{entry(1), entry(2)}))
+		mustOK(t, q.bulk(ctx, tx, []job.Entry[int]{entry(1), entry(2)}))
 		mustOK(t, q.scope(tx).AfterCommit(func() {
-			mustOK(t, q.root(func(target T) error { return q.bulk(ctx, target, []Entry[int]{entry(3), entry(4)}) }))
+			mustOK(t, q.root(func(target T) error { return q.bulk(ctx, target, []job.Entry[int]{entry(3), entry(4)}) }))
 		}))
 		mustOK(t, q.nested(tx, func(child T) error {
 			e := entry(5)
 			e.Options.At = time.Unix(2200000000, 0)
 			err := submit(child, e)
-			e.Options = Options{}
+			e.Options = job.Options{}
 			return err
 		}))
 		fmt.Fprintf(&trace, "inside [%s]\n", q.priorities(tx))
@@ -134,7 +136,7 @@ func (q deferredQueue[T]) check(t *testing.T, ctx context.Context, want string) 
 	rows("commit")
 	fmt.Fprintln(&trace, q.schedule())
 	mustOK(t, q.root(func(tx T) error {
-		mustOK(t, q.bulk(ctx, tx, []Entry[int]{entry(6)}))
+		mustOK(t, q.bulk(ctx, tx, []job.Entry[int]{entry(6)}))
 		return submit(tx, entry(9))
 	}))
 	if !errtree.Exact(published, offline) {

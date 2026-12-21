@@ -9,6 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	sqlite3 "github.com/ncruces/go-sqlite3"
 	_ "github.com/ncruces/go-sqlite3/driver"
@@ -85,7 +87,10 @@ func checkDriver(t *testing.T, driver string) {
 		t.Fatal(err)
 	}
 	type entry struct{ ID int64 }
-	entries := sqlite.From("", "entries", []string{"id"}, func(e *entry) []any { return []any{&e.ID} })
+	entries := record.NewTable(record.Definition[entry]{
+		Dialect: arel.SQLite, Name: "entries", Columns: []string{"id"},
+		Dest: func(e *entry) []any { return []any{&e.ID} },
+	}).Collection
 	rollback := errors.New("discard inner insert")
 	err = sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
 		if _, err := tx.ExecContext(ctx, "INSERT INTO entries VALUES (1)"); err != nil {
@@ -101,7 +106,7 @@ func checkDriver(t *testing.T, driver string) {
 			return errors.New("savepoint did not propagate rollback")
 		}
 		// A second reader should see the last committed snapshot.
-		rows, err := entries.All(ctx, db)
+		rows, err := entries.All(ctx, sqlite.Wrap(db))
 		if err != nil {
 			return err
 		}
@@ -113,7 +118,7 @@ func checkDriver(t *testing.T, driver string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := entries.All(ctx, db)
+	rows, err := entries.All(ctx, sqlite.Wrap(db))
 	if err != nil || len(rows) != 1 || rows[0].ID != 1 {
 		t.Fatal(rows, err)
 	}
@@ -212,8 +217,11 @@ func writeThroughQuery(ctx context.Context, db sqlite.DB) error {
 }
 
 func count(ctx context.Context, db sqlite.DB, want int64) error {
-	entries := sqlite.From("", "entries", []string{"id"}, func(id *int64) []any { return []any{id} })
-	rows, err := entries.All(ctx, db)
+	entries := record.NewTable(record.Definition[int64]{
+		Dialect: arel.SQLite, Name: "entries", Columns: []string{"id"},
+		Dest: func(id *int64) []any { return []any{id} },
+	}).Collection
+	rows, err := entries.All(ctx, sqlite.Wrap(db))
 	if err != nil {
 		return err
 	}

@@ -11,10 +11,10 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
-func assignedTickets(t *testing.T) (record.DB, []int64) {
+func assignedTickets(t *testing.T) (pg.DB, []int64) {
 	t.Helper()
 	ctx, db := t.Context(), database(t)
 	if _, err := db.Exec(ctx, ticketSchema); err != nil {

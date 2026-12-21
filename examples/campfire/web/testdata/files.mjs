@@ -32,6 +32,9 @@ try {
   assert.equal(await picked.locator("img").count(),2)
   const kept = await localImage("picture.png").elementHandle()
   const removed = await localImage("skip.png").getAttribute("src")
+  // Lazy loading can start after the file picker returns. Firefox rejects
+  // decode() if the image request hasn't started yet.
+  await page.waitForFunction(image => image.naturalWidth > 0, kept)
   const source = await kept.evaluate(async image => {
     await image.decode()
     return image.src

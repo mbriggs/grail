@@ -13,6 +13,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/wirejson"
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 const jobsUsage = `grail jobs:queues|jobs:recurring|jobs:sweep-batches
@@ -26,13 +28,13 @@ grail jobs:retry|jobs:discard QUEUE failure-ID [failure-ID ...]`
 
 // Require the printed prefix so a job ID pasted from a log cannot be
 // interpreted as an unrelated failed execution ID.
-func failureID(s string) (job.FailureID, error) {
+func failureID(s string) (jobadmin.FailureID, error) {
 	raw, ok := strings.CutPrefix(s, "failure-")
 	n, err := strconv.ParseInt(raw, 10, 64)
 	if !ok || err != nil || n <= 0 || strconv.FormatInt(n, 10) != raw {
 		return 0, fmt.Errorf("invalid failure ID %q (expected failure-N)", s)
 	}
-	return job.FailureID(n), nil
+	return jobadmin.FailureID(n), nil
 }
 
 func jobs(ctx context.Context, raw string, args []string, out io.Writer) (result error) {
@@ -64,8 +66,8 @@ func jobs(ctx context.Context, raw string, args []string, out io.Writer) (result
 
 type jobOptions struct {
 	queue  string
-	ids    []job.FailureID
-	after  job.FailureID
+	ids    []jobadmin.FailureID
+	after  jobadmin.FailureID
 	before job.BatchID
 	size   int
 }
@@ -165,21 +167,21 @@ func (o jobOptions) globalResult(ctx context.Context, db *pgx.Conn, op string) (
 	before, size := o.before, o.size
 	switch op {
 	case "jobs:processes":
-		return job.Processes(ctx, db)
+		return jobadmin.Processes(ctx, pg.Wrap(db))
 	case "jobs:prune-processes":
-		return job.PruneProcesses(ctx, db, 50)
+		return jobadmin.PruneProcesses(ctx, db, 50)
 	case "jobs:batches":
-		return job.Batches(ctx, db, before, 100)
+		return jobadmin.Batches(ctx, pg.Wrap(db), before, 100)
 	case "jobs:dispatch-all":
-		return (job.Dispatcher{BatchSize: size}).DispatchNext(ctx, db)
+		return (job.Dispatcher{BatchSize: size}).DispatchNext(ctx, pg.Wrap(db))
 	case "jobs:release-blocked":
-		return job.SweepBlocked(ctx, db, size)
+		return (job.Dispatcher{BatchSize: size}).SweepBlocked(ctx, pg.Wrap(db))
 	case "jobs:sweep-batches":
-		return job.SweepBatches(ctx, db, size)
+		return (job.Dispatcher{BatchSize: size}).SweepBatches(ctx, pg.Wrap(db))
 	case "jobs:recurring":
-		return job.RecurringTasks(ctx, db)
+		return jobadmin.RecurringTasks(ctx, pg.Wrap(db))
 	case "jobs:queues":
-		return job.Queues(ctx, db)
+		return jobadmin.Queues(ctx, pg.Wrap(db))
 	default:
 		return nil, errors.New(jobsUsage)
 	}
@@ -187,23 +189,23 @@ func (o jobOptions) globalResult(ctx context.Context, db *pgx.Conn, op string) (
 
 func (o jobOptions) forQueue(ctx context.Context, db *pgx.Conn, enc *jsontext.Encoder, op string) error {
 	size, after, ids := o.size, o.after, o.ids
-	q := job.Admin(o.queue)
+	q := job.Queue[any](o.queue)
 	switch op {
 	case "jobs:dispatch":
-		n, err := q.DispatchNext(ctx, db, size)
+		n, err := q.DispatchNext(ctx, pg.Wrap(db), size)
 		if err != nil {
 			return err
 		}
 		return json.MarshalEncode(enc, n)
 	case "jobs:clear-ready":
-		n, err := q.ClearReadyInBatches(ctx, db, size)
+		n, err := q.ClearReadyInBatches(ctx, pg.Wrap(db), size)
 		return clearedCount(enc, n, err)
 	case "jobs:pause":
 		return q.Pause(ctx, db)
 	case "jobs:resume":
 		return q.Resume(ctx, db)
 	case "jobs:status":
-		stats, err := q.Stats(ctx, db)
+		stats, err := q.Stats(ctx, pg.Wrap(db))
 		if err != nil {
 			return err
 		}
@@ -224,10 +226,10 @@ func (o jobOptions) forQueue(ctx context.Context, db *pgx.Conn, enc *jsontext.En
 	return errors.New(jobsUsage)
 }
 
-func encodeStats(enc *jsontext.Encoder, stats job.Stats) error {
+func encodeStats(enc *jsontext.Encoder, stats jobadmin.Stats) error {
 	return json.MarshalEncode(enc, struct {
 		HumanLatency string
-		job.Stats
+		jobadmin.Stats
 	}{stats.HumanLatency(), stats})
 }
 
@@ -238,14 +240,14 @@ func clearedCount(enc *jsontext.Encoder, n int64, err error) error {
 	return json.MarshalEncode(enc, n)
 }
 
-func listPostgresFailures(ctx context.Context, db *pgx.Conn, q job.Admin, after job.FailureID, enc *jsontext.Encoder) error {
-	page, err := q.Failures(ctx, db, after, 100)
+func listPostgresFailures(ctx context.Context, db *pgx.Conn, q job.Queue[any], after jobadmin.FailureID, enc *jsontext.Encoder) error {
+	page, err := q.Failures(ctx, pg.Wrap(db), after, 100)
 	if err != nil {
 		return err
 	}
 	for _, f := range page {
 		row := struct {
-			job.Failure
+			jobadmin.Failure
 			ID string
 		}{Failure: f, ID: fmt.Sprintf("failure-%d", f.ID)}
 		if err := json.MarshalEncode(enc, row); err != nil {

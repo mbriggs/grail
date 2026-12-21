@@ -14,10 +14,10 @@ package domain
 import (
 	"context"
 
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
-func ProductReview(ctx context.Context, db sqlite.DB, product, review int64) (Review, error) {
+func ProductReview(ctx context.Context, db record.DB, product, review int64) (Review, error) {
 	r := Reviews
 	row, err := r.Where(r.ProductID.Eq(product), r.ID.Eq(review)).First(ctx, db)
 	if err != nil {
@@ -61,7 +61,7 @@ func (c *ReviewsController) Show(ctx context.Context, product int64) (web.Respon
 	if format == "" {
 		return web.RenderText("Choose JSON or plain text.", 406), nil
 	}
-	review, err := domain.ProductReview(ctx, c.DB, product, id)
+	review, err := domain.ProductReview(ctx, c.Records(), product, id)
 	if err != nil {
 		return nil, err
 	}
@@ -104,22 +104,24 @@ import (
 
 	"example.com/shop/domain"
 	"example.com/shop/web"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestReadReview(t *testing.T) {
 	ctx := t.Context()
 	db := requestDB(t)
-	mug, err := domain.Products.Create(ctx, db, domain.Products.Name.Set("Mug"), domain.Products.InventoryCount.Set(2))
+	records := sqlite.Wrap(db)
+	mug, err := domain.Products.Create(ctx, records, domain.Products.Name.Set("Mug"), domain.Products.InventoryCount.Set(2))
 	if err != nil {
 		t.Fatal(err)
 	}
-	plate, err := domain.Products.Create(ctx, db, domain.Products.Name.Set("Plate"), domain.Products.InventoryCount.Set(1))
+	plate, err := domain.Products.Create(ctx, records, domain.Products.Name.Set("Plate"), domain.Products.InventoryCount.Set(1))
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := domain.Reviews
-	row, err := r.Create(ctx, db, r.ProductID.Set(mug.ID), r.Body.Set("Great handle"))
+	row, err := r.Create(ctx, records, r.ProductID.Set(mug.ID), r.Body.Set("Great handle"))
 	if err != nil {
 		t.Fatal(err)
 	}

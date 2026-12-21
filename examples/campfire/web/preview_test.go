@@ -8,11 +8,13 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/opengraph"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestBrowserLinkPreview(t *testing.T) {
 	testcases.Reference(t, "GRAIL_PLAYWRIGHT")
 	db, token, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	matches, err := (chat.UserSearch{RoomID: 2, Query: "Kevin"}).Suggestions(t.Context(), db, 1)
 	if err != nil || len(matches.Users) != 1 {
 		t.Fatal("mention", err)
@@ -20,7 +22,7 @@ func TestBrowserLinkPreview(t *testing.T) {
 	const link = "https://archive.example/post"
 	const standalone = `<p><a href="` + link + `">` + link + `</a></p>`
 	for _, title := range []string{"Standalone preview", "Mixed preview"} {
-		preview, previewErr := chat.PreviewLink(t.Context(), db, "chat.example", opengraph.Preview{Title: title, URL: link, Description: "Example description"})
+		preview, previewErr := chat.PreviewLink(t.Context(), records, "chat.example", opengraph.Preview{Title: title, URL: link, Description: "Example description"})
 		if previewErr != nil {
 			t.Fatal(previewErr)
 		}
@@ -34,7 +36,7 @@ func TestBrowserLinkPreview(t *testing.T) {
 			t.Fatal(execErr)
 		}
 	}
-	card, err := chat.PreviewLink(t.Context(), db, "chat.example", opengraph.Preview{
+	card, err := chat.PreviewLink(t.Context(), records, "chat.example", opengraph.Preview{
 		Title: "A normal looking link", Description: "No <b>markup</b>", URL: "https://news.example/article",
 		Image: `https://img.example/photo.png?from=" style="outline:9px solid red`,
 	})

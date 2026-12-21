@@ -12,11 +12,13 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/web"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestAvatarVariants(t *testing.T) {
 	db, token, _ := twoReaders(t)
+	records := sqlite.Wrap(db)
 	app, err := web.Routes(db)
 	if err != nil {
 		t.Fatal(err)
@@ -42,7 +44,7 @@ func TestAvatarVariants(t *testing.T) {
 	for _, invalid := range [][]byte{bitmap(t), oversized} {
 		upload(invalid)
 		expectInitials(t, client, photo)
-		if n, countErr := accounts.Avatars.Count(t.Context(), db); countErr != nil || n != 0 {
+		if n, countErr := accounts.Avatars.Count(t.Context(), records); countErr != nil || n != 0 {
 			t.Fatal(n, countErr)
 		}
 	}
@@ -72,7 +74,7 @@ func TestAvatarVariants(t *testing.T) {
 	edit := fields()
 	edit.Set("user[name]", "Ada Lovelace")
 	client.Post(path, edit, 302)
-	user, err := accounts.Users.Find(t.Context(), db, 1)
+	user, err := accounts.Users.Find(t.Context(), records, 1)
 	if err != nil || user.Name != "Ada Lovelace" {
 		t.Fatal(user.Name, err)
 	}

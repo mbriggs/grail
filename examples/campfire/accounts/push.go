@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/publichttp"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/webpush"
 )
@@ -42,20 +43,20 @@ func (s PushSubscription) Register(ctx context.Context, db *sql.DB, token string
 	})
 }
 
-func Devices(user int64) sqlite.Collection[PushSubscription] {
+func Devices(user int64) record.Collection[PushSubscription] {
 	return PushSubscriptions.Where(PushSubscriptions.UserID.Eq(user))
 }
 
-func Device(user, id int64) sqlite.Collection[PushSubscription] {
+func Device(user, id int64) record.Collection[PushSubscription] {
 	return Devices(user).Where(PushSubscriptions.ID.Eq(id))
 }
 
 // Expire ignores stale provider replies after a device re-registers.
 func (s PushSubscription) Expire(ctx context.Context, db *sql.DB) error {
-	_, err := Device(s.UserID, s.ID).Where(PushSubscriptions.UpdatedAt.Eq(s.UpdatedAt)).DeleteAll(ctx, db)
+	_, err := Device(s.UserID, s.ID).Where(PushSubscriptions.UpdatedAt.Eq(s.UpdatedAt)).DeleteAll(ctx, sqlite.Wrap(db))
 	return err
 }
 
-func HasDevices(ctx context.Context, db sqlite.DB) (bool, error) {
+func HasDevices(ctx context.Context, db record.DB) (bool, error) {
 	return PushSubscriptions.Exists(ctx, db)
 }

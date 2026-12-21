@@ -3,7 +3,7 @@ package web
 import (
  "embed"
 
- <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record"<%end%>
+ <%if .SQLite%>"database/sql"<%else%>"github.com/mbriggs/grail/record/pg"<%end%>
  "<%.Module%>/web/controllers"
 )
 

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore"
 )
 
 func TestBoundFields(t *testing.T) {
@@ -43,7 +44,7 @@ func TestBoundFields(t *testing.T) {
 	if sql != wantSQL || !reflect.DeepEqual(args, wantArgs) {
 		t.Fatalf("got %s %v, want %s %v", sql, args, wantSQL, wantArgs)
 	}
-	if id.FieldName(nil) != "author_id" || arel.Name(id) != "author_id" || arel.ColumnOf(id) != userID.Column ||
+	if id.FieldName(nil) != "author_id" || sqlcore.Name(id) != "author_id" || arel.ColumnOf(id) != userID.Column ||
 		id.SetPtr(nil).Value() != nil || id.SetPtr(&values[0]).Value() != int64(6) || title.Null().Name() != "title" {
 		t.Fatal("field lost name or assignment")
 	}
@@ -74,7 +75,7 @@ func TestBoundSQLiteFields(t *testing.T) {
 		t.Fatal(refArgs, refErr)
 	}
 	later := at.AddDate(0, 0, 2)
-	full := arel.SQLiteDateColumn[*post]("day")
+	full := sqlcore.SQLiteDateColumn[*post]("day")
 	// Compare the bound field and the expression builder in both dialects.
 	type comparisons interface {
 		Eq(time.Time) arel.Predicate[*post]

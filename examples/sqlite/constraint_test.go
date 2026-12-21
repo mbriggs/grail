@@ -207,7 +207,7 @@ func TestSQLiteContendedConstraint(t *testing.T) {
 			case <-ctx.Done():
 				return
 			}
-			_, err := c.Create(ctx, conn, c.Name.Set("Coffee"))
+			_, err := c.Create(ctx, sqlite.Wrap(conn), c.Name.Set("Coffee"))
 			results <- err
 		}(conn)
 	}

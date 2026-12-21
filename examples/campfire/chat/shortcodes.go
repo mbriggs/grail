@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/richtext"
 )
 
@@ -15,7 +15,7 @@ var shortcode = regexp.MustCompile(`:[a-z0-9_+-]+:`)
 
 // Literal shortcodes follow the current name. Signed emoji follow the original ID.
 // Batch names from the rendered page, including HTML entities decoded on input.
-func expandShortcodes(ctx context.Context, db sqlite.DB, bodies []*Body) error {
+func expandShortcodes(ctx context.Context, db record.DB, bodies []*Body) error {
 	images, err := shortcodeImages(ctx, db, bodies)
 	if err != nil {
 		return err
@@ -48,7 +48,7 @@ func onlyEmoji(text string, images map[string]template.HTML) bool {
 	return allEmoji.MatchString(text)
 }
 
-func shortcodeImages(ctx context.Context, db sqlite.DB, bodies []*Body) (map[string]template.HTML, error) {
+func shortcodeImages(ctx context.Context, db record.DB, bodies []*Body) (map[string]template.HTML, error) {
 	seen := map[string]bool{}
 	var names []string
 	for _, body := range bodies {

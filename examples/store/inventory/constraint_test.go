@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/model"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -24,8 +24,8 @@ func TestConstraintBeforeRollback(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-			_, createErr := Products.Create(ctx, tx, Products.Name.Set("Tea"), Products.InventoryCount.Set(-1))
+		err = pg.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+			_, createErr := Products.Create(ctx, pg.Wrap(tx), Products.Name.Set("Tea"), Products.InventoryCount.Set(-1))
 			if drop {
 				if closeErr := tx.Conn().Close(ctx); closeErr != nil {
 					t.Fatal(closeErr)
@@ -34,18 +34,18 @@ func TestConstraintBeforeRollback(t *testing.T) {
 			return createErr
 		})
 		conn.Release()
-		failure, failed := errors.AsType[*record.RollbackError](err)
+		failure, failed := errors.AsType[*pg.RollbackError](err)
 		if failed != drop {
 			t.Fatal(err)
 		}
 		if failed {
-			if record.Constraint(err, record.CheckViolation, "products_inventory_count_check") || report.Single(err) {
+			if pg.Constraint(err, pg.CheckViolation, "products_inventory_count_check") || report.Single(err) {
 				t.Fatal(err)
 			}
 			err = failure.OpErr
 		}
 		_, input := errors.AsType[model.Errors[Product]](err)
-		if input || !record.Constraint(err, record.CheckViolation, "products_inventory_count_check") {
+		if input || !pg.Constraint(err, pg.CheckViolation, "products_inventory_count_check") {
 			t.Fatal(err)
 		}
 		if !report.Single(err) {
@@ -87,18 +87,18 @@ func TestConstraintRewrite(t *testing.T) {
 		var err error
 		if count < 0 {
 			// Bypass input validation to obtain a real direct violation.
-			_, err = Products.Create(ctx, conn, Products.Name.Set(name), Products.InventoryCount.Set(count))
+			_, err = Products.Create(ctx, pg.Wrap(conn), Products.Name.Set(name), Products.InventoryCount.Set(count))
 		} else {
-			_, err = (ProductInput{Name: name, InventoryCount: count}).Save(ctx, conn, 0)
+			_, err = (ProductInput{Name: name, InventoryCount: count}).Save(ctx, pg.Wrap(conn), 0)
 			if _, invalid := errors.AsType[model.Errors[Product]](err); invalid {
 				t.Fatal("valid input blamed for trigger failure", err)
 			}
 		}
-		pg, ok := errors.AsType[*pgconn.PgError](err)
-		if !ok || pg.Code != record.CheckViolation || pg.ConstraintName != "products_inventory_count_check" || (pg.Where != "") != (name == "Nested") {
+		violation, ok := errors.AsType[*pgconn.PgError](err)
+		if !ok || violation.Code != pg.CheckViolation || violation.ConstraintName != "products_inventory_count_check" || (violation.Where != "") != (name == "Nested") {
 			t.Fatal(name, err)
 		}
-		return diagnostic{pg.Code, pg.SchemaName, pg.TableName, pg.ColumnName, pg.ConstraintName}
+		return diagnostic{violation.Code, violation.SchemaName, violation.TableName, violation.ColumnName, violation.ConstraintName}
 	}
 	direct := insert("Direct", -1)
 	rewritten := insert("Rewrite", 1)
@@ -106,7 +106,7 @@ func TestConstraintRewrite(t *testing.T) {
 	if direct != rewritten || direct != nested {
 		t.Fatal(direct, rewritten, nested)
 	}
-	if n, err := Products.Count(ctx, conn); err != nil || n != 0 {
+	if n, err := Products.Count(ctx, pg.Wrap(conn)); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
 }
@@ -117,27 +117,27 @@ func TestSubscriptionAttribution(t *testing.T) {
 	db := testdb.Postgres(t, os.DirFS("../db/migrate"))
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
-	product, err := Products.Create(ctx, db, Products.Name.Set("Tea"))
+	product, err := Products.Create(ctx, pg.Wrap(db), Products.Name.Set("Tea"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	const email = "buyer@example.org"
-	insert := func(db record.DB, id int64, email string) error {
-		_, createErr := Subscribers.Create(ctx, db, Subscribers.ProductID.Set(id), Subscribers.Email.Set(email))
+	insert := func(db pg.DB, id int64, email string) error {
+		_, createErr := Subscribers.Create(ctx, pg.Wrap(db), Subscribers.ProductID.Set(id), Subscribers.Email.Set(email))
 		return createErr
 	}
 	failure := func(err error, code string) diagnostic {
 		t.Helper()
-		pg, ok := errors.AsType[*pgconn.PgError](err)
+		violation, ok := errors.AsType[*pgconn.PgError](err)
 		_, invalid := errors.AsType[model.Errors[Subscriber]](err)
-		if !ok || invalid || pg.Code != code || pg.TableName != "subscribers" || pg.Where != "" {
+		if !ok || invalid || violation.Code != code || violation.TableName != "subscribers" || violation.Where != "" {
 			t.Fatal("expected native subscriber failure without statement context", code, err)
 		}
-		return diagnostic{pg.Code, pg.SchemaName, pg.TableName, pg.ColumnName, pg.ConstraintName}
+		return diagnostic{violation.Code, violation.SchemaName, violation.TableName, violation.ColumnName, violation.ConstraintName}
 	}
 	// A genuine foreign key failure, and a genuine uniqueness race.
 	missing := product.ID + 1
-	foreign := failure(insert(db, missing, "parent@example.org"), record.ForeignKeyViolation)
+	foreign := failure(insert(db, missing, "parent@example.org"), pg.ForeignKeyViolation)
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -157,9 +157,9 @@ func TestSubscriptionAttribution(t *testing.T) {
 	if commitErr := tx.Commit(ctx); commitErr != nil {
 		t.Fatal(commitErr)
 	}
-	duplicate := failure(<-done, record.UniqueViolation)
+	duplicate := failure(<-done, pg.UniqueViolation)
 	// Both proposed rows are now valid. Only the server changes them.
-	second, err := Products.Create(ctx, db, Products.Name.Set("Coffee"))
+	second, err := Products.Create(ctx, pg.Wrap(db), Products.Name.Set("Coffee"))
 	if err != nil || second.ID != missing {
 		t.Fatal(second.ID, err)
 	}
@@ -176,10 +176,10 @@ func TestSubscriptionAttribution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := failure(insert(db, missing, "parent@example.org"), record.ForeignKeyViolation); got != foreign {
+	if got := failure(insert(db, missing, "parent@example.org"), pg.ForeignKeyViolation); got != foreign {
 		t.Fatal(got, foreign)
 	}
-	if got := failure(insert(db, product.ID, email), record.UniqueViolation); got != duplicate {
+	if got := failure(insert(db, product.ID, email), pg.UniqueViolation); got != duplicate {
 		t.Fatal(got, duplicate)
 	}
 	_, err = db.Exec(ctx, `DROP TRIGGER rewrite_subscription ON subscribers;
@@ -187,10 +187,10 @@ func TestSubscriptionAttribution(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := failure(insert(db, second.ID, "TAKEN@example.org"), record.UniqueViolation); got.rule != "normalized_email" {
+	if got := failure(insert(db, second.ID, "TAKEN@example.org"), pg.UniqueViolation); got.rule != "normalized_email" {
 		t.Fatal(got)
 	}
-	if n, err := Subscribers.Count(ctx, db); err != nil || n != 1 {
+	if n, err := Subscribers.Count(ctx, pg.Wrap(db)); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 }
@@ -199,18 +199,19 @@ func TestSubscriptionAttribution(t *testing.T) {
 // The previous binary sees the same check diagnostic on the same Save.
 func TestReusedStockRule(t *testing.T) {
 	ctx, db := t.Context(), testdb.Postgres(t, os.DirFS("../db/migrate"))
+	records := pg.Open(db)
 	reject := func(sql string) diagnostic {
 		t.Helper()
 		if _, err := db.Exec(ctx, sql); err != nil {
 			t.Fatal(err)
 		}
-		row, err := (ProductInput{Name: "Tea", InventoryCount: 1}).Save(ctx, db, 0)
-		pg, ok := errors.AsType[*pgconn.PgError](err)
+		row, err := (ProductInput{Name: "Tea", InventoryCount: 1}).Save(ctx, records, 0)
+		violation, ok := errors.AsType[*pgconn.PgError](err)
 		_, input := errors.AsType[model.Errors[Product]](err)
-		if row.ID != 0 || !ok || input || pg.Code != record.CheckViolation || pg.Where != "" {
+		if row.ID != 0 || !ok || input || violation.Code != pg.CheckViolation || violation.Where != "" {
 			t.Fatal(err)
 		}
-		return diagnostic{pg.Code, pg.SchemaName, pg.TableName, pg.ColumnName, pg.ConstraintName}
+		return diagnostic{violation.Code, violation.SchemaName, violation.TableName, violation.ColumnName, violation.ConstraintName}
 	}
 	const replace = `ALTER TABLE products DROP CONSTRAINT products_inventory_count_check,
  ADD CONSTRAINT products_inventory_count_check CHECK `
@@ -219,7 +220,7 @@ func TestReusedStockRule(t *testing.T) {
 	if single != pair {
 		t.Fatal(single, pair)
 	}
-	_, err := Products.Create(ctx, db, Products.InventoryCount.Set(2))
+	_, err := Products.Create(ctx, records, Products.InventoryCount.Set(2))
 	direct, ok := errors.AsType[*pgconn.PgError](err)
 	if !ok || direct.Code != "23502" || direct.ColumnName != "name" || direct.Where != "" {
 		t.Fatal(err)
@@ -230,7 +231,7 @@ func TestReusedStockRule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = (ProductInput{Name: "Tea", InventoryCount: 2}).Save(ctx, db, 0)
+	_, err = (ProductInput{Name: "Tea", InventoryCount: 2}).Save(ctx, records, 0)
 	rewritten, ok := errors.AsType[*pgconn.PgError](err)
 	_, invalid := errors.AsType[model.Errors[Product]](err)
 	if invalid || !ok || rewritten.Code != direct.Code || rewritten.ColumnName != direct.ColumnName || rewritten.ConstraintName != direct.ConstraintName || rewritten.TableName != direct.TableName || rewritten.SchemaName != direct.SchemaName || rewritten.Where != "" {

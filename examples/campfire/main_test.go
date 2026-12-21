@@ -172,7 +172,7 @@ func readFrame(t *testing.T, ctx context.Context, socket *websocket.Conn) frame 
 
 func subscribeForShutdown(t *testing.T, ctx context.Context, path, origin string) *websocket.Conn {
 	t.Helper()
-	db, err := sqlite.Open(ctx, path)
+	db, err := sqlite.OpenPool(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}

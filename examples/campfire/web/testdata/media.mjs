@@ -1,7 +1,7 @@
 import {cableConnection} from "./connection.mjs"
 import assert from "node:assert/strict"
 import {execFileSync} from "node:child_process"
-import {mediaEngine as engine, launchMedia} from "../../testdata/browser.mjs"
+import {mediaEngine as engine, launchMedia, mutePlayback} from "../../testdata/browser.mjs"
 
 const [url, token, worker] = process.argv.slice(2)
 const browser = await launchMedia()
@@ -9,6 +9,7 @@ try {
   const context = await browser.newContext()
   await context.addCookies([{url, name:"session_token", value:token}])
   const page = await context.newPage()
+  await mutePlayback(page)
   page.setDefaultTimeout(8000)
   const errors = []
   page.on("pageerror", error => errors.push(error))
@@ -133,6 +134,7 @@ async function checkMP3(page) {
   const {audio,play,paused} = await checkAudio(page, "tone.mp3", tone)
   await play.click()
   await page.waitForFunction(node => node.currentTime > 1, paused)
+  assert.ok(await paused.evaluate(node => node.muted))
   await audio.getByRole("button",{name:"Pause tone.mp3"}).click()
   await play.waitFor()
   const slider = audio.getByRole("slider",{name:"Position in tone.mp3"})

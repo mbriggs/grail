@@ -15,7 +15,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/mbriggs/grail/internal/formkey"
 	"github.com/mbriggs/grail/internal/formvalue"
 	"github.com/mbriggs/grail/internal/naming"
 	"github.com/mbriggs/grail/model"
@@ -206,8 +205,8 @@ func (s Selection[T]) ApplyMultipart(old T, form *multipart.Form) (T, error) {
 	for i, field := range s.fields {
 		names[i] = field.name
 	}
-	bad := formkey.Alternates(s.root, form.Value, nil, names...)
-	bad = formkey.Alternates(s.root, form.File, bad, names...)
+	bad := formvalue.Alternates(s.root, form.Value, nil, names...)
+	bad = formvalue.Alternates(s.root, form.File, bad, names...)
 	return s.cast(old, func(f field[T]) value {
 		v := value{form: form.Value[f.key], files: form.File[f.key], malformed: bad[f.name]}
 		if !s.validCheckbox(f.column, v.form) {

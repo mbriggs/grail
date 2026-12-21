@@ -14,7 +14,7 @@ or newer and the PostgreSQL server tools on PATH.
 | --- | --- | --- |
 | [Socket](../actioncable/testdata/formal/Socket.tla) | Confirmation and close order, producer handoff, shutdown | Close before joining, release a producer too early |
 | [Switch](../actioncable/testdata/formal/Switch.tla) | Two stream generations, authorization and successful handoff | Omit the generation check, filter errors, ignore a denied change |
-| [Lease](../internal/sqlitejob/testdata/formal/Lease.tla) | SQLite ownership during retry, expiry, drain and reclaim | Use attempts, the token alone or the deadline alone |
+| [Lease](../job/sqlite/testdata/formal/Lease.tla) | SQLite ownership during retry, expiry, drain and reclaim | Use attempts, the token alone or the deadline alone |
 | [Admission](../job/testdata/formal/Admission.tla) | Three jobs, one key, two limits, two claims per job and one batch | Fill a low slot after a limit cut, accept an old claim, count a retried failure twice |
 | [Replay](../job/testdata/formal/Replay.tla) | Admission transitions that implement 18 schedules on PostgreSQL and SQLite | Refill a slot too early and disagree with measured counts |
 | [Refresh](../cache/testdata/formal/Refresh.tla) | Two refreshers, expiry, direct replacement and pruning of a single key | Steal a live lease, let a superseded loader publish or release, prune a live refresh |
@@ -288,17 +288,17 @@ underway, transport failures and messages published during registration.
 ## SQLite lease ownership
 
 A retry after a busy writer must check ownership again. The
-[inventory crash test](../examples/sqlite/queue_test.go) already exercises
+[lease competition test](../job/sqlite/lease_test.go) exercises
 completion around expiry. Graceful release adds another case. Worker A
 gets a busy result while renewing attempt one. A releases the interrupted
 job. B claims attempt one. A retries the renewal. Checking the attempt
 number lets A extend B's lease. Checking only the token instead lets A
 renew an expired job before B arrives.
 
-[Lease.tla](../internal/sqlitejob/testdata/formal/Lease.tla) starts just
+[Lease.tla](../job/sqlite/testdata/formal/Lease.tla) starts just
 after A claims a single job. A and B stand for distinct claim tokens,
 even if the same process takes the job twice. Each successful write in
-[queue.go](../internal/sqlitejob/queue.go) takes one SQLite writer turn.
+[lease.go](../job/sqlite/lease.go) takes one SQLite writer turn.
 
 | Action | Implementation or test event |
 | --- | --- |
@@ -318,7 +318,7 @@ Use the [same TLC jar](#rails-calibration) from the repository root.
 
 ```sh
 out=$(mktemp -d)
-cp internal/sqlitejob/testdata/formal/Lease.* "$out/"
+cp job/sqlite/testdata/formal/Lease.* "$out/"
 (
   cd "$out" || exit 1
   for fence in token attempt tokenOnly deadlineOnly; do
@@ -329,7 +329,7 @@ cp internal/sqlitejob/testdata/formal/Lease.* "$out/"
     echo "$fence $code"
   done
 )
-go test -race -count=5 -shuffle=on -run 'TestDelayedWrite|TestStockJobs' ./internal/sqlitejob ./examples/sqlite
+go test -race -count=5 -shuffle=on -run 'TestDelayedWrite|TestCompetingLeaseCompletion|TestStockJobs' ./job/sqlite ./examples/sqlite
 ```
 
 | SQL guard on the job ID | TLC distinct states | Exit | Failing Go histories |
@@ -339,7 +339,7 @@ go test -race -count=5 -shuffle=on -run 'TestDelayedWrite|TestStockJobs' ./inter
 | Token only | 17 | 12 | All three after expiry before reclaim |
 | Live deadline only | 25 | 12 | All three after either kind of reclaim |
 
-[TestDelayedWrite](../internal/sqlitejob/queue_test.go) runs each write on
+[TestDelayedWrite](../job/sqlite/lease_test.go) runs each write on
 a WAL connection while another holds BEGIN IMMEDIATE, verifies SQLITE_BUSY
 and retries after the chosen transition. For the three fault runs, Go
 overlays replaced the token predicate and argument with attempts and
@@ -355,7 +355,7 @@ The model treats completion as one step. [TestStockJobCrash](../examples/sqlite/
 checks that assumption on SQLite WAL. Each process first commits a claim.
 The first exits immediately after claiming. The second exits after the
 typed handler inserts the label. The third exits after the fenced delete,
-before commit, using the underlying claim directly. Only the leased job
+before commit, from a temporary SQLite trigger. Only the leased job
 survives each exit, with one more attempt charged. The parent forces
 expiry between attempts. The fourth process exits from
 the typed handler's first after-commit callback. The parent sees one label for the expected revision
@@ -367,7 +367,7 @@ nothing about power loss, an exit during commit or a physical printer.
 The [Rails interruption model](https://github.com/rafaelfranca/rails-formal/tree/6020ad7f882d822a78a9116cdc14613440e2e0c6/active_record/interrupt)
 separates sending a command from receiving its reply. In Grail that
 distinction matters even when a callback belongs to a released savepoint.
-[Transaction](../record/transaction.go) transfers its callbacks to the
+[Transaction](../record/pg/transaction.go) transfers its callbacks to the
 parent. Only the outer transaction can confirm the final outcome.
 
 A temporary TLC model started with one commit and one rollback callback
@@ -379,7 +379,7 @@ callback counts must stay zero until confirmation, then exactly the
 matching count must be one. TLC explored 12 distinct states. Treating
 every missing reply as a rollback first failed after cancellation.
 
-[TestTransactionReply](../record/commit_reply_test.go) exercises all six
+[TestTransactionReply](../record/pg/commit_reply_test.go) exercises all six
 paths. After RELEASE, the test connection can consume the next nonempty
 read and return an error without delivering those bytes to pgx. A second
 connection checks the stored rows even when the first one closed.
@@ -413,5 +413,5 @@ handler writes before polling again.
 | Deferred unique violation | 1 | 0 | Runs once, commit callback fires |
 
 Both paths end with one handler row and an empty queue. This exercises
-database-only work in WorkOneTx. It gives no guarantee about an external
+database-only work in HandleTx. It gives no guarantee about an external
 service receiving a request once.

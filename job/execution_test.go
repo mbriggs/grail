@@ -12,19 +12,20 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestMissingHandlerDoesNotClaim(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), testdb.Postgres(t, Migrations())
 	for _, q := range []Queue[int]{"external", "transactional"} {
-		check(t, q.Submit(ctx, db, 1))
+		check(t, q.Submit(ctx, pg.Wrap(db), 1))
 		var worked bool
 		var err error
 		if q == "external" {
-			worked, err = q.PerformOne(ctx, db, nil)
+			worked, err = pollOne(ctx, db, q.Handle(nil))
 		} else {
-			worked, err = q.WorkOneTx(ctx, db, nil)
+			worked, err = pollOne(ctx, db, q.HandleTx(nil))
 		}
 		if worked || err == nil {
 			t.Errorf("%s: worked=%v err=%v", q, worked, err)
@@ -49,8 +50,8 @@ func TestLeasedExecution(t *testing.T) {
 	check(t, err)
 	defer worker.Close()
 	q := Queue[string]("leases")
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, "ok") }))
-	worked, err := q.PerformOne(ctx, worker, func(ctx context.Context, id int64, v string) error {
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), "ok") }))
+	worked, err := pollOne(ctx, worker, q.Handle(func(ctx context.Context, id int64, v string) error {
 		if v != "ok" || id == 0 {
 			t.Fatal(v, id)
 		}
@@ -62,7 +63,7 @@ func TestLeasedExecution(t *testing.T) {
 			t.Fatalf("claim already held: %v", takeErr)
 		}
 		return nil
-	})
+	}))
 	check(t, err)
 	if !worked {
 		t.Fatal("no work")
@@ -77,7 +78,7 @@ func TestExpiredClaim(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	q := Queue[string]("crash")
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, "recover") }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), "recover") }))
 	first, err := take(ctx, db, string(q), 0)
 	check(t, err)
 	expire := func() {
@@ -110,15 +111,15 @@ func TestFailures(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	q := Queue[string]("errors")
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, "bad") }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), "bad") }))
 	var id int64
 	for i := 1; i <= maxAttempts; i++ {
-		worked, err := q.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, key int64, v string) error {
+		worked, err := pollOne(ctx, db, q.HandleTx(func(ctx context.Context, tx pgx.Tx, key int64, v string) error {
 			id = key
 			_, err := tx.Exec(ctx, "INSERT INTO grail_jobs.deliveries(job_id,recipient,subject,body) VALUES($1,'x','x','x')", id)
 			check(t, err)
 			panic("boom")
-		})
+		}))
 		if !worked || err == nil || !strings.Contains(err.Error(), "boom") {
 			t.Fatal(worked, err)
 		}
@@ -135,30 +136,30 @@ func TestFailures(t *testing.T) {
 	if _, err := take(ctx, db, string(q), 0); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
-	failures, err := q.Admin().Failures(ctx, db, 0, 1)
+	failures, err := q.Failures(ctx, pg.Wrap(db), 0, 1)
 	check(t, err)
 	if len(failures) != 1 || failures[0].JobID != id {
 		t.Fatal(failures)
 	}
 	for _, want := range []int64{1, 0} {
-		n, retryErr := q.Admin().Retry(ctx, db, failures[0].ID)
+		n, retryErr := q.Retry(ctx, db, failures[0].ID)
 		if retryErr != nil || n != want {
 			t.Fatal(n, retryErr)
 		}
 	}
-	worked, err := q.PerformOne(ctx, db, func(_ context.Context, key int64, v string) error {
+	worked, err := pollOne(ctx, db, q.Handle(func(_ context.Context, key int64, v string) error {
 		if key != id || v != "bad" {
 			t.Fatal(key, v)
 		}
 		return nil
-	})
+	}))
 	check(t, err)
 	if !worked {
 		t.Fatal("retry lost")
 	}
 	_, err = db.Exec(ctx, `INSERT INTO grail_jobs.pending(queue,payload) VALUES('errors','{}')`)
 	check(t, err)
-	worked, err = q.PerformOne(ctx, db, func(context.Context, int64, string) error { t.Fatal("invalid payload dispatched"); return nil })
+	worked, err = pollOne(ctx, db, q.Handle(func(context.Context, int64, string) error { t.Fatal("invalid payload dispatched"); return nil }))
 	if !worked || !errors.Is(err, ErrInvalidPayload) {
 		t.Fatal(worked, err)
 	}

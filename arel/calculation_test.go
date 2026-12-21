@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore"
 	"github.com/mbriggs/grail/record"
 )
 
@@ -39,7 +40,7 @@ func TestInvalidCalculation(t *testing.T) {
 			t.Fatal(sql, err)
 		}
 	}
-	if n, err := record.From[post]("", "posts").Limit(0).Count(t.Context(), nil); err != nil || n != 0 {
+	if n, err := record.RelationOf(record.NewTable(record.Definition[post]{Name: "posts", Columns: []string{"id"}, Dest: func(*post) []any { return []any{new(int64)} }}).Collection).Limit(0).Count(t.Context(), nil); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
 }
@@ -49,7 +50,7 @@ func TestLimitedCount(t *testing.T) {
 	base := arel.From[post]("", "posts").Where(id.Gt(7)).Offset(3)
 	for _, limit := range []int{0, 1, 2, 100} {
 		q := base.Limit(limit)
-		sql, args, err := arel.LimitedCount(q, 2).Build()
+		sql, args, err := sqlcore.LimitedCount(q, 2).Build()
 		if err != nil || sql != `SELECT count(*) FROM (SELECT * FROM "posts" WHERE "posts"."id" > $1 LIMIT $2 OFFSET $3) AS counted` || !reflect.DeepEqual(args, []any{int64(7), min(limit, 2), 3}) {
 			t.Fatal(sql, args, err)
 		}
@@ -58,7 +59,7 @@ func TestLimitedCount(t *testing.T) {
 			t.Fatal("changed original page", args, err)
 		}
 	}
-	for _, p := range []arel.Projection[int64]{arel.LimitedCount(base, -1), arel.LimitedCount(base.Limit(-1), 2), arel.LimitedCount(base.Offset(-1), 2)} {
+	for _, p := range []arel.Projection[int64]{sqlcore.LimitedCount(base, -1), sqlcore.LimitedCount(base.Limit(-1), 2), sqlcore.LimitedCount(base.Offset(-1), 2)} {
 		if _, _, err := p.Build(); err == nil {
 			t.Fatal("negative bound accepted")
 		}
@@ -70,7 +71,7 @@ func TestCardinalityOrder(t *testing.T) {
 	q := base.Where(id.Gt(0)).Order(score.Expr().AddExpr(arel.Bind[item](int32(9))).Asc()).Limit(2).Offset(1)
 	for _, d := range []arel.Dialect{arel.PostgreSQL, arel.SQLite} {
 		for _, build := range []func(arel.Dialect) (string, []any, error){
-			q.BuildCountFor, q.BuildExistsFor, arel.LimitedCount(q, 2).BuildFor,
+			q.BuildCountFor, q.BuildExistsFor, sqlcore.LimitedCount(q, 2).BuildFor,
 			base.Where(arel.Exists[item](q)).BuildFor,
 		} {
 			query, args, err := build(d)
@@ -90,11 +91,7 @@ func TestCardinalityOrder(t *testing.T) {
 func TestGroupCountProjection(t *testing.T) {
 	q := arel.From[item]("", "items").GroupBy(group)
 	for _, d := range []arel.Dialect{arel.PostgreSQL, arel.SQLite} {
-		for _, invalid := range []arel.Select[item]{
-			q.ProjectRecord([]arel.Term[item]{id, nil}),
-			q.ProjectRecord([]arel.Term[item]{id}).Project(nil),
-			q.ProjectRecord([]arel.Term[item]{id}).GroupBy(nil),
-		} {
+		for _, invalid := range []arel.Select[item]{sqlcore.ProjectRecord(q, []arel.Term[item]{id, nil}), sqlcore.ProjectRecord(q, []arel.Term[item]{id}).Project(nil), sqlcore.ProjectRecord(q, []arel.Term[item]{id}).GroupBy(nil)} {
 			if sql, _, err := invalid.BuildCountFor(d); err == nil || sql != "" {
 				t.Fatal("lost invalid operand", sql, err)
 			}

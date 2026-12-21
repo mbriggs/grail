@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -31,7 +32,7 @@ func TestMessageCreation(t *testing.T) {
 	check := func(handle sqlite.DB, n int) {
 		t.Helper()
 		var got [8]int
-		err := sqlite.ScanRow(ctx, handle, `SELECT
+		err := record.ScanRow(ctx, sqlite.Wrap(handle), `SELECT
  (SELECT count(*) FROM messages),
  (SELECT count(*) FROM message_files),
  (SELECT count(*) FROM message_file_parts),
@@ -89,7 +90,7 @@ func TestMessageCreation(t *testing.T) {
 			t.Fatal(string(body), err)
 		}
 		check(db, 0)
-		if _, _, err := ref.Attachment("").File(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+		if _, _, err := ref.Attachment("").File(ctx, sqlite.Wrap(db)); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatal("uncommitted file visible", err)
 		}
 		return abort

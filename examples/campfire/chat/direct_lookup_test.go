@@ -14,6 +14,7 @@ import (
 func TestDirectLookup(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	create := func(kind string, users ...int64) Room {
 		t.Helper()
 		r, err := (RoomChange{Type: kind, Name: "Discussion", Users: users}).Save(ctx, db, 1, 0)
@@ -25,7 +26,7 @@ func TestDirectLookup(t *testing.T) {
 	checkMembers := func(kind, want string) Room {
 		t.Helper()
 		room := create(kind, 1, 2)
-		members, err := Memberships.Where(Memberships.RoomID.Eq(room.ID)).All(ctx, db)
+		members, err := Memberships.Where(Memberships.RoomID.Eq(room.ID)).All(ctx, records)
 		if err != nil || len(members) != 2 {
 			t.Fatal(len(members), err)
 		}
@@ -38,17 +39,17 @@ func TestDirectLookup(t *testing.T) {
 	}
 	checkMembers(Closed, "mentions")
 	room := checkMembers(Direct, "everything")
-	if got, err := RoomFor(ctx, db, 2, room.ID); err != nil || got.ID != room.ID {
+	if got, err := RoomFor(ctx, records, 2, room.ID); err != nil || got.ID != room.ID {
 		t.Fatalf("member lookup for direct room: %d, %v", got.ID, err)
 	}
-	if _, err := SharedRoom(ctx, db, 2, room.ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := SharedRoom(ctx, records, 2, room.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("shared room lookup for direct room: %v", err)
 	}
 	reader, take := testdb.SQLiteQueries(t, db)
 	check := func() {
 		t.Helper()
 		pair := RoomChange{Type: Direct, Users: []int64{2, 1, 1}}
-		got, err := pair.directFor(ctx, reader, 2)
+		got, err := pair.directFor(ctx, sqlite.Wrap(reader), 2)
 		if reads := take(); err != nil || got.ID != room.ID || reads != 1 {
 			t.Fatal(got.ID, reads, err)
 		}

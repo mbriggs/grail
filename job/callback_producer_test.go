@@ -13,7 +13,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestCallbackProducerPair(t *testing.T) {
@@ -24,15 +26,15 @@ func TestCallbackProducerPair(t *testing.T) {
 	cb, err := Callback(q, "original", Options{Concurrency: Concurrency{Key: "account"}})
 	check(t, err)
 	cb.RequireProducer = true
-	id, err := StartBatch(ctx, db, BatchOptions{OnFinish: cb, OnSuccess: BatchCallback{Queue: "success"}}, nil)
+	id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnFinish: cb, OnSuccess: BatchCallback{Queue: "success"}}, nil)
 	check(t, err)
 	checkKinds(t, *events, BatchProgress)
-	status, err := id.Status(ctx, db)
+	status, err := jobadmin.Batch(ctx, pg.Wrap(db), id)
 	check(t, err)
 	if status.FinishedAt != nil || status.CallbackError != "" || !status.AwaitingProducer {
 		t.Fatal(status)
 	}
-	n, err := SweepBatches(ctx, db, 1)
+	n, err := (Dispatcher{BatchSize: 1}).SweepBatches(ctx, pg.Wrap(db))
 	check(t, err)
 	if n != 0 || (*events)[1].Count != 0 {
 		t.Fatal(n, *events)
@@ -47,7 +49,7 @@ func TestCallbackProducerPair(t *testing.T) {
 		if e.Value.ID != id || e.Value.Arguments != "original" || e.Value.FinishedAt.IsZero() {
 			t.Fatal(e)
 		}
-		check(t, record.AfterCommit(tx, func() { commits++ }))
+		check(t, pg.AfterCommit(tx, func() { commits++ }))
 		_, execErr := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", e.Value.ID)
 		if execErr != nil {
 			return execErr
@@ -107,11 +109,11 @@ func TestCallbackProducerVeto(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	_, err := db.Exec(ctx, "CREATE TABLE audit(id bigint)")
 	check(t, err)
-	id, err := StartBatch(ctx, db, BatchOptions{OnSuccess: BatchCallback{Queue: "maybe", RequireProducer: true}, OnFinish: BatchCallback{Queue: "always"}}, func(tx pgx.Tx, id BatchID) error {
+	id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnSuccess: BatchCallback{Queue: "maybe", RequireProducer: true}, OnFinish: BatchCallback{Queue: "always"}}, func(tx record.Tx, id BatchID) error {
 		return Queue[int]("members").EnqueueWith(ctx, tx, 1, Options{Batch: id})
 	})
 	check(t, err)
-	n, err := Admin("members").ClearReady(ctx, db)
+	n, err := Queue[any]("members").clearReady(ctx, db)
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
@@ -139,7 +141,7 @@ func TestCallbackProducerConcurrency(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
-	_, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}, nil)
+	_, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}, nil)
 	check(t, err)
 	var calls atomic.Int32
 	poll := mustBatchCallbacks(t, db, ForCallbacks(Producer[BatchResult]{Queue: "finish", AroundEnqueue: func(ctx context.Context, _ pgx.Tx, _ *Entry[BatchResult], next Next) error {
@@ -170,7 +172,7 @@ func TestCallbackProducerUpgrade(t *testing.T) {
 	ctx := t.Context()
 	db := testdb.Postgres(t, Migrations())
 	opts := BatchOptions{OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}
-	_, err := StartBatch(ctx, db, opts, nil)
+	_, err := StartBatch(ctx, pg.Wrap(db), opts, nil)
 	check(t, err)
 	refuseUninstall(t, db)
 	if worked, batchCallbacksErr := mustBatchCallbacks(t, db)(ctx); !worked || batchCallbacksErr == nil {
@@ -187,7 +189,7 @@ func TestCallbackProducerRollbackAndPanic(t *testing.T) {
 	t.Parallel()
 	ctx, events := captureEvents(t)
 	db := testdb.Postgres(t, Migrations())
-	id, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}, nil)
+	id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}, nil)
 	check(t, err)
 	panicNow := false
 	p := ForCallbacks(Producer[BatchResult]{Queue: "finish", AroundEnqueue: func(ctx context.Context, _ pgx.Tx, _ *Entry[BatchResult], next Next) error {
@@ -220,7 +222,7 @@ func TestCallbackProducerRollbackAndPanic(t *testing.T) {
 	if worked, err = poll(ctx); err == nil || !worked {
 		t.Fatal(worked, err)
 	}
-	b, err := id.Status(ctx, db)
+	b, err := jobadmin.Batch(ctx, pg.Wrap(db), id)
 	check(t, err)
 	if !b.AwaitingProducer || b.FinishedAt != nil || b.CallbackError != "GB002" {
 		t.Fatal(b)
@@ -242,11 +244,11 @@ func TestCallbackProducerAdmission(t *testing.T) {
 	lock, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, lock)
-	check(t, Queue[int]("finish").EnqueueWith(ctx, lock, 0, Options{Concurrency: key}))
+	check(t, Queue[int]("finish").EnqueueWith(ctx, pg.WrapTx(lock), 0, Options{Concurrency: key}))
 	cb, err := Callback(Queue[BatchNotification[*int]]("finish"), (*int)(nil), Options{})
 	check(t, err)
 	cb.RequireProducer = true
-	id, err := StartBatch(ctx, db, BatchOptions{OnFinish: cb}, nil)
+	id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnFinish: cb}, nil)
 	check(t, err)
 	poll := mustBatchCallbacks(t, db, ForCallbacks(Producer[BatchNotification[*int]]{Queue: "finish", AroundEnqueue: func(ctx context.Context, _ pgx.Tx, entry *Entry[BatchNotification[*int]], next Next) error {
 		if entry.Value.Arguments != nil {
@@ -259,7 +261,7 @@ func TestCallbackProducerAdmission(t *testing.T) {
 	if !worked || err == nil {
 		t.Fatal(worked, err)
 	}
-	b, err := id.Status(ctx, db)
+	b, err := jobadmin.Batch(ctx, pg.Wrap(db), id)
 	check(t, err)
 	if !b.AwaitingProducer || b.CallbackError != "55P03" {
 		t.Fatal(b)
@@ -288,7 +290,7 @@ func TestCallbackSerialization(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	_, err := db.Exec(ctx, "CREATE TABLE totals(n int); INSERT INTO totals VALUES(0)")
 	check(t, err)
-	id, err := StartBatch(ctx, db, BatchOptions{OnSuccess: BatchCallback{Queue: "success"}, OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}, nil)
+	id, err := StartBatch(ctx, pg.Wrap(db), BatchOptions{OnSuccess: BatchCallback{Queue: "success"}, OnFinish: BatchCallback{Queue: "finish", RequireProducer: true}}, nil)
 	check(t, err)
 	conn, err := db.Acquire(ctx)
 	check(t, err)
@@ -310,11 +312,11 @@ func TestCallbackSerialization(t *testing.T) {
 	}}
 	poll := mustBatchCallbacks(t, conn, ForCallbacks(p))
 	worked, err := poll(ctx)
-	var pg *pgconn.PgError
-	if !errors.As(err, &pg) || pg.Code != "40001" {
+	var pgErr *pgconn.PgError
+	if !errors.As(err, &pgErr) || pgErr.Code != "40001" {
 		t.Fatalf("expected serialization failure, got %v", err)
 	}
-	status, err := id.Status(ctx, db)
+	status, err := jobadmin.Batch(ctx, pg.Wrap(db), id)
 	check(t, err)
 	if worked || status.CallbackError != "" || status.FinishedAt != nil || !status.AwaitingProducer {
 		t.Fatalf("serialization consumed callback attempt: worked=%v status=%+v", worked, status)
@@ -334,7 +336,7 @@ func TestCallbackSerialization(t *testing.T) {
 	}
 }
 
-func mustBatchCallbacks(t testing.TB, db record.DB, producers ...CallbackProducer) Poll {
+func mustBatchCallbacks(t testing.TB, db pg.DB, producers ...CallbackProducer) Poll {
 	t.Helper()
 	poll, err := BatchCallbacks(db, producers...)
 	if err != nil {

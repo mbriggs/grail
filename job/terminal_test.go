@@ -14,6 +14,8 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -22,7 +24,7 @@ func runRuleHandlers(t *testing.T) string {
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "probe"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), []int{1, 2}) }))
 	var trace strings.Builder
 	ctx = report.WithSubscriber(ctx, "trace", func(ctx context.Context, e report.Event) {
 		execution, ok := Current(ctx)
@@ -67,12 +69,12 @@ func runRuleHandlers(t *testing.T) string {
 		}
 		return invalid
 	}
-	_, err := r.PerformOne(ctx, db, handle)
+	_, err := pollOne(ctx, db, r.Handle(handle))
 	if !errors.Is(err, transient) || trace.String() != "report true warning application.active_job\n" {
 		t.Fatal(err, trace.String())
 	}
 	for range 2 {
-		worked, performOneErr := r.PerformOne(ctx, db, handle)
+		worked, performOneErr := pollOne(ctx, db, r.Handle(handle))
 		check(t, performOneErr)
 		if !worked {
 			t.Fatal("missing job")
@@ -82,9 +84,9 @@ func runRuleHandlers(t *testing.T) string {
 	if trace.String() != "report true warning application.active_job\nhandled 1\nafter 1\nreport true warning application.active_job\ndiscard 2\nafter 2\n" {
 		t.Fatal(trace.String())
 	}
-	stats, err := q.Admin().Stats(ctx, db)
+	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
-	if stats != (Stats{}) {
+	if stats != (jobadmin.Stats{}) {
 		t.Fatal(stats)
 	}
 	return trace.String()
@@ -173,12 +175,12 @@ func TestRuleHandlerAtomicity(t *testing.T) {
 		return nil
 	}}
 	for i := 1; i <= 4; i++ {
-		worked, workOneTxErr := r.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, v int) error {
+		worked, workOneTxErr := pollOne(ctx, db, r.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, v int) error {
 			if _, execErr := tx.Exec(ctx, "INSERT INTO audit VALUES(-1)"); execErr != nil {
 				return execErr
 			}
 			return cause
-		})
+		}))
 		if !worked || i <= 3 && !errors.Is(workOneTxErr, cause) || i == 4 && workOneTxErr != nil {
 			t.Fatal(i, worked, workOneTxErr)
 		}
@@ -191,7 +193,7 @@ func TestRuleHandlerAtomicity(t *testing.T) {
 	}
 	var n int
 	check(t, db.QueryRow(ctx, "SELECT count(*) FROM audit").Scan(&n))
-	stats, err := q.Admin().Stats(ctx, db)
+	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if stats.Failed != 3 || n != 0 || calls != 4 || stops != 2 {
 		t.Fatal(stats, n, calls, stops)
@@ -203,7 +205,7 @@ func TestRuleHandlerFencing(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx := t.Context()
 	const q Queue[string] = "export"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, "account") }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), "account") }))
 	stale, err := take(ctx, db, string(q), 0)
 	check(t, err)
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
@@ -220,14 +222,14 @@ func TestRuleHandlerFencing(t *testing.T) {
 			return execErr
 		},
 	}}}
-	worked, err := r.PerformOne(ctx, db, func(ctx context.Context, _ int64, v string) error {
+	worked, err := pollOne(ctx, db, r.Handle(func(ctx context.Context, _ int64, v string) error {
 		value := "stale"
 		finalizeErr := r.finalize(ctx, db, stale, &value, failure, &attemptResult{})
 		if !errors.Is(finalizeErr, ErrClaimLost) || called != 0 {
 			t.Fatal(finalizeErr, called)
 		}
 		return failure
-	})
+	}))
 	check(t, err)
 	if !worked || called != 1 {
 		t.Fatal(worked, called)
@@ -237,9 +239,9 @@ func TestRuleHandlerFencing(t *testing.T) {
 	if recipient != "account" {
 		t.Fatal(recipient)
 	}
-	stats, err := q.Admin().Stats(ctx, db)
+	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
-	if stats != (Stats{}) {
+	if stats != (jobadmin.Stats{}) {
 		t.Fatal(stats)
 	}
 }

@@ -8,12 +8,22 @@ when recording mail locally.
 
 Keep queue names and JSON payloads compatible across deployments.
 Follow the [same registration steps as PostgreSQL](../README.md#register-a-typed-queue).
-The `Enqueue` methods require a `*sqlite.Tx` to commit the job with its
-data. Use `Submit` for a standalone job and `SubmitWith` to specify a
-schedule or priority. Attach a hook with `producer := queue.WithEnqueueHook(hook)`.
+The `Enqueue` methods accept a managed SQLite `record.Tx` so the job
+and its data commit together. Use the handle passed to `record.Transaction`
+or the native `*sqlite.Tx` passed to `HandleTx`. Passing an unmanaged
+`*sql.Tx` through `sqlite.Wrap` cannot supply managed savepoints.
+
+Use `Submit` for a standalone job and `SubmitWith` to specify a schedule
+or priority. Both take a `record.DB`. For an existing `*sql.DB`, pass
+`sqlite.Wrap(db)` from `github.com/mbriggs/grail/record/sqlite`.
+Attach a hook with `producer := queue.WithEnqueueHook(hook)`.
 Use the producer for `Submit` and `SubmitWith`, register `producer.Scheduled()`
 for recurring work or pass `sqlitejob.ForCallbacks(producer)` to
 `sqlitejob.BatchCallbacks` for batch notifications.
+
+Use `sqlitejob.StartBatch` with the same `record.DB`. Pass the callback's
+`record.Tx` to each enqueue operation so that the batch and its members
+commit together.
 
 Register `queue.HandleTx(fn).Poll(db)` for database-only work and
 `queue.Handle(fn).Poll(db)` for external calls. Check the returned

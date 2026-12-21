@@ -7,6 +7,11 @@ Start with the [routing guide](../examples/guides/web/content/routing.md),
 
 ## Listen for requests
 
+Call `web.Serve(ctx, server)` to listen until cancellation. Pass shutdown
+hooks after the server for application-owned connections, as in
+`web.Serve(ctx, server, sockets.Shutdown)`. The hooks run concurrently
+with HTTP shutdown and share its ten-second deadline.
+
 Return `web.App{}.Handler(mux)` for browser routes. It assigns request IDs,
 sets nosniff and denies framing, checks forms before method
 dispatch and scopes error reporting to the matched route. Mount public
@@ -73,8 +78,7 @@ For a time of day as well as a date, declare
 `StartsAt time.Time` with `form:"starts_at" label:"Starts at (UTC)" control:"timestamp"`.
 The native date and time input uses UTC. A value with an explicit offset,
 more than three fractional digits or a parse error uses a text input so
-the browser keeps it intact. `web.Timestamp` provides the same control
-when binding individual fields. Plain `time.Time` still means a calendar day.
+the browser keeps it intact. Plain `time.Time` means a calendar day.
 
 `web.FormPages("products", (*ProductsController).Show, productFields)`
 uses the same lookup for editing and for checking access before redisplay.
@@ -130,14 +134,10 @@ includes [barcodes](../examples/sqlite/barcodes.go) in its Nested option,
 then calls Bind on each pack's barcodes. Validation errors keep their
 submitted positions, such as `packs[1].barcodes[0].code`.
 
-For custom controls, use `params.Indexed` and `web.ChildForms` directly.
-Use `web.TextValues(r, "product")` to reject file parts
-under a text-only form scope. A checked box submits its hidden `0` followed
-by `1`. Both values reach `web.Checkbox`.
 An index groups fields and determines the order of submitted errors.
 Only an ID matched against the parent's authorized rows identifies a record.
 
-Use `web.ChildForms.Bind` with the complete collection loaded in the write
+Pass the complete authorized collection to `Parse` or `Bind` inside the write
 transaction. The binder keeps existing rows in display order, rejects
 unknown or repeated IDs and preserves omitted fields. Blank additions and
 deletions count toward submission limits. Bind descendants with `Nested`
@@ -150,15 +150,14 @@ whether the record was removed or belongs to another parent.
 
 ## Scalar form fields
 
-`Bind` creates a typed form from a permitted selection. Pass nil for
-display and a parsed request for submission. A complete control requires
-a value. A checkbox needs a hidden 0 before the optional 1. Check
-`Form.Valid` with domain errors before saving.
+`RecordForm` uses the input struct to determine which controls to display
+and bind. Pass nil for display and a parsed request for submission.
+A complete control requires a value. A checkbox needs a hidden 0 before
+the optional 1. Check `Form.Valid` with domain errors before saving.
+Invalid submissions retain the entered text for correction.
 
-[TaggedForm](../params/README.md#request-structs) prepares the same binding
-for a partial edit. A form tag permits assignment. A label permits
-redisplay. Omitted fields retain their previous values. Invalid input
-returns the original record and keeps submitted text for correction.
+For a partial edit, apply [a permitted selection](../params/README.md#request-structs)
+with `web.Edit`. Omitted fields retain their previous values.
 
 ### Files and secrets
 
@@ -238,13 +237,16 @@ wrappers after the methods in the order they should run. For example,
 `web.BindActions(c, methods, requireSession, web.HTMLOnly)` checks the
 session first. Controller filters run inside the wrappers.
 
-Use `web.WithID((*ProductsController).Show)` for a route with `{id}` or
-`web.WithPathID("room", (*RoomsController).Show)` for `{room}`. Both
-read a positive integer from the path after before filters have run.
+Return `c.Redirect(path)` for a local redirect. GET and HEAD default to 302
+and other methods default to 303. To override the status, use
+`c.Redirect(path, http.StatusTemporaryRedirect)`.
+
+Use `web.WithID((*ProductsController).Show)` for a route with `{id}`.
+For a named parameter such as `{room}`, call `web.PathID(c.Request, "room")` inside the action.
 
 ### Browser compatibility
 
-Use `BrowserVersions` in a before filter when the page requires specific
+Use [`browser.Versions`](browser) in a before filter when the page requires specific
 browser features. Check authorization independently.
 
 ## HTML pages
@@ -292,13 +294,13 @@ for database-backed entries. See [cards](../examples/guides/web/content/cards.md
 
 ## Private conditional responses
 
-Authorize before evaluating validators. Use `RenderPrivate` for a validator
-derived from the rendered response. Include all representation inputs
-when selecting a version yourself.
+Authorize before evaluating validators. Use `ServePrivate` to derive an ETag
+from rendered bytes. To skip rendering on a cache hit, pass every input
+that can change the response in the version for `Controller.Revalidate`.
 
 ## Modification dates and public responses
 
-Publish only representations every reader may receive. A modification
+Use `Controller.RevalidatePublic` only for representations every reader may receive. A modification
 date has second precision. Use a version validator for faster changes.
 
 ## Response formats
@@ -318,7 +320,14 @@ HTTP responses. Handle application validation failures before rendering.
 
 ### Browser error pages
 
-Supply static fallback HTML that works without the database or view set.
+Set `App.NotFound` and `App.InternalServerError` to trusted static HTML
+that works without the database or view set. An empty field keeps the plain
+text fallback. Matched handlers retain control of their own 404 responses.
+
+For overlapping browser and independently authenticated API routes, use
+`app.Routes(api, root, fallback)`. Browser groups match in order. A form
+method override can reach only browser routes. Host restrictions, trusted proxies,
+request IDs and error reporting apply to both stacks.
 
 ## Browser tokens
 

@@ -3,6 +3,9 @@ package job
 
 import "time"
 
+// DefaultBatchSize bounds a dispatcher page when no size is specified.
+const DefaultBatchSize = 500
+
 // Queue names one payload type. Give each type its own persistent queue name.
 type Queue[T any] string
 

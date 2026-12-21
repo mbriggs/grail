@@ -41,14 +41,3 @@ func TestJoin(t *testing.T) {
 		t.Fatalf("%s %#v", sql, args)
 	}
 }
-
-func TestInsertSource(t *testing.T) {
-	id := arel.Column[post, int64]("id")
-	q := arel.From[post]("public", "posts")
-	m := arel.Insert[post]("public", "archive")
-	for _, target := range []arel.Column[post, int64]{id, ""} {
-		if sql, _, err := m.FromSelect(q, id, target).Build(); err == nil || sql != "" {
-			t.Error("invalid targets", sql)
-		}
-	}
-}

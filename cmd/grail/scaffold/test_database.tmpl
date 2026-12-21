@@ -8,10 +8,12 @@ import (
  database "<%.Module%>/db"
  <%if .SQLite%>_ "modernc.org/sqlite"<%else%>"github.com/jackc/pgx/v5/pgxpool"<%end%>
  "github.com/mbriggs/grail/testdb"
+ "github.com/mbriggs/grail/record"
+ "github.com/mbriggs/grail/record/<%if .SQLite%>sqlite<%else%>pg<%end%>"
 )
 
 <%if .SQLite%>
-var copyDatabase = testdb.LazySQLiteTemplate(database.Migrations)
+var copyDatabase = testdb.SQLiteTemplate(database.Migrations)
 
 // Database gives each test a private copy of the migrated SQLite database.
 func Database(t testing.TB) *sql.DB {
@@ -28,3 +30,9 @@ func Database(t testing.TB) *pgxpool.Pool {
  return testdb.Postgres(t,url,database.Migrations)
 }
 <%end%>
+
+// Records returns a private database for generated model tests.
+func Records(t testing.TB) record.DB {
+ t.Helper()
+ return <%if .SQLite%>sqlite.Wrap<%else%>pg.Open<%end%>(Database(t))
+}

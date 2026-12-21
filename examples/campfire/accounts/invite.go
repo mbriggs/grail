@@ -29,13 +29,13 @@ func joinCode() string {
 }
 
 func RotateInvite(ctx context.Context, db *sql.DB, user int64) error {
-	return accountChange(changeInvitation(ctx, db, joinCode(), user))
+	return accountChange(changeInvitation(ctx, sqlite.Wrap(db), joinCode(), user))
 }
 
 // JoinPage reads the invitation, branding and verification policy in one
 // snapshot. Join checks the invitation and policy again under the write lock.
 func JoinPage(ctx context.Context, db *sql.DB, code string) (LoginPage, error) {
-	row, err := joinPage(ctx, db, code)
+	row, err := joinPage(ctx, sqlite.Wrap(db), code)
 	return LoginPage{Name: row.Name, VerifyEmailAddresses: row.VerifyEmailAddresses, Branding: Branding{LogoVersion: row.LogoVersion, StylesVersion: row.StylesVersion}}, err
 }
 

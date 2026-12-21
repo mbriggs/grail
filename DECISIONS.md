@@ -33,7 +33,7 @@ collections as null and store durations in nanoseconds.
 
 ## Persistence
 
-Share query compilation in Arel and mutation policy in `record/core`.
+Share query compilation in Arel and mutation policy in `record`.
 PostgreSQL uses `record` and SQLite uses `record/sqlite`. Keep driver
 types at the adapter boundary. Generated SQLite models use the shared
 core for snapshots, keys and options. Use typed SQL for queries that

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore"
 )
 
 // Compare with the ordered and unordered limit/offset cases in
@@ -19,7 +20,7 @@ func TestKeyPage(t *testing.T) {
 				page := q.Limit(limit).Offset(skip)
 				expected := min(limit, max(n-skip, 0))
 				for _, src := range []arel.Select[post]{page, page.Order(order)} {
-					result, start, count, err := src.KeyPage(n)
+					result, start, count, err := sqlcore.KeyPage(src, n)
 					if err != nil || count != expected {
 						t.Fatal(n, skip, limit, count, err)
 					}
@@ -27,7 +28,7 @@ func TestKeyPage(t *testing.T) {
 					if err != nil {
 						t.Fatal(err)
 					}
-					if src.Ordered() {
+					if sqlcore.HasOrder(src) {
 						if start != 0 || !slices.Equal(args, []any{limit, skip}) {
 							t.Fatal(start, args)
 						}
@@ -43,7 +44,7 @@ func TestKeyPage(t *testing.T) {
 		}
 	}
 	for _, bad := range []arel.Select[post]{q.Limit(-1), q.Offset(-1)} {
-		if _, _, _, err := bad.KeyPage(1); err == nil {
+		if _, _, _, err := sqlcore.KeyPage(bad, 1); err == nil {
 			t.Fatal("negative bound accepted")
 		}
 	}

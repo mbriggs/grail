@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/mbriggs/grail/internal/fault"
+	"github.com/mbriggs/grail/internal/testcases"
 )
 
 func TestRequestHandshakeCancellation(t *testing.T) {
-	fault.CancelHandshake(t, func(ctx context.Context, addr string) error {
+	testcases.CancelHandshake(t, func(ctx context.Context, addr string) error {
 		req, err := http.NewRequestWithContext(ctx, http.MethodHead, "https://1.1.1.1/", nil)
 		if err != nil {
 			return err

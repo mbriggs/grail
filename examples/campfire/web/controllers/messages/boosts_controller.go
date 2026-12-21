@@ -46,7 +46,7 @@ func (c *BoostsController) Index(ctx context.Context) (chat.Post, error) {
 }
 
 func (c *BoostsController) New(ctx context.Context) (chat.Reaction, error) {
-	return c.target.New(ctx, c.DB)
+	return c.target.New(ctx, c.Records())
 }
 
 func (c *BoostsController) Create(ctx context.Context) (web.Response, error) {

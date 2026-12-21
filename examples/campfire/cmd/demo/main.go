@@ -19,6 +19,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/db"
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
 )
@@ -85,7 +86,7 @@ func populate(ctx context.Context, users, rooms, messages int, password string) 
 	if migrateErr := runner.Migrate(ctx); migrateErr != nil {
 		return migrateErr
 	}
-	db, err := sqlite.Open(ctx, path)
+	db, err := sqlite.OpenPool(ctx, path)
 	if err != nil {
 		return err
 	}
@@ -104,7 +105,7 @@ func populate(ctx context.Context, users, rooms, messages int, password string) 
 	if err := chat.ReindexMessages(ctx, db); err != nil {
 		return err
 	}
-	return markDemoReady(ctx, db)
+	return markDemoReady(ctx, sqlite.Wrap(db))
 }
 
 // First run already made the administrator, All Talk and its first membership.
@@ -131,12 +132,12 @@ func post(ctx context.Context, room int64, count int, interval time.Duration) (r
 	if err != nil {
 		return err
 	}
-	db, err := sqlite.Open(ctx, path)
+	db, err := sqlite.OpenPool(ctx, path)
 	if err != nil {
 		return err
 	}
 	defer func() { result = errors.Join(result, db.Close()) }()
-	ready, err := demoReady(ctx, db)
+	ready, err := demoReady(ctx, sqlite.Wrap(db))
 	if err != nil {
 		return err
 	}
@@ -149,7 +150,7 @@ func postMessages(ctx context.Context, db *sql.DB, room int64, count int, interv
 	members := chat.Memberships.Where(chat.Memberships.RoomID.Eq(room))
 	people := accounts.Users.Where(accounts.Users.Status.Eq("active"), accounts.Users.Role.Ne("bot"),
 		accounts.Users.ID.InQuery(chat.Memberships.UserID.SelectFrom(members)))
-	users, err := sqlite.Pluck(ctx, db, accounts.Users.ID.SelectFrom(people))
+	users, err := record.Pluck(ctx, sqlite.Wrap(db), accounts.Users.ID.SelectFrom(people))
 	if err != nil {
 		return err
 	}

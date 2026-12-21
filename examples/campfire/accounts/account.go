@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 // Settings describes an account edit. Nil fields keep their current values,
@@ -36,7 +38,7 @@ func UpdateSettings(ctx context.Context, db *sql.DB, user int64, edit Settings) 
 			return ErrAccountName
 		}
 	}
-	return accountChange(updateSettings(ctx, db, edit, user))
+	return accountChange(updateSettings(ctx, sqlite.Wrap(db), edit, user))
 }
 
 func accountChange(n int64, err error) error {
@@ -54,7 +56,7 @@ type AccountDetails struct {
 }
 
 func (v Viewer) AccountSettings(ctx context.Context, db *sql.DB) (AccountDetails, error) {
-	return accountSettings(ctx, db, v.Administrator, v.UserID)
+	return accountSettings(ctx, sqlite.Wrap(db), v.Administrator, v.UserID)
 }
 
 // SetStyles checks authority in the write, even if the administrator
@@ -64,11 +66,11 @@ func SetStyles(ctx context.Context, db *sql.DB, user int64, css string) error {
 	if strings.TrimSpace(css) != "" {
 		version = fmt.Sprintf("%x", sha256.Sum256([]byte(css)))
 	}
-	return accountChange(upsertStyles(ctx, db, version, css, user))
+	return accountChange(upsertStyles(ctx, sqlite.Wrap(db), version, css, user))
 }
 
 func Styles(ctx context.Context, db *sql.DB) (string, error) {
-	return readStyles(ctx, db)
+	return readStyles(ctx, sqlite.Wrap(db))
 }
 
 // Branding identifies the public assets for a single page render.
@@ -84,6 +86,6 @@ type LoginPage struct {
 }
 
 func SignInPage(ctx context.Context, db *sql.DB) (LoginPage, error) {
-	row, err := signInPage(ctx, db)
+	row, err := signInPage(ctx, sqlite.Wrap(db))
 	return LoginPage{Name: row.Name, HasUsers: row.HasUsers, Branding: Branding{LogoVersion: row.LogoVersion, StylesVersion: row.StylesVersion}}, err
 }

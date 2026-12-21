@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/sqlcore"
 )
 
 func TestDialectTraversal(t *testing.T) {
@@ -30,7 +31,7 @@ func TestDialectTraversal(t *testing.T) {
 
 func TestNativeExpressionBoundaries(t *testing.T) {
 	q := arel.From[post]("", "posts")
-	glob := arel.SQLiteTextColumn[post]("title").Glob("a*")
+	glob := arel.TextColumn[post]("title").Glob("a*")
 	if text, _, err := q.Where(arel.Exists[post](q.Where(glob))).Build(); err == nil || text != "" {
 		t.Fatal(text, err)
 	}
@@ -38,7 +39,6 @@ func TestNativeExpressionBoundaries(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, native := range []arel.Select[post]{
-		q.Project(arel.BindAs[post]("pg_catalog", "int8", 1)),
 		q.Where(arel.TextColumn[post]("title").Search("english", "foo")),
 		q.Where(arel.JSONB[post, string]{Column: "meta"}.HasKey("x")),
 		q.Project(arel.JSONB[post, string]{Column: "meta"}.TextAt("name")),
@@ -59,7 +59,7 @@ func TestSQLiteTimestampBindings(t *testing.T) {
 		arel.Bind[post](at).As("direct"),
 		arel.Bind[post](&at).As("pointer"),
 		arel.Bind[post](absent).As("absent"),
-		arel.TimestampValue[post](at).As("explicit"),
+		sqlcore.TimestampValue[post](at).As("explicit"),
 	)
 	const utc = "2024-12-31 15:00:00.123456789"
 	_, args, err := q.BuildFor(arel.SQLite)

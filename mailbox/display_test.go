@@ -17,7 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/mailer"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/storage"
 	"golang.org/x/net/html"
 )
@@ -73,7 +73,7 @@ func ticketHTML(body []byte, ticket int64, ids []string) (string, error) {
 
 // The authenticated agent is fixed by the test server. Each resource
 // checks current assignment independently, including after a page load.
-func ticketDesk(t *testing.T, db record.DB, agent int64) http.HandlerFunc {
+func ticketDesk(t *testing.T, db pg.DB, agent int64) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
 		ticket, err := strconv.ParseInt(r.PathValue("ticket"), 10, 64)

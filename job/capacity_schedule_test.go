@@ -14,7 +14,9 @@ import (
 	"github.com/mbriggs/grail/internal/sim"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
 	queues "github.com/mbriggs/grail/job/sqlite"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/testdb"
 	_ "modernc.org/sqlite"
 )
@@ -23,7 +25,7 @@ type capacityStore struct {
 	enqueue func(context.Context, int, job.Options) error
 	run     func(context.Context, func(context.Context, int64, int) error) (bool, error)
 	retry   func(context.Context) (bool, error)
-	stats   func(context.Context) (job.Stats, error)
+	stats   func(context.Context) (jobadmin.Stats, error)
 	reset   func(context.Context) error
 }
 
@@ -34,7 +36,7 @@ func sqliteCapacity(t *testing.T) capacityStore {
 	runner := queues.Runner[int]{Queue: queue, Attempts: 1}
 	return capacityStore{
 		enqueue: func(ctx context.Context, n int, opts job.Options) error {
-			return queue.SubmitWith(ctx, db, n, opts)
+			return queue.SubmitWith(ctx, sqlite.Wrap(db), n, opts)
 		},
 		run: func(ctx context.Context, handle func(context.Context, int64, int) error) (bool, error) {
 			registered, registerErr := runner.Handle(handle).Poll(db)
@@ -50,7 +52,7 @@ func sqliteCapacity(t *testing.T) capacityStore {
 			}
 			return queue.Retry(ctx, db, failures[0].FailureID)
 		},
-		stats: func(ctx context.Context) (job.Stats, error) { return queue.Stats(ctx, db) },
+		stats: func(ctx context.Context) (jobadmin.Stats, error) { return queue.Stats(ctx, db) },
 		reset: func(ctx context.Context) error {
 			_, err := db.ExecContext(ctx, "DELETE FROM grail_jobs_pending")
 			return err
@@ -113,7 +115,7 @@ func (q capacityStore) replay(ctx context.Context, ops []byte) error {
 			pending[i+1] = true
 		}
 		active = max(active, min(unfailed, limit))
-		want := job.Stats{Ready: active, Blocked: unfailed - active, Failed: failed}
+		want := jobadmin.Stats{Ready: active, Blocked: unfailed - active, Failed: failed}
 		got, err := q.stats(ctx)
 		got.Latency = 0
 		if err != nil || got != want || int64(len(pending)) != unfailed+failed {
@@ -133,7 +135,7 @@ func (q capacityStore) trace(t *testing.T, ops string) {
 	}
 	result.Ops = ops
 	stats := q.stats
-	q.stats = func(ctx context.Context) (job.Stats, error) {
+	q.stats = func(ctx context.Context) (jobadmin.Stats, error) {
 		got, err := stats(ctx)
 		result.Counts = append(result.Counts, [3]int64{got.Ready, got.Blocked, got.Failed})
 		return got, err
@@ -264,7 +266,7 @@ func TestCapacityActors(t *testing.T) {
 				t.Fatal("missing delivery", i)
 			}
 		}
-		if stats, err := q.stats(t.Context()); err != nil || stats != (job.Stats{}) {
+		if stats, err := q.stats(t.Context()); err != nil || stats != (jobadmin.Stats{}) {
 			t.Fatal(stats, err)
 		}
 	}

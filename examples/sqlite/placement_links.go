@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/signed"
 )
 
@@ -55,7 +55,7 @@ func (links PlacementLinks) Sign(warehouse inventory.Warehouse, product inventor
 // Open checks the operator's current scopes before opening the slot.
 // The boolean asks the caller to refresh links signed by a previous key.
 // Use a transaction for a consistent view and repeat authorization on save.
-func (links PlacementLinks) Open(ctx context.Context, db sqlite.DB, ids PlacementIDs, warehouses sqlite.Relation[inventory.Warehouse], products sqlite.Relation[inventory.Product]) (inventory.Placement, bool, error) {
+func (links PlacementLinks) Open(ctx context.Context, db record.DB, ids PlacementIDs, warehouses record.Relation[inventory.Warehouse], products record.Relation[inventory.Product]) (inventory.Placement, bool, error) {
 	key, oldWarehouse, err := links.warehouses.VerifyWithRotation(ids.Warehouse)
 	// Decoding directly into [2]string would discard extra components.
 	if err != nil || len(key) != 2 || key[0] == "" || key[1] == "" {

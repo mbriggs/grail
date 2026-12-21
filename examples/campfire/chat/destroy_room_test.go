@@ -12,11 +12,13 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestRoomCleanup(t *testing.T) {
 	ctx := t.Context()
 	db := testapp.Database(t)
+	records := sqlite.Wrap(db)
 	if _, err := accounts.SetUp(ctx, db, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)
 	}
@@ -45,14 +47,14 @@ func TestRoomCleanup(t *testing.T) {
 	if err := chat.DestroyRoom(ctx, db, 1, 1, ""); err == nil {
 		t.Fatal("accepted failed enqueue")
 	}
-	if room, err := chat.Rooms.Find(ctx, db, 1); err != nil || room.Type != chat.Open {
+	if room, err := chat.Rooms.Find(ctx, records, 1); err != nil || room.Type != chat.Open {
 		t.Fatal(room, err)
 	}
 	rows("memberships", 1)
 	rows("grail_cable_messages", 0)
 	exec("DROP TRIGGER offline")
 
-	invite, err := accounts.Invitations.Find(ctx, db, 1)
+	invite, err := accounts.Invitations.Find(ctx, records, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -64,7 +66,7 @@ func TestRoomCleanup(t *testing.T) {
 	if opErr := join("before"); opErr != nil {
 		t.Fatal(opErr)
 	}
-	listener := cable.Stream{Source: cable.SQLite{DB: db}}.Shared()
+	listener := cable.Stream{Source: cable.SQLite{DB: sqlite.Wrap(db)}}.Shared()
 	subs := map[int64]*cable.Subscription{}
 	for _, id := range []int64{1, 2} {
 		sub, subscribeErr := accounts.RemoteUser(id).Subscribe(ctx, listener)

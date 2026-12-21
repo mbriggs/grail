@@ -37,8 +37,16 @@ func TestDriverDependencies(t *testing.T) {
 		}
 	})
 	const pgx = "github.com/jackc/pgx"
+	t.Run("boundaries", func(t *testing.T) {
+		for _, b := range []*packageGraph{&standard, &sqliteOnly} {
+			b.exclude(t, modulePrefix+"job/admin", "job", "job/sqlite")
+			b.exclude(t, modulePrefix+"record/pg", "record", "record/sqlite")
+			b.exclude(t, modulePrefix+"record/sqlite", "record")
+		}
+		standard.exclude(t, modulePrefix+"record/sqlite", "record/pg")
+	})
 	t.Run("sqlite-records", func(t *testing.T) {
-		standard.exclude(t, pgx, "record/core", "record/sqlite", "examples/sqlite/inventory")
+		standard.exclude(t, pgx, "record", "record/sqlite", "examples/sqlite/inventory")
 	})
 	t.Run("sqlite-apps", func(t *testing.T) {
 		sqliteOnly.exclude(t, pgx, "cable", "cache", "job", "mailbox", "mailer/deliveries", "migrate", "schema", "schema/sqlite")
@@ -52,7 +60,7 @@ func TestDriverDependencies(t *testing.T) {
 		}
 	})
 	t.Run("postgres", func(t *testing.T) {
-		standard.exclude(t, "modernc.org/sqlite", "record/core", "record", "job", "examples/store")
+		standard.exclude(t, "modernc.org/sqlite", "record", "record/pg", "job", "examples/store")
 	})
 	t.Run("job", func(t *testing.T) {
 		standard.exclude(t, modulePrefix+"record/sqlite", "job")

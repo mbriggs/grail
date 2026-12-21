@@ -7,6 +7,7 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
+	pgdb "github.com/mbriggs/grail/record/pg"
 )
 
 func TestEqAny(t *testing.T) {
@@ -55,7 +56,7 @@ func TestArrayBindLimit(t *testing.T) {
 	if len(args) != len(values) {
 		t.Fatal(len(args))
 	}
-	_, err = record.Pluck(t.Context(), db, id.SelectFrom(expanded))
+	_, err = record.Pluck(t.Context(), pgdb.Wrap(db), id.SelectFrom(expanded))
 	if err == nil || !strings.Contains(err.Error(), "65535") {
 		t.Fatalf("expected bind limit, got %v", err)
 	}

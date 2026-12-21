@@ -70,7 +70,7 @@ func TestWebhookCaption(t *testing.T) {
 		if err := db.QueryRowContext(t.Context(), "INSERT INTO webhook_deliveries(message_id,room_id,bot_id) VALUES(1,?,3) RETURNING id", room).Scan(&delivery); err != nil {
 			t.Fatal(err)
 		}
-		req, err := loadWebhook(ctx, db, delivery)
+		req, err := loadWebhook(ctx, sqlite.Wrap(db), delivery)
 		if err != nil || req.payload.Message.Body.Plain != tc.want {
 			t.Fatalf("got %q, want %q: %v", req.payload.Message.Body.Plain, tc.want, err)
 		}
@@ -107,7 +107,8 @@ func TestWebhookDelivery(t *testing.T) {
 	}))
 	defer server.Close()
 	db, direct, mention := webhookRoom(t, server.URL)
-	bot, err := accounts.BotCredentials.Find(ctx, db, 3)
+	records := sqlite.Wrap(db)
+	bot, err := accounts.BotCredentials.Find(ctx, records, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -164,7 +165,7 @@ func TestWebhookDelivery(t *testing.T) {
 	if got.User.ID != 1 || got.User.Name != "Ada" || got.Room.ID != 1 || got.Room.Name == nil || *got.Room.Name == "" || got.Room.API != "/rooms/1/bot/messages" || got.Room.Path != "/rooms/1/"+bot.Key()+"/messages" || got.Message.ID != 4 || got.Message.Path != "/rooms/1/@4" || got.Message.Body.Plain != "Hello @Bender" || !strings.Contains(got.Message.Body.HTML, "Bender") || strings.Contains(got.Message.Body.HTML, "sgid") {
 		t.Fatalf("unexpected payload for %d: %+v", got.Room.ID, got.Message)
 	}
-	reply, err := Messages.Find(ctx, db, 5)
+	reply, err := Messages.Find(ctx, records, 5)
 	if err != nil || reply.CreatorID != 3 || reply.Body != "<strong>Hi!</strong>" {
 		t.Fatal(reply, err)
 	}
@@ -184,7 +185,7 @@ func TestWebhookDelivery(t *testing.T) {
 	if got.Room.Name != nil {
 		t.Fatalf("direct webhook room name = %q, want null", *got.Room.Name)
 	}
-	events, err := (cable.SQLite{DB: db}).Read(ctx, Topic(direct), 0, 10)
+	events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(ctx, Topic(direct), 0, 10)
 	if err != nil || len(events) != 3 || string(events[2].Payload) != "<strong>Hi!</strong>" {
 		t.Fatal("broadcast", len(events), err)
 	}
@@ -205,6 +206,7 @@ func TestWebhookCancellation(t *testing.T) {
 			ctx := t.Context()
 			var calls atomic.Int32
 			db, _, mention := webhookRoom(t, "")
+			records := sqlite.Wrap(db)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
 				if _, err := db.ExecContext(r.Context(), change.sql); err != nil {
@@ -236,10 +238,10 @@ func TestWebhookCancellation(t *testing.T) {
 					t.Fatal(ok, err)
 				}
 			}
-			if exists, err := Messages.Where(Messages.CreatorID.Eq(3)).Exists(ctx, db); err != nil || exists || calls.Load() != 1 {
+			if exists, err := Messages.Where(Messages.CreatorID.Eq(3)).Exists(ctx, records); err != nil || exists || calls.Load() != 1 {
 				t.Fatal("revoked bot received or posted", calls.Load(), exists, err)
 			}
-			if pending, err := WebhookDeliveries.Exists(ctx, db); err != nil || pending {
+			if pending, err := WebhookDeliveries.Exists(ctx, records); err != nil || pending {
 				t.Fatal("stale delivery retained", pending, err)
 			}
 		})
@@ -294,6 +296,7 @@ func TestWebhookReplies(t *testing.T) {
 			}))
 			defer server.Close()
 			db, room, _ := webhookRoom(t, server.URL)
+			records := sqlite.Wrap(db)
 			if _, err := (Draft{Body: "hi"}).Publish(ctx, db, room, 1, hookRender); err != nil {
 				t.Fatal(err)
 			}
@@ -307,7 +310,7 @@ func TestWebhookReplies(t *testing.T) {
 			if ok, err := poll(ctx); ok || err != nil {
 				t.Fatal("loop", ok, err)
 			}
-			if found, err := WebhookDeliveries.Exists(ctx, db); err != nil || found {
+			if found, err := WebhookDeliveries.Exists(ctx, records); err != nil || found {
 				t.Fatal("unconsumed delivery", err)
 			}
 			posts, err := (History{Room: room, Viewer: 1}).Page(ctx, db)
@@ -324,7 +327,7 @@ func TestWebhookReplies(t *testing.T) {
 				t.Fatal("reply", posts)
 			}
 			if strings.HasPrefix(tc.want, "attachment.") {
-				_, r, err := (MessageRef{Room: room, Viewer: accounts.Viewer{UserID: 1}, ID: posts[1].ID}).Attachment("").File(ctx, db)
+				_, r, err := (MessageRef{Room: room, Viewer: accounts.Viewer{UserID: 1}, ID: posts[1].ID}).Attachment("").File(ctx, records)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -422,6 +425,7 @@ func TestWebhookFailure(t *testing.T) {
 func TestWebhookAtomicity(t *testing.T) {
 	ctx := t.Context()
 	db, room, _ := webhookRoom(t, "http://example.invalid")
+	records := sqlite.Wrap(db)
 	fault := errors.New("failed template")
 	reject := func(Post) ([]byte, error) { return nil, fault }
 	d := Draft{Body: "new"}
@@ -435,7 +439,7 @@ func TestWebhookAtomicity(t *testing.T) {
 	if _, err := d.Publish(ctx, db, room, 1, hookRender); err != nil {
 		t.Fatal(err)
 	}
-	id, err := WebhookDeliveries.First(ctx, db)
+	id, err := WebhookDeliveries.First(ctx, records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -443,7 +447,7 @@ func TestWebhookAtomicity(t *testing.T) {
 	if err := finishWebhook(ctx, db, id.ID, reply, reject); !errors.Is(err, fault) {
 		t.Fatal(err)
 	}
-	if ok, err := WebhookDeliveries.Exists(ctx, db); !ok || err != nil {
+	if ok, err := WebhookDeliveries.Exists(ctx, records); !ok || err != nil {
 		t.Fatal("lost delivery", err)
 	}
 	for range 2 {
@@ -451,7 +455,7 @@ func TestWebhookAtomicity(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if count, err := Messages.Count(ctx, db); err != nil || count != 2 {
+	if count, err := Messages.Count(ctx, records); err != nil || count != 2 {
 		t.Fatal(count, err)
 	}
 }
@@ -459,7 +463,7 @@ func TestWebhookAtomicity(t *testing.T) {
 func TestWebhookPlan(t *testing.T) {
 	db, _ := presenceDB(t)
 	plan := testdb.SQLiteReadPlan(t, db, func(reader sqlite.DB) error {
-		_, err := mentionedWebhooks(t.Context(), reader, 1, 1, 1, []string{"3", "3"})
+		_, err := mentionedWebhooks(t.Context(), sqlite.Wrap(reader), 1, 1, 1, []string{"3", "3"})
 		return err
 	})
 	if !strings.Contains(plan, "room_id=? AND user_id=?") {
@@ -484,6 +488,7 @@ func TestWebhookRecovery(t *testing.T) {
 	}))
 	defer server.Close()
 	db, room, _ := webhookRoom(t, server.URL)
+	records := sqlite.Wrap(db)
 	if _, err := (Draft{Body: "ping"}).Publish(ctx, db, room, 1, hookRender); err != nil {
 		t.Fatal(err)
 	}
@@ -507,7 +512,7 @@ func TestWebhookRecovery(t *testing.T) {
 	}
 	fail(`CREATE TRIGGER interrupt BEFORE INSERT ON grail_cable_messages
  BEGIN SELECT RAISE(ABORT,'lost write'); END`)
-	if n, err := Messages.Count(ctx, db); err != nil || n != 1 {
+	if n, err := Messages.Count(ctx, records); err != nil || n != 1 {
 		t.Fatal("reply survived failed broadcast", n, err)
 	}
 	fail(`CREATE TRIGGER interrupt BEFORE DELETE ON grail_jobs_pending WHEN OLD.queue='bots.webhook'
@@ -517,10 +522,10 @@ func TestWebhookRecovery(t *testing.T) {
 			t.Fatal(ok, err)
 		}
 	}
-	if n, err := Messages.Count(ctx, db); err != nil || n != 2 || calls.Load() != 2 {
+	if n, err := Messages.Count(ctx, records); err != nil || n != 2 || calls.Load() != 2 {
 		t.Fatalf("messages=%d requests=%d err=%v", n, calls.Load(), err)
 	}
-	events, err := (cable.SQLite{DB: db}).Read(ctx, Topic(room), 0, 10)
+	events, err := (cable.SQLite{DB: sqlite.Wrap(db)}).Read(ctx, Topic(room), 0, 10)
 	if err != nil || len(events) != 2 || string(events[1].Payload) != "pong" {
 		t.Fatal("expected one broadcast reply", len(events), err)
 	}

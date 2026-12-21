@@ -58,7 +58,7 @@ func checkReferenceInput(t *testing.T, r resource, controller []byte) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if bytes.Contains(controller, []byte("model.References")) || !bytes.Contains(controller, []byte("in.Save(ctx, c.DB,")) {
+	if bytes.Contains(controller, []byte("model.References")) || !bytes.Contains(controller, []byte("in.Save(ctx, c.Records(),")) {
 		t.Fatalf("parent checks leaked into the controller:\n%s", controller)
 	}
 	if !bytes.Contains(input, []byte("refs.Validate(ctx, tx)")) || bytes.Count(input, []byte("does not exist.")) != len(r.References) {
@@ -94,8 +94,8 @@ func TestScaffoldColumnEdits(t *testing.T) {
 			before := render(name, "name:string", "lock_version:integer")
 			after := render(name, "name:string", "lock_version:integer", "stock:integer", "total:decimal", "external_id:uuid")
 			if sqlite && (name == "model" || name == "controller") &&
-				(bytes.Contains(after, []byte("record/core")) || !bytes.Contains(after, []byte("sqlite.ErrStale"))) {
-				t.Fatalf("%s should use the SQLite adapter for stale writes", name)
+				(bytes.Contains(after, []byte("record/pg")) || !bytes.Contains(after, []byte("record.ErrStale"))) {
+				t.Fatalf("%s should use the common record error for stale writes", name)
 			}
 			changed := !bytes.Equal(before, after)
 			if changed != (name == "model" || name == "show.html") {

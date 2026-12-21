@@ -25,3 +25,15 @@ export function launchMedia() {
     default: throw new Error("Unknown media browser: "+mediaEngine)
   }
 }
+
+// Keep decoding, playback events and the native media clock running without
+// sending the fixtures' tones to the machine's speakers. Install before navigation.
+export function mutePlayback(page) {
+  return page.addInitScript(() => {
+    const play = HTMLMediaElement.prototype.play
+    HTMLMediaElement.prototype.play = function() {
+      this.muted = true
+      return play.call(this)
+    }
+  })
+}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -17,9 +18,9 @@ func TestAutomaticPromotions(t *testing.T) {
 			db, other := openQueue(t)
 			const a Queue[int] = "labels"
 			const b Queue[int] = "audit"
-			opts := Options{Concurrency: job.Concurrency{Group: "output", Key: "printer"}}
-			mustOK(t, a.SubmitWith(t.Context(), db, 1, opts))
-			mustOK(t, b.SubmitWith(t.Context(), db, 2, opts))
+			opts := job.Options{Concurrency: job.Concurrency{Group: "output", Key: "printer"}}
+			mustOK(t, a.SubmitWith(t.Context(), sqlite.Wrap(db), 1, opts))
+			mustOK(t, b.SubmitWith(t.Context(), sqlite.Wrap(db), 2, opts))
 			var id int64
 			mustOK(t, db.QueryRowContext(t.Context(), "SELECT id FROM grail_jobs_pending WHERE admission='blocked'").Scan(&id))
 			var events []job.Event
@@ -40,7 +41,7 @@ func TestAutomaticPromotions(t *testing.T) {
 				if mode == "page" {
 					n, err = a.ClearReadyInBatches(ctx, db, 1)
 				} else {
-					n, err = a.ClearReady(ctx, db)
+					n, err = a.clearReady(ctx, db)
 				}
 				if err != nil || n != 1 || len(events) != 2 || events[1].Kind != job.ClearReady || events[1].Affected != 1 {
 					t.Fatal(n, err, events)
@@ -49,7 +50,7 @@ func TestAutomaticPromotions(t *testing.T) {
 				for _, end := range []error{failed, nil} {
 					events = nil
 					_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
-						n, err := a.ClearReady(ctx, tx)
+						n, err := a.clearReady(ctx, tx)
 						if err != nil || n != 1 || len(events) != 1 || !events[0].InTransaction {
 							t.Fatal(n, err, events)
 						}
@@ -88,7 +89,7 @@ func TestAutomaticPromotions(t *testing.T) {
 					if err == nil || len(events) != 3 || events[2].Kind != job.Interrupted {
 						t.Fatal(err, events)
 					}
-					checkCounts(t, other, b, job.Stats{Blocked: 1})
+					checkCounts(t, other, b, jobadmin.Stats{Blocked: 1})
 					return
 				}
 				mustOK(t, err)
@@ -148,17 +149,17 @@ func BenchmarkWorkerObservation(b *testing.B) {
 					})
 				}
 				poll := q.Handle(func(context.Context, int64, int) error { return nil }).mustPoll(b, db)
-				var opts Options
+				var opts job.Options
 				if mode == "handoff" {
 					opts.Concurrency = job.Concurrency{Key: "printer"}
-					if err := q.SubmitWith(ctx, db, 1, opts); err != nil {
+					if err := q.SubmitWith(ctx, sqlite.Wrap(db), 1, opts); err != nil {
 						b.Fatal(err)
 					}
 				}
 				b.ReportAllocs()
 				for b.Loop() {
 					if mode != "idle" {
-						if err := q.SubmitWith(ctx, db, 1, opts); err != nil {
+						if err := q.SubmitWith(ctx, sqlite.Wrap(db), 1, opts); err != nil {
 							b.Fatal(err)
 						}
 					}
@@ -179,7 +180,7 @@ func TestPartialClearPromotions(t *testing.T) {
 	const q Queue[int] = "labels"
 	for _, key := range []string{"one", "two"} {
 		for i := range 2 {
-			mustOK(t, q.SubmitWith(t.Context(), db, i, Options{Concurrency: job.Concurrency{Key: key}}))
+			mustOK(t, q.SubmitWith(t.Context(), sqlite.Wrap(db), i, job.Options{Concurrency: job.Concurrency{Key: key}}))
 		}
 	}
 	_, err := db.ExecContext(t.Context(), "CREATE TRIGGER reject_second BEFORE DELETE ON grail_jobs_pending WHEN old.id=3 BEGIN SELECT RAISE(ABORT,'second page');END")
@@ -190,5 +191,5 @@ func TestPartialClearPromotions(t *testing.T) {
 	if n != 1 || err == nil || len(events) != 2 || events[0].Kind != job.ReleaseBlocked || events[0].JobID != 2 || events[1].Kind != job.ClearReady || events[1].Affected != 1 || events[1].Err == nil {
 		t.Fatal(n, err, events)
 	}
-	checkCounts(t, other, q, job.Stats{Ready: 2, Blocked: 1})
+	checkCounts(t, other, q, jobadmin.Stats{Ready: 2, Blocked: 1})
 }

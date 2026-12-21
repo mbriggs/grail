@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -19,7 +18,7 @@ func TestSubmissionTimes(t *testing.T) {
 	const q Queue[int] = "default"
 	const retry Queue[int] = "retries"
 	at := time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC)
-	mustOK(t, q.SubmitWith(ctx, db, 1, Options{At: at, Priority: 9, Concurrency: job.Concurrency{Key: "task"}}))
+	mustOK(t, q.SubmitWith(ctx, sqlite.Wrap(db), 1, job.Options{At: at, Priority: 9, Concurrency: job.Concurrency{Key: "task"}}))
 	priority := int32(-2)
 	cause := errors.New("resubmit")
 	r := Runner[int]{Queue: q, Rules: []Rule[int]{{Name: "busy", Match: func(err error) bool { return errors.Is(err, cause) }, Wait: job.Fixed(time.Hour, 0), Priority: &priority, Queue: retry}}}
@@ -69,17 +68,17 @@ func TestLeaseSubmissionTimes(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "lease"
-	mustOK(t, q.Submit(ctx, db, 1))
-	first, err := engine.Take(ctx, db, string(q))
+	mustOK(t, q.Submit(ctx, sqlite.Wrap(db), 1))
+	first, err := takeLease(ctx, db, string(q))
 	mustOK(t, err)
-	mustOK(t, first.Renew(ctx, db))
-	mustOK(t, first.Release(ctx, db))
-	second, err := engine.Take(ctx, other, string(q))
+	mustOK(t, first.renew(ctx, db))
+	mustOK(t, first.release(ctx, db))
+	second, err := takeLease(ctx, other, string(q))
 	mustOK(t, err)
 	expire(t, db)
-	third, err := engine.Take(ctx, db, string(q))
+	third, err := takeLease(ctx, db, string(q))
 	mustOK(t, err)
-	for _, c := range []engine.Claim{first, second, third} {
+	for _, c := range []lease{first, second, third} {
 		if !c.EnqueuedAt.Valid || c.EnqueuedAt != first.EnqueuedAt || c.ScheduledAt != first.EnqueuedAt {
 			t.Fatal(c)
 		}
@@ -91,7 +90,7 @@ func TestCallbackSubmissionTimes(t *testing.T) {
 	db, other := openQueue(t)
 	const q Queue[job.BatchResult] = "summary"
 	for _, at := range []time.Time{time.UnixMilli(0), time.Unix(1, 1), time.Time{}} {
-		_, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: q, At: at}}, nil)
+		_, err := StartBatch(ctx, sqlite.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: q, At: at}}, nil)
 		mustOK(t, err)
 		worked, err := q.Handle(func(ctx context.Context, _ int64, _ job.BatchResult) error {
 			e, _ := job.Current(ctx)

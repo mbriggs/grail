@@ -46,7 +46,7 @@ func (*RoomFormsController) Filters() web.Filters[*RoomFormsController] {
 
 func (c *RoomFormsController) requireRoomID(context.Context) (web.Response, error) {
 	var err error
-	c.roomID, err = web.ID(c.Request)
+	c.roomID, err = web.PathID(c.Request, "id")
 	return c.roomResult(nil, err)
 }
 
@@ -116,12 +116,12 @@ func (c *RoomFormsController) Edit(ctx context.Context) (web.Response, error) {
 }
 
 func (c *RoomFormsController) Show(ctx context.Context) (web.Response, error) {
-	room, err := chat.SharedRoom(ctx, c.DB, c.UserID, c.roomID)
+	room, err := chat.SharedRoom(ctx, c.Records(), c.UserID, c.roomID)
 	if err != nil {
 		return c.roomResult(nil, err)
 	}
 	c.rememberRoom(room.ID)
-	return web.RedirectTo(paths.Room(room.ID), 302), nil
+	return c.Redirect(paths.Room(room.ID), 302), nil
 }
 
 func (c *RoomFormsController) roomChange() (chat.RoomChange, bool) {
@@ -154,7 +154,7 @@ func (c *RoomFormsController) Save(ctx context.Context) (web.Response, error) {
 	if change.Type == chat.Closed && !slices.Contains(change.Users, c.UserID) {
 		return c.missingRoom()
 	}
-	return web.RedirectTo(paths.Room(room.ID), 302), nil
+	return c.Redirect(paths.Room(room.ID), 302), nil
 }
 
 func (c *RoomFormsController) rejected(ctx context.Context, change chat.RoomChange, cause error) (web.Response, error) {

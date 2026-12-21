@@ -124,6 +124,8 @@ func TestRecordFormMismatch(t *testing.T) {
 		"unknown control":   {func() { web.RecordForm[row, unknown]("item") }, "invalid control for count"},
 		"missing label":     {func() { web.RecordForm[row, unlabelled]("item") }, "missing label for count"},
 		"invalid scope":     {func() { web.RecordForm[row, input]("item[]") }, "invalid record form"},
+		"invalid index":     {func() { web.RecordForm[row, input]("shop[items][01]") }, "invalid record form"},
+		"trailing field":    {func() { web.RecordForm[row, input]("shop[items][1][x]") }, "invalid record form"},
 		"blank name":        {func() { web.RecordForm[row, blank]("item") }, "invalid record field Count"},
 		"no fields":         {func() { web.RecordForm[row, undeclared]("item") }, "no record fields"},
 	} {
@@ -182,5 +184,17 @@ func BenchmarkRecordForm(b *testing.B) {
 		if !f.OK() || in.Name != "Pot" || in.Count != 12 || !in.Available || in.Notes != nil || in.DeliveryOn.Day() != 20 {
 			b.Fatal(in, f.Issues)
 		}
+	}
+}
+
+func TestMatchedSlotForm(t *testing.T) {
+	type slot struct {
+		Name string `db:"name" form:"name" label:"Name"`
+	}
+	bind := web.RecordForm[slot, slot]("shop[items][3]")
+	r := formRequest(url.Values{"shop[items][3][name]": {"Tea"}, "shop[items][2][name]": {"Coffee"}})
+	f, input := bind(web.FormTarget{}, slot{}, r)
+	if !f.OK() || input.Name != "Tea" || f.Fields[0].Name != "shop[items][3][name]" {
+		t.Fatal(input, f)
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/mbriggs/grail/examples/store/web"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/model"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -20,12 +21,13 @@ import (
 func TestProductInputPaths(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
-	b := browser{handler: web.Routes(db)}
+	records := pg.Wrap(db)
+	b := browser{handler: web.Routes(records)}
 	input := inventory.ProductInput{Name: "Tea"}
 	for range 2 {
-		p, err := input.Save(ctx, db, 0)
+		p, err := input.Save(ctx, records, 0)
 		check(t, err)
-		check(t, inventory.Subscribe(ctx, db, p.ID, "buyer@example.org"))
+		check(t, inventory.Subscribe(ctx, records, p.ID, "buyer@example.org"))
 	}
 	b.request(t, "GET", "/products/1/edit", nil, 200)
 	for _, key := range []string{"product[name]", "product[inventory_count]"} {
@@ -53,7 +55,7 @@ func TestProductInputPaths(t *testing.T) {
 		}
 		b.request(t, "POST", "/products/1", form, step.status)
 		input.Name, input.InventoryCount = step.name, 1
-		_, err := input.SaveIfCurrent(ctx, db, 2, 0)
+		_, err := input.SaveIfCurrent(ctx, records, 2, 0)
 		switch step.status {
 		case 422:
 			var invalid model.Errors[inventory.Product]
@@ -68,7 +70,7 @@ func TestProductInputPaths(t *testing.T) {
 			check(t, err)
 		}
 		for _, id := range []int64{1, 2} {
-			p, err := inventory.Products.Find(ctx, db, id)
+			p, err := inventory.Products.Find(ctx, records, id)
 			check(t, err)
 			var jobs int
 			check(t, db.QueryRow(ctx, `SELECT count(*) FROM grail_jobs.pending WHERE (payload->>'ProductID')::bigint=$1`, id).Scan(&jobs))
@@ -88,13 +90,14 @@ func TestProductInputPaths(t *testing.T) {
 func TestProductFormRedisplay(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
-	handler := web.Routes(db)
+	records := pg.Open(db)
+	handler := web.Routes(records)
 	for i := range int32(8) {
 		t.Run(fmt.Sprint(i), func(t *testing.T) {
 			t.Parallel()
 			ctx := t.Context()
 			input := inventory.ProductInput{Name: fmt.Sprintf("Tea & %d", i), InventoryCount: 20 + i}
-			row, err := input.Save(ctx, db, 0)
+			row, err := input.Save(ctx, records, 0)
 			check(t, err)
 			path := fmt.Sprintf("/products/%d", row.ID)
 			b := browser{handler: handler}
@@ -125,7 +128,7 @@ func TestProductFormRedisplay(t *testing.T) {
 			if strings.Contains(body, raw) || strings.Contains(body, "forged-version") || strings.Contains(body, "hidden-secret") {
 				t.Fatal(body)
 			}
-			current, err := inventory.Products.Find(ctx, db, row.ID)
+			current, err := inventory.Products.Find(ctx, records, row.ID)
 			check(t, err)
 			if inventory.Products.Diff(&row, &current).Any() {
 				t.Fatal("invalid submission changed product", current)
@@ -137,14 +140,15 @@ func TestProductFormRedisplay(t *testing.T) {
 func TestStaleRestockForm(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
+	records := pg.Wrap(db)
 	p := inventory.Products
-	old, err := (inventory.ProductInput{Name: "Tea"}).Save(ctx, db, 0)
+	old, err := (inventory.ProductInput{Name: "Tea"}).Save(ctx, records, 0)
 	check(t, err)
-	check(t, inventory.Subscribe(ctx, db, old.ID, "tea@example.org"))
+	check(t, inventory.Subscribe(ctx, records, old.ID, "tea@example.org"))
 	path := fmt.Sprintf("/products/%d", old.ID)
-	b := browser{handler: web.Routes(db)}
+	b := browser{handler: web.Routes(records)}
 	b.request(t, "GET", path+"/edit", nil, 200)
-	_, err = p.Update(ctx, db, old.ID, old.LockVersion, p.Name.Set("Green Tea"))
+	_, err = p.Update(ctx, records, old.ID, old.LockVersion, p.Name.Set("Green Tea"))
 	check(t, err)
 	form := url.Values{"_method": {"PATCH"}, "version": {"0"}, "product[name]": {"Green Tea"}}
 	for _, n := range []string{"0", "5"} {
@@ -157,7 +161,7 @@ func TestStaleRestockForm(t *testing.T) {
 	form.Set("version", "1")
 	b.request(t, "POST", path, form, 303)
 	b.request(t, "POST", path, form, 409)
-	saved, err := p.Find(ctx, db, old.ID)
+	saved, err := p.Find(ctx, records, old.ID)
 	check(t, err)
 	if saved.Name != "Green Tea" || saved.InventoryCount != 5 || saved.LockVersion != 2 {
 		t.Fatal(saved)
@@ -174,8 +178,9 @@ func TestStaleRestockForm(t *testing.T) {
 func BenchmarkProductEdit(b *testing.B) {
 	ctx := b.Context()
 	db := testdb.Postgres(b, os.DirFS("db/migrate"))
+	records := pg.Open(db)
 	input := inventory.ProductInput{Name: "Tea", InventoryCount: 1}
-	product, err := input.Save(ctx, db, 0)
+	product, err := input.Save(ctx, records, 0)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -183,12 +188,12 @@ func BenchmarkProductEdit(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		input.InventoryCount = 3 - input.InventoryCount
-		product, err = input.SaveIfCurrent(ctx, db, id, product.LockVersion)
+		product, err = input.SaveIfCurrent(ctx, records, id, product.LockVersion)
 		if err != nil || product.ID != id || product.InventoryCount != input.InventoryCount {
 			b.Fatal(product, err)
 		}
 	}
-	stored, err := inventory.Products.Find(ctx, db, id)
+	stored, err := inventory.Products.Find(ctx, records, id)
 	if err != nil || stored.LockVersion != int64(b.N) || stored.InventoryCount != input.InventoryCount {
 		b.Fatal(stored, err)
 	}

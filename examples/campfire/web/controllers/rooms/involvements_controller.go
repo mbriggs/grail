@@ -25,7 +25,7 @@ func Involvement(scope controllers.RoomScopedController) web.Actions {
 }
 
 func (c *InvolvementsController) Show(ctx context.Context) (chat.Involvement, error) {
-	return chat.RoomInvolvement(ctx, c.DB, c.UserID, c.RoomID)
+	return chat.RoomInvolvement(ctx, c.Records(), c.UserID, c.RoomID)
 }
 
 func (c *InvolvementsController) Update(ctx context.Context) (web.Response, error) {

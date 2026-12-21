@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -24,29 +25,29 @@ func AssignAisles(ctx context.Context, db *sql.DB, warehouse inventory.Warehouse
 			return fmt.Errorf("product %d has a blank aisle", id)
 		}
 	}
-	return sqlite.TransactionFunc(ctx, db, func(tx *sqlite.Tx) error {
+	return sqlite.Wrap(db).Transaction(ctx, func(tx record.Tx) error {
 		return assignAisles(ctx, tx, warehouse, aisles, ids)
 	})
 }
 
-func assignAisles(ctx context.Context, tx *sqlite.Tx, warehouse inventory.Warehouse, aisles map[int64]string, ids []int64) error {
+func assignAisles(ctx context.Context, tx record.Tx, warehouse inventory.Warehouse, aisles map[int64]string, ids []int64) error {
 	p := inventory.Placements
-	opts := sqlite.UpsertOptions[inventory.Placement]{
+	opts := record.UpsertOptions[inventory.Placement]{
 		CreateFrom:  inventory.Warehouses.Placements.For(&warehouse),
 		UniqueIndex: "product_at_warehouse",
-		UpdateOnly:  sqlite.Targets[inventory.Placement]{p.Aisle},
+		UpdateOnly:  record.Targets[inventory.Placement]{p.Aisle},
 	}
 	// Two shared warehouse parameters and two per placement.
 	for batch := range slices.Chunk(ids, (900-2)/2) {
-		rows := make([]sqlite.BulkRow[inventory.Placement], len(batch))
+		rows := make([][]record.Assignment[inventory.Placement], len(batch))
 		for i, id := range batch {
-			rows[i] = sqlite.BulkRow[inventory.Placement]{p.ProductID.Set(id), p.Aisle.Set(strings.TrimSpace(aisles[id]))}
+			rows[i] = []record.Assignment[inventory.Placement]{p.ProductID.Set(id), p.Aisle.Set(strings.TrimSpace(aisles[id]))}
 		}
 		stmt, err := inventory.Placements.BuildUpsert(rows, opts)
 		if err != nil {
 			return err
 		}
-		written, err := sqlite.Exec(ctx, tx, stmt)
+		written, err := record.Exec(ctx, tx, stmt)
 		if err != nil {
 			return err
 		}

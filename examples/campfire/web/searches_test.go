@@ -20,6 +20,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -239,7 +240,7 @@ func BenchmarkMixedMessagePages(b *testing.B) {
 					}
 				}
 			}
-			if n, err := chat.Messages.Count(b.Context(), db); err != nil || n != int64(40+2*round) {
+			if n, err := chat.Messages.Count(b.Context(), sqlite.Wrap(db)); err != nil || n != int64(40+2*round) {
 				b.Fatalf("stored %d messages after %d rounds: %v", n, round, err)
 			}
 			reportLatency(b, "room", samples[0])
@@ -342,6 +343,7 @@ func TestDirectSearchCards(t *testing.T) {
 
 func TestSearches(t *testing.T) {
 	db, _, token := twoReaders(t)
+	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	app, err := web.Routes(db)
 	if err != nil {
@@ -400,7 +402,7 @@ func TestSearches(t *testing.T) {
 		other.Post("/searches", url.Values{"authenticity_token": {first}, "q": {"salt"}}, 403)
 		other.Post("/searches", url.Values{"authenticity_token": {second}, "q": {"a", "b"}}, 400)
 	}
-	if recent, err := accounts.RecentSearches(ctx, db, 2); err != nil || len(recent) != 0 {
+	if recent, err := accounts.RecentSearches(ctx, records, 2); err != nil || len(recent) != 0 {
 		t.Fatal(recent, err)
 	}
 	reader.Post("/searches", url.Values{"q": {"salt"}}, 403)
@@ -420,7 +422,7 @@ func TestSearches(t *testing.T) {
 		t.Fatal(fresh.Body.String())
 	}
 	reader.Post("/searches/clear", url.Values{"_method": {"DELETE"}, "authenticity_token": {webtest.Token(t, fresh)}}, 302)
-	if recent, err := accounts.RecentSearches(ctx, db, 2); err != nil || len(recent) != 0 {
+	if recent, err := accounts.RecentSearches(ctx, records, 2); err != nil || len(recent) != 0 {
 		t.Fatal(recent, err)
 	}
 }
@@ -440,7 +442,7 @@ func TestSearchDocuments(t *testing.T) {
 	}
 	const term = `a ?&+#"</h2>`
 	for _, query := range []string{"tea", term} {
-		if err := accounts.RecordSearch(t.Context(), db, 2, query); err != nil {
+		if err := accounts.RecordSearch(t.Context(), sqlite.Wrap(db), 2, query); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -526,7 +528,7 @@ func TestSearchLength(t *testing.T) {
 	if got := save.Header().Get("Location"); got != path {
 		t.Fatal("redirect lost the query", got)
 	}
-	recent, err := accounts.RecentSearches(t.Context(), db, 2)
+	recent, err := accounts.RecentSearches(t.Context(), sqlite.Wrap(db), 2)
 	if err != nil || len(recent) != 1 || recent[0].Query != query {
 		t.Fatal("history lost the query", len(recent), err)
 	}
@@ -556,7 +558,7 @@ func TestBlankSearchHistory(t *testing.T) {
 			t.Fatalf("wrong input, heading or hits for %q", raw)
 		}
 	}
-	history, err := accounts.RecentSearches(t.Context(), db, 2)
+	history, err := accounts.RecentSearches(t.Context(), sqlite.Wrap(db), 2)
 	if err != nil || len(history) != 3 || history[0].Query != "   " || history[1].Query != "" || history[2].Query != " " {
 		t.Fatalf("wrong history after repeating punctuation: %+v, %v", history, err)
 	}

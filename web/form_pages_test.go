@@ -43,15 +43,15 @@ func TestBindPages(t *testing.T) {
 	show := Page("products/show", WithID(find))
 	stale := errors.New("stale")
 	forms := FormPages("products", find, func(target FormTarget, row int64, _ *http.Request) (Form[int64], int64) {
-		return NewForm[int64]("product", c.Paths, target.ID, nil), row
+		return newForm[int64]("product", c.Paths, target.ID, nil), row
 	}).WithConflict(stale)
 	write := func(*pageEditor, context.Context) (Response, error) {
 		return RenderText("create", http.StatusCreated), nil
 	}
 	update := func(c *pageEditor, ctx context.Context) (Response, error) {
-		f := NewForm[int64]("product", c.Paths, 7, url.Values{"product[name]": {"Red & Blue"}})
+		f := newForm[int64]("product", c.Paths, 7, url.Values{"product[name]": {"Red & Blue"}})
 		f.Version = 3
-		Text(&f, model.Field[int64, string]("name"), "Name", "original")
+		text(&f, model.Field[int64, string]("name"), "Name", "original")
 		return forms.AfterSave(c, ctx, f, Head(204), fmt.Errorf("update: %w", stale))
 	}
 	actions := BindPages(c, index, show, forms, Methods[*pageEditor]{Create: write, Update: update}, func(next http.HandlerFunc) http.HandlerFunc {
@@ -112,7 +112,7 @@ func TestFormPageAccess(t *testing.T) {
 		if target.ID != row || req != nil {
 			t.Fatal(target, row, req)
 		}
-		return NewForm[int64]("product", c.Paths, row, nil), row
+		return newForm[int64]("product", c.Paths, row, nil), row
 	})
 	create, err := pages.New.action(c, ctx)
 	if err != nil || create.ID != 0 || finds != 0 {
@@ -153,7 +153,7 @@ func TestFormPageAccess(t *testing.T) {
 	}
 	stale := errors.New("stale")
 	pages = pages.WithConflict(stale)
-	submitted := NewForm[int64]("product", c.Paths, 7, url.Values{})
+	submitted := newForm[int64]("product", c.Paths, 7, url.Values{})
 	if response, err := pages.AfterSave(c, ctx, submitted, nil, stale); response != nil || !errors.Is(err, denied) {
 		t.Fatal("redisplayed a stale edit after revocation", err)
 	}
@@ -188,7 +188,7 @@ func TestFormSaveFailure(t *testing.T) {
 	ctx := t.Context()
 	stale := errors.New("stale")
 	pages := ResourceForms[*pageEditor, int64]{}.WithConflict(stale)
-	submitted := NewForm[int64]("product", "/products", 7, url.Values{})
+	submitted := newForm[int64]("product", "/products", 7, url.Values{})
 	var invalid model.Errors[int64]
 	invalid.AddBase("missing", "Choose a product.")
 	var foreign model.Errors[string]
@@ -239,7 +239,7 @@ func TestVersionedAction(t *testing.T) {
 	}
 }
 func TestNestedChildScope(t *testing.T) {
-	child := Child[int]{Scope: "items[3]"}
+	child := ChildRecord[int, struct{}]{Scope: "items[3]"}
 	scope, rows := child.Nested("codes")
 	if scope != "items[3][codes]" || rows != nil {
 		t.Fatal(scope, rows)

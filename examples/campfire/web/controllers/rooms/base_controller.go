@@ -25,7 +25,7 @@ func (c *BaseController) missingRoom() (web.Response, error) {
 
 func (c *BaseController) destroyRoom(ctx context.Context, id int64, namespace string) (web.Response, error) {
 	err := chat.DestroyRoom(ctx, c.DB, c.UserID, id, namespace)
-	return c.roomResult(web.RedirectTo("/", 302), err)
+	return c.roomResult(c.Redirect("/", 302), err)
 }
 
 // A stale room link takes the reader home. Nested requests for messages

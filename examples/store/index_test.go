@@ -11,13 +11,14 @@ import (
 
 	"github.com/mbriggs/grail/examples/store/web"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestProductIndexCounts(t *testing.T) {
 	t.Parallel()
 	db := storeDB(t)
 	probe := &finderProbe{DB: db}
-	handler := web.Routes(probe)
+	handler := web.Routes(pg.Wrap(probe))
 	index := func(search string, units, empty int, rows ...string) {
 		t.Helper()
 		probe.calls = 0
@@ -62,7 +63,7 @@ func TestProductIndexCounts(t *testing.T) {
 func BenchmarkProductIndex(b *testing.B) {
 	db := testdb.Postgres(b, os.DirFS("db/migrate"))
 	probe := &finderProbe{DB: db}
-	handler := web.Routes(probe)
+	handler := web.Routes(pg.Wrap(probe))
 	_, err := db.Exec(b.Context(), `INSERT INTO products(name,created_at,updated_at)
  SELECT 'Item '||i,now(),now() FROM generate_series(1,100) i`)
 	if err != nil {
@@ -100,7 +101,7 @@ func BenchmarkProductShow(b *testing.B) {
 		b.Fatal(err)
 	}
 	probe := &finderProbe{DB: db}
-	handler := web.Routes(probe)
+	handler := web.Routes(pg.Wrap(probe))
 	b.ReportAllocs()
 	var w *httptest.ResponseRecorder
 	for b.Loop() {

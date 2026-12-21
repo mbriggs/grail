@@ -76,7 +76,7 @@ func (s Sharded) SetMulti(ctx context.Context, values map[string][]byte, ttl tim
 	return writeShards(ctx, s, values, ttl, backendStore.SetMulti)
 }
 
-func (s Sharded) SetVersions(ctx context.Context, values map[string]VersionedValue, ttl time.Duration) (failure error) {
+func (s Sharded) SetVersions(ctx context.Context, values map[string]Versioned[[]byte], ttl time.Duration) (failure error) {
 	ctx, op := begin(ctx, WriteMulti, len(values))
 	defer op.finish(&failure)
 	return writeShards(ctx, s, values, ttl, backendStore.SetVersions)

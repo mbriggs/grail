@@ -13,7 +13,7 @@ import (
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestHookContinuation(t *testing.T) {
@@ -69,7 +69,7 @@ func TestProducerLifecycle(t *testing.T) {
 	var commits []int
 	p := Producer[int]{Queue: "submit", AroundEnqueue: func(ctx context.Context, tx pgx.Tx, e *Entry[int], next Next) error {
 		value := e.Value
-		check(t, record.AfterCommit(tx, func() { commits = append(commits, value) }))
+		check(t, pg.AfterCommit(tx, func() { commits = append(commits, value) }))
 		_, err := tx.Exec(ctx, "INSERT INTO audit VALUES($1)", value)
 		if err != nil || value == 0 {
 			return err
@@ -86,13 +86,13 @@ func TestProducerLifecycle(t *testing.T) {
 		}
 		return nil
 	}}
-	check(t, record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+	check(t, pg.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
 		for i, want := range []error{ErrAborted, after, nil} {
 			var err error
 			if i == 2 {
-				err = p.SubmitWith(ctx, tx, i, Options{At: at})
+				err = p.SubmitWith(ctx, pg.Wrap(tx), i, Options{At: at})
 			} else {
-				err = p.Submit(ctx, tx, i)
+				err = p.Submit(ctx, pg.Wrap(tx), i)
 			}
 			if !errors.Is(err, want) {
 				t.Fatalf("%d: %v", i, err)
@@ -101,7 +101,7 @@ func TestProducerLifecycle(t *testing.T) {
 		if len(commits) != 0 {
 			t.Fatal(commits)
 		}
-		return p.Queue.EnqueueAll(ctx, tx, []int{3, 4})
+		return p.Queue.EnqueueAll(ctx, pg.WrapTx(tx), []int{3, 4})
 	}))
 	if !slices.Equal(commits, []int{2}) {
 		t.Fatal(commits)
@@ -133,7 +133,7 @@ func TestTransactionalPerformHook(t *testing.T) {
 	_, err := db.Exec(ctx, "CREATE TABLE audit (value integer)")
 	check(t, err)
 	const q Queue[int] = "work"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2}) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), []int{1, 2}) }))
 	after := errors.New("after perform")
 	type key struct{}
 	var calls []int
@@ -187,7 +187,7 @@ func TestExternalPerformHook(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "external"
-	check(t, q.Submit(ctx, db, 1))
+	check(t, q.Submit(ctx, pg.Wrap(db), 1))
 	r := Runner[int]{Queue: q, AroundPerform: func(ctx context.Context, tx pgx.Tx, v *int, next Next) error {
 		if tx != nil {
 			t.Fatal("external hook has transaction")
@@ -200,12 +200,12 @@ func TestExternalPerformHook(t *testing.T) {
 	}}
 	calls := 0
 	handle := func(context.Context, int64, int) error { calls++; return nil }
-	if _, err := r.PerformOne(ctx, db, handle); err == nil {
+	if _, err := pollOne(ctx, db, r.Handle(handle)); err == nil {
 		t.Fatal("panic lost")
 	}
 	_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 	check(t, err)
-	_, err = r.PerformOne(ctx, db, handle)
+	_, err = pollOne(ctx, db, r.Handle(handle))
 	check(t, err)
 	if calls != 1 {
 		t.Fatal(calls)
@@ -224,7 +224,7 @@ func TestProducerPanics(t *testing.T) {
 		if e.Value == 1 {
 			panic("before commit")
 		}
-		return record.AfterCommit(tx, func() { panic("after commit") })
+		return pg.AfterCommit(tx, func() { panic("after commit") })
 	}}
 	for i, want := range []string{"before commit", "after commit"} {
 		func() {
@@ -233,7 +233,7 @@ func TestProducerPanics(t *testing.T) {
 					t.Fatal(v)
 				}
 			}()
-			_ = p.Submit(ctx, db, i+1)
+			_ = p.Submit(ctx, pg.Wrap(db), i+1)
 		}()
 	}
 	checkKinds(t, *events, Enqueue, Enqueue)
@@ -252,16 +252,16 @@ func TestNestedEnqueueAbortFollowsParentPolicy(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	parent := Producer[int]{Queue: "parent"}
-	check(t, parent.Submit(ctx, db, 1))
+	check(t, parent.Submit(ctx, pg.Wrap(db), 1))
 	child := Producer[int]{Queue: "child", AroundEnqueue: func(context.Context, pgx.Tx, *Entry[int], Next) error {
 		return nil
 	}}
 	runner := Runner[int]{Queue: parent.Queue, AroundPerform: func(ctx context.Context, _ pgx.Tx, _ *int, next Next) error {
 		return next(ctx)
 	}, Rules: []Rule[int]{{Name: "child", Match: func(err error) bool { return errors.Is(err, ErrAborted) }}}}
-	worked, err := runner.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, v int) error {
-		return child.Submit(ctx, tx, v)
-	})
+	worked, err := pollOne(ctx, db, runner.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, v int) error {
+		return child.Submit(ctx, pg.Wrap(tx), v)
+	}))
 	if !worked || !errors.Is(err, ErrAborted) {
 		t.Fatal(worked, err)
 	}

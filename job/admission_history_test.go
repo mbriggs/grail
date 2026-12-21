@@ -13,6 +13,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Compare a dispatch page with the first N eligible rows in due order.
@@ -32,7 +35,7 @@ func TestAdmissionHistories(t *testing.T) {
 			if i == 4 {
 				q = "export"
 			}
-			if err := q.EnqueueWith(ctx, tx, i, Options{At: time.Now().Add(time.Hour), Concurrency: keys[k]}); err != nil {
+			if err := q.EnqueueWith(ctx, pg.WrapTx(tx), i, Options{At: time.Now().Add(time.Hour), Concurrency: keys[k]}); err != nil {
 				return err
 			}
 		}
@@ -86,14 +89,14 @@ func TestCallbackUsesReleasedSlot(t *testing.T) {
 			} else {
 				opts.OnFinish = cb
 			}
-			id, err := StartBatch(ctx, tx, opts, func(tx pgx.Tx, id BatchID) error {
+			id, err := StartBatch(ctx, pg.Wrap(tx), opts, func(tx record.Tx, id BatchID) error {
 				return Queue[int]("task").EnqueueWith(ctx, tx, 1, Options{Batch: id, Concurrency: key})
 			})
 			check(t, err)
 			c, err := takeTx(ctx, tx, "task", 0)
 			check(t, err)
 			check(t, c.apply(ctx, tx, resolution{action: park, cause: errors.New("failed")}))
-			status, err := id.Status(ctx, tx)
+			status, err := jobadmin.Batch(ctx, pg.Wrap(tx), id)
 			check(t, err)
 			if status.FinishedAt == nil || status.Failed != 1 {
 				t.Fatal(status)
@@ -115,9 +118,9 @@ func checkDispatchPage(t *testing.T, ctx context.Context, tx pgx.Tx, backlog []i
 	}
 	var n int
 	if global {
-		n, err = (Dispatcher{BatchSize: size}).DispatchNext(ctx, tx)
+		n, err = (Dispatcher{BatchSize: size}).DispatchNext(ctx, pg.Wrap(tx))
 	} else {
-		n, err = Admin("mail").DispatchNext(ctx, tx, size)
+		n, err = Queue[any]("mail").DispatchNext(ctx, pg.Wrap(tx), size)
 	}
 	check(t, err)
 	rows, err := tx.Query(ctx, "SELECT payload::int FROM grail_jobs.pending WHERE admission_id IS NOT NULL ORDER BY id")

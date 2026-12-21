@@ -2,7 +2,6 @@ package cable
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json/v2"
 	"errors"
 	"math"
@@ -10,18 +9,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/errtree"
-	"github.com/mbriggs/grail/internal/sqlrow"
+	"github.com/mbriggs/grail/record"
 )
 
-// SQLite accepts a database/sql connection, transaction or pool.
+// SQLite stores broadcasts in the supplied SQLite database or transaction.
 type SQLite struct {
-	DB interface {
-		ExecContext(context.Context, string, ...any) (sql.Result, error)
-		QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-	}
+	DB record.DB
 	// Hub wakes local readers of this database after a successful broadcast
-	// on a *sql.DB or the outer commit of a Grail SQLite transaction.
+	// on a pool or the outer commit of a managed transaction.
 	// Other handles, including raw *sql.Tx, rely on polling.
 	Hub *Hub
 }
@@ -44,13 +41,13 @@ func (p SQLite) localHub(ctx context.Context) *Hub {
 }
 
 func (p SQLite) afterCommit(f func()) error {
-	switch db := p.DB.(type) {
-	case *sql.DB:
-		f()
-	case interface{ AfterCommit(func()) error }:
-		return db.AfterCommit(f)
+	err := record.AfterCommit(p.DB, f)
+	// A borrowed native transaction or connection may still roll back.
+	// Polling readers will discover its messages after the owner commits.
+	if errors.Is(err, record.ErrUnmanagedTransaction) {
+		return nil
 	}
-	return nil
+	return err
 }
 
 // Broadcast uses SQLite's single writer and a trigger to advance the topic
@@ -63,7 +60,10 @@ func (p SQLite) Broadcast(ctx context.Context, topic string, payload []byte) (in
 		payload = []byte{}
 	}
 	var position int64
-	err := sqlrow.Scan(ctx, p.DB, `INSERT INTO grail_cable_messages(topic,position,payload)
+	if p.DB.Dialect() != arel.SQLite {
+		return 0, record.ErrDialectMismatch
+	}
+	err := record.ScanRow(ctx, p.DB, `INSERT INTO grail_cable_messages(topic,position,payload)
  VALUES(?1,coalesce((SELECT position FROM grail_cable_topics WHERE topic=?1),0)+1,?2)
  RETURNING position`, []any{topic, payload}, &position)
 	if err == nil {
@@ -79,7 +79,10 @@ func (p SQLite) Head(ctx context.Context, topic string) (int64, error) {
 		return 0, err
 	}
 	var pos int64
-	err := sqlrow.Scan(ctx, p.DB, "SELECT coalesce((SELECT position FROM grail_cable_topics WHERE topic=?),0)", []any{topic}, &pos)
+	if p.DB.Dialect() != arel.SQLite {
+		return 0, record.ErrDialectMismatch
+	}
+	err := record.ScanRow(ctx, p.DB, "SELECT coalesce((SELECT position FROM grail_cable_topics WHERE topic=?),0)", []any{topic}, &pos)
 	return pos, err
 }
 
@@ -87,8 +90,10 @@ func (p SQLite) Read(ctx context.Context, topic string, after int64, limit int) 
 	if err := validateRead(topic, after, limit); err != nil {
 		return nil, err
 	}
-	//nolint:rowserrcheck // collect checks rows.Err after iteration.
-	rows, err := p.DB.QueryContext(ctx, `SELECT h.position,m.position,m.payload
+	if p.DB.Dialect() != arel.SQLite {
+		return nil, record.ErrDialectMismatch
+	}
+	rows, err := p.DB.Query(ctx, `SELECT h.position,m.position,m.payload
  FROM (SELECT coalesce((SELECT position FROM grail_cable_topics WHERE topic=?1),0) AS position) h
  LEFT JOIN (SELECT position,payload FROM grail_cable_messages
  WHERE topic=?1 AND position>?2 ORDER BY position LIMIT ?3) m ON true
@@ -122,20 +127,19 @@ func (p SQLite) trim(ctx context.Context, before *float64, age time.Duration, li
 	// Idle pool sweeps can use the expiry index without taking SQLite's
 	// writer lock. Keep transactions single-statement to avoid upgrading
 	// a read snapshot. The delete always rechecks eligibility.
-	if db, ok := p.DB.(*sql.DB); ok {
+	if p.DB.Dialect() != arel.SQLite {
+		return 0, record.ErrDialectMismatch
+	}
+	if _, tx := p.DB.(record.Tx); !tx && p.DB.Callbacks() != (record.TransactionCallbacks{}) {
 		var due bool
-		err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1"+expired+")", before, age.Milliseconds()).Scan(&due)
+		err := record.ScanRow(ctx, p.DB, "SELECT EXISTS(SELECT 1"+expired+")", []any{before, age.Milliseconds()}, &due)
 		if err != nil || !due {
 			return 0, err
 		}
 	}
-	result, err := p.DB.ExecContext(ctx, `DELETE FROM grail_cable_messages WHERE (topic,position) IN (
+	return p.DB.Exec(ctx, `DELETE FROM grail_cable_messages WHERE (topic,position) IN (
  SELECT topic,position`+expired+`
  ORDER BY created_at,topic,position LIMIT ?)`, before, age.Milliseconds(), limit)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
 }
 
 // BroadcastBatch computes positions before the first insert fires its
@@ -167,7 +171,10 @@ func (p SQLite) BroadcastBatch(ctx context.Context, batch []Broadcast) error {
 			return err
 		}
 	}
-	_, err := p.DB.ExecContext(ctx, `WITH input(topic,body,ord) AS (`+input+`), positioned AS MATERIALIZED (
+	if p.DB.Dialect() != arel.SQLite {
+		return record.ErrDialectMismatch
+	}
+	_, err := p.DB.Exec(ctx, `WITH input(topic,body,ord) AS (`+input+`), positioned AS MATERIALIZED (
  SELECT topic,coalesce(position,0)+row_number() OVER (PARTITION BY topic ORDER BY ord) AS pos,body,ord
  FROM input LEFT JOIN grail_cable_topics USING(topic)
  ) INSERT INTO grail_cable_messages(topic,position,payload)
@@ -266,7 +273,10 @@ func (p SQLite) heads(ctx context.Context, cursors []cursor) (_ []int64, failure
 	if err != nil {
 		return nil, err
 	}
-	rows, err := p.DB.QueryContext(ctx, `SELECT i.key, coalesce(t.position, 0)
+	if p.DB.Dialect() != arel.SQLite {
+		return nil, record.ErrDialectMismatch
+	}
+	rows, err := p.DB.Query(ctx, `SELECT i.key, coalesce(t.position, 0)
  FROM json_each(?) i LEFT JOIN grail_cable_topics t ON t.topic = i.value`, string(data))
 	if err != nil {
 		return nil, err
@@ -302,8 +312,10 @@ func (p SQLite) readMany(ctx context.Context, cursors []cursor, limit int) (_ []
  FROM input i LEFT JOIN grail_cable_topics t ON t.topic=i.topic
  LEFT JOIN grail_cable_messages m ON m.topic=i.topic AND m.position>i.pos AND m.position<=i.last
  ORDER BY i.ord,m.position`)
-	//nolint:rowserrcheck // collectMany checks rows.Err after iteration.
-	rows, err := p.DB.QueryContext(ctx, sql.String(), args...)
+	if p.DB.Dialect() != arel.SQLite {
+		return nil, record.ErrDialectMismatch
+	}
+	rows, err := p.DB.Query(ctx, sql.String(), args...)
 	if err != nil {
 		return nil, err
 	}

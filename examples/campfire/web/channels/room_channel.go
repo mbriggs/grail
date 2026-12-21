@@ -8,6 +8,7 @@ import (
 
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -46,7 +47,7 @@ func (c connection) roomSession(room int64) *accounts.RoomSession {
 
 func (c connection) roomAccess(session *accounts.RoomSession) func(context.Context) error {
 	return func(ctx context.Context) error {
-		_, err := session.Member(ctx, c.db)
+		_, err := session.Member(ctx, sqlite.Wrap(c.db))
 		return roomError(err)
 	}
 }

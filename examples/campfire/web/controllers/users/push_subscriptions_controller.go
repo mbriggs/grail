@@ -9,6 +9,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
 	"github.com/mbriggs/grail/params"
 	"github.com/mbriggs/grail/web"
+	"github.com/mbriggs/grail/web/browser"
 )
 
 type PushSubscriptionsController struct {
@@ -39,7 +40,7 @@ func (c *PushSubscriptionsController) Index(ctx context.Context) (devicePage, er
 	if err != nil {
 		return devicePage{}, err
 	}
-	devices, err := accounts.Devices(c.UserID).Order(accounts.PushSubscriptions.ID.Asc()).All(ctx, c.DB)
+	devices, err := accounts.Devices(c.UserID).Order(accounts.PushSubscriptions.ID.Asc()).All(ctx, c.Records())
 	return devicePage{Back: back, Devices: devices}, err
 }
 
@@ -65,7 +66,7 @@ func (c *PushSubscriptionsController) Create(ctx context.Context) (web.Response,
 }
 
 func (c *PushSubscriptionsController) Destroy(ctx context.Context, id int64) (web.Response, error) {
-	_, err := accounts.Device(c.UserID, id).DeleteAll(ctx, c.DB)
+	_, err := accounts.Device(c.UserID, id).DeleteAll(ctx, c.Records())
 	return c.Redirect(c.PushPath()), err
 }
 
@@ -76,7 +77,7 @@ func (c *PushSubscriptionsController) TestPath(id int64) string {
 // DeviceName identifies a saved subscription independently of the browser
 // displaying the list. Never echo arbitrary user-agent comments.
 func (*PushSubscriptionsController) DeviceName(agent string) string {
-	p := web.ParseBrowser(agent)
+	p := browser.Parse(agent)
 	label := p.Browser
 	if label == "" {
 		label = "Unknown browser"

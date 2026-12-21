@@ -16,6 +16,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/examples/campfire/testdata"
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/storage"
 	"golang.org/x/image/webp"
 )
@@ -188,7 +189,7 @@ func TestImportedSignIn(t *testing.T) {
 	if err := h.run(ctx); err != nil {
 		t.Fatal(err)
 	}
-	user, err := accounts.Users.Where(accounts.Users.Name.Eq("Mira Lund")).First(ctx, h.db)
+	user, err := accounts.Users.Where(accounts.Users.Name.Eq("Mira Lund")).First(ctx, sqlite.Wrap(h.db))
 	if err != nil || user.EmailAddress != nil {
 		t.Fatal(user.ID, err)
 	}
@@ -209,7 +210,7 @@ func TestImportedSignIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if id, err := accounts.Resume(ctx, h.db, token); err != nil || id != user.ID {
+	if id, err := accounts.Resume(ctx, sqlite.Wrap(h.db), token); err != nil || id != user.ID {
 		t.Fatal(id, err)
 	}
 	if _, err := accounts.UpdateProfile(ctx, h.db, user.ID, token, accounts.ProfileEdit{Name: new("Mira"), Email: new("")}); err != nil {
@@ -317,11 +318,11 @@ func TestImportedFileQuote(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkHistory(t, h.db, map[string]int{"messages WHERE body LIKE '%<blockquote><div>a&amp;b.txt</div></blockquote>%'": 1})
-	msg, err := Messages.Find(ctx, h.db, 2)
+	msg, err := Messages.Find(ctx, sqlite.Wrap(h.db), 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	bodies, err := messageBodies(ctx, h.db, 1, []string{msg.Body}, "")
+	bodies, err := messageBodies(ctx, sqlite.Wrap(h.db), 1, []string{msg.Body}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -567,7 +568,7 @@ func TestSlackDirectMembers(t *testing.T) {
 	}
 	room := func(id string) int64 {
 		t.Helper()
-		origin, err := ImportOrigins.Find(t.Context(), h.db, "slack/room/"+id)
+		origin, err := ImportOrigins.Find(t.Context(), sqlite.Wrap(h.db), "slack/room/"+id)
 		if err != nil || origin.RoomID == nil {
 			t.Fatal(id, err)
 		}
@@ -578,18 +579,18 @@ func TestSlackDirectMembers(t *testing.T) {
 		t.Error("direct room identity lost a former participant")
 	}
 	ctx := t.Context()
-	otto, err := accounts.Users.Where(accounts.Users.Name.Eq("Otto Berg")).Sole(ctx, h.db)
+	otto, err := accounts.Users.Where(accounts.Users.Name.Eq("Otto Berg")).Sole(ctx, sqlite.Wrap(h.db))
 	if err != nil || otto.Status != "deactivated" {
 		t.Fatal(otto.Status, err)
 	}
-	member, err := Memberships.Find(ctx, h.db, pair, otto.ID)
+	member, err := Memberships.Find(ctx, sqlite.Wrap(h.db), pair, otto.ID)
 	if err != nil || member.Involvement != "everything" {
 		t.Fatal(member.Involvement, err)
 	}
-	if _, err := Memberships.Find(ctx, h.db, room("G01"), otto.ID); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := Memberships.Find(ctx, sqlite.Wrap(h.db), room("G01"), otto.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("former member in private channel", err)
 	}
-	if _, err := RoomFor(ctx, h.db, otto.ID, pair); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := RoomFor(ctx, sqlite.Wrap(h.db), otto.ID, pair); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal("deactivated account could read the room", err)
 	}
 }

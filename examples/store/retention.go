@@ -8,12 +8,12 @@ import (
 
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailbox"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Stockroom's maintenance worker polls serially. Each start catches up
 // immediately. Only the polling cadence depends on the worker clock.
-func replyMaintenance(db record.DB, days string, now func() time.Time) (job.Poll, error) {
+func replyMaintenance(db pg.DB, days string, now func() time.Time) (job.Poll, error) {
 	if days == "" {
 		return nil, nil //nolint:nilnil // Unset retention disables the poller.
 	}

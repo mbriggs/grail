@@ -18,6 +18,7 @@ import (
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer/deliveries"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
@@ -25,10 +26,11 @@ func TestRegionalEditor(t *testing.T) {
 	t.Parallel()
 	ctx := t.Context()
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
-	product, err := (inventory.ProductInput{Name: "Thé"}).Save(ctx, db, 0)
+	records := pg.Open(db)
+	product, err := (inventory.ProductInput{Name: "Thé"}).Save(ctx, records, 0)
 	check(t, err)
-	check(t, inventory.Subscribe(ctx, db, product.ID, "buyer@example.org"))
-	b := browser{handler: web.Routes(db)}
+	check(t, inventory.Subscribe(ctx, records, product.ID, "buyer@example.org"))
+	b := browser{handler: web.Routes(records)}
 	const edit = "/products/1/edit?locale=fr-CA"
 	const path = "/products/1?locale=fr-CA"
 	page := b.request(t, "GET", edit, nil, 200).Body.String()
@@ -64,7 +66,7 @@ func TestRegionalEditor(t *testing.T) {
 			t.Errorf("missing %q in %s", tc.message, page)
 		}
 	}
-	saved, err := inventory.Products.Find(ctx, db, product.ID)
+	saved, err := inventory.Products.Find(ctx, records, product.ID)
 	check(t, err)
 	if saved.Name != product.Name || saved.InventoryCount != 0 || saved.LockVersion != product.LockVersion {
 		t.Fatal("rejected form changed product", saved)
@@ -137,7 +139,8 @@ func TestRegionalEditor(t *testing.T) {
 func TestConcurrentEditors(t *testing.T) {
 	t.Parallel()
 	db := testdb.Postgres(t, os.DirFS("db/migrate"))
-	routes := web.Routes(db)
+	records := pg.Open(db)
+	routes := web.Routes(records)
 	t.Run("editors", func(t *testing.T) {
 		for _, tc := range []struct{ name, query, invalid string }{
 			{"Coffee", "", "Stock cannot be negative."},
@@ -146,10 +149,10 @@ func TestConcurrentEditors(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				t.Parallel()
 				ctx := t.Context()
-				p, err := (inventory.ProductInput{Name: tc.name}).Save(ctx, db, 0)
+				p, err := (inventory.ProductInput{Name: tc.name}).Save(ctx, records, 0)
 				check(t, err)
 				for _, buyer := range []string{"one@example.org", "two@example.org"} {
-					check(t, inventory.Subscribe(ctx, db, p.ID, buyer))
+					check(t, inventory.Subscribe(ctx, records, p.ID, buyer))
 				}
 				b := browser{handler: routes}
 				path := fmt.Sprintf("/products/%d", p.ID)

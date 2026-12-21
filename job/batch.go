@@ -2,14 +2,14 @@ package job
 
 import (
 	"encoding/json/jsontext"
-	"math"
+
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
 )
 
 // BatchID identifies a group of logical jobs. Zero selects independent work.
-type BatchID int64
+type BatchID = jobrun.BatchID
 
 var ErrBatchFinished = jobrun.ErrBatchFinished
 
@@ -27,56 +27,6 @@ type BatchResult struct {
 type BatchNotification[T any] struct {
 	BatchResult
 	Arguments T
-}
-
-type BatchStatus struct {
-	StartedAt, FinishedAt             *time.Time
-	Description                       string
-	CallbackError                     string
-	Metadata                          jsontext.Value
-	ID                                BatchID
-	Total, Pending, Completed, Failed int64
-	AwaitingProducer                  bool
-}
-
-type BatchState string
-
-const (
-	BatchPending   BatchState = "pending"
-	BatchEnqueued  BatchState = "enqueued"
-	BatchCompleted BatchState = "completed"
-	BatchFailed    BatchState = "failed"
-)
-
-// State reports the lifecycle phase. A batch awaiting callback recovery
-// stays enqueued even if every member has resolved.
-func (b BatchStatus) State() BatchState {
-	switch {
-	case b.FinishedAt != nil && b.Failed > 0:
-		return BatchFailed
-	case b.FinishedAt != nil:
-		return BatchCompleted
-	case b.StartedAt != nil:
-		return BatchEnqueued
-	default:
-		return BatchPending
-	}
-}
-
-func (b BatchStatus) Progress() float64 {
-	if b.Total == 0 {
-		return 0
-	}
-	return math.Round(float64(b.Total-b.Pending)*10000/float64(b.Total)) / 100
-}
-
-// BatchSummary excludes application descriptions, metadata and callback options.
-type BatchSummary struct {
-	FinishedAt                        *time.Time
-	CallbackError                     string
-	ID                                BatchID
-	Total, Pending, Completed, Failed int64
-	AwaitingProducer                  bool
 }
 
 func (BatchResult) hasArguments() bool          { return false }

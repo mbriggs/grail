@@ -13,6 +13,8 @@ import (
 
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -41,25 +43,21 @@ func continuationTrace(t *testing.T) string {
 		} else if e.Kind == job.Completed {
 			completed++
 		}
-		info := e.Continuation
-		if info == nil {
-			return
-		}
 		switch {
 		case e.Kind == job.StepStarted:
-			fmt.Fprintln(&trace, "start", info.Step, info.Resumed)
+			fmt.Fprintln(&trace, "start", e.Step, e.Resumed)
 		case e.Kind == job.StepFinished:
-			fmt.Fprintln(&trace, "end", info.Step, info.Reason != "")
+			fmt.Fprintln(&trace, "end", e.Step, e.Reason != "")
 		case e.Kind == job.StepSkipped:
-			fmt.Fprintln(&trace, "skip", info.Step)
+			fmt.Fprintln(&trace, "skip", e.Step)
 		case e.Kind == job.ContinuationInterrupted:
-			fmt.Fprintln(&trace, "interrupt", info.Reason, info.Step, info.CompletedSteps)
+			fmt.Fprintln(&trace, "interrupt", e.Reason, e.Step, e.CompletedSteps)
 		case e.Kind == job.ContinuationResumed:
-			fmt.Fprintln(&trace, "resume", info.Step, info.CompletedSteps)
+			fmt.Fprintln(&trace, "resume", e.Step, e.CompletedSteps)
 		}
 	})
 	r := Runner[int]{Queue: "probe", Attempts: 1, Resume: &ResumePolicy[int]{}}
-	mustOK(t, r.Queue.Submit(ctx, db, 1))
+	mustOK(t, r.Queue.Submit(ctx, sqlite.Wrap(db), 1))
 	handle := func(ctx context.Context, id int64, _ int) error {
 		e, ok := job.Current(ctx)
 		if !ok || e.JobID != id || e.Attempt != e.Resumptions+1 {
@@ -118,8 +116,8 @@ func TestContinuationAtomicity(t *testing.T) {
 	_, err := db.ExecContext(ctx, "CREATE TABLE printed(page INTEGER PRIMARY KEY)")
 	mustOK(t, err)
 	const q Queue[int] = "print"
-	id, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: "audit"}}, func(tx *sqlite.Tx, id job.BatchID) error {
-		return q.EnqueueWith(ctx, tx, 7, Options{Batch: id, Concurrency: job.Concurrency{Key: "printer"}})
+	id, err := StartBatch(ctx, sqlite.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: "audit"}}, func(tx record.Tx, id job.BatchID) error {
+		return q.EnqueueWith(ctx, tx, 7, job.Options{Batch: id, Concurrency: job.Concurrency{Key: "printer"}})
 	})
 	mustOK(t, err)
 	r := Runner[int]{Queue: q, Attempts: 2, Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
@@ -159,11 +157,11 @@ func TestContinuationAtomicity(t *testing.T) {
 		}
 		db, other = other, db
 	}
-	b, err := BatchStatus(ctx, db, id)
-	if err != nil || b.Total != 1 || b.Completed != 1 || b.State() != job.BatchCompleted {
+	b, err := jobadmin.SQLiteBatch(ctx, db, id)
+	if err != nil || b.Total != 1 || b.Completed != 1 || b.FinishedAt == nil || b.Failed != 0 {
 		t.Fatal(b, err)
 	}
-	if n, err := Queue[int]("audit").ClearReady(ctx, db); err != nil || n != 1 {
+	if n, err := Queue[int]("audit").clearReady(ctx, db); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 }
@@ -172,7 +170,7 @@ func TestContinuationShutdown(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
 	const q Queue[int] = "print"
-	mustOK(t, q.Submit(ctx, db, 7))
+	mustOK(t, q.Submit(ctx, sqlite.Wrap(db), 7))
 	parent, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
 	r := Runner[int]{Queue: q, Attempts: 1, Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
@@ -209,7 +207,7 @@ func TestContinuationLimits(t *testing.T) {
 	})
 	db, other := openQueue(t)
 	const q Queue[int] = "print"
-	mustOK(t, q.Submit(ctx, db, 7))
+	mustOK(t, q.Submit(ctx, sqlite.Wrap(db), 7))
 	priority := int32(-99)
 	r := Runner[int]{Queue: q, Attempts: 1, Resume: &ResumePolicy[int]{MaxResumptions: 1, Queue: "resume", Priority: &priority, Wait: job.Fixed(0, 0)}}
 	broken := errors.New("lost connection")
@@ -255,7 +253,7 @@ func TestCheckpointFencing(t *testing.T) {
 	ctx := job.WithObserver(t.Context(), func(_ context.Context, e job.Event) { last = e })
 	db, other := openQueue(t)
 	r := Runner[int]{Queue: "scan", Resume: &ResumePolicy[int]{Wait: job.Fixed(0, 0)}}
-	mustOK(t, r.Queue.Submit(ctx, db, 1))
+	mustOK(t, r.Queue.Submit(ctx, sqlite.Wrap(db), 1))
 	_, err := db.ExecContext(ctx, `CREATE TABLE copied(page INTEGER PRIMARY KEY);
  CREATE TRIGGER reject_checkpoint BEFORE UPDATE OF continuation ON grail_jobs_pending
  BEGIN SELECT RAISE(ABORT,'checkpoint refused'); END`)
@@ -321,7 +319,7 @@ func TestCheckpointGraceExpiry(t *testing.T) {
 	ctx := t.Context()
 	db, other := openQueue(t)
 	r := Runner[int]{Queue: "scan", Attempts: 1, Resume: &ResumePolicy[int]{}}
-	mustOK(t, r.Queue.Submit(ctx, db, 1))
+	mustOK(t, r.Queue.Submit(ctx, sqlite.Wrap(db), 1))
 	parent, stop := context.WithTimeout(ctx, 5*time.Second)
 	defer stop()
 	handler := func(ctx context.Context, _ int64, _ int) error {

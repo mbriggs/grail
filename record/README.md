@@ -1,8 +1,28 @@
 # Read and write records
 
 A [generated shop](../README.md#scaffold-a-web-app) already has a domain package.
-Import `github.com/mbriggs/grail/record` for PostgreSQL or
-`github.com/mbriggs/grail/record/sqlite` for SQLite. The walkthrough below
+Both databases use `record.DB` for queries and `record.Tx` inside a transaction.
+At startup, use [pg.Open](pg/) with a PostgreSQL pool or [sqlite.Open](sqlite/)
+with an existing SQLite file. Register the SQLite driver in the application.
+Close the original PostgreSQL pool or the returned SQLite pool at shutdown.
+To borrow an existing native connection or transaction, use `pg.Wrap` or
+`sqlite.Wrap`. A generated model checks its dialect before execution.
+
+```go
+func publish(ctx context.Context, db record.DB, id int64) (Post, error) {
+    return record.Transaction(ctx, db, func(tx record.Tx) (Post, error) {
+        return Posts.Update(ctx, tx, id, Posts.Published.Set(true))
+    })
+}
+```
+
+The transaction callback runs on a savepoint when the caller already has a
+managed transaction. Use `pg.Unwrap(tx)` or `sqlite.Unwrap(tx)` only for
+driver-specific operations inside the callback. Let Grail commit or roll back.
+Callbacks on a borrowed native transaction return `record.ErrUnmanagedTransaction`
+because Grail cannot observe its final outcome.
+
+The walkthrough below
 creates a separate PostgreSQL project. See [generation](../recordgen/README.md)
 for choosing domain packages and [migrations](../migrate/README.md) for rollback.
 
@@ -34,7 +54,7 @@ The model generator writes a migration. After migrating, inspect `db/schema.sql`
 
 ## Typed queries
 
-The store example generates a collection called Posts and a row type called Post. These examples live in the domain package. From another package, qualify the generated names with `domain.`. Pass a pgx connection, pool or transaction when executing a query.
+The store example generates a collection called Posts and a row type called Post. These examples live in the domain package. From another package, qualify the generated names with `domain.`. Pass a `record.DB` when executing a query.
 
 ```go
 published := Posts.Where(Posts.Published.Eq(true))
@@ -128,7 +148,7 @@ use `subscribers.Create(ctx, db, field)` or
 `subscribers.Update(ctx, db, subscriber, field)`. Supplying the owner
 column in either assignment list fails. A persisted Save checks the
 original key, owner and any managed version together, even on a refresh.
-Authorize the operation separately. See [TestOwnedMessage](owner_test.go) for the same owner checks on PostgreSQL and SQLite.
+Authorize the operation separately. See [TestOwnedMessage](pg/owner_test.go) for the same owner checks on PostgreSQL and SQLite.
 
 For each changed row in a nested form, `Sync` creates a child when the
 original is nil, updates a loaded child or removes it when requested.
@@ -211,7 +231,7 @@ posts, err := Posts.Where(Published()).
     All(ctx, db)
 ```
 
-On builds an inner equality join by default. Append `.Left()`, `.Right()` or `.Full()` to the join to preserve unmatched rows. Filters and pagination on the right stay inside that query. All scans the left record and may return duplicates. Give repeated sources distinct aliases with As. Use Project and record.Scan for mixed results and nullable outer joins.
+On builds an inner equality join by default. Append `.Left()` to keep unmatched rows on the left. Filters and pagination on the right stay inside that query. All scans the left record and may return duplicates. Give repeated sources distinct aliases with As. Use Project and record.Scan for mixed results and nullable outer joins.
 
 ### Reports and writes
 
@@ -227,10 +247,12 @@ report := arel.Query(Posts.Where(Posts.Published.Eq(true))).
     GroupBy(person).
     Having(total.Gt(1)).
     Order(total.Desc(), Posts.PersonID.Asc())
-totals, err := record.Scan[AuthorTotal](ctx, db, report)
+totals, err := record.Scan(ctx, db, report, func(row *AuthorTotal) []any {
+    return []any{&row.PersonID, &row.Total}
+})
 ```
 
-Use `record.Pluck(ctx, db, Posts.ID.SelectFrom(recent))` for a slice of IDs. [Pick and Pluck](../docs/archive/AREL.md#picking-and-plucking-values) also accept typed multi-column projections on both databases. Use `record.PluckNull` for nullable results, including empty aggregates. The [Arel guide](../docs/archive/AREL.md) covers expressions, joins, CTEs, window functions, bulk writes, row locks and the Rails and Squirrel test map.
+Use `record.Pluck(ctx, db, Posts.ID.SelectFrom(recent))` for a slice of IDs. [Pick and Pluck](../docs/archive/AREL.md#picking-and-plucking-values) also accept typed multi-column projections on both databases. Use `record.PluckNull` for nullable results, including empty aggregates. Use [generated SQL](../examples/guides/web/content/review-report.md) for CTEs and window functions.
 
 ## PostgreSQL functions as scopes
 
@@ -328,7 +350,7 @@ if err != nil {
 }
 ```
 
-Create, Update and Destroy return the row from PostgreSQL's RETURNING clause. Find, Update and Destroy accept the declared primary key in key order and return pgx.ErrNoRows when missing. Keyless tables support Create, queries and bulk writes. Supply an explicit unique target to upsert into a keyless table. Omitted fields take database defaults on insert or stay unchanged on update. Set sends the exact value, including false or zero. Null requests SQL NULL. PostgreSQL enforces nullability and constraints. Grail rejects duplicate assignments, generated columns, always-generated identities and updates to primary keys.
+Create, Update and Destroy return the row from PostgreSQL's RETURNING clause. Find, Update and Destroy accept the declared primary key in key order and return `sql.ErrNoRows` when missing. Keyless tables support Create, queries and bulk writes. Supply an explicit unique target to upsert into a keyless table. Omitted fields take database defaults on insert or stay unchanged on update. Set sends the exact value, including false or zero. Null requests SQL NULL. PostgreSQL enforces nullability and constraints. Grail rejects duplicate assignments, generated columns, always-generated identities and updates to primary keys.
 
 Use `Posts.Title.SetPtr(title)` with a `*string` to write its value or SQL NULL. Omit the assignment to preserve the database default or the current value.
 
@@ -337,8 +359,7 @@ See the [Active Record comparison](../docs/archive/ACTIVE_RECORD.md) for the per
 Grail fills creation and update timestamps named created_at, created_on, updated_at and updated_on on insert when no default or explicit assignment exists. Ordinary updates refresh updated_at and updated_on unless supplied explicitly. [Atomic counters](../docs/archive/AREL.md#atomic-counters) advance the lock version and only touch requested timestamps. These functions run on the caller's connection or transaction. They do not run model callbacks, infer changes from a mutated struct or automatically open a transaction around multiple calls.
 
 When rollback succeeds, match domain errors with `errors.Is` or `errors.As`.
-When rollback fails, `errors.AsType[*record.RollbackError](err)` (or
-`*sqlite.RollbackError`) exposes both `OpErr` and `RollbackErr`. The error
+When rollback fails, `errors.AsType[*record.RollbackError](err)` exposes both `OpErr` and `RollbackErr`. The error
 unwraps only to `RollbackErr` so a handler propagates a failed cleanup.
 
 Use [transaction callbacks](../docs/archive/ACTIVE_RECORD.md#transaction-callbacks) for in-process work that depends on the final commit or rollback. A nested savepoint passes its callbacks to its parent on success. The caller retains control of the database handle.

@@ -12,47 +12,29 @@ import (
 	"github.com/mbriggs/grail/arel"
 	"example.com/roster/people"
 	{{end}}
+	"github.com/mbriggs/grail/record"
+	{{if or .SQLite .Split}}"database/sql"{{end}}
 	{{if .SQLite}}
 	"github.com/mbriggs/grail/record/sqlite"
-	{{end}}
-	{{if or .Split (not .SQLite)}}
-	"github.com/mbriggs/grail/record"
-	{{end}}
-	{{if .SQLite}}
-	"database/sql"
 	_ "modernc.org/sqlite"
 	{{else}}
 	"github.com/jackc/pgx/v5"
+	"github.com/mbriggs/grail/record/pg"
 	{{end}}
 )
 
-{{if .SQLite}}
-type connection = sql.DB
-{{else}}
-type connection = pgx.Conn
-{{end}}
-
 type counter struct {
-	{{if .SQLite}}
-	// Hide QueryRowContext so single-row reads use the counted QueryContext.
-	connection *connection
-	{{else}}
-	*connection
-	{{end}}
+	record.DB
 	calls       int
 	beforeUsers func()
 }
 
-{{if .SQLite}}
-func (db *counter) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-{{else}}
-func (db *counter) Query(ctx context.Context, query string, args ...any) (pgx.Rows, error) {
-{{end}}
+func (db *counter) Query(ctx context.Context, query string, args ...any) (record.Rows, error) {
 	db.calls++
 	if db.calls == 3 && db.beforeUsers != nil {
 		db.beforeUsers()
 	}
-	return db.connection.{{if .SQLite}}QueryContext{{else}}Query{{end}}(ctx, query, args...)
+	return db.DB.Query(ctx, query, args...)
 }
 
 func TestRoster(t *testing.T) {
@@ -70,15 +52,16 @@ func TestRoster(t *testing.T) {
 	}
 	defer conn.Close(ctx)
 	{{end}}
-	checkChannels(t, &counter{connection: conn})
-	checkFeatures(t, &counter{connection: conn})
+	handle := {{if .SQLite}}sqlite{{else}}pg{{end}}.Wrap(conn)
+	checkChannels(t, &counter{DB: handle})
+	checkFeatures(t, &counter{DB: handle})
 	{{if not .Split}}
-	checkHome(t, &counter{connection: conn})
-	checkChannelFeatures(t, &counter{connection: conn})
+	checkHome(t, &counter{DB: handle})
+	checkChannelFeatures(t, &counter{DB: handle})
 	{{end}}
-	db := &counter{connection: conn}
+	db := &counter{DB: handle}
 	r, m := rooms.Rooms, rooms.Memberships
-	owners, err := {{if .SQLite}}sqlite{{else}}record{{end}}.RelationOf(r.Where(r.ID.Eq(1)).Order(r.TenantID.Asc())).Preload(r.Memberships.Preload(m.Room)).All(ctx, db)
+	owners, err := record.RelationOf(r.Where(r.ID.Eq(1)).Order(r.TenantID.Asc())).Preload(r.Memberships.Preload(m.Room)).All(ctx, db)
 	if err != nil || len(owners) != 2 || db.calls != 2 {
 		t.Fatal("owners", len(owners), db.calls, err)
 	}
@@ -137,7 +120,7 @@ func TestRoster(t *testing.T) {
 				{{end}}
 			}
 		}
-		q := {{if .SQLite}}sqlite{{else}}record{{end}}.RelationOf(r.Order(r.TenantID.Asc(), r.ID.Asc())).Preload(r.Memberships.Order(m.UserID.Asc()).Preload(m.Room))
+		q := record.RelationOf(r.Order(r.TenantID.Asc(), r.ID.Asc())).Preload(r.Memberships.Order(m.UserID.Asc()).Preload(m.Room))
 		{{if not .Split}}
 		q = q.Preload(r.UsersThroughMemberships.Order(rooms.Users.ID.Asc()))
 		{{end}}
@@ -206,9 +189,9 @@ func TestRoster(t *testing.T) {
 
 		{{if .Split}}
 		// FindMany is a different contract. A missing key rejects the entire page.
-		strict, err := {{if .SQLite}}sqlite{{else}}record{{end}}.RelationOf(u.Collection).FindMany(ctx, db, keys...)
+		strict, err := record.RelationOf(u.Collection).FindMany(ctx, db, keys...)
 		if remove {
-			if !errors.Is(err, {{if .SQLite}}sql{{else}}pgx{{end}}.ErrNoRows) || len(strict) != 0 {
+			if !errors.Is(err, sql.ErrNoRows) || len(strict) != 0 {
 				t.Fatal("missing key", strict, err)
 			}
 		} else if err != nil || len(strict) != 3 {
@@ -240,7 +223,7 @@ func checkChannels(t *testing.T, db *counter) {
 	join := arel.JoinOn(c.Where(c.Visible.Eq(1)).As("c"),
 		tenant.EqExpr(arel.ColumnOf(s.TenantID).Expr()), code.EqExpr(arel.ColumnOf(s.Code).Expr())).Left()
 	q := s.Join(join).Order(s.ID.Asc())
-	rows, err := {{if .SQLite}}sqlite{{else}}record{{end}}.Pluck(ctx, db, arel.SelectInto(q,
+	rows, err := record.Pluck(ctx, db, arel.SelectInto(q,
 		arel.Into(arel.ColumnOf(s.ID), func(r *subscription) *int64 { return &r.id }),
 		arel.Into(arel.ColumnOf(s.Code), func(r *subscription) *string { return &r.requested }),
 		arel.IntoNull(code, func(r *subscription) **string { return &r.stored })))
@@ -249,7 +232,7 @@ func checkChannels(t *testing.T, db *counter) {
 	}
 	{{else}}
 	s := rooms.Subscriptions
-	links, err := {{if .SQLite}}sqlite{{else}}record{{end}}.RelationOf(s.Order(s.ID.Asc())).Preload(s.Channel.Where(c.Visible.Eq(1))).All(ctx, db)
+	links, err := record.RelationOf(s.Order(s.ID.Asc())).Preload(s.Channel.Where(c.Visible.Eq(1))).All(ctx, db)
 	if err != nil || db.calls != 2 {
 		t.Fatal("channel preload", db.calls, err)
 	}
@@ -287,7 +270,7 @@ func checkFeatures(t *testing.T, db *counter) {
 	r := rooms.Rooms
 	path := r.ChannelThroughRoomFeature
 	visible := path.WhereThrough(rooms.RoomFeatures.Enabled.Eq(1)).Where(rooms.Channels.Visible.Eq(1))
-	rows, err := {{if .SQLite}}sqlite{{else}}record{{end}}.RelationOf(r.Order(r.TenantID.Asc(), r.ID.Asc())).Preload(visible).All(ctx, db)
+	rows, err := record.RelationOf(r.Order(r.TenantID.Asc(), r.ID.Asc())).Preload(visible).All(ctx, db)
 	if err != nil || len(rows) != 5 || db.calls != 2 {
 		t.Fatal("featured channels", len(rows), db.calls, err)
 	}
@@ -309,11 +292,11 @@ func checkFeatures(t *testing.T, db *counter) {
 	// Reload in place, including a repeated owner. Scoping a second time
 	// must clear earlier pointer values for hidden or disabled features.
 	rows = append(rows, rows[1])
-	if err := {{if .SQLite}}sqlite{{else}}record{{end}}.Preload(ctx, db, rows, path); err != nil || db.calls != 3 {
+	if err := record.Preload(ctx, db, rows, path); err != nil || db.calls != 3 {
 		t.Fatal("unfiltered", db.calls, err)
 	}
 	check(rows, "News", "Private", "NEWS", "NEWS", "", "Private")
-	if err := {{if .SQLite}}sqlite{{else}}record{{end}}.Preload(ctx, db, rows, visible); err != nil || db.calls != 4 {
+	if err := record.Preload(ctx, db, rows, visible); err != nil || db.calls != 4 {
 		t.Fatal("filtered", db.calls, err)
 	}
 	check(rows, "News", "", "", "NEWS", "", "")
@@ -329,7 +312,7 @@ func checkHome(t *testing.T, db *counter) {
 	ctx := t.Context()
 	u := rooms.Users
 	path := u.RoomFeatureThroughRoom.Where(rooms.RoomFeatures.Enabled.Eq(1))
-	users, err := {{if .SQLite}}sqlite{{else}}record{{end}}.RelationOf(u.Order(u.TenantID.Asc(), u.ID.Asc())).Preload(path).All(ctx, db)
+	users, err := record.RelationOf(u.Order(u.TenantID.Asc(), u.ID.Asc())).Preload(path).All(ctx, db)
 	if err != nil || db.calls != 2 || len(users) != 4 {
 		t.Fatal("home features", db.calls, err)
 	}
@@ -349,16 +332,16 @@ func checkHome(t *testing.T, db *counter) {
 	}
 	id := int64(2)
 	dan.HomeID = &id
-	if err := {{if .SQLite}}sqlite{{else}}record{{end}}.Preload(ctx, db, users[2:3], path); err != nil || db.calls != 3 ||
+	if err := record.Preload(ctx, db, users[2:3], path); err != nil || db.calls != 3 ||
 		dan.RoomFeatureThroughRoom == nil || dan.RoomFeatureThroughRoom.Code != "NEWS" {
 		t.Fatal("changed home", dan, db.calls, err)
 	}
 	dan.HomeID = nil
-	if err := {{if .SQLite}}sqlite{{else}}record{{end}}.Preload(ctx, db, users[2:3], path); err != nil || db.calls != 3 || dan.RoomFeatureThroughRoom != nil {
+	if err := record.Preload(ctx, db, users[2:3], path); err != nil || db.calls != 3 || dan.RoomFeatureThroughRoom != nil {
 		t.Fatal("cleared home", dan, db.calls, err)
 	}
 	f := rooms.RoomFeatures
-	features, err := {{if .SQLite}}sqlite{{else}}record{{end}}.RelationOf(f.Order(f.TenantID.Asc(), f.RoomID.Asc())).Preload(f.UserThroughRoom).All(ctx, db)
+	features, err := record.RelationOf(f.Order(f.TenantID.Asc(), f.RoomID.Asc())).Preload(f.UserThroughRoom).All(ctx, db)
 	if err != nil || len(features) != 4 || db.calls != 5 {
 		t.Fatal("room hosts", db.calls, err)
 	}
@@ -376,7 +359,7 @@ func checkChannelFeatures(t *testing.T, db *counter) {
 	s := rooms.Subscriptions
 	path := s.RoomFeaturesThroughChannel.WhereThrough(rooms.Channels.Visible.Eq(1)).Order(rooms.RoomFeatures.RoomID.Asc())
 	q := s.Order(s.ID.Asc())
-	rows, err := {{if .SQLite}}sqlite{{else}}record{{end}}.RelationOf(q).Preload(path).All(ctx, db)
+	rows, err := record.RelationOf(q).Preload(path).All(ctx, db)
 	if err != nil || len(rows) != 6 || db.calls != 2 {
 		t.Fatal("feature preload", db.calls, err)
 	}
@@ -395,16 +378,16 @@ func checkChannelFeatures(t *testing.T, db *counter) {
 	if n, err := path.For(&rows[2]).Count(ctx, db); err != nil || n != 2 || db.calls != 3 {
 		t.Fatal("one subscription", n, db.calls, err)
 	}
-	ids, err := {{if .SQLite}}sqlite{{else}}record{{end}}.Pluck(ctx, db, s.ID.SelectFrom(q.Join(path.Join("feature"))))
+	ids, err := record.Pluck(ctx, db, s.ID.SelectFrom(q.Join(path.Join("feature"))))
 	if err != nil || !slices.Equal(ids, []int64{1, 2, 3, 3, 5, 6}) || db.calls != 4 {
 		t.Error("joined subscriptions", ids, db.calls, err)
 	}
-	counts, err := {{if .SQLite}}sqlite{{else}}record{{end}}.Pluck(ctx, db, path.CountExpr().SelectFrom(q))
+	counts, err := record.Pluck(ctx, db, path.CountExpr().SelectFrom(q))
 	if err != nil || !slices.Equal(counts, want) || db.calls != 5 {
 		t.Error("feature counts", counts, db.calls, err)
 	}
 	rows[0].Code = "Private"
-	if err := {{if .SQLite}}sqlite{{else}}record{{end}}.Preload(ctx, db, rows[:1], path); err != nil || db.calls != 6 ||
+	if err := record.Preload(ctx, db, rows[:1], path); err != nil || db.calls != 6 ||
 		rows[0].RoomFeaturesThroughChannel == nil || len(rows[0].RoomFeaturesThroughChannel) != 0 ||
 		len(rows[4].RoomFeaturesThroughChannel) != 1 {
 		t.Fatal("changed channel", rows[0], rows[4], db.calls, err)

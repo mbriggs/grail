@@ -9,7 +9,6 @@ import (
 
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/jobrun"
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
 )
 
@@ -17,18 +16,17 @@ import (
 // consuming jobs. SQLite has one writer, so maintenance runs between pages.
 type Dispatcher struct {
 	OnError                 func(error)
-	Lifecycle               job.Lifecycle
 	BatchSize               int
 	Interval                time.Duration
 	MaintenanceInterval     time.Duration
 	DisableBatchMaintenance bool
 }
 
-var ErrDispatcher = errors.New("sqlitejob: invalid dispatcher configuration")
+var errDispatcher = errors.New("sqlitejob: invalid dispatcher configuration")
 
 func (d Dispatcher) settings() (Dispatcher, error) {
 	if d.BatchSize < 0 || d.BatchSize > math.MaxInt32 || d.Interval < 0 || d.MaintenanceInterval < 0 {
-		return d, ErrDispatcher
+		return d, errDispatcher
 	}
 	if d.BatchSize == 0 {
 		d.BatchSize = job.DefaultBatchSize
@@ -73,22 +71,27 @@ func (q Queue[T]) DispatchNext(ctx context.Context, db *sql.DB, size int) (int, 
 
 // SweepBlocked promotes one waiter per expired key up to size keys.
 // It leaves scheduled jobs untouched and returns the number promoted.
-func SweepBlocked(ctx context.Context, db *sql.DB, size int) (int64, error) {
-	if db == nil || size < 1 || size > math.MaxInt32 {
-		return 0, errors.New("sqlitejob: invalid release batch size")
+func (d Dispatcher) SweepBlocked(ctx context.Context, db *sql.DB) (int64, error) {
+	settings, checkErr := d.settings()
+	if checkErr != nil {
+		return 0, checkErr
+	}
+	size := settings.BatchSize
+	if db == nil {
+		return 0, errors.New("sqlitejob: missing database")
 	}
 	_, n, err := dispatchPage(ctx, db, "", size, true)
 	return n, err
 }
 
-func (d Dispatcher) service() job.SQLiteService {
+func (d Dispatcher) service() jobrun.SQLiteService {
 	d, err := d.settings()
-	status := job.DispatcherStatus{BatchSize: d.BatchSize, Interval: d.Interval, MaintenanceInterval: d.MaintenanceInterval, ConcurrencyMaintenance: true, BatchMaintenance: !d.DisableBatchMaintenance}
-	return job.SQLiteService{Dispatcher: &status, Validate: func() error { return err }, Loop: d.loop, Lifecycle: d.Lifecycle, OnError: d.OnError}
+	status := jobrun.DispatcherStatus{BatchSize: d.BatchSize, Interval: d.Interval, MaintenanceInterval: d.MaintenanceInterval, ConcurrencyMaintenance: true, BatchMaintenance: !d.DisableBatchMaintenance}
+	return jobrun.SQLiteService{Dispatcher: &status, Validate: func() error { return err }, Loop: d.loop}
 }
 
 // Process runs dispatch and maintenance under a SQLite supervisor.
-func (d Dispatcher) Process(name string) job.Process { return d.service().Process(name) }
+func (d Dispatcher) Process(name string) job.Process { return job.SQLiteProcess(name, d.service()) }
 
 // Run drains successful pages immediately. Idle polls and failed writer
 // attempts wait Interval (one second by default). Batch recovery runs at
@@ -131,10 +134,10 @@ func (d Dispatcher) loop(ctx context.Context, db *sql.DB) error {
 func dispatchPage(ctx context.Context, db *sql.DB, queue string, size int, onlyBlocked bool) (int, int64, error) {
 	o := observer(ctx)
 	if o == nil {
-		return engine.Dispatch(ctx, db, queue, size, onlyBlocked, nil)
+		return dispatchClaims(ctx, db, queue, size, onlyBlocked, nil)
 	}
 	start := time.Now()
-	n, released, err := engine.Dispatch(ctx, db, queue, size, onlyBlocked, promoter(ctx))
+	n, released, err := dispatchClaims(ctx, db, queue, size, onlyBlocked, promoter(ctx))
 	e := job.Event{Kind: job.DispatchScheduled, Execution: job.Execution{Queue: queue}, Count: size, Affected: int64(n), Duration: time.Since(start), Err: err}
 	if onlyBlocked {
 		e.Kind, e.Affected = job.ReleaseManyBlocked, released

@@ -9,6 +9,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/testdata"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestRepairStillImage(t *testing.T) {
@@ -46,7 +47,7 @@ echo '{"streams":[{}]}'
 		t.Fatal(n, skipped, err)
 	}
 	ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
-	if got, err := ref.Attachment("").Preview(ctx, db); err != nil || !bytes.Equal(got, want) {
+	if got, err := ref.Attachment("").Preview(ctx, sqlite.Wrap(db)); err != nil || !bytes.Equal(got, want) {
 		t.Fatal("missing repaired still", err)
 	}
 }
@@ -54,6 +55,7 @@ echo '{"streams":[{}]}'
 func TestRepairPreviews(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(1)
 	raw := testdata.AvatarPNG(t)
 	draft := Draft{File: upload("original.png", raw)}
@@ -62,7 +64,7 @@ func TestRepairPreviews(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := MessageRef{Room: 1, ID: 1, Viewer: accounts.Viewer{UserID: 1}}
-	want, err := ref.Attachment("").Preview(ctx, db)
+	want, err := ref.Attachment("").Preview(ctx, records)
 	if err != nil || len(want) == 0 {
 		t.Fatal("missing upload preview", err)
 	}
@@ -95,10 +97,10 @@ func TestRepairPreviews(t *testing.T) {
 		}
 	}
 	ref.ID = 104
-	if got, previewErr := ref.Attachment("").Preview(ctx, db); previewErr != nil || !bytes.Equal(got, want) {
+	if got, previewErr := ref.Attachment("").Preview(ctx, records); previewErr != nil || !bytes.Equal(got, want) {
 		t.Fatal("repaired preview differs from upload", previewErr)
 	}
-	old, err := MessageFiles.Find(ctx, db, ref.ID)
+	old, err := MessageFiles.Find(ctx, records, ref.ID)
 	if err != nil {
 		t.Fatal(err)
 	}

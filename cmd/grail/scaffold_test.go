@@ -326,12 +326,13 @@ import (
  "example.com/shop/identity/person"
  "example.com/shop/internal/stock"
  "github.com/mbriggs/grail/model"
+ "github.com/mbriggs/grail/record/pg"
  "github.com/mbriggs/grail/testdb"
 )
 
 func TestOwnership(t *testing.T) {
  ctx:=t.Context()
- tx:=testdb.PostgresTx(t,os.Getenv("GRAIL_APP_TEST_URL"))
+ tx:=pg.WrapTx(testdb.PostgresTx(t,os.Getenv("GRAIL_APP_TEST_URL")))
  owner,err:=(person.Input{Email:"dev@example.org"}).Save(ctx,tx,0)
  if err!=nil{t.Fatal(err)}
  p,err:=inventory.Products.Create(ctx,tx,inventory.Products.PersonID.Set(owner.ID),inventory.Products.Name.Set("Tea"),inventory.Products.InventoryCount.Set(3))

@@ -10,6 +10,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestLiteralEmoji(t *testing.T) {
@@ -82,6 +83,7 @@ func TestOnlyEmoji(t *testing.T) {
 func TestEmojiCatalog(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	exec := func(query string) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, query); err != nil {
@@ -104,12 +106,12 @@ func TestEmojiCatalog(t *testing.T) {
 	exec("UPDATE custom_emojis SET name='hello'")
 	check(":wave: " + string(emojiImageTag("1", ":hello:")))
 	exec("DELETE FROM memberships WHERE user_id=2; DELETE FROM users WHERE id=2")
-	emoji, err := CustomEmojis.Find(ctx, db, 1)
+	emoji, err := CustomEmojis.Find(ctx, records, 1)
 	if err != nil || emoji.CreatorID != nil {
 		t.Fatal(emoji, err)
 	}
 	check(":wave: " + string(emojiImageTag("1", ":hello:")))
-	catalog, err := Emojis(ctx, db, 1)
+	catalog, err := Emojis(ctx, records, 1)
 	if err != nil || len(catalog) != 1 || !catalog[0].Removable {
 		t.Fatal(catalog, err)
 	}

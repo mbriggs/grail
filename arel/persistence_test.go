@@ -9,7 +9,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/catalogsql"
+	"github.com/mbriggs/grail/internal/sqlcore"
 	"github.com/mbriggs/grail/record"
+	pgdb "github.com/mbriggs/grail/record/pg"
 )
 
 func TestWriteBounds(t *testing.T) {
@@ -17,10 +19,10 @@ func TestWriteBounds(t *testing.T) {
 	filtered := q.Where(id.Eq(1))
 	view := arel.FromView[item]("public", "items").Where(id.Eq(1))
 	for _, unsafe := range []arel.Select[item]{view, q, filtered.Limit(1), filtered.Offset(1), filtered.Order(id.Desc()), filtered.As("alias"), filtered.ForUpdate(), filtered.Distinct()} {
-		if _, err := unsafe.FilteredDelete(); err == nil {
+		if _, err := sqlcore.FilteredDelete(unsafe); err == nil {
 			t.Fatal("unsafe delete")
 		}
-		if _, err := unsafe.FilteredUpdate(score.Set(1)); err == nil {
+		if _, err := sqlcore.FilteredUpdate(unsafe, score.Set(1)); err == nil {
 			t.Fatal("unsafe update")
 		}
 	}
@@ -48,9 +50,9 @@ func TestWriteBounds(t *testing.T) {
 func TestScopedWrites(t *testing.T) {
 	db, ns, q := fixture(t)
 	ctx := t.Context()
-	rows := record.From[itemRow](ns, "items").Where(group.Eq(10))
+	rows := itemRelation(ns, "items").Where(group.Eq(10))
 	for _, scope := range []record.Relation[itemRow]{rows.Limit(0), rows.Offset(2)} {
-		ok, err := scope.Exists(ctx, db)
+		ok, err := scope.Exists(ctx, pgdb.Wrap(db))
 		must(t, err)
 		if ok {
 			t.Fatal("ignored pagination")
@@ -58,13 +60,13 @@ func TestScopedWrites(t *testing.T) {
 	}
 	first := rows.Order(id.Desc()).Reorder(id.Asc()).Limit(1)
 	ids(t, db, first.Query(), 1)
-	n, err := rows.UpdateAll(ctx, db, score.SetExpr(score.Add(1)))
+	n, err := rows.UpdateAll(ctx, pgdb.Wrap(db), score.SetExpr(score.Add(1)))
 	must(t, err)
 	if n != 2 {
 		t.Fatal(n)
 	}
 	ids(t, db, q.Where(score.Gt(3)), 1, 2)
-	n, err = rows.DeleteAll(ctx, db)
+	n, err = rows.DeleteAll(ctx, pgdb.Wrap(db))
 	must(t, err)
 	if n != 2 {
 		t.Fatal(n)
@@ -80,14 +82,14 @@ func TestConflictTargets(t *testing.T) {
 	m := arel.Insert[item](ns, "items").Values(id.Set(4), title.Set("Blue skies"), score.Set(8)).
 		OnConflict(title).ConflictWhere(title.IsNotNull()).Set(score.SetExpr(score.Excluded())).Where(score.Lt(8))
 	for _, want := range []int64{1, 0} {
-		tag, execErr := record.Exec(ctx, db, m)
+		tag, execErr := pgdb.Exec(ctx, db, m)
 		must(t, execErr)
 		if tag.RowsAffected() != want {
 			t.Fatal(tag)
 		}
 	}
 	ids(t, db, q.Where(score.Eq(8)), 1)
-	tag, err := record.Exec(ctx, db, arel.Insert[item](ns, "items").WithRecursive(arel.Named("chosen", q.Where(id.Eq(1)))).Values(id.Set(1)).OnConstraint("items_pkey"))
+	tag, err := pgdb.Exec(ctx, db, arel.Insert[item](ns, "items").Values(id.Set(1)).OnConstraint("items_pkey"))
 	must(t, err)
 	if tag.RowsAffected() != 0 {
 		t.Fatal(tag)
@@ -97,18 +99,18 @@ func TestConflictTargets(t *testing.T) {
 func TestTransactionOptions(t *testing.T) {
 	db, ns, q := fixture(t)
 	ctx := t.Context()
-	got, err := record.TransactionTx(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) (int, error) {
+	got, err := pgdb.TransactionTx(ctx, db, pgx.TxOptions{IsoLevel: pgx.RepeatableRead}, func(tx pgx.Tx) (int, error) {
 		var isolation string
 		must(t, tx.QueryRow(ctx, "SHOW transaction_isolation").Scan(&isolation))
 		if isolation != "repeatable read" {
 			t.Fatal(isolation)
 		}
-		_, err := record.From[itemRow](ns, "items").Where(id.Eq(3)).DeleteAll(ctx, tx)
+		_, err := itemRelation(ns, "items").Where(id.Eq(3)).DeleteAll(ctx, pgdb.Wrap(tx))
 		must(t, err)
-		_, err = record.Exec(ctx, tx, arel.Insert[item](ns, "items").Values(id.Set(1)))
+		_, err = pgdb.Exec(ctx, tx, arel.Insert[item](ns, "items").Values(id.Set(1)))
 		return 1, fmt.Errorf("insert: %w", err)
 	})
-	if got != 0 || !record.Constraint(err, record.UniqueViolation, "items_pkey") || record.Constraint(err, record.UniqueViolation, "other") {
+	if got != 0 || !pgdb.Constraint(err, pgdb.UniqueViolation, "items_pkey") || pgdb.Constraint(err, pgdb.UniqueViolation, "other") {
 		t.Fatalf("%v %v", got, err)
 	}
 	ids(t, db, q, 1, 2, 3)
@@ -117,16 +119,16 @@ func TestTransactionOptions(t *testing.T) {
 func TestTupleBounds(t *testing.T) {
 	q := arel.From[item]("public", "items")
 	fields := []arel.Expr[item, any]{arel.Column[item, any]("id").Expr(), arel.Column[item, any]("score").Expr()}
-	for _, bad := range []arel.Predicate[item]{arel.InTuples[item](nil, nil), arel.InTuples([]arel.Expr[item, any]{{}}, [][]any{{1}}), arel.InTuples(fields, [][]any{{1}})} {
+	for _, bad := range []arel.Predicate[item]{sqlcore.InTuples[item](nil, nil), sqlcore.InTuples([]arel.Expr[item, any]{{}}, [][]any{{1}}), sqlcore.InTuples(fields, [][]any{{1}})} {
 		if _, _, err := q.Where(bad).Build(); err == nil {
 			t.Fatal("invalid tuple accepted")
 		}
 	}
-	if sql, args, err := q.Where(arel.InTuples(fields, nil)).Build(); err != nil || !strings.Contains(sql, "FALSE") || len(args) != 0 {
+	if sql, args, err := q.Where(sqlcore.InTuples(fields, nil)).Build(); err != nil || !strings.Contains(sql, "FALSE") || len(args) != 0 {
 		t.Fatal(sql, args, err)
 	}
 	keys := [][]any{{1, 2}, {3, 4}}
-	scoped := q.Where(arel.InTuples(fields, keys))
+	scoped := q.Where(sqlcore.InTuples(fields, keys))
 	keys[0][0] = 9
 	for d, want := range map[arel.Dialect]string{arel.PostgreSQL: "IN (($1, $2), ($3, $4))", arel.SQLite: "IN (VALUES (?1, ?2), (?3, ?4))"} {
 		sql, args, err := scoped.BuildFor(d)
@@ -165,7 +167,7 @@ func TestAssociationCountScope(t *testing.T) {
 	table := arel.From[node]("", "_grail_child")
 	label := arel.Column[node, string]("label")
 	keys := []string{"id"}
-	count := arel.AssociationCount[node](table.Where(label.Eq("draft")), "", keys, []string{"parent_id"})
+	count := sqlcore.AssociationCount[node](table.Where(label.Eq("draft")), "", keys, []string{"parent_id"})
 	keys[0] = "changed"
 	for _, dialect := range []arel.Dialect{arel.PostgreSQL, arel.SQLite} {
 		query, args, err := table.Project(count).Where(label.Eq("root")).BuildFor(dialect)
@@ -185,7 +187,7 @@ func TestAssociationCountScope(t *testing.T) {
 		}
 	}
 	for _, keys := range [][]string{nil, {"a", "b"}} {
-		invalid := arel.AssociationCount[node](table, "", keys, []string{"parent_id"})
+		invalid := sqlcore.AssociationCount[node](table, "", keys, []string{"parent_id"})
 		if _, _, err := table.Project(invalid).Build(); err == nil {
 			t.Fatal("accepted mismatched association keys")
 		}
@@ -197,16 +199,16 @@ func TestGroupedWriteBounds(t *testing.T) {
 	q := base.GroupBy(id).Having(arel.Count[item]().Gt(1))
 	for i, bad := range []arel.Select[item]{
 		base.GroupBy(id), base.Having(id.Eq(1)), q.As("alias"), q.Distinct(), q.DistinctOn(id),
-		q.ForUpdate(), q.With(arel.Named("other", base)), q.Project(score),
+		q.ForUpdate(), q.Project(score),
 		arel.Derived(base, "derived").GroupBy(id).Where(id.Eq(1)),
 		arel.Function[item]("public", "f").GroupBy(id).Where(id.Eq(1)),
 	} {
-		if _, err := bad.GroupedWriteScope([]string{"id"}, nil); err == nil {
+		if _, err := sqlcore.GroupedWriteScope(bad, []string{"id"}, nil); err == nil {
 			t.Errorf("accepted unsafe scope %d", i)
 		}
 	}
 	for _, key := range [][]string{nil, {""}, {"id", "tenant_id"}} {
-		if _, err := q.GroupedWriteScope(key, nil); err == nil {
+		if _, err := sqlcore.GroupedWriteScope(q, key, nil); err == nil {
 			t.Errorf("accepted incomplete key %v", key)
 		}
 	}
@@ -218,12 +220,12 @@ func TestGroupedWriteComparisons(t *testing.T) {
 	// The joined source is absent outside the subquery. Base-row
 	// comparisons can be repeated there with their original bind slots,
 	// preserving the entire OR and NOT.
-	joined, alias := base.JoinParent("items", "", []string{"team"}, []string{"team"})
-	q := joined.WhereAssociationKey(alias, []string{"id"}, []arel.Argument{arel.Arg("pg_catalog", "int4", 1)}, []string{"team"}).
+	joined, alias := sqlcore.JoinParent(base, "items", "", []string{"team"}, []string{"team"})
+	q := sqlcore.WhereAssociationKey(joined, alias, []string{"id"}, []arel.Argument{arel.Arg("pg_catalog", "int4", 1)}, []string{"team"}).
 		Where(group.Eq(10).And(score.Eq(3).Or(title.Eq("red skies"))), id.Eq(3).Not()).GroupBy(id)
-	scope, err := q.GroupedWriteScope([]string{"id"}, nil)
+	scope, err := sqlcore.GroupedWriteScope(q, []string{"id"}, nil)
 	must(t, err)
-	stmt, err := scope.FilteredUpdate(score.Set(11))
+	stmt, err := sqlcore.FilteredUpdate(scope, score.Set(11))
 	must(t, err)
 	text, args, err := stmt.Build()
 	must(t, err)
@@ -244,7 +246,7 @@ func TestGroupedWriteBooleanScopes(t *testing.T) {
 	ctx := t.Context()
 	db, _, base := fixture(t)
 	other := base.As("other")
-	joined := base.Join(arel.Cross[item](other))
+	joined := base.Join(arel.JoinOn[item](other))
 	local := title.Like("%skies")
 	remote := arel.Ref[item]("other", title).Eq("red skies")
 	terms := []arel.Predicate[item]{
@@ -256,15 +258,20 @@ func TestGroupedWriteBooleanScopes(t *testing.T) {
 		for j, b := range terms {
 			for k, p := range []arel.Predicate[item]{a.And(b), a.Or(b), a.And(b).Not(), a.Or(b).Not()} {
 				q := joined.Where(p).GroupBy(id).Order(id.Asc()).Limit(2)
-				want, err := record.Pluck(ctx, db, id.SelectFrom(q))
+				want, err := record.Pluck(ctx, pgdb.Wrap(db), id.SelectFrom(q))
 				must(t, err)
-				scope, err := q.GroupedWriteScope([]string{"id"}, nil)
+				scope, err := sqlcore.GroupedWriteScope(q, []string{"id"}, nil)
 				must(t, err)
-				got, err := record.Pluck(ctx, db, id.SelectFrom(scope.Order(id.Asc())))
+				got, err := record.Pluck(ctx, pgdb.Wrap(db), id.SelectFrom(scope.Order(id.Asc())))
 				if err != nil || !slices.Equal(want, got) {
 					t.Fatalf("terms %d %d operation %d got %v want %v: %v", i, j, k, got, want, err)
 				}
 			}
 		}
 	}
+}
+
+func itemRelation(schema, name string) record.Relation[itemRow] {
+	table := record.NewTable(record.Definition[itemRow]{Schema: schema, Name: name, Columns: []string{"id"}, Dest: func(*itemRow) []any { return []any{new(int32)} }})
+	return record.RelationOf(table.Collection)
 }

@@ -12,7 +12,8 @@ import (
 
 	"github.com/mbriggs/grail/internal/sqlitefile"
 	"github.com/mbriggs/grail/internal/wirejson"
-	"github.com/mbriggs/grail/job"
+
+	jobadmin "github.com/mbriggs/grail/job/admin"
 	"github.com/mbriggs/grail/job/sqlite"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -108,9 +109,9 @@ func sqliteQueueCommand(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any],
 }
 
 func sqliteFailureCommand(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any], op string, args []string, enc *jsontext.Encoder) error {
-	var ids []sqlitejob.FailureID
+	var ids []jobadmin.SQLiteFailureID
 	for _, raw := range args {
-		var id sqlitejob.FailureID
+		var id jobadmin.SQLiteFailureID
 		if _, err := fmt.Sscanf(raw, "failure-%d-%d", &id.JobID, &id.Generation); err != nil || id.JobID <= 0 || id.Generation <= 0 || sqliteFailureID(id) != raw {
 			return fmt.Errorf("invalid SQLite failure ID %q (expected failure-JOB-GENERATION)", raw)
 		}
@@ -134,7 +135,7 @@ func listSQLiteFailures(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any],
 	for _, f := range page {
 		if err := json.MarshalEncode(enc, struct {
 			ID string
-			sqlitejob.Failure
+			jobadmin.SQLiteFailure
 		}{sqliteFailureID(f.FailureID), f}); err != nil {
 			return err
 		}
@@ -142,7 +143,7 @@ func listSQLiteFailures(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any],
 	return nil
 }
 
-func resolveSQLiteFailures(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any], op string, ids []sqlitejob.FailureID, enc *jsontext.Encoder) error {
+func resolveSQLiteFailures(ctx context.Context, db *sql.DB, q sqlitejob.Queue[any], op string, ids []jobadmin.SQLiteFailureID, enc *jsontext.Encoder) error {
 	act := q.Retry
 	if op == "jobs:discard" {
 		act = q.Discard
@@ -166,26 +167,26 @@ func resolveSQLiteFailures(ctx context.Context, db *sql.DB, q sqlitejob.Queue[an
 	return json.MarshalEncode(enc, n)
 }
 
-func sqliteFailureID(id sqlitejob.FailureID) string {
+func sqliteFailureID(id jobadmin.SQLiteFailureID) string {
 	return fmt.Sprintf("failure-%d-%d", id.JobID, id.Generation)
 }
 
 func listSQLiteJobs(ctx context.Context, db *sql.DB, op string, enc *jsontext.Encoder) error {
 	if op == "jobs:processes" {
-		rows, err := job.SQLiteProcesses(ctx, db)
+		rows, err := jobadmin.SQLiteProcesses(ctx, db)
 		if err != nil {
 			return err
 		}
 		return json.MarshalEncode(enc, rows)
 	}
 	if op == "jobs:recurring" {
-		tasks, err := sqlitejob.RecurringTasks(ctx, db)
+		tasks, err := jobadmin.SQLiteRecurringTasks(ctx, db)
 		if err != nil {
 			return err
 		}
 		return json.MarshalEncode(enc, tasks)
 	}
-	names, err := sqlitejob.Queues(ctx, db)
+	names, err := jobadmin.SQLiteQueues(ctx, db)
 	if err != nil {
 		return err
 	}
@@ -198,7 +199,7 @@ func sqliteMaintenance(ctx context.Context, db *sql.DB, args []string, enc *json
 		return err
 	}
 	if args[0] == "jobs:batches" {
-		page, batchesErr := sqlitejob.Batches(ctx, db, opts.before, 100)
+		page, batchesErr := jobadmin.SQLiteBatches(ctx, db, opts.before, 100)
 		if batchesErr != nil {
 			return batchesErr
 		}
@@ -207,7 +208,7 @@ func sqliteMaintenance(ctx context.Context, db *sql.DB, args []string, enc *json
 	var n int64
 	switch args[0] {
 	case "jobs:prune-processes":
-		n, err = job.PruneSQLiteProcesses(ctx, db, 50)
+		n, err = jobadmin.SQLitePruneProcesses(ctx, db, 50)
 	case "jobs:dispatch":
 		var count int
 		count, err = sqlitejob.Queue[any](opts.queue).DispatchNext(ctx, db, opts.size)
@@ -217,9 +218,9 @@ func sqliteMaintenance(ctx context.Context, db *sql.DB, args []string, enc *json
 		count, err = (sqlitejob.Dispatcher{BatchSize: opts.size}).DispatchNext(ctx, db)
 		n = int64(count)
 	case "jobs:release-blocked":
-		n, err = sqlitejob.SweepBlocked(ctx, db, opts.size)
+		n, err = (sqlitejob.Dispatcher{BatchSize: opts.size}).SweepBlocked(ctx, db)
 	default:
-		n, err = sqlitejob.SweepBatches(ctx, db, opts.size)
+		n, err = (sqlitejob.Dispatcher{BatchSize: opts.size}).SweepBatches(ctx, db)
 	}
 	if err != nil {
 		return err

@@ -16,7 +16,7 @@ The PostgreSQL shop accepted the change. The SQLite shop failed to compile.
 
 The SQLite scaffold asked for a pool, `*sql.DB`. The buyer's import had a transaction, `*sqlite.Tx`. Passing the pool just to satisfy the compiler would put the save outside the import. With a single connection it could also leave the save waiting for the connection the importer already held.
 
-The generated records already accepted either handle through `sqlite.DB`. Changing the scaffold to take the same argument let us keep the form's validation and the buyer's transaction. The single-product form still passes its pool. The importer passes its transaction. Neither caller needs a new method.
+The scaffold and generated records now accept a `record.DB`. The single-product form passes its wrapped pool. The importer passes its transaction. Neither caller needs a new method.
 
 ## The test we kept {#test}
 

@@ -27,7 +27,7 @@ func loadGraphTypes(t testing.TB) graphImports {
 	t.Helper()
 	const format = "{{if .Export}}{{.ImportPath}}\t{{.Export}}{{end}}"
 	cmd := testcases.GoCommand(t.Context(), "list", "-deps", "-export", "-f", format,
-		"github.com/mbriggs/grail/record", "github.com/mbriggs/grail/record/sqlite")
+		"github.com/mbriggs/grail/record/pg", "github.com/mbriggs/grail/record/sqlite")
 	cmd.Stderr = os.Stderr
 	out, err := cmd.Output()
 	if err != nil {

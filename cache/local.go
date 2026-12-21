@@ -192,7 +192,7 @@ func (l Local) SetMulti(ctx context.Context, values map[string][]byte, ttl time.
 	return err
 }
 
-func (l Local) SetVersions(ctx context.Context, values map[string]VersionedValue, ttl time.Duration) error {
+func (l Local) SetVersions(ctx context.Context, values map[string]Versioned[[]byte], ttl time.Duration) error {
 	epoch := l.state.snapshot()
 	updates := make(map[string]localEntry, len(values))
 	for k, v := range values {

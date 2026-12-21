@@ -13,6 +13,7 @@ import (
 	"github.com/mbriggs/grail/calendar"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 )
@@ -37,7 +38,7 @@ func TestAccountMailRecovery(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invite, err := Invitations.Find(ctx, db, 1)
+	invite, err := Invitations.Find(ctx, sqlite.Wrap(db), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +95,7 @@ func TestVerificationRecipient(t *testing.T) {
 	if _, err := db.ExecContext(t.Context(), "UPDATE accounts SET verify_email_addresses=1"); err != nil {
 		t.Fatal(err)
 	}
-	invite, err := Invitations.Sole(ctx, db)
+	invite, err := Invitations.Sole(ctx, sqlite.Wrap(db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +190,7 @@ func TestDelayedAccountMail(t *testing.T) {
 		if _, execErr := db.ExecContext(ctx, "UPDATE accounts SET verify_email_addresses=1"); execErr != nil {
 			t.Fatal(execErr)
 		}
-		invite, err := Invitations.Find(ctx, db, 1)
+		invite, err := Invitations.Find(ctx, sqlite.Wrap(db), 1)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -210,7 +211,7 @@ func TestAccountMailAddressChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invite, err := Invitations.Find(ctx, db, 1)
+	invite, err := Invitations.Find(ctx, sqlite.Wrap(db), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +268,7 @@ func TestAccountMailLayout(t *testing.T) {
 	}
 	var sent []mailer.Message
 	poll := accountPoll(t, db, links, &sent)
-	invite, err := Invitations.Find(ctx, db, 1)
+	invite, err := Invitations.Find(ctx, sqlite.Wrap(db), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +306,7 @@ INSERT INTO logos(account_id,version,large,small) VALUES(1,'updated',x'01',x'02'
 }
 
 func TestResetDeliveryChange(t *testing.T) {
-	for _, change := range []sqlite.Assignment[User]{Users.EmailAddress.Set("new@example.org"), Users.PasswordDigest.Set("changed")} {
+	for _, change := range []record.Assignment[User]{Users.EmailAddress.Set("new@example.org"), Users.PasswordDigest.Set("changed")} {
 		t.Run(fmt.Sprintf("%s='%v'", change.Name(), change.Value()), func(t *testing.T) {
 			ctx := t.Context()
 			db, _ := presenceDB(t)
@@ -324,7 +325,7 @@ func TestResetDeliveryChange(t *testing.T) {
 				Deliver: func(ctx context.Context, m mailer.Message) error {
 					// The first message is in flight when the credentials change.
 					sent = append(sent, m)
-					_, updateErr := Users.Update(ctx, db, 1, change)
+					_, updateErr := Users.Update(ctx, sqlite.Wrap(db), 1, change)
 					return updateErr
 				},
 			}

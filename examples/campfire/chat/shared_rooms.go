@@ -15,6 +15,7 @@ import (
 
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/examples/campfire/accounts"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -97,11 +98,12 @@ func (p Ping) FirstName() string { return accounts.FirstName(p.Name) }
 // a suggestion for the same person.
 func SidebarFor(ctx context.Context, db *sql.DB, viewer int64) (Sidebar, error) {
 	return sqlite.Snapshot(ctx, db, func(reader sqlite.DB) (Sidebar, error) {
-		rooms, err := Directory(ctx, reader, viewer)
+		snapshot := sqlite.Wrap(reader)
+		rooms, err := Directory(ctx, snapshot, viewer)
 		if err != nil {
 			return Sidebar{}, err
 		}
-		people, err := sidebarPeople(ctx, reader, viewer)
+		people, err := sidebarPeople(ctx, snapshot, viewer)
 		if err != nil {
 			return Sidebar{}, err
 		}
@@ -136,7 +138,7 @@ type sidebarPerson struct {
 
 // Keep the viewer's settings portrait separate from suggestions and
 // self pings. Fetch all three from the same snapshot.
-func sidebarPeople(ctx context.Context, db sqlite.DB, viewer int64) ([]sidebarPerson, error) {
+func sidebarPeople(ctx context.Context, db record.DB, viewer int64) ([]sidebarPerson, error) {
 	var people []sidebarPerson
 	err := sidebarParticipants(ctx, db, viewer, func(row sidebarParticipantsRow) error {
 		path, err := accounts.NewAvatarLink(row.Secret, row.Version).Path(row.ID, row.Name)
@@ -152,7 +154,7 @@ func sidebarPeople(ctx context.Context, db sqlite.DB, viewer int64) ([]sidebarPe
 	return people, nil
 }
 
-func Directory(ctx context.Context, db sqlite.DB, user int64) ([]DirectoryEntry, error) {
+func Directory(ctx context.Context, db record.DB, user int64) ([]DirectoryEntry, error) {
 	return directory(ctx, db, user, true)
 }
 
@@ -160,7 +162,7 @@ type ProfileRooms struct {
 	Shared, Directs []DirectoryEntry
 }
 
-func RoomsForProfile(ctx context.Context, db sqlite.DB, user int64) (ProfileRooms, error) {
+func RoomsForProfile(ctx context.Context, db record.DB, user int64) (ProfileRooms, error) {
 	var p ProfileRooms
 	rooms, err := directory(ctx, db, user, false)
 	if err != nil {
@@ -176,7 +178,7 @@ func RoomsForProfile(ctx context.Context, db sqlite.DB, user int64) (ProfileRoom
 	return p, nil
 }
 
-func directory(ctx context.Context, db sqlite.DB, user int64, recent bool) ([]DirectoryEntry, error) {
+func directory(ctx context.Context, db record.DB, user int64, recent bool) ([]DirectoryEntry, error) {
 	rooms := []DirectoryEntry{}
 	err := roomDirectory(ctx, db, user, recent, func(row roomDirectoryRow) error {
 		rooms = append(rooms, DirectoryEntry{Room: Room{ID: row.ID, Name: row.Name, Type: row.Kind}, Mode: row.Mode, Unread: row.Unread})
@@ -188,7 +190,7 @@ func directory(ctx context.Context, db sqlite.DB, user int64, recent bool) ([]Di
 	return rooms, nil
 }
 
-func SharedRoom(ctx context.Context, db sqlite.DB, user, id int64) (Room, error) {
+func SharedRoom(ctx context.Context, db record.DB, user, id int64) (Room, error) {
 	return loadRoom(ctx, db, accessibleRoom(user, id).Where(Rooms.Type.In(Open, Closed)))
 }
 
@@ -228,7 +230,7 @@ func (change RoomChange) Save(ctx context.Context, db sqlite.DB, user, id int64)
 }
 
 // The immediate transaction serializes simultaneous requests for the same set.
-func (change RoomChange) directFor(ctx context.Context, db sqlite.DB, user int64) (Room, error) {
+func (change RoomChange) directFor(ctx context.Context, db record.DB, user int64) (Room, error) {
 	// Retain inactive IDs in the requested size. Dropping them could open
 	// a smaller conversation with a different audience.
 	return existingDirect(ctx, db, change.Users, user, change.includeInactive())
@@ -282,7 +284,7 @@ func (change RoomChange) revise(ctx context.Context, tx *sqlite.Tx, id int64, pr
 	if change.Type != Open {
 		members = members.Join(activeUser())
 	}
-	after, err := sqlite.Pluck(ctx, tx, Memberships.UserID.SelectFrom(members))
+	after, err := record.Pluck(ctx, tx, Memberships.UserID.SelectFrom(members))
 	if err != nil {
 		return err
 	}

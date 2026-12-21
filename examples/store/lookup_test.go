@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"slices"
 	"testing"
@@ -14,24 +15,26 @@ import (
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestSubscriberLookup(t *testing.T) {
 	t.Parallel()
 	ctx, db := t.Context(), storeDB(t)
+	records := pg.Wrap(db)
 	p, s := inv.Products, inv.Subscribers
-	product, err := inv.Products.Create(ctx, db, p.Name.Set("Tea"))
+	product, err := inv.Products.Create(ctx, records, p.Name.Set("Tea"))
 	check(t, err)
 	match := p.Subscribers.For(&product).Where(s.Email.Eq("a@example.org"))
 	lookup := record.Lookup[inv.Subscriber]{Match: match.CreateWith(s.Token.Set("first"), s.Email.Set("ignored"), s.ProductID.Set(-1)), UniqueIndex: "subscribers_product_id_email_key"}
-	a, created, err := inv.Subscribers.FindOrCreate(ctx, db, lookup)
+	a, created, err := inv.Subscribers.FindOrCreate(ctx, records, lookup)
 	check(t, err)
 	if !created || a.ProductID != product.ID || a.Token != "first" || a.Email != "a@example.org" || a.CreatedAt.IsZero() {
 		t.Fatal(a, created)
 	}
 	lookup.Match = match.CreateWith(s.Token.Set("second"))
 	for _, find := range []func(context.Context, record.DB, record.Lookup[inv.Subscriber]) (inv.Subscriber, bool, error){inv.Subscribers.FindOrCreate, inv.Subscribers.CreateOrFind} {
-		existing, created, findErr := find(ctx, db, lookup)
+		existing, created, findErr := find(ctx, records, lookup)
 		check(t, findErr)
 		if created || existing.Token != "first" || existing.ID != a.ID {
 			t.Fatal(existing, created)
@@ -42,22 +45,22 @@ func TestSubscriberLookup(t *testing.T) {
 	check(t, err)
 	defer testdb.RollbackContext(ctx, t, tx)
 	lookup.Match = match.Where(s.Token.Eq("wrong"))
-	if _, created, createOrFindErr := inv.Subscribers.CreateOrFind(ctx, tx, lookup); created || !errors.Is(createOrFindErr, pgx.ErrNoRows) {
+	if _, created, createOrFindErr := inv.Subscribers.CreateOrFind(ctx, pg.Wrap(tx), lookup); created || !errors.Is(createOrFindErr, sql.ErrNoRows) {
 		t.Fatal(created, createOrFindErr)
 	}
-	_, err = inv.Subscribers.Find(ctx, tx, a.ID)
+	_, err = inv.Subscribers.Find(ctx, pg.Wrap(tx), a.ID)
 	check(t, err)
 	check(t, tx.Rollback(ctx))
 	lookup.Match = p.Subscribers.For(&product).Where(s.Email.Eq("b@example.org")).CreateWith(s.Token.Set(a.Token))
-	if _, _, createOrFindErr := inv.Subscribers.CreateOrFind(ctx, db, lookup); !record.Constraint(createOrFindErr, record.UniqueViolation, "subscribers_token_key") {
+	if _, _, createOrFindErr := inv.Subscribers.CreateOrFind(ctx, records, lookup); !pg.Constraint(createOrFindErr, pg.UniqueViolation, "subscribers_token_key") {
 		t.Fatal(createOrFindErr)
 	}
 	lookup.UniqueIndex = ""
-	if _, _, createOrFindErr := inv.Subscribers.CreateOrFind(ctx, db, lookup); !errors.Is(createOrFindErr, pgx.ErrNoRows) {
+	if _, _, createOrFindErr := inv.Subscribers.CreateOrFind(ctx, records, lookup); !errors.Is(createOrFindErr, sql.ErrNoRows) {
 		t.Fatal(createOrFindErr)
 	}
-	check(t, inv.Subscribe(ctx, db, product.ID, " A@example.org "))
-	n, err := s.Count(ctx, db)
+	check(t, inv.Subscribe(ctx, records, product.ID, " A@example.org "))
+	n, err := s.Count(ctx, records)
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
@@ -67,18 +70,19 @@ func TestSubscriberLookup(t *testing.T) {
 func TestConcurrentFindOrCreate(t *testing.T) {
 	t.Parallel()
 	db := storeDB(t)
+	records := pg.Wrap(db)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	other, err := pgx.ConnectConfig(ctx, db.Config().Copy())
 	check(t, err)
 	defer testcases.CloseContext(t, other)
-	product, err := inv.Products.Create(ctx, db, inv.Products.Name.Set("Tea"))
+	product, err := inv.Products.Create(ctx, records, inv.Products.Name.Set("Tea"))
 	check(t, err)
 	lookup := record.Lookup[inv.Subscriber]{Match: inv.Products.Subscribers.For(&product).Where(inv.Subscribers.Email.Eq("race@example.org"))}
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.RollbackContext(ctx, t, tx)
-	first, created, err := inv.Subscribers.CreateOrFind(ctx, tx, lookup)
+	first, created, err := inv.Subscribers.CreateOrFind(ctx, pg.Wrap(tx), lookup)
 	check(t, err)
 	if !created {
 		t.Fatal(first)
@@ -96,7 +100,7 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 	pid := other.PgConn().PID()
 	go func() {
 		defer close(stopped)
-		r, c, e := inv.Subscribers.FindOrCreate(ctx, contender, lookup)
+		r, c, e := inv.Subscribers.FindOrCreate(ctx, pg.Wrap(contender), lookup)
 		done <- result{row: r, created: c, err: e}
 	}()
 	// The contender's SELECT missed the uncommitted row. Wait for its INSERT
@@ -109,7 +113,7 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 	if got.created || got.row.ID != first.ID || got.row.Token != first.Token {
 		t.Fatal(got)
 	}
-	_, err = inv.Subscribers.Where(inv.Subscribers.ID.Eq(first.ID)).ForUpdate().NoWait().Take(ctx, db)
+	_, err = inv.Subscribers.Where(inv.Subscribers.ID.Eq(first.ID)).ForUpdate().NoWait().Take(ctx, records)
 	var pgerr *pgconn.PgError
 	if !errors.As(err, &pgerr) || pgerr.Code != "55P03" {
 		t.Fatal("fallback did not hold the row lock", err)
@@ -121,6 +125,7 @@ func TestConcurrentFindOrCreate(t *testing.T) {
 // waiting UPDATE must recheck the owner against the newly committed row.
 func TestSubscriberTransfer(t *testing.T) {
 	db := storeDB(t)
+	records := pg.Wrap(db)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	other, err := pgx.ConnectConfig(ctx, db.Config().Copy())
@@ -128,11 +133,11 @@ func TestSubscriberTransfer(t *testing.T) {
 	defer testcases.CloseContext(t, other)
 	pid := other.PgConn().PID()
 	p, s := inv.Products, inv.Subscribers
-	a, err := inv.Products.Create(ctx, db, p.Name.Set("Tea"))
+	a, err := inv.Products.Create(ctx, records, p.Name.Set("Tea"))
 	check(t, err)
-	b, err := inv.Products.Create(ctx, db, p.Name.Set("Coffee"))
+	b, err := inv.Products.Create(ctx, records, p.Name.Set("Coffee"))
 	check(t, err)
-	c, err := inv.Products.Create(ctx, db, p.Name.Set("Juice"))
+	c, err := inv.Products.Create(ctx, records, p.Name.Set("Juice"))
 	check(t, err)
 	type scope = record.Relation[inv.Subscriber]
 	group := func(q scope) scope { return q.GroupBy(arel.ColumnOf(s.ID)).Limit(1) }
@@ -179,7 +184,7 @@ func TestSubscriberTransfer(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			before := tc.name + "@example.org"
 			after := "edited-" + before
-			sub, err := inv.Subscribers.Create(ctx, db, s.ProductID.Set(a.ID), s.Email.Set(before))
+			sub, err := inv.Subscribers.Create(ctx, records, s.ProductID.Set(a.ID), s.Email.Set(before))
 			check(t, err)
 			scoped := p.Subscribers.For(&a).Where(s.ID.Eq(sub.ID))
 			if tc.shape != nil {
@@ -188,7 +193,7 @@ func TestSubscriberTransfer(t *testing.T) {
 			tx, err := db.Begin(ctx)
 			check(t, err)
 			defer testdb.RollbackContext(ctx, t, tx)
-			_, err = inv.Subscribers.Update(ctx, tx, sub.ID, s.ProductID.Set(b.ID))
+			_, err = inv.Subscribers.Update(ctx, pg.Wrap(tx), sub.ID, s.ProductID.Set(b.ID))
 			check(t, err)
 			type result struct {
 				err error
@@ -197,11 +202,11 @@ func TestSubscriberTransfer(t *testing.T) {
 			done := make(chan result, 1)
 			go func() {
 				if tc.remove {
-					n, e := scoped.DeleteAll(ctx, other)
+					n, e := scoped.DeleteAll(ctx, pg.Wrap(other))
 					done <- result{n: n, err: e}
 					return
 				}
-				n, e := scoped.UpdateAll(ctx, other, s.Email.Set(after))
+				n, e := scoped.UpdateAll(ctx, pg.Wrap(other), s.Email.Set(after))
 				done <- result{n: n, err: e}
 			}()
 			testdb.WaitForBlock(t, ctx, tx, pid, done)
@@ -214,7 +219,7 @@ func TestSubscriberTransfer(t *testing.T) {
 			}
 			got := <-done
 			check(t, got.err)
-			saved, err := inv.Subscribers.Find(ctx, db, sub.ID)
+			saved, err := inv.Subscribers.Find(ctx, records, sub.ID)
 			check(t, err)
 			wantEmail := before
 			if tc.want == 1 {
@@ -235,8 +240,8 @@ func TestSubscriberLookupSavepoint(t *testing.T) {
 	p, s := inv.Products, inv.Subscribers
 	var id int64
 	var events []string
-	err := record.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
-		product, err := p.Create(ctx, tx, p.Name.Set("Tea"))
+	err := pg.TransactionFunc(ctx, db, func(tx pgx.Tx) error {
+		product, err := p.Create(ctx, pg.Wrap(tx), p.Name.Set("Tea"))
 		if err != nil {
 			return err
 		}
@@ -244,30 +249,30 @@ func TestSubscriberLookupSavepoint(t *testing.T) {
 			match := p.Subscribers.For(&product).Where(s.Email.Eq(email)).CreateWith(s.Token.Set("taken"))
 			return record.Lookup[inv.Subscriber]{Match: match, UniqueIndex: "subscribers_product_id_email_key"}
 		}
-		first, created, err := s.FindOrCreate(ctx, tx, lookup("first@example.org"))
+		first, created, err := s.FindOrCreate(ctx, pg.Wrap(tx), lookup("first@example.org"))
 		if err != nil || !created {
 			t.Fatal(first, created, err)
 		}
 		id = first.ID
-		check(t, record.AfterCommit(tx, func() { events = append(events, "commit") }))
-		err = record.TransactionFunc(ctx, tx, func(sp pgx.Tx) error {
-			check(t, record.AfterRollback(sp, func() { events = append(events, "rollback") }))
-			_, _, createOrFindErr := s.CreateOrFind(ctx, sp, lookup("other@example.org"))
+		check(t, pg.AfterCommit(tx, func() { events = append(events, "commit") }))
+		err = pg.TransactionFunc(ctx, tx, func(sp pgx.Tx) error {
+			check(t, pg.AfterRollback(sp, func() { events = append(events, "rollback") }))
+			_, _, createOrFindErr := s.CreateOrFind(ctx, pg.Wrap(sp), lookup("other@example.org"))
 			return createOrFindErr
 		})
-		if !record.Constraint(err, record.UniqueViolation, "subscribers_token_key") {
+		if !pg.Constraint(err, pg.UniqueViolation, "subscribers_token_key") {
 			t.Fatal(err)
 		}
-		existing, created, err := s.CreateOrFind(ctx, tx, lookup("first@example.org"))
+		existing, created, err := s.CreateOrFind(ctx, pg.Wrap(tx), lookup("first@example.org"))
 		if err != nil || created || existing.ID != id {
 			t.Fatal(existing, created, err)
 		}
 		existing.Token = "rotated"
-		_, err = s.Save(ctx, tx, existing)
+		_, err = s.Save(ctx, pg.Wrap(tx), existing)
 		return err
 	})
 	check(t, err)
-	saved, err := s.Find(ctx, db, id)
+	saved, err := s.Find(ctx, pg.Wrap(db), id)
 	check(t, err)
 	if saved.Token != "rotated" || !slices.Equal(events, []string{"rollback", "commit"}) {
 		t.Fatal(saved, events)
@@ -277,34 +282,35 @@ func TestSubscriberLookupSavepoint(t *testing.T) {
 func TestScopedSubscriberSave(t *testing.T) {
 	t.Parallel()
 	db := storeDB(t)
+	records := pg.Wrap(db)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	other, err := pgx.ConnectConfig(ctx, db.Config().Copy())
 	check(t, err)
 	defer testcases.CloseContext(t, other)
 	p, s := inv.Products, inv.Subscribers
-	a, err := p.Create(ctx, db, p.Name.Set("Tea"))
+	a, err := p.Create(ctx, records, p.Name.Set("Tea"))
 	check(t, err)
-	b, err := p.Create(ctx, db, p.Name.Set("Coffee"))
+	b, err := p.Create(ctx, records, p.Name.Set("Coffee"))
 	check(t, err)
 	subscribers := p.Subscribers.For(&a)
 	draft := s.New()
 	draft.ProductID, draft.Email = b.ID, "draft@example.org"
-	child, err := subscribers.Save(ctx, db, draft)
+	child, err := subscribers.Save(ctx, records, draft)
 	check(t, err)
 	if child.ProductID != a.ID || draft.ProductID != b.ID {
 		t.Fatal("owner must supply the stored key without mutating the draft")
 	}
 	child.ProductID = b.ID
-	if _, saveErr := subscribers.Save(ctx, db, child); saveErr == nil {
+	if _, saveErr := subscribers.Save(ctx, records, child); saveErr == nil {
 		t.Fatal("accepted a transfer on an existing record")
 	}
-	stored, err := s.Find(ctx, db, child.ID)
+	stored, err := s.Find(ctx, records, child.ID)
 	check(t, err)
 	if stored.ProductID != a.ID {
 		t.Fatal("lost owner", stored.ProductID)
 	}
-	row, err := subscribers.Create(ctx, db, s.Email.Set("before@example.org"))
+	row, err := subscribers.Create(ctx, records, s.Email.Set("before@example.org"))
 	check(t, err)
 	if row.ProductID != a.ID {
 		t.Fatal(row)
@@ -312,17 +318,17 @@ func TestScopedSubscriberSave(t *testing.T) {
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.RollbackContext(ctx, t, tx)
-	_, err = s.Update(ctx, tx, row.ID, s.ProductID.Set(b.ID))
+	_, err = s.Update(ctx, pg.Wrap(tx), row.ID, s.ProductID.Set(b.ID))
 	check(t, err)
 	row.Email = "after@example.org"
 	done := make(chan error, 1)
-	go func() { _, saveErr := subscribers.Save(ctx, other, row); done <- saveErr }()
+	go func() { _, saveErr := subscribers.Save(ctx, pg.Wrap(other), row); done <- saveErr }()
 	testdb.WaitForBlock(t, ctx, tx, other.PgConn().PID(), done)
 	check(t, tx.Commit(ctx))
-	if doneErr := <-done; !errors.Is(doneErr, pgx.ErrNoRows) {
+	if doneErr := <-done; !errors.Is(doneErr, sql.ErrNoRows) {
 		t.Fatal(doneErr)
 	}
-	moved, err := s.Find(ctx, db, row.ID)
+	moved, err := s.Find(ctx, records, row.ID)
 	check(t, err)
 	if moved.ProductID != b.ID || moved.Email != "before@example.org" {
 		t.Fatal(moved)

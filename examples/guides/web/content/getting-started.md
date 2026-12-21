@@ -78,7 +78,7 @@ In `web/routes.go`, find the call to `Resources` that registers the posts contro
 
 ```go
 func (c *PostsController) Show(ctx context.Context, id int64) (domain.Post, error) {
-	return domain.Posts.Find(ctx, c.DB, id)
+	return domain.Posts.Find(ctx, c.Records(), id)
 }
 ```
 

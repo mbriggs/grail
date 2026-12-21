@@ -20,7 +20,7 @@ type ProductUpdatesController struct {
 }
 
 func (c ProductUpdatesController) Handler() http.HandlerFunc {
-	return web.Action(c, web.WithID((*ProductUpdatesController).Update))
+	return web.BindActions(c, web.Methods[*ProductUpdatesController]{Update: web.WithID((*ProductUpdatesController).Update)}).Update
 }
 
 func (c *ProductUpdatesController) Update(ctx context.Context, id int64) (web.Response, error) {

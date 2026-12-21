@@ -26,6 +26,7 @@ import (
 	"github.com/mbriggs/grail/mailbox"
 	"github.com/mbriggs/grail/mailer/deliveries"
 	"github.com/mbriggs/grail/migrate"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func postgresInstaller(t *testing.T, db *pgxpool.Pool) (cli, func(...string)) {
@@ -81,7 +82,7 @@ func TestQueueInstall(t *testing.T) {
 				check(migrations.WriteFile(first, []byte(local), 0600))
 			}
 			run("db:migrate")
-			check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, "first") }))
+			check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), "first") }))
 			if path == "upgrade" {
 				// Exercise a future additive migration with a job already queued.
 				const next = "999_add_dispatch_note.sql"
@@ -126,16 +127,20 @@ ALTER TABLE grail_jobs.pending DROP COLUMN dispatch_note;`)}}
 					t.Fatal("reinstall overwrote the application's migration")
 				}
 			}
-			check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, "second") }))
+			check(pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), "second") }))
 			for _, want := range []string{"first", "second", ""} {
 				calls := 0
-				worked, err := q.WorkOneTx(ctx, db, func(_ context.Context, _ pgx.Tx, _ int64, body string) error {
+				poll, pollErr := q.HandleTx(func(_ context.Context, _ pgx.Tx, _ int64, body string) error {
 					calls++
 					if body != want {
 						t.Errorf("got %q, want %q", body, want)
 					}
 					return nil
-				})
+				}).Poll(db)
+				if pollErr != nil {
+					t.Fatal(pollErr)
+				}
+				worked, err := poll(ctx)
 				if err != nil || worked != (want != "") || calls > 1 || (calls == 1) != worked {
 					t.Fatalf("want %q, worked %v, calls %d: %v", want, worked, calls, err)
 				}
@@ -241,7 +246,7 @@ func TestStorePackageReinstall(t *testing.T) {
 	if err := store.Set(ctx, "latest", []byte("order"), time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	events := cable.Postgres{DB: db}
+	events := cable.Postgres{DB: pg.Wrap(db)}
 	if pos, err := events.Broadcast(ctx, "orders", []byte("created")); err != nil || pos != 1 {
 		t.Fatal(pos, err)
 	}

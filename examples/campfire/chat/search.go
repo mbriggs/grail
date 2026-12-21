@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/richtext"
 )
@@ -37,11 +38,11 @@ func SearchMessages(ctx context.Context, db *sql.DB, viewer int64, query, host s
 	// Quote every word so AND, OR, NOT and NEAR remain literal terms.
 	match := "\"" + strings.Join(words, "\" \"") + "\""
 	return sqlite.Snapshot(ctx, db, func(db sqlite.DB) ([]Post, error) {
-		return searchPosts(ctx, db, viewer, match, host)
+		return searchPosts(ctx, sqlite.Wrap(db), viewer, match, host)
 	})
 }
 
-func searchPosts(ctx context.Context, db sqlite.DB, viewer int64, match, host string) ([]Post, error) {
+func searchPosts(ctx context.Context, db record.DB, viewer int64, match, host string) ([]Post, error) {
 	posts, sources, err := readPosts(searchCards(ctx, db, viewer, match))
 	if err != nil {
 		return nil, err

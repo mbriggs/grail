@@ -8,7 +8,7 @@ import(
  <%end%>"strings"
  "testing"
 
- <%if not .SQLite%>"github.com/mbriggs/grail/record"<%end%>
+ <%if .SQLite%>"github.com/mbriggs/grail/record/sqlite"<%else%>"github.com/mbriggs/grail/record/pg"<%end%>
  "github.com/mbriggs/grail/web/webtest"
  "golang.org/x/crypto/bcrypt"
  domain "<%.Module%>/<%.Domain%>"
@@ -25,7 +25,7 @@ func signInForTest(t *testing.T,db <%template "authDB" .%>,client *webtest.Sessi
  const email="customer@example.org"
  hash,err:=bcrypt.GenerateFromPassword([]byte("test password"),bcrypt.MinCost)
  if err!=nil{t.Fatal(err)}
- if _,err=domain.Users.Create(ctx,db,domain.Users.EmailAddress.Set(email),domain.Users.PasswordDigest.Set(string(hash)));err!=nil{t.Fatal(err)}
+ if _,err=domain.Users.Create(ctx,<%if .SQLite%>sqlite<%else%>pg<%end%>.Wrap(db),domain.Users.EmailAddress.Set(email),domain.Users.PasswordDigest.Set(string(hash)));err!=nil{t.Fatal(err)}
  token,err:=domain.SignIn(ctx,db,email,"test password","")
  if err!=nil{t.Fatal(err)}
  client.SetSession(controllers.SessionCookie,token)
@@ -90,7 +90,7 @@ func TestSessions(t *testing.T){
  client.Get("/session",302)
  values.Set("authenticity_token",csrf())
  client.Post("/session",values,303)
- if _,err:=domain.Sessions.Where(domain.Sessions.UserID.Eq(user.ID)).UpdateAll(ctx,db,domain.Sessions.ExpiresAt.Set(0));err!=nil{t.Fatal(err)}
+ if _,err:=domain.Sessions.Where(domain.Sessions.UserID.Eq(user.ID)).UpdateAll(ctx,<%if .SQLite%>sqlite<%else%>pg<%end%>.Wrap(db),domain.Sessions.ExpiresAt.Set(0));err!=nil{t.Fatal(err)}
  client.Get("/session",302)
  values.Set("authenticity_token",csrf())
  values.Add("password","ambiguous")

@@ -123,13 +123,13 @@ func TestRouteID(t *testing.T) {
 	}
 	for _, raw := range []string{"", "0", "-1", "1.2", "9223372036854775808"} {
 		r.SetPathValue("id", raw)
-		id, err := ID(r)
+		id, err := PathID(r, "id")
 		if id != 0 || !errors.Is(err, sql.ErrNoRows) {
 			t.Fatalf("ID(%q) = %d, %v", raw, id, err)
 		}
 	}
 	r.SetPathValue("id", "9223372036854775807")
-	if id, err := ID(r); id != 9223372036854775807 || err != nil {
+	if id, err := PathID(r, "id"); id != 9223372036854775807 || err != nil {
 		t.Fatal(id, err)
 	}
 	for _, raw := range []string{"", "0", "-1", "1.2", "9223372036854775808"} {
@@ -158,8 +158,8 @@ func TestFailureAfterRollback(t *testing.T) {
 		status int
 	}{
 		{pgx.ErrNoRows, 404},
-		{ErrInvalidJSON, 400},
-		{ErrUnsupportedMediaType, 415},
+		{errInvalidJSON, 400},
+		{errUnsupportedMediaType, 415},
 		{&http.MaxBytesError{Limit: 1}, 413},
 		{context.Canceled, 0},
 	} {

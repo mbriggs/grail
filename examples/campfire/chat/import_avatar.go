@@ -43,7 +43,7 @@ func (h history) avatars(ctx context.Context, photos importPhotos) error {
 		return nil
 	}
 	prefix := h.plan.Source + "/user/"
-	pending, err := accounts.PendingAvatars(ctx, h.db, prefix, slices.Collect(maps.Keys(photos)))
+	pending, err := accounts.PendingAvatars(ctx, sqlite.Wrap(h.db), prefix, slices.Collect(maps.Keys(photos)))
 	if err != nil {
 		return err
 	}

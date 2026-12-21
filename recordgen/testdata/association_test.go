@@ -2,30 +2,33 @@ package models
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 	"math"
 	"math/big"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 )
 
 type counted struct {
-	pgx.Tx
+	record.DB
 	n     int
 	binds int
 }
 
-func (db *counted) Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error) {
+func (db *counted) Query(ctx context.Context, sql string, args ...any) (record.Rows, error) {
 	db.n++
 	db.binds += len(args)
-	return db.Tx.Query(ctx, sql, args...)
+	return db.DB.Query(ctx, sql, args...)
 }
 
 func TestNumericKey(t *testing.T) {
@@ -35,23 +38,24 @@ func TestNumericKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
+	pool := pg.Wrap(conn)
 	price := func() pgtype.Numeric {
 		return pgtype.Numeric{Int: big.NewInt(125), Exp: -2, Valid: true}
 	}
-	if rows, err := record.RelationOf(Prices.Collection).FindMany(ctx, conn, Prices.Key(price()), Prices.Key(price())); err != nil || len(rows) != 1 {
+	if rows, err := record.RelationOf(Prices.Collection).FindMany(ctx, pool, Prices.Key(price()), Prices.Key(price())); err != nil || len(rows) != 1 {
 		t.Errorf("duplicate keys: %v, %v", rows, err)
 	}
 	// Equivalent scales must share one key before grouping and pagination.
 	scaled := pgtype.Numeric{Int: big.NewInt(1250), Exp: -3, Valid: true}
 	grouped := record.RelationOf(Prices.Collection).Join(Prices.Quotes.Join("offers")).GroupBy(arel.ColumnOf(Prices.Amount)).Having(arel.ColumnOf(Prices.Amount).Count().Eq(1))
-	if rows, err := grouped.FindMany(ctx, conn, Prices.Key(price()), Prices.Key(scaled), Prices.Key(price())); err != nil || len(rows) != 1 || rows[0].Amount.Int.Cmp(big.NewInt(125)) != 0 {
+	if rows, err := grouped.FindMany(ctx, pool, Prices.Key(price()), Prices.Key(scaled), Prices.Key(price())); err != nil || len(rows) != 1 || rows[0].Amount.Int.Cmp(big.NewInt(125)) != 0 {
 		t.Fatal("grouped numeric keys", rows, err)
 	}
 	amount := price()
 	key := Prices.Key(amount)
 	scope := Prices.Quotes.For(&Price{Amount: amount})
-	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		if _, err := Prices.Touch(ctx, tx, amount); err != nil {
+	err = pg.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+		if _, err := Prices.Touch(ctx, pg.Wrap(tx), amount); err != nil {
 			return err
 		}
 		amount.Int.SetInt64(225)
@@ -60,13 +64,13 @@ func TestNumericKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rows, err := record.RelationOf(Prices.Collection).FindMany(ctx, conn, key); err != nil || len(rows) != 1 || rows[0].Amount.Int.Int64() != 125 {
+	if rows, err := record.RelationOf(Prices.Collection).FindMany(ctx, pool, key); err != nil || len(rows) != 1 || rows[0].Amount.Int.Int64() != 125 {
 		t.Errorf("retained key: %v, %v", rows, err)
 	}
-	if quote, err := scope.First(ctx, conn); err != nil || quote.ID != 1 {
+	if quote, err := scope.First(ctx, pool); err != nil || quote.ID != 1 {
 		t.Errorf("retained scope: %v, %v", quote, err)
 	}
-	if rows, err := Prices.Where(Prices.UpdatedAt.IsNotNull()).All(ctx, conn); err != nil || len(rows) != 1 || rows[0].Amount.Int.Int64() != 125 {
+	if rows, err := Prices.Where(Prices.UpdatedAt.IsNotNull()).All(ctx, pool); err != nil || len(rows) != 1 || rows[0].Amount.Int.Int64() != 125 {
 		t.Errorf("retained touch: %v, %v", rows, err)
 	}
 }
@@ -78,16 +82,17 @@ func TestRetainedArrayKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
+	pool := pg.Wrap(conn)
 	parts := [][]byte{[]byte("abc"), []byte("def")}
 	segment := Segments.Key(parts)
 	others := record.RelationOf(Segments.Collection).Excluding(Segment{Parts: parts})
 	parts[0][0] = 'x'
 	parts[1] = nil
-	if found, err := record.RelationOf(Segments.Collection).FindMany(ctx, conn, segment); err != nil || len(found) != 1 {
+	if found, err := record.RelationOf(Segments.Collection).FindMany(ctx, pool, segment); err != nil || len(found) != 1 {
 		t.Fatal("retained bytea array", found, err)
 	}
 
-	if n, err := others.Count(ctx, conn); err != nil || n != 0 {
+	if n, err := others.Count(ctx, pool); err != nil || n != 0 {
 		t.Errorf("retained bytea array exclusion: %d, %v", n, err)
 	}
 
@@ -95,8 +100,8 @@ func TestRetainedArrayKeys(t *testing.T) {
 	key := Routes.Key(path)
 	otherRoutes := record.RelationOf(Routes.Collection).Excluding(Route{Path: path})
 	stops := Routes.Stops.For(&Route{Path: path})
-	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		if _, err := Routes.Touch(ctx, tx, path); err != nil {
+	err = pg.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+		if _, err := Routes.Touch(ctx, pg.Wrap(tx), path); err != nil {
 			return err
 		}
 		path[0] = 3
@@ -105,15 +110,15 @@ func TestRetainedArrayKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rows, err := record.RelationOf(Routes.Collection).FindMany(ctx, conn, key, Routes.Key([]int32{1, 2}))
+	rows, err := record.RelationOf(Routes.Collection).FindMany(ctx, pool, key, Routes.Key([]int32{1, 2}))
 	if err != nil || len(rows) != 1 || rows[0].Contains != "north" {
 		t.Errorf("retained key: %v, %v", rows, err)
 	}
-	stop, err := stops.First(ctx, conn)
+	stop, err := stops.First(ctx, pool)
 	if err != nil || stop.ID != 1 {
 		t.Errorf("retained scope: %v, %v", stop, err)
 	}
-	touched, err := Routes.Where(Routes.UpdatedAt.IsNotNull()).All(ctx, conn)
+	touched, err := Routes.Where(Routes.UpdatedAt.IsNotNull()).All(ctx, pool)
 	if err != nil || len(touched) != 1 || touched[0].Contains != "north" {
 		t.Errorf("touch: %v, %v", touched, err)
 	}
@@ -123,10 +128,10 @@ func TestRetainedArrayKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	if n, err := otherRoutes.UpdateAll(ctx, tx, Routes.ContainsColumn.Set("changed")); err != nil || n != 1 {
+	if n, err := otherRoutes.UpdateAll(ctx, pg.Wrap(tx), Routes.ContainsColumn.Set("changed")); err != nil || n != 1 {
 		t.Fatal("excluded write", n, err)
 	}
-	if changed, err := record.RelationOf(Routes.Collection).Where(Routes.ContainsColumn.Eq("changed")).Sole(ctx, tx); err != nil || len(changed.Path) != 2 || changed.Path[0] != 3 {
+	if changed, err := record.RelationOf(Routes.Collection).Where(Routes.ContainsColumn.Eq("changed")).Sole(ctx, pg.Wrap(tx)); err != nil || len(changed.Path) != 2 || changed.Path[0] != 3 {
 		t.Errorf("exclusion changed the wrong route: %v, %v", changed, err)
 	}
 }
@@ -143,14 +148,15 @@ func TestLoad(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	db := &counted{Tx: tx}
-	if ok, err := record.RelationOf(Routes.Collection).Where(Routes.ContainsColumn.Eq("north")).Contains(ctx, tx, Route{Path: []int32{1, 2}}); err != nil || !ok {
+	handle := pg.Wrap(tx)
+	db := &counted{DB: handle}
+	if ok, err := record.RelationOf(Routes.Collection).Where(Routes.ContainsColumn.Eq("north")).Contains(ctx, handle, Route{Path: []int32{1, 2}}); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
-	if ok, err := record.RelationOf(Routes.Collection).Contains(ctx, tx, Route{Path: []int32{2, 1}}); err != nil || ok {
+	if ok, err := record.RelationOf(Routes.Collection).Contains(ctx, handle, Route{Path: []int32{2, 1}}); err != nil || ok {
 		t.Fatal(ok, err)
 	}
-	if routes, err := record.RelationOf(Routes.Collection).FindMany(ctx, tx, Routes.Key([]int32{1, 2}), Routes.Key([]int32{1, 2})); err != nil || len(routes) != 1 {
+	if routes, err := record.RelationOf(Routes.Collection).FindMany(ctx, handle, Routes.Key([]int32{1, 2}), Routes.Key([]int32{1, 2})); err != nil || len(routes) != 1 {
 		t.Fatal(routes, err)
 	}
 	if _, err := record.RelationOf(Profiles.Collection).Contains(ctx, nil, Profile{}); err == nil {
@@ -161,7 +167,7 @@ func TestLoad(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := Posts.Create(ctx, tx, Posts.ID.Set(15), Posts.PersonID.Set(2)); err != nil {
+	if _, err := Posts.Create(ctx, handle, Posts.ID.Set(15), Posts.PersonID.Set(2)); err != nil {
 		t.Fatal(err)
 	}
 	q := record.RelationOf(People.Collection).Preload(People.Posts.Order(Posts.ID.Desc()).Preload(Posts.Comments), People.Profile, People.Manager)
@@ -256,7 +262,7 @@ func TestThrough(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	db := &counted{Tx: tx}
+	db := &counted{DB: pg.Wrap(tx)}
 	path := People.TeamsThroughMemberships
 	people, err := record.RelationOf(People.Collection).Order(People.ID.Asc()).Preload(path.Order(Teams.ID.Desc())).All(ctx, db)
 	if err != nil {
@@ -330,26 +336,27 @@ func TestLinkWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
+	handle := pg.Wrap(tx)
 	p := People.TeamsThroughEnrollments
-	owner, err := People.Find(ctx, tx, 1)
+	owner, err := People.Find(ctx, handle, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	team, err := Teams.Find(ctx, tx, 3)
+	team, err := Teams.Find(ctx, handle, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
-	link, err := p.CreateLink(ctx, tx, owner, team, Enrollments.Active.Set(false))
+	link, err := p.CreateLink(ctx, handle, owner, team, Enrollments.Active.Set(false))
 	if err != nil || link.PersonID == nil || link.Org == nil || link.Code == nil || *link.PersonID != 1 || *link.Org != "b" || *link.Code != 1 || link.Active {
 		t.Fatal(link, err)
 	}
-	if _, err := p.CreateLink(ctx, tx, owner, team, Enrollments.PersonID.Set(2)); err == nil {
+	if _, err := p.CreateLink(ctx, handle, owner, team, Enrollments.PersonID.Set(2)); err == nil {
 		t.Fatal("overrode owner key")
 	}
-	if _, err := p.DeleteLinks(ctx, tx, owner, Team{}); err == nil {
+	if _, err := p.DeleteLinks(ctx, handle, owner, Team{}); err == nil {
 		t.Fatal("accepted incomplete target")
 	}
-	original, err := Teams.Find(ctx, tx, 1)
+	original, err := Teams.Find(ctx, handle, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -361,27 +368,27 @@ func TestLinkWrites(t *testing.T) {
 	if _, err = nested.Exec(ctx, "ALTER TABLE "+pgx.Identifier{dbSchema, "enrollments"}.Sanitize()+" DROP CONSTRAINT enrollment_pair"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = p.CreateLink(ctx, nested, owner, original); err != nil {
+	if _, err = p.CreateLink(ctx, pg.Wrap(nested), owner, original); err != nil {
 		t.Fatal(err)
 	}
 	var pgErr *pgconn.PgError
-	if _, err = p.DeleteLinks(ctx, nested, owner, original); !errors.As(err, &pgErr) || pgErr.Code != "21000" {
+	if _, err = p.DeleteLinks(ctx, pg.Wrap(nested), owner, original); !errors.As(err, &pgErr) || pgErr.Code != "21000" {
 		t.Fatalf("ambiguous link: %v", err)
 	}
 	if err = nested.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	n, err := p.DeleteLinks(ctx, tx, owner, original)
+	n, err := p.DeleteLinks(ctx, handle, owner, original)
 	if err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if count, err := p.For(&owner).Count(ctx, tx); err != nil || count != 2 {
+	if count, err := p.For(&owner).Count(ctx, handle); err != nil || count != 2 {
 		t.Fatal(count, err)
 	}
-	if count, err := Teams.PeopleThroughEnrollments.For(&original).Count(ctx, tx); err != nil || count != 1 {
+	if count, err := Teams.PeopleThroughEnrollments.For(&original).Count(ctx, handle); err != nil || count != 1 {
 		t.Fatal(count, err)
 	}
-	if count, err := Teams.Count(ctx, tx); err != nil || count != 3 {
+	if count, err := Teams.Count(ctx, handle); err != nil || count != 3 {
 		t.Fatal(count, err)
 	}
 }
@@ -398,30 +405,31 @@ func TestCompositeJoinKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	owner, err := People.Find(ctx, tx, 2)
+	handle := pg.Wrap(tx)
+	owner, err := People.Find(ctx, handle, 2)
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := Teams.Find(ctx, tx, 3)
+	target, err := Teams.Find(ctx, handle, 3)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// Org and code each repeat independently. A partial key must not match.
-	if n, err := Players.Join(Players.Team.Join("team")).Count(ctx, tx); err != nil || n != 3 {
+	if n, err := Players.Join(Players.Team.Join("team")).Count(ctx, handle); err != nil || n != 3 {
 		t.Fatal("forward", n, err)
 	}
-	if n, err := Teams.Join(Teams.Players.Join("player")).Count(ctx, tx); err != nil || n != 3 {
+	if n, err := Teams.Join(Teams.Players.Join("player")).Count(ctx, handle); err != nil || n != 3 {
 		t.Fatal("reverse", n, err)
 	}
 	path := People.TeamsThroughRegistrations
-	if _, err := path.CreateLink(ctx, tx, owner, target); err != nil {
+	if _, err := path.CreateLink(ctx, handle, owner, target); err != nil {
 		t.Fatal(err)
 	}
 	nested, err := tx.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = path.CreateLink(ctx, nested, owner, target)
+	_, err = path.CreateLink(ctx, pg.Wrap(nested), owner, target)
 	var pgErr *pgconn.PgError
 	if !errors.As(err, &pgErr) || pgErr.Code != "23505" {
 		t.Fatalf("duplicate link: %v", err)
@@ -429,16 +437,16 @@ func TestCompositeJoinKey(t *testing.T) {
 	if err := nested.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Registrations.Find(ctx, tx, target.ID, owner.ID); err != nil {
+	if _, err := Registrations.Find(ctx, handle, target.ID, owner.ID); err != nil {
 		t.Fatal(err)
 	}
-	if n, err := path.For(&owner).Count(ctx, tx); err != nil || n != 1 {
+	if n, err := path.For(&owner).Count(ctx, handle); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if n, err := Teams.PeopleThroughRegistrations.DeleteLinks(ctx, tx, target, owner); err != nil || n != 1 {
+	if n, err := Teams.PeopleThroughRegistrations.DeleteLinks(ctx, handle, target, owner); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if _, err := Registrations.Find(ctx, tx, target.ID, owner.ID); !errors.Is(err, pgx.ErrNoRows) {
+	if _, err := Registrations.Find(ctx, handle, target.ID, owner.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 }
@@ -455,7 +463,8 @@ func TestInverse(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	db := &counted{Tx: tx}
+	handle := pg.Wrap(tx)
+	db := &counted{DB: handle}
 	people, err := record.RelationOf(People.Collection).Order(People.ID.Asc()).Preload(People.Posts.Preload(Posts.Person, Posts.Comments), People.Profile, People.PostsByEditor).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
@@ -534,7 +543,7 @@ func TestInverse(t *testing.T) {
 		}
 	}
 	for _, outer := range []record.Association[Person, Post]{People.Posts.Where(Posts.ID.Eq(11)), People.Posts.Order(Posts.ID.Desc())} {
-		want, err := outer.For(&owners[0]).All(ctx, tx)
+		want, err := outer.For(&owners[0]).All(ctx, handle)
 		if err != nil || len(want) == 0 {
 			t.Fatal(want, err)
 		}
@@ -608,6 +617,7 @@ func TestTemporalKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
+	pool := pg.Wrap(conn)
 	a := Appointments
 	at := time.Date(2024, 2, 29, 23, 0, 0, 0, time.UTC)
 	east := time.FixedZone("east", 2*3600)
@@ -622,7 +632,7 @@ func TestTemporalKeys(t *testing.T) {
 		a.Key(at, at, at, slots),
 		a.Key(at, at.Add(time.Nanosecond), at.Add(time.Nanosecond), slots),
 	} {
-		if rows, err := record.RelationOf(a.Collection).FindMany(ctx, conn, first, key); err != nil || len(rows) != 1 {
+		if rows, err := record.RelationOf(a.Collection).FindMany(ctx, pool, first, key); err != nil || len(rows) != 1 {
 			t.Errorf("want one appointment for %v, got %d, %v", key, len(rows), err)
 		}
 	}
@@ -635,12 +645,12 @@ func TestTemporalKeys(t *testing.T) {
 		a.Key(at, at, at, []time.Time{instant}),
 		a.Key(at, at.Add(time.Microsecond), at, slots),
 	} {
-		if _, err := record.RelationOf(a.Collection).FindMany(ctx, conn, first, missing); !errors.Is(err, pgx.ErrNoRows) {
+		if _, err := record.RelationOf(a.Collection).FindMany(ctx, pool, first, missing); !errors.Is(err, sql.ErrNoRows) {
 			t.Errorf("missing appointment for %v: %v", missing, err)
 		}
 	}
-	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		_, err := a.Touch(ctx, tx, clock, clock, instant, slots, 0)
+	err = pg.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+		_, err := a.Touch(ctx, pg.Wrap(tx), clock, clock, instant, slots, 0)
 		return err
 	})
 	if err != nil {
@@ -649,7 +659,7 @@ func TestTemporalKeys(t *testing.T) {
 	if slots[0] != clock {
 		t.Fatal("modified caller's array")
 	}
-	row, err := a.Find(ctx, conn, clock, clock, instant, slots)
+	row, err := a.Find(ctx, pool, clock, clock, instant, slots)
 	if err != nil || row.LockVersion != 1 || row.UpdatedAt == nil {
 		t.Fatal(row, err)
 	}
@@ -661,7 +671,7 @@ func TestTemporalKeys(t *testing.T) {
 	if delta := a.Diff(row.revision, &row); delta.Any() {
 		t.Fatal(delta.Names())
 	}
-	saved, err := a.Save(ctx, conn, row)
+	saved, err := a.Save(ctx, pool, row)
 	if err != nil || saved.LockVersion != 1 || !saved.UpdatedAt.Equal(*row.UpdatedAt) {
 		t.Fatal("equivalent endpoints wrote the row", saved, err)
 	}
@@ -669,7 +679,7 @@ func TestTemporalKeys(t *testing.T) {
 	saved.Days.Lower.Time = instant
 	saved.Windows[0].Lower.Time = instant
 	saved.Reservations[0].Lower.Time = clock
-	changed, err := a.Save(ctx, conn, saved)
+	changed, err := a.Save(ctx, pool, saved)
 	if err != nil || changed.LockVersion != 2 || changed.Days.Lower.Time.Day() != 1 ||
 		changed.Windows[0].Lower.Time.Hour() != 1 || !changed.Reservations[0].Lower.Time.Equal(clock) {
 		t.Fatal(changed, err)
@@ -683,13 +693,14 @@ func TestFloatKeyPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
+	pool := pg.Wrap(conn)
 	key := func(nan, value float64) record.Key[Sample] {
 		return Samples.Key(float32(nan), nan, []float32{float32(nan), 0}, []float64{value, nan})
 	}
 	a := key(math.NaN(), 1)
 	b := key(math.Float64frombits(0xfff8000000000002), 1)
 	c := key(math.NaN(), 2)
-	rows, err := record.RelationOf(Samples.Collection).Offset(1).Limit(1).FindMany(ctx, conn, a, b, c)
+	rows, err := record.RelationOf(Samples.Collection).Offset(1).Limit(1).FindMany(ctx, pool, a, b, c)
 	if err != nil || len(rows) != 1 || rows[0].Ys[0] != 2 {
 		t.Fatalf("duplicate displaced the next record: %+v, %v", rows, err)
 	}
@@ -698,7 +709,7 @@ func TestFloatKeyPage(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	db := &counted{Tx: tx}
+	db := &counted{DB: pg.Wrap(tx)}
 	owners, err := record.RelationOf(Samples.Collection).FindMany(ctx, db, a, c)
 	if err != nil || len(owners) != 2 {
 		t.Fatal(owners, err)
@@ -721,13 +732,14 @@ func TestFloatKeyTouch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
+	pool := pg.Wrap(conn)
 	s := Samples
 	nan := math.Float64frombits(0xfff8000000000002)
 	xs, ys := []float32{float32(nan), 0}, []float64{1, nan}
 	at := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
-	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		err := record.TransactionFunc(ctx, tx, func(child pgx.Tx) error {
-			rows, err := s.TouchWhere(ctx, child, s.Where(s.LockVersion.Eq(0)))
+	err = pg.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+		err := pg.TransactionFunc(ctx, tx, func(child pgx.Tx) error {
+			rows, err := s.TouchWhere(ctx, pg.Wrap(child), s.Where(s.LockVersion.Eq(0)))
 			if err == nil && len(rows) != 2 {
 				t.Fatal(rows)
 			}
@@ -736,18 +748,18 @@ func TestFloatKeyTouch(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, err = s.Touch(ctx, tx, float32(nan), nan, xs, ys, 1, record.TouchOptions[Sample]{Time: &at})
+		_, err = s.Touch(ctx, pg.Wrap(tx), float32(nan), nan, xs, ys, 1, record.TouchOptions[Sample]{Time: &at})
 		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	row, err := s.Find(ctx, conn, float32(nan), nan, xs, ys)
+	row, err := s.Find(ctx, pool, float32(nan), nan, xs, ys)
 	if err != nil || row.LockVersion != 2 || row.UpdatedAt == nil || !row.UpdatedAt.Equal(at) {
 		t.Fatal(row, err)
 	}
 	ys[0] = 2
-	other, err := s.Find(ctx, conn, float32(nan), nan, xs, ys)
+	other, err := s.Find(ctx, pool, float32(nan), nan, xs, ys)
 	if err != nil || other.LockVersion != 1 || other.UpdatedAt == nil || other.UpdatedAt.Equal(at) {
 		t.Fatal(other, err)
 	}
@@ -760,27 +772,28 @@ func TestNumericTouch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
+	pool := pg.Wrap(conn)
 	if err := RegisterTypes(ctx, conn); err != nil {
 		t.Fatal(err)
 	}
 	r := Rates
 	n := pgtype.Numeric{Int: big.NewInt(125), Exp: -2, Valid: true}
-	stored, err := r.Find(ctx, conn, n)
+	stored, err := r.Find(ctx, pool, n)
 	if err != nil || stored.Amount.Exp == n.Exp {
 		t.Fatal("expected different stored scale", stored, err)
 	}
-	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		rows, err := r.TouchWhere(ctx, tx, r.Where(r.Amount.Eq(n)))
+	err = pg.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+		rows, err := r.TouchWhere(ctx, pg.Wrap(tx), r.Where(r.Amount.Eq(n)))
 		if err != nil {
 			return err
 		}
 		if len(rows) != 1 || rows[0].LockVersion != 1 {
 			t.Fatal(rows)
 		}
-		if _, err := r.Touch(ctx, tx, stored.Amount, 1); err != nil {
+		if _, err := r.Touch(ctx, pg.Wrap(tx), stored.Amount, 1); err != nil {
 			return err
 		}
-		if _, err := r.Touch(ctx, tx, n, 0); !errors.Is(err, record.ErrStale) {
+		if _, err := r.Touch(ctx, pg.Wrap(tx), n, 0); !errors.Is(err, record.ErrStale) {
 			t.Fatal("stale version accepted", err)
 		}
 		return nil
@@ -788,7 +801,7 @@ func TestNumericTouch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := r.Find(ctx, conn, n)
+	got, err := r.Find(ctx, pool, n)
 	if err != nil || got.LockVersion != 2 || got.UpdatedAt == nil {
 		t.Fatal(got, err)
 	}
@@ -801,12 +814,13 @@ func TestDecimalSave(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
+	pool := pg.Wrap(conn)
 	if err := RegisterTypes(ctx, conn); err != nil {
 		t.Fatal(err)
 	}
 	r := Rates
 	key := pgtype.Numeric{Int: big.NewInt(126), Exp: -2, Valid: true}
-	row, err := r.Find(ctx, conn, key)
+	row, err := r.Find(ctx, pool, key)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -823,12 +837,12 @@ func TestDecimalSave(t *testing.T) {
 	if d := r.Diff(row.revision, &row); d.Any() {
 		t.Errorf("scale-only edits: %v", d.Names())
 	}
-	saved, err := r.Save(ctx, conn, row)
+	saved, err := r.Save(ctx, pool, row)
 	if err != nil || saved.LockVersion != 0 || saved.UpdatedAt != nil || saved.Offers[0].Exp != -3 {
 		t.Fatal("scale-only save wrote row", saved, err)
 	}
 	// Explicit assignment still allows changing display scale alone.
-	saved, err = r.Update(ctx, conn, key, 0, r.Offers.Set(row.Offers))
+	saved, err = r.Update(ctx, pool, key, 0, r.Offers.Set(row.Offers))
 	if err != nil || saved.LockVersion != 1 || saved.Offers[0].Exp != -4 {
 		t.Fatal(saved, err)
 	}
@@ -843,7 +857,7 @@ func TestDecimalSave(t *testing.T) {
 	if !d.Changed(r.Spread) || !d.Changed(r.Offers) || !d.Changed(r.Band) || !d.Changed(r.Bands) || !d.Changed(r.Tiers) || !d.Changed(r.Plans) {
 		t.Fatal(d.Names())
 	}
-	saved, err = r.Save(ctx, conn, row)
+	saved, err = r.Save(ctx, pool, row)
 	if err != nil || saved.LockVersion != 2 || saved.Spread.Int.Int64() != 1260 || saved.Offers[0].Int.Int64() != 12501 {
 		t.Fatal(saved, err)
 	}
@@ -859,9 +873,10 @@ func TestRangeDefaults(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
+	pool := pg.Wrap(conn)
 	q := Openings
 	row := q.New()
-	stored, err := q.Find(ctx, conn, 1)
+	stored, err := q.Find(ctx, pool, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -894,7 +909,7 @@ func TestRangeDefaults(t *testing.T) {
 	if d := q.Diff(&stored, &fresh); d.Changed(q.Fee) || d.Changed(q.Windows) {
 		t.Fatal("shared draft storage")
 	}
-	saved, err := q.Save(ctx, tx, row)
+	saved, err := q.Save(ctx, pg.Wrap(tx), row)
 	if err != nil || saved.Seats != nil || saved.Upcoming == nil || saved.Fee.Lower.Int.Int64() != 2 || saved.Windows[1].LowerType != pgtype.Empty {
 		t.Fatal(saved, err)
 	}
@@ -921,6 +936,7 @@ func TestNullableMultirange(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
+	handle := pg.Wrap(tx)
 	q := Openings
 	row := q.New()
 	row.ID = 4
@@ -933,17 +949,17 @@ func TestNullableMultirange(t *testing.T) {
 		if !q.Diff(row.revision, &row).Changed(q.Blocks) {
 			t.Fatal("missed edit", i)
 		}
-		row, err = q.Save(ctx, tx, row)
+		row, err = q.Save(ctx, handle, row)
 		if err != nil || !reflect.DeepEqual(row.Blocks, want) {
 			t.Fatal("save", i, row.Blocks, err)
 		}
 		scope := q.Where(q.ID.Eq(row.ID))
-		null, err := scope.Where(q.Blocks.IsNull()).Exists(ctx, tx)
+		null, err := scope.Where(q.Blocks.IsNull()).Exists(ctx, handle)
 		if err != nil || null != (want == nil) {
 			t.Fatal("NULL", i, null, err)
 		}
 		for _, format := range []int16{pgx.TextFormatCode, pgx.BinaryFormatCode} {
-			db := resultFormat{tx, format}
+			db := pg.Wrap(resultFormat{tx, format})
 			got, err := q.Find(ctx, db, row.ID)
 			if err != nil || !reflect.DeepEqual(got.Blocks, want) {
 				t.Fatal("find", i, format, got.Blocks, err)
@@ -969,6 +985,7 @@ func TestRangeQueries(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
+	pool := pg.Wrap(conn)
 	q := Openings
 	start := time.Date(2024, 2, 29, 23, 0, 0, 0, time.UTC)
 	east := time.FixedZone("east", 2*3600)
@@ -976,7 +993,7 @@ func TestRangeQueries(t *testing.T) {
 	instant := start.In(east)
 	match := func(id int32, scope record.Collection[Opening]) {
 		t.Helper()
-		row, err := scope.Sole(ctx, conn)
+		row, err := scope.Sole(ctx, pool)
 		if err != nil || row.ID != id {
 			t.Fatal(row, err)
 		}
@@ -997,7 +1014,7 @@ func TestRangeQueries(t *testing.T) {
 	first, gap, last := window(0), window(1), window(2)
 	match(1, q.Where(q.Available.ContainsRange(first), q.Available.Overlaps(last),
 		q.Available.ContainedBy(append(first, last...)), q.Available.Adjacent(window(3))))
-	if ok, err := q.Where(q.Available.Contains(start.Add(time.Hour)).Or(q.Available.Overlaps(gap)).Or(q.Available.Adjacent(gap))).Exists(ctx, conn); err != nil || ok {
+	if ok, err := q.Where(q.Available.Contains(start.Add(time.Hour)).Or(q.Available.Overlaps(gap)).Or(q.Available.Adjacent(gap))).Exists(ctx, pool); err != nil || ok {
 		t.Fatal("gap matched", ok, err)
 	}
 }
@@ -1009,11 +1026,12 @@ func TestIntervalKeyTouch(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
+	pool := pg.Wrap(conn)
 	days := pgtype.Interval{Days: 30, Valid: true}
 	breaks := []pgtype.Interval{{Days: -1, Microseconds: 86400000000 - 1, Valid: true}}
-	err = record.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
-		err := record.TransactionFunc(ctx, tx, func(child pgx.Tx) error {
-			rows, err := Terms.TouchWhere(ctx, child, Terms.Where(Terms.Duration.Eq(days)))
+	err = pg.TransactionFunc(ctx, conn, func(tx pgx.Tx) error {
+		err := pg.TransactionFunc(ctx, tx, func(child pgx.Tx) error {
+			rows, err := Terms.TouchWhere(ctx, pg.Wrap(child), Terms.Where(Terms.Duration.Eq(days)))
 			if err == nil && len(rows) != 1 {
 				t.Fatal(rows)
 			}
@@ -1022,20 +1040,20 @@ func TestIntervalKeyTouch(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, err = Terms.Touch(ctx, tx, days, breaks, 1)
+		_, err = Terms.Touch(ctx, pg.Wrap(tx), days, breaks, 1)
 		return err
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	row, err := Terms.Find(ctx, conn, days, breaks)
+	row, err := Terms.Find(ctx, pool, days, breaks)
 	if err != nil || row.LockVersion != 2 || row.Duration.Months != 1 || row.Breaks[0].Microseconds != -1 {
 		t.Fatal(row, err)
 	}
 	// Calendar arithmetic distinguishes a month from 30 days even though
 	// a unique index considers them the same key.
 	row.Renewed = days
-	saved, err := Terms.Save(ctx, conn, row)
+	saved, err := Terms.Save(ctx, pool, row)
 	if err != nil || saved.LockVersion != 3 || saved.Renewed != days {
 		t.Fatal(saved, err)
 	}
@@ -1052,7 +1070,8 @@ func TestPhotoTableCopy(t *testing.T) {
 	local := Photos
 	local.OriginalColumn = local.Preview
 	local.Collection = local.None()
-	if local.OriginalColumn == Photos.OriginalColumn || !arel.Query(local).IsNone() {
+	localSQL, _, err := local.SQL()
+	if err != nil || local.OriginalColumn == Photos.OriginalColumn || !strings.Contains(localSQL, "WHERE FALSE") {
 		t.Fatal("expected changes on the local table only")
 	}
 	after, params, err := query()
@@ -1068,7 +1087,8 @@ func TestPhotoOriginal(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(ctx)
-	photo, err := record.RelationOf(Photos.Collection).Preload(Photos.Profile).Order(Photos.ID.Asc()).First(ctx, conn)
+	pool := pg.Wrap(conn)
+	photo, err := record.RelationOf(Photos.Collection).Preload(Photos.Profile).Order(Photos.ID.Asc()).First(ctx, pool)
 	if err != nil || photo.Profile == nil || photo.Preview == nil {
 		t.Fatal("expected a photo with profile and preview", err)
 	}

@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/job"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
@@ -16,16 +18,18 @@ func TestBatchLifecycle(t *testing.T) {
 	db, other := openQueue(t)
 	const q Queue[int] = "members"
 	opts := BatchOptions{Description: "daily", Metadata: map[string]int{"report": 42}, OnSuccess: BatchCallback{Queue: "success"}, OnFailure: BatchCallback{Queue: "failure"}, OnFinish: BatchCallback{Queue: "finish"}}
-	add := func(tx *sqlite.Tx, id job.BatchID) error {
-		b, err := BatchStatus(ctx, tx, id)
-		if err != nil || b.State() != job.BatchPending {
+	add := func(tx record.Tx, id job.BatchID) error {
+		native, unwrapErr := sqlite.Unwrap(tx)
+		mustOK(t, unwrapErr)
+		b, err := jobadmin.SQLiteBatch(ctx, native, id)
+		if err != nil || b.StartedAt != nil || b.FinishedAt != nil {
 			t.Fatal(b, err)
 		}
-		if _, err := BatchStatus(ctx, other, id); !errors.Is(err, sql.ErrNoRows) {
+		if _, err := jobadmin.SQLiteBatch(ctx, other, id); !errors.Is(err, sql.ErrNoRows) {
 			t.Fatal(err)
 		}
 		for _, v := range []int{1, 2} {
-			if err := q.EnqueueWith(ctx, tx, v, Options{Batch: id}); err != nil {
+			if err := q.EnqueueWith(ctx, tx, v, job.Options{Batch: id}); err != nil {
 				return err
 			}
 		}
@@ -33,7 +37,7 @@ func TestBatchLifecycle(t *testing.T) {
 	}
 	stop := errors.New("rollback")
 	_, err := sqlite.Transaction(ctx, db, func(tx *sqlite.Tx) (int, error) {
-		_, err := StartBatch(ctx, tx, opts, func(child *sqlite.Tx, id job.BatchID) error {
+		_, err := StartBatch(ctx, tx, opts, func(child record.Tx, id job.BatchID) error {
 			if err := add(child, id); err != nil {
 				return err
 			}
@@ -49,16 +53,16 @@ func TestBatchLifecycle(t *testing.T) {
 	if !errors.Is(err, stop) {
 		t.Fatal(err)
 	}
-	checkCounts(t, db, q, job.Stats{})
-	id, err := StartBatch(ctx, db, opts, add)
+	checkCounts(t, db, q, jobadmin.Stats{})
+	id, err := StartBatch(ctx, sqlite.Wrap(db), opts, add)
 	mustOK(t, err)
-	mustOK(t, q.SubmitWith(ctx, other, 3, Options{Batch: id}))
-	mustOK(t, q.Submit(ctx, other, 4))
+	mustOK(t, q.SubmitWith(ctx, sqlite.Wrap(other), 3, job.Options{Batch: id}))
+	mustOK(t, q.Submit(ctx, sqlite.Wrap(other), 4))
 	if ok, pollTxErr := q.HandleTx(func(context.Context, *sqlite.Tx, int64, int) error { return nil }).mustPoll(t, db)(ctx); !ok || pollTxErr != nil {
 		t.Fatal(ok, pollTxErr)
 	}
-	b, err := BatchStatus(ctx, other, id)
-	if err != nil || b.Total != 3 || b.Completed != 1 || b.Pending != 2 || b.Progress() != 33.33 || b.State() != job.BatchEnqueued {
+	b, err := jobadmin.SQLiteBatch(ctx, other, id)
+	if err != nil || b.Total != 3 || b.Completed != 1 || b.Pending != 2 || b.Progress() != 33.33 || b.StartedAt == nil || b.FinishedAt != nil {
 		t.Fatal(b, err)
 	}
 	if n, clearReadyInBatchesErr := q.ClearReadyInBatches(ctx, db, 2); clearReadyInBatchesErr != nil || n != 3 {
@@ -67,14 +71,14 @@ func TestBatchLifecycle(t *testing.T) {
 	if ok, batchMaintenanceErr := BatchMaintenance(other)(ctx); !ok || batchMaintenanceErr != nil {
 		t.Fatal(ok, batchMaintenanceErr)
 	}
-	if submitErr := q.SubmitWith(ctx, db, 5, Options{Batch: id}); !errors.Is(submitErr, job.ErrBatchFinished) {
+	if submitErr := q.SubmitWith(ctx, sqlite.Wrap(db), 5, job.Options{Batch: id}); !errors.Is(submitErr, job.ErrBatchFinished) {
 		t.Fatal(submitErr)
 	}
-	b, err = BatchStatus(ctx, db, id)
-	if err != nil || b.State() != job.BatchCompleted || b.Progress() != 100 || b.Completed != 3 {
+	b, err = jobadmin.SQLiteBatch(ctx, db, id)
+	if err != nil || b.FinishedAt == nil || b.Failed != 0 || b.Progress() != 100 || b.Completed != 3 {
 		t.Fatal(b, err)
 	}
-	if n, err := ClearBatches(ctx, db, time.Now().Add(time.Hour), 1); err != nil || n != 1 {
+	if n, err := jobadmin.SQLiteClearBatches(ctx, db, time.Now().Add(time.Hour), 1); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 	var last int64
@@ -98,13 +102,13 @@ func TestBatchRetry(t *testing.T) {
 	const q Queue[int] = "members"
 	const failed Queue[job.BatchNotification[[]int]] = "failed"
 	args := []int{17}
-	cb, err := Callback(failed, args, Options{Concurrency: job.Concurrency{Key: "tenant"}})
+	cb, err := Callback(failed, args, job.Options{Concurrency: job.Concurrency{Key: "tenant"}})
 	mustOK(t, err)
 	args[0] = 9
-	id, err := StartBatch(ctx, db, BatchOptions{OnFailure: cb, OnFinish: BatchCallback{Queue: "finish"}}, func(tx *sqlite.Tx, id job.BatchID) error {
+	id, err := StartBatch(ctx, sqlite.Wrap(db), BatchOptions{OnFailure: cb, OnFinish: BatchCallback{Queue: "finish"}}, func(tx record.Tx, id job.BatchID) error {
 		limit := job.Concurrency{Key: "print", DiscardOnConflict: true}
 		for i := range 2 {
-			if enqueueWithErr := q.EnqueueWith(ctx, tx, i, Options{Batch: id, Concurrency: limit}); enqueueWithErr != nil {
+			if enqueueWithErr := q.EnqueueWith(ctx, tx, i, job.Options{Batch: id, Concurrency: limit}); enqueueWithErr != nil {
 				return enqueueWithErr
 			}
 		}
@@ -123,7 +127,7 @@ func TestBatchRetry(t *testing.T) {
 		if ok, pollErr := poll(ctx); !ok || !errors.Is(pollErr, broken) {
 			t.Fatal(ok, pollErr)
 		}
-		b, batchStatusErr := BatchStatus(ctx, db, id)
+		b, batchStatusErr := jobadmin.SQLiteBatch(ctx, db, id)
 		if batchStatusErr != nil || b.Pending != pending || b.Failed != 1-pending || b.Total != 2 || b.Completed != 1 {
 			t.Fatal(b, batchStatusErr)
 		}
@@ -139,10 +143,10 @@ func TestBatchRetry(t *testing.T) {
 	if ok, retryErr := q.Retry(ctx, db, fs[0].FailureID); !ok || retryErr != nil {
 		t.Fatal(ok, retryErr)
 	}
-	if n, clearReadyErr := q.ClearReady(ctx, db); n != 1 || clearReadyErr != nil {
+	if n, clearReadyErr := q.clearReady(ctx, db); n != 1 || clearReadyErr != nil {
 		t.Fatal(n, clearReadyErr)
 	}
-	if n, sweepBatchesErr := SweepBatches(ctx, db, 1); n != 1 || sweepBatchesErr != nil {
+	if n, sweepBatchesErr := (Dispatcher{BatchSize: 1}).SweepBatches(ctx, db); n != 1 || sweepBatchesErr != nil {
 		t.Fatal(n, sweepBatchesErr)
 	}
 	if len(progress) != 2 || progress[1].Kind != job.FinishBatch {
@@ -153,11 +157,11 @@ func TestBatchRetry(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	b, err := BatchStatus(ctx, db, id)
-	if err != nil || b.State() != job.BatchFailed || b.Failed != 1 {
+	b, err := jobadmin.SQLiteBatch(ctx, db, id)
+	if err != nil || b.FinishedAt == nil || b.Failed == 0 || b.Failed != 1 {
 		t.Fatal(b, err)
 	}
-	if n, clearBatchesErr := ClearBatches(ctx, db, time.Now().Add(time.Hour), 100); clearBatchesErr != nil || n != 0 {
+	if n, clearBatchesErr := jobadmin.SQLiteClearBatches(ctx, db, time.Now().Add(time.Hour), 100); clearBatchesErr != nil || n != 0 {
 		t.Fatal(n, clearBatchesErr)
 	}
 	ok, err := failed.Handle(func(_ context.Context, _ int64, v job.BatchNotification[[]int]) error {
@@ -177,25 +181,25 @@ func TestBatchRecovery(t *testing.T) {
 	_, err := db.ExecContext(ctx, `CREATE TRIGGER reject_finish BEFORE INSERT ON grail_jobs_pending WHEN new.queue='finish' BEGIN SELECT RAISE(ABORT,'private'); END`)
 	mustOK(t, err)
 	opts := BatchOptions{OnSuccess: BatchCallback{Queue: "success"}, OnFinish: BatchCallback{Queue: "finish"}}
-	id, err := StartBatch(ctx, db, opts, nil)
+	id, err := StartBatch(ctx, sqlite.Wrap(db), opts, nil)
 	mustOK(t, err)
-	b, err := BatchStatus(ctx, db, id)
-	if err != nil || b.State() != job.BatchEnqueued || b.CallbackError != "enqueue failed" || b.Progress() != 0 {
+	b, err := jobadmin.SQLiteBatch(ctx, db, id)
+	if err != nil || b.StartedAt == nil || b.FinishedAt != nil || b.CallbackError != "enqueue failed" || b.Progress() != 0 {
 		t.Fatal(b, err)
 	}
-	checkCounts(t, db, Queue[int]("success"), job.Stats{})
+	checkCounts(t, db, Queue[int]("success"), jobadmin.Stats{})
 	_, err = db.ExecContext(ctx, "DROP TRIGGER reject_finish; UPDATE grail_jobs_batches SET retry_at=0")
 	mustOK(t, err)
 	// Both finalizers saw an empty batch. A late addition commits before either writes.
 	const q Queue[int] = "late"
-	mustOK(t, q.SubmitWith(ctx, db, 1, Options{Batch: id}))
+	mustOK(t, q.SubmitWith(ctx, sqlite.Wrap(db), 1, job.Options{Batch: id}))
 	run := func(pool *sql.DB) (bool, error) {
 		return sqlite.Transaction(ctx, pool, func(tx *sqlite.Tx) (bool, error) { return finish(ctx, tx, id) })
 	}
 	if ok, runErr := run(other); ok || runErr != nil {
 		t.Fatal(ok, runErr)
 	}
-	if n, clearReadyErr := q.ClearReady(ctx, db); n != 1 || clearReadyErr != nil {
+	if n, clearReadyErr := q.clearReady(ctx, db); n != 1 || clearReadyErr != nil {
 		t.Fatal(n, clearReadyErr)
 	}
 	results := make(chan bool, 2)
@@ -214,12 +218,12 @@ func TestBatchRecovery(t *testing.T) {
 	if first == second {
 		t.Fatal("expected one finalizer")
 	}
-	b, err = BatchStatus(ctx, db, id)
-	if err != nil || b.State() != job.BatchCompleted || b.CallbackError != "" || b.Completed != 1 {
+	b, err = jobadmin.SQLiteBatch(ctx, db, id)
+	if err != nil || b.FinishedAt == nil || b.Failed != 0 || b.CallbackError != "" || b.Completed != 1 {
 		t.Fatal(b, err)
 	}
 	for _, q := range []Queue[int]{"success", "finish"} {
-		if n, err := q.ClearReady(ctx, db); err != nil || n != 1 {
+		if n, err := q.clearReady(ctx, db); err != nil || n != 1 {
 			t.Fatal(n, err)
 		}
 	}
@@ -234,9 +238,9 @@ func TestBatchEvents(t *testing.T) {
 	defer cancel()
 	const q Queue[int] = "labels"
 	const audit Queue[job.BatchResult] = "audit"
-	id, err := StartBatch(ctx, db, BatchOptions{OnFinish: BatchCallback{Queue: audit}}, func(tx *sqlite.Tx, id job.BatchID) error {
+	id, err := StartBatch(ctx, sqlite.Wrap(db), BatchOptions{OnFinish: BatchCallback{Queue: audit}}, func(tx record.Tx, id job.BatchID) error {
 		for i := range 2 {
-			if err := q.EnqueueWith(ctx, tx, i, Options{Batch: id}); err != nil {
+			if err := q.EnqueueWith(ctx, tx, i, job.Options{Batch: id}); err != nil {
 				return err
 			}
 		}
@@ -301,7 +305,7 @@ func TestBatchEvents(t *testing.T) {
 	if e := second[5]; e.Kind != job.SweepStalledBatches || e.Count != 1 || e.Affected != 1 || e.Err != nil {
 		t.Fatal(e)
 	}
-	checkCounts(t, db, audit, job.Stats{Ready: 1})
+	checkCounts(t, db, audit, jobadmin.Stats{Ready: 1})
 }
 
 func TestBatchEventRollback(t *testing.T) {
@@ -322,8 +326,8 @@ func TestBatchEventRollback(t *testing.T) {
 	if !errors.Is(err, stop) || len(events) != 0 {
 		t.Fatal(err, events)
 	}
-	id, err := StartBatch(ctx, db, opts, func(tx *sqlite.Tx, id job.BatchID) error {
-		return q.EnqueueWith(t.Context(), tx, 1, Options{Batch: id})
+	id, err := StartBatch(ctx, sqlite.Wrap(db), opts, func(tx record.Tx, id job.BatchID) error {
+		return q.EnqueueWith(t.Context(), tx, 1, job.Options{Batch: id})
 	})
 	mustOK(t, err)
 	_, err = db.ExecContext(t.Context(), "PRAGMA foreign_keys=ON; CREATE TABLE parent(id INTEGER PRIMARY KEY); CREATE TABLE child(id REFERENCES parent DEFERRABLE INITIALLY DEFERRED)")
@@ -337,7 +341,7 @@ func TestBatchEventRollback(t *testing.T) {
 	if len(events) != 3 || events[2].Kind != job.Interrupted || events[2].Err == nil {
 		t.Fatal(events)
 	}
-	if b, batchStatusErr := BatchStatus(ctx, other, id); batchStatusErr != nil || b.Pending != 1 || b.Completed != 0 {
+	if b, batchStatusErr := jobadmin.SQLiteBatch(ctx, other, id); batchStatusErr != nil || b.Pending != 1 || b.Completed != 0 {
 		t.Fatal(b, batchStatusErr)
 	}
 	expire(t, other)
@@ -369,23 +373,23 @@ func TestBatchEventRollback(t *testing.T) {
 			t.Fatal(e)
 		}
 	}
-	checkCounts(t, db, Queue[int]("success"), job.Stats{})
+	checkCounts(t, db, Queue[int]("success"), jobadmin.Stats{})
 	_, err = db.ExecContext(t.Context(), "DROP TRIGGER reject; UPDATE grail_jobs_batches SET retry_at=0")
 	mustOK(t, err)
 	events = nil
-	if n, err := SweepBatches(ctx, other, 1); n != 1 || err != nil {
+	if n, err := (Dispatcher{BatchSize: 1}).SweepBatches(ctx, other); n != 1 || err != nil {
 		t.Fatal(n, err)
 	}
 	if len(events) != 2 || events[0].Kind != job.FinishBatch || events[0].BatchID != id || events[1].Affected != 1 {
 		t.Fatal(events)
 	}
 	for _, name := range []Queue[int]{"success", "audit"} {
-		checkCounts(t, db, name, job.Stats{Ready: 1})
+		checkCounts(t, db, name, jobadmin.Stats{Ready: 1})
 	}
 }
 
 func TestClearBatchesRequiresCutoff(t *testing.T) {
-	if _, err := ClearBatches(t.Context(), nil, time.Time{}, 1); err == nil {
+	if _, err := jobadmin.SQLiteClearBatches(t.Context(), nil, time.Time{}, 1); err == nil {
 		t.Fatal("zero cutoff accepted")
 	}
 }

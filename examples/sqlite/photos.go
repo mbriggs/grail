@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/signed"
 	"github.com/mbriggs/grail/storage"
@@ -126,9 +127,9 @@ func attachPhoto(ctx context.Context, tx *sqlite.Tx, productID int64, photo Phot
 		photo.Filename = "photo"
 	}
 	f := inventory.ProductPhotos
-	rows, err := f.UpsertAll(ctx, tx, []sqlite.BulkRow[inventory.ProductPhoto]{
+	rows, err := f.UpsertAll(ctx, tx, [][]record.Assignment[inventory.ProductPhoto]{
 		{f.ProductID.Set(productID), f.BlobKey.Set(photo.key), f.AccessToken.Set(rand.Text()), f.Filename.Set(photo.Filename), f.Caption.Set(photo.Caption)},
-	}, sqlite.UpsertOptions[inventory.ProductPhoto]{})
+	}, record.UpsertOptions[inventory.ProductPhoto]{})
 	if err != nil {
 		return inventory.ProductPhoto{}, err
 	}
@@ -158,7 +159,7 @@ func (p Photos) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	photo, err := inventory.PhotoPreview(r.Context(), p.DB, token)
+	photo, err := inventory.PhotoPreview(r.Context(), sqlite.Wrap(p.DB), token)
 	if err != nil {
 		web.Failure(w, r, err)
 		return

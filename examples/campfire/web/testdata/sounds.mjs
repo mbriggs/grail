@@ -1,6 +1,6 @@
 import {messageAction, nextPost} from "./actions.mjs"
 import assert from "node:assert/strict"
-import {launch} from "../../testdata/browser.mjs"
+import {launch, mutePlayback} from "../../testdata/browser.mjs"
 
 const [url, ada, pat] = process.argv.slice(2)
 const browser = await launch()
@@ -8,6 +8,7 @@ try {
   const errors = []
   async function join(value) {
     const page = await browser.newPage()
+    await mutePlayback(page)
     page.setDefaultTimeout(5000)
     page.on("pageerror", error => errors.push(error))
     await page.context().addCookies([{url,name:"session_token",value}])
@@ -17,7 +18,10 @@ try {
       HTMLMediaElement.prototype.play = function() {
         window.attempts.push(this.src)
         if (window.attempts.length === 1) return Promise.reject(new DOMException("Autoplay blocked","NotAllowedError"))
-        this.addEventListener("playing", () => window.played = this.src)
+        this.addEventListener("playing", () => {
+          window.played = this.src
+          window.quiet = this.muted
+        })
         return play.call(this)
       }
     })
@@ -45,6 +49,7 @@ try {
     assert.deepEqual(await page.evaluate(()=>window.attempts),[url+"/assets/bell.mp3"])
     await bell.click()
     await page.waitForFunction(()=>window.played?.endsWith("/bell.mp3"))
+    assert.ok(await page.evaluate(()=>window.quiet))
   }
   await reader.reload()
   await reader.locator("[data-connected]").waitFor({state:"attached"})

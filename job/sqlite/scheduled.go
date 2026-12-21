@@ -9,7 +9,6 @@ import (
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
 	"github.com/mbriggs/grail/internal/jobrun"
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -35,7 +34,7 @@ type scheduledEntry struct {
 func (p Producer[T]) Scheduled() ScheduledProducer {
 	return ScheduledProducer{queue: string(p.Queue), run: func(ctx context.Context, tx *sqlite.Tx, t *scheduledEntry) error {
 		ctx = context.WithValue(ctx, jobrun.OccurrenceKey{}, job.Occurrence{TaskKey: t.key, Queue: t.queue, ScheduledAt: time.UnixMilli(t.at).UTC()})
-		e := Entry[T]{Options: Options{Priority: t.priority}}
+		e := job.Entry[T]{Options: job.Options{Priority: t.priority}}
 		encode, err := jobrun.Stored(t.payload, &e.Value, jobrun.Encode)
 		if err != nil {
 			return err
@@ -95,19 +94,19 @@ func (p ScheduledProducer) enqueue(ctx context.Context, commit transaction, o oc
 	})
 }
 
-func (t scheduledEntry) insert(ctx context.Context, tx *sqlite.Tx, data []byte, opts Options) (int64, error) {
+func (t scheduledEntry) insert(ctx context.Context, tx *sqlite.Tx, data []byte, opts job.Options) (int64, error) {
 	env, err := environment(ctx)
 	if err != nil {
 		return 0, err
 	}
-	due, err := engine.DueMillis(opts.At)
+	due, err := dueMillis(opts.At)
 	if err != nil {
 		return 0, err
 	}
 	cols := "key_digest,capacity,duration_ms,discard_conflict"
 	args := []any{data, opts.Priority, due, env}
 	if opts.Concurrency != (job.Concurrency{}) {
-		limit, limitColumnsErr := engine.LimitColumns(t.queue, jobrun.Concurrency(opts.Concurrency))
+		limit, limitColumnsErr := limitColumns(t.queue, jobrun.Concurrency(opts.Concurrency))
 		if limitColumnsErr != nil {
 			return 0, limitColumnsErr
 		}
@@ -117,7 +116,7 @@ func (t scheduledEntry) insert(ctx context.Context, tx *sqlite.Tx, data []byte, 
 	args = append(args, t.id)
 	var id int64
 	err = tx.QueryRowContext(ctx, `INSERT INTO grail_jobs_pending(queue,payload,priority,available_at,environment,key_digest,capacity,duration_ms,discard_conflict)
- SELECT queue,?,?,coalesce(?,`+engine.NowSQL+`),?,`+cols+` FROM grail_jobs_recurring_tasks WHERE id=? RETURNING id`, args...).Scan(&id)
+ SELECT queue,?,?,coalesce(?,`+nowSQL+`),?,`+cols+` FROM grail_jobs_recurring_tasks WHERE id=? RETURNING id`, args...).Scan(&id)
 	if err != nil {
 		return 0, err
 	}

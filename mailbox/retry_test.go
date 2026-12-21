@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func exhausted(t *testing.T, db *pgxpool.Pool) int64 {
@@ -40,7 +40,7 @@ func TestRetryRollback(t *testing.T) {
 	if _, err := db.Exec(ctx, "ALTER TABLE grail_jobs.pending ADD CONSTRAINT reject_retry CHECK(false)"); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := Retry(ctx, db, id); ok || !record.Constraint(err, record.CheckViolation, "reject_retry") {
+	if ok, err := Retry(ctx, db, id); ok || !pg.Constraint(err, pg.CheckViolation, "reject_retry") {
 		t.Fatal(ok, err)
 	}
 	if _, err := db.Exec(ctx, "ALTER TABLE grail_jobs.pending DROP CONSTRAINT reject_retry"); err != nil {
@@ -62,9 +62,9 @@ func TestReceiptRetryContention(t *testing.T) {
 				id := exhausted(t, db)
 				ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 				defer cancel()
-				retry := func(db record.DB) (bool, error) { return Retry(ctx, db, id) }
-				purge := func(db record.DB) (bool, error) {
-					return record.Transaction(ctx, db, func(tx pgx.Tx) (bool, error) {
+				retry := func(db pg.DB) (bool, error) { return Retry(ctx, db, id) }
+				purge := func(db pg.DB) (bool, error) {
+					return pg.Transaction(ctx, db, func(tx pgx.Tx) (bool, error) {
 						n, err := Purge(ctx, tx, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC))
 						return n == 1, err
 					})

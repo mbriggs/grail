@@ -12,6 +12,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/storage/media"
 )
@@ -19,6 +20,7 @@ import (
 func TestVideoPublication(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(1)
 	raw := []byte("\x1a\x45\xdf\xa3clip")
 	d := Draft{File: upload("clip.webm", raw)}
@@ -57,10 +59,10 @@ func TestVideoPublication(t *testing.T) {
 	if err := prepareMedia(ctx, db, 1, reject, process); !errors.Is(err, failure) {
 		t.Fatal(err)
 	}
-	if _, err := ref.Attachment("").Playback(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := ref.Attachment("").Playback(ctx, records); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
-	if _, err := ref.Attachment("").Preview(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := ref.Attachment("").Preview(ctx, records); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	update := func(p Post) ([]byte, error) {
@@ -75,7 +77,7 @@ func TestVideoPublication(t *testing.T) {
 	if err := prepareMedia(ctx, db, 1, reject, process); err != nil || calls != 2 {
 		t.Fatal(err, calls)
 	}
-	r, err := ref.Attachment("").Playback(ctx, db)
+	r, err := ref.Attachment("").Playback(ctx, records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,6 +172,7 @@ esac`,
 func TestVideoRedelivery(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(1)
 	raw := []byte("\x00\x00\x00\x14ftypisom\x00\x00\x00\x00mp42")
 	d := Draft{File: upload("clip.mp4", raw)}
@@ -201,10 +204,10 @@ func TestVideoRedelivery(t *testing.T) {
 	if err := prepareMedia(ctx, db, 1, update, late); err != nil {
 		t.Fatal(err)
 	}
-	if poster, err := ref.Attachment("").Preview(ctx, db); err != nil || string(poster) != "first" || updates != 1 {
+	if poster, err := ref.Attachment("").Preview(ctx, records); err != nil || string(poster) != "first" || updates != 1 {
 		t.Fatal(string(poster), updates, err)
 	}
-	if _, err := ref.Attachment("").Playback(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+	if _, err := ref.Attachment("").Playback(ctx, records); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatal(err)
 	}
 	if _, err := d.Publish(ctx, db, 1, 1, render); err != nil {
@@ -215,7 +218,7 @@ func TestVideoRedelivery(t *testing.T) {
 		t.Fatal(err, updates)
 	}
 	ref.ID = 2
-	_, file, err := ref.Attachment("").File(ctx, db)
+	_, file, err := ref.Attachment("").File(ctx, records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,6 +279,7 @@ func TestPlaybackWithoutPoster(t *testing.T) {
 func TestReplacedVideo(t *testing.T) {
 	ctx := t.Context()
 	db, _ := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(1)
 	d := Draft{File: upload("old.webm", []byte("\x1a\x45\xdf\xa3clip"))}
 	render := func(Post) ([]byte, error) { return []byte("posted"), nil }
@@ -283,7 +287,7 @@ func TestReplacedVideo(t *testing.T) {
 		t.Fatal(err)
 	}
 	ref := MessageRef{Room: 1, Viewer: accounts.Viewer{UserID: 1}, ID: 1}
-	_, download, err := ref.Attachment("").File(ctx, db)
+	_, download, err := ref.Attachment("").File(ctx, records)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +308,7 @@ func TestReplacedVideo(t *testing.T) {
 	if err != nil || !called {
 		t.Fatal("video processing", err)
 	}
-	if got, err := ref.Attachment("").Preview(ctx, db); !errors.Is(err, sql.ErrNoRows) {
+	if got, err := ref.Attachment("").Preview(ctx, records); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("published stale poster %q: %v", got, err)
 	}
 	// Replacing an already processed video must also discard its rendition.

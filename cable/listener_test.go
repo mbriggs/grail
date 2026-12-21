@@ -17,6 +17,7 @@ import (
 	"github.com/mbriggs/grail/cable"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestTopicValidation(t *testing.T) {
@@ -113,14 +114,14 @@ func TestListener(t *testing.T) {
 	defer unsub()
 	tx, err := db.Begin(ctx)
 	check(t, err)
-	check(t, cable.Publish(ctx, tx, "x'y"))
-	check(t, cable.Publish(ctx, db, "barrier"))
+	check(t, cable.Publish(ctx, pg.Wrap(tx), "x'y"))
+	check(t, cable.Publish(ctx, pg.Wrap(db), "barrier"))
 	wait(barrier)
 	if len(notices) > 0 {
 		t.Fatal("delivered uncommitted notification")
 	}
 	check(t, tx.Rollback(ctx))
-	check(t, cable.Publish(ctx, db, "barrier"))
+	check(t, cable.Publish(ctx, pg.Wrap(db), "barrier"))
 	wait(barrier)
 	if len(notices) > 0 {
 		t.Fatal("delivered rollback")
@@ -137,7 +138,7 @@ func TestListener(t *testing.T) {
 	}
 	tx, err = db.Begin(ctx)
 	check(t, err)
-	check(t, cable.Publish(ctx, tx, "x'y"))
+	check(t, cable.Publish(ctx, pg.Wrap(tx), "x'y"))
 	check(t, tx.Commit(ctx))
 	wait(notices)
 	_, err = db.Exec(ctx, "SELECT pg_terminate_backend($1)", before)
@@ -147,11 +148,11 @@ func TestListener(t *testing.T) {
 	if pid() == before {
 		t.Fatal("no reconnect")
 	}
-	check(t, cable.Publish(ctx, db, "2"))
+	check(t, cable.Publish(ctx, pg.Wrap(db), "2"))
 	wait(notices)
 	stop()
-	check(t, cable.Publish(ctx, db, "x'y"))
-	check(t, cable.Publish(ctx, db, "barrier"))
+	check(t, cable.Publish(ctx, pg.Wrap(db), "x'y"))
+	check(t, cable.Publish(ctx, pg.Wrap(db), "barrier"))
 	wait(barrier)
 	if len(notices) != 0 {
 		t.Fatal("unsubscribe lost original topic")
@@ -233,7 +234,7 @@ func TestListenerStalledWrites(t *testing.T) {
 			defer unsubscribe()
 			signal, stop := h.Subscribe("probe")
 			defer stop()
-			check(t, cable.Publish(ctx, db, "probe"))
+			check(t, cable.Publish(ctx, pg.Wrap(db), "probe"))
 			select {
 			case <-ctx.Done():
 				t.Fatal("notification stuck behind ping")

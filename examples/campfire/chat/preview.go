@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/examples/campfire/opengraph"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 // LinkPreview carries a signed snapshot. Neither posting nor viewing a
@@ -17,7 +17,7 @@ type LinkPreview struct {
 	Content template.HTML `json:"content"`
 }
 
-func PreviewLink(ctx context.Context, db sqlite.DB, host string, preview opengraph.Preview) (LinkPreview, error) {
+func PreviewLink(ctx context.Context, db record.DB, host string, preview opengraph.Preview) (LinkPreview, error) {
 	keys, err := attachmentSigners(ctx, db)
 	if err != nil {
 		return LinkPreview{}, err

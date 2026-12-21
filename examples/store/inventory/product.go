@@ -6,7 +6,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/model"
 	"github.com/mbriggs/grail/record"
 )
@@ -89,7 +88,7 @@ func PatchProduct(ctx context.Context, db record.DB, id, version int64, edit fun
 // Apply permitted input to the locked row. Derive notifications from the
 // returned row so a database trigger can still change the outcome.
 func saveProductEdit(ctx context.Context, db record.DB, id int64, version *int64, propose func(Product) (Product, error)) (Product, error) {
-	return record.Transaction(ctx, db, func(tx pgx.Tx) (Product, error) {
+	return record.Transaction(ctx, db, func(tx record.Tx) (Product, error) {
 		old, err := Products.Where(Products.ID.Eq(id)).ForUpdate().First(ctx, tx)
 		if err != nil {
 			return Product{}, err

@@ -42,7 +42,7 @@ func TestCollectionColumns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, part := range []string{"record.Collection[Event]", "func Recent() record.Relation[Event]", "batchesEvent.Columns"} {
+	for _, part := range []string{"record.Collection[Event]", "func Recent() record.Relation[Event]", "record.Function(storeEvent,"} {
 		if !strings.Contains(string(src), part) {
 			t.Errorf("missing %q", part)
 		}
@@ -52,5 +52,32 @@ func TestCollectionColumns(t *testing.T) {
 	}
 	if _, err := PostgreSQL.Generate("logs", tables, Options{Through: []Through{{}}}); err == nil || !strings.Contains(err.Error(), "through") {
 		t.Fatalf("through: %v", err)
+	}
+}
+
+// PostgreSQL aggregate types can reference pgtype even when all stored
+// fields are plain Go values. Only the latter determine change tracking.
+func TestComparisonImports(t *testing.T) {
+	table := schema.Table{Name: "events", PrimaryKey: []string{"id"}, Columns: []schema.Column{
+		{Name: "id", TypeSchema: "pg_catalog", Type: "int8"},
+		{Name: "notes", TypeSchema: "pg_catalog", Type: "text", Array: true},
+	}}
+	generate := func() string {
+		t.Helper()
+		src, err := PostgreSQL.Generate("logs", []schema.Table{table}, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(src)
+	}
+	if strings.Contains(generate(), "github.com/mbriggs/grail/record/pg") {
+		t.Fatal("plain model imports the PostgreSQL adapter")
+	}
+	table.Columns = append(table.Columns, schema.Column{Name: "totals", TypeSchema: "pg_catalog", Type: "numeric", Array: true, Nullable: true})
+	src := generate()
+	for _, part := range []string{"record.Compare(&d, &Events.Notes", "record.AppendChange(&fields, &Events.Notes", "pg.CompareNullable(&d, &Events.Totals", "pg.AppendNullableChange(&fields, &Events.Totals"} {
+		if !strings.Contains(src, part) {
+			t.Errorf("missing %q", part)
+		}
 	}
 }

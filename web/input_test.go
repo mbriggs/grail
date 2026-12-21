@@ -24,7 +24,7 @@ func FuzzLocalPath(f *testing.F) {
 	f.Fuzz(func(t *testing.T, target string) {
 		r := httptest.NewRequestWithContext(t.Context(), "POST", base.String(), nil)
 		w := httptest.NewRecorder()
-		err := web.Redirect(w, r, target, 0)
+		err := (&web.Controller{Request: r}).Redirect(target)(w)
 		if !web.LocalPath(target) {
 			w.WriteHeader(http.StatusBadRequest)
 			if err == nil || w.Code != 400 || len(w.Header()) != 0 || w.Body.Len() != 0 {

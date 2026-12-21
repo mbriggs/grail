@@ -6,49 +6,50 @@ import (
 
 	"github.com/mbriggs/grail/arel"
 	inv "github.com/mbriggs/grail/examples/sqlite/inventory"
-	orm "github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/internal/sqlcore"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestInventoryCalculations(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	q := orm.RelationOf(p).Order(p.ID.Desc()).Preload(p.Category)
+	q := record.RelationOf(p).Order(p.ID.Desc()).Preload(p.Category)
 	if n, err := q.Limit(0).Count(ctx, nil); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
 	if n, err := q.Offset(1).Count(ctx, db); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
-	if n, err := orm.Pick(ctx, db, arel.CountOf(q.Limit(2), arel.NumberOf(p.CategoryID))); err != nil || n != 1 {
+	if n, err := record.Pick(ctx, db, arel.CountOf(q.Limit(2), arel.NumberOf(p.CategoryID))); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if n, err := orm.Pick(ctx, db, arel.CountOf(q.Distinct(), arel.NumberOf(p.CategoryID))); err != nil || n != 1 {
+	if n, err := record.Pick(ctx, db, arel.CountOf(q.Distinct(), arel.NumberOf(p.CategoryID))); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
-	if n, err := orm.Pick(ctx, db, arel.Sum(q.Limit(1), arel.NumberOf(p.InventoryCount))); err != nil || n != 9 {
+	if n, err := record.Pick(ctx, db, arel.Sum(q.Limit(1), arel.NumberOf(p.InventoryCount))); err != nil || n != 9 {
 		t.Fatal(n, err)
 	}
-	if n, err := orm.Pick(ctx, db, arel.Sum(q.Offset(1), arel.NumberOf(p.InventoryCount))); err != nil || n != 0 {
+	if n, err := record.Pick(ctx, db, arel.Sum(q.Offset(1), arel.NumberOf(p.InventoryCount))); err != nil || n != 0 {
 		t.Fatal(n, err)
 	}
-	if n, err := orm.Pick(ctx, db, arel.Sum(q.Distinct(), arel.NumberOf(p.CategoryID))); err != nil || n != 2 {
+	if n, err := record.Pick(ctx, db, arel.Sum(q.Distinct(), arel.NumberOf(p.CategoryID))); err != nil || n != 2 {
 		t.Fatal(n, err)
 	}
-	if n, err := orm.Pick(ctx, db, arel.Average(q, arel.NumberOf(p.InventoryCount))); err != nil || n == nil || *n != 3 {
+	if n, err := record.Pick(ctx, db, arel.Average(q, arel.NumberOf(p.InventoryCount))); err != nil || n == nil || *n != 3 {
 		t.Fatal(n, err)
 	}
-	if n, err := orm.Pick(ctx, db, arel.Minimum(q, arel.ColumnOf(p.Name).Expr())); err != nil || n == nil || *n != "Black" {
+	if n, err := record.Pick(ctx, db, arel.Minimum(q, arel.ColumnOf(p.Name).Expr())); err != nil || n == nil || *n != "Black" {
 		t.Fatal(n, err)
 	}
-	if n, err := orm.Pick(ctx, db, arel.Maximum(q, arel.NumberOf(p.InventoryCount).Expr())); err != nil || n == nil || *n != 5 {
+	if n, err := record.Pick(ctx, db, arel.Maximum(q, arel.NumberOf(p.InventoryCount).Expr())); err != nil || n == nil || *n != 5 {
 		t.Fatal(n, err)
 	}
-	for _, s := range []orm.Relation[inv.Product]{q.Where(p.ID.In()), q.Limit(0), q.Where(p.Name.Glob("M*"))} {
-		if n, err := orm.Pick(ctx, db, arel.Sum(s, arel.NumberOf(p.CategoryID))); err != nil || n != 0 {
+	for _, s := range []record.Relation[inv.Product]{q.Where(p.ID.In()), q.Limit(0), q.Where(p.Name.Glob("M*"))} {
+		if n, err := record.Pick(ctx, db, arel.Sum(s, arel.NumberOf(p.CategoryID))); err != nil || n != 0 {
 			t.Fatal(n, err)
 		}
-		if n, err := orm.Pick(ctx, db, arel.Average(s, arel.NumberOf(p.CategoryID))); err != nil || n != nil {
+		if n, err := record.Pick(ctx, db, arel.Average(s, arel.NumberOf(p.CategoryID))); err != nil || n != nil {
 			t.Fatal(n, err)
 		}
 	}
@@ -57,7 +58,7 @@ func TestInventoryCalculations(t *testing.T) {
 		Average  *float64
 		Stock    int64
 	}
-	groups, err := orm.Pluck(ctx, db, arel.SelectInto(orm.RelationOf(p).Query().GroupBy(arel.NumberOf(p.CategoryID)).Order(p.CategoryID.Asc()),
+	groups, err := record.Pluck(ctx, db, arel.SelectInto(record.RelationOf(p).Query().GroupBy(arel.NumberOf(p.CategoryID)).Order(p.CategoryID.Asc()),
 		arel.IntoNull(arel.NumberOf(p.CategoryID), func(g *group) **int64 { return &g.Category }),
 		arel.Into(arel.NumberOf(p.InventoryCount).SumDistinct(), func(g *group) *int64 { return &g.Stock }),
 		arel.IntoNull(arel.NumberOf(p.InventoryCount).AvgDistinct(), func(g *group) **float64 { return &g.Average })))
@@ -81,11 +82,11 @@ func TestInventoryCalculations(t *testing.T) {
 		if err != nil || n != tc.groups {
 			t.Fatal(tc, n, err)
 		}
-		all, err := orm.Pick(ctx, db, arel.CountOf(page, arel.NumberOf(p.CategoryID)))
+		all, err := record.Pick(ctx, db, arel.CountOf(page, arel.NumberOf(p.CategoryID)))
 		if err != nil || all != tc.all {
 			t.Fatal(tc, all, err)
 		}
-		unique, err := orm.Pick(ctx, db, arel.CountOf(page.Distinct(), arel.NumberOf(p.CategoryID)))
+		unique, err := record.Pick(ctx, db, arel.CountOf(page.Distinct(), arel.NumberOf(p.CategoryID)))
 		if err != nil || unique != tc.unique {
 			t.Fatal(tc, unique, err)
 		}
@@ -100,15 +101,15 @@ func TestInventoryTimeCalculations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	stamp, err := orm.Pick(ctx, db, arel.Maximum(p, arel.ColumnOf(p.CreatedAt).Expr()))
+	stamp, err := record.Pick(ctx, db, arel.Maximum(p, arel.ColumnOf(p.CreatedAt).Expr()))
 	if err != nil || stamp == nil || !stamp.Equal(row.CreatedAt) {
 		t.Fatal(stamp, err)
 	}
-	dates, err := orm.Pluck(ctx, db, arel.ColumnOf(p.CreatedAt).Expr().Min().SelectFrom(orm.RelationOf(p)))
+	dates, err := record.Pluck(ctx, db, arel.ColumnOf(p.CreatedAt).Expr().Min().SelectFrom(record.RelationOf(p)))
 	if err != nil || len(dates) != 1 || !dates[0].Equal(row.CreatedAt) {
 		t.Fatal(dates, err)
 	}
-	if v, err := orm.Pick(ctx, db, arel.Minimum(p.Where(p.ID.In()), arel.ColumnOf(p.CreatedAt).Expr())); err != nil || v != nil {
+	if v, err := record.Pick(ctx, db, arel.Minimum(p.Where(p.ID.In()), arel.ColumnOf(p.CreatedAt).Expr())); err != nil || v != nil {
 		t.Fatal(v, err)
 	}
 }
@@ -117,19 +118,19 @@ func TestInventoryCardinality(t *testing.T) {
 	t.Parallel()
 	ctx, db := catalog(t)
 	p := inv.Products
-	q := orm.RelationOf(p).Order(p.ID.Desc()).Preload(p.Category)
+	q := record.RelationOf(p).Order(p.ID.Desc()).Preload(p.Category)
 	for _, tc := range []struct {
-		page  orm.Relation[inv.Product]
+		page  record.Relation[inv.Product]
 		count int
 	}{
 		{q, 3}, {q.Limit(0), 0}, {q.Offset(1), 2}, {q.Offset(2), 1}, {q.Offset(3), 0}, {q.Offset(1).Limit(1), 1}, {q.Limit(8), 3},
 	} {
-		var conn orm.DB = db
-		if tc.page.Query().LimitZero() {
+		var conn record.DB = db
+		if sqlcore.LimitZero(tc.page.Query()) {
 			conn = nil
 		}
 		for _, check := range []struct {
-			f    func(context.Context, orm.DB) (bool, error)
+			f    func(context.Context, record.DB) (bool, error)
 			want bool
 		}{
 			{tc.page.Exists, tc.count > 0}, {tc.page.One, tc.count == 1}, {tc.page.Many, tc.count > 1},
@@ -143,9 +144,9 @@ func TestInventoryCardinality(t *testing.T) {
 	if one, err := empty.One(ctx, db); err != nil || !one {
 		t.Fatal("expected one group over empty input", one, err)
 	}
-	for _, scope := range []orm.Relation[inv.Product]{empty, empty.None()} {
+	for _, scope := range []record.Relation[inv.Product]{empty, empty.None()} {
 		exists, err := scope.Exists(ctx, db)
-		if err != nil || exists == scope.Query().IsNone() {
+		if err != nil || exists == sqlcore.IsNone(scope.Query()) {
 			t.Fatal("whole input", exists, err)
 		}
 		n, err := p.Where(arel.Exists[*inv.Product](scope)).Count(ctx, db)
@@ -153,7 +154,7 @@ func TestInventoryCardinality(t *testing.T) {
 			t.Fatal("nested", exists, n, err)
 		}
 	}
-	byCategory := orm.RelationOf(p).GroupBy(arel.NumberOf(p.CategoryID))
+	byCategory := record.RelationOf(p).GroupBy(arel.NumberOf(p.CategoryID))
 	if n, err := byCategory.Count(ctx, db); err != nil || n != 2 {
 		t.Fatal("including NULL category", n, err)
 	}
@@ -161,16 +162,16 @@ func TestInventoryCardinality(t *testing.T) {
 		t.Fatal("repeated category", one, err)
 	}
 	// Three groups of one product, but only one distinct group size.
-	byName := orm.RelationOf(p).GroupBy(arel.ColumnOf(p.Name)).Distinct()
+	byName := record.RelationOf(p).GroupBy(arel.ColumnOf(p.Name)).Distinct()
 	sizes := byName.Query().Project(arel.Count[*inv.Product]())
-	if n, err := orm.Pick(ctx, db, arel.LimitedCount(sizes, 4)); err != nil || n != 1 {
+	if n, err := record.Pick(ctx, db, sqlcore.LimitedCount(sizes, 4)); err != nil || n != 1 {
 		t.Fatal("distinct group sizes", n, err)
 	}
 	if n, err := byName.Count(ctx, db); err != nil || n != 3 {
 		t.Fatal("distinct names", n, err)
 	}
-	distinct := orm.RelationOf(p).Query().Project(arel.NumberOf(p.CategoryID)).Distinct().Offset(1)
-	if n, err := orm.Pick(ctx, db, arel.LimitedCount(distinct, 2)); err != nil || n != 1 {
+	distinct := record.RelationOf(p).Query().Project(arel.NumberOf(p.CategoryID)).Distinct().Offset(1)
+	if n, err := record.Pick(ctx, db, sqlcore.LimitedCount(distinct, 2)); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 }

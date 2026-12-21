@@ -15,7 +15,7 @@ import (
 )
 
 func TestErrorPageDelivery(t *testing.T) {
-	pages := ErrorPages{NotFound: "<title>Missing</title>"}
+	pages := errorPages{NotFound: "<title>Missing</title>"}
 	for _, tc := range []struct {
 		failure error
 		want    error
@@ -33,7 +33,7 @@ func TestErrorPageDelivery(t *testing.T) {
 		w := &interruptedWriter{header: make(http.Header), failure: tc.failure}
 		r := httptest.NewRequestWithContext(ctx, tc.method, "/unknown", nil)
 		r.Header.Set("Accept", HTML)
-		pages.Handler(http.NewServeMux()).ServeHTTP(w, r)
+		pages.handler(http.NewServeMux()).ServeHTTP(w, r)
 		if len(w.statuses) != 1 || w.statuses[0] != http.StatusNotFound {
 			t.Fatalf("attempted a second status: %v", w.statuses)
 		}
@@ -53,7 +53,7 @@ func TestErrorPageDelivery(t *testing.T) {
 func TestErrorPages(t *testing.T) {
 	const missing = "<title>Gone</title>"
 	const broken = "<title>Try later</title>"
-	pages := ErrorPages{NotFound: missing, InternalServerError: broken}
+	pages := App{NotFound: missing, InternalServerError: broken}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /orders/{id}", func(w http.ResponseWriter, r *http.Request) {
 		switch r.PathValue("id") {
@@ -65,6 +65,10 @@ func TestErrorPages(t *testing.T) {
 			http.Error(w, "order unavailable", 404)
 		}
 	})
+	handler, err := pages.Handler(mux)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		method, path, accept string
 		body                 string
@@ -79,12 +83,12 @@ func TestErrorPages(t *testing.T) {
 		{method: "GET", path: "/orders/missing", accept: "text/vnd.turbo-stream.html, text/html", status: 404, body: "404 page not found\n"},
 		{method: "GET", path: "/orders/broken", accept: "", status: 500, body: "Could not complete the request. Please try again.\n"},
 		{method: "GET", path: "/orders/custom", accept: HTML, status: 404, body: "order unavailable\n"},
-		{method: "POST", path: "/orders/missing", accept: HTML, status: 405, body: "Method Not Allowed\n"},
+		{method: "OPTIONS", path: "/orders/missing", accept: HTML, status: 405, body: "Method Not Allowed\n"},
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil)
 		r.Header.Set("Accept", tc.accept)
 		w := httptest.NewRecorder()
-		pages.Handler(mux).ServeHTTP(w, r)
+		handler.ServeHTTP(w, r)
 		if w.Code != tc.status || w.Body.String() != tc.body {
 			t.Errorf("%v: got %d %q", tc, w.Code, w.Body.String())
 		}
@@ -106,7 +110,7 @@ func TestErrorPagesPreserveHandler(t *testing.T) {
 	mux.HandleFunc("GET /files/", func(w http.ResponseWriter, r *http.Request) {
 		Failure(w, r, sql.ErrNoRows)
 	})
-	app := ErrorPages{InternalServerError: "unavailable"}.Handler(mux)
+	app := errorPages{InternalServerError: "unavailable"}.handler(mux)
 	for _, path := range []string{"/files", "/files/x", "/other"} {
 		r := httptest.NewRequestWithContext(t.Context(), "GET", path, nil)
 		r.Header.Set("Accept", HTML)
@@ -123,8 +127,8 @@ func TestErrorPageAfterCommit(t *testing.T) {
 	w := &interruptedWriter{header: make(http.Header), failure: io.ErrClosedPipe}
 	r := httptest.NewRequestWithContext(t.Context(), "GET", "/orders", nil)
 	r.Header.Set("Accept", HTML)
-	pages := ErrorPages{InternalServerError: "<title>Try later</title>"}
-	pages.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	pages := errorPages{InternalServerError: "<title>Try later</title>"}
+	pages.handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		err := Send(r.Context(), w, func(out http.ResponseWriter) error {
 			_, err := io.WriteString(out, "done")
 			return err

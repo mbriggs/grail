@@ -77,13 +77,12 @@ import (
 	"testing"
 
 	"example.com/shop/internal/testapp"
-	"github.com/mbriggs/grail/record/core"
-	"github.com/mbriggs/grail/record/sqlite"
+	"github.com/mbriggs/grail/record"
 )
 
 func TestReviewOwnership(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db := testapp.Records(t)
 	mug, err := Products.Create(ctx, db, Products.Name.Set("Mug"), Products.InventoryCount.Set(5))
 	if err != nil {
 		t.Fatal(err)
@@ -101,7 +100,7 @@ func TestReviewOwnership(t *testing.T) {
 
 func TestProductReviews(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db := testapp.Records(t)
 	mug, err := Products.Create(ctx, db, Products.Name.Set("Mug"), Products.InventoryCount.Set(5))
 	if err != nil {
 		t.Fatal(err)
@@ -111,16 +110,16 @@ func TestProductReviews(t *testing.T) {
 	}
 
 	p, r := Products, Reviews
-	_, err = r.InsertAll(ctx, db, []core.Row[Review]{
+	_, err = r.InsertAll(ctx, db, []record.Row[Review]{
 		{r.ProductID.Set(mug.ID), r.Body.Set("Great handle")},
 		{r.ProductID.Set(mug.ID), r.Body.Set("Keeps tea warm")},
-	}, core.InsertOptions[Review]{Strict: true})
+	}, record.InsertOptions[Review]{Strict: true})
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	latest := p.Reviews.Order(r.ID.Desc())
-	rows, err := sqlite.RelationOf(p.Order(p.Name.Asc())).Preload(latest).All(ctx, db)
+	rows, err := record.RelationOf(p.Order(p.Name.Asc())).Preload(latest).All(ctx, db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +164,7 @@ Keep the third review for [the ranking report](/guides/review-report). It counts
 
 ## Run on PostgreSQL {#postgresql}
 
-In the [PostgreSQL shop](/guides/migrations#postgresql), repeat the migration steps and prepare the request test database. Copy `domain/reviews_test.go`, change the `github.com/mbriggs/grail/record/sqlite` import to `github.com/mbriggs/grail/record`, replace `sqlite.RelationOf` with `record.RelationOf` and run the same test command. Each call to `testapp.Database(t)` creates a [private database](/guides/records#postgresql), so both tests can use the same product name.
+In the [PostgreSQL shop](/guides/migrations#postgresql), repeat the migration steps and prepare the request test database. Copy `domain/reviews_test.go` unchanged and run the same test command. Each call to `testapp.Records(t)` creates a [private database](/guides/records#postgresql), so both tests can use the same product name.
 
 ## Reach a second table through a join {#through}
 

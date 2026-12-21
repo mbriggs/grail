@@ -17,7 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestMIMEDelivery(t *testing.T) {
@@ -118,7 +118,7 @@ func TestTicketDelivery(t *testing.T) {
 		check(bad, "bounced", 0, 0)
 	}
 	post(wire)
-	checkParts := func(q record.DB) {
+	checkParts := func(q pg.DB) {
 		t.Helper()
 		rows, queryErr := q.Query(ctx, "SELECT kind,filename AS name,cid,data FROM ticket_parts ORDER BY position")
 		if queryErr != nil {

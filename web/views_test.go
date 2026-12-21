@@ -114,7 +114,7 @@ func TestRenderContract(t *testing.T) {
 			return func(w http.ResponseWriter) error {
 				w.Header().Add("Set-Cookie", "notice=1")
 				w.Header().Set("Location", "/private")
-				return web.Render(c, tc.name, tc.data, 422)(w)
+				return web.RenderView(c, web.View[*catalogController, any](tc.name+".html.grail"), tc.data, 422)(w)
 			}, nil
 		})
 		if tc.valid {
@@ -128,7 +128,7 @@ func TestRenderContract(t *testing.T) {
 			}
 		}
 	}
-	if err := web.Send(t.Context(), httptest.NewRecorder(), web.Render(&c, "catalog/new", "", 422)); err == nil {
+	if err := web.Send(t.Context(), httptest.NewRecorder(), newPage.Render(&c, "", 422)); err == nil {
 		t.Fatal("rendered outside dispatch")
 	}
 }
@@ -397,7 +397,11 @@ func TestPrivateView(t *testing.T) {
 		}
 		w := httptest.NewRecorder()
 		err := web.Dispatch(w, r, catalogController{Controller: web.Controller{Views: views}}, func(c *catalogController, _ context.Context) (web.Response, error) {
-			return web.RenderPrivate(c, entry, price), nil
+			body, err := entry.Render(c, c, price)
+			if err != nil {
+				return nil, err
+			}
+			return func(w http.ResponseWriter) error { web.ServePrivate(w, c.Request, web.HTML, []byte(body)); return nil }, nil
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -503,7 +507,11 @@ func TestTurboResponses(t *testing.T) {
 			if status == 200 {
 				return web.RenderTurboStream([]byte(prefix+"A&amp;B"+suffix), status), nil
 			}
-			return web.RenderTurboView(c, entry, renderValue{Fail: status == 500}, status), nil
+			body, err := web.Renderer(c, entry)(renderValue{Fail: status == 500})
+			if err != nil {
+				return nil, err
+			}
+			return web.RenderTurboStream(body, status), nil
 		})
 		if status == 500 {
 			if err == nil || w.Body.Len() != 0 || w.Header().Get("Content-Type") != "" {

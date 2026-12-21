@@ -7,11 +7,13 @@ import (
 	"testing"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web/webtest"
 )
 
 func TestRoomFormSubmissions(t *testing.T) {
 	db, admin, member, _ := roomActors(t)
+	records := sqlite.Wrap(db)
 	const path = "/rooms/closeds/1"
 	const name = `<b title="x">Team & Co</b>`
 	form := func(s *webtest.Session, title string, ids ...string) url.Values {
@@ -55,11 +57,11 @@ func TestRoomFormSubmissions(t *testing.T) {
 	ping := url.Values{"authenticity_token": fields["authenticity_token"], "user_ids[]": {"2"}}
 	admin.Do(webtest.Multipart(t, "/rooms/directs", ping, webtest.File{Field: "other", Name: "extra.txt", Data: []byte("3")}), 400)
 	ctx := t.Context()
-	room, err := chat.Rooms.Find(ctx, db, 1)
+	room, err := chat.Rooms.Find(ctx, records, 1)
 	if err != nil || room.Type != chat.Open || room.Name == name {
 		t.Fatal(room, err)
 	}
-	if n, countErr := chat.Memberships.Where(chat.Memberships.RoomID.Eq(1)).Count(ctx, db); countErr != nil || n != 3 {
+	if n, countErr := chat.Memberships.Where(chat.Memberships.RoomID.Eq(1)).Count(ctx, records); countErr != nil || n != 3 {
 		t.Fatal(n, countErr)
 	}
 	fields.Set("authenticity_token", webtest.Token(t, response))
@@ -68,7 +70,7 @@ func TestRoomFormSubmissions(t *testing.T) {
 	fields.Set("room[id]", "77")
 	fields.Set("room[creator_id]", "2")
 	admin.Post(path+"?room[name]=Other", fields, 302)
-	saved, err := chat.Rooms.Find(ctx, db, 1)
+	saved, err := chat.Rooms.Find(ctx, records, 1)
 	if err != nil || saved.Name != name || saved.Type != chat.Closed || saved.CreatorID != room.CreatorID {
 		t.Fatal(saved, err)
 	}

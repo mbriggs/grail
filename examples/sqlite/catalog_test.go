@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/migrate"
+	orm "github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/recordgen"
 	"github.com/mbriggs/grail/schema/sqlite"
 )
@@ -89,32 +90,33 @@ func TestGeneratedProduct(t *testing.T) {
 	if out, combinedOutputErr := cmd.CombinedOutput(); combinedOutputErr != nil {
 		t.Fatalf("%v: %s", combinedOutputErr, out)
 	}
+	pool := orm.Wrap(db)
 	p := inventory.Products
 	for _, name := range []string{"Tea", "Mug", "Beans"} {
-		if _, createErr := inventory.Products.Create(ctx, db, p.Name.Set(name), p.InventoryCount.Set(3)); createErr != nil {
+		if _, createErr := inventory.Products.Create(ctx, pool, p.Name.Set(name), p.InventoryCount.Set(3)); createErr != nil {
 			t.Fatal(createErr)
 		}
 	}
-	if n, countErr := p.Where(p.Name.Glob("[MT]*")).Count(ctx, db); countErr != nil || n != 2 {
+	if n, countErr := p.Where(p.Name.Glob("[MT]*")).Count(ctx, pool); countErr != nil || n != 2 {
 		t.Fatal(n, countErr)
 	}
-	rows, err := p.Where(p.InventoryCount.Gt(0)).Order(p.Name.Asc()).Offset(1).All(ctx, db)
+	rows, err := p.Where(p.InventoryCount.Gt(0)).Order(p.Name.Asc()).Offset(1).All(ctx, pool)
 	if err != nil || len(rows) != 2 || rows[0].Name != "Mug" {
 		t.Fatal(rows, err)
 	}
-	if _, firstErr := p.Limit(0).First(ctx, db); !errors.Is(firstErr, sql.ErrNoRows) {
+	if _, firstErr := p.Limit(0).First(ctx, pool); !errors.Is(firstErr, sql.ErrNoRows) {
 		t.Fatal(firstErr)
 	}
-	if ok, existsErr := p.Offset(3).Exists(ctx, db); existsErr != nil || ok {
+	if ok, existsErr := p.Offset(3).Exists(ctx, pool); existsErr != nil || ok {
 		t.Fatal(ok, existsErr)
 	}
-	if n, countErr := p.Limit(2).Count(ctx, db); countErr != nil || n != 2 {
+	if n, countErr := p.Limit(2).Count(ctx, pool); countErr != nil || n != 2 {
 		t.Fatal(n, countErr)
 	}
 	if _, execErr := db.ExecContext(ctx, "ALTER TABLE products ADD COLUMN details TEXT"); execErr != nil {
 		t.Fatal(execErr)
 	}
-	updated, err := inventory.Products.Touch(ctx, db, rows[0].ID, 0)
+	updated, err := inventory.Products.Touch(ctx, pool, rows[0].ID, 0)
 	if err != nil || updated.LockVersion != 1 {
 		t.Fatal(updated, err)
 	}

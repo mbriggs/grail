@@ -8,6 +8,7 @@ import (
 
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/params"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/web"
 )
@@ -38,7 +39,7 @@ var galleryForm = template.Must(template.New("gallery").Parse(`<!doctype html>
 // Form handles GET and POST /products/{id}/gallery behind destination
 // authorization and web.FormProtection. Provide a request-local Gallery.
 func (g Gallery) Form(w http.ResponseWriter, r *http.Request) {
-	id, err := web.ID(r)
+	id, err := web.PathID(r, "id")
 	if err == nil {
 		switch r.Method {
 		case "GET", "HEAD":
@@ -57,7 +58,7 @@ func (g Gallery) Form(w http.ResponseWriter, r *http.Request) {
 
 func (g Gallery) showForm(w http.ResponseWriter, r *http.Request, id int64) error {
 	ctx := r.Context()
-	row, err := inventory.Products.Find(ctx, g.DB, id)
+	row, err := inventory.Products.Find(ctx, sqlite.Wrap(g.DB), id)
 	if err != nil {
 		return err
 	}
@@ -92,8 +93,8 @@ func (g Gallery) submit(w http.ResponseWriter, r *http.Request, id int64) error 
 	err := g.Save(r.Context(), id, version, body)
 	switch {
 	case err == nil:
-		return web.Redirect(w, r, "/products/"+strconv.FormatInt(id, 10)+"/gallery", 0)
-	case errors.Is(err, sqlite.ErrStale):
+		return web.Send(r.Context(), w, (&web.Controller{Request: r}).Redirect("/products/"+strconv.FormatInt(id, 10)+"/gallery"))
+	case errors.Is(err, record.ErrStale):
 		http.Error(w, "The product or a photo changed. Reload before editing.", http.StatusConflict)
 	case errors.Is(err, errGallery):
 		http.Error(w, "Invalid gallery content.", http.StatusUnprocessableEntity)

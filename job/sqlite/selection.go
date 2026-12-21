@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/jobrun"
-	engine "github.com/mbriggs/grail/internal/sqlitejob"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/record/sqlite"
 )
@@ -16,7 +15,7 @@ import (
 // Handler binds a queue to its payload type, retry policy and execution mode.
 type Handler struct {
 	err    error
-	worker engine.Handler
+	worker claimHandler
 }
 
 // Handle registers external work with the default retry policy. The handler
@@ -61,12 +60,12 @@ func (r Runner[T]) HandleTx(fn func(context.Context, *sqlite.Tx, int64, T) error
 func (h Handler) poll(db *sql.DB) job.Poll {
 	return func(ctx context.Context) (bool, error) {
 		if observer(ctx) == nil {
-			return h.worker.PerformOne(ctx, db)
+			return h.worker.poll(ctx, db)
 		}
 		start := time.Now()
 		worker := h.worker
 		worker.Promote = promoter(ctx)
-		worked, err := worker.PerformOne(ctx, db)
+		worked, err := worker.poll(ctx, db)
 		if !worked && err != nil {
 			claimError(ctx, h.worker.Queue, start, err)
 		}
@@ -88,7 +87,7 @@ func Select(db *sql.DB, patterns []string, handlers ...Handler) (job.Poll, error
 			return nil, h.err
 		}
 		if h.worker.Run == nil {
-			return nil, engine.ErrSchedule
+			return nil, errSchedule
 		}
 		names = append(names, h.worker.Queue)
 		byName[h.worker.Queue] = h
@@ -100,13 +99,13 @@ func Select(db *sql.DB, patterns []string, handlers ...Handler) (job.Poll, error
 	if len(names) == 1 {
 		return byName[names[0]].poll(db), nil
 	}
-	selector, err := engine.NewSelector(names, global)
+	selection, err := newSelector(names, global)
 	if err != nil {
 		return nil, err
 	}
 	return func(ctx context.Context) (bool, error) {
 		polled := time.Now()
-		c, err := selector.Take(ctx, db, promoter(ctx))
+		c, err := selection.take(ctx, db, promoter(ctx))
 		if errors.Is(err, sql.ErrNoRows) {
 			return false, nil
 		}

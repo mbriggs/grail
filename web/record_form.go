@@ -3,6 +3,7 @@ package web
 import (
 	"net/http"
 	"reflect"
+	"regexp"
 	"strconv"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 )
 
 // RecordForm binds complete forms for a record T and its separate input I.
+// Scope can be a simple name or a matched slot such as shop[items][3].
 // Only directly declared input fields with form and label tags participate.
 // Each must match a db tag and type on T. Invalid declarations panic at setup.
 // A generated LockVersion supplies Form.Version for initial display.
@@ -18,10 +20,13 @@ import (
 // (true, false or blank). Omitted nullable controls are invalid on submission.
 // Use control:"email" for email, control:"textarea" for long text and control:"timestamp" for a UTC
 // date and time. Use control:"decimal" or control:"uuid" with a string
-// or a SQL value such as pgtype.Numeric or pgtype.UUID. For partial edits
-// use TaggedForm.
+// or a SQL value such as pgtype.Numeric or pgtype.UUID. Partial edits can
+// use Edit with a params.Selection.
 func RecordForm[T, I any](scope string) func(FormTarget, T, *http.Request) (Form[T], I) {
-	fields := recordControls(scope, reflect.TypeFor[T](), reflect.TypeFor[I]())
+	if !formvalue.ValidName(scope) && !indexedScope.MatchString(scope) {
+		panic("web: invalid record form")
+	}
+	fields := recordControls(reflect.TypeFor[T](), reflect.TypeFor[I]())
 	key := recordKeys[T](scope, fields)
 	controls := recordKeys[any](scope, fields)
 	lock, versioned := reflect.TypeFor[T]().FieldByName("LockVersion")
@@ -96,8 +101,12 @@ type recordField struct {
 	src, dst int
 }
 
-func recordControls(scope string, row, input reflect.Type) recordFields {
-	if row.Kind() != reflect.Struct || input.Kind() != reflect.Struct || !formvalue.ValidName(scope) {
+// Matched slots can have a server-assigned index, e.g. product[slots][3].
+// Reject partial keys and arbitrary bracket suffixes.
+var indexedScope = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z_0-9-]*\[[a-zA-Z_][a-zA-Z_0-9-]*\]\[(0|[1-9][0-9]*)\]$`)
+
+func recordControls(row, input reflect.Type) recordFields {
+	if row.Kind() != reflect.Struct || input.Kind() != reflect.Struct {
 		panic("web: invalid record form")
 	}
 	columns := reflect.VisibleFields(row)
@@ -195,9 +204,9 @@ func recordBinding(source, field reflect.StructField, name, label, kind string, 
 	}
 	switch typ {
 	case reflect.TypeFor[int]():
-		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[any, int])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, integer[any, int])
 	case reflect.TypeFor[int16]():
-		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[any, int16])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, integer[any, int16])
 	case reflect.TypeFor[float64]():
 		return recordControl(name, label, kind, source.Index[0], i, nullable, func(f *Form[any], col model.TypedField[any, float64], label string, v float64) float64 {
 			return bindField(f, col, label, "decimal", strconv.FormatFloat(v, 'g', -1, 64), v)
@@ -205,16 +214,16 @@ func recordBinding(source, field reflect.StructField, name, label, kind string, 
 	case reflect.TypeFor[string]():
 		return recordText(name, label, kind, source.Index[0], i, nullable)
 	case reflect.TypeFor[int32]():
-		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[any, int32])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, integer[any, int32])
 	case reflect.TypeFor[int64]():
-		return recordControl(name, label, kind, source.Index[0], i, nullable, Integer[any, int64])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, integer[any, int64])
 	case reflect.TypeFor[bool]():
-		return recordControl(name, label, kind, source.Index[0], i, nullable, Checkbox[any])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, checkbox[any])
 	case reflect.TypeFor[time.Time]():
 		if kind == "timestamp" {
-			return recordControl(name, label, kind, source.Index[0], i, nullable, Timestamp[any])
+			return recordControl(name, label, kind, source.Index[0], i, nullable, timestamp[any])
 		}
-		return recordControl(name, label, kind, source.Index[0], i, nullable, Date[any])
+		return recordControl(name, label, kind, source.Index[0], i, nullable, date[any])
 	default:
 		panic("web: unsupported record control for " + name)
 	}
@@ -299,11 +308,51 @@ func optionalControl[V recordScalar](name, label, kind string, src, dst int) (mo
 }
 
 func recordText(name, label, kind string, src, i int, nullable bool) (model.Attribute[any], func(*Form[any], reflect.Value, reflect.Value)) {
-	text := Text[any]
+	text := text[any]
 	if kind == "textarea" {
-		text = TextArea[any]
+		text = textArea[any]
 	} else if kind == "email" {
-		text = Email[any]
+		text = email[any]
 	}
 	return recordControl(name, label, kind, src, i, nullable, text)
+}
+
+func (f *Field) setInitial(value reflect.Value) {
+	if formvalue.Formatted(f.Kind, value.Type()) {
+		f.Value = formvalue.Text(value)
+		return
+	}
+	if value.Kind() == reflect.Pointer {
+		if value.IsNil() {
+			f.setInitial(reflect.Zero(value.Type().Elem()))
+			if f.Kind != "checkbox" {
+				f.Value = ""
+			}
+			return
+		}
+		value = value.Elem()
+	}
+	if f.Kind == "timestamp" {
+		if stamp := value.Interface().(time.Time); !stamp.IsZero() {
+			f.Value = stamp.UTC().Format(localTimestamp)
+		}
+		return
+	}
+	f.Kind = "text"
+	switch {
+	case value.Kind() == reflect.String:
+		f.Value = value.String()
+	case value.Kind() == reflect.Float64:
+		f.Kind = "decimal"
+		f.Value = strconv.FormatFloat(value.Float(), 'g', -1, 64)
+	case value.CanInt():
+		f.Kind, f.Value = "integer", strconv.FormatInt(value.Int(), 10)
+	case value.Kind() == reflect.Bool:
+		f.Kind, f.Value, f.Checked = "checkbox", "1", value.Bool()
+	case value.Type() == reflect.TypeFor[time.Time]():
+		f.Kind = "date"
+		if day := value.Interface().(time.Time); !day.IsZero() {
+			f.Value = day.Format(time.DateOnly)
+		}
+	}
 }

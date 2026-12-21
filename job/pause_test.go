@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/internal/jobrun"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // Wrapping a pause inside the step, outside it, or at both boundaries
@@ -33,9 +34,9 @@ func TestPauseBoundaries(t *testing.T) {
 			check(t, err)
 			defer testdb.RollbackContext(ctx, t, tx)
 			const q Queue[int] = "pages"
-			check(t, q.Enqueue(ctx, tx, 1))
+			check(t, q.Enqueue(ctx, pg.WrapTx(tx), 1))
 			runner := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{Wait: Fixed(0, 0)}}
-			worked, err := runner.WorkOneTx(ctx, tx, func(ctx context.Context, work pgx.Tx, _ int64, _ int) error {
+			worked, err := pollOne(ctx, tx, runner.HandleTx(func(ctx context.Context, work pgx.Tx, _ int64, _ int) error {
 				runCursorErr := RunCursor(ctx, Step{Name: "copy"}, 1, func(c *Cursor[int]) error {
 					if _, execErr := work.Exec(ctx, "INSERT INTO pages VALUES(1)"); execErr != nil {
 						return execErr
@@ -59,7 +60,7 @@ func TestPauseBoundaries(t *testing.T) {
 					return errors.Join(runCursorErr, failure)
 				}
 				return runCursorErr
-			})
+			}))
 			var rows int
 			var progress bool
 			check(t, tx.QueryRow(ctx, "SELECT (SELECT count(*) FROM pages),continuation <> '{}' FROM grail_jobs.pending").Scan(&rows, &progress))
@@ -78,7 +79,7 @@ func TestPauseBoundaries(t *testing.T) {
 					continue
 				}
 				finished = true
-				if e.Cause != nil || e.Continuation.Reason != PauseRequested {
+				if e.Cause != nil || e.Reason != "pause" {
 					t.Fatal(e)
 				}
 			}
@@ -129,7 +130,7 @@ func TestPauseVisibility(t *testing.T) {
 	for _, mode := range []string{"external", "transactional"} {
 		runCase(mode, func(t *testing.T) {
 			q := Queue[int](mode)
-			check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, tx, 1) }))
+			check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.Enqueue(ctx, pg.WrapTx(tx), 1) }))
 			var hooks, waits int
 			r := Runner[int]{Queue: q, Resume: &ResumePolicy[int]{MaxResumptions: 1, Wait: func(_ int, cause error) time.Duration {
 				waits++
@@ -152,9 +153,9 @@ func TestPauseVisibility(t *testing.T) {
 			}
 			run := func() (bool, error) {
 				if mode == "external" {
-					return r.PerformOne(ctx, db, pause)
+					return pollOne(ctx, db, r.Handle(pause))
 				}
-				return r.WorkOneTx(ctx, db, func(ctx context.Context, _ pgx.Tx, id int64, v int) error { return pause(ctx, id, v) })
+				return pollOne(ctx, db, r.HandleTx(func(ctx context.Context, _ pgx.Tx, id int64, v int) error { return pause(ctx, id, v) }))
 			}
 			if worked, err := run(); !worked || err != nil {
 				t.Fatal(worked, err)
@@ -162,7 +163,7 @@ func TestPauseVisibility(t *testing.T) {
 			if worked, err := run(); !worked || !errors.Is(err, ErrResumeLimit) || errors.Is(err, errYield) {
 				t.Errorf("limit: %t, %v", worked, err)
 			}
-			failures, err := q.Admin().Failures(ctx, db, 0, 10)
+			failures, err := q.Failures(ctx, pg.Wrap(db), 0, 10)
 			check(t, err)
 			if len(failures) != 1 || failures[0].LastError != ErrResumeLimit.Error() || hooks != 2 || waits != 1 {
 				t.Fatal(failures, hooks, waits)

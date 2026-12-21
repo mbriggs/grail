@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func publicAnswer(context.Context, string, string) ([]netip.Addr, error) {
@@ -69,6 +70,7 @@ func TestPushRegistration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(4)
 	s := PushSubscription{Endpoint: "https://fcm.googleapis.com/test", P256dhKey: "123", AuthKey: "456", UserAgent: "first"}
 	// Both tabs have started validation before either can take the writer.
@@ -107,7 +109,7 @@ func TestPushRegistration(t *testing.T) {
 	if err := s.Register(ctx, db, token, publicAnswer); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := PushSubscriptions.All(ctx, db)
+	rows, err := PushSubscriptions.All(ctx, records)
 	if err != nil || len(rows) != 1 || rows[0].UserAgent != "first" || rows[0].UpdatedAt <= 1 || rows[0].UserID != 1 {
 		t.Fatal("duplicate or replaced subscription", err)
 	}
@@ -126,7 +128,7 @@ func TestPushRegistration(t *testing.T) {
 	if registerErr := s.Register(ctx, db, token, publicAnswer); !errors.Is(registerErr, ErrUnauthorized) {
 		t.Fatal(registerErr)
 	}
-	after, err := PushSubscriptions.All(ctx, db)
+	after, err := PushSubscriptions.All(ctx, records)
 	if err != nil || len(after) != 1 || after[0].UpdatedAt != rows[0].UpdatedAt {
 		t.Fatal("stale registration", err)
 	}
@@ -135,6 +137,7 @@ func TestPushRegistration(t *testing.T) {
 func TestPushRevocation(t *testing.T) {
 	ctx := t.Context()
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
 	s := PushSubscription{Endpoint: "https://web.push.apple.com/one", P256dhKey: "public", AuthKey: "auth"}
 	if err := s.Register(ctx, db, token, publicAnswer); err != nil {
 		t.Fatal(err)
@@ -146,7 +149,7 @@ func TestPushRevocation(t *testing.T) {
 	if err := SignOut(ctx, db, token, s.Endpoint); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := PushSubscriptions.All(ctx, db)
+	rows, err := PushSubscriptions.All(ctx, records)
 	if err != nil || len(rows) != 1 || rows[0].Endpoint == s.Endpoint {
 		t.Fatal("device logout", err)
 	}
@@ -158,7 +161,7 @@ func TestPushRevocation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if any, err := PushSubscriptions.Exists(ctx, db); err != nil || any {
+	if any, err := PushSubscriptions.Exists(ctx, records); err != nil || any {
 		t.Fatal("password rotation", err)
 	}
 	if err := s.Register(ctx, db, token, publicAnswer); !errors.Is(err, ErrUnauthorized) {
@@ -177,7 +180,7 @@ func TestPushRevocation(t *testing.T) {
 	if err := Deactivate(ctx, db, 1, 2); err != nil {
 		t.Fatal(err)
 	}
-	if any, err := PushSubscriptions.Exists(ctx, db); err != nil || any {
+	if any, err := PushSubscriptions.Exists(ctx, records); err != nil || any {
 		t.Fatal("deactivation", err)
 	}
 }
@@ -186,6 +189,7 @@ func TestPushDuringValidation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	db, token := presenceDB(t)
+	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(2)
 	other, err := db.Conn(ctx)
 	if err != nil {
@@ -204,7 +208,7 @@ func TestPushDuringValidation(t *testing.T) {
 	if registerErr := s.Register(ctx, db, token, foreign); registerErr != nil {
 		t.Fatal(registerErr)
 	}
-	rows, err := PushSubscriptions.All(ctx, db)
+	rows, err := PushSubscriptions.All(ctx, records)
 	if err != nil || len(rows) != 1 || rows[0].UserAgent != "first" || rows[0].UpdatedAt <= 1 {
 		t.Fatal("missed competing registration", err)
 	}
@@ -218,7 +222,7 @@ func TestPushDuringValidation(t *testing.T) {
 	if err := s.Register(ctx, db, token, logout); !errors.Is(err, ErrUnauthorized) {
 		t.Fatal(err)
 	}
-	if count, err := PushSubscriptions.Count(ctx, db); err != nil || count != 1 {
+	if count, err := PushSubscriptions.Count(ctx, records); err != nil || count != 1 {
 		t.Fatal("registration survived logout", count, err)
 	}
 }

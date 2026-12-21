@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/testcases"
+	"github.com/mbriggs/grail/internal/view"
 	"github.com/mbriggs/grail/web"
 )
 
@@ -119,7 +120,7 @@ func repairFirstTemplate(t *testing.T) {
 		return "updated", nil
 	})
 	write("{{ data.MissingAtBoot }}")
-	if _, err := web.LoadDevelopmentViews(os.DirFS("web/views"), func(error) {}, save); err == nil {
+	if _, err := view.LoadDevelopment(os.DirFS("web/views"), func(error) {}, save); err == nil {
 		t.Fatal("explicit development load accepted broken source")
 	}
 	var c catalogController
@@ -152,15 +153,15 @@ func repairFirstTemplate(t *testing.T) {
 func TestDevelopmentViews(t *testing.T) {
 	files := catalogFiles("a")
 	show := web.Page("catalog/show", (*catalogController).Show)
-	if _, err := web.LoadDevelopmentViews(files, nil, show); err == nil {
+	if _, err := view.LoadDevelopment(files, nil, show); err == nil {
 		t.Fatal("missing error reporter")
 	}
 	var reports []string
 	report := func(err error) { reports = append(reports, err.Error()) }
-	if _, err := web.LoadDevelopmentViews(fstest.MapFS{}, report, show); err == nil || len(reports) != 0 {
+	if _, err := view.LoadDevelopment(fstest.MapFS{}, report, show); err == nil || len(reports) != 0 {
 		t.Fatal("invalid startup", err, reports)
 	}
-	views, err := web.LoadDevelopmentViews(files, report, show, itemCard)
+	views, err := view.LoadDevelopment(files, report, show, itemCard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -220,7 +221,7 @@ func TestDevelopmentViews(t *testing.T) {
 func TestDevelopmentSnapshot(t *testing.T) {
 	files := catalogFiles("a")
 	show := web.Page("catalog/show", (*catalogController).Show)
-	views, err := web.LoadDevelopmentViews(files, func(err error) { t.Error(err) }, show, itemCard)
+	views, err := view.LoadDevelopment(files, func(err error) { t.Error(err) }, show, itemCard)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -284,7 +285,7 @@ func BenchmarkViewSnapshot(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	dev, err := web.LoadDevelopmentViews(os.DirFS(dir), func(err error) { b.Fatal(err) }, show, itemCard)
+	dev, err := view.LoadDevelopment(os.DirFS(dir), func(err error) { b.Fatal(err) }, show, itemCard)
 	if err != nil {
 		b.Fatal(err)
 	}

@@ -2,6 +2,7 @@ package users
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/mbriggs/grail/examples/campfire/chat"
 	"github.com/mbriggs/grail/examples/campfire/web/controllers"
@@ -26,5 +27,12 @@ func (c *SidebarsController) Show(ctx context.Context) (web.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	return web.RenderPrivate(c, sidebar, data), nil
+	body, err := sidebar.Render(c, c, data)
+	if err != nil {
+		return nil, err
+	}
+	return func(w http.ResponseWriter) error {
+		web.ServePrivate(w, c.Request, "text/html; charset=utf-8", []byte(body))
+		return nil
+	}, nil
 }

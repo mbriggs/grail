@@ -13,14 +13,11 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
-	"sync"
 	"unicode/utf8"
-
-	"github.com/mbriggs/grail/internal/view"
 )
 
 // Controller holds the current request. Embed it by value and initialize
-// only dependencies and immutable defaults on the value passed to Action.
+// only dependencies and immutable defaults on the value passed to BindActions.
 type Controller struct {
 	Request  *http.Request
 	Query    url.Values // Read-only query parameters at dispatch. Nil for an empty query.
@@ -87,41 +84,6 @@ func checkController[C any]() error {
 	return nil
 }
 
-// Unnamed handlers must never bypass an inherited filter, even when
-// another embedded type hides the promoted Filters method. Dispatch can
-// run directly on every request, so cache the check by concrete type.
-var plainControllers sync.Map
-
-func plainController[C any]() error {
-	t := reflect.TypeFor[C]()
-	if _, ok := plainControllers.Load(t); ok {
-		return nil
-	}
-	if err := checkController[C](); err != nil {
-		return err
-	}
-	chain, err := view.ControllerChain(t, reflect.TypeFor[Controller]())
-	if err != nil {
-		return err
-	}
-	for _, parent := range chain {
-		if _, ok := reflect.PointerTo(parent).MethodByName("Filters"); ok {
-			return fmt.Errorf("web: %v declares filters, use BindActions", parent)
-		}
-	}
-	plainControllers.Store(t, true)
-	return nil
-}
-
-// Action binds a single method on a controller without filters. For
-// controllers with filters, use BindActions to name the action at startup.
-func Action[C any, P controllerPointer[C]](base C, action func(P, context.Context) (Response, error)) http.HandlerFunc {
-	if err := plainController[C](); err != nil {
-		panic(err)
-	}
-	return handler(base, action)
-}
-
 func handler[C any, P controllerPointer[C]](base C, action func(P, context.Context) (Response, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c := base
@@ -138,15 +100,6 @@ func handler[C any, P controllerPointer[C]](base C, action func(P, context.Conte
 			failure(w, r, controller.currentRequest(), err)
 		}
 	}
-}
-
-// Dispatch takes a fresh controller value without filters. Middleware
-// owns the outer writer and all headers it set before dispatch.
-func Dispatch[C any, P controllerPointer[C]](w http.ResponseWriter, r *http.Request, c C, action func(P, context.Context) (Response, error)) error {
-	if err := plainController[C](); err != nil {
-		return err
-	}
-	return dispatch(w, r, P(&c), action)
 }
 
 func dispatch[P controller](w http.ResponseWriter, r *http.Request, controller P, action func(P, context.Context) (Response, error)) error {

@@ -134,7 +134,7 @@ func Portrait(app controllers.ApplicationController) web.Actions {
 }
 
 func (c *PortraitController) Create(ctx context.Context) (web.Response, error) {
-	u, err := domain.Users.Find(ctx, c.DB, c.UserID)
+	u, err := domain.Users.Find(ctx, c.Records(), c.UserID)
 	if err != nil {
 		return nil, err
 	}
@@ -160,14 +160,14 @@ func (c *PortraitController) Create(ctx context.Context) (web.Response, error) {
 		return nil, err
 	}
 	u.PhotoKey = &key
-	if _, err = domain.Users.Save(ctx, c.DB, u); err != nil {
+	if _, err = domain.Users.Save(ctx, c.Records(), u); err != nil {
 		return nil, err
 	}
 	return c.Redirect("/session"), nil
 }
 
 func (c *PortraitController) Show(ctx context.Context) (web.Response, error) {
-	u, err := domain.Users.Find(ctx, c.DB, c.UserID)
+	u, err := domain.Users.Find(ctx, c.Records(), c.UserID)
 	if err != nil {
 		return nil, err
 	}

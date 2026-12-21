@@ -18,17 +18,26 @@ package channels
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"net/http"
 
 	"example.com/shop/domain"
 	"github.com/mbriggs/grail/actioncable"
 	"github.com/mbriggs/grail/cable"
+	"github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"github.com/mbriggs/grail/web"
 )
 
+//go:embed stock.js
+var scripts embed.FS
+
+func StockScript(w http.ResponseWriter, r *http.Request) {
+	http.ServeFileFS(w, r, scripts, "stock.js")
+}
+
 func Stock(db *sql.DB, cookie web.SessionCookie) *actioncable.Server {
-	listener := cable.Stream{Source: cable.SQLite{DB: db}}.Shared()
+	listener := cable.Stream{Source: cable.SQLite{DB: sqlite.Wrap(db)}}.Shared()
 	connect := func(r *http.Request) (actioncable.Connection, error) {
 		token := cookie.Token(r)
 		check := func(ctx context.Context) error {
@@ -62,10 +71,17 @@ The same check runs at four points. Each answers a different question.
 
 Returning `ErrUnauthorized` ends the whole connection. If a seller loses access to one catalog but can still see others, return `ErrReject` from that subscription’s check.
 
-In `web/routes.go`, import `"example.com/shop/web/channels"`. Add this line inside `Routes`, just above `// grail:resources`.
+In `web/routes.go`, import `"example.com/shop/web/channels"`. Add these routes inside `Routes`, just above `// grail:resources`.
 
 ```go
 mux.Handle("GET /cable", channels.Stock(db, controllers.SessionCookie))
+mux.HandleFunc("GET /scripts/stock.js", channels.StockScript)
+```
+
+The scaffold blocks scripts by default. In the same file, replace `&web.ScriptPolicy{}` with this policy. Only serve trusted JavaScript under `/scripts/`. Keep uploads on a separate path.
+
+```go
+&web.ScriptPolicy{Scripts: []string{"/scripts/"}}
 ```
 
 Run `go mod tidy` after adding the WebSocket dependency. Leave the default same-origin check in place. The browser sends the shop's existing cookie on the upgrade request.
@@ -76,26 +92,30 @@ Append this to `web/views/session/show.html.grail`. The browser opens one socket
 
 ```html
 <p role="status" id="stock">Connecting…</p>
-<script type="module">
-  const status = document.querySelector("#stock")
-  const socket = new WebSocket("/cable", "actioncable-v1-json")
-  const identifier = JSON.stringify({channel: "Stock"})
-  socket.onmessage = event => {
-    const frame = JSON.parse(event.data)
-    if (frame.type === "welcome") {
-      socket.send(JSON.stringify({command: "subscribe", identifier}))
-    } else if (frame.identifier === identifier) {
-      if (frame.type === "confirm_subscription") status.textContent = "Watching sales"
-      if (frame.type === "reject_subscription") status.textContent = "Access denied"
-      if (frame.message) status.textContent = "Sold product " + frame.message
-    }
+<script type="module" src="/scripts/stock.js"></script>
+```
+
+Save the listener in `web/channels/stock.js`. The channel package embeds it when the server builds.
+
+```javascript
+const status = document.querySelector("#stock")
+const socket = new WebSocket("/cable", "actioncable-v1-json")
+const identifier = JSON.stringify({channel: "Stock"})
+socket.onmessage = event => {
+  const frame = JSON.parse(event.data)
+  if (frame.type === "welcome") {
+    socket.send(JSON.stringify({command: "subscribe", identifier}))
+  } else if (frame.identifier === identifier) {
+    if (frame.type === "confirm_subscription") status.textContent = "Watching sales"
+    if (frame.type === "reject_subscription") status.textContent = "Access denied"
+    if (frame.message) status.textContent = "Sold product " + frame.message
   }
-  socket.onclose = () => { status.textContent = "Disconnected" }
-  window.addEventListener("pagehide", () => socket.close())
-  window.addEventListener("pageshow", event => {
-    if (event.persisted) location.reload()
-  })
-</script>
+}
+socket.onclose = () => { status.textContent = "Disconnected" }
+window.addEventListener("pagehide", () => socket.close())
+window.addEventListener("pageshow", event => {
+  if (event.persisted) location.reload()
+})
 ```
 
 Why reload? The Back button can restore a page from memory with the old notice and a closed socket. Reloading checks the seller's session again and opens a fresh connection if they're still signed in.

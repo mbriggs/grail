@@ -14,6 +14,7 @@ import (
 	"github.com/mbriggs/grail/cache"
 	"github.com/mbriggs/grail/examples/sqlite/inventory"
 	"github.com/mbriggs/grail/internal/testcases"
+	orm "github.com/mbriggs/grail/record/sqlite"
 	"github.com/mbriggs/grail/report"
 	"modernc.org/sqlite"
 	sqlite3 "modernc.org/sqlite/lib"
@@ -29,7 +30,7 @@ func TestProductLabels(t *testing.T) {
 	}
 	defer testcases.Close(t, shop)
 	input := inventory.ProductInput{Name: "Tea & Biscuits", InventoryCount: 3}
-	product, err := input.Create(ctx, shop)
+	product, err := input.Create(ctx, orm.Wrap(shop))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +74,7 @@ func TestProductLabels(t *testing.T) {
 		t.Fatal(string(repaired), productLabelErr)
 	}
 	input.InventoryCount = 5
-	edited, err := input.Update(ctx, shop, product)
+	edited, err := input.Update(ctx, orm.Wrap(shop), product)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +187,7 @@ func TestImportedLabel(t *testing.T) {
 	}
 	defer testcases.Close(t, labels.DB)
 	input := inventory.ProductInput{Name: "Tea", InventoryCount: 3}
-	product, err := input.Create(ctx, shop)
+	product, err := input.Create(ctx, orm.Wrap(shop))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -213,7 +214,7 @@ func TestImportedLabel(t *testing.T) {
 		t.Fatal(string(got), productLabelErr, loads)
 	}
 	input.InventoryCount = 7
-	edited, err := input.Update(ctx, shop, product)
+	edited, err := input.Update(ctx, orm.Wrap(shop), product)
 	if err != nil {
 		t.Fatal(err)
 	}

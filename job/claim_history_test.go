@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testcases"
 	"github.com/mbriggs/grail/internal/testdb"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 // A volatile function lets us place complete claim/park/retry cycles between
@@ -76,10 +78,10 @@ func TestExternalClaimReadFailure(t *testing.T) {
    RETURN QUERY SELECT * FROM grail_jobs.real_poll(q,'wrong',lease,batch_size);
  END $$`)
 	check(t, err)
-	worked, err := Queue[int]("history").PerformOne(ctx, db, func(context.Context, int64, int) error {
+	worked, err := pollOne(ctx, db, Queue[int]("history").Handle(func(context.Context, int64, int) error {
 		t.Error("unverified handler ran")
 		return nil
-	})
+	}))
 	var ready bool
 	check(t, db.QueryRow(ctx, `SELECT attempts=0 AND claim_token IS NULL AND available_at<=clock_timestamp()
  FROM grail_jobs.pending`).Scan(&ready))
@@ -113,7 +115,7 @@ func TestLeaseHistories(t *testing.T) {
 
 func checkLeaseHistory(t *testing.T, ctx context.Context, tx pgx.Tx, trace string) {
 	const queue = "history"
-	check(t, Queue[int](queue).Enqueue(ctx, tx, 7))
+	check(t, Queue[int](queue).Enqueue(ctx, pg.WrapTx(tx), 7))
 	current, err := takeTx(ctx, tx, queue, 0)
 	check(t, err)
 	attempt, page, resumes := 1, 0, 0
@@ -123,9 +125,9 @@ func checkLeaseHistory(t *testing.T, ctx context.Context, tx pgx.Tx, trace strin
 		switch step {
 		case 'P': // park and manually retry
 			check(t, current.apply(ctx, tx, resolution{action: park, cause: errors.New("park")}))
-			var id FailureID
+			var id jobadmin.FailureID
 			check(t, tx.QueryRow(ctx, "SELECT failure_id FROM grail_jobs.pending").Scan(&id))
-			n, retryErr := Admin(queue).Retry(ctx, tx, id)
+			n, retryErr := Queue[any](queue).Retry(ctx, tx, id)
 			check(t, retryErr)
 			if n != 1 {
 				t.Fatal("retry missed failure")

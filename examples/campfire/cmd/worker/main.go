@@ -22,6 +22,7 @@ import (
 	"github.com/mbriggs/grail/examples/campfire/web"
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
+	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func main() {
@@ -126,7 +127,7 @@ func jobConcurrency(raw string, cpus int) (int, error) {
 }
 
 func trimCable(db *sql.DB) job.Poll {
-	stream := cable.SQLite{DB: db}
+	stream := cable.SQLite{DB: sqlite.Wrap(db)}
 	return job.MaintenancePoll(func(ctx context.Context) (int64, bool, error) {
 		const limit = 500
 		n, err := stream.TrimOlderThan(ctx, 24*time.Hour, limit)

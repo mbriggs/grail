@@ -10,6 +10,12 @@ import (
 )
 
 func TestApp(t *testing.T) {
+	if _, err := (web.App{}).Handler(nil); err == nil {
+		t.Fatal("accepted a missing handler")
+	}
+	if _, err := (web.App{DisableCSP: true, Scripts: &web.ScriptPolicy{}}).Handler(http.NotFoundHandler()); err == nil {
+		t.Fatal("accepted a script policy with CSP disabled")
+	}
 	for _, limits := range []web.FormProtection{{MaxBytes: -1}, {MaxMultipartBytes: -1}} {
 		func() {
 			defer func() {
@@ -81,5 +87,34 @@ func TestApp(t *testing.T) {
 	}
 	if _, err := (web.App{TrustedProxies: "bad"}).Handler(next); err == nil {
 		t.Fatal("accepted invalid proxy")
+	}
+}
+
+func TestAPIDeploymentPolicy(t *testing.T) {
+	api := http.NewServeMux()
+	api.HandleFunc("POST /notify", func(w http.ResponseWriter, r *http.Request) {
+		if !web.IsHTTPS(r) || web.RequestID(r.Context()) == "" {
+			t.Error("missing proxy or request metadata")
+		}
+		if web.Token(r) != "" {
+			t.Error("browser token issued to API")
+		}
+		w.WriteHeader(http.StatusAccepted)
+	})
+	app := web.App{Hosts: []string{"shop.example"}, TrustedProxies: "192.0.2.0/24"}
+	h, err := app.Routes(web.NewRoutes(api), web.NewRoutes(http.NewServeMux()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for host, status := range map[string]int{"unknown.example": 403, "shop.example": 202} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/notify", nil)
+		req.Host = host
+		req.Header.Set("X-Forwarded-Proto", "https")
+		req.Header.Set("X-Forwarded-For", "203.0.113.1")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, req)
+		if w.Code != status || w.Header().Get("Set-Cookie") != "" || w.Header().Get("X-Request-ID") == "" {
+			t.Fatal(host, w.Code, w.Header())
+		}
 	}
 }

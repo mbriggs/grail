@@ -20,20 +20,19 @@ type Poll func(context.Context) (bool, error)
 // Zero values select one goroutine, 100ms idle polls and a 30s shutdown grace.
 type Worker struct {
 	OnError     func(error)
-	Lifecycle   Lifecycle
 	Queues      []Poll
 	Concurrency int
 	Interval    time.Duration
 	Grace       time.Duration
 }
 
-var ErrWorkerConfiguration = errors.New("job: invalid worker configuration")
+var errWorkerConfiguration = errors.New("job: invalid worker configuration")
 
-// Check validates worker settings without calling polls or lifecycle hooks.
+// Check validates worker settings without polling.
 // A non-nil Poll is opaque. Validate its dependencies when building it.
 func (w Worker) Check() error {
 	if len(w.Queues) == 0 || w.Concurrency < 0 || w.Interval < 0 || w.Grace < 0 {
-		return ErrWorkerConfiguration
+		return errWorkerConfiguration
 	}
 	for _, poll := range w.Queues {
 		if poll == nil {
@@ -49,9 +48,6 @@ func (w Worker) Drain(ctx context.Context) error {
 	if err := w.Check(); err != nil {
 		return err
 	}
-	life := w.Lifecycle.start(ctx, ProcessInfo{Kind: "worker", Concurrency: 1}, errorHandler("worker", w.OnError))
-	defer life.exit(ctx)
-	defer life.stop(ctx)
 	idle := 0
 	for turn := range jobrun.MaxDrainPolls {
 		i := turn % len(w.Queues)
@@ -107,8 +103,6 @@ func (w Worker) Run(ctx context.Context) error {
 	plan := w.plan()
 	w.Concurrency, w.Interval, w.Grace = plan.slots, plan.interval, plan.grace
 	w.OnError = errorHandler("worker", w.OnError)
-	life := w.Lifecycle.start(ctx, ProcessInfo{Kind: "worker", Concurrency: w.Concurrency}, w.OnError)
-	defer life.exit(ctx)
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	work, cancel := context.WithCancelCause(context.WithoutCancel(ctx))
@@ -151,7 +145,6 @@ func (w Worker) Run(ctx context.Context) error {
 	<-ctx.Done()
 	timer := time.AfterFunc(w.Grace, func() { cancel(errGraceExpired) })
 	defer timer.Stop()
-	life.stop(ctx)
 	group.Wait()
 	return errors.Join(failures...)
 }

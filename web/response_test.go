@@ -1,4 +1,4 @@
-package web_test
+package web
 
 import (
 	"bytes"
@@ -12,13 +12,12 @@ import (
 	"time"
 
 	"github.com/mbriggs/grail/internal/errtree"
-	"github.com/mbriggs/grail/web"
 )
 
 func TestPrivateFormResponse(t *testing.T) {
-	handler := web.FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		err := web.Send(r.Context(), w, func(out http.ResponseWriter) error {
-			web.ServePrivate(out, r, web.HTML, []byte("item"))
+	handler := FormProtection{}.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		err := Send(r.Context(), w, func(out http.ResponseWriter) error {
+			ServePrivate(out, r, HTML, []byte("item"))
 			return nil
 		})
 		if err != nil {
@@ -42,14 +41,14 @@ func TestPrivateFormResponse(t *testing.T) {
 }
 
 func TestPrivateResponse(t *testing.T) {
-	store, err := web.NewFlashStore[string]("notice", time.Minute, make([]byte, 32))
+	store, err := NewFlashStore[string]("notice", time.Minute, make([]byte, 32))
 	if err != nil {
 		t.Fatal(err)
 	}
 	issue := httptest.NewRecorder()
-	var notice web.FlashMessages[string]
+	var notice flashMessages[string]
 	notice.Set("notice", "Tea & coffee")
-	if err := store.Commit(issue, httptest.NewRequestWithContext(t.Context(), "POST", "/", nil), &notice); err != nil {
+	if err := store.commit(issue, httptest.NewRequestWithContext(t.Context(), "POST", "/", nil), &notice); err != nil {
 		t.Fatal(err)
 	}
 	cookie := issue.Result().Cookies()[0]
@@ -65,10 +64,10 @@ func TestPrivateResponse(t *testing.T) {
 		page := template.Must(template.New("show").Parse(source))
 		w := httptest.NewRecorder()
 		w.Header().Add("Vary", "Accept")
-		err := web.Send(r.Context(), w, func(out http.ResponseWriter) error {
-			messages := store.Load(r)
+		err := Send(r.Context(), w, func(out http.ResponseWriter) error {
+			messages := store.load(r)
 			value, _ := messages.Get("notice")
-			if err := store.Commit(out, r, messages); err != nil {
+			if err := store.commit(out, r, messages); err != nil {
 				return err
 			}
 			var b bytes.Buffer
@@ -76,7 +75,7 @@ func TestPrivateResponse(t *testing.T) {
 				return err
 			}
 			out.Header().Add("Vary", "Turbo-Frame")
-			web.ServePrivate(out, r, web.HTML, b.Bytes())
+			ServePrivate(out, r, HTML, b.Bytes())
 			return nil
 		})
 		got := w.Header().Get("ETag")
@@ -125,7 +124,7 @@ func TestBufferedHeaders(t *testing.T) {
 				}
 				return
 			}
-			if err := web.Send(r.Context(), w, render); err != nil {
+			if err := Send(r.Context(), w, render); err != nil {
 				t.Error(err)
 			}
 		}))
@@ -157,7 +156,7 @@ func TestBufferedHeaders(t *testing.T) {
 func TestBodylessResponse(t *testing.T) {
 	for _, status := range []int{204, 205, 304} {
 		w := httptest.NewRecorder()
-		err := web.Send(t.Context(), w, func(out http.ResponseWriter) error {
+		err := Send(t.Context(), w, func(out http.ResponseWriter) error {
 			out.Header().Add("Set-Cookie", "notice=sent")
 			out.WriteHeader(status)
 			if n, err := out.Write(nil); n != 0 || err != nil {
@@ -179,7 +178,7 @@ func TestBodylessResponse(t *testing.T) {
 func TestBufferedStatus(t *testing.T) {
 	for _, status := range []int{0, 103, 204, 205, 304, 1000} {
 		w := httptest.NewRecorder()
-		err := web.Send(t.Context(), w, func(out http.ResponseWriter) error {
+		err := Send(t.Context(), w, func(out http.ResponseWriter) error {
 			out.Header().Set("X-Test", "staged")
 			if status != 0 {
 				out.WriteHeader(status)
@@ -207,8 +206,8 @@ func TestBufferedStatus(t *testing.T) {
 func TestHeadRequest(t *testing.T) {
 	for _, protocol := range []int{1, 2} {
 		mux := http.NewServeMux()
-		mux.HandleFunc("GET /item", web.Action(web.Controller{}, func(*web.Controller, context.Context) (web.Response, error) {
-			return web.RenderText("stock", http.StatusOK), nil
+		mux.HandleFunc("GET /item", Action(Controller{}, func(*Controller, context.Context) (Response, error) {
+			return RenderText("stock", http.StatusOK), nil
 		}))
 		server := httptest.NewUnstartedServer(mux)
 		server.EnableHTTP2 = protocol == 2
@@ -236,9 +235,9 @@ func TestHeadResponse(t *testing.T) {
 	for _, code := range []int{0, 103, 199, 200, 201, 204, 205, 304, 403, 422, 503, 599, 600} {
 		w := httptest.NewRecorder()
 		r := httptest.NewRequestWithContext(t.Context(), "POST", "/messages", nil)
-		err := web.Dispatch(w, r, web.Controller{}, func(c *web.Controller, _ context.Context) (web.Response, error) {
+		err := Dispatch(w, r, Controller{}, func(c *Controller, _ context.Context) (Response, error) {
 			c.Header().Set("Location", "/messages/1")
-			return web.Head(code), nil
+			return Head(code), nil
 		})
 		if code < 200 || code > 599 {
 			w.WriteHeader(500)

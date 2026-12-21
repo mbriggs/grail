@@ -14,17 +14,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/mbriggs/grail/arel"
+	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/record"
 )
 
-// Postgres accepts a pgx connection, transaction or pool. A broadcast
-// through a transaction commits alongside the corresponding application write.
-type Postgres struct {
-	DB interface {
-		Execer
-		Query(context.Context, string, ...any) (pgx.Rows, error)
-		QueryRow(context.Context, string, ...any) pgx.Row
-	}
-}
+// Postgres stores broadcasts in a PostgreSQL database or transaction.
+// A transactional broadcast commits alongside the application write.
+type Postgres struct{ DB record.DB }
 
 // Broadcast serializes writers on a topic row until commit. A global sequence
 // alone could let a later commit skip a lower outstanding position.
@@ -33,7 +30,10 @@ func (p Postgres) Broadcast(ctx context.Context, topic string, payload []byte) (
 		return 0, err
 	}
 	var position int64
-	err := p.DB.QueryRow(ctx, "SELECT grail_cable.broadcast($1,$2)", topic, payload).Scan(&position)
+	if p.DB.Dialect() != arel.PostgreSQL {
+		return 0, record.ErrDialectMismatch
+	}
+	err := record.ScanRow(ctx, p.DB, "SELECT grail_cable.broadcast($1,$2)", []any{topic, payload}, &position)
 	return position, err
 }
 
@@ -42,13 +42,19 @@ func (p Postgres) Head(ctx context.Context, topic string) (int64, error) {
 		return 0, err
 	}
 	var pos int64
-	err := p.DB.QueryRow(ctx, "SELECT coalesce((SELECT position FROM grail_cable.topics WHERE topic=$1),0)", topic).Scan(&pos)
+	if p.DB.Dialect() != arel.PostgreSQL {
+		return 0, record.ErrDialectMismatch
+	}
+	err := record.ScanRow(ctx, p.DB, "SELECT coalesce((SELECT position FROM grail_cable.topics WHERE topic=$1),0)", []any{topic}, &pos)
 	return pos, err
 }
 
-func (p Postgres) Read(ctx context.Context, topic string, after int64, limit int) ([]Message, error) {
+func (p Postgres) Read(ctx context.Context, topic string, after int64, limit int) (_ []Message, failure error) {
 	if err := validateRead(topic, after, limit); err != nil {
 		return nil, err
+	}
+	if p.DB.Dialect() != arel.PostgreSQL {
+		return nil, record.ErrDialectMismatch
 	}
 	rows, err := p.DB.Query(ctx, `SELECT h.position,m.position,m.payload
  FROM (SELECT coalesce((SELECT position FROM grail_cable.topics WHERE topic=$1),0) AS position) h
@@ -58,7 +64,7 @@ func (p Postgres) Read(ctx context.Context, topic string, after int64, limit int
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	return collect(rows, after, limit)
 }
 
@@ -80,13 +86,15 @@ func (p Postgres) trim(ctx context.Context, before *time.Time, age time.Duration
 	if limit < 1 {
 		return 0, errors.New("cable: invalid trim batch")
 	}
-	tag, err := p.DB.Exec(ctx, `WITH victims AS (
+	if p.DB.Dialect() != arel.PostgreSQL {
+		return 0, record.ErrDialectMismatch
+	}
+	return p.DB.Exec(ctx, `WITH victims AS (
  SELECT topic,position FROM grail_cable.messages
  WHERE created_at < coalesce($1::timestamptz,statement_timestamp()-$3::interval)
  ORDER BY created_at,topic,position LIMIT $2 FOR UPDATE SKIP LOCKED)
  DELETE FROM grail_cable.messages m USING victims v
  WHERE m.topic=v.topic AND m.position=v.position`, before, limit, pgtype.Interval{Microseconds: age.Microseconds(), Valid: true})
-	return tag.RowsAffected(), err
 }
 
 // BroadcastBatch reserves a consecutive range on each topic. The sorted
@@ -105,6 +113,9 @@ func (p Postgres) BroadcastBatch(ctx context.Context, batch []Broadcast) error {
 		if data[i] == nil {
 			data[i] = []byte{}
 		}
+	}
+	if p.DB.Dialect() != arel.PostgreSQL {
+		return record.ErrDialectMismatch
 	}
 	_, err := p.DB.Exec(ctx, `WITH input AS (
  SELECT name COLLATE "C" AS topic,body,ord FROM unnest($1::text[],$2::bytea[]) WITH ORDINALITY AS i(name,body,ord)
@@ -126,11 +137,14 @@ func (p Postgres) BroadcastBatch(ctx context.Context, batch []Broadcast) error {
 }
 
 // Keep each cursor's index seek and limit independent of busy neighbors.
-func (p Postgres) readMany(ctx context.Context, cursors []cursor, limit int) ([]readResult, error) {
+func (p Postgres) readMany(ctx context.Context, cursors []cursor, limit int) (_ []readResult, failure error) {
 	topics := make([]string, len(cursors))
 	positions := make([]int64, len(cursors))
 	for i, c := range cursors {
 		topics[i], positions[i] = c.topic, c.after
+	}
+	if p.DB.Dialect() != arel.PostgreSQL {
+		return nil, record.ErrDialectMismatch
 	}
 	rows, err := p.DB.Query(ctx, `SELECT i.ord-1,coalesce(t.position,0),m.position,m.payload
  FROM unnest($1::text[],$2::bigint[]) WITH ORDINALITY AS i(topic,pos,ord)
@@ -141,22 +155,21 @@ func (p Postgres) readMany(ctx context.Context, cursors []cursor, limit int) ([]
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
+	defer func() { errtree.Append(&failure, rows.Close()) }()
 	return collectMany(rows, cursors, limit)
 }
 
 // Channel is the fixed PostgreSQL notification channel. Topics travel as data.
 const Channel = "grail_cable"
 
-type Execer interface {
-	Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
-}
-
 // Publish invalidates a topic at commit. PostgreSQL may coalesce identical
 // notifications in a transaction. Never put private content in a topic.
-func Publish(ctx context.Context, db Execer, topic string) error {
+func Publish(ctx context.Context, db record.DB, topic string) error {
 	if topic == "" || len(topic) >= 8000 || !utf8.ValidString(topic) || strings.IndexByte(topic, 0) >= 0 {
 		return errors.New("cable: expected a nonempty UTF-8 topic under 8000 bytes without NUL")
+	}
+	if db.Dialect() != arel.PostgreSQL {
+		return record.ErrDialectMismatch
 	}
 	_, err := db.Exec(ctx, "SELECT pg_notify($1,$2)", Channel, topic)
 	return err

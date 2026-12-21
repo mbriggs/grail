@@ -115,6 +115,8 @@ func copyModelTests(t *testing.T, dir string, names ...string) {
 const scanTest = `package models
 import (
  "context"
+ "database/sql"
+ "github.com/mbriggs/grail/record/pg"
  "testing"
  "os"
  "errors"
@@ -147,7 +149,7 @@ func TestScan(t *testing.T) {
  queries=0
  if err:=RegisterTypes(ctx,conn);err!=nil{t.Fatal(err)}
  if queries!=2{t.Fatalf("RegisterTypes ran %d statements, want one base lookup and one derived lookup",queries)}
- testNamedIndexes(t,conn)
+ testNamedIndexes(t,pg.Wrap(conn))
  testNativeUpserts(t,conn)
  testXML(t,conn)
  testEnumDefaults(t,conn)
@@ -156,7 +158,7 @@ func TestScan(t *testing.T) {
  testDecimalDefaults(t,conn)
  testArrayDefaults(t,conn)
  testJSONDefaults(t,conn)
- zero,err:=ZeroInputs.Save(ctx,conn,ZeroInputs.New())
+ zero,err:=ZeroInputs.Save(ctx,pg.Wrap(conn),ZeroInputs.New())
  if err!=nil || zero.Label!="" || zero.Address!="" || !zero.Computed {t.Fatal("typed NULL draft",zero,err)}
  testCitext(t,conn)
  testHstore(t,conn)
@@ -171,17 +173,17 @@ func TestScan(t *testing.T) {
  testComputedVectorRevision(t,conn)
  opts:=record.BatchOptions[Rank]{Size:1}
  seen:=0
- if err:=Ranks.FindEach(ctx,conn,opts,func(row *Rank)error{
+ if err:=Ranks.FindEach(ctx,pg.Wrap(conn),opts,func(row *Rank)error{
    seen++
    if seen>3||row.Score.Int.Int64()!=int64(seen){t.Fatal("wrong cursor",seen,row)}
    row.Score.Int.SetInt64(99)
    return nil
  });err!=nil||seen!=3{t.Fatal(seen,err)}
  opts.Start=&Rank{}
- if err:=Ranks.FindEach(ctx,conn,opts,func(*Rank)error{return nil});err==nil{t.Fatal("accepted NULL bound")}
+ if err:=Ranks.FindEach(ctx,pg.Wrap(conn),opts,func(*Rank)error{return nil});err==nil{t.Fatal("accepted NULL bound")}
  opts.Start=nil
- opts.Order=[]record.Order[Rank]{Ranks.Label.Asc()}
- if err:=Ranks.FindEach(ctx,conn,opts,func(*Rank)error{return nil});err==nil{t.Fatal("accepted nondefault operator class")}
+ opts.Order=[]arel.Order[*Rank]{Ranks.Label.Asc()}
+ if err:=Ranks.FindEach(ctx,pg.Wrap(conn),opts,func(*Rank)error{return nil});err==nil{t.Fatal("accepted nondefault operator class")}
  for _,n:=range []string{"order","MixedCase"}{if _,ok:=conn.TypeMap().TypeForName(os.Getenv("TEST_NAMESPACE")+"."+n);!ok{t.Fatalf("unregistered %s",n)}}
  rows,err:=conn.Query(ctx,"SELECT * FROM "+pgx.Identifier{os.Getenv("TEST_NAMESPACE"),"products"}.Sanitize())
  if err!=nil{t.Fatal(err)}
@@ -191,9 +193,10 @@ func TestScan(t *testing.T) {
     r.Cost.Int.Int64()!=300 || r.Doubled.Int.Int64()!=600 || r.Data!=nil || r.SKU!=nil || r.CreatedAt==nil {
     t.Fatalf("incorrect record: %+v",r)
  }
- tx,err:=conn.Begin(ctx)
+ raw,err:=conn.Begin(ctx)
  if err!=nil{t.Fatal(err)}
- defer tx.Rollback(ctx)
+ defer raw.Rollback(ctx)
+ tx:=pg.Wrap(raw)
  created,err:=Products.Create(ctx,tx,Products.State.Set(StateLive))
  if err!=nil||created.ID==0||created.Doubled==nil||created.CreatedAt==nil{t.Fatalf("create: %+v %v",created,err)}
  if created.UpdatedAt.UTC().Year()!=2000{t.Error("overrode default",created.UpdatedAt)}
@@ -204,7 +207,7 @@ func TestScan(t *testing.T) {
  if _,err:=Products.Destroy(ctx,tx,another.ID);err!=nil{t.Fatal("destroy after migration",err)}
  type report struct { Total int64; FirstID int64 }
  summary,err:=record.Scan[report](ctx,tx,arel.Query(Products).Project(arel.NumberOf(Products.Views).Sum().As("total"),arel.NumberOf(Products.ID).Min().As("first_id")).
- Where(Products.History.Contains(3),Products.Search.Search("english","sky"),Products.Data.IsNull()))
+ Where(Products.History.Contains(3),Products.Search.Search("english","sky"),Products.Data.IsNull()),func(r *report)[]any{return []any{&r.Total,&r.FirstID}})
  if err!=nil||len(summary)!=1||summary[0].Total!=4||summary[0].FirstID!=1{t.Fatalf("analytics: %+v %v",summary,err)}
  bumped,err:=Products.Update(ctx,tx,created.ID,arel.NumberOf(Products.Views).SetExpr(arel.NumberOf(Products.Views).Add(2)))
  if err!=nil||*bumped.Views!=6||bumped.UpdatedAt.UTC().Year()==2000{t.Fatalf("increment: %+v %v",bumped,err)}
@@ -248,14 +251,14 @@ func TestScan(t *testing.T) {
  if err!=nil||updated.State!=nil{t.Fatalf("update: %+v %v",updated,err)}
  if _,err:=Products.Update(ctx,tx,created.ID,Products.Doubled.Null());err==nil{t.Fatal("generated column was writable")}
  if _,err:=Products.Destroy(ctx,tx,created.ID);err!=nil{t.Fatal(err)}
- if _,err:=Products.Find(ctx,tx,created.ID);!errors.Is(err,pgx.ErrNoRows){t.Fatalf("missing: %v",err)}
+ if _,err:=Products.Find(ctx,tx,created.ID);!errors.Is(err,sql.ErrNoRows){t.Fatalf("missing: %v",err)}
  const org="org' OR true --"
  if _,err:=Memberships.Create(ctx,tx,Memberships.Org.Set(org),Memberships.Person.Set(4));err!=nil{t.Fatal(err)}
  if n,err:=Memberships.Where(Memberships.Org.ILike("ORG%").And(Memberships.Person.NotIn(1,2))).Count(ctx,tx);err!=nil||n!=1{t.Fatalf("text: %d %v",n,err)}
  m,err:=Memberships.Find(ctx,tx,org,4)
  if err!=nil||m.Org!=org||m.Person!=4{t.Fatalf("key: %+v %v",m,err)}
- if err:=tx.Rollback(ctx);err!=nil{t.Fatal(err)}
- if n,err:=Memberships.Count(ctx,conn);err!=nil||n!=0{t.Fatalf("escaped transaction: %d %v",n,err)}
+ if err:=raw.Rollback(ctx);err!=nil{t.Fatal(err)}
+ if n,err:=Memberships.Count(ctx,pg.Wrap(conn));err!=nil||n!=0{t.Fatalf("escaped transaction: %d %v",n,err)}
 }
 `
 

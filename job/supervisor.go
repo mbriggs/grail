@@ -14,6 +14,7 @@ import (
 
 	"github.com/mbriggs/grail/internal/assert"
 	"github.com/mbriggs/grail/internal/errtree"
+	"github.com/mbriggs/grail/internal/jobrun"
 )
 
 // ErrRegistrationLost marks an expired heartbeat or a missing registration.
@@ -25,8 +26,8 @@ type Process struct {
 	schedule    scheduleConfig
 	validate    func() error
 	serve       func(context.Context, processStore) error
-	dispatcher  *DispatcherStatus
-	sqlite      *SQLiteService
+	dispatcher  *jobrun.DispatcherStatus
+	sqlite      *jobrun.SQLiteService
 	name, kind  string
 	concurrency int
 }
@@ -39,19 +40,9 @@ func (w Worker) Process(name string) Process {
 // Supervisor runs processes in goroutines. OnError may run concurrently.
 type Supervisor struct {
 	OnError      func(error)
-	Lifecycle    Lifecycle
 	Heartbeat    time.Duration
 	Timeout      time.Duration
 	RestartDelay time.Duration
-}
-
-type ProcessStatus struct {
-	ID                                int64
-	Supervisor, Name, Kind, Hostname  string
-	PID, Concurrency, Active          int
-	StartedAt, HeartbeatAt, ExpiresAt time.Time
-	Expired                           bool
-	Dispatcher                        *DispatcherStatus `json:",omitempty"`
 }
 
 type registration struct {
@@ -78,15 +69,14 @@ type processStore interface {
 }
 
 // Check validates a PostgreSQL process group without opening a database,
-// synchronizing tasks, starting hooks or polling. It cannot detect conflicts
+// synchronizing tasks or polling. It cannot detect conflicts
 // with dynamic tasks already registered in the database.
 func (s Supervisor) Check(children ...Process) error {
 	_, err := s.configure(false, children)
 	return err
 }
 
-// CheckSQLite validates a group for RunSQLite. SQLiteService.Validate
-// callbacks must be safe to call without starting the service.
+// CheckSQLite validates a group for RunSQLite. It does not start services.
 func (s Supervisor) CheckSQLite(children ...Process) error {
 	_, err := s.configure(true, children)
 	return err
@@ -157,14 +147,11 @@ func (s Supervisor) run(ctx context.Context, db processStore, children []Process
 		threadError(startup, "startup", Event{Err: err})
 		return err
 	}
-	life := s.Lifecycle.start(ctx, ProcessInfo{Kind: "supervisor", Concurrency: len(children)}, s.OnError)
-	defer life.exit(ctx)
 	var wg sync.WaitGroup
 	for i, p := range children {
 		wg.Go(func() { s.supervise(ctx, db, p, group, host, registrations[i]) })
 	}
 	s.maintain(ctx, db)
-	life.stop(ctx)
 	wg.Wait()
 	return nil
 }
@@ -240,6 +227,9 @@ func (s Supervisor) runOnce(ctx context.Context, db processStore, p Process, r *
 		stopped <- err
 	}()
 	observer(ctx).emit(ctx, Event{Kind: ProcessRegistered, ProcessID: r.id, ProcessName: p.name})
+	if r.ready != nil && child.Err() == nil {
+		r.ready()
+	}
 	err := p.run(child, db)
 	done()
 	heartbeatErr := <-stopped

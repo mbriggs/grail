@@ -102,7 +102,7 @@ func Invalid(r *http.Request, err error) (web.Response, error) {
     }
     return func(w http.ResponseWriter) error {
         w.Header().Add("Vary", "Accept")
-        switch web.Negotiate(r, web.HTML, web.JSON) {
+        switch (&web.Controller{Request: r}).Negotiate(web.HTML, web.JSON) {
         case web.JSON:
             w.Header().Set("Content-Type", web.JSON)
             w.WriteHeader(422)

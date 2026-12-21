@@ -12,7 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/testdb"
 )
 
@@ -107,7 +107,7 @@ func TestPostgresFixture(t *testing.T) {
 	open := testdb.PostgresTemplate(t, raw, migrations)
 	clone := open(t)
 	for _, single := range []bool{false, true} {
-		plan := testdb.PostgresReadPlan(t, clone, func(db record.DB) error {
+		plan := testdb.PostgresReadPlan(t, clone, func(db pg.DB) error {
 			const q = "SELECT id FROM items WHERE id=$1"
 			if single {
 				var id int

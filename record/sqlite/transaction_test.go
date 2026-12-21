@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mbriggs/grail/arel"
 	"github.com/mbriggs/grail/internal/testcases"
-	"github.com/mbriggs/grail/record/core"
+	"github.com/mbriggs/grail/record"
 	"github.com/mbriggs/grail/record/sqlite"
 	_ "modernc.org/sqlite"
 )
@@ -66,8 +67,11 @@ func TestSavepointCallbacks(t *testing.T) {
 		if !errors.Is(row.Err(), sql.ErrTxDone) || !errors.Is(row.Scan(&val), sql.ErrTxDone) {
 			t.Fatal("unexpected closed row error", row.Err())
 		}
-		items := sqlite.From("", "items", []string{"id"}, func(v *int) []any { return []any{v} })
-		if _, takeErr := items.Take(ctx, closed); !errors.Is(takeErr, sql.ErrTxDone) {
+		items := record.NewTable(record.Definition[int]{
+			Dialect: arel.SQLite, Name: "items", Columns: []string{"id"},
+			Dest: func(v *int) []any { return []any{v} },
+		})
+		if _, takeErr := items.Collection.Take(ctx, closed); !errors.Is(takeErr, sql.ErrTxDone) {
 			t.Fatal(takeErr)
 		}
 		must(t, tx.QueryRowContext(ctx, "SELECT id FROM items").Scan(&val))
@@ -107,7 +111,7 @@ func TestSavepointCallbacks(t *testing.T) {
 	native, err := db.BeginTx(ctx, nil)
 	must(t, err)
 	defer testcases.Rollback(t, native)
-	if !errors.Is(sqlite.AfterCommit(native, add("never")), core.ErrUnmanagedTransaction) {
+	if !errors.Is(sqlite.AfterCommit(native, add("never")), record.ErrUnmanagedTransaction) {
 		t.Fatal("unmanaged transaction")
 	}
 }
@@ -302,8 +306,8 @@ func TestTransactionHandles(t *testing.T) {
 		db   sqlite.DB
 		want error
 	}{
-		{raw, core.ErrUnmanagedTransaction},
-		{nil, core.ErrUnmanagedTransaction},
+		{raw, record.ErrUnmanagedTransaction},
+		{nil, record.ErrUnmanagedTransaction},
 		{(*sql.DB)(nil), sql.ErrConnDone},
 		{(*sqlite.Tx)(nil), sql.ErrTxDone},
 		{new(sqlite.Tx), sql.ErrTxDone},

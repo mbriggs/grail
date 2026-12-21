@@ -183,7 +183,7 @@ func (sqliteBackend) column(c schema.Column) columnType {
 	return typ
 }
 
-func (sqliteBackend) runtime() string { return "sqlite" }
+func (sqliteBackend) target() Target { return SQLite }
 func sqliteHex(sql, sign string) any {
 	bits, err := strconv.ParseUint(sql, 0, 64)
 	// Go also permits an underscore immediately after the prefix.

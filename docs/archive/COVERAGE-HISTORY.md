@@ -30,14 +30,14 @@ the room, message and boost deletions and records a retry. Membership
 revocation remains committed. The test releases the hold and advances
 the retry timestamp to check the successful cascade without waiting.
 
-[Live Rails room scopes](../../record/scope_rails_test.go) check alternatives,
+[Live Rails room scopes](../../record/pg/scope_rails_test.go) check alternatives,
 intersection, replacement, removal and ordering against fixed membership
 IDs. Five controls show how Rails can drop or replace a room constraint.
 Campfire's unread worker (`PG/notices_test.go`) delivers to a
 connected sender while a user connected only in another room receives no
 entry in the retained log.
 
-[Membership ordering](../../record/scope_rails_test.go) compares PostgreSQL,
+[Membership ordering](../../record/pg/scope_rails_test.go) compares PostgreSQL,
 SQLite and live Active Record on a fixed set of room memberships. It covers
 limits before and after a join, appended and replaced order, fallback
 order and regrouping with a retained aggregate filter. The Go matrix
@@ -64,7 +64,7 @@ include both engines. [Alias trials](record.md#preserving-explicit-types)
 also ran the query suite and selected Campfire message flows. A [direct pointer trial](record.md#migrating-explicit-row-tags)
 exercised both adapters, generated models and three applications after
 source changes. Explicit low-level callers require migration.
-[PostgreSQL link deletion](../../record/through_test.go) checks absent and single
+[PostgreSQL link deletion](../../record/pg/through_test.go) checks absent and single
 links, cardinality errors on duplicates and preservation of other edges.
 
 ## Failed cache renewals
@@ -214,13 +214,13 @@ date branch instead of the timestamp rows.
 
 ## Draft ownership
 
-[Live Active Record](../../record/association_writes_test.go) assigns a new
+[Live Active Record](../../record/pg/association_writes_test.go) assigns a new
 note to its collection owner even when the note names another folder.
 [Stockroom](../../examples/store/lookup_test.go) checks the stored subscriber
 key and rejects a subsequent transfer. [SQLite inventory](../../examples/sqlite/lookup_test.go)
 supplies blank and conflicting composite keys, then changes the owner
 variable after building the scope. Both apps preserve the caller’s draft.
-[Explicit assignments](../../record/owner_test.go) still reject a second owner.
+[Explicit assignments](../../record/pg/owner_test.go) still reject a second owner.
 
 ## Deferred foreign key outcomes
 
@@ -241,9 +241,9 @@ still invokes rollback once. Other SQLite drivers remain unverified.
 reproduced a false change after editing just the coordinates of a NULL
 element in a PostgreSQL point array. The test checks the unchanged
 timestamp and a subsequent edit to a valid point. The [comparison
-matrix](../../record/changes_test.go) exercises both difference reporting and
-assignment generation for all seven geometry types. [Bit strings](../../record/bits_test.go)
-ignore bytes and length when both values are NULL. [Integer ranges](../../record/range_test.go)
+matrix](../../record/pg/changes_test.go) exercises both difference reporting and
+assignment generation for all seven geometry types. [Bit strings](../../record/pg/bits_test.go)
+ignore bytes and length when both values are NULL. [Integer ranges](../../record/pg/range_test.go)
 already matched PostgreSQL for NULL ranges and unbounded ends. A NULL
 payload on a bounded end of a valid range is invalid input to pgx.
 
@@ -1069,7 +1069,7 @@ tests also check cross-queue handoff and TEMP cleanup on a reused connection.
 These tests cover explicit dispatch and sweeps. See also
 [worker handoffs](#sqlite-automatic-promotions).
 
-[Two stale snapshots](../../internal/sqlitejob/dispatch_test.go) exercise
+[Two stale snapshots](../../job/sqlite/dispatch_test.go) exercise
 competing admissions and a WAL renewal between selection and release.
 The renewal test constructs the stale deadline explicitly. The plan guard
 requires an expiry index search and primary key recheck. Casting the
@@ -1196,7 +1196,7 @@ reapplies the migration around a saved cursor without inventing times.
 The first batch callback test read the current time for an explicit
 Unix epoch schedule. Zero milliseconds meant immediate in saved callback
 specifications. A separate flag now distinguishes an explicit epoch while
-preserving old specifications. The [claim benchmark](../../internal/sqlitejob/backlog_test.go)
+preserving old specifications. The [claim benchmark](../../job/sqlite/backlog_test.go)
 failed before this change because it scanned four fields from six columns.
 Single and selected claims now share their scanner with the benchmark.
 One iteration per workload checks execution only.
@@ -1314,7 +1314,7 @@ checks cross-queue blocking, discard, promotion during clear and release
 on destruction. The [shop upgrade](../../cmd/grail/testdata/release_sqlite.go)
 blocks an urgent check until a retried print commits on another queue.
 
-[BenchmarkClaimWriterWait](../../internal/sqlitejob/backlog_test.go) on Apple M5 Pro
+[BenchmarkClaimWriterWait](../../job/sqlite/backlog_test.go) on Apple M5 Pro
 with two Go processors timed a competing WAL writer through claim, finish,
 promotion check and rollback. Five paired 300 ms runs after warmup measured
 a median 286 µs (285–287) for 20 jobs sharing one slot and 287 µs (285–294)
@@ -1335,7 +1335,7 @@ same one-connection pool after claim.
 
 The [upgraded shop](../../cmd/grail/testdata/release_sqlite.go) retries a
 print job before a higher-priority waiter checks the committed
-product count. [Plan checks](../../internal/sqlitejob/backlog_test.go) require
+product count. [Plan checks](../../job/sqlite/backlog_test.go) require
 both queue indexes and a primary-key lookup for selected jobs.
 [Writer measurements](../../examples/sqlite/README.md#writer-cost-across-queues)
 cover two idle queues alongside one busy queue. They do not bound
@@ -1344,7 +1344,7 @@ writer wait across many deep backlogs.
 ## SQLite priority
 
 The [Solid Queue trace](../../job/testdata/process_loss.rb) and
-[SQLite claims](../../internal/sqlitejob/priority_test.go) take six jobs one
+[SQLite claims](../../job/sqlite/priority_test.go) take six jobs one
 at a time, including tied priorities and both signed 32-bit extremes.
 The original worker claimed ID 1 instead of 5. SQLite repeats with
 127, 128 and 20,000 higher-priority future rows ahead of the work.
@@ -2781,7 +2781,7 @@ Build time and archive size were unmeasured. Warehouse identity and
 omission rules belong to the shop. A shared nested binder needs another
 caller with matching semantics.
 
-[PostgreSQL and SQLite order histories](../../record/nested_history_test.go)
+[PostgreSQL and SQLite order histories](../../record/pg/nested_history_test.go)
 cover 16 patches and nine replacements of two lines per engine.
 Only explicit removal deletes an omitted line in a patch. The editor is
 test code. [Stockroom](../../examples/store/nested_test.go) uses generated
@@ -2878,7 +2878,7 @@ A genuine duplicate still redirects with the taken-address notice.
 The comparison cannot distinguish a trigger rewriting an address that
 the operation itself also changed.
 
-[The sponsor fixture](../../record/sponsor_test.go) compares four PostgreSQL
+[The sponsor fixture](../../record/pg/sponsor_test.go) compares four PostgreSQL
 states with [Rails singular through associations](../../../rails/activerecord/test/cases/associations/has_one_through_associations_test.rb).
 A member and a team share ID 1. Only the member's sponsor changes.
 Destroying the member removes its sponsor and logs that removal, preserving
@@ -2887,14 +2887,14 @@ dependent destruction and an after-destroy callback. Grail updates by
 type and ID and explicitly performs cleanup inside the transaction.
 This covers the durable effects for a unique link.
 
-[Nested through reads](../../record/through_test.go) compare direct and
+[Nested through reads](../../record/pg/through_test.go) compare direct and
 preloaded Rails Author.tags with Grail's nested preload on PostgreSQL,
 including a repeated tag and an empty author. [SQLite inventory](../../examples/sqlite/associations_test.go)
 loads categories, products and warehouses through placements in three
 queries and separately checks distinct composite destinations. Neither
 test covers writes through a nested path.
 
-[Mixed sponsors](../../record/polymorphic_test.go) reads the other direction
+[Mixed sponsors](../../record/pg/polymorphic_test.go) reads the other direction
 through the public preloaders. PostgreSQL and SQLite each issue one owner
 query and one query per represented target type, binding three distinct
 member keys and two team keys. Both share repeated pointers, preserve
@@ -2904,7 +2904,7 @@ start traversal with the association marked unloaded. Grail has no such
 flag. This fixture exercises explicit mappings, without generated
 polymorphic fields or Campfire import support.
 
-The [dependent order trial](../../record/dependent_test.go) compares live
+The [dependent order trial](../../record/pg/dependent_test.go) compares live
 Active Record on PostgreSQL with an explicit Go transaction on PostgreSQL
 and SQLite. Both use the same expected traces for a veto by either child,
 a late parent veto, a stale parent and success. Children run in ID order.
@@ -2927,8 +2927,8 @@ and association cache contents.
 
 ## Delayed dependent destruction
 
-[The order trial](../../record/dependent_async_test.go) drives real PostgreSQL
-and SQLite queues. [Active Record and Active Job](../../record/testdata/destroy_async.rb)
+[The order trial](../../record/pg/dependent_async_test.go) drives real PostgreSQL
+and SQLite queues. [Active Record and Active Job](../../record/pg/testdata/destroy_async.rb)
 run against PostgreSQL with the Rails test adapter. Nine histories check
 rollback, empty collections, hard and soft deletion, restoration, owner
 recreation, reassignment, late insertion and a fault on the second line.
@@ -2948,8 +2948,8 @@ a rejoin against the cleanup lock and inject dependent failure.
 
 ## Delayed singular deletion
 
-[The story fixture](../../record/singular_async_test.go) runs seventeen histories
-on PostgreSQL and SQLite with persisted jobs. [Rails](../../record/testdata/destroy_singular.rb)
+[The story fixture](../../record/pg/singular_async_test.go) runs seventeen histories
+on PostgreSQL and SQLite with persisted jobs. [Rails](../../record/pg/testdata/destroy_singular.rb)
 runs the same setup and intervening edits with Active Record on PostgreSQL
 and the Active Job test adapter. The cases cover a single cover, two
 writer types with ID 7, an absent writer created later, a replacement
@@ -2965,7 +2965,7 @@ claimed by another story. Claiming studio 7 cannot protect author 7.
 
 With two PostgreSQL sessions, the initial single-statement delete waited
 for a claimant but still deleted author 7 after the claim committed.
-The [lock barrier](../../record/dependent_async_test.go) proves the worker
+The [lock barrier](../../record/pg/dependent_async_test.go) proves the worker
 waits. A separate target lock followed by a fresh Read Committed check
 preserves a committed claim and deletes after rollback. The test assumes
 every claimant takes a key-share lock. SQLite serializes writes and runs
@@ -3000,7 +3000,7 @@ See [D74](DECISIONS.md#d74-what-authorizes-a-delayed-dependent-deletion).
 
 ## Delayed through deletion
 
-[The Rails probe](../../record/testdata/destroy_through.rb) runs Active Record
+[The Rails probe](../../record/pg/testdata/destroy_through.rb) runs Active Record
 with the Active Job test adapter on PostgreSQL. Both tenants have posts
 7 and 8 and tags 1 and 2. Tenant 2 has an additional tag on post 7.
 The probe checks the composite owner, target key columns and captured
@@ -3008,7 +3008,7 @@ key pairs. It records posts, tags and links after deletion, a new link,
 a retry and recreation of the owner. The database cascades link removal
 from either endpoint. Rails deletes shared targets as well.
 
-[The Go trial](../../record/through_async_test.go) runs each history with both
+[The Go trial](../../record/pg/through_async_test.go) runs each history with both
 target deletion and orphan-only cleanup on PostgreSQL and SQLite. It
 checks that a fault on tag 2 restores tag 1 before retrying the same job.
 Rails commits the first deletion independently. Both policies preserve
@@ -3202,11 +3202,11 @@ and checks job and broadcast counts.
 
 ## Reusing filtered readings
 
-The [stock report](../../record/materialization_test.go) joins known changes
+The stock report joins known changes
 from day 2 onward to smaller changes on later days for the same SKU.
 Active Record and Grail on PostgreSQL and Grail on SQLite return the
 same pairs (4, 5) and (4, 6) with each of the three CTE forms.
-[Compiler tests](../../arel/materialization_test.go) check quoting, bind
+Compiler tests check quoting, bind
 order, independent hints, reuse and rejection on a derived UPDATE source.
 
 On this fixture PostgreSQL showed two CTE scans by default and with
@@ -3221,7 +3221,7 @@ join algorithm or the same behavior for volatile or recursive queries.
 
 ## Inventory window frames
 
-The [inventory report](../../record/window_test.go) compares sums, non-NULL
+The inventory report compares sums, non-NULL
 counts, running counts with ties and partition totals against hand
 calculations on PostgreSQL and SQLite. A separate comparison runs the
 same report through Active Record and Arel on PostgreSQL.
@@ -3232,7 +3232,7 @@ look two rows away across known and NULL values, including a partition
 with only two readings. A zero offset returns the current value even
 when it is NULL. [SQLite date tests](../../arel/sqlite_execution_test.go)
 use defaults that cross a date boundary when converted to UTC.
-[Invalid arguments](../../arel/frame_test.go) fail before execution.
+Invalid arguments fail before execution.
 A Go overlay replaced the LAG default with COALESCE around the full
 window expression. Both engines returned −99 for reading 6 and failed
 the check because reading 3 exists and its units are NULL.
@@ -3246,14 +3246,14 @@ each SKU and combines the matching bits with OR. A temporary Go overlay
 that emitted RANGE for GROUPS failed on both engines. For reading 4,
 the query included reading 3 when only readings 1 and 2 belonged.
 
-[Compiler checks](../../arel/frame_test.go) cover invalid endpoints, ordering
+Compiler checks cover invalid endpoints, ordering
 requirements, zero offsets, parameter numbering and reuse of the base
 window. The report uses integer days. It does not establish support for
 timestamp ranges with interval offsets.
 
 ## Data-changing CTEs
 
-[PostgreSQL checks](../../arel/write_test.go) exercise an insert with conflict
+PostgreSQL checks exercise an insert with conflict
 suppression, simultaneous reads of the old table value and the updated
 RETURNING value, and a delete feeding an archive insert. A duplicate
 archive key raises 23505 and leaves the source intact. A retry moves
@@ -3261,7 +3261,7 @@ the row. Restoring the old empty-page shortcut with a Go overlay left
 row 1 behind when the outer selection used None. The test also covers
 LIMIT 0. Compiler cases check shared and independent parameters, missing
 filters, invalid nesting, materialization hints and SQLite rejection.
-[Active Record](../../record/window_test.go) and Grail compare IDs returned
+Active Record and Grail compare IDs returned
 and retained through two deletion cutoffs and a replay.
 
 Campfire (`PG/chat/administration.go`) counts selected
@@ -3311,7 +3311,7 @@ grants and accidental lockout, it rejects empty lists and missing or
 inactive users. TestRoomGrantRollback checks that the name, room type,
 both memberships and preferences survive a rejected change.
 
-[TestRailsMembershipBinds](../../record/membership_rails_test.go) compares
+[TestRailsMembershipBinds](../../record/pg/membership_rails_test.go) compares
 EqAny and its negation with Active Record on PostgreSQL for empty lists,
 duplicates, bigint IDs and 65,536 distinct IDs. Binding SQL NULL for
 an empty array lost all four rows under negation and failed the test.
@@ -3342,7 +3342,7 @@ writers. They explain the change, without imposing a timing threshold.
 
 ## Targeted row locks
 
-[Active Record and Grail](../../record/lock_rails_test.go) lock the left,
+[Active Record and Grail](../../record/pg/lock_rails_test.go) lock the left,
 right or both aliases of a PostgreSQL self-join. A second connection
 selects unlocked rows with `FOR UPDATE SKIP LOCKED` during each
 transaction. [Arel tests](../../arel/lock_test.go) check all four lock
@@ -3915,7 +3915,7 @@ Both issue one statement with the existing indexes.
 
 ## Managed PostgreSQL savepoint failures
 
-[Cancel RELEASE or ROLLBACK TO before transmission](../../record/commit_reply_test.go)
+[Cancel RELEASE or ROLLBACK TO before transmission](../../record/pg/commit_reply_test.go)
 and let the parent handle the error. Previously all four cases committed
 the child insert and fired the parent's commit callback. Now the managed
 parent rejects commit before flushing deferred touches. Its confirmed
@@ -4504,23 +4504,23 @@ a peer received after a partial network write.
 
 | Area | Reference | Evidence |
 | --- | --- | --- |
-| Empty write pages | [Empty scopes](AREL.md#empty-scopes) | [Both adapters](../../record/empty_scope_test.go) reject invalid and cross-dialect filters without a driver. [Stockroom](../../examples/store/none_test.go) observes zero trigger calls for None and grouped LIMIT 0, then four for a live page matching no rows. |
-| Encrypted attributes | rails/activerecord encryption/encrypted_attribute_type.rb and encryptable_record_test.rb, Ecto.Type URI example | [Custom URL edits, NULL, no-op ciphertext preservation and optimistic versions](../../record/encrypted_attribute_test.go). Live Rails comparison and [offline PostgreSQL cutover](../../record/encrypted_cutover_test.go) with stale export rejection. Separate ciphertext formats. |
-| Multiple databases | rails/activerecord transactions_test.rb and after_all_transactions_commit | [All four commit outcomes with two PostgreSQL databases](../../record/multidb_test.go), [mixed-engine callbacks](../../record/commit_group_test.go) |
-| Active Record empty scopes | rails/activerecord relation/query_methods.rb, relation/calculations.rb and null_relation_test.rb | [Live Rails results and SQL notifications](../../record/none_rails_test.go), [PostgreSQL stock scopes](../../examples/store/none_test.go), [SQLite inventory](../../examples/sqlite/none_test.go) and Campfire blank searches (`PG/searches_test.go`) |
-| Active Record exclusion | rails/activerecord relation/query_methods.rb and excluding_test.rb | [Live Rails comparison](../../record/excluding_rails_test.go), [SQLite composite keys](../../examples/sqlite/excluding_test.go) and [generated type checks](../../recordgen/source_test.go) |
+| Empty write pages | [Empty scopes](AREL.md#empty-scopes) | [Both adapters](../../record/pg/empty_scope_test.go) reject invalid and cross-dialect filters without a driver. [Stockroom](../../examples/store/none_test.go) observes zero trigger calls for None and grouped LIMIT 0, then four for a live page matching no rows. |
+| Encrypted attributes | rails/activerecord encryption/encrypted_attribute_type.rb and encryptable_record_test.rb, Ecto.Type URI example | [Custom URL edits, NULL, no-op ciphertext preservation and optimistic versions](../../record/pg/encrypted_attribute_test.go). Live Rails comparison and [offline PostgreSQL cutover](../../record/pg/encrypted_cutover_test.go) with stale export rejection. Separate ciphertext formats. |
+| Multiple databases | rails/activerecord transactions_test.rb and after_all_transactions_commit | [All four commit outcomes with two PostgreSQL databases](../../record/pg/multidb_test.go), [mixed-engine callbacks](../../record/pg/commit_group_test.go) |
+| Active Record empty scopes | rails/activerecord relation/query_methods.rb, relation/calculations.rb and null_relation_test.rb | [Live Rails results and SQL notifications](../../record/pg/none_rails_test.go), [PostgreSQL stock scopes](../../examples/store/none_test.go), [SQLite inventory](../../examples/sqlite/none_test.go) and Campfire blank searches (`PG/searches_test.go`) |
+| Active Record exclusion | rails/activerecord relation/query_methods.rb and excluding_test.rb | [Live Rails comparison](../../record/pg/excluding_rails_test.go), [SQLite composite keys](../../examples/sqlite/excluding_test.go) and [generated type checks](../../recordgen/source_test.go) |
 | Campfire cross-room search | once-campfire searches_controller.rb, search.rb and message/searchable.rb | Reference trace (`PG/testdata/searches_test.rb`) and PostgreSQL request and concurrency tests (`PG/searches_test.go`) |
-| Ordering by listed values | rails/activerecord relation/query_methods.rb and field_ordered_values_test.rb, once-campfire tracked_room_visit.rb | [Live Rails comparison](../../record/value_order_rails_test.go), [parameter reuse](../../arel/value_order_test.go), [SQLite inventory](../../examples/sqlite/value_order_test.go) and Campfire landing room (`PG/campfire_test.go`) |
-| Multi-record find | rails/activerecord relation/finder_methods.rb and test/cases/finder_test.rb | [Rails duplicate matches masking missing keys](../../record/membership_rails_test.go), [SQLite label requests](../../examples/sqlite/sheet_test.go), [composite key lookups](../../examples/sqlite/finder_test.go) and [PostgreSQL product lookups](../../examples/store/finder_test.go) |
-| Active Record membership and cardinality | rails/activerecord relation/finder_methods.rb, relation.rb, finder_test.rb and relations_test.rb | Live Rails comparisons for [membership](../../record/membership_rails_test.go) and [bounded counts](../../record/calculation_rails_test.go), [PostgreSQL DISTINCT ON](../../examples/store/finder_test.go), [SQLite composite keys](../../examples/sqlite/finder_test.go) and [SQLite inventory counts](../../examples/sqlite/calculation_test.go) |
-| Active Record calculations | rails/activerecord relation/calculations.rb and calculations_test.rb | [Live Rails comparison](../../record/calculation_rails_test.go) of grouped and scalar calculations, [Stockroom numerical widening](../../examples/store/calculation_test.go), [SQLite inventory and date expressions](../../examples/sqlite/calculation_test.go) and [query validation](../../arel/calculation_test.go) |
-| Filtered association pages | Rails QueryMethods includes and Ecto.Query preloading | [Live Rails](../../record/association_join_rails_test.go) compares joined preloads, includes, references and eager loading. [SQLite](../../examples/sqlite/associations_test.go) checks both child sets in two statements. Campfire (`PG/rooms_test.go`) selects rooms by viewer and labels them by peer. | Equal page contents on stable data. Grail issues separate preload queries. |
-| Native selection and edits | Rails querying.rb find_by_sql and Ecto.Repo.load | [Rails](../../record/dirty_rails_test.go) and [Stockroom](../../examples/store/finder_test.go) edit a JSON-selected row and reject a stale edit. [SQLite inventory](../../examples/sqlite/finder_test.go) broadcasts only the successful edit. [Generated PostgreSQL](../../recordgen/source_test.go) saves a SETOF result after a column addition. | Grail custom scans have no revision. Rails tracks selected attributes and raises on a missing column read through brackets. |
-| Read-only catalog | Rails readonly_test.rb and Ecto.Repo read_only | [Rails](../../record/readonly_rails_test.go) blocks instance saves and destruction but permits bulk updates. [Stockroom](../../examples/store/readonly_test.go) and [SQLite labels](../../examples/sqlite/sheet_test.go) render with readers that reject all three writes to products. | The restriction belongs to the handle. A record passed to a writer remains editable. |
+| Ordering by listed values | rails/activerecord relation/query_methods.rb and field_ordered_values_test.rb, once-campfire tracked_room_visit.rb | [Live Rails comparison](../../record/pg/value_order_rails_test.go), [parameter reuse](../../arel/value_order_test.go), [SQLite inventory](../../examples/sqlite/value_order_test.go) and Campfire landing room (`PG/campfire_test.go`) |
+| Multi-record find | rails/activerecord relation/finder_methods.rb and test/cases/finder_test.rb | [Rails duplicate matches masking missing keys](../../record/pg/membership_rails_test.go), [SQLite label requests](../../examples/sqlite/sheet_test.go), [composite key lookups](../../examples/sqlite/finder_test.go) and [PostgreSQL product lookups](../../examples/store/finder_test.go) |
+| Active Record membership and cardinality | rails/activerecord relation/finder_methods.rb, relation.rb, finder_test.rb and relations_test.rb | Live Rails comparisons for [membership](../../record/pg/membership_rails_test.go) and [bounded counts](../../record/pg/calculation_rails_test.go), [PostgreSQL DISTINCT ON](../../examples/store/finder_test.go), [SQLite composite keys](../../examples/sqlite/finder_test.go) and [SQLite inventory counts](../../examples/sqlite/calculation_test.go) |
+| Active Record calculations | rails/activerecord relation/calculations.rb and calculations_test.rb | [Live Rails comparison](../../record/pg/calculation_rails_test.go) of grouped and scalar calculations, [Stockroom numerical widening](../../examples/store/calculation_test.go), [SQLite inventory and date expressions](../../examples/sqlite/calculation_test.go) and [query validation](../../arel/calculation_test.go) |
+| Filtered association pages | Rails QueryMethods includes and Ecto.Query preloading | [Live Rails](../../record/pg/association_join_rails_test.go) compares joined preloads, includes, references and eager loading. [SQLite](../../examples/sqlite/associations_test.go) checks both child sets in two statements. Campfire (`PG/rooms_test.go`) selects rooms by viewer and labels them by peer. | Equal page contents on stable data. Grail issues separate preload queries. |
+| Native selection and edits | Rails querying.rb find_by_sql and Ecto.Repo.load | [Rails](../../record/pg/dirty_rails_test.go) and [Stockroom](../../examples/store/finder_test.go) edit a JSON-selected row and reject a stale edit. [SQLite inventory](../../examples/sqlite/finder_test.go) broadcasts only the successful edit. [Generated PostgreSQL](../../recordgen/source_test.go) saves a SETOF result after a column addition. | Grail custom scans have no revision. Rails tracks selected attributes and raises on a missing column read through brackets. |
+| Read-only catalog | Rails readonly_test.rb and Ecto.Repo read_only | [Rails](../../record/pg/readonly_rails_test.go) blocks instance saves and destruction but permits bulk updates. [Stockroom](../../examples/store/readonly_test.go) and [SQLite labels](../../examples/sqlite/sheet_test.go) render with readers that reject all three writes to products. | The restriction belongs to the handle. A record passed to a writer remains editable. |
 | Stockroom subscriber counts | Rails Active Record Query Interface guide, left_outer_joins | [Rendered counts](../../examples/store/index_test.go) include products without subscribers and check one query across searches. [Measurements](../record.md#stockroom-subscriber-counts) cover 100 products. |
-| Active Record projections | rails/activerecord relation/calculations.rb and calculations_test.rb | [Live Rails comparison](../../record/projection_rails_test.go), [SQLite inventory](../../examples/sqlite/projection_test.go), [nullable dynamic fields through Find, PickNull and Save across all five SQLite storage classes](../../recordgen/testdata/sqlite_test.go), [SQL limits and locks](../../arel/projection_test.go) and [compile-time scope and type checks](../../recordgen/source_test.go) |
+| Active Record projections | rails/activerecord relation/calculations.rb and calculations_test.rb | [Live Rails comparison](../../record/pg/projection_rails_test.go), [SQLite inventory](../../examples/sqlite/projection_test.go), [nullable dynamic fields through Find, PickNull and Save across all five SQLite storage classes](../../recordgen/testdata/sqlite_test.go), [SQL limits and locks](../../arel/projection_test.go) and [compile-time scope and type checks](../../recordgen/source_test.go) |
 | Application creation and serving | rails/railties app_generator.rb, bin/rails.tt, server_command.rb and rails/health_controller.rb | [Generate and exercise PostgreSQL and SQLite apps](../../cmd/grail/new_test.go), including a hand-edited validation and a second resource, [health checks and request draining](../../web/server_test.go) |
-| Service lifecycle | solid_queue lifecycle_hooks.rb, app_executor.rb, supervisor.rb, worker.rb, scheduler.rb and integration/lifecycle_hooks_test.rb | [Live start, stop and exit failures emit instrumentation before notification. Later cleanup runs and repeated errors reach separate reports.](../../job/lifecycle_test.go), Campfire scheduler readiness (`PG/maintenance_test.go`) |
+| Service lifecycle | solid_queue lifecycle_hooks.rb, app_executor.rb, supervisor.rb, worker.rb, scheduler.rb and integration/lifecycle_hooks_test.rb | [Worker registration, heartbeat and graceful shutdown](../../job/supervisor_test.go), Campfire scheduler readiness (`PG/maintenance_test.go`) |
 | Job infrastructure failures | solid_queue app_executor.rb, processes/registrable.rb, scheduler/recurring_schedule.rb and supervisor/maintenance.rb | [Live AppExecutor ordering, startup rollback, scheduler reads and cancellation](../../job/report_test.go), [poll panic and registration loss](../../job/supervisor_test.go), Campfire cleanup failure and recovery (`PG/maintenance_test.go`) |
 | Error reporting | rails/activesupport error_reporter.rb, action_dispatch executor.rb, active_job exceptions.rb, solid_queue app_executor.rb | [Live Active Support comparison and scoped subscribers](../../report/report_test.go), [failed field filters](../../report/report_test.go), [request cancellation and body limits](../../web/report_test.go), [live retry and discard comparison](../../job/terminal_test.go), [worker polls](../../job/report_test.go), [Stockroom request and retry reports](../../examples/store/store_test.go). Campfire (`PG/invitation_test.go`) and [fresh shops on both engines](../../cmd/grail/new_test.go) force a session lookup error and malformed job. Check for reports without the query token or job contents. The harness interrupts the unmodified worker after observing its first job report. |
 | Model validation and forms | rails/activemodel errors.rb and error.rb | [Ordered errors and codes](../../model/model_test.go), [escaped form summaries and parsing precedence](../../web/form_test.go), [Stockroom request tests](../../examples/store/store_test.go) |
@@ -4569,11 +4569,11 @@ a peer received after a partial network write.
 | Job lifecycle hooks | rails/activejob callbacks.rb, enqueuing.rb, execution.rb, callbacks_test.rb and active_job_basics.md | [Typed hooks, aborts, rollback, panic and retry behavior](../../job/hooks_test.go), Campfire verification policy (`PG/invitation_test.go`), [execution boundaries](../../job/README.md#enqueue-and-perform-hooks) |
 | Job retry and discard policies | rails/activejob exceptions.rb and exceptions_test.rb, solid_queue job/retryable.rb | [Live Rails polynomial delays through saturation, independent budgets, routing, jitter and lease expiry](../../job/policy_test.go), [PostgreSQL retry and continuation precision](../../job/timestamps_test.go), [live Rails callback order, rollback and fencing](../../job/terminal_test.go), [Stockroom serialization recovery](../../examples/store/store_test.go), [policy differences](../../job/README.md#retry-and-discard-rules) |
 | Administrative batch progress | solid_queue batch_execution.rb, failed_execution/batchable.rb, batch/sweepable.rb and batch_test.rb | [Grouped clears, concurrent completion, deferred commit errors, retry and discard invariants](../../job/clear_test.go), [1,003 Stockroom deliveries](../../examples/store/batches_test.go), [event ordering](../../job/README.md#job-events) |
-| SQLite claims | solid_queue ready_execution.rb, claimed_execution.rb and fork_supervisor_test.rb | [Stock update and label job on WAL](../../examples/sqlite/queue_test.go). Grail retries expired claims where Solid Queue can fail orphaned work. [Exits around commit](../formal.md#sqlite-lease-ownership) check atomic acknowledgement with a local label row. [Renewal, completion and interrupted release](../../internal/sqlitejob/queue_test.go) replay [TLC histories](../formal.md#sqlite-lease-ownership) after writer contention. [Backlog checks](../../examples/sqlite/README.md#claiming-from-a-backlog) preserve priority and ID order across the 128-row probe boundary and measure competing writer wait. The fallback can scan all due jobs. |
-| SQLite worker | activejob exceptions.rb, solid_queue scheduled_execution.rb and failed_execution.rb | [Scheduling, panic, exhaustion, generation-checked retry and bounded diagnostics](../../job/sqlite/typed_test.go), [cancellation before invocation](../../internal/sqlitejob/cancel_test.go) with a real busy writer and injected retry, [busy writer and stale failure](../../internal/sqlitejob/worker_test.go), [typed inventory scheduling, grace, drain, malformed labels and operator retry](../../examples/sqlite/queue_test.go), [immediate parking on decode failure, handler retries and typed redelivery](../../job/sqlite/typed_test.go), [transactional delivery, failed rollback and redelivery after deferred foreign key rejection](../../job/sqlite/transaction_test.go), [shared heartbeat histories](../../job/heartbeat_test.go). [Held renewal replies](../../internal/sqlitejob/heartbeat_test.go) delay a real SQLITE_BUSY or a successful second renewal. Only Go time advances. The handler loses its grant at 60 or 80 seconds respectively. The driver delay is injected after SQLite returns. Both engines share [JSON decoding](../../internal/jobrun/decode.go) and [attempt reporting](../../internal/jobrun/attempt.go). The [virtual clock](../../job/heartbeat_test.go) checks idle delays after storage failures. External handlers must tolerate repeated effects. The consumer chooses one attempt budget and fixed delay. [Installation](../../cmd/grail/install_test.go) excludes queue storage from default generation. Rollback refuses pending work. |
+| SQLite claims | solid_queue ready_execution.rb, claimed_execution.rb and fork_supervisor_test.rb | [Stock update and label job on WAL](../../examples/sqlite/queue_test.go). Grail retries expired claims where Solid Queue can fail orphaned work. [Exits around commit](../formal.md#sqlite-lease-ownership) check atomic acknowledgement with a local label row. [Renewal, completion and interrupted release](../../job/sqlite/lease_test.go) replay [TLC histories](../formal.md#sqlite-lease-ownership) after writer contention. [Backlog checks](../../examples/sqlite/README.md#claiming-from-a-backlog) preserve priority and ID order across the 128-row probe boundary and measure competing writer wait. The fallback can scan all due jobs. |
+| SQLite worker | activejob exceptions.rb, solid_queue scheduled_execution.rb and failed_execution.rb | [Scheduling, panic, exhaustion, generation-checked retry and bounded diagnostics](../../job/sqlite/typed_test.go), [cancellation before invocation](../../job/sqlite/cancel_test.go) with a real busy writer and injected retry, [busy writer and stale failure](../../job/sqlite/worker_test.go), [typed inventory scheduling, grace, drain, malformed labels and operator retry](../../examples/sqlite/queue_test.go), [immediate parking on decode failure, handler retries and typed redelivery](../../job/sqlite/typed_test.go), [transactional delivery, failed rollback and redelivery after deferred foreign key rejection](../../job/sqlite/transaction_test.go), [shared heartbeat histories](../../job/heartbeat_test.go). [Held renewal replies](../../job/sqlite/heartbeat_test.go) delay a real SQLITE_BUSY or a successful second renewal. Only Go time advances. The handler loses its grant at 60 or 80 seconds respectively. The driver delay is injected after SQLite returns. Both engines share [JSON decoding](../../internal/jobrun/decode.go) and [attempt reporting](../../internal/jobrun/attempt.go). The [virtual clock](../../job/heartbeat_test.go) checks idle delays after storage failures. External handlers must tolerate repeated effects. The consumer chooses one attempt budget and fixed delay. [Installation](../../cmd/grail/install_test.go) excludes queue storage from default generation. Rollback refuses pending work. |
 | PostgreSQL queue installation | [Single embedded job baseline](#shipped-job-baseline) | [Fresh installation and locked upgrade](../../cmd/grail/job_install_test.go) preserve the version ledger on lock timeout and process old and new payloads after retry. |
 | PostgreSQL idle polling | grail_jobs.poll and promotion capture | [Real pool with empty and scheduled queues](../../job/poll_bench_test.go), measuring pgx statements, allocations and elapsed time separately. [Future-only candidate plan](../../job/dispatch_plan_test.go) and [locked priority selection across upgrades](../../job/install_test.go). Timings exclude concurrent workers and remote database latency. |
-| Queue latency and elapsed durations | solid_queue queue.rb and unit/queue_test.rb, rails/activesupport duration.rb and core_ext/duration_test.rb | [Live Solid Queue labels](../../job/latency_test.go), [conversion bounds and JSON fuzzing](../../calendar/conversion_test.go), [PostgreSQL timestamp extremes](../../job/admin_test.go), [CLI](../../cmd/grail/jobs_test.go), [paused restock and drain](../../examples/store/store_test.go) |
+| Queue latency and elapsed durations | solid_queue queue.rb and unit/queue_test.rb, rails/activesupport duration.rb and core_ext/duration_test.rb | [Live Solid Queue labels](../../job/admin/latency_test.go), [conversion bounds and JSON fuzzing](../../calendar/conversion_test.go), [PostgreSQL timestamp extremes](../../job/admin_test.go), [CLI](../../cmd/grail/jobs_test.go), [paused restock and drain](../../examples/store/store_test.go) |
 | Queue administration | solid_queue queue.rb, execution.rb, failed_execution.rb and ready_execution.rb | [Pauses, priority, latency, failure selection, recovery and upgrades](../../job/admin_test.go), [CLI](../../cmd/grail/jobs_test.go), [Stockroom mail](../../examples/store/store_test.go) |
 | PostgreSQL queue | solid_queue ready, claimed and failed execution models, process and worker, Rails activejob exceptions | [Lease, retry and recovery tests](../../job/execution_test.go), [worker tests](../../job/worker_test.go), [execution boundaries](../../job/README.md) |
 | Cache counters | rails/activesupport cache.rb and cache/memory_store.rb, solid_cache store/api.rb and cache_increment_decrement_behavior.rb | [Live Ruby comparisons, concurrency, overflow and expiry](../../cache/counter_test.go), shared Campfire limits (`PG/limit_test.go`), [local limits](../../web/limit_test.go), [counter semantics](../../cache/README.md#counters) |
@@ -4600,26 +4600,26 @@ a peer received after a partial network write.
 | SQLite timestamp defaults | rails/activerecord connection_adapters/sqlite3_adapter.rb and activemodel type/date_time.rb | [Minute precision and offset literals](../../recordgen/defaults_test.go), [drafts against stored rows](../../recordgen/testdata/index_test.go) and [explicit NULL overrides](../../recordgen/testdata/sqlite_test.go) |
 | SQLite BLOB defaults | rails/activerecord test/cases/defaults_test.rb, sqlite3_adapter.rb and activemodel type/binary.rb | [Drafts against SQLite inserts](../../recordgen/testdata/index_test.go), [explicit NULL and empty bytes over text, integer and real defaults](../../recordgen/testdata/sqlite_test.go) |
 | SQLite numeric and boolean defaults | rails/activerecord connection_adapters/sqlite3_adapter.rb and activemodel type/{integer,boolean}.rb | [Drafts against actual inserts](../../recordgen/testdata/index_test.go), [zero, false and NULL overrides](../../recordgen/testdata/sqlite_test.go), [20 boolean scans, 256 signed mask expressions against SQLite, integer limits and rejected expressions](../../recordgen/defaults_test.go) |
-| Find or create | rails/activerecord relation.rb and test/cases/relations_test.rb | [Statement sequence and validation](../../record/lookup_test.go), [PostgreSQL lock contention, unrelated conflicts and rollback](../../examples/store/lookup_test.go), [SQLite concurrent connections and composite associations](../../examples/sqlite/lookup_test.go), [lookup rules](AREL.md#find-or-create) |
-| Positional and sole finders | rails/activerecord relation/finder_methods.rb, relation/query_methods.rb and test/cases/finder_test.rb | [Bounded suffix selection and reversed SQL](../../record/internal/finder/finder_test.go), [PostgreSQL locked page tails, DISTINCT ON and inverse identity](../../examples/store/finder_test.go), [SQLite composite keys and NULL placement](../../examples/sqlite/finder_test.go), Campfire account checks (`PG/chat/administration.go`), [finder rules](AREL.md#finding-records) |
-| Cursor batching | rails/activerecord relation/batches.rb and test/cases/batches_test.rb | [Keyset planning and bind counts](../../record/internal/batch/batch_test.go), [PostgreSQL numeric key](../../recordgen/source_test.go), [Stockroom rollback](../../examples/store/batches_test.go), [SQLite composite keys and preloads](../../examples/sqlite/batches_test.go), [mixed storage classes](../../recordgen/testdata/sqlite_test.go) |
-| Generated bulk inserts and upserts | rails/activerecord insert_all.rb, connection_adapters/{postgresql,sqlite3}_adapter.rb and test/cases/insert_all_test.rb | [Validation and defaults](../../record/bulk_test.go), [timestamp overrides on both engines](../../recordgen/testdata/index_test.go), [cross-model diagnostics](../../recordgen/association_test.go), [Custom projections and counts](AREL.md#choosing-bulk-results), [PostgreSQL conflicts and atomicity](../../examples/store/bulk_test.go), [SQLite aisle imports and stale edits](../../examples/sqlite/bulk_test.go) |
-| Grouped writes | rails/activerecord/test/cases/relation/{update,delete}_all_test.rb | [Live Rails comparison](../../record/membership_rails_test.go), [Stockroom joined update](../../examples/store/finder_test.go), [SQLite composite delete](../../examples/sqlite/finder_test.go), [ambiguous key groups](../../record/sqlite/key_test.go), [scope rules](AREL.md#grouped-writes) |
-| Relation batch writes | rails/activerecord relation/batches.rb and test/cases/batches_test.rb | [Range probes and exact keys](../../record/internal/batch/batch_test.go), [PostgreSQL concurrent inserts and SKIP LOCKED](../../examples/store/batches_test.go), [SQLite composite deletes and deferred preloads](../../examples/sqlite/batches_test.go), [tuple SQL](../../arel/persistence_test.go) |
+| Find or create | rails/activerecord relation.rb and test/cases/relations_test.rb | [Statement sequence and validation](../../record/pg/lookup_test.go), [PostgreSQL lock contention, unrelated conflicts and rollback](../../examples/store/lookup_test.go), [SQLite concurrent connections and composite associations](../../examples/sqlite/lookup_test.go), [lookup rules](AREL.md#find-or-create) |
+| Positional and sole finders | rails/activerecord relation/finder_methods.rb, relation/query_methods.rb and test/cases/finder_test.rb | [Bounded suffix selection and reversed SQL](../../record/internal/core/finder_test.go), [PostgreSQL locked page tails, DISTINCT ON and inverse identity](../../examples/store/finder_test.go), [SQLite composite keys and NULL placement](../../examples/sqlite/finder_test.go), Campfire account checks (`PG/chat/administration.go`), [finder rules](AREL.md#finding-records) |
+| Cursor batching | rails/activerecord relation/batches.rb and test/cases/batches_test.rb | [Keyset planning and bind counts](../../record/internal/core/batch_test.go), [PostgreSQL numeric key](../../recordgen/source_test.go), [Stockroom rollback](../../examples/store/batches_test.go), [SQLite composite keys and preloads](../../examples/sqlite/batches_test.go), [mixed storage classes](../../recordgen/testdata/sqlite_test.go) |
+| Generated bulk inserts and upserts | rails/activerecord insert_all.rb, connection_adapters/{postgresql,sqlite3}_adapter.rb and test/cases/insert_all_test.rb | [Validation and defaults](../../record/pg/bulk_test.go), [timestamp overrides on both engines](../../recordgen/testdata/index_test.go), [cross-model diagnostics](../../recordgen/association_test.go), [Custom projections and counts](AREL.md#choosing-bulk-results), [PostgreSQL conflicts and atomicity](../../examples/store/bulk_test.go), [SQLite aisle imports and stale edits](../../examples/sqlite/bulk_test.go) |
+| Grouped writes | rails/activerecord/test/cases/relation/{update,delete}_all_test.rb | [Live Rails comparison](../../record/pg/membership_rails_test.go), [Stockroom joined update](../../examples/store/finder_test.go), [SQLite composite delete](../../examples/sqlite/finder_test.go), [ambiguous key groups](../../record/sqlite/key_test.go), [scope rules](AREL.md#grouped-writes) |
+| Relation batch writes | rails/activerecord relation/batches.rb and test/cases/batches_test.rb | [Range probes and exact keys](../../record/internal/core/batch_test.go), [PostgreSQL concurrent inserts and SKIP LOCKED](../../examples/store/batches_test.go), [SQLite composite deletes and deferred preloads](../../examples/sqlite/batches_test.go), [tuple SQL](../../arel/persistence_test.go) |
 | Campfire room counts | once-campfire room/messages_count.rb, initializer and room_messages_count.rake | [SQLite repair, concurrency and schema restore](../../examples/campfire/internal/boot/counts_test.go), [message counts and bot snapshots](../../examples/campfire/chat/history_test.go). The prototype’s single-room command (`PG/message_counts_test.go`) has no Once counterpart. |
-| Association counter reconstruction | rails/activerecord counter_cache.rb reset_counters and test/cases/counter_cache_test.rb | [Live scoped and empty resets](../../record/counters_rails_test.go), [generated composite, through and self associations on both engines](../../recordgen/testdata/index_test.go), [coordination and comparison rules](AREL.md#reconstructing-counters) |
+| Association counter reconstruction | rails/activerecord counter_cache.rb reset_counters and test/cases/counter_cache_test.rb | [Live scoped and empty resets](../../record/pg/counters_rails_test.go), [generated composite, through and self associations on both engines](../../recordgen/testdata/index_test.go), [coordination and comparison rules](AREL.md#reconstructing-counters) |
 | SQLite temporal touch keys | UTC timestamp bindings and local calendar dates | [Generated composite-key regression](../../recordgen/testdata/sqlite_test.go) reproduced a stale commit before normalization. It checks merged touches, one keyed update, retained nanoseconds and cancellation by a savepoint destroy. |
-| Deferred touches | rails/activerecord touch_later.rb, locking/optimistic.rb and test/cases/touch_later_test.rb | Live Rails comparison (formerly `record/touch_later_test.go`), savepoint ordering (formerly `record/internal/txhooks/pending_test.go`), [PostgreSQL and SQLite application cases](ACTIVE_RECORD.md#deferred-touches). Parent traversal stays explicit. |
-| Timestamp touches | rails/activerecord timestamp.rb, persistence.rb, locking/optimistic.rb, test/cases/timestamp_test.rb and relation/update_all_test.rb | [Live Rails stale and preserved versions](../../record/touch_test.go), [composite keys, custom times, calendar dates and bulk defaults](../../recordgen/testdata/index_test.go), [484 scalar and array comparisons against PostgreSQL](../../internal/keycmp/hash_test.go), [generated composite NaN keys across savepoints, paginated lookups and preloads](../../recordgen/testdata/association_test.go), [examples and API](AREL.md#touching-timestamps). |
-| Atomic counters | rails/activerecord counter_cache.rb, relation.rb, locking/optimistic.rb and locking_test.rb | [Live Rails comparison](../../record/counters_rails_test.go), [multiple counters and composite keys](../../recordgen/testdata/index_test.go), [concurrent Stockroom reservations](../../examples/store/counters_test.go), [SQLite display and rollback](../../examples/sqlite/counters_test.go), [write rules](AREL.md#atomic-counters) |
-| Pending and saved changes | rails/activemodel dirty.rb, activerecord attribute_methods/dirty.rb and dirty_test.rb | [Live Active Model comparison](../../record/dirty_rails_test.go), [draft defaults and computed fields](../../recordgen/testdata/index_test.go), [PostgreSQL arrays](../../recordgen/testdata/native_upsert_test.go), Campfire file isolation (`PG/chat/reads_test.go`), [SQLite nullable parent edits](../../examples/sqlite/associations_test.go), [PostgreSQL trigger-adjusted restocks](../../examples/store/store_test.go), [SQLite stock events](../../examples/sqlite/stock_test.go), [SQLite text and dynamic defaults, STRICT storage classes and explicit blank or NULL overrides](../../recordgen/testdata/sqlite_test.go), [semantics](ACTIVE_RECORD.md#pending-and-saved-changes) |
-| Multiple transactions | rails/activerecord/lib/active_record.rb and test/cases/transactions_test.rb | [Mixed PostgreSQL and SQLite, concurrent commits and savepoint rollback](../../record/commit_group_test.go), [two independent Stockroom files](../../examples/sqlite/stock_test.go), [delivery limits](ACTIVE_RECORD.md#waiting-for-several-commits) |
-| Transaction lifecycle | rails/activerecord transaction.rb, connection_adapters/abstract/transaction.rb and transactions_test.rb | [PostgreSQL](../../record/transaction_test.go), [lost commit and rollback replies](../formal.md#interrupted-postgresql-commits), [SQLite](../../record/sqlite/transaction_test.go), [Stockroom restocks](../../examples/store/batches_test.go), [local stock displays](../../examples/sqlite/stock_test.go), [job acknowledgement, rollback, callback panics and supervisor accounting](../../job/selection_test.go), [semantics and limits](ACTIVE_RECORD.md#transaction-callbacks) |
-| Conditional upserts | rails/activerecord insert_all.rb, PostgreSQL and SQLite adapter build_insert_sql, test/cases/insert_all_test.rb | [Option validation](../../record/bulk_test.go), [PostgreSQL partial-index updates](../../examples/store/bulk_test.go), [SQLite version checks](../../examples/sqlite/bulk_test.go), Campfire file reuse (`PG/media_test.go`), [timestamp rules](AREL.md#conditional-conflict-updates) |
-| Scoped bulk creation | rails/activerecord relation.rb scope_for_create, relation/where_clause.rb, insert_all.rb and test/cases/insert_all_test.rb | [Predicate extraction](../../arel/creation_test.go), [merge validation](../../record/bulk_test.go), [Stockroom association precedence](../../examples/store/bulk_test.go), [SQLite composite keys](../../examples/sqlite/bulk_test.go), [generated name checks](../../recordgen/reserved_test.go), [scope limits](AREL.md#creation-attributes-from-a-scope) |
-| Named bulk conflict targets | rails/activerecord insert_all.rb and test/cases/insert_all_test.rb | [Shared generated-model tests](../../recordgen/testdata/index_test.go), [SQLite catalog parser](../../schema/sqlite/index_test.go), [executed conflict targets](../../schema/sqlite/inspect_test.go), [option validation](../../record/bulk_test.go), [subscriber upserts](../../examples/store/bulk_test.go), [aisle import](../../examples/sqlite/aisles.go) |
-| Direct association writes | rails/activerecord associations/association_scope.rb, relation.rb and test/cases/associations/has_many_associations_test.rb | [Both engines and live Rails](../../record/association_writes_test.go), [PostgreSQL ownership transfer through columns and expressions](../../examples/store/lookup_test.go), [grouped bind reuse](../../arel/slots_test.go), [SQLite composite keys](../../examples/sqlite/bulk_test.go) and [limits of ID subqueries](AREL.md#scoped-execution) |
-| Generated persistence | rails/activerecord/lib/active_record/persistence.rb and associations/preloader/association.rb | [SQLite parent keys](../../recordgen/testdata/sqlite_test.go), [PostgreSQL projections](../../recordgen/testdata/association_test.go), [reordered ID and lock version through Save](../../examples/store/finder_test.go), [dynamic blobs](../../record/changes_test.go), [dialect checks](../../arel/sqlite_test.go), [version ownership](../../examples/sqlite/README.md) |
+| Deferred touches | rails/activerecord touch_later.rb, locking/optimistic.rb and test/cases/touch_later_test.rb | Live Rails comparison (formerly `record/touch_later_test.go`), savepoint ordering (formerly `record/internal/core/pending_test.go`), [PostgreSQL and SQLite application cases](ACTIVE_RECORD.md#deferred-touches). Parent traversal stays explicit. |
+| Timestamp touches | rails/activerecord timestamp.rb, persistence.rb, locking/optimistic.rb, test/cases/timestamp_test.rb and relation/update_all_test.rb | [Live Rails stale and preserved versions](../../record/pg/touch_test.go), [composite keys, custom times, calendar dates and bulk defaults](../../recordgen/testdata/index_test.go), [484 scalar and array comparisons against PostgreSQL](../../arel/hash_test.go), [generated composite NaN keys across savepoints, paginated lookups and preloads](../../recordgen/testdata/association_test.go), [examples and API](AREL.md#touching-timestamps). |
+| Atomic counters | rails/activerecord counter_cache.rb, relation.rb, locking/optimistic.rb and locking_test.rb | [Live Rails comparison](../../record/pg/counters_rails_test.go), [multiple counters and composite keys](../../recordgen/testdata/index_test.go), [concurrent Stockroom reservations](../../examples/store/counters_test.go), [SQLite display and rollback](../../examples/sqlite/counters_test.go), [write rules](AREL.md#atomic-counters) |
+| Pending and saved changes | rails/activemodel dirty.rb, activerecord attribute_methods/dirty.rb and dirty_test.rb | [Live Active Model comparison](../../record/pg/dirty_rails_test.go), [draft defaults and computed fields](../../recordgen/testdata/index_test.go), [PostgreSQL arrays](../../recordgen/testdata/native_upsert_test.go), Campfire file isolation (`PG/chat/reads_test.go`), [SQLite nullable parent edits](../../examples/sqlite/associations_test.go), [PostgreSQL trigger-adjusted restocks](../../examples/store/store_test.go), [SQLite stock events](../../examples/sqlite/stock_test.go), [SQLite text and dynamic defaults, STRICT storage classes and explicit blank or NULL overrides](../../recordgen/testdata/sqlite_test.go), [semantics](ACTIVE_RECORD.md#pending-and-saved-changes) |
+| Multiple transactions | rails/activerecord/lib/active_record.rb and test/cases/transactions_test.rb | [Mixed PostgreSQL and SQLite, concurrent commits and savepoint rollback](../../record/pg/commit_group_test.go), [two independent Stockroom files](../../examples/sqlite/stock_test.go), [delivery limits](ACTIVE_RECORD.md#waiting-for-several-commits) |
+| Transaction lifecycle | rails/activerecord transaction.rb, connection_adapters/abstract/transaction.rb and transactions_test.rb | [PostgreSQL](../../record/pg/transaction_test.go), [lost commit and rollback replies](../formal.md#interrupted-postgresql-commits), [SQLite](../../record/sqlite/transaction_test.go), [Stockroom restocks](../../examples/store/batches_test.go), [local stock displays](../../examples/sqlite/stock_test.go), [job acknowledgement, rollback, callback panics and supervisor accounting](../../job/selection_test.go), [semantics and limits](ACTIVE_RECORD.md#transaction-callbacks) |
+| Conditional upserts | rails/activerecord insert_all.rb, PostgreSQL and SQLite adapter build_insert_sql, test/cases/insert_all_test.rb | [Option validation](../../record/pg/bulk_test.go), [PostgreSQL partial-index updates](../../examples/store/bulk_test.go), [SQLite version checks](../../examples/sqlite/bulk_test.go), Campfire file reuse (`PG/media_test.go`), [timestamp rules](AREL.md#conditional-conflict-updates) |
+| Scoped bulk creation | rails/activerecord relation.rb scope_for_create, relation/where_clause.rb, insert_all.rb and test/cases/insert_all_test.rb | [Predicate extraction](../../arel/creation_test.go), [merge validation](../../record/pg/bulk_test.go), [Stockroom association precedence](../../examples/store/bulk_test.go), [SQLite composite keys](../../examples/sqlite/bulk_test.go), [generated name checks](../../recordgen/reserved_test.go), [scope limits](AREL.md#creation-attributes-from-a-scope) |
+| Named bulk conflict targets | rails/activerecord insert_all.rb and test/cases/insert_all_test.rb | [Shared generated-model tests](../../recordgen/testdata/index_test.go), [SQLite catalog parser](../../schema/sqlite/index_test.go), [executed conflict targets](../../schema/sqlite/inspect_test.go), [option validation](../../record/pg/bulk_test.go), [subscriber upserts](../../examples/store/bulk_test.go), [aisle import](../../examples/sqlite/aisles.go) |
+| Direct association writes | rails/activerecord associations/association_scope.rb, relation.rb and test/cases/associations/has_many_associations_test.rb | [Both engines and live Rails](../../record/pg/association_writes_test.go), [PostgreSQL ownership transfer through columns and expressions](../../examples/store/lookup_test.go), [grouped bind reuse](../../arel/slots_test.go), [SQLite composite keys](../../examples/sqlite/bulk_test.go) and [limits of ID subqueries](AREL.md#scoped-execution) |
+| Generated persistence | rails/activerecord/lib/active_record/persistence.rb and associations/preloader/association.rb | [SQLite parent keys](../../recordgen/testdata/sqlite_test.go), [PostgreSQL projections](../../recordgen/testdata/association_test.go), [reordered ID and lock version through Save](../../examples/store/finder_test.go), [dynamic blobs](../../record/pg/changes_test.go), [dialect checks](../../arel/sqlite_test.go), [version ownership](../../examples/sqlite/README.md) |
 | Migration tasks | rails/activerecord and rails/railties | [Task coverage and gaps](../../MIGRATIONS.md) |
 | Request and application flows | rails/guides and once-campfire | [Stockroom](../../examples/store/README.md) and Campfire port ledger (`PG/PORT.md`) |
 
@@ -5544,14 +5544,14 @@ the wire format or protect arbitrary inbound HTML.
 
 ### Scoped creation
 
-[Active Record on PostgreSQL](../../record/creation_test.go) starts at stock 10.
+[Active Record on PostgreSQL](../../record/pg/creation_test.go) starts at stock 10.
 An equality supplies 1, `create_with` replaces it with 2 and an explicit
 draft or single insert takes 3. Clearing defaults restores 1. Bulk insert
 takes 2 even with 3 in the row. An explicit lookup for 1 creates 1.
 
 [Stockroom](../../examples/store/lookup_test.go) and [SQLite Inventory](../../examples/sqlite/lookup_test.go)
 exercise conflicting owner defaults on exact lookups. Match keys win.
-[Direct child writes](../../record/core/children.go) capture the owner before query
+[Direct child writes](../../record/internal/core/children.go) capture the owner before query
 composition. For bulk creation, [subscriber](../../examples/store/bulk_test.go)
 and [placement](../../examples/sqlite/bulk_test.go) inserts follow Rails even
 when a later equality or creation default replaces the original owner.

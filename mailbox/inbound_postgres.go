@@ -15,7 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/mbriggs/grail/job"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 	"github.com/mbriggs/grail/report"
 )
 
@@ -34,21 +34,21 @@ func (relay Relay) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // Receive claims the exact source, including any Message-ID, until purge.
-func Receive(ctx context.Context, db record.DB, raw []byte) (bool, error) {
+func Receive(ctx context.Context, db pg.DB, raw []byte) (bool, error) {
 	digest := sha256.Sum256(raw)
 	return enqueue(ctx, db, `INSERT INTO grail_mailbox.inbound_emails(digest,source) VALUES($1,$2)
  ON CONFLICT (digest) DO NOTHING RETURNING id`, digest[:], raw)
 }
 
 // Retry requeues a failed receipt. A missing, purged or non-failed receipt
-// returns false. A parked job instead needs job.Admin.Retry by failure ID.
-func Retry(ctx context.Context, db record.DB, id int64) (bool, error) {
+// returns false. A parked job instead needs job.Queue[any].Retry by failure ID.
+func Retry(ctx context.Context, db pg.DB, id int64) (bool, error) {
 	return enqueue(ctx, db, `UPDATE grail_mailbox.inbound_emails SET status='pending',processed_at=NULL
  WHERE id=$1 AND status='failed' RETURNING id`, id)
 }
 
-func enqueue(ctx context.Context, db record.DB, claim string, args ...any) (bool, error) {
-	return record.Transaction(ctx, db, func(tx pgx.Tx) (bool, error) {
+func enqueue(ctx context.Context, db pg.DB, claim string, args ...any) (bool, error) {
+	return pg.Transaction(ctx, db, func(tx pgx.Tx) (bool, error) {
 		var id int64
 		err := tx.QueryRow(ctx, claim, args...).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -57,7 +57,7 @@ func enqueue(ctx context.Context, db record.DB, claim string, args ...any) (bool
 		if err != nil {
 			return false, err
 		}
-		if err := route.Enqueue(ctx, tx, id); err != nil {
+		if err := route.Enqueue(ctx, pg.WrapTx(tx), id); err != nil {
 			return false, err
 		}
 		return true, nil
@@ -96,10 +96,10 @@ func terminal(status string) func(context.Context, pgx.Tx, *int64, job.Stop) err
 			return nil
 		}
 		fields := report.Fields{"receipt_id": strconv.FormatInt(*id, 10)}
-		err := record.AfterCommit(tx, func() {
+		err := pg.AfterCommit(tx, func() {
 			reportFailure(ctx, string(route), stop.Cause, fields)
 		})
-		if errors.Is(err, record.ErrUnmanagedTransaction) {
+		if errors.Is(err, pg.ErrUnmanagedTransaction) {
 			// A raw pgx transaction may still roll back. Report only the attempt.
 			reportFailure(ctx, "grail.mailbox.attempt", stop.Cause, fields)
 			return nil
@@ -108,7 +108,7 @@ func terminal(status string) func(context.Context, pgx.Tx, *int64, job.Stop) err
 	}
 }
 
-func (r Router) ProcessOne(ctx context.Context, db record.DB, handle func(context.Context, pgx.Tx, *mail.Message) error) (bool, error) {
+func (r Router) ProcessOne(ctx context.Context, db pg.DB, handle func(context.Context, pgx.Tx, *mail.Message) error) (bool, error) {
 	if handle == nil {
 		return false, errors.New("mailbox: missing inbound handler")
 	}
@@ -116,7 +116,7 @@ func (r Router) ProcessOne(ctx context.Context, db record.DB, handle func(contex
 		{Match: bounceOnly, Discard: true, Handle: terminal("bounced")},
 		{Name: "delivery", Match: func(error) bool { return true }, Attempts: r.Attempts, Wait: r.Wait, Handle: terminal("failed")},
 	}}
-	return runner.WorkOneTx(ctx, db, func(ctx context.Context, tx pgx.Tx, _ int64, id int64) error {
+	poll, pollErr := runner.HandleTx(func(ctx context.Context, tx pgx.Tx, _ int64, id int64) error {
 		var raw []byte
 		if err := tx.QueryRow(ctx, `UPDATE grail_mailbox.inbound_emails SET status='processing' WHERE id=$1 AND status='pending' RETURNING source`, id).Scan(&raw); err != nil {
 			return err
@@ -125,12 +125,16 @@ func (r Router) ProcessOne(ctx context.Context, db record.DB, handle func(contex
 			return err
 		}
 		return finish(ctx, tx, id, "processing", "delivered")
-	})
+	}).Poll(db)
+	if pollErr != nil {
+		return false, pollErr
+	}
+	return poll(ctx)
 }
 
 // Purge deletes terminal receipts strictly before the cutoff. A later
 // delivery of identical bytes can then create a new receipt.
-func Purge(ctx context.Context, db record.Execer, before time.Time) (int64, error) {
+func Purge(ctx context.Context, db pg.Execer, before time.Time) (int64, error) {
 	tag, err := db.Exec(ctx, `DELETE FROM grail_mailbox.inbound_emails WHERE processed_at < $1`, before)
 	return tag.RowsAffected(), err
 }
@@ -138,7 +142,7 @@ func Purge(ctx context.Context, db record.Execer, before time.Time) (int64, erro
 // PurgeBatch deletes at most limit terminal receipts strictly before the
 // cutoff, oldest first. Locked rows are skipped. A short page can leave
 // work for a later sweep.
-func PurgeBatch(ctx context.Context, db record.Execer, before time.Time, limit int) (int64, error) {
+func PurgeBatch(ctx context.Context, db pg.Execer, before time.Time, limit int) (int64, error) {
 	if limit < 1 {
 		return 0, errors.New("mailbox: purge limit must be positive")
 	}
@@ -164,7 +168,7 @@ type Sweep struct {
 // Next deletes up to limit receipts and advances past the last deletion.
 // Stop on a short page. Discard the sweep if an enclosing transaction
 // rolls back. Use PurgeBatch for an independent page.
-func (s *Sweep) Next(ctx context.Context, db record.DB, limit int) (int64, error) {
+func (s *Sweep) Next(ctx context.Context, db pg.DB, limit int) (int64, error) {
 	if limit < 1 {
 		return 0, errors.New("mailbox: purge limit must be positive")
 	}
@@ -196,6 +200,6 @@ func BounceWith[T any](queue job.Queue[T], value T) error {
 		return errors.New("mailbox: invalid notification queue")
 	}
 	return &bounceReply[pgx.Tx]{enqueue: func(ctx context.Context, tx pgx.Tx) error {
-		return queue.Enqueue(ctx, tx, value)
+		return queue.Enqueue(ctx, pg.WrapTx(tx), value)
 	}}
 }

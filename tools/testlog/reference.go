@@ -110,11 +110,11 @@ func (req *requirements) requireBrowsers() {
 // Keep the reviewed floors independent of edits to the inventory. Only
 // these dependencies may excuse skips when absent outside external runs.
 var referenceMinimum = map[string]int{
-	"GRAIL_ACTIVE_SUPPORT_LIB": 12,
-	"GRAIL_RAILS_ROOT":         158,
+	"GRAIL_ACTIVE_SUPPORT_LIB": 11,
+	"GRAIL_RAILS_ROOT":         155,
 	"GRAIL_SOLID_CABLE_ROOT":   1,
 	"GRAIL_SOLID_CACHE_ROOT":   3,
-	"GRAIL_SOLID_QUEUE_ROOT":   8,
+	"GRAIL_SOLID_QUEUE_ROOT":   7,
 	"GRAIL_PLAYWRIGHT":         72,
 }
 

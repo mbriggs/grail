@@ -22,5 +22,5 @@ func (c *BaseController) requireAdmin(context.Context) (web.Response, error) {
 }
 
 func (c *BaseController) moderated(path string, err error) (web.Response, error) {
-	return controllers.PermissionResult(web.RedirectTo(path, 302), err)
+	return controllers.PermissionResult(c.Redirect(path, 302), err)
 }

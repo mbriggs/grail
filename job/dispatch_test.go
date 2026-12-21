@@ -12,12 +12,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/mbriggs/grail/internal/testdb"
-	"github.com/mbriggs/grail/record"
+	jobadmin "github.com/mbriggs/grail/job/admin"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 func TestDispatchBounds(t *testing.T) {
 	t.Parallel()
-	q := Admin("bad")
+	q := Queue[any]("bad")
 	for _, size := range []int{0, -1} {
 		if _, err := q.DispatchNext(t.Context(), nil, size); err == nil {
 			t.Fatal(size)
@@ -26,7 +27,7 @@ func TestDispatchBounds(t *testing.T) {
 			t.Fatal(size)
 		}
 	}
-	if _, err := (Runner[int]{Queue: "bad", DispatchBatchSize: -1}).PerformOne(t.Context(), nil, nil); err == nil {
+	if _, err := pollOne(t.Context(), nil, (Runner[int]{Queue: "bad", DispatchBatchSize: -1}).Handle(nil)); err == nil {
 		t.Fatal("invalid batch size")
 	}
 }
@@ -37,9 +38,9 @@ func TestDispatchOneHotKey(t *testing.T) {
 	ctx := t.Context()
 	const q Queue[int] = "exports"
 	opt := Options{At: time.Now().Add(time.Hour), Concurrency: Concurrency{Key: "shared"}}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAllWith(ctx, tx, make([]int, 101), opt) }))
-	a := q.Admin()
-	n, err := a.DispatchNext(ctx, db, 5)
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAllWith(ctx, pg.WrapTx(tx), make([]int, 101), opt) }))
+	a := q
+	n, err := a.DispatchNext(ctx, pg.Wrap(db), 5)
 	check(t, err)
 	if n != 0 {
 		t.Fatal("early", n)
@@ -47,9 +48,9 @@ func TestDispatchOneHotKey(t *testing.T) {
 	_, err = db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now()")
 	check(t, err)
 	for i := range 3 {
-		n, err = a.DispatchNext(ctx, db, 5)
+		n, err = a.DispatchNext(ctx, pg.Wrap(db), 5)
 		check(t, err)
-		stats, statsErr := a.Stats(ctx, db)
+		stats, statsErr := a.Stats(ctx, pg.Wrap(db))
 		check(t, statsErr)
 		admitted := int64(5 * (i + 1))
 		if n != 5 || stats.Ready != 1 || stats.Blocked != admitted-1 || stats.Scheduled != 101-admitted {
@@ -57,9 +58,9 @@ func TestDispatchOneHotKey(t *testing.T) {
 		}
 	}
 	// Releasing one holder must not dispatch the rest of the scheduled page.
-	nclear, err := a.ClearReadyInBatches(ctx, db, 1)
+	nclear, err := a.ClearReadyInBatches(ctx, pg.Wrap(db), 1)
 	check(t, err)
-	stats, err := a.Stats(ctx, db)
+	stats, err := a.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if nclear != 1 || stats.Ready != 1 || stats.Blocked != 13 || stats.Scheduled != 86 {
 		t.Fatal(nclear, stats)
@@ -84,14 +85,14 @@ func TestDispatchOrderAndSkipLocked(t *testing.T) {
 		}
 		batch = append(batch, Entry[int]{Value: i, Options: Options{At: at, Priority: p, Concurrency: Concurrency{Key: fmt.Sprint(i)}}})
 	}
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueBatch(ctx, tx, batch) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueBatch(ctx, pg.WrapTx(tx), batch) }))
 	_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=available_at-interval '2 hours'")
 	check(t, err)
 	tx, err := db.Begin(ctx)
 	check(t, err)
 	defer testdb.Rollback(t, tx)
 	observed, events := captureEvents(t)
-	n, err := q.Admin().DispatchNext(observed, tx, 2)
+	n, err := q.DispatchNext(observed, pg.Wrap(tx), 2)
 	check(t, err)
 	if n != 2 {
 		t.Fatal(n)
@@ -104,15 +105,15 @@ func TestDispatchOrderAndSkipLocked(t *testing.T) {
 	if got := ready(tx); !slices.Equal(got, []int{0, 2}) {
 		t.Fatal(got)
 	}
-	n, err = q.Admin().DispatchNext(observed, db, 2)
+	n, err = q.DispatchNext(observed, pg.Wrap(db), 2)
 	check(t, err)
 	if got := ready(db); n != 2 || !slices.Equal(got, []int{1, 3}) {
 		t.Fatal(n, got)
 	}
 	check(t, tx.Rollback(ctx))
-	n, err = q.Admin().DispatchNext(observed, db, 10)
+	n, err = q.DispatchNext(observed, pg.Wrap(db), 10)
 	check(t, err)
-	_, err = q.Admin().DispatchNext(observed, db, 10)
+	_, err = q.DispatchNext(observed, pg.Wrap(db), 10)
 	check(t, err)
 	checkKinds(t, *events, DispatchScheduled, DispatchScheduled, DispatchScheduled)
 	for i, e := range *events {
@@ -134,11 +135,11 @@ func TestDrainPastConflictPage(t *testing.T) {
 			const q Queue[int] = "deliver"
 			opt := Options{Concurrency: Concurrency{Group: "shared", Key: "busy", DiscardOnConflict: true}}
 			check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-				check(t, Queue[int]("paused").EnqueueWith(ctx, tx, 1, opt))
+				check(t, Queue[int]("paused").EnqueueWith(ctx, pg.WrapTx(tx), 1, opt))
 				opt.At = time.Now().Add(time.Hour)
-				check(t, q.EnqueueAllWith(ctx, tx, []int{2, 3, 4, 5}, opt))
+				check(t, q.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{2, 3, 4, 5}, opt))
 				opt.Concurrency.Key = "free"
-				return q.EnqueueWith(ctx, tx, 6, opt)
+				return q.EnqueueWith(ctx, pg.WrapTx(tx), 6, opt)
 			}))
 			_, err := db.Exec(ctx, "UPDATE grail_jobs.pending SET available_at=now() WHERE queue='deliver'")
 			check(t, err)
@@ -147,9 +148,9 @@ func TestDrainPastConflictPage(t *testing.T) {
 			handle := func(_ context.Context, _ int64, n int) error { seen = append(seen, n); return nil }
 			poll := func(ctx context.Context) (bool, error) {
 				if mode == "external" {
-					return r.PerformOne(ctx, db, handle)
+					return pollOne(ctx, db, r.Handle(handle))
 				}
-				return r.WorkOneTx(ctx, db, func(ctx context.Context, _ pgx.Tx, id int64, n int) error { return handle(ctx, id, n) })
+				return pollOne(ctx, db, r.HandleTx(func(ctx context.Context, _ pgx.Tx, id int64, n int) error { return handle(ctx, id, n) }))
 			}
 			observed, events := captureEvents(t)
 			check(t, (Worker{Queues: []Poll{poll}}).Drain(observed))
@@ -160,9 +161,9 @@ func TestDrainPastConflictPage(t *testing.T) {
 			if !slices.Equal(seen, []int{6}) {
 				t.Fatal(seen)
 			}
-			stats, err := q.Admin().Stats(ctx, db)
+			stats, err := q.Stats(ctx, pg.Wrap(db))
 			check(t, err)
-			if stats != (Stats{}) {
+			if stats != (jobadmin.Stats{}) {
 				t.Fatal(stats)
 			}
 		})
@@ -175,19 +176,19 @@ func TestBatchedClearPreservesPromotions(t *testing.T) {
 	ctx := t.Context()
 	const q Queue[int] = "ready"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		check(t, q.EnqueueAllWith(ctx, tx, []int{1, 2, 3}, Options{Concurrency: Concurrency{Key: "one"}}))
-		check(t, q.EnqueueAll(ctx, tx, []int{4, 5, 6}))
-		check(t, q.EnqueueAt(ctx, tx, 7, time.Now().Add(time.Hour)))
-		return Queue[int]("other").Enqueue(ctx, tx, 8)
+		check(t, q.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{1, 2, 3}, Options{Concurrency: Concurrency{Key: "one"}}))
+		check(t, q.EnqueueAll(ctx, pg.WrapTx(tx), []int{4, 5, 6}))
+		check(t, q.EnqueueWith(ctx, pg.WrapTx(tx), 7, Options{At: time.Now().Add(time.Hour)}))
+		return Queue[int]("other").Enqueue(ctx, pg.WrapTx(tx), 8)
 	}))
-	n, err := q.Admin().ClearReadyInBatches(ctx, db, 1)
+	n, err := q.ClearReadyInBatches(ctx, pg.Wrap(db), 1)
 	check(t, err)
 	var remaining []int
 	check(t, db.QueryRow(ctx, "SELECT array_agg(payload::int ORDER BY id) FROM grail_jobs.pending").Scan(&remaining))
 	if n != 4 || !slices.Equal(remaining, []int{2, 3, 7, 8}) {
 		t.Fatal(n, remaining)
 	}
-	stats, err := q.Admin().Stats(ctx, db)
+	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if stats.Ready != 1 || stats.Blocked != 1 || stats.Scheduled != 1 {
 		t.Fatal(stats)
@@ -199,13 +200,13 @@ func TestBatchedClearPartialFailure(t *testing.T) {
 	db := testdb.Postgres(t, Migrations())
 	ctx, events := captureEvents(t)
 	const q Queue[int] = "clear"
-	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, tx, []int{1, 2, 3, 4}) }))
+	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error { return q.EnqueueAll(ctx, pg.WrapTx(tx), []int{1, 2, 3, 4}) }))
 	_, err := db.Exec(ctx, `CREATE FUNCTION refuse_third() RETURNS trigger LANGUAGE plpgsql AS $$
  BEGIN RAISE EXCEPTION 'third'; END $$;
  CREATE TRIGGER refuse_third BEFORE DELETE ON grail_jobs.pending FOR EACH ROW
  WHEN (old.payload::int=3) EXECUTE FUNCTION refuse_third()`)
 	check(t, err)
-	n, err := q.Admin().ClearReadyInBatches(ctx, db, 2)
+	n, err := q.ClearReadyInBatches(ctx, pg.Wrap(db), 2)
 	checkKinds(t, *events, EnqueueAll, ClearReady)
 	if (*events)[1].Affected != 2 || (*events)[1].Err == nil {
 		t.Fatal(*events)
@@ -213,7 +214,7 @@ func TestBatchedClearPartialFailure(t *testing.T) {
 	if n != 2 || err == nil {
 		t.Fatal(n, err)
 	}
-	stats, err := q.Admin().Stats(ctx, db)
+	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if stats.Ready != 2 {
 		t.Fatal(stats)
@@ -227,12 +228,12 @@ func TestDispatchMigration(t *testing.T) {
 	const q Queue[int] = "upgrade"
 	opt := Options{Concurrency: Concurrency{Key: "one"}}
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		check(t, q.EnqueueAllWith(ctx, tx, []int{1, 2}, opt))
+		check(t, q.EnqueueAllWith(ctx, pg.WrapTx(tx), []int{1, 2}, opt))
 		opt.At = time.Now().Add(time.Hour)
-		return q.EnqueueWith(ctx, tx, 3, opt)
+		return q.EnqueueWith(ctx, pg.WrapTx(tx), 3, opt)
 	}))
 	upgradeCycle(t, db, nil)
-	n, err := q.Admin().ClearReadyInBatches(ctx, db, 1)
+	n, err := q.ClearReadyInBatches(ctx, pg.Wrap(db), 1)
 	check(t, err)
 	if n != 1 {
 		t.Fatal(n)
@@ -248,17 +249,19 @@ func TestDispatchMigration(t *testing.T) {
 	if _, err = take(ctx, db, string(q), 1); !errors.Is(err, pgx.ErrNoRows) {
 		t.Fatal(err)
 	}
-	stats, err := q.Admin().Stats(ctx, db)
+	stats, err := q.Stats(ctx, pg.Wrap(db))
 	check(t, err)
 	if stats.Claimed != 1 || stats.Blocked != 1 {
 		t.Fatal(stats)
 	}
 }
 
-type failedDispatchRow struct{ failure error }
+type failedDispatchDB struct {
+	pg.DB
+	failure error
+}
 
-func (r failedDispatchRow) QueryRow(context.Context, string, ...any) pgx.Row { return r }
-func (r failedDispatchRow) Scan(...any) error                                { return r.failure }
+func (db failedDispatchDB) Begin(context.Context) (pgx.Tx, error) { return nil, db.failure }
 
 func TestDispatchShutdown(t *testing.T) {
 	t.Parallel()
@@ -267,13 +270,13 @@ func TestDispatchShutdown(t *testing.T) {
 	for _, failure := range []error{
 		idle,
 		errors.Join(context.Canceled, cleanup),
-		&record.RollbackError{OpErr: context.Canceled, RollbackErr: cleanup},
-		&record.RollbackError{OpErr: cleanup, RollbackErr: context.Canceled},
+		&pg.RollbackError{OpErr: context.Canceled, RollbackErr: cleanup},
+		&pg.RollbackError{OpErr: cleanup, RollbackErr: context.Canceled},
 	} {
 		observed, events := captureEvents(t)
 		ctx, cancel := context.WithCancel(observed)
 		cancel()
-		n, err := (Dispatcher{}).DispatchNext(ctx, failedDispatchRow{failure})
+		n, err := (Dispatcher{}).DispatchNext(ctx, pg.Wrap(failedDispatchDB{failure: failure}))
 		if n != 0 || !errors.Is(err, failure) {
 			t.Fatalf("dispatch returned %d, %v for %v", n, err, failure)
 		}
@@ -294,7 +297,7 @@ func TestDispatchObservationBoundary(t *testing.T) {
 	ctx := t.Context()
 	const q Queue[int] = "dispatch-commit"
 	check(t, pgx.BeginFunc(ctx, db, func(tx pgx.Tx) error {
-		return q.EnqueueWith(ctx, tx, 1, Options{At: time.Now().Add(time.Hour), Concurrency: Concurrency{Key: "a"}})
+		return q.EnqueueWith(ctx, pg.WrapTx(tx), 1, Options{At: time.Now().Add(time.Hour), Concurrency: Concurrency{Key: "a"}})
 	}))
 	_, err := db.Exec(ctx, `UPDATE grail_jobs.pending SET available_at=now();
  CREATE FUNCTION reject_dispatch() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -304,8 +307,10 @@ func TestDispatchObservationBoundary(t *testing.T) {
  EXECUTE FUNCTION reject_dispatch()`)
 	check(t, err)
 	for name, run := range map[string]func(context.Context) (int, error){
-		"global": func(ctx context.Context) (int, error) { return (Dispatcher{BatchSize: 2}).DispatchNext(ctx, db) },
-		"queue":  func(ctx context.Context) (int, error) { return q.Admin().DispatchNext(ctx, db, 2) },
+		"global": func(ctx context.Context) (int, error) {
+			return (Dispatcher{BatchSize: 2}).DispatchNext(ctx, pg.Wrap(db))
+		},
+		"queue": func(ctx context.Context) (int, error) { return q.DispatchNext(ctx, pg.Wrap(db), 2) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			observed, events := captureEvents(t)

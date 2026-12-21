@@ -19,7 +19,7 @@ import (
 	"github.com/mbriggs/grail/job"
 	"github.com/mbriggs/grail/mailer"
 	"github.com/mbriggs/grail/mailer/deliveries"
-	"github.com/mbriggs/grail/record"
+	"github.com/mbriggs/grail/record/pg"
 )
 
 const notices job.Queue[int64] = "desk.rejection"
@@ -80,7 +80,11 @@ func deskBounce(t *testing.T) bounceResult {
 		msg.To = []mail.Address{{Address: owner}}
 		return deliveries.Capture(ctx, tx, id, msg)
 	}
-	worked, err := notices.WorkOneTx(ctx, db, send)
+	poll, pollErr := notices.HandleTx(send).Poll(db)
+	if pollErr != nil {
+		t.Fatal(pollErr)
+	}
+	worked, err := poll(ctx)
 	check(err)
 	if !worked {
 		t.Fatal("missing notification")
@@ -151,7 +155,7 @@ func TestBounceRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = r.ProcessOne(ctx, db, closedTicket)
-	if !errors.Is(err, ErrBounce) || !record.Constraint(err, record.CheckViolation, "refuse_reply") {
+	if !errors.Is(err, ErrBounce) || !pg.Constraint(err, pg.CheckViolation, "refuse_reply") {
 		t.Fatal(err)
 	}
 	assert := func(want string, count int) {
@@ -164,7 +168,7 @@ func TestBounceRecovery(t *testing.T) {
 		}
 	}
 	assert("pending", 0)
-	failures, err := route.Admin().Failures(ctx, db, 0, 2)
+	failures, err := route.Failures(ctx, pg.Wrap(db), 0, 2)
 	check(err)
 	if len(failures) != 1 {
 		t.Fatal(failures)
@@ -174,7 +178,7 @@ func TestBounceRecovery(t *testing.T) {
 	}
 	_, err = db.Exec(ctx, "ALTER TABLE grail_jobs.pending DROP CONSTRAINT refuse_reply")
 	check(err)
-	if n, err := route.Admin().Retry(ctx, db, failures[0].ID); err != nil || n != 1 {
+	if n, err := route.Retry(ctx, db, failures[0].ID); err != nil || n != 1 {
 		t.Fatal(n, err)
 	}
 	if worked, err := r.ProcessOne(ctx, db, closedTicket); err != nil || !worked {
