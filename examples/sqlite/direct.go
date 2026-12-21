@@ -133,6 +133,7 @@ func (e photoEditor) reserveUpload(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
+	//grail:ignore unbounded-request-body bounded by web.FormProtection in Editor
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
 		web.Failure(w, r, err)

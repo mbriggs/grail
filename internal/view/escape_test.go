@@ -2,8 +2,14 @@ package view
 
 import (
 	"html/template"
+	"net/url"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/mbriggs/grail/internal/testcases"
+	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 type escapeHelper struct {
@@ -101,4 +107,47 @@ func TestPartialLiteralActionBoundary(t *testing.T) {
 	if err != nil || string(got) != "{safe" {
 		t.Fatalf("got %q, %v", got, err)
 	}
+}
+
+func TestMXSSEscaping(t *testing.T) {
+	tpl, err := Compile("mxss", `<div title="{{ data }}">{{ data }}<a href="{{ data }}">link</a></div>`, reflect.TypeFor[string](), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	testcases.Corpus(t, "../../richtext/testdata/mxss/*.html", 64<<10, func(t *testing.T, raw []byte) {
+		got, renderErr := tpl.Render(string(raw), nil)
+		if renderErr != nil {
+			t.Fatal(renderErr)
+		}
+		parent := &html.Node{Type: html.ElementNode, Data: "section", DataAtom: atom.Section}
+		nodes, parseErr := html.ParseFragment(strings.NewReader(string(got)), parent)
+		if parseErr != nil {
+			t.Fatal(parseErr)
+		}
+		for _, n := range nodes {
+			parent.AppendChild(n)
+		}
+		var tags []string
+		for n := range parent.Descendants() {
+			if n.Type != html.ElementNode {
+				continue
+			}
+			tags = append(tags, n.Data)
+			for _, a := range n.Attr {
+				if strings.HasPrefix(strings.ToLower(a.Key), "on") {
+					t.Fatalf("unsafe attribute %+v in %q", a, got)
+				}
+				if a.Key == "href" {
+					u, parseErr := url.Parse(a.Val)
+					scheme := strings.ToLower(u.Scheme)
+					if parseErr != nil || scheme == "javascript" || scheme == "vbscript" || scheme == "data" {
+						t.Fatalf("unsafe href %+v in %q", a, got)
+					}
+				}
+			}
+		}
+		if strings.Join(tags, ",") != "div,a" {
+			t.Fatalf("escaped output spawned unexpected elements %v in %q", tags, got)
+		}
+	})
 }

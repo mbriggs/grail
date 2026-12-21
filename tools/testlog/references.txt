@@ -203,6 +203,7 @@ record.TestRailsSponsor GRAIL_RAILS_ROOT
 record.TestRailsTouch GRAIL_RAILS_ROOT
 record.TestRailsValueOrder GRAIL_RAILS_ROOT
 report.TestRailsReporter GRAIL_RAILS_ROOT
+richtext.TestBrowserMXSSCorpus GRAIL_PLAYWRIGHT cross
 richtext.TestBrowserTreeRepair GRAIL_PLAYWRIGHT cross
 richtext.TestRailsAttachments GRAIL_RAILS_ROOT
 richtext.TestRailsPlainText GRAIL_RAILS_ROOT

@@ -89,6 +89,7 @@ func (src Source) Analyze(domain bool, emit func(Diagnostic)) error {
 		c.validation()
 		c.filters()
 		c.pathComparisons()
+		c.security()
 	}
 	return nil
 }

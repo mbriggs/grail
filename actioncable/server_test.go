@@ -158,7 +158,7 @@ func TestOriginAndProtocol(t *testing.T) {
 			closeSocket(t, ws)
 		}
 		if err == nil || res == nil || res.StatusCode != 403 {
-			t.Fatal(origins, res, err)
+			t.Fatal("expected forbidden Origin", origins, res, err)
 		}
 	}
 	ws, _, err := websocket.Dial(ctx, server.URL, &websocket.DialOptions{HTTPHeader: http.Header{"Origin": {server.URL}}, Subprotocols: []string{"unknown"}})

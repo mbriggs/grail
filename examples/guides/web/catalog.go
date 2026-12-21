@@ -139,6 +139,7 @@ func readGuide(raw []byte) (document, error) {
 		return doc, err
 	}
 	// #nosec G203 -- Goldmark renders repository Markdown with raw HTML disabled.
+	//grail:ignore raw-html-sink Goldmark renders repository Markdown with raw HTML disabled
 	doc.HTML = template.HTML(buf.String())
 	return doc, nil
 }
