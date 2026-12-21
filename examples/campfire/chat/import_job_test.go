@@ -34,7 +34,7 @@ func importArchive(t *testing.T) *storage.Upload {
 }
 
 func TestQueuedImport(t *testing.T) {
-	db := exportHistory(t, "discord").pool
+	db, _ := importDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	file := importArchive(t)
@@ -160,7 +160,7 @@ func TestStalledImport(t *testing.T) {
 }
 
 func TestImportFailures(t *testing.T) {
-	db := exportHistory(t, "discord").pool
+	db, _ := importDB(t)
 	records := sqlite.Wrap(db)
 	store := events.Store{DB: records}
 	ctx := t.Context()
@@ -213,7 +213,7 @@ func TestImportFailures(t *testing.T) {
 }
 
 func TestWaitingImport(t *testing.T) {
-	db := exportHistory(t, "discord").pool
+	db, _ := importDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	id, err := StartImport(ctx, records, 1, importArchive(t))
@@ -244,7 +244,7 @@ func TestWaitingImport(t *testing.T) {
 }
 
 func TestImportTakeover(t *testing.T) {
-	db := exportHistory(t, "discord").pool
+	db, _ := importDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	id, err := StartImport(ctx, records, 1, importArchive(t))
@@ -299,7 +299,7 @@ func TestImportTakeover(t *testing.T) {
 // The archive and all rooms survived, but the final transaction did not.
 // Redelivery must resume without an administrator waiting for the stall timer.
 func TestImportRedelivery(t *testing.T) {
-	db := exportHistory(t, "discord").pool
+	db, _ := importDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	if _, err := StartImport(ctx, records, 1, importArchive(t)); err != nil {
@@ -359,7 +359,8 @@ func TestImportStorageFailure(t *testing.T) {
 	}
 	for name, pos := range map[string]int{"directory": 2, "attachment": 1} {
 		t.Run(name, func(t *testing.T) {
-			db, ctx := exportHistory(t, "discord").pool, t.Context()
+			db, _ := importDB(t)
+			ctx := t.Context()
 			records := sqlite.Wrap(db)
 			id, err := StartImport(ctx, records, 1, upload("export.zip", b.Bytes()))
 			if err != nil {
@@ -392,7 +393,7 @@ func TestImportStorageFailure(t *testing.T) {
 }
 
 func TestIncompleteImportStageCleaned(t *testing.T) {
-	db := exportHistory(t, "discord").pool
+	db, _ := importDB(t)
 	records := sqlite.Wrap(db)
 	file := importArchive(t)
 	// A short source must not leave a runnable import or retained chunks.
@@ -409,7 +410,7 @@ func TestIncompleteImportStageCleaned(t *testing.T) {
 }
 
 func TestImportClaimWaitsForCompleteStage(t *testing.T) {
-	db := exportHistory(t, "discord").pool
+	db, _ := importDB(t)
 	records := sqlite.Wrap(db)
 	ctx := t.Context()
 	staged, err := ImportRuns.Create(ctx, records, ImportRuns.CreatorID.Set(1), ImportRuns.ByteSize.Set(3), ImportRuns.UpdatedAt.Set(time.Now().UnixMicro()), ImportRuns.Status.Set("failed"), ImportRuns.Failure.Set("staging"))

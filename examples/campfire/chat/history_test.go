@@ -64,12 +64,9 @@ func beforeSecondRead(write func()) *readProbe {
 
 func TestPermalinkSnapshot(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db, _ := lobbyDB(t)
 	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(2)
-	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := db.ExecContext(ctx, `INSERT INTO messages(room_id,creator_id,body,client_message_id,created_at) VALUES(1,1,'hello','1',1);
  INSERT INTO boosts(message_id,booster_id,content,created_at) VALUES(1,1,'Hi',1),(1,1,'Bye',1)`); err != nil {
 		t.Fatal(err)

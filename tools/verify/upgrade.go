@@ -81,22 +81,38 @@ func buildVersions(r runner, dir string) error {
 	for _, v := range [][3]string{
 		{"ancestor", setting("GRAIL_N2", "../grail-upgrade-prior"), "f77fbe824621e128f32f4d1d5ddad9c4cfc54263"},
 		{"old", setting("GRAIL_N1", "../grail-upgrade-n1"), "42190d22ec60ffbf2933fad32e89fe8b04b11fcf"}, {"new", ".", ""}} {
-		if v[2] != "" {
-			rev, err := r.command("git", "-C", v[1], "rev-parse", "HEAD").Output()
-			if err != nil || strings.TrimSpace(string(rev)) != v[2] {
-				return errors.Join(err, fmt.Errorf("need %s at %s", v[1], v[2]))
-			}
-			if err := r.run("git", "-C", v[1], "diff", "--quiet", "HEAD", "--"); err != nil {
-				return err
-			}
-		}
 		adapter := "/current_test.go"
 		if v[2] != "" {
+			if err := upgradeCheckout(r, v[1], v[2]); err != nil {
+				return err
+			}
 			adapter = "/legacy_test.go"
 		}
 		if err := r.run("go", "-C", v[1], "test", "-mod=readonly", "-c", "-o", dir+"/"+v[0], tests+"/upgrade_test.go", tests+"/postgres_test.go", tests+adapter); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func upgradeCheckout(r runner, dir, revision string) error {
+	if _, err := os.Lstat(dir); errors.Is(err, os.ErrNotExist) {
+		if err = r.run("git", "worktree", "add", "--detach", "--", dir, revision); err != nil {
+			return err
+		}
+	} else if err != nil {
+		return err
+	}
+	rev, err := r.command("git", "-C", dir, "rev-parse", "--show-prefix", "HEAD").Output()
+	if err != nil || strings.TrimSpace(string(rev)) != revision {
+		return errors.Join(err, fmt.Errorf("need %s at %s", dir, revision))
+	}
+	changes, err := r.command("git", "-C", dir, "status", "--porcelain", "--untracked-files=normal").Output()
+	if err != nil {
+		return err
+	}
+	if len(changes) > 0 {
+		return fmt.Errorf("need clean upgrade checkout %s: %s", dir, changes)
 	}
 	return nil
 }

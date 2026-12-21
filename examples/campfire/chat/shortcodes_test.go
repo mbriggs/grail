@@ -10,18 +10,14 @@ import (
 
 	"github.com/mbriggs/grail/examples/campfire/accounts"
 	"github.com/mbriggs/grail/examples/campfire/internal/events"
-	"github.com/mbriggs/grail/examples/campfire/internal/testapp"
 	"github.com/mbriggs/grail/record/sqlite"
 )
 
 func TestLiteralEmoji(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db, _ := lobbyDB(t)
 	records := sqlite.Wrap(db)
 	db.SetMaxOpenConns(1)
-	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
-		t.Fatal(err)
-	}
 	add := func() {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, `INSERT INTO custom_emojis(name,image,content_type) VALUES('campfire',x'01','image/png')`); err != nil {

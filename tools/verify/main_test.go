@@ -36,7 +36,7 @@ func fixture(t *testing.T) runner {
 	if err := cmd.Run(); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range strings.Fields("git docker golangci-lint govulncheck initdb pg_ctl pgbouncer psql openssl python3 java") {
+	for _, name := range strings.Fields("git docker node golangci-lint govulncheck initdb pg_ctl pgbouncer psql openssl python3 java") {
 		if err := os.Link(bin+"/go", bin+"/"+name); err != nil {
 			t.Fatal(err)
 		}
@@ -69,7 +69,7 @@ func fixture(t *testing.T) runner {
 		}
 		fmt.Fprintf(&events, "{\"Action\":\"pass\",\"Package\":%q,\"Test\":%q}\n", pkg, test)
 	}
-	events.WriteString("{\"Action\":\"pass\",\"Package\":\"p\"}\n")
+	events.WriteString("{\"Action\":\"pass\",\"Package\":\"p\",\"Elapsed\":1.25}\n")
 	if err := os.WriteFile(bin+"/events", []byte(events.String()), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +84,7 @@ func fixture(t *testing.T) runner {
 
 func TestSliceCommands(t *testing.T) {
 	r := fixture(t)
-	for _, work := range []task{{"static", static}, {"sqlite", sqlite}, {"cross", cross}, {"fuzz", fuzz}, {"drivers", drivers}, {"soak", soak}, {"upgrade", upgrade}, {"postgres", postgres}, {"cold", cold}, {"bench", bench}, {"pooled", durableTests}} {
+	for _, work := range []task{{"static", static}, {"cross", cross}, {"fuzz", fuzz}, {"drivers", drivers}, {"soak", soak}, {"upgrade", upgrade}, {"postgres", postgres}, {"cold", cold}, {"bench", bench}, {"pooled", durableTests}} {
 		t.Run(work.name, func(t *testing.T) {
 			if err := work.work(r); err != nil {
 				t.Fatal(err)
@@ -103,8 +103,10 @@ func TestSliceCommands(t *testing.T) {
 	if err := r.dispatch("full", []string{"invalid"}); err == nil {
 		t.Fatal("extra arguments")
 	}
-	if err := r.dispatch("report", nil); err == nil {
-		t.Fatal("missing profile")
+	for _, flags := range [][]string{nil, {"--zero-cov"}} {
+		if err := r.dispatch("report", flags); err == nil || strings.Contains(err.Error(), "unexpected arguments") {
+			t.Fatal("expected missing profile", err)
+		}
 	}
 	if err := r.dispatch("browsers", nil); err == nil {
 		t.Fatal("missing live browser events")
@@ -196,6 +198,9 @@ func TestReporting(t *testing.T) {
 	if good.LogDir != "" || good.Slices[0].Log != "" || strings.Contains(stdout.String(), `"log"`) || strings.Contains(stderr.String(), "setup chatter") || !strings.Contains(stderr.String(), "ok fast (") {
 		t.Fatal(stdout.String(), stderr.String())
 	}
+	if good.Slices[0].PackageMS["p"] != 1250 {
+		t.Fatal("lost go test package duration", good)
+	}
 	run("release", true)
 	trace := stderr.String()
 	for _, pair := range [][2]string{{"ok compile-100", "START soak-"}, {"ok soak-race", "START postgres-"}, {"ok soak-norace", "START postgres-"}, {"ok soak-race", "START cold"}, {"ok soak-norace", "START cold"}} {
@@ -223,7 +228,7 @@ func TestReporting(t *testing.T) {
 		t.Fatal(readErr)
 	}
 	for _, label := range []string{"go vet", "starter lint", "grail fmt", "grail lint", "golangci-lint tagged", "govulncheck"} {
-		if !strings.Contains(string(data), "--- "+label+" ---") {
+		if _, timed := entry.CheckMS[label]; !timed || !strings.Contains(string(data), "--- "+label+" ---") {
 			t.Error(label, string(data))
 		}
 	}

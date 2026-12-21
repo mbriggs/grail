@@ -245,7 +245,7 @@ func TestSidebarOrder(t *testing.T) {
 func TestUnreadAfterReadInSameSecond(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
-		db, token := presenceDB(t)
+		db, token := freshPresenceDB(t)
 		records := sqlite.Wrap(db)
 		store := events.Store{DB: records}
 		ctx := t.Context()
@@ -407,7 +407,7 @@ func TestSessionBoundaryForUnreadAndPush(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		time.Sleep(time.Until(time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)))
 		ctx := t.Context()
-		db, token := presenceDB(t)
+		db, token := freshPresenceDB(t)
 		records := sqlite.Wrap(db)
 		store := events.Store{DB: records}
 		visit, err := Enter(ctx, store, token, 1)

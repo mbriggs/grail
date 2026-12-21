@@ -42,11 +42,8 @@ func TestInlineLabels(t *testing.T) {
 
 func TestSuggestionCasefold(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db, _ := lobbyDB(t)
 	records := sqlite.Wrap(db)
-	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
-		t.Fatal(err)
-	}
 	for _, tc := range []struct{ name, query string }{
 		{"ИГОРЬ ÉMILE ΩMEGA", "игорь émile ωmega"},
 		{"Straße", "strasse"},
@@ -94,13 +91,10 @@ func TestDirectoryFilter(t *testing.T) {
 
 func TestRoomMentions(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db, _ := lobbyDB(t)
 	records := sqlite.Wrap(db)
 	store := events.Store{DB: records}
 	db.SetMaxOpenConns(1)
-	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
-		t.Fatal(err)
-	}
 	exec := func(query string) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, query); err != nil {
@@ -200,13 +194,10 @@ func TestRoomMentions(t *testing.T) {
 
 func TestEmojiAttachments(t *testing.T) {
 	ctx := t.Context()
-	db := testapp.Database(t)
+	db, _ := lobbyDB(t)
 	records := sqlite.Wrap(db)
 	store := events.Store{DB: records}
 	db.SetMaxOpenConns(1)
-	if _, err := accounts.SetUp(ctx, records, accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret"}); err != nil {
-		t.Fatal(err)
-	}
 	exec := func(query string) {
 		t.Helper()
 		if _, err := db.ExecContext(ctx, query); err != nil {

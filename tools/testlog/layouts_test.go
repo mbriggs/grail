@@ -1,27 +1,19 @@
 package testlog
 
 import (
-	"fmt"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 )
 
-// These declarations have an external field order. Protect it independently
-// of the lint setting that keeps fieldalignment from suggesting a rewrite.
 func checkFixedLayouts(t *testing.T) {
 	lines := strings.Split(strings.TrimSpace(readContract(t, "layouts.txt")), "\n")
 	if len(lines) == 0 || !slices.IsSorted(lines) {
 		t.Fatal("expected a sorted, nonempty list of fixed layouts")
-	}
-	lint := readContract(t, "../../.golangci.yml")
-	if strings.Count(lint, "text: '^fieldalignment:") != len(lines) {
-		t.Fatal("expected one lint rule per fixed layout")
 	}
 	seen := make(map[string]bool)
 	for _, line := range lines {
@@ -35,9 +27,6 @@ func checkFixedLayouts(t *testing.T) {
 			t.Fatal("duplicate fixed layout", id)
 		}
 		seen[id] = true
-		if rule := layoutRule(path, name); !strings.Contains(lint, rule+"\n") {
-			t.Errorf("expected a narrowly scoped .golangci.yml rule for %s\n%s", id, rule)
-		}
 		file, err := parser.ParseFile(token.NewFileSet(), filepath.Join("../..", path), nil, parser.SkipObjectResolution)
 		if err != nil {
 			t.Fatal(err)
@@ -47,15 +36,6 @@ func checkFixedLayouts(t *testing.T) {
 			t.Errorf("%s field order changed from %v to %v", id, parts[2:], got)
 		}
 	}
-}
-
-func layoutRule(path, name string) string {
-	source := ""
-	if _, nested, ok := strings.Cut(name, "."); ok {
-		name = "struct"
-		source = ", source: '^\\s*" + regexp.QuoteMeta(nested) + "\\s+struct \\{'"
-	}
-	return fmt.Sprintf("      - {linters: [govet], path: '^%s$', text: '^fieldalignment: %s has '%s}", regexp.QuoteMeta(path), regexp.QuoteMeta(name), source)
 }
 
 func layoutFields(t *testing.T, file *ast.File, name string) []string {

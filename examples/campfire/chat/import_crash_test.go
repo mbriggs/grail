@@ -60,7 +60,7 @@ func TestImportCrash(t *testing.T) {
 	for _, phase := range []string{"message", "archive", "acknowledgement"} {
 		t.Run(phase, func(t *testing.T) {
 			ctx := t.Context()
-			db := exportHistory(t, "discord").pool
+			db, _ := importDB(t)
 			records := sqlite.Wrap(db)
 			id, err := StartImport(ctx, records, 1, importArchive(t))
 			if err != nil {

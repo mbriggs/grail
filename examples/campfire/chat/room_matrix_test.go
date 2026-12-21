@@ -20,6 +20,7 @@ import (
 // Include missing creators, stale open memberships and administrators
 // outside the room. Target 0 requests an open room.
 func TestRoomMatrix(t *testing.T) {
+	t.Parallel()
 	db := testapp.Database(t)
 	if _, err := accounts.SetUp(t.Context(), sqlite.Wrap(db), accounts.Registration{Name: "Ada", Email: "ada@example.org", Password: "secret123456"}); err != nil {
 		t.Fatal(err)

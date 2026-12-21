@@ -20,6 +20,7 @@ import (
 // Once searches across rooms separately from paging a room. A post that
 // does not match the search is still a valid cursor in its own room.
 func TestMessageReachability(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	db, _ := presenceDB(t)
 	records := sqlite.Wrap(db)
